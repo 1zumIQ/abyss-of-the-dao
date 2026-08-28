@@ -4,6 +4,7 @@ import {
 import {
   createDiscordSessionToken,
 } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -57,9 +58,12 @@ describe('Workshop administration document boundary', () => {
       { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
       { key: 'X-Frame-Options', value: 'DENY' },
     ]);
-    expect(rules.flatMap((rule) => rule.headers).filter(
+    expect(rules.filter((rule) => rule.headers.some(
       (header) => header.key.toLowerCase() === 'content-security-policy',
-    )).toHaveLength(1);
+    )).map((rule) => rule.source)).toEqual([
+      '/workshop/embed/:path*',
+      '/workshop/admin/:path*',
+    ]);
   });
 
   it('rejects an embed-only card-manifest session before resolving administrator data', async () => {
@@ -81,7 +85,7 @@ describe('Workshop administration document boundary', () => {
       username: 'snow',
       displayName: 'Snow',
       avatarHash: null,
-    }, readAuthSessionRuntimeConfig(process.env), new Date());
+    }, readAuthSessionRuntimeConfig(process.env), DAOYUAN_WIKI_LEGAL_VERSION, new Date());
     const request = (cookieName: string) => new Request(
       'https://daoyuan.example/workshop/api/admin/card-manifests',
       { headers: { Cookie: `${cookieName}=${token}` } },

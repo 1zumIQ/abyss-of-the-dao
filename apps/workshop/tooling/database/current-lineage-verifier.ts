@@ -145,10 +145,10 @@ export async function freezeWorkshopMigrationLineage(
     ) as unknown);
     await writeFile(
       frozenJournalPath,
-      JSON.stringify({
+      `${JSON.stringify({
         ...journal,
         entries: journal.entries.slice(0, selectedMigrationCount),
-      }, null, 2),
+      }, null, 2)}\n`,
     );
   }
   await Promise.all(selectedPlan.map(({ tag }) => copyFile(

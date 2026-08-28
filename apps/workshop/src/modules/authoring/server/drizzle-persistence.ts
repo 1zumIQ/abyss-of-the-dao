@@ -3,20 +3,16 @@ import 'server-only';
 import {
   deleteDraftAsset,
   deleteDraftCover,
-  loadedAuthoringDraftSchemaV1,
   renameDraftAsset,
   requireWorkshopAuthoringDraftSectionSizes,
-  type AuthoringPackageListItem,
   type CreatedNextVersionDraft,
-  type CreatedPackageDraft,
   type DeletedUnpublishedPackage,
-  type LoadedAuthoringDraft,
 } from '@/modules/authoring/domain';
+import { transitionDisposablePrivateImageToPendingDelete } from '@/modules/assets/server/private-image-gc-transition';
 import {
-  authoringDraftDataSchemaV1,
   packageVersionSchema,
-  projectDraftEntryPlatformIdentity,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftSliceAddressV1,
+  type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
   encodeAuthoringDraftForStorage,
@@ -27,24 +23,19 @@ import {
 } from '@/modules/cleanup/server';
 import {
   readMaterializedAuthoringDraft,
-  readMaterializedAuthoringDrafts,
 } from '@/modules/content/server/drizzle-draft-slices';
 import {
-  hasWorkshopCapability,
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@/modules/identity/domain';
 import type {
   CreateNextVersionDraftRecord,
-  CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
-  GetAuthoringDraftRecord,
-  ListAuthoringPackagesRecord,
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
   PersistenceFailure,
+  PrivateImageGcHandoff,
   SchedulePrivateImageGcHandoffRecord,
-  SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from '@/modules/authoring/server/persistence';
 import {
@@ -56,26 +47,24 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
-  workshopProfileUsage,
   workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
-  desc,
   eq,
-  gt,
   inArray,
   isNull,
-  or,
-  sql,
 } from 'drizzle-orm';
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
 
-import { applyDraftUpdate } from './drizzle-draft-write';
+import {
+  applyDraftUpdate,
+  type DraftUpdateProfileRecorder,
+} from './drizzle-draft-write';
+import { persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 import {
   lockPublicationCleanupHandoff,
@@ -88,241 +77,44 @@ import {
 } from './drizzle-registry-cleanup';
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
 
-type AuthoringDraftRow = Readonly<{
-  packageRecordId: string;
-  packageId: string | null;
-  packageType: 'dlc' | 'mod';
-  slug: string;
-  ownerProfileId: string | null;
-  workItemId: string;
-  workItemStatus: 'draft' | 'submitted' | 'awaiting_review' | 'rejected' | 'approved'
-    | 'publishing' | 'publish_failed' | 'published';
-  draftId: string;
-  revision: number;
-  contentEnvelope: unknown;
-  contentHash: string;
-  payloadBytes: number;
-  baseContentHash: string;
-  basePayloadBytes: number;
-  frozenAt: Date | null;
-  updatedAt: Date;
-}>;
-
-function requireDatabaseDate(value: Date | string | null): Date {
-  if (value === null) throw new Error('Workshop private image GC time is missing');
-  const parsed = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error('Workshop private image GC time is invalid');
-  }
-  return parsed;
-}
-
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
-class PackageDraftCreationRollback extends Error {
-  constructor(readonly code: PersistenceFailure['code']) {
-    super(`Workshop package Draft creation rolled back: ${code}`);
-    this.name = 'PackageDraftCreationRollback';
+function assetMutationChangedSlices(
+  current: ReadonlyAuthoringDraftDataV1,
+  proposed: ReadonlyAuthoringDraftDataV1,
+): readonly AuthoringDraftSliceAddressV1[] {
+  const addresses: AuthoringDraftSliceAddressV1[] = [
+    { kind: 'assets', itemKey: '' },
+  ];
+  if (current.readme !== proposed.readme) {
+    addresses.push({ kind: 'readme', itemKey: '' });
   }
-}
-
-function rollbackPackageDraftCreation(code: PersistenceFailure['code']): never {
-  throw new PackageDraftCreationRollback(code);
-}
-
-async function decodeDraftRow(
-  transaction: WorkshopDatabaseTransaction,
-  row: AuthoringDraftRow,
-): Promise<LoadedAuthoringDraft | null> {
-  try {
-    const decoded = await readMaterializedAuthoringDraft(transaction, row);
-    return projectLoadedDraft(row, decoded);
-  } catch {
-    return null;
-  }
-}
-
-function projectLoadedDraft(
-  row: AuthoringDraftRow,
-  decoded: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>,
-): LoadedAuthoringDraft | null {
-  if (!row.packageId) return null;
-  return loadedAuthoringDraftSchemaV1.parse({
-    packageRecordId: row.packageRecordId,
-    packageId: row.packageId,
-    packageType: row.packageType,
-    slug: row.slug,
-    workItemId: row.workItemId,
-    workItemStatus: row.workItemStatus,
-    draftId: row.draftId,
-    revision: row.revision,
-    schemaVersion: decoded.schemaVersion,
-    draft: decoded.data,
-    updatedAt: row.updatedAt.toISOString(),
-  });
-}
-
-function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return rightSet.size === right.length && left.every((value) => rightSet.has(value));
-}
-
-function changedServerOwnedDraftFields(
-  current: AuthoringDraftDataV1,
-  proposed: AuthoringDraftDataV1,
-): boolean {
-  if (requireCanonicalJson(current.assets) !== requireCanonicalJson(proposed.assets)) return true;
-  if (!sameStringSet(Object.keys(current.dependencies), Object.keys(proposed.dependencies))) {
-    return true;
-  }
-  if (!sameStringSet(Object.keys(current.conflicts), Object.keys(proposed.conflicts))) {
-    return true;
-  }
-
-  const currentEntryIds = Object.keys(current.entries);
-  const proposedEntryIds = Object.keys(proposed.entries);
-  if (!sameStringSet(currentEntryIds, proposedEntryIds)) return true;
-
-  const proposedEntryIdSet = new Set(proposedEntryIds);
-  for (const orderedEntryId of [
-    ...proposed.ordering.worldbookOrder,
-    ...proposed.ordering.regexOrder,
-  ]) {
-    if (!proposedEntryIdSet.has(orderedEntryId)) return true;
-  }
-
-  for (const [entryId, proposedEntry] of Object.entries(proposed.entries)) {
-    const currentEntry = current.entries[entryId];
-    if (!currentEntry) return true;
-    const currentIdentity = projectDraftEntryPlatformIdentity(currentEntry);
-    const proposedIdentity = projectDraftEntryPlatformIdentity(proposedEntry);
-    if (
-      proposedIdentity.type !== currentIdentity.type
-      || proposedIdentity.localId !== currentIdentity.localId
-    ) {
-      return true;
+  for (const path of new Set([
+    ...Object.keys(current.styles),
+    ...Object.keys(proposed.styles),
+  ])) {
+    if (current.styles[path] !== proposed.styles[path]) {
+      addresses.push({ kind: 'style', itemKey: path });
     }
   }
-
-  for (const entry of Object.values(proposed.entries)) {
-    if (entry.type === 'regex') continue;
-    const referencedAssetIds = entry.content.images
-      .map(({ assetId }) => assetId)
-      .filter((assetId): assetId is string => assetId !== null);
-    if (referencedAssetIds.some((assetId) => !(assetId in proposed.assets))) return true;
+  for (const entryId of new Set([
+    ...Object.keys(current.entries),
+    ...Object.keys(proposed.entries),
+  ])) {
+    if (current.entries[entryId] !== proposed.entries[entryId]) {
+      addresses.push({ kind: 'entry', itemKey: entryId });
+    }
   }
-  return false;
-}
-
-function authoringDraftSelection() {
-  return {
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    slug: workshopPackages.slug,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    workItemId: workshopPackageVersionWorkflows.workItemId,
-    workItemStatus: workshopPackageVersionWorkflows.status,
-    draftId: workshopAuthoringDrafts.draftId,
-    revision: workshopAuthoringDrafts.revision,
-    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-    contentHash: workshopAuthoringDrafts.contentHash,
-    payloadBytes: workshopAuthoringDrafts.payloadBytes,
-    baseContentHash: workshopAuthoringDrafts.baseContentHash,
-    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
-    frozenAt: workshopAuthoringDrafts.frozenAt,
-    updatedAt: workshopAuthoringDrafts.updatedAt,
-  } as const;
+  return Object.freeze(addresses);
 }
 
 export function createDrizzleAuthoringPersistence(
   generateCleanupRecordId: () => string = uuidV7,
+  profileDraftUpdate?: DraftUpdateProfileRecorder,
 ): WorkshopAuthoringPersistence<
   WorkshopDatabaseTransaction
 > {
   return Object.freeze({
-    async createPackageDraft(
-      transaction: WorkshopDatabaseTransaction,
-      record: CreatePackageDraftRecord,
-    ) {
-      const { actor, encodedDraft } = record;
-      try {
-        return await transaction.transaction(async (savepoint) => {
-          /*
-           * Package deletion locks package -> usage. Insert first here as well: the
-           * uncommitted package row and slug unique-index entry establish the same
-           * package/slug serialization boundary before this mutation locks usage.
-           */
-          const [createdPackage] = await savepoint.insert(workshopPackages).values({
-            packageRecordId: record.packageRecordId,
-            type: record.type,
-            slug: record.slug,
-            ownerProfileId: record.type === 'mod' ? actor.profileId : null,
-            publisherId: record.type === 'mod' ? actor.publisherId : null,
-            createdByProfileId: actor.profileId,
-          }).returning({ packageId: workshopPackages.packageId });
-          if (!createdPackage?.packageId) {
-            throw new Error('Workshop package insert did not return its generated identity');
-          }
-
-          if (record.type === 'mod') {
-            const [usage] = await savepoint
-              .select({
-                unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
-              })
-              .from(workshopProfileUsage)
-              .where(eq(workshopProfileUsage.profileId, actor.profileId))
-              .for('update');
-            if (!usage) rollbackPackageDraftCreation('PROFILE_USAGE_NOT_FOUND');
-
-            const nextUnpublishedContentBytes = usage.unpublishedContentBytes
-              + encodedDraft.payloadBytes;
-            if (nextUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
-              rollbackPackageDraftCreation('MUTABLE_DRAFT_QUOTA_EXCEEDED');
-            }
-          }
-
-          await savepoint.insert(workshopPackageVersionWorkflows).values({
-            workItemId: record.workItemId,
-            packageRecordId: record.packageRecordId,
-            status: 'draft',
-            createdByProfileId: actor.profileId,
-          });
-          await savepoint.insert(workshopAuthoringDrafts).values({
-            draftId: record.draftId,
-            workItemId: record.workItemId,
-            revision: 0,
-            contentEnvelope: encodedDraft.envelope,
-            contentHash: encodedDraft.contentHash,
-            payloadBytes: encodedDraft.payloadBytes,
-            baseContentHash: encodedDraft.contentHash,
-            basePayloadBytes: encodedDraft.payloadBytes,
-            createdByProfileId: actor.profileId,
-            updatedByProfileId: actor.profileId,
-          });
-          await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
-            packageRecordId: record.packageRecordId,
-            workItemId: record.workItemId,
-            contentOwnerProfileId: record.type === 'mod' ? actor.profileId : null,
-            contentBytes: record.type === 'mod' ? encodedDraft.payloadBytes : 0,
-          });
-
-          const value: CreatedPackageDraft = {
-            packageRecordId: record.packageRecordId,
-            packageId: createdPackage.packageId,
-            workItemId: record.workItemId,
-            draftId: record.draftId,
-            revision: 0,
-          };
-          return { ok: true as const, value };
-        });
-      } catch (error) {
-        if (error instanceof PackageDraftCreationRollback) return failure(error.code);
-        throw error;
-      }
-    },
-
     async createNextVersionDraft(
       transaction: WorkshopDatabaseTransaction,
       record: CreateNextVersionDraftRecord,
@@ -511,136 +303,11 @@ export function createDrizzleAuthoringPersistence(
       });
     },
 
-    async getDraft(
-      transaction: WorkshopDatabaseTransaction,
-      record: GetAuthoringDraftRecord,
-    ) {
-      const [row] = await transaction
-        .select(authoringDraftSelection())
-        .from(workshopAuthoringDrafts)
-        .innerJoin(
-          workshopPackageVersionWorkflows,
-          eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-        )
-        .innerJoin(
-          workshopPackages,
-          eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-        )
-        .where(and(
-          eq(workshopAuthoringDrafts.draftId, record.draftId),
-          isNull(workshopPackages.deletedAt),
-        ))
-        .limit(1);
-      if (
-        !row
-        || !hasWorkshopPackageMutationCapability(
-          record.actor,
-          row.packageType,
-          row.ownerProfileId,
-          'edit_owned_mod',
-        )
-      ) {
-        return failure('DRAFT_NOT_FOUND');
-      }
-      const value = await decodeDraftRow(transaction, row);
-      if (!value) return failure('DRAFT_DATA_INVALID');
-      return { ok: true as const, value };
-    },
-
-    async listPackages(
-      transaction: WorkshopDatabaseTransaction,
-      record: ListAuthoringPackagesRecord,
-    ) {
-      const canManageDlc = hasWorkshopCapability(record.actor, 'manage_dlc');
-      const visibility = canManageDlc
-        ? or(
-          and(
-            eq(workshopPackages.type, 'mod'),
-            eq(workshopPackages.ownerProfileId, record.actor.profileId),
-          ),
-          eq(workshopPackages.type, 'dlc'),
-        )
-        : and(
-          eq(workshopPackages.type, 'mod'),
-          eq(workshopPackages.ownerProfileId, record.actor.profileId),
-        );
-      const rows = await transaction
-        .select(authoringDraftSelection())
-        .from(workshopAuthoringDrafts)
-        .innerJoin(
-          workshopPackageVersionWorkflows,
-          eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
-        )
-        .innerJoin(
-          workshopPackages,
-          eq(workshopPackages.packageRecordId, workshopPackageVersionWorkflows.packageRecordId),
-        )
-        .where(and(visibility, isNull(workshopPackages.deletedAt)))
-        .orderBy(desc(workshopAuthoringDrafts.updatedAt), asc(workshopPackages.packageId));
-
-      try {
-        const materialized = await readMaterializedAuthoringDrafts(transaction, rows);
-        const items: AuthoringPackageListItem[] = [];
-        for (const row of rows) {
-          const decoded = materialized.get(row.draftId);
-          const loaded = decoded ? projectLoadedDraft(row, decoded) : null;
-          if (!loaded) return failure('DRAFT_DATA_INVALID');
-          items.push({
-            packageRecordId: loaded.packageRecordId,
-            packageId: loaded.packageId,
-            packageType: loaded.packageType,
-            slug: loaded.slug,
-            workItemId: loaded.workItemId,
-            workItemStatus: loaded.workItemStatus,
-            draftId: loaded.draftId,
-            revision: loaded.revision,
-            version: loaded.draft.version,
-            displayName: loaded.draft.displayName,
-            updatedAt: loaded.updatedAt,
-          });
-        }
-        return { ok: true as const, value: Object.freeze(items) };
-      } catch {
-        return failure('DRAFT_DATA_INVALID');
-      }
-    },
-
-    async saveDraft(
-      transaction: WorkshopDatabaseTransaction,
-      record: SaveAuthoringDraftRecord,
-    ) {
-      const result = await applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
-        const proposedDraft = authoringDraftDataSchemaV1.parse(record.draft);
-        if (changedServerOwnedDraftFields(lockedDraft.draft, proposedDraft)) {
-          return failure('SERVER_OWNED_DRAFT_FIELD_CHANGED');
-        }
-        return {
-          draft: proposedDraft,
-          identityDelta: {
-            createdEntryIds: [],
-            deletedEntryIds: [],
-            createdAssetIds: [],
-            deletedAssetIds: [],
-          },
-          result: undefined,
-        };
-      });
-      if (!result.ok) return result;
-      return { ok: true as const, value: result.value.savedDraft };
-    },
-
     async mutateDraft<Result>(
       transaction: WorkshopDatabaseTransaction,
       record: MutateAuthoringDraftRecord<Result>,
     ) {
-      return applyDraftUpdate(transaction, record, ({ lockedDraft }) => {
-        const mutation = record.reduce(structuredClone(lockedDraft.draft));
-        return {
-          draft: mutation.draft,
-          identityDelta: mutation.identityDelta,
-          result: mutation.result,
-        };
-      });
+      return persistWorkshopDraftMutation(transaction, record, profileDraftUpdate);
     },
 
     async mutateAsset(
@@ -762,6 +429,10 @@ export function createDrizzleAuthoringPersistence(
             : deleteDraftAsset(lockedDraft.draft, record.assetId, record.references);
         return {
           draft: proposedDraft,
+          changedSlices: assetMutationChangedSlices(
+            lockedDraft.draft,
+            proposedDraft,
+          ),
           identityDelta: {
             createdEntryIds: [],
             deletedEntryIds: [],
@@ -790,9 +461,6 @@ export function createDrizzleAuthoringPersistence(
                 state: workshopPrivateImageObjects.state,
                 referenceCount: workshopPrivateImageObjects.referenceCount,
                 unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-                availableAt: sql<Date | string | null>`${
-                  workshopPrivateImageObjects.unreferencedAt
-                } + interval '24 hours'`,
               }).from(workshopPrivateImageObjects).where(eq(
                 workshopPrivateImageObjects.privateObjectId,
                 lockedReference.privateObjectId,
@@ -804,17 +472,24 @@ export function createDrizzleAuthoringPersistence(
                 finalObject.state === 'active'
                 && finalObject.referenceCount === 0
                 && finalObject.unreferencedAt !== null
-                && finalObject.availableAt !== null
               ) {
+                const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+                  writeTransaction,
+                  finalObject.privateObjectId,
+                  finalObject.unreferencedAt,
+                );
+                if (!pendingDelete) {
+                  throw new Error('Draft private image could not enter GC');
+                }
                 gcHandoffs = Object.freeze([Object.freeze({
-                  privateObjectId: finalObject.privateObjectId,
-                  availableAt: requireDatabaseDate(finalObject.availableAt),
+                  privateObjectId: pendingDelete.privateObjectId,
+                  availableAt: pendingDelete.pendingDeleteAt,
                 })]);
               }
             },
           } : {}),
         };
-      });
+      }, profileDraftUpdate);
       if (!mutation.ok) return mutation;
       return {
         ok: true as const,
@@ -930,7 +605,15 @@ export function createDrizzleAuthoringPersistence(
       ) {
         return failure('DRAFT_DATA_INVALID');
       }
-      const [draftRow] = await transaction.select(authoringDraftSelection())
+      const [draftRow] = await transaction.select({
+        draftId: workshopAuthoringDrafts.draftId,
+        revision: workshopAuthoringDrafts.revision,
+        contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+        contentHash: workshopAuthoringDrafts.contentHash,
+        payloadBytes: workshopAuthoringDrafts.payloadBytes,
+        baseContentHash: workshopAuthoringDrafts.baseContentHash,
+        basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+      })
         .from(workshopAuthoringDrafts)
         .innerJoin(
           workshopPackageVersionWorkflows,
@@ -951,7 +634,10 @@ export function createDrizzleAuthoringPersistence(
           eq(workshopPackageVersionWorkflows.workItemId, allocation.workItemId),
         ))
         .for('update', { of: workshopAuthoringDrafts });
-      if (!draftRow || !await decodeDraftRow(transaction, draftRow)) {
+      if (!draftRow) return failure('DRAFT_DATA_INVALID');
+      try {
+        await readMaterializedAuthoringDraft(transaction, draftRow);
+      } catch {
         return failure('DRAFT_DATA_INVALID');
       }
       const reclaimedDraftBytes = allocation.contentBytes;
@@ -959,7 +645,7 @@ export function createDrizzleAuthoringPersistence(
         privateObjectId: workshopPrivateImageObjects.privateObjectId,
       }).from(workshopPrivateImageObjects).where(and(
         eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
-        gt(workshopPrivateImageObjects.referenceCount, 0),
+        inArray(workshopPrivateImageObjects.state, ['planned', 'active']),
       )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
 
       let hasCleanupBatch = false;
@@ -1011,24 +697,30 @@ export function createDrizzleAuthoringPersistence(
             state: workshopPrivateImageObjects.state,
             referenceCount: workshopPrivateImageObjects.referenceCount,
             unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-            availableAt: sql<Date | string | null>`${
-              workshopPrivateImageObjects.unreferencedAt
-            } + interval '24 hours'`,
           }).from(workshopPrivateImageObjects).where(inArray(
             workshopPrivateImageObjects.privateObjectId,
             affectedPrivateObjectIds,
           )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
-      const gcHandoffs = Object.freeze(finalPrivateObjects.flatMap((object) => (
-        object.state === 'active'
-        && object.referenceCount === 0
-        && object.unreferencedAt !== null
-        && object.availableAt !== null
-          ? [Object.freeze({
-              privateObjectId: object.privateObjectId,
-              availableAt: requireDatabaseDate(object.availableAt),
-            })]
-          : []
-      )));
+      const gcHandoffs: PrivateImageGcHandoff[] = [];
+      for (const object of finalPrivateObjects) {
+        if (
+          object.referenceCount !== 0
+          || (object.state === 'active' && object.unreferencedAt === null)
+          || !['planned', 'active'].includes(object.state)
+        ) continue;
+        const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+          transaction,
+          object.privateObjectId,
+          object.unreferencedAt ?? new Date(record.requestedAt),
+        );
+        if (!pendingDelete) {
+          throw new Error('Deleted package private image could not enter GC');
+        }
+        gcHandoffs.push(Object.freeze({
+          privateObjectId: pendingDelete.privateObjectId,
+          availableAt: pendingDelete.pendingDeleteAt,
+        }));
+      }
 
       const response: DeletedUnpublishedPackage = {
         packageRecordId: record.packageRecordId,
@@ -1038,7 +730,7 @@ export function createDrizzleAuthoringPersistence(
       };
       return {
         ok: true as const,
-        value: Object.freeze({ response, cleanupOutboxId, gcHandoffs }),
+        value: Object.freeze({ response, cleanupOutboxId, gcHandoffs: Object.freeze(gcHandoffs) }),
       };
     },
   });

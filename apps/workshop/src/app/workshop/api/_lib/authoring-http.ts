@@ -2,12 +2,10 @@ import 'server-only';
 
 import {
   WorkshopAuthoringError,
-  authoringPackageListItemSchemaV1,
   createdDraftEntrySchemaV1,
   createdNextVersionDraftSchemaV1,
   createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
-  loadedAuthoringDraftSchemaV1,
   savedAuthoringDraftSchemaV1,
   workshopAuthoringDashboardSchemaV1,
   workshopAuthoringErrorCodeSchema,
@@ -55,16 +53,6 @@ export const workshopCreatedNextVersionDraftHttpResponseSchemaV1 = createEnvelop
   createdNextVersionDraftSchemaV1,
 );
 
-export const workshopLoadedAuthoringDraftHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  loadedAuthoringDraftSchemaV1,
-);
-
-export const workshopAuthoringPackageListHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  z.object({ packages: z.array(authoringPackageListItemSchemaV1) }),
-);
-
 export const workshopSavedAuthoringDraftHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   savedAuthoringDraftSchemaV1,
@@ -102,7 +90,6 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
   DRAFT_DATA_INVALID: 'The Workshop draft data is temporarily unavailable',
-  SERVER_OWNED_DRAFT_FIELD_CHANGED: 'A server-owned Workshop draft field cannot be changed',
   ENTRY_NOT_FOUND: 'The requested Workshop entry does not exist',
   ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity cannot be changed',
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
@@ -130,7 +117,6 @@ const authoringStatuses: Readonly<Record<WorkshopAuthoringErrorCode, number>> = 
   DRAFT_NOT_EDITABLE: 409,
   DRAFT_REVISION_CONFLICT: 409,
   DRAFT_DATA_INVALID: 503,
-  SERVER_OWNED_DRAFT_FIELD_CHANGED: 409,
   ENTRY_NOT_FOUND: 404,
   ENTRY_IDENTITY_CHANGED: 409,
   ENTRY_CONVERSION_INVALID: 422,
@@ -216,10 +202,6 @@ export function projectWorkshopAuthoringHttpError(
     }
   }
   return workshopAuthoringHttpFailure(code, status);
-}
-
-export function mapWorkshopAuthoringHttpError(error: unknown): Response {
-  return projectWorkshopAuthoringHttpError(error).response;
 }
 
 export function workshopAuthoringDataResponse<Data>(

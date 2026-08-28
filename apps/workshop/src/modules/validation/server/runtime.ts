@@ -13,16 +13,8 @@ import {
   type WorkshopValidationRequestService,
 } from './request-service';
 import {
-  createDrizzleWorkshopValidationCatalogPort,
   createWorkshopValidationExecutionService,
-  getWorkshopValidationExecutionService,
 } from './execution-runtime';
-
-export {
-  createDrizzleWorkshopValidationCatalogPort,
-  createWorkshopValidationExecutionService,
-  getWorkshopValidationExecutionService,
-};
 
 export function createWorkshopValidationRuntime(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,

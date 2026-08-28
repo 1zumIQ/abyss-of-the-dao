@@ -8,13 +8,13 @@ import { useSWRConfig } from 'swr';
 import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
-} from '@/modules/authoring/domain';
+} from '@/modules/authoring/domain/dashboard';
 import { workshopDataInvalidations } from '@/modules/client-data';
-import { packagePageRoute } from '@/modules/registry/domain';
+import { packagePageRoute } from '@/modules/registry/domain/presentation';
+import { refreshWorkshopProjection } from '@/modules/shell/ui/client-http';
 import {
-  refreshWorkshopProjection,
   WorkshopNavigationLink,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 import {
   WorkshopModal,
   WorkshopModalClose,

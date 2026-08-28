@@ -179,6 +179,7 @@ describe('agent Markdown rendering', () => {
       enabled: true,
       sourceComment: 'source',
       rawText: '林若悠研究神识，也研究境界。',
+      images: [],
     };
     const markdown = await renderLoreMarkdown({
       version: 'v52',
@@ -210,6 +211,7 @@ describe('agent Markdown rendering', () => {
       enabled: true,
       sourceComment: 'source',
       rawText: '秘境/遗迹生成规则。',
+      images: [],
     };
     const markdown = await renderLoreMarkdown({
       version: 'v52',

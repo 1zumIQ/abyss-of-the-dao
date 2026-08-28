@@ -34,6 +34,12 @@ const defaultToId = (prefix: string) => (key: string) =>
   `${prefix}.${key.slice(2).replace(/\.[^./]*$/, '').replaceAll('/', '-')}`;
 
 const catalogKinds: Record<string, ModuleRuntimeKind> = {
+  './embed/ui/modal-bridge': 'client',
+  './modal/entry': 'client',
+  './modal/frame': 'client',
+  './modal/media': 'client',
+  './modal/portrait-controls': 'client',
+  './modal/vertical-cover': 'client',
   './terms/popover/markdown': 'client',
 };
 
@@ -55,7 +61,7 @@ const sources: ExportSource[] = [
     idMap: {
       './embed/protocol/messages': 'catalog.modal.embed.protocol',
     },
-    skip: (key) => key.endsWith('.css'),
+    skip: (key) => key === './terms/popover/markdown.css',
     grouping: 'directory',
   },
   {
@@ -75,7 +81,8 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/ui/package.json',
     idPrefix: 'ui',
     importPrefix: '@daoyuan/ui',
-    runtimeKind: (_key, target) => {
+    runtimeKind: (key, target) => {
+      if (key === './markdown') return 'browser-safe';
       if (target.includes('/src/components/')) return 'client';
       if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
       return 'browser-safe';
@@ -83,6 +90,8 @@ const sources: ExportSource[] = [
     idMap: {
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
+      './legal-consent.css': 'ui.legal-consent-styles',
+      './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',
     },

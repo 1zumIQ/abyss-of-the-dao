@@ -28,6 +28,9 @@ import {
   type PublicationWorkflowOperationContext,
 } from '@/modules/publication/workflow/operations';
 import {
+  refreshWorkshopConsumerPages,
+} from '@/platform/providers/cloudflare/maintenance-request';
+import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
@@ -134,6 +137,19 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           recordPublicationExecutionFailureOperation,
         ),
+        refreshConsumerPages: async () => {
+          await step.do(
+            'refresh workshop consumer pages',
+            { retries: RETRIES },
+            async () => {
+              await refreshWorkshopConsumerPages(
+                request => this.ctx.exports.default.fetch(request),
+                this.env,
+              );
+              return null;
+            },
+          );
+        },
       });
     } catch (error) {
       reportWorkshopFailure(error, {

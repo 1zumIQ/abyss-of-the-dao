@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
-import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
   AUTH_NO_STORE_HEADERS,
   authError,
   authServiceUnavailable,
   clearEmbedSessionCookie,
+  clearPrimarySessionCookie,
+  clearSessionCookies,
+  inspectRequestSession,
   readAuthSessionRuntimeConfig,
-  readPrimaryRequestSession,
   setEmbedSessionCookie,
 } from '@/modules/auth/server';
 
@@ -14,20 +16,22 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function PUT(request: Request) {
-  if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
   try {
     const config = readAuthSessionRuntimeConfig();
-    const primarySession = await readPrimaryRequestSession(request, config);
+    const inspection = await inspectRequestSession(request, config);
     const response = new NextResponse(null, {
-      status: primarySession ? 204 : 401,
+      status: inspection.authenticated ? 204 : 401,
       headers: AUTH_NO_STORE_HEADERS,
     });
-    if (primarySession) {
-      setEmbedSessionCookie(response, primarySession.token, config);
-    } else {
-      clearEmbedSessionCookie(response, config);
+    if (inspection.authenticated && inspection.requestSession.source === 'primary') {
+      setEmbedSessionCookie(response, inspection.requestSession.token, config);
+    } else if (inspection.authenticated) {
+      clearPrimarySessionCookie(response, config);
+    } else if (inspection.reason === 'session-invalid') {
+      clearSessionCookies(response, config);
     }
     return response;
   } catch {
@@ -36,7 +40,7 @@ export async function PUT(request: Request) {
 }
 
 export function DELETE(request: Request) {
-  if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
   try {

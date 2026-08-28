@@ -1,4 +1,8 @@
-import { characterRecordSchema } from '@daoyuan/catalog/character/domain/contracts';
+import {
+  MODAL_ASSET_SCHEMA_VERSION,
+  wikiModalAssetCodecV4,
+  type WikiModalAssetDataV4,
+} from '@daoyuan/catalog/modal/asset';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
 import {
   PUBLISHED_VERSION_KEYS,
@@ -12,7 +16,7 @@ import {
 import { z } from 'zod';
 
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
-export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 3 as const;
+export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = MODAL_ASSET_SCHEMA_VERSION;
 export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
 export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
@@ -98,37 +102,7 @@ export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
 export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
-function addModalCharacterAvailabilityIssues(
-  value: { sourceVersion: VersionKey; versionsWithCharacter: VersionKey[] },
-  context: z.RefinementCtx,
-): void {
-  if (!value.versionsWithCharacter.includes(value.sourceVersion)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['versionsWithCharacter'],
-      message: 'Modal character availability must include its source version',
-    });
-  }
-  if (new Set(value.versionsWithCharacter).size !== value.versionsWithCharacter.length) {
-    context.addIssue({
-      code: 'custom',
-      path: ['versionsWithCharacter'],
-      message: 'Modal character availability must be unique',
-    });
-  }
-}
-
-const modalCharacterAssetDataSchema = z.strictObject({
-  sourceVersion: publishedVersionSchema,
-  character: characterRecordSchema,
-  versionsWithCharacter: z.array(publishedVersionSchema).max(
-    PUBLISHED_VERSION_KEYS.length,
-  ),
-}).superRefine(addModalCharacterAvailabilityIssues);
-export const modalCharacterAssetCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
-  dataSchema: modalCharacterAssetDataSchema,
-});
+export const modalCharacterAssetCodec = wikiModalAssetCodecV4;
 
 const modalCharacterNavigationEntrySchema = z.strictObject({
   id: catalogRecordIdSchema,
@@ -162,7 +136,7 @@ export const modalLinksAssetCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: modalLinksAssetDataSchema,
 });
 
-export type ModalCharacterAssetData = z.infer<typeof modalCharacterAssetDataSchema>;
+export type ModalCharacterAssetData = WikiModalAssetDataV4;
 export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
 
 export const wikiCatalogAssetReferenceSchema = z.object({

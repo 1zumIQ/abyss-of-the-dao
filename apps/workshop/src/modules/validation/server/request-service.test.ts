@@ -36,7 +36,6 @@ const queuedRun: ValidationRunReadModelV1 = {
   snapshotHash: 'a'.repeat(64),
   catalogHash: 'b'.repeat(64),
   rulesetVersion: 'v1',
-  rulesetManifestHash: 'c'.repeat(64),
   staleReasons: [],
   isStale: false,
   status: 'queued',
@@ -53,7 +52,6 @@ const reportIdentity = {
   snapshotHash: queuedRun.snapshotHash,
   catalogHash: queuedRun.catalogHash,
   rulesetVersion: queuedRun.rulesetVersion,
-  rulesetManifestHash: queuedRun.rulesetManifestHash,
 };
 
 const blockedRun: ValidationRunReadModelV1 = {
@@ -133,7 +131,6 @@ const submittedOutcome: SubmitDraftOutcomeV1 = {
     snapshotHash: queuedRun.snapshotHash,
     catalogHash: queuedRun.catalogHash,
     rulesetVersion: queuedRun.rulesetVersion,
-    rulesetManifestHash: queuedRun.rulesetManifestHash,
     reportHash: 'e'.repeat(64),
     contentHash: 'f'.repeat(64),
     version: '1.0.0',
@@ -143,6 +140,10 @@ const submittedOutcome: SubmitDraftOutcomeV1 = {
   },
   report: passingRun.report,
 };
+const submittedMutation = Object.freeze({
+  outcome: submittedOutcome,
+  cleanupOutboxIds: Object.freeze(['01890d57-02d8-7cc1-98a1-123456789ade']),
+});
 
 function requestIdentity(): WorkshopRequestIdentity<typeof transaction> {
   return {
@@ -179,7 +180,6 @@ function serviceWith(
     executeValidationAttempt: unused,
     settleValidationRun: unused,
     executeValidationRun: unused,
-    readValidationRun: unused,
     promoteValidatedSubmission: unused,
     ...overrides,
   };
@@ -209,7 +209,7 @@ describe('Workshop validation request service submit outcomes', () => {
     expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
-  it('does not turn an idempotent queued replay into implicit recovery', async () => {
+  it('explicitly dispatches an idempotent queued replay', async () => {
     const enqueueValidationRun = vi.fn(async () => ({
       workflowRunId: `validation:${validationRunId}`,
     }));
@@ -227,7 +227,8 @@ describe('Workshop validation request service submit outcomes', () => {
 
     await expect(service.validateDraft(request, command, environment))
       .resolves.toEqual(queuedRun);
-    expect(enqueueValidationRun).not.toHaveBeenCalled();
+    expect(enqueueValidationRun).toHaveBeenCalledOnce();
+    expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
   it.each([
@@ -291,7 +292,8 @@ describe('Workshop validation request service submit outcomes', () => {
         'VALIDATION_RUN_STALE',
         'No reusable validation run',
       ))
-      .mockResolvedValueOnce(submittedOutcome);
+      .mockResolvedValueOnce(submittedMutation);
+    const deferCleanupOutbox = vi.fn();
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
@@ -303,11 +305,16 @@ describe('Workshop validation request service submit outcomes', () => {
         promoteValidatedSubmission,
       }),
       { enqueueValidationRun: vi.fn() },
+      deferCleanupOutbox,
     );
 
     await expect(service.submitDraft(request, command, environment))
       .resolves.toEqual(submittedOutcome);
     expect(promoteValidatedSubmission).toHaveBeenCalledTimes(2);
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(
+      submittedMutation.cleanupOutboxIds[0],
+      environment,
+    );
   });
 
   it('turns a reusable blocked-run signal into the complete persisted run fact', async () => {

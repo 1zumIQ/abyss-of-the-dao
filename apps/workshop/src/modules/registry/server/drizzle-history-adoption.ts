@@ -11,8 +11,6 @@ import { z } from 'zod';
 
 import {
   workshopBlobCleanupRuns,
-  workshopPackageReleaseRegistryStates,
-  workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
   workshopRegistryHeads,
   workshopRegistryHeadProjection,
@@ -69,9 +67,6 @@ type AdoptionRows = Readonly<{
   objects: readonly (typeof workshopRegistryObjects.$inferSelect)[];
   snapshots: readonly (typeof workshopRegistrySnapshots.$inferSelect)[];
   heads: readonly (typeof workshopRegistryHeadProjection.$inferSelect)[];
-  releaseStates: readonly (
-    typeof workshopPackageReleaseRegistryStates.$inferSelect
-  )[];
 }>;
 
 function fail(
@@ -110,19 +105,17 @@ function storeIdentity(
 async function readAdoptionRows(
   transaction: WorkshopDatabaseTransaction,
 ): Promise<AdoptionRows> {
-  const [requests, objects, snapshots, heads, releaseStates] = await Promise.all([
+  const [requests, objects, snapshots, heads] = await Promise.all([
     transaction.select().from(workshopRegistryPublicationRequests).limit(2),
     transaction.select().from(workshopRegistryObjects).limit(2),
     transaction.select().from(workshopRegistrySnapshots).limit(2),
     transaction.select().from(workshopRegistryHeadProjection).limit(2),
-    transaction.select().from(workshopPackageReleaseRegistryStates).limit(1),
   ]);
   return Object.freeze({
     requests,
     objects,
     snapshots,
     heads,
-    releaseStates,
   });
 }
 
@@ -132,7 +125,6 @@ async function assertNoActivePublicationWork(
   const [
     activePublication,
     activeAttempt,
-    publishingWorkflow,
     activeCleanup,
   ] = await Promise.all([
     transaction.select({
@@ -148,12 +140,6 @@ async function assertNoActivePublicationWork(
       ['pending', 'running'],
     )).limit(1),
     transaction.select({
-      id: workshopPackageVersionWorkflows.workItemId,
-    }).from(workshopPackageVersionWorkflows).where(eq(
-      workshopPackageVersionWorkflows.status,
-      'publishing',
-    )).limit(1),
-    transaction.select({
       id: workshopBlobCleanupRuns.cleanupRunId,
     }).from(workshopBlobCleanupRuns).where(eq(
       workshopBlobCleanupRuns.status,
@@ -163,7 +149,6 @@ async function assertNoActivePublicationWork(
   if (
     activePublication.length !== 0
     || activeAttempt.length !== 0
-    || publishingWorkflow.length !== 0
     || activeCleanup.length !== 0
   ) {
     return fail('REGISTRY_HISTORY_DATABASE_BUSY');
@@ -213,8 +198,7 @@ function isEmpty(rows: AdoptionRows): boolean {
   return rows.requests.length === 0
     && rows.objects.length === 0
     && rows.snapshots.length === 0
-    && rows.heads.length === 0
-    && rows.releaseStates.length === 0;
+    && rows.heads.length === 0;
 }
 
 function isExactAdoption(
@@ -226,7 +210,6 @@ function isExactAdoption(
     || rows.objects.length !== 1
     || rows.snapshots.length !== 1
     || rows.heads.length !== 1
-    || rows.releaseStates.length !== 0
   ) {
     return false;
   }
@@ -236,7 +219,6 @@ function isExactAdoption(
   const head = rows.heads[0]!;
   const generation = BigInt(candidate.descriptor.generation);
   const descriptorCreatedAt = new Date(candidate.descriptor.createdAt);
-  const descriptorExpiresAt = new Date(candidate.descriptor.expiresAt);
   const transitionBase = Math.max(
     candidate.currentUploadedAt.getTime(),
     candidate.index.uploadedAt.getTime(),
@@ -302,10 +284,6 @@ function isExactAdoption(
     && snapshot.status === 'published'
     && canonicalEqual(snapshot.descriptorEnvelope, candidate.descriptor)
     && snapshot.descriptorHash === candidate.descriptorHash
-    && snapshot.signatureAlgorithm === 'Ed25519'
-    && snapshot.signingKeyId === candidate.descriptor.signature.keyId
-    && sameInstant(snapshot.descriptorCreatedAt, descriptorCreatedAt)
-    && sameInstant(snapshot.descriptorExpiresAt, descriptorExpiresAt)
     && snapshot.expectedCurrentEtag === null
     && snapshot.expectedHeadRevision === null
     && snapshot.publishedPointerEtag === candidate.currentEtag
@@ -361,7 +339,6 @@ async function insertAdoption(
   const snapshotId = uuidV7Schema.parse(generateId());
   const claimToken = uuidV7Schema.parse(generateId());
   const descriptorCreatedAt = new Date(candidate.descriptor.createdAt);
-  const descriptorExpiresAt = new Date(candidate.descriptor.expiresAt);
   const completedAt = new Date(candidate.currentUploadedAt);
   const transitionBase = Math.max(
     completedAt.getTime(),
@@ -477,10 +454,6 @@ async function insertAdoption(
     status: 'ready',
     descriptorEnvelope: candidate.descriptor,
     descriptorHash: candidate.descriptorHash,
-    signatureAlgorithm: 'Ed25519',
-    signingKeyId: candidate.descriptor.signature.keyId,
-    descriptorCreatedAt,
-    descriptorExpiresAt,
     objectsVerifiedAt: candidate.index.uploadedAt,
     updatedAt: transitionAt(3),
   }).where(eq(

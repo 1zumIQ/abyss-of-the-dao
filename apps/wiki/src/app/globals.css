@@ -5,6 +5,9 @@
 @import "../shared/styles/tailwind.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
+@import "@daoyuan/ui/markdown.css";
+@import "@daoyuan/catalog/modal/styles.css";
+@import "@daoyuan/catalog/modal/portrait-controls.css";
 @import "../modules/catalog/modal/embed/embed.css";
 @import "../modules/catalog/applause/embed/applause-embed.css";
 @import "../modules/catalog/modal/embed/close-surface.css";
@@ -38,8 +41,7 @@
 @import "../modules/catalog/modal/ui/mobile-backdrop.css";
 @import "../modules/catalog/gallery/ui/mobile.css";
 @import "../modules/catalog/modal/ui/responsive.css";
-@import "../modules/catalog/modal/ui/portrait-preview.css";
-@import "../modules/catalog/modal/ui/media-preview.css";
+@import "../modules/catalog/modal/ui/modal-navigation.css";
 @import "../modules/catalog/sharing/ui/share-dialog.css";
 @import "../modules/catalog/modal/ui/transitions.css";
 @import "../modules/catalog/character-detail/ui/navigation.css";
@@ -50,6 +52,7 @@
 @import "../modules/catalog/changelog/ui/changelog.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
+@import "@daoyuan/ui/legal-consent.css";
 @import "../modules/auth/ui/auth.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "./composition/wiki-mobile-shell.css";

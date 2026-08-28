@@ -22,7 +22,6 @@ type CleanupItem = Omit<
 
 const uploadStateLabels = Object.freeze({
   reserved: '等待上传',
-  uploaded: '等待处理',
   processing: '处理中',
   ready: '已就绪',
   attached: '已关联',
@@ -35,8 +34,6 @@ const privateObjectStateLabels = Object.freeze({
   active: '等待回收',
   pending_delete: '等待删除',
   deleted: '已删除',
-  abandoning: '正在废弃',
-  abandoned: '已废弃',
 } satisfies Readonly<Record<string, string>>);
 
 const publicationStateLabels = Object.freeze({
@@ -93,22 +90,26 @@ function CleanupRow({
             <dt>已延迟</dt>
             <dd>{formatDelay(item.overdueMilliseconds)}</dd>
           </div>
-          <div className="c-admin-facts__item">
-            <dt>最近尝试</dt>
-            <dd>
-              {item.latestAttemptAt
-                ? formatAdministrationDateTime(item.latestAttemptAt)
-                : '尚无尝试记录'}
-            </dd>
-          </div>
-          <div className="c-admin-facts__item">
-            <dt>尝试次数</dt>
-            <dd>{item.attemptCount}</dd>
-          </div>
-          <div className="c-admin-facts__item">
-            <dt>最近失败</dt>
-            <dd>{item.failureSummary ?? '没有可展示的失败摘要'}</dd>
-          </div>
+          {'attemptCount' in item ? (
+            <>
+              <div className="c-admin-facts__item">
+                <dt>最近尝试</dt>
+                <dd>
+                  {item.latestAttemptAt
+                    ? formatAdministrationDateTime(item.latestAttemptAt)
+                    : '尚无尝试记录'}
+                </dd>
+              </div>
+              <div className="c-admin-facts__item">
+                <dt>尝试次数</dt>
+                <dd>{item.attemptCount}</dd>
+              </div>
+              <div className="c-admin-facts__item">
+                <dt>最近失败</dt>
+                <dd>{item.failureSummary ?? '没有可展示的失败摘要'}</dd>
+              </div>
+            </>
+          ) : null}
         </dl>
       </div>
       <div className="c-admin-row__actions">
@@ -197,8 +198,8 @@ export function UploadCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示超过两个小时仍未完成，且当前没有任务在运行的上传清理。"
-      emptyDescription="上传过期清理均已完成，或正在正常等待或重试。"
+      description="只显示已超过服务端截止时间，且没有有效处理租约的短期上传。"
+      emptyDescription="短期上传均已结算，或尚未到服务端截止时间。"
       items={items}
       nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}
@@ -228,7 +229,7 @@ export function PrivateObjectCleanupSection({
   return (
     <CleanupSection
       actionsDisabled={actionsDisabled}
-      description="只显示超过两个小时仍未回收，且当前没有任务在运行的私有资源。"
+      description="只显示已到回收或重试时间，且当前没有任务在运行的私有资源。"
       emptyDescription="私有资源回收均已完成，或正在正常等待或重试。"
       items={items}
       nextHref={nextHref}

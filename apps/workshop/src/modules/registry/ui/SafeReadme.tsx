@@ -11,7 +11,6 @@ export interface SafeReadmeProps {
 export function SafeReadme({ source, allowedImageUrls }: SafeReadmeProps) {
   return (
     <SafeMarkdown
-      className="c-pub-readme"
       fragmentIdPrefix="readme-"
       hiddenImageLabel="README 图片已隐藏"
       source={source}

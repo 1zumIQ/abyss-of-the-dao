@@ -4,14 +4,11 @@ export * from './active-ruleset';
 export { WorkshopValidationAdmissionError } from './admission-error';
 export * from './author-transport';
 export * from './canonical';
-export * from './manual-restart-audit';
-export * from './manual-restart-persistence';
-export * from './manual-restart-request-service';
 export type {
   FrozenWorkshopValidationCatalog,
   WorkshopValidationCatalogPort,
 } from './catalog';
-export { createStaticWorkshopValidationCatalogPort } from './catalog';
+export { createWorkshopValidationCatalogPort } from './catalog';
 export { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 export {
   loadWorkshopSubmissionLineage,

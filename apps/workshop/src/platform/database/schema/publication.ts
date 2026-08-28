@@ -53,7 +53,7 @@ import {
 } from './shared';
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from '@/platform/maintenance';
+} from '@/platform/workflow-dispatch/policy';
 
 const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
   (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')

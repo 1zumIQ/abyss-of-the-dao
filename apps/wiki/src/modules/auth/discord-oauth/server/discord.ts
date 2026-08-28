@@ -14,11 +14,31 @@ const DISCORD_API_ORIGIN = 'https://discord.com';
 const DISCORD_AUTHORIZE_URL = `${DISCORD_API_ORIGIN}/oauth2/authorize`;
 const DISCORD_TOKEN_URL = `${DISCORD_API_ORIGIN}/api/oauth2/token`;
 const DISCORD_CURRENT_USER_URL = `${DISCORD_API_ORIGIN}/api/users/@me`;
+const DISCORD_OAUTH_SCOPE = 'identify';
+const DISCORD_OAUTH_SCOPE_SET_MAX_CHARS = 64;
+const DISCORD_OAUTH_KNOWN_SCOPES: ReadonlySet<string> = new Set([
+  DISCORD_OAUTH_SCOPE,
+  'email',
+  'guilds',
+]);
+
+const discordOAuthScopeSetSchema = z.string()
+  .min(1)
+  .max(DISCORD_OAUTH_SCOPE_SET_MAX_CHARS)
+  .regex(/^[a-z]+(?: [a-z]+)*$/u)
+  .transform((value) => value.split(' '))
+  .refine((scopes) => {
+    const scopeSet = new Set(scopes);
+    return scopeSet.size === scopes.length
+      && scopeSet.has(DISCORD_OAUTH_SCOPE)
+      && scopes.every((scope) => DISCORD_OAUTH_KNOWN_SCOPES.has(scope));
+  })
+  .transform((scopes) => new Set(scopes));
 
 const discordTokenResponseSchema = z.object({
   access_token: z.string().min(16).max(4096),
   token_type: z.string().refine((value) => value.toLowerCase() === 'bearer'),
-  scope: z.string().refine((value) => value.split(/\s+/u).includes('identify')),
+  scope: discordOAuthScopeSetSchema,
 });
 const discordCurrentUserResponseSchema = z.object({
   id: z.string().regex(/^\d{1,32}$/u),
@@ -34,7 +54,7 @@ export function createDiscordAuthorizeUrl(
   const url = new URL(DISCORD_AUTHORIZE_URL);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', config.clientId);
-  url.searchParams.set('scope', 'identify guilds');
+  url.searchParams.set('scope', DISCORD_OAUTH_SCOPE);
   url.searchParams.set('redirect_uri', config.callbackUrl);
   url.searchParams.set('state', input.state);
   url.searchParams.set('code_challenge', input.challenge);

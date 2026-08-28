@@ -1,0 +1,221 @@
+import 'server-only';
+
+import {
+  workshopActorSchema,
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import {
+  workshopPublisherProfiles,
+  workshopRoleGrants,
+} from '@/platform/database/schema/profiles';
+import {
+  withWorkshopDb,
+  type WorkshopDatabaseExecutor,
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server';
+import {
+  authIdentitySnapshotSchema,
+  deriveDiscordPublicDisplayName,
+  type AuthIdentitySnapshot,
+} from '@daoyuan/auth/contracts';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+
+import {
+  discordSubjectKeySchema,
+  type DerivedDiscordSubjectKeyCandidate,
+} from './identifiers';
+import type {
+  WorkshopProfileLookup,
+  WorkshopReadOnlyProfileCallback,
+  WorkshopReadOnlyProfileOutcome,
+  WorkshopReadOnlyProfilePersistence,
+} from './profile-persistence';
+
+export type WorkshopActorProfileRow = Readonly<{
+  profileId: string;
+  publisherId: string;
+  status: 'active' | 'banned';
+}>;
+
+export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
+  discordSubjectKey: string;
+  lastKnownUsername: string;
+  lastKnownDisplayName: string;
+  lastKnownAvatarHash: string | null;
+  identitySnapshotObservedAt: Date;
+  publicDisplayName: string;
+  publicProjectionRevision: number;
+  publicProjectionChangedAt: Date;
+  updatedAt: Date;
+  lastSeenAt: Date;
+}>;
+
+export type ValidatedWorkshopProfileLookup = Readonly<{
+  candidates: readonly DerivedDiscordSubjectKeyCandidate[];
+  activeDiscordSubjectKey: string;
+  identitySnapshot: AuthIdentitySnapshot;
+  publicDisplayName: string;
+  identitySnapshotObservedAt: Date;
+  requestObservedAt: Date;
+}>;
+
+export type WorkshopReadOnlyProfileResolution = Readonly<{
+  actor: WorkshopActor;
+  profile: WorkshopProfileRow;
+}>;
+
+export function validateWorkshopProfileLookup(
+  lookup: WorkshopProfileLookup,
+): ValidatedWorkshopProfileLookup {
+  const candidates = lookup.candidates.map((candidate) => Object.freeze({
+    keyVersion: candidate.keyVersion,
+    discordSubjectKey: discordSubjectKeySchema.parse(candidate.discordSubjectKey),
+    isActive: candidate.isActive,
+  }));
+  const activeCandidates = candidates.filter((candidate) => candidate.isActive);
+  const candidateKeys = candidates.map((candidate) => candidate.discordSubjectKey);
+  if (
+    activeCandidates.length !== 1
+    || candidates[0]?.isActive !== true
+    || new Set(candidateKeys).size !== candidateKeys.length
+  ) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Workshop identity lookup keys are inconsistent',
+    );
+  }
+  if (
+    !(lookup.identitySnapshotObservedAt instanceof Date)
+    || Number.isNaN(lookup.identitySnapshotObservedAt.getTime())
+    || !(lookup.requestObservedAt instanceof Date)
+    || Number.isNaN(lookup.requestObservedAt.getTime())
+  ) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Workshop identity observation time is invalid',
+    );
+  }
+  const identitySnapshot = authIdentitySnapshotSchema.parse(lookup.identitySnapshot);
+  return Object.freeze({
+    candidates: Object.freeze(candidates),
+    activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
+    identitySnapshot,
+    publicDisplayName: deriveDiscordPublicDisplayName(identitySnapshot),
+    identitySnapshotObservedAt: new Date(lookup.identitySnapshotObservedAt),
+    requestObservedAt: new Date(lookup.requestObservedAt),
+  });
+}
+
+export function queryWorkshopMatchingProfiles(
+  transaction: WorkshopDatabaseTransaction,
+  candidates: readonly DerivedDiscordSubjectKeyCandidate[],
+) {
+  return transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      discordSubjectKey: workshopPublisherProfiles.discordSubjectKey,
+      publisherId: workshopPublisherProfiles.publisherId,
+      status: workshopPublisherProfiles.status,
+      lastKnownUsername: workshopPublisherProfiles.lastKnownUsername,
+      lastKnownDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
+      lastKnownAvatarHash: workshopPublisherProfiles.lastKnownAvatarHash,
+      identitySnapshotObservedAt: workshopPublisherProfiles.identitySnapshotObservedAt,
+      publicDisplayName: workshopPublisherProfiles.publicDisplayName,
+      publicProjectionRevision: workshopPublisherProfiles.publicProjectionRevision,
+      publicProjectionChangedAt: workshopPublisherProfiles.publicProjectionChangedAt,
+      updatedAt: workshopPublisherProfiles.updatedAt,
+      lastSeenAt: workshopPublisherProfiles.lastSeenAt,
+    })
+    .from(workshopPublisherProfiles)
+    .where(inArray(
+      workshopPublisherProfiles.discordSubjectKey,
+      candidates.map((candidate) => candidate.discordSubjectKey),
+    ))
+    .orderBy(asc(workshopPublisherProfiles.profileId));
+}
+
+export async function readWorkshopCurrentActor(
+  transaction: WorkshopDatabaseTransaction,
+  profile: WorkshopActorProfileRow,
+): Promise<WorkshopActor> {
+  const activeRoleRows = await transaction
+    .select({ role: workshopRoleGrants.role })
+    .from(workshopRoleGrants)
+    .where(and(
+      eq(workshopRoleGrants.profileId, profile.profileId),
+      isNull(workshopRoleGrants.revokedAt),
+    ))
+    .orderBy(asc(workshopRoleGrants.role));
+
+  return workshopActorSchema.parse({
+    profileId: profile.profileId,
+    publisherId: profile.publisherId,
+    status: profile.status,
+    roles: activeRoleRows.map(({ role }) => role),
+  });
+}
+
+export async function resolveWorkshopReadOnlyProfile(
+  transaction: WorkshopDatabaseTransaction,
+  lookup: ValidatedWorkshopProfileLookup,
+): Promise<WorkshopReadOnlyProfileResolution | null> {
+  const matches: readonly WorkshopProfileRow[] = await queryWorkshopMatchingProfiles(
+    transaction,
+    lookup.candidates,
+  );
+  if (matches.length > 1) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Multiple Workshop profiles match the verified Discord identity',
+    );
+  }
+  const profile = matches[0];
+  if (!profile) return null;
+  return Object.freeze({
+    actor: await readWorkshopCurrentActor(transaction, profile),
+    profile,
+  });
+}
+
+export function createDrizzleReadOnlyProfilePersistence(
+  execute: WorkshopDatabaseExecutor = withWorkshopDb,
+): WorkshopReadOnlyProfilePersistence<WorkshopDatabaseTransaction> {
+  return Object.freeze({
+    async findProfile(rawLookup) {
+      const lookup = validateWorkshopProfileLookup(rawLookup);
+      const resolution = await execute((database) => database.transaction(
+        (transaction) => resolveWorkshopReadOnlyProfile(transaction, lookup),
+        {
+          isolationLevel: 'repeatable read',
+          accessMode: 'read only',
+        },
+      ));
+      return resolution === null
+        ? null
+        : Object.freeze({ actor: resolution.actor });
+    },
+
+    async withReadOnlyProfile<Result>(
+      rawLookup: WorkshopProfileLookup,
+      callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
+    ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
+      const lookup = validateWorkshopProfileLookup(rawLookup);
+      const outcome = await execute((database) => database.transaction(
+        async (transaction) => {
+          const resolution = await resolveWorkshopReadOnlyProfile(transaction, lookup);
+          if (!resolution) return null;
+          return Object.freeze({
+            resolution: Object.freeze({ actor: resolution.actor }),
+            result: await callback(resolution.actor, transaction),
+          });
+        },
+        {
+          isolationLevel: 'repeatable read',
+          accessMode: 'read only',
+        },
+      ));
+      return outcome;
+    },
+  });
+}

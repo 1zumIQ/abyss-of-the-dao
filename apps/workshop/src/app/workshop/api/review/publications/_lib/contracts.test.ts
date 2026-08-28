@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   retryWorkshopPublicationCommandSchemaV1,
+  workshopPublicationRetryResponseSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
 } from './contracts';
 
@@ -67,6 +68,7 @@ describe('Workshop publication HTTP contracts', () => {
       data: {
         ...pendingStatus().data,
         status: 'failed',
+        canRetry: false,
         attempts: [{
           ...attempt,
           status: 'failed',
@@ -162,13 +164,11 @@ describe('Workshop publication HTTP contracts', () => {
     expect(retryWorkshopPublicationCommandSchemaV1.parse({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     })).toEqual({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
       },
     });
@@ -176,15 +176,29 @@ describe('Workshop publication HTTP contracts', () => {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       additiveEnvelopeField: true,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
         force: true,
       },
     })).toEqual({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: {
-        releasePublicationId: ids.publication,
         clientRequestId: ids.clientRequest,
+      },
+    });
+
+    expect(workshopPublicationRetryResponseSchemaV1.parse({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.clientRequest,
+        changed: false,
+      },
+    })).toEqual({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.clientRequest,
+        changed: false,
       },
     });
   });

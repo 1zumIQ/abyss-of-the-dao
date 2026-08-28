@@ -1,5 +1,9 @@
 # ADR：让 Workshop 维护调度适配 Neon Scale to Zero
 
+> 本文的 Asset 5 小时 intent、24 小时 GC 等 Cron 时代时限已经由
+> [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
+> 取代；当前 Asset 生命周期以绝对 3 分钟 deadline 和 Queue 即时推进为准。本文保留为历史调度记录。
+
 > 状态：Accepted（其中“三条 Vercel Cron 每 8 小时”的决定已由
 > [`2026-07-28-workshop-monitoring-layering.md`](./2026-07-28-workshop-monitoring-layering.md)
 > 取代；其它安全时限与容量规则继续有效）

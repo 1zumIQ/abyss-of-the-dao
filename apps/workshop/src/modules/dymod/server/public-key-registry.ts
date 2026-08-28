@@ -6,7 +6,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   dymodPublicKeyRegistryCodec,
-} from '@/modules/dymod/domain';
+} from '@/modules/dymod/domain/key-registry';
 
 import {
   resolveDymodTrustDomain,

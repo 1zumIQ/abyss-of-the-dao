@@ -504,6 +504,7 @@ a.c-pub-byline:hover strong {
 .c-pub-hero__main,
 .c-pub-hero__aside {
   display: grid;
+  inline-size: 100%;
   min-width: 0;
   justify-items: start;
   gap: var(--space-3);
@@ -531,8 +532,23 @@ a.c-pub-byline:hover strong {
   line-height: 1.7;
 }
 
+.c-pub-hero__package-id {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-pub-hero__package-id code {
+  font-variant-numeric: tabular-nums;
+}
+
 .c-pub-hero__meta {
   display: flex;
+  inline-size: 100%;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
@@ -546,8 +562,36 @@ a.c-pub-byline:hover strong {
   font-variant-numeric: tabular-nums;
 }
 
+.c-pub-hero__controls {
+  display: grid;
+  inline-size: 100%;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.c-pub-hero__details {
+  display: flex;
+  inline-size: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.c-pub-hero__details > .c-package-download-count {
+  margin-inline-start: auto;
+}
+
 .c-pub-hero__actions {
+  inline-size: 100%;
+  min-width: 0;
   padding-top: var(--space-1);
+}
+
+.c-pub-hero__actions .c-pub-release-actions {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
 }
 
 .c-pub-hero__actions .c-pub-release-actions__buttons {
@@ -592,107 +636,7 @@ a.c-pub-byline:hover strong {
   border: 0;
 }
 
-/* ---- README 安全预览排版 ---- */
-.c-pub-readme {
-  color: color-mix(in srgb, var(--text) 92%, transparent);
-  font-size: var(--text-md);
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-
-.c-pub-readme > :first-child {
-  margin-top: 0;
-}
-
-.c-pub-readme > :last-child {
-  margin-bottom: 0;
-}
-
-.c-pub-readme h1,
-.c-pub-readme h2,
-.c-pub-readme h3,
-.c-pub-readme h4,
-.c-pub-readme h5,
-.c-pub-readme h6 {
-  margin: 1.75em 0 0.65em;
-  scroll-margin-block-start: calc(
-    var(--mobile-shell-topbar-size, 4rem)
-    + env(safe-area-inset-top, 0rem)
-    + 1rem
-  );
-  font-family: var(--font-serif);
-  line-height: 1.3;
-}
-
-.c-pub-readme h1,
-.c-pub-readme h2 {
-  padding-bottom: 0.4em;
-  border-bottom: 0.0625rem solid var(--line);
-}
-
-.c-pub-readme p,
-.c-pub-readme ul,
-.c-pub-readme ol,
-.c-pub-readme blockquote,
-.c-pub-readme pre,
-.c-pub-readme table {
-  margin-block: 1em;
-}
-
-.c-pub-readme a {
-  color: var(--gold-bright);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--gold) 48%, transparent);
-  text-underline-offset: 0.2em;
-}
-
-.c-pub-readme blockquote {
-  margin-inline: 0;
-  padding: var(--space-1) var(--space-4);
-  border-left: 0.1875rem solid var(--gold);
-  color: var(--text-muted);
-}
-
-.c-pub-readme pre {
-  overflow-x: auto;
-  padding: var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-  font-size: var(--text-sm);
-  line-height: 1.65;
-}
-
-.c-pub-readme :not(pre) > code {
-  padding: 0.15em 0.35em;
-  border-radius: var(--radius-sm);
-  color: var(--gold-bright);
-  background: var(--panel-soft);
-  font-size: 0.85em;
-}
-
-.c-pub-readme table {
-  display: block;
-  overflow-x: auto;
-  border-collapse: collapse;
-}
-
-.c-pub-readme th,
-.c-pub-readme td {
-  padding: var(--space-2) var(--space-3);
-  border: 0.0625rem solid var(--line);
-  text-align: left;
-}
-
-.c-pub-readme img {
-  display: block;
-  max-inline-size: 100%;
-  block-size: auto;
-  margin-block: 1em;
-  border-radius: var(--radius-md);
-}
-
-.c-pub-readme__omitted-image {
+.c-pub-markdown-image-note {
   display: inline-flex;
   padding: var(--space-2) var(--space-3);
   border: 0.0625rem dashed var(--line-strong);
@@ -1440,6 +1384,16 @@ a.c-pub-chip:hover {
   .c-pub-loading__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .c-pub-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
+    align-items: start;
+    column-gap: var(--space-6);
+  }
+
+  .c-pub-release {
+    padding-block-start: var(--space-4);
+  }
 }
 
 @media (min-width: 64rem) {
@@ -1450,12 +1404,6 @@ a.c-pub-chip:hover {
   .c-pub-release__sidebar {
     position: sticky;
     top: 4.5rem;
-  }
-
-  .c-pub-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
-    align-items: start;
-    column-gap: var(--space-6);
   }
 }
 

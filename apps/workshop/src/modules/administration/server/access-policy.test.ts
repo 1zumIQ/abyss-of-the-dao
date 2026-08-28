@@ -1,5 +1,6 @@
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { requireCardManifestAdministrationAccess } from './access-policy';
@@ -16,7 +17,7 @@ async function primarySessionRequest(): Promise<Request> {
     username: 'reader',
     displayName: 'Reader',
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environment), new Date('2026-08-10T00:00:00Z'));
+  }, readAuthSessionRuntimeConfig(environment), DAOYUAN_WIKI_LEGAL_VERSION, new Date('2026-08-10T00:00:00Z'));
   return new Request(
     'https://preview.example.com/workshop/api/admin/card-manifests',
     { headers: { Cookie: `daoyuan-session-development=${token}` } },

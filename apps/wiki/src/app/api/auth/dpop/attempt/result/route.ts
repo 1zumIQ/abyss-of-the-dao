@@ -8,7 +8,7 @@ import {
   parseDpopAttemptResultRequest,
   pollDpopConsumerAttempt,
 } from '@/modules/auth/dpop-consumer/server';
-import { evaluateApplauseWriteBrowserAttestation } from '@/modules/catalog/applause/server';
+import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
   AUTH_NO_STORE_HEADERS,
   authError,
@@ -27,7 +27,7 @@ function resultJson(result: DpopAttemptResultResponse): Response {
 }
 
 export async function POST(request: Request) {
-  if (!evaluateApplauseWriteBrowserAttestation(request).ok) {
+  if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
   try {

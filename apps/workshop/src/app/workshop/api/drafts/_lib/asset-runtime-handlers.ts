@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  getWorkshopAuthoringRuntime,
+  getWorkshopAuthoringRequestService,
 } from '@/modules/authoring/server/runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
@@ -12,6 +12,6 @@ import { createWorkshopDraftAssetHttpHandlers } from './asset-handlers';
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
 export const workshopDraftAssetHttpHandlers = createWorkshopDraftAssetHttpHandlers({
-  getRequestService: () => getWorkshopAuthoringRuntime(requestIdentity).requestService,
+  getRequestService: () => getWorkshopAuthoringRequestService(requestIdentity),
   environment: process.env,
 });

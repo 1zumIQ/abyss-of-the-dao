@@ -1,7 +1,9 @@
 import {
   publicationAttemptLeaseExpiredFailureV1,
-  type PublicationFailureV1,
-} from '@/modules/publication/domain';
+} from '@/modules/publication/domain/attempt';
+import type {
+  PublicationFailureV1,
+} from '@/modules/publication/domain/shared';
 
 const statusPresentation = Object.freeze({
   pending: { label: '等待发布', variant: 'outline' },

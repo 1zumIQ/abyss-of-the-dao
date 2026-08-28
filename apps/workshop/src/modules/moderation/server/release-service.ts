@@ -33,6 +33,11 @@ const failureMessages = Object.freeze({
 
 export type WorkshopPackageReleaseModerationClock = () => Date;
 
+export type WorkshopPackageReleaseModerationCommit = Readonly<{
+  mutation: WorkshopPackageReleaseModerationMutationV1;
+  registryRequestId: string | null;
+}>;
+
 export type WorkshopPackageReleaseReadService<Transaction> = Readonly<{
   readPackageReleases: (
     actor: WorkshopActor,
@@ -47,12 +52,12 @@ export type WorkshopPackageReleaseModerationService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<WorkshopPackageReleaseModerationMutationV1>;
+  ) => Promise<WorkshopPackageReleaseModerationCommit>;
   restoreRelease: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<WorkshopPackageReleaseModerationMutationV1>;
+  ) => Promise<WorkshopPackageReleaseModerationCommit>;
 }>;
 
 function requireHiddenModerationCapability(actor: WorkshopActor): void {
@@ -101,9 +106,14 @@ function readOccurredAt(now: WorkshopPackageReleaseModerationClock): string {
 
 function unwrapPersistenceResult(
   result: WorkshopPackageReleaseModerationPersistenceResult,
-): WorkshopPackageReleaseModerationMutationV1 {
+): WorkshopPackageReleaseModerationCommit {
   if (result.ok) {
-    return workshopPackageReleaseModerationMutationSchemaV1.parse(result.value);
+    return Object.freeze({
+      mutation: workshopPackageReleaseModerationMutationSchemaV1.parse(
+        result.value,
+      ),
+      registryRequestId: result.registryRequestId,
+    });
   }
   throw new WorkshopReleaseModerationError(
     result.code,

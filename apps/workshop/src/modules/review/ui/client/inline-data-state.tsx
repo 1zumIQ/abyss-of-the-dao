@@ -1,6 +1,8 @@
 'use client';
 
-import { RefreshActionButton } from '@/modules/shell/ui';
+import {
+  RefreshActionButton,
+} from '@/modules/shell/ui/RefreshActionButton';
 
 export function ReviewInlineDataState({
   error,

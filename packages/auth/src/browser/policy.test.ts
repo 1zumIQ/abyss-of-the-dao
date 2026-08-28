@@ -47,8 +47,11 @@ describe('AuthPlanPolicy', () => {
     })).toMatchObject({ plan: { navigation: 'redirect', session: 'primary-cookie' } });
   });
 
-  it('keeps the verified external navigation choice pure', () => {
-    expect(selectAuthPlan(input('wiki-iframe', {
+  it.each([
+    'wiki-iframe',
+    'workshop-tavern-iframe',
+  ] as const)('keeps the verified external navigation choice pure for %s', (surface) => {
+    expect(selectAuthPlan(input(surface, {
       ...AVAILABLE,
       externalBrowser: 'available',
     }))).toMatchObject({ plan: { navigation: 'external-browser', session: 'embed-cookie' } });

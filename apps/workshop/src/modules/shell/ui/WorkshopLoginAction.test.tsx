@@ -9,7 +9,10 @@ import {
 } from '@testing-library/react';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  decodeDiscordAuthStartRequest,
   encodeAuthResultMessage,
+  encodeDiscordAuthStartResponse,
 } from '@daoyuan/auth/contracts';
 import { useRouter } from 'next/navigation';
 import {
@@ -51,6 +54,16 @@ function authenticatedSessionResponse(): Response {
   });
 }
 
+function unauthenticatedSessionResponse(): Response {
+  return new Response(JSON.stringify({
+    schemaVersion: 2,
+    data: { authenticated: false, reason: 'cookie-missing' },
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 describe('WorkshopLoginAction', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -65,28 +78,78 @@ describe('WorkshopLoginAction', () => {
       closed: false,
       close: vi.fn(),
       focus: vi.fn(),
+      location: { replace: vi.fn() },
     };
     const openMock = vi.fn().mockReturnValue(popup);
-    const fetchMock = vi.fn().mockResolvedValue(authenticatedSessionResponse());
+    let sessionReads = 0;
+    const authorizeUrl = 'https://discord.com/oauth2/authorize?client_id=workshop-test';
+    const fetchMock = vi.fn().mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        sessionReads += 1;
+        return sessionReads === 1
+          ? unauthenticatedSessionResponse()
+          : authenticatedSessionResponse();
+      }
+      if (url === '/api/auth/discord/start') {
+        return Response.json(encodeDiscordAuthStartResponse({ authorizeUrl }), {
+          status: 201,
+        });
+      }
+      throw new Error(`Unexpected request ${url} ${String(init?.method)}`);
+    });
     vi.stubGlobal('open', openMock);
     vi.stubGlobal('fetch', fetchMock);
 
-    render(
-      <WorkshopBrowserAuthProvider>
-        <WorkshopLoginAction
-          className="c-button"
-          returnTo="/workshop/admin/packages?status=active#current"
-        />
-      </WorkshopBrowserAuthProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    await act(async () => {
+      render(
+        <WorkshopBrowserAuthProvider>
+          <WorkshopLoginAction
+            className="c-button"
+            returnTo="/workshop/admin/packages?status=active#current"
+          />
+        </WorkshopBrowserAuthProvider>,
+      );
+    });
+    const login = screen.getByRole('button', { name: '使用 Discord 登录' });
+    expect(login).toBeDisabled();
+    expect(openMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: '《协议与声明》' }))
+      .toHaveAttribute('href', '/legal/disclaimer');
+    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    expect(login).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(login);
+    });
 
     expect(openMock).toHaveBeenCalledTimes(1);
-    const startUrl = new URL(String(openMock.mock.calls[0]?.[0]));
-    expect(startUrl.searchParams.get('mode')).toBe('popup');
-    expect(startUrl.searchParams.get('returnTo'))
-      .toBe('/workshop/admin/packages?status=active#current');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(openMock).toHaveBeenCalledWith(
+      '',
+      'daoyuan-discord-oauth',
+      expect.stringContaining('popup=yes'),
+    );
+    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(authorizeUrl));
+    const startCall = fetchMock.mock.calls.find(([input]) => (
+      String(input) === '/api/auth/discord/start'
+    ));
+    expect(startCall?.[1]).toEqual(expect.objectContaining({
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+    }));
+    const startRequest = decodeDiscordAuthStartRequest(
+      JSON.parse(String(startCall?.[1]?.body)),
+    );
+    expect(startRequest).toEqual(expect.objectContaining({
+      surface: 'prompt',
+      mode: 'popup',
+      returnTo: '/workshop/admin/packages?status=active#current',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }));
 
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
@@ -101,6 +164,7 @@ describe('WorkshopLoginAction', () => {
     });
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(sessionReads).toBe(2);
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       credentials: 'include',
       cache: 'no-store',

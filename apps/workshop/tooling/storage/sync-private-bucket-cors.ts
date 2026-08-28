@@ -7,7 +7,6 @@ import {
   type BucketCorsPolicy,
   type BucketCorsTarget,
 } from './bucket-cors';
-
 export type PrivateBucketCorsDependencies = BucketCorsDependencies;
 export type PrivateBucketCorsPolicy = BucketCorsPolicy;
 export type PrivateBucketCorsTarget = BucketCorsTarget;
@@ -31,11 +30,9 @@ export function privateBucketCorsPolicy(
   return {
     rules: [{
       allowed: {
-        methods: ['GET', 'PUT'],
+        methods: ['GET'],
         origins: [...workshopBucketCorsOrigins(target)],
-        headers: ['Content-Type', 'If-None-Match'],
       },
-      exposeHeaders: ['ETag'],
     }],
   };
 }

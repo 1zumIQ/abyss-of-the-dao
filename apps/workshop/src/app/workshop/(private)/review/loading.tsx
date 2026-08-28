@@ -1,4 +1,4 @@
-import { ReviewPage } from '@/modules/review/ui';
+import { ReviewPage } from '@/modules/review/ui/review-page';
 
 export default function WorkshopReviewLoading() {
   return (

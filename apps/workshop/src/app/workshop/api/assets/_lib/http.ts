@@ -3,14 +3,10 @@ import 'server-only';
 import {
   isAuthenticWorkshopImageError,
   workshopImageErrorCodeSchema,
+  workshopImageFailurePhaseSchema,
+  workshopImageProviderFailureReasonSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
-import {
-  isAuthenticWorkshopImageRequestProtocolError,
-} from '@/modules/assets/server/request-service';
-import {
-  isAuthenticWorkshopImageAssetRuntimeConfigurationError,
-} from '@/modules/assets/server/runtime';
 import {
   isAuthenticWorkshopIdentityError,
   workshopIdentityErrorCodeSchema,
@@ -21,7 +17,7 @@ import {
 } from '@/platform/blob/server/errors';
 import {
   isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
-} from '#workshop/provider/blob';
+} from '#workshop/provider/blob-config';
 import {
   isAuthenticWorkshopDatabaseConfigurationError,
 } from '@/platform/database/contract';
@@ -30,11 +26,8 @@ import {
 } from '@/modules/identity/server/config';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
-  WORKSHOP_API_JSON_MAX_BYTES,
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  parseWorkshopJson,
-  type ParsedWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
@@ -46,7 +39,6 @@ import {
 } from '@/platform/observability';
 
 export const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_ASSET_JSON_MAX_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
 
 const transportErrorCodeSchema = z.enum([
   'INVALID_REQUEST',
@@ -91,7 +83,6 @@ const imageErrorMessages: Readonly<Record<WorkshopImageErrorCode, string>> = Obj
   UPLOAD_INTENT_STATE_CONFLICT: 'The image upload is not in the required state',
   UPLOAD_DECLARED_SIZE_MISMATCH: 'The uploaded image size does not match its declaration',
   PRIVATE_BLOB_QUOTA_EXCEEDED: 'The Workshop private image quota would be exceeded',
-  QUARANTINE_OBJECT_NOT_FOUND: 'The uploaded source image is unavailable',
   SOURCE_SIZE_EXCEEDED: 'The source image is too large',
   SOURCE_MEDIA_TYPE_UNSUPPORTED: 'The source image type is not supported',
   SOURCE_MEDIA_TYPE_MISMATCH: 'The source image type does not match its bytes',
@@ -103,6 +94,7 @@ const imageErrorMessages: Readonly<Record<WorkshopImageErrorCode, string>> = Obj
   NORMALIZED_SIZE_EXCEEDED: 'The normalized image is too large',
   NORMALIZATION_CAPACITY_EXCEEDED: 'Image normalization is busy; retry shortly',
   NORMALIZATION_FAILED: 'The source image could not be normalized',
+  NORMALIZATION_PROVIDER_UNAVAILABLE: 'Image normalization provider is temporarily unavailable',
   PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is unavailable',
   ASSET_NOT_FOUND: 'The requested draft asset does not exist',
@@ -117,7 +109,6 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
   UPLOAD_INTENT_STATE_CONFLICT: 409,
   UPLOAD_DECLARED_SIZE_MISMATCH: 422,
   PRIVATE_BLOB_QUOTA_EXCEEDED: 413,
-  QUARANTINE_OBJECT_NOT_FOUND: 404,
   SOURCE_SIZE_EXCEEDED: 413,
   SOURCE_MEDIA_TYPE_UNSUPPORTED: 415,
   SOURCE_MEDIA_TYPE_MISMATCH: 415,
@@ -129,6 +120,7 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
   NORMALIZED_SIZE_EXCEEDED: 413,
   NORMALIZATION_CAPACITY_EXCEEDED: 429,
   NORMALIZATION_FAILED: 422,
+  NORMALIZATION_PROVIDER_UNAVAILABLE: 503,
   PRIVATE_IMAGE_NOT_FOUND: 404,
   PRIVATE_IMAGE_NOT_AVAILABLE: 404,
   ASSET_NOT_FOUND: 404,
@@ -140,13 +132,11 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
 const protocolBoundarySchema = z.enum(['request', 'policy', 'provider']);
 const deploymentEnvironmentSchema = z.enum(['preview', 'production']);
 const assetConfigurationVariableSchema = z.enum([
-  'PUBLIC_SITE_ORIGIN',
   'DAOYUAN_ENVIRONMENT',
   'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
   'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
   'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
   'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-  'DAOYUAN_WORKSHOP_UPLOAD_CALLBACK_HMAC_KEY',
   'VERCEL_ENV',
   'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
   'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
@@ -180,12 +170,16 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
     if (isAuthenticWorkshopImageError(error)) {
       const parsedCode = workshopImageErrorCodeSchema.safeParse(error.code);
       if (!parsedCode.success) throw new Error('Invalid image error projection');
+      const parsedPhase = workshopImageFailurePhaseSchema.safeParse(error.phase);
+      const parsedReason = workshopImageProviderFailureReasonSchema.safeParse(error.reason);
       return Object.freeze({
         code: parsedCode.data,
         status: imageErrorStatuses[parsedCode.data],
         error: parseAssetProjection({
           kind: 'WorkshopImageError',
           code: parsedCode.data,
+          ...(parsedPhase.success ? { phase: parsedPhase.data } : {}),
+          ...(parsedReason.success ? { reason: parsedReason.data } : {}),
         }),
       });
     }
@@ -205,21 +199,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
         }),
       });
     }
-    if (isAuthenticWorkshopImageRequestProtocolError(error)) {
-      const boundary = protocolBoundarySchema.safeParse(error.boundary);
-      if (!boundary.success || boundary.data === 'provider') {
-        throw new Error('Invalid image protocol projection');
-      }
-      return Object.freeze({
-        code: boundary.data === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
-        status: boundary.data === 'request' ? 400 : 503,
-        error: parseAssetProjection({
-          kind: 'WorkshopImageRequestProtocolError',
-          code: 'WORKSHOP_IMAGE_REQUEST_PROTOCOL_INVALID',
-          classification: boundary.data,
-        }),
-      });
-    }
     if (isAuthenticWorkshopBlobProtocolError(error)) {
       const boundary = protocolBoundarySchema.safeParse(error.boundary);
       if (!boundary.success) throw new Error('Invalid Blob protocol projection');
@@ -230,19 +209,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
           kind: 'WorkshopBlobProtocolError',
           code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
           classification: boundary.data,
-        }),
-      });
-    }
-    if (isAuthenticWorkshopImageAssetRuntimeConfigurationError(error)) {
-      const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
-      if (!variable.success) throw new Error('Invalid image configuration projection');
-      return Object.freeze({
-        code: 'SERVICE_UNAVAILABLE',
-        status: 503,
-        error: parseAssetProjection({
-          kind: 'WorkshopImageAssetRuntimeConfigurationError',
-          code: 'WORKSHOP_IMAGE_ASSET_RUNTIME_CONFIGURATION_INVALID',
-          variableName: variable.data,
         }),
       });
     }
@@ -358,11 +324,4 @@ export function projectWorkshopAssetError(
   });
 }
 
-export function mapWorkshopAssetError(error: unknown): Response {
-  return projectWorkshopAssetError(error).response;
-}
-
-export type ParsedWorkshopAssetJson<Value> = ParsedWorkshopJson<Value>;
-
-export const parseWorkshopAssetJson = parseWorkshopJson;
 export { hasNoQueryParameters };

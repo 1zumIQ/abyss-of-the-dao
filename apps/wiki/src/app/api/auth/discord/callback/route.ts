@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
       clearOAuthStateCookie(response, cookieName, config);
       return response;
     }
-    const created = await createDiscordSessionToken(identity, config);
+    const created = await createDiscordSessionToken(identity, config, state.legalVersion);
     if (state.mode === 'external') {
       let completed = false;
       try {

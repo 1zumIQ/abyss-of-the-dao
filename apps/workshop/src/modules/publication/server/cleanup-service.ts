@@ -50,7 +50,6 @@ const TERMINAL_WORKFLOW_STATUSES = new Set([
 ] as const);
 
 const CLEANUP_BATCH_STALE_MS = 5 * 60 * 1_000;
-const CLEANUP_WORKFLOW_POLL_MS = 2 * 60 * 60 * 1_000;
 const CLEANUP_ITEM_TIMEOUT_MS = 45 * 1_000;
 const CLEANUP_ITEM_CONCURRENCY = 2;
 const CLEANUP_ITEMS_PER_BATCH_CLAIM = 4;
@@ -67,7 +66,7 @@ export type WorkshopPublicationCleanupExecutionResult =
   | Readonly<{ status: 'completed' }>
   | Readonly<{ status: 'terminal' }>
   | Readonly<{ status: 'continue' }>
-  | Readonly<{ status: 'workflow_wait'; nextAttemptAt: string }>
+  | Readonly<{ status: 'workflow_wait' }>
   | Readonly<{ status: 'not_due'; nextAttemptAt: string }>
   | Readonly<{ status: 'lease_held'; retryAt: string }>
   | Readonly<{ status: 'retryable'; nextAttemptAt: string }>;
@@ -694,14 +693,8 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       ));
       if (!changed) throw new PublicationCleanupFenceLostError();
     }
-    const continuation = now();
     return hasActiveRuns
-      ? Object.freeze({
-          status: 'workflow_wait',
-          nextAttemptAt: new Date(
-            continuation.getTime() + CLEANUP_WORKFLOW_POLL_MS,
-          ).toISOString(),
-        })
+      ? Object.freeze({ status: 'workflow_wait' })
       : Object.freeze({ status: 'continue' });
   }
 

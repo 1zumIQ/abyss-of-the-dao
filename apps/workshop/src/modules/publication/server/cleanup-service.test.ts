@@ -335,8 +335,6 @@ function privateBlobPlatform() {
       get,
       delete: deleteObject,
       put: vi.fn(),
-      issueUploadGrant: vi.fn(),
-      handleUpload: vi.fn(),
     },
   } as unknown as WorkshopBlobPlatformPort;
   return { deleteObject, get, head, platform, publicGet, publicHead };
@@ -581,7 +579,6 @@ describe('Workshop publication cleanup service', () => {
       async (runId) => statuses.get(runId),
     ).runCleanup()).resolves.toEqual({
       status: 'workflow_wait',
-      nextAttemptAt: '2026-07-19T03:01:00.000Z',
     });
     expect(port.recordWorkflowRunsTerminal).toHaveBeenCalledWith(
       transaction,

@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import {
-  cleanup,
   fireEvent,
   render,
   screen,
@@ -129,7 +128,7 @@ function editorModel(
       slug: 'test-mod',
       removedAt: null,
     },
-    workflowStatus: 'draft',
+    stage: 'draft',
     draft: {
       draftId,
       revision: 7,
@@ -213,6 +212,8 @@ function deferred<Value>() {
 
 beforeEach(() => {
   navigation.push.mockReset();
+  api.startValidation.mockReset();
+  api.submitDraft.mockReset();
   api.createNextVersionDraft.mockReset();
   api.deleteUnpublishedPackage.mockReset();
 });
@@ -251,12 +252,14 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.getByRole('button', { name: '编辑' })).toBeEnabled();
   });
 
-  it('keeps the release actions enabled for an editable draft', () => {
+  it('requires a current passing validation before submission', () => {
     renderWorkspace();
 
     expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByText(/先运行完整校验/u)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '删除作品' })).toBeEnabled();
+    expect(api.submitDraft).not.toHaveBeenCalled();
   });
 
   it('keeps package deletion behind confirmation and disables it while pending', async () => {
@@ -281,7 +284,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
   it('disables the release actions while the draft is frozen', () => {
     renderWorkspace(editorModel({
-      workflowStatus: 'submitted',
+      stage: 'awaiting_review',
       draft: {
         draftId,
         revision: 8,
@@ -318,7 +321,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
         frozen: true,
         updatedAt: '2026-07-19T10:01:00.000Z',
       },
-      workflowStatus: 'submitted',
+      stage: 'awaiting_review',
       validation: null,
       submission: {
         submissionId: '01890d57-02d8-7cc1-98a1-123456789a04',
@@ -335,7 +338,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       nextOffset: null,
     });
 
-    renderWorkspace();
+    renderWorkspace(editorModel({ validation: readModelRun() }));
 
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
@@ -375,20 +378,21 @@ describe('VersionSubmissionWorkspace release controls', () => {
         frozen: false,
         updatedAt: '2026-07-19T09:00:00.000Z',
       },
-      workflowStatus: 'draft',
+      stage: 'draft',
       validation: null,
       submission: null,
       rejection: null,
       publication: null,
     });
 
-    renderWorkspace();
+    renderWorkspace(editorModel({ validation: readModelRun() }));
 
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
     const notice = await screen.findByText('校验服务无法完成本次检查。');
     expect(notice).toHaveAttribute('data-tone', 'error');
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    expect(screen.getByText(/重新校验/u)).toBeInTheDocument();
   });
 
   it('renders the reserved notice slot without a message by default', () => {
@@ -412,17 +416,41 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
-  it('locks both release actions while a validation run is queued or running', () => {
-    for (const status of ['queued', 'running'] as const) {
-      renderWorkspace(editorModel({
-        validation: readModelRun({ status, canSubmit: false }),
-      }));
+  it('reuses the author validation command for an explicit queued start retry', async () => {
+    api.startValidation.mockResolvedValue({
+      purpose: 'draft_gate',
+      validationRunId: runId,
+      revision: 7,
+      rulesetVersion: 'workshop-v1',
+      matchesDraftRevision: true,
+      staleReasons: [],
+      isStale: false,
+      status: 'queued',
+      canSubmit: false,
+    });
+    renderWorkspace(editorModel({
+      validation: readModelRun({ status: 'queued', canSubmit: false }),
+    }));
 
-      expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    const retry = screen.getByRole('button', { name: '重试启动' });
+    expect(retry).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    fireEvent.click(retry);
 
-      cleanup();
-    }
+    await waitFor(() => {
+      expect(api.startValidation).toHaveBeenCalledWith(draftId, 7);
+    });
+    expect(api.startValidation).toHaveBeenCalledOnce();
+    expect(api.submitDraft).not.toHaveBeenCalled();
+  });
+
+  it('locks both release actions while a validation run is running', () => {
+    renderWorkspace(editorModel({
+      validation: readModelRun({ status: 'running', canSubmit: false }),
+    }));
+
+    expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
   });
 
   it('re-enables the release actions once the run completes without submitting', async () => {

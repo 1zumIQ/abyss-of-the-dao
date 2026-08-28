@@ -1,15 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const blob = vi.hoisted(() => ({
-  put: vi.fn(),
-  upload: vi.fn(),
-}));
-
-vi.mock('@vercel/blob/client', () => ({
-  put: blob.put,
-  upload: blob.upload,
-}));
-
 import {
   getBasicSection,
 } from './basic';
@@ -42,8 +32,6 @@ const validationIdentity = Object.freeze({
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  blob.put.mockReset();
-  blob.upload.mockReset();
 });
 
 describe('Workshop authoring failure presentation', () => {
@@ -82,7 +70,9 @@ describe('Workshop authoring failure presentation', () => {
     ['PRIVATE_BLOB_QUOTA_EXCEEDED', '图片空间'],
     ['SOURCE_SIZE_EXCEEDED', '原始图片文件'],
     ['NORMALIZED_SIZE_EXCEEDED', '规范化后的文件'],
-  ])('distinguishes the %s quota or size failure', (code, visibleGuidance) => {
+    ['NORMALIZATION_FAILED', '服务端未能完成图片规范化'],
+    ['NORMALIZATION_PROVIDER_UNAVAILABLE', '图片处理服务暂时不可用'],
+  ])('distinguishes the %s authoring failure', (code, visibleGuidance) => {
     expect(presentWorkshopAuthoringFailure(
       new WorkshopAuthoringApiError(413, code, 'private server detail'),
       '操作未完成',
@@ -208,18 +198,93 @@ describe('Workshop published package editing transport', () => {
 
 describe('Workshop authoring image upload preflight', () => {
   const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789a03';
-  const begunEnvelope = (uploadGrant: string) => ({
+  const uploadStartedAt = Date.parse('2030-01-01T00:00:00.000Z');
+  const uploadDeadlineAt = '2030-01-01T00:03:00.000Z';
+  const begunEnvelope = () => ({
     schemaVersion: 1,
     data: {
       uploadIntentId,
-      serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
       status: 'reserved',
-      expiresAt: '2030-01-01T00:00:00.000Z',
+      uploadDeadlineAt,
       maximumSizeInBytes: 10 * 1024 * 1024,
       allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      uploadGrant,
     },
   });
+  const normalizedEnvelope = {
+    schemaVersion: 1,
+    data: {
+      uploadIntentId,
+      status: 'ready',
+      normalizerVersion: 'static-lossless-webp-v3',
+      mimeType: 'image/webp',
+      width: 1,
+      height: 1,
+      byteLength: 4,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    },
+  };
+  const attachedEnvelope = {
+    schemaVersion: 1,
+    data: {
+      draftId,
+      assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a04',
+      revision: 8,
+      status: 'attached',
+    },
+  };
+
+  class MockXMLHttpRequest extends EventTarget {
+    static readonly instances: MockXMLHttpRequest[] = [];
+    static responder: (request: MockXMLHttpRequest) => void = () => undefined;
+
+    readonly upload = new EventTarget();
+    readonly requestHeaders = new Headers();
+    method = '';
+    url = '';
+    body: Document | XMLHttpRequestBodyInit | null = null;
+    response: unknown = null;
+    responseType: XMLHttpRequestResponseType = '';
+    status = 0;
+    timeout = 0;
+    withCredentials = false;
+
+    constructor() {
+      super();
+      MockXMLHttpRequest.instances.push(this);
+    }
+
+    open(method: string, url: string): void {
+      this.method = method;
+      this.url = url;
+    }
+
+    setRequestHeader(name: string, value: string): void {
+      this.requestHeaders.set(name, value);
+    }
+
+    send(body: Document | XMLHttpRequestBodyInit | null = null): void {
+      this.body = body;
+      MockXMLHttpRequest.responder(this);
+    }
+  }
+
+  function progressEvent(loaded: number, total: number): Event {
+    const event = new Event('progress');
+    Object.defineProperties(event, {
+      lengthComputable: { value: true },
+      loaded: { value: loaded },
+      total: { value: total },
+    });
+    return event;
+  }
+
+  function installXhr(
+    responder: (request: MockXMLHttpRequest) => void,
+  ): void {
+    MockXMLHttpRequest.instances.length = 0;
+    MockXMLHttpRequest.responder = responder;
+    vi.stubGlobal('XMLHttpRequest', MockXMLHttpRequest);
+  }
 
   function validFile(): File {
     vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({
@@ -234,20 +299,83 @@ describe('Workshop authoring image upload preflight', () => {
     );
   }
 
-  it('uses a precommit grant and preserves the upload error when cancellation fails', async () => {
-    const originalError = new Error('provider upload failed');
-    blob.put.mockRejectedValue(originalError);
+  it('posts the exact file to normalization with the absolute deadline and progress', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
+    const onProgress = vi.fn();
+    installXhr((request) => {
+      request.upload.dispatchEvent(progressEvent(2, 4));
+      request.status = 200;
+      request.response = normalizedEnvelope;
+      request.dispatchEvent(new Event('load'));
+    });
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const pathname = String(input);
       if (pathname === '/workshop/api/assets/upload-intents') {
         const command = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
         expect(command.data.declaredMediaType).toBe('image/png');
-        return new Response(JSON.stringify(begunEnvelope('opaque-precommit-grant')), {
+        expect(command.data.declaredByteLength).toBe(4);
+        return new Response(JSON.stringify(begunEnvelope()), {
           status: 201,
           headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (pathname.endsWith('/cancel')) throw new TypeError('cancellation network failed');
+      if (pathname.endsWith('/attach')) {
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          data: {
+            draftId,
+            expectedRevision: 7,
+            operation: { kind: 'create', path: 'assets/source.webp' },
+          },
+        });
+        return new Response(JSON.stringify(attachedEnvelope), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+    const file = validFile();
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file,
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      onProgress,
+    })).resolves.toEqual({
+      normalized: normalizedEnvelope.data,
+      attached: attachedEnvelope.data,
+    });
+
+    const xhr = MockXMLHttpRequest.instances[0];
+    expect(xhr).toMatchObject({
+      method: 'POST',
+      url: `/workshop/api/assets/upload-intents/${uploadIntentId}/normalize`,
+      withCredentials: true,
+      responseType: 'json',
+      timeout: 3 * 60 * 1_000,
+      body: file,
+    });
+    expect(xhr?.requestHeaders.get('content-type')).toBe('image/png');
+    expect(onProgress).toHaveBeenNthCalledWith(1, 50);
+    expect(onProgress).toHaveBeenNthCalledWith(2, 100);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
+      .toBe(false);
+  });
+
+  it('best-effort cancels an interrupted binary upload and preserves its error', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
+    installXhr((request) => request.dispatchEvent(new Event('error')));
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        return new Response(JSON.stringify(begunEnvelope()), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/cancel')) {
+        throw new TypeError('cancellation network failed');
+      }
       throw new Error(`Unexpected request: ${pathname}`);
     });
 
@@ -256,26 +384,76 @@ describe('Workshop authoring image upload preflight', () => {
       expectedRevision: 7,
       file: validFile(),
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
-    })).rejects.toBe(originalError);
+    })).rejects.toMatchObject({
+      name: 'DraftMutationRequestError',
+      uncertain: true,
+      message: '图片上传连接中断，正在终止本次上传',
+    });
 
-    expect(blob.put).toHaveBeenCalledWith(
-      `quarantine/${uploadIntentId}/source`,
-      expect.any(File),
-      expect.objectContaining({ token: 'opaque-precommit-grant', multipart: false }),
-    );
-    expect(blob.upload).not.toHaveBeenCalled();
-    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(true);
-    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/uploads'))).toBe(false);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
+      .toBe(true);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/attach')))
+      .toBe(false);
   });
 
-  it('rejects a begin response without the required precommit grant', async () => {
+  it('cancels a deterministic normalization failure without rewriting it', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
+    installXhr((request) => {
+      request.status = 422;
+      request.response = {
+        schemaVersion: 1,
+        data: {
+          code: 'NORMALIZATION_FAILED',
+          message: 'Image normalization failed',
+        },
+      };
+      request.dispatchEvent(new Event('load'));
+    });
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        return new Response(JSON.stringify(begunEnvelope()), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/cancel')) {
+        return new Response(JSON.stringify({
+          schemaVersion: 1,
+          data: { uploadIntentId, status: 'expired' },
+        }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+    })).rejects.toMatchObject({
+      name: 'WorkshopAuthoringApiError',
+      code: 'NORMALIZATION_FAILED',
+      status: 422,
+    });
+
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
+      .toBe(true);
+  });
+
+  it('rejects a begin response without its required upload deadline', async () => {
+    installXhr(() => {
+      throw new Error('XMLHttpRequest must not start');
+    });
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const pathname = String(input);
       if (pathname === '/workshop/api/assets/upload-intents') {
-        const response = begunEnvelope('opaque-precommit-grant');
+        const response = begunEnvelope();
         return new Response(JSON.stringify({
           ...response,
-          data: { ...response.data, uploadGrant: undefined },
+          data: { ...response.data, uploadDeadlineAt: undefined },
         }), {
           status: 201,
           headers: { 'Content-Type': 'application/json' },
@@ -291,11 +469,10 @@ describe('Workshop authoring image upload preflight', () => {
       operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
     })).rejects.toThrow('不兼容');
 
-    expect(blob.upload).not.toHaveBeenCalled();
-    expect(blob.put).not.toHaveBeenCalled();
+    expect(MockXMLHttpRequest.instances).toHaveLength(0);
   });
 
-  it('rejects invalid source dimensions before creating an intent or uploading bytes', async () => {
+  it('rejects invalid source dimensions before creating an intent or sending bytes', async () => {
     const close = vi.fn();
     const decode = vi.fn().mockResolvedValue({
       close,
@@ -324,7 +501,6 @@ describe('Workshop authoring image upload preflight', () => {
     expect(decode).toHaveBeenCalledWith(file);
     expect(close).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
-    expect(blob.upload).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid media declaration without decoding or network I/O', async () => {
@@ -346,6 +522,5 @@ describe('Workshop authoring image upload preflight', () => {
 
     expect(decode).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
-    expect(blob.upload).not.toHaveBeenCalled();
   });
 });

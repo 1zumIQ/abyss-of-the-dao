@@ -6,21 +6,21 @@ import {
   listReviewQueueQuerySchemaV1,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
-import type { WorkshopPublicationOperationsQuery } from '@/modules/publication/domain';
+import type {
+  WorkshopPublicationOperationsQuery,
+} from '@/modules/publication/domain/browser-transport';
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
+import { PublicationOperations } from '@/modules/review/ui/publication-operations';
+import { ReviewPage } from '@/modules/review/ui/review-page';
+import { ReviewQueue } from '@/modules/review/ui/review-queue';
+import { PublicationRetry } from '@/modules/review/ui/client/publication-retry';
 import {
-  ReviewPage,
-  ReviewQueue,
-  PublicationOperations,
-} from '@/modules/review/ui';
-import {
-  PublicationRetry,
   ReviewDataFailure,
   ReviewStaleData,
-} from '@/modules/review/ui/client';
-import { StatePanel } from '@/modules/shell/ui';
+} from '@/modules/review/ui/client/review-data-failure';
+import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
 
 import {
   useReviewPublicationOperations,

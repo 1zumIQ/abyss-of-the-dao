@@ -107,9 +107,14 @@ function EntryDetailSettings({
 }
 
 function WorldbookEntryDetail({
+  allowedImageUrls,
   entity,
   entryId,
-}: Readonly<{ entity: WorldbookEntity; entryId: string }>) {
+}: Readonly<{
+  allowedImageUrls: readonly string[];
+  entity: WorldbookEntity;
+  entryId: string;
+}>) {
   const { worldbook } = entity;
   const galleryImages = entity.images.map((image) => ({
     url: image.url,
@@ -143,9 +148,9 @@ function WorldbookEntryDetail({
       ) : null}
       {worldbook.content.length > 0 ? (
         <SafeMarkdown
-          className="c-pub-readme c-pub-entry-detail__content"
+          className="c-pub-entry-detail__content"
           source={worldbook.content}
-          allowedImageUrls={entity.images.map((image) => image.url)}
+          allowedImageUrls={allowedImageUrls}
         />
       ) : null}
       <EntryDetailSettings entryId={entryId}>
@@ -263,7 +268,13 @@ export function ConsumerReleaseEntryDetailView({
     <div className="c-pub-entry-detail">
       {parsed.kind === 'regex'
         ? <RegexEntryDetail regex={parsed.regex} entryId={detail.entryId} />
-        : <WorldbookEntryDetail entity={parsed.entity} entryId={detail.entryId} />}
+        : (
+          <WorldbookEntryDetail
+            allowedImageUrls={detail.allowedImageUrls}
+            entity={parsed.entity}
+            entryId={detail.entryId}
+          />
+        )}
     </div>
   );
 }

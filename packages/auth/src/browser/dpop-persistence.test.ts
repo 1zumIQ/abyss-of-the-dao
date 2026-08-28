@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TTL_SECONDS,
@@ -52,10 +53,29 @@ function grant(jkt: string, now = Date.now()): string {
       sub: 'a'.repeat(64),
       iat: issuedAt,
       exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       consumerPolicyIds: [
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       ],
+      cnf: { jkt },
+    }),
+    'signature',
+  ].join('.');
+}
+
+function legacyGrant(jkt: string, now = Date.now()): string {
+  const issuedAt = Math.floor(now / 1_000);
+  return [
+    encodedJson({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
+    encodedJson({
+      schemaVersion: 1,
+      iss: 'daoyuan:preview',
+      aud: 'urn:daoyuan:auth:dpop-grant:v1',
+      sub: 'a'.repeat(64),
+      iat: issuedAt,
+      exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      consumerPolicyIds: [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
       cnf: { jkt },
     }),
     'signature',
@@ -125,18 +145,23 @@ describe('persistent DPoP browser credential', () => {
   it('strictly decodes the grant and persistent record lineages', async () => {
     const value = await credential();
     const state = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generation: crypto.randomUUID(),
       credential: value,
     };
 
     expect(decodeDpopGrantMetadata(value.grant)).toMatchObject({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       consumerPolicyIds: [
         WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
       ],
     });
     expect(decodeDpopPersistentState(state)?.state).toEqual(state);
+    expect(decodeDpopPersistentState({ ...state, schemaVersion: 1 })).toBeNull();
+    expect(decodeDpopGrantMetadata(legacyGrant(
+      await thumbprint(value.publicJwk),
+    ))).toBeNull();
     expect(decodeDpopPersistentState({ ...state, token: 'forbidden' })).toBeNull();
     expect(decodeDpopPersistentState({
       ...state,
@@ -244,10 +269,20 @@ describe('persistent DPoP browser credential', () => {
     const factory = new IDBFactory() as unknown as IDBFactory;
     const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
     await repository.read();
+    const previousCredential = await credential();
+    const previousGeneration = crypto.randomUUID();
+    const previousGrant = legacyGrant(await thumbprint(previousCredential.publicJwk));
     const database = await openDatabase(factory);
     const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readwrite');
     transaction.objectStore(DPOP_STATE_STORE_NAME).put(
-      { schemaVersion: 99, credential: 'broken' },
+      {
+        schemaVersion: 1,
+        generation: previousGeneration,
+        credential: {
+          ...previousCredential,
+          grant: previousGrant,
+        },
+      },
       DPOP_ACTIVE_STATE_KEY,
     );
     transaction.objectStore(DPOP_STATE_STORE_NAME).put({ keep: true }, 'unrelated');
@@ -257,9 +292,20 @@ describe('persistent DPoP browser credential', () => {
     const repaired = await repository.read();
     expect(repaired).toMatchObject({
       kind: 'success',
-      state: { credential: null },
+      state: { schemaVersion: 2, credential: null },
     });
+    if (repaired.kind !== 'success') return;
+    expect(repaired.state.generation).not.toBe(previousGeneration);
     expect(await readRaw(factory, 'unrelated')).toEqual({ keep: true });
+
+    const installed = await repository.writeCredential(
+      repaired.state.generation,
+      await credential(),
+    );
+    expect(installed).toMatchObject({
+      kind: 'committed',
+      state: { schemaVersion: 2, credential: { grant: expect.any(String) } },
+    });
 
     const malformedFactory = new IDBFactory() as unknown as IDBFactory;
     const unrelated = await openDatabase(

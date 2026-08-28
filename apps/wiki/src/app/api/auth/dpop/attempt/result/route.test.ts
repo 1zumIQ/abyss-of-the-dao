@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDpopAttemptResultResponse,
   encodeBoundDpopAttempt,
@@ -28,6 +29,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 function resultRequest(secret = POLL_SECRET): Request {

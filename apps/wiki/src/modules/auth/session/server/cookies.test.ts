@@ -5,6 +5,7 @@ import {
   clearEmbedCookieProbe,
   clearEmbedSessionCookie,
   clearOAuthStateCookie,
+  clearPrimarySessionCookie,
   clearSessionCookies,
   embedCookieProbeName,
   EMBED_COOKIE_PROBE_TTL_SECONDS,
@@ -101,6 +102,23 @@ describe('authentication cookies', () => {
       maxAge: 0,
     });
     expect(response.cookies.get(runtime.primaryCookieName)).toBeUndefined();
+  });
+
+  it('can retire only the primary session while preserving the embed fallback', () => {
+    const runtime = config(true);
+    const response = new NextResponse();
+
+    clearPrimarySessionCookie(response, runtime);
+
+    expect(response.cookies.get(runtime.primaryCookieName)).toMatchObject({
+      value: '',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      maxAge: 0,
+    });
+    expect(response.cookies.get(runtime.primaryCookieName)).not.toHaveProperty('partitioned');
+    expect(response.cookies.get(runtime.embedCookieName)).toBeUndefined();
   });
 
   it('uses a short identity-free partitioned probe Cookie and clears it symmetrically', () => {

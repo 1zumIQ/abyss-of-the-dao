@@ -44,6 +44,7 @@ async function sourceImage(): Promise<Buffer> {
 
 function sourceEntry(overrides: Partial<SourceImageEntry> = {}): SourceImageEntry {
   return {
+    entityType: 'character',
     version: 'v53',
     name: '林若悠',
     index: 0,
@@ -249,6 +250,36 @@ describe('source grouping', () => {
       .toBe(true);
     expect(current.some((entry) => entry.index > 0)).toBe(true);
     expect(current.every((entry) => /^https?:\/\//u.test(entry.sourceUrl))).toBe(true);
+  });
+
+  it('fails closed when character and sect claim the same canonical usage owner', () => {
+    expect(() => groupEntriesBySourceUrl([
+      sourceEntry({
+        sourceUrl: 'https://example.com/shared.png',
+        entityType: 'character',
+      } as Partial<SourceImageEntry>),
+      sourceEntry({
+        sourceUrl: 'https://example.com/shared.png',
+        entityType: 'sect',
+      } as Partial<SourceImageEntry>),
+    ])).toThrow(/canonical.*owner|owner.*collision/iu);
+  });
+
+  it('keeps the v6 usage wire shape independent of the discovery domain', () => {
+    const encoded = encodeImageAssetManifest({
+      generatedAt,
+      profileFingerprint: createImageProfileFingerprint(),
+      entries: {
+        [sourceUrl]: manifestEntry(sourceUrl),
+      },
+    });
+
+    expect(encoded.schemaVersion).toBe(6);
+    expect(encoded.data.entries[sourceUrl]?.usages).toEqual([{
+      version: 'v53',
+      name: '林若悠',
+      index: 0,
+    }]);
   });
 });
 

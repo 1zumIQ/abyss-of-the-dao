@@ -13,10 +13,10 @@ import {
 
 import '@/modules/authoring/ui/editor/entries/entries.css';
 
+import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 import {
-  assertAuthoringBrowserProps,
   loadEditorPageBundle,
-} from '../../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-editor-page';
 
 export const metadata: Metadata = { title: '内容条目 · Workshop 编辑器' };
 
@@ -36,7 +36,7 @@ export default async function DraftEntriesPage({ params, searchParams }: {
       : null
     : list.entries[0]?.entryId ?? null;
   const initialEntry = selectedId ? bundle.getEntry(selectedId) : null;
-  const props = assertAuthoringBrowserProps({
+  const props = assertWorkshopBrowserJsonSize({
     initialList: list,
     initialEntry,
     assets: bundle.assets,

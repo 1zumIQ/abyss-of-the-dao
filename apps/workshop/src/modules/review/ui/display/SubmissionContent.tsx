@@ -1,3 +1,5 @@
+'use client';
+
 import { ReviewBadge as Badge } from './ReviewBadge';
 import { reviewEntryTypeLabels } from './ReviewEntryView';
 import { ReviewIdentifier } from './ReviewIdentifier';

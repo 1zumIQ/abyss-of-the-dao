@@ -183,14 +183,8 @@ function writeMinimalBuild(appRoot: string): void {
   writeTrace(appRoot, 'workshop/api/drafts/[draftId]/validation-runs/route', {
     [WORKFLOW_MODULE]: 'workflow validation',
   });
-  writeTrace(appRoot, 'workshop/api/internal/maintenance/assets/route', {
-    [PLAIN_MODULE]: 'maintenance assets',
-  });
-  writeTrace(appRoot, 'workshop/api/internal/maintenance/publication-cleanup/route', {
-    [PLAIN_MODULE]: 'maintenance cleanup',
-  });
-  writeTrace(appRoot, 'workshop/api/internal/maintenance/registry/route', {
-    [PLAIN_MODULE]: 'maintenance registry',
+  writeTrace(appRoot, 'workshop/api/internal/maintenance/consumer-cache/route', {
+    [PLAIN_MODULE]: 'maintenance consumer cache',
   });
   writeTrace(appRoot, 'workshop/api/readyz/registry/route', {
     [PLAIN_MODULE]: 'readiness',
@@ -209,11 +203,6 @@ function writeMinimalBuild(appRoot: string): void {
     appRoot,
     'workshop/api/review/submissions/[submissionId]/decisions/route',
     { [WORKFLOW_MODULE]: 'workflow decisions' },
-  );
-  writeTrace(
-    appRoot,
-    'workshop/api/review/validations/[validationRunId]/attempts/route',
-    { [WORKFLOW_MODULE]: 'workflow validation attempts' },
   );
   writeTrace(
     appRoot,
@@ -242,7 +231,7 @@ describe('Workshop Next build structural invariants', () => {
       'workshop/(consumer)/configurations/page',
       'workshop/(consumer)/page',
     ]);
-    expect(report.functionTraces).toHaveLength(18);
+    expect(report.functionTraces).toHaveLength(15);
     expect(report.functionTraces.find(({ route }) => (
       route === 'workshop/(consumer)/page'
     ))).toMatchObject({
@@ -306,7 +295,7 @@ describe('Workshop Next build structural invariants', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
 
-    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(18);
+    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(15);
 
     writeTrace(appRoot, 'workshop/api/assets/upload-intents/route', {
       [SHARP_MODULE]: 'sharp',

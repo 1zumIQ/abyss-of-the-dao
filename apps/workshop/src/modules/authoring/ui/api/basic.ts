@@ -34,7 +34,7 @@ export function saveBasicSection(
     savedAuthoringDraftSchemaV1,
     jsonRequest('PUT', {
       schemaVersion: 1,
-      data: { draftId, expectedRevision, ...value },
+      data: { expectedRevision, ...value },
     }),
   );
 }

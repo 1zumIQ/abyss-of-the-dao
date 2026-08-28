@@ -11,15 +11,15 @@ import type {
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
+import { ReviewDiff } from '@/modules/review/ui/display/ReviewDiff';
 import {
-  ReviewDiff,
   ReviewDiffSummary,
-} from '@/modules/review/ui';
+} from '@/modules/review/ui/display/ReviewDiffSummary';
+import { ReviewErrorView } from '@/modules/review/ui/client/review-error-view';
 import {
-  ReviewErrorView,
   ReviewDataFailure,
-} from '@/modules/review/ui/client';
-import { WorkshopStaleData } from '@/modules/shell/ui';
+} from '@/modules/review/ui/client/review-data-failure';
+import { WorkshopStaleData } from '@/modules/shell/ui/WorkshopStaleData';
 
 import { useReviewSubmissionDiff } from './hooks';
 

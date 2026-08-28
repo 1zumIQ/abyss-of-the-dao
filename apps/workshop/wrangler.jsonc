@@ -112,6 +112,10 @@
           {
             "binding": "WORKSHOP_PUBLICATION_CLEANUP_QUEUE",
             "queue": "daoyuan-workshop-publication-cleanup"
+          },
+          {
+            "binding": "WORKSHOP_REGISTRY_METADATA_QUEUE",
+            "queue": "daoyuan-workshop-registry-metadata"
           }
         ],
         "consumers": [
@@ -138,6 +142,14 @@
             "max_batch_timeout": 5,
             "max_retries": 100,
             "max_concurrency": 2
+          },
+          {
+            "queue": "daoyuan-workshop-registry-metadata",
+            "dead_letter_queue": "daoyuan-workshop-registry-metadata-dlq",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 32,
+            "max_concurrency": 1
           }
         ]
       },
@@ -214,6 +226,10 @@
           {
             "binding": "WORKSHOP_PUBLICATION_CLEANUP_QUEUE",
             "queue": "daoyuan-workshop-preview-publication-cleanup"
+          },
+          {
+            "binding": "WORKSHOP_REGISTRY_METADATA_QUEUE",
+            "queue": "daoyuan-workshop-preview-registry-metadata"
           }
         ],
         "consumers": [
@@ -240,6 +256,14 @@
             "max_batch_timeout": 5,
             "max_retries": 100,
             "max_concurrency": 2
+          },
+          {
+            "queue": "daoyuan-workshop-preview-registry-metadata",
+            "dead_letter_queue": "daoyuan-workshop-preview-registry-metadata-dlq",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 32,
+            "max_concurrency": 1
           }
         ]
       },

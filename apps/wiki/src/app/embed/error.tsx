@@ -2,9 +2,10 @@
 
 import { useEffect } from 'react';
 import {
-  EmbedCloseSurface,
   EmbedModalBridge,
-} from '@/modules/catalog/modal/embed/client';
+  postEmbedError,
+} from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { EmbedCloseSurface } from '@/modules/catalog/modal/embed/client/EmbedCloseSurface';
 
 export default function EmbedError({
   error,
@@ -14,6 +15,7 @@ export default function EmbedError({
 }) {
   useEffect(() => {
     console.error(error);
+    postEmbedError('Wiki embed failed', '/embed/error');
   }, [error]);
 
   return (

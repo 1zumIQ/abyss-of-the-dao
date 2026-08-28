@@ -1,6 +1,7 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -28,6 +29,10 @@ import {
 } from './snapshot-index';
 
 export const RegistrySnapshotPublicationSourceSchemaVersion = 1 as const;
+export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
+  32 * 1_024 * 1_024;
+
+const utf8Encoder = new TextEncoder();
 
 const registrySnapshotIndexIdentitySchemaV1 = z.strictObject({
   sha256: registrySha256Schema,
@@ -288,7 +293,7 @@ export const registrySnapshotRenewalMutationSchemaV1 = z.object({
   indexIdentity: registrySnapshotIndexIdentitySchemaV1,
 });
 
-export const registrySnapshotPublicationSourceDataSchemaV1 = z.discriminatedUnion(
+const registrySnapshotPublicationSourceDataSchemaV1Base = z.discriminatedUnion(
   'kind',
   [
     registryReleasePublishedMutationSchemaV1,
@@ -302,9 +307,53 @@ export const registrySnapshotPublicationSourceDataSchemaV1 = z.discriminatedUnio
   ],
 );
 
-export const registrySnapshotPublicationSourceCodec = createCurrentVersionedEnvelopeCodec({
+function addRegistrySnapshotPublicationSourceBudgetIssue(
+  value: unknown,
+  context: z.RefinementCtx,
+): void {
+  let canonicalJson: string;
+  try {
+    canonicalJson = requireCanonicalJson(value);
+  } catch {
+    context.addIssue({
+      code: 'custom',
+      message: 'Registry publication source must be canonical JSON',
+    });
+    return;
+  }
+
+  if (
+    utf8Encoder.encode(canonicalJson).byteLength
+    > REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Registry publication source exceeds the 32 MiB canonical byte limit',
+    });
+  }
+}
+
+export const registrySnapshotPublicationSourceDataSchemaV1 = z.unknown()
+  .superRefine((data, context) => {
+    addRegistrySnapshotPublicationSourceBudgetIssue({
+      schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
+      data,
+    }, context);
+  })
+  .pipe(registrySnapshotPublicationSourceDataSchemaV1Base);
+
+const registrySnapshotPublicationSourcePersistedSchemaV1 = z.unknown()
+  .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
+  .pipe(createEnvelopeSchema(
+    RegistrySnapshotPublicationSourceSchemaVersion,
+    registrySnapshotPublicationSourceDataSchemaV1Base,
+  ));
+
+export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceDataSchemaV1,
+  persistedSchema: registrySnapshotPublicationSourcePersistedSchemaV1,
+  migrate: (persisted) => persisted.data,
 });
 
 export const registrySnapshotPublicationSourceEnvelopeSchemaV1 =

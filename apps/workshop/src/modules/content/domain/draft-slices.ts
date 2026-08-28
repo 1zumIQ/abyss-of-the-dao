@@ -73,38 +73,84 @@ const relationsDraftSliceValueSchemaV1 = z.strictObject({
   conflicts: authoringDraftDataSchemaV1.shape.conflicts,
 });
 
-export function parseAuthoringDraftSliceValue(
+export function parseAuthoringDraftSlice(
   address: AuthoringDraftSliceAddressV1,
   data: AuthoringDraftSliceDataV1,
-): AuthoringDraftSliceDataV1 {
+) {
   if (!data.present) {
-    if (address.kind !== 'entry' && address.kind !== 'style') {
-      throw new TypeError(`Workshop Draft ${address.kind} slice cannot be absent`);
+    if (address.kind === 'entry') {
+      return Object.freeze({
+        kind: 'entry',
+        itemKey: address.itemKey,
+        present: false,
+      });
     }
-    return data;
+    if (address.kind === 'style') {
+      return Object.freeze({
+        kind: 'style',
+        itemKey: address.itemKey,
+        present: false,
+      });
+    }
+    throw new TypeError(`Workshop Draft ${address.kind} slice cannot be absent`);
   }
 
-  const value = (() => {
-    switch (address.kind) {
-      case 'basic':
-        return basicDraftSliceValueSchemaV1.parse(data.value);
-      case 'relations':
-        return relationsDraftSliceValueSchemaV1.parse(data.value);
-      case 'readme':
-        return authoringDraftDataSchemaV1.shape.readme.parse(data.value);
-      case 'ordering':
-        return authoringDraftDataSchemaV1.shape.ordering.parse(data.value);
-      case 'assets':
-        return authoringDraftDataSchemaV1.shape.assets.parse(data.value);
-      case 'entry':
-        return draftEntrySchemaV1.parse(data.value);
-      case 'style':
-        return normalizedTextSchema.parse(data.value);
-    }
-  })();
-
-  return Object.freeze({ present: true, value });
+  switch (address.kind) {
+    case 'basic':
+      return Object.freeze({
+        kind: 'basic',
+        itemKey: '',
+        present: true,
+        value: basicDraftSliceValueSchemaV1.parse(data.value),
+      });
+    case 'relations':
+      return Object.freeze({
+        kind: 'relations',
+        itemKey: '',
+        present: true,
+        value: relationsDraftSliceValueSchemaV1.parse(data.value),
+      });
+    case 'readme':
+      return Object.freeze({
+        kind: 'readme',
+        itemKey: '',
+        present: true,
+        value: authoringDraftDataSchemaV1.shape.readme.parse(data.value),
+      });
+    case 'ordering':
+      return Object.freeze({
+        kind: 'ordering',
+        itemKey: '',
+        present: true,
+        value: authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
+      });
+    case 'assets':
+      return Object.freeze({
+        kind: 'assets',
+        itemKey: '',
+        present: true,
+        value: authoringDraftDataSchemaV1.shape.assets.parse(data.value),
+      });
+    case 'entry':
+      return Object.freeze({
+        kind: 'entry',
+        itemKey: address.itemKey,
+        present: true,
+        value: draftEntrySchemaV1.parse(data.value),
+      });
+    case 'style':
+      return Object.freeze({
+        kind: 'style',
+        itemKey: address.itemKey,
+        present: true,
+        value: normalizedTextSchema.parse(data.value),
+      });
+  }
 }
+
+export type ParsedAuthoringDraftSliceV1 = ReturnType<
+  typeof parseAuthoringDraftSlice
+>;
 
 export function readAuthoringDraftSlice(
   draft: AuthoringDraftDataV1,
@@ -151,54 +197,38 @@ export function readAuthoringDraftSlice(
 
 export function applyAuthoringDraftSlice(
   draft: AuthoringDraftDataV1,
-  address: AuthoringDraftSliceAddressV1,
-  rawData: AuthoringDraftSliceDataV1,
+  slice: ParsedAuthoringDraftSliceV1,
 ): AuthoringDraftDataV1 {
-  const data = parseAuthoringDraftSliceValue(address, rawData);
-  if (!data.present) {
-    if (address.kind === 'entry') {
+  if (!slice.present) {
+    if (slice.kind === 'entry') {
       const entries = { ...draft.entries };
-      delete entries[address.itemKey];
+      delete entries[slice.itemKey];
       return { ...draft, entries };
     }
-    if (address.kind === 'style') {
+    if (slice.kind === 'style') {
       const styles = { ...draft.styles };
-      delete styles[address.itemKey];
+      delete styles[slice.itemKey];
       return { ...draft, styles };
     }
-    throw new TypeError(`Workshop Draft ${address.kind} slice cannot be absent`);
   }
 
-  switch (address.kind) {
-    case 'basic': {
-      const value = basicDraftSliceValueSchemaV1.parse(data.value);
-      return { ...draft, ...value };
-    }
-    case 'relations': {
-      const value = relationsDraftSliceValueSchemaV1.parse(data.value);
-      return { ...draft, ...value };
-    }
+  switch (slice.kind) {
+    case 'basic':
+      return { ...draft, ...slice.value };
+    case 'relations':
+      return { ...draft, ...slice.value };
     case 'readme':
-      return {
-        ...draft,
-        readme: authoringDraftDataSchemaV1.shape.readme.parse(data.value),
-      };
+      return { ...draft, readme: slice.value };
     case 'ordering':
-      return {
-        ...draft,
-        ordering: authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
-      };
+      return { ...draft, ordering: slice.value };
     case 'assets':
-      return {
-        ...draft,
-        assets: authoringDraftDataSchemaV1.shape.assets.parse(data.value),
-      };
+      return { ...draft, assets: slice.value };
     case 'entry':
       return {
         ...draft,
         entries: {
           ...draft.entries,
-          [address.itemKey]: draftEntrySchemaV1.parse(data.value),
+          [slice.itemKey]: slice.value,
         },
       };
     case 'style':
@@ -206,30 +236,8 @@ export function applyAuthoringDraftSlice(
         ...draft,
         styles: {
           ...draft.styles,
-          [address.itemKey]: normalizedTextSchema.parse(data.value),
+          [slice.itemKey]: slice.value,
         },
       };
   }
-}
-
-export function authoringDraftSliceAddresses(
-  ...drafts: readonly AuthoringDraftDataV1[]
-): readonly AuthoringDraftSliceAddressV1[] {
-  const fixed = fixedDraftSliceKindSchema.options.map((kind) => ({
-    kind,
-    itemKey: '' as const,
-  }));
-  const entryIds = new Set(drafts.flatMap((draft) => Object.keys(draft.entries)));
-  const stylePaths = new Set(drafts.flatMap((draft) => Object.keys(draft.styles)));
-  return Object.freeze([
-    ...fixed,
-    ...[...entryIds].sort().map((itemKey) => authoringDraftSliceAddressSchemaV1.parse({
-      kind: 'entry',
-      itemKey,
-    })),
-    ...[...stylePaths].sort().map((itemKey) => authoringDraftSliceAddressSchemaV1.parse({
-      kind: 'style',
-      itemKey,
-    })),
-  ]);
 }

@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-24
+> 最近更新：2026-08-28
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -90,17 +90,29 @@ Catalog Character artifact writer/reader 只使用 Envelope v5。v5 人物记录
 抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，不会进入 artifact 或
 应用领域模型。
 
-Wiki Modal Character asset writer/reader 只使用 Envelope v3，内嵌 Character v5 ordered
-`images`；Modal Links writer/reader 只使用 Envelope v2。同步过程先删除并全量重建 body 与
-manifest closure，当前 manifest 只引用 content-hashed 当前资产，因此旧版与未知未来版本
-失败关闭，不在新 bundle 中迁移旧 modal bytes。
+Catalog Lore 抽取数据只使用 current-only `LoreData` v2；每条记录拥有一个有序 `images`
+集合并复用 Character 的完整受管图片 schema。Lore detail artifact 只使用 Envelope v3，写入
+完整主图/LQIP/OG 与上游 theme/tag/comment metadata；Lore index 继续使用 Envelope v2 且不复制
+图片数据。旧 LoreData、detail Envelope 与未知未来版本失败关闭，恢复方式是全量重建 generated tree。
+
+共享 ModalAsset writer/reader 只使用 Envelope v4；`data.type` 是 `wiki | workshop` 的
+discriminated union。Wiki branch 内嵌完整 Character v5 ordered `images`、source version 与
+availability，静态同步先删除并全量重建 body、content-hash pathname 与 manifest reference
+closure，因此 v3、未知未来版本和 Workshop branch 在 Wiki reader 失败关闭，不保留 migration、
+alias 或双写。Workshop branch 只包含从一代已验签 Index 与 exact hash-bound ReleaseDocument
+选出的单个 character/worldbook entity；它只作为当前 RSC document 输入发送，不写 R2、数据库、
+Registry 或公共 JSON API。ReleaseDocument 仍是独立 current-only v1 lineage，Modal v4 不改变或
+包装其持久化身份。Modal Links writer/reader 继续只使用独立 Envelope v2。
 
 Catalog Image Manifest writer/reader 只使用 schema v6，usage 身份为
-`version + character name + ordered image index`。该 Git-tracked manifest 是显式图片同步与
+`version + canonical owner name + ordered image index`，wire 不增加实体类型；同步与构建在内存中
+保留 `character | sect` owner，并在 flatten 前拒绝跨领域 tuple 冲突。character 名称经 canonical
+name/alias 解析，sect 名称必须精确且唯一匹配 Lore title。R2 物理 namespace 继续保持
+`characters/images/v1`。该 Git-tracked manifest 是显式图片同步与
 构建维护的当前状态；旧分支保留匹配自身的 reader/manifest，schema 切换通过显式重建或同步
 完成，v1-v5 与未知未来版本失败关闭。第三方 ImageIndex v2 不是项目 Envelope：它从 `unknown` 经过
-`@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；当前
-Catalog artifact 只投影 character，sect 数据保留在版本化源快照和共享类型中。
+`@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；Catalog build
+把 character 投影到 Character artifact、sect 投影到 Lore detail artifact。
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
 原子 rebaseline 为唯一 Envelope v1：writer 只输出当前 v1，reader 只接受当前 v1 形状，不保留
@@ -213,11 +225,15 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | :--- | :--- | :--- | :--- |
 | Applause HTTP、Runtime Cache | Envelope v3 | flat v1、Envelope v2 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
-| Auth OAuth state | Envelope v4 | Envelope v3、v2 / 无版本 legacy | `apps/wiki/src/modules/auth/discord-oauth/server` |
+| Auth session JWE claims | current-only Envelope v3，包含精确当前 `legalVersion` | v1/v2 与未知未来版本失败关闭；旧会话无当前协议与声明确认记录，必须重新登录 | `@daoyuan/auth/session/server` |
+| Auth OAuth state | current-only Envelope v5，包含精确当前 `legalVersion` | v1-v4、无版本 legacy 与未知未来版本失败关闭；旧 state 必须重新发起登录 | `apps/wiki/src/modules/auth/discord-oauth/server` |
+| Auth 普通 Discord start request/response | current-only Envelope v1；同源 POST body 包含精确当前 `legalVersion` | 首版无历史 reader；普通 GET、flat、缺失/旧版和未知未来版本拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/app/api/auth/discord/start` |
 | Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |
 | Auth embed Cookie 往返 probe | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
-| Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | Envelope v1 | 首版无历史版本；flat 输入拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |
-| Auth DPoP access token claims | JWT payload `schemaVersion: 1` | 首版无历史版本 | `apps/wiki/src/modules/auth/dpop-consumer/server/access-token.ts` |
+| Auth external embed bridge/attempt/result 与 Redis attempt | current-only Envelope v2，attempt 创建与 Redis state 包含精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；5 分钟 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/external-embed` / `apps/scripts/src/platform/embedded` |
+| Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | current-only Envelope v2，绑定精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；旧 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |
+| Auth DPoP grant / access-token JWT claims | current-only payload `schemaVersion: 2`、v2 HKDF key lineage，包含精确当前 `legalVersion` | v1、缺失/旧版协议与声明版本与未知未来版本失败关闭；客户端走 `reauth-required` | `@daoyuan/auth/server/dpop-consumer` |
+| Auth DPoP IndexedDB active state | current-only schema v2；credential grant metadata 包含精确当前 `legalVersion` | v1、损坏与未知未来值改写为新的匿名 v2 generation；不读取旧 credential | `@daoyuan/auth/browser` |
 | Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 首版无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
@@ -227,14 +243,15 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 与独立 component selection 均为 strict current-only Envelope v1 | 无历史 readers；键缺失 bootstrap、空 selection 有效，损坏、rebaseline 前或未知未来 schema 失败关闭 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
-| Catalog Image Manifest | schema v6，usage 为 `version + name + index` | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
+| Catalog Image Manifest | schema v6，usage 为 `version + name + index`，实体类型仅在同步/构建内存中保留 | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | 第三方 ImageIndex | strict schema v2（非 Envelope） | 仅当前上游格式；未知版本失败关闭 | `@daoyuan/catalog/images` |
-| Lore、Fortune artifact | Envelope v2 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Lore detail / index artifact | Envelope v3 / v2；detail 包含完整受管 `images`，index 不含图片 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Fortune artifact | Envelope v2 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Changelog artifact | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Unified Catalog Search manifest / documents | Envelope v1 / Envelope v2 | deployment-local current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog/search` |
-| Wiki Modal Character / Links asset | Envelope v3，内嵌 Character v5 `images` / Envelope v2 | content-addressed current-only；旧版与未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
+| Shared ModalAsset / Wiki Modal Links asset | ModalAsset Envelope v4，`wiki \| workshop` branch（workshop branch 图片携带可选成对宽高，由已验签 ReleaseDocument asset 回填）；Links Envelope v2 | Wiki v4 bytes 是 content-addressed current-only 完整重建，v3/future/cross-branch 失败关闭；Workshop v4 只随当前 RSC document 发送，不建立持久化 lineage | `@daoyuan/catalog/modal/asset` / `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
@@ -243,16 +260,17 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop CardManifest 管理响应 | Envelope v1（data 为 view v1） | 首版无历史版本；未知未来版本失败关闭 | `apps/workshop/src/modules/administration/domain/contracts.ts` |
 | Workshop signed RegistrySnapshot descriptor | strict signed v1 codec、raw canonical decoder、低层签名 primitive 与 freshness boundary；descriptor/protected-message shape 由共享 protocol 唯一拥有，Workshop 只组合 build trust root 与 publication/acceptance | 首版无历史版本 | `workshop-registry-wire-v1.md` / `@daoyuan/catalog/embed/protocol/workshop-registry-authority` / `registry/domain/snapshot-descriptor.ts` |
 | Workshop Registry Index | strict canonical current-only v1 writer，包含 thumbnail locator 且不公开 artifact pathname | 无历史 reader/migration；先验证 strict canonical 原始 identity，rebaseline 前或未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `workshop-package-cover.md` / `registry/domain/snapshot-index.ts` |
-| Workshop Registry maintenance HTTP / Preview relay / CLI | current-only Envelope v1，bounded drain 显式写入 `hasMore` | 无历史读取；未知未来版本失败关闭 | `apps/workshop/src/modules/registry/domain/maintenance-transport.ts` |
+| Workshop Registry metadata Queue wake-up | current-only Envelope v1；消息只携带 request correlation 或 reconciliation/continuation kind，持久 FIFO 与失败状态仍由 Registry ledger 拥有 | 无历史读取；旧 maintenance transport 与未知未来版本失败关闭 | `apps/workshop/src/modules/registry/domain/metadata-queue-message.ts` |
 | Workshop ReleaseDocument | strict canonical current-only v1 writer/reader、raw length/hash verifier、Index release cross-check 与 exact Image closure | 无历史 reader/migration；rebaseline 前或未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |
 | Workshop CardManifest / Registry publication source | CardManifest strict current-only v1；publication source current-only Envelope v1 | producer、数据库 CHECK、Registry builder 与生成物原子重建；无历史 reader/migration | `@daoyuan/catalog-data/workshop-card-manifests` / `registry/domain/snapshot-publication.ts` |
 | Workshop Registry HTTP / consumer page projections | package list、release history、exact release、package detail、release relations、directory page、publisher page 均为 current-only Envelope v1 | 无历史 reader/alias；rebaseline 前或未知未来版本失败关闭 | `registry/domain/contracts.ts` / `registry/domain/public-index-query.ts` |
 | Workshop authoring / moderation transports | authoring dashboard、package availability command、moderation HTTP、moderation audit、package governance 均为 current-only Envelope v1 | producer、persistence 与 consumer 原子切换；无历史 reader/migration | `app/workshop/api/_lib/authoring-http.ts` / `moderation/domain` |
-| Workshop assets / publication persistence | image protocol、Dymod archive verification context、publication build plan、PackageRelease、Workflow failure input/result、cleanup batch/item 均为 current-only v1 | producer、数据库 CHECK、Workflow/cleanup reader 与 fixtures 原子切换；无历史 reader/adapter | `assets/domain/contracts.ts` / `dymod/server/archive-closure.ts` / `publication/domain` |
+| Workshop review / validation / publication contracts | current-only v1；WorkItem 只持久化 `draft | awaiting_review | rejected | approved | published`，review mutation 使用单一 `approve | reject` action，Validation 只以 `rulesetVersion` 标识当前代码规则集 | Workshop 未上线，HTTP、Workflow、PostgreSQL、UI 与 generated catalog 原子 rebaseline；无旧状态、旧 action、ruleset descriptor/manifest reader 或 migration | `review/domain` / `validation/domain` / `publication/domain` |
+| Workshop assets / publication persistence | image protocol 为 3 分钟 same-origin bounded source admission、无 Raw/grant/callback、plan-owned exact canonical allocation 与短期 ready owner；Dymod archive verification context、publication build plan、PackageRelease、Workflow failure input/result、cleanup batch/item 均为 current-only v1 | producer、数据库 CHECK/trigger、Queue consumer、Workflow/cleanup reader、migration 与 fixtures 原子切换；不读取旧 5h/24h/2h shape，不保留历史 reader/adapter | `assets/domain/contracts.ts` / `dymod/server/archive-closure.ts` / `publication/domain` |
 | Workshop deployment artifact manifest | current-only Envelope v1，携带 provider、target 与 build configuration SHA-256 | 旧无指纹 shape 与未知未来版本失败关闭；无历史 reader | `apps/workshop/tooling/deployment/contracts.ts` |
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
-| Workshop dependency Resolver request / response | current-only Envelope v1；请求只含 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | Workshop 未上线，producer/consumer 原子 rebaseline；rebaseline 前或未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
+| Workshop dependency Resolver request / response | current-only Envelope v1；请求直接携带精确 canonical `coreVersion`，以及 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | Workshop 未上线，producer/consumer 原子 rebaseline；不通过卡名解析版本，rebaseline 前或未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
 | Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | 四者均为 current-only Envelope v1；Preview Projection v1 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections 与按 activation/role-pool switch 判别的 component choices；Tavern apply 为所有响应携带 plan 所需的唯一 evidence ReleaseDocument closure；detail 携带 node runtime status；resolver 携带稳定 solver stage | 四者属于同一 Workshop build 的内容哈希静态资产，只读取各自当前 v1；rebaseline 前、未知、损坏或未来版本失败关闭，不保留 migration/alias | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |

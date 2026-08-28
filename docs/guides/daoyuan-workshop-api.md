@@ -1,127 +1,280 @@
-# Daoyuan Workshop API (`window.DaoyuanWorkshopAPI`)
+# 道渊工坊第三方 API
 
-道渊工坊在 SillyTavern（酒馆）全局暴露的公开 API，供第三方脚本与插件打开工坊，以及读取当前激活角色已启用的工坊 MOD（角色与世界书）图片数据。
+本文面向在 SillyTavern 中运行的第三方脚本与插件开发者。道渊工坊加载完成后，会提供冻结的
+`window.DaoyuanWorkshopAPI`（在浏览器中也可以通过 `globalThis.DaoyuanWorkshopAPI` 访问），用于：
 
-`window.DaoyuanWorkshopAPI` 是冻结对象，只开放 `open()` 与只读的 `images`；关闭、卸载、桥接注册和角色运行时仍由工坊内部管理。
+- 打开道渊工坊；
+- 批量读取当前角色已安装且启用的 Workshop Character / Worldbook entry；
+- 读取这些受控内容提供的 Workshop 图片索引。
 
-数据格式遵循上游 [`YttriumCarbide/Daoyuan`](https://github.com/YttriumCarbide/Daoyuan) 的 [`images.schema.json`](https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json) (v2) 规范，并与 `daoyuan-images` SDK 保持一致。
+公开 facade 只有 `open()`、`getEntry()` 和 `getImages()` 三个自有方法。本文明确记录的
+入口和行为视为兼容性承诺。
 
-- 上游仓库：<https://github.com/YttriumCarbide/Daoyuan>
-- Schema 定义：<https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json>
-- 数据格式参考：<https://github.com/YttriumCarbide/Daoyuan/blob/main/images.json>
-- 上游 SDK 文档：<https://github.com/YttriumCarbide/Daoyuan/blob/main/docs/sdk.md>
----
+## 接入前提
+
+- 用户已安装并启用道渊工坊；
+- 脚本运行环境提供 JS-Slash-Runner 的 `waitGlobalInitialized()`；
+- 如果道渊工坊没有成功加载，公开 API 不会出现。不能无限等待的调用方应自行设置加载超时。
 
 ## 快速上手
 
-### 1. 打开道渊工坊
-
-`open()` 直接进入工坊现有的宿主打开流程：
+先等待 API 出现，再从当前脚本环境读取它：
 
 ```javascript
-window.DaoyuanWorkshopAPI?.open();
+await waitGlobalInitialized('DaoyuanWorkshopAPI');
+
+const workshop = window.DaoyuanWorkshopAPI;
+if (!workshop) {
+  throw new Error('DaoyuanWorkshopAPI is unavailable');
+}
 ```
 
-该方法同步返回 `void`。它只表示已请求打开工坊，不表示内嵌页面已经连接完成；加载、重试和失败恢复均由工坊窗口统一呈现。正在应用本地更改时，调用不会打断当前操作。
+`waitGlobalInitialized()` 用于等待全局名称可用，不返回 API 对象。因此应始终在等待完成后读取
+`window.DaoyuanWorkshopAPI`，不要使用固定延时或轮询代替。
 
-### 2. 读取图片索引
-
-`window.DaoyuanWorkshopAPI.images` 为只读同步 Getter：
+### 打开道渊工坊
 
 ```javascript
-function getWorkshopImages() {
-  if (typeof window.DaoyuanWorkshopAPI === 'undefined') return null;
-  try {
-    return window.DaoyuanWorkshopAPI.images;
-  } catch (err) {
-    // 没有可用图片、正在切换角色或刷新配置时会抛出 WORKSHOP_IMAGES_UNAVAILABLE
-    if (err?.code === 'WORKSHOP_IMAGES_UNAVAILABLE') return null;
-    throw err;
+workshop.open();
+```
+
+`open()` 同步返回 `void`。它只负责请求打开工坊界面，不等待界面加载完成。
+
+### 读取当前 Workshop entries
+
+需求指定的方法名是单数 `getEntry()`，但它是批量快照接口，不接收单条 identity：
+
+```javascript
+try {
+  const index = await workshop.getEntry();
+
+  for (const entry of index.data.entries) {
+    console.log(entry.displayName, entry.embedHref);
+  }
+} catch (error) {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? error.code
+    : undefined;
+
+  switch (code) {
+    case 'WORKSHOP_ENTRIES_INVALID':
+      // 当前受控安装状态无法安全校验；回退到插件自己的内容。
+      break;
+    case 'WORKSHOP_ENTRIES_READ_FAILED':
+      // 本次宿主读取失败；回退，并只在页面或角色状态变化后重试。
+      break;
+    case 'WORKSHOP_API_STALE':
+      // 旧 API 已失效；重新执行全局发现流程后再读取当前 API。
+      break;
+    default:
+      throw error;
   }
 }
 ```
 
-### 3. 配合 `daoyuan-images/query` SDK 使用
-返回的索引结构与上游 `images.json` 相同，可直接传给 `daoyuan-images/query` 的链式查询函数：
+成功返回一个只读的 current-only v1 Envelope：
+
+```typescript
+interface WorkshopEntryIndexEnvelopeV1 {
+  readonly schemaVersion: 1;
+  readonly data: {
+    readonly revision: number;
+    readonly workshopOrigin: string;
+    readonly entries: readonly {
+      readonly packageId: string;
+      readonly version: string;
+      readonly entryId: string;
+      readonly kind: 'character' | 'worldbook';
+      readonly displayName: string;
+      readonly href: string;
+      readonly embedHref: string;
+    }[];
+  };
+}
+```
+
+字段语义：
+
+- `workshopOrigin` 是规范的 HTTP(S) origin；每个 `href` 与 `embedHref` 都必须使用该 origin；
+- `href` 指向该 package 的 exact release 页面；
+- `embedHref` 指向
+  `/workshop/embed/packages/:packageId/releases/:version/entries/:entryId`，适合接入既有 iframe modal；
+- `revision` 只在同一个 API identity 内用于判断 entry metadata 是否相同。它是不透明的正整数，不是
+  时间戳，不应跨页面、跨重装持久化，也不应通过大小比较推断新旧；
+- `entries` 最多 4096 项，使用稳定 identity 顺序且不会出现重复的
+  `packageId + version + entryId`；Envelope、entry 与嵌套数组均被冻结，应按只读数据使用。
+
+合法但没有可公开 entry 的当前角色会成功返回 `entries: []`，没有 `WORKSHOP_ENTRIES_EMPTY`。只有以下
+内容可以进入结果：当前角色关联、Binding、安装 Ledger、marker 与完整物理 inventory 全部校验通过，且
+物理状态为 `enabled === true` 的受控 Character / Worldbook。Regex、控制词条、普通 Tavern Worldbook、
+disabled entry、未受管理内容和缺失可信静态元数据的 entry 都不会被公开。
+
+该索引只公开拼装 exact release / embed link 所需的 identity、kind 与 `displayName`。它不公开 Worldbook
+keys、Regex rules、本地正文、图片字节、ReleaseDocument、Registry locator、安装控制、session 或
+mutation 信息。`embedHref` 对应页面会重新从固定且已验签的 Registry snapshot 验证 ReleaseDocument；
+API 返回某个 origin 也不应自动扩大调用方自己的 iframe trust allowlist。
+
+无法返回 entry index 时，Promise 会以以下错误码之一拒绝：
+
+| 错误码 | 含义 | 建议处理 |
+| --- | --- | --- |
+| `WORKSHOP_ENTRIES_INVALID` | ownership / Ledger / inventory 或 entry index 无法安全校验 | 回退到自己的内容，并提示用户打开工坊检查或重新应用当前角色的内容 |
+| `WORKSHOP_ENTRIES_READ_FAILED` | 本次宿主读取无法完成 | 回退，并提示用户刷新页面；只在页面或角色状态变化后重试 |
+| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 重新调用 `waitGlobalInitialized()`，再从当前脚本环境读取新的 `DaoyuanWorkshopAPI` |
+
+### 读取图片
+
+```javascript
+try {
+  const index = await workshop.getImages();
+  const entity = index.data.entities['林雪'];
+  const image = entity?.images.find(item => item.theme === 'default')
+    ?? entity?.images[0];
+
+  console.log(image?.url);
+} catch (error) {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? error.code
+    : undefined;
+
+  switch (code) {
+    case 'WORKSHOP_IMAGES_EMPTY':
+      // 当前角色没有 Workshop 图片，使用插件自己的备用内容。
+      break;
+    case 'WORKSHOP_IMAGES_INVALID':
+      // 提示用户打开工坊，检查或重新应用当前角色的内容。
+      break;
+    case 'WORKSHOP_IMAGES_READ_FAILED':
+      // 本次读取失败；使用备用内容，并提示用户刷新页面后重试。
+      break;
+    case 'WORKSHOP_API_STALE':
+      // 旧 API 已失效；重新执行全局发现流程后再读取当前 API。
+      break;
+    default:
+      throw error;
+  }
+}
+```
+
+`getImages()` 会等待当前角色的图片数据可用，然后返回一个只读的 ImageIndex v2。如果等待期间用户切换了
+角色，调用会继续等待新角色的数据，不会返回切换前的结果。
+
+无法返回图片索引时，Promise 会以以下错误码之一拒绝：
+
+| 错误码 | 含义 | 建议处理 |
+| --- | --- | --- |
+| `WORKSHOP_IMAGES_EMPTY` | 当前角色没有可用的 Workshop 图片 | 使用插件自己的备用内容；当前状态不变时无需反复重试 |
+| `WORKSHOP_IMAGES_INVALID` | 当前角色的 Workshop 图片配置无法通过校验 | 使用备用内容，并提示用户打开工坊检查或重新应用当前角色的内容 |
+| `WORKSHOP_IMAGES_READ_FAILED` | 本次无法读取图片数据 | 使用备用内容，并提示用户刷新页面；只在页面或角色状态变化后重试 |
+| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 重新调用 `waitGlobalInitialized()`，再从当前脚本环境读取新的 `DaoyuanWorkshopAPI` |
+
+一个 enabled entry 即使没有图片，仍可以出现在 `getEntry()` 中，而 `getImages()` 会按图片自己的结果
+返回索引或拒绝 `WORKSHOP_IMAGES_EMPTY`。图片 display-name 的跨 kind 冲突也只会使图片投影无效，不会
+抹掉已经通过 entry 契约校验的 exact identity。
+
+## 快照、刷新与性能
+
+Host 对当前角色只执行一次权威 entity scan，并在同一次 materialization 中生成 entry index、随机角色
+候选和图片结果。`getEntry()` 与 `getImages()` 等待同一个当前 attempt，之后直接返回其内存中的冻结
+快照；
+
+这两个读取方法都不设置通用超时，也不提供持续订阅。如果第三方必须在限定时间内结束等待，应在调用外层
+实现自己的超时策略。不要轮询；在调用方自己拥有的角色或页面生命周期事件发生时重新读取即可。
+
+错误对象只有 `code` 是稳定的公开字段。不要依赖 `message`、`stack`、具体构造函数、`cause` 或其他未记录
+字段，也不要把某个错误码当作固定时间后必然成功的重试提示。
+
+## 图片返回数据
+
+`getImages()` 的返回值遵循 Daoyuan ImageIndex v2：
+
+- [JSON Schema](https://github.com/YttriumCarbide/Daoyuan/blob/main/images.schema.json)
+- [数据示例](https://github.com/YttriumCarbide/Daoyuan/blob/main/images.json)
+- [daoyuan-images SDK 文档](https://github.com/YttriumCarbide/Daoyuan/blob/main/docs/sdk.md)
+
+实体名、图片主题和标签都是开放数据，不应在第三方代码中维护一份封闭枚举。API 返回的是索引信息和图片
+URL；只有在页面实际使用 URL 时，浏览器才会加载图片内容。`getImages()` 成功不代表每个 URL 的网络请求
+一定成功，展示图片的代码仍应处理常规加载失败。
+
+如果项目已经安装 `daoyuan-images`，可以直接使用它的查询层：
 
 ```javascript
 import { query } from 'daoyuan-images/query';
 
-const index = getWorkshopImages();
-if (index) {
-  const characterImages = query(index).entity('林雪').all();
-  const femaleImages = query(index).entity('林雪').theme('female').all();
-}
+const index = await workshop.getImages();
+const image = query(index)
+  .entity('林雪')
+  .theme('default')
+  .first();
 ```
 
-### 4. 原生 JS 检索示例
+## API 参考
 
-```javascript
-const index = getWorkshopImages();
-if (index) {
-  // 查找指定角色的默认立绘
-  const entity = index.data.entities['林雪'];
-  const defaultImage = entity?.images.find(img => img.theme === 'default') || entity?.images[0];
-  console.log(defaultImage?.url);
+### `open(): void`
 
-  // 按标签筛选
-  const battleImages = entity?.images.filter(img => img.tags.includes('battle'));
-}
-```
+请求打开道渊工坊并立即返回，不等待工坊界面加载完成。
 
----
+### `getEntry(): Promise<WorkshopEntryIndexEnvelopeV1>`
 
-## TypeScript 类型定义
+返回调用完成时当前角色可公开的完整 Workshop entry index。
 
-所有返回的数据对象及数组均已递归冻结（`Object.freeze`）：
+- 成功：resolve 一个只读的 current-only v1 Envelope；没有可用 entry 时 `entries` 为空；
+- 无法安全返回 index：reject，`code` 为 `WORKSHOP_ENTRIES_INVALID`、
+  `WORKSHOP_ENTRIES_READ_FAILED` 或 `WORKSHOP_API_STALE`；
+- 每次调用表示一次当前快照读取，不接收单条 identity，不提供持续订阅。
+
+### `getImages(): Promise<ImageIndexV2>`
+
+返回调用完成时当前角色可用的图片索引。
+
+- 成功：resolve 一个只读的 ImageIndex v2；
+- 无法返回索引：reject，`code` 为本文列出的四个图片错误码之一；
+- 每次调用表示一次当前快照读取，不提供持续订阅。
+
+## TypeScript
+
+使用 `daoyuan-images` 类型入口时，可以声明：
 
 ```typescript
-interface Window {
-  readonly DaoyuanWorkshopAPI?: DaoyuanWorkshopAPI;
+import type { ImageIndex } from 'daoyuan-images/types';
+
+type DaoyuanWorkshopApiErrorCode =
+  | 'WORKSHOP_ENTRIES_INVALID'
+  | 'WORKSHOP_ENTRIES_READ_FAILED'
+  | 'WORKSHOP_IMAGES_EMPTY'
+  | 'WORKSHOP_IMAGES_INVALID'
+  | 'WORKSHOP_IMAGES_READ_FAILED'
+  | 'WORKSHOP_API_STALE';
+
+interface DaoyuanWorkshopApiError {
+  readonly code: DaoyuanWorkshopApiErrorCode;
 }
 
 interface DaoyuanWorkshopAPI {
-  open(): void;
-  readonly images: ImageIndexV2;
+  readonly open: () => void;
+  readonly getEntry: () => Promise<WorkshopEntryIndexEnvelopeV1>;
+  readonly getImages: () => Promise<ImageIndex>;
 }
 
-interface ImageIndexV2 {
-  readonly schemaVersion: 2;
-  readonly data: {
-    readonly entities: Readonly<Record<string, ImageEntityV2>>;
-  };
-}
-
-interface ImageEntityV2 {
-  /**
-   * 实体类型：
-   * - 'character': 工坊角色 (Character) 条目固定映射为此值
-   * - 'sect': 工坊世界书 (Worldbook) 条目固定映射为此值
-   * (当前仅支持 'character' 与 'sect'，不支持 other 等其他类型)
-   */
-  readonly type: 'character' | 'sect';
-  readonly images: readonly ImageV2[];
-}
-
-interface ImageV2 {
-  readonly url: string;               // HTTPS 直链
-  readonly theme: string;             // 主题（如 'default', 'female' 等）
-  readonly tags: readonly string[];   // 标签列表
-  readonly comment?: string;          // 可选备注说明
+declare global {
+  interface Window {
+    readonly DaoyuanWorkshopAPI?: DaoyuanWorkshopAPI;
+  }
 }
 ```
 
----
+全局属性在工坊加载前可能不存在，所以类型应保留 `undefined`，并继续通过
+`waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现它。捕获异常时应从 `unknown` 检查 `code`，不要用
+`instanceof` 判断错误；上面的 `DaoyuanWorkshopApiError` 只描述受支持的公开字段。
 
-## 行为与注意事项
+## 支持范围
 
-1. **打开工坊**：`open()` 与官方入口复用同一宿主能力，打开唯一的工坊窗口并启动当前连接流程。它不返回加载结果，也不会绕过正在进行的本地更改。
-2. **最小权限**：公共 API 不提供 `close()`、`uninstall()`、桥接注册、Registry、ledger 或任意代码执行能力。
-3. **同步只读图片**：`images` 是纯同步只读 Getter；读取现有快照不会发起网络请求，也不提供数据修改接口。
-4. **数据范围与类型映射**：
-   - 仅包含当前角色已安装且**已启用**的条目；没有图片的条目不会出现在 `entities` 中。
-   - 工坊中的 **角色 (Character)** 条目固定映射为 `character`；
-   - 工坊中的 **世界书 (Worldbook)** 条目固定映射为 `sect`。
-   - 当前类型仅支持 `character` 与 `sect`，无 `other` 等额外类型。
-3. **实体合并**：同名且同类型的条目会自动合并图片并去重；若同名但类型冲突（如同时存在同名角色和世界书），为保证数据安全会整批失效并抛错。
-4. **错误处理**：当前角色无图片、正在切换角色或数据冲突时，访问 `images` 会抛出 `code: 'WORKSHOP_IMAGES_UNAVAILABLE'` 错误，不会返回非法空对象。
+第三方可以依赖：
+
+- 全局名称 `DaoyuanWorkshopAPI`；
+- frozen `open()`、`getEntry()` 和 `getImages()` facade 的签名与本文描述的行为；
+- current-only Workshop entry index v1 与 ImageIndex v2 数据格式；
+- 本文列出的六个错误码，以及错误对象的 `code` 字段。
+
+本文未列出的内容都不是公开接口，可能随版本变化。如果需要其他能力，请向道渊工坊提出公开 API 需求，
+不要依赖偶然可访问的实现细节。每次第三方脚本初始化时，都应重新执行标准的全局发现流程。

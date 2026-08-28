@@ -258,9 +258,14 @@
   transform: translateY(0.0625rem);
 }
 
-.c-settings-account__action:disabled {
-  cursor: wait;
+.c-settings-account__action:disabled,
+.c-settings-account__action[aria-disabled='true'] {
+  cursor: not-allowed;
   opacity: 0.62;
+}
+
+.c-settings-account__action[aria-disabled='true'] {
+  pointer-events: auto;
 }
 
 .c-settings-account__action svg {

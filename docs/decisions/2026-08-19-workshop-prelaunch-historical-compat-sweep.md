@@ -4,6 +4,10 @@
 >
 > 日期：2026-08-19
 >
+> Registry D6 修订（2026-08-27）：D6 当时只删除旧 Envelope reader，仍保留 maintenance HTTP
+> 控制面；该 route、transport、relay 与 CLI 现已整体删除并迁移到单一 Registry metadata Queue，见
+> [`2026-08-27-workshop-registry-metadata-queue.md`](./2026-08-27-workshop-registry-metadata-queue.md)。
+>
 > 依据：[`../../AGENTS.md`](../../AGENTS.md) 的 Workshop pre-launch versioning 政策、
 > [`../architecture/schema-evolution.md`](../architecture/schema-evolution.md)、
 > [`2026-08-13-workshop-database-consolidation-rebaseline.md`](./2026-08-13-workshop-database-consolidation-rebaseline.md)

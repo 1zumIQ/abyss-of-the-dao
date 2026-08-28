@@ -182,7 +182,7 @@ MOD-{{name}}-{{regex}}
 
 作者不能为正式 release 填写任意第三方图片 URL，也不能覆盖服务端生成字段。
 
-原始图片通过受限客户端令牌直传当前环境的 private Blob Store quarantine，不能被草稿直接引用。Workshop 将原始上传规范化为 private 静态 WebP 并删除原始对象（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）。首版、新增或替换图片使用 `draft_private` source binding；从最新正式 release 创建续版时，未修改图片使用 `inherited_release` binding，严格指向本 package `baseReleaseId` 中匹配的 `assetId + blobId`，不复制回 private Store。submission 冻结 `virtualPath -> assetId -> blobId` 映射及已验证来源。管理员批准后，发布构建器从当前环境 public/private Store 重新验证冻结对象，将完全相同的图片字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，并把归档写入 private Store 的同一逻辑 release 前缀 `artifact.dymod`；正式 `.dymod` 不得包含 source binding、base release、private pathname 或临时访问地址。
+原始图片以 3 分钟 current upload intent 的同源 binary body 进入 Workshop；服务端完成 exact length/type/deadline 校验与有界读取后直接从内存规范化，只把 canonical private 静态 WebP 写入对象存储（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）。首版、新增或替换图片使用 `draft_private` source binding；从最新正式 release 创建续版时，未修改图片使用 `inherited_release` binding，严格指向本 package `baseReleaseId` 中匹配的 `assetId + blobId`，不复制回 private Store。submission 冻结 `virtualPath -> assetId -> blobId` 映射及已验证来源。管理员批准后，发布构建器从当前环境 public/private Store 重新验证冻结对象，将完全相同的图片字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，并把归档写入 private Store 的同一逻辑 release 前缀 `artifact.dymod`；正式 `.dymod` 不得包含 source binding、base release、private pathname 或临时访问地址。
 
 资源版本关系只按 `assetId` 跨 PackageRelease 匹配，不为单个资源分配 SemVer。后续 release 可以保留同一 `assetId` 并改变 `assets[assetId].path`、`blobId` 或两者；这分别表示改名和内容替换。每个历史 release 已冻结的路径、内容、public URL 与 Blob 都保持不可变，所谓“覆盖新版本”只覆盖当前可变草稿中的资源映射。
 
@@ -1077,7 +1077,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 ### DYM30：Workshop 对象存储使用 Vercel Blob（历史决策；Cloudflare 线已改用每环境独立 R2 buckets，见 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)）
 
 - 状态：已确认；平台已修订为 Cloudflare R2（Patch 1 private 交付已实施）
-- Workshop 作者上传图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。private Store 保存 quarantine、草稿、submission、审核对象，以及正式 `.dymod`；public Store 保存 ReleasePublication 的正式目标图片与 ReleaseDocument。当前 V1 的 public `.dymod` 只保留到逐环境迁移和 cleanup 完成。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
+- Workshop 作者的 canonical 图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。source upload bytes 只存在于有界 Workshop invocation 内存；private Store 保存草稿、submission、审核对象，以及正式 `.dymod`；public Store 保存 ReleasePublication 的正式目标图片与 ReleaseDocument。当前 V1 的 public `.dymod` 只保留到逐环境迁移和 cleanup 完成。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
 - Workshop 对象存储与现有角色卡图片、Scripts artifact 的 R2/CDN 显式发布管线相互独立；Workshop 运行时不得写入或复用现有 release bucket。
 - 正式图片写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，`.dymod` 写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`；发布后不得原地覆盖。
 - Neon 保存对象存储 identity、pathname、稳定 provider object identity、哈希、大小、媒体元数据与引用关系；不得持久化 private artifact 的短期签名 URL。对象存储只拥有二进制对象。
@@ -1085,12 +1085,12 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 ### DYM31：新草稿资源私有，继承资源复用基线正式对象
 
 - 状态：已确认
-- 原始图片先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
+- 原始图片由 3 分钟 upload intent 的同源 endpoint 有界接收，不写 Raw/quarantine object。完整 body admission 后立即释放 declared source reservation；plan 前失败或取消立即释放未转换的 8 MiB headroom。plan 后失败统一把 exact object 标记为 `pending_delete` 并立即交给 Asset GC Queue；Queue consumer 幂等执行 `DELETE + HEAD`，确认对象不存在后才释放 exact allocation，provider 失败则重试当前消息。
 - 首版、新增或替换图片引用规范化后的 private WebP；续版未修改图片引用同 package `baseReleaseId` 已有的 public 正式 WebP，不复制回 private Store。
 - 两种来源都由服务端绑定并进入不可变 submission；作者不能提交任意 Store、pathname 或 URL。private 对象通过 Workshop 鉴权接口预览，继承对象保持其既有公开属性。
 - 审核批准后，发布构建器按冻结来源读取并重新验证对象，把相同字节写入新 release 自己的 `packageRecordId/version` 前缀，不再次转码，也不让新 manifest 继续引用旧 release URL。
 - manifest `payload.blobs` 只保存正式 public URL；private pathname、临时访问地址或上传令牌不得进入 `.dymod`。
-- 零引用 private 规范对象连续 24 小时后进入两阶段孤儿资源回收。Production 资产维护任务每 2 小时复验；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 26 小时`。仍被 draft/submission 引用的对象不属于孤儿，已发布 public Blob 永不受草稿回收影响。
+- private 规范对象失去最后 draft/submission 引用和短期 ready intent owner 后，事务立即写 `asset_gc` Outbox 并进入两阶段孤儿资源回收。Queue consumer 在删除前重新验证引用、owner、identity 与 lease；已发布 public Blob 永不受草稿回收影响。
 
 ### DYM32：MOD 使用单一不可变所有者
 
@@ -1115,7 +1115,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - 每个 package 任一时刻最多存在一个未完成的 draft、submission 或 ReleasePublication 工作流。
 - draft 提交并冻结后，作者不能创建或编辑下一版本；当前 submission 发布或驳回后才能开始下一份草稿。首发前整体硬删除 package 会终止并删除这份 aggregate，不是开启下一版本或撤回 submission。
-- Neon 使用覆盖 draft、submitted、awaiting_review、approved、publishing 与 publish_failed 等 V1 未完成状态的部分唯一约束，阻止并发请求创建第二条工作流。`ValidationRun` 是绑定当前 draft revision 的独立对象，不作为 submission 状态塞进该唯一约束。
+- Neon 使用覆盖 `draft | awaiting_review | approved` 三个真实未完成 WorkItem 状态的部分唯一约束，阻止并发请求创建第二条工作流。提交事务直接创建 immutable submission 并进入 `awaiting_review`；publication 的 `pending | running | failed` 由自身 aggregate/attempt 拥有，`publishing | publish_failed` 只作为 UI 派生 stage。`ValidationRun` 是绑定当前 draft revision 的独立对象，不作为 submission 状态塞进该唯一约束。
 - V1 不处理多个待审版本的审核顺序、rebase 或过期 diff 基线。
 
 ### DYM35：MOD 与 DLC 都允许具备权限的创建者自审
@@ -1153,14 +1153,14 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 ### DYM39：图片配额、规范化时机与孤儿回收
 
 - 状态：已确认
-- 原始客户端上传每张最多 10 MiB、4000 万像素、单边 8192；只接受 JPEG、PNG 与静态 WebP，并先进入不可引用的 private quarantine。
-- Workshop 在进入草稿前将上传规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；成功后立即删除原始对象，失败或未完成 quarantine 保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
-- 单个 release 最多 100 个图片引用；按不同 `blobId` 去重后的规范图片总量最多 100 MiB。每个 profile 的 quarantine 与可变 draft 私有对象配额为 128 MiB；从 `baseReleaseId` 继承的 public 正式图片不计入该 private 配额。
+- source upload 每张最多 10 MiB、4000 万像素、单边 8192；只接受 JPEG、PNG 与静态 WebP，并必须在 intent 创建后 3 分钟内完成同源 body admission，不写 Raw 对象。
+- Workshop 在进入草稿前从有界内存把上传规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；只有 canonical 对象写入 private Store。
+- 单个 release 最多 100 个图片引用；按不同 `blobId` 去重后的规范图片总量最多 100 MiB。每个 profile 的 upload reservation 与仍物理存在的不同 private canonical 对象配额为 128 MiB；从 `baseReleaseId` 继承的 public 正式图片不计入该 private 配额。
 - 每个 profile 的 PostgreSQL 可变 MOD 草稿逻辑配额为 8 MiB，按全部自有 mutable draft 的版本化 payload、条目、README、CSS 和文本资源的规范 UTF-8 字节合计；图片不重复计入。ValidationSnapshot、submission、release、审核和数据库物理开销不计入个人配额，官方 DLC 也不归属某个 admin 的个人配额。
 - 草稿 mutation 必须在 revision CAS 的同一事务中原子检查并更新 PostgreSQL 逻辑用量；超额写入失败且不得部分保存。private Blob 配额继续根据 Neon 中的对象归属、引用和 `byteLength` 原子预留，不能依赖 Blob 列表推算。
 - submission 冻结、审核预览与正式发布使用同一规范字节；批准时按已验证的 public 基线或 private 草稿来源读取，只重新验证并复制到当前 `packageRecordId/version` 前缀的哈希 pathname，不再次编码。
-- private 规范对象最后一个 draft/submission 引用移除并连续保持零引用 24 小时后才算可回收孤儿；资产维护每 2 小时运行，正常首轮回收不晚于 `unreferencedAt + 26 小时`。仍被任何草稿或审核快照引用的对象不清理。
-- Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public/private 的正式已发布对象永久保留，只在同一 release 内按内容哈希去重，不跨 release 复用物理对象。
+- private 规范对象最后一个 draft/submission 引用和短期 ready owner 移除后即成为可回收孤儿；同一事务写 immediate GC handoff。仍被任何草稿、审核快照或 ready intent 引用的对象不清理。
+- Neon owner/引用关系和 `planned -> active | pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零 owner/引用，只有 `DELETE + HEAD` 确认不存在后才释放 exact allocation，失败保留 `pending_delete` 并重试。public/private 的正式已发布对象永久保留，只在同一 release 内按内容哈希去重，不跨 release 复用物理对象。
 
 ### DYM40：正式 Blob 按 package/release 分区
 
@@ -1189,9 +1189,9 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 - 状态：已确认；平台已修订为 Cloudflare R2（Patch 1 private 交付已实施）
 - Production 与 Preview 使用两个独立 Neon 数据库和独立连接配置；运行时只持有当前环境连接，不支持动态选择数据库或跨环境查询。两库使用同一套 schema 定义，但分别迁移和记录版本。
-- Cloudflare 线：Production 使用 `daoyuan-workshop-public` 与 `daoyuan-workshop-private`；Preview 使用 `daoyuan-workshop-preview-public` 与 `daoyuan-workshop-preview-private`，分别挂载到对应环境的 Worker R2 binding（历史 Vercel 线为 `workshop-blob-*` Store）。
+- Cloudflare 线：Production 使用 `daoyuan-workshop-public` 与 `daoyuan-workshop-private`；Preview 使用 `daoyuan-workshop-preview-public` 与 `daoyuan-workshop-preview-private`，分别挂载到对应环境的 Worker R2 binding（历史 Vercel 线为 `workshop-blob-*` Store）。运行时不支持 private bucket alias、fallback 或第二 binding。
 - 每个部署环境只挂载自己的 public/private 对象存储凭据；Preview 凭证不能访问 Production bucket/Store。bucket/Store identity 和令牌值不写入仓库或 `.dymod`。
-- private Store 保存原始 quarantine、草稿新增/替换后的规范图片、submission private 引用、审核资源与正式 `.dymod`；public Store 保存正式图片，并作为同 package 下一版本未修改图片的只读继承来源。跨 Store 发布只能发生在同一 environment 内。
+- private Store 保存草稿新增/替换后的 canonical 图片、submission private 引用、审核资源与正式 `.dymod`；source upload 不落对象存储。public Store 保存正式图片，并作为同 package 下一版本未修改图片的只读继承来源。跨 Store 发布只能发生在同一 environment 内。
 - 全部 Blob 操作经过统一路径策略，业务用例不得接收或拼接完整 pathname；Store 选择只能来自部署配置。
 - Production 与 Preview 使用不同的 Ed25519 发布密钥和 `keyId`；Preview 不得持有 Production 私钥。
 - 数据库和 Blob 用量、引用及环境归属仍以当前环境 Neon 数据库中的关系记录为事实源，前缀遍历只用于运维核对。
@@ -1289,7 +1289,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - 每个 WorkshopPackage 创建时生成内部 UUIDv7 `packageRecordId`，正式 Blob 固定写入 `packages/{packageRecordId}/releases/{version}/`。公开 `packageId` 与 `.dymod` 身份规则不变；内部 UUID 只作为签名 Blob URL 中可见的存储地址，不参与鉴权。
 - Workflow 在任何 public 写入前建立完整 ReleasePublicationObject 账本，记录所有规划 pathname、环境/Store、对象类型、状态及已知内容身份；写入前后中断都能按同一账本重试或清理。
-- 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠重试删除；无积压、无持续故障时，publication cleanup 的额外调度延迟不超过约 2 小时。这些记录不能随 package 外键级联丢失。
+- 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠删除；Publication Queue 的正常 continuation 发送同一 current payload 后确认当前消息，active Workflow 每 60 秒检查一次。两小时 Cron 只负责 committed Outbox reconciliation 与逾期观测，不决定正常清理时延。这些记录不能随 package 外键级联丢失。
 - 重新使用相同 publisher/slug 会获得新的 `packageRecordId`，不会与旧残留对象冲突。已经进入 PackageRelease 的 public 对象永久保留，管理员软删除也不触发该清理流程。
 
 ### DYM53：V1 ZIP 使用唯一 STORE profile

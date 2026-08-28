@@ -3,7 +3,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopMutationError } from '@/modules/shell/ui';
+import {
+  WorkshopMutationError,
+} from '@/modules/shell/ui/client-http';
 
 import { PublicationRetry } from './publication-retry';
 
@@ -24,8 +26,8 @@ vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('@/modules/shell/ui', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui')>(),
+vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
 }));
 
@@ -61,6 +63,9 @@ describe('PublicationRetry command outcome', () => {
 
     await waitFor(() => expect(onProjectionRefresh).toHaveBeenCalledOnce());
     expect(mocks.mutate).toHaveBeenCalledTimes(4);
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body).not.toHaveProperty(
+      'data.releasePublicationId',
+    );
   });
 
   it('allows another retry when a refreshed projection exposes a new attempt', async () => {
@@ -154,7 +159,7 @@ describe('PublicationRetry command outcome', () => {
       .mockRejectedValueOnce(new WorkshopMutationError(
         '当前状态不允许重试',
         409,
-        'PUBLICATION_STATE_CONFLICT',
+        'PUBLICATION_NOT_RETRYABLE',
       ))
       .mockResolvedValueOnce({ schemaVersion: 1, data: {} });
     mocks.mutate.mockResolvedValueOnce(undefined);

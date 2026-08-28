@@ -1,16 +1,13 @@
 import { createHash } from 'node:crypto';
 
 import { neonConfig, Pool, type PoolClient } from '@neondatabase/serverless';
+import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 import WebSocket from 'ws';
 
 import {
-  publishWorkshopRegistry,
-  resolveWorkshopRegistryPublishConfiguration,
-} from '../registry/publish-registry';
-import {
-  emptyCloudflareRegistryRebuildTableNames,
-} from '../registry/empty-cloudflare-registry-rebuild';
+  prepareWorkshopRegistryDeploymentHook,
+} from '../deployment/registry-metadata-hook';
 import {
   assertWorkshopRebaselineControlTarget,
   createWorkshopRebaselineControl,
@@ -18,19 +15,24 @@ import {
   dropWorkshopRebaselineControlState,
   inventoryIsAuthorizedSubset,
   readWorkshopRebaselineControl,
+  recordWorkshopRebaselineAssetRawObjectKeys,
+  requireWorkshopRebaselineAssetRawObjectKeys,
   updateWorkshopRebaselineControlPhase,
   workshopRebaselineR2ProbeByteLength,
   type WorkshopRebaselineControl,
   type WorkshopRebaselineControlSession,
 } from './rebaseline-control';
 import {
+  assertWorkshopRebaselineCloudflareRetainedInventory,
   deleteWorkshopRebaselineCloudflareBucketObjects,
+  deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent,
   probeWorkshopRebaselineCloudflareBucketWrite,
   readWorkshopRebaselineCloudflareEvidence,
   type WorkshopRebaselineCloudflareContract,
   type WorkshopRebaselineCloudflareEvidence,
 } from './rebaseline-cloudflare';
 import {
+  workshopRebaselineRegistryTableNames,
   workshopRebaselineReadinessContract,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
@@ -57,6 +59,7 @@ import {
   runWorkshopMigrations,
   type WorkshopMigrationSession,
 } from './safe-migration-runner';
+import { runWorkshopRegistryPublicationWindow } from './rebaseline-registry-publication';
 import {
   withWorkshopRebaselineRollback,
   withWorkshopRebaselineTransaction,
@@ -94,19 +97,29 @@ const resetStateSchema = z.object({
 const uploadExpiryRowSchema = z.object({
   expiresAtEpochMilliseconds: decimalSchema,
 }).strict();
+const legacyRawRowSchema = z.object({
+  uploadIntentId: z.uuidv7(),
+  environment: z.enum(['preview', 'production']),
+  pathname: z.string().min(1).max(1_024),
+}).strict();
+const legacyGcObjectRowSchema = z.object({
+  privateObjectId: z.uuidv7(),
+}).strict();
 const activityRowSchema = z.object({
   nonIdleClientConnections: z.string().regex(/^(0|[1-9][0-9]*)$/u),
   openTransactions: z.string().regex(/^(0|[1-9][0-9]*)$/u),
 }).strict();
 
 const registryWritableTables = new Set<string>(
-  emptyCloudflareRegistryRebuildTableNames,
+  workshopRebaselineRegistryTableNames,
 );
 
 const targetOrigins = Object.freeze({
   preview: 'https://preview.example.com',
   production: 'https://daoyuan.mayuworld.com',
 });
+const registryPublicationTimeoutMilliseconds = 240_000;
+const registryPublicationPollMilliseconds = 1_000;
 
 type OperatorSession = WorkshopRebaselineControlSession & WorkshopMigrationSession;
 
@@ -184,6 +197,17 @@ function fail(code: string, mutationPerformed = false): never {
     stage: code,
     mutationPerformed,
   });
+}
+
+function requiredOperatorEnvironmentValue(
+  input: WorkshopRebaselineOperatorInput,
+  name: string,
+): string {
+  const value = input.environment[name];
+  if (typeof value !== 'string' || value.length === 0) {
+    fail('OPERATOR_ENVIRONMENT_VALUE_MISSING');
+  }
+  return value;
 }
 
 function adaptPoolClient(client: PoolClient): OperatorSession {
@@ -531,39 +555,80 @@ async function ensureReadOnlyFence(
     : control;
 }
 
-async function readUploadGrantDrainDeadline(
+async function prepareOperatorControl(
+  session: OperatorSession,
+  input: WorkshopRebaselineOperatorInput,
+  operation: 'asset-in-place' | 'destructive-reset',
+): Promise<Readonly<{
+  control: WorkshopRebaselineControl;
+  resumed: boolean;
+}>> {
+  const existing = await readWorkshopRebaselineControl(session);
+  if (existing !== null) {
+    assertWorkshopRebaselineControlTarget(existing, {
+      operation,
+      target: input.target,
+      endpointId: input.database.endpointId,
+      roleName: input.database.roleName,
+      cloudflareAccountId: input.cloudflare.accountId,
+      targetMigrationsTreeOid: input.repository.targetMigrationsTreeOid,
+      targetCatalogManifestSha256:
+        input.database.targetCatalogManifestSha256,
+    });
+    return Object.freeze({ control: existing, resumed: true });
+  }
+  const fence = await readFenceState(session);
+  if (fence.databaseDefaultReadOnly !== 'off') {
+    fail('UNOWNED_DATABASE_READ_ONLY_FENCE');
+  }
+  const control = createWorkshopRebaselineControl({
+    operation,
+    target: input.target,
+    endpointId: input.database.endpointId,
+    roleName: input.database.roleName,
+    cloudflareAccountId: input.cloudflare.accountId,
+    targetMigrationsTreeOid: input.repository.targetMigrationsTreeOid,
+    targetCatalogManifestSha256:
+      input.database.targetCatalogManifestSha256,
+    publicInventory: input.cloudflare.initialEvidence.buckets.public,
+    privateInventory: input.cloudflare.initialEvidence.buckets.private,
+  });
+  await createWorkshopRebaselineControlState(session, control);
+  return Object.freeze({ control, resumed: false });
+}
+
+async function readAndAssertAssetRetainedStorage(
+  input: WorkshopRebaselineOperatorInput,
+  control: WorkshopRebaselineControl,
+): Promise<WorkshopRebaselineCloudflareEvidence> {
+  const rawKeys = new Set(
+    requireWorkshopRebaselineAssetRawObjectKeys(control),
+  );
+  const storage = await readWorkshopRebaselineCloudflareEvidence(
+    input.contract,
+    {
+      accountId: input.cloudflare.accountId,
+      apiToken: input.cloudflare.apiToken,
+    },
+  );
+  assertWorkshopRebaselineCloudflareRetainedInventory({
+    initial: control.initialStorage.public,
+    current: storage.buckets.public,
+    removedKeys: new Set(),
+  });
+  assertWorkshopRebaselineCloudflareRetainedInventory({
+    initial: control.initialStorage.private,
+    current: storage.buckets.private,
+    removedKeys: rawKeys,
+  });
+  return storage;
+}
+
+type LegacyRawRow = z.infer<typeof legacyRawRowSchema>;
+
+async function readLegacyUploadGrantExpiresAt(
   session: OperatorSession,
 ): Promise<number> {
-  const state = resetStateSchema.parse(await singleRow(session, `
-SELECT
-  (
-    SELECT count(*)::text
-    FROM (
-      SELECT relation.oid
-      FROM pg_catalog.pg_class AS relation
-      INNER JOIN pg_catalog.pg_namespace AS namespace
-        ON namespace.oid = relation.relnamespace
-      WHERE namespace.nspname = 'public'
-        AND relation.relname LIKE 'workshop\\_%' ESCAPE '\\'
-      UNION ALL
-      SELECT function.oid
-      FROM pg_catalog.pg_proc AS function
-      INNER JOIN pg_catalog.pg_namespace AS namespace
-        ON namespace.oid = function.pronamespace
-      WHERE namespace.nspname = 'public'
-        AND function.proname LIKE 'workshop\\_%' ESCAPE '\\'
-      UNION ALL
-      SELECT type.oid
-      FROM pg_catalog.pg_type AS type
-      INNER JOIN pg_catalog.pg_namespace AS namespace
-        ON namespace.oid = type.typnamespace
-      WHERE namespace.nspname = 'public'
-        AND type.typname LIKE 'workshop\\_%' ESCAPE '\\'
-    ) AS objects
-  ) AS "workshopObjectCount",
-  to_regclass('drizzle.__workshop_migrations') IS NOT NULL AS "journalExists"
-`));
-  if (Number(state.workshopObjectCount) === 0) return 0;
   const expiry = uploadExpiryRowSchema.parse(await singleRow(session, `
 SELECT COALESCE(
   floor(extract(epoch FROM max(upload_token_expires_at)) * 1000)::bigint,
@@ -571,14 +636,70 @@ SELECT COALESCE(
 )::text AS "expiresAtEpochMilliseconds"
 FROM public.workshop_image_upload_intents
 `));
-  return Number(expiry.expiresAtEpochMilliseconds);
+  const expiresAt = Number(expiry.expiresAtEpochMilliseconds);
+  if (!Number.isSafeInteger(expiresAt)) fail('UPLOAD_GRANT_EXPIRY_INVALID');
+  return expiresAt;
 }
 
-async function waitForUploadGrantsToDrain(
+async function readLegacyAssetRebaselineSource(
   session: OperatorSession,
+  target: WorkshopRebaselineTarget,
+): Promise<Readonly<{
+  raw: readonly LegacyRawRow[];
+  gcPrivateObjectIds: readonly string[];
+  uploadGrantExpiresAt: number;
+}>> {
+  const rawResult = await session.query(`
+SELECT
+  upload_intent_id::text AS "uploadIntentId",
+  environment::text AS environment,
+  quarantine_pathname AS pathname
+FROM public.workshop_image_upload_intents
+ORDER BY upload_intent_id
+`);
+  const raw = Object.freeze(rawResult.rows.map((row) => (
+    Object.freeze(legacyRawRowSchema.parse(row))
+  )));
+  if (raw.some(({ environment }) => environment !== target.environment)) {
+    fail('LEGACY_RAW_ENVIRONMENT_MISMATCH');
+  }
+
+  const uploadGrantExpiresAt = await readLegacyUploadGrantExpiresAt(session);
+
+  const gcResult = await session.query(`
+SELECT object.private_object_id::text AS "privateObjectId"
+FROM public.workshop_private_image_objects AS object
+WHERE NOT (
+    object.state = 'active'
+    AND (
+      EXISTS (
+        SELECT 1
+        FROM public.workshop_draft_private_image_references AS reference
+        WHERE reference.private_object_id = object.private_object_id
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM public.workshop_submission_private_image_references AS reference
+        WHERE reference.private_object_id = object.private_object_id
+      )
+    )
+  )
+  AND NOT (
+    object.state = 'deleted'
+    OR (object.state = 'abandoned' AND object.reconciled_at IS NOT NULL)
+  )
+ORDER BY object.private_object_id
+`);
+  const gcPrivateObjectIds = Object.freeze(gcResult.rows.map(
+    (row) => legacyGcObjectRowSchema.parse(row).privateObjectId,
+  ));
+  return Object.freeze({ raw, gcPrivateObjectIds, uploadGrantExpiresAt });
+}
+
+async function waitUntilLegacyUploadGrantExpiry(
+  expiresAt: number,
+  label: string,
 ): Promise<void> {
-  const expiresAt = await readUploadGrantDrainDeadline(session);
-  if (!Number.isSafeInteger(expiresAt)) fail('UPLOAD_GRANT_EXPIRY_INVALID');
   const deadline = expiresAt + 5_000;
   if (deadline - Date.now() > 10 * 60_000 + 10_000) {
     fail('UPLOAD_GRANT_EXPIRY_EXCEEDS_CONTRACT');
@@ -588,7 +709,7 @@ async function waitForUploadGrantsToDrain(
     if (Date.now() >= nextProgressAt) {
       const remainingSeconds = Math.ceil((deadline - Date.now()) / 1_000);
       process.stderr.write(
-        `Workshop rebaseline write fence is draining upload grants (${remainingSeconds}s remaining).\n`,
+        `Workshop ${label} is draining upload grants (${remainingSeconds}s remaining).\n`,
       );
       nextProgressAt = Date.now() + 30_000;
     }
@@ -597,6 +718,72 @@ async function waitForUploadGrantsToDrain(
       Math.max(1, deadline - Date.now()),
     )));
   }
+}
+
+async function createLegacyAssetRebaselineStaging(
+  session: OperatorSession,
+  source: Readonly<{
+    raw: readonly LegacyRawRow[];
+    gcPrivateObjectIds: readonly string[];
+  }>,
+): Promise<void> {
+  await session.query(`
+CREATE TEMPORARY TABLE workshop_asset_rebaseline_raw_absence (
+  upload_intent_id uuid PRIMARY KEY,
+  environment workshop_blob_environment NOT NULL,
+  pathname text NOT NULL,
+  UNIQUE (environment, pathname)
+)
+`);
+  await session.query(`
+INSERT INTO pg_temp.workshop_asset_rebaseline_raw_absence (
+  upload_intent_id,
+  environment,
+  pathname
+)
+SELECT
+  staged.upload_intent_id::uuid,
+  staged.environment::workshop_blob_environment,
+  staged.pathname
+FROM jsonb_to_recordset($1::jsonb) AS staged(
+  upload_intent_id text,
+  environment text,
+  pathname text
+)
+`, [JSON.stringify(source.raw.map(({ uploadIntentId, environment, pathname }) => ({
+    upload_intent_id: uploadIntentId,
+    environment,
+    pathname,
+  })))]);
+  await session.query(`
+CREATE TEMPORARY TABLE workshop_asset_rebaseline_gc_outbox (
+  private_object_id uuid PRIMARY KEY,
+  outbox_id uuid NOT NULL UNIQUE
+)
+`);
+  await session.query(`
+INSERT INTO pg_temp.workshop_asset_rebaseline_gc_outbox (
+  private_object_id,
+  outbox_id
+)
+SELECT staged.private_object_id::uuid, staged.outbox_id::uuid
+FROM jsonb_to_recordset($1::jsonb) AS staged(
+  private_object_id text,
+  outbox_id text
+)
+`, [JSON.stringify(source.gcPrivateObjectIds.map((privateObjectId) => ({
+    private_object_id: privateObjectId,
+    outbox_id: uuidV7(),
+  })))]);
+}
+
+async function dropLegacyAssetRebaselineStaging(
+  session: OperatorSession,
+): Promise<void> {
+  await session.query(`
+DROP TABLE IF EXISTS pg_temp.workshop_asset_rebaseline_gc_outbox;
+DROP TABLE IF EXISTS pg_temp.workshop_asset_rebaseline_raw_absence
+`);
 }
 
 async function readTableNames(session: OperatorSession): Promise<readonly string[]> {
@@ -619,6 +806,7 @@ async function assertAdjacentQuiescence(
   session: OperatorSession,
   input: WorkshopRebaselineOperatorInput,
   control: WorkshopRebaselineControl,
+  allowedLegacyRawKeys: ReadonlySet<string> = new Set(),
 ): Promise<WorkshopRebaselineCloudflareEvidence> {
   const activity = activityRowSchema.parse(await singleRow(session, `
 SELECT
@@ -649,10 +837,12 @@ WHERE datname = current_database()
     || !inventoryIsAuthorizedSubset(
       cloudflare.buckets.private,
       control.initialStorage.private,
-      new Map([[
-        control.r2WriteProbeKey,
-        workshopRebaselineR2ProbeByteLength,
-      ]]),
+      new Map([
+        [control.r2WriteProbeKey, workshopRebaselineR2ProbeByteLength],
+        ...cloudflare.buckets.private.objects.flatMap(({ key, size }) => (
+          allowedLegacyRawKeys.has(key) ? [[key, size] as const] : []
+        )),
+      ]),
     )
   ) fail('R2_INVENTORY_CHANGED_AFTER_FENCE');
   return cloudflare;
@@ -689,7 +879,14 @@ async function purgeR2(
     });
   }
 
-  await waitForUploadGrantsToDrain(session);
+  const database = await readResetState(session);
+  const uploadGrantExpiresAt = database.workshopObjectCount === 0
+    ? 0
+    : await readLegacyUploadGrantExpiresAt(session);
+  await waitUntilLegacyUploadGrantExpiry(
+    uploadGrantExpiresAt,
+    'rebaseline write fence',
+  );
   await probeWorkshopRebaselineCloudflareBucketWrite({
     accountId: input.cloudflare.accountId,
     apiToken: input.cloudflare.apiToken,
@@ -912,6 +1109,68 @@ SELECT
   );
 }
 
+async function applyAndVerifyTargetMigrations(
+  session: OperatorSession,
+  input: WorkshopRebaselineOperatorInput,
+): Promise<Readonly<{
+  firstMigrationApplyCount: number;
+  secondMigrationApplyCount: number;
+  journalEntryCount: number;
+  catalogTableCount: number;
+  catalogManifestSha256: string;
+}>> {
+  const plan = readWorkshopMigrationPlan();
+  const first = await runWorkshopMigrations(session, {
+    expectedDatabaseName: input.target.databaseName,
+    plan,
+  });
+  const second = await runWorkshopMigrations(session, {
+    expectedDatabaseName: input.target.databaseName,
+    plan,
+  });
+  const [catalog, preflight] = await Promise.all([
+    readWorkshopRemoteCatalogSnapshotDuringRebaseline(session),
+    readWorkshopRemoteDatabasePreflight(session, {
+      target: input.target.environment,
+      expectedDatabaseName: input.target.databaseName,
+      providerProjectId: input.target.neonProjectId,
+    }),
+  ]);
+  const finalState = await readResetState(session);
+  if (!exactJournalRows(
+    finalState.journalRows,
+    input.database.targetJournalRows,
+  )) fail('DATABASE_TARGET_JOURNAL_MISMATCH', true);
+  if (
+    first.applied.length + first.alreadyAppliedCount
+      !== input.database.targetJournalRows.length
+  ) fail('DATABASE_FIRST_MIGRATION_APPLY_INVALID', true);
+  if (
+    second.applied.length !== 0
+    || second.alreadyAppliedCount !== input.database.targetJournalRows.length
+  ) fail('DATABASE_SECOND_MIGRATION_APPLY_NOT_IDEMPOTENT', true);
+  if (
+    catalog.manifestSha256
+      !== input.database.targetRuntimeCatalogManifestSha256
+  ) fail('DATABASE_RUNTIME_CATALOG_MANIFEST_MISMATCH', true);
+  if (!catalog.ownershipPolicySafe) {
+    fail('DATABASE_CATALOG_SECURITY_POLICY_FAILED', true);
+  }
+  if (catalog.summary.tables.count !== input.database.targetCatalogTableCount) {
+    fail('DATABASE_TARGET_TABLE_COUNT_MISMATCH', true);
+  }
+  if (!preflight.data.serverVersionNum.startsWith('17')) {
+    fail('DATABASE_POSTGRES_MAJOR_MISMATCH', true);
+  }
+  return Object.freeze({
+    firstMigrationApplyCount: first.applied.length,
+    secondMigrationApplyCount: second.applied.length,
+    journalEntryCount: finalState.journalRows.length,
+    catalogTableCount: catalog.summary.tables.count,
+    catalogManifestSha256: catalog.manifestSha256,
+  });
+}
+
 async function baselineDatabase(
   session: OperatorSession,
   input: WorkshopRebaselineOperatorInput,
@@ -961,50 +1220,7 @@ async function baselineDatabase(
     fail('DATABASE_INTERMEDIATE_STATE_UNSAFE', true);
   }
 
-  const first = await runWorkshopMigrations(session, {
-    expectedDatabaseName: input.target.databaseName,
-    plan: readWorkshopMigrationPlan(),
-  });
-  const second = await runWorkshopMigrations(session, {
-    expectedDatabaseName: input.target.databaseName,
-    plan: readWorkshopMigrationPlan(),
-  });
-  const [catalog, preflight] = await Promise.all([
-    readWorkshopRemoteCatalogSnapshotDuringRebaseline(session),
-    readWorkshopRemoteDatabasePreflight(session, {
-      target: input.target.environment,
-      expectedDatabaseName: input.target.databaseName,
-      providerProjectId: input.target.neonProjectId,
-    }),
-  ]);
-  const finalState = await readResetState(session);
-  if (
-    !exactJournalRows(
-      finalState.journalRows,
-      input.database.targetJournalRows,
-    )
-  ) fail('DATABASE_TARGET_JOURNAL_MISMATCH', true);
-  if (
-    first.applied.length + first.alreadyAppliedCount
-      !== input.database.targetJournalRows.length
-  ) fail('DATABASE_FIRST_MIGRATION_APPLY_INVALID', true);
-  if (
-    second.applied.length !== 0
-    || second.alreadyAppliedCount !== input.database.targetJournalRows.length
-  ) fail('DATABASE_SECOND_MIGRATION_APPLY_NOT_IDEMPOTENT', true);
-  if (
-    catalog.manifestSha256
-      !== input.database.targetRuntimeCatalogManifestSha256
-  ) fail('DATABASE_RUNTIME_CATALOG_MANIFEST_MISMATCH', true);
-  if (!catalog.ownershipPolicySafe) {
-    fail('DATABASE_CATALOG_SECURITY_POLICY_FAILED', true);
-  }
-  if (catalog.summary.tables.count !== input.database.targetCatalogTableCount) {
-    fail('DATABASE_TARGET_TABLE_COUNT_MISMATCH', true);
-  }
-  if (!preflight.data.serverVersionNum.startsWith('17')) {
-    fail('DATABASE_POSTGRES_MAJOR_MISMATCH', true);
-  }
+  const migration = await applyAndVerifyTargetMigrations(session, input);
 
   nextControl = await updateWorkshopRebaselineControlPhase(
     session,
@@ -1014,11 +1230,7 @@ async function baselineDatabase(
   return Object.freeze({
     control: nextControl,
     destructiveResetPerformed,
-    firstMigrationApplyCount: first.applied.length,
-    secondMigrationApplyCount: second.applied.length,
-    journalEntryCount: finalState.journalRows.length,
-    catalogTableCount: catalog.summary.tables.count,
-    catalogManifestSha256: catalog.manifestSha256,
+    ...migration,
   });
 }
 
@@ -1031,7 +1243,7 @@ async function installRegistryWriteGuards(
   );
   if (
     tableNames.length === 0
-    || emptyCloudflareRegistryRebuildTableNames.some(
+    || workshopRebaselineRegistryTableNames.some(
       (table) => !tableNames.includes(table),
     )
   ) fail('REGISTRY_WRITE_GUARD_TABLE_CATALOG_INVALID', true);
@@ -1098,54 +1310,59 @@ async function publishEmptyRegistry(
     'registry-write-window',
   );
   await installRegistryWriteGuards(session);
-  let publicationAction = 'unknown';
-  let publicationFailure: unknown;
-  try {
-    await alterDatabaseReadOnly(session, input.target, false);
-    await terminateOtherDatabaseClients(session);
-    await verifyFreshConnectionReadOnly(input, 'off', true);
-    const response = await publishWorkshopRegistry(
-      resolveWorkshopRegistryPublishConfiguration(
-        input.target.environment,
-        'cloudflare',
-        input.environment,
-      ),
-    );
-    publicationAction = response.data.local.action.kind;
-  } catch (error) {
-    publicationFailure = error;
-  }
-
-  let refenceFailure: unknown;
-  try {
-    await alterDatabaseReadOnly(session, input.target, true);
-    await terminateOtherDatabaseClients(session);
-    await verifyFreshConnectionReadOnly(input, 'on');
-  } catch (error) {
-    refenceFailure = error;
-  }
-  if (refenceFailure !== undefined) {
-    throwWorkshopRebaselineOperationError(
-      refenceFailure,
-      publicationFailure === undefined ? [] : [publicationFailure],
-      {
-        code: 'REGISTRY_WRITE_FENCE_RESTORATION_FAILED',
-        mutationPerformed: true,
-      },
-    );
-  }
-  if (publicationFailure !== undefined) {
-    throwWorkshopRebaselineOperationError(publicationFailure, [], {
-      code: 'EMPTY_REGISTRY_PUBLICATION_FAILED',
-      mutationPerformed: true,
-    });
-  }
+  const hook = await withWorkshopRebaselineStage({
+    code: 'EMPTY_REGISTRY_PUBLICATION_FAILED',
+    mutationPerformed: true,
+  }, () => prepareWorkshopRegistryDeploymentHook({
+    accountId: input.cloudflare.accountId,
+    apiToken: input.cloudflare.apiToken,
+    target: input.target.environment,
+  }));
+  await runWorkshopRegistryPublicationWindow({
+    openWriteWindow: async () => {
+      await alterDatabaseReadOnly(session, input.target, false);
+      await terminateOtherDatabaseClients(session);
+      await verifyFreshConnectionReadOnly(input, 'off', true);
+    },
+    publishReconciliation: hook.publish,
+    waitForCertification: () => waitForPublishedRegistry(session, input),
+    restoreReadOnlyFence: async () => {
+      await alterDatabaseReadOnly(session, input.target, true);
+      await terminateOtherDatabaseClients(session);
+      await verifyFreshConnectionReadOnly(input, 'on');
+    },
+  });
   nextControl = await updateWorkshopRebaselineControlPhase(
     session,
     nextControl,
     'registry-rebuilt',
   );
-  return Object.freeze({ control: nextControl, publicationAction });
+  return Object.freeze({
+    control: nextControl,
+    publicationAction: 'card_manifests_changed',
+  });
+}
+
+async function waitForPublishedRegistry(
+  session: OperatorSession,
+  input: WorkshopRebaselineOperatorInput,
+): Promise<void> {
+  const deadline = Date.now() + registryPublicationTimeoutMilliseconds;
+  while (Date.now() < deadline) {
+    try {
+      await certifyRegistry(session, input);
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof WorkshopRebaselineError)
+        || error.code !== 'EMPTY_REGISTRY_CERTIFICATION_FAILED'
+      ) throw error;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, registryPublicationPollMilliseconds);
+    });
+  }
+  fail('EMPTY_REGISTRY_PUBLICATION_TIMEOUT', true);
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -1242,7 +1459,6 @@ async function certifyRegistry(
     || database.registry.snapshotCount !== 1
     || database.registry.descriptorCount !== 1
     || database.registry.indexObjectCount !== 1
-    || database.registry.releaseStateCount !== 0
     || database.registry.publicationRequestCount !== 1
     || publicKeys.length !== 1
     || !publicKeys[0]?.startsWith(input.contract.registryIndexPrefix)
@@ -1333,6 +1549,7 @@ async function runRuntimeProbes(
 async function releaseFence(
   session: OperatorSession,
   input: WorkshopRebaselineOperatorInput,
+  verifyGuards = true,
 ): Promise<void> {
   const fence = await readFenceState(session);
   if (fence.databaseDefaultReadOnly !== 'on') {
@@ -1345,7 +1562,7 @@ async function releaseFence(
   try {
     await alterDatabaseReadOnly(session, input.target, false);
     await terminateOtherDatabaseClients(session);
-    await verifyFreshConnectionReadOnly(input, 'off', true);
+    await verifyFreshConnectionReadOnly(input, 'off', verifyGuards);
     await dropWorkshopRebaselineControlState(session);
   } catch (error) {
     releaseFailure = error;
@@ -1376,6 +1593,189 @@ async function releaseFence(
   });
 }
 
+export async function executeWorkshopAssetInPlaceRebaseline(
+  input: WorkshopRebaselineOperatorInput,
+): Promise<WorkshopRebaselineOperatorResult> {
+  const r2Credentials = Object.freeze({
+    accessKeyId: requiredOperatorEnvironmentValue(
+      input,
+      'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
+    ),
+    secretAccessKey: requiredOperatorEnvironmentValue(
+      input,
+      'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
+    ),
+  });
+  const session = adaptPoolClient(input.database.client);
+  let mutationPerformed = false;
+  try {
+    return await withOperatorLock(
+      session,
+      () => mutationPerformed,
+      async () => {
+        await setOperatorSessionWritable(session);
+        const prepared = await prepareOperatorControl(
+          session,
+          input,
+          'asset-in-place',
+        );
+        let { control } = prepared;
+        mutationPerformed = true;
+        control = await ensureReadOnlyFence(session, input, control);
+
+        const starting = await readResetState(session);
+        const startsAtTarget = exactJournalRows(
+          starting.journalRows,
+          input.database.targetJournalRows,
+        );
+        const startsAtAssetSource = starting.journalRows.length
+            === input.database.targetJournalRows.length - 1
+          && exactJournalRows(
+            starting.journalRows,
+            input.database.targetJournalRows.slice(0, -1),
+          );
+        const finalMigration = readWorkshopMigrationPlan().at(-1);
+        if (
+          finalMigration?.phase !== 'rebaseline'
+          || (!startsAtTarget && !startsAtAssetSource)
+        ) {
+          fail('ASSET_REBASELINE_LINEAGE_UNSAFE', true);
+        }
+        if (
+          startsAtTarget
+          && !prepared.resumed
+          && control.assetRawObjectKeys === null
+        ) {
+          control = await recordWorkshopRebaselineAssetRawObjectKeys(
+            session,
+            control,
+            [],
+          );
+        }
+
+        let rawDeletedObjectCount = 0;
+        let storage: WorkshopRebaselineCloudflareEvidence;
+        let migration: Awaited<ReturnType<
+          typeof applyAndVerifyTargetMigrations
+        >> | undefined;
+        if (startsAtAssetSource) {
+          const source = await readLegacyAssetRebaselineSource(
+            session,
+            input.target,
+          );
+          await waitUntilLegacyUploadGrantExpiry(
+            source.uploadGrantExpiresAt,
+            'asset rebaseline',
+          );
+          const rawKeys = Object.freeze([...new Set(source.raw.map(
+            ({ pathname }) => pathname,
+          ))].sort());
+          control = await recordWorkshopRebaselineAssetRawObjectKeys(
+            session,
+            control,
+            rawKeys,
+          );
+          await assertAdjacentQuiescence(
+            session,
+            input,
+            control,
+            new Set(rawKeys),
+          );
+          rawDeletedObjectCount = (
+            await deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
+              accountId: input.cloudflare.accountId,
+              apiToken: input.cloudflare.apiToken,
+              ...r2Credentials,
+              bucketName: input.contract.privateBucketName,
+              objectKeys: rawKeys,
+            })
+          ).deletedObjectCount;
+          storage = await readAndAssertAssetRetainedStorage(input, control);
+
+          let migrationFailure: unknown;
+          try {
+            await createLegacyAssetRebaselineStaging(session, source);
+            migration = await applyAndVerifyTargetMigrations(session, input);
+          } catch (error) {
+            migrationFailure = error;
+          }
+          let stagingCleanupFailure: unknown;
+          try {
+            await dropLegacyAssetRebaselineStaging(session);
+          } catch (error) {
+            stagingCleanupFailure = error;
+          }
+          throwWorkshopRebaselineOperationError(
+            migrationFailure,
+            stagingCleanupFailure === undefined
+              ? []
+              : [stagingCleanupFailure],
+            {
+              code: 'ASSET_REBASELINE_MIGRATION_FAILED',
+              mutationPerformed: true,
+            },
+          );
+          if (migration === undefined) {
+            fail('ASSET_REBASELINE_MIGRATION_FAILED', true);
+          }
+        } else {
+          requireWorkshopRebaselineAssetRawObjectKeys(control);
+          storage = await readAndAssertAssetRetainedStorage(input, control);
+          migration = await applyAndVerifyTargetMigrations(session, input);
+        }
+
+        control = await updateWorkshopRebaselineControlPhase(
+          session,
+          control,
+          'database-baselined',
+        );
+        await assertCompatibleWorkerDeployment(input);
+        const probes = await runRuntimeProbes(input);
+        control = await updateWorkshopRebaselineControlPhase(
+          session,
+          control,
+          'verified',
+        );
+        storage = await readAndAssertAssetRetainedStorage(input, control);
+        await releaseFence(session, input, false);
+        return Object.freeze({
+          schemaVersion: 1,
+          environment: input.target.environment,
+          operationId: control.operationId,
+          resumed: prepared.resumed,
+          mutationPerformed,
+          storage: Object.freeze({
+            publicDeletedObjectCount: 0,
+            privateDeletedObjectCount: rawDeletedObjectCount,
+            publicInitialInventorySha256:
+              control.initialStorage.public.inventorySha256,
+            privateInitialInventorySha256:
+              control.initialStorage.private.inventorySha256,
+            verifiedEmptyBeforeDatabaseReset: false,
+          }),
+          database: Object.freeze({
+            destructiveResetPerformed: false,
+            ...migration,
+          }),
+          registry: Object.freeze({
+            publicationAction: 'preserved',
+            publicObjectCount: storage.buckets.public.objectCount,
+            privateObjectCount: storage.buckets.private.objectCount,
+          }),
+          probes,
+          fenceReleased: true,
+        });
+      },
+    );
+  } catch (error) {
+    throw wrapWorkshopRebaselineError(error, {
+      code: 'ASSET_REBASELINE_APPLY_FAILED',
+      stage: 'ASSET_REBASELINE_APPLY',
+      mutationPerformed,
+    });
+  }
+}
+
 export async function executeWorkshopRebaseline(
   input: WorkshopRebaselineOperatorInput,
 ): Promise<WorkshopRebaselineOperatorResult> {
@@ -1387,37 +1787,13 @@ export async function executeWorkshopRebaseline(
       () => mutationPerformed,
       async () => {
     await setOperatorSessionWritable(session);
-    let control = await readWorkshopRebaselineControl(session);
-    const resumed = control !== null;
-    if (control === null) {
-      const fence = await readFenceState(session);
-      if (fence.databaseDefaultReadOnly !== 'off') {
-        fail('UNOWNED_DATABASE_READ_ONLY_FENCE');
-      }
-      control = createWorkshopRebaselineControl({
-        target: input.target,
-        endpointId: input.database.endpointId,
-        roleName: input.database.roleName,
-        cloudflareAccountId: input.cloudflare.accountId,
-        targetMigrationsTreeOid: input.repository.targetMigrationsTreeOid,
-        targetCatalogManifestSha256:
-          input.database.targetCatalogManifestSha256,
-        publicInventory: input.cloudflare.initialEvidence.buckets.public,
-        privateInventory: input.cloudflare.initialEvidence.buckets.private,
-      });
-      await createWorkshopRebaselineControlState(session, control);
-      mutationPerformed = true;
-    } else {
-      assertWorkshopRebaselineControlTarget(control, {
-        target: input.target,
-        endpointId: input.database.endpointId,
-        roleName: input.database.roleName,
-        cloudflareAccountId: input.cloudflare.accountId,
-        targetMigrationsTreeOid: input.repository.targetMigrationsTreeOid,
-        targetCatalogManifestSha256:
-          input.database.targetCatalogManifestSha256,
-      });
-    }
+    const prepared = await prepareOperatorControl(
+      session,
+      input,
+      'destructive-reset',
+    );
+    let { control } = prepared;
+    const { resumed } = prepared;
     mutationPerformed = true;
     control = await ensureReadOnlyFence(session, input, control);
 

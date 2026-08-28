@@ -25,6 +25,12 @@
 > 确认为 `10 */2 * * *`；Cloudflare 线每环境独立 Cron Trigger、无 relay
 > （见 [`2026-07-30-workshop-vinext-cloudflare.md`](./2026-07-30-workshop-vinext-cloudflare.md)）。
 >
+> Registry Queue 修订（2026-08-27）：上述 Cloudflare Cron 不再直接执行 Registry maintenance；
+> 它只发送 `scheduled_reconciliation`。正常 metadata mutation 在事务提交后唤醒每环境唯一 Queue，
+> CardManifest drift 由 active Cloudflare deployment hook 触发。内部 HTTP route、手工
+> `registry:publish:*` CLI、Vercel Cron 与跨环境 relay 已删除，见
+> [`2026-08-27-workshop-registry-metadata-queue.md`](./2026-08-27-workshop-registry-metadata-queue.md)。
+>
 > 部署状态修订（2026-08-14）：下文“仅用于 Vercel Preview、无 Production
 > 计划”描述的是本 ADR 决策时的阶段状态。V1 文件适配器已随 Workshop
 > Cloudflare Preview / Production 上线，Production 自 2026-08-03 起沿用同一

@@ -11,6 +11,7 @@ import {
   type DpopConsumerReplayClaim,
   type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import {
   calculateJwkThumbprint,
   exportJWK,
@@ -63,6 +64,7 @@ async function createCredential(policy: DpopConsumerPolicy) {
     subject: SUBJECT,
     jkt,
     tokenId: 't'.repeat(32),
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     policy,
     config: TOKEN_CONFIG,
     now: NOW,

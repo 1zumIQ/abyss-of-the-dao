@@ -7,11 +7,9 @@ import {
   workshopDataKeys,
   WorkshopDataError,
 } from '@/modules/client-data';
-import {
-  StatePanel,
-  WorkshopDataFailure,
-  WorkshopStaleData,
-} from '@/modules/shell/ui';
+import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { WorkshopDataFailure } from '@/modules/shell/ui/WorkshopDataFailure';
+import { WorkshopStaleData } from '@/modules/shell/ui/WorkshopStaleData';
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';

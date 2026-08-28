@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
   DPOP_GRANT_TTL_SECONDS,
@@ -52,6 +53,9 @@ const REPLACEMENT_SESSION = {
 } as const satisfies AuthSessionResponse;
 
 const AUTH_ATTEMPT_TIMEOUT_MS = 5 * 60 * 1_000;
+const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize?state=consented';
+const EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${'a'.repeat(32)}`;
+const WORKSHOP_EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fworkshop%2Fdrafts%2Factive&attemptId=${'a'.repeat(32)}`;
 const UNAUTHENTICATED_SESSION = {
   authenticated: false,
   reason: 'cookie-missing',
@@ -78,6 +82,7 @@ function dpopGrant(
       sub: 'a'.repeat(64),
       iat: issuedAt,
       exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       consumerPolicyIds,
       cnf: { jkt },
     }),
@@ -94,7 +99,7 @@ function persistentDpopState(
   issuedAt = Math.floor(Date.now() / 1_000),
 ): AuthDpopPersistentState {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generation,
     credential: {
       privateKey: {} as CryptoKey,
@@ -113,6 +118,14 @@ function success<Value>(value: Value): AuthHttpResult<Value> {
   return { kind: 'success', value };
 }
 
+function deferred<Value>() {
+  let resolve!: (value: Value) => void;
+  const promise = new Promise<Value>((next) => {
+    resolve = next;
+  });
+  return { promise, resolve };
+}
+
 function createHarness() {
   const popup = { closed: false };
   let popupResult: AuthWindowMessage | undefined;
@@ -129,7 +142,7 @@ function createHarness() {
     BrowserAuthPorts['navigation']['readStoredRedirectResult']
   > = null;
   let dpopState: AuthDpopPersistentState = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generation: '00000000-0000-4000-8000-000000000001',
     credential: null,
   };
@@ -139,6 +152,9 @@ function createHarness() {
   const readSession = vi.fn<
     BrowserAuthPorts['http']['readSession']
   >(async () => success(AUTHENTICATED_SESSION));
+  const createDiscordStart = vi.fn<
+    BrowserAuthPorts['http']['createDiscordStart']
+  >(async () => success({ authorizeUrl: DISCORD_AUTHORIZE_URL }));
   const bootstrapEmbedSession = vi.fn<
     BrowserAuthPorts['http']['bootstrapEmbedSession']
   >(async () => success(undefined));
@@ -157,7 +173,7 @@ function createHarness() {
     attemptId: 'a'.repeat(32),
     pollSecret: 's'.repeat(43),
     expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
-    startUrl: 'https://wiki.example/api/auth/discord/start?mode=external',
+    startUrl: EXTERNAL_AUTH_START_URL,
   } satisfies ExternalAuthAttemptCreateResponse));
   const pollExternalAttempt = vi.fn<
     BrowserAuthPorts['http']['pollExternalAttempt']
@@ -216,9 +232,6 @@ function createHarness() {
   const storageAccessQuery = vi.fn<
     BrowserAuthPorts['storageAccess']['query']
   >(async () => false);
-  const openPopup = vi.fn<
-    BrowserAuthPorts['navigation']['openPopup']
-  >(() => popup);
   const reservePopup = vi.fn<
     BrowserAuthPorts['navigation']['reservePopup']
   >(() => popup);
@@ -251,7 +264,7 @@ function createHarness() {
     }
     dpopGeneration += 1;
     dpopState = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generation: `00000000-0000-4000-8000-${String(dpopGeneration).padStart(12, '0')}`,
       credential,
     };
@@ -268,7 +281,7 @@ function createHarness() {
     }
     dpopGeneration += 1;
     dpopState = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generation: `00000000-0000-4000-8000-${String(dpopGeneration).padStart(12, '0')}`,
       credential: null,
     };
@@ -289,6 +302,7 @@ function createHarness() {
       clear: clearDpopStorage,
     },
     http: {
+      createDiscordStart,
       readSession,
       probeEmbedCookie,
       bootstrapEmbedSession,
@@ -305,14 +319,8 @@ function createHarness() {
       currentReturnTo: () => '/v52?tab=auth#account',
       prefersRedirect: () => prefersRedirect,
       createRequestId: () => 'r'.repeat(32),
-      createStartUrl: (surface, mode, returnTo, requestId) => (
-        `https://wiki.example/api/auth/discord/start?surface=${surface}`
-        + `&mode=${mode}&returnTo=${encodeURIComponent(returnTo)}`
-        + (requestId ? `&requestId=${requestId}` : '')
-      ),
       reservePopup,
       navigatePopup,
-      openPopup,
       focusPopup: vi.fn(),
       closePopup,
       isPopupClosed: (handle) => handle === null || (handle as typeof popup).closed,
@@ -391,11 +399,11 @@ function createHarness() {
     ports,
     popup,
     readSession,
+    createDiscordStart,
     bootstrapEmbedSession,
     probeEmbedCookie,
     synchronizeEmbedFallback,
     storageAccessRequest,
-    openPopup,
     reservePopup,
     navigatePopup,
     closePopup,
@@ -467,11 +475,9 @@ const activeFacades: BrowserAuthFacade[] = [];
 function startFacade(
   harness: ReturnType<typeof createHarness>,
   surface: AuthSurface = 'wiki-top-level',
-  embedCookieStrategy: 'assume-available' | 'probe-on-login' = 'assume-available',
 ) {
   const facade = createBrowserAuthFacade({
     surface,
-    embedCookieStrategy,
     ports: harness.ports,
   });
   const results: BrowserAuthLoginResult[] = [];
@@ -494,68 +500,104 @@ describe('browser Auth facade characterization', () => {
     vi.restoreAllMocks();
   });
 
-  it('preserves top-level redirect navigation and the full returnTo location', () => {
+  it('preserves top-level redirect navigation and the full returnTo location', async () => {
     const harness = createHarness();
     harness.setPrefersRedirect(true);
     const { facade, results } = startFacade(harness);
 
     facade.startLogin('settings');
+    await flushMicrotasks();
 
+    expect(harness.createDiscordStart).toHaveBeenCalledWith({
+      surface: 'settings',
+      mode: 'redirect',
+      returnTo: '/v52?tab=auth#account',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }, expect.any(AbortSignal));
     expect(harness.storePendingRedirect).toHaveBeenCalledWith({
       surface: 'settings',
       returnTo: '/v52?tab=auth#account',
     });
-    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=settings&mode=redirect&returnTo=%2Fv52%3Ftab%3Dauth%23account',
-    ));
-    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
     expect(results).toEqual([{ kind: 'redirected', intent: 'settings' }]);
   });
 
-  it('uses redirect for top-level Workshop when the browser prefers it', () => {
+  it('uses redirect for top-level Workshop when the browser prefers it', async () => {
     const harness = createHarness();
     harness.setPrefersRedirect(true);
     const { facade, results } = startFacade(harness, 'workshop-top-level');
 
     facade.startLogin('prompt', { returnTo: '/workshop/dashboard?tab=drafts#current' });
+    await flushMicrotasks();
 
     expect(harness.storePendingRedirect).toHaveBeenCalledWith({
       surface: 'prompt',
       returnTo: '/workshop/dashboard?tab=drafts#current',
     });
-    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard%3Ftab%3Ddrafts%23current',
-    ));
-    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
-  it('keeps desktop Workshop login in a popup', () => {
+  it('keeps desktop Workshop login in a popup', async () => {
     const harness = createHarness();
     const { facade } = startFacade(harness, 'workshop-top-level');
 
     facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
 
-    expect(harness.openPopup).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=prompt&mode=popup&returnTo=%2Fworkshop%2Fdashboard',
-    ));
+    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
+    expect(harness.createDiscordStart).toHaveBeenCalledWith({
+      surface: 'prompt',
+      mode: 'popup',
+      returnTo: '/workshop/dashboard',
+      requestId: 'r'.repeat(32),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }, expect.any(AbortSignal));
+    expect(harness.navigatePopup).toHaveBeenCalledWith(
+      harness.popup,
+      DISCORD_AUTHORIZE_URL,
+    );
     expect(harness.assign).not.toHaveBeenCalled();
   });
 
-  it('falls back to redirect when a top-level Workshop popup is unavailable', () => {
+  it('falls back to redirect when a top-level Workshop popup is unavailable', async () => {
     const harness = createHarness();
-    harness.openPopup.mockReturnValue(null);
+    harness.reservePopup.mockReturnValue(null);
     const { facade, results } = startFacade(harness, 'workshop-top-level');
 
     facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
 
     expect(harness.storePendingRedirect).toHaveBeenCalledWith({
       surface: 'prompt',
       returnTo: '/workshop/dashboard',
     });
-    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard',
-    ));
+    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
+    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+  });
+
+  it('reuses the attested start when a reserved top-level popup cannot navigate', async () => {
+    const harness = createHarness();
+    harness.navigatePopup.mockReturnValue(false);
+    const { facade, results } = startFacade(harness, 'workshop-top-level');
+
+    facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
+
+    expect(harness.createDiscordStart).toHaveBeenCalledTimes(1);
+    expect(harness.createDiscordStart).toHaveBeenCalledWith({
+      surface: 'prompt',
+      mode: 'popup',
+      returnTo: '/workshop/dashboard',
+      requestId: 'r'.repeat(32),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }, expect.any(AbortSignal));
+    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
+    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
+      surface: 'prompt',
+      returnTo: '/workshop/dashboard',
+    });
+    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
@@ -575,9 +617,7 @@ describe('browser Auth facade characterization', () => {
       surface: 'prompt',
       returnTo: '/workshop/packages/example',
     });
-    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fpackages%2Fexample',
-    ));
+    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
@@ -593,9 +633,7 @@ describe('browser Auth facade characterization', () => {
     await flushMicrotasks();
 
     expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fpackages%2Fexample',
-    ));
+    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
@@ -613,58 +651,39 @@ describe('browser Auth facade characterization', () => {
     });
 
     expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.reservePopup).not.toHaveBeenCalled();
 
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
 
-    expect(harness.openPopup).toHaveBeenCalledTimes(1);
-    expect(harness.openPopup).toHaveBeenCalledWith(expect.stringContaining(
-      '/api/auth/discord/start?surface=embed&mode=popup',
-    ));
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
+    expect(harness.createDiscordStart).toHaveBeenCalledTimes(1);
+    expect(harness.navigatePopup).toHaveBeenCalledWith(
+      harness.popup,
+      DISCORD_AUTHORIZE_URL,
+    );
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
   });
 
-  it('keeps waiting for a verified result when the final popup call returns no handle', async () => {
+  it('fails closed when the consented popup cannot be reserved', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    harness.openPopup.mockReturnValue(null);
     harness.reservePopup.mockReturnValue(null);
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-
-    expect(harness.openPopup).toHaveBeenCalledTimes(1);
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
-    expect(results).toEqual([]);
-
-    await vi.advanceTimersByTimeAsync(9_000);
-    await flushMicrotasks();
-    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
-    expect(results).toEqual([]);
-
-    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
-    harness.emitResultChannel({
-      type: 'auth-result',
-      requestId: 'r'.repeat(32),
-      message: {
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        ok: true,
-        surface: 'embed',
-        grant: 'embed-grant',
-      },
-    });
     await flushMicrotasks();
 
+    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
     expect(results[0]).toMatchObject({
-      kind: 'authenticated',
-      context: { transport: 'embed-cookie' },
+      kind: 'failure',
+      presentation: {
+        actions: expect.arrayContaining(['allow-popup']),
+      },
     });
   });
 
@@ -693,7 +712,6 @@ describe('browser Auth facade characterization', () => {
       },
     });
     expect(probeSignal?.aborted).toBe(true);
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.reservePopup).not.toHaveBeenCalled();
   });
 
@@ -716,7 +734,6 @@ describe('browser Auth facade characterization', () => {
 
     await expect(result).resolves.toEqual({ kind: 'superseded' });
     expect(probeSignal?.aborted).toBe(true);
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.reservePopup).not.toHaveBeenCalled();
   });
 
@@ -733,7 +750,6 @@ describe('browser Auth facade characterization', () => {
 
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
 
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.reservePopup).not.toHaveBeenCalled();
     expect(results[0]).toMatchObject({
       kind: 'failure',
@@ -797,8 +813,13 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startLogin('prompt');
+    await flushMicrotasks();
     expect(harness.storageAccessRequest).toHaveBeenCalledTimes(1);
-    expect(harness.openPopup).toHaveBeenCalledTimes(1);
+    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
+    expect(harness.navigatePopup).toHaveBeenCalledWith(
+      harness.popup,
+      DISCORD_AUTHORIZE_URL,
+    );
     expect(harness.bootstrapEmbedSession).not.toHaveBeenCalled();
 
     harness.emitWindowMessage({
@@ -844,6 +865,36 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
+  it('does not navigate a reserved popup after the primary session wins the start race', async () => {
+    const harness = createHarness();
+    const started = deferred<
+      Awaited<ReturnType<BrowserAuthPorts['http']['createDiscordStart']>>
+    >();
+    harness.setEmbedded(true);
+    harness.storageAccessRequest.mockResolvedValue({
+      attempted: true,
+      granted: true,
+    } satisfies StorageAccessResult);
+    harness.createDiscordStart.mockImplementation(() => started.promise);
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    facade.startLogin('prompt');
+    await flushMicrotasks();
+
+    expect(harness.createDiscordStart).toHaveBeenCalledTimes(1);
+    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({
+      kind: 'authenticated',
+      context: { transport: 'embed-cookie' },
+    });
+
+    started.resolve(success({ authorizeUrl: DISCORD_AUTHORIZE_URL }));
+    await flushMicrotasks();
+
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
+  });
+
   it('uses the verified external-browser capability without requesting Storage Access', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
@@ -861,11 +912,10 @@ describe('browser Auth facade characterization', () => {
     await flushMicrotasks();
 
     expect(harness.storageAccessRequest).not.toHaveBeenCalled();
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.createExternalAttempt).toHaveBeenCalledTimes(1);
     expect(harness.openExternal).toHaveBeenCalledWith(
       bridge,
-      'https://wiki.example/api/auth/discord/start?mode=external',
+      EXTERNAL_AUTH_START_URL,
     );
     expect(harness.pollExternalAttempt).toHaveBeenCalledWith(
       'a'.repeat(32),
@@ -1008,7 +1058,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/drafts/active?tab=assets' });
@@ -1033,7 +1082,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', {
@@ -1045,12 +1093,140 @@ describe('browser Auth facade characterization', () => {
     expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
     expect(harness.navigatePopup).toHaveBeenCalledWith(
       harness.popup,
-      expect.stringContaining(
-        'surface=embed&mode=popup&returnTo=%2Fworkshop%2Fdrafts%2Factive%3Ftab%3Dassets%23entry',
-      ),
+      DISCORD_AUTHORIZE_URL,
     );
+    expect(harness.createDiscordStart).toHaveBeenCalledWith({
+      surface: 'embed',
+      mode: 'popup',
+      returnTo: '/workshop/drafts/active?tab=assets#entry',
+      requestId: 'r'.repeat(32),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    }, expect.any(AbortSignal));
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+  });
+
+  it('uses the verified external relay after the Workshop Cookie preflight without reserving a popup', async () => {
+    const harness = createHarness();
+    const bridge = {
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    };
+    harness.setExternalBridge(bridge);
+    harness.readSession
+      .mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32),
+      pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(
+      harness,
+      'workshop-tavern-iframe',
+    );
+
+    facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+
+    expect(harness.readSession).toHaveBeenCalledTimes(1);
+    expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+    expect(harness.createExternalAttempt).toHaveBeenCalledWith(
+      '/workshop/drafts/active',
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      expect.any(AbortSignal),
+    );
+    expect(harness.openExternal).toHaveBeenCalledWith(
+      bridge,
+      WORKSHOP_EXTERNAL_AUTH_START_URL,
+    );
+
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+
+    expect(harness.pollExternalAttempt).toHaveBeenCalledTimes(1);
+    expect(results[0]).toMatchObject({
+      kind: 'authenticated',
+      context: {
+        transport: 'embed-cookie',
+        authorizationClass: 'full-session',
+      },
+    });
+  });
+
+  it('stops a relayed Workshop login before OAuth when the embed Cookie probe fails', async () => {
+    const harness = createHarness();
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    const { facade, results } = startFacade(
+      harness,
+      'workshop-tavern-iframe',
+    );
+
+    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.createExternalAttempt).not.toHaveBeenCalled();
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
+    const harness = createHarness();
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'terminal',
+        stage: 'attempt-create',
+        reason: 'unauthorized',
+      },
+    });
+    const { facade, results } = startFacade(
+      harness,
+      'workshop-tavern-iframe',
+    );
+
+    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'attempt-create',
+        reason: 'unauthorized',
+      },
+    });
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(harness.createDiscordStart).not.toHaveBeenCalled();
   });
 
   it('stops before OAuth on explicit Cookie unavailability and does not cache it', async () => {
@@ -1066,7 +1242,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
@@ -1107,7 +1282,6 @@ describe('browser Auth facade characterization', () => {
     const { facade, results } = startFacade(
       harness,
       'workshop-tavern-iframe',
-      'probe-on-login',
     );
 
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
@@ -1154,6 +1328,7 @@ describe('browser Auth facade characterization', () => {
         attemptId: 'r'.repeat(32),
         consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         jkt: 'j'.repeat(43),
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       }),
       expect.any(AbortSignal),
     );
@@ -1384,7 +1559,6 @@ describe('browser Auth facade characterization', () => {
     });
     expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
     expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.navigatePopup).not.toHaveBeenCalled();
     expect(harness.createDpopKey).not.toHaveBeenCalled();
     expect(harness.createDpopAttempt).not.toHaveBeenCalled();
@@ -1851,6 +2025,7 @@ describe('browser Auth facade characterization', () => {
         attemptId: 'o'.repeat(32),
         consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
         jkt: 'j'.repeat(43),
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       }),
       pollSecret: 'p'.repeat(43),
       expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
@@ -1913,7 +2088,6 @@ describe('browser Auth facade characterization', () => {
         reason: 'invalid-request',
       },
     });
-    expect(harness.openPopup).not.toHaveBeenCalled();
     expect(harness.assign).not.toHaveBeenCalled();
   });
 });

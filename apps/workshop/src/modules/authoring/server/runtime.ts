@@ -1,45 +1,21 @@
 import 'server-only';
 
-import {
-  createDrizzleWorkshopContentDiffBaselinePort,
-} from '@/modules/content-diff/server';
 import type {
-  WorkshopReadOnlyRequestIdentity,
+  WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createPublishedWorkshopTrustedCatalogLoader,
-} from '@/modules/resolution/server/published-catalog';
-import { loadPublishedWorkshopRegistryCardCatalog } from '@/modules/registry/server';
+  loadPublishedWorkshopRegistryCardCatalog,
+} from '@/modules/registry/server/card-catalog';
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 
 import {
-  createWorkshopAuthoringDraftDiffRequestService,
-  createWorkshopAuthoringDraftDiffService,
-} from './draft-diff';
-import {
-  createWorkshopDraftResolutionPreviewRequestService,
-  createWorkshopDraftResolutionPreviewService,
-} from './draft-resolution-preview';
-import {
   createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence,
 } from './drizzle-current-draft-source';
 import {
-  createDrizzleWorkshopAuthoringDraftDiffPersistence,
-} from './drizzle-draft-diff';
-import {
   createDrizzleAuthoringPersistence,
 } from './drizzle-persistence';
-import {
-  createDrizzleWorkshopAuthoringReadModel,
-} from './drizzle-read-model';
-import {
-  createWorkshopAuthoringReadModelRequestService,
-} from './read-model-request-service';
 import {
   createWorkshopAuthoringRegistryRelationCatalog,
 } from './registry-relation-catalog';
@@ -53,23 +29,12 @@ import {
   createWorkshopAuthoringService,
 } from './service';
 
-export type WorkshopAuthoringRuntime = Readonly<{
-  requestService: ReturnType<typeof createWorkshopAuthoringRequestService>;
-  readModel: ReturnType<typeof createDrizzleWorkshopAuthoringReadModel>;
-  readModelRequestService:
-    ReturnType<typeof createWorkshopAuthoringReadModelRequestService>;
-  draftDiffRequestService:
-    ReturnType<typeof createWorkshopAuthoringDraftDiffRequestService>;
-  draftResolutionPreviewRequestService:
-    ReturnType<typeof createWorkshopDraftResolutionPreviewRequestService>;
-}>;
-
-export function createWorkshopAuthoringRuntime(
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopAuthoringRuntime {
+function createWorkshopAuthoringRequestRuntime(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): ReturnType<typeof createWorkshopAuthoringRequestService> {
+  const currentDraftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
   const service = createWorkshopAuthoringService(
     createDrizzleAuthoringPersistence(),
-    undefined,
     undefined,
     undefined,
     createWorkshopAuthoringRegistryRelationCatalog(
@@ -77,44 +42,18 @@ export function createWorkshopAuthoringRuntime(
       loadPublishedWorkshopRegistryCardCatalog,
     ),
   );
-  const readModel = createDrizzleWorkshopAuthoringReadModel();
-  const draftDiff = createWorkshopAuthoringDraftDiffService({
-    persistence: createDrizzleWorkshopAuthoringDraftDiffPersistence(),
-    baseline: createDrizzleWorkshopContentDiffBaselinePort(),
-  });
-  const draftResolutionPreview = createWorkshopDraftResolutionPreviewService(
-    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
-    createPublishedWorkshopTrustedCatalogLoader(
-      createDrizzleWorkshopTrustedPackageCatalogReadPort(),
-    ),
+  return createWorkshopAuthoringRequestService(
+    requestIdentity,
+    service,
+    currentDraftSource,
   );
-  return Object.freeze({
-    requestService: createWorkshopAuthoringRequestService(
-      requestIdentity,
-      service,
-    ),
-    readModel,
-    readModelRequestService: createWorkshopAuthoringReadModelRequestService(
-      requestIdentity,
-      readModel,
-    ),
-    draftDiffRequestService: createWorkshopAuthoringDraftDiffRequestService(
-      requestIdentity,
-      draftDiff,
-    ),
-    draftResolutionPreviewRequestService:
-      createWorkshopDraftResolutionPreviewRequestService(
-        requestIdentity,
-        draftResolutionPreview,
-      ),
-  });
 }
 
-let runtime: WorkshopAuthoringRuntime | undefined;
+let runtime: ReturnType<typeof createWorkshopAuthoringRequestService> | undefined;
 
-export function getWorkshopAuthoringRuntime(
-  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopAuthoringRuntime {
-  runtime ??= createWorkshopAuthoringRuntime(requestIdentity);
+export function getWorkshopAuthoringRequestService(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): ReturnType<typeof createWorkshopAuthoringRequestService> {
+  runtime ??= createWorkshopAuthoringRequestRuntime(requestIdentity);
   return runtime;
 }

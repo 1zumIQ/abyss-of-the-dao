@@ -7,7 +7,7 @@ import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { EMBED_THEMES } from './embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from './workshop-dymod/media-types';
-import { workshopDymodEntityDisplayNameSchemaV1 } from './workshop-dymod/text-contracts';
+import { workshopDymodEntityDisplayNameSchemaV1 } from './workshop-dymod/identity-contracts';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,

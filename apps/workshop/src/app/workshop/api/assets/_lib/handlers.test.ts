@@ -2,16 +2,82 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopImageError,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
   normalizedImageUploadSchemaV1,
   type AttachedNormalizedImageV1,
   type BegunImageUploadV1,
   type CancelledImageUploadV1,
   type NormalizedImageUploadV1,
 } from '@/modules/assets/domain';
-import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
-import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
+import type {
+  WorkshopImageAttachmentOperations,
+} from '@/modules/assets/server/attachment-operations';
+import type {
+  WorkshopImageNormalizationOperations,
+} from '@/modules/assets/server/normalization-operations';
+import type {
+  WorkshopImagePreviewOperations,
+} from '@/modules/assets/server/preview-operations';
+import type {
+  WorkshopImageUploadOperations,
+} from '@/modules/assets/server/upload-operations';
+import type { WorkshopHttpFailureReporter } from '@/platform/observability';
 
-import { createWorkshopAssetHttpHandlers } from './handlers';
+import {
+  createWorkshopAssetAttachmentHttpHandlers,
+  createWorkshopAssetNormalizationHttpHandler,
+  createWorkshopAssetPreviewHttpHandlers,
+  createWorkshopAssetUploadHttpHandlers,
+} from './handlers';
+
+type WorkshopImageAssetTestOperations = WorkshopImageUploadOperations
+  & WorkshopImageAttachmentOperations
+  & WorkshopImageNormalizationOperations
+  & Omit<WorkshopImagePreviewOperations, 'getPrivatePreview'>
+  & Readonly<{
+    getPreview: WorkshopImagePreviewOperations['getPrivatePreview'];
+  }>;
+
+type TestHandlerDependencies = Readonly<{
+  getRequestService: () => WorkshopImageAssetTestOperations;
+  environment: Readonly<Record<string, string | undefined>>;
+  reportFailure?: WorkshopHttpFailureReporter;
+  now?: () => Date;
+}>;
+
+function createWorkshopAssetHttpHandlers(dependencies: TestHandlerDependencies) {
+  const common = {
+    environment: dependencies.environment,
+    ...(dependencies.reportFailure === undefined
+      ? {}
+      : { reportFailure: dependencies.reportFailure }),
+    ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+  };
+  return Object.freeze({
+    ...createWorkshopAssetUploadHttpHandlers({
+      ...common,
+      getOperations: dependencies.getRequestService,
+    }),
+    ...createWorkshopAssetAttachmentHttpHandlers({
+      ...common,
+      getOperations: dependencies.getRequestService,
+    }),
+    normalizeUpload: createWorkshopAssetNormalizationHttpHandler({
+      ...common,
+      getOperations: dependencies.getRequestService,
+    }),
+    ...createWorkshopAssetPreviewHttpHandlers({
+      ...common,
+      getOperations: () => {
+        const operations = dependencies.getRequestService();
+        return {
+          getPrivatePreview: operations.getPreview,
+          getDraftAssetPreview: operations.getDraftAssetPreview,
+        };
+      },
+    }),
+  });
+}
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -28,12 +94,10 @@ const begun: BegunImageUploadV1 = {
   schemaVersion: 1,
   data: {
     uploadIntentId,
-    serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
     status: 'reserved',
-    expiresAt: '2030-01-01T00:00:00.000Z',
+    uploadDeadlineAt: '2030-01-01T00:03:00.000Z',
     maximumSizeInBytes: 1_024,
     allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
-    uploadGrant: 'opaque-provider-grant',
   },
 };
 
@@ -65,8 +129,7 @@ const cancelled: CancelledImageUploadV1 = {
   schemaVersion: 1,
   data: {
     uploadIntentId,
-    status: 'cancellation_requested',
-    reservationReleaseAfter: '2030-01-01T00:13:00.000Z',
+    status: 'expired',
   },
 };
 
@@ -87,17 +150,50 @@ function requestWith(
   });
 }
 
+function binaryRequestWith(
+  bytes: Uint8Array,
+  options: Readonly<{
+    pathname?: string;
+    contentLength?: string | null;
+    contentType?: string;
+    headers?: Readonly<Record<string, string>>;
+  }> = {},
+): Request {
+  return new Request(
+    `https://daoyuan.example${
+      options.pathname
+      ?? `/workshop/api/assets/upload-intents/${uploadIntentId}/normalize`
+    }`,
+    {
+      method: 'POST',
+      headers: {
+        ...(options.contentLength === null
+          ? {}
+          : { 'Content-Length': options.contentLength ?? String(bytes.byteLength) }),
+        'Content-Type': options.contentType ?? 'image/png',
+        Origin: publicSiteOrigin,
+        'Sec-Fetch-Site': 'same-origin',
+        ...options.headers,
+      },
+      body: bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer,
+    },
+  );
+}
+
 function serviceWith(
-  overrides: Partial<WorkshopImageAssetRequestService> = {},
-): WorkshopImageAssetRequestService {
+  overrides: Partial<WorkshopImageAssetTestOperations> = {},
+): WorkshopImageAssetTestOperations {
   const unused = async (): Promise<never> => {
     throw new Error('Unexpected Workshop asset request operation');
   };
   return {
     beginUpload: unused,
     cancelUpload: unused,
-    generateUploadToken: unused,
-    completeUpload: unused,
+    authorizeNormalization: unused,
+    rejectNormalization: unused,
     normalizeUpload: unused,
     attachImage: unused,
     getPreview: unused,
@@ -116,7 +212,7 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
 
 describe('Workshop asset HTTP handlers', () => {
   it('fails closed before resolving runtime services when the zone is disabled', async () => {
-    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -136,7 +232,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('fails closed on invalid origin configuration before query, body, or services', async () => {
-    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: {
@@ -167,7 +263,7 @@ describe('Workshop asset HTTP handlers', () => {
     ['cross-origin Origin', { Origin: 'https://attacker.example' }],
     ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
   ])('rejects %s before params, query, body, or services', async (_label, headers) => {
-    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetTestOperations>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment,
@@ -196,7 +292,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('accepts current commands, rejects unknown versions, and validates the current response', async () => {
-    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(
+    const beginUpload = vi.fn<WorkshopImageAssetTestOperations['beginUpload']>(
       async () => begun,
     );
     const handlers = createWorkshopAssetHttpHandlers({
@@ -251,98 +347,17 @@ describe('Workshop asset HTTP handlers', () => {
     });
   });
 
-  it('forwards only the validated token event after bounded request consumption', async () => {
-    const sdkBody = {
-      payload: {
-        multipart: false,
-        clientPayload: uploadIntentId,
-        pathname: `quarantine/${uploadIntentId}/source`,
-      },
-      type: 'blob.generate-client-token' as const,
-    };
-    const generateUploadToken = vi.fn<
-      WorkshopImageAssetRequestService['generateUploadToken']
-    >(
-      async (request, body) => {
-        expect(request.bodyUsed).toBe(true);
-        expect(body).toEqual(sdkBody);
-        expect(JSON.stringify(body)).toBe(JSON.stringify(sdkBody));
-        return { type: 'blob.generate-client-token', clientToken: 'short-lived-client-token' };
-      },
-    );
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({ generateUploadToken }),
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    });
-
-    const response = await handlers.generateUploadToken(requestWith(
-      sdkBody,
-      '/workshop/api/assets/uploads',
-    ));
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      type: 'blob.generate-client-token',
-      clientToken: 'short-lived-client-token',
-    });
-  });
-
-  it('reports the final upload-token failure outcome without changing its public response', async () => {
-    const failure = new WorkshopBlobProtocolError('policy');
-    const reportFailure = vi.fn();
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        generateUploadToken: async () => {
-          throw failure;
-        },
-      }),
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-      reportFailure,
-    });
-
-    const request = requestWith({
-      type: 'blob.generate-client-token',
-      payload: {
-        pathname: `quarantine/${uploadIntentId}/source`,
-        clientPayload: uploadIntentId,
-        multipart: false,
-      },
-    }, '/workshop/api/assets/uploads');
-    const response = await handlers.generateUploadToken(request);
-
-    expect(response.status).toBe(503);
-    await expectExactJsonResponse(response, {
-      schemaVersion: 1,
-      data: {
-        code: 'SERVICE_UNAVAILABLE',
-        message: 'The Workshop asset service is temporarily unavailable',
-      },
-    });
-    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(failure, {
-      boundary: 'http',
-      subsystem: 'assets',
-      operation: 'generate_upload_token',
-      httpStatus: 503,
-      httpCode: 'SERVICE_UNAVAILABLE',
-      errorProjection: {
-        kind: 'WorkshopBlobProtocolError',
-        code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
-        classification: 'policy',
-      },
-    }, request);
-  });
-
-  it('cancels only when the authenticated command matches the intent path', async () => {
-    const cancelUpload = vi.fn<WorkshopImageAssetRequestService['cancelUpload']>(
+  it('assembles cancellation identity from the upload-intent path', async () => {
+    const cancelUpload = vi.fn<WorkshopImageAssetTestOperations['cancelUpload']>(
       async () => cancelled,
     );
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService: () => serviceWith({ cancelUpload }),
       environment,
     });
-    const command = { schemaVersion: 1, data: { uploadIntentId } };
+    const body = { schemaVersion: 1, data: {} };
     const response = await handlers.cancelUpload(
-      requestWith(command, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
+      requestWith(body, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
       Promise.resolve({ uploadIntentId }),
     );
 
@@ -350,18 +365,9 @@ describe('Workshop asset HTTP handlers', () => {
     await expectExactJsonResponse(response, cancelled);
     expect(cancelUpload).toHaveBeenCalledWith(
       expect.any(Request),
-      command,
+      { schemaVersion: 1, data: { uploadIntentId } },
       environment,
     );
-
-    const mismatch = await handlers.cancelUpload(
-      requestWith(command, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
-      Promise.resolve({
-        uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789ac0',
-      }),
-    );
-    expect(mismatch.status).toBe(400);
-    expect(cancelUpload).toHaveBeenCalledOnce();
   });
 
   it('reports cancellation failures through the shared HTTP boundary', async () => {
@@ -377,7 +383,7 @@ describe('Workshop asset HTTP handlers', () => {
       reportFailure,
     });
     const request = requestWith(
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { schemaVersion: 1, data: {} },
       `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`,
     );
 
@@ -398,139 +404,264 @@ describe('Workshop asset HTTP handlers', () => {
     }, request);
   });
 
-  it('forwards the original callback object without rebuilding signed property order', async () => {
-    const sdkBody = {
-      payload: {
-        tokenPayload: uploadIntentId,
-        blob: {
-          etag: 'callback-etag',
-          contentDisposition: 'inline',
-          contentType: 'image/png',
-          downloadUrl: 'https://private-store.example/source?download=1',
-          url: 'https://private-store.example/source',
-          pathname: `quarantine/${uploadIntentId}/source`,
-        },
-      },
-      type: 'blob.upload-completed' as const,
+  it('authorizes before reading and normalizes only the exact binary body', async () => {
+    const source = Uint8Array.from([1, 2, 3, 4]);
+    const admission = {
+      uploadIntentId,
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png' as const,
+      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
     };
-    const completeUpload = vi.fn<
-      WorkshopImageAssetRequestService['completeUpload']
-    >(async (request, body) => {
-      expect(request.bodyUsed).toBe(true);
-      expect(request.headers.get('cookie')).toBeNull();
-      expect(body).toEqual(sdkBody);
-      expect(JSON.stringify(body)).toBe(JSON.stringify(sdkBody));
-      return { type: 'blob.upload-completed', response: 'ok' };
+    const authorizeNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['authorizeNormalization']
+    >(async (request) => {
+      expect(request.bodyUsed).toBe(false);
+      return admission;
     });
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({ completeUpload }),
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
-    });
-
-    const response = await handlers.completeUpload(requestWith(
-      sdkBody,
-      '/workshop/api/internal/blob/upload-completed',
-    ));
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    await expect(response.json()).resolves.toEqual({
-      type: 'blob.upload-completed',
-      response: 'ok',
-    });
-  });
-
-  it('keeps token and callback event schemas mutually exclusive', async () => {
-    const generateUploadToken = vi.fn<
-      WorkshopImageAssetRequestService['generateUploadToken']
-    >();
-    const completeUpload = vi.fn<
-      WorkshopImageAssetRequestService['completeUpload']
-    >();
-    const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({
-        generateUploadToken,
-        completeUpload,
-      }),
-      environment,
-    });
-
-    const malformedToken = await handlers.generateUploadToken(requestWith({
-      type: 'blob.generate-client-token',
-      payload: {
-        pathname: `quarantine/${uploadIntentId}/source`,
-        clientPayload: uploadIntentId,
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>(
+      async (request, _command, received) => {
+        expect(request.bodyUsed).toBe(true);
+        expect(received).toEqual({ bytes: source, mediaType: 'image/png' });
+        return normalized;
       },
-    }, '/workshop/api/assets/uploads'));
-    const callbackAtTokenRoute = await handlers.generateUploadToken(requestWith({
-      type: 'blob.upload-completed',
-      payload: {},
-    }, '/workshop/api/assets/uploads'));
-    const tokenAtCallbackRoute = await handlers.completeUpload(requestWith({
-      type: 'blob.generate-client-token',
-      payload: {
-        pathname: `quarantine/${uploadIntentId}/source`,
-        clientPayload: uploadIntentId,
-        multipart: false,
-      },
-    }, '/workshop/api/internal/blob/upload-completed'));
-
-    expect(malformedToken.status).toBe(400);
-    expect(callbackAtTokenRoute.status).toBe(400);
-    expect(tokenAtCallbackRoute.status).toBe(400);
-    expect(generateUploadToken).not.toHaveBeenCalled();
-    expect(completeUpload).not.toHaveBeenCalled();
-  });
-
-  it('binds normalize and attach commands to the exact URL upload intent', async () => {
-    const normalizeUpload = vi.fn<WorkshopImageAssetRequestService['normalizeUpload']>(
-      async () => normalized,
     );
-    const attachImage = vi.fn<WorkshopImageAssetRequestService['attachImage']>(
+    const attachImage = vi.fn<WorkshopImageAssetTestOperations['attachImage']>(
       async () => attached,
     );
     const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({ normalizeUpload, attachImage }),
+      getRequestService: () => serviceWith({
+        authorizeNormalization,
+        normalizeUpload,
+        attachImage,
+      }),
       environment,
+      now: () => new Date('2030-01-01T00:00:00.000Z'),
     });
     const params = Promise.resolve({ uploadIntentId });
+    const request = binaryRequestWith(source);
 
-    const normalizeResponse = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 1,
-      data: { uploadIntentId },
-    }), params);
+    const normalizeResponse = await handlers.normalizeUpload(request, params);
+
     expect(normalizeResponse.status).toBe(200);
     const normalizedBody = normalizedImageUploadSchemaV1.parse(
       await normalizeResponse.json(),
     );
     expect(normalizedBody).toEqual(normalized);
+    expect(authorizeNormalization).toHaveBeenCalledWith(
+      request,
+      { schemaVersion: 1, data: { uploadIntentId } },
+      environment,
+    );
+    expect(normalizeUpload).toHaveBeenCalledWith(
+      request,
+      { schemaVersion: 1, data: { uploadIntentId } },
+      { bytes: source, mediaType: 'image/png' },
+      environment,
+    );
     // A ready upload is not a preview capability; attach creates the draft-bound reference first.
     expect(normalizedBody).not.toHaveProperty('data.privateObjectId');
     expect(normalizedBody).not.toHaveProperty('data.previewUrl');
 
-    const mismatched = await handlers.attachImage(requestWith({
+    const attachResponse = await handlers.attachImage(requestWith({
       schemaVersion: 1,
       data: {
         draftId,
-        uploadIntentId: clientRequestId,
         expectedRevision: 0,
         operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
       },
     }), params);
-    expect(mismatched.status).toBe(400);
-    expect(attachImage).not.toHaveBeenCalled();
+    expect(attachResponse.status).toBe(200);
+    expect(attachImage).toHaveBeenCalledWith(
+      expect.any(Request),
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          uploadIntentId,
+          expectedRevision: 0,
+          operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' },
+        },
+      },
+      environment,
+    );
 
-    const extraParameter = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 1,
-      data: { uploadIntentId },
-    }), Promise.resolve({ uploadIntentId, unexpected: 'value' }));
+    const extraParameter = await handlers.normalizeUpload(
+      binaryRequestWith(source),
+      Promise.resolve({ uploadIntentId, unexpected: 'value' }),
+    );
     expect(extraParameter.status).toBe(404);
-    expect(normalizeUpload).toHaveBeenCalledTimes(1);
+    expect(authorizeNormalization).toHaveBeenCalledOnce();
+    expect(normalizeUpload).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['unknown length', { contentLength: null }, 400],
+    ['oversize length', { contentLength: String(WORKSHOP_RAW_IMAGE_MAX_BYTES + 1) }, 413],
+    ['unsupported MIME', { contentType: 'image/gif' }, 415],
+    ['declared MIME mismatch', { contentType: 'image/jpeg' }, 415],
+    ['declared length mismatch', { contentLength: '3' }, 422],
+  ] as const)('rejects %s after authorization but before normalization', async (
+    _label,
+    requestOptions,
+    expectedStatus,
+  ) => {
+    const source = Uint8Array.from([1, 2, 3, 4]);
+    const authorizeNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['authorizeNormalization']
+    >(async () => ({
+      uploadIntentId,
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png',
+      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
+    }));
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
+    const rejectNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['rejectNormalization']
+    >(async () => undefined);
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({
+        authorizeNormalization,
+        rejectNormalization,
+        normalizeUpload,
+      }),
+      environment,
+      now: () => new Date('2030-01-01T00:00:00.000Z'),
+    });
+
+    const response = await handlers.normalizeUpload(
+      binaryRequestWith(source, requestOptions),
+      Promise.resolve({ uploadIntentId }),
+    );
+
+    expect(response.status).toBe(expectedStatus);
+    expect(authorizeNormalization).toHaveBeenCalledOnce();
+    expect(rejectNormalization).toHaveBeenCalledOnce();
+    expect(normalizeUpload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['short', Uint8Array.from([1, 2, 3])],
+    ['long', Uint8Array.from([1, 2, 3, 4, 5])],
+  ] as const)('durably rejects a %s binary body after admission', async (
+    _label,
+    source,
+  ) => {
+    const authorizeNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['authorizeNormalization']
+    >(async () => ({
+      uploadIntentId,
+      declaredByteLength: 4,
+      declaredMediaType: 'image/png',
+      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
+    }));
+    const rejectNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['rejectNormalization']
+    >(async () => undefined);
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({
+        authorizeNormalization,
+        rejectNormalization,
+        normalizeUpload,
+      }),
+      environment,
+      now: () => new Date('2030-01-01T00:00:00.000Z'),
+    });
+
+    const response = await handlers.normalizeUpload(
+      binaryRequestWith(source, { contentLength: '4' }),
+      Promise.resolve({ uploadIntentId }),
+    );
+
+    expect(response.status).toBe(422);
+    expect(rejectNormalization).toHaveBeenCalledOnce();
+    expect(normalizeUpload).not.toHaveBeenCalled();
+  });
+
+  it('durably rejects a missing binary body after admission', async () => {
+    const authorizeNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['authorizeNormalization']
+    >(async () => ({
+      uploadIntentId,
+      declaredByteLength: 4,
+      declaredMediaType: 'image/png',
+      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
+    }));
+    const rejectNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['rejectNormalization']
+    >(async () => undefined);
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({
+        authorizeNormalization,
+        rejectNormalization,
+        normalizeUpload,
+      }),
+      environment,
+      now: () => new Date('2030-01-01T00:00:00.000Z'),
+    });
+    const request = new Request(
+      `https://daoyuan.example/workshop/api/assets/upload-intents/${
+        uploadIntentId
+      }/normalize`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Length': '4',
+          'Content-Type': 'image/png',
+          Origin: publicSiteOrigin,
+          'Sec-Fetch-Site': 'same-origin',
+        },
+      },
+    );
+
+    const response = await handlers.normalizeUpload(
+      request,
+      Promise.resolve({ uploadIntentId }),
+    );
+
+    expect(response.status).toBe(422);
+    expect(rejectNormalization).toHaveBeenCalledOnce();
+    expect(normalizeUpload).not.toHaveBeenCalled();
+  });
+
+  it('rejects an expired admission without claiming normalization', async () => {
+    const source = Uint8Array.from([1, 2, 3, 4]);
+    const authorizeNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['authorizeNormalization']
+    >(async () => ({
+      uploadIntentId,
+      declaredByteLength: source.byteLength,
+      declaredMediaType: 'image/png',
+      uploadDeadlineAt: new Date('2030-01-01T00:03:00.000Z'),
+    }));
+    const normalizeUpload = vi.fn<WorkshopImageAssetTestOperations['normalizeUpload']>();
+    const rejectNormalization = vi.fn<
+      WorkshopImageAssetTestOperations['rejectNormalization']
+    >(async () => undefined);
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({
+        authorizeNormalization,
+        rejectNormalization,
+        normalizeUpload,
+      }),
+      environment,
+      now: () => new Date('2030-01-01T00:03:00.000Z'),
+    });
+
+    const response = await handlers.normalizeUpload(
+      binaryRequestWith(source),
+      Promise.resolve({ uploadIntentId }),
+    );
+
+    expect(response.status).toBe(410);
+    expect(rejectNormalization).toHaveBeenCalledOnce();
+    expect(normalizeUpload).not.toHaveBeenCalled();
   });
 
   it('streams authorized private bytes without redirecting or exposing storage metadata', async () => {
     const bytes = new Uint8Array([82, 73, 70, 70]);
-    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetTestOperations['getPreview']>(async () => ({
       stream: new Blob([bytes]).stream(),
       metadata: { size: bytes.byteLength, etag: 'preview-etag' },
     }));
@@ -561,7 +692,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('preserves an already quoted strong HTTP ETag', async () => {
-    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetTestOperations['getPreview']>(async () => ({
       stream: new Blob([new Uint8Array([1])]).stream(),
       metadata: { size: 1, etag: '"already-quoted"' },
     }));
@@ -581,7 +712,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('rejects an unsafe provider ETag and cancels its stream', async () => {
     let cancelled = false;
-    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetTestOperations['getPreview']>(async () => ({
       stream: new ReadableStream<Uint8Array>({
         cancel() {
           cancelled = true;
@@ -606,7 +737,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('serves the unified authorized Draft asset preview without storage identifiers', async () => {
     const getDraftAssetPreview = vi.fn<
-      WorkshopImageAssetRequestService['getDraftAssetPreview']
+      WorkshopImageAssetTestOperations['getDraftAssetPreview']
     >(async () => ({
       stream: new Blob([new Uint8Array([1, 2, 3])]).stream(),
       metadata: { size: 3, etag: 'asset-etag' },
@@ -647,10 +778,10 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('maps domain failures to stable no-store envelopes without returning error details', async () => {
-    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(async () => {
+    const beginUpload = vi.fn<WorkshopImageAssetTestOperations['beginUpload']>(async () => {
       throw new WorkshopImageError(
         'UPLOAD_INTENT_NOT_FOUND',
-        'private pathname: quarantine/secret; token: secret',
+        'private pathname: hidden/source; token: secret',
       );
     });
     const handlers = createWorkshopAssetHttpHandlers({
@@ -674,7 +805,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('reports unexpected begin failures without exposing their details', async () => {
     const failure = new Error(
-      'provider token: secret; pathname: quarantine/private; url: https://signed.example',
+      'provider token: secret; pathname: hidden/private; url: https://signed.example',
     );
     const reportFailure = vi.fn();
     const handlers = createWorkshopAssetHttpHandlers({

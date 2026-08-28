@@ -21,13 +21,13 @@ import {
   validationSnapshotDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
-  createStaticWorkshopValidationCatalogPort,
   encodeSubmissionContent,
   encodeValidatedSnapshotSubmissionCandidate,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
 } from '@/modules/validation/server';
+import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
   trustedCatalogSnapshotCodec,
@@ -37,6 +37,7 @@ import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   createWorkshopPGliteTestDatabase,
@@ -44,8 +45,23 @@ import {
 } from '#test/pglite-database';
 
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
-import { createDrizzleWorkshopAuthoringReadModel } from './drizzle-read-model';
-import { createWorkshopAuthoringReadModelRequestService } from './read-model-request-service';
+import { readAuthoringDashboard } from './dashboard-query';
+import {
+  readAuthoringEditorPageBundle,
+  readAuthoringEditorShell,
+  readAuthoringValidationFindings,
+  type AuthoringEditorQueryOptions,
+} from './editor-query';
+import {
+  readAuthoringAssets,
+  readAuthoringEditorBasic,
+  readAuthoringEditorRelations,
+  readAuthoringEntry,
+  readAuthoringEntryList,
+  readAuthoringReadme,
+  readAuthoringStyle,
+  readAuthoringStyleList,
+} from './section-read-query';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39001',
@@ -211,11 +227,38 @@ type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
 
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
-const readModel = createDrizzleWorkshopAuthoringReadModel({
+const editorQueryOptions: AuthoringEditorQueryOptions = {
   validationCatalog: createStaticWorkshopValidationCatalogPort(
     createTrustedCatalogFixture(),
   ),
-});
+};
+
+function createReadModel(options: AuthoringEditorQueryOptions = editorQueryOptions) {
+  return {
+    readDashboard: readAuthoringDashboard,
+    readEditorShell: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
+      readAuthoringEditorShell(transaction, actor, draftId, options)
+    ),
+    readEditorPageBundle: (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => (
+      readAuthoringEditorPageBundle(transaction, actor, draftId, options)
+    ),
+    readEditorBasic: readAuthoringEditorBasic,
+    readEditorRelations: readAuthoringEditorRelations,
+    readEntryList: readAuthoringEntryList,
+    readEntry: readAuthoringEntry,
+    readReadme: readAuthoringReadme,
+    readStyleList: readAuthoringStyleList,
+    readStyle: readAuthoringStyle,
+    readAssets: readAuthoringAssets,
+    readValidationFindings: (
+      transaction: WorkshopDatabaseTransaction,
+      actor: WorkshopActor,
+      address: Readonly<{ draftId: string; offset: number }>,
+    ) => readAuthoringValidationFindings(transaction, actor, address, options),
+  };
+}
+
+const readModel = createReadModel();
 
 function environment(): Readonly<Record<string, string>> {
   return {
@@ -441,14 +484,14 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
   await database.query(`
     insert into workshop_validation_runs (
       validation_run_id, snapshot_id, ruleset_version, status,
-      next_dispatch_at, claim_token, claim_generation, attempt_count,
+      claim_token, claim_generation, attempt_count,
       claim_acquired_at, report_envelope, report_hash,
       error_count, warning_count, info_count,
       submission_candidate_envelope, submission_content_hash,
       submission_payload_bytes, created_by_profile_id, created_at, deadline_at,
       started_at, completed_at, updated_at
     ) values (
-      $1, $2, 'authoring-read-v1', 'completed', null, $3, 1, 1,
+      $1, $2, 'authoring-read-v1', 'completed', $3, 1, 1,
       '2026-07-19T02:00:00Z', $4::jsonb, $5, 0, 0, 0,
       $6::jsonb, $5, $7, $8, '2026-07-19T02:00:00Z',
       '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
@@ -527,32 +570,6 @@ async function seedDashboard(): Promise<void> {
         private_blob_reserved_bytes
       ) values ($1, 4096, 8192, 1024), ($2, 0, 0, 0)
     `, [ids.owner, ids.admin]);
-    await database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope
-      ) values
-        ('authoring-read-v1', $1, $2::jsonb),
-        ('authoring-read-v2', $3, $4::jsonb)
-    `, [
-      'e'.repeat(64),
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion: 'authoring-read-v1',
-          manifestHash: 'e'.repeat(64),
-          rules: [],
-        },
-      }),
-      'f'.repeat(64),
-      JSON.stringify({
-        schemaVersion: 1,
-        data: {
-          rulesetVersion: 'authoring-read-v2',
-          manifestHash: 'f'.repeat(64),
-          rules: [],
-        },
-      }),
-    ]);
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -1066,7 +1083,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
-      rulesetManifestHash: 'e'.repeat(64),
       status: 'completed',
       findings: [finding],
       summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
@@ -1131,13 +1147,13 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          next_dispatch_at, dispatch_updated_at,
+          dispatch_updated_at,
           claim_token, claim_generation, attempt_count,
           claim_acquired_at, report_envelope, report_hash,
           error_count, warning_count, info_count, created_by_profile_id,
           created_at, deadline_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v1', 'completed', null,
+          $1, $2, 'authoring-read-v1', 'completed',
           '2026-07-19T02:00:00Z', $3, 1, 1,
           statement_timestamp(), $4::jsonb, $5,
           1, 0, 0, $6, '2026-07-19T02:00:00Z',
@@ -1277,7 +1293,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
-      rulesetManifestHash: 'e'.repeat(64),
       status: 'completed' as const,
       findings: [],
       summary: {
@@ -1339,7 +1354,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v2',
-      rulesetManifestHash: 'f'.repeat(64),
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
@@ -1352,12 +1366,12 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, ruleset_version, status,
-          next_dispatch_at, dispatch_updated_at,
+          dispatch_updated_at,
           claim_token, claim_generation, attempt_count,
           claim_acquired_at, report_envelope, report_hash,
           created_by_profile_id, created_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, 'authoring-read-v2', 'failed', null,
+          $1, $2, 'authoring-read-v2', 'failed',
           statement_timestamp() + interval '1 second', $3, 1, 1,
           statement_timestamp() + interval '1 second', $4::jsonb, $5,
           $6, statement_timestamp() + interval '1 second',
@@ -1395,7 +1409,7 @@ describe('Workshop authoring private read models', () => {
       ]);
       await database.query(`
         update workshop_package_version_workflows
-        set status = 'submitted' where work_item_id = $1
+        set status = 'awaiting_review' where work_item_id = $1
       `, [ids.activeWorkItem]);
       await database.query(`
         update workshop_authoring_drafts
@@ -1405,7 +1419,7 @@ describe('Workshop authoring private read models', () => {
       await database.exec('set session_replication_role = origin');
     }
 
-    const historicalReadModel = createDrizzleWorkshopAuthoringReadModel({
+    const historicalReadModel = createReadModel({
       validationCatalog: {
         readCurrent: async () => {
           throw new Error('Historical evidence must not read the current catalog');
@@ -1419,7 +1433,7 @@ describe('Workshop authoring private read models', () => {
         ids.activeDraft,
       ),
     )).resolves.toMatchObject({
-      workflowStatus: 'submitted',
+      stage: 'awaiting_review',
       validation: {
         purpose: 'submission_evidence',
         validationRunId: ids.validationRun,
@@ -1452,7 +1466,7 @@ describe('Workshop authoring private read models', () => {
       await database.exec('set session_replication_role = origin');
     }
 
-    const changedCatalogReadModel = createDrizzleWorkshopAuthoringReadModel({
+    const changedCatalogReadModel = createReadModel({
       validationCatalog: createStaticWorkshopValidationCatalogPort({
         ...createTrustedCatalogFixture(),
         cardManifests: createTrustedCatalogFixture().cardManifests.map((manifest) => ({
@@ -1517,7 +1531,6 @@ describe('Workshop authoring private read models', () => {
       snapshotHash: encodedSnapshot.snapshotHash,
       catalogHash: snapshot.catalogHash,
       rulesetVersion: 'authoring-read-v1',
-      rulesetManifestHash: 'e'.repeat(64),
       status: 'failed',
       failure: {
         code: 'rule_execution_failed',
@@ -1620,7 +1633,7 @@ describe('Workshop authoring private read models', () => {
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     );
     expect(shell).toMatchObject({
-      workflowStatus: 'draft',
+      stage: 'draft',
       rejection: {
         feedback: [{
           source: 'review',
@@ -1704,22 +1717,23 @@ describe('Workshop authoring private read models', () => {
       createDrizzleProfilePersistence(testDatabase.execute),
       () => '019b1022-8a8e-7a86-96e8-3d458ac39015',
     );
-    const requestService = createWorkshopAuthoringReadModelRequestService(
-      createWorkshopRequestIdentity(identity),
-      readModel,
-    );
+    const requestIdentity = createWorkshopRequestIdentity(identity);
     const environmentValues = environment();
     const { token } = await createDiscordSessionToken({
       id: '999999999999999999',
       username: 'newcomer',
       displayName: 'Newcomer',
       avatarHash: null,
-    }, readAuthSessionRuntimeConfig(environmentValues));
+    }, readAuthSessionRuntimeConfig(environmentValues), DAOYUAN_WIKI_LEGAL_VERSION);
     const request = new Request('https://daoyuan.example/workshop', {
       headers: { Cookie: `daoyuan-session-development=${token}` },
     });
 
-    await expect(requestService.getDashboard(request, environmentValues)).resolves.toBeNull();
+    await expect(requestIdentity.withReadOnlyActor(
+      request,
+      (actor, transaction) => readAuthoringDashboard(transaction, actor),
+      environmentValues,
+    )).resolves.toBeNull();
     const after = await database.query<{ count: number }>(
       'select count(*)::int as count from workshop_publisher_profiles',
     );

@@ -26,7 +26,7 @@ import {
   draftHistoryMarkersEqual,
   draftHistoryTraversalDelta,
   draftNavigationBlockReason,
-  draftNavigationFlushSectionIds,
+  draftPendingSaveSectionIds,
   draftTraverseNavigationTarget,
   installWorkshopHistoryTracker,
   type DraftHistoryMarker,
@@ -74,6 +74,7 @@ type DraftEditorContextValue = Readonly<{
   coordinator: DraftMutationCoordinator;
   shouldDiscardOnUnmount: () => boolean;
   discardAndReload: () => void;
+  savePendingChanges: () => Promise<void>;
   prepareProtectedNavigation: () => Promise<boolean>;
 }>;
 
@@ -138,6 +139,21 @@ export function DraftEditorProvider({
     event.preventDefault();
     returnFocus.focus();
   }, []);
+  const savePendingChanges = useCallback(async (): Promise<void> => {
+    const sectionIds = draftPendingSaveSectionIds(coordinator.getSnapshot());
+    let firstFailure: { readonly error: unknown } | null = null;
+    for (const sectionId of sectionIds) {
+      try {
+        await coordinator.flush(sectionId);
+      } catch (error) {
+        firstFailure ??= { error };
+        if (coordinator.getSnapshot().blocked) break;
+      }
+    }
+    if (firstFailure === null) return;
+    if (firstFailure.error instanceof Error) throw firstFailure.error;
+    throw new Error('草稿保存未完成', { cause: firstFailure.error });
+  }, [coordinator]);
   const prepareProtectedNavigation = useCallback(async (): Promise<boolean> => {
     if (navigationPending.current) return false;
     const reason = draftNavigationBlockReason(coordinator.getSnapshot());
@@ -151,8 +167,7 @@ export function DraftEditorProvider({
     navigationPending.current = true;
     setFlushPendingNavigation(true);
     try {
-      const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
-      for (const sectionId of sectionIds) await coordinator.flush(sectionId);
+      await savePendingChanges();
       return draftNavigationBlockReason(coordinator.getSnapshot()) === null;
     } catch {
       // Failed saves retain their local values and visible recovery state.
@@ -161,16 +176,18 @@ export function DraftEditorProvider({
       navigationPending.current = false;
       setFlushPendingNavigation(false);
     }
-  }, [coordinator, rememberConflictDialogReturnFocus]);
+  }, [coordinator, rememberConflictDialogReturnFocus, savePendingChanges]);
   const contextValue = useMemo(() => ({
     coordinator,
     shouldDiscardOnUnmount,
     discardAndReload,
+    savePendingChanges,
     prepareProtectedNavigation,
   }), [
     coordinator,
     discardAndReload,
     prepareProtectedNavigation,
+    savePendingChanges,
     shouldDiscardOnUnmount,
   ]);
 
@@ -198,8 +215,7 @@ export function DraftEditorProvider({
         return null;
       }
       try {
-        const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
-        for (const sectionId of sectionIds) await coordinator.flush(sectionId);
+        await savePendingChanges();
         return draftNavigationBlockReason(coordinator.getSnapshot()) === null
           ? 'continue'
           : null;
@@ -404,7 +420,7 @@ export function DraftEditorProvider({
       restoring = null;
       replaying = null;
     };
-  }, [coordinator, requestConflictDecision]);
+  }, [coordinator, requestConflictDecision, savePendingChanges]);
 
   useEffect(() => {
     const replayNavigation = (anchor: HTMLAnchorElement) => {
@@ -501,6 +517,15 @@ export function useDraftProtectedNavigation(): () => Promise<boolean> {
     throw new Error('useDraftProtectedNavigation must be used within DraftEditorProvider');
   }
   return context.prepareProtectedNavigation;
+}
+
+/** Immediately retries every section with pending or failed save work. */
+export function useDraftSavePendingChanges(): () => Promise<void> {
+  const context = useContext(DraftEditorContext);
+  if (!context) {
+    throw new Error('useDraftSavePendingChanges must be used within DraftEditorProvider');
+  }
+  return context.savePendingChanges;
 }
 
 /** Discards local input and reloads the latest draft after a confirmed conflict. */

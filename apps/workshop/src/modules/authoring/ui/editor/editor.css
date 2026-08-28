@@ -457,12 +457,17 @@
 .c-ed-save__action {
   padding: 0;
   border: 0;
-  color: var(--error);
+  color: inherit;
   background: none;
   font-size: inherit;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.c-ed-save[data-state="error"] .c-ed-save__action,
+.c-ed-save[data-state="conflict"] .c-ed-save__action {
+  color: var(--error);
 }
 
 .c-ed-save__action:hover {

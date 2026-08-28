@@ -26,10 +26,13 @@ const cleanupAdministrationItemShape = {
   state: z.string().min(1).max(64),
   plannedAt: instantSchema,
   overdueMilliseconds: z.number().int().nonnegative().safe(),
+  scheduling: z.boolean(),
+} as const;
+
+const cleanupAttemptShape = {
   latestAttemptAt: instantSchema.nullable(),
   attemptCount: z.number().int().nonnegative().safe(),
   failureSummary: safeFailureSummarySchema,
-  scheduling: z.boolean(),
 } as const;
 
 export const workshopUploadCleanupCursorSchemaV1 = z.object({
@@ -70,11 +73,14 @@ export const workshopUploadCleanupItemSchemaV1 = z.object({
 export const workshopPrivateObjectCleanupItemSchemaV1 = z.object({
   privateObjectId: resourceIdSchema,
   ...cleanupAdministrationItemShape,
+  state: z.enum(['planned', 'active', 'pending_delete', 'deleted']),
+  ...cleanupAttemptShape,
 });
 
 export const workshopPublicationCleanupItemSchemaV1 = z.object({
   cleanupBatchId: resourceIdSchema,
   ...cleanupAdministrationItemShape,
+  ...cleanupAttemptShape,
 });
 
 export const workshopUploadCleanupReadModelSchemaV1 = z.object({

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -24,6 +24,11 @@ const QUOTA = {
   redisNowMs: NOW.getTime(),
   resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
 };
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 function writePost(
   body: string,
   headers: HeadersInit = {},
@@ -385,6 +390,30 @@ describe('applause API handlers', () => {
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
     expect(getRuntimeServices).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Applause migration origin scoped to its write endpoint', async () => {
+    vi.stubEnv('APPLAUSE_ALLOWED_ORIGINS', 'https://applause-migration.example');
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    const apply = vi.fn(runtime().repository.apply);
+    const handlers = createApplauseHandlers({
+      getRuntimeServices: () => runtime({ repository: { apply } }),
+      now: () => NOW,
+    });
+    const response = await handlers.post(new Request(WRITE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://applause-migration.example',
+      },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        increments: [{ characterId: character.characterId, delta: 1 }],
+      }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(apply).toHaveBeenCalledOnce();
   });
 
   it('preserves POST order and uses one request-start time for periods and appliedAt', async () => {

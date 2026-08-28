@@ -58,12 +58,16 @@ const publicationFailure = registryPublicationFailureCodec.encode({
   retryable: true,
 });
 
-function releasePublishedSource(
-  dependencies: Readonly<Record<string, string>> = {
+function releasePublishedSource(input: Readonly<{
+  dependencies?: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+  publishedAt?: string;
+}> = {}) {
+  const dependencies = input.dependencies ?? {
     'daoyuan.core': '>=5.2.0 <6.0.0',
-  },
-  conflicts: Readonly<Record<string, string>> = {},
-) {
+  };
+  const conflicts = input.conflicts ?? {};
+  const publishedAt = input.publishedAt ?? '2026-07-20T00:00:00.000Z';
   const publisher = {
     publisherId,
     currentDisplayName: 'Registry Adapter',
@@ -74,7 +78,7 @@ function releasePublishedSource(
     availability: 'available',
     displayName: 'Registry Adapter',
     summary: 'An exact Registry publication persistence fixture.',
-    publishedAt: '2026-07-20T00:00:00.000Z',
+    publishedAt,
     counts: {
       dependencies: Object.keys(dependencies).length,
       conflicts: Object.keys(conflicts).length,
@@ -205,7 +209,7 @@ async function seedReleasePublication(): Promise<void> {
       ) values (
         '${ids.publication}', '${ids.approvalDecision}', '${ids.submission}',
         '${ids.packageRecord}', '${version}', '${ids.plannedRelease}',
-        '{"schemaVersion":1,"data":{"configuration":"configured","plannedReleaseId":"${ids.plannedRelease}","sourceLineage":{"releasePublicationId":"${ids.publication}","approvalDecisionId":"${ids.approvalDecision}","submissionId":"${ids.submission}","packageRecordId":"${ids.packageRecord}","workItemId":"${ids.workItem}","snapshotId":"${ids.authoringSnapshot}","snapshotHash":"${'1'.repeat(64)}","validationRunId":"${ids.validationRun}","rulesetVersion":"workshop-v1","rulesetManifestHash":"${'2'.repeat(64)}","reportHash":"${'3'.repeat(64)}","contentHash":"${'4'.repeat(64)}","packageId":"${packageId}","version":"${version}","baseReleaseId":null},"environment":"preview","trustDomain":"preview","keyId":"preview-key","buildProfile":{"contentCompiler":{},"archive":{}},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"https://preview.example","approvalCatalog":{"schemaVersion":1,"data":{"cardManifests":[],"packages":[]}},"approvalCatalogHash":"${'5'.repeat(64)}","frozenAt":"2026-07-20T00:00:00.000Z"}}',
+        '{"schemaVersion":1,"data":{"configuration":"configured","plannedReleaseId":"${ids.plannedRelease}","sourceLineage":{"releasePublicationId":"${ids.publication}","approvalDecisionId":"${ids.approvalDecision}","submissionId":"${ids.submission}","packageRecordId":"${ids.packageRecord}","workItemId":"${ids.workItem}","snapshotId":"${ids.authoringSnapshot}","snapshotHash":"${'1'.repeat(64)}","validationRunId":"${ids.validationRun}","rulesetVersion":"workshop-v1","reportHash":"${'3'.repeat(64)}","contentHash":"${'4'.repeat(64)}","packageId":"${packageId}","version":"${version}","baseReleaseId":null},"environment":"preview","trustDomain":"preview","keyId":"preview-key","buildProfile":{"contentCompiler":{},"archive":{}},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"https://preview.example","approvalCatalog":{"schemaVersion":1,"data":{"cardManifests":[],"packages":[]}},"approvalCatalogHash":"${'5'.repeat(64)}","frozenAt":"2026-07-20T00:00:00.000Z"}}',
         '${'6'.repeat(64)}'
       );
     `);
@@ -388,6 +392,9 @@ describe('Drizzle Registry publication persistence', () => {
         ...input,
         requestId: ids.request3,
         sourceChangedAt: '2026-07-20T00:00:01.000Z',
+        sourceEnvelope: releasePublishedSource({
+          publishedAt: '2026-07-20T00:00:01.000Z',
+        }),
       }),
     )).rejects.toMatchObject({
       code: 'state_conflict',
@@ -397,13 +404,13 @@ describe('Drizzle Registry publication persistence', () => {
   it('locks every frozen package relation while preserving exact replay', async () => {
     await seedReleasePublication();
     await seedRelationPackages();
-    const source = releasePublishedSource(
-      {
+    const source = releasePublishedSource({
+      dependencies: {
         'daoyuan.core': '>=5.2.0 <6.0.0',
         [relationAlphaId]: '^1.0.0',
       },
-      { [relationBetaId]: '^2.0.0' },
-    );
+      conflicts: { [relationBetaId]: '^2.0.0' },
+    });
     const reversedRelationOrder = {
       [relationBetaId]: ids.relationBeta,
       [relationAlphaId]: ids.relationAlpha,
@@ -1029,6 +1036,9 @@ describe('Drizzle Registry publication persistence', () => {
         ids.request2,
         ids.document1,
         'release-fifo:second',
+        releasePublishedSource({
+          publishedAt: '2026-07-20T00:00:01.000Z',
+        }),
       ),
       sourceChangedAt: '2026-07-20T00:00:01.000Z',
     }));
@@ -1376,7 +1386,8 @@ describe('Drizzle Registry publication persistence', () => {
 
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
-      const corruptedSource = '{"data":{"kind":"unknown"},"schemaVersion":1}';
+      const corruptedSource =
+        '{"data":{"kind":"card_manifests_changed"},"schemaVersion":1}';
       const corruptedHash = createHash('sha256').update(corruptedSource).digest('hex');
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
@@ -1386,6 +1397,34 @@ describe('Drizzle Registry publication persistence', () => {
     } finally {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
+    await expect(inTransaction(
+      (transaction) => persistence.readRequest(transaction, ids.request1),
+    )).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('rejects persisted request timestamp drift from its frozen source', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+      requestId: ids.request1,
+      environment: 'preview',
+      trustDomain: 'preview',
+      idempotencyKey: `release:${ids.publication}`,
+      sourceChangedAt: '2026-07-20T00:00:00.000Z',
+      sourceEnvelope: releaseSource,
+      releaseDocumentObjectId: ids.document1,
+    }));
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_registry_publication_requests
+        set source_changed_at = '2026-07-20T00:00:01.000Z'
+        where request_id = '${ids.request1}'
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
     await expect(inTransaction(
       (transaction) => persistence.readRequest(transaction, ids.request1),
     )).rejects.toMatchObject({ code: 'data_integrity' });

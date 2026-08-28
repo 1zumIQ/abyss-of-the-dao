@@ -149,7 +149,10 @@ function createContent(): SubmissionContentDataV1 {
         type: 'character',
         content: {
           displayName: 'Snow Character',
-          worldbook: worldbook(2, false),
+          worldbook: {
+            ...worldbook(2, false),
+            content: '[Snow asset](./assets/snow.webp)',
+          },
           images: [{
             assetId: snowAssetId,
             theme: 'default',
@@ -166,7 +169,10 @@ function createContent(): SubmissionContentDataV1 {
         type: 'worldbook',
         content: {
           displayName: 'Snow Worldbook',
-          worldbook: worldbook(1, true),
+          worldbook: {
+            ...worldbook(1, true),
+            content: '![Night snow][night]\n\n[night]: assets/night.webp "Night"',
+          },
           images: [{
             assetId: nightAssetId,
             theme: 'night',
@@ -300,10 +306,15 @@ describe('dymod content compiler', () => {
       `regex/${regexEntryId}.json`,
       `worldbooks/${worldbookEntryId}.json`,
     ]);
-    expect(JSON.parse(fileSource(first, `worldbooks/${worldbookEntryId}.json`)))
-      .toEqual({
+    const publishedWorldbook = JSON.parse(
+      fileSource(first, `worldbooks/${worldbookEntryId}.json`),
+    );
+    expect(publishedWorldbook).toEqual({
         displayName: 'Snow Worldbook',
-        worldbook: worldbook(1, true),
+        worldbook: {
+          ...worldbook(1, true),
+          content: expect.stringContaining(publicBlob(nightHash, 2).url),
+        },
         images: [{
           url: publicBlob(nightHash, 2).url,
           theme: 'night',
@@ -311,10 +322,16 @@ describe('dymod content compiler', () => {
           comment: 'Snowy night lore',
         }],
       });
-    expect(JSON.parse(fileSource(first, `characters/${characterEntryId}.json`)))
-      .toEqual({
+    expect(publishedWorldbook.worldbook.content).not.toContain('assets/night.webp');
+    const publishedCharacter = JSON.parse(
+      fileSource(first, `characters/${characterEntryId}.json`),
+    );
+    expect(publishedCharacter).toEqual({
         displayName: 'Snow Character',
-        worldbook: worldbook(2, false),
+        worldbook: {
+          ...worldbook(2, false),
+          content: expect.stringContaining(publicBlob(snowHash, 1).url),
+        },
         images: [{
           url: publicBlob(snowHash, 1).url,
           theme: 'default',
@@ -326,6 +343,7 @@ describe('dymod content compiler', () => {
           tags: ['snow'],
         }],
       });
+    expect(publishedCharacter.worldbook.content).not.toContain('./assets/snow.webp');
 
     const readme = fileSource(first, 'README.md');
     expect(readme).toContain('https://example.com/docs?q=snow');
@@ -457,6 +475,54 @@ describe('dymod content compiler', () => {
       code: 'README_RAW_HTML_FORBIDDEN',
       mutate(content: SubmissionContentDataV1) {
         return { ...content, readme: '<img src="./assets/snow.webp">' };
+      },
+    },
+    {
+      name: 'entry Markdown raw HTML',
+      code: 'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
+      mutate(content: SubmissionContentDataV1) {
+        const entry = content.entries[worldbookEntryId];
+        if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+        return {
+          ...content,
+          entries: {
+            ...content.entries,
+            [worldbookEntryId]: {
+              ...entry,
+              content: {
+                ...entry.content,
+                worldbook: {
+                  ...entry.content.worldbook,
+                  content: '<img src="./assets/night.webp">',
+                },
+              },
+            },
+          },
+        };
+      },
+    },
+    {
+      name: 'external entry Markdown images',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        const entry = content.entries[characterEntryId];
+        if (entry?.type !== 'character') throw new Error('Expected Character fixture');
+        return {
+          ...content,
+          entries: {
+            ...content.entries,
+            [characterEntryId]: {
+              ...entry,
+              content: {
+                ...entry.content,
+                worldbook: {
+                  ...entry.content.worldbook,
+                  content: '![External](https://evil.example/entry.webp)',
+                },
+              },
+            },
+          },
+        };
       },
     },
     {

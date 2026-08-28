@@ -4,9 +4,6 @@ import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import {
   resolveWorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/server/runtime-config';
 import {
@@ -17,9 +14,8 @@ import {
 } from '@/platform/database/server/client';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
-import type { WorkshopValidationCatalogPort } from './catalog';
+import { createDrizzleWorkshopValidationCatalogPort } from './drizzle-catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
-import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
 import {
   createWorkshopValidationService,
   type WorkshopValidationService,
@@ -30,14 +26,6 @@ const releaseAuthoringSnapshotDecoder = Object.freeze({
     return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
   },
 });
-
-export function createDrizzleWorkshopValidationCatalogPort():
-WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
-  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-  return createPublishedWorkshopValidationCatalogPort(
-    trustedPackages.loadTrustedPackages,
-  );
-}
 
 export function createWorkshopValidationExecutionService(
   environment: Readonly<Record<string, string | undefined>> = process.env,

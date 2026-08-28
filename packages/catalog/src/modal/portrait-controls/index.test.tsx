@@ -1,0 +1,219 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import {
+  ModalMedia,
+  type ModalMediaGroup,
+  type ModalMediaRenderRequest,
+} from '@daoyuan/catalog/modal/media';
+
+import {
+  ModalPortraitControls,
+  projectCharacterModalImageGroups,
+  projectDefaultModalImageGroups,
+} from './index';
+
+type TestImage = Readonly<{
+  url: string;
+  label: string;
+  theme: string;
+}>;
+
+function image(label: string, theme: string): TestImage {
+  return {
+    url: `https://assets.example/${label}.webp`,
+    label,
+    theme,
+  };
+}
+
+const characterImages = [
+  image('默认立绘', 'default'),
+  image('NAI 立绘', 'nai'),
+  image('婚服立绘', 'wedding'),
+  image('自定义立绘', 'custom'),
+  image('女版立绘', 'female'),
+  image('特殊立绘', 'special'),
+] as const;
+
+function renderImage(request: ModalMediaRenderRequest<TestImage>) {
+  return (
+    <img
+      src={request.image.url}
+      alt={request.alt}
+      className={request.className}
+      style={request.style}
+      draggable={request.draggable}
+      onLoad={() => {
+        request.onPresentationReady();
+        request.onLoad();
+      }}
+      onError={request.onError}
+      onMouseDown={request.onMouseDown}
+      onMouseMove={request.onMouseMove}
+      onMouseUp={request.onMouseUp}
+      onTouchStart={request.onTouchStart}
+      onTouchMove={request.onTouchMove}
+      onTouchEnd={request.onTouchEnd}
+    />
+  );
+}
+
+function renderPortraitMedia(
+  groups: readonly ModalMediaGroup<TestImage>[],
+  isMobileViewport = false,
+) {
+  return render(
+    <ModalFrame ariaLabel="共享图片控件" onRequestClose={vi.fn()}>
+      <ModalMedia
+        label="共享图片控件"
+        groups={groups}
+        renderImage={renderImage}
+        fallback={<span role="img" aria-label="图片不可用" />}
+        renderControls={(controls) => (
+          <ModalPortraitControls
+            controls={controls}
+            isMobileViewport={isMobileViewport}
+            renderPreviewImage={({ image: previewImage }) => (
+              <span
+                role="img"
+                aria-label={`${previewImage.label}预览缩略图`}
+              />
+            )}
+          />
+        )}
+      />
+    </ModalFrame>,
+  );
+}
+
+describe('modal image group projection', () => {
+  it('maps only exact female and special themes away from the male group', () => {
+    const groups = projectCharacterModalImageGroups(characterImages);
+
+    expect(groups.map((group) => ({
+      id: group.id,
+      images: group.images.map((candidate) => candidate.label),
+    }))).toEqual([
+      {
+        id: 'male',
+        images: ['默认立绘', 'NAI 立绘', '婚服立绘', '自定义立绘'],
+      },
+      { id: 'female', images: ['女版立绘'] },
+      { id: 'special', images: ['特殊立绘'] },
+    ]);
+    expect(projectCharacterModalImageGroups(characterImages.slice(0, 4)).map((group) => group.id))
+      .toEqual(['male']);
+  });
+
+  it('preserves every image in source order in one default-only group', () => {
+    const groups = projectDefaultModalImageGroups(characterImages);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ id: 'default' });
+    expect(groups[0]?.images).toEqual(characterImages);
+  });
+});
+
+describe('ModalPortraitControls', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('selects indices and resets to the first image across male, female, and special variants', () => {
+    renderPortraitMedia(projectCharacterModalImageGroups(characterImages));
+
+    const indexSwitch = screen.getByRole('group', { name: '切换立绘' });
+    expect(within(indexSwitch).getAllByRole('button')).toHaveLength(4);
+
+    fireEvent.click(within(indexSwitch).getByRole('button', { name: '第 3 张立绘' }));
+    expect(screen.getByRole('img', { name: '婚服立绘' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    expect(screen.getByRole('img', { name: '女版立绘' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '使用女版立绘' })).toBeChecked();
+    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+    expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+    expect(screen.getByRole('img', { name: '特殊立绘' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '使用特殊立绘' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+    expect(screen.getByRole('img', { name: '默认立绘' })).toBeInTheDocument();
+  });
+
+  it('shows the target variant preview on desktop hover', () => {
+    renderPortraitMedia(projectCharacterModalImageGroups(characterImages));
+
+    fireEvent.pointerEnter(screen.getByRole('switch', { name: '使用女版立绘' }), {
+      pointerType: 'mouse',
+    });
+
+    expect(screen.getByLabelText('女版立绘预览缩略图')).toBeVisible();
+  });
+
+  it('shows tap preview feedback after the next mobile paint', () => {
+    vi.useFakeTimers();
+    renderPortraitMedia(projectCharacterModalImageGroups(characterImages), true);
+
+    fireEvent.click(screen.getByRole('button', { name: '第 2 张立绘' }));
+    expect(screen.getByRole('img', { name: 'NAI 立绘' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('NAI 立绘预览缩略图')).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(34);
+    });
+
+    expect(screen.getByLabelText('NAI 立绘预览缩略图')).toBeVisible();
+  });
+
+  it('omits absent variants and meaningless single/default-only controls', () => {
+    const { unmount } = renderPortraitMedia(
+      projectCharacterModalImageGroups(characterImages.slice(0, 2)),
+    );
+
+    expect(screen.getByRole('group', { name: '切换立绘' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+
+    unmount();
+    const alternateOnly = renderPortraitMedia(
+      projectCharacterModalImageGroups(characterImages.slice(4)),
+    );
+
+    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
+    const specialSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
+    fireEvent.click(specialSwitch);
+    expect(screen.getByRole('img', { name: '特殊立绘' })).toBeInTheDocument();
+    fireEvent.click(specialSwitch);
+    expect(screen.getByRole('img', { name: '女版立绘' })).toBeInTheDocument();
+
+    alternateOnly.unmount();
+    const singleCharacter = renderPortraitMedia(
+      projectCharacterModalImageGroups(characterImages.slice(0, 1)),
+    );
+
+    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+
+    singleCharacter.unmount();
+    const defaultOnly = renderPortraitMedia(
+      projectDefaultModalImageGroups(characterImages.slice(0, 2)),
+    );
+
+    const indexSwitch = screen.getByRole('group', { name: '切换图片' });
+    expect(within(indexSwitch).getAllByRole('button')).toHaveLength(2);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '上一张图片' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '下一张图片' })).not.toBeInTheDocument();
+
+    defaultOnly.unmount();
+    renderPortraitMedia(projectDefaultModalImageGroups(characterImages.slice(0, 1)));
+
+    expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});

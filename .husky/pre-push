@@ -1,1 +1,2 @@
+unset GIT_DIR
 pnpm verify:local

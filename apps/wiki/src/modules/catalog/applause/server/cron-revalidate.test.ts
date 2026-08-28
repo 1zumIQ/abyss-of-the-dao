@@ -58,6 +58,7 @@ describe('weekly applause cron revalidation', () => {
     expect(request.method).toBe('POST');
     expect(new URL(request.url).pathname).toBe(APPLAUSE_CRON_ROUTE_PATH);
     expect(request.headers.get(APPLAUSE_CRON_TOKEN_HEADER)).toBe('secret');
+    expect(request.redirect).toBe('manual');
   });
 
   it('dispatches one token-carrying request through the provided handler and reports the status', async () => {
@@ -75,6 +76,27 @@ describe('weekly applause cron revalidation', () => {
     expect(result).toEqual({ dispatched: true, status: 204 });
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'completed', status: 204 }));
+  });
+
+  it.each([
+    ['a non-204 response', new Response(null, { status: 200 })],
+    ['a redirected response', Object.defineProperty(
+      new Response(null, { status: 204 }),
+      'redirected',
+      { value: true },
+    )],
+  ])('fails the scheduled invocation for %s', async (_label, response) => {
+    vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, 'secret');
+    const dispatch = vi.fn(async () => response);
+    const log = vi.fn();
+
+    await expect(dispatchWeeklyCronRevalidation(dispatch, { log }))
+      .rejects.toThrow();
+
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(log).not.toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'completed' }),
+    );
   });
 
   it('skips the dispatch without a deployment token and records the skip', async () => {

@@ -173,7 +173,6 @@ const registryCoreInputEnvelope = {
       snapshotHash: hash,
       validationRunId: ids.validationRun,
       rulesetVersion: 'rules-v1',
-      rulesetManifestHash: hash,
       reportHash: hash,
       contentHash: hash,
       packageId,
@@ -545,13 +544,12 @@ async function seedRegistryReleaseReservation(
         snapshot_id, request_id, environment, trust_domain, generation,
         source_hash, index_object_id, index_pathname, index_sha256,
         index_byte_length, status, descriptor_envelope, descriptor_hash,
-        signature_algorithm, signing_key_id, descriptor_created_at,
-        descriptor_expires_at, objects_verified_at, failed_at,
+        objects_verified_at, failed_at,
         failure_envelope, failure_hash, recorded_at, updated_at
       ) values (
         $1, $2, 'preview', 'preview', $3, $4, $5, $6, $7, 512, $8,
-        $9::jsonb, $10, $11, $12, $13, $14, $15, $16,
-        $17::jsonb, $18, '2026-07-19T00:00:00Z', $19
+        $9::jsonb, $10, $11, $12,
+        $13::jsonb, $14, '2026-07-19T00:00:00Z', $15
       )
     `, [
       snapshotId,
@@ -564,10 +562,6 @@ async function seedRegistryReleaseReservation(
       state === 'running_ready' ? 'ready' : 'failed',
       state === 'running_ready' ? JSON.stringify(descriptorEnvelope) : null,
       state === 'running_ready' ? canonicalHash(descriptorEnvelope) : null,
-      state === 'running_ready' ? 'Ed25519' : null,
-      state === 'running_ready' ? 'preview-registry-v1' : null,
-      state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
-      state === 'running_ready' ? '2026-07-26T00:31:00Z' : null,
       state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
       state === 'failed_failed' ? '2026-07-19T01:00:00Z' : null,
       state === 'failed_failed' ? JSON.stringify(registryFailureEnvelope) : null,
@@ -769,7 +763,7 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageRecordId: ids.dlcPackage,
         availability: 'withdrawn',
         availabilityRevision: 1,
-        deletedAt: deleted.state.deletedAt,
+        deletedAt: deleted.mutation.state.deletedAt,
       }),
     ]);
 
@@ -780,13 +774,13 @@ describe('Drizzle Workshop moderation persistence', () => {
           mutationId: nextMutationId(),
           packageRecordId: ids.dlcPackage,
           expectedAvailability: 'withdrawn',
-          expectedAvailabilityRevision: deleted.state.availabilityRevision,
-          expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+          expectedAvailabilityRevision: deleted.mutation.state.availabilityRevision,
+          expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
           reason: 'Official content restored',
         },
       })
     ));
-    expect(restored.state).toMatchObject({
+    expect(restored.mutation.state).toMatchObject({
       availability: 'available',
       availabilityRevision: 2,
       deletedAt: null,
@@ -814,7 +808,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       transaction,
       deleteInput,
     ));
-    expect(deleted).toMatchObject({
+    expect(deleted.mutation).toMatchObject({
       sourceCommandSchemaVersion: 1,
       mutationId: deleteInput.data.mutationId,
       changed: true,
@@ -831,15 +825,16 @@ describe('Drizzle Workshop moderation persistence', () => {
       transaction,
       deleteInput,
     ));
-    expect(repeatedDelete).toEqual(deleted);
+    expect(repeatedDelete.mutation).toEqual(deleted.mutation);
+    expect(repeatedDelete.registryRequestId).toBeNull();
 
-    const restoreInput = restoreCommand(deleted.state.deletedAt!);
+    const restoreInput = restoreCommand(deleted.mutation.state.deletedAt!);
     const restored = await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
       restoreInput,
     ));
-    expect(restored).toMatchObject({
+    expect(restored.mutation).toMatchObject({
       sourceCommandSchemaVersion: 1,
       mutationId: restoreInput.data.mutationId,
       changed: true,
@@ -850,7 +845,8 @@ describe('Drizzle Workshop moderation persistence', () => {
       transaction,
       restoreInput,
     ));
-    expect(repeatedRestore).toEqual(restored);
+    expect(repeatedRestore.mutation).toEqual(restored.mutation);
+    expect(repeatedRestore.registryRequestId).toBeNull();
 
     expect(await readPackage()).toEqual({
       deleted_at: null,
@@ -943,7 +939,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       transaction,
       command,
     ));
-    expect(deleted).toMatchObject({
+    expect(deleted.mutation).toMatchObject({
       sourceCommandSchemaVersion: 1,
       mutationId: ids.mutationDelete,
       changed: true,
@@ -955,11 +951,13 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
 
     registryPrepareFailure = new Error('Terminal Registry failure must not affect replay');
-    await expect(inTransaction((transaction) => service.softDeletePackage(
+    const replayedDelete = await inTransaction((transaction) => service.softDeletePackage(
       moderator,
       transaction,
       command,
-    ))).resolves.toEqual(deleted);
+    ));
+    expect(replayedDelete.mutation).toEqual(deleted.mutation);
+    expect(replayedDelete.registryRequestId).toBeNull();
     expect(registryPrepareCalls).toEqual([ids.publishedPackage]);
     registryPrepareFailure = null;
 
@@ -967,11 +965,11 @@ describe('Drizzle Workshop moderation persistence', () => {
       moderator,
       transaction,
       restoreCommandV1({
-        expectedAvailabilityRevision: deleted.state.availabilityRevision,
-        expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+        expectedAvailabilityRevision: deleted.mutation.state.availabilityRevision,
+        expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
       }),
     ));
-    expect(restored).toMatchObject({
+    expect(restored.mutation).toMatchObject({
       sourceCommandSchemaVersion: 1,
       mutationId: ids.mutationRestore,
       changed: true,
@@ -982,11 +980,11 @@ describe('Drizzle Workshop moderation persistence', () => {
       },
     });
 
-    await expect(inTransaction((transaction) => service.softDeletePackage(
-      moderator,
-      transaction,
-      command,
-    ))).resolves.toEqual(deleted);
+    const replayedAfterAba = await inTransaction((transaction) => (
+      service.softDeletePackage(moderator, transaction, command)
+    ));
+    expect(replayedAfterAba.mutation).toEqual(deleted.mutation);
+    expect(replayedAfterAba.registryRequestId).toBeNull();
     expect(registryReservationCalls).toEqual([
       ids.publishedPackage,
       ids.publishedPackage,
@@ -1020,8 +1018,11 @@ describe('Drizzle Workshop moderation persistence', () => {
       )),
     ]);
 
-    expect(first).toEqual(second);
-    expect(first).toMatchObject({
+    expect(first.mutation).toEqual(second.mutation);
+    expect(new Set([first.registryRequestId, second.registryRequestId])).toEqual(
+      new Set([ids.registryPendingRequest, null]),
+    );
+    expect(first.mutation).toMatchObject({
       mutationId: ids.mutationDelete,
       changed: true,
       state: { availabilityRevision: 1 },
@@ -1077,8 +1078,8 @@ describe('Drizzle Workshop moderation persistence', () => {
         transaction,
         restoreCommandV1({
           mutationId: ids.mutationDelete,
-          expectedAvailabilityRevision: deleted.state.availabilityRevision,
-          expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+          expectedAvailabilityRevision: deleted.mutation.state.availabilityRevision,
+          expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
         }),
       )),
       () => inTransaction((transaction) => service.softDeletePackage(
@@ -1104,7 +1105,7 @@ describe('Drizzle Workshop moderation persistence', () => {
         deleteCommandV1({
           mutationId: ids.mutationDelete,
           expectedAvailabilityRevision: 2,
-          expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+          expectedAvailabilityUpdatedAt: deleted.mutation.state.availabilityUpdatedAt,
         }),
       )),
     ];
@@ -1229,7 +1230,7 @@ describe('Drizzle Workshop moderation persistence', () => {
         expectedAvailabilityUpdatedAt: '2026-07-19T08:00:00+08:00',
       }),
     ));
-    expect(deleted).toMatchObject({
+    expect(deleted.mutation).toMatchObject({
       changed: true,
       state: {
         availabilityRevision: 1,
@@ -1289,11 +1290,11 @@ describe('Drizzle Workshop moderation persistence', () => {
       ),
     ));
 
-    expect(v2.state).toMatchObject({
+    expect(v2.mutation.state).toMatchObject({
       availability: 'withdrawn',
       availabilityRevision: 1,
     });
-    expect(second.state).toMatchObject({
+    expect(second.mutation.state).toMatchObject({
       availability: 'withdrawn',
       availabilityRevision: 1,
     });
@@ -1323,7 +1324,7 @@ describe('Drizzle Workshop moderation persistence', () => {
         },
       })
     ));
-    expect(restored.state).toMatchObject({
+    expect(restored.mutation.state).toMatchObject({
       availability: 'available',
       availabilityRevision: 2,
       deletedAt: null,
@@ -1359,14 +1360,14 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(0);
   });
 
-  it('rolls back the package transition and audit when Registry enqueue fails', async () => {
-    registryPrepareFailure = new Error('Registry enqueue failed');
+  it('rolls back the package transition and audit when Registry request preparation fails', async () => {
+    registryPrepareFailure = new Error('Registry request preparation failed');
 
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
       moderator,
       transaction,
       deleteCommandV1(),
-    ))).rejects.toThrow('Registry enqueue failed');
+    ))).rejects.toThrow('Registry request preparation failed');
 
     expect(registryReservationCalls).toEqual([ids.publishedPackage]);
     expect(registryPrepareCalls).toEqual([ids.publishedPackage]);
@@ -1436,7 +1437,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     const restored = await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(firstDelete.state.deletedAt!),
+      restoreCommand(firstDelete.mutation.state.deletedAt!),
     ));
     const secondDelete = await inTransaction((transaction) => service.softDeletePackage(
       moderator,
@@ -1444,21 +1445,21 @@ describe('Drizzle Workshop moderation persistence', () => {
       deleteCommand(
         ids.publishedPackage,
         'Policy violation',
-        restored.state.availabilityUpdatedAt,
-        restored.state.availabilityRevision,
+        restored.mutation.state.availabilityUpdatedAt,
+        restored.mutation.state.availabilityRevision,
       ),
     ));
 
-    expect(Date.parse(secondDelete.state.deletedAt!)).toBeGreaterThan(
-      Date.parse(firstDelete.state.deletedAt!),
+    expect(Date.parse(secondDelete.mutation.state.deletedAt!)).toBeGreaterThan(
+      Date.parse(firstDelete.mutation.state.deletedAt!),
     );
     await expect(inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(firstDelete.state.deletedAt!),
+      restoreCommand(firstDelete.mutation.state.deletedAt!),
     ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
     expect((await readPackage()).deleted_at?.toISOString()).toBe(
-      secondDelete.state.deletedAt,
+      secondDelete.mutation.state.deletedAt,
     );
     expect(await readAudits()).toHaveLength(3);
   });
@@ -1474,7 +1475,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(deleted.state.availabilityUpdatedAt),
+      restoreCommand(deleted.mutation.state.availabilityUpdatedAt),
     ));
 
     await expect(inTransaction((transaction) => service.softDeletePackage(
@@ -1567,7 +1568,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       deleteCommand(),
     ));
 
-    expect(deleted).toMatchObject({
+    expect(deleted.mutation).toMatchObject({
       changed: true,
       state: {
         packageRecordId: ids.publishedPackage,

@@ -5,10 +5,13 @@ import type {
   ContentDiffBaselinePort,
 } from '@/modules/content-diff/server';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain';
-import type { WorkshopActor, WorkshopRole } from '@/modules/identity/domain';
+import type {
+  WorkshopActor,
+  WorkshopProfileStatus,
+  WorkshopRole,
+} from '@/modules/identity/domain';
 import type {
   ListReviewQueueQueryV1,
-  ReviewClaimReadModelV1,
   ReviewDecisionDetailsDataV1,
   ReviewDecisionReadModelV1,
   ReviewQueueReadModelV1,
@@ -57,28 +60,7 @@ export type ReviewSubmissionRead = Readonly<{
 export type LockedReviewDecisionTarget = ReviewSubmissionRead & Readonly<{
   reviewerProfileId: string;
   reviewerEffectiveRole: WorkshopRole;
-}>;
-
-export type AcquireReviewClaimRecord = Readonly<{
-  actor: WorkshopActor;
-  submissionId: string;
-  expectedSnapshotHash: string;
-  claimId: string;
-  auditEventId: string;
-}>;
-
-export type ReleaseReviewClaimRecord = Readonly<{
-  actor: WorkshopActor;
-  submissionId: string;
-  claimId: string;
-  claimGeneration: number;
-  auditEventId: string;
-}>;
-
-export type ReviewClaimMutation = Readonly<{
-  submissionId: string;
-  advisoryClaim: ReviewClaimReadModelV1 | null;
-  changed: boolean;
+  modOwnerProfileStatus: WorkshopProfileStatus | null;
 }>;
 
 export type LockReviewDecisionRecord = Readonly<{
@@ -162,7 +144,7 @@ export type ReviewAssetPreviewPort = Readonly<{
   ) => Promise<ReviewAssetPreviewStream>;
 }>;
 
-export interface WorkshopReviewPersistence<Transaction> {
+export interface WorkshopReviewReadPersistence<Transaction> {
   listQueue(
     transaction: Transaction,
     query: ListReviewQueueQueryV1['data'] & Readonly<{
@@ -173,19 +155,17 @@ export interface WorkshopReviewPersistence<Transaction> {
     transaction: Transaction,
     submissionId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionRead>>;
+}
+
+export interface WorkshopReviewAssetPersistence<Transaction> {
   readSubmissionAsset(
     transaction: Transaction,
     submissionId: string,
     assetId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>>;
-  acquireClaim(
-    transaction: Transaction,
-    record: AcquireReviewClaimRecord,
-  ): Promise<ReviewPersistenceResult<ReviewClaimMutation>>;
-  releaseClaim(
-    transaction: Transaction,
-    record: ReleaseReviewClaimRecord,
-  ): Promise<ReviewPersistenceResult<ReviewClaimMutation>>;
+}
+
+export interface WorkshopReviewDecisionPersistence<Transaction> {
   lockDecisionTarget(
     transaction: Transaction,
     record: LockReviewDecisionRecord,

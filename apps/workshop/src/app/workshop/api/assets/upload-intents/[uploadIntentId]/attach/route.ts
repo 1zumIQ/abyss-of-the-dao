@@ -1,4 +1,6 @@
-import { workshopAssetHttpHandlers } from '../../../_lib/runtime-handlers';
+import {
+  workshopAssetAttachmentHttpHandlers,
+} from '@/app/workshop/api/_lib/image-asset-attachment-operations';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,5 +10,5 @@ type AttachRouteContext = Readonly<{
 }>;
 
 export function POST(request: Request, context: AttachRouteContext): Promise<Response> {
-  return workshopAssetHttpHandlers.attachImage(request, context.params);
+  return workshopAssetAttachmentHttpHandlers.attachImage(request, context.params);
 }

@@ -11,6 +11,7 @@ const V49_CHARACTER_PATH = `/v49/characters/${TARGET_NAME_SEGMENT}`;
 const V51_LORE_PATH = '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 const V50_LORE_PATH = '/v50/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 const V49_LORE_PATH = '/v49/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
+const V49_CULTIVATION_LORE_PATH = '/v49/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F';
 const EMBED_SOURCE_NAME = '白小纯';
 const EMBED_TARGET_NAME = '侯小妹';
 const EMBED_SOURCE_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_SOURCE_NAME)}`;
@@ -32,6 +33,14 @@ async function expectModalRouteReady(
   const dialog = page.getByRole('dialog', { name: accessibleName, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+async function expectLoreBodyScrolls(page: Page, dialog: Locator) {
+  const finalHeading = dialog.getByRole('heading', { name: '终极之境' });
+  await expect(finalHeading).not.toBeInViewport();
+  await dialog.getByRole('heading', { name: '核心规则：境界序列' }).hover();
+  await page.mouse.wheel(0, 900);
+  await expect(finalHeading).toBeInViewport();
 }
 
 function requestedModalRoute(
@@ -121,7 +130,18 @@ test('Gallery modal keeps background state across target routes and history', as
     '/v49/lore/境界体系/10-境界',
   )).toBe(true);
 
-  await loreDialog
+  await expectLoreBodyScrolls(page, loreDialog);
+
+  await loreDialog.getByRole('link', { name: '炼气期', exact: true }).click();
+  const cultivationDialog = await expectModalRouteReady(
+    page,
+    '炼气期',
+    V49_CULTIVATION_LORE_PATH,
+  );
+  await cultivationDialog.getByRole('button', { name: '返回上一项' }).click();
+  const restoredLoreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
+
+  await restoredLoreDialog
     .getByRole('button', { name: '关闭详情' })
     .click();
 
@@ -249,11 +269,75 @@ test('embed linked history returns to the previous modal document', async ({ pag
   );
 
   await characterDialog.getByRole('link', { name: '境界' }).click();
-  await expectModalRouteReady(page, '境界', `/embed${V49_LORE_PATH}`);
+  const loreDialog = await expectModalRouteReady(page, '境界', `/embed${V49_LORE_PATH}`);
+
+  const [wikiPage] = await Promise.all([
+    page.waitForEvent('popup'),
+    loreDialog.getByRole('link', { name: '在道渊 WIKI 中打开' }).click(),
+  ]);
+  await expect.poll(() => new URL(wikiPage.url()).pathname).toBe(V49_LORE_PATH);
+  await wikiPage.close();
+
+  await expectLoreBodyScrolls(page, loreDialog);
+
+  await loreDialog.getByRole('link', { name: '炼气期', exact: true }).click();
+  const cultivationDialog = await expectModalRouteReady(
+    page,
+    '炼气期',
+    `/embed${V49_CULTIVATION_LORE_PATH}`,
+  );
+  await cultivationDialog.getByRole('button', { name: '返回上一项' }).click();
+  const restoredLoreDialog = await expectModalRouteReady(
+    page,
+    '境界',
+    `/embed${V49_LORE_PATH}`,
+  );
+
+  const closeMessage = page.evaluate(() => new Promise<unknown>((resolve) => {
+    function handleMessage(event: MessageEvent<unknown>) {
+      const envelope = event.data as {
+        schemaVersion?: unknown;
+        data?: { source?: unknown; type?: unknown };
+      };
+      if (
+        envelope.schemaVersion === 2
+        && envelope.data?.source === 'daoyuan-embed'
+        && envelope.data.type === 'close'
+      ) {
+        window.removeEventListener('message', handleMessage);
+        resolve(envelope);
+      }
+    }
+    window.addEventListener('message', handleMessage);
+  }));
+  await restoredLoreDialog.getByRole('button', { name: '关闭详情' }).click();
+  await expect(closeMessage).resolves.toMatchObject({
+    schemaVersion: 2,
+    data: { source: 'daoyuan-embed', type: 'close' },
+  });
+
   await page.goBack();
 
   await expectModalRouteReady(page, TARGET_NAME, `/embed${V49_CHARACTER_PATH}`);
   await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+});
+
+test('desktop lore route and embed surfaces keep body scrolling actionable', async ({ page }) => {
+  await page.goto(BACKGROUND_PATH);
+  await page.getByRole('button', { name: '搜索人物' }).click();
+  await page.getByTestId(`character-card-${TARGET_NAME}`)
+    .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` })
+    .click();
+
+  const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
+  await characterDialog.getByRole('link', { name: '境界', exact: true }).click();
+  const routeLoreDialog = await expectModalRouteReady(page, '境界', V51_LORE_PATH);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expectLoreBodyScrolls(page, routeLoreDialog);
+
+  await page.goto(`/embed${V51_LORE_PATH}`);
+  const embedLoreDialog = await expectModalRouteReady(page, '境界', `/embed${V51_LORE_PATH}`);
+  await expectLoreBodyScrolls(page, embedLoreDialog);
 });
 
 test('changelog linked history returns to the previous modal layer', async ({ page }) => {

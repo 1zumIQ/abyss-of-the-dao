@@ -72,6 +72,13 @@ function isDeferredLocalPreviewGraphModule(moduleId: string): boolean {
     || cleanModuleId.includes('/node_modules/elkjs/');
 }
 
+function isNodeNativeSharpModule(moduleId: string): boolean {
+  return moduleId.includes('/node_modules/.pnpm/sharp@')
+    || moduleId.includes('/node_modules/sharp/')
+    || moduleId.includes('/node_modules/.pnpm/@img+sharp-')
+    || moduleId.includes('/node_modules/@img/sharp-');
+}
+
 function inlineRegistryBuildTrustRoot(): Plugin {
   const replacements = new Map([
     [
@@ -136,6 +143,13 @@ function enforceCloudflareBundleBoundaries(): Plugin {
         const cleanModuleIds = Object.keys(output.modules).map(
           (moduleId) => moduleId.split('?', 1)[0]!,
         );
+        const nodeNativeSharpModule = cleanModuleIds.find(isNodeNativeSharpModule);
+        if (nodeNativeSharpModule !== undefined) {
+          throw new Error([
+            `Cloudflare bundle ${output.fileName} contains Node-native Sharp`,
+            `Node-native module: ${nodeNativeSharpModule}`,
+          ].join('\n'));
+        }
         if (!isCloudflareDevelopment) {
           const bundledDevelopmentModule = cleanModuleIds.find(
             (moduleId) => moduleId === cloudflareDevelopmentProviderRoot

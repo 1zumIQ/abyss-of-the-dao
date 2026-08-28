@@ -121,7 +121,6 @@ const sourceLineage = Object.freeze({
   snapshotHash: hashes.snapshot,
   validationRunId: ids.validationRun,
   rulesetVersion: 'workshop-ruleset-v1',
-  rulesetManifestHash: hashes.ruleset,
   reportHash: hashes.report,
   contentHash: hashes.content,
   packageId,

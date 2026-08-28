@@ -8,6 +8,12 @@ commits: 86944974c652a3bce095303e8210c125560c02fe..c4fc56f0c1239c53923c660d503cf
 
 # Workshop Cleanup Queues
 
+> Historical delivery record. Its Asset timing, Raw lifecycle, and 24-hour GC
+> policy are superseded by
+> [`workshop-immediate-cleanup-rebaseline.md`](./workshop-immediate-cleanup-rebaseline.md),
+> which is the current authority. The three-Queue topology and Cron
+> reconciliation role remain current.
+
 ## Report
 
 ### Built

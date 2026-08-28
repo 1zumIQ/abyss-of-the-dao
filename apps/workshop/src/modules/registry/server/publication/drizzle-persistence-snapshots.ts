@@ -5,12 +5,13 @@ import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 
 import {
-  decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-codec';
 import {
-  workshopPackageReleaseRegistryStates,
+  decodeRegistrySnapshotDescriptorWire,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@/modules/registry/domain/snapshot-descriptor';
+import {
   workshopRegistryHeads,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
@@ -65,8 +66,6 @@ import {
   type RegistryPublicationObjectRead,
   type RegistryPublicationSnapshotRead,
 } from './persistence';
-
-type RegistryStateRow = typeof workshopPackageReleaseRegistryStates.$inferSelect;
 
 export async function planIndexSnapshot(
   transaction: WorkshopDatabaseTransaction,
@@ -415,10 +414,6 @@ export async function recordSnapshotReady(
     status: 'ready',
     descriptorEnvelope: descriptor.descriptor,
     descriptorHash: descriptor.hash,
-    signatureAlgorithm: descriptor.descriptor.signature.algorithm,
-    signingKeyId: descriptor.descriptor.signature.keyId,
-    descriptorCreatedAt: new Date(descriptor.descriptor.createdAt),
-    descriptorExpiresAt: new Date(descriptor.descriptor.expiresAt),
     objectsVerifiedAt: sql`statement_timestamp()`,
     updatedAt: nextSnapshotUpdatedAt,
   }).where(and(
@@ -683,54 +678,6 @@ export async function readFinalizedPostCasReconciliationState(
   return Object.freeze({ ...state, state: 'already_finalized' as const });
 }
 
-function assertExactReleaseVisibility(
-  row: RegistryStateRow,
-  state: RegistryPostCasReconciliationState,
-): void {
-  const request = state.request;
-  const document = state.releaseDocumentObject;
-  if (
-    request.kind !== 'release_published'
-    || request.packageRecordId === null
-    || request.plannedReleaseId === null
-    || document === null
-    || row.releaseId !== request.plannedReleaseId
-    || row.packageRecordId !== request.packageRecordId
-    || row.releaseDocumentObjectId !== document.objectId
-    || row.firstVisibleSnapshotId !== state.snapshot.snapshotId
-    || row.firstVisibleGeneration?.toString() !== state.snapshot.generation
-    || row.firstVisibleAt === null
-  ) {
-    throw persistenceError(
-      'data_integrity',
-      'Registry PackageRelease visibility does not match its publication facts',
-    );
-  }
-}
-
-async function requireExactReleaseVisibility(
-  transaction: WorkshopDatabaseTransaction,
-  state: RegistryPostCasReconciliationState,
-): Promise<void> {
-  if (state.request.kind !== 'release_published') return;
-  const releaseId = state.request.plannedReleaseId;
-  if (releaseId === null) {
-    throw persistenceError('data_integrity', 'Registry release request has no release identity');
-  }
-  const [row] = await transaction.select()
-    .from(workshopPackageReleaseRegistryStates)
-    .where(eq(workshopPackageReleaseRegistryStates.releaseId, releaseId))
-    .limit(1)
-    .for('update');
-  if (row === undefined) {
-    throw persistenceError(
-      'data_integrity',
-      'Registry PackageRelease visibility is missing after finalization',
-    );
-  }
-  assertExactReleaseVisibility(row, state);
-}
-
 export async function finalizePostCas(
   transaction: WorkshopDatabaseTransaction,
   inputValue: FinalizeRegistryPostCasInput,
@@ -754,7 +701,6 @@ export async function finalizePostCas(
         'Registry request was finalized with a different pointer identity',
       );
     }
-    await requireExactReleaseVisibility(transaction, state);
     return Object.freeze({
       changed: false,
       generation: state.snapshot.generation,
@@ -828,36 +774,6 @@ export async function finalizePostCas(
     if (head === undefined) {
       throw persistenceError('state_conflict', 'Registry head CAS transition was lost');
     }
-  }
-
-  const finalizedState: RegistryPostCasReconciliationState = Object.freeze({
-    ...state,
-    snapshot: currentSnapshot,
-  });
-  if (state.request.kind === 'release_published') {
-    const releaseId = state.request.plannedReleaseId;
-    const packageRecordId = state.request.packageRecordId;
-    const document = state.releaseDocumentObject;
-    if (releaseId === null || packageRecordId === null || document === null) {
-      throw persistenceError('data_integrity', 'Registry release visibility facts are incomplete');
-    }
-    await transaction.insert(workshopPackageReleaseRegistryStates).values({
-      releaseId,
-      packageRecordId,
-      releaseDocumentObjectId: document.objectId,
-      firstVisibleSnapshotId: currentSnapshot.snapshotId,
-      firstVisibleGeneration: BigInt(currentSnapshot.generation),
-      firstVisibleAt: sql`statement_timestamp()`,
-    }).onConflictDoNothing();
-    const [visibility] = await transaction.select()
-      .from(workshopPackageReleaseRegistryStates)
-      .where(eq(workshopPackageReleaseRegistryStates.releaseId, releaseId))
-      .limit(1)
-      .for('update');
-    if (visibility === undefined) {
-      throw persistenceError('state_conflict', 'Registry release visibility was not created');
-    }
-    assertExactReleaseVisibility(visibility, finalizedState);
   }
 
   const [completed] = await transaction.update(workshopRegistryPublicationRequests).set({

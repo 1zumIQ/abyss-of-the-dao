@@ -12,6 +12,7 @@ export * from './object-storage';
 export * from './persistence';
 export * from './planner';
 export * from './release-projector';
+export * from './retry-availability';
 export * from './registry-publication-business-port';
 export * from './registry-publication-runtime';
 export * from './runtime';

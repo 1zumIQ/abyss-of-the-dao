@@ -38,8 +38,10 @@
   但封面模式不显示草稿图片库或已有图片选择。
 - 基本信息继续保持高信息密度的 compact 布局；封面不能扩张为裁剪器、图片编辑器或
   独立资源工作台。
-- 基本信息中的封面控件使用紧凑横向行：左侧是小型 `16:9` 最终 WebP 预览，中间
-  显示固定路径、规范化后尺寸和字节数，右侧提供“上传/替换”与“移除”。
+- 基本信息中的封面控件使用紧凑横向行：左侧在小型 `16:9` 容器中居中
+  `object-fit: cover` 展示最终 WebP，中间显示固定路径、规范化后尺寸和字节数，右侧
+  提供“上传/替换”与“移除”。该 16:9 裁切只属于创作器预览，不改变最终 WebP 的像素
+  内容或固有尺寸。
 - “上传/替换”打开复用通用图片上传能力的弹层和拖放控件，不在基本信息中常驻大型
   dropzone；封面模式不渲染图片库。
 - 移除前必须显示确认，并说明若封面同时被 Worldbook/Character Image、README 或 CSS 使用，现有资源
@@ -69,20 +71,21 @@
 
 ## 4. 图片规范化
 
-普通图片继续使用现有无损静态 WebP profile。只有规范封面使用有损 WebP：
+普通图片与 `assets/cover.webp` 使用同一个无损静态 WebP profile。输入仍限于 JPEG、
+PNG 与静态 WebP，并沿用 10 MiB 原图、4000 万像素、8192 单边、8 MiB 规范结果等
+限制。
 
-| 行为 | 普通图片 | `assets/cover.webp` |
-| --- | --- | --- |
-| WebP 模式 | `lossless: true` | `quality: 90` |
-| 编码 effort | `6` | `6` |
-| 自动方向校正 | 是 | 是 |
-| 最长边 | `4096` | `4096` |
-| 禁止放大 | 是 | 是 |
-| 元数据移除 | 是 | 是 |
+规范化先按 EXIF 自动校正方向，再按完整画面缩放：Sharp 使用 `fit: inside`，Cloudflare
+Images 使用 `fit: scale-down`；最长边不超过 `4096`，禁止放大，移除 metadata，且不
+使用 `cover`、`crop`、`pad` 或 `squeeze`。规范 WebP 因而保留自动校正后的完整画面与
+固有比例；需要缩小时，仅允许图片提供方在整数输出尺寸上产生至多一个像素的舍入差异，
+不需要缩放时必须保持自动校正后的精确尺寸。Cloudflare 返回的主图和 LQIP 都必须满足
+对应的完整画面缩放投影，否则以
+`NORMALIZATION_FAILED` 失败关闭，不能进入 ready/attach 或发布链路。
 
-封面仍接受现有 JPEG、PNG 与静态 WebP 输入，沿用 10 MiB 原图、4000 万像素、
-8192 单边、8 MiB 规范结果等现有限制。除 WebP 有损质量外，不新增封面专属尺寸、
-裁剪、滤镜或可恢复原图。
+封面不保存裁切矩形、焦点、目标比例或横竖版派生图。各 UI 使用 `object-fit: cover`
+产生的视觉裁切只属于对应展示容器，不改变 Blob、Draft、submission、PackageRelease、
+ReleaseDocument 或 Registry 中冻结的图片内容身份。
 
 ## 5. 公开页面边界
 
@@ -94,15 +97,16 @@
 package 详情页和精确 PackageRelease 详情页保持现有文本与内容布局，不增加封面或
 hero。
 
-`PackageCard` 顶部使用通栏 `16:9` 媒体位。真实图片使用
-`object-fit: cover` 和默认居中位置；标题占位 SVG 使用相同比例。编辑器不保存裁切
-矩形、焦点位置或卡片专用构图参数，作者需要调整构图时重新上传外部处理后的封面。
-标题占位 SVG 中的装饰性标题最多显示两行，超出时显示省略号；这项视觉截断不改变
-卡片下方完整标题文本。
+当前 `PackageCard` 使用横向紧凑布局：左侧是定宽、随卡片内容高度伸展的媒体位，右侧
+展示标题、摘要、元信息与可选操作。媒体位的实际比例由当前响应式卡片布局拥有，不是
+PackageRelease 或封面 asset 的固定比例。真实图片继续使用默认居中的
+`object-fit: cover` 填满媒体位；标题占位 SVG 使用同一容器。基本信息中的封面预览继续
+使用 16:9 `cover`，创作中心作品列表缩略图继续使用 4:3 `cover`，三者都只读取同一张
+完整规范 WebP，不生成或保存各自的裁切版本。
 
 媒体位与标题使用现有覆盖整张卡片的同一个 package 详情链接，不新增第二个链接或键盘
-焦点。真实 thumbnail 使用 Next.js `Image` 组件，在相对定位的 `16:9` 容器中通过
-`fill` 渲染，并提供与一列、两列、三列目录栅格一致的 `sizes`。图片使用空 `alt`，
+焦点。真实 thumbnail 使用 Next.js `Image` 组件，在当前相对定位的媒体容器中通过
+`fill` 渲染，并提供与目录响应式栅格及媒体位宽度一致的 `sizes`。图片使用空 `alt`，
 链接的可访问名称只来自可见标题；标题占位 SVG 同样是装饰性的。
 
 远程图片只允许来自构建时已认证的 Registry public origin，并通过精确
@@ -122,11 +126,11 @@ hero。
 `blurDataURL` 必须是真实 thumbnail 的低清预览，不能用通用颜色、标题占位图或未验证
 URL 的浏览器响应代替。
 
-普通图片和显式封面都在现有 Sharp 规范化过程中，从同一份已校正方向的像素输入顺带
-生成最长边不超过 `10px` 的 LQIP。LQIP 固定使用 WebP `quality: 70`、`effort: 6`，
-并编码为 `data:image/webp;base64,...`。所有图片都生成是因为任意普通 asset 都可能
-成为稳定首图回退。主 WebP 与 LQIP 在同一服务端处理内完成，不在发布或目录读取时
-重新下载图片。
+普通图片和显式封面都在同一次服务端规范化中，从已校正方向的完整主图生成最长边不超过
+`10px` 的 LQIP，并编码为 `data:image/webp;base64,...`。当前 Cloudflare adapter
+由 Images binding 以 WebP `quality: 70` 生成并校验主图与 LQIP；Sharp adapter 使用
+同一质量并配置 `effort: 6`。所有图片都生成是因为任意普通 asset 都可能成为稳定首图
+回退。两项产物不在发布或目录读取时重新下载生成。
 
 `blurDataURL` 是最长 `2_048` 个字符的图片 metadata：随规范化结果进入私有图片对象，
 并在发布后随对应 release asset metadata 冻结。它不创建第二个 Blob，不拥有 pathname、
@@ -137,8 +141,8 @@ Registry Index。生成结果超过上限视为规范化失败。
 LQIP 是图片规范化成功的必要产物。主 WebP 已生成但 LQIP 生成或校验失败时，整个
 normalization 以既有 `NORMALIZATION_FAILED` 失败，不产生可 attach 的 ready image。
 该失败复用统一上传失败收口：upload intent 标记为 failed 并撤销 normalization lease，
-quarantine 原图交给既有 leased upload cleanup，已规划但未引用的规范图片交给既有
-private image GC。请求内不另做立即删除，不增加 LQIP 专用补偿任务；替换上传在 attach
+source bytes 随当前 invocation 释放，未转换 headroom 在失败事务立即结算，已规划但未引用的
+canonical 图片交给既有 private image GC。不增加 LQIP 专用补偿任务；替换上传在 attach
 前失败，因此原 Draft asset 保持不变。
 
 真实缩略图在当前卡片中加载失败时，立即改为同一套标题占位 SVG。该回退只属于本次

@@ -1,5 +1,9 @@
 .z-modal {
-  z-index: var(--z-modal);
+  z-index: var(--z-modal, 50);
+}
+
+.z-select-content {
+  z-index: calc(var(--z-modal, 50) + 40);
 }
 
 * {

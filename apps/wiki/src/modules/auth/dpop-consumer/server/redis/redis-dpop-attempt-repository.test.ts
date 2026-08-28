@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
 
 import {
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
@@ -15,6 +16,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   attemptId: 'a'.repeat(32),
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
 
 function redisStore(): Mocked<RedisStore> & { sources: string[]; executions: ReturnType<typeof vi.fn>[] } {
@@ -48,9 +50,9 @@ describe('Redis DPoP attempt repository', () => {
 
     await expect(repository.create(ATTEMPT, digest, 300)).resolves.toBe(true);
     expect(store.setIfAbsentWithExpiry).toHaveBeenCalledWith(
-      `daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`,
+      `daoyuan:auth:preview:dpop-attempt:v2:${ATTEMPT.data.attemptId}`,
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: {
           status: 'created',
           attempt: ATTEMPT,
@@ -68,8 +70,8 @@ describe('Redis DPoP attempt repository', () => {
     store.executions[0].mockResolvedValueOnce(JSON.stringify(ATTEMPT));
     await expect(repository.claim(ATTEMPT.data.attemptId)).resolves.toEqual(ATTEMPT);
     expect(store.executions[0]).toHaveBeenCalledWith(
-      [`daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`],
-      [ATTEMPT.data.attemptId],
+      [`daoyuan:auth:preview:dpop-attempt:v2:${ATTEMPT.data.attemptId}`],
+      [ATTEMPT.data.attemptId, DAOYUAN_WIKI_LEGAL_VERSION],
     );
 
     await expect(repository.complete(
@@ -77,7 +79,7 @@ describe('Redis DPoP attempt repository', () => {
       { ok: true, grant: 'grant.payload.signature' },
     )).resolves.toBe(true);
     expect(store.executions[1]).toHaveBeenCalledWith(
-      [`daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`],
+      [`daoyuan:auth:preview:dpop-attempt:v2:${ATTEMPT.data.attemptId}`],
       [
         JSON.stringify(ATTEMPT),
         JSON.stringify({ ok: true, grant: 'grant.payload.signature' }),
@@ -98,7 +100,7 @@ describe('Redis DPoP attempt repository', () => {
         },
       })
       .mockResolvedValueOnce({
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: {
           status: 'completed',
           attempt: {

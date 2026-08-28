@@ -619,12 +619,22 @@ export type WorkshopTavernRuntimeEntity = Readonly<{
   images: readonly ImageV2[];
 }>;
 
+export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
+  constructor() {
+    super('Workshop Tavern runtime entities are invalid');
+    this.name = 'WorkshopTavernRuntimeEntitiesInvalidError';
+  }
+}
+
 export async function readWorkshopTavernRuntimeEntities(
   adapter: WorkshopTavernAdapter,
 ): Promise<readonly WorkshopTavernRuntimeEntity[]> {
   const scan = await adapter.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
-  const managed = ownership.blocked ? null : ownership.managed;
+  if (ownership.blocked) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
+  const managed = ownership.managed;
   if (!managed) return Object.freeze([]);
   const [worldbook, regexes] = await Promise.all([
     adapter.readWorldbook(managed.name),
@@ -647,7 +657,9 @@ export async function readWorkshopTavernRuntimeEntities(
       regexExecution: false,
     }),
   });
-  if (!validateExistingInventory(state, managed)) return Object.freeze([]);
+  if (!validateExistingInventory(state, managed)) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
 
   const { entries } = inventoryMaps(managed.ledger);
   const entities: WorkshopTavernRuntimeEntity[] = [];
@@ -663,7 +675,7 @@ export async function readWorkshopTavernRuntimeEntities(
       || inventory.displayName === null
       || inventory.images === null
     ) {
-      throw new TypeError('Workshop entity image inventory is unavailable');
+      throw new WorkshopTavernRuntimeEntitiesInvalidError();
     }
     entities.push(Object.freeze({
       packageId: identity.packageId,

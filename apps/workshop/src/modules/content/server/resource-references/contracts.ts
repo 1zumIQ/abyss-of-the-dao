@@ -2,6 +2,8 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import type { DraftEntryV1 } from '@/modules/content/domain';
+
 export const resourceReferenceRewriteErrorCodeSchema = z.enum([
   'MARKDOWN_PARSE_FAILED',
   'MARKDOWN_SERIALIZE_FAILED',
@@ -59,6 +61,7 @@ export interface RewrittenResourceReferences {
 }
 
 export interface DraftResourceReferenceSources {
+  readonly entries: Readonly<Record<string, DraftEntryV1>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
   readonly styleOrder: readonly string[];
@@ -70,6 +73,7 @@ export interface RewriteDraftResourceReferencesMutation {
 }
 
 export interface RewrittenDraftResourceReferences {
+  readonly entryContents: Record<string, string>;
   readonly readme: string | null;
   readonly styles: Record<string, string>;
   readonly changed: boolean;

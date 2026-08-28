@@ -19,7 +19,7 @@ import {
   publicationWorkflowResultDataSchemaV1,
   publicationWorkflowStepOutcomeSchema,
 } from './execution';
-import { projectReviewerVisiblePublicationState } from './reviewer-visible-state';
+import { projectVisiblePublicationState } from './visible-state';
 
 const input = Object.freeze({
   releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',
@@ -405,7 +405,7 @@ describe('publication execution contracts', () => {
   });
 });
 
-describe('reviewer-visible publication state', () => {
+describe('visible publication state', () => {
   const attemptId = input.attemptId;
   const activityUpdatedAt = '2026-08-20T00:01:00.000900Z';
   const inactiveFacts = {
@@ -425,9 +425,10 @@ describe('reviewer-visible publication state', () => {
   ] as const)(
     'projects aggregate %s with latest %s as retryable %s',
     (aggregateStatus, attemptStatus, status) => {
-      expect(projectReviewerVisiblePublicationState({
+      expect(projectVisiblePublicationState({
         ...inactiveFacts,
         aggregateStatus,
+        latestAttemptFailureRetryable: attemptStatus === 'failed' ? true : null,
         latestAttempt: {
           attemptId,
           status: attemptStatus,
@@ -450,7 +451,7 @@ describe('reviewer-visible publication state', () => {
     leaseExpired,
     canRetry,
   ) => {
-    expect(projectReviewerVisiblePublicationState({
+    expect(projectVisiblePublicationState({
       aggregateStatus: 'running',
       leaseGeneration: 3,
       activeAttemptId: attemptId,
@@ -458,6 +459,7 @@ describe('reviewer-visible publication state', () => {
       leaseExpired,
       retryAvailableAt: null,
       activityUpdatedAt,
+      latestAttemptFailureRetryable: null,
       latestAttempt: {
         attemptId,
         status: 'running',
@@ -474,7 +476,7 @@ describe('reviewer-visible publication state', () => {
 
   it('waits on the Registry lease after the execution lease expires', () => {
     const retryAvailableAt = '2026-08-20T00:11:00.000Z';
-    expect(projectReviewerVisiblePublicationState({
+    expect(projectVisiblePublicationState({
       aggregateStatus: 'running',
       leaseGeneration: 3,
       activeAttemptId: attemptId,
@@ -482,6 +484,7 @@ describe('reviewer-visible publication state', () => {
       leaseExpired: true,
       retryAvailableAt,
       activityUpdatedAt,
+      latestAttemptFailureRetryable: null,
       latestAttempt: {
         attemptId,
         status: 'running',
@@ -497,9 +500,10 @@ describe('reviewer-visible publication state', () => {
   });
 
   it('projects terminal success and fails closed on an impossible fence', () => {
-    expect(projectReviewerVisiblePublicationState({
+    expect(projectVisiblePublicationState({
       ...inactiveFacts,
       aggregateStatus: 'succeeded',
+      latestAttemptFailureRetryable: null,
       latestAttempt: {
         attemptId,
         status: 'succeeded',
@@ -513,7 +517,7 @@ describe('reviewer-visible publication state', () => {
       updatedAt: activityUpdatedAt,
     });
 
-    expect(() => projectReviewerVisiblePublicationState({
+    expect(() => projectVisiblePublicationState({
       aggregateStatus: 'running',
       leaseGeneration: 2,
       activeAttemptId: attemptId,
@@ -521,6 +525,7 @@ describe('reviewer-visible publication state', () => {
       leaseExpired: false,
       retryAvailableAt: null,
       activityUpdatedAt,
+      latestAttemptFailureRetryable: null,
       latestAttempt: {
         attemptId,
         status: 'running',
@@ -528,5 +533,24 @@ describe('reviewer-visible publication state', () => {
         workflowRunId,
       },
     })).toThrow(/fence/u);
+  });
+
+  it('keeps a terminal failed attempt non-retryable', () => {
+    expect(projectVisiblePublicationState({
+      ...inactiveFacts,
+      aggregateStatus: 'failed',
+      latestAttemptFailureRetryable: false,
+      latestAttempt: {
+        attemptId,
+        status: 'failed',
+        generation: null,
+        workflowRunId: null,
+      },
+    })).toEqual({
+      status: 'failed',
+      canRetry: false,
+      retryAvailableAt: null,
+      updatedAt: activityUpdatedAt,
+    });
   });
 });

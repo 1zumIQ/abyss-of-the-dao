@@ -24,8 +24,6 @@ import {
 } from '@/modules/resolution/domain';
 
 export const ValidationSnapshotSchemaVersion = 1 as const;
-export const ValidationRulesetManifestSchemaVersion = 1 as const;
-export const ValidationRulesetDescriptorSchemaVersion = 1 as const;
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
 export const validationRunIdSchema = z.uuidv7();
@@ -191,73 +189,6 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const validationRuleDescriptorSchemaV1 = z.strictObject({
-  ordinal: z.number().int().nonnegative().safe(),
-  ruleId: validationRuleIdSchema,
-  ruleVersion: validationRuleVersionSchema,
-  definitionHash: sha256Schema,
-  severity: validationSeveritySchema,
-  target: validationRuleTargetSchema,
-});
-
-const validationRulesetRulesSchemaV1 = z.array(validationRuleDescriptorSchemaV1)
-  .min(1)
-  .superRefine((rules, context) => {
-    const ruleIds = new Set<string>();
-    rules.forEach((rule, index) => {
-      if (rule.ordinal !== index) {
-        context.addIssue({
-          code: 'custom',
-          path: [index, 'ordinal'],
-          message: 'Ruleset ordinals must be contiguous and match rule order',
-        });
-      }
-      if (ruleIds.has(rule.ruleId)) {
-        context.addIssue({
-          code: 'custom',
-          path: [index, 'ruleId'],
-          message: 'A ruleset cannot register the same ruleId more than once',
-        });
-      }
-      ruleIds.add(rule.ruleId);
-    });
-  });
-
-export const validationRulesetManifestDataSchemaV1 = z.object({
-  rulesetVersion: validationRulesetVersionSchema,
-  rules: validationRulesetRulesSchemaV1,
-});
-
-export const validationRulesetManifestEnvelopeSchemaV1 = createEnvelopeSchema(
-  ValidationRulesetManifestSchemaVersion,
-  validationRulesetManifestDataSchemaV1,
-);
-
-export const validationRulesetManifestCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ValidationRulesetManifestSchemaVersion,
-  dataSchema: validationRulesetManifestDataSchemaV1,
-  persistedSchema: validationRulesetManifestEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
-export const validationRulesetDescriptorSchemaV1 = z.object({
-  rulesetVersion: validationRulesetVersionSchema,
-  manifestHash: sha256Schema,
-  rules: validationRulesetRulesSchemaV1,
-});
-
-export const validationRulesetDescriptorEnvelopeSchemaV1 = createEnvelopeSchema(
-  ValidationRulesetDescriptorSchemaVersion,
-  validationRulesetDescriptorSchemaV1,
-);
-
-export const validationRulesetDescriptorCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ValidationRulesetDescriptorSchemaVersion,
-  dataSchema: validationRulesetDescriptorSchemaV1,
-  persistedSchema: validationRulesetDescriptorEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
 export const validationRuleFindingSchemaV1 = z.strictObject({
   code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
   message: normalizedTextSchema.min(1).max(1_000),
@@ -291,13 +222,6 @@ export const getValidationRunCommandSchemaV1 = createEnvelopeSchema(
   validationRunAddressSchemaV1,
 );
 
-export const validationRunStatusSchemaV1 = z.enum([
-  'queued',
-  'running',
-  'completed',
-  'failed',
-]);
-
 export const validationRunStaleReasonSchemaV1 = z.enum([
   'revision_changed',
   'ruleset_changed',
@@ -318,6 +242,7 @@ const validationRunStaleReasonsSchemaV1 = z.array(validationRunStaleReasonSchema
 
 export const validationInfrastructureFailureSchemaV1 = z.strictObject({
   code: z.enum([
+    'workflow_start_failed',
     'runner_input_invalid',
     'ruleset_integrity_failed',
     'rule_execution_failed',
@@ -344,7 +269,6 @@ const validationExecutionReportBaseShape = {
   snapshotHash: sha256Schema,
   catalogHash: sha256Schema,
   rulesetVersion: validationRulesetVersionSchema,
-  rulesetManifestHash: sha256Schema,
 } as const;
 
 export const completedValidationExecutionReportSchemaV1 = z.object({
@@ -407,7 +331,6 @@ const validationRunReadIdentityShape = {
   snapshotHash: sha256Schema,
   catalogHash: sha256Schema,
   rulesetVersion: validationRulesetVersionSchema,
-  rulesetManifestHash: sha256Schema,
   staleReasons: validationRunStaleReasonsSchemaV1,
   isStale: z.boolean(),
 } as const;
@@ -439,7 +362,7 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
     ...validationRunReadIdentityShape,
     status: z.literal('failed'),
     queuedAt: z.iso.datetime({ offset: true }),
-    startedAt: z.iso.datetime({ offset: true }),
+    startedAt: z.iso.datetime({ offset: true }).nullable(),
     failedAt: z.iso.datetime({ offset: true }),
     report: failedValidationExecutionReportSchemaV1,
     canSubmit: z.literal(false),
@@ -459,8 +382,7 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
     && run.report.revision === run.revision
     && run.report.snapshotHash === run.snapshotHash
     && run.report.catalogHash === run.catalogHash
-    && run.report.rulesetVersion === run.rulesetVersion
-    && run.report.rulesetManifestHash === run.rulesetManifestHash;
+    && run.report.rulesetVersion === run.rulesetVersion;
   if (!reportIdentityMatches) {
     context.addIssue({
       code: 'custom',
@@ -477,6 +399,17 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
         message: 'Submission eligibility must come from a current completed report',
       });
     }
+    return;
+  }
+  const workflowStartFailed = run.report.failure.code === 'workflow_start_failed';
+  if (workflowStartFailed === (run.startedAt !== null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['startedAt'],
+      message: workflowStartFailed
+        ? 'A Workflow start failure cannot have an execution start time'
+        : 'An execution failure requires its execution start time',
+    });
   }
 });
 
@@ -496,7 +429,6 @@ export const submittedVersionSchemaV1 = z.strictObject({
   snapshotHash: sha256Schema,
   catalogHash: sha256Schema,
   rulesetVersion: validationRulesetVersionSchema,
-  rulesetManifestHash: sha256Schema,
   reportHash: sha256Schema,
   contentHash: sha256Schema,
   version: packageVersionSchema,
@@ -546,8 +478,7 @@ export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
       && submission.revision === report.revision
       && submission.snapshotHash === report.snapshotHash
       && submission.catalogHash === report.catalogHash
-      && submission.rulesetVersion === report.rulesetVersion
-      && submission.rulesetManifestHash === report.rulesetManifestHash;
+      && submission.rulesetVersion === report.rulesetVersion;
     if (!identityMatches) {
       context.addIssue({
         code: 'custom',
@@ -569,11 +500,6 @@ export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
     run: pendingValidationRunReadModelSchemaV1,
   }),
 ]);
-
-export const submitDraftResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopValidationProtocolSchemaVersion,
-  submitDraftOutcomeSchemaV1,
-);
 
 export const workshopValidationErrorCodeSchema = z.enum([
   'DRAFT_NOT_FOUND',
@@ -602,17 +528,10 @@ export class WorkshopValidationError extends Error {
 
 export type ValidationAssetSourceV1 = z.infer<typeof validationAssetSourceSchemaV1>;
 export type ValidationSnapshotDataV1 = z.infer<typeof validationSnapshotDataSchemaV1>;
-export type ValidationRuleDescriptorV1 = z.infer<typeof validationRuleDescriptorSchemaV1>;
 export type ValidateDraftCommandV1 = z.infer<typeof validateDraftCommandSchemaV1>;
 export type SubmitDraftCommandV1 = z.infer<typeof submitDraftCommandSchemaV1>;
 export type GetValidationRunCommandV1 = z.infer<
   typeof getValidationRunCommandSchemaV1
->;
-export type ValidationRulesetManifestDataV1 = z.infer<
-  typeof validationRulesetManifestDataSchemaV1
->;
-export type ValidationRulesetDescriptorV1 = z.infer<
-  typeof validationRulesetDescriptorSchemaV1
 >;
 export type ValidationRuleFindingV1 = z.infer<typeof validationRuleFindingSchemaV1>;
 export type ValidationInfrastructureFailureV1 = z.infer<

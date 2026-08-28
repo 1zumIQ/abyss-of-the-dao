@@ -8,10 +8,13 @@ import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
 } from './release-asset-pathname';
+import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 import {
-  workshopDymodDisplayLabelSchemaV1,
   workshopDymodEntityDisplayNameSchemaV1,
-} from './text-contracts';
+  workshopDymodEntryIdSchemaV1,
+  workshopDymodPackageIdSchemaV1,
+  workshopDymodVersionSchemaV1,
+} from './identity-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 
@@ -62,16 +65,10 @@ const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
 const lowercaseUuidV4Schema = z.uuidv4().refine(
   (value) => value === value.toLowerCase(),
 );
-const entryIdSchema = z.string().regex(
-  /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
-);
 const assetIdSchema = workshopDymodAssetIdSchemaV1;
 const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
 const signatureValueSchema = z.string().regex(/^[A-Za-z0-9_-]{85}[AQgw]$/u);
-const versionSchema = z.string()
-  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u)
-  .refine((value) => semver.valid(value) === value);
 const comparatorOperatorPrefix = /^[<>=~^]+/u;
 const semverRangeSchema = z.string().min(1).refine((value) => (
   semver.validRange(value) !== null
@@ -86,22 +83,22 @@ const publisherIdSchema = z.string().regex(
 
 const dlcPackageSchema = z.strictObject({
   type: z.literal('dlc'),
-  id: z.string().regex(
-    /^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u,
+  id: workshopDymodPackageIdSchemaV1.refine(
+    (value) => value.startsWith('dlc:'),
   ),
   name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
-  version: versionSchema,
+  version: workshopDymodVersionSchemaV1,
   displayName: packageTitleSchema,
 });
 const modPackageSchema = z.strictObject({
   type: z.literal('mod'),
-  id: z.string().regex(
-    /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u,
+  id: workshopDymodPackageIdSchemaV1.refine(
+    (value) => value.startsWith('mod:'),
   ),
   name: z.string().regex(
     /^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u,
   ),
-  version: versionSchema,
+  version: workshopDymodVersionSchemaV1,
   displayName: packageTitleSchema,
   publisherId: publisherIdSchema,
 });
@@ -110,13 +107,9 @@ export const workshopDymodPackageIdentitySchemaV1 =
 const cardComponentIdSchema = normalizedTextSchema.regex(
   /^daoyuan\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
 );
-const packageIdSchema = z.union([
-  dlcPackageSchema.shape.id,
-  modPackageSchema.shape.id,
-]);
 const relationTargetIdSchema = z.union([
   cardComponentIdSchema,
-  packageIdSchema,
+  workshopDymodPackageIdSchemaV1,
 ]);
 const relationMapSchema = z.record(relationTargetIdSchema, semverRangeSchema);
 
@@ -305,11 +298,11 @@ export const workshopDymodManifestPayloadSchemaV1 = z.strictObject({
   dependencies: relationMapSchema
     .refine((value) => Object.keys(value).length > 0),
   conflicts: relationMapSchema,
-  entries: z.record(entryIdSchema, manifestEntrySchema)
+  entries: z.record(workshopDymodEntryIdSchemaV1, manifestEntrySchema)
     .refine((value) => Object.keys(value).length > 0),
   ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
+    worldbookOrder: z.array(workshopDymodEntryIdSchemaV1),
+    regexOrder: z.array(workshopDymodEntryIdSchemaV1),
     styleOrder: z.array(z.string().regex(
       /^assets\/[a-z][a-z0-9_-]*\.css$/u,
     )),
@@ -431,12 +424,12 @@ export const workshopReleaseDocumentSchemaV1 = z.strictObject({
   artifact: workshopTavernArtifactIdentitySchemaV1,
   dependencies: relationMapSchema,
   conflicts: relationMapSchema,
-  entries: z.record(entryIdSchema, releaseEntrySchema)
+  entries: z.record(workshopDymodEntryIdSchemaV1, releaseEntrySchema)
     .refine((entries) => Object.keys(entries).length > 0)
     .refine((entries) => Object.keys(entries).length <= 4_096),
   ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
+    worldbookOrder: z.array(workshopDymodEntryIdSchemaV1),
+    regexOrder: z.array(workshopDymodEntryIdSchemaV1),
     styleOrder: z.array(z.string().regex(
       /^assets\/[a-z][a-z0-9_-]*\.css$/u,
     )),

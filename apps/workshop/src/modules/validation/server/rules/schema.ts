@@ -5,7 +5,7 @@ import {
   projectValidationSnapshotToSubmissionContent,
 } from '@/modules/validation/domain';
 
-import { defineHashedValidationRule } from '../types';
+import { defineValidationRule } from '../types';
 import { ruleFinding } from './helpers';
 
 function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
@@ -15,10 +15,9 @@ function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   return true;
 }
 
-export const submissionSchemaRule = defineHashedValidationRule({
+export const submissionSchemaRule = defineValidationRule({
   ruleId: 'submission.schema',
   ruleVersion: '1',
-  semanticFingerprint: 'strict-submission-normalization-and-complete-zod-issues-v1',
   target: 'snapshot',
   evaluate(snapshot) {
     const projection = projectValidationSnapshotToSubmissionContent(snapshot);

@@ -1,4 +1,14 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+
+import {
+  daoyuanWikiLegalVersionSchema,
+} from './legal';
+
+export const DISCORD_AUTH_START_SCHEMA_VERSION = 1 as const;
 
 export const AUTH_RETURN_TO_MAX_CHARS = 2_048;
 export const AUTH_RETURN_TO_MAX_PATHNAME_CHARS = 1_024;
@@ -13,13 +23,6 @@ const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 export type AuthReturnToPath = string & z.BRAND<'AuthReturnToPath'>;
 export type DiscordAuthSurface = z.infer<typeof authSurfaceSchema>;
 export type DiscordAuthWindowMode = z.infer<typeof authWindowModeSchema>;
-
-export type DiscordAuthStartPathInput = Readonly<{
-  surface: DiscordAuthSurface;
-  mode: DiscordAuthWindowMode;
-  returnTo: string;
-  requestId?: string;
-}>;
 
 type BrowserAuthLocation = Readonly<{
   pathname: string;
@@ -118,11 +121,12 @@ export const authReturnToPathSchema = z.unknown().transform((value, context) => 
   return normalized;
 });
 
-const discordAuthStartPathInputSchema = z.strictObject({
+const discordAuthStartRequestDataSchema = z.strictObject({
   surface: authSurfaceSchema,
   mode: authWindowModeSchema,
   returnTo: z.string(),
   requestId: authRequestIdSchema.optional(),
+  legalVersion: daoyuanWikiLegalVersionSchema,
 }).superRefine(({ mode, requestId, surface }, context) => {
   if (surface === 'embed' && (mode !== 'popup' || requestId === undefined)) {
     context.addIssue({
@@ -132,15 +136,55 @@ const discordAuthStartPathInputSchema = z.strictObject({
   }
 });
 
-/** Builds the Wiki-owned cross-zone Discord OAuth start path exactly once. */
-export function createDiscordAuthStartPath(input: DiscordAuthStartPathInput): string {
-  const parsed = discordAuthStartPathInputSchema.parse(input);
-  const returnTo = authReturnToPathSchema.parse(parsed.returnTo);
-  const search = new URLSearchParams({
-    surface: parsed.surface,
-    mode: parsed.mode,
-    returnTo,
+const discordAuthStartResponseDataSchema = z.strictObject({
+  authorizeUrl: z.string().url().max(4_096),
+});
+
+function currentCodec<CurrentData>(dataSchema: z.ZodType<CurrentData>) {
+  const persistedSchema = createEnvelopeSchema(
+    DISCORD_AUTH_START_SCHEMA_VERSION,
+    dataSchema,
+  );
+  return createVersionedEnvelopeCodec({
+    schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
+    dataSchema,
+    persistedSchema,
+    migrate: (persisted) => persisted.data,
   });
-  if (parsed.requestId) search.set('requestId', parsed.requestId);
-  return `/api/auth/discord/start?${search.toString()}`;
+}
+
+export const discordAuthStartRequestCodec = currentCodec(
+  discordAuthStartRequestDataSchema,
+);
+export const discordAuthStartResponseCodec = currentCodec(
+  discordAuthStartResponseDataSchema,
+);
+
+export type DiscordAuthStartRequest = z.infer<typeof discordAuthStartRequestDataSchema>;
+export type DiscordAuthStartResponse = z.infer<typeof discordAuthStartResponseDataSchema>;
+
+export function encodeDiscordAuthStartRequest(value: DiscordAuthStartRequest) {
+  const parsed = discordAuthStartRequestDataSchema.parse(value);
+  return discordAuthStartRequestCodec.encode({
+    ...parsed,
+    returnTo: authReturnToPathSchema.parse(parsed.returnTo),
+  });
+}
+
+export function decodeDiscordAuthStartRequest(
+  value: unknown,
+): DiscordAuthStartRequest | null {
+  const decoded = discordAuthStartRequestCodec.safeDecode(value);
+  return decoded.success ? decoded.data.data : null;
+}
+
+export function encodeDiscordAuthStartResponse(value: DiscordAuthStartResponse) {
+  return discordAuthStartResponseCodec.encode(value);
+}
+
+export function decodeDiscordAuthStartResponse(
+  value: unknown,
+): DiscordAuthStartResponse | null {
+  const decoded = discordAuthStartResponseCodec.safeDecode(value);
+  return decoded.success ? decoded.data.data : null;
 }

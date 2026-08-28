@@ -12,7 +12,6 @@ import {
   decodeAuthoringDraftSliceFromStorage,
   encodeAuthoringDraftSliceForStorage,
   materializeAuthoringDraftFromStorage,
-  planAuthoringDraftSliceWrites,
 } from './draft-slice-storage';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 
@@ -74,74 +73,49 @@ describe('authoring Draft slice storage', () => {
     expect(materialized.baseData).toEqual(baseDraft);
   });
 
-  it('plans one owning slice and records the current revision when content returns to base', () => {
+  it('encodes an owning slice when content returns to base', () => {
     const edited = { ...baseDraft, summary: 'after' };
-    const writes = planAuthoringDraftSliceWrites(baseDraft, baseDraft, edited);
-    const reverting = planAuthoringDraftSliceWrites(baseDraft, edited, baseDraft);
-
-    expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({
-      address: basicAddress,
-      encoded: { payloadBytes: expect.any(Number) },
+    const write = encodeAuthoringDraftSliceForStorage(basicAddress, {
+      present: true,
+      value: {
+        version: edited.version,
+        displayName: edited.displayName,
+        summary: edited.summary,
+      },
     });
-    expect(reverting).toMatchObject([{
-      address: basicAddress,
-      encoded: {
-        envelope: {
-          schemaVersion: 1,
-          data: {
-            present: true,
-            value: {
-              version: baseDraft.version,
-              displayName: baseDraft.displayName,
-              summary: baseDraft.summary,
-            },
-          },
+    const reverting = encodeAuthoringDraftSliceForStorage(basicAddress, {
+      present: true,
+      value: {
+        version: baseDraft.version,
+        displayName: baseDraft.displayName,
+        summary: baseDraft.summary,
+      },
+    });
+
+    expect(write.payloadBytes).toEqual(expect.any(Number));
+    expect(reverting.envelope).toEqual({
+      schemaVersion: 1,
+      data: {
+        present: true,
+        value: {
+          version: baseDraft.version,
+          displayName: baseDraft.displayName,
+          summary: baseDraft.summary,
         },
       },
-    }]);
+    });
   });
 
-  it('isolates a style edit from its large sibling and materializes a tombstone', () => {
-    const styleBase = {
-      ...baseDraft,
-      styles: {
-        'assets/first.css': 'a'.repeat(128_000),
-        'assets/second.css': 'b'.repeat(128_000),
-      },
-      ordering: {
-        ...baseDraft.ordering,
-        styleOrder: ['assets/first.css', 'assets/second.css'],
-      },
-    };
-    const edited = {
-      ...styleBase,
-      styles: { ...styleBase.styles, 'assets/first.css': 'changed' },
-    };
-    const writes = planAuthoringDraftSliceWrites(styleBase, styleBase, edited);
-
-    expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({
-      address: { kind: 'style', itemKey: 'assets/first.css' },
+  it('encodes one small style slice and its tombstone independently', () => {
+    const address = { kind: 'style', itemKey: 'assets/first.css' } as const;
+    const write = encodeAuthoringDraftSliceForStorage(address, {
+      present: true,
+      value: 'changed',
     });
-    expect(writes[0]?.encoded?.payloadBytes).toBeLessThan(1_000);
+    const tombstone = encodeAuthoringDraftSliceForStorage(address, { present: false });
 
-    const deleted = {
-      ...edited,
-      styles: { 'assets/second.css': styleBase.styles['assets/second.css']! },
-      ordering: {
-        ...styleBase.ordering,
-        styleOrder: ['assets/second.css'],
-      },
-    };
-    const deletionWrites = planAuthoringDraftSliceWrites(styleBase, edited, deleted);
-    const tombstone = deletionWrites.find(
-      ({ address }) => (
-        address.kind === 'style'
-        && address.itemKey === 'assets/first.css'
-      ),
-    );
-    expect(tombstone?.encoded?.envelope.data).toEqual({ present: false });
+    expect(write.payloadBytes).toBeLessThan(1_000);
+    expect(tombstone.envelope.data).toEqual({ present: false });
   });
 
   it('rejects a materialized Draft whose authoritative full hash is stale', () => {

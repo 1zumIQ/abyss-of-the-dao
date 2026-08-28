@@ -28,8 +28,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('@/modules/shell/ui', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui')>(),
+vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
   WorkshopMutationError: mocks.MutationError,
 }));
@@ -50,6 +50,29 @@ beforeEach(() => {
 });
 
 describe('ReviewDecisionForm command outcome', () => {
+  it('explains that a fresh approval is blocked by the current MOD owner state', async () => {
+    mocks.sendMutation.mockRejectedValueOnce(new mocks.MutationError(
+      'private server detail',
+      409,
+      'REVIEW_OWNER_INELIGIBLE',
+    ));
+    render(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '批准并发布' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认批准并发布' }));
+
+    expect(await screen.findByText(
+      'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。',
+    )).toBeInTheDocument();
+  });
+
   it('keeps a committed decision successful and only retries its failed refresh', async () => {
     mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
     mocks.mutate
@@ -84,6 +107,10 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(committedButton).toBeDisabled();
     fireEvent.click(committedButton);
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
+      schemaVersion: 1,
+      data: { action: 'approve', note: 'Looks good' },
+    });
 
     fireEvent.click(screen.getByRole('button', {
       name: '重新读取已保存决定',
@@ -197,8 +224,8 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
       schemaVersion: 1,
       data: {
+        action: 'reject',
         reason: 'The dependency evidence must be corrected.',
-        submissionId,
       },
     });
   });

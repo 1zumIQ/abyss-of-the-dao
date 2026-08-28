@@ -1,12 +1,17 @@
 # ADR：持久化 DPoP consumer grant
 
-> 状态：Accepted（目标设计已定稿，尚未实施）
+> 状态：Accepted（记录最初目标设计；当前 wire 版本与兼容范围见现行认证规格）
 >
 > 日期：2026-07-24
 >
 > 目标规格：[`../architecture/auth-dpop-v2.md`](../architecture/auth-dpop-v2.md)
 >
 > 现行规格：[`../architecture/discord-auth-spec.md`](../architecture/discord-auth-spec.md)
+
+本文中的 v1 schema、audience 与 HKDF salt 是决策当时的初始 lineage 记录。2026-08-26
+法律版本绑定将 DPoP attempt、grant、access token 与浏览器持久状态原子重定基线为
+current-only v2；当前事实以现行规格和 `schema-evolution.md` 为准，本文不作为 wire
+版本清单回写历史。
 
 ## Context
 

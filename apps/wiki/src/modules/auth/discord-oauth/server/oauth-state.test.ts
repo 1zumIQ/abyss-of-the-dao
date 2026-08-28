@@ -4,11 +4,11 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import {
   AUTH_RETURN_TO_MAX_CHARS,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 import {
-  LEGACY_OAUTH_STATE_AUDIENCE,
   OAUTH_STATE_AUDIENCE,
   OAUTH_STATE_SCHEMA_VERSION,
   createOAuthState,
@@ -17,6 +17,8 @@ import {
   normalizeAuthReturnTo,
   oauthStateCookieName,
 } from './oauth-state';
+
+const LEGACY_OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state:v1';
 
 const NOW = new Date('2026-07-13T08:00:00.000Z');
 
@@ -39,6 +41,7 @@ describe('OAuth state and PKCE', () => {
     expect(pkce.verifier).toMatch(/^[A-Za-z0-9_-]{43,128}$/u);
     expect(pkce.challenge).toBe(createHash('sha256').update(pkce.verifier, 'ascii').digest('base64url'));
     const created = await createOAuthState({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: pkce.verifier,
       surface: 'embed',
       mode: 'popup',
@@ -66,7 +69,7 @@ describe('OAuth state and PKCE', () => {
     )).rejects.toThrow();
   });
 
-  it('reads a legacy flat state under the legacy audience', async () => {
+  it('rejects a legacy flat state without current legal consent', async () => {
     const issuedAt = Math.floor(NOW.getTime() / 1000);
     const legacy = {
       state: 's'.repeat(32),
@@ -83,10 +86,10 @@ describe('OAuth state and PKCE', () => {
       .setExpirationTime(issuedAt + 10 * 60)
       .encrypt(new Uint8Array(config.sessionSecret));
 
-    await expect(decryptOAuthState(token, config, NOW)).resolves.toEqual(legacy);
+    await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
   });
 
-  it('reads a v2 envelope during a rolling deployment', async () => {
+  it('rejects an older versioned state without current legal consent', async () => {
     const issuedAt = Math.floor(NOW.getTime() / 1000);
     const legacy = {
       state: 's'.repeat(32),
@@ -104,15 +107,16 @@ describe('OAuth state and PKCE', () => {
       .setExpirationTime(issuedAt + 10 * 60)
       .encrypt(new Uint8Array(config.sessionSecret));
 
-    await expect(decryptOAuthState(token, config, NOW)).resolves.toEqual(legacy);
+    await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
   });
 
   it('writes an external state without a popup channel or poll secret', async () => {
     const created = await createOAuthState({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: 'v'.repeat(48),
       surface: 'embed',
       mode: 'external',
-      returnTo: '/embed/v52/characters/example',
+      returnTo: '/workshop/configurations?tavernSurface=1',
       attemptId: 'a'.repeat(32),
     }, config, NOW);
     const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
@@ -126,6 +130,7 @@ describe('OAuth state and PKCE', () => {
       data: {
         mode: 'external',
         surface: 'embed',
+        returnTo: '/workshop/configurations?tavernSurface=1',
         attemptId: 'a'.repeat(32),
       },
     });
@@ -139,8 +144,10 @@ describe('OAuth state and PKCE', () => {
       attemptId: 'a'.repeat(32),
       consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       jkt: 'j'.repeat(43),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     const created = await createOAuthState({
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: 'v'.repeat(48),
       surface: 'embed',
       mode: 'dpop',

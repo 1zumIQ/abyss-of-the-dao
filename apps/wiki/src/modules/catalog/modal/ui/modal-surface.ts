@@ -1,4 +1,6 @@
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
+import { postEmbedClose } from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { resolveEmbedModalRoute } from '@/modules/catalog/modal/embed/routes';
 
 export type ModalSurfaceName = 'default' | 'embed';
 
@@ -23,8 +25,14 @@ const DEFAULT_MODAL_SURFACE: ModalSurfaceDefinition = {
   },
 };
 
+export const EMBED_MODAL_ROUTE_ADAPTER: ModalSurfaceRouteAdapter = {
+  resolveRoute: resolveEmbedModalRoute,
+  onClose: postEmbedClose,
+};
+
 const EMBED_MODAL_SURFACE: ModalSurfaceDefinition = {
   name: 'embed',
+  routeAdapter: EMBED_MODAL_ROUTE_ADAPTER,
   policy: {
     showWikiLink: true,
     supportsSequentialCharacterNavigation: false,

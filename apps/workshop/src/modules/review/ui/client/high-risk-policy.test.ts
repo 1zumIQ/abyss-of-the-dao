@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { highRiskConfirmationDescription } from '@/modules/shell/ui';
+import {
+  highRiskConfirmationDescription,
+} from '@/modules/shell/ui/HighRiskConfirmDialog';
 
 import {
   publicationRetryConfirmationPolicy,

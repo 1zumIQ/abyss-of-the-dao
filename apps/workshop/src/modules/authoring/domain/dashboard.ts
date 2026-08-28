@@ -1,6 +1,7 @@
-import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
-import { packageTitleInputSchema, packageVersionSchema } from '@/modules/content/domain';
-import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@/modules/identity/domain';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain/contracts';
+import { packageVersionSchema } from '@/modules/content/domain/manifest';
+import { packageTitleInputSchema } from '@/modules/content/domain/primitives';
+import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@/modules/identity/domain/contracts';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -21,7 +22,6 @@ const validationRunIdSchema = z.uuidv7();
 export const workshopAuthoringDashboardStageSchemaV1 = z.enum([
   'draft',
   'validating',
-  'submitted',
   'awaiting_review',
   'rejected',
   'approved',

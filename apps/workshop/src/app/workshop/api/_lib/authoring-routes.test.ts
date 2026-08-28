@@ -21,6 +21,10 @@ import * as styleOrderRoute from '../drafts/[draftId]/style-order/route';
 import * as stylesRoute from '../drafts/[draftId]/styles/route';
 import * as styleRoute from '../drafts/[draftId]/styles/[styleName]/route';
 import * as validationFindingsRoute from '../drafts/[draftId]/validation-findings/route';
+import * as coverRoute from '../drafts/[draftId]/cover/route';
+import * as entryImportRoute from '../drafts/[draftId]/entries/import/route';
+import * as reviewPublicationsRoute from '../review/publications/route';
+import * as reviewSubmissionSectionRoute from '../review/submissions/[submissionId]/section/route';
 
 const routes = [
   createDlcRoute,
@@ -44,10 +48,14 @@ const routes = [
   stylesRoute,
   styleRoute,
   validationFindingsRoute,
+  coverRoute,
+  entryImportRoute,
+  reviewPublicationsRoute,
+  reviewSubmissionSectionRoute,
 ] as const;
 
-describe('Workshop authoring Route Handler wiring', () => {
-  it('keeps all authoring routes dynamic on the Node runtime', () => {
+describe('Workshop authoring and review Route Handler wiring', () => {
+  it('keeps the covered flow routes dynamic on the Node runtime', () => {
     for (const route of routes) {
       expect(route.runtime).toBe('nodejs');
       expect(route.dynamic).toBe('force-dynamic');
@@ -72,6 +80,8 @@ describe('Workshop authoring Route Handler wiring', () => {
     expect(conversionRoute.POST).toEqual(expect.any(Function));
     expect(entryOrderRoute.PUT).toEqual(expect.any(Function));
     expect(rejectedRevisionRoute.POST).toEqual(expect.any(Function));
+    expect(coverRoute.DELETE).toEqual(expect.any(Function));
+    expect(entryImportRoute.POST).toEqual(expect.any(Function));
   });
 
   it('exposes the narrow editor read models without a whole-Draft route', () => {
@@ -89,5 +99,7 @@ describe('Workshop authoring Route Handler wiring', () => {
     expect(assetsRoute.GET).toEqual(expect.any(Function));
     expect(validationFindingsRoute.GET).toEqual(expect.any(Function));
     expect(packageRoute).not.toHaveProperty('GET');
+    expect(reviewPublicationsRoute.GET).toEqual(expect.any(Function));
+    expect(reviewSubmissionSectionRoute.GET).toEqual(expect.any(Function));
   });
 });

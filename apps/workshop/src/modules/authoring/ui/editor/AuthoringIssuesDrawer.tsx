@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 
 import {
   WorkshopNavigationLink,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 import {
   WorkshopDrawer,
   WorkshopDrawerClose,

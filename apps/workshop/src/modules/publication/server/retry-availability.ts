@@ -1,0 +1,72 @@
+import 'server-only';
+
+import { sql } from 'drizzle-orm';
+
+import {
+  workshopPublicationAttempts,
+  workshopRegistryPublicationRequests,
+  workshopReleasePublications,
+} from '@/platform/database/schema';
+import {
+  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
+} from '@/platform/workflow-dispatch/policy';
+
+const acknowledgedHandoffInterval = sql.raw(
+  `interval '${WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS} seconds'`,
+);
+
+/**
+ * Returns the database-clock horizon of an active attempt dispatch or
+ * acknowledged Workflow handoff. This is the single retry-fence expression
+ * used by both projections and the locked retry mutation.
+ */
+export function publicationAttemptRetryAvailableAt() {
+  return sql<Date | null>`(
+    select max(blocker.retry_available_at)
+    from (values
+      (case
+        when ${workshopPublicationAttempts.status} = 'pending'
+          and ${workshopPublicationAttempts.dispatchLeaseExpiresAt}
+            > statement_timestamp()
+          then ${workshopPublicationAttempts.dispatchLeaseExpiresAt}
+        else null
+      end),
+      (case
+        when ${workshopPublicationAttempts.status} = 'pending'
+          and ${workshopPublicationAttempts.workflowRunId} is not null
+          and ${workshopPublicationAttempts.dispatchAcknowledgedAt}
+            + ${acknowledgedHandoffInterval} > statement_timestamp()
+          then ${workshopPublicationAttempts.dispatchAcknowledgedAt}
+            + ${acknowledgedHandoffInterval}
+        else null
+      end)
+    ) blocker(retry_available_at)
+  )`;
+}
+
+/**
+ * Returns the latest database-clock fence that must expire before a reviewer
+ * may register a manual publication retry.
+ */
+export function publicationRetryAvailableAt() {
+  return sql<string | null>`(
+    select to_char(
+      max(retry_blocker.retry_available_at) at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+    )
+    from (
+      select registry_request.lease_expires_at as retry_available_at
+      from ${workshopRegistryPublicationRequests} registry_request
+      where registry_request.release_publication_id
+        = ${workshopReleasePublications.releasePublicationId}
+        and registry_request.status = 'running'
+        and registry_request.lease_expires_at > statement_timestamp()
+      union all
+      select ${publicationAttemptRetryAvailableAt()} as retry_available_at
+      from ${workshopPublicationAttempts}
+      where ${workshopPublicationAttempts.releasePublicationId}
+        = ${workshopReleasePublications.releasePublicationId}
+        and ${publicationAttemptRetryAvailableAt()} is not null
+    ) retry_blocker
+  )`;
+}

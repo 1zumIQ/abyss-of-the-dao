@@ -1,4 +1,4 @@
-import { workshopAuthoringHttpHandlers } from '../../../../../_lib/authoring-runtime-handlers';
+import { workshopAuthoringSectionMutationHandlers } from '../../../../../_lib/authoring-section-mutation-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +11,5 @@ export function POST(
   request: Request,
   context: DraftEntryConversionRouteContext,
 ): Promise<Response> {
-  return workshopAuthoringHttpHandlers.convertEntry(request, context.params);
+  return workshopAuthoringSectionMutationHandlers.convertEntry(request, context.params);
 }

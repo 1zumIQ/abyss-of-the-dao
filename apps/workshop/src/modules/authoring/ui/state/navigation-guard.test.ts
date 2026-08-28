@@ -6,7 +6,7 @@ import {
   draftHistoryMarkersEqual,
   draftHistoryTraversalDelta,
   draftNavigationBlockReason,
-  draftNavigationFlushSectionIds,
+  draftPendingSaveSectionIds,
   draftTraverseNavigationTarget,
   withDraftHistoryMarker,
 } from './navigation-guard';
@@ -49,9 +49,9 @@ describe('draftNavigationBlockReason', () => {
     expect(draftNavigationBlockReason(snapshot({ state: 'conflict' }))).toBe('conflict');
   });
 
-  it('flushes every dirty or in-flight section before replaying navigation', () => {
+  it('selects every dirty, in-flight, or failed section for saving', () => {
     const base = snapshot();
-    expect(draftNavigationFlushSectionIds({
+    expect(draftPendingSaveSectionIds({
       ...base,
       sections: {
         clean: base.sections.basic!,
@@ -60,7 +60,7 @@ describe('draftNavigationBlockReason', () => {
         reconciling: { ...base.sections.basic!, state: 'reconciling' },
         settledError: { ...base.sections.basic!, state: 'error' },
       },
-    })).toEqual(['dirty', 'saving', 'reconciling']);
+    })).toEqual(['dirty', 'saving', 'reconciling', 'settledError']);
   });
 });
 

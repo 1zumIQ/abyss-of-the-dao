@@ -11,6 +11,7 @@ const ids = {
   packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac39401',
   profile: '019b1022-8a8e-7a86-96e8-3d458ac39402',
   audit: '019b1022-8a8e-7a86-96e8-3d458ac39403',
+  registryRequest: '019b1022-8a8e-7a86-96e8-3d458ac39404',
 } as const;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
@@ -51,6 +52,7 @@ describe('Workshop moderation request service', () => {
     const persistence: WorkshopModerationPersistence<typeof transaction> = {
       softDeletePackage: vi.fn(async () => ({
         ok: true as const,
+        registryRequestId: ids.registryRequest,
         value: {
           sourceCommandSchemaVersion: 1 as const,
           mutationId: ids.audit,
@@ -76,7 +78,12 @@ describe('Workshop moderation request service', () => {
       persistence,
       () => new Date('2026-07-19T01:00:00.000Z'),
     );
-    const requests = createWorkshopModerationRequestService(identity, moderation);
+    const deferRegistryRequest = vi.fn();
+    const requests = createWorkshopModerationRequestService(
+      identity,
+      moderation,
+      deferRegistryRequest,
+    );
     const command = {
       schemaVersion: 1 as const,
       data: {
@@ -105,6 +112,9 @@ describe('Workshop moderation request service', () => {
     expect(persistence.softDeletePackage).toHaveBeenCalledWith(
       transaction,
       expect.objectContaining({ actor: moderator }),
+    );
+    expect(deferRegistryRequest).toHaveBeenCalledExactlyOnceWith(
+      ids.registryRequest,
     );
   });
 });

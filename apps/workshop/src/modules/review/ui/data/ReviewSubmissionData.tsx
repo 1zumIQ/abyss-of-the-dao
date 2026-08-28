@@ -6,32 +6,35 @@ import {
 import type {
   ReviewSubmissionSectionQueryV1,
 } from '@/modules/review/domain';
+import { PublicationStatus } from '@/modules/review/ui/display/PublicationStatus';
+import { ResolutionEvidence } from '@/modules/review/ui/display/ResolutionEvidence';
+import { ReviewDecision } from '@/modules/review/ui/display/ReviewDecision';
+import { SubmissionContent } from '@/modules/review/ui/display/SubmissionContent';
+import { SubmissionSummary } from '@/modules/review/ui/display/SubmissionSummary';
+import { ValidationReport } from '@/modules/review/ui/display/ValidationReport';
+import { ReviewNotice } from '@/modules/review/ui/review-notice';
+import { ReviewPage } from '@/modules/review/ui/review-page';
 import {
-  PublicationStatus,
-  ResolutionEvidence,
-  ReviewDecision,
-  SubmissionContent,
-  SubmissionSummary,
-  ValidationReport,
-  isReviewClaimControlVisible,
-  ReviewNotice,
-  ReviewPage,
+  reviewPublicationPagePath,
   reviewSubmissionPagePath,
-  type ReviewSectionSelect,
-} from '@/modules/review/ui';
+} from '@/modules/review/ui/routes';
+import type {
+  ReviewSectionSelect,
+} from '@/modules/review/ui/review-section-link';
+import { PublicationRetry } from '@/modules/review/ui/client/publication-retry';
 import {
-  PublicationRetry,
   ReviewDataFailure,
-  ReviewClaimControl,
-  ReviewDecisionForm,
-  ReviewErrorView,
-  ReviewInlineDataState,
   ReviewStaleData,
-} from '@/modules/review/ui/client';
+} from '@/modules/review/ui/client/review-data-failure';
+import { ReviewDecisionForm } from '@/modules/review/ui/client/decision-form';
+import { ReviewErrorView } from '@/modules/review/ui/client/review-error-view';
 import {
-  StatePanel,
+  ReviewInlineDataState,
+} from '@/modules/review/ui/client/inline-data-state';
+import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import {
   WorkshopNavigationLink,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopNavigationLink';
 import {
   useReviewPublication,
   useReviewSubmission,
@@ -40,7 +43,6 @@ import {
 import { ReviewDiffData } from './ReviewDiffData';
 import { ReviewEntryInspector } from './ReviewEntryInspector';
 import { useReviewSectionSelection } from './use-review-section-selection';
-import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 
 export function ReviewSubmissionData({
   initialSectionQuery,
@@ -207,24 +209,10 @@ function ReviewSubmissionSections({
   sectionRetry: () => void;
 }>) {
   const { submission, decision } = detail;
-  const advisoryClaim = submission.advisoryClaim;
-  const claimKey = !advisoryClaim.claimed
-    ? 'review-claim:none'
-    : `review-claim:${advisoryClaim.expiresAt}:${advisoryClaim.ownedByViewer}`;
-  const showClaimControl = isReviewClaimControlVisible(decision);
   return (
     <div className="c-review-detail__layout">
       <div className="c-review-detail__aside">
-        <SubmissionSummary submission={submission}>
-          {showClaimControl ? (
-            <ReviewClaimControl
-              key={claimKey}
-              initialClaim={advisoryClaim}
-              mutationToken={detail.mutationToken}
-              submissionId={submission.submissionId}
-            />
-          ) : null}
-        </SubmissionSummary>
+        <SubmissionSummary submission={submission} />
         <ResolutionEvidence evidence={detail.resolution} />
         {publication ? (
           <>

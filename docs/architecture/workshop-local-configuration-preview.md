@@ -327,17 +327,11 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 
 #### 发布触发与显式运维
 
-正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue。维护入口每次最多完成四个 mutation，并在 current-only v1 summary 中返回精确 `hasMore`，不会用 queue-limit 异常表示成功的满批；无积压、无持续故障时，Registry metadata 的额外调度延迟不超过约 2 小时。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理；只有 descriptor 进入续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
+正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation。package/release 可见性变化和公开 publisher 投影变化在业务事务内 prepare 同一持久 Registry publication request，事务提交后再向当前环境唯一的 Registry metadata Queue 发送 `request_committed`。Queue 只负责唤醒和 delayed redelivery；请求 FIFO、writer lease、失败 lineage、generation 分配与 CAS 继续完全由既有 ledger 拥有。发送失败不回滚业务事务，双小时 Cron 会以 `scheduled_reconciliation` 补偿仍 pending 的 request。
 
-Cloudflare Production 与 Preview 各自独立承担本环境维护，不存在跨环境 relay。需要显式初始化或维护时使用根命令：
+消费者每次有界处理最多四条 metadata mutation，`hasMore` 时发送 `continuation`。日常 CardManifest 漂移只由成功的 active Cloudflare deployment 发送 `card_manifest_reconciliation` 触发；显式空库 rebaseline 复用同一重建操作。descriptor 续期只由 Cron 的 scheduled message 检查。只有 descriptor 进入 24 小时续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
 
-| 命令 | 作用域 | 本地凭据来源 |
-| --- | --- | --- |
-| `pnpm workshop:registry:publish:cloudflare:preview` | 只调用 Cloudflare Preview；本地 `development` 与 Preview 共用同一 Neon/R2，所以不再提供 `dev` 命令 | `.env.cloudflare.preview` 中的 `DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET` |
-| `pnpm workshop:registry:publish:cloudflare:production` | 只调用 Cloudflare Production；本环境维护独立执行，不 relay Preview | `.env.cloudflare.production` 中的 `CRON_SECRET` |
-| `pnpm workshop:registry:publish:vercel:production`（历史） | 调用 Vercel Production；Production 服务端同时 relay 稳定 Preview | `apps/workshop/.env.local` 中的 `CRON_SECRET` |
-
-两个命令都调用固定 HTTPS maintenance endpoint，并用版本化 Zod codec 只解码 current-only v1 response；rebaseline 前 response 与未知未来版本失败关闭，不保留 migration。它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
+Cloudflare Production 与 Preview 各自拥有独立 Queue、ledger 和存储，不存在跨环境 relay。旧 Registry maintenance HTTP endpoint、`registry:publish:*` CLI 和 reset-only `registry:rebuild-empty:*` operator 已删除。空 Registry 初始化只属于对应环境的 database rebaseline：它在持久只读 fence 内通过同一 Queue 发送 reconciliation，等待并精确验签首个 RegistrySnapshot 后才允许释放 fence，不存在第二条 destructive Registry 入口。
 
 `/workshop-static/registry/v1/current.json` 的 `404` 表示该 trust domain 尚未成功初始化，不表示“一个合法的空 Registry”。即使尚无任何正式 PackageRelease，初始化也必须发布一份经过签名、包含空 package 集合的有效 RegistrySnapshot；消费者只把这份 descriptor 视为可用的空目录。
 

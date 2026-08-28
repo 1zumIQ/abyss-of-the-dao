@@ -16,9 +16,20 @@ import {
   DraftRevisionConflictError,
   useDraftCoordinatorSnapshot,
 } from '../../state';
+import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 
 const api = vi.hoisted(() => ({
+  authoringIssues: [] as Array<{
+    id: string;
+    locator: {
+      area: 'entries';
+      pointer: string;
+      target: { kind: 'entry'; entryId: string };
+    };
+    message: string;
+    severity: 'error';
+  }>,
   convertEntry: vi.fn(),
   createEntry: vi.fn(),
   deleteEntry: vi.fn(),
@@ -48,10 +59,12 @@ vi.mock('../../api/asset-preview', () => ({
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: api.uploadAndAttachImage,
 }));
-vi.mock('../AuthoringIssues', () => ({ useAuthoringFieldIssues: () => [] }));
-vi.mock('./EntryFields', () => ({
+vi.mock('../AuthoringIssues', () => ({
+  useAuthoringFieldIssues: () => api.authoringIssues,
+}));
+vi.mock('./EntryFields', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./EntryFields')>(),
   RegexFields: () => <div data-testid="regex-fields" />,
-  WorldbookFields: () => <div data-testid="worldbook-fields" />,
 }));
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
@@ -184,6 +197,7 @@ function renderWorkspace(options: Readonly<{
         initialList={initialList}
       />
       <CoordinatorProbe />
+      <AutosaveStatus compact />
       {options.onNavigate ? (
         <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
           基本信息
@@ -210,6 +224,7 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  api.authoringIssues = [];
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
   api.importEntries.mockResolvedValue({ revision: 2, changed: true });
@@ -224,6 +239,28 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('returns from content preview and focuses source when its issue is selected', async () => {
+    api.authoringIssues = [{
+      id: 'entry-content-invalid',
+      locator: {
+        area: 'entries',
+        pointer: '/content/worldbook/content',
+        target: { kind: 'entry', entryId: entryA },
+      },
+      message: '正文资源引用无效',
+      severity: 'error',
+    }];
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    fireEvent.click(screen.getByRole('button', { name: '预览' }));
+    await screen.findByLabelText('注入内容 Markdown 预览');
+
+    fireEvent.click(screen.getByRole('button', { name: '正文资源引用无效' }));
+
+    const source = await screen.findByLabelText('注入内容');
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(screen.getByRole('button', { name: '原文' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('keeps real keyboard input and validates the field after blur', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
@@ -294,6 +331,7 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: fixture() });
 
     await user.click(screen.getByRole('button', { name: '添加条目图片' }));
+    await user.click(await screen.findByRole('option', { name: '不使用图片' }));
 
     expect(screen.getByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
     const theme = screen.getByRole('textbox', { name: 'Theme' });
@@ -311,6 +349,7 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(comment).toHaveValue('Night scene');
     expect(tags).toHaveValue('');
 
+    await user.click(screen.getByRole('button', { name: '立即保存更改' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       draftId,
       entryId: fixture().entryId,
@@ -360,7 +399,6 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
     fireEvent.click(screen.getByRole('button', { name: '添加条目图片' }));
-    fireEvent.click(screen.getByRole('button', { name: '条目图片 1' }));
     expect(screen.getByRole('button', { name: '选择条目图片' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '上传' })).toBeDisabled();
 
@@ -391,6 +429,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '下移图片 1' }));
 
+    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -403,8 +442,11 @@ describe('EntryWorkspace ordering coordination', () => {
     })));
 
     api.updateEntry.mockClear();
+    // 下移后视图跟随被移动的图片,先切回第 1 页再删除。
+    fireEvent.click(screen.getByRole('button', { name: '第 1 张图片' }));
     fireEvent.click(screen.getByRole('button', { name: '删除图片 1' }));
 
+    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       entry: expect.objectContaining({
         content: expect.objectContaining({
@@ -412,6 +454,24 @@ describe('EntryWorkspace ordering coordination', () => {
         }),
       }),
     })));
+  });
+
+  it('paginates entry images through the thumbnail strip', () => {
+    renderWorkspace({ initialEntry: entryWithImages() });
+
+    // 一次只渲染当前页的一张卡片。
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('day');
+    expect(screen.getByRole('button', { name: '第 1 张图片' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '上一张图片' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '第 2 张图片' }));
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('night');
+    expect(screen.getByRole('button', { name: '下一张图片' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '上一张图片' }));
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('day');
+    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('night');
   });
 
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {
@@ -445,7 +505,7 @@ describe('EntryWorkspace ordering coordination', () => {
 
     expect(api.reorderEntries).not.toHaveBeenCalled();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
 
     expect(api.reorderEntries).toHaveBeenCalledTimes(1);
@@ -645,7 +705,7 @@ describe('EntryWorkspace ordering coordination', () => {
       'New',
     ]));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
@@ -726,7 +786,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']);
     });
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });

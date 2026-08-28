@@ -56,7 +56,12 @@ import {
   moveByOffset,
   reorderByIdentity,
 } from '../../components/sortable-list';
-import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
+import {
+  useAutosave,
+  useDraftCoordinator,
+  useDraftSection,
+  WORKSHOP_AUTOSAVE_DEBOUNCE_MS,
+} from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { EditorBackButton } from '../EditorBackButton';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
@@ -68,9 +73,6 @@ import {
   pickImageFile,
   styleNameError,
 } from './asset-files';
-
-
-const STYLE_ORDER_FLUSH_DELAY_MS = 800;
 
 type StyleListItem = WorkshopAuthoringStyleListV1['styles'][number];
 
@@ -106,7 +108,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
     revision: initial.revision,
     value: initial.content,
   }, adapter);
-  useAutosave(controller, 1_100);
+  useAutosave(controller);
   const editorRef = useRef<TextCodeEditorHandle>(null);
   const [selectedAsset, setSelectedAsset] = useState('');
   const [lineWrapping, setLineWrapping] = useState(true);
@@ -156,7 +158,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
       <div className="c-assets-style-editor__head">
         <div className="c-assets-style-editor__heading">
           <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
-          <WorkshopHelpHint label="CSS 引用规则">
+          <WorkshopHelpHint label="CSS 引用规则" size="compact">
             CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。
           </WorkshopHelpHint>
         </div>
@@ -312,7 +314,7 @@ export function AssetStylesWorkspace({
     }
   }, [styleListController.snapshot.state, styleItems]);
 
-  // 排序本地即时生效，800ms 防抖合并为一次 PUT;失败回滚到上次保存的顺序。
+  // 排序本地即时生效，统一自动保存防抖后合并为一次 PUT；失败回滚到上次保存的顺序。
   useEffect(() => {
     if (styleListController.snapshot.state !== 'dirty') return undefined;
     const timer = window.setTimeout(() => {
@@ -334,7 +336,7 @@ export function AssetStylesWorkspace({
           setWorkspaceMessage('无法保存 CSS 顺序，已还原为上次保存的顺序。');
         }
       })();
-    }, STYLE_ORDER_FLUSH_DELAY_MS);
+    }, WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [styleListController, styleListController.snapshot.state, styleListController.snapshot.generation, styleItems]);
 
@@ -579,7 +581,7 @@ export function AssetStylesWorkspace({
         <div className="c-panel__head">
           <div className="c-assets__title-row">
             <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
-            <WorkshopHelpHint label="上传图片">
+            <WorkshopHelpHint label="上传图片" size="compact">
               支持 JPEG、PNG 和静态 WebP，一次上传一张。上传后会自动调整尺寸并移除图片中的隐私信息。
             </WorkshopHelpHint>
           </div>

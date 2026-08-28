@@ -140,7 +140,7 @@ export function BasicInformationForm({
           <Field data-invalid={versionError !== null}>
             <div className="c-basic__label-group">
               <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
-              <WorkshopHelpHint label="版本号">
+              <WorkshopHelpHint label="版本号" size="compact">
                 格式：主.次.修，如 1.2.0；续版必须高于最新正式版本。
               </WorkshopHelpHint>
             </div>
@@ -163,7 +163,7 @@ export function BasicInformationForm({
             <div className="c-basic__label-row">
               <div className="c-basic__label-group">
                 <FieldLabel htmlFor="draft-display-name">作品名称</FieldLabel>
-                <WorkshopHelpHint label="作品名称">
+                <WorkshopHelpHint label="作品名称" size="compact">
                   可以随版本调整的公开标题。
                 </WorkshopHelpHint>
               </div>
@@ -185,7 +185,7 @@ export function BasicInformationForm({
             <div className="c-basic__label-row">
               <div className="c-basic__label-group">
                 <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
-                <WorkshopHelpHint label="短简介">
+                <WorkshopHelpHint label="短简介" size="compact">
                   用于目录卡片；README 可以承载更完整的说明。
                 </WorkshopHelpHint>
               </div>

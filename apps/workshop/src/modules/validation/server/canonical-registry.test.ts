@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { validationRulesetDescriptorCodec } from '@/modules/validation/domain';
-
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import {
   ValidationCanonicalError,
-  createValidationRulesetDescriptor,
   decodeValidationExecutionReport,
   decodeValidationSnapshot,
   encodeSubmissionContent,
@@ -14,9 +11,6 @@ import {
   sha256CanonicalJson,
 } from './canonical';
 import {
-  ValidationRulesetIntegrityError,
-  assertValidationRulesetDescriptor,
-  assertValidationRulesetRegistryIntegrity,
   createValidationRulesetRegistry,
 } from './registry';
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
@@ -25,10 +19,10 @@ import {
   createValidValidationSnapshot,
   validationTestIds,
 } from './test-fixtures';
-import { defineHashedValidationRule } from './types';
+import { defineValidationRule } from './types';
 
 describe('validation canonical identities and code registry', () => {
-  it('hashes snapshot and ruleset envelopes with deterministic JCS', () => {
+  it('hashes current snapshot envelopes with deterministic JCS', () => {
     const snapshot = createValidValidationSnapshot();
     const first = encodeValidationSnapshot(snapshot);
     const reordered = createValidValidationSnapshot({
@@ -52,10 +46,12 @@ describe('validation canonical identities and code registry', () => {
       data: { ...first.envelope.data, snapshotExtension: true },
     };
     const extendedIdentity = sha256CanonicalJson(extendedEnvelope);
-    expect(decodeValidationSnapshot(extendedEnvelope, {
+    const decodedExtended = decodeValidationSnapshot(extendedEnvelope, {
       snapshotHash: extendedIdentity.sha256,
       payloadBytes: new TextEncoder().encode(extendedIdentity.canonicalJson).byteLength,
-    })).toEqual(first);
+    });
+    expect(decodedExtended.envelope).toEqual(first.envelope);
+    expect(decodedExtended.snapshotHash).toBe(extendedIdentity.sha256);
 
     const extendedCatalog = {
       ...first.envelope.data.trustedCatalog,
@@ -65,13 +61,12 @@ describe('validation canonical identities and code registry', () => {
         extension: true,
       },
     };
-    const extendedCatalogHash = sha256CanonicalJson(extendedCatalog).sha256;
     const extendedCatalogSnapshot = {
       ...first.envelope,
       data: {
         ...first.envelope.data,
         trustedCatalog: extendedCatalog,
-        catalogHash: extendedCatalogHash,
+        catalogHash: first.envelope.data.catalogHash,
       },
     };
     const extendedCatalogIdentity = sha256CanonicalJson(extendedCatalogSnapshot);
@@ -82,7 +77,7 @@ describe('validation canonical identities and code registry', () => {
     });
     expect(normalized.envelope.data.trustedCatalog)
       .toEqual(first.envelope.data.trustedCatalog);
-    expect(normalized.envelope.data.catalogHash).toBe(extendedCatalogHash);
+    expect(normalized.envelope.data.catalogHash).toBe(first.envelope.data.catalogHash);
   });
 
   it('binds the verified Draft wire identity and fails closed on catalog or snapshot drift', () => {
@@ -130,19 +125,15 @@ describe('validation canonical identities and code registry', () => {
     )).not.toThrow();
   });
 
-  it('deep-freezes the canonical snapshot envelope before returning its hash', () => {
-    const encoded = encodeValidationSnapshot(createValidValidationSnapshot());
-    const dependencies = encoded.envelope.data.draft.data.dependencies as Record<
-      string,
-      string
-    >;
+  it('emits the current snapshot envelope with its canonical identity', () => {
+    const snapshot = createValidValidationSnapshot();
+    const encoded = encodeValidationSnapshot(snapshot);
 
-    expect(Object.isFrozen(encoded.envelope.data.draft.data.dependencies)).toBe(true);
-    expect(() => { dependencies.evil = '*'; }).toThrow();
+    expect(encoded.envelope.schemaVersion).toBe(1);
     expect(sha256CanonicalJson(encoded.envelope).sha256).toBe(encoded.snapshotHash);
   });
 
-  it('deep-freezes report and submission envelopes before returning hashes', async () => {
+  it('binds report and submission envelopes to their canonical hashes', async () => {
     const snapshot = createValidValidationSnapshot();
     const snapshotHash = encodeValidationSnapshot(snapshot).snapshotHash;
     const report = await runValidationRuleset({
@@ -157,11 +148,6 @@ describe('validation canonical identities and code registry', () => {
     if (encodedReport.envelope.data.status !== 'completed') {
       throw new Error('Expected an encoded completed report');
     }
-    const mutableSummary = encodedReport.envelope.data.summary as {
-      gate: 'passed' | 'blocked';
-    };
-    expect(Object.isFrozen(encodedReport.envelope.data.summary)).toBe(true);
-    expect(() => { mutableSummary.gate = 'blocked'; }).toThrow();
     expect(sha256CanonicalJson(encodedReport.envelope).sha256)
       .toBe(encodedReport.reportHash);
     const extendedReportEnvelope = {
@@ -185,151 +171,52 @@ describe('validation canonical identities and code registry', () => {
     const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
     if (!projection.success) throw new Error('Expected valid submission projection');
     const encodedContent = encodeSubmissionContent(projection.data);
-    const mutablePackage = encodedContent.envelope.data.package as {
-      displayName: string;
-    };
-    expect(Object.isFrozen(encodedContent.envelope.data.package)).toBe(true);
-    expect(() => { mutablePackage.displayName = 'Changed'; }).toThrow();
     expect(sha256CanonicalJson(encodedContent.envelope).sha256)
       .toBe(encodedContent.contentHash);
   });
 
-  it('derives definitionHash from a reviewable semantic fingerprint, never function text', () => {
-    const first = defineHashedValidationRule({
+  it('uses rulesetVersion as the active set identity and preserves rule order', () => {
+    const first = defineValidationRule({
       ruleId: 'test.rule',
       ruleVersion: '1',
-      semanticFingerprint: 'checks-one-contract-v1',
       target: 'snapshot',
       evaluate: () => [],
     });
-    const sameSemanticsDifferentFunction = defineHashedValidationRule({
-      ruleId: 'test.rule',
+    const second = defineValidationRule({
+      ruleId: 'test.second',
       ruleVersion: '1',
-      semanticFingerprint: 'checks-one-contract-v1',
-      target: 'snapshot',
-      evaluate: async () => Promise.resolve([]),
-    });
-    const changed = defineHashedValidationRule({
-      ruleId: 'test.rule',
-      ruleVersion: '1',
-      semanticFingerprint: 'checks-two-contracts-v1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    const changedTarget = defineHashedValidationRule({
-      ruleId: 'test.rule',
-      ruleVersion: '1',
-      semanticFingerprint: 'checks-one-contract-v1',
       target: 'entries',
       evaluate: () => [],
     });
-
-    expect(sameSemanticsDifferentFunction.definitionHash).toBe(first.definitionHash);
-    expect(changed.definitionHash).not.toBe(first.definitionHash);
-    expect(changedTarget.definitionHash).not.toBe(first.definitionHash);
-
     const registry = createValidationRulesetRegistry({
       rulesetVersion: 'v1',
-      rules: [{ definition: first, severity: 'error' }],
+      rules: [
+        { definition: first, severity: 'warning' },
+        { definition: second, severity: 'info' },
+      ],
     });
-    const changedRegistry = createValidationRulesetRegistry({
-      rulesetVersion: 'v1',
-      rules: [{ definition: changed, severity: 'error' }],
-    });
-    expect(changedRegistry.descriptor.manifestHash)
-      .not.toBe(registry.descriptor.manifestHash);
-    expect(() => assertValidationRulesetDescriptor(registry, changedRegistry.descriptor))
-      .toThrow(ValidationRulesetIntegrityError);
+    expect(registry.rulesetVersion).toBe('v1');
+    expect(registry.rules.map(({ definition }) => definition.ruleId))
+      .toEqual(['test.rule', 'test.second']);
   });
 
-  it('binds severity, target, definition hash and ordinal into the manifest hash', () => {
-    const descriptor = createValidationRulesetDescriptor({
-      rulesetVersion: 'v1',
-      rules: [{
-        ordinal: 0,
-        ruleId: 'test.rule',
-        ruleVersion: '1',
-        definitionHash: 'a'.repeat(64),
-        severity: 'warning',
-        target: 'entries',
-      }],
-    });
-    expect(descriptor.manifestHash).toMatch(/^[0-9a-f]{64}$/u);
-    expect(descriptor.rules[0]?.definitionHash).toBe('a'.repeat(64));
-    const envelope = validationRulesetDescriptorCodec.encode(descriptor);
-    expect(validationRulesetDescriptorCodec.decode(envelope).data).toEqual(descriptor);
-    expect(validationRulesetDescriptorCodec.decode({
-      ...envelope,
-      envelopeExtension: true,
-      data: { ...envelope.data, descriptorExtension: true },
-    })).toEqual(envelope);
-    expect(validationRulesetDescriptorCodec.safeDecode({
-      ...envelope,
-      schemaVersion: 2,
-    }).success).toBe(false);
-  });
-
-  it('fails closed when an executable definition drifts from its descriptor', () => {
-    const original = defineHashedValidationRule({
+  it('rejects empty sets and duplicate rule IDs within an active set', () => {
+    const rule = defineValidationRule({
       ruleId: 'test.rule',
       ruleVersion: '1',
-      semanticFingerprint: 'original-semantics-v1',
       target: 'snapshot',
       evaluate: () => [],
-    });
-    const replacement = defineHashedValidationRule({
-      ruleId: 'test.rule',
-      ruleVersion: '1',
-      semanticFingerprint: 'replacement-semantics-v1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    const registry = createValidationRulesetRegistry({
-      rulesetVersion: 'v1',
-      rules: [{ definition: original, severity: 'error' }],
-    });
-    const forged = {
-      ...registry,
-      rules: [{ ...registry.rules[0], definition: replacement }],
-    };
-
-    expect(() => assertValidationRulesetRegistryIntegrity(forged))
-      .toThrow(ValidationRulesetIntegrityError);
-  });
-
-  it('binds one in-process implementation to each explicit rule identity', () => {
-    const first = defineHashedValidationRule({
-      ruleId: 'test.process-identity',
-      ruleVersion: '1',
-      semanticFingerprint: 'one-reviewed-contract-v1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    const differentFunction = defineHashedValidationRule({
-      ruleId: 'test.process-identity',
-      ruleVersion: '1',
-      semanticFingerprint: 'one-reviewed-contract-v1',
-      target: 'snapshot',
-      evaluate: async () => [],
-    });
-
-    createValidationRulesetRegistry({
-      rulesetVersion: 'first',
-      rules: [{ definition: first, severity: 'error' }],
     });
     expect(() => createValidationRulesetRegistry({
-      rulesetVersion: 'second',
-      rules: [{ definition: differentFunction, severity: 'error' }],
-    })).toThrow(ValidationRulesetIntegrityError);
-  });
-
-  it('requires an explicit bounded semantic fingerprint', () => {
-    expect(() => defineHashedValidationRule({
-      ruleId: 'test.rule',
-      ruleVersion: '1',
-      semanticFingerprint: '',
-      target: 'snapshot',
-      evaluate: () => [],
+      rulesetVersion: 'v1',
+      rules: [],
+    })).toThrow();
+    expect(() => createValidationRulesetRegistry({
+      rulesetVersion: 'v1',
+      rules: [
+        { definition: rule, severity: 'error' },
+        { definition: rule, severity: 'warning' },
+      ],
     })).toThrow();
   });
 });

@@ -24,6 +24,13 @@ const workshopPublicationFailureSchemaV1 = z.object({
   ...durablePublicationFailureSchemaV1.shape,
 });
 
+function canRetryInactivePublication(
+  retryable: boolean,
+  retryAvailableAt: string | null,
+): boolean {
+  return retryable && retryAvailableAt === null;
+}
+
 const publicationAttemptIdentityShapeV1 = {
   attemptId: publicationAttemptIdSchema,
   reason: publicationAttemptReasonSchema,
@@ -144,15 +151,36 @@ export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
     });
   }
   if (
-    publication.status !== 'running'
-    && publication.status !== 'succeeded'
-    && publication.canRetry !== (publication.retryAvailableAt === null)
+    publication.status === 'pending'
+    && publication.canRetry !== canRetryInactivePublication(
+      true,
+      publication.retryAvailableAt,
+    )
   ) {
     context.addIssue({
       code: 'custom',
       path: ['retryAvailableAt'],
       message: 'Inactive publication retry availability must match its Registry lease',
     });
+  }
+  if (publication.status === 'failed') {
+    const latestAttempt = publication.attempts.at(-1);
+    if (latestAttempt?.status !== 'failed') {
+      context.addIssue({
+        code: 'custom',
+        path: ['attempts'],
+        message: 'Failed publication must end with a failed attempt',
+      });
+    } else if (publication.canRetry !== canRetryInactivePublication(
+      latestAttempt.failure.retryable,
+      publication.retryAvailableAt,
+    )) {
+      context.addIssue({
+        code: 'custom',
+        path: ['retryAvailableAt'],
+        message: 'Failed publication retry availability must match its failure and lease',
+      });
+    }
   }
   if (Date.parse(publication.updatedAt) < Date.parse(publication.createdAt)) {
     context.addIssue({
@@ -247,14 +275,24 @@ export const workshopPublicationOperationSchema = z.discriminatedUnion('status',
   if (
     (operation.canRetry && operation.retryAvailableAt !== null)
     || (
-      operation.status !== 'running'
-      && operation.canRetry !== (operation.retryAvailableAt === null)
+      operation.status === 'pending'
+      && operation.canRetry !== canRetryInactivePublication(
+        true,
+        operation.retryAvailableAt,
+      )
+    )
+    || (
+      operation.status === 'failed'
+      && operation.canRetry !== canRetryInactivePublication(
+        operation.failure.retryable,
+        operation.retryAvailableAt,
+      )
     )
   ) {
     context.addIssue({
       code: 'custom',
       path: ['retryAvailableAt'],
-      message: 'Publication operation retry availability must match its lease horizon',
+      message: 'Publication operation retry availability must match its failure and lease',
     });
   }
   if (!operation.packageId.startsWith(`${operation.packageType}:`)) {
@@ -294,15 +332,20 @@ export const getWorkshopPublicationStatusCommandSchemaV1 = createEnvelopeSchema(
 export const retryWorkshopPublicationCommandSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   z.object({
-    releasePublicationId: releasePublicationIdSchema,
     clientRequestId: z.uuidv7(),
   }),
 );
 
-export const workshopPublicationRetryMutationSchemaV1 = z.strictObject({
-  value: workshopPublicationStatusDataSchemaV1,
+export const workshopPublicationRetryReceiptSchemaV1 = z.strictObject({
+  releasePublicationId: releasePublicationIdSchema,
+  attemptId: publicationAttemptIdSchema,
   changed: z.boolean(),
 });
+
+export const workshopPublicationRetryResponseSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+  workshopPublicationRetryReceiptSchemaV1,
+);
 
 export type WorkshopPublicationStatusDataV1 = z.infer<
   typeof workshopPublicationStatusDataSchemaV1
@@ -326,3 +369,6 @@ export type RetryWorkshopPublicationCommandV1 = z.infer<
 >;
 export type RetryWorkshopPublicationInputV1 =
   RetryWorkshopPublicationCommandV1['data'];
+export type WorkshopPublicationRetryReceiptV1 = z.infer<
+  typeof workshopPublicationRetryReceiptSchemaV1
+>;

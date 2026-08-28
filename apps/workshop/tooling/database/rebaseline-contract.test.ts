@@ -84,7 +84,6 @@ function gateInput(
     },
     capabilities: {
       exactPurgeInventory: 'verified',
-      emptyRegistryRebuild: 'available',
     },
     expected: {
       targetJournalRows: targetJournal,
@@ -96,23 +95,56 @@ function gateInput(
 }
 
 describe('Workshop rebaseline contract', () => {
-  it('defaults to dry-run and accepts only the explicit apply flag', () => {
+  it('defaults to the safe in-place operation and gates destructive reset', () => {
     expect(parseWorkshopRebaselineArguments('preview', [])).toEqual({
       mode: 'dry-run',
+      operation: 'asset-in-place',
       allowRegistryUnready: false,
     });
     expect(parseWorkshopRebaselineArguments('preview', ['--', '--apply']))
-      .toEqual({ mode: 'apply', allowRegistryUnready: false });
+      .toEqual({
+        mode: 'apply',
+        operation: 'asset-in-place',
+        allowRegistryUnready: false,
+      });
+    expect(parseWorkshopRebaselineArguments('preview', ['--destructive-reset']))
+      .toEqual({
+        mode: 'dry-run',
+        operation: 'destructive-reset',
+        allowRegistryUnready: false,
+      });
+    expect(parseWorkshopRebaselineArguments('preview', [
+      '--destructive-reset',
+      '--apply',
+    ])).toEqual({
+      mode: 'apply',
+      operation: 'destructive-reset',
+      allowRegistryUnready: false,
+    });
     expect(parseWorkshopRebaselineArguments('production', [
       '--apply',
+      '--destructive-reset',
       '--allow-registry-unready',
-    ])).toEqual({ mode: 'apply', allowRegistryUnready: true });
+    ])).toEqual({
+      mode: 'apply',
+      operation: 'destructive-reset',
+      allowRegistryUnready: true,
+    });
+    expect(() => parseWorkshopRebaselineArguments('production', [
+      '--apply',
+      '--allow-registry-unready',
+    ])).toThrow();
+    expect(() => parseWorkshopRebaselineArguments('preview', [
+      '--asset-in-place',
+    ])).toThrow();
     expect(() => parseWorkshopRebaselineArguments('preview', [
       '--apply',
       '--allow-registry-unready',
     ])).toThrow();
     expect(() => parseWorkshopRebaselineArguments('preview', ['--force']))
-      .toThrow('Usage: pnpm workshop:db:rebaseline:preview [--apply]');
+      .toThrow(
+        'Usage: pnpm workshop:db:rebaseline:preview [--apply] [--destructive-reset]',
+      );
     expect(() => parseWorkshopRebaselineArguments(
       'preview',
       ['--apply', '--force'],
@@ -134,6 +166,9 @@ describe('Workshop rebaseline contract', () => {
     const sequence = createWorkshopRebaselineApplySequence('preview');
     const position = (step: string) => sequence.indexOf(step);
 
+    expect(position('drain-issued-upload-grants')).toBeLessThan(
+      position('purge-exact-preview-external-objects'),
+    );
     expect(position('purge-exact-preview-external-objects')).toBeLessThan(
       position('destructive-preview-database-rebaseline'),
     );
@@ -141,9 +176,9 @@ describe('Workshop rebaseline contract', () => {
       position('require-compatible-preview-worker-version'),
     );
     expect(position('require-compatible-preview-worker-version')).toBeLessThan(
-      position('rebuild-empty-registry'),
+      position('publish-and-certify-empty-registry'),
     );
-    expect(position('rebuild-empty-registry')).toBeLessThan(
+    expect(position('publish-and-certify-empty-registry')).toBeLessThan(
       position('release-preview-write-fence-after-smoke'),
     );
   });
@@ -277,7 +312,6 @@ describe('Workshop rebaseline contract', () => {
       },
       capabilities: {
         exactPurgeInventory: 'unavailable',
-        emptyRegistryRebuild: 'unavailable',
       },
     }));
 
@@ -285,7 +319,6 @@ describe('Workshop rebaseline contract', () => {
       'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
       'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
       'DATABASE_HAS_OPEN_TRANSACTIONS',
-      'EMPTY_REGISTRY_REBUILD_UNAVAILABLE',
       'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
     ]);
   });

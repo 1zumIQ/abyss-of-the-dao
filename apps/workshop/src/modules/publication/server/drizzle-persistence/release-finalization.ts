@@ -228,7 +228,6 @@ function exactExistingReleaseLineage(
     | 'snapshotHash'
     | 'validationRunId'
     | 'rulesetVersion'
-    | 'rulesetManifestHash'
     | 'reportHash'
     | 'contentHash'
     | 'packageId'
@@ -247,7 +246,6 @@ function exactExistingReleaseLineage(
     && row.snapshotHash === lineage.snapshotHash
     && row.validationRunId === lineage.validationRunId
     && row.rulesetVersion === lineage.rulesetVersion
-    && row.rulesetManifestHash === lineage.rulesetManifestHash
     && row.reportHash === lineage.reportHash
     && row.contentHash === lineage.contentHash
     && row.packageId === lineage.packageId
@@ -503,7 +501,6 @@ function sameReleaseReplay(
     && row.snapshotHash === lineage.snapshotHash
     && row.validationRunId === lineage.validationRunId
     && row.rulesetVersion === lineage.rulesetVersion
-    && row.rulesetManifestHash === lineage.rulesetManifestHash
     && row.reportHash === lineage.reportHash
     && row.contentHash === lineage.contentHash
     && row.packageId === lineage.packageId
@@ -1053,7 +1050,7 @@ export async function completeFinalization(
   }
   if (
     sourcePackage.deletedAt !== null
-    || workflow.status !== 'publishing'
+    || workflow.status !== 'approved'
     || quotaAllocation?.workItemId !== workflow.workItemId
   ) return failure('state_conflict');
   if (
@@ -1083,7 +1080,7 @@ export async function completeFinalization(
   }).where(and(
     eq(workshopPackageVersionWorkflows.packageRecordId, lineage.packageRecordId),
     eq(workshopPackageVersionWorkflows.workItemId, lineage.workItemId),
-    eq(workshopPackageVersionWorkflows.status, 'publishing'),
+    eq(workshopPackageVersionWorkflows.status, 'approved'),
   )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
   const [publicationUpdated] = await transaction.update(workshopReleasePublications).set({
     status: 'succeeded',
@@ -1212,19 +1209,6 @@ export async function recordFailure(
   )).returning({ attemptId: workshopPublicationAttempts.attemptId });
   if (!failed) {
     throw new Error('Workshop publication failure lost its locked attempt');
-  }
-  const [workflowUpdated] = await transaction.update(
-    workshopPackageVersionWorkflows,
-  ).set({
-    status: 'publish_failed',
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopPackageVersionWorkflows.packageRecordId, publication.packageRecordId),
-    eq(workshopPackageVersionWorkflows.workItemId, publication.workItemId),
-    eq(workshopPackageVersionWorkflows.status, 'publishing'),
-  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
-  if (!workflowUpdated) {
-    throw new Error('Workshop publication failure lost its workflow transition');
   }
   return success(Object.freeze({ changed: true }));
 }

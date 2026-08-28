@@ -91,8 +91,11 @@ async function writeLocalWranglerConfig(): Promise<void> {
     rules: generated.rules,
     assets: generated.assets,
     vars: {
+      DAOYUAN_AUTH_ORIGIN: CLOUDFLARE_PREVIEW_ORIGIN,
+      DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 0x41).toString('base64'),
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      PUBLIC_SITE_ORIGIN: CLOUDFLARE_PREVIEW_ORIGIN,
     },
   };
   await writeFile(

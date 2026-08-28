@@ -26,6 +26,7 @@ import {
   type LoreCategoryRouteParams,
   type LoreEntryRouteParams,
 } from '@daoyuan/catalog/lore/routes';
+import { projectManagedImagesToAssetOrigin } from '@/modules/catalog/images/server/managed-image-origin';
 import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 export type WikiLoreIndexData = LoreIndexData;
 
@@ -61,9 +62,9 @@ export async function getLoreCategoryData(
   if (categoryIndexEntries.length === 0) return null;
 
   const categoryEntries = await Promise.all(
-    categoryIndexEntries.map(async (entry) => (
+    categoryIndexEntries.map(async (entry) => projectLoreAssetOrigin((
       await loadLoreEntry(indexData.version, entry.id)
-    ).entry),
+    ).entry)),
   );
 
   return {
@@ -90,6 +91,7 @@ export async function getLoreEntryData(
 
   const file = await loadLoreEntry(indexData.version, indexEntry.id);
   if (file.entry.category !== category || !matchesLoreEntrySlug(rawEntry, file.entry)) return null;
+  const projectedEntry = projectLoreAssetOrigin(file.entry);
 
   const categoryEntries = indexData.entries.filter((entry) => entry.category === category);
   const entryIndex = categoryEntries.findIndex((entry) => entry.id === file.entry.id);
@@ -97,12 +99,19 @@ export async function getLoreEntryData(
   return {
     ...indexData,
     category,
-    entry: file.entry,
+    entry: projectedEntry,
     previousEntry: entryIndex > 0 ? categoryEntries[entryIndex - 1] : null,
     nextEntry: entryIndex >= 0 && entryIndex < categoryEntries.length - 1
       ? categoryEntries[entryIndex + 1]
       : null,
     categoryEntries,
+  };
+}
+
+function projectLoreAssetOrigin(entry: LoreRecord): LoreRecord {
+  return {
+    ...entry,
+    images: projectManagedImagesToAssetOrigin(entry.images),
   };
 }
 

@@ -33,6 +33,7 @@ const ids = {
   authoringSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac37113',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac37114',
   artifactObject: '019b1022-8a8e-7a86-96e8-3d458ac37115',
+  ambiguousRequest: '019b1022-8a8e-7a86-96e8-3d458ac37116',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -306,13 +307,11 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
         snapshot_id, request_id, environment, trust_domain, generation,
         source_hash, index_object_id, index_pathname, index_sha256,
         index_byte_length, status, descriptor_envelope, descriptor_hash,
-        signature_algorithm, signing_key_id, descriptor_created_at,
-        descriptor_expires_at, published_pointer_etag, objects_verified_at,
-        published_at, recorded_at, updated_at
+        published_pointer_etag, objects_verified_at, published_at, recorded_at,
+        updated_at
       ) values (
         $1, $2, 'preview', 'preview', 1, $3, $4, $5, $6, 512,
-        'published', $7::jsonb, $8, 'Ed25519', 'preview-key', $9, $10,
-        'current-etag', $9, $9, $11, $9
+        'published', $7::jsonb, $8, 'current-etag', $9, $9, $10, $9
       )
     `, [
       ids.snapshot,
@@ -324,25 +323,12 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       JSON.stringify(descriptorEnvelope),
       'a'.repeat(64),
       descriptorEnvelope.createdAt,
-      descriptorEnvelope.expiresAt,
       '2026-07-20T01:10:00.000Z',
     ]);
     await testDatabase.database.query(`
       insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
       values ('preview', $1, 0)
     `, [ids.snapshot]);
-    await testDatabase.database.query(`
-      insert into workshop_package_release_registry_states (
-        release_id, package_record_id, release_document_object_id,
-        first_visible_snapshot_id, first_visible_generation, first_visible_at
-      ) values ($1, $2, $3, $4, 1, $5)
-    `, [
-      ids.release,
-      ids.packageRecord,
-      ids.releaseDocument,
-      ids.snapshot,
-      descriptorEnvelope.createdAt,
-    ]);
   });
 }
 
@@ -421,17 +407,68 @@ describe('Drizzle Registry availability authority', () => {
     });
   });
 
-  it('fails closed when successful release visibility history is missing', async () => {
+  it('fails closed when the successful request has no published snapshot', async () => {
     await seedSuccessfulReleaseLedger();
     await withReplicaRole(async () => {
       await testDatabase.database.query(`
-        delete from workshop_package_release_registry_states
-        where release_id = $1
-      `, [ids.release]);
+        delete from workshop_registry_snapshots where snapshot_id = $1
+      `, [ids.snapshot]);
     });
 
     await expect(inTransaction((transaction) => (
       authority.readCurrentPackageAvailabilityTarget(
+        transaction,
+        ids.packageRecord,
+      )
+    ))).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('fails closed when succeeded request history is ambiguous', async () => {
+    await seedSuccessfulReleaseLedger();
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        insert into workshop_registry_publication_requests (
+          request_id, environment, trust_domain, kind, idempotency_key,
+          package_record_id, release_publication_id, planned_release_id,
+          source_availability_revision, source_changed_at, source_envelope,
+          source_hash, status, allocated_generation, completed_at
+        ) values (
+          $1, 'preview', 'preview', 'release_published', $2, $3, $4, $5,
+          0, $6, $7::jsonb, $8, 'succeeded', 2, $9
+        )
+      `, [
+        ids.ambiguousRequest,
+        `release-duplicate:${ids.publication}`,
+        ids.packageRecord,
+        ids.publication,
+        ids.release,
+        publishedAt,
+        JSON.stringify(releaseSourceEnvelope),
+        releaseSourceHash,
+        '2026-07-20T01:31:00.000Z',
+      ]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentReleasePackageAuthorityBase(
+        transaction,
+        ids.packageRecord,
+      )
+    ))).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('fails closed when the ReleaseDocument object is not verified', async () => {
+    await seedSuccessfulReleaseLedger();
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        update workshop_registry_objects
+        set status = 'written', verified_at = null
+        where object_id = $1
+      `, [ids.releaseDocument]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentReleasePackageAuthorityBase(
         transaction,
         ids.packageRecord,
       )

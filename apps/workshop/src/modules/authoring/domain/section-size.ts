@@ -1,6 +1,10 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import type { AuthoringDraftDataV1, DraftEntryV1 } from '@/modules/content/domain';
+import type {
+  AuthoringDraftSliceAddressV1,
+  DraftEntryV1,
+  ReadonlyAuthoringDraftDataV1,
+} from '@/modules/content/domain';
 
 import { WorkshopAuthoringError } from './contracts';
 
@@ -64,9 +68,30 @@ export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
  * invariant is the authoritative write guard for server-generated mutations as well.
  */
 export function requireWorkshopAuthoringDraftSectionSizes(
-  draft: AuthoringDraftDataV1,
+  draft: ReadonlyAuthoringDraftDataV1,
 ): void {
   requireWorkshopAuthoringReadmeSize(draft.readme);
   Object.values(draft.styles).forEach(requireWorkshopAuthoringStyleSize);
   Object.values(draft.entries).forEach(requireWorkshopAuthoringEntrySize);
+}
+
+export function requireWorkshopAuthoringChangedSliceSizes(
+  draft: ReadonlyAuthoringDraftDataV1,
+  changedSlices: readonly AuthoringDraftSliceAddressV1[],
+): void {
+  for (const address of changedSlices) {
+    if (address.kind === 'readme') {
+      requireWorkshopAuthoringReadmeSize(draft.readme);
+      continue;
+    }
+    if (address.kind === 'style') {
+      const content = draft.styles[address.itemKey];
+      if (content !== undefined) requireWorkshopAuthoringStyleSize(content);
+      continue;
+    }
+    if (address.kind === 'entry') {
+      const entry = draft.entries[address.itemKey];
+      if (entry !== undefined) requireWorkshopAuthoringEntrySize(entry);
+    }
+  }
 }

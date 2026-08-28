@@ -1,21 +1,22 @@
 import { WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES } from '@/modules/identity/server';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 import {
+  commitWorkshopProfileMutation,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
   createWorkshopRequestIdentity,
 } from '@/modules/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
-import { createWorkshopAuthoringRequestService } from './request-service';
-import { createWorkshopAuthoringService } from './service';
+import { createWorkshopPackageDraft } from './package-create';
+import { createWorkshopDraftEntry } from './section-mutations';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -65,7 +66,7 @@ async function createRequest(cookieName = 'daoyuan-session-development') {
     username: 'snow',
     displayName: 'Snow',
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environmentValues));
+  }, readAuthSessionRuntimeConfig(environmentValues), DAOYUAN_WIKI_LEGAL_VERSION);
   return new Request('https://daoyuan.example/workshop/api/authoring', {
     headers: { Cookie: `${cookieName}=${token}` },
   });
@@ -84,14 +85,38 @@ function createRequestService() {
     () => profileIds.next().value ?? profileId,
     () => new Date('2026-07-18T08:00:00.000Z'),
   );
-  const authoring = createWorkshopAuthoringService(
-    createDrizzleAuthoringPersistence(),
-    () => authoringIds.next().value ?? entryRecordId,
-  );
-  return createWorkshopAuthoringRequestService(
-    createWorkshopRequestIdentity(identity),
-    authoring,
-  );
+  const requestIdentity = createWorkshopRequestIdentity(identity);
+  const generateAuthoringId = () => authoringIds.next().value ?? entryRecordId;
+  return Object.freeze({
+    async createMod(request: Request, command: Parameters<typeof createWorkshopPackageDraft>[3], environmentValues: Readonly<Record<string, string | undefined>>) {
+      const outcome = await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await createWorkshopPackageDraft(
+            actor,
+            transaction,
+            'mod',
+            command,
+            generateAuthoringId,
+          ),
+        ),
+        environmentValues,
+      );
+      return outcome.result;
+    },
+    async createEntry(request: Request, command: Parameters<typeof createWorkshopDraftEntry>[2], environmentValues: Readonly<Record<string, string | undefined>>) {
+      const outcome = await requestIdentity.withMutationActor(
+        request,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await createWorkshopDraftEntry(actor, transaction, command, {
+            generateEntryId: generateAuthoringId,
+          }),
+        ),
+        environmentValues,
+      );
+      return outcome.result;
+    },
+  });
 }
 
 describe('authenticated Workshop authoring transaction composition', () => {

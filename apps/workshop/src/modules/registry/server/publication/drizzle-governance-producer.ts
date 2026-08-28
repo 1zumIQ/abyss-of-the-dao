@@ -9,19 +9,22 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import { publisherIdSchema } from '@/modules/content/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/dymod/domain/artifact-media';
+import {
+  projectRegistryWithdrawnPackageV1,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
-  registryReleasePublishedPackageSchemaV1,
-  registrySnapshotPublicationSourceCodec,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
-  type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-index';
 import {
-  workshopPackageReleaseRegistryStates,
+  registryReleasePublishedPackageSchemaV1,
+  registrySnapshotPublicationSourceCodec,
+  type RegistrySnapshotPublicationSourceReadData,
+} from '@/modules/registry/domain/snapshot-publication';
+import {
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
@@ -30,6 +33,7 @@ import {
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
 } from '@/platform/database/schema';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
 import {
   createRegistryAvailabilityGovernanceProducer,
@@ -40,7 +44,6 @@ import {
   type RegistryReleaseAvailabilityTarget,
   type RegistryReleasePackageAuthorityBase,
 } from './governance-producer';
-import { projectRegistryWithdrawnPackageV1 } from './index-composer';
 import {
   RegistryPublicationPersistenceError,
   type RegistryPublicationEnvironment,
@@ -341,30 +344,26 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     const releaseIds = releases.map(({ releaseId }) => releaseId);
     const publicationIds = releases.map(({ releasePublicationId }) => releasePublicationId);
 
-    const [requests, states] = await Promise.all([
-      transaction.select({
-        requestId: workshopRegistryPublicationRequests.requestId,
-        packageRecordId: workshopRegistryPublicationRequests.packageRecordId,
-        releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
-        plannedReleaseId: workshopRegistryPublicationRequests.plannedReleaseId,
-        sourceChangedAt: workshopRegistryPublicationRequests.sourceChangedAt,
-        sourceEnvelope: workshopRegistryPublicationRequests.sourceEnvelope,
-        sourceHash: workshopRegistryPublicationRequests.sourceHash,
-      }).from(workshopRegistryPublicationRequests).where(and(
-        eq(workshopRegistryPublicationRequests.environment, environment),
-        eq(workshopRegistryPublicationRequests.trustDomain, environment),
-        eq(workshopRegistryPublicationRequests.kind, 'release_published'),
-        eq(workshopRegistryPublicationRequests.status, 'succeeded'),
-        eq(workshopRegistryPublicationRequests.packageRecordId, packageRecordId),
-        inArray(
-          workshopRegistryPublicationRequests.releasePublicationId,
-          publicationIds,
-        ),
-      )),
-      transaction.select().from(workshopPackageReleaseRegistryStates).where(
-        inArray(workshopPackageReleaseRegistryStates.releaseId, releaseIds),
+    const requests = await transaction.select({
+      requestId: workshopRegistryPublicationRequests.requestId,
+      packageRecordId: workshopRegistryPublicationRequests.packageRecordId,
+      releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
+      plannedReleaseId: workshopRegistryPublicationRequests.plannedReleaseId,
+      sourceChangedAt: workshopRegistryPublicationRequests.sourceChangedAt,
+      sourceEnvelope: workshopRegistryPublicationRequests.sourceEnvelope,
+      sourceHash: workshopRegistryPublicationRequests.sourceHash,
+      allocatedGeneration: workshopRegistryPublicationRequests.allocatedGeneration,
+    }).from(workshopRegistryPublicationRequests).where(and(
+      eq(workshopRegistryPublicationRequests.environment, environment),
+      eq(workshopRegistryPublicationRequests.trustDomain, environment),
+      eq(workshopRegistryPublicationRequests.kind, 'release_published'),
+      eq(workshopRegistryPublicationRequests.status, 'succeeded'),
+      eq(workshopRegistryPublicationRequests.packageRecordId, packageRecordId),
+      inArray(
+        workshopRegistryPublicationRequests.releasePublicationId,
+        publicationIds,
       ),
-    ]);
+    ));
     const requestByReleaseId = new Map<string, typeof requests[number]>();
     for (const request of requests) {
       if (request.plannedReleaseId === null || requestByReleaseId.has(
@@ -374,38 +373,47 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       }
       requestByReleaseId.set(request.plannedReleaseId, request);
     }
-    const stateByReleaseId = new Map(states.map((state) => [state.releaseId, state]));
     if (
       pkg.firstPublishedAt === null
       || requestByReleaseId.size !== releases.length
-      || stateByReleaseId.size !== releases.length
     ) {
       fail('data_integrity', 'Registry release visibility history is incomplete');
     }
 
-    const objectIds = states.map(({ releaseDocumentObjectId }) => (
-      releaseDocumentObjectId
-    ));
-    const snapshotIds = states.flatMap(({ firstVisibleSnapshotId }) => (
-      firstVisibleSnapshotId === null ? [] : [firstVisibleSnapshotId]
-    ));
-    const [objects, snapshots] = await Promise.all([
-      transaction.select().from(workshopRegistryObjects).where(inArray(
-        workshopRegistryObjects.objectId,
-        objectIds,
+    const [snapshots, objects] = await Promise.all([
+      transaction.select().from(workshopRegistrySnapshots).where(inArray(
+        workshopRegistrySnapshots.requestId,
+        requests.map(({ requestId }) => requestId),
       )),
-      snapshotIds.length === 0
-        ? Promise.resolve([])
-        : transaction.select().from(workshopRegistrySnapshots).where(inArray(
-            workshopRegistrySnapshots.snapshotId,
-            snapshotIds,
-          )),
+      transaction.select().from(workshopRegistryObjects).where(and(
+        eq(workshopRegistryObjects.environment, environment),
+        eq(workshopRegistryObjects.kind, 'release_document'),
+        inArray(workshopRegistryObjects.plannedReleaseId, releaseIds),
+      )),
     ]);
-    const objectById = new Map(objects.map((object) => [object.objectId, object]));
-    const snapshotById = new Map(snapshots.map((snapshot) => [
-      snapshot.snapshotId,
-      snapshot,
-    ]));
+    const snapshotByRequestId = new Map<string, typeof snapshots[number]>();
+    for (const snapshot of snapshots) {
+      if (snapshotByRequestId.has(snapshot.requestId)) {
+        fail('data_integrity', 'Registry release snapshot history is ambiguous');
+      }
+      snapshotByRequestId.set(snapshot.requestId, snapshot);
+    }
+    const objectByReleaseId = new Map<string, typeof objects[number]>();
+    for (const object of objects) {
+      if (
+        object.plannedReleaseId === null
+        || objectByReleaseId.has(object.plannedReleaseId)
+      ) {
+        fail('data_integrity', 'Registry ReleaseDocument history is ambiguous');
+      }
+      objectByReleaseId.set(object.plannedReleaseId, object);
+    }
+    if (
+      snapshotByRequestId.size !== releases.length
+      || objectByReleaseId.size !== releases.length
+    ) {
+      fail('data_integrity', 'Registry release publication closure is incomplete');
+    }
 
     const projectedReleases = releases.map((release) => {
       if (
@@ -416,30 +424,26 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         fail('data_integrity', 'Registry release artifact authority is incomplete');
       }
       const request = requestByReleaseId.get(release.releaseId);
-      const state = stateByReleaseId.get(release.releaseId);
-      const object = state === undefined
+      const object = objectByReleaseId.get(release.releaseId);
+      const snapshot = request === undefined
         ? undefined
-        : objectById.get(state.releaseDocumentObjectId);
-      const snapshot = state?.firstVisibleSnapshotId === null
-        || state?.firstVisibleSnapshotId === undefined
-        ? undefined
-        : snapshotById.get(state.firstVisibleSnapshotId);
+        : snapshotByRequestId.get(request.requestId);
       if (
         request === undefined
-        || state === undefined
         || object === undefined
         || snapshot === undefined
         || request.packageRecordId !== release.packageRecordId
         || request.releasePublicationId !== release.releasePublicationId
         || request.plannedReleaseId !== release.releaseId
         || request.sourceChangedAt?.getTime() !== release.publishedAt.getTime()
-        || state.packageRecordId !== release.packageRecordId
-        || state.firstVisibleGeneration === null
-        || state.firstVisibleAt === null
+        || request.allocatedGeneration === null
         || snapshot.requestId !== request.requestId
         || snapshot.sourceHash !== request.sourceHash
-        || snapshot.generation !== state.firstVisibleGeneration
+        || snapshot.environment !== environment
+        || snapshot.trustDomain !== environment
+        || snapshot.generation !== request.allocatedGeneration
         || snapshot.status !== 'published'
+        || snapshot.publishedAt === null
         || object.environment !== environment
         || object.trustDomain !== environment
         || object.kind !== 'release_document'

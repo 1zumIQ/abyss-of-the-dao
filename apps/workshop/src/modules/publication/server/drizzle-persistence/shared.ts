@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
-import { z } from 'zod';
 
 import {
   publicationAttemptDataSchemaV1,
@@ -61,13 +60,15 @@ export async function readStatementTimestamp(
   transaction: WorkshopDatabaseTransaction,
 ): Promise<string> {
   const [row] = await transaction.select({
-    // Drizzle maps timestamptz to millisecond-precision Date. Round upward so
-    // replaying the value into a later guarded statement cannot move time
+    // Reuse the timestamp column decoder for the raw expression. Round upward
+    // so replaying the value into a later guarded statement cannot move time
     // behind a previous microsecond-precision database update.
     timestamp: sql<Date>`date_trunc('milliseconds', statement_timestamp())
-      + interval '1 millisecond'`,
+      + interval '1 millisecond'`
+      .mapWith(workshopReleasePublications.updatedAt),
   }).from(sql`(select 1) as workshop_publication_clock`);
-  return z.coerce.date().parse(row?.timestamp).toISOString();
+  if (!row) throw new TypeError('Publication database clock row is missing');
+  return iso(row.timestamp);
 }
 
 export type PublicationRow = typeof workshopReleasePublicationLineage.$inferSelect;

@@ -5,32 +5,28 @@ import {
   createVercelRegistryCurrentPointerStore,
   createVercelRegistryReadinessBlobPort,
 } from '@/platform/blob/server/vercel-blob-adapter';
-import {
-  isAuthenticWorkshopBlobConfigurationError,
-  resolveWorkshopRuntimeBlobConfig,
-  WorkshopBlobConfigurationError,
-} from '@/platform/blob/server/runtime-config';
+import { resolveWorkshopRuntimeBlobConfig } from '@/platform/blob/server/runtime-config';
 
-export const resolveWorkshopBlobProviderConfig = resolveWorkshopRuntimeBlobConfig;
-export const WorkshopBlobProviderRuntimeConfigurationError =
-  WorkshopBlobConfigurationError;
-export const isAuthenticWorkshopBlobProviderRuntimeConfigurationError =
-  isAuthenticWorkshopBlobConfigurationError;
+export {
+  isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
+  resolveWorkshopBlobProviderConfig,
+  WorkshopBlobProviderRuntimeConfigurationError,
+} from './blob-config';
 
 export function createWorkshopBlobPlatform(
-  config = resolveWorkshopBlobProviderConfig(),
+  config = resolveWorkshopRuntimeBlobConfig(),
 ) {
   return createVercelBlobPlatform(config);
 }
 
 export function createWorkshopRegistryCurrentPointerStore(
-  config = resolveWorkshopBlobProviderConfig(),
+  config = resolveWorkshopRuntimeBlobConfig(),
 ) {
   return createVercelRegistryCurrentPointerStore(config);
 }
 
 export function createWorkshopRegistryReadinessBlobPort(
-  config = resolveWorkshopBlobProviderConfig(),
+  config = resolveWorkshopRuntimeBlobConfig(),
 ) {
   return createVercelRegistryReadinessBlobPort(config);
 }

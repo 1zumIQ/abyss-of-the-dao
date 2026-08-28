@@ -510,6 +510,8 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
 type TavernFixture = {
   characterId: string;
   calls: Record<string, number>;
+  initialPublicApi?: unknown;
+  publicApiWait?: Promise<void>;
   emitChatChanged(): void;
   emitButtonClicked(name: string): void;
 };
@@ -541,12 +543,14 @@ async function clickScriptButton(page: Page, name: string): Promise<void> {
 async function installWorkshopBootstrap(
   page: Page,
   bundleUrl: string,
+  options: Readonly<{ waitForPublicApiBeforeLoad?: boolean }> = {},
 ): Promise<void> {
-  await page.evaluate(async (url) => {
+  await page.evaluate(async ({ url, waitForPublicApiBeforeLoad }) => {
     type Subscription = Readonly<{ stop(): void }>;
     type FixtureState = TavernFixture & {
       cardName: string;
       bindings: { primary: string | null; additional: string[] };
+      globalEvents: EventTarget;
       listeners: Map<string, Set<(...args: unknown[]) => void>>;
       regexes: unknown[];
       worldbooks: Record<string, unknown[]>;
@@ -560,6 +564,7 @@ async function installWorkshopBootstrap(
       cardName: '桃幽',
       bindings: { primary: null, additional: [] },
       calls: {},
+      globalEvents: new EventTarget(),
       listeners: new Map<string, Set<(...args: unknown[]) => void>>(),
       regexes: [],
       worldbooks: {},
@@ -580,6 +585,14 @@ async function installWorkshopBootstrap(
     const count = (name: string) => {
       fixture.calls[name] = (fixture.calls[name] ?? 0) + 1;
     };
+    const currentCharacterData = () => ({
+      extensions: {
+        regex_scripts: structuredClone(fixture.regexes),
+        ...(fixture.bindings.primary === null
+          ? {}
+          : { world: fixture.bindings.primary }),
+      },
+    });
     let runner = document.querySelector<HTMLIFrameElement>(
       'iframe[data-js-slash-runner]',
     );
@@ -590,7 +603,35 @@ async function installWorkshopBootstrap(
       document.body.append(runner);
     }
     const runnerWindow = runner.contentWindow as Window & Record<string, unknown>;
+    const bindGlobal = (name: string): void => {
+      Object.defineProperty(runnerWindow, name, {
+        configurable: true,
+        get: () => (window as unknown as Record<string, unknown>)[name],
+      });
+    };
     Object.assign(runnerWindow, {
+      initializeGlobal(name: string, value: unknown) {
+        (window as unknown as Record<string, unknown>)[name] = value;
+        fixture.globalEvents.dispatchEvent(
+          new Event(`global_${name}_initialized`),
+        );
+      },
+      waitGlobalInitialized(name: string): Promise<void> {
+        if (Object.hasOwn(window, name)) {
+          bindGlobal(name);
+          return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+          fixture.globalEvents.addEventListener(
+            `global_${name}_initialized`,
+            () => {
+              bindGlobal(name);
+              resolve();
+            },
+            { once: true },
+          );
+        });
+      },
       getCurrentCharacterId() {
         count('getCurrentCharacterId');
         return fixture.characterId;
@@ -599,25 +640,9 @@ async function installWorkshopBootstrap(
         count('getCurrentCharacterName');
         return fixture.cardName;
       },
-      getWorldbookNames() {
-        count('getWorldbookNames');
-        return Object.keys(fixture.worldbooks);
-      },
       getCharWorldbookNames() {
         count('getCharWorldbookNames');
         return structuredClone(fixture.bindings);
-      },
-      getWorldbook(name: string) {
-        count('getWorldbook');
-        return structuredClone(fixture.worldbooks[name] ?? []);
-      },
-      getTavernRegexes() {
-        count('getTavernRegexes');
-        return structuredClone(fixture.regexes);
-      },
-      replaceTavernRegexes(regexes: unknown[]) {
-        count('replaceTavernRegexes');
-        fixture.regexes = structuredClone(regexes);
       },
       createOrReplaceWorldbook(name: string, entries: unknown[]) {
         count('createOrReplaceWorldbook');
@@ -629,13 +654,6 @@ async function installWorkshopBootstrap(
             listener(name, structuredClone(fixture.worldbooks[name]));
           }
         });
-      },
-      rebindCharWorldbooks(
-        _character: string,
-        bindings: FixtureState['bindings'],
-      ) {
-        count('rebindCharWorldbooks');
-        fixture.bindings = structuredClone(bindings);
       },
       builtin: {
         saveSettings: async () => undefined,
@@ -665,6 +683,28 @@ async function installWorkshopBootstrap(
           },
         };
       },
+      eventRemoveListener(
+        event: string,
+        listener: (...args: unknown[]) => void,
+      ) {
+        count('eventRemoveListener');
+        const listeners = fixture.listeners.get(event);
+        listeners?.delete(listener);
+        if (listeners?.size === 0) fixture.listeners.delete(event);
+      },
+      setCurrentCharLorebooks(input: unknown) {
+        count('setCurrentCharLorebooks');
+        if (
+          typeof input !== 'object'
+          || input === null
+          || !Array.isArray((input as { additional?: unknown }).additional)
+        ) {
+          throw new TypeError('Invalid character Worldbook bindings');
+        }
+        fixture.bindings.additional = structuredClone(
+          (input as { additional: string[] }).additional,
+        );
+      },
       getButtonEvent(name: string) {
         count('getButtonEvent');
         return `button-event:${name}`;
@@ -679,27 +719,78 @@ async function installWorkshopBootstrap(
       },
       SillyTavern: {
         getContext() {
+          const characterData = currentCharacterData();
           return {
+            characterId: 0,
+            characters: [{
+              avatar: fixture.characterId,
+              data: characterData,
+              json_data: JSON.stringify(characterData),
+            }],
+            extensionSettings: {
+              disabledExtensions: [],
+              character_allowed_regex: [fixture.characterId],
+              preset_allowed_regex: {},
+              regex: [],
+            },
             getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
-            loadWorldInfo: async (name: string) => (
-              structuredClone(fixture.worldbooks[name] ?? [])
-            ),
+            getPresetManager: () => null,
+            writeExtensionFieldBulk: async () => ({
+              updated: [],
+              skipped: [],
+              failed: [],
+            }),
           };
         },
       },
-      async fetch(_input: RequestInfo | URL, init?: RequestInit) {
+      async fetch(input: RequestInfo | URL, init?: RequestInit) {
+        const inputUrl = typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+        const pathname = new URL(inputUrl, window.location.href).pathname;
         const body = typeof init?.body === 'string'
           ? JSON.parse(init.body) as { name?: unknown }
           : {};
-        const entries = typeof body.name === 'string'
-          ? fixture.worldbooks[body.name] ?? []
-          : [];
+        let value: unknown;
+        if (pathname === '/api/worldinfo/list') {
+          value = Object.keys(fixture.worldbooks).map((fileId) => ({
+            file_id: fileId,
+          }));
+        } else if (pathname === '/api/characters/get') {
+          value = {
+            data: currentCharacterData(),
+          };
+        } else if (pathname === '/api/settings/get') {
+          value = {
+            settings: JSON.stringify({
+              world_info_settings: {
+                world_info: {
+                  charLore: [{
+                    name: fixture.characterId.replace(/\.[^/.]+$/u, ''),
+                    extraBooks: fixture.bindings.additional,
+                  }],
+                },
+              },
+            }),
+          };
+        } else {
+          value = typeof body.name === 'string'
+            ? fixture.worldbooks[body.name] ?? []
+            : [];
+        }
         return {
           ok: true,
-          json: async () => structuredClone(entries),
+          json: async () => structuredClone(value),
         };
       },
     });
+    if (waitForPublicApiBeforeLoad) {
+      fixture.publicApiWait = (
+        runnerWindow.waitGlobalInitialized as (name: string) => Promise<void>
+      )('DaoyuanWorkshopAPI');
+    }
     const runnerDocument = runner.contentDocument;
     if (!runnerDocument) throw new Error('Missing JS-Slash-Runner document');
     const script = runnerDocument.createElement('script');
@@ -714,7 +805,60 @@ async function installWorkshopBootstrap(
       );
       runnerDocument.head.append(script);
     });
-  }, bundleUrl);
+  }, { url: bundleUrl, ...options });
+}
+
+async function invokeCachedWorkshopControllerInstall(
+  page: Page,
+  controllerUrl: string,
+): Promise<void> {
+  await page.evaluate(async (url) => {
+    const controller = await import(url) as Readonly<{
+      installWorkshopTavernController(): unknown;
+    }>;
+    controller.installWorkshopTavernController();
+  }, controllerUrl);
+}
+
+async function readWorkshopApiDiscovery(
+  page: Page,
+  timing: 'early' | 'late',
+) {
+  return page.evaluate(async (selectedTiming) => {
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    }).__workshopTavernFixture;
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    if (!fixture || !runner?.contentWindow) {
+      throw new TypeError('JS-Slash-Runner fixture is unavailable');
+    }
+    const runnerWindow = runner.contentWindow as Window & Record<string, unknown>;
+    if (selectedTiming === 'early') {
+      await fixture.publicApiWait;
+    } else {
+      delete runnerWindow.DaoyuanWorkshopAPI;
+      await (
+        runnerWindow.waitGlobalInitialized as (name: string) => Promise<void>
+      )('DaoyuanWorkshopAPI');
+    }
+    const parentApi = (window as unknown as Record<string, unknown>)
+      .DaoyuanWorkshopAPI;
+    const api = runnerWindow.DaoyuanWorkshopAPI;
+    return {
+      exact: api === parentApi,
+      frozen: typeof api === 'object'
+        && api !== null
+        && Object.isFrozen(api),
+      keys: typeof api === 'object' && api !== null
+        ? Object.keys(api).sort()
+        : [],
+      ownsImages: typeof api === 'object'
+        && api !== null
+        && Object.hasOwn(api, 'images'),
+    };
+  }, timing);
 }
 
 async function readWorkshopRuntimeMounts(page: Page) {
@@ -734,11 +878,118 @@ async function readWorkshopRuntimeMounts(page: Page) {
   });
 }
 
+async function readWorkshopImagesErrorCode(
+  page: Page,
+  source: 'current' | 'initial',
+): Promise<unknown> {
+  return page.evaluate(async (selectedSource) => {
+    const target = window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    };
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    const api = selectedSource === 'initial'
+      ? target.__workshopTavernFixture?.initialPublicApi
+      : (runner?.contentWindow as (Window & Record<string, unknown>) | null)
+        ?.DaoyuanWorkshopAPI;
+    if (
+      typeof api !== 'object'
+      || api === null
+      || !('getImages' in api)
+      || typeof api.getImages !== 'function'
+    ) {
+      throw new TypeError('Daoyuan Workshop API is unavailable');
+    }
+    const getImages = (
+      api as Readonly<{ getImages(): Promise<unknown> }>
+    ).getImages;
+    try {
+      await getImages();
+      return undefined;
+    } catch (error) {
+      return typeof error === 'object' && error !== null && 'code' in error
+        ? error.code
+        : undefined;
+    }
+  }, source);
+}
+
+async function readWorkshopEntryResult(
+  page: Page,
+  source: 'current' | 'initial',
+): Promise<Readonly<{
+  status: 'ok';
+  value: unknown;
+}> | Readonly<{
+  status: 'error';
+  code: unknown;
+}>> {
+  return page.evaluate(async (selectedSource) => {
+    const target = window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    };
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    const api = selectedSource === 'initial'
+      ? target.__workshopTavernFixture?.initialPublicApi
+      : (runner?.contentWindow as (Window & Record<string, unknown>) | null)
+        ?.DaoyuanWorkshopAPI;
+    if (
+      typeof api !== 'object'
+      || api === null
+      || !('getEntry' in api)
+      || typeof api.getEntry !== 'function'
+    ) {
+      throw new TypeError('Daoyuan Workshop API is unavailable');
+    }
+    const getEntry = (
+      api as Readonly<{ getEntry(): Promise<unknown> }>
+    ).getEntry;
+    try {
+      return {
+        status: 'ok' as const,
+        value: await getEntry(),
+      };
+    } catch (error) {
+      return {
+        status: 'error' as const,
+        code: typeof error === 'object' && error !== null && 'code' in error
+          ? error.code
+          : undefined,
+      };
+    }
+  }, source);
+}
+
+async function readWorkshopFixtureCalls(
+  page: Page,
+): Promise<Record<string, number>> {
+  return page.evaluate(() => {
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    }).__workshopTavernFixture;
+    if (!fixture) throw new TypeError('Tavern fixture is unavailable');
+    return structuredClone(fixture.calls);
+  });
+}
+
 async function openWorkshopThroughPublicApi(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const publicApi = (window as typeof window & {
-      DaoyuanWorkshopAPI?: { open(): void };
-    }).DaoyuanWorkshopAPI;
+  await page.evaluate(async () => {
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    if (!runner?.contentWindow) {
+      throw new TypeError('JS-Slash-Runner fixture is unavailable');
+    }
+    const runnerWindow = runner.contentWindow as Window & Record<string, unknown>;
+    await (
+      runnerWindow.waitGlobalInitialized as (name: string) => Promise<void>
+    )('DaoyuanWorkshopAPI');
+    const publicApi = runnerWindow.DaoyuanWorkshopAPI as
+      | { open(): void }
+      | undefined;
     if (!publicApi) throw new TypeError('Daoyuan Workshop API is unavailable');
     const { open } = publicApi;
     open();
@@ -760,7 +1011,55 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   );
 
   bootstrapUrl.search = '?fixture=1';
-  await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  await installWorkshopBootstrap(page, bootstrapUrl.toString(), {
+    waitForPublicApiBeforeLoad: true,
+  });
+  const cachedControllerUrl = bootstrapUrl.toString().replace(
+    'daoyuan-workshop.min.js',
+    'daoyuan-workshop-controller.min.js',
+  );
+  await expect.poll(() => readWorkshopApiDiscovery(page, 'early')).toEqual({
+    exact: true,
+    frozen: true,
+    keys: ['getEntry', 'getImages', 'open'],
+    ownsImages: false,
+  });
+  expect(await readWorkshopApiDiscovery(page, 'late')).toEqual({
+    exact: true,
+    frozen: true,
+    keys: ['getEntry', 'getImages', 'open'],
+    ownsImages: false,
+  });
+  const firstEntryResult = await readWorkshopEntryResult(page, 'current');
+  expect(firstEntryResult).toEqual({
+    status: 'ok',
+    value: {
+      schemaVersion: 1,
+      data: {
+        revision: expect.any(Number),
+        workshopOrigin,
+        entries: [],
+      },
+    },
+  });
+  const callsAfterFirstEntryRead = await readWorkshopFixtureCalls(page);
+  expect(await readWorkshopEntryResult(page, 'current')).toEqual(
+    firstEntryResult,
+  );
+  expect(await readWorkshopFixtureCalls(page)).toEqual(
+    callsAfterFirstEntryRead,
+  );
+  expect(await readWorkshopImagesErrorCode(page, 'current')).toBe(
+    'WORKSHOP_IMAGES_EMPTY',
+  );
+  await page.evaluate(() => {
+    const target = window as typeof window & {
+      __workshopTavernFixture: TavernFixture;
+      DaoyuanWorkshopAPI?: unknown;
+    };
+    target.__workshopTavernFixture.initialPublicApi =
+      target.DaoyuanWorkshopAPI;
+  });
   bootstrapUrl.search = '?fixture=2';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
   await expect.poll(() => readScriptButtons(page)).toEqual([
@@ -845,6 +1144,21 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     legacyRuntime: false,
     legacyCharacters: false,
   });
+  expect(await readWorkshopImagesErrorCode(page, 'initial')).toBe(
+    'WORKSHOP_API_STALE',
+  );
+  expect(await readWorkshopEntryResult(page, 'initial')).toEqual({
+    status: 'error',
+    code: 'WORKSHOP_API_STALE',
+  });
+
+  await invokeCachedWorkshopControllerInstall(page, cachedControllerUrl);
+  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: true,
+    publicApi: false,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
 
   bootstrapUrl.search = '?fixture=4';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
@@ -854,6 +1168,20 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     legacyRuntime: false,
     legacyCharacters: false,
   });
+  expect(await readWorkshopApiDiscovery(page, 'late')).toEqual({
+    exact: true,
+    frozen: true,
+    keys: ['getEntry', 'getImages', 'open'],
+    ownsImages: false,
+  });
+  expect(await page.evaluate(() => {
+    const target = window as typeof window & {
+      __workshopTavernFixture: TavernFixture;
+      DaoyuanWorkshopAPI?: unknown;
+    };
+    return target.__workshopTavernFixture.initialPublicApi
+      !== target.DaoyuanWorkshopAPI;
+  })).toBe(true);
   expect(await readScriptButtons(page)).toEqual([
     { name: '道渊工坊', visible: true },
   ]);

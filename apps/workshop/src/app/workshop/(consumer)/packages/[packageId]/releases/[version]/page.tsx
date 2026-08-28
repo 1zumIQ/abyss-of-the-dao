@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-
-import { consumerExactReleasePageCodec } from '@/modules/registry/domain/public-index-query';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopExactReleasePagePath,
-} from '@/modules/registry/domain/routes';
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+
+import { consumerExactReleasePageCodec } from '@/modules/registry/domain/public-index-query';
 import {
   WorkshopPreviewConsumerExactReleasePage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage';

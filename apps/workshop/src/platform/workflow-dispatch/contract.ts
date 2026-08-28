@@ -6,6 +6,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { publicationWorkflowRunIdSchema } from '@/modules/publication/domain';
+
 export const WorkshopWorkflowDispatchFailureSchemaVersion = 1 as const;
 
 export const workshopWorkflowDispatchFailureCodeSchema = z.enum([
@@ -46,6 +48,7 @@ export type WorkshopWorkflowDispatchWork =
   | Readonly<{
       kind: 'validation';
       validationRunId: string;
+      dispatchId: string;
     }>
   | Readonly<{
       kind: 'publication';
@@ -53,8 +56,10 @@ export type WorkshopWorkflowDispatchWork =
       attemptId: string;
     }>;
 
+export const workshopWorkflowDispatchProviderResultSchema = z.strictObject({
+  workflowRunId: publicationWorkflowRunIdSchema,
+});
+
 export interface WorkshopWorkflowDispatchProvider {
-  start(work: WorkshopWorkflowDispatchWork): Promise<Readonly<{
-    workflowRunId: string;
-  }>>;
+  start(work: WorkshopWorkflowDispatchWork): Promise<unknown>;
 }

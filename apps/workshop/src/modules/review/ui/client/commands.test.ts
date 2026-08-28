@@ -5,20 +5,18 @@ import {
   buildFeedbackLocator,
   buildRejectCommand,
   createEmptyFeedbackDraft,
-  retryPublicationUiCommandSchema,
 } from './commands';
 
-const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
 
 describe('review UI command projections', () => {
   it('normalizes an optional approval note into the strict V1 command', () => {
-    expect(buildApproveCommand({ submissionId, mutationToken, note: '   ' })).toEqual({
+    expect(buildApproveCommand({ mutationToken, note: '   ' })).toEqual({
       schemaVersion: 1,
       data: {
-        submissionId,
         mutationToken,
+        action: 'approve',
         note: null,
       },
     });
@@ -65,15 +63,14 @@ describe('review UI command projections', () => {
       pointer: '/summary',
     };
     expect(buildRejectCommand({
-      submissionId,
       mutationToken,
       reason: '  内容仍需修改  ',
       feedback: [feedback],
     })).toEqual({
       schemaVersion: 1,
       data: {
-        submissionId,
         mutationToken,
+        action: 'reject',
         reason: '内容仍需修改',
         feedback: [{
           message: '请补充摘要',
@@ -88,22 +85,4 @@ describe('review UI command projections', () => {
     });
   });
 
-  it('normalizes additive retry fields and rejects future command versions', () => {
-    const command = {
-      schemaVersion: 1 as const,
-      data: {
-        releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03',
-        clientRequestId: '01890d57-02d8-7cc1-98a1-123456789a04',
-      },
-    };
-    expect(retryPublicationUiCommandSchema.parse({
-      ...command,
-      extension: true,
-      data: { ...command.data, extension: true },
-    })).toEqual(command);
-    expect(retryPublicationUiCommandSchema.safeParse({
-      ...command,
-      schemaVersion: 2,
-    }).success).toBe(false);
-  });
 });

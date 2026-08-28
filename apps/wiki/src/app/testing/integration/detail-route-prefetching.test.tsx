@@ -520,10 +520,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
       />,
     );
 
-    const markdown = document.querySelector('.c-markdown-body');
-    if (!markdown) throw new Error('Expected markdown body');
-
-    const link = within(markdown as HTMLElement).getByRole('link', { name: '乔梦玉' });
+    const link = screen.getByRole('link', { name: '乔梦玉' });
     expect(link).toHaveAttribute('href', '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
     expect(link).not.toHaveAttribute('data-next-link');
   });
@@ -595,6 +592,7 @@ const loreEntry = {
   enabled: true,
   sourceComment: '境界',
   rawText: '相关人物：林若悠。相关设定：炼气期。',
+  images: [],
 } satisfies LoreRecord;
 
 describe('LoreEntryPage detail route prefetching', () => {
@@ -883,6 +881,7 @@ describe('LoreEntryPage detail route prefetching', () => {
       enabled: true,
       sourceComment: '仙界天骄大比',
       rawText: '参赛需要缴纳灵石押金',
+      images: [],
     } satisfies LoreRecord;
 
     window.history.replaceState(
@@ -972,6 +971,7 @@ describe('LoreEntryPage detail route prefetching', () => {
       enabled: true,
       sourceComment: '仙界天骄大比',
       rawText: '飞升者必须参与',
+      images: [],
     } satisfies LoreRecord;
 
     window.history.replaceState(
@@ -1079,14 +1079,11 @@ describe('LoreEntryPage detail route prefetching', () => {
       />,
     );
 
-    const markdown = document.querySelector('.c-markdown-body');
-    if (!markdown) throw new Error('Expected markdown body');
-
-    const characterLink = within(markdown as HTMLElement).getByRole('link', { name: '林若悠' });
+    const characterLink = screen.getByRole('link', { name: '林若悠' });
     expect(characterLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(characterLink).not.toHaveAttribute('data-next-link');
 
-    const loreLink = within(markdown as HTMLElement).getByRole('link', { name: '炼气期' });
+    const loreLink = screen.getByRole('link', { name: '炼气期' });
     expect(loreLink).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F');
     expect(loreLink).not.toHaveAttribute('data-next-link');
   });
@@ -1102,6 +1099,7 @@ describe('Lore catalog page detail route navigation', () => {
       enabled: true,
       sourceComment: '境界',
       rawText: '境界说明',
+      images: [],
     },
     {
       id: 98,
@@ -1111,6 +1109,7 @@ describe('Lore catalog page detail route navigation', () => {
       enabled: true,
       sourceComment: '炼气期',
       rawText: '炼气期说明',
+      images: [],
     },
   ];
 

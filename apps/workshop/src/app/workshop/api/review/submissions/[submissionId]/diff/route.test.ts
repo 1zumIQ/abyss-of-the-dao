@@ -4,10 +4,8 @@ const mocks = vi.hoisted(() => ({
   getDiff: vi.fn(async () => new Response('diff')),
 }));
 
-vi.mock('../../../_lib/runtime-handlers', () => ({
-  workshopReviewHttpHandlers: {
-    getDiff: mocks.getDiff,
-  },
+vi.mock('../../../_lib/read-handlers', () => ({
+  workshopReviewReadHttpHandlers: { getDiff: mocks.getDiff },
 }));
 
 import { GET, dynamic, runtime } from './route';

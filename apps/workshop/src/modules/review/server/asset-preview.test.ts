@@ -105,8 +105,6 @@ function blobPlatform(
       head: unused,
       put: unused,
       delete: unused,
-      issueUploadGrant: unused,
-      handleUpload: unused,
     },
   } satisfies WorkshopBlobPlatformPort;
 }

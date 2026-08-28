@@ -61,7 +61,6 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
   DRAFT_DATA_INVALID: 'The Workshop draft data is temporarily unavailable',
-  SERVER_OWNED_DRAFT_FIELD_CHANGED: 'A server-owned Workshop draft field cannot be changed',
   ENTRY_NOT_FOUND: 'The requested Workshop entry does not exist',
   ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity cannot be changed',
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
@@ -89,7 +88,6 @@ const authoringStatuses: Readonly<Record<WorkshopAuthoringErrorCode, number>> = 
   DRAFT_NOT_EDITABLE: 409,
   DRAFT_REVISION_CONFLICT: 409,
   DRAFT_DATA_INVALID: 503,
-  SERVER_OWNED_DRAFT_FIELD_CHANGED: 409,
   ENTRY_NOT_FOUND: 404,
   ENTRY_IDENTITY_CHANGED: 409,
   ENTRY_CONVERSION_INVALID: 422,
@@ -165,8 +163,4 @@ export function projectWorkshopDraftAssetError(
     code,
     status,
   });
-}
-
-export function mapWorkshopDraftAssetError(error: unknown): Response {
-  return projectWorkshopDraftAssetError(error).response;
 }

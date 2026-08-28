@@ -65,7 +65,10 @@ export interface WorkshopPublisherPublicProjectionProducer<Transaction> {
   prepareCurrentPublisherProfile(
     transaction: Transaction,
     publisherId: string,
-  ): Promise<unknown>;
+  ): Promise<
+    | Readonly<{ status: 'not_applicable' }>
+    | Readonly<{ requestId: string }>
+  >;
 }
 
 /**
@@ -100,14 +103,13 @@ export type WorkshopReadOnlyProfileOutcome<Result> = Readonly<{
  * Callers must explicitly return commit or rollback, preventing failure-as-data
  * results from accidentally committing the identity rows.
  */
-export type WorkshopProfilePersistence<Transaction> = Readonly<{
+export type WorkshopReadOnlyProfilePersistence<Transaction> = Readonly<{
   /**
-   * Reads the current actor without holding a row lock. Identity maintenance is
-   * conditional, and last-seen telemetry uses a bounded compare-and-set.
+   * Reads the current actor without locking or changing the profile.
    */
   findProfile: (
     lookup: WorkshopProfileLookup,
-  ) => Promise<WorkshopProfileResolution | null>;
+  ) => Promise<WorkshopReadOnlyProfileResolution | null>;
   /**
    * Resolves the current actor and runs a read-only query composition in one
    * database transaction. It never locks or updates the profile row.
@@ -116,6 +118,18 @@ export type WorkshopProfilePersistence<Transaction> = Readonly<{
     lookup: WorkshopProfileLookup,
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
   ) => Promise<WorkshopReadOnlyProfileOutcome<Result> | null>;
+}>;
+
+export type WorkshopProfilePersistence<Transaction> =
+  WorkshopReadOnlyProfilePersistence<Transaction> & Readonly<{
+  /**
+   * Reads the current actor and applies bounded identity observation
+   * maintenance. Read-only request paths use WorkshopReadOnlyProfilePersistence
+   * instead and never enter this mutation-capable persistence.
+   */
+  findProfile: (
+    lookup: WorkshopProfileLookup,
+  ) => Promise<WorkshopProfileResolution | null>;
   /**
    * Runs an authenticated read in a repeatable-read transaction, then applies
    * bounded identity observation maintenance after that read completes.

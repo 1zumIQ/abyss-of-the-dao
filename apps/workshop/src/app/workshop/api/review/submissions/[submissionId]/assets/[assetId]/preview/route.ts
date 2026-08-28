@@ -1,4 +1,6 @@
-import { workshopReviewHttpHandlers } from '../../../../../_lib/runtime-handlers';
+import {
+  workshopReviewAssetPreviewHttpHandler,
+} from '../../../../../_lib/asset-preview-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +13,5 @@ export function GET(
   request: Request,
   context: ReviewAssetPreviewRouteContext,
 ): Promise<Response> {
-  return workshopReviewHttpHandlers.getAssetPreview(request, context.params);
+  return workshopReviewAssetPreviewHttpHandler(request, context.params);
 }

@@ -16,14 +16,14 @@ const config: DiscordOAuthRuntimeConfig = {
 };
 
 describe('Discord OAuth client', () => {
-  it('requests only identify and guilds with state and PKCE', () => {
+  it('requests only identify with state and PKCE', () => {
     const url = new URL(createDiscordAuthorizeUrl(config, {
       state: 'state_value_abcdefghijklmnopqrstuvwxyz',
       challenge: 'challenge_value_abcdefghijklmnopqrstuvwxyz012345',
     }));
     expect(url.origin).toBe('https://discord.com');
     expect(url.pathname).toBe('/oauth2/authorize');
-    expect(url.searchParams.get('scope')).toBe('identify guilds');
+    expect(url.searchParams.get('scope')).toBe('identify');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('redirect_uri')).toBe(config.callbackUrl);
   });
@@ -35,7 +35,7 @@ describe('Discord OAuth client', () => {
         return Response.json({
           access_token: 'access_token_value_long_enough',
           token_type: 'Bearer',
-          scope: 'identify guilds',
+          scope: 'identify',
           expires_in: 604800,
         });
       }
@@ -64,13 +64,62 @@ describe('Discord OAuth client', () => {
   });
 
   it.each([
-    [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify guilds' }, null],
+    'identify guilds',
+    'guilds identify',
+    'identify email',
+    'email identify',
+    'identify guilds email',
+    'email guilds identify',
+  ])('accepts a known cumulative Discord scope set in any order: %s', async (scope) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/oauth2/token')) {
+        return Response.json({
+          access_token: 'access_token_value_long_enough',
+          token_type: 'Bearer',
+          scope,
+          expires_in: 604800,
+        });
+      }
+      if (url.endsWith('/api/users/@me')) {
+        return Response.json({
+          id: '123456789012345678',
+          username: 'dao_user',
+          global_name: '道友',
+          avatar: null,
+          email: 'ignored@example.test',
+          verified: true,
+        });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    await expect(exchangeDiscordCode(config, {
+      code: 'authorization_code',
+      verifier: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_',
+    }, fetchMock as typeof fetch)).resolves.toEqual({
+      id: '123456789012345678',
+      username: 'dao_user',
+      displayName: '道友',
+      avatarHash: null,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain('/guilds');
+  });
+
+  it.each([
+    [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify' }, null],
     [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'guilds' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'email guilds' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify connections' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify identify' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify email email' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify  guilds' }, null],
     [
       {
         access_token: 'access_token_value_long_enough',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'identify',
       },
       { id: 'not-a-snowflake', username: 'dao_user', global_name: null, avatar: null },
     ],

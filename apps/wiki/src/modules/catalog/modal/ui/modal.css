@@ -1,4 +1,4 @@
-.l-modal-backdrop {
+.l-modal-backdrop:not(.c-modal-frame__backdrop) {
   position: fixed;
   inset: 0;
   height: 100vh;
@@ -9,6 +9,24 @@
   padding: 1.5rem;
   overscroll-behavior: contain;
   background: var(--modal-backdrop);
+}
+
+/* Wiki entry chrome shared by Character and Lore without sharing their layouts. */
+:is(.c-character-modal, .c-lore-modal) {
+  --modal-content-padding: 1.5rem;
+  --modal-header-control-size: 2.125rem;
+  --modal-header-control-icon-size: 1.25rem;
+  --modal-header-track-height: var(--modal-header-control-size);
+  --modal-header-chip-height: 1.5rem;
+  --modal-header-title-size: 1.55rem;
+  --modal-header-inline-gap: 0.5rem;
+  --modal-header-block-nudge: -0.375rem;
+  --modal-header-controls-offset: calc(
+    var(--modal-content-padding) + var(--modal-header-block-nudge)
+  );
+  --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
+  --wiki-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
+  --modal-canvas: var(--panel-strong);
 }
 
 .c-character-modal {
@@ -27,24 +45,6 @@
    */
   --modal-media-motion: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   --modal-media-fade-motion: 0.28s ease;
-  /*
-   * Header track: one shared vertical rhythm for title, chips, and action buttons.
-   * Track height matches control buttons so absolute controls center with the title row.
-   */
-  --modal-content-padding: 1.5rem;
-  --modal-header-control-size: 2.125rem;
-  --modal-header-control-icon-size: 1.25rem;
-  --modal-header-track-height: var(--modal-header-control-size);
-  --modal-header-chip-height: 1.5rem;
-  --modal-header-title-size: 1.55rem;
-  --modal-header-inline-gap: 0.5rem;
-  --modal-header-block-nudge: -0.375rem;
-  --modal-header-controls-offset: calc(
-    var(--modal-content-padding) + var(--modal-header-block-nudge)
-  );
-  --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
-  --character-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
-  --modal-canvas: var(--panel-strong);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -67,6 +67,14 @@
 }
 
 .c-lore-modal {
+  border-radius: 0.375rem;
+  background: var(--modal-canvas);
+  box-shadow: var(--shadow);
+}
+
+/* Text-only Lore keeps its established reading surface. Managed-image Lore
+ * leaves split sizing and direction entirely to the shared ModalEntry owner. */
+.c-lore-modal:not(.c-modal-entry--media) {
   --modal-desktop-height: min(calc(100vh - 3rem), 44rem);
   --modal-desktop-height: min(calc(100dvh - 3rem), 44rem);
   flex-direction: column;
@@ -77,7 +85,7 @@
   min-height: min(28rem, var(--modal-desktop-height));
 }
 
-.c-lore-modal.c-character-modal .c-lore-modal__content {
+.c-lore-modal__content {
   width: 100%;
   padding: 4.25rem clamp(1.5rem, 4vw, 3rem) 2rem;
   gap: 1.125rem;
@@ -86,7 +94,7 @@
 .c-lore-modal__summary {
   display: grid;
   flex: 0 0 auto;
-  gap: 0.5rem;
+  gap: 1rem;
 }
 
 .c-lore-modal__title-row {
@@ -113,7 +121,7 @@
 .c-lore-modal__separator {
   flex: 0 0 auto;
   width: 100%;
-  border-top: 0.0625rem solid var(--character-modal-line-soft);
+  border-top: 0.0625rem solid var(--wiki-modal-line-soft);
 }
 
 .c-lore-modal__info-grid {
@@ -157,7 +165,7 @@
   flex: 0 1 var(--modal-media-width);
   min-width: 20rem;
   overflow: hidden;
-  border-right: 0.0625rem solid var(--character-modal-line-soft);
+  border-right: 0.0625rem solid var(--wiki-modal-line-soft);
   background: var(--panel-soft);
   /* Aspect changes animate the media/content split instead of jumping. */
   transition: flex-basis var(--modal-media-motion);
@@ -173,14 +181,6 @@
   object-fit: contain;
 }
 
-.c-character-modal__media-image-layer {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-local-fg);
-  contain: layout paint;
-  pointer-events: none;
-}
-
 .c-character-modal__media [data-image-layer='thumbnail'] {
   z-index: var(--z-local-bg);
 }
@@ -189,29 +189,6 @@
   z-index: var(--z-local-fg);
   /* Incoming portrait fades in over its thumbnail once decoded. */
   transition: opacity var(--modal-media-fade-motion);
-}
-
-/* Keep the retained decoded portrait below the incoming layer. Starting the
- * new layer partly visible makes the selection perceptible in the first
- * presented frame instead of hiding it until the old layer is nearly gone. */
-.c-character-modal__media-image-layer--leaving {
-  z-index: var(--z-local-fg);
-}
-
-.c-character-modal__media-image-layer--entering {
-  z-index: calc(var(--z-local-fg) + 1);
-  animation: modal-portrait-enter var(--modal-media-fade-motion) forwards;
-  will-change: opacity;
-}
-
-@keyframes modal-portrait-enter {
-  from {
-    opacity: 0.58;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 .c-character-modal__media .c-text-avatar--large {
@@ -348,11 +325,6 @@
     transition: none;
   }
 
-  .c-character-modal__media-image-layer--entering {
-    animation: none;
-    opacity: 1;
-  }
-
   .c-portrait-switch__thumb {
     transition: none;
   }
@@ -423,101 +395,6 @@
   outline-offset: 0.0625rem;
 }
 
-/* Full-media positioning layer; empty space stays transparent to the portrait preview trigger. */
-.c-character-modal__portrait-controls {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-modal-absolute);
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: var(--portrait-control-gap);
-  padding-block-end: var(--modal-header-controls-offset, 1.125rem);
-  padding-inline-start: var(--portrait-control-edge-inset);
-  pointer-events: none;
-}
-
-.c-character-modal__portrait-controls .c-portrait-switch {
-  --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
-  position: relative;
-  flex: 0 0 auto;
-  pointer-events: auto;
-}
-
-@media (max-width: 45rem) {
-  /* Modal resize and direct selection are separate motion intents: geometry
-   * follows the media timeline only while the modal itself is resizing. */
-  .c-character-modal.is-media-resizing
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical {
-    --portrait-switch-position-motion: var(--modal-media-motion);
-  }
-
-  /* The rail shares the close/applause edge and fits between their block-axis clearances. */
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical {
-    --portrait-switch-button-size: max(
-      0.625rem,
-      min(
-        calc(var(--portrait-control-size) - 0.5rem),
-        calc(
-          (
-            100cqh
-            - var(--portrait-control-block-clearance)
-            - var(--portrait-control-block-clearance)
-            - 0.5rem
-          )
-          / var(--portrait-switch-segment-count)
-          - var(--portrait-switch-gap)
-        )
-      )
-    );
-    position: absolute;
-    top: 50%;
-    right: var(--portrait-control-edge-inset);
-    left: auto;
-    bottom: auto;
-    max-height: calc(100cqh - 0.25rem);
-    overflow: hidden;
-    transform: translateY(-50%);
-  }
-
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
-    .c-portrait-switch__button {
-    font-size: min(0.8125rem, var(--portrait-switch-button-size));
-    transition:
-      background 180ms cubic-bezier(0.2, 0, 0, 1),
-      color 180ms cubic-bezier(0.2, 0, 0, 1),
-      transform 180ms cubic-bezier(0.2, 0, 0, 1),
-      box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
-  }
-
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
-    .c-portrait-switch__thumb {
-    transition: top var(--portrait-switch-position-motion);
-  }
-
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical.c-portrait-switch--dragging
-    .c-portrait-switch__thumb {
-    transition: none;
-  }
-}
-
-@media (max-width: 45rem) and (prefers-reduced-motion: reduce) {
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical,
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
-    .c-portrait-switch__button,
-  .c-character-modal__portrait-controls
-    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
-    .c-portrait-switch__thumb {
-    transition: none;
-  }
-}
-
 .c-character-detail__portrait-switch {
   --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
   --portrait-switch-bg: color-mix(in srgb, var(--panel) 86%, transparent);
@@ -573,6 +450,10 @@
   min-height: 0;
   background: var(--modal-canvas);
   scrollbar-gutter: auto;
+}
+
+.c-character-modal__body {
+  display: contents;
 }
 
 .c-character-modal__content h2 {

@@ -1,5 +1,6 @@
 import {
   AUTH_POPUP_MESSAGE_TYPE,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   decodeBoundDpopAttempt,
   encodeDpopTokenExchangeError,
   encodeBoundDpopAttempt,
@@ -131,8 +132,6 @@ export type BrowserAuthFacadeOptions = Readonly<{
   surface: AuthSurface;
   /** Passive startup may adopt primary storage only for the legacy Wiki flow. */
   adoptGrantedStorageAccessOnStart?: boolean;
-  /** Workshop enables the per-attempt Cookie round-trip only on explicit login. */
-  embedCookieStrategy?: 'assume-available' | 'probe-on-login';
   /** Optional same-origin fallback used only when the default session endpoint is absent. */
   sessionFallbackPath?: string;
   ports?: BrowserAuthPorts;
@@ -239,7 +238,8 @@ function sameBoundDpopAttempt(
   return decoded !== null
     && decoded.attemptId === expected.attemptId
     && decoded.consumerPolicyId === expected.consumerPolicyId
-    && decoded.jkt === expected.jkt;
+    && decoded.jkt === expected.jkt
+    && decoded.legalVersion === expected.legalVersion;
 }
 
 function validFutureDeadline(
@@ -278,7 +278,6 @@ function exactDpopStartUrl(
 class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   readonly #ports: BrowserAuthPorts;
   readonly #adoptGrantedStorageAccessOnStart: boolean;
-  readonly #embedCookieStrategy: 'assume-available' | 'probe-on-login';
   #surface: AuthSurface;
   readonly #listeners = new Set<() => void>();
   readonly #sessionListeners = new Set<
@@ -324,7 +323,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     });
     this.#adoptGrantedStorageAccessOnStart =
       options.adoptGrantedStorageAccessOnStart ?? true;
-    this.#embedCookieStrategy = options.embedCookieStrategy ?? 'assume-available';
     this.#surface = options.surface;
     this.#coordinator = new AuthFlowCoordinator({
       clock: this.#ports.clock,
@@ -673,11 +671,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
       return;
     }
-    if (
-      surface === 'workshop-tavern-iframe'
-      && this.#embedCookieStrategy === 'probe-on-login'
-    ) {
-      this.#startWorkshopEmbedLogin(intent, surface, returnTo);
+    if (surface === 'workshop-tavern-iframe') {
+      this.#startWorkshopEmbedLogin(intent, surface, returnTo, externalBridge);
       return;
     }
     const decision = selectAuthPlan({
@@ -1343,6 +1338,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         attemptId: this.#ports.navigation.createRequestId(),
         consumerPolicyId,
         jkt: keyResult.value.jkt,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       } satisfies BoundDpopAttempt;
       let boundAttempt: BoundDpopAttemptEnvelope;
       try {
@@ -1527,7 +1523,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   ): void {
     attempt.meta = meta;
     this.#flowMeta.set(flow.generation, meta);
-    flow.transition('authorizing');
     if (meta.plan.navigation === 'external-browser') {
       if (!bridge || attempt.kind !== 'external') {
         flow.fail({
@@ -1537,6 +1532,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
         return;
       }
+      flow.transition('authorizing');
       this.#runExternalLogin(flow, attempt, meta, bridge);
       return;
     }
@@ -1564,48 +1560,20 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
       return;
     }
-    const startUrl = this.#ports.navigation.createStartUrl(
-      meta.protocolSurface,
-      'popup',
-      meta.returnTo,
-      attempt.requestId,
-    );
-    if (!this.#ports.navigation.navigatePopup(attempt.popup, startUrl)) {
-      if (this.#isTopLevelSurface(meta.surface)) {
-        this.#startRedirect(flow, meta, attempt.popup);
-        return;
-      }
-      flow.fail({
-        kind: 'terminal',
-        stage: 'navigation',
-        reason: 'navigation-unavailable',
-      });
-      return;
-    }
-    attempt.reserved = false;
-    this.#ports.navigation.focusPopup(attempt.popup);
-    flow.transition('waiting-result');
-    flow.setDeadline(
-      this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS,
-      {
-        kind: 'retryable',
-        stage: 'result-poll',
-        reason: 'deadline-exceeded',
-      },
-    );
-    if (meta.protocolSurface === 'embed') void this.#waitForEmbedSession(attempt);
+    this.#startReservedPopupNavigation(flow, attempt, meta);
   }
 
   #startWorkshopEmbedLogin(
     intent: BrowserAuthLoginIntent,
     surface: Extract<AuthSurface, 'workshop-tavern-iframe'>,
     returnTo: string,
+    bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
     const initialMeta: FlowMeta = {
       intent,
       plan: {
         kind: 'cookie-session',
-        navigation: 'popup',
+        navigation: bridge ? 'external-browser' : 'popup',
         session: 'embed-cookie',
       },
       protocolSurface: 'embed',
@@ -1613,16 +1581,22 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       surface,
     };
     const flow = this.#beginFlow(initialMeta, 'probing');
-    const popup = this.#ports.navigation.reservePopup();
-    const attempt: PopupAttempt = {
-      kind: 'popup',
-      flow,
-      meta: initialMeta,
-      popup,
-      requestId: this.#ports.navigation.createRequestId(),
-      reserved: true,
-      resultAccepted: false,
-    };
+    const attempt: BrowserAttempt = bridge
+      ? {
+          kind: 'external',
+          flow,
+          meta: initialMeta,
+          resultAccepted: false,
+        }
+      : {
+          kind: 'popup',
+          flow,
+          meta: initialMeta,
+          popup: this.#ports.navigation.reservePopup(),
+          requestId: this.#ports.navigation.createRequestId(),
+          reserved: true,
+          resultAccepted: false,
+        };
     this.#attempt = attempt;
     flow.setDeadline(
       this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS,
@@ -1641,7 +1615,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
         if (!flow.isActive()) return;
         if (existingSession.kind === 'authenticated') {
-          if (popup) this.#ports.navigation.closePopup(popup);
+          if (attempt.kind === 'popup' && attempt.popup) {
+            this.#ports.navigation.closePopup(attempt.popup);
+          }
           flow.complete({
             kind: 'authenticated',
             intent,
@@ -1662,7 +1638,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           flow.fail(sessionFailure(existingSession));
           return;
         }
-        if (!popup) {
+        if (attempt.kind === 'popup' && !attempt.popup) {
           flow.fail({
             kind: 'terminal',
             stage: 'navigation',
@@ -1690,7 +1666,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
                 embedCookieRoundTrip: 'unavailable',
                 dpopKey: 'unavailable',
                 storageAccess: 'unknown',
-                externalBrowser: 'unavailable',
+                externalBrowser: bridge ? 'available' : 'unavailable',
               },
               consumerPolicyId: null,
               preferredTopLevelNavigation: 'popup',
@@ -1715,7 +1691,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
             embedCookieRoundTrip: 'available',
             dpopKey: 'unavailable',
             storageAccess: 'unknown',
-            externalBrowser: 'unavailable',
+            externalBrowser: bridge ? 'available' : 'unavailable',
           },
           consumerPolicyId: null,
           preferredTopLevelNavigation: 'popup',
@@ -1731,14 +1707,28 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         const meta: FlowMeta = { ...initialMeta, plan: decision.plan };
         attempt.meta = meta;
         this.#flowMeta.set(flow.generation, meta);
-        const startUrl = this.#ports.navigation.createStartUrl(
-          meta.protocolSurface,
-          'popup',
-          returnTo,
-          attempt.requestId,
-        );
-        flow.transition('authorizing');
-        if (!this.#ports.navigation.navigatePopup(popup, startUrl)) {
+        if (decision.plan.navigation === 'external-browser') {
+          if (!bridge || attempt.kind !== 'external') {
+            flow.fail({
+              kind: 'terminal',
+              stage: 'navigation',
+              reason: 'navigation-unavailable',
+            });
+            return;
+          }
+          flow.transition('authorizing');
+          flow.setDeadline(
+            this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS,
+            {
+              kind: 'retryable',
+              stage: 'attempt-create',
+              reason: 'deadline-exceeded',
+            },
+          );
+          this.#runExternalLogin(flow, attempt, meta, bridge);
+          return;
+        }
+        if (attempt.kind !== 'popup') {
           flow.fail({
             kind: 'terminal',
             stage: 'navigation',
@@ -1746,18 +1736,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           });
           return;
         }
-        attempt.reserved = false;
-        this.#ports.navigation.focusPopup(popup);
-        flow.transition('waiting-result');
-        flow.setDeadline(
-          this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS,
-          {
-            kind: 'retryable',
-            stage: 'result-poll',
-            reason: 'deadline-exceeded',
-          },
-        );
-        void this.#waitForEmbedSession(attempt);
+        this.#startReservedPopupNavigation(flow, attempt, meta);
       } catch (error) {
         if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
         flow.fail(unexpectedFailure('capability-probe'));
@@ -1774,7 +1753,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
     meta: FlowMeta,
   ): void {
-    const { returnTo } = meta;
     if (meta.plan.navigation === 'redirect') {
       this.#startRedirect(flow, meta);
       return;
@@ -1793,19 +1771,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const storageAccess = meta.protocolSurface === 'embed'
       ? this.#ports.storageAccess.request()
       : undefined;
-    const popup = this.#ports.navigation.openPopup(
-      this.#ports.navigation.createStartUrl(
-        meta.protocolSurface,
-        'popup',
-        returnTo,
-        requestId,
-      ),
-    );
+    const popup = this.#ports.navigation.reservePopup();
     if (!popup && this.#isTopLevelSurface(meta.surface)) {
       this.#startRedirect(flow, meta);
       return;
     }
-    if (!popup && meta.protocolSurface !== 'embed') {
+    if (!popup) {
       flow.fail({
         kind: 'terminal',
         stage: 'navigation',
@@ -1820,7 +1791,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       meta,
       popup,
       requestId,
-      reserved: false,
+      reserved: true,
       resultAccepted: false,
       ...(storageAccess ? { storageAccess } : {}),
     };
@@ -1832,27 +1803,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       ));
     }
     this.#attempt = attempt;
-    flow.transition('waiting-result');
-    flow.setDeadline(
-      this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS,
-      {
-        kind: 'retryable',
-        stage: 'result-poll',
-        reason: 'deadline-exceeded',
-      },
-    );
+    this.#startReservedPopupNavigation(flow, attempt, meta);
 
     if (meta.protocolSurface === 'embed') {
-      void this.#waitForEmbedSession(attempt);
-      void attempt.primarySessionProbe?.then((ready) => {
-        if (!ready.sessionReady || !flow.isActive() || attempt.resultAccepted) return;
-        this.#acceptAuthResult(attempt, {
-          type: AUTH_POPUP_MESSAGE_TYPE,
-          ok: true,
-          surface: 'embed',
-        }, { embedSessionReady: true });
-        if (attempt.popup) this.#ports.navigation.closePopup(attempt.popup);
-      });
       void (storageAccess ?? Promise.resolve({ attempted: false, granted: false }))
         .then((result) => {
           if (!flow.isActive() || result.granted || !result.attempted) return;
@@ -1863,15 +1816,90 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           });
         });
     }
+  }
+
+  #startReservedPopupNavigation(
+    flow: AuthFlowHandle<BrowserAuthLoginResult>,
+    attempt: PopupAttempt,
+    meta: FlowMeta,
+  ): void {
+    const popup = attempt.popup;
     if (!popup) {
-      this.#setFlow({
-        generation: flow.generation,
-        phase: this.#snapshot.flow.phase,
-        notice: '正在等待授权结果，请完成 Discord 登录。若未看到授权页，请允许弹窗后再次点击登录。',
+      flow.fail({
+        kind: 'terminal',
+        stage: 'navigation',
+        reason: 'navigation-unavailable',
       });
       return;
     }
-    this.#ports.navigation.focusPopup(popup);
+    flow.transition('authorizing');
+    flow.setDeadline(
+      this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS,
+      {
+        kind: 'retryable',
+        stage: 'attempt-create',
+        reason: 'deadline-exceeded',
+      },
+    );
+    if (meta.protocolSurface === 'embed') {
+      void attempt.primarySessionProbe?.then((ready) => {
+        if (!ready.sessionReady || !flow.isActive() || attempt.resultAccepted) return;
+        this.#acceptAuthResult(attempt, {
+          type: AUTH_POPUP_MESSAGE_TYPE,
+          ok: true,
+          surface: 'embed',
+        }, { embedSessionReady: true });
+        this.#ports.navigation.closePopup(popup);
+      });
+    }
+    void (async () => {
+      try {
+        const started = await this.#ports.http.createDiscordStart({
+          surface: meta.protocolSurface,
+          mode: 'popup',
+          returnTo: meta.returnTo,
+          requestId: attempt.requestId,
+          legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+        }, flow.signal);
+        if (!flow.isActive() || attempt.resultAccepted) return;
+        if (started.kind === 'failure') {
+          this.#ports.navigation.closePopup(popup);
+          flow.fail(started.failure);
+          return;
+        }
+        if (!this.#ports.navigation.navigatePopup(popup, started.value.authorizeUrl)) {
+          if (this.#isTopLevelSurface(meta.surface)) {
+            this.#ports.navigation.closePopup(popup);
+            this.#navigateRedirect(flow, meta, started.value.authorizeUrl);
+            return;
+          }
+          this.#ports.navigation.closePopup(popup);
+          flow.fail({
+            kind: 'terminal',
+            stage: 'navigation',
+            reason: 'navigation-unavailable',
+          });
+          return;
+        }
+        attempt.reserved = false;
+        this.#ports.navigation.focusPopup(popup);
+        flow.transition('waiting-result');
+        flow.setDeadline(
+          this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS,
+          {
+            kind: 'retryable',
+            stage: 'result-poll',
+            reason: 'deadline-exceeded',
+          },
+        );
+        if (meta.protocolSurface !== 'embed') return;
+        void this.#waitForEmbedSession(attempt);
+      } catch (error) {
+        if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
+        this.#ports.navigation.closePopup(popup);
+        flow.fail(unexpectedFailure('attempt-create'));
+      }
+    })();
   }
 
   #startRedirect(
@@ -1880,26 +1908,51 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     popup?: AuthPopupHandle | null,
   ): void {
     if (popup) this.#ports.navigation.closePopup(popup);
-    try {
-      this.#ports.navigation.storePendingRedirect({
-        surface: meta.protocolSurface,
-        returnTo: meta.returnTo,
-      });
-      this.#ports.navigation.assign(
-        this.#ports.navigation.createStartUrl(
-          meta.protocolSurface,
-          'redirect',
-          meta.returnTo,
-        ),
-      );
-      flow.complete({ kind: 'redirected', intent: meta.intent }, 'cancelled');
-    } catch {
-      flow.fail({
-        kind: 'terminal',
-        stage: 'navigation',
-        reason: 'navigation-unavailable',
-      });
-    }
+    flow.transition('authorizing');
+    flow.setDeadline(
+      this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS,
+      {
+        kind: 'retryable',
+        stage: 'attempt-create',
+        reason: 'deadline-exceeded',
+      },
+    );
+    void (async () => {
+      try {
+        const started = await this.#ports.http.createDiscordStart({
+          surface: meta.protocolSurface,
+          mode: 'redirect',
+          returnTo: meta.returnTo,
+          legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+        }, flow.signal);
+        if (!flow.isActive()) return;
+        if (started.kind === 'failure') {
+          flow.fail(started.failure);
+          return;
+        }
+        this.#navigateRedirect(flow, meta, started.value.authorizeUrl);
+      } catch (error) {
+        if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
+        flow.fail({
+          kind: 'terminal',
+          stage: 'navigation',
+          reason: 'navigation-unavailable',
+        });
+      }
+    })();
+  }
+
+  #navigateRedirect(
+    flow: AuthFlowHandle<BrowserAuthLoginResult>,
+    meta: FlowMeta,
+    authorizeUrl: string,
+  ): void {
+    this.#ports.navigation.storePendingRedirect({
+      surface: meta.protocolSurface,
+      returnTo: meta.returnTo,
+    });
+    this.#ports.navigation.assign(authorizeUrl);
+    flow.complete({ kind: 'redirected', intent: meta.intent }, 'cancelled');
   }
 
   #startExternalLogin(
@@ -1927,6 +1980,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       try {
         const createdResult = await this.#ports.http.createExternalAttempt(
           meta.returnTo,
+          DAOYUAN_WIKI_LEGAL_VERSION,
           flow.signal,
         );
         if (!flow.isActive()) return;

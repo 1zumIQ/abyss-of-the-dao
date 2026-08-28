@@ -5,8 +5,7 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 
 import {
@@ -16,15 +15,34 @@ import {
   workshopDraftIdSchema,
 } from './contracts';
 
-const draftAssetMutationAddressSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  assetId: assetIdSchema,
+const draftAssetMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
 });
+const draftAssetMutationAddressSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+  draftId: workshopDraftIdSchema,
+  assetId: assetIdSchema,
+});
+
+const renameDraftAssetBodyDataSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+  path: assetPathSchemaV1,
+});
+
+export const renameDraftAssetBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  renameDraftAssetBodyDataSchemaV1,
+);
 
 export const renameDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftAssetMutationAddressSchemaV1.extend({ path: assetPathSchemaV1 }),
+  renameDraftAssetBodyDataSchemaV1.extend({
+    draftId: workshopDraftIdSchema,
+    assetId: assetIdSchema,
+  }),
+);
+
+export const deleteDraftAssetBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftAssetMutationBodySchemaV1,
 );
 
 export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
@@ -32,9 +50,18 @@ export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   draftAssetMutationAddressSchemaV1,
 );
 
+const deleteDraftCoverBodyDataSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+  assetId: assetIdSchema,
+});
+
+export const deleteDraftCoverBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  deleteDraftCoverBodyDataSchemaV1,
+);
+
 export const deleteDraftCoverCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftAssetMutationAddressSchemaV1,
+  deleteDraftCoverBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
 );
 
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
@@ -54,27 +81,53 @@ export type DeletedDraftAsset = z.infer<typeof deletedDraftAssetSchemaV1>;
 
 export type RewrittenDraftAssetReferences = Readonly<{
   sourcePath: string;
+  entryContents: Readonly<Record<string, string>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
 }>;
 
 function withRewrittenReferences(
-  draft: AuthoringDraftDataV1,
+  draft: ReadonlyAuthoringDraftDataV1,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
+  const entityEntries = Object.entries(draft.entries)
+    .filter(([, entry]) => entry.type !== 'regex');
+  if (
+    entityEntries.length !== Object.keys(references.entryContents).length
+    || entityEntries.some(([entryId]) => !(entryId in references.entryContents))
+  ) {
+    throw new WorkshopAuthoringError(
+      'DRAFT_REVISION_CONFLICT',
+      'The prepared asset rewrite is based on a stale Draft',
+    );
+  }
+  const entries = { ...draft.entries };
+  for (const [entryId, entry] of entityEntries) {
+    if (entry.type === 'regex') continue;
+    const content = references.entryContents[entryId];
+    if (content === undefined || content === entry.content.worldbook.content) continue;
+    entries[entryId] = {
+      ...entry,
+      content: {
+        ...entry.content,
+        worldbook: { ...entry.content.worldbook, content },
+      },
+    };
+  }
   return {
     ...draft,
+    entries,
     readme: references.readme,
     styles: { ...references.styles },
   };
 }
 
 export function renameDraftAsset(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   path: string,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -99,37 +152,37 @@ export function renameDraftAsset(
       'The Draft asset path is already in use',
     );
   }
-  return authoringDraftDataSchemaV1.parse({
+  return {
     ...withRewrittenReferences(current, references),
     assets: {
       ...current.assets,
       [assetId]: { ...asset, path },
     },
-  });
+  };
 }
 
 export function deleteDraftAsset(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   return deleteDraftAssetWithScope(current, assetId, references, false);
 }
 
 export function deleteDraftCover(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   return deleteDraftAssetWithScope(current, assetId, references, true);
 }
 
 function deleteDraftAssetWithScope(
-  current: AuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV1,
   assetId: string,
   references: RewrittenDraftAssetReferences,
   coverMutation: boolean,
-): AuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV1 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -148,11 +201,13 @@ function deleteDraftAssetWithScope(
         : 'The reserved cover path can only be removed from Basic Information',
     );
   }
-  const assets = { ...current.assets };
+  const rewritten = withRewrittenReferences(current, references);
+  const assets = { ...rewritten.assets };
   delete assets[assetId];
-  const entries = { ...current.entries };
+  const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
     if (entry.type === 'regex') continue;
+    if (!entry.content.images.some((image) => image.assetId === assetId)) continue;
     entries[entryId] = {
       ...entry,
       content: {
@@ -164,9 +219,9 @@ function deleteDraftAssetWithScope(
       },
     };
   }
-  return authoringDraftDataSchemaV1.parse({
-    ...withRewrittenReferences(current, references),
+  return {
+    ...rewritten,
     entries,
     assets,
-  });
+  };
 }

@@ -38,6 +38,7 @@ export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT =
 export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES =
   WORKSHOP_DYMOD_LIMITS.releaseImageBytes;
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
+export const WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS = 3 * 60 * 1_000;
 
 export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
@@ -150,7 +151,6 @@ export const workshopPrivateImageObjectIdSchema = z.uuidv7();
 
 export const workshopImageUploadStatusSchema = z.enum([
   'reserved',
-  'uploaded',
   'processing',
   'ready',
   'attached',
@@ -188,16 +188,16 @@ export const normalizeImageUploadCommandSchemaV1 = createEnvelopeSchema(
   normalizeImageUploadCommandDataSchemaV1,
 );
 
-export const normalizeImageUploadCommandCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: normalizeImageUploadCommandDataSchemaV1,
-});
-
 export const cancelImageUploadCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
   }),
+);
+
+export const cancelImageUploadBodySchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
+  z.object({}),
 );
 
 const attachNormalizedImageOperationSchema = z.discriminatedUnion('kind', [
@@ -212,20 +212,23 @@ const attachNormalizedImageOperationSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const attachNormalizedImageCommandSchemaV1 = createEnvelopeSchema(
+const attachNormalizedImageBodyDataSchemaV1 = z.object({
+  draftId: z.uuidv7(),
+  expectedRevision: z.number().int().nonnegative().safe(),
+  operation: attachNormalizedImageOperationSchema,
+});
+
+export const attachNormalizedImageBodySchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
-  z.object({
-    draftId: z.uuidv7(),
-    uploadIntentId: workshopImageUploadIntentIdSchema,
-    expectedRevision: z.number().int().nonnegative().safe(),
-    operation: attachNormalizedImageOperationSchema,
-  }),
+  attachNormalizedImageBodyDataSchemaV1,
 );
 
-export const attachNormalizedImageCommandCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WorkshopImageProtocolSchemaVersion,
-  dataSchema: attachNormalizedImageCommandSchemaV1.shape.data,
-});
+export const attachNormalizedImageCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
+  attachNormalizedImageBodyDataSchemaV1.extend({
+    uploadIntentId: workshopImageUploadIntentIdSchema,
+  }),
+);
 
 export const getPrivateImagePreviewCommandSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
@@ -249,9 +252,8 @@ export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
 
 const begunImageUploadDataShape = {
   uploadIntentId: workshopImageUploadIntentIdSchema,
-  serverChosenUploadPathname: z.string().max(240),
   status: z.literal('reserved'),
-  expiresAt: z.iso.datetime({ offset: true }),
+  uploadDeadlineAt: z.iso.datetime({ offset: true }),
   maximumSizeInBytes: z.number()
     .int()
     .positive()
@@ -264,23 +266,7 @@ const begunImageUploadDataShape = {
   ]),
 };
 
-function validateBegunImageUploadPathname(
-  result: Readonly<{ uploadIntentId: string; serverChosenUploadPathname: string }>,
-  context: z.RefinementCtx,
-): void {
-  if (result.serverChosenUploadPathname !== `quarantine/${result.uploadIntentId}/source`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['serverChosenUploadPathname'],
-      message: 'Upload pathname must be the server-owned quarantine path for this intent',
-    });
-  }
-}
-
-const begunImageUploadDataSchemaV1 = z.object({
-  ...begunImageUploadDataShape,
-  uploadGrant: z.string().min(1).max(16_384),
-}).superRefine(validateBegunImageUploadPathname);
+const begunImageUploadDataSchemaV1 = z.object(begunImageUploadDataShape);
 
 export const begunImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
@@ -291,8 +277,7 @@ export const cancelledImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
-    status: z.literal('cancellation_requested'),
-    reservationReleaseAfter: z.iso.datetime({ offset: true }),
+    status: z.literal('expired'),
   }),
 );
 
@@ -356,7 +341,6 @@ export const workshopImageErrorCodeSchema = z.enum([
   'UPLOAD_INTENT_STATE_CONFLICT',
   'UPLOAD_DECLARED_SIZE_MISMATCH',
   'PRIVATE_BLOB_QUOTA_EXCEEDED',
-  'QUARANTINE_OBJECT_NOT_FOUND',
   'SOURCE_SIZE_EXCEEDED',
   'SOURCE_MEDIA_TYPE_UNSUPPORTED',
   'SOURCE_MEDIA_TYPE_MISMATCH',
@@ -368,12 +352,38 @@ export const workshopImageErrorCodeSchema = z.enum([
   'NORMALIZED_SIZE_EXCEEDED',
   'NORMALIZATION_CAPACITY_EXCEEDED',
   'NORMALIZATION_FAILED',
+  'NORMALIZATION_PROVIDER_UNAVAILABLE',
   'PRIVATE_IMAGE_NOT_FOUND',
   'PRIVATE_IMAGE_NOT_AVAILABLE',
   'ASSET_NOT_FOUND',
   'ASSET_PATH_CONFLICT',
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
+]);
+
+export const workshopImageFailurePhaseSchema = z.enum([
+  'compute_deadline',
+  'source_decode',
+  'source_provider_info',
+  'main_transform',
+  'main_output_validation',
+  'main_frame_projection',
+  'lqip_transform',
+  'lqip_output_validation',
+  'lqip_frame_projection',
+  'normalizer_output_validation',
+  'canonical_plan',
+  'canonical_write_verification',
+]);
+
+export const workshopImageProviderFailureReasonSchema = z.enum([
+  'provider_invalid_input',
+  'provider_input_area_limit',
+  'provider_usage_limit',
+  'provider_binding_unavailable',
+  'provider_internal_error',
+  'provider_rejected',
+  'provider_exception',
 ]);
 
 export const workshopImageErrorSchemaV1 = createEnvelopeSchema(
@@ -417,6 +427,17 @@ export type NormalizedPrivateImageMetadataV1 = z.infer<
   typeof normalizedPrivateImageMetadataSchemaV1
 >;
 export type WorkshopImageErrorCode = z.infer<typeof workshopImageErrorCodeSchema>;
+export type WorkshopImageFailurePhase = z.infer<
+  typeof workshopImageFailurePhaseSchema
+>;
+export type WorkshopImageProviderFailureReason = z.infer<
+  typeof workshopImageProviderFailureReasonSchema
+>;
+
+export type WorkshopImageErrorOptions = ErrorOptions & Readonly<{
+  phase?: WorkshopImageFailurePhase;
+  reason?: WorkshopImageProviderFailureReason;
+}>;
 
 export function sameNormalizedPrivateImageMetadata(
   expected: NormalizedPrivateImageMetadataV1,
@@ -435,13 +456,18 @@ export function sameNormalizedPrivateImageMetadata(
 const workshopImageErrorIdentities = new WeakSet<object>();
 
 export class WorkshopImageError extends Error {
+  readonly phase: WorkshopImageFailurePhase | undefined;
+  readonly reason: WorkshopImageProviderFailureReason | undefined;
+
   constructor(
     readonly code: WorkshopImageErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: WorkshopImageErrorOptions,
   ) {
     super(message, options);
     this.name = 'WorkshopImageError';
+    this.phase = options?.phase;
+    this.reason = options?.reason;
     workshopImageErrorIdentities.add(this);
   }
 }

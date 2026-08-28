@@ -6,10 +6,7 @@ import type { WorkshopPublicationPersistence } from './persistence';
 import {
   claimAttempt,
   listOperations,
-  prepareWorkflowDispatch,
   readStatus,
-  recordStartFailure,
-  recordWorkflowStarted,
   registerManualRetry,
   renewLease,
 } from './drizzle-persistence/attempt-lifecycle';
@@ -40,10 +37,7 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readStatementTimestamp,
     readStatus,
     listOperations,
-    prepareWorkflowDispatch,
     registerManualRetry,
-    recordStartFailure,
-    recordWorkflowStarted,
     claimAttempt,
     renewLease,
     readPlanning,

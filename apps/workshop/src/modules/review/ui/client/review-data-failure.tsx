@@ -7,8 +7,10 @@ import { notFound } from 'next/navigation';
 import { workshopDataAccessKind } from '@/modules/client-data';
 import {
   WorkshopDataFailure,
+} from '@/modules/shell/ui/WorkshopDataFailure';
+import {
   WorkshopStaleData,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopStaleData';
 import type { ReactNode } from 'react';
 
 export function ReviewDataFailure({

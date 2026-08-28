@@ -12,8 +12,10 @@ import type { z } from 'zod';
 
 import {
   registryAvailablePackageSchemaV1,
-  type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/snapshot-index';
+import type {
+  RegistrySnapshotPublicationSourceReadData,
+} from '@/modules/registry/domain/snapshot-publication';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
   workshopPackageReleaseLineage,
@@ -31,6 +33,7 @@ import {
   acquireWriterLock,
   assertExactReleaseDocument,
   assertExactRequestReplay,
+  assertSourceChangedAtMatchesSource,
   asClaimedRequest,
   asNonterminalReleaseRequest,
   canonicalEqual,
@@ -304,6 +307,11 @@ export async function prepareRequest(
   const input = parseInput(prepareInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
   const normalized = normalizeSource(input.sourceEnvelope);
+  assertSourceChangedAtMatchesSource(
+    input.sourceChangedAt,
+    normalized.source,
+    'invalid_input',
+  );
   const lineage = sourceLineage(normalized.source, input.packageRecordId);
 
   if (
