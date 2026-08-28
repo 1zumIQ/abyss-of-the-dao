@@ -1,14 +1,50 @@
 ---
 feature: workshop-tauritavern-capture-mobile-action-ownership
-status: in-progress
+status: delivered
 updated: 2026-08-28
 branch: dev-cf
-commits: 502e9e9f29f7ab30f0500ac204d9f1ce443758af..502e9e9f29f7ab30f0500ac204d9f1ce443758af
+commits: 502e9e9f29f7ab30f0500ac204d9f1ce443758af..9480b7348b7ba6349f4b2501cf08760f0208914d
 ---
 
 # Workshop TauriTavern 角色读取与移动端动作所有权
 
 ## Report
+
+- Outcome: Workshop 的 Tavern owner bridge 现在只从 `POST /api/settings/get` 的同一持久化
+  snapshot 解码角色附加世界书绑定与 `world_names` 索引，具体世界书正文继续由
+  `POST /api/worldinfo/get` 读取。运行时代码、单元夹具与浏览器夹具均已删除
+  `/api/worldinfo/list`，没有宿主探测、fallback、alias、双读、缓存或历史 reader。
+- Mobile chrome: 配置页与创作中心通过共享 `c-page-head--mobile-hidden` primitive 把移动端
+  page-head 所有权交给 mobile shell；组合选择器稳定压过基础 `.c-page-head`，两套局部隐藏规则
+  已删除。移动 Tavern iframe 只保留一个可见「读取当前角色」动作和一个可见配置一级标题，
+  desktop 配置页继续显示页内动作。
+- Data boundary: 第三方 settings 响应继续从 `unknown` 经过 Zod 解码；空名称、缺失字段、重复、
+  控制字符、超长或超量的 `world_names` 失败关闭。既有世界书目标存在性检查、CAS、mutation
+  conflict、写后事件与 durable readback 未被绕过或放宽。TauriTavern 的 settings aggregate
+  与缓存签名均正式包含世界书目录，因此该当前契约具有真实 owner 依据。
+- Verification:
+  - RED: 在 `/api/settings/get` 提供 `settings + world_names`、未知路由失败时，旧实现因请求
+    `/api/worldinfo/list` 产生 1 个失败、28 个通过；GREEN 后 Scripts owner bridge/adapter 共
+    2 个文件、55 个测试通过，相关 Workshop 组件共 3 个文件、37 个测试通过。
+  - `pnpm check` 最终以 50/50 tasks 通过；其中 Workshop 为 515 个测试文件、3917 个测试通过。
+  - `pnpm build:cloudflare` 与 `pnpm build:vercel` 均以 5/5 tasks、退出码 0 完成。
+  - Workshop public-production Playwright 覆盖 desktop、320px、360px 与 a11y media，结果为
+    5 passed / 5 conditional skipped；Pixel 5 JS-Slash-Runner Tavern lifecycle 为 1 passed。
+  - 两个实现提交的 pre-commit affected checks 分别以 33/33 与 30/30 tasks 通过。
+- Verification journey: 首次 mobile production fixture 发现 shell 一级标题的完整可访问名称为
+  「道渊工坊 配置」，据此把断言改为名称包含「配置」且恰好一个；首次 split-zone 启动则暴露普通
+  `next start` 缺少签名 Registry 测试依赖，改由仓库现有 public-production owner 提供。随后真正的
+  Tavern capture 前置失败又定位出 cross-zone fixture 仍保留旧 list endpoint；夹具已原子切换为
+  `settings.world_names` 并让未知路由失败，最终真实构建上的 Pixel 5 路径通过。
+- Independent review: fresh reviewer 对冻结范围
+  `502e9e9f29f7ab30f0500ac204d9f1ce443758af..9480b7348b7ba6349f4b2501cf08760f0208914d`
+  给出 PASS；无 critical、major、minor 或 actionable finding。规格符合性、正确性、安全性、数据
+  完整性、代码库所有权与 current-only 生命周期均通过。复杂度评估认为新增内容仅为一个无状态
+  settings reader 与一个共享 CSS modifier，同时删除旧 reader/schema/request 和两套局部 CSS，
+  生产复杂度整体下降，没有过度设计或可删除的新增抽象。
+- Residual boundary: 尚未在真实 TauriTavern 设备和真实用户数据上点击「读取当前角色」完成一次
+  设备验收；当前证据由 TauriTavern owner 源码、持久化边界回归、真实 Workshop/Scripts 构建与
+  Pixel 5 iframe 生命周期共同组成。未执行 push、deploy、Scripts release 或任何远端写入。
 
 ## [S1] Problem
 
@@ -89,9 +125,9 @@ Workshop 尚未上线。本次必须直接形成一套当前契约与一个可�
 - [x] T2: 收敛 persisted Tavern settings owner — acceptance: 世界书索引与角色附加绑定复用一个
   当前 Zod reader，代码和夹具不存在 `/api/worldinfo/list`，具体世界书读取、CAS 与 durable
   readback 语义保持 (covers: S2.1; depends: T1)
-- [ ] T3: 收敛 mobile page-head 可见性 — acceptance: 配置页与创作中心复用全局
+- [x] T3: 收敛 mobile page-head 可见性 — acceptance: 配置页与创作中心复用全局
   `c-page-head--mobile-hidden`，删除两份局部隐藏实现，mobile Tavern 只显示顶栏读取动作，desktop
   只显示页内动作 (covers: S2.2, S2.3)
-- [ ] T4: 完成生产边界验证与独立审查 — acceptance: 定向测试、workspace 检查、根检查/构建与
+- [x] T4: 完成生产边界验证与独立审查 — acceptance: 定向测试、workspace 检查、根检查/构建与
   Tavern mobile browser fixture 有新鲜通过结果；fresh reviewer 对规格、正确性/数据完整性、
   一致性与复杂度均无 critical 或 major finding (covers: S2.3; depends: T2, T3)
