@@ -11,7 +11,8 @@
 :root {
   --mobile-shell-z: 40;
   --mobile-shell-topbar-size: 4rem;
-  --mobile-shell-tabbar-size: 4.5rem;
+  /* 浮动标签栏顶边到视口底部的距离（不含 safe area）。 */
+  --mobile-shell-tabbar-size: 4.125rem;
   --mobile-shell-topbar-surface: color-mix(
     in srgb,
     var(--panel, #15180f) 88%,

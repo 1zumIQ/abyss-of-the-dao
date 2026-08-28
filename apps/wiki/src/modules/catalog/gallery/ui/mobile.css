@@ -15,7 +15,7 @@
     min-block-size: calc(
       100dvh
       - var(--mobile-shell-topbar-size, 4rem)
-      - var(--mobile-shell-tabbar-size, 4.5rem)
+      - var(--mobile-shell-tabbar-size, 4.125rem)
       - env(safe-area-inset-top, 0rem)
       - env(safe-area-inset-bottom, 0rem)
       - 1.5rem

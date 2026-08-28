@@ -172,7 +172,7 @@ export function presentDirectoryPackageInstall(
   } else if (selection.actual || selection.proposed) {
     primary = {
       label: selection.actual
-        ? `已安装 ${versionLabel(selection.actualVersion)}`
+        ? '已安装'
         : pendingInstallLabel(selection),
       icon: null,
       intent: null,
