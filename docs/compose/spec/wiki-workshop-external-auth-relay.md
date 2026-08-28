@@ -4,7 +4,7 @@ status: delivered
 updated: 2026-08-28
 branch: codex/wiki-workshop-auth-relay
 base: 61498e5ac94882f3f7d5f80427c930a2235b9a21
-implementation: 95a68d1fa
+implementation: 95a68d1fa, 38c967b13
 ---
 
 # Wiki Login and Workshop External Auth Relay
@@ -15,10 +15,11 @@ Two authentication failures share the same Wiki-owned Discord OAuth authority
 but have different immediate causes.
 
 First, the public Wiki homepage currently rejects valid Discord callbacks for
-accounts whose existing Discord grant still returns the historical
-`identify guilds` scope set. The client now requests only `identify`, but commit
-`fe58bd828` also changed the third-party token decoder from requiring the
-`identify` capability to requiring the exact string `identify`. Discord may
+accounts whose existing Discord grant still returns a historical cumulative
+scope set such as `identify guilds email`. The client now requests only
+`identify`, but commit `fe58bd828` also changed the third-party token decoder
+from requiring the `identify` capability to requiring the exact string
+`identify`. Discord may
 continue returning the scope set attached to an already-issued grant, so the
 callback fails before `/users/@me` and surfaces as “没能连接 Discord，请再试一次”.
 The outgoing least-privilege request is correct; the exact-string response
@@ -54,12 +55,13 @@ trap the user in a failed-login loop.
 Keep the authorize request at the least-privilege `identify` scope. Decode the
 token response's canonically space-delimited scope value as a bounded,
 order-independent capability set. Require `identify`, permit only the known
-`identify` and historical `guilds` capabilities, and reject a missing
-`identify` capability, duplicate/non-canonical token list, or any unknown
-scope. The `guilds` capability is accepted only as historical grant
-metadata: the implementation must continue to call `/users/@me` exactly once,
-must never request guild data, and must discard the access token after identity
-resolution.
+`identify` plus historical `guilds` and `email` capabilities, and reject a
+missing `identify` capability, duplicate/non-canonical token list, or any
+unknown scope. The `guilds` and `email` capabilities are accepted only as
+historical grant metadata: the implementation must continue to call
+`/users/@me` exactly once, project only the account ID, username, display name,
+and avatar from its response, must never request guild data, and must discard
+the access token and any returned email field after identity resolution.
 
 This is compatibility with an independently persisted provider grant, not a
 DaoYuan session or DPoP schema migration. It does not reopen any old DaoYuan
@@ -166,11 +168,12 @@ message, or weaken the adapter's exact source/origin/start-URL validation.
 ### [S2.6] Observable behavior and verification
 
 The Wiki regression is proven at the provider boundary and through the reported
-ordinary homepage callback: both current `identify` and historical
-`identify guilds` scope sets resolve the same identity, while missing/unknown
-capabilities fail closed and no guild endpoint is called; the historical grant
-callback emits the current success result, refreshes the existing primary
-session Cookie, and clears its OAuth state Cookie.
+ordinary homepage callback: current `identify` and known cumulative sets up to
+`identify guilds email` resolve the same identity in any order, while
+missing/unknown/duplicate/non-canonical capabilities fail closed and no guild
+endpoint is called. The cumulative-grant callback discards returned email data,
+emits the current success result, refreshes the existing primary session Cookie,
+and clears its OAuth state Cookie.
 
 The Workshop regression is proven at the narrowest owners and once through the
 host story: a verified Tavern capability causes login to create and poll an
@@ -212,8 +215,8 @@ authenticate an old Wiki session, grant, or access token.
 
 ## Tasks
 
-- [x] T1: Add failing Wiki provider and homepage callback regressions for current and historical Discord scope sets — acceptance: `identify`, `identify guilds`, and its reversed order resolve the same identity without a guild request; missing, duplicate/non-canonical, and unknown scopes fail closed; and an ordinary historical-grant callback writes the current primary session/result while clearing OAuth state (covers: S2.1, S2.6)
-- [x] T2: Implement the bounded Discord scope-set decoder and update the auth architecture contract — acceptance: outgoing authorization still requests only `identify`, no provider token or guild data is persisted or fetched, and T1 passes (covers: S2.1; depends: T1)
+- [x] T1: Add failing Wiki provider and homepage callback regressions for current and historical Discord scope sets — acceptance: `identify` and every known cumulative combination of `identify`, `guilds`, and `email` resolve the same identity regardless of order and without a guild request; missing, duplicate/non-canonical, and unknown scopes fail closed; and an ordinary cumulative-grant callback writes a current primary session with no email while clearing OAuth state (covers: S2.1, S2.6)
+- [x] T2: Implement the bounded Discord scope-set decoder and update the auth architecture contract — acceptance: outgoing authorization still requests only `identify`, no provider token, email, or guild data is persisted, no guild data is fetched, and T1 passes (covers: S2.1; depends: T1)
 - [x] T3: Add failing shared-contract and facade regressions for Workshop external login — acceptance: the v2 contract accepts only the enumerated Workshop paths, a verified bridge selects the existing external flow without reserving a popup, Cookie-probe failure stops before OAuth, and a host without the capability keeps popup behavior (covers: S2.3, S2.4)
 - [x] T4: Rebaseline the shared return-path domain and Workshop facade wiring — acceptance: all server and host consumers reuse the single predicate, Workshop delegates to the existing external coordinator after preflight, the obsolete Workshop-only strategy switch is removed without an alias, and T3 passes (covers: S2.3, S2.4; depends: T3)
 - [x] T5: Add failing Workshop provider and Tavern host lifecycle regressions — acceptance: the provider selects the existing Workshop embed surface; the ready iframe receives one capability; exact requests open externally; and wrong or revoked sessions cannot open a browser (covers: S2.4, S2.5)
@@ -224,12 +227,17 @@ authenticate an old Wiki session, grant, or access token.
 
 ## Delivery Report
 
-Implementation commit: `95a68d1fa` (`61498e5ac94882f3f7d5f80427c930a2235b9a21..95a68d1fa`).
+Implementation commits: `95a68d1fa`
+(`61498e5ac94882f3f7d5f80427c930a2235b9a21..95a68d1fa`) and follow-up
+`38c967b13`.
 
 The Wiki homepage callback now treats Discord's returned scope as a bounded
 capability set: DaoYuan still requests only `identify`, accepts the historical
-provider-owned `identify guilds` grant, and continues to fetch only
-`/users/@me`. Wiki session and DPoP credentials remain strictly current-only.
+provider-owned `guilds` and `email` grant metadata, and continues to fetch only
+`/users/@me`. The response is projected immediately to account ID, username,
+display name, and avatar, so email does not enter the DaoYuan session; no guild
+endpoint is called. Wiki session and DPoP credentials remain strictly
+current-only.
 Invalid session Cookies are expired after aggregate primary/embed inspection,
 and invalid IndexedDB state is repaired to an anonymous v2 generation that can
 accept a newly authorized current v2 credential. No retained secret, old JWE or
@@ -264,11 +272,24 @@ found the added complexity proportional: the implementation reuses the single
 shared coordinator, contract predicate, bridge primitive, Cookie writer, and
 DPoP repair owner instead of adding a parallel abstraction or state machine.
 
+The follow-up scope correction was independently reviewed again for
+correctness, security, data minimization, architecture, and added complexity.
+After this specification was synchronized with the implementation, both
+reviews had no remaining actionable code findings. Focused Wiki auth/legal,
+shared Auth, and Workshop disclosure tests passed, followed by a final
+successful `pnpm check` with 50 of 50 tasks. The affected pre-commit hook then
+completed 38 of 38 tasks.
+
 No deployment, release, push, Discord application change, or remote data
-mutation was performed. A real TauriTavern Workshop iframe completing Discord
-OAuth against a real historical grant remains the final environment acceptance
-boundary; local tests prove the provider, contract, host lifecycle, relay,
-Cookie, and DPoP behaviors but cannot reproduce the real WebView Cookie jar.
+mutation was performed for the follow-up correction. A real account confirmed
+that the existing Discord authorization currently presents identity, server,
+and email permissions, but the new cumulative-scope decoder has not yet been
+deployed and exercised through a real callback. Separately, Preview Scripts
+currently returns Cloudflare HTTP 530 / error 1016 for its origin, so a real
+TauriTavern Workshop iframe cannot complete end-to-end relay acceptance until
+that independent delivery failure is repaired. Local tests prove the provider,
+contract, host lifecycle, relay, Cookie, and DPoP behaviors but cannot reproduce
+the real WebView Cookie jar.
 
 ## Journey
 
@@ -289,3 +310,13 @@ the shared browser facade, and capability publication in the Workshop Tavern
 host session. Verification then progressed from owner tests to repository-wide
 checks and both deployment builds, followed by the shared browser story and two
 fresh reviews of the frozen implementation range.
+
+After the initial implementation reached Preview, a real homepage callback
+still returned 400. Live deployment and state-Cookie probes ruled out stale
+Worker code, start configuration, PKCE/state creation, and current state-JWE
+recovery. The account's existing Discord authorization then exposed the missing
+bounded case: the provider-owned grant had accumulated `email` as well as
+`guilds`. The follow-up therefore widened only the existing known response
+capability set, retained the `identify`-only request, discarded extra user
+fields at the existing Zod projection, synchronized the user disclosure, and
+re-ran repository-wide checks and fresh reviews.
