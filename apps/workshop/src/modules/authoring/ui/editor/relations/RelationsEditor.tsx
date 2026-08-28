@@ -5,6 +5,9 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import {
+  workshopPackagePagePath,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import type { Route } from 'next';
 import Link from 'next/link';
 import semver from 'semver';
@@ -22,7 +25,6 @@ import type {
 } from '@/modules/authoring/domain';
 import { WorkshopDataError } from '@/modules/client-data';
 import {
-  workshopPackagePagePath,
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';

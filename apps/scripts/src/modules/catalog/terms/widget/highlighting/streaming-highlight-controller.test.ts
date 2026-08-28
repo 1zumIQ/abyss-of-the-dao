@@ -2281,6 +2281,50 @@ describe('streaming highlight controller + tavern adapter', () => {
     expect(root.textContent).toBe('林雪说话很久很久');
     controller.dispose();
   });
+
+  it('replaces the matcher in place and reconciles eligible roots exactly once', () => {
+    const root = document.querySelector<HTMLElement>('#message-1 .mes_text')!;
+    root.textContent = '雪女出现';
+    const { bridge } = createBridgeWithListeners();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const applySpans = vi.fn(applyCommittedSpans);
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-replace-matcher',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+      applySpans,
+    });
+    const workshopMatcher = createTermMatcher({
+      ...termIndex,
+      records: [{
+        ...termIndex.records[0],
+        id: 'workshop:snow',
+        title: '雪女',
+        terms: ['雪女'],
+        priority: 0,
+      }],
+    });
+
+    controller.replaceMatcher(workshopMatcher);
+
+    expect(root.querySelector('dao-term')?.textContent).toBe('雪女');
+    expect(applySpans).toHaveBeenCalledTimes(1);
+
+    controller.replaceMatcher(workshopMatcher);
+
+    expect(root.querySelectorAll('dao-term')).toHaveLength(1);
+    expect(applySpans).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
 });
 
 describe('createTavernEventBridge', () => {

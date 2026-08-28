@@ -244,6 +244,11 @@ entity 编码为 ModalAsset v4 RSC 输入；当前指针复用 provider-selected
 不包含 Blob put/CAS、Publication、Draft、Validation、Worker/WASM、Tavern apply 或数据库写入。
 页面只组合共享 Frame、Media、EmbedModalBridge 与 Workshop SafeMarkdown renderer；允许任意 Tavern
 parent framing 并明确 noindex，`/workshop/admin/**` 的反嵌入响应保持不变。
+该 exact embed path 与 exact release path 的 canonical builder 由
+`@daoyuan/catalog/embed/protocol/workshop-entry-index` 精确入口共同拥有，供 Workshop route adapter 与
+Scripts public entry projection 使用；两个 app 不互相导入源码，也不各自复制 URL template。公开 entry
+index 中的 URL 只承担导航身份，不改变本页的 Registry 验签、访问、404、CSP、noindex 或 iframe
+lifecycle 边界。
 
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
@@ -289,6 +294,8 @@ CLI/API 管理，不放入 `vercel.json`、Wiki 或共享 Auth package；任何�
 它拥有：
 
 - Term Widget 与 Applause Widget runtime、custom elements 与 SillyTavern adapters。
+- Workshop Tavern Host 的唯一 content attempt、随机 Character projection、冻结
+  `DaoyuanWorkshopAPI`（精确 `open + getEntry + getImages`）以及同 scan entry / ImageIndex snapshot。
 - Term Widget 的 channel-aware loader composition：Production loader 只安装 Widget；Preview loader 在复用同一 runtime 的同时挂载可拖动、可复制的宿主页面诊断面板。
 - 两个 Widget 共用的 Tauri external Auth host adapter；它只校验 capability/open 消息并调用宿主导航端口，不拥有 OAuth、attempt secret 或 Cookie。
 - Widget entrypoints、esbuild、term-index、manifest 与 contract validation。
@@ -311,6 +318,14 @@ loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod`
 因此旧的无诊断 Preview release 不能重新 promotion 到当前 latest。诊断面板只读取当前浏览器中的
 公开运行时状态、DOM 计数和公开 term-index，不上传聊天正文；它直接挂载到可访问的宿主页面，使用
 独立命名空间、低于“道渊配置小助手”的层级和隔离的点击/拖拽事件。
+
+Term Widget 先从静态 Wiki TermIndex 安装现有单一 matcher / streaming controller / MutationObserver，
+再把 `DaoyuanWorkshopAPI.getEntry()` 的 accepted current revision 作为动态 overlay 合并进同一 record
+registry。相同 API identity + revision 不重编 matcher 或重扫 DOM；缺 API、非法 envelope、origin 拒绝、
+读取失败、stale 或 uninstall 只移除 Workshop records 并回到 Wiki-only。Workshop entry 复用同一
+popover、来源 badge、大类样式和 exact embed modal，不新增第二 Widget、popover、CSS skin、modal
+renderer、轮询器或公开 subscription。合法空 `entries` 仍更新 source identity / revision；若当前已经
+Wiki-only，则不替换 registry / matcher、不关闭 popover，也不触发 page reconciliation。
 
 Scripts zone 部署继续为 fixture 同时物化 `prod` 与 `preview` 两套本地测试资产，但只有与
 `VERCEL_ENV` 匹配的 channel 可以嵌入 Workshop `.dymod` 公钥注册表：
@@ -571,10 +586,14 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/lore/domain
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
+@daoyuan/catalog/images
+@daoyuan/catalog/images/limits
 @daoyuan/catalog/embed/protocol/messages
 @daoyuan/catalog/embed/ui/modal-bridge
+@daoyuan/catalog/embed/protocol/workshop-entry-index
 @daoyuan/catalog/embed/protocol/workshop-tavern
 @daoyuan/catalog/embed/protocol/workshop-dymod/contracts
+@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts
 @daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector
 @daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector
 @daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier
@@ -608,6 +627,22 @@ ModalAsset v4、Frame、Media、共享样式与 EmbedModalBridge 由 Wiki 和 Wo
 router、任一 app source、Registry 或 term index，surface-specific renderer、图片 provider 与关闭
 adapter 继续由各 app 组合。其它业务 UI 仍只有在出现两个真实 app 消费者时才进入对应
 `<capability>/ui`。
+
+`embed/protocol/workshop-entry-index` 是 browser/workerd-safe 的 current-only v1 owner：它严格解码
+`revision + workshopOrigin + entries` Envelope，并拥有 canonical Workshop exact release / exact entry
+embed path builder。Scripts 只从当前角色已闭合 ownership / Binding / Ledger / marker / inventory 且
+实际 enabled 的受控 Character / Worldbook 生成该快照；不把 Worldbook keys / 正文、Regex、图片字节、
+Registry locator、mutation 或 session 信息带入共享 contract。Workshop 只消费 route primitive，不读取
+Scripts state。
+
+该 leaf 的浏览器依赖只落到两个更窄的纯 contract：
+`embed/protocol/workshop-dymod/identity-contracts` 用轻量 stable numeric-triple 校验拥有 package / version /
+entry / display-name identity，`images/limits` 只拥有图片文本长度常量。term runtime 不导入包含 range、
+relations 与完整 Dymod schema 的 `workshop-dymod/contracts`，因此不会把 `semver` 带进 matcher bundle；
+Scripts-internal entry-state invalidation 也从精确 event leaf 消费，不获得 Host/content/controller。相同构建与
+minifier 下，term runtime 必须通过可复现的 baseline / metafile 体积门禁；最终静态闭包不得包含宽 Dymod
+contract、SemVer、Workshop Host、content runtime 或 artifact verifier。每次具体交付的测量值属于对应
+Compose delivery report，不作为长期架构常量维护。
 
 公开入口必须显式注册；不提供 `@daoyuan/catalog` 或 protocol 根入口。
 消息、Tavern contract、dymod contract、投影、资源检查与 transport verifier 必须从各自子路径导入；
@@ -931,7 +966,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；本地预览 suite 覆盖 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式安装意图与独立运行启停、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界。Rust/WASM 另有 false UNSAT、差分/property、确定性、取消/watchdog、真实 Worker runtime 与可复现 artifact tests。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie/OAuth 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin；Development/Preview direct-origin 测试只用于手工 Cookie 下的 Workshop session、mutation 与 RBAC 行为。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；本地预览 suite 覆盖 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式安装意图与独立运行启停、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界。Rust/WASM 另有 false UNSAT、差分/property、确定性、取消/watchdog、真实 Worker runtime 与可复现 artifact tests。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie/OAuth 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin；Development/Preview direct-origin 测试只用于手工 Cookie 下的 Workshop session、mutation 与 RBAC 行为。Scripts focused/browser coverage 另证明同一 content scan 服务 entry/image/random、entry revision cache、mutation success/partial-failure refresh、Wiki-first Workshop overlay、same-revision no-op、alternative-only DOM 更新，以及 Tavern text → Workshop candidate → exact Workshop iframe 的代表性流程。
 
 边界验证分两层：
 

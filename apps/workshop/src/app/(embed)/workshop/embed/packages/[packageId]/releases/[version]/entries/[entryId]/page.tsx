@@ -4,11 +4,10 @@ import { notFound } from 'next/navigation';
 import {
   EmbedModalBridge,
 } from '@daoyuan/catalog/embed/ui/modal-bridge';
-
 import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
-} from '@/modules/registry/domain/routes';
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import {
   loadWorkshopModalEntry,
 } from '@/modules/registry/server/modal-entry';
