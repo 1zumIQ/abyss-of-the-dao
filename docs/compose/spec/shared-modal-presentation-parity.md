@@ -1,53 +1,52 @@
 ---
 feature: shared-modal-presentation-parity
-status: in-progress
+status: delivered
 updated: 2026-08-28
 branch: dev-cf
-commits: 5916186a3..HEAD
+commits: 5916186a3..b03639fc3
 ---
 
 # Wiki / Workshop 四类 Modal 呈现统一
 
 ## Report
 
-### 2026-08-28 follow-up checkpoint
+**What was built** — Catalog 现在唯一拥有 character/default-only 图片投影、portrait controls、无状态
+action chrome、Media selection 与一个 vertical cover controller。Wiki/Workshop Character 在桌面保持
+portrait side layout；Wiki Lore/Workshop Worldbook 使用 landscape top layout，并在桌面和移动端复用
+同一套滚动收缩、回顶放大、锚点、reduced-motion 与 focus/inert 生命周期。四类 adapter 只保留数据、
+renderer、业务 action 与克制的 skin 分叉；旧 Wiki controls/preview、旧 Entry collapse hook 和重复 CSS
+均已删除。
 
-- 最新视觉验收把 shared cover lifecycle 扩展到 desktop top-landscape entry：Wiki Lore 与 Workshop
-  Worldbook 向下滚动缩小顶部横图，正文回到顶部时恢复大图；desktop Character side 保持静态。
-- 已定位无图 Lore 空白根因：移动端 body 隐藏 selector 没有限定 cover-active，导致没有 media/controller
-  的纯文本词条也永久隐藏正文。修复把正文隐藏严格收敛到 controller 激活态。
-- Workshop 紧凑 header 通过 summary render action 接收同一个 `revealContent`，可显示金色反色右箭头；
-  不复制 collapse 状态、锚点或事件处理。实现与聚焦测试已通过，完整门禁和 fresh review 待收口。
+Wiki Lore 的 sect 图片已接入既有 managed-image source → R2 manifest → Lore artifact → modal renderer
+闭环；渐进图片层固定叠放在同一 stage，关闭了一张横图被拆成两半的问题。无图 Lore 不再误入 cover
+隐藏态。Workshop 外链回到 badge/title header 同行，新增的金色反色右箭头与外置 cue 调用同一个
+`revealContent`；稀疏摘要为 intrinsic 紧凑高度，不引入 Workshop 私有 anchor 或第二状态机。
 
-### 2026-08-28 complete
+**Verification** — `pnpm check:affected` 最终 40/40 tasks PASS，其中 Catalog 38 files / 238 tests、Wiki
+237 passed + 5 skipped files / 1571 passed + 34 skipped tests、Workshop 516 files / 3930 tests、Catalog
+Data 32 passed + 1 skipped files / 309 passed + 1 skipped tests，module boundaries 覆盖 3495 production
+sources。`pnpm check`、`pnpm build:cloudflare`（5/5）与 `pnpm build:vercel`（5/5）PASS；相关 package
+typecheck/lint 与 `git diff --check` PASS。真实浏览器在 393×852 与 1280×720 验收四类 modal：Workshop
+首屏紧凑居中且 header action 同行；有图 Lore 点击键盘可达的展开 action 后顶部媒体从 416px 收缩到
+201.6px、正文解除 `inert/aria-hidden`，回顶恢复；无图 Lore 正文直接显示。独立 reviewer 最终确认
+spec、correctness/accessibility、codebase consistency 与 complexity 均无剩余 blocker。
 
-- Catalog 现在唯一拥有 character/default-only 图片投影、portrait controls、无状态 action chrome、
-  Media selection 与 45rem vertical cover controller。四类 modal 只保留数据、renderer、业务 action 与
-  skin adapter；旧 Wiki controls/preview/mobile viewport、旧 Entry collapse hook 和重复 CSS 已删除，
-  没有 facade、兼容 alias、第二份 selection 或纵向状态机。
-- Character desktop 保持 portrait 左右布局；Wiki Lore 与 Workshop Worldbook 显式选择 landscape 顶部
-  布局。渐进 thumbnail/original 在同一个 grid stage 重叠，关闭了 Lore 一图左右分裂问题。Workshop
-  外链与 badge/title 同行，Frame 右上 controls 只保留 close；移动端 cue 位于视觉卡片外，并通过
-  `aria-owns` 保持在 modal 可访问性语义范围内。
-- Workshop 的有意分叉只是一层暖金色业务 skin 和内容驱动的紧凑摘要，没有固定摘要高度、额外
-  breakpoint 或 app-local anchor。393×852 首屏实测 dialog `x=10, y=135.9, w=373, h=554.2`、媒体
-  `h=494`、摘要 `h=30`；cue 位于卡片下方。展开后 dialog `y=12, h=828`，正文成为唯一滚动区。
-  1280×720 实测 dialog `x=96, y=24, w=1088, h=672`，Workshop action 与 header 同处约 `y=45`。
-- Wiki Lore 1280×720 实测 dialog `w=960, h=672`、顶部媒体 `w=958, h=416`；thumbnail/original rect
-  与 grid cell 完全一致，只显示一张完整横图。Wiki Lore 393×852 实测 dialog `w=373, h=384.6`、媒体
-  `w=371, h=209.9`，cue 同样在视觉卡片外。Wiki Character desktop/mobile 基线和既有业务动作保持。
-- 经明确授权执行 v53 managed image apply：665 sources，48 objects uploaded，641 sources skipped，最终
-  manifest 745 entries。随后同一 `--dry-run --verify-content` 为 0 objects would upload、665 skipped；
-  `pnpm build:data` 成功且二次生成 hash 不变，24/24 sect 图片进入 Lore file v3 managed closure。
-- 完整验证通过：Catalog 38 files / 237 tests；Workshop 516 files / 3930 tests；Wiki 237 passed + 5 skipped
-  files、1571 passed + 34 skipped tests；相关 typecheck/lint、`pnpm check:affected`（40/40）、`pnpm check`
-  （50/50）、module boundaries（3495 production sources）、`pnpm build:cloudflare`（5/5）与
-  `pnpm build:vercel`（5/5）。真实浏览器验收四类布局、index/variant/preview、collapse/expand、正文滚动
-  均通过，console 无业务 warning/error。未 push、deploy 或 release。
-- 独立审查确认 `side | top` 是唯一新增布局语义，grid layering 直接修复 renderer 双层图片，Workshop
-  header 与外置 cue 均复用既有 owner，没有新增 provider、配置 DSL、并行布局 owner 或额外状态机；
-  correctness、data integrity、架构一致性及复杂度没有剩余 finding。审查指出的 card 外 cue 语义边界
-  已用 Frame 的窄 `dialogAriaOwns` 关系关闭，并由组件测试覆盖。
+经显式授权执行 v53 managed image apply：665 sources，48 objects uploaded，641 sources skipped，最终
+manifest 745 entries；随后相同 `--dry-run --verify-content` 为零计划上传，`pnpm build:data` 二次生成
+hash 不变，24/24 sect 图片闭合。未 push、deploy 或 release。
+
+**Journey log**
+
+- Lore “一图两半”不是数据重复，而是 progressive thumbnail/original 被 grid 当成并列子项；让 layers
+  共享同一 grid cell 才是 renderer 根修复。
+- 无图 Lore 空白来自隐藏 body 的 selector 生效域过宽；以 controller-active 能力限定比 app-local
+  无图覆盖更安全。
+- desktop landscape 不需要第二 controller；给既有 controller 一个窄 `desktopEnabled` 能力即可复用
+  phase、anchor、gesture 与 scroll lifecycle，同时让 desktop side Character 保持静态。
+- 卡片外 cue/nav 必须同时进入 focus trap 和 dialog 的可访问性关系；稳定 ID + `aria-owns` 关闭该边界，
+  且 mobile-only cue 不应仅靠 CSS 在 desktop 隐藏。
+- Catalog Data 的真实构建测试在重负载并行时曾触发 120s timeout；隔离运行约 10–23s PASS，最终无并发
+  争用的受影响门禁也完整 PASS。
 
 ## [S1] Problem
 
@@ -302,7 +301,7 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
   向下滚动缩小顶部横图、正文回顶恢复；desktop Character side 不激活，reduced motion/focus/inert/preview
   保持同一语义；Workshop header 的金色反色右箭头调用同一个 reveal action
   (covers: S2.3-S2.5, S2.7; depends: T5, T10)
-- [ ] T12: 跟进验证与独立复杂度审查 — acceptance: 无图 Lore、Workshop header arrow、Wiki Lore 和
+- [x] T12: 跟进验证与独立复杂度审查 — acceptance: 无图 Lore、Workshop header arrow、Wiki Lore 和
   Workshop Worldbook desktop scroll lifecycle 通过组件与真实浏览器验收；fresh reviewer 确认没有第二
   controller、第二 anchor、app-local gesture 或不合理 render API，所有 finding 在 finalize 前关闭
   (covers: S2.1-S3; depends: T11)
