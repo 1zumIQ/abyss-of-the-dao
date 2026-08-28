@@ -592,6 +592,7 @@ const loreEntry = {
   enabled: true,
   sourceComment: '境界',
   rawText: '相关人物：林若悠。相关设定：炼气期。',
+  images: [],
 } satisfies LoreRecord;
 
 describe('LoreEntryPage detail route prefetching', () => {
@@ -880,6 +881,7 @@ describe('LoreEntryPage detail route prefetching', () => {
       enabled: true,
       sourceComment: '仙界天骄大比',
       rawText: '参赛需要缴纳灵石押金',
+      images: [],
     } satisfies LoreRecord;
 
     window.history.replaceState(
@@ -969,6 +971,7 @@ describe('LoreEntryPage detail route prefetching', () => {
       enabled: true,
       sourceComment: '仙界天骄大比',
       rawText: '飞升者必须参与',
+      images: [],
     } satisfies LoreRecord;
 
     window.history.replaceState(
@@ -1096,6 +1099,7 @@ describe('Lore catalog page detail route navigation', () => {
       enabled: true,
       sourceComment: '境界',
       rawText: '境界说明',
+      images: [],
     },
     {
       id: 98,
@@ -1105,6 +1109,7 @@ describe('Lore catalog page detail route navigation', () => {
       enabled: true,
       sourceComment: '炼气期',
       rawText: '炼气期说明',
+      images: [],
     },
   ];
 

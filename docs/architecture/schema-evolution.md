@@ -90,6 +90,11 @@ Catalog Character artifact writer/reader 只使用 Envelope v5。v5 人物记录
 抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，不会进入 artifact 或
 应用领域模型。
 
+Catalog Lore 抽取数据只使用 current-only `LoreData` v2；每条记录拥有一个有序 `images`
+集合并复用 Character 的完整受管图片 schema。Lore detail artifact 只使用 Envelope v3，写入
+完整主图/LQIP/OG 与上游 theme/tag/comment metadata；Lore index 继续使用 Envelope v2 且不复制
+图片数据。旧 LoreData、detail Envelope 与未知未来版本失败关闭，恢复方式是全量重建 generated tree。
+
 共享 ModalAsset writer/reader 只使用 Envelope v4；`data.type` 是 `wiki | workshop` 的
 discriminated union。Wiki branch 内嵌完整 Character v5 ordered `images`、source version 与
 availability，静态同步先删除并全量重建 body、content-hash pathname 与 manifest reference
@@ -100,11 +105,14 @@ Registry 或公共 JSON API。ReleaseDocument 仍是独立 current-only v1 linea
 包装其持久化身份。Modal Links writer/reader 继续只使用独立 Envelope v2。
 
 Catalog Image Manifest writer/reader 只使用 schema v6，usage 身份为
-`version + character name + ordered image index`。该 Git-tracked manifest 是显式图片同步与
+`version + canonical owner name + ordered image index`，wire 不增加实体类型；同步与构建在内存中
+保留 `character | sect` owner，并在 flatten 前拒绝跨领域 tuple 冲突。character 名称经 canonical
+name/alias 解析，sect 名称必须精确且唯一匹配 Lore title。R2 物理 namespace 继续保持
+`characters/images/v1`。该 Git-tracked manifest 是显式图片同步与
 构建维护的当前状态；旧分支保留匹配自身的 reader/manifest，schema 切换通过显式重建或同步
 完成，v1-v5 与未知未来版本失败关闭。第三方 ImageIndex v2 不是项目 Envelope：它从 `unknown` 经过
-`@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；当前
-Catalog artifact 只投影 character，sect 数据保留在版本化源快照和共享类型中。
+`@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；Catalog build
+把 character 投影到 Character artifact、sect 投影到 Lore detail artifact。
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
 原子 rebaseline 为唯一 Envelope v1：writer 只输出当前 v1，reader 只接受当前 v1 形状，不保留
@@ -235,9 +243,10 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 与独立 component selection 均为 strict current-only Envelope v1 | 无历史 readers；键缺失 bootstrap、空 selection 有效，损坏、rebaseline 前或未知未来 schema 失败关闭 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
-| Catalog Image Manifest | schema v6，usage 为 `version + name + index` | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
+| Catalog Image Manifest | schema v6，usage 为 `version + name + index`，实体类型仅在同步/构建内存中保留 | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | 第三方 ImageIndex | strict schema v2（非 Envelope） | 仅当前上游格式；未知版本失败关闭 | `@daoyuan/catalog/images` |
-| Lore、Fortune artifact | Envelope v2 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Lore detail / index artifact | Envelope v3 / v2；detail 包含完整受管 `images`，index 不含图片 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Fortune artifact | Envelope v2 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Changelog artifact | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |

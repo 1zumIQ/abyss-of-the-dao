@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { type CSSProperties, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ActionDrawer } from '@/shared/ui/ActionDrawer';
@@ -27,11 +27,6 @@ import {
 } from '@daoyuan/catalog/character/routes';
 import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
-import {
-  getModalViewportServerSnapshot,
-  isMobileModalViewport,
-  subscribeToModalViewportChanges,
-} from './mobile-modal-viewport';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
@@ -58,11 +53,13 @@ import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
-import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import {
+  MODAL_FRAME_ACTION_CLASS_NAME,
+  ModalFrame,
+} from '@daoyuan/catalog/modal/frame';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/catalog/modal/media';
+import { useModalVerticalCover } from '@daoyuan/catalog/modal/vertical-cover';
 
-const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
-const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
@@ -149,7 +146,7 @@ export function MissingCharacterModalShell({
               type="button"
               variant="ghost"
               size="icon"
-              className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
+              className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
               aria-label="返回上一项"
               onClick={goBackToPreviousModalTarget}
             >
@@ -191,27 +188,22 @@ function CharacterModalShellContent({
   surface,
   routeAdapter: routeAdapterOverride,
 }: CharacterModalShellProps) {
+  const previousNavigationId = useId();
+  const nextNavigationId = useId();
+  const scrollCueId = useId();
   useApplauseCharacterConsumer(character.id);
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
   const openingState = useRouteModalOpeningState();
   const [openingImage] = useState(() => openingState?.image);
   const routerRef = useRef(router);
-  const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
   const mobileActionMenuRef = useRef<HTMLDivElement>(null);
   const statsTriggerRef = useRef<HTMLButtonElement>(null);
   const [animState, setAnimState] = useState<ModalAnimationState>('is-idle');
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
   const gestureType = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  const isMobileViewport = useSyncExternalStore(
-    subscribeToModalViewportChanges,
-    isMobileModalViewport,
-    getModalViewportServerSnapshot,
-  );
   const { favoriteNames, toggleFavorite, portraitPreferences, imagePreferences } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
   const shareLanding = modalInteraction.shareLanding;
@@ -253,9 +245,6 @@ function CharacterModalShellContent({
   ), [availableVersions]);
   const characterFrameStateKey = `${version}:${character.id}:${character.name}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterFrameStateKey);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isExpanding, setIsExpanding] = useState(false);
-  const [isCollapsing, setIsCollapsing] = useState(false);
   const [selectedShareFragment, setSelectedShareFragment] = useState<string | null>(null);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const [shareCloseSignal, setShareCloseSignal] = useState(0);
@@ -268,10 +257,27 @@ function CharacterModalShellContent({
   const routeNavigationTimeoutRef = useRef<number | null>(null);
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
-  const expandTransitionTimeout = useRef<number | null>(null);
-  const collapseTransitionTimeout = useRef<number | null>(null);
-  const anchorCache = useRef(0);
-  const transitionGuard = useRef(false);
+  const dismissSharedMessagePopover = useCallback(() => {
+    setSharedMessageDismissSignal((signal) => signal + 1);
+  }, []);
+  const {
+    dialogRef,
+    contentRef,
+    summaryRef,
+    bodyRef,
+    cueRef,
+    isMobileViewport,
+    isCollapsed,
+    isCollapsing,
+    isExpanding,
+    isBodyHidden,
+    collapse: collapseToDetailsAnchor,
+    requestLayoutSync,
+  } = useModalVerticalCover({
+    enabled: true,
+    resetKey: characterFrameStateKey,
+    onModeChange: dismissSharedMessagePopover,
+  });
 
   useEffect(() => {
     routerRef.current = router;
@@ -299,9 +305,6 @@ function CharacterModalShellContent({
 
   if (characterFrameStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterFrameStateKey);
-    setIsCollapsed(false);
-    setIsExpanding(false);
-    setIsCollapsing(false);
     setSelectedShareFragment(null);
     setIsShareDialogOpen(false);
     setShareCloseSignal((signal) => signal + 1);
@@ -324,25 +327,11 @@ function CharacterModalShellContent({
     routeNavigationTimeoutRef.current = null;
   }, []);
 
-  const clearExpandTransition = useCallback(() => {
-    if (expandTransitionTimeout.current == null) return;
-    window.clearTimeout(expandTransitionTimeout.current);
-    expandTransitionTimeout.current = null;
-  }, []);
-
-  const clearCollapseTransition = useCallback(() => {
-    if (collapseTransitionTimeout.current == null) return;
-    window.clearTimeout(collapseTransitionTimeout.current);
-    collapseTransitionTimeout.current = null;
-  }, []);
-
   useEffect(() => {
     return () => {
       clearRouteNavigationTimeout();
-      clearExpandTransition();
-      clearCollapseTransition();
     };
-  }, [clearCollapseTransition, clearExpandTransition, clearRouteNavigationTimeout]);
+  }, [clearRouteNavigationTimeout]);
 
   const resetRouteTransitionState = useCallback(() => {
     clearRouteNavigationTimeout();
@@ -390,7 +379,8 @@ function CharacterModalShellContent({
       '--modal-image-height-ratio',
       style['--modal-image-height-ratio'],
     );
-  }, []);
+    requestLayoutSync();
+  }, [dialogRef, requestLayoutSync]);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
     if (animState !== 'is-idle') return;
@@ -496,19 +486,6 @@ function CharacterModalShellContent({
     replaceModalRouteAfterSwipe(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant), 'next');
   }, [clearShareLanding, nextCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
-  const computeAnchor = useCallback(() => {
-    const summary = summaryRef.current;
-    const content = contentRef.current;
-    if (!summary || !content) return 0;
-    const contentPaddingTop = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
-    return summary.offsetHeight + contentPaddingTop;
-  }, []);
-
-  const updateAnchorCache = useCallback(() => {
-    anchorCache.current = computeAnchor();
-    return anchorCache.current;
-  }, [computeAnchor]);
-
   useLayoutEffect(() => {
     if (!isMobileViewport) return undefined;
     const menu = mobileActionMenuRef.current;
@@ -549,11 +526,7 @@ function CharacterModalShellContent({
       dialog.dataset.mobileActionFallback = shouldStackHeader ? 'true' : 'false';
 
       window.requestAnimationFrame(() => {
-        const anchor = updateAnchorCache();
-        const content = contentRef.current;
-        if (!content || anchor <= 0) return;
-        content.style.setProperty('--modal-summary-anchor', `${anchor}px`);
-        if (isCollapsed) content.scrollTop = anchor;
+        requestLayoutSync();
       });
     };
 
@@ -567,159 +540,30 @@ function CharacterModalShellContent({
       window.removeEventListener('resize', measure);
       delete dialog.dataset.mobileActionFallback;
     };
-  }, [characterFrameStateKey, isCollapsed, isMobileViewport, updateAnchorCache]);
-
-  const getMobileSummaryAnchor = useCallback(() => {
-    return anchorCache.current || computeAnchor();
-  }, [computeAnchor]);
-
-  const focusDialogOutsideSummary = useCallback(() => {
-    const activeElement = document.activeElement;
-    if (
-      activeElement instanceof HTMLElement &&
-      (summaryRef.current?.contains(activeElement) || activeElement === closeButtonRef.current)
-    ) {
-      dialogRef.current?.focus({ preventScroll: true });
-    }
-  }, []);
-
-  const snapContentToDetailsAnchor = useCallback((behavior: ScrollBehavior = 'auto') => {
-    const content = contentRef.current;
-    const anchor = updateAnchorCache();
-    if (!content || anchor <= 0) return;
-
-    content.style.setProperty('--modal-summary-anchor', `${anchor}px`);
-    if (content.scrollTop > anchor) return;
-
-    if (typeof content.scrollTo === 'function') {
-      try {
-        content.scrollTo({ top: anchor, behavior });
-        if (behavior === 'auto') content.scrollTop = anchor;
-        return;
-      } catch {
-        // Fall back for DOM implementations without smooth scroll options.
-      }
-    }
-    content.scrollTop = anchor;
-  }, [updateAnchorCache]);
-
-  const snapContentToFirstAnchor = useCallback(() => {
-    const content = contentRef.current;
-    if (!content) return;
-
-    if (typeof content.scrollTo === 'function') {
-      try {
-        content.scrollTo({ top: 0, behavior: 'auto' });
-      } catch {
-        content.scrollTop = 0;
-      }
-    } else {
-      content.scrollTop = 0;
-    }
-
-    content.scrollTop = 0;
-  }, []);
-
-  const dismissSharedMessagePopover = useCallback(() => {
-    setSharedMessageDismissSignal((signal) => signal + 1);
-  }, [setSharedMessageDismissSignal]);
-
-  const collapseToDetailsAnchor = useCallback(() => {
-    if (transitionGuard.current || isCollapsing || isExpanding) return;
-    transitionGuard.current = true;
-    window.setTimeout(() => {
-      transitionGuard.current = false;
-    }, MOBILE_COLLAPSE_TRANSITION_MS);
-    clearCollapseTransition();
-    clearExpandTransition();
-    setIsExpanding(false);
-    setIsCollapsing(true);
-    dismissSharedMessagePopover();
-    focusDialogOutsideSummary();
-
-    snapContentToDetailsAnchor('auto');
-    setIsCollapsed(true);
-
-    collapseTransitionTimeout.current = window.setTimeout(() => {
-      setIsCollapsing(false);
-      collapseTransitionTimeout.current = null;
-      snapContentToDetailsAnchor('auto');
-    }, MOBILE_COLLAPSE_TRANSITION_MS);
-  }, [clearCollapseTransition, clearExpandTransition, dismissSharedMessagePopover, focusDialogOutsideSummary, isCollapsing, isExpanding, setIsCollapsed, setIsCollapsing, setIsExpanding, snapContentToDetailsAnchor]);
-
-  const expandToFirstAnchor = useCallback(() => {
-    if (transitionGuard.current || isCollapsing || isExpanding) return;
-    transitionGuard.current = true;
-    window.setTimeout(() => {
-      transitionGuard.current = false;
-    }, MOBILE_COLLAPSE_TRANSITION_MS);
-    clearCollapseTransition();
-    clearExpandTransition();
-    snapContentToFirstAnchor();
-    setIsExpanding(true);
-    setIsCollapsed(false);
-    dismissSharedMessagePopover();
-
-    expandTransitionTimeout.current = window.setTimeout(() => {
-      setIsExpanding(false);
-      expandTransitionTimeout.current = null;
-      snapContentToFirstAnchor();
-    }, MOBILE_COLLAPSE_TRANSITION_MS);
-  }, [clearCollapseTransition, clearExpandTransition, dismissSharedMessagePopover, isCollapsing, isExpanding, setIsCollapsed, setIsExpanding, snapContentToFirstAnchor]);
-
-  const getMobileCollapseThreshold = useCallback(() => {
-    const summary = summaryRef.current;
-    const content = contentRef.current;
-    if (!summary || !content) return 15;
-    const summaryHeight = summary.offsetHeight;
-    const viewportHeight = content.clientHeight;
-    const contentPaddingTop = Number.parseFloat(getComputedStyle(content).paddingTop) || 0;
-    return Math.max(15, summaryHeight + contentPaddingTop - viewportHeight);
-  }, []);
-
-  const hasReachedDetailsAnchor = useCallback(
-    (scrollTop: number) => {
-      const threshold = getMobileCollapseThreshold();
-      return scrollTop >= threshold - 4;
-    },
-    [getMobileCollapseThreshold],
-  );
-
-  const moveExpandedAnchor = useCallback(
-    (deltaY: number) => {
-      const content = contentRef.current;
-      if (!content || deltaY <= 0 || isCollapsing || isExpanding) return false;
-      const anchor = getMobileSummaryAnchor();
-      if (anchor <= 0) return false;
-
-      content.scrollTop = Math.min(anchor, content.scrollTop + deltaY);
-      if (hasReachedDetailsAnchor(content.scrollTop)) {
-        collapseToDetailsAnchor();
-      }
-      return true;
-    },
-    [collapseToDetailsAnchor, getMobileSummaryAnchor, hasReachedDetailsAnchor, isCollapsing, isExpanding],
-  );
+  }, [characterFrameStateKey, dialogRef, isMobileViewport, requestLayoutSync, summaryRef]);
 
   const handleMobileTouchStart = useCallback((event: TouchEvent) => {
-    if (!isMobileModalViewport()) return;
-    touchStartX.current = event.touches[0].clientX;
-    touchStartY.current = event.touches[0].clientY;
+    if (!isMobileViewport) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    touchStartX.current = touch.clientX;
+    touchStartY.current = touch.clientY;
     gestureType.current = 'none';
     setIsDraggingCard(false);
-  }, []);
+  }, [isMobileViewport]);
 
   const handleMobileTouchMove = useCallback((event: TouchEvent) => {
-    if (!isMobileModalViewport()) return;
+    if (!isMobileViewport) return;
     if (isModalMediaTouchGestureClaimed(event)) {
-      if (event.cancelable) event.preventDefault();
       gestureType.current = 'none';
       setIsDraggingCard(false);
       setDragX(0);
       return;
     }
     if (isCollapsing || isExpanding) {
-      if (event.cancelable) event.preventDefault();
+      gestureType.current = 'none';
+      setIsDraggingCard(false);
+      setDragX(0);
       return;
     }
 
@@ -743,34 +587,13 @@ function CharacterModalShellContent({
       }
     }
 
-    if (gestureType.current === 'horizontal') {
-      if (canNavigateCharacters) {
-        setDragX(diffX);
-        if (event.cancelable) event.preventDefault();
-      }
-      return;
-    }
-
-    if (gestureType.current === 'vertical') {
-      const diffYScroll = touchStartY.current - touchY;
-
-      if (!isCollapsed && diffYScroll > 0 && moveExpandedAnchor(diffYScroll)) {
-        if (event.cancelable) event.preventDefault();
-        touchStartY.current = touchY;
-      } else if (isCollapsed && diffYScroll < -15) {
-        const scrollTop = contentRef.current?.scrollTop ?? 0;
-        if (scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE || scrollTop + diffYScroll <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
-          expandToFirstAnchor();
-          if (event.cancelable) event.preventDefault();
-          touchStartY.current = touchY;
-        }
-      }
-    }
-  }, [canNavigateCharacters, expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
+    if (gestureType.current !== 'horizontal' || !canNavigateCharacters) return;
+    setDragX(diffX);
+    if (event.cancelable) event.preventDefault();
+  }, [canNavigateCharacters, isCollapsing, isExpanding, isMobileViewport]);
 
   const handleMobileTouchEnd = useCallback((event: TouchEvent) => {
     if (isModalMediaTouchGestureClaimed(event)) {
-      if (event.cancelable) event.preventDefault();
       setIsDraggingCard(false);
       gestureType.current = 'none';
       setDragX(0);
@@ -780,7 +603,7 @@ function CharacterModalShellContent({
     setIsDraggingCard(false);
     gestureType.current = 'none';
 
-    if (!isMobileModalViewport() || isCollapsing || isExpanding) {
+    if (!isMobileViewport || isCollapsing || isExpanding) {
       setDragX(0);
       return;
     }
@@ -806,35 +629,7 @@ function CharacterModalShellContent({
     }
 
     setDragX(0);
-  }, [canNavigateCharacters, dragX, isCollapsing, isExpanding, swipeToNextCharacter, swipeToPreviousCharacter]);
-
-  const handleMobileWheel = useCallback((event: WheelEvent) => {
-    if (!isMobileModalViewport()) return;
-    if (isCollapsing || isExpanding) {
-      if (event.cancelable) event.preventDefault();
-      return;
-    }
-
-    if (!isCollapsed && event.deltaY > 0 && moveExpandedAnchor(event.deltaY)) {
-      if (event.cancelable) event.preventDefault();
-    } else if (isCollapsed && event.deltaY < 0) {
-      const scrollTop = contentRef.current?.scrollTop ?? 0;
-      if (scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE || scrollTop + event.deltaY <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
-        expandToFirstAnchor();
-        if (event.cancelable) event.preventDefault();
-      }
-    }
-  }, [expandToFirstAnchor, isCollapsed, isCollapsing, isExpanding, moveExpandedAnchor]);
-
-  const handleMobileScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    if (!isMobileModalViewport() || isCollapsing || isExpanding) return;
-    const scrollTop = event.currentTarget.scrollTop;
-    if (!isCollapsed && hasReachedDetailsAnchor(scrollTop)) {
-      collapseToDetailsAnchor();
-    } else if (isCollapsed && scrollTop <= MOBILE_EXPAND_SCROLL_TOLERANCE) {
-      expandToFirstAnchor();
-    }
-  }, [collapseToDetailsAnchor, expandToFirstAnchor, hasReachedDetailsAnchor, isCollapsed, isCollapsing, isExpanding]);
+  }, [canNavigateCharacters, dragX, isCollapsing, isExpanding, isMobileViewport, swipeToNextCharacter, swipeToPreviousCharacter]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -843,15 +638,13 @@ function CharacterModalShellContent({
     dialog.addEventListener('touchstart', handleMobileTouchStart, { passive: false });
     dialog.addEventListener('touchmove', handleMobileTouchMove, { passive: false });
     dialog.addEventListener('touchend', handleMobileTouchEnd, { passive: false });
-    dialog.addEventListener('wheel', handleMobileWheel, { passive: false });
 
     return () => {
       dialog.removeEventListener('touchstart', handleMobileTouchStart);
       dialog.removeEventListener('touchmove', handleMobileTouchMove);
       dialog.removeEventListener('touchend', handleMobileTouchEnd);
-      dialog.removeEventListener('wheel', handleMobileWheel);
     };
-  }, [handleMobileTouchEnd, handleMobileTouchMove, handleMobileTouchStart, handleMobileWheel]);
+  }, [dialogRef, handleMobileTouchEnd, handleMobileTouchMove, handleMobileTouchStart]);
 
   const closeIncompatibleOverlays = useCallback(() => {
     removeMountedTermPopovers(document);
@@ -908,6 +701,7 @@ function CharacterModalShellContent({
     : {};
   const modalClassName = [
     'c-character-modal',
+    'c-modal-cover',
     'c-character-modal--fg',
     'c-character-modal--route',
     isCollapsed && 'is-collapsed',
@@ -926,7 +720,7 @@ function CharacterModalShellContent({
         id="c-character-modal__action-drawer"
         className="c-character-modal__mobile-action-drawer"
         drawerClassName="c-character-modal__action-drawer"
-        triggerClassName="c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger"
+        triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger`}
         triggerLabel="更多操作"
         closeLabel="关闭操作菜单"
         triggerIcon={<EllipsisVertical className="size-5" />}
@@ -974,6 +768,16 @@ function CharacterModalShellContent({
 
   if (isOpeningCancelled) return null;
 
+  const dialogAriaOwns = [
+    !isMobileViewport && surfacePolicy.supportsSequentialCharacterNavigation
+      ? previousNavigationId
+      : null,
+    !isMobileViewport && surfacePolicy.supportsSequentialCharacterNavigation
+      ? nextNavigationId
+      : null,
+    isMobileViewport && !isCollapsed ? scrollCueId : null,
+  ].filter((id): id is string => id !== null).join(' ') || undefined;
+
   return (
     <ModalFrame
       ariaLabel={character.name}
@@ -982,6 +786,7 @@ function CharacterModalShellContent({
       closeButtonRef={closeButtonRef}
       dialogClassName={modalClassName}
       dialogStyle={{ ...mediaStyle, ...fgStyle }}
+      dialogAriaOwns={dialogAriaOwns}
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
@@ -999,7 +804,7 @@ function CharacterModalShellContent({
               version={version}
               portrait={sharePortraitVariant}
               triggerLabel={isFragmentShare ? '分享选中设定片段' : '分享'}
-              triggerClassName={`c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
+              triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn${isFragmentShare ? ' is-share-fragment-active' : ''}`}
               dialogTitle={isFragmentShare ? `分享 ${character.name} 的设定片段` : undefined}
               preserveSelection={isFragmentShare}
               closeSignal={shareCloseSignal}
@@ -1014,7 +819,7 @@ function CharacterModalShellContent({
               characterName={character.name}
               favorite={favorite}
               onToggleFavorite={toggleFavorite}
-              className="c-character-modal__control-btn"
+              className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}
             />
           </span>
         </>
@@ -1024,51 +829,55 @@ function CharacterModalShellContent({
           type="button"
           variant="ghost"
           size="icon"
-          className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
+          className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
           aria-label="返回上一项"
           onClick={goBackToPreviousModalTarget}
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Button>
       ) : null}
-      outsideDialog={surfacePolicy.supportsSequentialCharacterNavigation ? (
+      outsideDialog={(
         <>
-          <button
-            type="button"
-            className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
-            onClick={navigateToPreviousCharacter}
-            onFocus={prefetchPreviousCharacter}
-            onMouseEnter={prefetchPreviousCharacter}
-            onTouchStart={prefetchPreviousCharacter}
-            disabled={!canNavigateCharacters}
-            aria-label="上一个角色"
-            aria-hidden={desktopNavigationHidden}
-            tabIndex={desktopNavigationHidden ? -1 : 0}
-          >
-            <ChevronLeft aria-hidden="true" className="w-6 h-6" />
-          </button>
-          <button
-            type="button"
-            className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
-            onClick={navigateToNextCharacter}
-            onFocus={prefetchNextCharacter}
-            onMouseEnter={prefetchNextCharacter}
-            onTouchStart={prefetchNextCharacter}
-            disabled={!canNavigateCharacters}
-            aria-label="下一个角色"
-            aria-hidden={desktopNavigationHidden}
-            tabIndex={desktopNavigationHidden ? -1 : 0}
-          >
-            <ChevronRight aria-hidden="true" className="w-6 h-6" />
-          </button>
-        </>
-      ) : null}
-      outsideWrapper={(
-        <>
-          {!isCollapsed ? (
+          {surfacePolicy.supportsSequentialCharacterNavigation ? (
+            <>
+              <button
+                id={previousNavigationId}
+                type="button"
+                className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
+                onClick={navigateToPreviousCharacter}
+                onFocus={prefetchPreviousCharacter}
+                onMouseEnter={prefetchPreviousCharacter}
+                onTouchStart={prefetchPreviousCharacter}
+                disabled={!canNavigateCharacters}
+                aria-label="上一个角色"
+                aria-hidden={desktopNavigationHidden}
+                tabIndex={desktopNavigationHidden ? -1 : 0}
+              >
+                <ChevronLeft aria-hidden="true" className="w-6 h-6" />
+              </button>
+              <button
+                id={nextNavigationId}
+                type="button"
+                className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
+                onClick={navigateToNextCharacter}
+                onFocus={prefetchNextCharacter}
+                onMouseEnter={prefetchNextCharacter}
+                onTouchStart={prefetchNextCharacter}
+                disabled={!canNavigateCharacters}
+                aria-label="下一个角色"
+                aria-hidden={desktopNavigationHidden}
+                tabIndex={desktopNavigationHidden ? -1 : 0}
+              >
+                <ChevronRight aria-hidden="true" className="w-6 h-6" />
+              </button>
+            </>
+          ) : null}
+          {isMobileViewport && !isCollapsed ? (
             <button
+              id={scrollCueId}
+              ref={cueRef}
               type="button"
-              className="c-character-modal__mobile-scroll-arrow-container"
+              className="c-character-modal__mobile-scroll-arrow-container c-modal-cover__scroll-cue"
               aria-label="展开详情"
               onMouseDown={(event) => event.stopPropagation()}
               onTouchStart={(event) => event.stopPropagation()}
@@ -1105,8 +914,9 @@ function CharacterModalShellContent({
             mediaPreviewCloseSignal={mediaPreviewCloseSignal}
             contentRef={contentRef}
             contentClassName={(isCollapsing || isExpanding) ? 'is-transitioning' : undefined}
-            onContentScroll={handleMobileScroll}
             summaryRef={summaryRef}
+            bodyRef={bodyRef}
+            isBodyHidden={isBodyHidden}
             mobileActionMenu={mobileActionMenu}
             mediaAction={(
               <CharacterApplausePill

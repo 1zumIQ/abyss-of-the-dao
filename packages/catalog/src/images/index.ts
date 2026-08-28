@@ -28,6 +28,34 @@ export const imageSchemaV2 = z.strictObject({
   comment: imageCommentSchema.optional(),
 });
 
+const positiveSafeIntegerSchema = z.number().int().safe().positive();
+
+export const managedImageSizeSchema = z.object({
+  width: positiveSafeIntegerSchema,
+  height: positiveSafeIntegerSchema,
+});
+
+export const managedImageAssetSchema = z.strictObject({
+  url: z.string().url(),
+  width: positiveSafeIntegerSchema,
+  height: positiveSafeIntegerSchema,
+  blurDataURL: z.string().regex(/^data:image\/webp;base64,/u),
+  og: z.strictObject({
+    url: z.string().url(),
+    width: positiveSafeIntegerSchema,
+    height: positiveSafeIntegerSchema,
+  }),
+});
+
+export const managedImageSchema = managedImageAssetSchema.extend({
+  theme: imageNameSchema,
+  tags: z.array(imageNameSchema).refine(
+    (tags) => new Set(tags).size === tags.length,
+    'Image tags must be unique',
+  ),
+  comment: imageCommentSchema.optional(),
+});
+
 export const imageEntitySchemaV2 = z.strictObject({
   type: z.enum(['character', 'sect']),
   images: z.tuple([imageSchemaV2], imageSchemaV2).readonly(),
@@ -80,3 +108,6 @@ export const imageIndexSchemaV2 = z.strictObject({
 export type ImageV2 = z.infer<typeof imageSchemaV2>;
 export type ImageEntityV2 = z.infer<typeof imageEntitySchemaV2>;
 export type ImageIndexV2 = z.infer<typeof imageIndexSchemaV2>;
+export type ManagedImageSize = z.infer<typeof managedImageSizeSchema>;
+export type ManagedImageAsset = z.infer<typeof managedImageAssetSchema>;
+export type ManagedImage = z.infer<typeof managedImageSchema>;

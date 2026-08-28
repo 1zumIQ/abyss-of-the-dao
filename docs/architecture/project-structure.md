@@ -586,6 +586,8 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/modal/entry
 @daoyuan/catalog/modal/frame
 @daoyuan/catalog/modal/media
+@daoyuan/catalog/modal/portrait-controls
+@daoyuan/catalog/modal/vertical-cover
 @daoyuan/catalog/modal/styles.css
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index

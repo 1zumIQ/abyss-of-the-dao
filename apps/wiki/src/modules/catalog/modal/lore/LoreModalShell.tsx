@@ -1,10 +1,19 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { type ReactNode, useCallback, useMemo } from 'react';
-import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
+import {
+  ModalEntryLayout,
+  type ModalEntryMedia,
+} from '@daoyuan/catalog/modal/entry';
+import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/catalog/modal/frame';
+import {
+  ModalPortraitControls,
+  projectDefaultModalImageGroups,
+} from '@daoyuan/catalog/modal/portrait-controls';
+import type { ManagedImage } from '@daoyuan/catalog/images';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
@@ -15,6 +24,11 @@ import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import {
+  prefetchWikiModalImageThumbnails,
+  WikiModalMediaImage,
+  WikiModalPortraitPreviewImage,
+} from '../ui/WikiModalImage';
 
 type LoreModalShellProps = {
   version: VersionKey;
@@ -54,7 +68,7 @@ function LoreModalBackButton({
       type="button"
       variant="ghost"
       size="icon"
-      className="c-icon-button c-character-modal__control-btn c-character-modal__back-btn"
+      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__back-btn`}
       aria-label="返回上一项"
       onClick={onClick}
     >
@@ -93,6 +107,34 @@ export function LoreModalShell({
     () => buildCharacterTermLinks(version, characterLinks),
     [characterLinks, version],
   );
+  const imageGroups = useMemo(
+    () => projectDefaultModalImageGroups(entry.images),
+    [entry.images],
+  );
+  const media = useMemo<ModalEntryMedia<ManagedImage> | undefined>(() => {
+    const imageGroup = imageGroups[0];
+    if (!imageGroup) return undefined;
+
+    return {
+      label: entry.title,
+      placement: 'top',
+      groups: imageGroups,
+      renderImage: (request) => <WikiModalMediaImage request={request} />,
+      renderControls: imageGroup.images.length > 1
+        ? (controls, { isMobileViewport }) => (
+            <ModalPortraitControls
+              controls={controls}
+              isMobileViewport={isMobileViewport}
+              renderPreviewImage={(request) => (
+                <WikiModalPortraitPreviewImage request={request} />
+              )}
+            />
+          )
+        : undefined,
+      warmImages: prefetchWikiModalImageThumbnails,
+      fallback: null,
+    };
+  }, [entry.title, imageGroups]);
 
   const navigateToModalLink = useCallback((link: CatalogTermLink) => {
     if (link.href === canonicalPath) return;
@@ -110,6 +152,7 @@ export function LoreModalShell({
   return (
     <ModalEntryLayout
       ariaLabel={entry.title}
+      resetKey={`${version}:${entry.id}`}
       onRequestClose={closeModal}
       dialogClassName="c-lore-modal"
       controlsClassName="c-character-modal__absolute-controls"
@@ -125,7 +168,8 @@ export function LoreModalShell({
       ) : null}
       contentClassName="c-lore-modal__content c-scroll-region"
       summaryClassName="c-lore-modal__summary"
-      summary={(
+      media={media}
+      summary={({ canRevealContent, revealContent }) => (
         <>
           <div className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
@@ -139,6 +183,17 @@ export function LoreModalShell({
                     <SearchHighlightedText text={entry.category} />
                   </Badge>
                 </div>
+                {canRevealContent ? (
+                  <button
+                    type="button"
+                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-lore-modal__expand-action`}
+                    aria-label="展开词条正文"
+                    title="展开词条正文"
+                    onClick={revealContent}
+                  >
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>

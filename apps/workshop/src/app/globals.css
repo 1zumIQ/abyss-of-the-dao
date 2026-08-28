@@ -4,6 +4,7 @@
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/catalog/modal/styles.css";
+@import "@daoyuan/catalog/modal/portrait-controls.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
 @import "@daoyuan/ui/legal-consent.css";

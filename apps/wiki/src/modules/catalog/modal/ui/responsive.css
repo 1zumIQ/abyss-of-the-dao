@@ -323,7 +323,7 @@
   }
 
   .c-character-modal.is-collapsed .c-character-modal__content {
-    padding-bottom: calc(var(--modal-summary-anchor, 13.75rem) + var(--modal-mobile-content-padding-block));
+    padding-bottom: calc(var(--modal-cover-summary-anchor, 13.75rem) + var(--modal-mobile-content-padding-block));
   }
 
   .c-character-modal .c-character-modal__markdown-section {
@@ -422,7 +422,7 @@
     line-height: 1.2;
   }
 
-  .c-lore-modal {
+  .c-lore-modal:not(.c-modal-entry--media) {
     --modal-mobile-width: min(calc(100vw - 1.25rem), 23.75rem);
     width: var(--modal-mobile-width);
     min-width: var(--modal-mobile-width);

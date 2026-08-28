@@ -832,7 +832,7 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('dialog', { name: '林若悠 图片预览' })).toBeInTheDocument();
   });
 
-  it('snaps the mobile modal to the compact details anchor without smooth scroll drift', async () => {
+  it('snaps the mobile modal to the compact details anchor', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
@@ -844,13 +844,6 @@ describe('CharacterModalShell', () => {
 
     Object.defineProperty(summary, 'offsetHeight', { configurable: true, value: 20 });
     Object.defineProperty(content, 'clientHeight', { configurable: true, value: 4 });
-    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
-      if (options.behavior !== 'smooth') {
-        this.scrollTop = Number(options.top ?? 0);
-      }
-    });
-    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
-
     fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 260 }] });
     const touchMoveResult = fireEvent.touchMove(dialog, {
       cancelable: true,
@@ -859,9 +852,9 @@ describe('CharacterModalShell', () => {
 
     expect(touchMoveResult).toBe(false);
     await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
       expect(content.scrollTop).toBe(20);
     });
-    expect(scrollToMock).toHaveBeenCalledWith({ top: 20, behavior: 'auto' });
   });
 
   it('restores the mobile modal to the full image anchor without a stale scroll frame', async () => {
@@ -872,13 +865,6 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
-
-    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
-      if (options.behavior !== 'smooth') {
-        this.scrollTop = Number(options.top ?? 0);
-      }
-    });
-    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
 
     vi.useFakeTimers();
     try {
@@ -896,7 +882,7 @@ describe('CharacterModalShell', () => {
 
       expect(touchMoveResult).toBe(false);
       expect(content.scrollTop).toBe(0);
-      expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+      expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -956,13 +942,6 @@ describe('CharacterModalShell', () => {
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
 
-    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
-      if (options.behavior !== 'smooth') {
-        this.scrollTop = Number(options.top ?? 0);
-      }
-    });
-    Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
-
     vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
@@ -979,7 +958,7 @@ describe('CharacterModalShell', () => {
 
       expect(touchMoveResult).toBe(false);
       expect(content.scrollTop).toBe(0);
-      expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+      expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

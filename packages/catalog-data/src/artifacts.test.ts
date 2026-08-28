@@ -128,8 +128,32 @@ const datasetLoreFileData: DatasetLoreFile = {
     enabled: true,
     sourceComment: '世界书:境界',
     rawText: '境界资料',
+    images: [],
   },
 };
+
+describe('Lore managed image artifact contract', () => {
+  it('uses LoreData v2, Lore detail Envelope v3, and keeps the Lore index at v2', () => {
+    expect(DATASET_LORE_FILE_SCHEMA_VERSION).toBe(3);
+    expect(DATASET_LORE_INDEX_SCHEMA_VERSION).toBe(2);
+  });
+
+  it('round-trips complete managed image metadata in Lore detail only', () => {
+    const loreWithManagedImage = {
+      ...datasetLoreFileData,
+      entry: {
+        ...datasetLoreFileData.entry,
+        images: [managedImage('https://example.com/realm-map.webp', 'map')],
+      },
+    };
+
+    const encoded = datasetLoreFileCodec.encode(loreWithManagedImage);
+    expect(encoded.schemaVersion).toBe(3);
+    expect(encoded.data.entry.images).toEqual(loreWithManagedImage.entry.images);
+    expect(datasetLoreIndexCodec.encode(datasetLoreIndexData).data.entries[0])
+      .not.toHaveProperty('images');
+  });
+});
 
 const fortuneByCategory: DatasetFortuneIndex['stats']['byCategory'] = {
   true: 1,

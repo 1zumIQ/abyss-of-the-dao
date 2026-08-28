@@ -31,6 +31,9 @@ export {
 
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
+/** Shared stateless chrome for close and app-owned modal actions. */
+export const MODAL_FRAME_ACTION_CLASS_NAME = 'c-modal-frame__action';
+
 type OverlayRegistration = {
   getElement(): HTMLElement | null;
   onEscape(): void;
@@ -66,7 +69,7 @@ export type ModalFrameProps = {
   controls?: ReactNode;
   beforeContent?: ReactNode;
   outsideDialog?: ReactNode;
-  outsideWrapper?: ReactNode;
+  dialogAriaOwns?: string;
   closeLabel?: string;
   closeIcon?: ReactNode;
   backdropClassName?: string;
@@ -91,7 +94,7 @@ export function ModalFrame({
   controls,
   beforeContent,
   outsideDialog,
-  outsideWrapper,
+  dialogAriaOwns,
   closeLabel = '关闭详情',
   closeIcon,
   backdropClassName,
@@ -169,6 +172,7 @@ export function ModalFrame({
             aria-modal="true"
             aria-label={ariaLabel}
             aria-busy={ariaBusy}
+            aria-owns={dialogAriaOwns}
             tabIndex={dialogTabIndex}
           >
             <div className={joinClassNames('c-modal-frame__controls', controlsClassName)}>
@@ -176,7 +180,11 @@ export function ModalFrame({
               <button
                 ref={(element) => assignRefs(element, closeButtonRef, externalCloseButtonRef)}
                 type="button"
-                className={joinClassNames('c-modal-frame__close', closeButtonClassName)}
+                className={joinClassNames(
+                  MODAL_FRAME_ACTION_CLASS_NAME,
+                  'c-modal-frame__close',
+                  closeButtonClassName,
+                )}
                 aria-label={closeLabel}
                 onClick={onRequestClose}
               >
@@ -188,7 +196,6 @@ export function ModalFrame({
           </section>
           {outsideDialog}
         </div>
-        {outsideWrapper}
       </div>
     </ModalFrameOverlayContext.Provider>
   );
