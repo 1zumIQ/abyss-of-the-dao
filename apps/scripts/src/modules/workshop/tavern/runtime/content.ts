@@ -11,8 +11,8 @@ import {
 } from '@daoyuan/catalog/images';
 import {
   createWorkshopEntryIndexV1,
+  type WorkshopEntryIndexEntryV1,
   type WorkshopEntryIndexEnvelopeV1,
-  type WorkshopEntryIndexSourceEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
@@ -279,8 +279,8 @@ function cacheResult<Value>(
 }
 
 function compareEntryIdentity(
-  left: WorkshopEntryIndexSourceEntryV1,
-  right: WorkshopEntryIndexSourceEntryV1,
+  left: WorkshopEntryIndexEntryV1,
+  right: WorkshopEntryIndexEntryV1,
 ): number {
   return left.packageId < right.packageId ? -1
     : left.packageId > right.packageId ? 1
@@ -291,9 +291,9 @@ function compareEntryIdentity(
               : 0;
 }
 
-function entrySources(
+function projectEntryIndexEntries(
   runtimeEntities: readonly WorkshopRuntimeEntity[],
-): readonly WorkshopEntryIndexSourceEntryV1[] {
+): readonly WorkshopEntryIndexEntryV1[] {
   return Object.freeze(runtimeEntities.map((entity) => Object.freeze({
     packageId: entity.packageId,
     packageDisplayName: entity.packageDisplayName,
@@ -429,8 +429,8 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
           .map(({ displayName }) => displayName),
       );
 
-      const sources = entrySources(runtimeEntities);
-      const entrySignature = canonicalizeJson({ workshopOrigin, sources });
+      const indexEntries = projectEntryIndexEntries(runtimeEntities);
+      const entrySignature = canonicalizeJson({ workshopOrigin, entries: indexEntries });
       let entries = entryCache?.signature === entrySignature
         ? entryCache.value
         : null;
@@ -439,7 +439,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
         entries = createWorkshopEntryIndexV1({
           revision: nextRevision,
           workshopOrigin,
-          entries: sources,
+          entries: indexEntries,
         });
         entryRevision = nextRevision;
         entryCache = Object.freeze({

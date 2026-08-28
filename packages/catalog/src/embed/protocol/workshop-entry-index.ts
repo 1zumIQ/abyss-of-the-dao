@@ -32,7 +32,7 @@ const canonicalHttpOriginSchema = z.string()
     }
   }, 'Expected one canonical HTTP(S) origin');
 
-const workshopEntryIndexSourceEntrySchemaV1 = z.strictObject({
+export const workshopEntryIndexEntrySchemaV1 = z.object({
   packageId: workshopDymodPackageIdSchemaV1,
   packageDisplayName: workshopDymodPackageDisplayNameSchemaV1,
   version: workshopDymodVersionSchemaV1,
@@ -44,19 +44,13 @@ const workshopEntryIndexSourceEntrySchemaV1 = z.strictObject({
   ).max(WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEYS),
 });
 
-export const workshopEntryIndexEntrySchemaV1 =
-  workshopEntryIndexSourceEntrySchemaV1.extend({
-    href: z.string().min(1).max(2_048),
-    embedHref: z.string().min(1).max(2_048),
-  });
-
 function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function compareEntryIdentity(
-  left: Pick<WorkshopEntryIndexSourceEntryV1, 'packageId' | 'version' | 'entryId'>,
-  right: Pick<WorkshopEntryIndexSourceEntryV1, 'packageId' | 'version' | 'entryId'>,
+  left: Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>,
+  right: Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>,
 ): number {
   return compareText(left.packageId, right.packageId)
     || compareText(left.version, right.version)
@@ -108,7 +102,7 @@ export function workshopModalEntryEmbedPath(
     + `/releases/${encodeSegment(version)}/entries/${encodeSegment(entryId)}`;
 }
 
-export const workshopEntryIndexDataSchemaV1 = z.strictObject({
+export const workshopEntryIndexDataSchemaV1 = z.object({
   revision: z.number().int().positive().safe(),
   workshopOrigin: canonicalHttpOriginSchema,
   entries: z.array(workshopEntryIndexEntrySchemaV1)
@@ -125,30 +119,6 @@ export const workshopEntryIndexDataSchemaV1 = z.strictObject({
       });
     }
 
-    const expectedHref = data.workshopOrigin
-      + workshopExactReleasePagePath(entry.packageId, entry.version);
-    if (entry.href !== expectedHref) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', index, 'href'],
-        message: 'Expected the canonical Workshop exact release URL',
-      });
-    }
-
-    const expectedEmbedHref = data.workshopOrigin
-      + workshopModalEntryEmbedPath(
-        entry.packageId,
-        entry.version,
-        entry.entryId,
-      );
-    if (entry.embedHref !== expectedEmbedHref) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', index, 'embedHref'],
-        message: 'Expected the canonical Workshop modal entry URL',
-      });
-    }
-
     previous = entry;
   });
 });
@@ -158,10 +128,6 @@ export const workshopEntryIndexCodecV1 = createCurrentVersionedEnvelopeCodec({
   dataSchema: workshopEntryIndexDataSchemaV1,
 });
 
-export type WorkshopEntryIndexSourceEntryV1 = Readonly<
-  Omit<z.infer<typeof workshopEntryIndexSourceEntrySchemaV1>, 'primaryKeys'>
-  & { primaryKeys: readonly string[] }
->;
 export type WorkshopEntryIndexEntryV1 = Readonly<
   Omit<z.infer<typeof workshopEntryIndexEntrySchemaV1>, 'primaryKeys'>
   & { primaryKeys: readonly string[] }
@@ -188,32 +154,17 @@ function deepFreeze<Value>(value: Value): Value {
 export function createWorkshopEntryIndexV1(input: Readonly<{
   revision: number;
   workshopOrigin: string;
-  entries: readonly WorkshopEntryIndexSourceEntryV1[];
+  entries: readonly WorkshopEntryIndexEntryV1[];
 }>): WorkshopEntryIndexEnvelopeV1 {
-  const workshopOrigin = canonicalHttpOriginSchema.parse(input.workshopOrigin);
-  const sourceEntries = input.entries.map((entry) => (
-    workshopEntryIndexSourceEntrySchemaV1.parse({
-      packageId: entry.packageId,
-      packageDisplayName: entry.packageDisplayName,
-      version: entry.version,
-      entryId: entry.entryId,
-      kind: entry.kind,
-      displayName: entry.displayName,
-      primaryKeys: entry.primaryKeys,
-    })
-  ));
-  sourceEntries.sort(compareEntryIdentity);
-
   const envelope = workshopEntryIndexCodecV1.encode({
     revision: input.revision,
-    workshopOrigin,
-    entries: sourceEntries.map((entry) => Object.freeze({
-      ...entry,
-      href: workshopOrigin
-        + workshopExactReleasePagePath(entry.packageId, entry.version),
-      embedHref: workshopOrigin
-        + workshopModalEntryEmbedPath(entry.packageId, entry.version, entry.entryId),
-    })),
+    workshopOrigin: input.workshopOrigin,
+    entries: input.entries
+      .map(({ primaryKeys, ...entry }) => ({
+        ...entry,
+        primaryKeys: [...primaryKeys],
+      }))
+      .sort(compareEntryIdentity),
   });
   return deepFreeze(envelope);
 }

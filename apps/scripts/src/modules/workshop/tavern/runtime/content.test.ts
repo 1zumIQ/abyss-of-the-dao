@@ -185,12 +185,9 @@ describe('Workshop Tavern content runtime', () => {
     expect(snapshot.entries.data.entries.every(
       (entry) => entry.packageDisplayName === '雪境奇谭',
     )).toBe(true);
-    expect(snapshot.entries.data.entries[0]?.href).toMatch(
-      /^https:\/\/workshop\.example\.com\/workshop\/packages\//u,
-    );
-    expect(snapshot.entries.data.entries[0]?.embedHref).toContain(
-      '/workshop/embed/packages/',
-    );
+    expect(snapshot.entries.data.entries.every((entry) => (
+      !('href' in entry) && !('embedHref' in entry)
+    ))).toBe(true);
 
     runtime.clear();
     expect(runtime.replaceInstalledEntities([], workshopOrigin).images)

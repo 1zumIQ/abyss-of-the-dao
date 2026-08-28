@@ -246,9 +246,9 @@ entity 编码为 ModalAsset v4 RSC 输入；当前指针复用 provider-selected
 parent framing 并明确 noindex，`/workshop/admin/**` 的反嵌入响应保持不变。
 该 exact embed path 与 exact release path 的 canonical builder 由
 `@daoyuan/catalog/embed/protocol/workshop-entry-index` 精确入口共同拥有，供 Workshop route adapter 与
-Scripts public entry projection 使用；两个 app 不互相导入源码，也不各自复制 URL template。公开 entry
-index 中的 URL 只承担导航身份，不改变本页的 Registry 验签、访问、404、CSP、noindex 或 iframe
-lifecycle 边界。
+Scripts term source presentation 使用；两个 app 不互相导入源码，也不各自复制 URL template。公开 entry
+index 只携带 identity/metadata，不携带 URL；term source 在 origin admission 后派生的导航链接不改变本页
+的 Registry 验签、访问、404、CSP、noindex 或 iframe lifecycle 边界。
 
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
@@ -630,7 +630,7 @@ router、任一 app source、Registry 或 term index，surface-specific renderer
 adapter 继续由各 app 组合。其它业务 UI 仍只有在出现两个真实 app 消费者时才进入对应
 `<capability>/ui`。
 
-`embed/protocol/workshop-entry-index` 是 browser/workerd-safe 的 current-only v1 owner：它严格解码
+`embed/protocol/workshop-entry-index` 是 browser/workerd-safe 的 current-only v1 owner：它从 `unknown` 解码
 `revision + workshopOrigin + entries` Envelope，并拥有 canonical Workshop exact release / exact entry
 embed path builder。Scripts 只从当前角色已闭合 ownership / Binding / Ledger / marker / inventory 且
 实际 enabled 的受控 Character / Worldbook 生成该快照；只额外带入当前受控物理 entry 的主 keys，

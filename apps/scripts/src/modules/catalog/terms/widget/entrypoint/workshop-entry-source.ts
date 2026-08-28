@@ -1,5 +1,7 @@
 import {
   workshopEntryIndexCodecV1,
+  workshopExactReleasePagePath,
+  workshopModalEntryEmbedPath,
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import type { TermRecord } from '@daoyuan/catalog/terms/index';
@@ -123,9 +125,10 @@ function readWorkshopApiCapability(sourceWindow: Window): WorkshopApiCapability 
 }
 
 function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): WorkshopTermOverlay {
+  const { workshopOrigin } = snapshot.data;
   return Object.freeze({
     revision: snapshot.data.revision,
-    workshopOrigin: snapshot.data.workshopOrigin,
+    workshopOrigin,
     records: Object.freeze(snapshot.data.entries.map((entry): TermRecord => {
       const terms = workshopLiteralTerms(entry.displayName, entry.primaryKeys);
       return Object.freeze({
@@ -134,8 +137,10 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
         title: entry.displayName,
         terms,
         summary: `——「${entry.packageDisplayName}」`,
-        href: entry.href,
-        embedHref: entry.embedHref,
+        href: workshopOrigin
+          + workshopExactReleasePagePath(entry.packageId, entry.version),
+        embedHref: workshopOrigin
+          + workshopModalEntryEmbedPath(entry.packageId, entry.version, entry.entryId),
         priority: 0,
       });
     })),

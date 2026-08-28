@@ -60,8 +60,6 @@ describe('Workshop installed entry index protocol', () => {
             kind: 'character',
             displayName: '雪女',
             primaryKeys: ['雪姬'],
-            href: `${workshopOrigin}${workshopExactReleasePagePath(packageId, '10.2.0')}`,
-            embedHref: `${workshopOrigin}${workshopModalEntryEmbedPath(packageId, '10.2.0', firstEntryId)}`,
           },
           {
             packageId,
@@ -71,8 +69,6 @@ describe('Workshop installed entry index protocol', () => {
             kind: 'worldbook',
             displayName: '雪原志',
             primaryKeys: ['雪原', '  雪原志  ', ''],
-            href: `${workshopOrigin}${workshopExactReleasePagePath(packageId, '10.2.0')}`,
-            embedHref: `${workshopOrigin}${workshopModalEntryEmbedPath(packageId, '10.2.0', secondEntryId)}`,
           },
         ],
       },
@@ -155,17 +151,6 @@ describe('Workshop installed entry index protocol', () => {
       ...envelope,
       data: {
         ...envelope.data,
-        entries: [
-          { ...envelope.data.entries[0], href: 'https://evil.example/workshop' },
-          envelope.data.entries[1],
-        ],
-      },
-    }).success).toBe(false);
-
-    expect(workshopEntryIndexCodecV1.safeDecode({
-      ...envelope,
-      data: {
-        ...envelope.data,
         entries: [...envelope.data.entries].reverse(),
       },
     }).success).toBe(false);
@@ -178,13 +163,31 @@ describe('Workshop installed entry index protocol', () => {
       },
     }).success).toBe(false);
 
-    expect(workshopEntryIndexCodecV1.safeDecode({
+  });
+
+  it('strips unknown same-version fields without exposing retired URLs', () => {
+    const envelope = createValidEnvelope();
+    const decoded = workshopEntryIndexCodecV1.decode({
       ...envelope,
+      rootUnknown: true,
       data: {
         ...envelope.data,
-        entries: [{ ...envelope.data.entries[0], privateBody: 'not public' }],
+        dataUnknown: true,
+        entries: envelope.data.entries.map((entry) => ({
+          ...entry,
+          href: 'https://evil.example/workshop',
+          embedHref: 'https://evil.example/workshop/embed',
+          privateBody: 'not public',
+        })),
       },
-    }).success).toBe(false);
+    });
+
+    expect(decoded).toEqual(envelope);
+    expect(decoded.data.entries.every((entry) => (
+      !('href' in entry)
+      && !('embedHref' in entry)
+      && !('privateBody' in entry)
+    ))).toBe(true);
   });
 
   it('accepts only a canonical HTTP(S) origin when projecting entries', () => {
