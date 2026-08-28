@@ -1,14 +1,56 @@
 ---
 feature: workshop-preview-resolution-explanations
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: preview-cf
-commits:
+commits: 323c396c3f80c140ee610fc56f05df286d8933a1..8dc966e91de14f961f45b8e9884ec1963bce1f16
 ---
 
 # Workshop 依赖解析失败说明
 
 ## Report
+
+### What built
+
+- Workshop Local Preview 的无解结果现在必须携带至少一条结构化原因，并沿
+  resolver → domain → Projection → overlay 的单一路径投影成文字说明；没有 optional 兼容字段、旧 reader、
+  alias、双写或迁移。
+- 一个纯 view-model formatter 覆盖 presence/hard pin、dependency、conflict、no-versions 与
+  dependency-cycle 五类事实，在既有诊断项内说明“谁依赖谁、版本或范围是什么、哪项锁定/移除/冲突/循环
+  阻止继续”，并保留原有处理建议、折叠、图高亮与动作。
+- graph、overlay 与 graphless unified diff 共用可读标题 owner：优先使用 hard pin 或原因中确定的版本名称；
+  只有真正没有版本事实的 pending/cycle 才使用固定 Index 的最新已登记名称；已撤回和未登记内容使用稳定的
+  人类化回退，长机器 ID 只保留为身份与动作依据，不作为视觉主标题。
+- 输出在 owner 处受限：只构造前 5 条说明并追加剩余数量摘要，最多 6 条；单条最多 280 字符且按 Unicode
+  边界截断，决定性结论后缀始终保留。Projection/schema/builder 共用文本预算；导出的 overlay builder 对
+  缺失、空、重复、过长或超预算证据 fail closed。
+
+### Verification
+
+- 先用现状回归复现“builder 接受缺失/非法说明”以及 Unicode 截断和结论丢失；修复后聚焦的 8 个测试文件
+  共 103 个测试通过。
+- 最终 pre-commit 完整通过：26/26 项、518 个单元测试文件 / 3,951 个测试、Workflow 8/8、
+  Cloudflare Worker 7 个文件 / 34 个测试，以及 resolver WASM、typecheck、lint 和模块边界检查。
+- 显式 `validate:module-boundaries` 检查 3,504 个 production sources；Cloudflare build 5/5 通过；
+  `git diff --check` 通过。构建只改写了 20 个 `generatedAt` 时间戳，逐行确认后已还原，工作区保持干净。
+
+### Independent review
+
+Fresh reviewer 审查了完整实现范围
+`323c396c3f80c140ee610fc56f05df286d8933a1..8dc966e91de14f961f45b8e9884ec1963bce1f16`，结论为
+critical 0、non-critical 0、overdesign 0，可以交付。Reviewer 还独立验证了 builder 对缺失、空、重复和
+281 字符说明的拒绝、合法 6 × 280 字符边界，以及 4,096 条原因 / 10,000 个 Package 的有界投影。
+剩余验收边界是尚未在真实 Tavern host/iframe、目标手机和屏幕阅读器上做视觉与辅助技术走查。
+
+### Journey log
+
+1. 追踪 resolver 原因、domain proposal、Worker Projection、诊断图与 React overlay，确认信息丢失发生在
+   Projection，而非求解器。
+2. 锁定 current-only 规格并先建立可见说明、可访问文本、标题回退和边界预算回归。
+3. 实现单一 formatter、必需 evidence/explanations 合同与既有面板列表，没有新增 UI 状态或依赖。
+4. 依据连续独立审查，统一 graphless 标题、修正 hard-pin/withdrawn/unknown 语义，并补齐 Unicode、结论保留、
+   只格式化可见前缀和 builder fail-closed 根因。
+5. 完成聚焦与全量本地验证，再由 fresh reviewer 对最终完整范围复核正确性、一致性与复杂度。
 
 ## [S1] Problem
 
@@ -43,12 +85,15 @@ Local Preview 的 WASM resolver 在找不到可行版本组合时，已经返回
   Workshop 尚未上线，Projection producer、Zod schema、empty/fixture 和 React consumer 同步切换当前形状，
   不增加可选字段、旧 reader、schema alias、双写或迁移。
 - 每个无解诊断最多投影 6 条说明：原因不超过上限时全部显示；超过上限时显示前 5 条稳定说明与一条剩余数量
-  摘要。单条中的版本集合与范围同样压成有界的人类摘要，避免 4,096 条领域原因或超长合法范围撑爆移动端和
-  Projection 文本预算；领域结果本身不截断、不改写。
-- Package 没有精确 proposed version 时，标题 owner 复用当前固定 Index 中该 Package 最新发布版本的展示名；
-  Component 没有精确版本时，使用最新 CardManifest 中已登记的展示名。精确版本存在时仍优先使用该版本的
-  名称；未登记内容沿用现有无障碍标题策略，显示“未识别的扩展/角色卡组件”，不把长机器 ID 当作主文案，
-  也不创造别名或模糊匹配。
+  摘要。formatter 只构造可见的前 5 条原因，不遍历或格式化其余原因；单条中的版本集合与范围同样压成有界
+  的人类摘要，并按 Unicode 边界截断，始终保留该原因的决定性结论后缀。领域结果本身不截断、不改写。
+- 标题 owner 先使用 hard pin 的精确版本，否则使用原因中具有确定性的版本成员；只有真正没有版本事实的
+  pending/cycle 才回退固定 Index 中最新已登记的展示名。withdrawn tombstone 显示“已撤回的扩展”，真正
+  未登记内容显示“未识别的扩展/角色卡组件”。graph、overlay 与 graphless unified diff 共用这一 owner，
+  不把长机器 ID 当作主文案，也不创造别名或模糊匹配。
+- 导出的 overlay builder 对 `DEPENDENCY_UNSATISFIABLE` 缺失 evidence、空/重复/过长说明、超过 6 条说明，
+  以及单项或整体 `accessibleText` 超过 2,048 字符的输入 fail closed。formatter、schema 和 builder 共用
+  280/2,048 字符预算，合法的 6 × 280 边界仍可通过完整 Projection schema。
 
 ### [S2.3] 单一诊断面板呈现
 
@@ -78,17 +123,17 @@ Local Preview 的 WASM resolver 在找不到可行版本组合时，已经返回
 
 ## Tasks
 
-- [ ] T1: 建立依赖解析说明失败回归 — acceptance: 当前实现因 overlay item 没有结构化文字说明而失败；
+- [x] T1: 建立依赖解析说明失败回归 — acceptance: 当前实现因 overlay item 没有结构化文字说明而失败；
   测试覆盖名称、版本/范围、hard exclusion、冲突和可访问呈现 (covers: S2.1, S2.2, S2.3, S2.4)
-- [ ] T2: 实现有界原因 formatter 与 current-only Projection — acceptance: 五种既有原因均得到诚实、稳定、
+- [x] T2: 实现有界原因 formatter 与 current-only Projection — acceptance: 五种既有原因均得到诚实、稳定、
   有界说明；unknown/title/version、hard pin/exclusion 与超过 6 条原因边界明确，schema/fixture 原子切换且
   没有兼容分支 (covers: S2.1, S2.2, S2.4; depends: T1)
-- [ ] T3: 在现有诊断面板呈现说明 — acceptance: `DEPENDENCY_UNSATISFIABLE` 默认展示语义化列表，
+- [x] T3: 在现有诊断面板呈现说明 — acceptance: `DEPENDENCY_UNSATISFIABLE` 默认展示语义化列表，
   companion diagnostics 不重复原因，通用下一步、折叠行为和屏幕阅读器文本保持一致 (covers: S2.3;
   depends: T2)
-- [ ] T4: 同步稳定架构事实并完成工程验证 — acceptance: 本地配置预览架构记录结构化原因到有界文字说明的
+- [x] T4: 同步稳定架构事实并完成工程验证 — acceptance: 本地配置预览架构记录结构化原因到有界文字说明的
   唯一链路；聚焦测试、Workshop typecheck/lint、module boundaries、diff check 与 Cloudflare build 全部通过
   (covers: S2.1, S2.2, S2.3, S2.4; depends: T3)
-- [ ] T5: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性、代码库一致性和
+- [x] T5: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性、代码库一致性和
   复杂度合理性，无未解决 critical finding；spec 记录 reviewed range、最终验证和 journey evidence
   (covers: S1, S2; depends: T4)
