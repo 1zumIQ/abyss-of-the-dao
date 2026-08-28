@@ -435,7 +435,7 @@ describe('AuthProvider', () => {
     const login = await screen.findByRole('button', { name: /使用 Discord 登录/u });
     expect(login).toBeDisabled();
     expect(screen.getByText(
-      '使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户',
+      '当前登录只向 Discord 申请账户标识、昵称和头像；历史授权附带的邮箱与服务器列表不会使用或保存。',
     )).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '我已阅读并同意' })).not.toBeChecked();
     expect(screen.getByRole('link', { name: '《协议与声明》' }))

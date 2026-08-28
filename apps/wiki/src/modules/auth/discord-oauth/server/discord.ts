@@ -18,6 +18,7 @@ const DISCORD_OAUTH_SCOPE = 'identify';
 const DISCORD_OAUTH_SCOPE_SET_MAX_CHARS = 64;
 const DISCORD_OAUTH_KNOWN_SCOPES: ReadonlySet<string> = new Set([
   DISCORD_OAUTH_SCOPE,
+  'email',
   'guilds',
 ]);
 

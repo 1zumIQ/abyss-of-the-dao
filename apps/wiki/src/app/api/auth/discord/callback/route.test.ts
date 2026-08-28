@@ -137,13 +137,15 @@ describe('/api/auth/discord/callback', () => {
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
         token_type: 'Bearer',
-        scope: 'identify guilds',
+        scope: 'email identify guilds',
       }))
       .mockResolvedValueOnce(Response.json({
         id: '123456789012345678',
         username: 'dao_user',
         global_name: '道友',
         avatar: null,
+        email: 'ignored@example.test',
+        verified: true,
       }));
 
     const response = await GET(await homepagePopupCallbackRequest({ code: 'discord_code' }));
@@ -157,6 +159,17 @@ describe('/api/auth/discord/callback', () => {
     expect(setCookie).toContain('__Host-daoyuan-session=');
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('Max-Age=0');
+    const sessionToken = /__Host-daoyuan-session=([^;]+)/u.exec(setCookie)?.[1] ?? '';
+    const session = await decryptDiscordSessionToken(
+      sessionToken,
+      readDiscordOAuthRuntimeConfig(),
+    );
+    expect(session).toMatchObject({
+      username: 'dao_user',
+      displayName: '道友',
+      avatarHash: null,
+    });
+    expect(session).not.toHaveProperty('email');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain('/guilds');
     expect(repository.complete).not.toHaveBeenCalled();

@@ -66,7 +66,11 @@ describe('Discord OAuth client', () => {
   it.each([
     'identify guilds',
     'guilds identify',
-  ])('accepts the historical known Discord scope set in either order: %s', async (scope) => {
+    'identify email',
+    'email identify',
+    'identify guilds email',
+    'email guilds identify',
+  ])('accepts a known cumulative Discord scope set in any order: %s', async (scope) => {
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/oauth2/token')) {
@@ -83,6 +87,8 @@ describe('Discord OAuth client', () => {
           username: 'dao_user',
           global_name: '道友',
           avatar: null,
+          email: 'ignored@example.test',
+          verified: true,
         });
       }
       throw new Error(`Unexpected URL ${url}`);
@@ -104,8 +110,10 @@ describe('Discord OAuth client', () => {
   it.each([
     [{ access_token: 'too-short', token_type: 'Bearer', scope: 'identify' }, null],
     [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'guilds' }, null],
-    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify email' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'email guilds' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify connections' }, null],
     [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify identify' }, null],
+    [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify email email' }, null],
     [{ access_token: 'access_token_value_long_enough', token_type: 'Bearer', scope: 'identify  guilds' }, null],
     [
       {

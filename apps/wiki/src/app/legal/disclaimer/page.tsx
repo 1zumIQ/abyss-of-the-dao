@@ -117,7 +117,10 @@ export default function DisclaimerPage() {
         <h2>六、个人信息说明</h2>
         <h3>1. 会处理哪些信息，为什么处理</h3>
         <ul>
-          <li><strong>登录资料：</strong>从第三方 Oauth2 获取账户标识、昵称和头像，用于完成登录、显示账户和保护账户安全。</li>
+          <li>
+            <strong>登录资料：</strong>
+            当前登录只向 Discord 申请账户标识、昵称和头像，用于完成登录、显示账户和保护账户安全。如果 Discord 因历史累计授权同时返回邮箱等额外字段，服务会在身份解析时忽略且不会保存；服务也不会请求或读取服务器列表。
+          </li>
           <li><strong>互动记录：</strong>处理账户、网络地址（IP 地址）、操作时间和操作结果，用于提供点赞等互动功能、防止重复操作和处理滥用。</li>
           <li><strong>Workshop 内容：</strong>处理账户资料、权限状态，以及你主动创建或提交的草稿、图片、其他素材、版本、审核反馈和发布记录，用于保存、审核、发布和管理内容。</li>
           <li><strong>访问与安全信息：</strong>可能处理网络地址、访问时间、访问页面、浏览器或设备的大致类型、错误信息和异常活动，用于保持服务运行、排查问题和保护服务与用户安全。</li>
@@ -148,7 +151,7 @@ export default function DisclaimerPage() {
         <ul>
           <li>
             <strong>Discord：</strong>
-            作为你主动选择的独立登录服务，用于核验账户并向道渊 WIKI 提供账户标识、昵称和头像。Discord 会按照其自身规则处理你在 Discord 服务中的信息。你可以查看
+            作为你主动选择的独立登录服务，用于核验账户并向道渊 WIKI 提供账户标识、昵称和头像。历史累计授权可能使 Discord 在响应中附带邮箱权限或字段，但道渊 WIKI 不会使用或保存邮箱，也不会读取服务器列表。Discord 会按照其自身规则处理你在 Discord 服务中的信息。你可以查看
             <a href="https://discord.com/privacy" target="_blank" rel="noopener noreferrer">Discord 个人信息说明</a>
             ，或通过 <a href="mailto:privacy@discord.com">privacy@discord.com</a> 联系其个人信息团队。
           </li>

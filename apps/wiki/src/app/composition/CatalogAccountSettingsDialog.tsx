@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
 } from '@daoyuan/auth/contracts';
@@ -68,7 +69,7 @@ export function CatalogAccountSettingsDialog({
           />
         )}
         disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
-        privacyDescription="使用 Discord 登录时，道渊 WIKI 只获取账户标识、昵称和头像，用于确认和展示你的账户"
+        privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
         sections={[{
           id: 'image',
           label: '图片',

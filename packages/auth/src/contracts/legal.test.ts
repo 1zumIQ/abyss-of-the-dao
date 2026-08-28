@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -19,6 +20,9 @@ describe('DaoYuan Wiki legal contract', () => {
       contactEmail: 'contact@mayuworld.com',
     });
     expect(DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+    expect(DAOYUAN_DISCORD_LOGIN_DISCLOSURE).toBe(
+      '当前登录只向 Discord 申请账户标识、昵称和头像；历史授权附带的邮箱与服务器列表不会使用或保存。',
+    );
   });
 
   it('rejects absent and non-current legal versions', () => {
