@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-
-import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopPackagePagePath,
-} from '@/modules/registry/domain/routes';
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+
+import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
 import {
   WorkshopPreviewConsumerPackagePage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage';

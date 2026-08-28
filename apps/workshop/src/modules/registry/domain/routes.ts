@@ -5,30 +5,12 @@ import {
   packageVersionSchema,
   publisherIdSchema,
 } from '@/modules/content/domain/manifest';
-import { workshopDymodEntryIdSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
 export const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
 export const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;
 
 function encodeSegment(value: string): string {
   return encodeURIComponent(value);
-}
-
-/**
- * Next page params may retain a canonical percent-encoded dynamic segment in
- * production. Accept already-decoded values, or decode exactly one canonical
- * layer before handing the identity to its owning schema.
- */
-export function decodeCanonicalWorkshopRouteSegment(
-  value: string,
-): string | null {
-  if (!value.includes('%')) return value;
-  try {
-    const decoded = decodeURIComponent(value);
-    return encodeSegment(decoded) === value ? decoded : null;
-  } catch {
-    return null;
-  }
 }
 
 function packageId(value: string): string {
@@ -85,28 +67,6 @@ export function registryReleaseReadmeRawApiPath(
 
 export function registryTargetsApiPath(): string {
   return `${WORKSHOP_REGISTRY_API_ROOT}/targets`;
-}
-
-export function workshopPackagePagePath(rawPackageId: string): string {
-  return `${WORKSHOP_REGISTRY_PAGE_ROOT}/packages/${encodeSegment(packageId(rawPackageId))}`;
-}
-
-export function workshopExactReleasePagePath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  return `${workshopPackagePagePath(rawPackageId)}/releases/${encodeSegment(version(rawVersion))}`;
-}
-
-export function workshopModalEntryEmbedPath(
-  rawPackageId: string,
-  rawVersion: string,
-  rawEntryId: string,
-): string {
-  const canonicalPackageId = packageId(rawPackageId);
-  const canonicalVersion = version(rawVersion);
-  const entryId = workshopDymodEntryIdSchemaV1.parse(rawEntryId);
-  return `${WORKSHOP_REGISTRY_PAGE_ROOT}/embed/packages/${encodeSegment(canonicalPackageId)}/releases/${encodeSegment(canonicalVersion)}/entries/${encodeSegment(entryId)}`;
 }
 
 export function workshopPublisherPagePath(rawPublisherId: string): string {

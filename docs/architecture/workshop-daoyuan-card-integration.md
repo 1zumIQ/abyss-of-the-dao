@@ -214,27 +214,53 @@ realm、tier 或 beauty eligibility 元数据。
 await waitGlobalInitialized('DaoyuanWorkshopAPI');
 const workshop = globalThis.DaoyuanWorkshopAPI;
 workshop.open();
+const entries = await workshop.getEntry();
 const images = await workshop.getImages();
 ```
 
 `open()` 直接复用内部 host 的打开能力，不创建第二套 modal 或 session 状态；公共入口不暴露关闭、
 卸载或 bridge 管理。`waitGlobalInitialized()` 只负责发现由 Bootstrap 通过 `initializeGlobal`
-发布的 API；`getImages()` 则等待 Host 当前角色代的图片刷新，并返回与
+发布的唯一 frozen `open + getEntry + getImages` facade。`getEntry()` 与 `getImages()` 等待 Host 当前
+角色代的同一个 content attempt；每代只执行一次 verified entity scan，公共方法本身不重新读取
+Ledger / Worldbook / Registry，也不重建 index。`getImages()` 返回与
 `third-party/Daoyuan/images.schema.json` 及 `daoyuan-images` SDK 一致的 schema v2
-`ImageIndex`。`getImages()` 不发起第三方请求或建立第二个扫描状态；同一代调用复用 Host 当前
-刷新，等待中发生代际切换时继续跟随最新代，绝不返回过期结果。Workshop 与 Catalog 数据构建共同消费
+`ImageIndex`。同一代并发调用复用 Host 当前刷新，等待中发生代际切换时继续跟随最新代，绝不返回
+过期结果。Workshop 与 Catalog 数据构建共同消费
 `@daoyuan/catalog/images` 的 schema/types，不维护平行 decoder。该 runtime 不复制 SDK 查询方法，也不读取上游
 `images.json` 内容；唯一数据源是当前角色中 ownership/ledger 验证通过且实际 enabled 的
 Workshop Worldbook/Character inventory。Character 注册为 `type: "character"`，普通 Worldbook
 注册为 `type: "sect"`，两者都原样使用发布 entry 的 ordered exact Images。同名同类型实体按
 稳定 package/release/entry 顺序合并并对完整 Image 去重；同一名称同时成为 `character` 与
-`sect` 时整次刷新失败关闭。索引及嵌套值全部冻结；`getImages()` 按调用方可采取的动作区分失败：
+`sect` 时只让图片投影失败关闭，不抹掉合法 entry identity。索引及嵌套值全部冻结；`getImages()` 按
+调用方可采取的动作区分失败：
 可信结果没有图片为 `WORKSHOP_IMAGES_EMPTY`，ownership/ledger 或索引投影无效为
 `WORKSHOP_IMAGES_INVALID`，宿主读取或订阅失败为 `WORKSHOP_IMAGES_READ_FAILED`，卸载后保留的旧
 facade 为 `WORKSHOP_API_STALE`。公开错误只承诺 `code`，原始诊断仍留在内部 owner；任何失败都不会
 返回部分、陈旧或伪造的空 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
 
-随机角色池与公共图片索引分别投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
+`getEntry()` 批量返回 current-only v1 Envelope。每个 entry 只包含
+`packageId + version + entryId + kind + displayName + href + embedHref`；仅当前角色关联、Binding、Ledger、
+marker 和完整物理 inventory 闭合且实际 enabled 的受控 Character / Worldbook 有资格进入。Regex、
+控制词条、普通 Worldbook、disabled/unmanaged 内容、Worldbook keys / 正文、ReleaseDocument、Registry
+locator、mutation 与 session 信息都不公开。合法空集合 resolve `entries: []`；非法投影与宿主读取失败
+分别拒绝 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`，旧 facade 仍拒绝
+`WORKSHOP_API_STALE`。
+
+Envelope 的 `revision` 只是同一 API identity 内 entry metadata 的 equality token。完整输入未变化时复用
+冻结 content snapshot；仅图片变化时也复用未变化的 entry index 与 revision。真正进入 `mutating` 后，
+成功及任何 post-mutation failure 都 fresh scan 实际状态，不能继续公开写入前缓存。没有图片的 enabled
+entry 仍可由 `getEntry()` 返回，而 `getImages()` 可按图片语义返回 empty。
+
+term-widget 把当前 Workshop entries 合并到静态 Wiki records，只维护一个 matcher、一个 streaming
+controller、一个 MutationObserver 和同一套 popover/modal。Workshop record 只匹配 `displayName`，并
+使用 `workshop:${packageId}:${version}:${entryId}` identity；Character / Worldbook 分别复用现有
+character / lore 大类样式。同名时当前安装的 Workshop entry 是 primary，Wiki record 仍作为
+alternative。缺少简介、细类和缩略图时使用 `Workshop · 角色` / `Workshop · 世界书` 来源 badge 与通用
+“当前角色已安装并启用”说明，不伪造 Wiki 元数据；点击继续打开 exact
+`/workshop/embed/packages/:packageId/releases/:version/entries/:entryId` 页面，并复用共享 Frame、Media、
+EmbedModalBridge 与文本 fallback。
+
+随机角色池、entry index 与公共图片索引投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
 筛选 enabled Character 的 `displayName`，普通 Worldbook 即使带图片也永不进入角色池；没有图片
 的 Character 仍可作为候选。
 

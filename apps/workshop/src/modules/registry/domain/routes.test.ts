@@ -1,45 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import {
+  workshopExactReleasePagePath,
+  workshopPackagePagePath,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 
 import {
-  decodeCanonicalWorkshopRouteSegment,
   registryArtifactDownloadApiPath,
   registryArtifactDownloadPathSchemaV1,
   registryReleaseHistoryApiPath,
   registryReleaseReadmeRawApiPath,
   registryReleaseReadmeRawPathSchemaV1,
-  workshopExactReleasePagePath,
-  workshopModalEntryEmbedPath,
-  workshopPackagePagePath,
 } from './index';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 
 describe('Workshop registry routes', () => {
-  it('decodes exactly one canonical dynamic-route segment layer', () => {
-    expect(decodeCanonicalWorkshopRouteSegment(packageId)).toBe(packageId);
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(packageId),
-    )).toBe(packageId);
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(encodeURIComponent(packageId)),
-    )).toBe(encodeURIComponent(packageId));
-
-    expect(decodeCanonicalWorkshopRouteSegment(
-      encodeURIComponent(packageId).replace('%3A', '%3a'),
-    )).toBeNull();
-    expect(decodeCanonicalWorkshopRouteSegment('%E0%A4%A')).toBeNull();
-  });
-
-  it('builds an exact canonical Workshop modal entry embed path', () => {
-    expect(workshopModalEntryEmbedPath(
-      packageId,
-      '10.2.0',
-      'entry_01890d57-02d8-7cc1-98a1-123456789abc',
-    )).toBe(
-      `/workshop/embed/packages/${encodeURIComponent(packageId)}/releases/10.2.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc`,
-    );
-  });
-
   it('uses one canonical encoded package identity across API and page routes', () => {
     const encodedPackageId = encodeURIComponent(packageId);
 

@@ -3,11 +3,16 @@ import 'server-only';
 import { cache } from 'react';
 
 import {
+  type WorkshopDymodWorldbookEntityV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
-  type WorkshopDymodWorldbookEntityV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+import {
+  decodeCanonicalWorkshopRouteSegment,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import {
   workshopModalAssetCodecV4,
   type WorkshopModalAssetDataV4,
@@ -16,7 +21,6 @@ import {
 
 import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
 import type { ReleaseDocument } from '@/modules/registry/domain/release-document';
-import { decodeCanonicalWorkshopRouteSegment } from '@/modules/registry/domain/routes';
 import {
   loadVerifiedMaterializedReleaseDocument,
 } from './materialized-release-document';

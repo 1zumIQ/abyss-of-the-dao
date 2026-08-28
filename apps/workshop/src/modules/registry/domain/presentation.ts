@@ -1,12 +1,14 @@
 import type { Route } from 'next';
+import {
+  workshopExactReleasePagePath,
+  workshopPackagePagePath,
+} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 
 import {
   packageListQueryCodec,
   type PublicReleaseEntryV1,
 } from './contracts';
 import {
-  workshopExactReleasePagePath,
-  workshopPackagePagePath,
   workshopPublisherPagePath,
 } from './routes';
 

@@ -39,6 +39,7 @@ import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 
 export type StreamingHighlightController = {
   refreshAll(): void;
+  replaceMatcher(next: TermMatcher): void;
   processRoots(roots: Iterable<Element>, mode?: HighlightAdvanceMode): void;
   handleMutations(mutationRecords: MutationRecord[]): void;
   dispose(): void;
@@ -119,6 +120,7 @@ export function createStreamingHighlightController(
    */
   const processorIdleEligibleMessageIds = new Set<number>();
   let disposed = false;
+  let matcher = options.matcher;
 
   const rememberRoot = (messageId: number, root: Element): void => {
     // Refresh insertion order so bounded retention behaves like a small LRU.
@@ -367,7 +369,7 @@ export function createStreamingHighlightController(
       messageId,
       previous,
       snapshot: extraction.snapshot,
-      matcher: options.matcher,
+      matcher,
       mode,
       maxMatches: budget.maxMatchesPerMessage,
     });
@@ -665,14 +667,25 @@ export function createStreamingHighlightController(
     }
   });
 
+  const reconcileAll = (reason: string): void => {
+    pruneMessageRetention();
+    sweepBlankTerms();
+    const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
+    for (const root of roots) {
+      processRoot(root, 'reconcile', reason);
+    }
+  };
+
   return {
     refreshAll() {
-      pruneMessageRetention();
-      sweepBlankTerms();
-      const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
-      for (const root of roots) {
-        processRoot(root, 'reconcile', 'refresh');
+      reconcileAll('refresh');
+    },
+    replaceMatcher(next) {
+      if (disposed || next === matcher) {
+        return;
       }
+      matcher = next;
+      reconcileAll('matcher-replaced');
     },
     processRoots(roots, mode = 'reconcile') {
       for (const root of roots) {
