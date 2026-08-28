@@ -1250,6 +1250,23 @@ describe('local preview UI view models', () => {
       verdict: unsatisfiableVerdict,
     })).toThrowError(TypeError);
 
+    for (const explanations of [
+      [''],
+      ['重复说明。', '重复说明。'],
+      ['过'.repeat(281)],
+    ]) {
+      expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+        graph,
+        verdict: unsatisfiableVerdict,
+        diagnosticEvidence: {
+          diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+          nodeIds: [],
+          edgeIds: [],
+          explanations,
+        },
+      })).toThrowError(TypeError);
+    }
+
     const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
       verdict: unsatisfiableVerdict,
@@ -1262,6 +1279,23 @@ describe('local preview UI view models', () => {
     });
 
     expect(() => localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay))
+      .not.toThrow();
+
+    const boundedOverlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: Array.from(
+          { length: localPreviewViewModelProfileV1.diagnosticExplanations },
+          (_, index) => `${index}${'界'.repeat(279)}`,
+        ),
+      },
+    });
+
+    expect(() => localPreviewDiagnosticOverlayViewModelSchemaV1.parse(boundedOverlay))
       .not.toThrow();
   });
 

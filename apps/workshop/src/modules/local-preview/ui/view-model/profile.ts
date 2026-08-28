@@ -13,6 +13,9 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   minimumConflictUnresolvedRelationIds: 128,
 } as const);
 
+export const localPreviewViewModelTextMaxLengthV1 = 2_048;
+export const localPreviewResolutionExplanationMaxLengthV1 = 280;
+
 export type LocalPreviewViewModelProfileNameV1 =
   keyof typeof localPreviewViewModelProfileV1;
 
