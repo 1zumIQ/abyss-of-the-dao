@@ -120,6 +120,11 @@ export async function decodePersistedValidationRun(
         || run.warningCount !== null
         || run.infoCount !== null
       ) return null;
+      if (
+        report.status === 'failed'
+        && (report.failure.code === 'workflow_start_failed')
+          !== (run.startedAt === null)
+      ) return null;
     }
     else if (run.reportHash !== null) {
       return null;

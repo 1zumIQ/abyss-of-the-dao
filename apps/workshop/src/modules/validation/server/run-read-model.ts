@@ -82,12 +82,17 @@ export function projectPersistedValidationRun(
         'Persisted Workshop validation failure report is invalid',
       );
     }
+    const workflowStartFailed = report.failure.code === 'workflow_start_failed';
+    if (workflowStartFailed !== (run.startedAt === null)) {
+      throw new WorkshopValidationError(
+        'VALIDATION_INFRASTRUCTURE_FAILED',
+        'Persisted Workshop validation start lifecycle is inconsistent',
+      );
+    }
     return validationRunReadModelSchemaV1.parse({
       ...identity,
       status: 'failed',
-      startedAt: report.failure.code === 'workflow_start_failed'
-        ? null
-        : requireDate(run.startedAt, 'start time').toISOString(),
+      startedAt: run.startedAt === null ? null : run.startedAt.toISOString(),
       failedAt: completedAt,
       report,
       canSubmit: false,
