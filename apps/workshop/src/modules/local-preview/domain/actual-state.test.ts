@@ -1069,25 +1069,54 @@ describe('local preview actual state', () => {
       code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
     }));
 
-    const unsupportedRuntime = createLocalPreviewActualStateV1({
+  });
+
+  it.each([
+    ['accepts the exact lower bound', '1.17.0', true, []],
+    ['blocks the previous minor', '1.16.9', true, [
+      'TAVERN_RUNTIME_VERSION_UNSUPPORTED',
+    ]],
+    ['blocks an invalid version', 'invalid-version', true, [
+      'TAVERN_RUNTIME_VERSION_UNVERIFIED',
+    ]],
+    ['blocks an unobserved runtime', null, false, [
+      'TAVERN_RUNTIME_VERSION_UNVERIFIED',
+    ]],
+  ])('%s for SillyTavern', (
+    _caseName,
+    sillyTavernVersion,
+    runtimeCovered,
+    expectedDiagnostics,
+  ) => {
+    const baseline = tavernSnapshot(null);
+    const actual = createLocalPreviewActualStateV1({
       snapshot: Object.freeze({
-        ...environmentSnapshot,
-        environment: Object.freeze({
-          ...environmentSnapshot.environment,
-          runtime: Object.freeze({
-            sillyTavernVersion: '1.17.9',
-            tavernHelperVersion: '4.8.19',
-          }),
+        ...baseline,
+        coverage: Object.freeze({
+          ...baseline.coverage,
+          runtime: runtimeCovered,
         }),
-      }) as unknown as LocalSnapshotV1,
+        environment: Object.freeze({
+          ...baseline.environment,
+          runtime: sillyTavernVersion === null
+            ? null
+            : Object.freeze({
+                sillyTavernVersion,
+                tavernHelperVersion: '4.8.19',
+              }),
+        }),
+      }) as LocalSnapshotV1,
       binding: exactBinding(),
       recognition: recognition(),
       closure: closure(),
     });
-    expect(unsupportedRuntime.diagnostics).toContainEqual({
-      code: 'TAVERN_RUNTIME_VERSION_UNSUPPORTED',
-      effect: 'blocking',
-    });
+
+    expect(actual.diagnostics
+      .filter(({ code }) => code.startsWith('TAVERN_RUNTIME_VERSION_')))
+      .toEqual(expectedDiagnostics.map((code) => ({
+        code,
+        effect: 'blocking',
+      })));
   });
 
   it('keeps an unobserved Regex execution gate unknown', () => {

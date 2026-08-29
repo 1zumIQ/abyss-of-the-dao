@@ -737,11 +737,7 @@ async function installWorkshopBootstrap(
             },
             getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
             getPresetManager: () => null,
-            writeExtensionFieldBulk: async () => ({
-              updated: [],
-              skipped: [],
-              failed: [],
-            }),
+            reloadCurrentChat: async () => undefined,
           };
         },
       },

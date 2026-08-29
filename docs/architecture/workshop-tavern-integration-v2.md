@@ -207,7 +207,7 @@ private artifact 原始 bytes、产生确定性计划和请求用户确认；con
 
 跨 iframe 协议只表达有界的业务操作，例如读取本地快照、准备/应用已确认
 方案和取消。它不得逐个映射 `getWorldbook`、`createOrReplaceWorldbook`、
-`setCurrentCharLorebooks`、`writeExtensionFieldBulk` 或其它宿主
+`setCurrentCharLorebooks`、`reloadCurrentChat` 或其它宿主
 函数，也不得接受 JavaScript、callback 或跨 realm 对象引用。
 
 根据 3.6 继承的 V1 不变量，Registry availability、候选版本搜索、依赖/冲突
