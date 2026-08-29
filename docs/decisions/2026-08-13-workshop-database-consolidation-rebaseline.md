@@ -935,8 +935,11 @@ gate 同时通过时，apply 顺序固定如下，不能跳步或重排：
 
 1. 动作紧邻地重跑只读 preflight；
 2. 取得唯一 operator lock，创建或验证 control record，并建立持久化数据库只读 fence；
-3. 从持久 fence checkpoint 起完成 source-schema-independent 的十分钟加安全余量 upload grant drain，
-   再次确认 Workflow、non-idle connection、事务与非终态 work 归零；
+3. 从持久 fence checkpoint 起验证当前实际 provisioned schema 的
+   `workshop_image_upload_intents.upload_deadline_at` 是非空普通 `timestamptz` 列，读取最大 deadline
+   并等待到该值加五秒安全余量；列契约无效或 deadline 超出允许窗口时失败关闭。十分钟只作为异常
+   deadline 的拒绝上界，不是固定等待时长；随后再次确认 Workflow、non-idle connection、事务与非终态
+   work 归零；
 4. 完整分页生成两个固定 bucket 的精确对象清单，并保留数据库账本证据；
 5. 先删除精确外部对象；
 6. 回读确认对应环境的两个 bucket 已空；
