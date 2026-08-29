@@ -1,14 +1,71 @@
 ---
 feature: workshop-published-submission-private-asset-release
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits:
+commits: bc7d4d8970cb8817ba9a4f9b5589d846c94a7c4c..5a8f60deaf89893889ad76bc6e0a8ea593404a52
 ---
 
 # Workshop Published Submission Private Asset Release
 
 ## Report
+
+### What built
+
+成功发布的图片现在只保留一份可信正式物理副本。Publication finalization 在 Registry pointer CAS 后的同一
+数据库事务中，先核对 immutable Submission、PackageRelease、verified public object、ReleaseDocument 和
+Registry ledger 的完整闭包，再删除该 Submission 的 private image references。引用计数仍由原有数据库
+trigger 维护；只有真实归零的 private object 才进入既有 `pending_delete` 与 `asset_gc` Outbox。Publication
+不直接删除 R2 对象，也不直接释放配额，作者的 private usage 仍只会在 Asset GC 完成 `DELETE + HEAD(null)`
+后结算。
+
+待审、驳回和发布失败 Submission 的 private owner 与原有审核/修订能力保持不变。成功发布后的审核历史和
+已发布冻结 Draft 则统一读取同一 PackageRelease 的正式 asset。Publication 新增一个具体的可信 release asset
+identity 叶子，逐项验证 succeeded Publication、planned release、Submission lineage、build plan、环境、public
+store、canonical pathname、URL/download URL/ETag，以及完整规范化元数据；Review 只做薄映射，Authoring 直接
+复用该叶子。任何 ledger 或 metadata 漂移都 fail closed，不回退到可能尚未被 GC 的 private pathname。
+
+current-only migration 会对已有成功 Publication 执行相同证据核对，再释放 owner、投影零引用对象并创建既有
+GC handoff。迁移事务首先锁住 Publication 与 Submission reference writer，新的 INSERT guard 禁止成功
+Submission 重新获得 private owner，deferred commit invariant 又要求成功状态具备 succeeded winner、published
+workflow、唯一精确 PackageRelease 和零 private references。这关闭了旧运行时与 rebaseline 的混合部署竞态，
+同时没有引入 schema version、历史 reader、双写、feature flag、第二状态机、第二 Queue 或 quota 快捷路径。
+
+### Verification
+
+测试先证明既有成功发布会永久保留 private owner，且冻结 Draft 会接受不完整 public identity；修复后聚焦
+Publication/Review/Validation 套件为 52/52，扩展相关回归为 73/73，并覆盖成功释放、成功回放、非成功保留、
+共享 object 仍有其他 owner、完整 public metadata 漂移、旧 finalizer 漏删 owner 的提交拒绝、Outbox 唯一性及
+quota 在 GC 前继续占用。
+
+Workshop typecheck、全量 lint、3530 个 production sources 的 module boundaries、database check、rebaseline
+验证与 current-lineage 双次验证均通过。真实 PostgreSQL 17 verifier 成功应用 4 份 migration，验证首次/二次
+执行幂等、PGlite 与 PostgreSQL catalog 一致、deployment compatibility hash 精确匹配；Cloudflare build 通过。
+最终 pre-commit `check:affected` 为 34/34 tasks，其中 Workshop unit 为 525/525 files、4030/4030 tests，
+workflow 与 Cloudflare Worker suites 同时通过。
+
+首轮独立审查提出 1 项 High（冻结 Draft 正式资产身份不完整）和 1 项 Medium（migration 与旧 writer 的竞态）。
+修复后，fresh reviewer 对冻结范围
+`bc7d4d8970cb8817ba9a4f9b5589d846c94a7c4c..5a8f60deaf89893889ad76bc6e0a8ea593404a52`
+复核完整信任链、并发、GC、环境隔离、代码库一致性和新增复杂度，Critical/High/Medium/Low 均无发现，
+`blocking: no`。审查确认没有第二状态机、兼容层、重复 verifier 或不必要基础设施。
+
+没有执行 Preview/Production migration、真实 R2 DELETE/HEAD、真实 Queue/Registry 写入、部署或 push。迁移锁与
+提交期不变量已在 PostgreSQL 17 和旧 finalizer 回归中验证，但本轮没有增加双连接同时阻塞/恢复的专项运维测试；
+它属于非阻塞的额外信心项。
+
+### Journey
+
+1. 从成功发布的 Submission reference 反向追踪 private object、引用计数、Asset GC、quota settlement、Review 和
+   frozen Draft 两条读取链，确认问题是多余永久 owner，而不是创作链路必须保留的物理审计副本。
+2. 先用成功/非成功 retention 与正式资产漂移回归固定契约，再把 owner release 放进唯一 post-CAS finalization
+   事务，复用现有 private-object transition 和 `asset_gc` Outbox，而不复制计数或清理状态机。
+3. 以 current-only migration 原子处理既有成功数据，并用 writer 表锁、INSERT guard、deferred commit invariant
+   和最终断言关闭旧运行时竞态，保持 migration second apply 幂等且不提前释放 quota。
+4. 把 Review 和 frozen Draft 的正式资产校验收敛到 Publication-owned exact identity 叶子，并把组合 Submission/
+   Publication/Validation 的 preview persistence 移回 Authoring 所有权，避免 Assets 反向拥有业务编排。
+5. 完成聚焦、数据库、模块边界、Cloudflare build 与根级 affected gate 后，修复首轮审查两项发现；最终独立
+   冻结范围审查确认正确性、数据完整性、代码库一致性和复杂度均满足规格。
 
 ## [S1] Problem
 
@@ -68,13 +125,13 @@ Submission 的审计要求是保留不可变内容、来源身份和规范化元
 
 ## Tasks
 
-- [ ] T1: 固定成功与非成功 retention 回归 — acceptance: 聚焦测试先复现成功发布仍保留 private owner/读取 private 的
+- [x] T1: 固定成功与非成功 retention 回归 — acceptance: 聚焦测试先复现成功发布仍保留 private owner/读取 private 的
   既有缺陷，并最终分别覆盖成功应释放、驳回/失败应保留、public metadata 漂移应 fail closed（covers: S2, S3）
-- [ ] T2: 收敛成功 finalization 与 current-data migration — acceptance: exact post-CAS success 同事务删除成功 Submission
+- [x] T2: 收敛成功 finalization 与 current-data migration — acceptance: exact post-CAS success 同事务删除成功 Submission
   references，零引用对象只经现有 Asset GC Outbox 交接；数据库 guard 与 migration 拒绝不完整 public/Registry 证据，
   quota 在 DELETE + HEAD 前保持占用，migration second apply 幂等（covers: S3, S4; depends: T1）
-- [ ] T3: 统一发布后图片读取 — acceptance: 历史审核和已发布冻结 Draft 都从同一 PackageRelease public asset 读取并验证
+- [x] T3: 统一发布后图片读取 — acceptance: 历史审核和已发布冻结 Draft 都从同一 PackageRelease public asset 读取并验证
   冻结 identity；待审、驳回、失败与驳回修订继续读取 private owner（covers: S2; depends: T2）
-- [ ] T4: 完成验证与独立复审 — acceptance: 聚焦 Vitest/PostgreSQL migration、Workshop typecheck/lint/database/module
+- [x] T4: 完成验证与独立复审 — acceptance: 聚焦 Vitest/PostgreSQL migration、Workshop typecheck/lint/database/module
   boundaries、根级相关门禁和必要构建通过；fresh reviewer 分别确认规范符合性、正确性、代码库一致性与新增复杂度合理，
   无未解决 critical finding（covers: S2-S5; depends: T1-T3）
