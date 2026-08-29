@@ -25,9 +25,9 @@ bridge，但连接 ready 后不会读取角色卡。用户每次打开页面都�
 ### [S2.1] Picker-owned initial capture policy
 
 - `WorkshopTavernSnapshotPicker` 继续作为 Tavern 配置页进入与操作投影的 owner。picker 挂载后仍
-  激活现有 bridge；当 Preview session 已离开 `initializing`、bridge 首次进入 `ready`，且当前
-  没有 Tavern baseline、没有进行中的 capture/prepare/apply、session 可写时，自动调用一次既有
-  `captureTavernSnapshot()`。
+  激活现有 bridge；当 Preview session 已离开 `initializing` 和现有 Worker `checking` 忙碌状态、
+  bridge 首次进入 `ready`，且当前没有 Tavern baseline、没有进行中的 capture/prepare/apply、
+  session 可写时，自动调用一次既有 `captureTavernSnapshot()`。
 - 一次性门闩只属于当前 picker mount，并在发出异步动作前同步关闭，避免 React Strict Mode、
   store 通知或普通 rerender 重复读取。页面真正离开后再次打开会建立新的 picker mount，因此会
   重新读取当时的当前角色卡。
