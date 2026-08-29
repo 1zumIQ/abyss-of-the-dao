@@ -42,6 +42,7 @@ export interface EntryImagePickerProps {
   id: string;
   labelledBy?: string;
   onChange: (assetId: string | null) => void;
+  onDirectUploadChange?: () => Promise<void>;
   onQuickUpload?: (
     file: File,
     onProgress: (percentage: number) => void,
@@ -58,6 +59,7 @@ export function EntryImagePicker({
   id,
   labelledBy,
   onChange,
+  onDirectUploadChange,
   onQuickUpload,
   value,
   variant = 'media',
@@ -116,6 +118,7 @@ export function EntryImagePicker({
       });
       if (!mountedRef.current) return;
       onChange(assetId);
+      await onDirectUploadChange?.();
     } catch (error) {
       if (!mountedRef.current) return;
       setDropError(presentWorkshopAuthoringFailure(error, '图片上传失败'));

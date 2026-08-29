@@ -32,6 +32,7 @@ interface EntryImagesEditorProps {
   idPrefix: string;
   images: EntityContent['images'];
   onChange: (images: EntityContent['images']) => void;
+  onDirectUploadChange: () => Promise<void>;
   onQuickUpload: (
     file: File,
     onProgress: (percentage: number) => void,
@@ -56,6 +57,7 @@ export function EntryImagesEditor({
   idPrefix,
   images,
   onChange,
+  onDirectUploadChange,
   onQuickUpload,
 }: EntryImagesEditorProps) {
   const [page, setPage] = useState(0);
@@ -111,6 +113,7 @@ export function EntryImagesEditor({
           value={null}
           onQuickUpload={onQuickUpload}
           onChange={appendImage}
+          onDirectUploadChange={onDirectUploadChange}
         />
       ) : (
         <>
