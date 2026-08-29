@@ -94,7 +94,16 @@ const resetStateSchema = z.object({
   workshopObjectCount: z.string().regex(/^(0|[1-9][0-9]*)$/u),
   journalExists: z.boolean(),
 }).strict();
-const uploadExpiryRowSchema = z.object({
+const uploadExpiryColumnSchema = z.object({
+  columnName: z.enum([
+    'upload_deadline_at',
+    'upload_token_expires_at',
+  ]),
+  isTimestampWithTimeZone: z.boolean(),
+  isNotNull: z.boolean(),
+  isOrdinary: z.boolean(),
+}).strict();
+const uploadExpiryValueSchema = z.object({
   expiresAtEpochMilliseconds: decimalSchema,
 }).strict();
 const legacyRawRowSchema = z.object({
@@ -227,7 +236,7 @@ function quoteDatabaseIdentifier(identifier: string): string {
 }
 
 async function singleRow(
-  session: OperatorSession,
+  session: WorkshopRebaselineControlSession,
   sql: string,
   values?: readonly unknown[],
 ): Promise<unknown> {
@@ -626,16 +635,50 @@ async function readAndAssertAssetRetainedStorage(
 
 type LegacyRawRow = z.infer<typeof legacyRawRowSchema>;
 
-async function readLegacyUploadGrantExpiresAt(
-  session: OperatorSession,
+export async function readWorkshopRebaselineUploadGrantExpiresAt(
+  session: WorkshopRebaselineControlSession,
 ): Promise<number> {
-  const expiry = uploadExpiryRowSchema.parse(await singleRow(session, `
+  const columns = await session.query(`
+SELECT
+  attribute.attname AS "columnName",
+  attribute.atttypid = 'pg_catalog.timestamptz'::regtype
+    AS "isTimestampWithTimeZone",
+  attribute.attnotnull AS "isNotNull",
+  attribute.attgenerated = '' AND attribute.attidentity = '' AS "isOrdinary"
+FROM pg_catalog.pg_attribute AS attribute
+WHERE attribute.attrelid = 'public.workshop_image_upload_intents'::regclass
+  AND attribute.attname IN ('upload_deadline_at', 'upload_token_expires_at')
+  AND attribute.attnum > 0
+  AND NOT attribute.attisdropped
+ORDER BY attribute.attname
+`);
+  if (columns.rows.length !== 1) fail('UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID');
+  const column = uploadExpiryColumnSchema.parse(columns.rows[0]);
+  if (
+    !column.isTimestampWithTimeZone
+    || !column.isNotNull
+    || !column.isOrdinary
+  ) fail('UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID');
+
+  const expirySql = column.columnName === 'upload_deadline_at'
+    ? `
+SELECT COALESCE(
+  floor(extract(epoch FROM max(upload_deadline_at)) * 1000)::bigint,
+  0::bigint
+)::text AS "expiresAtEpochMilliseconds"
+FROM public.workshop_image_upload_intents
+`
+    : `
 SELECT COALESCE(
   floor(extract(epoch FROM max(upload_token_expires_at)) * 1000)::bigint,
   0::bigint
 )::text AS "expiresAtEpochMilliseconds"
 FROM public.workshop_image_upload_intents
-`));
+`;
+  const expiry = uploadExpiryValueSchema.parse(await singleRow(
+    session,
+    expirySql,
+  ));
   const expiresAt = Number(expiry.expiresAtEpochMilliseconds);
   if (!Number.isSafeInteger(expiresAt)) fail('UPLOAD_GRANT_EXPIRY_INVALID');
   return expiresAt;
@@ -664,7 +707,9 @@ ORDER BY upload_intent_id
     fail('LEGACY_RAW_ENVIRONMENT_MISMATCH');
   }
 
-  const uploadGrantExpiresAt = await readLegacyUploadGrantExpiresAt(session);
+  const uploadGrantExpiresAt = await readWorkshopRebaselineUploadGrantExpiresAt(
+    session,
+  );
 
   const gcResult = await session.query(`
 SELECT object.private_object_id::text AS "privateObjectId"
@@ -882,7 +927,7 @@ async function purgeR2(
   const database = await readResetState(session);
   const uploadGrantExpiresAt = database.workshopObjectCount === 0
     ? 0
-    : await readLegacyUploadGrantExpiresAt(session);
+    : await readWorkshopRebaselineUploadGrantExpiresAt(session);
   await waitUntilLegacyUploadGrantExpiry(
     uploadGrantExpiresAt,
     'rebaseline write fence',
