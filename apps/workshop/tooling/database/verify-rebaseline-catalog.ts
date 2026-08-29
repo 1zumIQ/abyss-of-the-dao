@@ -223,8 +223,8 @@ async function main(): Promise<void> {
       reference.target.catalogSummary,
       'Target catalog summary differs from its reference',
     );
-    if (targetSummary.tables.count !== 42) {
-      throw new Error(`Target catalog has ${targetSummary.tables.count} tables; expected 42`);
+    if (targetSummary.tables.count !== 43) {
+      throw new Error(`Target catalog has ${targetSummary.tables.count} tables; expected 43`);
     }
     if (sha256(JSON.stringify(targetManifest))
         !== reference.target.catalogManifestSha256) {

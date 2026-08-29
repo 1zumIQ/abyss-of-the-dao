@@ -279,13 +279,10 @@ insert into workshop_packages (
 );
 
 insert into workshop_package_version_workflows (
-  work_item_id, package_record_id, creation_request_id,
-  creation_command_hash, created_by_profile_id
+  work_item_id, package_record_id, created_by_profile_id
 ) values (
   '${ids.workItem}'::uuid,
   '${ids.packageRecord}'::uuid,
-  '${ids.workItem}'::uuid,
-  '${'a'.repeat(64)}',
   '${ids.profile}'::uuid
 );
 

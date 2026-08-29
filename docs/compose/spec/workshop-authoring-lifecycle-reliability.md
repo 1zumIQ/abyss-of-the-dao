@@ -28,7 +28,7 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
   Review 还保留一层只做 re-export 的 diff 兼容入口，模糊 raw diff 与 review projection 的所有权。
 - WebMCP provider 测试依赖固定的一秒等待动态 import，在完整测试负载下偶发超时，不能稳定证明真实工具注册完成。
 
-本次修复要让这些入口重新服从现有 owner 和 current-only 契约，而不是在核心审核/发布流程旁新增收据系统、
+本次修复要让这些入口重新服从现有 owner 和 current-only 契约，而不是在核心审核/发布流程旁新增通用收据系统、
 生命周期状态机、兼容 reader 或后台同步器。
 
 ## [S2] One current Basic Information contract
@@ -57,12 +57,16 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 
 - 初始作品和下一版本创建命令都携带必填 UUIDv7 `clientRequestId`。客户端为一次逻辑创建保留同一 ID；只有输入
   身份改变或成功导航后才换 ID，因此超时、网络中断、5xx 或响应解码不确定后再次点击会精确重放。
-- 现有 `workshop_package_version_workflows` 作为创建结果的唯一 owner，current-only 增加请求 ID 与规范命令
-  hash。以 `createdByProfileId + clientRequestId` 唯一寻址；相同 ID、相同命令返回原始 package/work item/draft
-  及 base release 结果，相同 ID、不同命令稳定失败。不得新建 receipt 表、通用幂等框架或平行 workflow。
+- 现有 `workshop_package_version_workflows` 继续拥有真实创建结果；窄作用域
+  `workshop_package_creation_intents` 只拥有 `createdByProfileId + clientRequestId + commandHash` 与指向该结果的
+  地址。相同 ID、相同命令在结果仍存活时返回原始 package/work item/draft 及 base release，相同 ID、不同命令
+  稳定失败；不得增加通用幂等框架、复制结果 payload 或平行 workflow。
 - 请求查重、命令比较和新 workflow 写入在同一数据库事务/锁顺序内完成。并发重复请求只能产生一套 package、
   workflow、draft 与 quota allocation；精确重放不会重新占用 quota，也不会绕过 package ownership 或 active
   workflow 规则。
+- 未发布 package 的硬删除继续真正释放 Draft、quota 与 slug，同时通过 creation intent 的 `ON DELETE SET NULL`
+  只清空结果地址并保留不可变请求身份。删除后到达的旧请求稳定返回 package 不再存在，不能重新创建已被作者
+  删除的 aggregate；不得为了保留请求身份改成软删除或把 tombstone 伪装进 workflow。
 - Workshop 尚未上线，命令 envelope、Drizzle schema、consolidated baseline、snapshots、producer、consumer
   与 fixture 原子更新为唯一 current shape；不增加 optional request ID、迁移、历史 reader、alias 或双写。
   本地实现不执行 Preview/Production rebaseline。
@@ -101,7 +105,7 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 ## [S8] Out of Scope
 
 - 不重写已经正确的 validation、submission、review decision 或 publication orchestration；
-- 不增加通用 command bus、幂等中间件、receipt/audit 表、事件流或实时协作基础设施；
+- 不增加通用 command bus、幂等中间件、通用 receipt/audit 系统、事件流或实时协作基础设施；
 - 不把 editor lifecycle 扩展成通用缓存框架，不增加跨标签页同步或后台常驻 polling；
 - 不改变公开 URL、auth/session、package slug 规则、审核权限或发布恢复策略；
 - 不执行远端数据库 rebaseline、部署、push 或真实发布验收。
@@ -110,7 +114,7 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 
 - [x] T1: 统一 Basic Information current contract 与 WebMCP 工具 — acceptance: form、mutation、inspect/update 共用一份字段 schema/type，WebMCP strict 且 tags 完整保真，旧 shape 失败关闭且没有兼容 reader（covers: S2, S6, S7）
 - [x] T2: 建立唯一 editor lifecycle owner 与显式标题投影 — acceptance: shell 与 WebMCP 消费同一 current editor；UI/WebMCP 提交后立即刷新，focus/online 和短暂发布状态按边界同步，displayName 不再靠断言猜测（covers: S3, S7; depends: T1）
-- [x] T3: 为两类创建命令实现 current-only 精确重放 — acceptance: 相同 actor/request/command 顺序或并发重试返回同一创建结果且只占一次 quota；同一请求 ID 的不同命令稳定失败；schema/baseline/snapshots 同步（covers: S4, S7）
+- [x] T3: 为两类创建命令实现 current-only 精确重放 — acceptance: 相同 actor/request/command 顺序或并发重试返回同一创建结果且只占一次 quota；同一请求 ID 的不同命令稳定失败；聚合硬删除后旧请求不能复活作品；schema/baseline/snapshots 同步（covers: S4, S7）
 - [x] T4: 提供作品 ID 冲突字段反馈并复用创建请求身份 — acceptance: slug 冲突聚焦并关联作品 ID 字段；不确定结果保留 request ID，修改创建身份后生成新 ID；续版入口使用同一逻辑（covers: S4, S5, S7; depends: T3）
 - [x] T5: 删除 Review diff 假边界并稳定 WebMCP 行为测试 — acceptance: raw diff 直接从 content-diff owner 导入，Review 不再 re-export；测试等待真实注册事件并覆盖 current tags（covers: S6, S7; depends: T1）
 - [ ] T6: 完成全量验证与独立复杂度审查 — acceptance: 规格列出的聚焦/数据库/边界/构建验证有新鲜通过证据；fresh reviewer 分别确认规范、正确性、代码库一致性及复杂度合理，无未解决 critical finding（covers: S7, S8; depends: T1, T2, T3, T4, T5）

@@ -5,29 +5,36 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopAuthoringDrafts,
+  workshopPackageCreationIntents,
   workshopPackageReleases,
   workshopPackages,
   workshopPackageVersionWorkflows,
 } from '@/platform/database/schema';
 
-export type WorkshopCreationReplayRow = Readonly<{
-  creationCommandHash: string;
-  packageRecordId: string;
-  packageId: string;
-  packageType: 'dlc' | 'mod';
-  ownerProfileId: string | null;
-  deletedAt: Date | null;
-  workItemId: string;
-  draftId: string;
-  baseReleaseId: string | null;
-  baseVersion: string | null;
-}>;
+export type WorkshopCreationReplay =
+  | Readonly<{
+      disposition: 'discarded';
+      commandHash: string;
+    }>
+  | Readonly<{
+      disposition: 'active';
+      commandHash: string;
+      packageRecordId: string;
+      packageId: string;
+      packageType: 'dlc' | 'mod';
+      ownerProfileId: string | null;
+      deletedAt: Date | null;
+      workItemId: string;
+      draftId: string;
+      baseReleaseId: string | null;
+      baseVersion: string | null;
+    }>;
 
 export async function lockAndReadWorkshopCreationReplay(
   transaction: WorkshopDatabaseTransaction,
   actorProfileId: string,
   clientRequestId: string,
-): Promise<WorkshopCreationReplayRow | null> {
+): Promise<WorkshopCreationReplay | null> {
   const lockIdentity = [
     'daoyuan.workshop.authoring.creation',
     actorProfileId,
@@ -38,7 +45,9 @@ export async function lockAndReadWorkshopCreationReplay(
   `);
 
   const [row] = await transaction.select({
-    creationCommandHash: workshopPackageVersionWorkflows.creationCommandHash,
+    commandHash: workshopPackageCreationIntents.commandHash,
+    intentPackageRecordId: workshopPackageCreationIntents.packageRecordId,
+    intentWorkItemId: workshopPackageCreationIntents.workItemId,
     packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -48,13 +57,25 @@ export async function lockAndReadWorkshopCreationReplay(
     draftId: workshopAuthoringDrafts.draftId,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
     baseVersion: workshopPackageReleases.version,
-  }).from(workshopPackageVersionWorkflows).innerJoin(
+  }).from(workshopPackageCreationIntents).leftJoin(
+    workshopPackageVersionWorkflows,
+    and(
+      eq(
+        workshopPackageVersionWorkflows.packageRecordId,
+        workshopPackageCreationIntents.packageRecordId,
+      ),
+      eq(
+        workshopPackageVersionWorkflows.workItemId,
+        workshopPackageCreationIntents.workItemId,
+      ),
+    ),
+  ).leftJoin(
     workshopPackages,
     eq(
       workshopPackages.packageRecordId,
       workshopPackageVersionWorkflows.packageRecordId,
     ),
-  ).innerJoin(
+  ).leftJoin(
     workshopAuthoringDrafts,
     eq(
       workshopAuthoringDrafts.workItemId,
@@ -73,10 +94,35 @@ export async function lockAndReadWorkshopCreationReplay(
       ),
     ),
   ).where(and(
-    eq(workshopPackageVersionWorkflows.createdByProfileId, actorProfileId),
-    eq(workshopPackageVersionWorkflows.creationRequestId, clientRequestId),
+    eq(workshopPackageCreationIntents.createdByProfileId, actorProfileId),
+    eq(workshopPackageCreationIntents.clientRequestId, clientRequestId),
   )).limit(1);
-  const creationCommandHash = row?.creationCommandHash;
-  if (!row || !creationCommandHash) return null;
-  return { ...row, creationCommandHash };
+  if (!row) return null;
+  if (row.intentPackageRecordId === null && row.intentWorkItemId === null) {
+    return { disposition: 'discarded', commandHash: row.commandHash };
+  }
+  if (
+    row.intentPackageRecordId === null
+    || row.intentWorkItemId === null
+    || row.packageRecordId === null
+    || row.packageId === null
+    || row.packageType === null
+    || row.workItemId === null
+    || row.draftId === null
+  ) {
+    throw new Error('Workshop creation intent has incomplete active result lineage');
+  }
+  return {
+    disposition: 'active',
+    commandHash: row.commandHash,
+    packageRecordId: row.packageRecordId,
+    packageId: row.packageId,
+    packageType: row.packageType,
+    ownerProfileId: row.ownerProfileId,
+    deletedAt: row.deletedAt,
+    workItemId: row.workItemId,
+    draftId: row.draftId,
+    baseReleaseId: row.baseReleaseId,
+    baseVersion: row.baseVersion,
+  };
 }
