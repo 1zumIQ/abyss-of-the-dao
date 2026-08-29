@@ -569,7 +569,22 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       }).where(eq(workshopBlobCleanupItems.cleanupItemId, input.cleanupItemId)).returning({
         cleanupItemId: workshopBlobCleanupItems.cleanupItemId,
       });
-      return Boolean(updated);
+      if (!updated) return false;
+      const [deleted] = await transaction.select({ value: count() }).from(
+        workshopBlobCleanupItems,
+      ).where(and(
+        eq(workshopBlobCleanupItems.cleanupBatchId, input.cleanupBatchId),
+        eq(workshopBlobCleanupItems.status, 'deleted'),
+      ));
+      const [closed] = await transaction.update(workshopBlobCleanupBatches).set({
+        deletedItemCount: deleted?.value ?? 0,
+      }).where(eq(
+        workshopBlobCleanupBatches.cleanupBatchId,
+        input.cleanupBatchId,
+      )).returning({
+        cleanupBatchId: workshopBlobCleanupBatches.cleanupBatchId,
+      });
+      return Boolean(closed);
     },
 
     async recordItemFailure(transaction, input) {

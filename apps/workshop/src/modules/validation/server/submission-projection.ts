@@ -3,6 +3,7 @@ import 'server-only';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentDataSchemaV1,
+  validationExecutionReportMatchesLineage,
   validationExecutionReportDataSchemaV1,
   type SubmissionContentDataV1,
   type SubmissionProjectionIssue,
@@ -82,6 +83,7 @@ export function encodeValidatedSnapshotSubmissionCandidate(input: Readonly<{
   validationRunId: string;
   snapshotId: string;
   snapshotHash: string;
+  rulesetVersion: string;
   snapshot: ValidationSnapshotDataV1;
   report: ValidationExecutionReportDataV1;
 }>): EncodedValidatedSubmissionCandidate {
@@ -107,15 +109,16 @@ export function encodeValidatedSnapshotSubmissionCandidate(input: Readonly<{
     });
   }
 
-  if (
-    report.validationRunId !== input.validationRunId
-    || report.snapshotId !== input.snapshotId
-    || report.draftId !== input.snapshot.draftId
-    || report.revision !== input.snapshot.revision
-    || report.sourceDraftHash !== input.snapshot.sourceDraftHash
-    || report.snapshotHash !== input.snapshotHash
-    || report.catalogHash !== input.snapshot.catalogHash
-  ) {
+  if (!validationExecutionReportMatchesLineage(report, {
+    validationRunId: input.validationRunId,
+    snapshotId: input.snapshotId,
+    draftId: input.snapshot.draftId,
+    revision: input.snapshot.revision,
+    sourceDraftHash: input.snapshot.sourceDraftHash,
+    snapshotHash: input.snapshotHash,
+    catalogHash: input.snapshot.catalogHash,
+    rulesetVersion: input.rulesetVersion,
+  })) {
     return Object.freeze({
       success: false,
       reason: 'validation_identity_mismatch',

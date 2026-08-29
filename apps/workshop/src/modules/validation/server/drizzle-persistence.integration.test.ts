@@ -16,7 +16,10 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@/modules/validation/domain/published-authoring-snapshot';
-import { validationExecutionReportDataSchemaV1 } from '@/modules/validation/domain';
+import {
+  submissionContentCodec,
+  validationExecutionReportDataSchemaV1,
+} from '@/modules/validation/domain';
 import {
   workshopAuthoringDrafts,
   workshopCleanupOutbox,
@@ -1105,6 +1108,7 @@ describe('Drizzle Workshop validation persistence', () => {
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
       snapshotHash: activeClaim.snapshotHash,
+      rulesetVersion: activeClaim.rulesetVersion,
       snapshot: activeClaim.snapshot,
       report,
     });
@@ -1164,6 +1168,24 @@ describe('Drizzle Workshop validation persistence', () => {
         reportHash: extendedIdentity.sha256,
         report,
       }),
+    });
+
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs disable trigger user;
+      update workshop_validation_runs
+      set warning_count = 1
+      where validation_run_id = '${validationTestIds.validationRunId}';
+      alter table workshop_validation_runs enable trigger user;
+    `);
+    await expect(inTransaction((transaction) => persistence.readRun(
+      transaction,
+      {
+        actor,
+        validationRunId: validationTestIds.validationRunId,
+      },
+    ))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
     });
   });
 
@@ -1232,6 +1254,7 @@ describe('Drizzle Workshop validation persistence', () => {
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
       snapshotHash: activeClaim.snapshotHash,
+      rulesetVersion: activeClaim.rulesetVersion,
       snapshot: activeClaim.snapshot,
       report,
     });
@@ -1548,6 +1571,7 @@ describe('Drizzle Workshop validation persistence', () => {
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
       snapshotHash: activeClaim.snapshotHash,
+      rulesetVersion: activeClaim.rulesetVersion,
       snapshot: activeClaim.snapshot,
       report,
     });
@@ -1562,6 +1586,33 @@ describe('Drizzle Workshop validation persistence', () => {
       claim: oldClaim,
       report,
       submissionCandidate: validContent,
+    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    const mismatchedReport = validationExecutionReportDataSchemaV1.parse({
+      ...report,
+      snapshotHash: '0'.repeat(64),
+    });
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: activeClaim.claim,
+      report: mismatchedReport,
+      submissionCandidate: validContent,
+    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    const driftedEnvelope = submissionContentCodec.encode({
+      ...candidate.data,
+      readme: candidate.data.readme === null
+        ? 'Unvalidated content'
+        : `${candidate.data.readme}\nUnvalidated content`,
+    });
+    const driftedIdentity = sha256CanonicalJson(driftedEnvelope);
+    const driftedContent = {
+      envelope: driftedEnvelope,
+      contentHash: driftedIdentity.sha256,
+      payloadBytes: new TextEncoder().encode(driftedIdentity.canonicalJson).byteLength,
+      assetIds: candidate.assetIds,
+    };
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: activeClaim.claim,
+      report,
+      submissionCandidate: driftedContent,
     }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
     const invalidEnvelope = structuredClone(candidate.envelope) as Record<string, unknown>;
     invalidEnvelope.unexpected = true;
@@ -1585,6 +1636,45 @@ describe('Drizzle Workshop validation persistence', () => {
       report,
       submissionCandidate: validContent,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs disable trigger user;
+    `);
+    try {
+      await testDatabase.database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = $1::jsonb,
+          submission_content_hash = $2,
+          submission_payload_bytes = $3
+        where validation_run_id = $4
+      `, [
+        JSON.stringify(driftedEnvelope),
+        driftedIdentity.sha256,
+        driftedContent.payloadBytes,
+        validationTestIds.validationRunId,
+      ]);
+    } finally {
+      await testDatabase.database.exec(`
+        alter table workshop_validation_runs enable trigger user;
+      `);
+    }
+    const loaded = await inTransaction(async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+      });
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      return persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
+        registry: activeWorkshopValidationRuleset,
+      });
+    });
+    expect(loaded).toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
   });
 
   it('keeps used private assets charged through submission and preserves author previews', async () => {
@@ -1717,6 +1807,7 @@ describe('Drizzle Workshop validation persistence', () => {
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
       snapshotHash: activeClaim.snapshotHash,
+      rulesetVersion: activeClaim.rulesetVersion,
       snapshot: activeClaim.snapshot,
       report,
     });

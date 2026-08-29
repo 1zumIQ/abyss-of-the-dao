@@ -1745,6 +1745,37 @@ describe('Drizzle Workshop publication runtime', () => {
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
+  it('fails closed when a canonical BuildPlan drifts from relational approval lineage', async () => {
+    const publication = createDrizzleWorkshopPublicationPersistence();
+    const driftedEnvelope = publicationBuildPlanCodec.encode({
+      ...buildPlan,
+      sourceLineage: {
+        ...buildPlan.sourceLineage,
+        approvalDecisionId: ids.retryAttempt,
+      },
+    });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set input_envelope = $2::jsonb,
+          input_hash = $3
+        where release_publication_id = $1
+      `, [
+        ids.publication,
+        JSON.stringify(driftedEnvelope),
+        canonicalHash(driftedEnvelope),
+      ]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction((transaction) => publication.readStatus(
+      transaction,
+      ids.publication,
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
   it('blocks manual retry until an active dispatch lease expires', async () => {
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
     const publication = createDrizzleWorkshopPublicationPersistence();

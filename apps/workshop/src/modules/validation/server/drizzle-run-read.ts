@@ -5,9 +5,10 @@ import {
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { sha256Schema } from '@/modules/content/domain';
-import type {
-  ValidationExecutionReportDataV1,
-  WorkshopValidationErrorCode,
+import {
+  validationExecutionReportMatchesLineage,
+  type ValidationExecutionReportDataV1,
+  type WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
 import {
   workshopAuthoringDrafts,
@@ -94,10 +95,38 @@ export async function decodePersistedValidationRun(
         run.reportEnvelope,
         reportHash,
       ).envelope.data;
+      if (
+        (run.status !== 'completed' && run.status !== 'failed')
+        || report.status !== run.status
+        || !validationExecutionReportMatchesLineage(report, {
+          validationRunId: run.validationRunId,
+          snapshotId: run.snapshotId,
+          draftId: snapshot.draftId,
+          revision: snapshot.revision,
+          sourceDraftHash: snapshot.sourceDraftHash,
+          snapshotHash,
+          catalogHash,
+          rulesetVersion: run.rulesetVersion,
+        })
+      ) return null;
+      if (report.status === 'completed') {
+        if (
+          report.summary.errorCount !== run.errorCount
+          || report.summary.warningCount !== run.warningCount
+          || report.summary.infoCount !== run.infoCount
+        ) return null;
+      } else if (
+        run.errorCount !== null
+        || run.warningCount !== null
+        || run.infoCount !== null
+      ) return null;
     }
     else if (run.reportHash !== null) {
       return null;
     }
+    if (
+      (run.status === 'completed' || run.status === 'failed') !== (report !== null)
+    ) return null;
     return Object.freeze({
       validationRunId: run.validationRunId,
       snapshotId: run.snapshotId,

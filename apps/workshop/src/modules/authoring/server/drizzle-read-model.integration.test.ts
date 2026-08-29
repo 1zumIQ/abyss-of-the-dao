@@ -1317,6 +1317,7 @@ describe('Workshop authoring private read models', () => {
       validationRunId: ids.validationRun,
       snapshotId: ids.snapshot,
       snapshotHash: encodedSnapshot.snapshotHash,
+      rulesetVersion: passedReportData.rulesetVersion,
       snapshot,
       report: passedReportData,
     });

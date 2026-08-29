@@ -115,6 +115,7 @@ describe('validation ruleset runner', () => {
       validationRunId: validationTestIds.validationRunId,
       snapshotId: validationTestIds.snapshotId,
       snapshotHash: input.snapshotHash,
+      rulesetVersion: registry.rulesetVersion,
       snapshot,
       report,
     });

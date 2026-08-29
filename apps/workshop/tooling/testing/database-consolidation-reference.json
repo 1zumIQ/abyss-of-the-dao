@@ -77,11 +77,11 @@
     "migrations": [
       {
         "tag": "20260813170247_workshop_database_baseline",
-        "sha256": "c81048cbdadbfa4a4893cba9989cd7bdd21875c94b48ad891bb9a301f386d2d5"
+        "sha256": "f25a102313f1d4d6cc8c8fbe4181a42c7952c490943a9024856c6c3f6158dca0"
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
-        "sha256": "57c66c259d3787c6c6febe75f7945e243ab93882e6aae692b2918acaa6189cd7"
+        "sha256": "4256a6d2582f9347ef6c320a0562b69ada9f63cbb8939daaf18e0c64122e6635"
       }
     ],
     "journalSha256": "bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d",
@@ -116,18 +116,18 @@
       },
       "functions": {
         "count": 80,
-        "sha256": "e10ca32fd54191853c294fc1daaea657bd2b451c48f16dde7098281317b14335"
+        "sha256": "99cf3ef22d7f9434d237b52431bb15270a8e5999743c17efc65eded8554a191d"
       },
       "triggers": {
         "count": 95,
-        "sha256": "2141e62c8e9fd8fbb99668352648a8c38c2285e9347d73fa4ff9a14b9cc51e99"
+        "sha256": "4f757980bfb4feffdd2aa95c68c40c9a396967ee59fe97e5b6a54d19215cc155"
       },
       "defaultPrivileges": {
         "count": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "23d3b5f14e5811acb4edeff4aa878bf783eb5d50ae97b148ed9dd98a7e75fbb7",
+    "catalogManifestSha256": "ddc62e0290408242da7add14933967c4dc68ba29b1fa39a93a035ffa3ddd37c9",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -2361,7 +2361,7 @@
       },
       {
         "key": "[\"workshop_blob_cleanup_items\",\"workshop_blob_cleanup_items_validate_commit\"]",
-        "sha256": "e42a602ecfa203f3639cd789a21f9104e6505fdb5818417a017bf158a5abc299",
+        "sha256": "1fa9e274dadb157fa0f4400828e090d187d38c5131f14a079a95c887154acafc",
         "tableName": "workshop_blob_cleanup_items",
         "triggerName": "workshop_blob_cleanup_items_validate_commit",
         "callsFunction": "workshop_validate_blob_cleanup_batch_commit",
@@ -3050,8 +3050,8 @@
     ]
   },
   "reviewedDifferences": {
-    "count": 857,
-    "sha256": "6f83811cbbfcf70b76d71ff772afa4c46ba53488972c921481d5124f3ac04fd1",
+    "count": 856,
+    "sha256": "f4c0a2edb87f22732ead27e7750812e0f6532d9a127a79cbbe04d5122323a9a8",
     "entries": [
       {
         "category": "enums",
@@ -8191,7 +8191,7 @@
         "key": "[\"workshop_validate_blob_cleanup_batch_commit\",\"\"]",
         "kind": "changed",
         "referenceSha256": "dbc7286e7a6bb01c1f2db3603bce870dc826ad1191f75a89b5d8b530c62c15b6",
-        "candidateSha256": "32e5db1b9cd58a6e8c9dc70abbf43693e0dda8d5aae4ffbe1c1d6a4293b9074a"
+        "candidateSha256": "7d037acea8d19f95d9b3902860d1323146594ab69ce64017b2f189278b4be970"
       },
       {
         "category": "functions",
@@ -8325,13 +8325,6 @@
         "key": "[\"workshop_authoring_drafts\",\"workshop_authoring_drafts_validate_unpublished_quota_commit\"]",
         "kind": "added",
         "candidateSha256": "4a55a11f84e5dc17198c6ec6b721c944a8de4d42ffe0ddb300139320e7334117"
-      },
-      {
-        "category": "triggers",
-        "key": "[\"workshop_blob_cleanup_items\",\"workshop_blob_cleanup_items_validate_commit\"]",
-        "kind": "changed",
-        "referenceSha256": "1fa9e274dadb157fa0f4400828e090d187d38c5131f14a079a95c887154acafc",
-        "candidateSha256": "e42a602ecfa203f3639cd789a21f9104e6505fdb5818417a017bf158a5abc299"
       },
       {
         "category": "triggers",

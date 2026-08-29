@@ -540,6 +540,30 @@ export type ValidationInfrastructureFailureV1 = z.infer<
 export type ValidationExecutionReportDataV1 = z.infer<
   typeof validationExecutionReportDataSchemaV1
 >;
+export type ValidationExecutionReportLineageV1 = Readonly<{
+  validationRunId: string;
+  snapshotId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+  snapshotHash: string;
+  catalogHash: string;
+  rulesetVersion: string;
+}>;
+
+export function validationExecutionReportMatchesLineage(
+  report: ValidationExecutionReportDataV1,
+  lineage: ValidationExecutionReportLineageV1,
+): boolean {
+  return report.validationRunId === lineage.validationRunId
+    && report.snapshotId === lineage.snapshotId
+    && report.draftId === lineage.draftId
+    && report.revision === lineage.revision
+    && report.sourceDraftHash === lineage.sourceDraftHash
+    && report.snapshotHash === lineage.snapshotHash
+    && report.catalogHash === lineage.catalogHash
+    && report.rulesetVersion === lineage.rulesetVersion;
+}
 export type ValidationRunReadModelV1 = z.infer<typeof validationRunReadModelSchemaV1>;
 export type SubmittedVersionV1 = z.infer<typeof submittedVersionSchemaV1>;
 export type SubmitDraftOutcomeV1 = z.infer<typeof submitDraftOutcomeSchemaV1>;

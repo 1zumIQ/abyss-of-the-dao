@@ -83,9 +83,19 @@ export function decodePlanEnvelope(row: PublicationRow): PublicationPlanningRead
   if (
     row.plannedReleaseId !== plan.plannedReleaseId
     || row.releasePublicationId !== plan.sourceLineage.releasePublicationId
+    || row.approvalDecisionId !== plan.sourceLineage.approvalDecisionId
+    || row.submissionId !== plan.sourceLineage.submissionId
     || row.packageRecordId !== plan.sourceLineage.packageRecordId
+    || row.workItemId !== plan.sourceLineage.workItemId
+    || row.snapshotId !== plan.sourceLineage.snapshotId
+    || row.snapshotHash !== plan.sourceLineage.snapshotHash
+    || row.validationRunId !== plan.sourceLineage.validationRunId
+    || row.rulesetVersion !== plan.sourceLineage.rulesetVersion
+    || row.reportHash !== plan.sourceLineage.reportHash
+    || row.contentHash !== plan.sourceLineage.contentHash
     || row.packageId !== plan.sourceLineage.packageId
     || row.version !== plan.sourceLineage.version
+    || row.baseReleaseId !== plan.sourceLineage.baseReleaseId
   ) {
     throw new TypeError('Publication build plan lineage is invalid');
   }

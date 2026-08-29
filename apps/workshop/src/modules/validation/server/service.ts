@@ -270,6 +270,7 @@ export function createWorkshopValidationService<Transaction>(
         validationRunId: activeClaim.claim.validationRunId,
         snapshotId: activeClaim.snapshotId,
         snapshotHash: activeClaim.snapshotHash,
+        rulesetVersion: activeClaim.rulesetVersion,
         snapshot: activeClaim.snapshot,
         report: terminalReport,
       });

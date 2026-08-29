@@ -1,6 +1,7 @@
 import { getTableColumns, sql } from 'drizzle-orm';
 import { pgView } from 'drizzle-orm/pg-core';
 
+import { workshopPackageVersionWorkflows } from './authoring';
 import { workshopPackages } from './packages';
 import {
   workshopPackageReleaseAssets,
@@ -72,6 +73,7 @@ export const workshopReleasePublicationLineage = pgView(
   reportHash: workshopValidationRuns.reportHash,
   contentHash: workshopSubmissions.contentHash,
   packageId: workshopSubmissions.packageId,
+  baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
 }).from(workshopReleasePublications).innerJoin(
   workshopSubmissions,
   sql`${workshopSubmissions.submissionId}
@@ -83,6 +85,9 @@ export const workshopReleasePublicationLineage = pgView(
 ).innerJoin(
   workshopValidationSnapshots,
   sql`${workshopValidationSnapshots.snapshotId} = ${workshopValidationRuns.snapshotId}`,
+).innerJoin(
+  workshopPackageVersionWorkflows,
+  sql`${workshopPackageVersionWorkflows.workItemId} = ${workshopSubmissions.workItemId}`,
 ));
 
 export const workshopReleasePublicationObjectLineage = pgView(

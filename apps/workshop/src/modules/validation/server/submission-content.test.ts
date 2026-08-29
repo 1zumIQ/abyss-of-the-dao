@@ -296,6 +296,7 @@ describe('validation snapshot submission normalization', () => {
       validationRunId: validationTestIds.validationRunId,
       snapshotId: validationTestIds.snapshotId,
       snapshotHash,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       snapshot,
       report,
     };
@@ -368,6 +369,7 @@ describe('validation snapshot submission normalization', () => {
       validationRunId: validationTestIds.validationRunId,
       snapshotId: validationTestIds.snapshotId,
       snapshotHash,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       snapshot,
     };
 
