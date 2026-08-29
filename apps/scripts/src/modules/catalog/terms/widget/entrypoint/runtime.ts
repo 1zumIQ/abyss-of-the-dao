@@ -12,11 +12,11 @@ import {
   type EmbedFrameFailureReason,
   type EmbedFrameState,
 } from './embed-frame-state';
-import { resolveEmbedFrameCopy } from './embed-frame-copy';
 import {
   createEmbedFrameDiagnostics,
   EMBED_FRAME_DIAGNOSTICS_STYLES,
-} from './embed-frame-diagnostics';
+  resolveEmbedFrameCopy,
+} from '@/modules/catalog/embed';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
