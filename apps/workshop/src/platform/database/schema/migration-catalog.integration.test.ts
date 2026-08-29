@@ -187,6 +187,22 @@ describe('Workshop rebaseline catalog', () => {
     ]);
   });
 
+  it('preserves the current schema in the latest custom-SQL rebaseline snapshot', async () => {
+    const [previousSnapshot, latestSnapshot] = await Promise.all([
+      '20260826142439_snapshot.json',
+      '20260829041916_snapshot.json',
+    ].map(async (snapshotName) => drizzleSnapshotSchema.parse(JSON.parse(
+      await readFile(resolve(sourceMigrationsFolder, 'meta', snapshotName), 'utf8'),
+    ) as unknown)));
+
+    expect(Object.keys(latestSnapshot.tables).sort())
+      .toEqual(Object.keys(previousSnapshot.tables).sort());
+    expect(Object.keys(latestSnapshot.enums).sort())
+      .toEqual(Object.keys(previousSnapshot.enums).sort());
+    expect(latestSnapshot.tables['public.workshop_package_creation_intents'])
+      .toBeDefined();
+  });
+
   it('records only the current event-driven asset contract in the appended snapshot', async () => {
     const snapshot = drizzleSnapshotSchema.parse(JSON.parse(await readFile(
       resolve(

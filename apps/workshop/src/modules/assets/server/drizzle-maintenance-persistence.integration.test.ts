@@ -94,7 +94,10 @@ beforeEach(async () => {
     actor,
     transaction,
     'mod',
-    { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+    {
+      schemaVersion: 1,
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
+    },
     () => authoringIds.next().value!,
   ));
 });

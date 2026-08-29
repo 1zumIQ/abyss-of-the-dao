@@ -13,7 +13,9 @@ import {
 } from 'react';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
+import { getEditorShell } from '../api/editor-shell';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
 import {
@@ -75,6 +77,12 @@ function waitForCanceledNavigationToSettle(browser: Window): Promise<void> {
 
 type DraftEditorContextValue = Readonly<{
   coordinator: DraftMutationCoordinator;
+  editor: WorkshopAuthoringEditorReadModelV1 | null;
+  replaceEditor: (editor: WorkshopAuthoringEditorReadModelV1) => boolean;
+  refreshEditor: () => Promise<boolean>;
+  applySubmittedDraft: (
+    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
+  ) => void;
   shouldDiscardOnUnmount: () => boolean;
   discardAndReload: () => void;
   savePendingChanges: () => Promise<void>;
@@ -82,6 +90,78 @@ type DraftEditorContextValue = Readonly<{
 }>;
 
 const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
+
+class DraftEditorLifecycleStore {
+  readonly #draftId: string;
+  #editor: WorkshopAuthoringEditorReadModelV1 | null;
+  #refreshGeneration = 0;
+  readonly #listeners = new Set<() => void>();
+
+  constructor(
+    draftId: string,
+    editor: WorkshopAuthoringEditorReadModelV1 | null,
+  ) {
+    this.#draftId = draftId;
+    this.#editor = editor;
+  }
+
+  readonly getSnapshot = () => this.#editor;
+
+  readonly subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  beginRefresh(): number {
+    this.#refreshGeneration += 1;
+    return this.#refreshGeneration;
+  }
+
+  replace(
+    next: WorkshopAuthoringEditorReadModelV1,
+    expectedRevision: number,
+  ): boolean {
+    this.#refreshGeneration += 1;
+    return this.#replaceCurrent(next, expectedRevision);
+  }
+
+  replaceRefresh(
+    next: WorkshopAuthoringEditorReadModelV1,
+    expectedRevision: number,
+    generation: number,
+  ): boolean {
+    if (generation !== this.#refreshGeneration) return false;
+    return this.#replaceCurrent(next, expectedRevision);
+  }
+
+  #replaceCurrent(
+    next: WorkshopAuthoringEditorReadModelV1,
+    expectedRevision: number,
+  ): boolean {
+    if (next.draft.draftId !== this.#draftId) {
+      throw new Error('Draft editor refresh returned a different Draft identity');
+    }
+    if (next.draft.revision !== expectedRevision) return false;
+    this.#editor = next;
+    this.#emit();
+    return true;
+  }
+
+  update(
+    transform: (
+      current: WorkshopAuthoringEditorReadModelV1,
+    ) => WorkshopAuthoringEditorReadModelV1,
+  ): void {
+    if (!this.#editor) return;
+    this.#refreshGeneration += 1;
+    this.#editor = transform(this.#editor);
+    this.#emit();
+  }
+
+  #emit(): void {
+    for (const listener of this.#listeners) listener();
+  }
+}
 
 export interface DraftEditorProviderProps extends PropsWithChildren {
   draftId: string;
@@ -96,6 +176,15 @@ export function DraftEditorProvider({
   revision,
 }: DraftEditorProviderProps) {
   const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
+  const [editorLifecycle] = useState(() => new DraftEditorLifecycleStore(
+    draftId,
+    editor ?? null,
+  ));
+  const currentEditor = useSyncExternalStore(
+    editorLifecycle.subscribe,
+    editorLifecycle.getSnapshot,
+    editorLifecycle.getSnapshot,
+  );
   const discardOnUnmount = useRef(false);
   const bypassNavigationGuard = useRef(false);
   const navigationPending = useRef(false);
@@ -103,6 +192,39 @@ export function DraftEditorProvider({
   const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
   const conflictDecision = useRef<((reload: boolean) => void) | null>(null);
   const conflictDialogReturnFocus = useRef<HTMLElement | null>(null);
+  const replaceEditor = useCallback((next: WorkshopAuthoringEditorReadModelV1) => {
+    return editorLifecycle.replace(next, coordinator.getSnapshot().revision);
+  }, [coordinator, editorLifecycle]);
+  const refreshEditor = useCallback(async () => {
+    const generation = editorLifecycle.beginRefresh();
+    const next = await getEditorShell(draftId);
+    return editorLifecycle.replaceRefresh(
+      next,
+      coordinator.getSnapshot().revision,
+      generation,
+    );
+  }, [coordinator, draftId, editorLifecycle]);
+  const applySubmittedDraft = useCallback((
+    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
+  ) => {
+    editorLifecycle.update((current) => ({
+      ...current,
+      stage: 'awaiting_review',
+      draft: { ...current.draft, frozen: true },
+      submission: {
+        submissionId: outcome.submission.submissionId,
+        version: outcome.submission.version,
+        submittedAt: outcome.submission.submittedAt,
+      },
+      permissions: {
+        ...current.permissions,
+        canEdit: false,
+        canValidate: false,
+        canSubmit: false,
+      },
+    }));
+    void refreshEditor().catch(() => undefined);
+  }, [editorLifecycle, refreshEditor]);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
   const discardAndReload = useCallback(() => {
     // The author confirmed discarding local input; reload without the native
@@ -184,17 +306,64 @@ export function DraftEditorProvider({
   }, [coordinator, rememberConflictDialogReturnFocus, savePendingChanges]);
   const contextValue = useMemo(() => ({
     coordinator,
+    editor: currentEditor,
+    replaceEditor,
+    refreshEditor,
+    applySubmittedDraft,
     shouldDiscardOnUnmount,
     discardAndReload,
     savePendingChanges,
     prepareProtectedNavigation,
   }), [
+    applySubmittedDraft,
     coordinator,
+    currentEditor,
     discardAndReload,
     prepareProtectedNavigation,
+    refreshEditor,
+    replaceEditor,
     savePendingChanges,
     shouldDiscardOnUnmount,
   ]);
+  const editorEnabled = currentEditor !== null;
+
+  useEffect(() => {
+    if (editor) replaceEditor(editor);
+  }, [editor, replaceEditor]);
+
+  useEffect(() => {
+    if (!editorEnabled) return undefined;
+    const refresh = () => {
+      void refreshEditor().catch(() => undefined);
+    };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [editorEnabled, refreshEditor]);
+
+  useEffect(() => {
+    if (currentEditor?.stage !== 'approved' && currentEditor?.stage !== 'publishing') {
+      return undefined;
+    }
+    let active = true;
+    let timeout = window.setTimeout(() => void poll(), 5_000);
+    async function poll() {
+      try {
+        await refreshEditor();
+      } catch {
+        // Focus/online and the next bounded poll remain the recovery paths.
+      } finally {
+        if (active) timeout = window.setTimeout(() => void poll(), 5_000);
+      }
+    }
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [currentEditor?.stage, refreshEditor]);
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -487,7 +656,11 @@ export function DraftEditorProvider({
 
   return (
     <DraftEditorContext.Provider value={contextValue}>
-      <DraftWebMcpProvider coordinator={coordinator} editor={editor}>
+      <DraftWebMcpProvider
+        coordinator={coordinator}
+        editor={currentEditor ?? undefined}
+        onSubmitted={applySubmittedDraft}
+      >
         {children}
       </DraftWebMcpProvider>
       {flushPendingNavigation ? (
@@ -507,6 +680,19 @@ export function DraftEditorProvider({
       />
     </DraftEditorContext.Provider>
   );
+}
+
+export function useDraftEditorLifecycle() {
+  const context = useContext(DraftEditorContext);
+  if (!context?.editor) {
+    throw new Error('useDraftEditorLifecycle requires an editor-enabled DraftEditorProvider');
+  }
+  return {
+    editor: context.editor,
+    replaceEditor: context.replaceEditor,
+    refreshEditor: context.refreshEditor,
+    applySubmittedDraft: context.applySubmittedDraft,
+  } as const;
 }
 
 export function useDraftCoordinator(): DraftMutationCoordinator {

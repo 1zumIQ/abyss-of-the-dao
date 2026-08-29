@@ -4,7 +4,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import type {
@@ -35,7 +35,11 @@ import {
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useOpenCreatedDraft } from '../../open-created-draft';
 import { authoringDashboardPath, validationLocatorPath } from '../../routes';
-import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
+import {
+  useDraftCoordinatorSelector,
+  useDraftEditorLifecycle,
+  useDraftSection,
+} from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
@@ -238,10 +242,6 @@ function releaseDashboardStage(
   return stage;
 }
 
-export interface VersionSubmissionWorkspaceProps {
-  editor: WorkshopAuthoringEditorReadModelV1;
-}
-
 /** 校验/提交等发布操作的结果通知,展示在 controls 预留消息槽中。 */
 type ReleaseNotice = Readonly<{
   tone: 'error' | 'success';
@@ -320,12 +320,24 @@ function ReleaseActionRow({
   );
 }
 
+export interface VersionSubmissionWorkspaceProps {
+  editor: WorkshopAuthoringEditorReadModelV1;
+}
+
 export function VersionSubmissionWorkspace({
-  editor: initialEditor,
+  editor: routeEditor,
 }: VersionSubmissionWorkspaceProps) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const openCreatedDraft = useOpenCreatedDraft();
+  const { openReplayableCreatedDraft } = useOpenCreatedDraft();
+  const {
+    applySubmittedDraft,
+    editor: lifecycleEditor,
+    replaceEditor,
+  } = useDraftEditorLifecycle();
+  useLayoutEffect(() => {
+    replaceEditor(routeEditor);
+  }, [replaceEditor, routeEditor]);
   const currentRevision = useDraftCoordinatorSelector(
     (snapshot) => snapshot.revision,
   );
@@ -333,21 +345,22 @@ export function VersionSubmissionWorkspace({
   const validationState = useAuthoringValidation();
   const adapter = useMemo(() => ({
     load: async () => {
-      const loaded = await getEditorShell(initialEditor.draft.draftId);
+      const loaded = await getEditorShell(lifecycleEditor.draft.draftId);
+      replaceEditor(loaded);
       return { revision: loaded.draft.revision, value: releaseWorkflowValue(loaded) };
     },
     save: async (_value: ReleaseWorkflowValue, expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
-  }), [initialEditor.draft.draftId]);
+  }), [lifecycleEditor.draft.draftId, replaceEditor]);
   const releaseController = useDraftSection<ReleaseWorkflowValue>('release', {
-    revision: initialEditor.draft.revision,
-    value: releaseWorkflowValue(initialEditor),
+    revision: routeEditor.draft.revision,
+    value: releaseWorkflowValue(routeEditor),
   }, adapter);
   useDraftWebMcpStructuralAnchor('release');
   const editor = {
-    ...initialEditor,
+    ...lifecycleEditor,
     ...releaseController.snapshot.value,
     draft: {
-      ...initialEditor.draft,
+      ...lifecycleEditor.draft,
       frozen: releaseController.snapshot.value.frozen,
     },
   };
@@ -401,6 +414,7 @@ export function VersionSubmissionWorkspace({
           setNotice({ tone: 'error', text: outcome.validation.failure.message });
         }
         if (outcome.outcome === 'submitted') {
+          applySubmittedDraft(outcome);
           setNotice({ tone: 'success', text: '已提交审核；当前草稿已冻结为只读。' });
         }
         return { revision: outcome.validation.revision };
@@ -437,9 +451,13 @@ export function VersionSubmissionWorkspace({
     setPending('next');
     setNotice(null);
     try {
-      await openCreatedDraft(() => createNextVersionDraft(
-        editor.package.packageRecordId,
-      ));
+      await openReplayableCreatedDraft(
+        `next-version:${editor.package.packageRecordId}`,
+        (clientRequestId) => createNextVersionDraft(
+          editor.package.packageRecordId,
+          clientRequestId,
+        ),
+      );
     } catch (error) {
       setNotice({
         tone: 'error',

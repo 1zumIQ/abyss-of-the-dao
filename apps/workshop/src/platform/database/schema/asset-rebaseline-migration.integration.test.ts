@@ -117,7 +117,9 @@ async function seedHistoricalAssets(database: PGlite): Promise<void> {
     );
     insert into workshop_package_version_workflows (
       work_item_id, package_record_id, created_by_profile_id
-    ) values ('${workItemId}', '${packageRecordId}', '${profileId}');
+    ) values (
+      '${workItemId}', '${packageRecordId}', '${profileId}'
+    );
     insert into workshop_authoring_drafts (
       draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
       created_by_profile_id, updated_by_profile_id

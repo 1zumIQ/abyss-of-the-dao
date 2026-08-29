@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { publisherIdSchema } from '@/modules/content/domain';
+import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
 import { ResolverVersion } from '@/modules/resolution/domain';
 import {
   hasWorkshopReviewCapability,
@@ -33,7 +34,6 @@ import {
   authorRejectionRevisionCasTokenSchemaV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionTransportV1,
-  type ReviewDiffDataV1,
   type ReviewDiffDataTransportV1,
   type ReviewDiffMetadataTransportV1,
   type ReviewQueueItemTransportV1,

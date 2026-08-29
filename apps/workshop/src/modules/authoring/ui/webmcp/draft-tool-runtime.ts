@@ -9,6 +9,7 @@ import {
   workshopAuthoringEntrySummarySchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
 import {
   entryIdSchema,
@@ -133,7 +134,9 @@ export interface DraftToolRuntime {
   getStructuralAnchor: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
-  onSubmitted: () => void;
+  onSubmitted: (
+    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
+  ) => void;
 }
 
 export class WorkshopWebMcpError extends Error {

@@ -94,6 +94,54 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
     .on(table.status, table.createdAt),
 ]);
 
+/**
+ * Stable identity for one initial-package or next-version creation command.
+ *
+ * The package aggregate is intentionally hard-deletable before first publish,
+ * so request identity cannot live inside its cascading Workflow. PostgreSQL
+ * clears the result address with the Workflow root while retaining the command
+ * identity; a delayed exact retry then observes a terminal intent instead of
+ * recreating an aggregate the author already deleted.
+ */
+export const workshopPackageCreationIntents = pgTable('workshop_package_creation_intents', {
+  createdByProfileId: uuid('created_by_profile_id').notNull().references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  clientRequestId: uuid('client_request_id').notNull(),
+  commandHash: text('command_hash').notNull(),
+  packageRecordId: uuid('package_record_id'),
+  workItemId: uuid('work_item_id'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({
+    name: 'workshop_package_creation_intents_pk',
+    columns: [table.createdByProfileId, table.clientRequestId],
+  }),
+  check(
+    'workshop_package_creation_intents_request_id_v7',
+    uuidV7Check(table.clientRequestId),
+  ),
+  check(
+    'workshop_package_creation_intents_command_hash_format',
+    sql`${table.commandHash} ~ '^[0-9a-f]{64}$'`,
+  ),
+  check(
+    'workshop_package_creation_intents_result_shape',
+    sql`(${table.packageRecordId} is null) = (${table.workItemId} is null)`,
+  ),
+  foreignKey({
+    name: 'workshop_package_creation_intents_result_fk',
+    columns: [table.packageRecordId, table.workItemId],
+    foreignColumns: [
+      workshopPackageVersionWorkflows.packageRecordId,
+      workshopPackageVersionWorkflows.workItemId,
+    ],
+  }).onDelete('set null'),
+  unique('workshop_package_creation_intents_result_unique')
+    .on(table.packageRecordId, table.workItemId),
+]);
+
 export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
   draftId: uuid('draft_id').primaryKey(),
   workItemId: uuid('work_item_id').notNull().references(

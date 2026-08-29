@@ -25,6 +25,7 @@ const created: CreatedPackageDraft = {
   draftId: '01890d57-02d8-7cc1-98a1-123456789abe',
   revision: 0,
 };
+const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789abf';
 
 function request(body: unknown): Request {
   return new Request(`${origin}/workshop/api/authoring/mods`, {
@@ -71,7 +72,7 @@ describe('Workshop package-create HTTP handlers', () => {
     });
     const currentRequest = request({
       schemaVersion: 1,
-      data: { displayName: 'Snow', slug: 'snow' },
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     });
 
     const response = await handlers.createMod(currentRequest);
@@ -91,7 +92,12 @@ describe('Workshop package-create HTTP handlers', () => {
     const response = await handlers.createMod(request({
       schemaVersion: 1,
       additiveEnvelopeField: true,
-      data: { displayName: 'Snow', slug: 'snow', attemptedType: 'dlc' },
+      data: {
+        clientRequestId,
+        displayName: 'Snow',
+        slug: 'snow',
+        attemptedType: 'dlc',
+      },
     }));
 
     expect(response.status).toBe(201);
@@ -110,7 +116,7 @@ describe('Workshop package-create HTTP handlers', () => {
 
     const response = await handlers.createMod(request({
       schemaVersion: 1,
-      data: { displayName: 'Snow', slug: 'snow' },
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     }));
 
     expect(response.status).toBe(409);

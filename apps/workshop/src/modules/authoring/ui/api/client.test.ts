@@ -4,6 +4,7 @@ import {
   getBasicSection,
   saveBasicSection,
 } from './basic';
+import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
 import { submitDraft } from './release';
@@ -206,7 +207,45 @@ describe('Workshop authoring browser transport compatibility', () => {
   });
 });
 
-describe('Workshop published package editing transport', () => {
+describe('Workshop package creation and editing transport', () => {
+  it('sends the stable creation request identity with the package command', async () => {
+    const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789a03';
+    const workItemId = '01890d57-02d8-7cc1-98a1-123456789a04';
+    const createdDraftId = '01890d57-02d8-7cc1-98a1-123456789a05';
+    const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789a06';
+    const fetchRequest = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          packageRecordId,
+          packageId: `mod:pub_v1_${'a'.repeat(32)}.snowpack`,
+          workItemId,
+          draftId: createdDraftId,
+          revision: 0,
+        },
+      }),
+      { headers: { 'Content-Type': 'application/json' } },
+    ));
+
+    await expect(createWorkshopPackage({
+      type: 'mod',
+      clientRequestId,
+      displayName: '雪景增强',
+      slug: 'snowpack',
+    })).resolves.toMatchObject({ draftId: createdDraftId });
+    expect(fetchRequest).toHaveBeenCalledWith('/workshop/api/authoring/mods', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          clientRequestId,
+          displayName: '雪景增强',
+          slug: 'snowpack',
+        },
+      }),
+    }));
+  });
+
   it('ends an unresponsive next-version command as an uncertain mutation', async () => {
     const timeout = new AbortController();
     const timeoutReason = new DOMException(
@@ -215,7 +254,7 @@ describe('Workshop published package editing transport', () => {
     );
     const timeoutSignal = vi.spyOn(AbortSignal, 'timeout')
       .mockReturnValue(timeout.signal);
-    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => (
+    const fetchRequest = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => (
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => {
           reject(init.signal?.reason);
@@ -225,6 +264,7 @@ describe('Workshop published package editing transport', () => {
 
     const request = createNextVersionDraft(
       '01890d57-02d8-7cc1-98a1-123456789a05',
+      '01890d57-02d8-7cc1-98a1-123456789a06',
     );
     timeout.abort(timeoutReason);
 
@@ -233,6 +273,18 @@ describe('Workshop published package editing transport', () => {
       uncertain: true,
     });
     expect(timeoutSignal).toHaveBeenCalledWith(15_000);
+    expect(fetchRequest).toHaveBeenCalledWith(
+      '/workshop/api/authoring/packages/01890d57-02d8-7cc1-98a1-123456789a05/next-version',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            clientRequestId: '01890d57-02d8-7cc1-98a1-123456789a06',
+          },
+        }),
+      }),
+    );
   });
 });
 

@@ -109,6 +109,7 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   PACKAGE_WORKFLOW_ACTIVE: 'The Workshop package already has an active version workflow',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
   PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
+  CREATE_REQUEST_CONFLICT: 'The Workshop creation request identity is already in use',
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage data is temporarily unavailable',
 });
 
@@ -136,6 +137,7 @@ const authoringStatuses: Readonly<Record<WorkshopAuthoringErrorCode, number>> = 
   PACKAGE_WORKFLOW_ACTIVE: 409,
   PACKAGE_ALREADY_PUBLISHED: 409,
   PACKAGE_SLUG_CONFLICT: 409,
+  CREATE_REQUEST_CONFLICT: 409,
   PROFILE_USAGE_NOT_FOUND: 503,
 });
 
