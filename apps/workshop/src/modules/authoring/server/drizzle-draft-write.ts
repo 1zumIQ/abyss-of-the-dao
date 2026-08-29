@@ -91,6 +91,7 @@ export type LockedEditableDraft = Readonly<{
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
   revision: number;
+  updatedAt: Date;
   draft: ReadonlyAuthoringDraftDataV1;
   contentHash: string;
   payloadBytes: number;
@@ -370,6 +371,7 @@ export async function lockEditableDraft(
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
       baseContentHash: workshopAuthoringDrafts.baseContentHash,
       basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+      updatedAt: workshopAuthoringDrafts.updatedAt,
       frozenAt: workshopAuthoringDrafts.frozenAt,
     })
     .from(workshopAuthoringDrafts)
@@ -404,6 +406,7 @@ export async function lockEditableDraft(
       packageRecordId: lockedPackage.packageRecordId,
       packageType: lockedPackage.packageType,
       revision: draft.revision,
+      updatedAt: draft.updatedAt,
       draft: decodedDraft.data,
       contentHash: draft.contentHash,
       payloadBytes: draft.payloadBytes,
@@ -478,7 +481,10 @@ export async function applyDraftUpdate<Result>(
   }
 
   const nextRevision = record.expectedRevision + 1;
-  const updatedAt = new Date();
+  const updatedAt = new Date(Math.max(
+    Date.now(),
+    locked.value.updatedAt.getTime() + 1,
+  ));
   const [updated] = await transaction.update(workshopAuthoringDrafts).set({
     revision: nextRevision,
     contentHash: encodedDraft.contentHash,

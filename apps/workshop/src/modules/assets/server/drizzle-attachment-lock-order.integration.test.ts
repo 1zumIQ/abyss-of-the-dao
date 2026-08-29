@@ -84,7 +84,14 @@ beforeEach(async () => {
     admin,
     transaction,
     'dlc',
-    { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
+    {
+      schemaVersion: 1,
+      data: {
+        clientRequestId: oldClientRequestId,
+        displayName: 'Official',
+        slug: 'official',
+      },
+    },
     () => authoringIds.next().value!,
   ));
 });

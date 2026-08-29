@@ -55,7 +55,13 @@ const editor = {
     removedAt: null,
   },
   stage: 'draft' as const,
-  draft: { draftId, revision: 7, frozen: false, updatedAt: timestamp },
+  draft: {
+    draftId,
+    revision: 7,
+    displayName: draftWithEntry.displayName,
+    frozen: false,
+    updatedAt: timestamp,
+  },
   contentSummary: {
     dependencyCount: 0,
     conflictCount: 0,

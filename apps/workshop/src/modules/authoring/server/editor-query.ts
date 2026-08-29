@@ -622,6 +622,7 @@ function readEditorShell(context: LoadedEditorContext) {
     draft: {
       draftId: row.draftId,
       revision: row.revision,
+      displayName: draft.displayName,
       frozen: row.frozenAt !== null,
       updatedAt: row.draftUpdatedAt.toISOString(),
     },

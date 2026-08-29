@@ -58,6 +58,10 @@ export function presentWorkshopAuthoringFailure(
   if (error instanceof WorkshopAuthoringValidationError) return error.message;
   if (!(error instanceof WorkshopAuthoringApiError)) return fallback;
   switch (error.code) {
+    case 'PACKAGE_SLUG_CONFLICT':
+      return '这个作品 ID 已被占用，请换一个后重试。';
+    case 'CREATE_REQUEST_CONFLICT':
+      return '创建请求与当前输入不一致；请修改输入后重试。';
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
       return '账号的未发布内容额度已用尽；请缩减内容，或先发布、删除其它未发布工作项。';
     case 'PRIVATE_BLOB_QUOTA_EXCEEDED':

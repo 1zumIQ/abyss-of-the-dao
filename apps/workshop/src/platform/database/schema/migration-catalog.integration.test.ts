@@ -1,13 +1,5 @@
-import {
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PGlite } from '@electric-sql/pglite';
@@ -35,18 +27,9 @@ const sourceMigrationsFolder = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../../drizzle',
 );
-const journalSchema = z.object({
-  version: z.string(),
-  dialect: z.literal('postgresql'),
-  entries: z.array(z.object({
-    idx: z.number().int().nonnegative(),
-    version: z.string(),
-    when: z.number().int().positive(),
-    tag: z.string(),
-    breakpoints: z.boolean(),
-  })),
-});
 const drizzleSnapshotSchema = z.object({
+  id: z.uuid(),
+  prevId: z.uuid(),
   tables: z.record(z.string(), z.object({
     columns: z.record(z.string(), z.unknown()),
   }).passthrough()),
@@ -55,51 +38,16 @@ const drizzleSnapshotSchema = z.object({
   }).passthrough()),
 }).passthrough();
 
-async function createFinalBaselineFolder(): Promise<Readonly<{
-  folder: string;
-  migrationCount: number;
-}>> {
-  const temporaryDirectory = await mkdtemp(
-    join(tmpdir(), 'daoyuan-workshop-final-baseline-'),
-  );
-  const journal = journalSchema.parse(JSON.parse(await readFile(
-    resolve(sourceMigrationsFolder, 'meta/_journal.json'),
-    'utf8',
-  )) as unknown);
-  const entries = journal.entries.slice(0, 2);
-  if (
-    entries[0]?.tag.endsWith('_workshop_database_baseline') !== true
-    || entries[1]?.tag.endsWith('_workshop_database_integrity') !== true
-  ) {
-    throw new Error('Workshop final baseline pair is missing or reordered');
-  }
-
-  await mkdir(resolve(temporaryDirectory, 'meta'));
-  await Promise.all(entries.map(({ tag }) =>
-    copyFile(
-      resolve(sourceMigrationsFolder, `${tag}.sql`),
-      resolve(temporaryDirectory, `${tag}.sql`),
-    )));
-  await writeFile(
-    resolve(temporaryDirectory, 'meta/_journal.json'),
-    `${JSON.stringify({ ...journal, entries }, null, 2)}\n`,
-  );
-  return {
-    folder: temporaryDirectory,
-    migrationCount: entries.length,
-  };
-}
-
 describe('Workshop rebaseline catalog', () => {
   it('reproduces the reviewed consolidation target and remains idempotent', async () => {
     const reference = await readWorkshopConsolidationReference();
-    const finalBaseline = await createFinalBaselineFolder();
+    const plan = readWorkshopMigrationPlan();
     const database = new PGlite();
     const drizzleDatabase = drizzle(database);
 
     try {
       const migrationOptions = {
-        migrationsFolder: finalBaseline.folder,
+        migrationsFolder: sourceMigrationsFolder,
         migrationsSchema: 'drizzle',
         migrationsTable: '__workshop_migrations',
       } as const;
@@ -156,18 +104,17 @@ describe('Workshop rebaseline catalog', () => {
         from drizzle.__workshop_migrations
       `);
       expect(appliedMigrations.rows).toEqual([{
-        count: finalBaseline.migrationCount,
+        count: plan.length,
       }]);
     } finally {
       await database.close();
-      await rm(finalBaseline.folder, { recursive: true, force: true });
     }
   });
 
-  it('keeps the historical consolidation pair and appends the current rebaseline', () => {
+  it('keeps the baseline and integrity entries at the start of the lineage', () => {
     const plan = readWorkshopMigrationPlan();
 
-    expect(plan.map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+    expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
       {
         tag: '20260813170247_workshop_database_baseline',
         phase: 'baseline',
@@ -176,18 +123,31 @@ describe('Workshop rebaseline catalog', () => {
         tag: '20260813170249_workshop_database_integrity',
         phase: 'integrity',
       },
-      {
-        tag: '20260826142439_rebaseline_event_driven_assets',
-        phase: 'rebaseline',
-      },
     ]);
   });
 
-  it('records only the current event-driven asset contract in the appended snapshot', async () => {
+  it('chains the integrity snapshot to the complete structural baseline', async () => {
+    const [baselineSnapshot, integritySnapshot] = await Promise.all([
+      '20260813170247_snapshot.json',
+      '20260813170249_snapshot.json',
+    ].map(async (snapshotName) => drizzleSnapshotSchema.parse(JSON.parse(
+      await readFile(resolve(sourceMigrationsFolder, 'meta', snapshotName), 'utf8'),
+    ) as unknown)));
+
+    expect(baselineSnapshot.prevId)
+      .toBe('00000000-0000-0000-0000-000000000000');
+    expect(integritySnapshot.prevId).toBe(baselineSnapshot.id);
+    expect(integritySnapshot.tables).toEqual(baselineSnapshot.tables);
+    expect(integritySnapshot.enums).toEqual(baselineSnapshot.enums);
+    expect(integritySnapshot.tables['public.workshop_package_creation_intents'])
+      .toBeDefined();
+  });
+
+  it('records the final event-driven asset structure directly in the baseline', async () => {
     const snapshot = drizzleSnapshotSchema.parse(JSON.parse(await readFile(
       resolve(
         sourceMigrationsFolder,
-        'meta/20260826142439_snapshot.json',
+        'meta/20260813170247_snapshot.json',
       ),
       'utf8',
     )) as unknown);

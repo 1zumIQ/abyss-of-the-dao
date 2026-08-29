@@ -9,7 +9,7 @@ import {
   FieldLabel,
 } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import {
   packageTitleSchema,
@@ -20,7 +20,10 @@ import {
   workshopPackageSlugSchema,
 } from '@/modules/authoring/domain/contracts';
 import { createWorkshopPackage } from '../api/create-package';
-import { presentWorkshopAuthoringFailure } from '../api/request';
+import {
+  presentWorkshopAuthoringFailure,
+  WorkshopAuthoringApiError,
+} from '../api/request';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
 export interface PackageCreateFormProps {
@@ -28,9 +31,11 @@ export interface PackageCreateFormProps {
 }
 
 export function PackageCreateForm({ type }: PackageCreateFormProps) {
-  const openCreatedDraft = useOpenCreatedDraft();
+  const { openReplayableCreatedDraft } = useOpenCreatedDraft();
+  const slugInput = useRef<HTMLInputElement>(null);
   const [displayName, setDisplayName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugConflict, setSlugConflict] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
@@ -46,22 +51,41 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
+    setSlugConflict(null);
     if (!displayNameResult.success || !slugResult.success) {
       setMessage('请先修正表单中的问题。');
       return;
     }
     setPending(true);
     try {
-      await openCreatedDraft(() => createWorkshopPackage({
+      const identity = JSON.stringify({
+        kind: 'initial-package',
         type,
         displayName: displayNameResult.data,
         slug: slugResult.data,
-      }));
+      });
+      await openReplayableCreatedDraft(
+        identity,
+        (clientRequestId) => createWorkshopPackage({
+          type,
+          clientRequestId,
+          displayName: displayNameResult.data,
+          slug: slugResult.data,
+        }),
+      );
     } catch (error) {
-      setMessage(presentWorkshopAuthoringFailure(
-        error,
-        '暂时无法创建，请稍后重试。',
-      ));
+      if (
+        error instanceof WorkshopAuthoringApiError
+        && error.code === 'PACKAGE_SLUG_CONFLICT'
+      ) {
+        setSlugConflict('这个作品 ID 已被占用，请换一个后重试。');
+        slugInput.current?.focus();
+      } else {
+        setMessage(presentWorkshopAuthoringFailure(
+          error,
+          '暂时无法创建，请稍后重试。',
+        ));
+      }
     } finally {
       setPending(false);
     }
@@ -97,9 +121,10 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             <FieldError>显示名称不能为空、首尾不能包含空格，且最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。</FieldError>
           ) : null}
         </Field>
-        <Field data-invalid={slug.length > 0 && !slugResult.success}>
+        <Field data-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}>
           <FieldLabel htmlFor="package-slug">作品ID</FieldLabel>
           <Input
+            ref={slugInput}
             id="package-slug"
             name="slug"
             inputMode="text"
@@ -107,8 +132,12 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             autoCorrect="off"
             spellCheck={false}
             value={slug}
-            onChange={(event) => setSlug(event.currentTarget.value.toLowerCase())}
-            aria-invalid={slug.length > 0 && !slugResult.success}
+            onChange={(event) => {
+              setSlug(event.currentTarget.value.toLowerCase());
+              setSlugConflict(null);
+            }}
+            aria-describedby={slugConflict ? 'package-slug-conflict' : undefined}
+            aria-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}
             placeholder="snowpack"
             maxLength={WORKSHOP_PACKAGE_SLUG_MAX_LENGTH}
             required
@@ -121,7 +150,9 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
               作品编号：<code className="c-mono">{publicIdPreview}</code>
             </FieldDescription>
           ) : null}
-          {slug.length > 0 && !slugResult.success ? (
+          {slugConflict ? (
+            <FieldError id="package-slug-conflict">{slugConflict}</FieldError>
+          ) : slug.length > 0 && !slugResult.success ? (
             <FieldError>只用小写字母、数字和下划线，必须以字母开头。</FieldError>
           ) : null}
         </Field>

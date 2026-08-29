@@ -10,8 +10,17 @@ import {
   sql,
 } from 'drizzle-orm';
 import semver from 'semver';
+import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
+import {
+  normalizedPrivateImageMetadataSchemaV1,
+  sameNormalizedPrivateImageMetadata,
+} from '@/modules/assets/domain';
+import {
+  transitionDisposablePrivateImageToPendingDelete,
+} from '@/modules/assets/server/private-image-gc-transition';
+import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
 import { workshopPackageTagsSchema } from '@/modules/content/domain';
 import {
   cardComponentIdSchemaV1,
@@ -38,9 +47,11 @@ import {
   workshopPublicationAttempts,
   workshopPublicationBuilds,
   workshopPublisherProfiles,
+  workshopPrivateImageObjects,
   workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
+  workshopSubmissionPrivateImageReferences,
   workshopSubmissionLineage,
   workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
@@ -771,6 +782,189 @@ type ReleaseFinalizationContext = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
 }>;
 
+type SubmissionPrivateImageReleasePlan = readonly Readonly<{
+  privateObjectId: string;
+}>[];
+
+async function lockSubmissionPrivateImageReleasePlan(
+  transaction: WorkshopDatabaseTransaction,
+  release: PackageReleasePrivateDataV1,
+): Promise<SubmissionPrivateImageReleasePlan | null> {
+  const [submission] = await transaction.select({
+    contentEnvelope: workshopSubmissionLineage.contentEnvelope,
+    contentHash: workshopSubmissionLineage.contentHash,
+    payloadBytes: workshopSubmissionLineage.payloadBytes,
+  }).from(workshopSubmissionLineage).where(eq(
+    workshopSubmissionLineage.submissionId,
+    release.sourceLineage.submissionId,
+  ));
+  if (
+    !submission?.contentEnvelope
+    || submission.payloadBytes === null
+    || submission.contentHash !== release.sourceLineage.contentHash
+  ) return null;
+  let submissionAssets: ReturnType<typeof submissionContentCodec.decode>['data']['assets'];
+  try {
+    const identity = publicationCanonicalIdentity(submission.contentEnvelope);
+    if (
+      identity.sha256 !== submission.contentHash
+      || identity.payloadBytes !== submission.payloadBytes
+    ) return null;
+    submissionAssets = submissionContentCodec.decode(submission.contentEnvelope).data.assets;
+  } catch {
+    return null;
+  }
+  const frozenPrivateAssets = Object.entries(submissionAssets).filter((entry): entry is [
+    string,
+    typeof entry[1] & Readonly<{
+      source: Extract<typeof entry[1]['source'], { kind: 'draft_private' }>;
+    }>,
+  ] => entry[1].source.kind === 'draft_private');
+  const references = await transaction.select({
+    assetId: workshopSubmissionPrivateImageReferences.assetId,
+    privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
+    referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
+    packageRecordId: workshopPrivateImageObjects.packageRecordId,
+    environment: workshopPrivateImageObjects.environment,
+    state: workshopPrivateImageObjects.state,
+    objectBlobId: workshopPrivateImageObjects.blobId,
+    sha256: workshopPrivateImageObjects.sha256,
+    mimeType: workshopPrivateImageObjects.mimeType,
+    normalizerVersion: workshopPrivateImageObjects.normalizerVersion,
+    width: workshopPrivateImageObjects.width,
+    height: workshopPrivateImageObjects.height,
+    byteLength: workshopPrivateImageObjects.byteLength,
+    blurDataURL: workshopPrivateImageObjects.blurDataUrl,
+    referenceCount: workshopPrivateImageObjects.referenceCount,
+    mutableReferenceCount: workshopPrivateImageObjects.mutableReferenceCount,
+    quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+  }).from(workshopSubmissionPrivateImageReferences).innerJoin(
+    workshopPrivateImageObjects,
+    eq(
+      workshopPrivateImageObjects.privateObjectId,
+      workshopSubmissionPrivateImageReferences.privateObjectId,
+    ),
+  ).where(eq(
+    workshopSubmissionPrivateImageReferences.submissionId,
+    release.sourceLineage.submissionId,
+  )).orderBy(
+    asc(workshopPrivateImageObjects.privateObjectId),
+    asc(workshopSubmissionPrivateImageReferences.assetId),
+  ).for('update', { of: workshopPrivateImageObjects });
+  if (references.length !== frozenPrivateAssets.length) return null;
+
+  const referenceByAssetId = new Map(references.map((reference) => (
+    [`asset_${reference.assetId}`, reference]
+  )));
+  const publicAssetById = new Map(release.assets.map((asset) => (
+    [asset.assetId, asset]
+  )));
+  for (const [assetId, frozenAsset] of frozenPrivateAssets) {
+    const reference = referenceByAssetId.get(assetId);
+    const publicAsset = publicAssetById.get(assetId);
+    const objectMetadata = reference
+      ? normalizedPrivateImageMetadataSchemaV1.safeParse({
+          normalizerVersion: reference.normalizerVersion,
+          blobId: reference.objectBlobId,
+          sha256: reference.sha256,
+          mimeType: reference.mimeType,
+          width: reference.width,
+          height: reference.height,
+          byteLength: reference.byteLength,
+          blurDataURL: reference.blurDataURL,
+        })
+      : null;
+    if (
+      !reference
+      || !publicAsset
+      || frozenAsset.blobId !== frozenAsset.source.blobId
+      || reference.privateObjectId !== frozenAsset.source.privateObjectId
+      || reference.referenceBlobId !== frozenAsset.source.blobId
+      || reference.packageRecordId !== release.sourceLineage.packageRecordId
+      || reference.environment !== release.environment
+      || reference.environment !== frozenAsset.source.environment
+      || reference.state !== 'active'
+      || reference.objectBlobId !== frozenAsset.source.blobId
+      || reference.referenceCount <= reference.mutableReferenceCount
+      || reference.quotaReleasedAt !== null
+      || objectMetadata === null
+      || !objectMetadata.success
+      || !sameNormalizedPrivateImageMetadata(
+        frozenAsset.source,
+        objectMetadata.data,
+      )
+      || !sameNormalizedPrivateImageMetadata(frozenAsset.source, publicAsset)
+    ) return null;
+  }
+  return Object.freeze(references.map(({ privateObjectId }) => (
+    Object.freeze({ privateObjectId })
+  )));
+}
+
+async function releaseSubmissionPrivateImageOwners(
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+  plan: SubmissionPrivateImageReleasePlan,
+): Promise<readonly string[]> {
+  if (plan.length === 0) return Object.freeze([]);
+  const deleted = await transaction.delete(
+    workshopSubmissionPrivateImageReferences,
+  ).where(eq(
+    workshopSubmissionPrivateImageReferences.submissionId,
+    submissionId,
+  )).returning({
+    privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
+  });
+  if (deleted.length !== plan.length) {
+    throw new Error('Workshop successful Submission private owners changed');
+  }
+
+  const privateObjectIds = plan.map(({ privateObjectId }) => privateObjectId);
+  const objects = await transaction.select({
+    privateObjectId: workshopPrivateImageObjects.privateObjectId,
+    state: workshopPrivateImageObjects.state,
+    referenceCount: workshopPrivateImageObjects.referenceCount,
+    unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+  }).from(workshopPrivateImageObjects).where(inArray(
+    workshopPrivateImageObjects.privateObjectId,
+    privateObjectIds,
+  )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
+  if (objects.length !== privateObjectIds.length) {
+    throw new Error('Workshop successful Submission private objects changed');
+  }
+
+  const cleanupOutboxIds: string[] = [];
+  for (const object of objects) {
+    if (object.state !== 'active') {
+      throw new Error('Workshop successful Submission private object is not active');
+    }
+    if (object.referenceCount > 0) {
+      if (object.unreferencedAt !== null) {
+        throw new Error('Workshop retained private object has an invalid tombstone');
+      }
+      continue;
+    }
+    if (object.unreferencedAt === null) {
+      throw new Error('Workshop released private object has no unreferenced time');
+    }
+    const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+      transaction,
+      object.privateObjectId,
+      object.unreferencedAt,
+    );
+    if (!pendingDelete) {
+      throw new Error('Workshop successful Submission private object could not enter GC');
+    }
+    const scheduled = await scheduleAssetGcCleanup(transaction, {
+      outboxId: uuidV7(),
+      privateObjectId: pendingDelete.privateObjectId,
+      availableAt: pendingDelete.pendingDeleteAt,
+    });
+    cleanupOutboxIds.push(scheduled.outboxId);
+  }
+  return Object.freeze(cleanupOutboxIds);
+}
+
 /** Acquires the shared package -> publication -> attempt -> object -> release -> build lock order. */
 async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
@@ -1046,11 +1240,22 @@ export async function completeFinalization(
   )).for('update');
 
   if (publication.status === 'succeeded') {
+    const [retainedPrivateOwner] = await transaction.select({
+      assetId: workshopSubmissionPrivateImageReferences.assetId,
+    }).from(workshopSubmissionPrivateImageReferences).where(eq(
+      workshopSubmissionPrivateImageReferences.submissionId,
+      release.sourceLineage.submissionId,
+    )).limit(1);
     return attempt.status === 'succeeded'
       && workflow.status === 'published'
       && sourcePackage.firstPublishedAt !== null
       && quotaAllocation === undefined
-      ? success(Object.freeze({ releaseId: release.releaseId, changed: false }))
+      && retainedPrivateOwner === undefined
+      ? success(Object.freeze({
+          releaseId: release.releaseId,
+          changed: false,
+          cleanupOutboxIds: Object.freeze([]),
+        }))
       : failure('data_integrity');
   }
   if (
@@ -1066,6 +1271,12 @@ export async function completeFinalization(
     || attempt.workflowRunId !== record.fence.workflowRunId
     || publication.plannedReleaseId !== release.releaseId
   ) return failure('fence_lost');
+
+  const privateImageReleasePlan = await lockSubmissionPrivateImageReleasePlan(
+    transaction,
+    release,
+  );
+  if (privateImageReleasePlan === null) return failure('data_integrity');
 
   const lineage = release.sourceLineage;
   const publishedAt = new Date(release.publishedAt);
@@ -1110,6 +1321,19 @@ export async function completeFinalization(
     eq(workshopPublicationAttempts.workflowRunId, record.fence.workflowRunId),
     eq(workshopPublicationAttempts.generation, record.fence.generation),
   )).returning({ attemptId: workshopPublicationAttempts.attemptId });
+  if (
+    !packageUpdated
+    || !workflowUpdated
+    || !publicationUpdated
+    || !attemptUpdated
+  ) {
+    throw new Error('Workshop publication finalization lost a locked invariant');
+  }
+  const cleanupOutboxIds = await releaseSubmissionPrivateImageOwners(
+    transaction,
+    lineage.submissionId,
+    privateImageReleasePlan,
+  );
   const [quotaReleased] = await transaction.delete(
     workshopUnpublishedQuotaAllocations,
   ).where(and(
@@ -1117,15 +1341,15 @@ export async function completeFinalization(
     eq(workshopUnpublishedQuotaAllocations.workItemId, lineage.workItemId),
   )).returning({ packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId });
   if (
-    !packageUpdated
-    || !workflowUpdated
-    || !publicationUpdated
-    || !attemptUpdated
-    || !quotaReleased
+    !quotaReleased
   ) {
     throw new Error('Workshop publication finalization lost a locked invariant');
   }
-  return success(Object.freeze({ releaseId: release.releaseId, changed: true }));
+  return success(Object.freeze({
+    releaseId: release.releaseId,
+    changed: true,
+    cleanupOutboxIds,
+  }));
 }
 
 export async function recordFailure(

@@ -132,6 +132,7 @@ function editorModel(
     draft: {
       draftId,
       revision: 7,
+      displayName: '测试作品',
       frozen: false,
       updatedAt: '2026-07-19T09:00:00.000Z',
     },
@@ -191,9 +192,16 @@ function findingsPage(
 }
 
 function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorModel()) {
+  if (api.getEditorShell.getMockImplementation() === undefined) {
+    api.getEditorShell.mockResolvedValue(editor);
+  }
   return render(
     <WorkshopDataProvider>
-      <DraftEditorProvider draftId={draftId} revision={editor.draft.revision}>
+      <DraftEditorProvider
+        draftId={draftId}
+        editor={editor}
+        revision={editor.draft.revision}
+      >
         <AuthoringIssuesProvider editor={editor}>
           <VersionSubmissionWorkspace editor={editor} />
         </AuthoringIssuesProvider>
@@ -212,6 +220,7 @@ function deferred<Value>() {
 
 beforeEach(() => {
   navigation.push.mockReset();
+  api.getEditorShell.mockReset();
   api.startValidation.mockReset();
   api.submitDraft.mockReset();
   api.createNextVersionDraft.mockReset();
@@ -241,6 +250,12 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
     expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+    expect(api.createNextVersionDraft).toHaveBeenCalledWith(
+      '01890d57-02d8-7cc1-98a1-123456789a01',
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+      ),
+    );
 
     created.resolve({ draftId: nextDraftId });
 
@@ -288,6 +303,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       draft: {
         draftId,
         revision: 8,
+        displayName: '测试作品',
         frozen: true,
         updatedAt: '2026-07-19T10:01:00.000Z',
       },
@@ -314,10 +330,11 @@ describe('VersionSubmissionWorkspace release controls', () => {
       },
       validation: evidenceRun(),
     });
-    api.getEditorShell.mockResolvedValue({
+    api.getEditorShell.mockResolvedValue(editorModel({
       draft: {
         draftId,
         revision: 8,
+        displayName: '测试作品',
         frozen: true,
         updatedAt: '2026-07-19T10:01:00.000Z',
       },
@@ -330,7 +347,13 @@ describe('VersionSubmissionWorkspace release controls', () => {
       },
       rejection: null,
       publication: null,
-    });
+      permissions: {
+        ...editorModel().permissions,
+        canEdit: false,
+        canValidate: false,
+        canSubmit: false,
+      },
+    }));
     api.getValidationFindings.mockResolvedValue({
       validationRunId: evidenceRunId,
       findings: [],
@@ -371,10 +394,11 @@ describe('VersionSubmissionWorkspace release controls', () => {
         canSubmit: false,
       },
     });
-    api.getEditorShell.mockResolvedValue({
+    api.getEditorShell.mockResolvedValue(editorModel({
       draft: {
         draftId,
         revision: 7,
+        displayName: '测试作品',
         frozen: false,
         updatedAt: '2026-07-19T09:00:00.000Z',
       },
@@ -383,7 +407,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
       submission: null,
       rejection: null,
       publication: null,
-    });
+    }));
 
     renderWorkspace(editorModel({ validation: readModelRun() }));
 

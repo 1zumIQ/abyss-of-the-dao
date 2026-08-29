@@ -78,7 +78,7 @@ export interface DashboardPackageActionsProps {
 
 export function DashboardPackageActions({ item }: DashboardPackageActionsProps) {
   const { mutate } = useSWRConfig();
-  const openCreatedDraft = useOpenCreatedDraft();
+  const { openCreatedDraft, openReplayableCreatedDraft } = useOpenCreatedDraft();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -103,7 +103,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     setPending('next_version');
     setMessage(null);
     try {
-      await openCreatedDraft(() => createNextVersionDraft(packageRecordId));
+      await openReplayableCreatedDraft(
+        `next-version:${packageRecordId}`,
+        (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
+      );
     } catch (error) {
       setMessage(presentWorkshopAuthoringFailure(error, '暂时无法打开编辑器'));
     } finally {

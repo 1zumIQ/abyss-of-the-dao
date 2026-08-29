@@ -6,7 +6,7 @@ import {
 } from '@/modules/content/domain';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/assets/server/drizzle-preview-persistence';
+} from '@/modules/authoring/server/drizzle-image-preview-persistence';
 import { DYMOD_MAX_CSS_FILE_BYTES } from '@/modules/dymod/domain';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,

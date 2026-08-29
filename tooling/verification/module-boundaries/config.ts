@@ -1179,9 +1179,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-preview-persistence.ts',
+          'apps/workshop/src/modules/assets/server/drizzle-persistence-primitives.ts',
         importPath:
-          '@/modules/assets/server/drizzle-preview-persistence',
+          '@/modules/assets/server/drizzle-persistence-primitives',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/persistence.ts',
+        importPath:
+          '@/modules/assets/server/persistence',
       },
       {
         entryFile:
@@ -1340,6 +1346,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
         importPath: '@/modules/authoring/server/drizzle-draft-write',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/server/drizzle-image-preview-persistence.ts',
+        importPath:
+          '@/modules/authoring/server/drizzle-image-preview-persistence',
       },
       {
         entryFile:
@@ -2332,6 +2344,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/publication/server/release-projector.ts',
         importPath: '@/modules/publication/server/release-projector',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/server/release-asset-identity.ts',
+        importPath:
+          '@/modules/publication/server/release-asset-identity',
       },
       {
         entryFile:
@@ -4593,6 +4611,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.domain', to: 'workshop.resolution.domain' },
   { from: 'workshop.review.domain', to: 'workshop.validation.domain' },
   { from: 'workshop.review.server', to: 'workshop.assets.domain' },
+  { from: 'workshop.review.server', to: 'workshop.content-diff.domain' },
   { from: 'workshop.review.server', to: 'workshop.content-diff.server' },
   { from: 'workshop.review.server', to: 'workshop.blob' },
   { from: 'workshop.review.server', to: 'workshop.blob.server' },
@@ -4645,6 +4664,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.assets.server', to: 'workshop.identity.server' },
   { from: 'workshop.assets.server', to: 'workshop.cleanup.server' },
   { from: 'workshop.authoring.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.authoring.domain', to: 'workshop.content-diff.domain' },
   { from: 'workshop.authoring.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.authoring.domain', to: 'workshop.dymod.domain' },
   { from: 'workshop.authoring.domain', to: 'workshop.identity.domain' },
@@ -4887,6 +4907,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.domain', to: 'workshop.validation.domain' },
   { from: 'workshop.publication.server', to: 'shared-auth.session-config' },
   { from: 'workshop.publication.server', to: 'workshop.assets.domain' },
+  { from: 'workshop.publication.server', to: 'workshop.assets.server' },
   { from: 'workshop.publication.server', to: 'workshop.blob' },
   { from: 'workshop.publication.server', to: 'workshop.blob.server' },
   { from: 'workshop.publication.server', to: 'workshop.content.domain' },
@@ -5152,6 +5173,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.publication.server', to: 'workshop.providers.server' },
   { from: 'workshop.publication.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.publication.server', to: 'workshop.cleanup.server' },
+  { from: 'workshop.registry.server', to: 'workshop.cleanup.server' },
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.workflow-dispatch' },

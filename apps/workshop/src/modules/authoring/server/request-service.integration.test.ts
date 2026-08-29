@@ -23,6 +23,7 @@ const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const entryRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
+const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 
 function environment(): Readonly<Record<string, string>> {
   return {
@@ -123,7 +124,10 @@ describe('authenticated Workshop authoring transaction composition', () => {
   it('commits profile, usage, package and first Draft as one mutation', async () => {
     const result = await createRequestService().createMod(
       await createRequest(),
-      { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+      {
+        schemaVersion: 1,
+        data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
+      },
       environment(),
     );
 
@@ -140,6 +144,7 @@ describe('authenticated Workshop authoring transaction composition', () => {
       {
         schemaVersion: 1,
         data: {
+          clientRequestId,
           displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
           slug: 'snow',
         },
@@ -156,7 +161,10 @@ describe('authenticated Workshop authoring transaction composition', () => {
   it('accepts a valid embed session through the same profile and authoring transaction', async () => {
     const result = await createRequestService().createMod(
       await createRequest('daoyuan-embed-session-development'),
-      { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+      {
+        schemaVersion: 1,
+        data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
+      },
       environment(),
     );
 
@@ -172,7 +180,10 @@ describe('authenticated Workshop authoring transaction composition', () => {
     const request = await createRequest();
     await authoring.createMod(
       request,
-      { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+      {
+        schemaVersion: 1,
+        data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
+      },
       environment(),
     );
 

@@ -194,7 +194,10 @@ beforeEach(async () => {
     actor,
     transaction,
     'mod',
-    { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
+    {
+      schemaVersion: 1,
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
+    },
     () => authoringIds.next().value!,
   )));
 });
@@ -515,14 +518,20 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         otherActor,
         transaction,
         'mod',
-        { schemaVersion: 1, data: { displayName: 'Rain', slug: 'rain' } },
+        {
+          schemaVersion: 1,
+          data: { clientRequestId, displayName: 'Rain', slug: 'rain' },
+        },
         () => otherIds.next().value!,
       ));
       await inTransaction((transaction) => createWorkshopPackageDraft(
         thirdActor,
         transaction,
         'mod',
-        { schemaVersion: 1, data: { displayName: 'Wind', slug: 'wind' } },
+        {
+          schemaVersion: 1,
+          data: { clientRequestId, displayName: 'Wind', slug: 'wind' },
+        },
         () => thirdIds.next().value!,
       ));
 

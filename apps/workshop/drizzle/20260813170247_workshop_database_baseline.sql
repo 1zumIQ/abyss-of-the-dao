@@ -1,35 +1,88 @@
-CREATE TYPE "public"."workshop_blob_cleanup_item_status" AS ENUM('pending', 'deleting', 'failed', 'deleted');--> statement-breakpoint
-CREATE TYPE "public"."workshop_blob_cleanup_object_kind" AS ENUM('asset', 'artifact', 'registry_release_document');--> statement-breakpoint
-CREATE TYPE "public"."workshop_blob_cleanup_run_status" AS ENUM('active', 'terminal');--> statement-breakpoint
-CREATE TYPE "public"."workshop_blob_cleanup_status" AS ENUM('waiting_for_workflows', 'pending', 'running', 'failed', 'succeeded');--> statement-breakpoint
-CREATE TYPE "public"."workshop_blob_environment" AS ENUM('preview', 'production');--> statement-breakpoint
-CREATE TYPE "public"."workshop_cleanup_outbox_topic" AS ENUM('asset_expiry', 'asset_gc', 'publication_cleanup');--> statement-breakpoint
-CREATE TYPE "public"."workshop_image_upload_intent_state" AS ENUM('reserved', 'uploaded', 'processing', 'ready', 'attached', 'failed', 'expired');--> statement-breakpoint
-CREATE TYPE "public"."workshop_package_release_entry_kind" AS ENUM('worldbook', 'character', 'regex');--> statement-breakpoint
-CREATE TYPE "public"."workshop_package_release_entry_order_group" AS ENUM('worldbook', 'regex');--> statement-breakpoint
-CREATE TYPE "public"."workshop_package_release_relation_kind" AS ENUM('dependency', 'conflict');--> statement-breakpoint
-CREATE TYPE "public"."workshop_package_release_relation_target_kind" AS ENUM('component', 'package');--> statement-breakpoint
-CREATE TYPE "public"."workshop_package_type" AS ENUM('dlc', 'mod');--> statement-breakpoint
-CREATE TYPE "public"."workshop_private_image_object_state" AS ENUM('planned', 'active', 'pending_delete', 'deleted', 'abandoning', 'abandoned');--> statement-breakpoint
-CREATE TYPE "public"."workshop_profile_status" AS ENUM('active', 'banned');--> statement-breakpoint
-CREATE TYPE "public"."workshop_publication_attempt_reason" AS ENUM('initial', 'manual_retry');--> statement-breakpoint
-CREATE TYPE "public"."workshop_publication_attempt_status" AS ENUM('pending', 'running', 'failed', 'succeeded');--> statement-breakpoint
-CREATE TYPE "public"."workshop_publication_object_kind" AS ENUM('asset', 'artifact');--> statement-breakpoint
-CREATE TYPE "public"."workshop_publication_object_status" AS ENUM('planned', 'written', 'verified');--> statement-breakpoint
-CREATE TYPE "public"."workshop_registry_object_kind" AS ENUM('index', 'release_document');--> statement-breakpoint
-CREATE TYPE "public"."workshop_registry_object_status" AS ENUM('planned', 'written', 'verified');--> statement-breakpoint
-CREATE TYPE "public"."workshop_registry_request_kind" AS ENUM('release_published', 'package_withdrawn', 'package_restored', 'release_yanked', 'release_restored', 'publisher_profile_changed', 'card_manifests_changed', 'snapshot_renewal');--> statement-breakpoint
-CREATE TYPE "public"."workshop_registry_request_status" AS ENUM('pending', 'running', 'failed', 'succeeded');--> statement-breakpoint
-CREATE TYPE "public"."workshop_registry_snapshot_status" AS ENUM('building', 'ready', 'published', 'failed');--> statement-breakpoint
-CREATE TYPE "public"."workshop_release_publication_status" AS ENUM('pending', 'running', 'failed', 'succeeded');--> statement-breakpoint
-CREATE TYPE "public"."workshop_review_decision_outcome" AS ENUM('approved', 'rejected');--> statement-breakpoint
-CREATE TYPE "public"."workshop_role" AS ENUM('moderator', 'admin');--> statement-breakpoint
-CREATE TYPE "public"."workshop_role_grant_source" AS ENUM('bootstrap', 'admin', 'operator');--> statement-breakpoint
-CREATE TYPE "public"."workshop_validation_run_status" AS ENUM('queued', 'running', 'completed', 'failed');--> statement-breakpoint
-CREATE TYPE "public"."workshop_validation_severity" AS ENUM('error', 'warning', 'info');--> statement-breakpoint
-CREATE TYPE "public"."workshop_work_item_status" AS ENUM('draft', 'awaiting_review', 'rejected', 'approved', 'published');--> statement-breakpoint
-CREATE SEQUENCE "public"."workshop_registry_generation_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
-CREATE SEQUENCE "public"."workshop_registry_queue_ordinal_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
+CREATE TYPE "public"."workshop_blob_cleanup_item_status" AS ENUM('pending', 'deleting', 'failed', 'deleted');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_blob_cleanup_object_kind" AS ENUM('asset', 'artifact', 'registry_release_document');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_blob_cleanup_run_status" AS ENUM('active', 'terminal');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_blob_cleanup_status" AS ENUM('waiting_for_workflows', 'pending', 'running', 'failed', 'succeeded');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_blob_environment" AS ENUM('preview', 'production');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_cleanup_outbox_topic" AS ENUM('asset_expiry', 'asset_gc', 'publication_cleanup');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_image_upload_intent_state" AS ENUM('reserved', 'processing', 'ready', 'attached', 'failed', 'expired');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_package_release_entry_kind" AS ENUM('worldbook', 'character', 'regex');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_package_release_entry_order_group" AS ENUM('worldbook', 'regex');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_package_release_relation_kind" AS ENUM('dependency', 'conflict');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_package_release_relation_target_kind" AS ENUM('component', 'package');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_package_type" AS ENUM('dlc', 'mod');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_private_image_object_state" AS ENUM('planned', 'active', 'pending_delete', 'deleted');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_profile_status" AS ENUM('active', 'banned');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_publication_attempt_reason" AS ENUM('initial', 'manual_retry');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_publication_attempt_status" AS ENUM('pending', 'running', 'failed', 'succeeded');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_publication_object_kind" AS ENUM('asset', 'artifact');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_publication_object_status" AS ENUM('planned', 'written', 'verified');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_registry_object_kind" AS ENUM('index', 'release_document');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_registry_object_status" AS ENUM('planned', 'written', 'verified');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_registry_request_kind" AS ENUM('release_published', 'package_withdrawn', 'package_restored', 'release_yanked', 'release_restored', 'publisher_profile_changed', 'card_manifests_changed', 'snapshot_renewal');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_registry_request_status" AS ENUM('pending', 'running', 'failed', 'succeeded');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_registry_snapshot_status" AS ENUM('building', 'ready', 'published', 'failed');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_release_publication_status" AS ENUM('pending', 'running', 'failed', 'succeeded');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_review_decision_outcome" AS ENUM('approved', 'rejected');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_role" AS ENUM('moderator', 'admin');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_role_grant_source" AS ENUM('bootstrap', 'admin', 'operator');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_validation_run_status" AS ENUM('queued', 'running', 'completed', 'failed');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_validation_severity" AS ENUM('error', 'warning', 'info');
+--> statement-breakpoint
+CREATE TYPE "public"."workshop_work_item_status" AS ENUM('draft', 'awaiting_review', 'rejected', 'approved', 'published');
+--> statement-breakpoint
+CREATE SEQUENCE "public"."workshop_registry_generation_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;
+--> statement-breakpoint
+CREATE SEQUENCE "public"."workshop_registry_queue_ordinal_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_utf16_length(value text)
+ RETURNS integer
+ LANGUAGE plpgsql
+ IMMUTABLE PARALLEL SAFE STRICT
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+	character_index integer;
+	code_point integer;
+	result integer := char_length("value");
+BEGIN
+	FOR character_index IN 1..char_length("value") LOOP
+		code_point := ascii(substr("value", character_index, 1));
+		IF code_point > 65535 THEN
+			result := result + 1;
+		END IF;
+	END LOOP;
+	RETURN result;
+END;
+$function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_try_public_display_name(value text)
  RETURNS text
  LANGUAGE plpgsql
@@ -62,27 +115,6 @@ BEGIN
 		RETURN NULL;
 	END IF;
 	RETURN projected;
-END;
-$function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_utf16_length(value text)
- RETURNS integer
- LANGUAGE plpgsql
- IMMUTABLE PARALLEL SAFE STRICT
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	character_index integer;
-	code_point integer;
-	result integer := char_length("value");
-BEGIN
-	FOR character_index IN 1..char_length("value") LOOP
-		code_point := ascii(substr("value", character_index, 1));
-		IF code_point > 65535 THEN
-			result := result + 1;
-		END IF;
-	END LOOP;
-	RETURN result;
 END;
 $function$;
 --> statement-breakpoint
@@ -160,6 +192,20 @@ CREATE TABLE "workshop_authoring_drafts" (
 	CONSTRAINT "workshop_authoring_drafts_base_payload_bytes_nonnegative" CHECK ("workshop_authoring_drafts"."base_payload_bytes" between 0 and 9007199254740991)
 );
 --> statement-breakpoint
+CREATE TABLE "workshop_package_creation_intents" (
+	"created_by_profile_id" uuid NOT NULL,
+	"client_request_id" uuid NOT NULL,
+	"command_hash" text NOT NULL,
+	"package_record_id" uuid,
+	"work_item_id" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "workshop_package_creation_intents_pk" PRIMARY KEY("created_by_profile_id","client_request_id"),
+	CONSTRAINT "workshop_package_creation_intents_result_unique" UNIQUE("package_record_id","work_item_id"),
+	CONSTRAINT "workshop_package_creation_intents_request_id_v7" CHECK ("workshop_package_creation_intents"."client_request_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+	CONSTRAINT "workshop_package_creation_intents_command_hash_format" CHECK ("workshop_package_creation_intents"."command_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "workshop_package_creation_intents_result_shape" CHECK (("workshop_package_creation_intents"."package_record_id" is null) = ("workshop_package_creation_intents"."work_item_id" is null))
+);
+--> statement-breakpoint
 CREATE TABLE "workshop_package_version_workflows" (
 	"work_item_id" uuid PRIMARY KEY NOT NULL,
 	"package_record_id" uuid NOT NULL,
@@ -201,7 +247,6 @@ CREATE TABLE "workshop_image_normalization_permits" (
 	"global_slot" smallint NOT NULL,
 	"owner_slot" smallint NOT NULL,
 	"acquired_at" timestamp with time zone NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "workshop_image_normalization_permits_intent_unique" UNIQUE("upload_intent_id"),
 	CONSTRAINT "workshop_image_normalization_permits_global_slot_unique" UNIQUE("environment","global_slot"),
 	CONSTRAINT "workshop_image_normalization_permits_owner_slot_unique" UNIQUE("environment","owner_profile_id","owner_slot"),
@@ -209,9 +254,7 @@ CREATE TABLE "workshop_image_normalization_permits" (
 	CONSTRAINT "workshop_image_normalization_permits_global_slot" CHECK ("workshop_image_normalization_permits"."global_slot" between 1
         and 2),
 	CONSTRAINT "workshop_image_normalization_permits_owner_slot" CHECK ("workshop_image_normalization_permits"."owner_slot" between 1
-        and 1),
-	CONSTRAINT "workshop_image_normalization_permits_ttl" CHECK ("workshop_image_normalization_permits"."expires_at" > "workshop_image_normalization_permits"."acquired_at"
-        and "workshop_image_normalization_permits"."expires_at" <= "workshop_image_normalization_permits"."acquired_at" + interval '2 minutes')
+        and 1)
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_image_upload_intents" (
@@ -222,41 +265,25 @@ CREATE TABLE "workshop_image_upload_intents" (
 	"draft_id" uuid,
 	"environment" "workshop_blob_environment" NOT NULL,
 	"state" "workshop_image_upload_intent_state" DEFAULT 'reserved' NOT NULL,
-	"quarantine_pathname" text NOT NULL,
 	"declared_byte_length" bigint NOT NULL,
-	"uploaded_byte_length" bigint,
+	"declared_media_type" text NOT NULL,
 	"reserved_bytes" bigint NOT NULL,
-	"uploaded_content_type" text,
-	"uploaded_etag" text,
 	"private_object_id" uuid NOT NULL,
 	"lease_id" uuid,
 	"lease_acquired_at" timestamp with time zone,
-	"lease_expires_at" timestamp with time zone,
 	"attempt_count" integer DEFAULT 0 NOT NULL,
 	"failure_code" text,
-	"cleanup_lease_id" uuid,
-	"cleanup_lease_acquired_at" timestamp with time zone,
-	"cleanup_lease_expires_at" timestamp with time zone,
-	"cleanup_attempt_count" integer DEFAULT 0 NOT NULL,
-	"cleanup_failure_code" text,
-	"cleanup_next_attempt_at" timestamp with time zone,
-	"upload_token_expires_at" timestamp with time zone NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
-	"uploaded_at" timestamp with time zone,
+	"upload_deadline_at" timestamp with time zone NOT NULL,
 	"ready_at" timestamp with time zone,
 	"attachment_fingerprint" text,
 	"attached_asset_id" uuid,
 	"attached_draft_revision" bigint,
 	"attached_at" timestamp with time zone,
-	"raw_deleted_at" timestamp with time zone,
-	"raw_reconcile_until_at" timestamp with time zone NOT NULL,
-	"raw_reconciled_at" timestamp with time zone,
 	"quota_released_at" timestamp with time zone,
 	"failed_at" timestamp with time zone,
 	"expired_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "workshop_upload_intents_environment_path_unique" UNIQUE("environment","quarantine_pathname"),
 	CONSTRAINT "workshop_upload_intents_owner_request_unique" UNIQUE("owner_profile_id","client_request_id"),
 	CONSTRAINT "workshop_upload_intents_private_object_unique" UNIQUE("private_object_id"),
 	CONSTRAINT "workshop_upload_intents_object_lineage_unique" UNIQUE("upload_intent_id","private_object_id","owner_profile_id","package_record_id","environment"),
@@ -265,73 +292,30 @@ CREATE TABLE "workshop_image_upload_intents" (
 	CONSTRAINT "workshop_upload_intents_client_request_id_v7" CHECK ("workshop_image_upload_intents"."client_request_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_upload_intents_private_object_id_v7" CHECK ("workshop_image_upload_intents"."private_object_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_upload_intents_lease_id_v7" CHECK ("workshop_image_upload_intents"."lease_id" is null or "workshop_image_upload_intents"."lease_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
-	CONSTRAINT "workshop_upload_intents_quarantine_path" CHECK ("workshop_image_upload_intents"."quarantine_pathname"
-      = 'quarantine/' || "workshop_image_upload_intents"."upload_intent_id"::text || '/source'),
 	CONSTRAINT "workshop_upload_intents_declared_bytes_range" CHECK ("workshop_image_upload_intents"."declared_byte_length" between 1
       and 10485760),
-	CONSTRAINT "workshop_upload_intents_uploaded_bytes_range" CHECK ("workshop_image_upload_intents"."uploaded_byte_length" is null
-      or "workshop_image_upload_intents"."uploaded_byte_length" between 1
-        and 10485760
-      and ("workshop_image_upload_intents"."uploaded_byte_length" is null
-        or "workshop_image_upload_intents"."uploaded_byte_length" = "workshop_image_upload_intents"."declared_byte_length")),
+	CONSTRAINT "workshop_upload_intents_declared_mime" CHECK ("workshop_image_upload_intents"."declared_media_type" in ('image/jpeg', 'image/png', 'image/webp')),
 	CONSTRAINT "workshop_upload_intents_reserved_bytes_range" CHECK (("workshop_image_upload_intents"."state" = 'reserved'
         and "workshop_image_upload_intents"."reserved_bytes"
           = "workshop_image_upload_intents"."declared_byte_length" + 8388608)
-      or ("workshop_image_upload_intents"."state" in ('uploaded', 'processing')
-        and "workshop_image_upload_intents"."reserved_bytes"
-          = "workshop_image_upload_intents"."declared_byte_length" + 8388608)
-      or ("workshop_image_upload_intents"."state" in ('ready', 'attached') and (
-        ("workshop_image_upload_intents"."raw_reconciled_at" is null
-          and "workshop_image_upload_intents"."reserved_bytes" = "workshop_image_upload_intents"."declared_byte_length")
-        or ("workshop_image_upload_intents"."raw_reconciled_at" is not null and "workshop_image_upload_intents"."reserved_bytes" = 0)
-      ))
-      or ("workshop_image_upload_intents"."state" in ('failed', 'expired') and (
-        "workshop_image_upload_intents"."reserved_bytes" = 0
-        or "workshop_image_upload_intents"."reserved_bytes" = 8388608
-        or "workshop_image_upload_intents"."reserved_bytes" = "workshop_image_upload_intents"."declared_byte_length"
-        or "workshop_image_upload_intents"."reserved_bytes"
-          = "workshop_image_upload_intents"."declared_byte_length" + 8388608
-      ))),
-	CONSTRAINT "workshop_upload_intents_uploaded_mime" CHECK ("workshop_image_upload_intents"."uploaded_content_type" is null
-      or "workshop_image_upload_intents"."uploaded_content_type" in ('image/jpeg', 'image/png', 'image/webp')),
-	CONSTRAINT "workshop_upload_intents_uploaded_metadata_shape" CHECK (("workshop_image_upload_intents"."uploaded_byte_length" is null)
-      = ("workshop_image_upload_intents"."uploaded_content_type" is null)
-      and ("workshop_image_upload_intents"."uploaded_byte_length" is null)
-      = ("workshop_image_upload_intents"."uploaded_etag" is null)
-      and ("workshop_image_upload_intents"."uploaded_byte_length" is null)
-      = ("workshop_image_upload_intents"."uploaded_at" is null)),
+      or ("workshop_image_upload_intents"."state" = 'processing'
+        and "workshop_image_upload_intents"."reserved_bytes" in (
+          0,
+          8388608
+        ))
+      or ("workshop_image_upload_intents"."state" in ('ready', 'attached', 'failed', 'expired')
+        and "workshop_image_upload_intents"."reserved_bytes" = 0)),
 	CONSTRAINT "workshop_upload_intents_lease_shape" CHECK (("workshop_image_upload_intents"."lease_id" is null) = ("workshop_image_upload_intents"."lease_acquired_at" is null)
-      and ("workshop_image_upload_intents"."lease_id" is null) = ("workshop_image_upload_intents"."lease_expires_at" is null)
       and (("workshop_image_upload_intents"."state" = 'processing') = ("workshop_image_upload_intents"."lease_id" is not null))
-      and ("workshop_image_upload_intents"."lease_expires_at" is null
-        or "workshop_image_upload_intents"."lease_expires_at" > "workshop_image_upload_intents"."lease_acquired_at")),
+      and ("workshop_image_upload_intents"."lease_acquired_at" is null
+        or "workshop_image_upload_intents"."lease_acquired_at" < "workshop_image_upload_intents"."upload_deadline_at")),
 	CONSTRAINT "workshop_upload_intents_attempt_count" CHECK ("workshop_image_upload_intents"."attempt_count" >= 0
       and ("workshop_image_upload_intents"."state" <> 'processing' or "workshop_image_upload_intents"."attempt_count" > 0)),
-	CONSTRAINT "workshop_upload_intents_cleanup_lease_id_v7" CHECK ("workshop_image_upload_intents"."cleanup_lease_id" is null or "workshop_image_upload_intents"."cleanup_lease_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
-	CONSTRAINT "workshop_upload_intents_cleanup_shape" CHECK (("workshop_image_upload_intents"."cleanup_lease_id" is null) = ("workshop_image_upload_intents"."cleanup_lease_acquired_at" is null)
-      and ("workshop_image_upload_intents"."cleanup_lease_id" is null) = ("workshop_image_upload_intents"."cleanup_lease_expires_at" is null)
-      and ("workshop_image_upload_intents"."cleanup_lease_id" is null or (
-        "workshop_image_upload_intents"."state" in ('ready', 'attached', 'failed', 'expired')
-        and "workshop_image_upload_intents"."raw_reconciled_at" is null
-        and "workshop_image_upload_intents"."cleanup_next_attempt_at" is not null
-      ))
-      and ("workshop_image_upload_intents"."cleanup_lease_expires_at" is null
-        or "workshop_image_upload_intents"."cleanup_lease_expires_at" > "workshop_image_upload_intents"."cleanup_lease_acquired_at")
-      and "workshop_image_upload_intents"."cleanup_attempt_count" >= 0
-      and ("workshop_image_upload_intents"."cleanup_lease_id" is null or "workshop_image_upload_intents"."cleanup_attempt_count" > 0)
-      and ("workshop_image_upload_intents"."cleanup_failure_code" is null or (
-        "workshop_image_upload_intents"."state" in ('ready', 'attached', 'failed', 'expired')
-        and "workshop_image_upload_intents"."raw_reconciled_at" is null
-        and "workshop_image_upload_intents"."cleanup_failure_code" ~ '^[A-Z][A-Z0-9_]{0,63}$'
-      ))
-      and (("workshop_image_upload_intents"."state" in ('ready', 'attached', 'failed', 'expired')
-        and "workshop_image_upload_intents"."raw_reconciled_at" is null)
-        = ("workshop_image_upload_intents"."cleanup_next_attempt_at" is not null))),
 	CONSTRAINT "workshop_upload_intents_failure_shape" CHECK ((("workshop_image_upload_intents"."state" = 'failed') = ("workshop_image_upload_intents"."failure_code" is not null))
       and (("workshop_image_upload_intents"."state" = 'failed') = ("workshop_image_upload_intents"."failed_at" is not null))
       and ("workshop_image_upload_intents"."failure_code" is null or "workshop_image_upload_intents"."failure_code" ~ '^[A-Z][A-Z0-9_]{0,63}$')),
 	CONSTRAINT "workshop_upload_intents_completion_shape" CHECK (("workshop_image_upload_intents"."state" not in ('ready', 'attached') or "workshop_image_upload_intents"."ready_at" is not null)
-      and ("workshop_image_upload_intents"."state" not in ('reserved', 'uploaded', 'processing')
+      and ("workshop_image_upload_intents"."state" not in ('reserved', 'processing')
         or "workshop_image_upload_intents"."ready_at" is null)
       and (("workshop_image_upload_intents"."state" = 'expired') = ("workshop_image_upload_intents"."expired_at" is not null))),
 	CONSTRAINT "workshop_upload_intents_attachment_shape" CHECK ((("workshop_image_upload_intents"."state" = 'attached') = ("workshop_image_upload_intents"."attachment_fingerprint" is not null))
@@ -343,36 +327,19 @@ CREATE TABLE "workshop_image_upload_intents" (
       and ("workshop_image_upload_intents"."attached_asset_id" is null or "workshop_image_upload_intents"."attached_asset_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
       and ("workshop_image_upload_intents"."attached_draft_revision" is null
         or "workshop_image_upload_intents"."attached_draft_revision" between 1 and 9007199254740991)),
-	CONSTRAINT "workshop_upload_intents_state_metadata" CHECK (("workshop_image_upload_intents"."state" <> 'reserved' or "workshop_image_upload_intents"."uploaded_at" is null)
-      and ("workshop_image_upload_intents"."state" not in ('uploaded', 'processing', 'ready', 'attached')
-        or "workshop_image_upload_intents"."uploaded_at" is not null)),
-	CONSTRAINT "workshop_upload_intents_ttl" CHECK ("workshop_image_upload_intents"."upload_token_expires_at" > "workshop_image_upload_intents"."created_at"
-      and "workshop_image_upload_intents"."upload_token_expires_at" <= "workshop_image_upload_intents"."created_at" + interval '10 minutes'
-      and "workshop_image_upload_intents"."expires_at" >= "workshop_image_upload_intents"."upload_token_expires_at"
-      and "workshop_image_upload_intents"."expires_at" <= "workshop_image_upload_intents"."created_at" + interval '6 hours'),
-	CONSTRAINT "workshop_upload_intents_quota_release_shape" CHECK (("workshop_image_upload_intents"."reserved_bytes" = 0) = ("workshop_image_upload_intents"."quota_released_at" is not null)
-      and ("workshop_image_upload_intents"."quota_released_at" is null or "workshop_image_upload_intents"."raw_reconciled_at" is not null)
-      and ("workshop_image_upload_intents"."raw_deleted_at" is null or "workshop_image_upload_intents"."raw_reconciled_at" is not null)
-      and ("workshop_image_upload_intents"."raw_reconciled_at" is null or "workshop_image_upload_intents"."raw_deleted_at" is not null)
-      and "workshop_image_upload_intents"."raw_reconcile_until_at" = "workshop_image_upload_intents"."expires_at"),
+	CONSTRAINT "workshop_upload_intents_deadline" CHECK ("workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '3 minutes'
+      and ("workshop_image_upload_intents"."ready_at" is null
+        or "workshop_image_upload_intents"."ready_at" < "workshop_image_upload_intents"."upload_deadline_at")
+      and ("workshop_image_upload_intents"."attached_at" is null
+        or "workshop_image_upload_intents"."attached_at" < "workshop_image_upload_intents"."upload_deadline_at")),
+	CONSTRAINT "workshop_upload_intents_quota_release_shape" CHECK (("workshop_image_upload_intents"."reserved_bytes" = 0) = ("workshop_image_upload_intents"."quota_released_at" is not null)),
 	CONSTRAINT "workshop_upload_intents_timestamp_order" CHECK ("workshop_image_upload_intents"."updated_at" >= "workshop_image_upload_intents"."created_at"
-      and ("workshop_image_upload_intents"."uploaded_at" is null or "workshop_image_upload_intents"."uploaded_at" >= "workshop_image_upload_intents"."created_at")
-      and ("workshop_image_upload_intents"."ready_at" is null or "workshop_image_upload_intents"."ready_at" >= "workshop_image_upload_intents"."uploaded_at")
-      and ("workshop_image_upload_intents"."ready_at" is null or "workshop_image_upload_intents"."ready_at" <= "workshop_image_upload_intents"."expires_at")
+      and ("workshop_image_upload_intents"."ready_at" is null or "workshop_image_upload_intents"."ready_at" >= "workshop_image_upload_intents"."created_at")
       and ("workshop_image_upload_intents"."attached_at" is null or "workshop_image_upload_intents"."attached_at" >= "workshop_image_upload_intents"."ready_at")
-      and ("workshop_image_upload_intents"."raw_deleted_at" is null
-        or "workshop_image_upload_intents"."raw_deleted_at" >= "workshop_image_upload_intents"."raw_reconcile_until_at")
-      and ("workshop_image_upload_intents"."raw_reconciled_at" is null
-        or "workshop_image_upload_intents"."raw_reconciled_at" >= "workshop_image_upload_intents"."raw_deleted_at")
       and ("workshop_image_upload_intents"."quota_released_at" is null
-        or "workshop_image_upload_intents"."quota_released_at" >= "workshop_image_upload_intents"."raw_deleted_at")
+        or "workshop_image_upload_intents"."quota_released_at" >= "workshop_image_upload_intents"."created_at")
       and ("workshop_image_upload_intents"."failed_at" is null or "workshop_image_upload_intents"."failed_at" >= "workshop_image_upload_intents"."created_at")
-      and ("workshop_image_upload_intents"."expired_at" is null or "workshop_image_upload_intents"."expired_at" >= "workshop_image_upload_intents"."created_at")
-      and ("workshop_image_upload_intents"."cleanup_next_attempt_at" is null
-        or "workshop_image_upload_intents"."cleanup_next_attempt_at"
-          >= "workshop_image_upload_intents"."upload_token_expires_at" + interval '3 minutes')
-      and ("workshop_image_upload_intents"."cleanup_lease_acquired_at" is null
-        or "workshop_image_upload_intents"."cleanup_lease_acquired_at" >= "workshop_image_upload_intents"."cleanup_next_attempt_at"))
+      and ("workshop_image_upload_intents"."expired_at" is null or "workshop_image_upload_intents"."expired_at" >= "workshop_image_upload_intents"."created_at"))
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_private_image_objects" (
@@ -405,8 +372,6 @@ CREATE TABLE "workshop_private_image_objects" (
 	"delete_next_attempt_at" timestamp with time zone,
 	"quota_released_at" timestamp with time zone,
 	"deleted_at" timestamp with time zone,
-	"reconcile_until_at" timestamp with time zone,
-	"reconciled_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workshop_private_images_environment_path_unique" UNIQUE("environment","pathname"),
@@ -445,64 +410,47 @@ CREATE TABLE "workshop_private_image_objects" (
         ~ ('^data:image/webp' || chr(59)
           || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')),
 	CONSTRAINT "workshop_private_images_etag" CHECK ("workshop_private_image_objects"."etag" is null or char_length("workshop_private_image_objects"."etag") between 1 and 1024),
-	CONSTRAINT "workshop_private_images_storage_shape" CHECK ((("workshop_private_image_objects"."state" in ('planned', 'abandoning', 'abandoned'))
-        = ("workshop_private_image_objects"."blob_url" is null))
-      and (("workshop_private_image_objects"."state" in ('planned', 'abandoning', 'abandoned'))
-        = ("workshop_private_image_objects"."etag" is null))),
+	CONSTRAINT "workshop_private_images_storage_shape" CHECK ((("workshop_private_image_objects"."blob_url" is null) = ("workshop_private_image_objects"."etag" is null))
+      and ("workshop_private_image_objects"."state" <> 'planned' or "workshop_private_image_objects"."blob_url" is null)
+      and ("workshop_private_image_objects"."state" <> 'active' or "workshop_private_image_objects"."blob_url" is not null)),
 	CONSTRAINT "workshop_private_images_reference_shape" CHECK ("workshop_private_image_objects"."reference_count" >= 0
       and "workshop_private_image_objects"."mutable_reference_count" between 0 and "workshop_private_image_objects"."reference_count"
-      and ("workshop_private_image_objects"."state" not in ('planned', 'abandoning', 'abandoned') or (
+      and ("workshop_private_image_objects"."state" = 'active' or (
         "workshop_private_image_objects"."reference_count" = 0
         and "workshop_private_image_objects"."mutable_reference_count" = 0
-        and "workshop_private_image_objects"."unreferenced_at" is null
       ))
-      and ("workshop_private_image_objects"."state" in ('planned', 'abandoning', 'abandoned') or (
-        (("workshop_private_image_objects"."reference_count" = 0) = ("workshop_private_image_objects"."unreferenced_at" is not null))
-      ))
+      and ("workshop_private_image_objects"."state" <> 'planned' or "workshop_private_image_objects"."unreferenced_at" is null)
+      and ("workshop_private_image_objects"."state" <> 'active'
+        or (("workshop_private_image_objects"."reference_count" = 0) = ("workshop_private_image_objects"."unreferenced_at" is not null)))
+      and ("workshop_private_image_objects"."state" not in ('pending_delete', 'deleted')
+        or "workshop_private_image_objects"."blob_url" is null
+        or "workshop_private_image_objects"."unreferenced_at" is not null)
       and ("workshop_private_image_objects"."state" = 'active' or "workshop_private_image_objects"."reference_count" = 0)
       and ("workshop_private_image_objects"."mutable_reference_count" = 0 or "workshop_private_image_objects"."quota_released_at" is null)),
-	CONSTRAINT "workshop_private_images_deletion_shape" CHECK ((("workshop_private_image_objects"."state" in ('pending_delete', 'deleted', 'abandoning', 'abandoned'))
+	CONSTRAINT "workshop_private_images_deletion_shape" CHECK ((("workshop_private_image_objects"."state" in ('pending_delete', 'deleted'))
         = ("workshop_private_image_objects"."pending_delete_at" is not null))
-      and (("workshop_private_image_objects"."state" in ('deleted', 'abandoned'))
-        = ("workshop_private_image_objects"."deleted_at" is not null))
-      and ("workshop_private_image_objects"."state" not in ('pending_delete', 'deleted')
-        or "workshop_private_image_objects"."pending_delete_at" >= "workshop_private_image_objects"."unreferenced_at" + interval '24 hours')
-      and ("workshop_private_image_objects"."state" <> 'abandoning' or "workshop_private_image_objects"."delete_lease_acquired_at" is null
-        or "workshop_private_image_objects"."delete_lease_acquired_at"
-          >= "workshop_private_image_objects"."pending_delete_at" + interval '3 minutes')
-      and ("workshop_private_image_objects"."state" <> 'abandoned'
-        or "workshop_private_image_objects"."deleted_at" >= "workshop_private_image_objects"."pending_delete_at" + interval '3 minutes')
-      and (("workshop_private_image_objects"."state" = 'abandoned') = ("workshop_private_image_objects"."reconcile_until_at" is not null))
-      and ("workshop_private_image_objects"."reconciled_at" is null or "workshop_private_image_objects"."state" = 'abandoned')
-      and ("workshop_private_image_objects"."reconcile_until_at" is null
-        or "workshop_private_image_objects"."reconcile_until_at" = "workshop_private_image_objects"."pending_delete_at" + interval '30 minutes')
-      and ("workshop_private_image_objects"."reconciled_at" is null
-        or "workshop_private_image_objects"."reconciled_at" >= "workshop_private_image_objects"."reconcile_until_at")),
+      and (("workshop_private_image_objects"."state" = 'deleted')
+        = ("workshop_private_image_objects"."deleted_at" is not null))),
 	CONSTRAINT "workshop_private_images_delete_lease_shape" CHECK (("workshop_private_image_objects"."delete_lease_id" is null) = ("workshop_private_image_objects"."delete_lease_acquired_at" is null)
       and ("workshop_private_image_objects"."delete_lease_id" is null) = ("workshop_private_image_objects"."delete_lease_expires_at" is null)
       and ("workshop_private_image_objects"."delete_lease_id" is null
-        or "workshop_private_image_objects"."state" in ('pending_delete', 'abandoning')
-        or ("workshop_private_image_objects"."state" = 'abandoned' and "workshop_private_image_objects"."reconciled_at" is null))
+        or "workshop_private_image_objects"."state" = 'pending_delete')
       and ("workshop_private_image_objects"."delete_lease_expires_at" is null
         or "workshop_private_image_objects"."delete_lease_expires_at" > "workshop_private_image_objects"."delete_lease_acquired_at")),
 	CONSTRAINT "workshop_private_images_delete_attempt_shape" CHECK ("workshop_private_image_objects"."delete_attempt_count" >= 0
       and ("workshop_private_image_objects"."delete_lease_id" is null or "workshop_private_image_objects"."delete_attempt_count" > 0)
-      and ("workshop_private_image_objects"."state" in ('pending_delete', 'deleted', 'abandoning', 'abandoned')
+      and ("workshop_private_image_objects"."state" in ('pending_delete', 'deleted')
         or "workshop_private_image_objects"."delete_attempt_count" = 0)
-      and ("workshop_private_image_objects"."state" not in ('deleted', 'abandoned')
+      and ("workshop_private_image_objects"."state" <> 'deleted'
         or "workshop_private_image_objects"."delete_attempt_count" > 0)
       and ("workshop_private_image_objects"."delete_failure_code" is null or (
-        ("workshop_private_image_objects"."state" in ('pending_delete', 'abandoning')
-          or ("workshop_private_image_objects"."state" = 'abandoned' and "workshop_private_image_objects"."reconciled_at" is null))
+        "workshop_private_image_objects"."state" = 'pending_delete'
         and "workshop_private_image_objects"."delete_failure_code" ~ '^[A-Z][A-Z0-9_]{0,63}$'
       ))
-      and (("workshop_private_image_objects"."state" in ('pending_delete', 'abandoning')
-          or ("workshop_private_image_objects"."state" = 'abandoned' and "workshop_private_image_objects"."reconciled_at" is null))
+      and (("workshop_private_image_objects"."state" = 'pending_delete')
         = ("workshop_private_image_objects"."delete_next_attempt_at" is not null))),
-	CONSTRAINT "workshop_private_images_quota_release_shape" CHECK (("workshop_private_image_objects"."state" not in ('planned', 'abandoning', 'abandoned')
-        or "workshop_private_image_objects"."quota_released_at" is null)
-      and ("workshop_private_image_objects"."state" not in ('pending_delete', 'deleted')
-        or "workshop_private_image_objects"."quota_released_at" is not null)),
+	CONSTRAINT "workshop_private_images_quota_release_shape" CHECK (("workshop_private_image_objects"."quota_released_at" is not null)
+      = ("workshop_private_image_objects"."state" = 'deleted')),
 	CONSTRAINT "workshop_private_images_timestamp_order" CHECK ("workshop_private_image_objects"."updated_at" >= "workshop_private_image_objects"."created_at"
       and ("workshop_private_image_objects"."unreferenced_at" is null or "workshop_private_image_objects"."unreferenced_at" >= "workshop_private_image_objects"."created_at")
       and ("workshop_private_image_objects"."pending_delete_at" is null
@@ -516,9 +464,7 @@ CREATE TABLE "workshop_private_image_objects" (
       and ("workshop_private_image_objects"."quota_released_at" is null
         or "workshop_private_image_objects"."quota_released_at" >= "workshop_private_image_objects"."created_at")
       and ("workshop_private_image_objects"."deleted_at" is null
-        or "workshop_private_image_objects"."deleted_at" >= coalesce("workshop_private_image_objects"."pending_delete_at", "workshop_private_image_objects"."created_at"))
-      and ("workshop_private_image_objects"."reconciled_at" is null
-        or "workshop_private_image_objects"."reconciled_at" >= "workshop_private_image_objects"."reconcile_until_at"))
+        or "workshop_private_image_objects"."deleted_at" >= coalesce("workshop_private_image_objects"."pending_delete_at", "workshop_private_image_objects"."created_at")))
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_cleanup_outbox" (
@@ -1915,10 +1861,8 @@ CREATE TABLE "workshop_validation_runs" (
       and ("workshop_validation_runs"."workflow_run_id" is null
         or "workshop_validation_runs"."dispatch_lease_token" is null
         or (
-          "workshop_validation_runs"."dispatch_acknowledged_at" + interval '30 seconds'
-            <= "workshop_validation_runs"."dispatch_updated_at"
-          or "workshop_validation_runs"."deadline_at"
-            <= "workshop_validation_runs"."dispatch_updated_at"
+          "workshop_validation_runs"."dispatch_acknowledged_at" + interval '30 seconds' <= "workshop_validation_runs"."dispatch_updated_at"
+          or "workshop_validation_runs"."deadline_at" <= "workshop_validation_runs"."dispatch_updated_at"
         ))
       and ("workshop_validation_runs"."dispatch_lease_token" is null or (
         "workshop_validation_runs"."status" = 'queued'
@@ -2047,182 +1991,349 @@ CREATE TABLE "workshop_validation_snapshots" (
 	CONSTRAINT "workshop_validation_snapshots_payload_bytes" CHECK ("workshop_validation_snapshots"."payload_bytes" between 1 and 9007199254740991)
 );
 --> statement-breakpoint
-ALTER TABLE "workshop_package_audit_events" ADD CONSTRAINT "workshop_package_audit_events_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_audit_events" ADD CONSTRAINT "workshop_package_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("actor_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_authoring_draft_slices" ADD CONSTRAINT "workshop_authoring_draft_slices_draft_id_workshop_authoring_drafts_draft_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_authoring_drafts" ADD CONSTRAINT "workshop_authoring_drafts_work_item_id_workshop_package_version_workflows_work_item_id_fk" FOREIGN KEY ("work_item_id") REFERENCES "public"."workshop_package_version_workflows"("work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_authoring_drafts" ADD CONSTRAINT "workshop_authoring_drafts_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_authoring_drafts" ADD CONSTRAINT "workshop_authoring_drafts_updated_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("updated_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_base_release_fk" FOREIGN KEY ("package_record_id","base_release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_revised_submission_fk" FOREIGN KEY ("package_record_id","revised_from_submission_id") REFERENCES "public"."workshop_submissions"("package_record_id","submission_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_draft_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_object_fk" FOREIGN KEY ("private_object_id") REFERENCES "public"."workshop_private_image_objects"("private_object_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_image_normalization_permits" ADD CONSTRAINT "workshop_image_normalization_permits_intent_fk" FOREIGN KEY ("upload_intent_id") REFERENCES "public"."workshop_image_upload_intents"("upload_intent_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_image_normalization_permits" ADD CONSTRAINT "workshop_image_normalization_permits_owner_fk" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_owner_fk" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_draft_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_stable_source_fk" FOREIGN KEY ("source_upload_intent_id","private_object_id","owner_profile_id","environment") REFERENCES "public"."workshop_image_upload_intents"("upload_intent_id","private_object_id","owner_profile_id","environment") ON DELETE restrict ON UPDATE cascade;--> statement-breakpoint
-ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_owner_fk" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_asset_identities" ADD CONSTRAINT "workshop_package_asset_identities_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_entry_identities" ADD CONSTRAINT "workshop_package_entry_identities_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_deleted_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("deleted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_mod_owner_publisher_fk" FOREIGN KEY ("owner_profile_id","publisher_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id","publisher_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_role_grants" ADD CONSTRAINT "workshop_role_grants_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_role_grants" ADD CONSTRAINT "workshop_role_grants_granted_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("granted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_role_grants" ADD CONSTRAINT "workshop_role_grants_revoked_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("revoked_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_security_audit_events" ADD CONSTRAINT "workshop_security_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("actor_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_security_audit_events" ADD CONSTRAINT "workshop_security_audit_events_subject_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("subject_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_items_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk" FOREIGN KEY ("cleanup_batch_id") REFERENCES "public"."workshop_blob_cleanup_batches"("cleanup_batch_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_items_source_fk" FOREIGN KEY ("cleanup_batch_id","source_release_publication_id") REFERENCES "public"."workshop_blob_cleanup_sources"("cleanup_batch_id","source_release_publication_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_blob_cleanup_runs" ADD CONSTRAINT "workshop_blob_cleanup_runs_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk" FOREIGN KEY ("cleanup_batch_id") REFERENCES "public"."workshop_blob_cleanup_batches"("cleanup_batch_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_blob_cleanup_runs" ADD CONSTRAINT "workshop_blob_cleanup_runs_source_fk" FOREIGN KEY ("cleanup_batch_id","source_release_publication_id") REFERENCES "public"."workshop_blob_cleanup_sources"("cleanup_batch_id","source_release_publication_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_blob_cleanup_sources" ADD CONSTRAINT "workshop_blob_cleanup_sources_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk" FOREIGN KEY ("cleanup_batch_id") REFERENCES "public"."workshop_blob_cleanup_batches"("cleanup_batch_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_assets" ADD CONSTRAINT "workshop_package_release_assets_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_assets" ADD CONSTRAINT "workshop_package_release_assets_identity_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_assets" ADD CONSTRAINT "workshop_package_release_assets_object_fk" FOREIGN KEY ("object_id") REFERENCES "public"."workshop_release_publication_objects"("object_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_authoring_snapshots" ADD CONSTRAINT "workshop_package_release_authoring_snapshots_release_fk" FOREIGN KEY ("release_id") REFERENCES "public"."workshop_package_releases"("release_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_authoring_snapshots" ADD CONSTRAINT "workshop_package_release_authoring_snapshots_submission_fk" FOREIGN KEY ("source_submission_id","source_content_hash") REFERENCES "public"."workshop_submissions"("submission_id","content_hash") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_entries" ADD CONSTRAINT "workshop_package_release_entries_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_entries" ADD CONSTRAINT "workshop_package_release_entries_identity_fk" FOREIGN KEY ("package_record_id","entry_id") REFERENCES "public"."workshop_package_entry_identities"("package_record_id","entry_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_relations" ADD CONSTRAINT "workshop_package_release_relations_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_release_relations" ADD CONSTRAINT "workshop_package_release_relations_target_package_fk" FOREIGN KEY ("target_package_record_id","target_id") REFERENCES "public"."workshop_packages"("package_record_id","package_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_yanked_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("yanked_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_publication_fk" FOREIGN KEY ("release_publication_id","package_record_id","version") REFERENCES "public"."workshop_release_publications"("release_publication_id","package_record_id","version") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_planned_identity_fk" FOREIGN KEY ("release_publication_id","release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_build_fk" FOREIGN KEY ("release_publication_id","build_id") REFERENCES "public"."workshop_publication_builds"("release_publication_id","build_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_artifact_object_fk" FOREIGN KEY ("release_publication_id","artifact_object_id") REFERENCES "public"."workshop_release_publication_objects"("release_publication_id","object_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_publication_attempts" ADD CONSTRAINT "workshop_publication_attempts_release_publication_id_workshop_release_publications_release_publication_id_fk" FOREIGN KEY ("release_publication_id") REFERENCES "public"."workshop_release_publications"("release_publication_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_publication_attempts" ADD CONSTRAINT "workshop_publication_attempts_initiated_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("initiated_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_publication_builds" ADD CONSTRAINT "workshop_publication_builds_publication_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_publication_builds" ADD CONSTRAINT "workshop_publication_builds_attempt_fence_fk" FOREIGN KEY ("release_publication_id","attempt_id","workflow_run_id","generation") REFERENCES "public"."workshop_publication_attempts"("release_publication_id","attempt_id","workflow_run_id","generation") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_publication_builds" ADD CONSTRAINT "workshop_publication_builds_artifact_object_fk" FOREIGN KEY ("release_publication_id","artifact_object_id") REFERENCES "public"."workshop_release_publication_objects"("release_publication_id","object_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_publication_fk" FOREIGN KEY ("release_publication_id","package_record_id","version") REFERENCES "public"."workshop_release_publications"("release_publication_id","package_record_id","version") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_attempt_fence_fk" FOREIGN KEY ("release_publication_id","updated_by_attempt_id","updated_by_workflow_run_id","updated_by_generation") REFERENCES "public"."workshop_publication_attempts"("release_publication_id","attempt_id","workflow_run_id","generation") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_approved_decision_fk" FOREIGN KEY ("approval_decision_id","decision_outcome","submission_id","package_record_id") REFERENCES "public"."workshop_review_decisions"("decision_id","outcome","submission_id","package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_submission_fk" FOREIGN KEY ("submission_id","package_record_id","version") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id","version") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_quota_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_unpublished_quota_allocations"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_object_fk" FOREIGN KEY ("package_record_id","private_object_id") REFERENCES "public"."workshop_private_image_objects"("package_record_id","private_object_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_fk" FOREIGN KEY ("content_owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_heads" ADD CONSTRAINT "workshop_registry_heads_snapshot_fk" FOREIGN KEY ("trust_domain","snapshot_id") REFERENCES "public"."workshop_registry_snapshots"("trust_domain","snapshot_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_objects" ADD CONSTRAINT "workshop_registry_objects_planned_release_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_publication_requests_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_requests_planned_release_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_requests_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snapshots_request_id_workshop_registry_publication_requests_request_id_fk" FOREIGN KEY ("request_id") REFERENCES "public"."workshop_registry_publication_requests"("request_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snapshots_previous_fk" FOREIGN KEY ("previous_snapshot_id") REFERENCES "public"."workshop_registry_snapshots"("snapshot_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snapshots_index_object_fk" FOREIGN KEY ("index_object_id","environment","index_pathname","index_sha256","index_byte_length") REFERENCES "public"."workshop_registry_objects"("object_id","environment","pathname","canonical_sha256","canonical_byte_length") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_submission_fk" FOREIGN KEY ("submission_id","package_record_id") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_reviewer_fk" FOREIGN KEY ("reviewer_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_audit_fk" FOREIGN KEY ("audit_event_id","package_record_id","reviewer_profile_id") REFERENCES "public"."workshop_package_audit_events"("event_id","package_record_id","actor_profile_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_submission_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."workshop_submissions"("submission_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_asset_fk" FOREIGN KEY ("asset_id") REFERENCES "public"."workshop_package_asset_identities"("asset_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_object_fk" FOREIGN KEY ("private_object_id","blob_id") REFERENCES "public"."workshop_private_image_objects"("private_object_id","blob_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_package_fk" FOREIGN KEY ("package_record_id","package_id") REFERENCES "public"."workshop_packages"("package_record_id","package_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_run_fk" FOREIGN KEY ("validation_run_id","content_hash") REFERENCES "public"."workshop_validation_runs"("validation_run_id","submission_content_hash") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_actor_fk" FOREIGN KEY ("submitted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_admission_windows" ADD CONSTRAINT "workshop_validation_admission_windows_profile_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_snapshot_fk" FOREIGN KEY ("snapshot_id") REFERENCES "public"."workshop_validation_snapshots"("snapshot_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_actor_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_snapshot_fk" FOREIGN KEY ("snapshot_id","package_record_id") REFERENCES "public"."workshop_validation_snapshots"("snapshot_id","package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_object_fk" FOREIGN KEY ("package_record_id","private_object_id","blob_id") REFERENCES "public"."workshop_private_image_objects"("package_record_id","private_object_id","blob_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_draft_fk" FOREIGN KEY ("draft_id","work_item_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_actor_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "workshop_package_audit_events_package_time_idx" ON "workshop_package_audit_events" USING btree ("package_record_id","occurred_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_authoring_drafts_work_item_unique" ON "workshop_authoring_drafts" USING btree ("work_item_id");--> statement-breakpoint
-CREATE INDEX "workshop_authoring_drafts_updated_idx" ON "workshop_authoring_drafts" USING btree ("updated_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_package_version_workflows_active_package_unique" ON "workshop_package_version_workflows" USING btree ("package_record_id") WHERE "workshop_package_version_workflows"."completed_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_package_version_workflows_revised_submission_unique" ON "workshop_package_version_workflows" USING btree ("revised_from_submission_id") WHERE "workshop_package_version_workflows"."revised_from_submission_id" is not null;--> statement-breakpoint
-CREATE INDEX "workshop_package_version_workflows_package_created_idx" ON "workshop_package_version_workflows" USING btree ("package_record_id","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_package_version_workflows_status_created_idx" ON "workshop_package_version_workflows" USING btree ("status","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_draft_private_images_object_idx" ON "workshop_draft_private_image_references" USING btree ("private_object_id");--> statement-breakpoint
-CREATE INDEX "workshop_draft_private_images_asset_idx" ON "workshop_draft_private_image_references" USING btree ("asset_id");--> statement-breakpoint
-CREATE INDEX "workshop_draft_private_images_package_idx" ON "workshop_draft_private_image_references" USING btree ("package_record_id");--> statement-breakpoint
-CREATE INDEX "workshop_image_normalization_permits_expiry_idx" ON "workshop_image_normalization_permits" USING btree ("expires_at");--> statement-breakpoint
-CREATE INDEX "workshop_upload_intents_owner_state_idx" ON "workshop_image_upload_intents" USING btree ("owner_profile_id","state","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_upload_intents_draft_state_idx" ON "workshop_image_upload_intents" USING btree ("draft_id","state");--> statement-breakpoint
-CREATE INDEX "workshop_upload_intents_package_idx" ON "workshop_image_upload_intents" USING btree ("package_record_id");--> statement-breakpoint
-CREATE INDEX "workshop_upload_intents_expiry_idx" ON "workshop_image_upload_intents" USING btree ("expires_at") WHERE "workshop_image_upload_intents"."state" not in ('attached', 'failed', 'expired');--> statement-breakpoint
-CREATE INDEX "workshop_upload_intents_lease_idx" ON "workshop_image_upload_intents" USING btree ("lease_expires_at") WHERE "workshop_image_upload_intents"."state" = 'processing';--> statement-breakpoint
-CREATE INDEX "workshop_upload_intents_cleanup_retry_idx" ON "workshop_image_upload_intents" USING btree ("cleanup_next_attempt_at","cleanup_lease_expires_at") WHERE "workshop_image_upload_intents"."state" in ('ready', 'attached', 'failed', 'expired')
-      and "workshop_image_upload_intents"."raw_reconciled_at" is null;--> statement-breakpoint
-CREATE INDEX "workshop_private_images_owner_state_idx" ON "workshop_private_image_objects" USING btree ("owner_profile_id","state","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_private_images_gc_idx" ON "workshop_private_image_objects" USING btree ("unreferenced_at") WHERE "workshop_private_image_objects"."state" = 'active' and "workshop_private_image_objects"."reference_count" = 0;--> statement-breakpoint
-CREATE INDEX "workshop_private_images_delete_lease_idx" ON "workshop_private_image_objects" USING btree ("delete_next_attempt_at","delete_lease_expires_at") WHERE "workshop_private_image_objects"."state" in ('pending_delete', 'abandoning')
-      or ("workshop_private_image_objects"."state" = 'abandoned' and "workshop_private_image_objects"."reconciled_at" is null);--> statement-breakpoint
-CREATE INDEX "workshop_cleanup_outbox_pending_idx" ON "workshop_cleanup_outbox" USING btree ("topic","created_at","outbox_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_packages_package_id_unique" ON "workshop_packages" USING btree ("package_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_packages_mod_owner_slug_unique" ON "workshop_packages" USING btree ("owner_profile_id","slug") WHERE "workshop_packages"."type" = 'mod';--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_packages_dlc_slug_unique" ON "workshop_packages" USING btree ("slug") WHERE "workshop_packages"."type" = 'dlc';--> statement-breakpoint
-CREATE INDEX "workshop_packages_public_catalog_idx" ON "workshop_packages" USING btree ("type","first_published_at") WHERE "workshop_packages"."deleted_at" is null and "workshop_packages"."first_published_at" is not null;--> statement-breakpoint
+ALTER TABLE "workshop_package_audit_events" ADD CONSTRAINT "workshop_package_audit_events_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_audit_events" ADD CONSTRAINT "workshop_package_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("actor_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_authoring_draft_slices" ADD CONSTRAINT "workshop_authoring_draft_slices_draft_id_workshop_authoring_drafts_draft_id_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_authoring_drafts" ADD CONSTRAINT "workshop_authoring_drafts_work_item_id_workshop_package_version_workflows_work_item_id_fk" FOREIGN KEY ("work_item_id") REFERENCES "public"."workshop_package_version_workflows"("work_item_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_authoring_drafts" ADD CONSTRAINT "workshop_authoring_drafts_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_authoring_drafts" ADD CONSTRAINT "workshop_authoring_drafts_updated_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("updated_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_creation_intents" ADD CONSTRAINT "workshop_package_creation_intents_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_creation_intents" ADD CONSTRAINT "workshop_package_creation_intents_result_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE set null ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_base_release_fk" FOREIGN KEY ("package_record_id","base_release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_version_workflows" ADD CONSTRAINT "workshop_package_version_workflows_revised_submission_fk" FOREIGN KEY ("package_record_id","revised_from_submission_id") REFERENCES "public"."workshop_submissions"("package_record_id","submission_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_draft_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_draft_private_image_references" ADD CONSTRAINT "workshop_draft_private_images_object_fk" FOREIGN KEY ("private_object_id") REFERENCES "public"."workshop_private_image_objects"("private_object_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_image_normalization_permits" ADD CONSTRAINT "workshop_image_normalization_permits_intent_fk" FOREIGN KEY ("upload_intent_id") REFERENCES "public"."workshop_image_upload_intents"("upload_intent_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_image_normalization_permits" ADD CONSTRAINT "workshop_image_normalization_permits_owner_fk" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_owner_fk" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE set null ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_draft_fk" FOREIGN KEY ("draft_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id") ON DELETE set null ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_stable_source_fk" FOREIGN KEY ("source_upload_intent_id","private_object_id","owner_profile_id","environment") REFERENCES "public"."workshop_image_upload_intents"("upload_intent_id","private_object_id","owner_profile_id","environment") ON DELETE restrict ON UPDATE cascade;
+--> statement-breakpoint
+ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_owner_fk" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE set null ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_asset_identities" ADD CONSTRAINT "workshop_package_asset_identities_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_entry_identities" ADD CONSTRAINT "workshop_package_entry_identities_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_created_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_deleted_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("deleted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_mod_owner_publisher_fk" FOREIGN KEY ("owner_profile_id","publisher_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id","publisher_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_role_grants" ADD CONSTRAINT "workshop_role_grants_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_role_grants" ADD CONSTRAINT "workshop_role_grants_granted_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("granted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_role_grants" ADD CONSTRAINT "workshop_role_grants_revoked_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("revoked_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_security_audit_events" ADD CONSTRAINT "workshop_security_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("actor_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_security_audit_events" ADD CONSTRAINT "workshop_security_audit_events_subject_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("subject_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_items_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk" FOREIGN KEY ("cleanup_batch_id") REFERENCES "public"."workshop_blob_cleanup_batches"("cleanup_batch_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_blob_cleanup_items" ADD CONSTRAINT "workshop_blob_cleanup_items_source_fk" FOREIGN KEY ("cleanup_batch_id","source_release_publication_id") REFERENCES "public"."workshop_blob_cleanup_sources"("cleanup_batch_id","source_release_publication_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_blob_cleanup_runs" ADD CONSTRAINT "workshop_blob_cleanup_runs_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk" FOREIGN KEY ("cleanup_batch_id") REFERENCES "public"."workshop_blob_cleanup_batches"("cleanup_batch_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_blob_cleanup_runs" ADD CONSTRAINT "workshop_blob_cleanup_runs_source_fk" FOREIGN KEY ("cleanup_batch_id","source_release_publication_id") REFERENCES "public"."workshop_blob_cleanup_sources"("cleanup_batch_id","source_release_publication_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_blob_cleanup_sources" ADD CONSTRAINT "workshop_blob_cleanup_sources_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk" FOREIGN KEY ("cleanup_batch_id") REFERENCES "public"."workshop_blob_cleanup_batches"("cleanup_batch_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_assets" ADD CONSTRAINT "workshop_package_release_assets_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_assets" ADD CONSTRAINT "workshop_package_release_assets_identity_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_assets" ADD CONSTRAINT "workshop_package_release_assets_object_fk" FOREIGN KEY ("object_id") REFERENCES "public"."workshop_release_publication_objects"("object_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_authoring_snapshots" ADD CONSTRAINT "workshop_package_release_authoring_snapshots_release_fk" FOREIGN KEY ("release_id") REFERENCES "public"."workshop_package_releases"("release_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_authoring_snapshots" ADD CONSTRAINT "workshop_package_release_authoring_snapshots_submission_fk" FOREIGN KEY ("source_submission_id","source_content_hash") REFERENCES "public"."workshop_submissions"("submission_id","content_hash") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_entries" ADD CONSTRAINT "workshop_package_release_entries_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_entries" ADD CONSTRAINT "workshop_package_release_entries_identity_fk" FOREIGN KEY ("package_record_id","entry_id") REFERENCES "public"."workshop_package_entry_identities"("package_record_id","entry_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_relations" ADD CONSTRAINT "workshop_package_release_relations_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_release_relations" ADD CONSTRAINT "workshop_package_release_relations_target_package_fk" FOREIGN KEY ("target_package_record_id","target_id") REFERENCES "public"."workshop_packages"("package_record_id","package_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_yanked_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("yanked_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_publication_fk" FOREIGN KEY ("release_publication_id","package_record_id","version") REFERENCES "public"."workshop_release_publications"("release_publication_id","package_record_id","version") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_planned_identity_fk" FOREIGN KEY ("release_publication_id","release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_build_fk" FOREIGN KEY ("release_publication_id","build_id") REFERENCES "public"."workshop_publication_builds"("release_publication_id","build_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_package_releases" ADD CONSTRAINT "workshop_package_releases_artifact_object_fk" FOREIGN KEY ("release_publication_id","artifact_object_id") REFERENCES "public"."workshop_release_publication_objects"("release_publication_id","object_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_publication_attempts" ADD CONSTRAINT "workshop_publication_attempts_release_publication_id_workshop_release_publications_release_publication_id_fk" FOREIGN KEY ("release_publication_id") REFERENCES "public"."workshop_release_publications"("release_publication_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_publication_attempts" ADD CONSTRAINT "workshop_publication_attempts_initiated_by_profile_id_workshop_publisher_profiles_profile_id_fk" FOREIGN KEY ("initiated_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_publication_builds" ADD CONSTRAINT "workshop_publication_builds_publication_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_publication_builds" ADD CONSTRAINT "workshop_publication_builds_attempt_fence_fk" FOREIGN KEY ("release_publication_id","attempt_id","workflow_run_id","generation") REFERENCES "public"."workshop_publication_attempts"("release_publication_id","attempt_id","workflow_run_id","generation") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_publication_builds" ADD CONSTRAINT "workshop_publication_builds_artifact_object_fk" FOREIGN KEY ("release_publication_id","artifact_object_id") REFERENCES "public"."workshop_release_publication_objects"("release_publication_id","object_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_publication_fk" FOREIGN KEY ("release_publication_id","package_record_id","version") REFERENCES "public"."workshop_release_publications"("release_publication_id","package_record_id","version") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_attempt_fence_fk" FOREIGN KEY ("release_publication_id","updated_by_attempt_id","updated_by_workflow_run_id","updated_by_generation") REFERENCES "public"."workshop_publication_attempts"("release_publication_id","attempt_id","workflow_run_id","generation") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_release_publication_objects_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_approved_decision_fk" FOREIGN KEY ("approval_decision_id","decision_outcome","submission_id","package_record_id") REFERENCES "public"."workshop_review_decisions"("decision_id","outcome","submission_id","package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_submission_fk" FOREIGN KEY ("submission_id","package_record_id","version") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id","version") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_quota_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_unpublished_quota_allocations"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_object_fk" FOREIGN KEY ("package_record_id","private_object_id") REFERENCES "public"."workshop_private_image_objects"("package_record_id","private_object_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_fk" FOREIGN KEY ("content_owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_heads" ADD CONSTRAINT "workshop_registry_heads_snapshot_fk" FOREIGN KEY ("trust_domain","snapshot_id") REFERENCES "public"."workshop_registry_snapshots"("trust_domain","snapshot_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_objects" ADD CONSTRAINT "workshop_registry_objects_planned_release_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_publication_requests_package_record_id_workshop_packages_package_record_id_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_requests_planned_release_fk" FOREIGN KEY ("release_publication_id","planned_release_id") REFERENCES "public"."workshop_release_publications"("release_publication_id","planned_release_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_publication_requests" ADD CONSTRAINT "workshop_registry_requests_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snapshots_request_id_workshop_registry_publication_requests_request_id_fk" FOREIGN KEY ("request_id") REFERENCES "public"."workshop_registry_publication_requests"("request_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snapshots_previous_fk" FOREIGN KEY ("previous_snapshot_id") REFERENCES "public"."workshop_registry_snapshots"("snapshot_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_registry_snapshots" ADD CONSTRAINT "workshop_registry_snapshots_index_object_fk" FOREIGN KEY ("index_object_id","environment","index_pathname","index_sha256","index_byte_length") REFERENCES "public"."workshop_registry_objects"("object_id","environment","pathname","canonical_sha256","canonical_byte_length") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_submission_fk" FOREIGN KEY ("submission_id","package_record_id") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_reviewer_fk" FOREIGN KEY ("reviewer_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_review_decisions" ADD CONSTRAINT "workshop_review_decisions_audit_fk" FOREIGN KEY ("audit_event_id","package_record_id","reviewer_profile_id") REFERENCES "public"."workshop_package_audit_events"("event_id","package_record_id","actor_profile_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_submission_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."workshop_submissions"("submission_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_asset_fk" FOREIGN KEY ("asset_id") REFERENCES "public"."workshop_package_asset_identities"("asset_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submission_private_image_references" ADD CONSTRAINT "workshop_submission_private_images_object_fk" FOREIGN KEY ("private_object_id","blob_id") REFERENCES "public"."workshop_private_image_objects"("private_object_id","blob_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_package_fk" FOREIGN KEY ("package_record_id","package_id") REFERENCES "public"."workshop_packages"("package_record_id","package_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_run_fk" FOREIGN KEY ("validation_run_id","content_hash") REFERENCES "public"."workshop_validation_runs"("validation_run_id","submission_content_hash") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_actor_fk" FOREIGN KEY ("submitted_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_admission_windows" ADD CONSTRAINT "workshop_validation_admission_windows_profile_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_snapshot_fk" FOREIGN KEY ("snapshot_id") REFERENCES "public"."workshop_validation_snapshots"("snapshot_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_runs" ADD CONSTRAINT "workshop_validation_runs_actor_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_snapshot_fk" FOREIGN KEY ("snapshot_id","package_record_id") REFERENCES "public"."workshop_validation_snapshots"("snapshot_id","package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_asset_fk" FOREIGN KEY ("package_record_id","asset_id") REFERENCES "public"."workshop_package_asset_identities"("package_record_id","asset_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshot_private_image_sources" ADD CONSTRAINT "workshop_validation_snapshot_private_images_object_fk" FOREIGN KEY ("package_record_id","private_object_id","blob_id") REFERENCES "public"."workshop_private_image_objects"("package_record_id","private_object_id","blob_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_draft_fk" FOREIGN KEY ("draft_id","work_item_id") REFERENCES "public"."workshop_authoring_drafts"("draft_id","work_item_id") ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_snapshots_actor_fk" FOREIGN KEY ("created_by_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;
+--> statement-breakpoint
+CREATE INDEX "workshop_package_audit_events_package_time_idx" ON "workshop_package_audit_events" USING btree ("package_record_id","occurred_at");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_authoring_drafts_work_item_unique" ON "workshop_authoring_drafts" USING btree ("work_item_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_authoring_drafts_updated_idx" ON "workshop_authoring_drafts" USING btree ("updated_at");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_package_version_workflows_active_package_unique" ON "workshop_package_version_workflows" USING btree ("package_record_id") WHERE "workshop_package_version_workflows"."completed_at" is null;
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_package_version_workflows_revised_submission_unique" ON "workshop_package_version_workflows" USING btree ("revised_from_submission_id") WHERE "workshop_package_version_workflows"."revised_from_submission_id" is not null;
+--> statement-breakpoint
+CREATE INDEX "workshop_package_version_workflows_package_created_idx" ON "workshop_package_version_workflows" USING btree ("package_record_id","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_package_version_workflows_status_created_idx" ON "workshop_package_version_workflows" USING btree ("status","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_draft_private_images_object_idx" ON "workshop_draft_private_image_references" USING btree ("private_object_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_draft_private_images_asset_idx" ON "workshop_draft_private_image_references" USING btree ("asset_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_draft_private_images_package_idx" ON "workshop_draft_private_image_references" USING btree ("package_record_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_upload_intents_owner_state_idx" ON "workshop_image_upload_intents" USING btree ("owner_profile_id","state","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_upload_intents_draft_state_idx" ON "workshop_image_upload_intents" USING btree ("draft_id","state");
+--> statement-breakpoint
+CREATE INDEX "workshop_upload_intents_package_idx" ON "workshop_image_upload_intents" USING btree ("package_record_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_upload_intents_deadline_idx" ON "workshop_image_upload_intents" USING btree ("upload_deadline_at") WHERE "workshop_image_upload_intents"."state" in ('reserved', 'processing', 'ready');
+--> statement-breakpoint
+CREATE INDEX "workshop_private_images_owner_state_idx" ON "workshop_private_image_objects" USING btree ("owner_profile_id","state","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_private_images_gc_idx" ON "workshop_private_image_objects" USING btree ("unreferenced_at") WHERE "workshop_private_image_objects"."state" = 'active' and "workshop_private_image_objects"."reference_count" = 0;
+--> statement-breakpoint
+CREATE INDEX "workshop_private_images_delete_lease_idx" ON "workshop_private_image_objects" USING btree ("delete_next_attempt_at","delete_lease_expires_at") WHERE "workshop_private_image_objects"."state" = 'pending_delete';
+--> statement-breakpoint
+CREATE INDEX "workshop_cleanup_outbox_pending_idx" ON "workshop_cleanup_outbox" USING btree ("topic","created_at","outbox_id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_packages_package_id_unique" ON "workshop_packages" USING btree ("package_id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_packages_mod_owner_slug_unique" ON "workshop_packages" USING btree ("owner_profile_id","slug") WHERE "workshop_packages"."type" = 'mod';
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_packages_dlc_slug_unique" ON "workshop_packages" USING btree ("slug") WHERE "workshop_packages"."type" = 'dlc';
+--> statement-breakpoint
+CREATE INDEX "workshop_packages_public_catalog_idx" ON "workshop_packages" USING btree ("type","first_published_at") WHERE "workshop_packages"."deleted_at" is null and "workshop_packages"."first_published_at" is not null;
+--> statement-breakpoint
 CREATE INDEX "workshop_packages_public_mod_publisher_idx" ON "workshop_packages" USING btree ("publisher_id","package_id") WHERE "workshop_packages"."type" = 'mod'
       and "workshop_packages"."deleted_at" is null
-      and "workshop_packages"."first_published_at" is not null;--> statement-breakpoint
-CREATE INDEX "workshop_publisher_profiles_status_idx" ON "workshop_publisher_profiles" USING btree ("status");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_role_grants_active_profile_role_unique" ON "workshop_role_grants" USING btree ("profile_id","role") WHERE "workshop_role_grants"."revoked_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_role_grants_bootstrap_once_unique" ON "workshop_role_grants" USING btree ("grant_source") WHERE "workshop_role_grants"."grant_source" = 'bootstrap';--> statement-breakpoint
-CREATE INDEX "workshop_role_grants_active_role_idx" ON "workshop_role_grants" USING btree ("role","profile_id") WHERE "workshop_role_grants"."revoked_at" is null;--> statement-breakpoint
-CREATE INDEX "workshop_security_audit_events_subject_time_idx" ON "workshop_security_audit_events" USING btree ("subject_profile_id","occurred_at");--> statement-breakpoint
-CREATE INDEX "workshop_blob_cleanup_batches_status_idx" ON "workshop_blob_cleanup_batches" USING btree ("status","updated_at");--> statement-breakpoint
-CREATE INDEX "workshop_blob_cleanup_items_retry_idx" ON "workshop_blob_cleanup_items" USING btree ("status","next_attempt_at");--> statement-breakpoint
-CREATE INDEX "workshop_blob_cleanup_runs_waiting_idx" ON "workshop_blob_cleanup_runs" USING btree ("status","updated_at");--> statement-breakpoint
-CREATE INDEX "workshop_package_release_relations_target_idx" ON "workshop_package_release_relations" USING btree ("target_kind","target_id");--> statement-breakpoint
-CREATE INDEX "workshop_package_releases_package_published_idx" ON "workshop_package_releases" USING btree ("package_record_id","published_at" DESC NULLS LAST,"release_id" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "workshop_package_releases_catalog_idx" ON "workshop_package_releases" USING btree ("published_at" DESC NULLS LAST,"package_record_id");--> statement-breakpoint
-CREATE INDEX "workshop_package_releases_available_package_idx" ON "workshop_package_releases" USING btree ("package_record_id","published_at" DESC NULLS LAST,"release_id" DESC NULLS LAST) WHERE "workshop_package_releases"."yanked_at" is null;--> statement-breakpoint
-CREATE INDEX "workshop_package_releases_yanked_idx" ON "workshop_package_releases" USING btree ("yanked_at" DESC NULLS LAST,"release_id") WHERE "workshop_package_releases"."yanked_at" is not null;--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_publication_attempts_initial_unique" ON "workshop_publication_attempts" USING btree ("release_publication_id") WHERE "workshop_publication_attempts"."reason" = 'initial';--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_publication_attempts_generation_unique" ON "workshop_publication_attempts" USING btree ("release_publication_id","generation") WHERE "workshop_publication_attempts"."generation" is not null;--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_publication_attempts_workflow_run_unique" ON "workshop_publication_attempts" USING btree ("workflow_run_id") WHERE "workshop_publication_attempts"."workflow_run_id" is not null;--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_publication_attempts_active_unique" ON "workshop_publication_attempts" USING btree ("release_publication_id") WHERE "workshop_publication_attempts"."status" in ('pending', 'running');--> statement-breakpoint
-CREATE INDEX "workshop_publication_attempts_publication_created_idx" ON "workshop_publication_attempts" USING btree ("release_publication_id","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_publication_attempts_dispatch_due_idx" ON "workshop_publication_attempts" USING btree ("next_dispatch_at","created_at","attempt_id") WHERE "workshop_publication_attempts"."status" = 'pending' and "workshop_publication_attempts"."workflow_run_id" is null;--> statement-breakpoint
-CREATE INDEX "workshop_publication_attempts_dispatch_reconcile_idx" ON "workshop_publication_attempts" USING btree ("dispatch_acknowledged_at","attempt_id") WHERE "workshop_publication_attempts"."status" = 'pending' and "workshop_publication_attempts"."workflow_run_id" is not null;--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_release_publication_objects_destination_unique" ON "workshop_release_publication_objects" USING btree ("environment","store_identity","pathname");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_release_publication_objects_publication_path_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","pathname");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_release_publication_objects_asset_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","asset_id") WHERE "workshop_release_publication_objects"."kind" = 'asset';--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_release_publication_objects_blob_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","blob_id") WHERE "workshop_release_publication_objects"."kind" = 'asset';--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_release_publication_objects_asset_sha_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","sha256") WHERE "workshop_release_publication_objects"."kind" = 'asset';--> statement-breakpoint
-CREATE INDEX "workshop_release_publication_objects_status_idx" ON "workshop_release_publication_objects" USING btree ("release_publication_id","status");--> statement-breakpoint
-CREATE INDEX "workshop_release_publications_status_created_idx" ON "workshop_release_publications" USING btree ("status","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_unpublished_private_image_allocations_package_idx" ON "workshop_unpublished_private_image_allocations" USING btree ("package_record_id");--> statement-breakpoint
-CREATE INDEX "workshop_unpublished_quota_allocations_owner_idx" ON "workshop_unpublished_quota_allocations" USING btree ("content_owner_profile_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_registry_objects_release_unique" ON "workshop_registry_objects" USING btree ("environment","planned_release_id") WHERE "workshop_registry_objects"."kind" = 'release_document';--> statement-breakpoint
-CREATE INDEX "workshop_registry_objects_pending_idx" ON "workshop_registry_objects" USING btree ("environment","status","created_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_registry_requests_running_unique" ON "workshop_registry_publication_requests" USING btree ("trust_domain") WHERE "workshop_registry_publication_requests"."status" = 'running';--> statement-breakpoint
-CREATE INDEX "workshop_registry_requests_claim_idx" ON "workshop_registry_publication_requests" USING btree ("environment","status","queue_ordinal");--> statement-breakpoint
-CREATE INDEX "workshop_registry_requests_package_idx" ON "workshop_registry_publication_requests" USING btree ("package_record_id","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_registry_snapshots_status_idx" ON "workshop_registry_snapshots" USING btree ("environment","status","generation");--> statement-breakpoint
-CREATE INDEX "workshop_review_decisions_package_decided_idx" ON "workshop_review_decisions" USING btree ("package_record_id","decided_at");--> statement-breakpoint
-CREATE INDEX "workshop_submission_private_images_object_idx" ON "workshop_submission_private_image_references" USING btree ("private_object_id");--> statement-breakpoint
-CREATE INDEX "workshop_submissions_package_submitted_idx" ON "workshop_submissions" USING btree ("package_record_id","submitted_at");--> statement-breakpoint
-CREATE INDEX "workshop_submissions_review_queue_keyset_idx" ON "workshop_submissions" USING btree ("submitted_at" DESC NULLS LAST,"submission_id" DESC NULLS LAST);--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_validation_runs_reusable_unique" ON "workshop_validation_runs" USING btree ("snapshot_id","ruleset_version") WHERE "workshop_validation_runs"."status" in ('queued', 'running', 'completed');--> statement-breakpoint
-CREATE UNIQUE INDEX "workshop_validation_runs_workflow_run_unique" ON "workshop_validation_runs" USING btree ("workflow_run_id") WHERE "workshop_validation_runs"."workflow_run_id" is not null;--> statement-breakpoint
-CREATE INDEX "workshop_validation_runs_snapshot_created_idx" ON "workshop_validation_runs" USING btree ("snapshot_id","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_validation_runs_profile_status_created_idx" ON "workshop_validation_runs" USING btree ("created_by_profile_id","status","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_validation_runs_claim_expiry_idx" ON "workshop_validation_runs" USING btree ("claim_expires_at") WHERE "workshop_validation_runs"."status" = 'running';--> statement-breakpoint
-CREATE INDEX "workshop_validation_snapshot_private_images_object_idx" ON "workshop_validation_snapshot_private_image_sources" USING btree ("private_object_id");--> statement-breakpoint
-CREATE INDEX "workshop_validation_snapshots_package_created_idx" ON "workshop_validation_snapshots" USING btree ("package_record_id","created_at");--> statement-breakpoint
-CREATE INDEX "workshop_validation_snapshots_profile_created_idx" ON "workshop_validation_snapshots" USING btree ("created_by_profile_id","created_at");--> statement-breakpoint
+      and "workshop_packages"."first_published_at" is not null;
+--> statement-breakpoint
+CREATE INDEX "workshop_publisher_profiles_status_idx" ON "workshop_publisher_profiles" USING btree ("status");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_role_grants_active_profile_role_unique" ON "workshop_role_grants" USING btree ("profile_id","role") WHERE "workshop_role_grants"."revoked_at" is null;
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_role_grants_bootstrap_once_unique" ON "workshop_role_grants" USING btree ("grant_source") WHERE "workshop_role_grants"."grant_source" = 'bootstrap';
+--> statement-breakpoint
+CREATE INDEX "workshop_role_grants_active_role_idx" ON "workshop_role_grants" USING btree ("role","profile_id") WHERE "workshop_role_grants"."revoked_at" is null;
+--> statement-breakpoint
+CREATE INDEX "workshop_security_audit_events_subject_time_idx" ON "workshop_security_audit_events" USING btree ("subject_profile_id","occurred_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_blob_cleanup_batches_status_idx" ON "workshop_blob_cleanup_batches" USING btree ("status","updated_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_blob_cleanup_items_retry_idx" ON "workshop_blob_cleanup_items" USING btree ("status","next_attempt_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_blob_cleanup_runs_waiting_idx" ON "workshop_blob_cleanup_runs" USING btree ("status","updated_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_package_release_relations_target_idx" ON "workshop_package_release_relations" USING btree ("target_kind","target_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_package_releases_package_published_idx" ON "workshop_package_releases" USING btree ("package_record_id","published_at" DESC NULLS LAST,"release_id" DESC NULLS LAST);
+--> statement-breakpoint
+CREATE INDEX "workshop_package_releases_catalog_idx" ON "workshop_package_releases" USING btree ("published_at" DESC NULLS LAST,"package_record_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_package_releases_available_package_idx" ON "workshop_package_releases" USING btree ("package_record_id","published_at" DESC NULLS LAST,"release_id" DESC NULLS LAST) WHERE "workshop_package_releases"."yanked_at" is null;
+--> statement-breakpoint
+CREATE INDEX "workshop_package_releases_yanked_idx" ON "workshop_package_releases" USING btree ("yanked_at" DESC NULLS LAST,"release_id") WHERE "workshop_package_releases"."yanked_at" is not null;
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_publication_attempts_initial_unique" ON "workshop_publication_attempts" USING btree ("release_publication_id") WHERE "workshop_publication_attempts"."reason" = 'initial';
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_publication_attempts_generation_unique" ON "workshop_publication_attempts" USING btree ("release_publication_id","generation") WHERE "workshop_publication_attempts"."generation" is not null;
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_publication_attempts_workflow_run_unique" ON "workshop_publication_attempts" USING btree ("workflow_run_id") WHERE "workshop_publication_attempts"."workflow_run_id" is not null;
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_publication_attempts_active_unique" ON "workshop_publication_attempts" USING btree ("release_publication_id") WHERE "workshop_publication_attempts"."status" in ('pending', 'running');
+--> statement-breakpoint
+CREATE INDEX "workshop_publication_attempts_publication_created_idx" ON "workshop_publication_attempts" USING btree ("release_publication_id","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_publication_attempts_dispatch_due_idx" ON "workshop_publication_attempts" USING btree ("next_dispatch_at","created_at","attempt_id") WHERE "workshop_publication_attempts"."status" = 'pending' and "workshop_publication_attempts"."workflow_run_id" is null;
+--> statement-breakpoint
+CREATE INDEX "workshop_publication_attempts_dispatch_reconcile_idx" ON "workshop_publication_attempts" USING btree ("dispatch_acknowledged_at","attempt_id") WHERE "workshop_publication_attempts"."status" = 'pending' and "workshop_publication_attempts"."workflow_run_id" is not null;
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_release_publication_objects_destination_unique" ON "workshop_release_publication_objects" USING btree ("environment","store_identity","pathname");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_release_publication_objects_publication_path_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","pathname");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_release_publication_objects_asset_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","asset_id") WHERE "workshop_release_publication_objects"."kind" = 'asset';
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_release_publication_objects_blob_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","blob_id") WHERE "workshop_release_publication_objects"."kind" = 'asset';
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_release_publication_objects_asset_sha_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","sha256") WHERE "workshop_release_publication_objects"."kind" = 'asset';
+--> statement-breakpoint
+CREATE INDEX "workshop_release_publication_objects_status_idx" ON "workshop_release_publication_objects" USING btree ("release_publication_id","status");
+--> statement-breakpoint
+CREATE INDEX "workshop_release_publications_status_created_idx" ON "workshop_release_publications" USING btree ("status","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_unpublished_private_image_allocations_package_idx" ON "workshop_unpublished_private_image_allocations" USING btree ("package_record_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_unpublished_quota_allocations_owner_idx" ON "workshop_unpublished_quota_allocations" USING btree ("content_owner_profile_id");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_registry_objects_release_unique" ON "workshop_registry_objects" USING btree ("environment","planned_release_id") WHERE "workshop_registry_objects"."kind" = 'release_document';
+--> statement-breakpoint
+CREATE INDEX "workshop_registry_objects_pending_idx" ON "workshop_registry_objects" USING btree ("environment","status","created_at");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_registry_requests_running_unique" ON "workshop_registry_publication_requests" USING btree ("trust_domain") WHERE "workshop_registry_publication_requests"."status" = 'running';
+--> statement-breakpoint
+CREATE INDEX "workshop_registry_requests_claim_idx" ON "workshop_registry_publication_requests" USING btree ("environment","status","queue_ordinal");
+--> statement-breakpoint
+CREATE INDEX "workshop_registry_requests_package_idx" ON "workshop_registry_publication_requests" USING btree ("package_record_id","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_registry_snapshots_status_idx" ON "workshop_registry_snapshots" USING btree ("environment","status","generation");
+--> statement-breakpoint
+CREATE INDEX "workshop_review_decisions_package_decided_idx" ON "workshop_review_decisions" USING btree ("package_record_id","decided_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_submission_private_images_object_idx" ON "workshop_submission_private_image_references" USING btree ("private_object_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_submissions_package_submitted_idx" ON "workshop_submissions" USING btree ("package_record_id","submitted_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_submissions_review_queue_keyset_idx" ON "workshop_submissions" USING btree ("submitted_at" DESC NULLS LAST,"submission_id" DESC NULLS LAST);
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_validation_runs_reusable_unique" ON "workshop_validation_runs" USING btree ("snapshot_id","ruleset_version") WHERE "workshop_validation_runs"."status" in ('queued', 'running', 'completed');
+--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_validation_runs_workflow_run_unique" ON "workshop_validation_runs" USING btree ("workflow_run_id") WHERE "workshop_validation_runs"."workflow_run_id" is not null;
+--> statement-breakpoint
+CREATE INDEX "workshop_validation_runs_snapshot_created_idx" ON "workshop_validation_runs" USING btree ("snapshot_id","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_validation_runs_profile_status_created_idx" ON "workshop_validation_runs" USING btree ("created_by_profile_id","status","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_validation_runs_claim_expiry_idx" ON "workshop_validation_runs" USING btree ("claim_expires_at") WHERE "workshop_validation_runs"."status" = 'running';
+--> statement-breakpoint
+CREATE INDEX "workshop_validation_snapshot_private_images_object_idx" ON "workshop_validation_snapshot_private_image_sources" USING btree ("private_object_id");
+--> statement-breakpoint
+CREATE INDEX "workshop_validation_snapshots_package_created_idx" ON "workshop_validation_snapshots" USING btree ("package_record_id","created_at");
+--> statement-breakpoint
+CREATE INDEX "workshop_validation_snapshots_profile_created_idx" ON "workshop_validation_snapshots" USING btree ("created_by_profile_id","created_at");
+--> statement-breakpoint
 CREATE VIEW "public"."workshop_package_release_asset_lineage" AS (select "workshop_package_release_assets"."release_id", "workshop_package_release_assets"."package_record_id", "workshop_package_release_assets"."asset_id", "workshop_package_release_assets"."object_id", "workshop_package_release_assets"."label", "workshop_package_release_assets"."virtual_path", "workshop_release_publication_objects"."blob_id" as "blob_id", "workshop_release_publication_objects"."sha256" as "sha256", "workshop_release_publication_objects"."normalizer_version" as "normalizer_version", "workshop_release_publication_objects"."mime_type", "workshop_release_publication_objects"."width" as "width", "workshop_release_publication_objects"."height" as "height", "workshop_release_publication_objects"."byte_length" as "byte_length", "workshop_release_publication_objects"."blur_data_url" as "blur_data_url", "workshop_release_publication_objects"."store_identity", "workshop_release_publication_objects"."pathname", "workshop_release_publication_objects"."url" as "url", "workshop_release_publication_objects"."download_url" as "download_url", "workshop_release_publication_objects"."etag" as "etag" from "workshop_package_release_assets" inner join "workshop_release_publication_objects" on "workshop_release_publication_objects"."object_id"
-    = "workshop_package_release_assets"."object_id");--> statement-breakpoint
+    = "workshop_package_release_assets"."object_id");
+--> statement-breakpoint
 CREATE VIEW "public"."workshop_package_release_lineage" AS (select "workshop_package_releases"."release_id", "workshop_package_releases"."release_publication_id", "workshop_package_releases"."build_id", "workshop_package_releases"."package_record_id", "workshop_package_releases"."content_hash", "workshop_package_releases"."version", "workshop_package_releases"."display_name", "workshop_package_releases"."summary", "workshop_package_releases"."tags", "workshop_package_releases"."base_release_id", "workshop_package_releases"."environment", "workshop_package_releases"."manifest_envelope", "workshop_package_releases"."manifest_hash", "workshop_package_releases"."manifest_byte_length", "workshop_package_releases"."signature_algorithm", "workshop_package_releases"."signing_key_id", "workshop_package_releases"."trust_domain", "workshop_package_releases"."artifact_object_id", "workshop_package_releases"."published_at", "workshop_package_releases"."yanked_at", "workshop_package_releases"."yanked_by_profile_id", "workshop_package_releases"."availability_revision", "workshop_package_releases"."availability_updated_at", "workshop_release_publications"."approval_decision_id", "workshop_release_publications"."submission_id", "workshop_submissions"."work_item_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash", "workshop_submissions"."validation_run_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_packages"."package_id", "workshop_release_publications"."input_envelope", "workshop_release_publications"."input_hash", "workshop_publication_builds"."build_envelope", "workshop_publication_builds"."build_hash", "workshop_publication_builds"."build_profile_hash",
     "workshop_package_release_authoring_snapshots"."snapshot_hash"
    as "authoring_snapshot_hash", "workshop_release_publication_objects"."store", "workshop_release_publication_objects"."store_identity", "workshop_release_publication_objects"."pathname", "workshop_release_publication_objects"."url" as "artifact_url", "workshop_release_publication_objects"."download_url" as "artifact_download_url", "workshop_release_publication_objects"."etag" as "artifact_etag", "workshop_release_publication_objects"."sha256" as "artifact_sha256", "workshop_release_publication_objects"."byte_length" as "artifact_byte_length", "workshop_release_publication_objects"."content_type" as "artifact_content_type" from "workshop_package_releases" inner join "workshop_release_publications" on "workshop_release_publications"."release_publication_id"
@@ -2230,13 +2341,18 @@ CREATE VIEW "public"."workshop_package_release_lineage" AS (select "workshop_pac
     = "workshop_release_publications"."submission_id" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
     = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id" inner join "workshop_publication_builds" on "workshop_publication_builds"."build_id" = "workshop_package_releases"."build_id" inner join "workshop_release_publication_objects" on "workshop_release_publication_objects"."object_id"
     = "workshop_package_releases"."artifact_object_id" inner join "workshop_package_release_authoring_snapshots" on "workshop_package_release_authoring_snapshots"."release_id"
-    = "workshop_package_releases"."release_id" inner join "workshop_packages" on "workshop_packages"."package_record_id" = "workshop_package_releases"."package_record_id");--> statement-breakpoint
-CREATE VIEW "public"."workshop_registry_head_projection" AS (select "workshop_registry_heads"."trust_domain", "workshop_registry_heads"."snapshot_id", "workshop_registry_heads"."revision", "workshop_registry_heads"."updated_at", "workshop_registry_snapshots"."environment", "workshop_registry_snapshots"."generation", "workshop_registry_snapshots"."index_pathname", "workshop_registry_snapshots"."index_sha256", "workshop_registry_snapshots"."descriptor_hash", "workshop_registry_snapshots"."published_pointer_etag" from "workshop_registry_heads" inner join "workshop_registry_snapshots" on "workshop_registry_snapshots"."snapshot_id" = "workshop_registry_heads"."snapshot_id");--> statement-breakpoint
+    = "workshop_package_releases"."release_id" inner join "workshop_packages" on "workshop_packages"."package_record_id" = "workshop_package_releases"."package_record_id");
+--> statement-breakpoint
+CREATE VIEW "public"."workshop_registry_head_projection" AS (select "workshop_registry_heads"."trust_domain", "workshop_registry_heads"."snapshot_id", "workshop_registry_heads"."revision", "workshop_registry_heads"."updated_at", "workshop_registry_snapshots"."environment", "workshop_registry_snapshots"."generation", "workshop_registry_snapshots"."index_pathname", "workshop_registry_snapshots"."index_sha256", "workshop_registry_snapshots"."descriptor_hash", "workshop_registry_snapshots"."published_pointer_etag" from "workshop_registry_heads" inner join "workshop_registry_snapshots" on "workshop_registry_snapshots"."snapshot_id" = "workshop_registry_heads"."snapshot_id");
+--> statement-breakpoint
 CREATE VIEW "public"."workshop_release_publication_lineage" AS (select "workshop_release_publications"."release_publication_id", "workshop_release_publications"."approval_decision_id", "workshop_release_publications"."decision_outcome", "workshop_release_publications"."submission_id", "workshop_release_publications"."package_record_id", "workshop_release_publications"."version", "workshop_release_publications"."planned_release_id", "workshop_release_publications"."status", "workshop_release_publications"."input_envelope", "workshop_release_publications"."input_hash", "workshop_release_publications"."lease_generation", "workshop_release_publications"."active_attempt_id", "workshop_release_publications"."active_workflow_run_id", "workshop_release_publications"."lease_acquired_at", "workshop_release_publications"."lease_renewed_at", "workshop_release_publications"."lease_expires_at", "workshop_release_publications"."object_plan_count", "workshop_release_publications"."object_plan_hash", "workshop_release_publications"."object_plan_sealed_at", "workshop_release_publications"."created_at", "workshop_release_publications"."updated_at", "workshop_submissions"."work_item_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_submissions"."validation_run_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_submissions"."content_hash", "workshop_submissions"."package_id" from "workshop_release_publications" inner join "workshop_submissions" on "workshop_submissions"."submission_id"
     = "workshop_release_publications"."submission_id" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
-    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");--> statement-breakpoint
+    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");
+--> statement-breakpoint
 CREATE VIEW "public"."workshop_release_publication_object_lineage" AS (select "workshop_release_publication_objects"."object_id", "workshop_release_publication_objects"."release_publication_id", "workshop_release_publication_objects"."ordinal", "workshop_release_publication_objects"."build_plan_hash", "workshop_release_publication_objects"."object_inventory_hash", "workshop_release_publication_objects"."package_record_id", "workshop_release_publication_objects"."version", "workshop_release_publication_objects"."kind", "workshop_release_publication_objects"."asset_id", "workshop_release_publication_objects"."environment", "workshop_release_publication_objects"."store", "workshop_release_publication_objects"."store_identity", "workshop_release_publication_objects"."public_origin", "workshop_release_publication_objects"."pathname", "workshop_release_publication_objects"."blob_id", "workshop_release_publication_objects"."sha256", "workshop_release_publication_objects"."byte_length", "workshop_release_publication_objects"."normalizer_version", "workshop_release_publication_objects"."mime_type", "workshop_release_publication_objects"."width", "workshop_release_publication_objects"."height", "workshop_release_publication_objects"."blur_data_url", "workshop_release_publication_objects"."status", "workshop_release_publication_objects"."url", "workshop_release_publication_objects"."download_url", "workshop_release_publication_objects"."etag", "workshop_release_publication_objects"."content_type", "workshop_release_publication_objects"."updated_by_attempt_id", "workshop_release_publication_objects"."updated_by_generation", "workshop_release_publication_objects"."updated_by_workflow_run_id", "workshop_release_publication_objects"."created_at", "workshop_release_publication_objects"."written_at", "workshop_release_publication_objects"."verified_at", "workshop_release_publication_objects"."updated_at", "workshop_packages"."package_id" from "workshop_release_publication_objects" inner join "workshop_packages" on "workshop_packages"."package_record_id"
-    = "workshop_release_publication_objects"."package_record_id");--> statement-breakpoint
+    = "workshop_release_publication_objects"."package_record_id");
+--> statement-breakpoint
 CREATE VIEW "public"."workshop_submission_lineage" AS (select "workshop_submissions"."submission_id", "workshop_submissions"."package_record_id", "workshop_submissions"."package_id", "workshop_submissions"."work_item_id", "workshop_submissions"."validation_run_id", "workshop_submissions"."content_hash", "workshop_submissions"."review_queue_summary_envelope", "workshop_submissions"."version", "workshop_submissions"."submitted_by_profile_id", "workshop_submissions"."submitted_at", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_runs"."snapshot_id", "workshop_validation_snapshots"."snapshot_hash", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."status", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_payload_bytes" from "workshop_submissions" inner join "workshop_validation_runs" on "workshop_validation_runs"."validation_run_id"
-    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");--> statement-breakpoint
+    = "workshop_submissions"."validation_run_id" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");
+--> statement-breakpoint
 CREATE VIEW "public"."workshop_validation_run_lineage" AS (select "workshop_validation_runs"."validation_run_id", "workshop_validation_runs"."snapshot_id", "workshop_validation_runs"."ruleset_version", "workshop_validation_runs"."status", "workshop_validation_runs"."workflow_run_id", "workshop_validation_runs"."dispatch_attempt_count", "workshop_validation_runs"."dispatch_lease_token", "workshop_validation_runs"."dispatch_lease_expires_at", "workshop_validation_runs"."dispatch_acknowledged_at", "workshop_validation_runs"."dispatch_updated_at", "workshop_validation_runs"."claim_token", "workshop_validation_runs"."claim_generation", "workshop_validation_runs"."attempt_count", "workshop_validation_runs"."claim_acquired_at", "workshop_validation_runs"."claim_expires_at", "workshop_validation_runs"."report_envelope", "workshop_validation_runs"."report_hash", "workshop_validation_runs"."error_count", "workshop_validation_runs"."warning_count", "workshop_validation_runs"."info_count", "workshop_validation_runs"."submission_candidate_envelope", "workshop_validation_runs"."submission_content_hash", "workshop_validation_runs"."submission_payload_bytes", "workshop_validation_runs"."created_by_profile_id", "workshop_validation_runs"."created_at", "workshop_validation_runs"."deadline_at", "workshop_validation_runs"."started_at", "workshop_validation_runs"."completed_at", "workshop_validation_runs"."updated_at", "workshop_validation_snapshots"."package_record_id", "workshop_validation_snapshots"."work_item_id", "workshop_validation_snapshots"."draft_id", "workshop_validation_snapshots"."revision", "workshop_validation_snapshots"."snapshot_hash" as "validation_snapshot_hash" from "workshop_validation_runs" inner join "workshop_validation_snapshots" on "workshop_validation_snapshots"."snapshot_id" = "workshop_validation_runs"."snapshot_id");

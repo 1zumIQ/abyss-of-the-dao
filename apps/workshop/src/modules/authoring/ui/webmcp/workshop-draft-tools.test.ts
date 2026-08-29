@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain';
+import {
+  workshopAuthoringBasicValueSchemaV1,
+  type WorkshopAuthoringBasicValueV1,
+  type WorkshopAuthoringEditorReadModelV1,
+} from '@/modules/authoring/domain';
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 
 import {
@@ -14,17 +18,9 @@ import {
   type WorkshopDraftToolApi,
 } from './workshop-draft-tools';
 
-type BasicValue = Readonly<{
-  version: string;
-  displayName: string;
-  summary: string;
-}>;
+type BasicValue = WorkshopAuthoringBasicValueV1;
 
-const basicValueSchema = z.strictObject({
-  version: z.string(),
-  displayName: z.string(),
-  summary: z.string(),
-});
+const basicValueSchema = workshopAuthoringBasicValueSchemaV1;
 
 function editor(
   overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
@@ -41,6 +37,7 @@ function editor(
     draft: {
       draftId: '01890f00-0000-7000-8000-000000000002',
       revision: 3,
+      displayName: '测试作品',
       frozen: false,
       updatedAt: '2026-08-29T00:00:00+08:00',
     },
@@ -84,6 +81,7 @@ function registeredBasicCoordinator(
       version: '1.0.0',
       displayName: '原始标题',
       summary: '原始简介',
+      tags: ['story'],
     },
   }, adapter);
   return coordinator;
@@ -135,7 +133,7 @@ describe('createWorkshopDraftTools', () => {
   it('advertises the complete Draft surface without package deletion or escape hatches', () => {
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '原始标题', summary: '原始简介',
+        version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
       } }),
       save: async (_value, revision) => ({ revision, changed: false }),
     });
@@ -202,7 +200,7 @@ describe('createWorkshopDraftTools', () => {
     ) => {
       const coordinator = registeredBasicCoordinator({
         load: async () => ({ revision: 3, value: {
-          version: '1.0.0', displayName: '原始标题', summary: '原始简介',
+          version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
         } }),
         save: async (_value, revision) => ({ revision, changed: false }),
       });
@@ -255,7 +253,7 @@ describe('createWorkshopDraftTools', () => {
     }));
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 4, value: {
-        version: '1.0.0', displayName: 'Agent 标题', summary: 'Agent 简介',
+        version: '1.0.0', displayName: 'Agent 标题', summary: 'Agent 简介', tags: ['story'],
       } }),
       save,
     });
@@ -275,6 +273,7 @@ describe('createWorkshopDraftTools', () => {
       version: '1.0.0',
       displayName: '尚未自动保存',
       summary: '本地输入',
+      tags: ['story'],
     });
     const read = await tool(
       tools,
@@ -305,6 +304,7 @@ describe('createWorkshopDraftTools', () => {
         version: '1.0.0',
         displayName: '不应写入',
         summary: '不应写入',
+        tags: ['story'],
       },
     }, invocation());
     expect(stale).toMatchObject({
@@ -326,6 +326,7 @@ describe('createWorkshopDraftTools', () => {
         version: '1.0.0',
         displayName: '不应接受越界身份',
         summary: '不应写入',
+        tags: ['story'],
       },
     }, invocation())).rejects.toThrow();
     expect(save).not.toHaveBeenCalled();
@@ -341,6 +342,7 @@ describe('createWorkshopDraftTools', () => {
         version: '1.0.0',
         displayName: 'Agent 标题',
         summary: 'Agent 简介',
+        tags: ['story', 'utility'],
       },
     }, invocation());
 
@@ -358,6 +360,7 @@ describe('createWorkshopDraftTools', () => {
       version: '1.0.0',
       displayName: 'Agent 标题',
       summary: 'Agent 简介',
+      tags: ['story', 'utility'],
     }, 3);
   });
 
@@ -367,7 +370,7 @@ describe('createWorkshopDraftTools', () => {
     });
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '原始标题', summary: '原始简介',
+        version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
       } }),
       save,
     });
@@ -419,6 +422,7 @@ describe('createWorkshopDraftTools', () => {
         version: '1.0.0',
         displayName: '未保存的 Agent 标题',
         summary: '不能被提交绕过',
+        tags: ['story'],
       },
     }, invocation())).resolves.toMatchObject({
       ok: false,
@@ -440,7 +444,7 @@ describe('createWorkshopDraftTools', () => {
   it('reads one validation run through its owning identity schema', async () => {
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '标题', summary: '简介',
+        version: '1.0.0', displayName: '标题', summary: '简介', tags: ['story'],
       } }),
       save: async (_value, revision) => ({ revision, changed: false }),
     });
@@ -522,7 +526,7 @@ describe('createWorkshopDraftTools', () => {
   it('projects editor context without Draft identity or background permissions', async () => {
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 3, value: {
-        version: '1.0.0', displayName: '标题', summary: '简介',
+        version: '1.0.0', displayName: '标题', summary: '简介', tags: ['story'],
       } }),
       save: async (_value, revision) => ({ revision, changed: false }),
     });
@@ -585,6 +589,7 @@ describe('createWorkshopDraftTools', () => {
         version: '1.0.0',
         displayName: '基本信息',
         summary: '简介',
+        tags: ['story'],
         updatedAt: '2026-08-29T00:00:00+08:00',
       },
       expectedArgs: [editor().draft.draftId],
@@ -729,6 +734,46 @@ describe('createWorkshopDraftTools', () => {
       expect(read).toHaveBeenCalledWith(...expectedArgs);
     },
   );
+
+  it('preserves current tags when inspecting Basic Information from the server', async () => {
+    const coordinator = new DraftMutationCoordinator({
+      draftId: editor().draft.draftId,
+      revision: 3,
+    });
+    const tools = createWorkshopDraftTools({
+      coordinator,
+      editor: editor(),
+      currentBinding: null,
+      getCurrentBinding: () => null,
+      getStructuralAnchor: () => null,
+      invalidateCurrentBinding: vi.fn(),
+      mutationToolsEnabled: true,
+      onSubmitted: vi.fn(),
+      api: {
+        getBasicSection: async () => ({
+          draftId: editor().draft.draftId,
+          revision: 3,
+          version: '1.0.0',
+          displayName: '基本信息',
+          summary: '简介',
+          tags: ['story'],
+          updatedAt: '2026-08-29T00:00:00+08:00',
+        }),
+      },
+    });
+
+    await expect(tool(tools, 'daoyuan.workshop.inspect_draft').execute(
+      { view: 'basic' },
+      invocation(),
+    )).resolves.toMatchObject({
+      schemaVersion: 1,
+      ok: true,
+      data: {
+        view: 'basic',
+        value: { tags: ['story'] },
+      },
+    });
+  });
 
   it.each([2, 4])(
     'requires a full reload when a server inspect returns revision %i against local revision 3',
@@ -1004,11 +1049,15 @@ describe('createWorkshopDraftTools', () => {
       const entrySectionId = 'entry:entry_01890f00-0000-7000-8000-000000000003';
       const entryLoad = vi.fn(async () => ({
         revision: 4,
-        value: { version: '1.0.0', displayName: '当前条目', summary: '' },
+        value: {
+          version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
+        },
       }));
       coordinator.register(entrySectionId, {
         revision: 3,
-        value: { version: '1.0.0', displayName: '当前条目', summary: '' },
+        value: {
+          version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
+        },
       }, {
         load: entryLoad,
         save: async (_value, revision) => ({ revision, changed: false }),
@@ -1488,7 +1537,9 @@ describe('createWorkshopDraftTools', () => {
     });
     coordinator.register('entry:entry_01890f00-0000-7000-8000-000000000003', {
       revision: 3,
-      value: { version: '1.0.0', displayName: '当前条目', summary: '' },
+      value: {
+        version: '1.0.0', displayName: '当前条目', summary: '', tags: [],
+      },
     }, entryAdapter);
     const listLoad = vi.fn(async () => ({
       revision: 4,
