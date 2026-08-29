@@ -1240,10 +1240,17 @@ export async function completeFinalization(
   )).for('update');
 
   if (publication.status === 'succeeded') {
+    const [retainedPrivateOwner] = await transaction.select({
+      assetId: workshopSubmissionPrivateImageReferences.assetId,
+    }).from(workshopSubmissionPrivateImageReferences).where(eq(
+      workshopSubmissionPrivateImageReferences.submissionId,
+      release.sourceLineage.submissionId,
+    )).limit(1);
     return attempt.status === 'succeeded'
       && workflow.status === 'published'
       && sourcePackage.firstPublishedAt !== null
       && quotaAllocation === undefined
+      && retainedPrivateOwner === undefined
       ? success(Object.freeze({
           releaseId: release.releaseId,
           changed: false,

@@ -1179,9 +1179,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-preview-persistence.ts',
+          'apps/workshop/src/modules/assets/server/drizzle-persistence-primitives.ts',
         importPath:
-          '@/modules/assets/server/drizzle-preview-persistence',
+          '@/modules/assets/server/drizzle-persistence-primitives',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/persistence.ts',
+        importPath:
+          '@/modules/assets/server/persistence',
       },
       {
         entryFile:
@@ -1340,6 +1346,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
         importPath: '@/modules/authoring/server/drizzle-draft-write',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/server/drizzle-image-preview-persistence.ts',
+        importPath:
+          '@/modules/authoring/server/drizzle-image-preview-persistence',
       },
       {
         entryFile:
@@ -2332,6 +2344,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/publication/server/release-projector.ts',
         importPath: '@/modules/publication/server/release-projector',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/server/release-asset-identity.ts',
+        importPath:
+          '@/modules/publication/server/release-asset-identity',
       },
       {
         entryFile:

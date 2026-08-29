@@ -1,9 +1,25 @@
+LOCK TABLE workshop_release_publications,
+	workshop_submission_private_image_references
+	IN SHARE ROW EXCLUSIVE MODE;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_submission_private_reference()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF EXISTS (
+			SELECT 1
+			FROM workshop_release_publications
+			WHERE submission_id = NEW.submission_id
+				AND status = 'succeeded'
+		) THEN
+			RAISE EXCEPTION 'Succeeded Workshop Submission cannot regain private image references'
+				USING ERRCODE = '23514';
+		END IF;
+		RETURN NEW;
+	END IF;
 	IF TG_OP = 'UPDATE' THEN
 		RAISE EXCEPTION 'Workshop submission private image references are immutable'
 			USING ERRCODE = '23514';
@@ -73,6 +89,74 @@ BEGIN
 	END IF;
 	RAISE EXCEPTION 'Workshop submission private image references are immutable'
 		USING ERRCODE = '23514';
+END;
+$function$;
+--> statement-breakpoint
+DROP TRIGGER workshop_submission_private_images_immutable
+	ON workshop_submission_private_image_references;
+--> statement-breakpoint
+CREATE TRIGGER workshop_submission_private_images_immutable
+	BEFORE INSERT OR DELETE OR UPDATE
+	ON workshop_submission_private_image_references
+	FOR EACH ROW EXECUTE FUNCTION workshop_guard_submission_private_reference();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_validate_release_publication_state_commit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+	publication_row record;
+	winner_status workshop_publication_attempt_status;
+	workflow_status workshop_work_item_status;
+	release_count integer;
+	private_reference_count integer;
+BEGIN
+	SELECT publication.status, publication.lease_generation,
+		publication.planned_release_id, publication.package_record_id,
+		publication.submission_id, submission.work_item_id
+	INTO publication_row
+	FROM workshop_release_publications AS publication
+	JOIN workshop_submissions AS submission
+		ON submission.submission_id = publication.submission_id
+	WHERE publication.release_publication_id = NEW.release_publication_id;
+	IF NOT FOUND THEN RETURN NULL; END IF;
+	SELECT status INTO winner_status
+	FROM workshop_publication_attempts
+	WHERE release_publication_id = NEW.release_publication_id
+		AND generation = publication_row.lease_generation;
+	SELECT status INTO workflow_status
+	FROM workshop_package_version_workflows
+	WHERE package_record_id = publication_row.package_record_id
+		AND work_item_id = publication_row.work_item_id;
+	IF publication_row.status = 'running'
+		AND winner_status IS DISTINCT FROM 'running' THEN
+		RAISE EXCEPTION 'Running Workshop publication requires its winner'
+			USING ERRCODE = '23514';
+	END IF;
+	IF publication_row.status = 'failed'
+		AND winner_status IS DISTINCT FROM 'failed' THEN
+		RAISE EXCEPTION 'Failed Workshop publication requires its winner'
+			USING ERRCODE = '23514';
+	END IF;
+	IF publication_row.status = 'succeeded' THEN
+		SELECT count(*)::integer INTO release_count
+		FROM workshop_package_releases
+		WHERE release_publication_id = NEW.release_publication_id
+			AND release_id = publication_row.planned_release_id
+			AND package_record_id = publication_row.package_record_id;
+		SELECT count(*)::integer INTO private_reference_count
+		FROM workshop_submission_private_image_references
+		WHERE submission_id = publication_row.submission_id;
+		IF winner_status IS DISTINCT FROM 'succeeded'
+			OR workflow_status IS DISTINCT FROM 'published'
+			OR release_count <> 1
+			OR private_reference_count <> 0 THEN
+			RAISE EXCEPTION 'Succeeded Workshop publication requires settled Submission private assets'
+				USING ERRCODE = '23514';
+		END IF;
+	END IF;
+	RETURN NULL;
 END;
 $function$;
 --> statement-breakpoint
@@ -240,3 +324,18 @@ JOIN workshop_published_submission_private_asset_release AS staged
 WHERE object.state = 'pending_delete'
 	AND object.reference_count = 0
 	AND object.pending_delete_at IS NOT NULL;
+--> statement-breakpoint
+DO $migration$
+BEGIN
+	IF EXISTS (
+		SELECT 1
+		FROM workshop_submission_private_image_references AS reference
+		JOIN workshop_release_publications AS publication
+			ON publication.submission_id = reference.submission_id
+		WHERE publication.status = 'succeeded'
+	) THEN
+		RAISE EXCEPTION 'Published Submission private asset rebaseline did not settle'
+			USING ERRCODE = '23514';
+	END IF;
+END;
+$migration$;

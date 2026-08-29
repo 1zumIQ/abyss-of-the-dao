@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/assets/server/drizzle-preview-persistence';
+} from '@/modules/authoring/server/drizzle-image-preview-persistence';
 import {
   createWorkshopImagePreviewOperations,
   type WorkshopImagePreviewOperations,

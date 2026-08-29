@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  projectVerifiedPackageReleaseAssetIdentity,
+  type PersistedPackageReleaseAssetIdentity,
+} from '@/modules/publication/server/release-asset-identity';
+import {
   projectValidationSnapshotToSubmissionContent,
 } from '@/modules/validation/domain';
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 
 import {
   projectReviewReleaseAssetStorageSource,
-  type PersistedPackageReleaseAssetIdentity,
 } from './release-asset-source';
 import { createReviewTestSnapshot, reviewTestIds } from './test-fixtures';
 
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37801';
+const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37803';
+const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac37804';
 const projected = projectValidationSnapshotToSubmissionContent(
   createReviewTestSnapshot(),
 );
@@ -42,6 +47,8 @@ const url = `${publicOrigin}/${pathname}`;
 const persisted: PersistedPackageReleaseAssetIdentity = {
   packageRecordId: reviewTestIds.packageRecordId,
   releaseId,
+  releasePublicationId,
+  submissionId,
   assetId: assetId.slice('asset_'.length),
   blobId: frozen.blobId,
   sha256: frozen.sha256,
@@ -58,19 +65,27 @@ const persisted: PersistedPackageReleaseAssetIdentity = {
   etag: 'review-release-etag-v1',
   environment: 'preview',
   version: projected.data.package.version,
+  publicationStatus: 'succeeded',
+  plannedReleaseId: releaseId,
 };
+
+function project(overrides: Partial<PersistedPackageReleaseAssetIdentity> = {}) {
+  return projectVerifiedPackageReleaseAssetIdentity({
+    expectedPackageRecordId: reviewTestIds.packageRecordId,
+    expectedReleaseId: releaseId,
+    expectedAssetId: assetId,
+    expectedEnvironment: 'preview',
+    expectedPublicOrigin: publicOrigin,
+    frozen,
+    persisted: { ...persisted, ...overrides },
+  });
+}
 
 describe('inherited PackageRelease review asset source', () => {
   it('returns the complete persisted public identity without synthesizing it', () => {
-    expect(projectReviewReleaseAssetStorageSource({
-      expectedPackageRecordId: reviewTestIds.packageRecordId,
-      expectedReleaseId: releaseId,
-      expectedAssetId: assetId,
-      expectedEnvironment: 'preview',
-      expectedPublicOrigin: publicOrigin,
-      frozen,
-      persisted,
-    })).toEqual({
+    const source = project();
+    if (!source) throw new TypeError('Expected verified release asset identity');
+    expect(projectReviewReleaseAssetStorageSource(source)).toEqual({
       kind: 'release_asset',
       environment: 'preview',
       releaseId,
@@ -94,19 +109,14 @@ describe('inherited PackageRelease review asset source', () => {
     ['release ID', { releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37802' }],
     ['blob identity', { sha256: 'f'.repeat(64) }],
     ['blur metadata', { blurDataURL: 'data:image/webp;base64,AAAB' }],
+    ['publication status', { publicationStatus: 'running' }],
+    ['planned release', { plannedReleaseId: null }],
+    ['environment', { environment: 'production' }],
     ['store identity', { storeIdentity: 'workshop-blob-public' }],
     ['provider pathname', { pathname: `${pathname}-other` }],
     ['provider URL', { url: 'https://other.example.test/asset.webp' }],
     ['download URL', { downloadUrl: 'https://other.example.test/asset.webp?download=1' }],
-  ])('fails closed on a mismatched %s', (_label, override) => {
-    expect(projectReviewReleaseAssetStorageSource({
-      expectedPackageRecordId: reviewTestIds.packageRecordId,
-      expectedReleaseId: releaseId,
-      expectedAssetId: assetId,
-      expectedEnvironment: 'preview',
-      expectedPublicOrigin: publicOrigin,
-      frozen,
-      persisted: { ...persisted, ...override },
-    })).toBeNull();
+  ] as const)('fails closed on a mismatched %s', (_label, override) => {
+    expect(project(override)).toBeNull();
   });
 });
