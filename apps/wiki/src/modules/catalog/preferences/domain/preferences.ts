@@ -1,6 +1,11 @@
 import { DEFAULT_VERSION_KEY, type VersionKey } from '@daoyuan/catalog/versioning/policy';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning/normalization';
-import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog/character/domain';
+import {
+  OPT_IN_CHARACTER_IMAGE_THEMES,
+  normalizePortraitVariant,
+  type OptInCharacterImageTheme,
+  type PortraitVariant,
+} from '@daoyuan/catalog/character/domain';
 
 export const FAVORITES_STORAGE_KEY = 'daoyuan_character_gallery_favorites';
 export const VERSION_STORAGE_KEY = 'daoyuan_character_gallery_version';
@@ -26,15 +31,22 @@ export const DEFAULT_PORTRAIT_PREFERENCES: PortraitPreferences = {
   special: false,
 };
 
-export type ImagePreferences = Readonly<{
-  nai: boolean;
-}>;
+export type ImagePreferences = Readonly<Record<OptInCharacterImageTheme, boolean>>;
 
 export type ImagePreferenceKey = keyof ImagePreferences;
 
 export const DEFAULT_IMAGE_PREFERENCES: ImagePreferences = {
   nai: false,
+  real: false,
 };
+
+export function excludedImageThemesFor(preferences: ImagePreferences): ReadonlySet<string> {
+  const excludedThemes = new Set<string>();
+  for (const theme of OPT_IN_CHARACTER_IMAGE_THEMES) {
+    if (!preferences[theme]) excludedThemes.add(theme);
+  }
+  return excludedThemes;
+}
 
 export function sanitizeFavoriteList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];

@@ -5,6 +5,19 @@ import { useId } from 'react';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { SettingsToggleRow } from './SettingsToggleRow';
 
+const IMAGE_SETTINGS = [
+  {
+    key: 'nai',
+    label: 'NAI 图片',
+    description: '开启后，角色详情中会显示并加载 NAI 标签的图片。',
+  },
+  {
+    key: 'real',
+    label: '真人图片',
+    description: '开启后，角色详情中会显示并加载真人标签的图片。',
+  },
+] as const;
+
 export function ImageSettingsSection() {
   const titleId = useId();
   const { imagePreferences, setImagePreference } = useUserPreferences();
@@ -19,12 +32,15 @@ export function ImageSettingsSection() {
           </div>
         </div>
       </div>
-      <SettingsToggleRow
-        label="NAI 图片"
-        description="开启后，角色详情中会显示并加载 NAI 标签的图片。"
-        checked={imagePreferences.nai}
-        onCheckedChange={(enabled) => setImagePreference('nai', enabled)}
-      />
+      {IMAGE_SETTINGS.map((setting) => (
+        <SettingsToggleRow
+          key={setting.key}
+          label={setting.label}
+          description={setting.description}
+          checked={imagePreferences[setting.key]}
+          onCheckedChange={(enabled) => setImagePreference(setting.key, enabled)}
+        />
+      ))}
     </div>
   );
 }

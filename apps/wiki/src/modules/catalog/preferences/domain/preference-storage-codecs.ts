@@ -40,6 +40,7 @@ const portraitSchema = z.object({
 });
 const imagePreferencesSchema = z.object({
   nai: z.boolean(),
+  real: z.boolean(),
 });
 
 export const favoriteListStorageCodec = createVersionedEnvelopeCodec({

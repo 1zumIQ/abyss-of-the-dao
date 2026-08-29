@@ -39,6 +39,7 @@ function Probe() {
       <p data-testid="version">{defaultVersion}</p>
       <p data-testid="portrait">{activePortraitPreferences}</p>
       <p data-testid="image-nai">{String(imagePreferences.nai)}</p>
+      <p data-testid="image-real">{String(imagePreferences.real)}</p>
       <p data-testid="favorites-hydrated">{String(isFavoriteListHydrated)}</p>
       <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
@@ -46,6 +47,7 @@ function Probe() {
       <button type="button" onClick={() => setPortraitPreference('special', true)}>enable special</button>
       <button type="button" onClick={() => setPortraitPreference('female', false)}>disable female</button>
       <button type="button" onClick={() => setImagePreference('nai', true)}>enable nai</button>
+      <button type="button" onClick={() => setImagePreference('real', true)}>enable real</button>
     </div>
   );
 }
@@ -218,7 +220,7 @@ describe('UserPreferencesProvider', () => {
     });
   });
 
-  it('defaults image preferences off and persists nai toggles as a v1 envelope', async () => {
+  it('defaults image preferences off and persists independent toggles as a v1 envelope', async () => {
     const user = userEvent.setup();
 
     render(
@@ -228,14 +230,33 @@ describe('UserPreferencesProvider', () => {
     );
 
     expect(screen.getByTestId('image-nai')).toHaveTextContent('false');
+    expect(screen.getByTestId('image-real')).toHaveTextContent('false');
     await user.click(screen.getByRole('button', { name: 'enable nai' }));
     await waitFor(() => expect(screen.getByTestId('image-nai')).toHaveTextContent('true'));
+    await user.click(screen.getByRole('button', { name: 'enable real' }));
+    await waitFor(() => expect(screen.getByTestId('image-real')).toHaveTextContent('true'));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(IMAGE_PREFERENCES_STORAGE_KEY) ?? 'null')).toEqual({
         schemaVersion: 1,
-        data: { nai: true },
+        data: { nai: true, real: true },
       });
     });
+  });
+
+  it('fails closed on the discarded pre-release image preference shape', async () => {
+    window.localStorage.setItem(IMAGE_PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 1,
+      data: { nai: true },
+    }));
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <Probe />
+      </UserPreferencesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('image-nai')).toHaveTextContent('false'));
+    expect(screen.getByTestId('image-real')).toHaveTextContent('false');
   });
 
   it('fails closed to disabled image preferences on unrecognized stored values', async () => {

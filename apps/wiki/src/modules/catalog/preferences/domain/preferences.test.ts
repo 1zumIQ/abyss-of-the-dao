@@ -9,6 +9,7 @@ import {
   VERSION_STORAGE_KEY,
   buildDefaultPortraitCookie,
   buildDefaultVersionCookie,
+  excludedImageThemesFor,
   portraitPreferencesFromVariant,
   readCookieValue,
   resolvePreferredPortraitVariant,
@@ -61,6 +62,13 @@ describe('preferences domain helpers', () => {
       { female: true, special: true },
       { female: false, special: false },
     )).toBe('male');
+  });
+
+  it('projects disabled image preferences to one excluded theme set', () => {
+    expect([...excludedImageThemesFor({ nai: false, real: false })]).toEqual(['nai', 'real']);
+    expect([...excludedImageThemesFor({ nai: true, real: false })]).toEqual(['real']);
+    expect([...excludedImageThemesFor({ nai: false, real: true })]).toEqual(['nai']);
+    expect(excludedImageThemesFor({ nai: true, real: true })).toEqual(new Set());
   });
 
   it('builds and reads the default-version cookie value', () => {

@@ -472,6 +472,49 @@ describe('CharacterDetailContent', () => {
     expect(onPortraitIndexChange).not.toHaveBeenCalled();
   });
 
+  it('filters nai and real portraits independently before rendering controls', () => {
+    const optInCharacter = {
+      ...lin,
+      id: 102,
+      name: '图片偏好测试',
+      images: [
+        image(portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/default.webp')),
+        image(portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/nai.webp'), 'nai'),
+        image(portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/real.webp'), 'real'),
+      ],
+    } satisfies CharacterRecord;
+    const { rerender } = render(
+      <CharacterDetailContent
+        character={optInCharacter}
+        version="v53"
+        favorite={false}
+        excludedPortraitThemes={new Set(['nai', 'real'])}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: '第 2 张立绘' })).not.toBeInTheDocument();
+
+    rerender(
+      <CharacterDetailContent
+        character={optInCharacter}
+        version="v53"
+        favorite={false}
+        excludedPortraitThemes={new Set(['nai'])}
+      />,
+    );
+    expect(screen.getAllByRole('button', { name: /第 \d 张立绘/ })).toHaveLength(2);
+
+    rerender(
+      <CharacterDetailContent
+        character={optInCharacter}
+        version="v53"
+        favorite={false}
+        excludedPortraitThemes={new Set()}
+      />,
+    );
+    expect(screen.getAllByRole('button', { name: /第 \d 张立绘/ })).toHaveLength(3);
+  });
+
   it('shows the indexed default portrait when an illustration is selected', () => {
     render(
       <CharacterDetailContent
