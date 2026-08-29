@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertWorkshopRebaselineCloudflareRetainedInventory,
   decodeWorkshopRebaselineCloudflareContract,
   deleteWorkshopRebaselineCloudflareBucketObjects,
-  deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent,
   probeWorkshopRebaselineCloudflareBucketWrite,
   readWorkshopRebaselineCloudflareBucketInventory,
   readWorkshopRebaselineCloudflareQueueEvidence,
-  workshopRebaselineCloudflareRetainedInventoryIsExact,
   type WorkshopRebaselineCloudflareContract,
 } from './rebaseline-cloudflare';
 import type { WorkshopRebaselineTarget } from './rebaseline-contract';
@@ -607,133 +604,6 @@ describe('Workshop rebaseline Cloudflare R2 inventory', () => {
     expect(observed[0]?.url).toContain(
       '/objects/workshop-static/registry/v1/indexes/empty%20index.json',
     );
-  });
-
-  it('deletes each exact Raw key and accepts only a signed HEAD 404', async () => {
-    const methods: string[] = [];
-    const key = 'quarantine/01890d57-02d8-7cc1-98a1-123456789abc/source';
-    const result = await deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
-      accountId: 'a'.repeat(32),
-      apiToken: 'token',
-      accessKeyId: 'access-key',
-      secretAccessKey: 'secret-key',
-      bucketName: 'daoyuan-workshop-preview-private',
-      objectKeys: [key],
-    }, async (input, init) => {
-      const request = new Request(input, init);
-      methods.push(request.method);
-      if (request.method === 'HEAD') {
-        expect(request.url).toContain(`/${key}`);
-        expect(request.headers.get('authorization')).toContain('AWS4-HMAC-SHA256');
-        return new Response(null, { status: 404 });
-      }
-      return jsonResponse({ success: true, result: { key } });
-    });
-
-    expect(result).toEqual({ deletedObjectCount: 1 });
-    expect(methods).toEqual(['DELETE', 'HEAD']);
-  });
-
-  it('accepts an already absent Raw key only after a signed HEAD 404', async () => {
-    const methods: string[] = [];
-    const key = 'quarantine/01890d57-02d8-7cc1-98a1-123456789abc/source';
-    const result = await deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
-      accountId: 'a'.repeat(32),
-      apiToken: 'token',
-      accessKeyId: 'access-key',
-      secretAccessKey: 'secret-key',
-      bucketName: 'daoyuan-workshop-preview-private',
-      objectKeys: [key],
-    }, async (input, init) => {
-      const request = new Request(input, init);
-      methods.push(request.method);
-      if (request.method === 'HEAD') {
-        return new Response(null, { status: 404 });
-      }
-      return jsonResponse({
-        success: false,
-        result: null,
-        errors: [{ code: 10_007, message: 'NoSuchKey' }],
-      });
-    });
-
-    expect(result).toEqual({ deletedObjectCount: 0 });
-    expect(methods).toEqual(['DELETE', 'HEAD']);
-  });
-
-  it('rejects migration evidence while a deleted Raw key still answers HEAD', async () => {
-    const key = 'quarantine/01890d57-02d8-7cc1-98a1-123456789abc/source';
-    await expect(deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
-      accountId: 'a'.repeat(32),
-      apiToken: 'token',
-      accessKeyId: 'access-key',
-      secretAccessKey: 'secret-key',
-      bucketName: 'daoyuan-workshop-preview-private',
-      objectKeys: [key],
-    }, async (input, init) => {
-      const request = new Request(input, init);
-      return request.method === 'HEAD'
-        ? new Response(null, { status: 200 })
-        : jsonResponse({ success: true, result: { key } });
-    })).rejects.toMatchObject({
-      code: 'CLOUDFLARE_R2_OBJECT_ABSENCE_UNVERIFIED',
-    });
-  });
-
-  it('proves every non-Raw key and size survives exact deletion', () => {
-    const initial = {
-      name: 'daoyuan-workshop-preview-private',
-      objectCount: 3,
-      totalBytes: 18,
-      inventorySha256: 'a'.repeat(64),
-      objects: [
-        { key: 'packages/retained', size: 10 },
-        { key: 'quarantine/first/source', size: 3 },
-        { key: 'quarantine/second/source', size: 5 },
-      ],
-    } as const;
-    const removedKeys = new Set([
-      'quarantine/first/source',
-      'quarantine/second/source',
-    ]);
-
-    const exact = {
-      initial,
-      current: {
-        name: initial.name,
-        objectCount: 1,
-        totalBytes: 10,
-        inventorySha256: 'b'.repeat(64),
-        objects: [{ key: 'packages/retained', size: 10 }],
-      },
-      removedKeys,
-    } as const;
-    expect(workshopRebaselineCloudflareRetainedInventoryIsExact(exact))
-      .toBe(true);
-    expect(() => assertWorkshopRebaselineCloudflareRetainedInventory(exact))
-      .not.toThrow();
-    expect(() => assertWorkshopRebaselineCloudflareRetainedInventory({
-      initial,
-      current: {
-        name: initial.name,
-        objectCount: 0,
-        totalBytes: 0,
-        inventorySha256: 'c'.repeat(64),
-        objects: [],
-      },
-      removedKeys,
-    })).toThrow('Workshop Cloudflare R2 retained inventory changed');
-    expect(() => assertWorkshopRebaselineCloudflareRetainedInventory({
-      initial,
-      current: {
-        name: initial.name,
-        objectCount: 1,
-        totalBytes: 9,
-        inventorySha256: 'd'.repeat(64),
-        objects: [{ key: 'packages/retained', size: 9 }],
-      },
-      removedKeys,
-    })).toThrow('Workshop Cloudflare R2 retained inventory changed');
   });
 
   it('rejects ambiguous dot-segment object keys before deletion', async () => {

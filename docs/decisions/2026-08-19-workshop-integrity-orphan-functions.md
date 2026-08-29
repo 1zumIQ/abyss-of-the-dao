@@ -10,6 +10,11 @@
 >
 > 配套提案（代码面）：
 > [`2026-08-19-workshop-prelaunch-historical-compat-sweep.md`](./2026-08-19-workshop-prelaunch-historical-compat-sweep.md)
+>
+> 2026-08-29 supersession：本 ADR 删除孤儿函数的决策继续有效；其中四步/两步 checkout 数量与
+> catalog 身份已由
+> [`../compose/spec/workshop-database-single-baseline.md`](../compose/spec/workshop-database-single-baseline.md)
+> 的最终 baseline/integrity pair 取代，旧数字只保留为历史证据。
 
 ## Context
 

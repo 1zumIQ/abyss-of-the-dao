@@ -98,15 +98,9 @@ describe('Workshop migration plan contract', () => {
   it('accepts the committed migration plan', () => {
     const plan = readWorkshopMigrationPlan();
 
-    expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+    expect(plan.map(({ tag, phase }) => ({ tag, phase }))).toEqual([
       { tag: baselineTags[0], phase: 'baseline' },
       { tag: baselineTags[1], phase: 'integrity' },
-    ]);
-    expect(plan.map(({ phase }) => phase)).toEqual([
-      'baseline',
-      'integrity',
-      'rebaseline',
-      'rebaseline',
     ]);
     expect(plan.every((entry) => /^[0-9a-f]{64}$/u.test(entry.hash))).toBe(true);
     expect(plan.every((entry) => entry.statements.length > 0)).toBe(true);

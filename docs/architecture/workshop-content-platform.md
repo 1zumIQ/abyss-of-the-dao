@@ -1034,7 +1034,7 @@ db:migrate:production
 
 `db:generate` 根据 table schema 生成可审查 SQL；`db:check` 检查 migration
 history 冲突；`db:verify-rebaseline` 从固定旧 commit 的独立临时目录重放并逐
-对象比较 initial baseline pair；`:pg17` 变体只使用本地预缓存、固定 digest
+对象比较当前唯一 baseline/integrity pair；`:pg17` 变体只使用本地预缓存、固定 digest
 的无网络 PostgreSQL 17 容器验证目标 major，绝不连接远端。两个
 `db:migrate:*` 只把已提交 migration 应用到指定数据库。禁止使用
 `drizzle-kit push` 修改 Production，也禁止在 `next build`/`vinext build`、
@@ -1043,18 +1043,17 @@ Cloudflare/Vercel 部署构建入口、应用启动、普通请求、`pnpm dev` 
 migration。
 
 Workshop 当前基线收敛只有两个固定环境的根入口：
-`pnpm workshop:db:rebaseline:preview [--apply]` 与
-`pnpm workshop:db:rebaseline:production [--apply]`。workspace operator 归
+`pnpm workshop:db:rebaseline:preview --destructive-reset [--apply]` 与
+`pnpm workshop:db:rebaseline:production --destructive-reset [--apply]`。workspace operator 归
 `apps/workshop/tooling/database` 所有；根脚本只通过对应的隔离 environment 精确转发，不在根
 workspace 复制 provider、catalog 或对象账本逻辑。命令默认只读，并把 Neon、PostgreSQL、
 journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Workflow/deployment、
 对应环境两个 R2 bucket 的完整分页 inventory，以及 Registry 与数据库外部对象 ledger 组合成
-一次 go/no-go 证据。无额外 operation flag 时，dry-run 与 `--apply` 都只指向同桶
-Asset 原地 rebaseline：精确删除并 HEAD 确认旧 Raw 对象不存在，保留非 Raw R2
-对象与 Registry/Publication 身份，然后原地应用当前 migration lineage。旧的全量 R2
-purge、database reset 与 Registry 重建只能通过额外显式的 `--destructive-reset`
-选择；该 flag 不是当前 Asset 收敛路径，也不能因缺省 flag 或旧 `--asset-in-place`
-语义进入。两条命令都不能由 build、deploy、应用启动或 migration runner 隐式调用；
+一次 go/no-go 证据。`--destructive-reset` 是必需且唯一的 operation；缺少该 flag 或传入旧
+`--asset-in-place` 都直接拒绝，不能原地重写旧 journal、保留旧业务数据或继续历史 migration。
+dry-run 只采证，只有同时显式传入 `--apply` 且目标环境另行授权后，才执行完整 R2 purge、
+database reset、fresh 两步 apply、Registry 重建与验证。两条命令都不能由 build、deploy、应用启动
+或 migration runner 隐式调用；
 Production 入口存在不代表已获得 Production apply 或部署授权。
 
 operator 内部的证据采集、门禁判断、错误投影和步骤编排由环境无关的 rebaseline 模块实现；
@@ -1067,7 +1066,7 @@ Preview 与 Production 的 database、Worker、Hyperdrive、Workflow 和 R2 buck
 operator 用数据库内版本化 control record、环境唯一 advisory lock、database default
 read-only 与 fresh-connection readback 持久化维护 fence；恢复运行必须匹配同一环境、endpoint、
 role、Cloudflare account/resource、migration tree、catalog 和初始 R2 inventory。显式的
-`--destructive-reset` 分支在破坏性
+destructive-reset 路径在破坏性
 边界前紧邻确认 active Workflow、non-idle connection、open transaction 和数据库非终态 work
 均为 0，并完整分页枚举两个固定 bucket。对象先于数据库删除的顺序、partial failure、恢复
 checkpoint 与不可逆边界由
@@ -1087,10 +1086,11 @@ owner、ACL 和 default privileges 必须由独立安全策略核验。所有 re
 且脱敏的 code/stage/cause codes，并在内存异常链中保留 provider 原因及 operation/cleanup 的
 `AggregateError`，不得用空 `catch`、无条件 fallback 或 cleanup 忽略吞错。
 
-2026-08-14 Cloudflare Preview 已完成真实 rebaseline、兼容 Worker 部署、空 Registry 重建和
-正常验收；完成后 dry-run 为 `complete/idempotent-verify-only` 且 fence 已释放。Production 未
-执行。精确资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion
-evidence。
+2026-08-14 Cloudflare Preview 完成过当时基线的真实 rebaseline、兼容 Worker 部署、空 Registry
+重建和正常验收；该记录是历史证据。2026-08-29 的 current-only 单基线再次改变了 migration tree
+与 catalog compatibility tag，本轮未连接或改写 Preview/Production，因此已经 provisioned 的
+Workshop 数据库都必须在独立授权下按当前 destructive-reset 路径重建，不能把旧验收冒充当前状态。
+精确历史资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion evidence。
 
 常规迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交。Workshop 上线后，后续变更采用 forward-only 的 expand/backfill/validate/contract 方式；未上线期间的 direct rebaseline 必须原子更新完整本地 lineage 与证据，并通过单独授权的远端重置落地，不能混用普通 migrate 或自动 down migration。
 

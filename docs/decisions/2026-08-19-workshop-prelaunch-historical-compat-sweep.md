@@ -17,6 +17,11 @@
 >
 > 配套提案（数据库 catalog 面）：
 > [`2026-08-19-workshop-integrity-orphan-functions.md`](./2026-08-19-workshop-integrity-orphan-functions.md)
+>
+> 2026-08-29 supersession：本 ADR 的 current-only reader 清理继续有效；数据库 lineage 与
+> checkout-specific catalog 数字以
+> [`../compose/spec/workshop-database-single-baseline.md`](../compose/spec/workshop-database-single-baseline.md)
+> 的最终两步基线为准，下文旧环境状态和数量仅是当时证据。
 
 ## Context
 

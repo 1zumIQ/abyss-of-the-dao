@@ -13,7 +13,7 @@ describe('Workshop consolidation catalog reference', () => {
     const reference = await readWorkshopConsolidationReference();
 
     expect(reference.target.catalogSummary.tables.count).toBe(43);
-    expect(reference.target.catalogSummary.functions.count).toBe(84);
+    expect(reference.target.catalogSummary.functions.count).toBe(81);
     expect(reference.target.columns).toHaveLength(
       reference.target.catalogSummary.columns.count,
     );

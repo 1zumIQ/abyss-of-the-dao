@@ -49,24 +49,13 @@ VALUES ('2030-01-01T00:01:00Z'), ('2030-01-01T00:03:00Z')
     )).resolves.toBe(Date.parse('2030-01-01T00:03:00Z'));
   });
 
-  it('preserves the explicitly supported legacy asset lineage', async () => {
+  it('rejects the discarded upload-token expiry lineage', async () => {
     const database = await createUploadIntentDatabase(
       'upload_token_expires_at timestamptz NOT NULL',
     );
     await database.exec(`
 INSERT INTO workshop_image_upload_intents (upload_token_expires_at)
 VALUES ('2030-01-01T00:02:00Z')
-`);
-
-    await expect(readWorkshopRebaselineUploadGrantExpiresAt(
-      session(database),
-    )).resolves.toBe(Date.parse('2030-01-01T00:02:00Z'));
-  });
-
-  it('fails closed when the upload expiry lineage is ambiguous', async () => {
-    const database = await createUploadIntentDatabase(`
-upload_deadline_at timestamptz NOT NULL,
-upload_token_expires_at timestamptz NOT NULL
 `);
 
     const failure = await readWorkshopRebaselineUploadGrantExpiresAt(
@@ -80,8 +69,26 @@ upload_token_expires_at timestamptz NOT NULL
     });
   });
 
+  it('uses only the current upload deadline when legacy bytes coexist', async () => {
+    const database = await createUploadIntentDatabase(`
+upload_deadline_at timestamptz NOT NULL,
+upload_token_expires_at timestamptz NOT NULL
+`);
+    await database.exec(`
+INSERT INTO workshop_image_upload_intents (
+  upload_deadline_at,
+  upload_token_expires_at
+)
+VALUES ('2030-01-01T00:03:00Z', '2030-01-01T00:02:00Z')
+`);
+
+    await expect(readWorkshopRebaselineUploadGrantExpiresAt(
+      session(database),
+    )).resolves.toBe(Date.parse('2030-01-01T00:03:00Z'));
+  });
+
   it.each([
-    ['no supported expiry column', 'created_at timestamptz NOT NULL'],
+    ['no current expiry column', 'created_at timestamptz NOT NULL'],
     ['a parseable but incorrectly typed column', 'upload_deadline_at text NOT NULL'],
     ['a nullable expiry column', 'upload_deadline_at timestamptz'],
   ])('fails closed for %s', async (_case, column) => {

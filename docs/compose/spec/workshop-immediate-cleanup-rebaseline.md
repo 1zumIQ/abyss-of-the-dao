@@ -8,6 +8,11 @@ commits: "56fc32847, e134488c3, eeb22fb6f; final implementation remains in the l
 
 # Workshop Immediate Cleanup Rebaseline
 
+> 2026-08-29 lineage supersession：本规格交付的 event-driven Asset 运行时行为继续有效；其中把旧行
+> 原地改造成终态的第三份 migration、Raw/GC staging 与 `asset-in-place` operator 已由
+> [`workshop-database-single-baseline.md`](./workshop-database-single-baseline.md) 吸收到最终
+> baseline/integrity 并删除。下文原始验证数字保留为当时证据，不代表当前 journal 或 catalog 身份。
+
 ## [S1] Outcome
 
 Workshop 的上传、规范化、挂载和清理收敛为一个 current-only、短生命周期、Queue 驱动的契约：
