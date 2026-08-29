@@ -22,7 +22,7 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-r
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 /**
  * The current host contract depends on SillyTavern's single-character
- * merge/readback and chat-reload capabilities.
+ * merge/readback, character refresh, editor projection, and chat reload.
  */
 export const WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE =
   '>=1.17.0' as const;

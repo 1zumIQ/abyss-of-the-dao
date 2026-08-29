@@ -17,6 +17,8 @@ function withRequiredOwnerCapabilities(
     getContext?: (...args: unknown[]) => unknown;
   }> | undefined;
   const getContext = sillyTavern?.getContext;
+  const defaultGetOneCharacter = vi.fn(async () => undefined);
+  const defaultSelectCharacterById = vi.fn(async () => undefined);
   const defaultReloadCurrentChat = vi.fn(async () => undefined);
   return {
     document,
@@ -34,6 +36,8 @@ function withRequiredOwnerCapabilities(
               return {
                 getRequestHeaders: () => ({}),
                 getPresetManager: () => null,
+                getOneCharacter: defaultGetOneCharacter,
+                selectCharacterById: defaultSelectCharacterById,
                 reloadCurrentChat: defaultReloadCurrentChat,
                 ...(typeof context === 'object' && context !== null
                   ? context
@@ -477,7 +481,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(bridge).not.toHaveProperty('getExtensionStatus');
   });
 
-  it('accepts the SillyTavern 1.17 writer surface and requires chat reload', () => {
+  it('accepts the SillyTavern 1.17 character refresh surface', () => {
+    const getOneCharacter = vi.fn(async () => undefined);
+    const selectCharacterById = vi.fn(async () => undefined);
     const reloadCurrentChat = vi.fn(async () => undefined);
     const source = {
       eventOn: vi.fn(),
@@ -490,6 +496,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       builtin: { saveSettings: vi.fn(async () => undefined) },
       SillyTavern: {
         getContext: () => ({
+          getOneCharacter,
+          selectCharacterById,
           reloadCurrentChat,
         }),
       },
@@ -499,16 +507,25 @@ describe('Workshop Tavern lifecycle bridge', () => {
       withRequiredOwnerCapabilities(source),
     )).not.toThrow();
 
-    expect(() => createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities({
-        ...(source as unknown as Record<string, unknown>),
-        SillyTavern: {
-          getContext: () => ({
-            reloadCurrentChat: undefined,
-          }),
-        },
-      } as unknown as Window),
-    )).toThrow('reloadCurrentChat');
+    for (const missing of [
+      'getOneCharacter',
+      'selectCharacterById',
+      'reloadCurrentChat',
+    ] as const) {
+      expect(() => createWorkshopTavernOwnerBridge(
+        withRequiredOwnerCapabilities({
+          ...(source as unknown as Record<string, unknown>),
+          SillyTavern: {
+            getContext: () => ({
+              getOneCharacter,
+              selectCharacterById,
+              reloadCurrentChat,
+              [missing]: undefined,
+            }),
+          },
+        } as unknown as Window),
+      )).toThrow(missing);
+    }
   });
 
   it('writes partial managed Regex updates to the captured avatar', async () => {
@@ -523,10 +540,29 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const writeExtensionField = vi.fn(() => {
       throw new TypeError('legacy writer must not be called');
     });
-    const reloadCurrentChat = vi.fn(async () => {
+    const context: Record<string, unknown> = {
+      characterId: 2,
+      characters: {
+        2: {
+          name: '《道渊》v5.3',
+          avatar: '《道渊》v5.31.png',
+          data: { extensions: { regex_scripts: originalRegexes } },
+          json_data: JSON.stringify({
+            data: { extensions: { regex_scripts: originalRegexes } },
+          }),
+        },
+      },
+      extensionSettings: {
+        disabledExtensions: [],
+        character_allowed_regex: ['《道渊》v5.31.png'],
+      },
+      getRequestHeaders: () => ({ 'X-CSRF-Token': 'test' }),
+      writeExtensionField,
+    };
+    const getOneCharacter = vi.fn(async (avatar: string) => {
       expect(persistenceEvents).toEqual(['merge', 'readback']);
-      persistenceEvents.push('reload');
-      persistencePending = false;
+      expect(avatar).toBe('《道渊》v5.31.png');
+      persistenceEvents.push('refresh');
       const data = {
         extensions: { regex_scripts: structuredClone(persistedRegexes) },
       };
@@ -536,7 +572,29 @@ describe('Workshop Tavern lifecycle bridge', () => {
         data,
         json_data: JSON.stringify({ data }),
       };
-      setCharacterEditorJsonData(JSON.stringify({ data }));
+    });
+    const selectCharacterById = vi.fn(async (
+      characterId: number,
+      options: Readonly<{ switchMenu: boolean }>,
+    ) => {
+      expect(persistenceEvents).toEqual(['merge', 'readback', 'refresh']);
+      expect(characterId).toBe(2);
+      expect(options).toEqual({ switchMenu: false });
+      persistenceEvents.push('select');
+      const character = (context.characters as Record<number, {
+        json_data: string;
+      }>)[characterId]!;
+      setCharacterEditorJsonData(character.json_data);
+    });
+    const reloadCurrentChat = vi.fn(async () => {
+      expect(persistenceEvents).toEqual([
+        'merge',
+        'readback',
+        'refresh',
+        'select',
+      ]);
+      persistenceEvents.push('reload');
+      persistencePending = false;
     });
     const fetch = vi.fn(async (pathname: string, init: RequestInit) => {
       if (pathname === '/api/characters/get') {
@@ -567,26 +625,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }
       throw new TypeError(`Unexpected test request: ${pathname}`);
     });
-    const context: Record<string, unknown> = {
-      characterId: 2,
-      characters: {
-        2: {
-          name: '《道渊》v5.3',
-          avatar: '《道渊》v5.31.png',
-          data: { extensions: { regex_scripts: originalRegexes } },
-          json_data: JSON.stringify({
-            data: { extensions: { regex_scripts: originalRegexes } },
-          }),
-        },
-      },
-      extensionSettings: {
-        disabledExtensions: [],
-        character_allowed_regex: ['《道渊》v5.31.png'],
-      },
-      getRequestHeaders: () => ({ 'X-CSRF-Token': 'test' }),
-      writeExtensionField,
+    Object.assign(context, {
+      getOneCharacter,
+      selectCharacterById,
       reloadCurrentChat,
-    };
+    });
     setCharacterEditorJsonData(JSON.stringify({
       data: { extensions: { regex_scripts: originalRegexes } },
     }));
@@ -641,7 +684,15 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
 
     expect(writeExtensionField).not.toHaveBeenCalled();
-    expect(persistenceEvents).toEqual(['merge', 'readback', 'reload']);
+    expect(persistenceEvents).toEqual([
+      'merge',
+      'readback',
+      'refresh',
+      'select',
+      'reload',
+    ]);
+    expect(getOneCharacter).toHaveBeenCalledOnce();
+    expect(selectCharacterById).toHaveBeenCalledOnce();
     expect(reloadCurrentChat).toHaveBeenCalledOnce();
     expect(fetch.mock.calls.filter(([pathname]) => (
       pathname === '/api/characters/merge-attributes'
@@ -861,6 +912,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['readback mismatch', 'readback-mismatch' as const, 'persistence was not confirmed'],
     ['invalid readback response', 'invalid-readback' as const, 'persistence was not confirmed'],
     ['malformed readback JSON', 'malformed-readback' as const, 'Malformed character JSON'],
+    ['character refresh rejection', 'refresh' as const, 'Character refresh failed'],
+    ['editor refresh rejection', 'selection' as const, 'Character selection failed'],
     ['reload rejection', 'reload' as const, 'Chat reload failed'],
     ['current memory desynchronization', 'memory' as const, 'Regex state was not synchronized'],
     ['editor JSON desynchronization', 'json-data' as const, 'editor state was not synchronized'],
@@ -933,8 +986,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       },
       getRequestHeaders: () => ({}),
     };
-    const reloadCurrentChat = vi.fn(async () => {
-      if (failure === 'reload') throw new Error('Chat reload failed');
+    const getOneCharacter = vi.fn(async (avatar: string) => {
+      expect(avatar).toBe('target.png');
+      if (failure === 'refresh') throw new Error('Character refresh failed');
       if (failure !== 'memory') {
         const nextData = {
           extensions: { regex_scripts: structuredClone(persistedRegexes) },
@@ -946,11 +1000,29 @@ describe('Workshop Tavern lifecycle bridge', () => {
             ? JSON.stringify({ data })
             : JSON.stringify({ data: nextData }),
         };
-        if (failure !== 'editor') {
-          setCharacterEditorJsonData(JSON.stringify({ data: nextData }));
-        }
       }
     });
+    const selectCharacterById = vi.fn(async (
+      characterId: number,
+      options: Readonly<{ switchMenu: boolean }>,
+    ) => {
+      expect(characterId).toBe(1);
+      expect(options).toEqual({ switchMenu: false });
+      if (failure === 'selection') {
+        throw new Error('Character selection failed');
+      }
+      if (failure !== 'editor') {
+        const selected = (context.characters as Record<number, {
+          json_data: string;
+        }>)[characterId]!;
+        setCharacterEditorJsonData(selected.json_data);
+      }
+    });
+    const reloadCurrentChat = vi.fn(async () => {
+      if (failure === 'reload') throw new Error('Chat reload failed');
+    });
+    context.getOneCharacter = getOneCharacter;
+    context.selectCharacterById = selectCharacterById;
     context.reloadCurrentChat = reloadCurrentChat;
     const source = {
       fetch,
@@ -1005,11 +1077,25 @@ describe('Workshop Tavern lifecycle bridge', () => {
         'readback-mismatch',
         'invalid-readback',
         'malformed-readback',
+        'refresh',
+        'selection',
       ].includes(failure)
     ) {
       expect(reloadCurrentChat).not.toHaveBeenCalled();
     } else {
       expect(reloadCurrentChat).toHaveBeenCalledOnce();
+    }
+    if (
+      [
+        'merge',
+        'readback',
+        'readback-mismatch',
+        'invalid-readback',
+        'malformed-readback',
+      ].includes(failure)
+    ) {
+      expect(getOneCharacter).not.toHaveBeenCalled();
+      expect(selectCharacterById).not.toHaveBeenCalled();
     }
   });
 
@@ -1083,7 +1169,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     setCharacterEditorJsonData(JSON.stringify({
       data: { extensions: { regex_scripts: rawRegexes } },
     }));
-    const reloadCurrentChat = vi.fn(async () => {
+    const getOneCharacter = vi.fn(async (avatar: string) => {
+      expect(avatar).toBe('character.png');
       const characters = context.characters as Record<number, unknown>;
       const data = { extensions: { regex_scripts: structuredClone(persistedRegexes) } };
       characters[2] = {
@@ -1091,8 +1178,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
         data,
         json_data: JSON.stringify({ data }),
       };
-      setCharacterEditorJsonData(JSON.stringify({ data }));
     });
+    const selectCharacterById = vi.fn(async (
+      characterId: number,
+      options: Readonly<{ switchMenu: boolean }>,
+    ) => {
+      expect(characterId).toBe(2);
+      expect(options).toEqual({ switchMenu: false });
+      const selected = (context.characters as Record<number, {
+        json_data: string;
+      }>)[characterId]!;
+      setCharacterEditorJsonData(selected.json_data);
+    });
+    const reloadCurrentChat = vi.fn(async () => undefined);
+    context.getOneCharacter = getOneCharacter;
+    context.selectCharacterById = selectCharacterById;
     context.reloadCurrentChat = reloadCurrentChat;
     const source = {
       fetch,
@@ -1193,6 +1293,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ))).toEqual(['local-regex', 'built-in', 'new-managed', 'managed']);
     expect(persistedRegexes).not.toBe(rawRegexes);
     expect(rawRegexes[1]).toMatchObject({ disabled: true });
+    expect(getOneCharacter).toHaveBeenCalledOnce();
+    expect(selectCharacterById).toHaveBeenCalledOnce();
     expect(reloadCurrentChat).toHaveBeenCalledOnce();
     expect(replaceTavernRegexes).not.toHaveBeenCalled();
     expect(bridge).not.toHaveProperty('replaceTavernRegexes');
@@ -1660,7 +1762,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     setCharacterEditorJsonData(JSON.stringify({
       data: { extensions: {} },
     }));
-    const reloadCurrentChat = vi.fn(async () => {
+    const getOneCharacter = vi.fn(async (avatar: string) => {
+      expect(avatar).toBe('character.png');
       const data = {
         extensions: { regex_scripts: structuredClone(persistedRegexes) },
       };
@@ -1669,8 +1772,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
         data,
         json_data: JSON.stringify({ data }),
       };
-      setCharacterEditorJsonData(JSON.stringify({ data }));
     });
+    const selectCharacterById = vi.fn(async (
+      characterId: number,
+      options: Readonly<{ switchMenu: boolean }>,
+    ) => {
+      expect(characterId).toBe(3);
+      expect(options).toEqual({ switchMenu: false });
+      const selected = (context.characters as Record<number, {
+        json_data: string;
+      }>)[characterId]!;
+      setCharacterEditorJsonData(selected.json_data);
+    });
+    const reloadCurrentChat = vi.fn(async () => undefined);
+    context.getOneCharacter = getOneCharacter;
+    context.selectCharacterById = selectCharacterById;
     context.reloadCurrentChat = reloadCurrentChat;
     const source = {
       fetch,
@@ -1721,6 +1837,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       scriptName: 'First install',
       disabled: false,
     }]);
+    expect(getOneCharacter).toHaveBeenCalledOnce();
+    expect(selectCharacterById).toHaveBeenCalledOnce();
     expect(reloadCurrentChat).toHaveBeenCalledOnce();
     await expect((
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
