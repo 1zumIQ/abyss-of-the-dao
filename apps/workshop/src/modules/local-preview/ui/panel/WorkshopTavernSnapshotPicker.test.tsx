@@ -27,10 +27,13 @@ type WorkshopPreviewTavernOperation = WorkshopPreviewContextValue[
 ]['operation'];
 
 function createPreview(input: Readonly<{
+  bridge?: WorkshopPreviewContextValue['tavern']['bridge'];
   operation?: WorkshopPreviewTavernOperation;
   snapshotAvailable?: boolean;
   hasCard?: boolean;
   applicable?: boolean;
+  initializing?: boolean;
+  readOnly?: boolean;
   removalOnly?: boolean;
 }> = {}): WorkshopPreviewContextValue {
   const hasCard = input.hasCard ?? input.snapshotAvailable ?? false;
@@ -39,14 +42,20 @@ function createPreview(input: Readonly<{
     registry: { status: 'idle', source: null, error: null },
     actionError: null,
     tavern: {
-      bridge: READY_BRIDGE,
+      bridge: input.bridge ?? READY_BRIDGE,
       operation: input.operation ?? IDLE_OPERATION,
       snapshotAvailable: input.snapshotAvailable ?? false,
     },
     state: {
       card: hasCard ? {} : null,
-      readOnly: false,
-      analysis: input.applicable
+      readOnly: input.readOnly ?? false,
+      analysis: input.initializing
+        ? {
+            status: 'no-verdict',
+            verdict: null,
+            reason: 'initializing',
+          }
+        : input.applicable
         ? { status: 'verdict', verdict: 'valid-with-warnings', reason: null }
         : {
             status: 'no-verdict',
@@ -118,9 +127,66 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
   });
 
+  it('captures once after preview initialization and Tavern connection are ready', async () => {
+    const starting = createPreview({
+      bridge: { status: 'connecting' },
+      initializing: true,
+    });
+    const view = render(
+      <StrictMode>
+        <WorkshopTavernSnapshotPicker preview={starting}>
+          {({ action }) => action}
+        </WorkshopTavernSnapshotPicker>
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(starting.actions.activateTavernBridge).toHaveBeenCalled();
+    });
+    expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+
+    const ready = {
+      ...starting,
+      tavern: {
+        ...starting.tavern,
+        bridge: READY_BRIDGE,
+      },
+      state: {
+        ...starting.state,
+        analysis: {
+          status: 'no-verdict' as const,
+          verdict: null,
+          reason: 'pending-card-context' as const,
+        },
+      },
+    } satisfies WorkshopPreviewContextValue;
+    view.rerender(
+      <StrictMode>
+        <WorkshopTavernSnapshotPicker preview={ready}>
+          {({ action }) => action}
+        </WorkshopTavernSnapshotPicker>
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1);
+    });
+    view.rerender(
+      <StrictMode>
+        <WorkshopTavernSnapshotPicker preview={ready}>
+          {({ action }) => action}
+        </WorkshopTavernSnapshotPicker>
+      </StrictMode>,
+    );
+    expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it('projects capture state and delegates the capture transaction', () => {
     const preview = createPreview();
     const view = renderPicker(preview);
+
+    expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+    vi.mocked(preview.actions.captureTavernSnapshot).mockClear();
 
     fireEvent.click(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
@@ -139,11 +205,24 @@ describe('WorkshopTavernSnapshotPicker', () => {
   });
 
   it('relabels capture after a Tavern baseline is available', () => {
-    renderPicker(createPreview({ hasCard: true, snapshotAvailable: true }));
+    const preview = createPreview({ hasCard: true, snapshotAvailable: true });
+    renderPicker(preview);
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
       { name: '重新读取' },
     )).toBeEnabled();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('does not replace a read-only preview with an automatic capture', () => {
+    const preview = createPreview({ readOnly: true });
+    renderPicker(preview);
+
+    expect(within(screen.getByLabelText('桌面操作')).getByRole(
+      'button',
+      { name: '读取当前角色' },
+    )).toBeDisabled();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('does not offer apply without an imported Tavern baseline', () => {
@@ -184,6 +263,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
       name: '确认应用到 SillyTavern',
     })).toBeEnabled();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
     first.unmount();
 
     renderPicker(preview);
@@ -254,19 +334,21 @@ describe('WorkshopTavernSnapshotPicker', () => {
   });
 
   it('projects Provider-owned Tavern failures and leaves capture retryable', () => {
-    renderPicker(createPreview({
+    const preview = createPreview({
       operation: {
         status: 'failed',
         action: 'capture',
         message: '读取当前角色失败：操作未完成，请重试。',
       },
-    }));
+    });
+    renderPicker(preview);
 
     expect(screen.getByRole('alert')).toHaveTextContent('操作未完成');
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
       { name: '读取当前角色' },
     )).toBeEnabled();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
   it('delegates prepare, apply, and cancellation without owning their state', () => {
