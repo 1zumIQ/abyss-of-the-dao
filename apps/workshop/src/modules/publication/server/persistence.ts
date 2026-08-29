@@ -230,7 +230,9 @@ export type MaterializeReleaseResult = Readonly<{
  */
 /** Completes the mutable success state after an exact release exists. */
 export type CompletePublicationFinalizationRecord = MaterializeReleaseRecord;
-export type CompletePublicationFinalizationResult = MaterializeReleaseResult;
+export type CompletePublicationFinalizationResult = MaterializeReleaseResult & Readonly<{
+  cleanupOutboxIds: readonly string[];
+}>;
 
 export type RecordPublicationFailureRecord = Readonly<{
   releasePublicationId: string;

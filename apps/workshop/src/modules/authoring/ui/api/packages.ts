@@ -27,14 +27,17 @@ function packageRequest(init?: RequestInit): RequestInit {
   };
 }
 
-export function createNextVersionDraft(packageRecordId: string) {
+export function createNextVersionDraft(
+  packageRecordId: string,
+  clientRequestId: string,
+) {
   return requestData(
     `/workshop/api/authoring/packages/${encoded(packageRecordId)}/next-version`,
     createdNextVersionDraftSchemaV1,
     packageRequest(
       jsonRequest('POST', {
         schemaVersion: 1,
-        data: {},
+        data: { clientRequestId },
       }),
     ),
   );

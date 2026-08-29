@@ -1,10 +1,10 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { reviewDiffDataSchemaV1 } from '@/modules/content-diff/domain';
 import {
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
   projectReviewDiffDataTransport,
-  reviewDiffDataSchemaV1,
   reviewDiffDataTransportSchemaV1,
   type ReviewDiffDataTransportV1,
 } from '@/modules/review/domain';
@@ -14,10 +14,7 @@ import {
   workshopDraftIdSchema,
 } from './contracts';
 
-/**
- * Kept as an authoring-facing alias for the established public contract.
- * Review and authoring now share one bounded diff projection.
- */
+/** Authoring and Review share the same bounded browser projection. */
 export const WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS =
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS;
 

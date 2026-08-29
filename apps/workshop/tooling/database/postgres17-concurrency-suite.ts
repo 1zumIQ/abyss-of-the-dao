@@ -24,6 +24,12 @@ const invariantStateSchema = z.object({
   registryStatus: z.string(),
   revokedAdminCount: z.number().int().nonnegative(),
 }).strict();
+const creationIntentHardDeleteStateSchema = z.object({
+  activeIntentCount: z.number().int().nonnegative(),
+  intentCount: z.number().int().nonnegative(),
+  packageCount: z.number().int().nonnegative(),
+  workflowCount: z.number().int().nonnegative(),
+}).strict();
 
 type ConcurrencyCaseEvidence = Readonly<{
   backendCount: 2;
@@ -47,6 +53,12 @@ type DraftWriteGuardEvidence = Readonly<{
   sameTransactionCasAndSliceSucceeded: true;
 }>;
 
+type CreationIntentHardDeleteEvidence = Readonly<{
+  aggregateRemoved: true;
+  intentRetained: true;
+  resultAddressCleared: true;
+}>;
+
 const ids = Object.freeze({
   adminA: '01990000-0000-7000-8000-000000000001',
   adminB: '01990000-0000-7000-8000-000000000002',
@@ -59,6 +71,7 @@ const ids = Object.freeze({
   omittedBasePackage: '01990000-0000-7000-8000-000000000024',
   omittedBaseWorkItem: '01990000-0000-7000-8000-000000000025',
   omittedBaseDraft: '01990000-0000-7000-8000-000000000026',
+  omittedBaseRequest: '01990000-0000-7000-8000-000000000061',
   mismatchedBasePackage: '01990000-0000-7000-8000-000000000027',
   mismatchedBaseWorkItem: '01990000-0000-7000-8000-000000000028',
   mismatchedBaseDraft: '01990000-0000-7000-8000-000000000029',
@@ -534,6 +547,17 @@ insert into workshop_authoring_drafts (
   ${sqlLiteral(ids.quotaOwner)}::uuid
 );
 
+insert into workshop_package_creation_intents (
+  created_by_profile_id, client_request_id, command_hash,
+  package_record_id, work_item_id
+) values (
+  ${sqlLiteral(ids.quotaOwner)}::uuid,
+  ${sqlLiteral(ids.omittedBaseRequest)}::uuid,
+  ${sqlLiteral('7'.repeat(64))},
+  ${sqlLiteral(ids.omittedBasePackage)}::uuid,
+  ${sqlLiteral(ids.omittedBaseWorkItem)}::uuid
+);
+
 insert into workshop_unpublished_quota_allocations (
   package_record_id, work_item_id, content_owner_profile_id, content_bytes
 ) values (
@@ -670,10 +694,65 @@ async function readDirectCount(
   return Number(lines[0]);
 }
 
+async function verifyCreationIntentHardDelete(
+  port: Postgres17SqlPort,
+  database: string,
+): Promise<CreationIntentHardDeleteEvidence> {
+  await port.execute(
+    database,
+    `
+delete from workshop_packages
+where package_record_id = ${sqlLiteral(ids.omittedBasePackage)}::uuid;
+`,
+    'PostgreSQL 17 creation intent hard delete',
+  );
+  const rows = await port.queryJsonRows(
+    database,
+    `
+select
+  (
+    select count(*)::int from workshop_packages
+    where package_record_id = ${sqlLiteral(ids.omittedBasePackage)}::uuid
+  ) as "packageCount",
+  (
+    select count(*)::int from workshop_package_version_workflows
+    where work_item_id = ${sqlLiteral(ids.omittedBaseWorkItem)}::uuid
+  ) as "workflowCount",
+  (
+    select count(*)::int from workshop_package_creation_intents
+    where created_by_profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
+      and client_request_id = ${sqlLiteral(ids.omittedBaseRequest)}::uuid
+  ) as "intentCount",
+  (
+    select count(*)::int from workshop_package_creation_intents
+    where created_by_profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
+      and client_request_id = ${sqlLiteral(ids.omittedBaseRequest)}::uuid
+      and (package_record_id is not null or work_item_id is not null)
+  ) as "activeIntentCount"
+`,
+    'PostgreSQL 17 creation intent hard-delete state',
+  );
+  const state = creationIntentHardDeleteStateSchema.parse(rows[0]);
+  if (
+    state.packageCount !== 0
+    || state.workflowCount !== 0
+    || state.intentCount !== 1
+    || state.activeIntentCount !== 0
+  ) {
+    throw new Error('PostgreSQL 17 did not retain the terminal creation intent');
+  }
+  return {
+    aggregateRemoved: true,
+    intentRetained: true,
+    resultAddressCleared: true,
+  };
+}
+
 export async function verifyPostgres17ConcurrentInvariants(
   port: Postgres17SqlPort,
   database: string,
 ): Promise<Readonly<{
+  creationIntentHardDelete: CreationIntentHardDeleteEvidence;
   draftWriteGuards: DraftWriteGuardEvidence;
   draftRevisionCas: ConcurrencyCaseEvidence;
   lastActiveAdministrator: ConcurrencyCaseEvidence;
@@ -691,6 +770,10 @@ export async function verifyPostgres17ConcurrentInvariants(
     verifyOmittedDraftBaseInitialization(port, database),
     verifyMismatchedDraftBaseRejected(port, database),
   ]);
+  const creationIntentHardDelete = await verifyCreationIntentHardDelete(
+    port,
+    database,
+  );
 
   const [
     draftRevisionCas,
@@ -848,6 +931,7 @@ select
   }
 
   return {
+    creationIntentHardDelete,
     draftWriteGuards: {
       laterTransactionSliceRejected,
       mismatchedBaseInsertRejected,

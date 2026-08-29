@@ -190,7 +190,7 @@ async function main(): Promise<void> {
     const targetLineage = await freezeWorkshopMigrationLineage(resolve(
       temporaryDirectory,
       'target-lineage',
-    ), reference.target.migrationCount);
+    ));
     if (targetLineage.journalSha256 !== reference.target.journalSha256) {
       throw new Error('Target migration journal differs from its reference');
     }
@@ -223,8 +223,8 @@ async function main(): Promise<void> {
       reference.target.catalogSummary,
       'Target catalog summary differs from its reference',
     );
-    if (targetSummary.tables.count !== 42) {
-      throw new Error(`Target catalog has ${targetSummary.tables.count} tables; expected 42`);
+    if (targetSummary.tables.count !== 43) {
+      throw new Error(`Target catalog has ${targetSummary.tables.count} tables; expected 43`);
     }
     if (sha256(JSON.stringify(targetManifest))
         !== reference.target.catalogManifestSha256) {

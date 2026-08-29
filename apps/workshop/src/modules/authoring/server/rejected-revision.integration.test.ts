@@ -342,8 +342,8 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     ]);
     await testDatabase.database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, base_release_id, status,
-        created_by_profile_id, completed_at
+        work_item_id, package_record_id, base_release_id,
+        status, created_by_profile_id, completed_at
       ) values (
         $1, $2, $3, $4::workshop_work_item_status, $5,
         case when $4 = 'rejected' then statement_timestamp() else null end
@@ -370,7 +370,8 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
           work_item_id, package_record_id, status, created_by_profile_id
         ) values (
           '01890d57-02d8-7cc1-98a1-123456789a31',
-          '01890d57-02d8-7cc1-98a1-123456789a30', 'draft', $1
+          '01890d57-02d8-7cc1-98a1-123456789a30',
+          'draft', $1
         )
       `, [ownerProfileId]);
       await testDatabase.database.query(`

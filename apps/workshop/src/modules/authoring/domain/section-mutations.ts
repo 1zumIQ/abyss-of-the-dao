@@ -5,9 +5,6 @@ import {
   draftStylePathSchemaV1,
   labelSchema,
   normalizedTextSchema,
-  packageSummaryInputSchema,
-  workshopPackageTagsSchema,
-  packageTitleInputSchema,
   type ReadonlyAuthoringDraftDataV1,
 } from '@/modules/content/domain';
 
@@ -16,6 +13,7 @@ import {
   WorkshopAuthoringError,
   workshopDraftIdSchema,
 } from './contracts';
+import { workshopAuthoringBasicValueSchemaV1 } from './editor-read-model';
 
 const draftSectionMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
@@ -24,11 +22,9 @@ const draftSectionMutationAddressSchemaV1 = draftSectionMutationBodySchemaV1.ext
   draftId: workshopDraftIdSchema,
 });
 
-const updateDraftBasicBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
-  version: normalizedTextSchema,
-  displayName: packageTitleInputSchema,
-  summary: packageSummaryInputSchema,
-  tags: workshopPackageTagsSchema,
+const updateDraftBasicBodyDataSchemaV1 = z.object({
+  ...workshopAuthoringBasicValueSchemaV1.shape,
+  expectedRevision: z.number().int().nonnegative().safe(),
 });
 
 export const updateDraftBasicBodySchemaV1 = createEnvelopeSchema(

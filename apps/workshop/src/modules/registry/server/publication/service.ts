@@ -144,6 +144,7 @@ export type CreateWorkshopRegistryPublicationServiceOptions<Transaction> = Reado
   contentBaseUrl: string;
   loadCardManifests: RegistryPublicationCardManifestLoader;
   publicationBusiness: WorkshopRegistryPublicationBusinessPort;
+  deferCleanupOutbox?: (outboxId: string) => void;
   generateId?: () => string;
   now?: () => string;
 }>;
@@ -1399,7 +1400,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     currentEtag: string,
     recovery: 'committed' | 'recovered',
   ): Promise<PublicationWorkflowPublishRegistryResult> {
-    const result = await runTransaction(async (transaction) => {
+    const committed = await runTransaction(async (transaction) => {
       const observedRequest = await registryPersistence.readRequest(
         transaction,
         registryFence.requestId,
@@ -1467,11 +1468,24 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         }),
       );
       return Object.freeze({
-        releaseId: completed.releaseId,
-        changed: materialized.changed || registryFinalized.changed || completed.changed,
+        result: Object.freeze({
+          releaseId: completed.releaseId,
+          changed: materialized.changed || registryFinalized.changed || completed.changed,
+        }),
+        cleanupOutboxIds: completed.cleanupOutboxIds,
       });
     });
-    return publicationBusiness.parsePublishRegistryResult({ ...result, recovery });
+    for (const outboxId of committed.cleanupOutboxIds) {
+      try {
+        options.deferCleanupOutbox?.(outboxId);
+      } catch {
+        // The committed Outbox row remains available for reconciliation.
+      }
+    }
+    return publicationBusiness.parsePublishRegistryResult({
+      ...committed.result,
+      recovery,
+    });
   }
 
   async function switchPointerAndFinalize<Result>(

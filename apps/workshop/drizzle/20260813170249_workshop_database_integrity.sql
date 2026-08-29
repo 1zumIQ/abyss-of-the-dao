@@ -421,262 +421,124 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_image_upload_intent_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-  raw_reservation_bytes bigint := OLD.declared_byte_length;
-  normalized_reservation_bytes bigint := 8388608;
-  peak_reservation_bytes bigint := OLD.declared_byte_length + 8388608;
-  raw_completion_changed boolean :=
-    NEW.raw_deleted_at IS DISTINCT FROM OLD.raw_deleted_at
-    OR NEW.raw_reconciled_at IS DISTINCT FROM OLD.raw_reconciled_at;
-  current_cleanup_completed boolean := coalesce((
-    OLD.cleanup_lease_id IS NOT NULL
-    AND OLD.cleanup_lease_expires_at >= NEW.raw_reconciled_at
-    AND OLD.raw_deleted_at IS NULL
-    AND OLD.raw_reconciled_at IS NULL
-    AND NEW.raw_deleted_at IS NOT NULL
-    AND NEW.raw_reconciled_at IS NOT NULL
-    AND NEW.raw_deleted_at >= OLD.raw_reconcile_until_at
-    AND NEW.raw_reconciled_at >= NEW.raw_deleted_at
-    AND NEW.cleanup_lease_id IS NULL
-    AND NEW.cleanup_lease_acquired_at IS NULL
-    AND NEW.cleanup_lease_expires_at IS NULL
-    AND NEW.cleanup_failure_code IS NULL
-    AND NEW.cleanup_next_attempt_at IS NULL
-  ), false);
+	normalized_reservation_bytes bigint := 8388608;
+	peak_reservation_bytes bigint := OLD.declared_byte_length + 8388608;
 BEGIN
-  IF NEW.upload_intent_id IS DISTINCT FROM OLD.upload_intent_id
-    OR NEW.client_request_id IS DISTINCT FROM OLD.client_request_id
-    OR NEW.owner_profile_id IS DISTINCT FROM OLD.owner_profile_id
-    OR NEW.environment IS DISTINCT FROM OLD.environment
-    OR NEW.quarantine_pathname IS DISTINCT FROM OLD.quarantine_pathname
-    OR NEW.declared_byte_length IS DISTINCT FROM OLD.declared_byte_length
-    OR NEW.private_object_id IS DISTINCT FROM OLD.private_object_id
-    OR NEW.upload_token_expires_at IS DISTINCT FROM OLD.upload_token_expires_at
-    OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
-    OR NEW.raw_reconcile_until_at IS DISTINCT FROM OLD.raw_reconcile_until_at
-    OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
-    RAISE EXCEPTION 'Workshop image upload intent identity is immutable'
-      USING ERRCODE = '23514';
-  END IF;
+	IF NEW.upload_intent_id IS DISTINCT FROM OLD.upload_intent_id
+		OR NEW.client_request_id IS DISTINCT FROM OLD.client_request_id
+		OR NEW.owner_profile_id IS DISTINCT FROM OLD.owner_profile_id
+		OR NEW.environment IS DISTINCT FROM OLD.environment
+		OR NEW.declared_byte_length IS DISTINCT FROM OLD.declared_byte_length
+		OR NEW.declared_media_type IS DISTINCT FROM OLD.declared_media_type
+		OR NEW.private_object_id IS DISTINCT FROM OLD.private_object_id
+		OR NEW.upload_deadline_at IS DISTINCT FROM OLD.upload_deadline_at
+		OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+		RAISE EXCEPTION 'Workshop image upload intent identity is immutable'
+			USING ERRCODE = '23514';
+	END IF;
 
-  IF NEW.package_record_id IS DISTINCT FROM OLD.package_record_id
-    AND NOT (
-      OLD.package_record_id IS NOT NULL
-      AND NEW.package_record_id IS NULL
-      AND pg_trigger_depth() > 1
-    ) THEN
-    RAISE EXCEPTION 'Workshop image upload intent package lineage is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.draft_id IS DISTINCT FROM OLD.draft_id
-    AND NOT (
-      OLD.draft_id IS NOT NULL
-      AND NEW.draft_id IS NULL
-      AND pg_trigger_depth() > 1
-    ) THEN
-    RAISE EXCEPTION 'Workshop image upload intent draft lineage is immutable'
-      USING ERRCODE = '23514';
-  END IF;
+	IF NEW.package_record_id IS DISTINCT FROM OLD.package_record_id
+		AND NOT (
+			OLD.package_record_id IS NOT NULL
+			AND NEW.package_record_id IS NULL
+			AND pg_trigger_depth() > 1
+		) THEN
+		RAISE EXCEPTION 'Workshop image upload intent package lineage is immutable'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.draft_id IS DISTINCT FROM OLD.draft_id
+		AND NOT (
+			OLD.draft_id IS NOT NULL
+			AND NEW.draft_id IS NULL
+			AND pg_trigger_depth() > 1
+		) THEN
+		RAISE EXCEPTION 'Workshop image upload intent draft lineage is immutable'
+			USING ERRCODE = '23514';
+	END IF;
 
-  IF OLD.uploaded_at IS NOT NULL AND (
-    NEW.uploaded_byte_length IS DISTINCT FROM OLD.uploaded_byte_length
-    OR NEW.uploaded_content_type IS DISTINCT FROM OLD.uploaded_content_type
-    OR NEW.uploaded_etag IS DISTINCT FROM OLD.uploaded_etag
-    OR NEW.uploaded_at IS DISTINCT FROM OLD.uploaded_at
-  ) THEN
-    RAISE EXCEPTION 'Workshop uploaded image metadata is immutable'
-      USING ERRCODE = '23514';
-  END IF;
+	IF NEW.reserved_bytes > OLD.reserved_bytes THEN
+		RAISE EXCEPTION 'Workshop image quota reservation cannot be restored'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.reserved_bytes IS DISTINCT FROM OLD.reserved_bytes
+		AND NOT (
+			OLD.state = 'reserved'
+			AND OLD.reserved_bytes = peak_reservation_bytes
+			AND NEW.reserved_bytes IN (normalized_reservation_bytes, 0)
+			OR OLD.state = 'processing'
+			AND OLD.reserved_bytes = normalized_reservation_bytes
+			AND NEW.reserved_bytes = 0
+		) THEN
+		RAISE EXCEPTION 'Workshop image quota reservation may only release owned components'
+			USING ERRCODE = '23514';
+	END IF;
 
-  IF NEW.reserved_bytes > OLD.reserved_bytes THEN
-    RAISE EXCEPTION 'Workshop image quota reservation cannot be restored'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.reserved_bytes IS DISTINCT FROM OLD.reserved_bytes
-    AND NOT (
-      (OLD.reserved_bytes = peak_reservation_bytes
-        AND NEW.reserved_bytes IN (
-          raw_reservation_bytes,
-          normalized_reservation_bytes,
-          0
-        ))
-      OR (OLD.reserved_bytes IN (
-          raw_reservation_bytes,
-          normalized_reservation_bytes
-        ) AND NEW.reserved_bytes = 0)
-    ) THEN
-    RAISE EXCEPTION 'Workshop image quota reservation components are immutable until release'
-      USING ERRCODE = '23514';
-  END IF;
-  IF OLD.reserved_bytes <> 0 AND NEW.reserved_bytes = 0 AND EXISTS (
-    SELECT 1
-    FROM workshop_private_image_objects AS object
-    WHERE object.source_upload_intent_id = NEW.upload_intent_id
-      AND object.state IN ('planned', 'abandoning')
-  ) THEN
-    RAISE EXCEPTION 'Workshop image quota cannot be released before canonical cleanup'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.reserved_bytes IS DISTINCT FROM OLD.reserved_bytes
-    AND NOT (
-      (OLD.reserved_bytes = peak_reservation_bytes
-        AND NEW.reserved_bytes = raw_reservation_bytes
-        AND NOT EXISTS (
-          SELECT 1
-          FROM workshop_private_image_objects AS object
-          WHERE object.source_upload_intent_id = NEW.upload_intent_id
-            AND object.state IN ('planned', 'abandoning')
-        ))
-      OR (OLD.reserved_bytes IN (
-          peak_reservation_bytes,
-          raw_reservation_bytes
-        )
-        AND NEW.reserved_bytes = 0
-        AND current_cleanup_completed)
-      OR (OLD.reserved_bytes = peak_reservation_bytes
-        AND NEW.reserved_bytes = normalized_reservation_bytes
-        AND current_cleanup_completed)
-      OR (OLD.reserved_bytes = normalized_reservation_bytes
-        AND NEW.reserved_bytes = 0
-        AND OLD.raw_reconciled_at IS NOT NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM workshop_private_image_objects AS object
-          WHERE object.source_upload_intent_id = NEW.upload_intent_id
-            AND object.state IN ('planned', 'abandoning')
-        ))
-    ) THEN
-    RAISE EXCEPTION 'Workshop image quota component release is not cleanup-owned'
-      USING ERRCODE = '23514';
-  END IF;
+	IF OLD.quota_released_at IS NOT NULL
+		AND NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at THEN
+		RAISE EXCEPTION 'Workshop upload quota release fact is immutable'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at
+		AND NOT (
+			OLD.quota_released_at IS NULL
+			AND NEW.quota_released_at IS NOT NULL
+			AND OLD.reserved_bytes > 0
+			AND NEW.reserved_bytes = 0
+		) THEN
+		RAISE EXCEPTION 'Workshop upload quota release must settle the remaining reservation'
+			USING ERRCODE = '23514';
+	END IF;
 
-  IF OLD.raw_deleted_at IS NOT NULL
-    AND NEW.raw_deleted_at IS DISTINCT FROM OLD.raw_deleted_at THEN
-    RAISE EXCEPTION 'Workshop raw image deletion fact is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  IF OLD.raw_reconciled_at IS NOT NULL
-    AND NEW.raw_reconciled_at IS DISTINCT FROM OLD.raw_reconciled_at THEN
-    RAISE EXCEPTION 'Workshop raw image reconciliation fact is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  IF raw_completion_changed AND NOT current_cleanup_completed THEN
-    RAISE EXCEPTION 'Workshop raw image reconciliation requires a current final cleanup lease'
-      USING ERRCODE = '23514';
-  END IF;
-  IF raw_completion_changed AND (
-    (EXISTS (
-      SELECT 1
-      FROM workshop_private_image_objects AS object
-      WHERE object.source_upload_intent_id = NEW.upload_intent_id
-        AND object.state IN ('planned', 'abandoning')
-    ) AND NEW.reserved_bytes <> normalized_reservation_bytes)
-    OR (NOT EXISTS (
-      SELECT 1
-      FROM workshop_private_image_objects AS object
-      WHERE object.source_upload_intent_id = NEW.upload_intent_id
-        AND object.state IN ('planned', 'abandoning')
-    ) AND NEW.reserved_bytes <> 0)
-  ) THEN
-    RAISE EXCEPTION 'Workshop raw cleanup must release exactly its reservation component'
-      USING ERRCODE = '23514';
-  END IF;
+	IF OLD.ready_at IS NOT NULL AND NEW.ready_at IS DISTINCT FROM OLD.ready_at THEN
+		RAISE EXCEPTION 'Workshop image ready fact is immutable' USING ERRCODE = '23514';
+	END IF;
+	IF OLD.attachment_fingerprint IS NOT NULL AND (
+		NEW.attachment_fingerprint IS DISTINCT FROM OLD.attachment_fingerprint
+		OR NEW.attached_asset_id IS DISTINCT FROM OLD.attached_asset_id
+		OR NEW.attached_draft_revision IS DISTINCT FROM OLD.attached_draft_revision
+		OR NEW.attached_at IS DISTINCT FROM OLD.attached_at
+	) THEN
+		RAISE EXCEPTION 'Workshop image attachment result is immutable'
+			USING ERRCODE = '23514';
+	END IF;
+	IF OLD.failed_at IS NOT NULL AND (
+		NEW.failure_code IS DISTINCT FROM OLD.failure_code
+		OR NEW.failed_at IS DISTINCT FROM OLD.failed_at
+	) THEN
+		RAISE EXCEPTION 'Workshop image failure fact is immutable' USING ERRCODE = '23514';
+	END IF;
+	IF OLD.expired_at IS NOT NULL AND NEW.expired_at IS DISTINCT FROM OLD.expired_at THEN
+		RAISE EXCEPTION 'Workshop image expiry fact is immutable' USING ERRCODE = '23514';
+	END IF;
 
-  IF OLD.quota_released_at IS NOT NULL
-    AND NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at THEN
-    RAISE EXCEPTION 'Workshop upload quota release fact is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at AND NOT (
-    OLD.quota_released_at IS NULL
-    AND NEW.quota_released_at IS NOT NULL
-    AND NEW.reserved_bytes = 0
-    AND (
-      current_cleanup_completed
-      OR (
-        OLD.raw_reconciled_at IS NOT NULL
-        AND NEW.raw_reconciled_at = OLD.raw_reconciled_at
-        AND NOT EXISTS (
-          SELECT 1
-          FROM workshop_private_image_objects AS object
-          WHERE object.source_upload_intent_id = NEW.upload_intent_id
-            AND object.state IN ('planned', 'abandoning')
-        )
-      )
-    )
-  ) THEN
-    RAISE EXCEPTION 'Workshop upload quota release requires completed raw and canonical cleanup'
-      USING ERRCODE = '23514';
-  END IF;
+	IF NEW.attempt_count < OLD.attempt_count THEN
+		RAISE EXCEPTION 'Workshop image normalization attempt count cannot decrease'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.lease_id IS DISTINCT FROM OLD.lease_id
+		AND NEW.lease_id IS NOT NULL
+		AND NEW.attempt_count <= OLD.attempt_count THEN
+		RAISE EXCEPTION 'Workshop image normalization lease requires a new attempt'
+			USING ERRCODE = '23514';
+	END IF;
+	IF OLD.state = 'reserved' AND NEW.state = 'processing'
+		AND clock_timestamp() >= OLD.upload_deadline_at THEN
+		RAISE EXCEPTION 'Workshop image upload admission deadline has elapsed'
+			USING ERRCODE = '23514';
+	END IF;
 
-  IF OLD.ready_at IS NOT NULL AND NEW.ready_at IS DISTINCT FROM OLD.ready_at THEN
-    RAISE EXCEPTION 'Workshop image ready fact is immutable' USING ERRCODE = '23514';
-  END IF;
-  IF OLD.attachment_fingerprint IS NOT NULL AND (
-    NEW.attachment_fingerprint IS DISTINCT FROM OLD.attachment_fingerprint
-    OR NEW.attached_asset_id IS DISTINCT FROM OLD.attached_asset_id
-    OR NEW.attached_draft_revision IS DISTINCT FROM OLD.attached_draft_revision
-    OR NEW.attached_at IS DISTINCT FROM OLD.attached_at
-  ) THEN
-    RAISE EXCEPTION 'Workshop image attachment result is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  IF OLD.failed_at IS NOT NULL AND (
-    NEW.failure_code IS DISTINCT FROM OLD.failure_code
-    OR NEW.failed_at IS DISTINCT FROM OLD.failed_at
-  ) THEN
-    RAISE EXCEPTION 'Workshop image failure fact is immutable' USING ERRCODE = '23514';
-  END IF;
-  IF OLD.expired_at IS NOT NULL AND NEW.expired_at IS DISTINCT FROM OLD.expired_at THEN
-    RAISE EXCEPTION 'Workshop image expiry fact is immutable' USING ERRCODE = '23514';
-  END IF;
-
-  IF NEW.attempt_count < OLD.attempt_count THEN
-    RAISE EXCEPTION 'Workshop image normalization attempt count cannot decrease'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.cleanup_attempt_count < OLD.cleanup_attempt_count THEN
-    RAISE EXCEPTION 'Workshop raw cleanup attempt count cannot decrease'
-      USING ERRCODE = '23514';
-  END IF;
-  IF OLD.cleanup_next_attempt_at IS NOT NULL
-    AND NEW.cleanup_next_attempt_at IS NOT NULL
-    AND NEW.cleanup_next_attempt_at < OLD.cleanup_next_attempt_at
-    AND NOT (
-      OLD.cleanup_lease_id IS NOT NULL
-      AND OLD.cleanup_lease_expires_at >= NEW.updated_at
-      AND NEW.cleanup_lease_id IS NULL
-      AND NEW.cleanup_next_attempt_at = OLD.raw_reconcile_until_at
-      AND NEW.updated_at < OLD.raw_reconcile_until_at
-    ) THEN
-    RAISE EXCEPTION 'Workshop raw cleanup retry time cannot move backward'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.cleanup_lease_id IS DISTINCT FROM OLD.cleanup_lease_id
-    AND NEW.cleanup_lease_id IS NOT NULL
-    AND NEW.cleanup_attempt_count <= OLD.cleanup_attempt_count THEN
-    RAISE EXCEPTION 'Workshop raw cleanup lease requires a new attempt'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.lease_id IS DISTINCT FROM OLD.lease_id
-    AND NEW.state = 'processing'
-    AND NEW.attempt_count <= OLD.attempt_count THEN
-    RAISE EXCEPTION 'Workshop image normalization lease renewal requires a new attempt'
-      USING ERRCODE = '23514';
-  END IF;
-
-  IF NOT (
-    (OLD.state = 'reserved' AND NEW.state IN ('reserved', 'uploaded', 'failed', 'expired'))
-    OR (OLD.state = 'uploaded' AND NEW.state IN ('uploaded', 'processing', 'failed', 'expired'))
-    OR (OLD.state = 'processing' AND NEW.state IN ('processing', 'uploaded', 'ready', 'failed', 'expired'))
-    OR (OLD.state = 'ready' AND NEW.state IN ('ready', 'attached', 'failed', 'expired'))
-    OR (OLD.state = 'attached' AND NEW.state = 'attached')
-    OR (OLD.state = 'failed' AND NEW.state = 'failed')
-    OR (OLD.state = 'expired' AND NEW.state = 'expired')
-  ) THEN
-    RAISE EXCEPTION 'Invalid Workshop image upload intent state transition'
-      USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
+	IF NOT (
+		OLD.state = 'reserved' AND NEW.state IN ('reserved', 'processing', 'failed', 'expired')
+		OR OLD.state = 'processing' AND NEW.state IN ('processing', 'ready', 'failed', 'expired')
+		OR OLD.state = 'ready' AND NEW.state IN ('ready', 'attached', 'failed', 'expired')
+		OR OLD.state = 'attached' AND NEW.state = 'attached'
+		OR OLD.state = 'failed' AND NEW.state = 'failed'
+		OR OLD.state = 'expired' AND NEW.state = 'expired'
+	) THEN
+		RAISE EXCEPTION 'Invalid Workshop image upload intent state transition'
+			USING ERRCODE = '23514';
+	END IF;
+	RETURN NEW;
 END;
 $function$;
 --> statement-breakpoint
@@ -1144,9 +1006,6 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_private_image_object_update()
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
-DECLARE
-	reconciliation_horizon timestamp with time zone :=
-		OLD.pending_delete_at + interval '30 minutes';
 BEGIN
 	IF NEW.private_object_id IS DISTINCT FROM OLD.private_object_id
 		OR NEW.source_upload_intent_id IS DISTINCT FROM OLD.source_upload_intent_id
@@ -1174,9 +1033,17 @@ BEGIN
 		RAISE EXCEPTION 'Workshop private image package lineage is immutable'
 			USING ERRCODE = '23514';
 	END IF;
-	IF OLD.state <> 'planned' AND (
+
+	IF (
 		NEW.blob_url IS DISTINCT FROM OLD.blob_url
 		OR NEW.etag IS DISTINCT FROM OLD.etag
+	) AND NOT (
+		OLD.state = 'planned'
+		AND NEW.state = 'active'
+		AND OLD.blob_url IS NULL
+		AND OLD.etag IS NULL
+		AND NEW.blob_url IS NOT NULL
+		AND NEW.etag IS NOT NULL
 	) THEN
 		RAISE EXCEPTION 'Workshop private image storage identity is immutable'
 			USING ERRCODE = '23514';
@@ -1201,37 +1068,19 @@ BEGIN
 			USING ERRCODE = '23514';
 	END IF;
 
+	IF OLD.quota_released_at IS NOT NULL
+		AND NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at THEN
+		RAISE EXCEPTION 'Workshop private image quota settlement fact is immutable'
+			USING ERRCODE = '23514';
+	END IF;
 	IF NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at
 		AND NOT (
 			OLD.quota_released_at IS NULL
 			AND NEW.quota_released_at IS NOT NULL
-			AND OLD.state = 'active'
-			AND NEW.state IN ('active', 'pending_delete')
-			AND NEW.mutable_reference_count = 0
-			AND NOT EXISTS (
-				SELECT 1
-				FROM workshop_unpublished_private_image_allocations AS allocation
-				WHERE allocation.private_object_id = NEW.private_object_id
-			)
-			OR pg_trigger_depth() > 1
-			AND OLD.quota_released_at IS NOT NULL
-			AND NEW.quota_released_at IS NULL
-			AND OLD.state = 'active'
-			AND NEW.state = 'active'
-			AND EXISTS (
-				SELECT 1
-				FROM workshop_unpublished_private_image_allocations AS allocation
-				WHERE allocation.private_object_id = NEW.private_object_id
-					AND allocation.package_record_id = NEW.package_record_id
-			)
+			AND OLD.state = 'pending_delete'
+			AND NEW.state = 'deleted'
 		) THEN
-		RAISE EXCEPTION 'Workshop private image quota transition is not allocation-owned'
-			USING ERRCODE = '23514';
-	END IF;
-	IF OLD.quota_released_at IS NOT NULL
-		AND NEW.quota_released_at IS DISTINCT FROM OLD.quota_released_at
-		AND NEW.quota_released_at IS NOT NULL THEN
-		RAISE EXCEPTION 'Workshop private image quota release fact is immutable'
+		RAISE EXCEPTION 'Workshop private image quota releases only after physical settlement'
 			USING ERRCODE = '23514';
 	END IF;
 	IF OLD.pending_delete_at IS NOT NULL
@@ -1249,21 +1098,7 @@ BEGIN
 	END IF;
 	IF OLD.delete_next_attempt_at IS NOT NULL
 		AND NEW.delete_next_attempt_at IS NOT NULL
-		AND NEW.delete_next_attempt_at < OLD.delete_next_attempt_at
-		AND NOT (
-			OLD.state IN ('abandoning', 'abandoned')
-			AND OLD.delete_lease_id IS NOT NULL
-			AND OLD.delete_lease_expires_at >= NEW.updated_at
-			AND NEW.delete_lease_id IS NULL
-			AND NEW.delete_next_attempt_at = coalesce(
-				OLD.reconcile_until_at,
-				reconciliation_horizon
-			)
-			AND NEW.updated_at < coalesce(
-				OLD.reconcile_until_at,
-				reconciliation_horizon
-			)
-		) THEN
+		AND NEW.delete_next_attempt_at < OLD.delete_next_attempt_at THEN
 		RAISE EXCEPTION 'Workshop private image delete retry time cannot move backward'
 			USING ERRCODE = '23514';
 	END IF;
@@ -1286,16 +1121,14 @@ BEGIN
 			AND intent.draft_id IS NOT NULL
 			AND intent.state = 'processing'
 			AND intent.lease_id IS NOT NULL
-			AND intent.lease_expires_at > clock_timestamp()
-			AND intent.expires_at > clock_timestamp()
+			AND intent.upload_deadline_at > clock_timestamp()
 		FOR UPDATE OF intent;
 		IF NOT FOUND THEN
 			RAISE EXCEPTION 'Workshop private image activation requires its current normalization lease'
 				USING ERRCODE = '23514';
 		END IF;
 	END IF;
-
-	IF OLD.state = 'planned' AND NEW.state = 'abandoning' AND NOT EXISTS (
+	IF OLD.state = 'planned' AND NEW.state = 'pending_delete' AND NOT EXISTS (
 		SELECT 1
 		FROM workshop_image_upload_intents AS intent
 		WHERE intent.upload_intent_id = NEW.source_upload_intent_id
@@ -1303,13 +1136,11 @@ BEGIN
 				intent.state IN ('failed', 'expired')
 				OR intent.package_record_id IS NULL
 				OR intent.draft_id IS NULL
-				OR intent.expires_at <= clock_timestamp()
 			)
 	) THEN
-		RAISE EXCEPTION 'Workshop private image abandonment requires a revoked source intent'
+		RAISE EXCEPTION 'Workshop private image cleanup requires a revoked source intent'
 			USING ERRCODE = '23514';
 	END IF;
-
 	IF OLD.state = 'pending_delete' AND NEW.state = 'deleted' AND (
 		OLD.delete_lease_id IS NULL
 		OR OLD.delete_lease_expires_at < NEW.deleted_at
@@ -1317,106 +1148,17 @@ BEGIN
 		RAISE EXCEPTION 'Workshop private image deletion requires a current delete lease'
 			USING ERRCODE = '23514';
 	END IF;
-	IF OLD.state = 'abandoning' AND NEW.state = 'abandoned' AND (
-		OLD.delete_lease_id IS NULL
-		OR OLD.delete_lease_expires_at < NEW.deleted_at
-	) THEN
-		RAISE EXCEPTION 'Workshop private image abandonment requires a current delete lease'
-			USING ERRCODE = '23514';
-	END IF;
 
 	IF NOT (
-		OLD.state = 'planned' AND NEW.state IN ('planned', 'active', 'abandoning')
+		OLD.state = 'planned' AND NEW.state IN ('planned', 'active', 'pending_delete')
 		OR OLD.state = 'active' AND NEW.state IN ('active', 'pending_delete')
 		OR OLD.state = 'pending_delete' AND NEW.state IN ('pending_delete', 'deleted')
-		OR OLD.state = 'abandoning' AND NEW.state IN ('abandoning', 'abandoned')
 		OR OLD.state = 'deleted' AND NEW.state = 'deleted'
-		OR OLD.state = 'abandoned' AND NEW.state = 'abandoned'
 	) THEN
 		RAISE EXCEPTION 'Invalid Workshop private image object state transition'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_private_image_reconciliation_update()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-  reconciliation_horizon timestamp with time zone :=
-    OLD.pending_delete_at + interval '30 minutes';
-  effective_horizon timestamp with time zone :=
-    coalesce(OLD.reconcile_until_at, reconciliation_horizon);
-BEGIN
-  IF NEW.reconcile_until_at IS DISTINCT FROM OLD.reconcile_until_at AND NOT (
-    OLD.state = 'abandoning'
-    AND NEW.state = 'abandoned'
-    AND OLD.reconcile_until_at IS NULL
-    AND NEW.reconcile_until_at = reconciliation_horizon
-  ) THEN
-    RAISE EXCEPTION 'Workshop private image reconciliation horizon is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-
-  IF NEW.state = 'abandoning'
-    AND NEW.updated_at < reconciliation_horizon
-    AND NEW.delete_next_attempt_at > reconciliation_horizon THEN
-    RAISE EXCEPTION 'Workshop abandoning private image retry exceeds its reconciliation horizon'
-      USING ERRCODE = '23514';
-  END IF;
-
-  IF OLD.state = 'abandoning' AND NEW.state = 'abandoned' AND (
-    NEW.reconcile_until_at IS NULL
-    OR NEW.delete_lease_id IS NOT NULL
-    OR NEW.delete_lease_acquired_at IS NOT NULL
-    OR NEW.delete_lease_expires_at IS NOT NULL
-    OR NEW.delete_failure_code IS NOT NULL
-    OR (
-      NEW.reconciled_at IS NULL
-      AND (
-        NEW.updated_at >= reconciliation_horizon
-        OR NEW.delete_next_attempt_at IS NULL
-        OR NEW.delete_next_attempt_at > reconciliation_horizon
-      )
-    )
-    OR (
-      NEW.reconciled_at IS NOT NULL
-      AND (
-        NEW.reconciled_at < reconciliation_horizon
-        OR NEW.delete_next_attempt_at IS NOT NULL
-      )
-    )
-  ) THEN
-    RAISE EXCEPTION 'Workshop abandoned private image requires a bounded reconciliation schedule'
-      USING ERRCODE = '23514';
-  END IF;
-
-  IF OLD.reconciled_at IS NOT NULL
-    AND NEW.reconciled_at IS DISTINCT FROM OLD.reconciled_at THEN
-    RAISE EXCEPTION 'Workshop private image reconciliation fact is immutable'
-      USING ERRCODE = '23514';
-  END IF;
-  IF NEW.reconciled_at IS DISTINCT FROM OLD.reconciled_at AND NOT (
-    OLD.state IN ('abandoning', 'abandoned')
-    AND NEW.state = 'abandoned'
-    AND OLD.reconciled_at IS NULL
-    AND NEW.reconciled_at IS NOT NULL
-    AND OLD.delete_lease_id IS NOT NULL
-    AND OLD.delete_lease_expires_at >= NEW.reconciled_at
-    AND NEW.reconciled_at >= effective_horizon
-    AND NEW.delete_lease_id IS NULL
-    AND NEW.delete_lease_acquired_at IS NULL
-    AND NEW.delete_lease_expires_at IS NULL
-    AND NEW.delete_failure_code IS NULL
-    AND NEW.delete_next_attempt_at IS NULL
-  ) THEN
-    RAISE EXCEPTION 'Workshop private image reconciliation requires a current final lease'
-      USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
 END;
 $function$;
 --> statement-breakpoint
@@ -2738,6 +2480,18 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_submission_private_reference()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF EXISTS (
+			SELECT 1
+			FROM workshop_release_publications
+			WHERE submission_id = NEW.submission_id
+				AND status = 'succeeded'
+		) THEN
+			RAISE EXCEPTION 'Succeeded Workshop Submission cannot regain private image references'
+				USING ERRCODE = '23514';
+		END IF;
+		RETURN NEW;
+	END IF;
 	IF TG_OP = 'UPDATE' THEN
 		RAISE EXCEPTION 'Workshop submission private image references are immutable'
 			USING ERRCODE = '23514';
@@ -2745,6 +2499,63 @@ BEGIN
 	IF pg_trigger_depth() > 1 AND NOT EXISTS (
 		SELECT 1 FROM workshop_submissions
 		WHERE submission_id = OLD.submission_id
+	) THEN
+		RETURN OLD;
+	END IF;
+	IF EXISTS (
+		SELECT 1
+		FROM workshop_release_publications AS publication
+		JOIN workshop_package_releases AS release
+			ON release.release_publication_id = publication.release_publication_id
+			AND release.release_id = publication.planned_release_id
+			AND release.package_record_id = publication.package_record_id
+		JOIN workshop_package_release_authoring_snapshots AS snapshot
+			ON snapshot.release_id = release.release_id
+			AND snapshot.source_submission_id = publication.submission_id
+		JOIN workshop_package_release_assets AS release_asset
+			ON release_asset.release_id = release.release_id
+			AND release_asset.package_record_id = release.package_record_id
+			AND release_asset.asset_id = OLD.asset_id
+		JOIN workshop_release_publication_objects AS public_object
+			ON public_object.object_id = release_asset.object_id
+			AND public_object.release_publication_id = publication.release_publication_id
+			AND public_object.package_record_id = publication.package_record_id
+			AND public_object.asset_id = release_asset.asset_id
+		JOIN workshop_private_image_objects AS private_object
+			ON private_object.private_object_id = OLD.private_object_id
+			AND private_object.package_record_id = publication.package_record_id
+			AND private_object.blob_id = OLD.blob_id
+		JOIN workshop_registry_publication_requests AS registry_request
+			ON registry_request.kind = 'release_published'
+			AND registry_request.release_publication_id = publication.release_publication_id
+			AND registry_request.planned_release_id = release.release_id
+			AND registry_request.package_record_id = release.package_record_id
+		JOIN workshop_registry_objects AS release_document
+			ON release_document.kind = 'release_document'
+			AND release_document.release_publication_id = publication.release_publication_id
+			AND release_document.planned_release_id = release.release_id
+		WHERE publication.submission_id = OLD.submission_id
+			AND publication.status = 'succeeded'
+			AND registry_request.status = 'succeeded'
+			AND registry_request.environment = release.environment
+			AND release_document.status = 'verified'
+			AND release_document.environment = release.environment
+			AND public_object.kind = 'asset'
+			AND public_object.store = 'public'
+			AND public_object.status = 'verified'
+			AND public_object.environment = release.environment
+			AND private_object.environment = release.environment
+			AND private_object.state = 'active'
+			AND private_object.quota_released_at IS NULL
+			AND public_object.blob_id = OLD.blob_id
+			AND public_object.blob_id = private_object.blob_id
+			AND public_object.sha256 = private_object.sha256
+			AND public_object.mime_type = private_object.mime_type
+			AND public_object.normalizer_version = private_object.normalizer_version
+			AND public_object.width = private_object.width
+			AND public_object.height = private_object.height
+			AND public_object.byte_length = private_object.byte_length
+			AND public_object.blur_data_url = private_object.blur_data_url
 	) THEN
 		RETURN OLD;
 	END IF;
@@ -3255,6 +3066,61 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_guard_package_creation_intent()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF NEW.package_record_id IS NULL
+			OR NEW.work_item_id IS NULL
+			OR NOT EXISTS (
+				SELECT 1
+				FROM workshop_package_version_workflows AS workflow
+				JOIN workshop_authoring_drafts AS draft
+					ON draft.work_item_id = workflow.work_item_id
+				WHERE workflow.package_record_id = NEW.package_record_id
+					AND workflow.work_item_id = NEW.work_item_id
+					AND workflow.created_by_profile_id = NEW.created_by_profile_id
+			) THEN
+			RAISE EXCEPTION 'Workshop package creation intent requires its actor-owned workflow and Draft'
+				USING ERRCODE = '23514';
+		END IF;
+		RETURN NEW;
+	END IF;
+	IF TG_OP = 'DELETE' THEN
+		RAISE EXCEPTION 'Workshop package creation intent is permanent'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.created_by_profile_id IS DISTINCT FROM OLD.created_by_profile_id
+		OR NEW.client_request_id IS DISTINCT FROM OLD.client_request_id
+		OR NEW.command_hash IS DISTINCT FROM OLD.command_hash
+		OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+		RAISE EXCEPTION 'Workshop package creation intent identity is immutable'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.package_record_id IS NOT DISTINCT FROM OLD.package_record_id
+		AND NEW.work_item_id IS NOT DISTINCT FROM OLD.work_item_id THEN
+		RETURN NEW;
+	END IF;
+	IF OLD.package_record_id IS NOT NULL
+		AND OLD.work_item_id IS NOT NULL
+		AND NEW.package_record_id IS NULL
+		AND NEW.work_item_id IS NULL
+		AND pg_trigger_depth() > 1
+		AND NOT EXISTS (
+			SELECT 1 FROM workshop_package_version_workflows
+			WHERE package_record_id = OLD.package_record_id
+				AND work_item_id = OLD.work_item_id
+		) THEN
+		RETURN NEW;
+	END IF;
+	RAISE EXCEPTION 'Workshop package creation intent result is immutable'
+		USING ERRCODE = '23514';
+END;
+$function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_work_item_transition()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3365,115 +3231,16 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_release_package_private_image_quota()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	owner_row record;
-	object_row record;
-BEGIN
-	-- Package deletion already owns the package lock. Acquire all affected
-	-- usage rows before private objects to preserve the global lock order.
-	FOR owner_row IN
-		SELECT DISTINCT object.owner_profile_id
-		FROM workshop_private_image_objects AS object
-		WHERE object.package_record_id = OLD.package_record_id
-		ORDER BY object.owner_profile_id
-	LOOP
-		PERFORM 1
-		FROM workshop_profile_usage
-		WHERE profile_id = owner_row.owner_profile_id
-		FOR UPDATE;
-		IF NOT FOUND THEN
-			RAISE EXCEPTION 'Private image owner usage ledger is missing during package deletion'
-				USING ERRCODE = '23514';
-		END IF;
-	END LOOP;
-
-	FOR object_row IN
-		SELECT object.private_object_id
-		FROM workshop_private_image_objects AS object
-		WHERE object.package_record_id = OLD.package_record_id
-			AND object.state = 'active'
-			AND object.reference_count = 0
-			AND object.quota_released_at IS NULL
-		ORDER BY object.owner_profile_id, object.private_object_id
-		FOR UPDATE
-	LOOP
-		PERFORM workshop_release_private_image_quota_if_unallocated(
-			object_row.private_object_id
-		);
-	END LOOP;
-	RETURN OLD;
-END;
-$function$;
---> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_release_private_image_quota_if_unallocated(target_private_object_id uuid)
- RETURNS void
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	object_row record;
-BEGIN
-	SELECT owner_profile_id, byte_length, state, mutable_reference_count,
-		quota_released_at
-	INTO object_row
-	FROM workshop_private_image_objects
-	WHERE private_object_id = target_private_object_id
-	FOR UPDATE;
-	IF NOT FOUND
-		OR object_row.state <> 'active'
-		OR object_row.quota_released_at IS NOT NULL
-		OR object_row.mutable_reference_count > 0
-		OR EXISTS (
-			SELECT 1
-			FROM workshop_unpublished_private_image_allocations
-			WHERE private_object_id = target_private_object_id
-		) THEN
-		RETURN;
-	END IF;
-
-	UPDATE workshop_profile_usage
-	SET unpublished_private_blob_bytes = unpublished_private_blob_bytes
-			- object_row.byte_length,
-		updated_at = clock_timestamp()
-	WHERE profile_id = object_row.owner_profile_id
-		AND unpublished_private_blob_bytes >= object_row.byte_length;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop private image quota ledger is inconsistent during release'
-			USING ERRCODE = '23514';
-	END IF;
-
-	UPDATE workshop_private_image_objects
-	SET quota_released_at = clock_timestamp(),
-		updated_at = clock_timestamp()
-	WHERE private_object_id = target_private_object_id
-		AND state = 'active'
-		AND quota_released_at IS NULL
-		AND mutable_reference_count = 0;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop private image changed during quota release'
-			USING ERRCODE = '23514';
-	END IF;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_sync_private_image_reference_count()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-	target_work_item_id uuid;
-	target_owner_profile_id uuid;
 	target_mutable_count integer;
 BEGIN
 	IF TG_OP = 'INSERT' THEN
-		SELECT draft.work_item_id
-		INTO target_work_item_id
+		PERFORM 1
 		FROM workshop_authoring_drafts AS draft
 		JOIN workshop_package_version_workflows AS workflow
 			ON workflow.work_item_id = draft.work_item_id
@@ -3489,29 +3256,13 @@ BEGIN
 				USING ERRCODE = '23514';
 		END IF;
 
-		SELECT object.owner_profile_id
-		INTO target_owner_profile_id
-		FROM workshop_private_image_objects AS object
-		WHERE object.private_object_id = NEW.private_object_id
-			AND object.package_record_id = NEW.package_record_id;
-		IF NOT FOUND THEN
-			RAISE EXCEPTION 'Private image object does not belong to package'
-				USING ERRCODE = '23514';
-		END IF;
-		PERFORM 1
-		FROM workshop_profile_usage
-		WHERE profile_id = target_owner_profile_id
-		FOR UPDATE;
-		IF NOT FOUND THEN
-			RAISE EXCEPTION 'Private image owner usage ledger is missing'
-				USING ERRCODE = '23514';
-		END IF;
 		SELECT object.mutable_reference_count
 		INTO target_mutable_count
 		FROM workshop_private_image_objects AS object
 		WHERE object.private_object_id = NEW.private_object_id
 			AND object.package_record_id = NEW.package_record_id
 			AND object.state = 'active'
+			AND object.quota_released_at IS NULL
 		FOR UPDATE;
 		IF NOT FOUND THEN
 			RAISE EXCEPTION 'Private image object is not active and referenceable'
@@ -3543,27 +3294,14 @@ BEGIN
 		RETURN NEW;
 	END IF;
 
-	SELECT object.owner_profile_id
-	INTO target_owner_profile_id
-	FROM workshop_private_image_objects AS object
-	WHERE object.private_object_id = OLD.private_object_id;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Private image object is missing during reference deletion'
-			USING ERRCODE = '23514';
-	END IF;
-	PERFORM 1
-	FROM workshop_profile_usage
-	WHERE profile_id = target_owner_profile_id
-	FOR UPDATE;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Private image owner usage ledger is missing'
-			USING ERRCODE = '23514';
-	END IF;
 	PERFORM 1
 	FROM workshop_private_image_objects
 	WHERE private_object_id = OLD.private_object_id
 	FOR UPDATE;
-
+	IF NOT FOUND THEN
+		RAISE EXCEPTION 'Private image object is missing during reference deletion'
+			USING ERRCODE = '23514';
+	END IF;
 	UPDATE workshop_private_image_objects
 	SET reference_count = reference_count - 1,
 		mutable_reference_count = mutable_reference_count - 1,
@@ -3596,9 +3334,6 @@ BEGIN
 		WHERE package_record_id = OLD.package_record_id
 			AND private_object_id = OLD.private_object_id;
 	END IF;
-	PERFORM workshop_release_private_image_quota_if_unallocated(
-		OLD.private_object_id
-	);
 	RETURN OLD;
 END;
 $function$;
@@ -3609,12 +3344,11 @@ CREATE OR REPLACE FUNCTION public.workshop_sync_submission_private_image_referen
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-	target_owner_profile_id uuid;
 	target_package_record_id uuid;
 BEGIN
 	IF TG_OP = 'INSERT' THEN
-		SELECT object.owner_profile_id, submission.package_record_id
-		INTO target_owner_profile_id, target_package_record_id
+		SELECT submission.package_record_id
+		INTO target_package_record_id
 		FROM workshop_private_image_objects AS object
 		JOIN workshop_submissions AS submission
 			ON submission.submission_id = NEW.submission_id
@@ -3631,14 +3365,7 @@ BEGIN
 			RAISE EXCEPTION 'Submission private image is outside the current allocation'
 				USING ERRCODE = '23514';
 		END IF;
-		PERFORM 1
-		FROM workshop_profile_usage
-		WHERE profile_id = target_owner_profile_id
-		FOR UPDATE;
-		IF NOT FOUND THEN
-			RAISE EXCEPTION 'Submission private image owner usage ledger is missing'
-				USING ERRCODE = '23514';
-		END IF;
+
 		PERFORM 1
 		FROM workshop_private_image_objects
 		WHERE private_object_id = NEW.private_object_id
@@ -3660,26 +3387,14 @@ BEGIN
 		RETURN NEW;
 	END IF;
 
-	SELECT object.owner_profile_id
-	INTO target_owner_profile_id
-	FROM workshop_private_image_objects AS object
-	WHERE object.private_object_id = OLD.private_object_id;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Submission private image object is missing during deletion'
-			USING ERRCODE = '23514';
-	END IF;
-	PERFORM 1
-	FROM workshop_profile_usage
-	WHERE profile_id = target_owner_profile_id
-	FOR UPDATE;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Submission private image owner usage ledger is missing'
-			USING ERRCODE = '23514';
-	END IF;
 	PERFORM 1
 	FROM workshop_private_image_objects
 	WHERE private_object_id = OLD.private_object_id
 	FOR UPDATE;
+	IF NOT FOUND THEN
+		RAISE EXCEPTION 'Submission private image object is missing during deletion'
+			USING ERRCODE = '23514';
+	END IF;
 	UPDATE workshop_private_image_objects
 	SET reference_count = reference_count - 1,
 		unreferenced_at = CASE WHEN reference_count = 1 THEN clock_timestamp() ELSE NULL END,
@@ -3691,9 +3406,6 @@ BEGIN
 		RAISE EXCEPTION 'Submission private image retention count is inconsistent'
 			USING ERRCODE = '23514';
 	END IF;
-	PERFORM workshop_release_private_image_quota_if_unallocated(
-		OLD.private_object_id
-	);
 	RETURN OLD;
 END;
 $function$;
@@ -3772,61 +3484,19 @@ CREATE OR REPLACE FUNCTION public.workshop_sync_unpublished_private_image_usage(
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
-DECLARE
-	object_row record;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		PERFORM workshop_release_private_image_quota_if_unallocated(OLD.private_object_id);
 		RETURN OLD;
 	END IF;
-
-	SELECT owner_profile_id, byte_length
-	INTO object_row
-	FROM workshop_private_image_objects
-	WHERE private_object_id = NEW.private_object_id
-		AND package_record_id = NEW.package_record_id
-		AND state = 'active';
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop allocated private image is not active in its package'
-			USING ERRCODE = '23514';
-	END IF;
-
 	PERFORM 1
-	FROM workshop_profile_usage
-	WHERE profile_id = object_row.owner_profile_id
-	FOR UPDATE;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop allocated private image owner ledger is missing'
-			USING ERRCODE = '23514';
-	END IF;
-	SELECT owner_profile_id, byte_length, quota_released_at
-	INTO object_row
 	FROM workshop_private_image_objects
 	WHERE private_object_id = NEW.private_object_id
 		AND package_record_id = NEW.package_record_id
 		AND state = 'active'
-	FOR UPDATE;
+		AND quota_released_at IS NULL;
 	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop allocated private image changed while locking quota'
+		RAISE EXCEPTION 'Workshop allocated private image is not retained in its package'
 			USING ERRCODE = '23514';
-	END IF;
-
-	IF object_row.quota_released_at IS NOT NULL THEN
-		UPDATE workshop_profile_usage
-		SET unpublished_private_blob_bytes = unpublished_private_blob_bytes
-				+ object_row.byte_length,
-			updated_at = clock_timestamp()
-		WHERE profile_id = object_row.owner_profile_id;
-		UPDATE workshop_private_image_objects
-		SET quota_released_at = NULL,
-			updated_at = clock_timestamp()
-		WHERE private_object_id = NEW.private_object_id
-			AND state = 'active'
-			AND quota_released_at IS NOT NULL;
-		IF NOT FOUND THEN
-			RAISE EXCEPTION 'Workshop private image changed during quota allocation'
-				USING ERRCODE = '23514';
-		END IF;
 	END IF;
 	RETURN NEW;
 END;
@@ -3934,25 +3604,25 @@ CREATE OR REPLACE FUNCTION public.workshop_validate_image_ready_commit()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF NEW.reserved_bytes <> NEW.declared_byte_length
-    OR NEW.raw_deleted_at IS NOT NULL
-    OR NEW.raw_reconciled_at IS NOT NULL
-    OR NEW.quota_released_at IS NOT NULL
-    OR NEW.cleanup_next_attempt_at IS NULL
-    OR NOT EXISTS (
-      SELECT 1
-      FROM workshop_private_image_objects AS object
-      WHERE object.source_upload_intent_id = NEW.upload_intent_id
-        AND object.private_object_id = NEW.private_object_id
-        AND object.owner_profile_id = NEW.owner_profile_id
-        AND object.environment = NEW.environment
-        AND object.state = 'active'
-        AND object.quota_released_at IS NULL
-    ) THEN
-    RAISE EXCEPTION 'Workshop image ready state requires its active private object and raw cleanup schedule'
-      USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
+	IF NEW.reserved_bytes <> 0
+		OR NEW.quota_released_at IS NULL
+		OR NEW.ready_at >= NEW.upload_deadline_at
+		OR NOT EXISTS (
+			SELECT 1
+			FROM workshop_private_image_objects AS object
+			WHERE object.source_upload_intent_id = NEW.upload_intent_id
+				AND object.private_object_id = NEW.private_object_id
+				AND object.owner_profile_id = NEW.owner_profile_id
+				AND object.package_record_id IS NOT DISTINCT FROM NEW.package_record_id
+				AND object.environment = NEW.environment
+				AND object.state = 'active'
+				AND object.reference_count = 0
+				AND object.quota_released_at IS NULL
+		) THEN
+		RAISE EXCEPTION 'Workshop image ready state requires its active retained private object'
+			USING ERRCODE = '23514';
+	END IF;
+	RETURN NEW;
 END;
 $function$;
 --> statement-breakpoint
@@ -4244,27 +3914,26 @@ CREATE OR REPLACE FUNCTION public.workshop_validate_private_image_activation_com
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM workshop_image_upload_intents AS intent
-    JOIN workshop_private_image_objects AS object
-      ON object.source_upload_intent_id = intent.upload_intent_id
-    WHERE object.private_object_id = NEW.private_object_id
-      AND object.owner_profile_id = intent.owner_profile_id
-      AND object.environment = intent.environment
-      AND object.state = 'active'
-      AND object.quota_released_at IS NULL
-      AND intent.state IN ('ready', 'attached')
-      AND intent.reserved_bytes = intent.declared_byte_length
-      AND intent.raw_deleted_at IS NULL
-      AND intent.raw_reconciled_at IS NULL
-      AND intent.quota_released_at IS NULL
-      AND intent.cleanup_next_attempt_at IS NOT NULL
-  ) THEN
-    RAISE EXCEPTION 'Workshop private image activation and upload finalization must commit together'
-      USING ERRCODE = '23514';
-  END IF;
-  RETURN NEW;
+	IF NOT EXISTS (
+		SELECT 1
+		FROM workshop_image_upload_intents AS intent
+		JOIN workshop_private_image_objects AS object
+			ON object.source_upload_intent_id = intent.upload_intent_id
+		WHERE object.private_object_id = NEW.private_object_id
+			AND object.owner_profile_id = intent.owner_profile_id
+			AND object.package_record_id IS NOT DISTINCT FROM intent.package_record_id
+			AND object.environment = intent.environment
+			AND object.state = 'active'
+			AND object.reference_count = 0
+			AND object.quota_released_at IS NULL
+			AND intent.state IN ('ready', 'attached')
+			AND intent.reserved_bytes = 0
+			AND intent.quota_released_at IS NOT NULL
+	) THEN
+		RAISE EXCEPTION 'Workshop private image activation and upload finalization must commit together'
+			USING ERRCODE = '23514';
+	END IF;
+	RETURN NEW;
 END;
 $function$;
 --> statement-breakpoint
@@ -4277,7 +3946,7 @@ DECLARE
 	source_draft_id uuid;
 BEGIN
 	IF NEW.state <> 'planned' THEN
-		RAISE EXCEPTION 'Workshop private image objects must begin as planned'
+		RAISE EXCEPTION 'Workshop private image objects must begin as a plan'
 			USING ERRCODE = '23514';
 	END IF;
 	SELECT intent.draft_id
@@ -4292,8 +3961,7 @@ BEGIN
 		AND intent.draft_id IS NOT NULL
 		AND intent.state = 'processing'
 		AND intent.lease_id IS NOT NULL
-		AND intent.lease_expires_at > clock_timestamp()
-		AND intent.expires_at > clock_timestamp()
+		AND intent.upload_deadline_at > clock_timestamp()
 	FOR UPDATE OF intent;
 	IF NOT FOUND THEN
 		RAISE EXCEPTION 'Workshop private image plan requires a current normalization lease'
@@ -4350,7 +4018,6 @@ BEGIN
 			SELECT 1
 			FROM workshop_private_image_objects
 			WHERE owner_profile_id = target_profile_id
-				AND state = 'active'
 				AND quota_released_at IS NULL
 		) OR EXISTS (
 			SELECT 1
@@ -4373,7 +4040,6 @@ BEGIN
 	INTO expected_private_blob_bytes
 	FROM workshop_private_image_objects
 	WHERE owner_profile_id = target_profile_id
-		AND state = 'active'
 		AND quota_released_at IS NULL;
 	SELECT coalesce(sum(reserved_bytes), 0)::bigint
 	INTO expected_private_blob_reserved_bytes
@@ -4486,10 +4152,11 @@ DECLARE
 	winner_status workshop_publication_attempt_status;
 	workflow_status workshop_work_item_status;
 	release_count integer;
+	private_reference_count integer;
 BEGIN
 	SELECT publication.status, publication.lease_generation,
 		publication.planned_release_id, publication.package_record_id,
-		submission.work_item_id
+		publication.submission_id, submission.work_item_id
 	INTO publication_row
 	FROM workshop_release_publications AS publication
 	JOIN workshop_submissions AS submission
@@ -4520,10 +4187,14 @@ BEGIN
 		WHERE release_publication_id = NEW.release_publication_id
 			AND release_id = publication_row.planned_release_id
 			AND package_record_id = publication_row.package_record_id;
+		SELECT count(*)::integer INTO private_reference_count
+		FROM workshop_submission_private_image_references
+		WHERE submission_id = publication_row.submission_id;
 		IF winner_status IS DISTINCT FROM 'succeeded'
 			OR workflow_status IS DISTINCT FROM 'published'
-			OR release_count <> 1 THEN
-			RAISE EXCEPTION 'Succeeded Workshop publication requires its release closure'
+			OR release_count <> 1
+			OR private_reference_count <> 0 THEN
+			RAISE EXCEPTION 'Succeeded Workshop publication requires settled Submission private assets'
 				USING ERRCODE = '23514';
 		END IF;
 	END IF;
@@ -5561,13 +5232,24 @@ CREATE TRIGGER workshop_draft_private_images_sync_count AFTER INSERT OR DELETE O
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_draft_private_images_validate_quota_commit AFTER INSERT OR DELETE ON workshop_draft_private_image_references DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_unpublished_quota_commit();
 --> statement-breakpoint
-CREATE TRIGGER workshop_image_upload_intents_guard_update BEFORE UPDATE ON workshop_image_upload_intents FOR EACH ROW EXECUTE FUNCTION workshop_guard_image_upload_intent_update();
+CREATE TRIGGER workshop_image_upload_intents_guard_update
+BEFORE UPDATE ON workshop_image_upload_intents
+FOR EACH ROW EXECUTE FUNCTION workshop_guard_image_upload_intent_update();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_image_upload_intents_ready_commit AFTER UPDATE OF state ON workshop_image_upload_intents DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (old.state = 'processing'::workshop_image_upload_intent_state AND new.state = 'ready'::workshop_image_upload_intent_state) EXECUTE FUNCTION workshop_validate_image_ready_commit();
+CREATE CONSTRAINT TRIGGER workshop_image_upload_intents_ready_commit
+AFTER UPDATE OF state ON workshop_image_upload_intents
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+WHEN (OLD.state = 'processing'::workshop_image_upload_intent_state
+	AND NEW.state = 'ready'::workshop_image_upload_intent_state)
+EXECUTE FUNCTION workshop_validate_image_ready_commit();
 --> statement-breakpoint
 CREATE TRIGGER workshop_image_upload_intents_validate_insert BEFORE INSERT ON workshop_image_upload_intents FOR EACH ROW EXECUTE FUNCTION workshop_validate_image_upload_intent_insert();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_image_upload_intents_validate_usage_commit AFTER INSERT OR DELETE OR UPDATE ON workshop_image_upload_intents DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
+CREATE CONSTRAINT TRIGGER workshop_image_upload_intents_validate_usage_commit
+AFTER INSERT OR DELETE OR UPDATE ON workshop_image_upload_intents
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_asset_identities_guard_delete BEFORE DELETE ON workshop_package_asset_identities FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_identity_delete();
 --> statement-breakpoint
@@ -5580,6 +5262,8 @@ CREATE CONSTRAINT TRIGGER workshop_package_audit_events_review_commit AFTER INSE
 CREATE TRIGGER workshop_package_entry_identities_guard_delete BEFORE DELETE ON workshop_package_entry_identities FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_identity_delete();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_entry_identities_immutable BEFORE UPDATE ON workshop_package_entry_identities FOR EACH ROW EXECUTE FUNCTION workshop_reject_row_update();
+--> statement-breakpoint
+CREATE TRIGGER workshop_package_creation_intents_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_creation_intents FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_creation_intent();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_release_assets_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_assets FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_release_projection();
 --> statement-breakpoint
@@ -5615,27 +5299,37 @@ CREATE TRIGGER workshop_packages_availability_guard BEFORE INSERT OR UPDATE ON w
 --> statement-breakpoint
 CREATE TRIGGER workshop_packages_identity_immutable BEFORE UPDATE ON workshop_packages FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_identity();
 --> statement-breakpoint
-CREATE TRIGGER workshop_packages_private_images_guard_delete BEFORE DELETE ON workshop_packages FOR EACH ROW EXECUTE FUNCTION workshop_release_package_private_image_quota();
---> statement-breakpoint
 CREATE TRIGGER workshop_packages_publication_cleanup_guard_delete BEFORE DELETE ON workshop_packages FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_publication_delete();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_packages_validate_first_publication AFTER UPDATE OF first_published_at ON workshop_packages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_first_publication_commit();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_packages_validate_unpublished_quota_commit AFTER INSERT OR DELETE OR UPDATE ON workshop_packages DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_unpublished_quota_commit();
 --> statement-breakpoint
-CREATE TRIGGER workshop_private_image_objects_guard_update BEFORE UPDATE ON workshop_private_image_objects FOR EACH ROW EXECUTE FUNCTION workshop_guard_private_image_object_update();
+CREATE TRIGGER workshop_private_image_objects_guard_update
+BEFORE UPDATE ON workshop_private_image_objects
+FOR EACH ROW EXECUTE FUNCTION workshop_guard_private_image_object_update();
 --> statement-breakpoint
 CREATE TRIGGER workshop_private_image_objects_no_delete BEFORE DELETE ON workshop_private_image_objects FOR EACH ROW EXECUTE FUNCTION workshop_reject_row_update();
 --> statement-breakpoint
-CREATE TRIGGER workshop_private_image_objects_reconciliation_guard BEFORE UPDATE ON workshop_private_image_objects FOR EACH ROW EXECUTE FUNCTION workshop_guard_private_image_reconciliation_update();
---> statement-breakpoint
 CREATE TRIGGER workshop_private_image_objects_validate_insert BEFORE INSERT ON workshop_private_image_objects FOR EACH ROW EXECUTE FUNCTION workshop_validate_private_image_insert();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_private_images_activation_commit AFTER UPDATE OF state ON workshop_private_image_objects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (old.state = 'planned'::workshop_private_image_object_state AND new.state = 'active'::workshop_private_image_object_state) EXECUTE FUNCTION workshop_validate_private_image_activation_commit();
+CREATE CONSTRAINT TRIGGER workshop_private_images_activation_commit
+AFTER UPDATE OF state ON workshop_private_image_objects
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+WHEN (OLD.state = 'planned'::workshop_private_image_object_state
+	AND NEW.state = 'active'::workshop_private_image_object_state)
+EXECUTE FUNCTION workshop_validate_private_image_activation_commit();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_private_images_validate_usage_commit AFTER INSERT OR UPDATE ON workshop_private_image_objects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
+CREATE CONSTRAINT TRIGGER workshop_private_images_validate_usage_commit
+AFTER INSERT OR UPDATE ON workshop_private_image_objects
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_profile_usage_validate_unpublished_commit AFTER INSERT OR DELETE OR UPDATE ON workshop_profile_usage DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
+CREATE CONSTRAINT TRIGGER workshop_profile_usage_validate_unpublished_commit
+AFTER INSERT OR DELETE OR UPDATE ON workshop_profile_usage
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
 --> statement-breakpoint
 CREATE TRIGGER workshop_publication_attempts_canonical_lease_expiry_guard BEFORE UPDATE ON workshop_publication_attempts FOR EACH ROW EXECUTE FUNCTION workshop_guard_canonical_attempt_lease_expiry();
 --> statement-breakpoint
@@ -5683,7 +5377,10 @@ CREATE TRIGGER workshop_role_grants_guard_update BEFORE DELETE OR UPDATE ON work
 --> statement-breakpoint
 CREATE TRIGGER workshop_security_audit_events_immutable BEFORE DELETE OR UPDATE ON workshop_security_audit_events FOR EACH ROW EXECUTE FUNCTION workshop_reject_security_audit_event_mutation();
 --> statement-breakpoint
-CREATE TRIGGER workshop_submission_private_images_immutable BEFORE DELETE OR UPDATE ON workshop_submission_private_image_references FOR EACH ROW EXECUTE FUNCTION workshop_guard_submission_private_reference();
+CREATE TRIGGER workshop_submission_private_images_immutable
+	BEFORE INSERT OR DELETE OR UPDATE
+	ON workshop_submission_private_image_references
+	FOR EACH ROW EXECUTE FUNCTION workshop_guard_submission_private_reference();
 --> statement-breakpoint
 CREATE TRIGGER workshop_submission_private_images_sync_count AFTER INSERT OR DELETE ON workshop_submission_private_image_references FOR EACH ROW EXECUTE FUNCTION workshop_sync_submission_private_image_reference();
 --> statement-breakpoint
@@ -5695,7 +5392,9 @@ CREATE CONSTRAINT TRIGGER workshop_submissions_validate_commit AFTER INSERT ON w
 --> statement-breakpoint
 CREATE TRIGGER workshop_unpublished_private_image_allocations_immutable BEFORE UPDATE ON workshop_unpublished_private_image_allocations FOR EACH ROW EXECUTE FUNCTION workshop_reject_row_update();
 --> statement-breakpoint
-CREATE TRIGGER workshop_unpublished_private_image_allocations_sync_usage AFTER INSERT OR DELETE ON workshop_unpublished_private_image_allocations FOR EACH ROW EXECUTE FUNCTION workshop_sync_unpublished_private_image_usage();
+CREATE TRIGGER workshop_unpublished_private_image_allocations_sync_usage
+AFTER INSERT OR DELETE ON workshop_unpublished_private_image_allocations
+FOR EACH ROW EXECUTE FUNCTION workshop_sync_unpublished_private_image_usage();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_unpublished_private_image_allocations_validate_commit AFTER INSERT OR DELETE ON workshop_unpublished_private_image_allocations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_unpublished_quota_commit();
 --> statement-breakpoint
@@ -5726,4 +5425,3 @@ CREATE CONSTRAINT TRIGGER workshop_validation_snapshots_sources_complete AFTER I
 CREATE TRIGGER workshop_validation_snapshots_update_guard BEFORE UPDATE ON workshop_validation_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_snapshot();
 --> statement-breakpoint
 CREATE TRIGGER workshop_validation_snapshots_validate_insert BEFORE INSERT ON workshop_validation_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_validate_snapshot_insert();
---> statement-breakpoint

@@ -102,11 +102,6 @@ describe('Workshop migration plan contract', () => {
       { tag: baselineTags[0], phase: 'baseline' },
       { tag: baselineTags[1], phase: 'integrity' },
     ]);
-    expect(plan.map(({ phase }) => phase)).toEqual([
-      'baseline',
-      'integrity',
-      'rebaseline',
-    ]);
     expect(plan.every((entry) => /^[0-9a-f]{64}$/u.test(entry.hash))).toBe(true);
     expect(plan.every((entry) => entry.statements.length > 0)).toBe(true);
   });

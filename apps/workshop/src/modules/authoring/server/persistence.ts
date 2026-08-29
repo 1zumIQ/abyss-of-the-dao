@@ -52,6 +52,7 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   PACKAGE_WORKFLOW_ACTIVE: 'Workshop package work is still in progress; retry after it finishes',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
   PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
+  CREATE_REQUEST_CONFLICT: 'The Workshop creation request identity is already in use',
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',
 };
 
@@ -66,6 +67,8 @@ export type CreatePackageDraftRecord = Readonly<{
   actor: WorkshopActor;
   type: 'dlc' | 'mod';
   slug: string;
+  clientRequestId: string;
+  creationCommandHash: string;
   packageRecordId: string;
   workItemId: string;
   draftId: string;
@@ -75,6 +78,8 @@ export type CreatePackageDraftRecord = Readonly<{
 export type CreateNextVersionDraftRecord = Readonly<{
   actor: WorkshopActor;
   packageRecordId: string;
+  clientRequestId: string;
+  creationCommandHash: string;
   workItemId: string;
   draftId: string;
 }>;

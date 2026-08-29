@@ -633,6 +633,12 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       ids.releaseAsset,
       ids.releaseAssetObject,
     ]);
+    await database.query(`
+      update workshop_release_publications
+      set status = 'succeeded', object_plan_count = 1,
+        object_plan_hash = $1, object_plan_sealed_at = statement_timestamp()
+      where release_publication_id = $2
+    `, ['1'.repeat(64), ids.publication]);
   } finally {
     await database.exec('set session_replication_role = origin');
   }
@@ -1207,7 +1213,7 @@ describe('Drizzle Workshop review persistence', () => {
         submissionId: ids.submission,
         assetId: fixture.assetId,
         source: {
-          kind: fixture.inheritedSource.kind,
+          kind: 'release_asset',
           environment: fixture.inheritedSource.environment,
           releaseId: fixture.inheritedSource.releaseId,
           assetId: fixture.inheritedSource.assetId,

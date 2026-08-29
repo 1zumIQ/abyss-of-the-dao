@@ -11,6 +11,7 @@ const ids = [
   '01890d57-02d8-7cc1-98a1-123456789abd',
   '01890d57-02d8-7cc1-98a1-123456789abe',
 ] as const;
+const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ab8';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const actor: WorkshopActor = {
   profileId: ids[0],
@@ -105,7 +106,7 @@ describe('Workshop authoring service', () => {
 
     await expect(service.createNextVersionDraft(actor, transaction, {
       schemaVersion: 1,
-      data: { packageRecordId: ids[0] },
+      data: { clientRequestId, packageRecordId: ids[0] },
     })).resolves.toMatchObject({
       packageRecordId: ids[0],
       workItemId: ids[1],
@@ -115,6 +116,8 @@ describe('Workshop authoring service', () => {
     expect(createNextVersionDraft).toHaveBeenCalledWith(transaction, {
       actor,
       packageRecordId: ids[0],
+      clientRequestId,
+      creationCommandHash: expect.stringMatching(/^[0-9a-f]{64}$/u),
       workItemId: ids[1],
       draftId: ids[2],
     });
@@ -145,7 +148,7 @@ describe('Workshop authoring service', () => {
 
     await expect(service.createNextVersionDraft(admin, transaction, {
       schemaVersion: 1,
-      data: { packageRecordId: ids[0] },
+      data: { clientRequestId, packageRecordId: ids[0] },
     })).resolves.toMatchObject({ packageId: 'dlc:daoyuan.snow' });
     expect(createNextVersionDraft).toHaveBeenCalledWith(
       transaction,

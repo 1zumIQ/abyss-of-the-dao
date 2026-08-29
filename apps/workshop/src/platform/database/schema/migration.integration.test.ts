@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
+  readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
@@ -35,13 +36,22 @@ beforeEach(async () => {
     );
     insert into workshop_package_version_workflows (
       work_item_id, package_record_id, created_by_profile_id
-    ) values ('${workItemId}', '${packageRecordId}', '${profileId}');
+    ) values (
+      '${workItemId}', '${packageRecordId}', '${profileId}'
+    );
     insert into workshop_authoring_drafts (
       draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
       created_by_profile_id, updated_by_profile_id
     ) values (
       '${draftId}', '${workItemId}', '{"schemaVersion":1,"data":{}}', '${'c'.repeat(64)}', 29,
       '${profileId}', '${profileId}'
+    );
+    insert into workshop_package_creation_intents (
+      created_by_profile_id, client_request_id, command_hash,
+      package_record_id, work_item_id
+    ) values (
+      '${profileId}', '${workItemId}', '${'a'.repeat(64)}',
+      '${packageRecordId}', '${workItemId}'
     );
     insert into workshop_unpublished_quota_allocations (
       package_record_id, work_item_id, content_owner_profile_id, content_bytes
@@ -60,7 +70,8 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(3);
+    expect(migrations.rows[0]?.count)
+      .toBe(readWorkshopTestExpectedMigrationJournal().length);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
@@ -356,6 +367,56 @@ describe('Workshop PostgreSQL foundation', () => {
         '01890d57-02d8-7cc1-98a1-123456789ac0', '${packageRecordId}', '${profileId}'
       )
     `)).rejects.toThrow('workshop_package_version_workflows_active_package_unique');
+  });
+
+  it('keeps package creation request identity immutable', async () => {
+    await expect(database.exec(`
+      update workshop_package_creation_intents
+      set command_hash = '${'b'.repeat(64)}'
+      where created_by_profile_id = '${profileId}' and client_request_id = '${workItemId}'
+    `)).rejects.toThrow('Workshop package creation intent identity is immutable');
+    await expect(database.exec(`
+      update workshop_package_creation_intents
+      set package_record_id = null, work_item_id = null
+      where created_by_profile_id = '${profileId}' and client_request_id = '${workItemId}'
+    `)).rejects.toThrow('Workshop package creation intent result is immutable');
+    await expect(database.exec(`
+      delete from workshop_package_creation_intents
+      where created_by_profile_id = '${profileId}' and client_request_id = '${workItemId}'
+    `)).rejects.toThrow('Workshop package creation intent is permanent');
+  });
+
+  it('requires a creation intent to address its actor-owned workflow and Draft', async () => {
+    const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789ac8';
+    await database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values (
+        '${otherProfileId}', 'dsk_v1_${'f'.repeat(64)}',
+        'pub_v1_${'f'.repeat(32)}', 'other', 'Other'
+      )
+    `);
+    await expect(database.exec(`
+      insert into workshop_package_creation_intents (
+        created_by_profile_id, client_request_id, command_hash,
+        package_record_id, work_item_id
+      ) values (
+        '${otherProfileId}', '01890d57-02d8-7cc1-98a1-123456789ac9',
+        '${'b'.repeat(64)}', '${packageRecordId}', '${workItemId}'
+      )
+    `)).rejects.toThrow(
+      'Workshop package creation intent requires its actor-owned workflow and Draft',
+    );
+    await expect(database.exec(`
+      insert into workshop_package_creation_intents (
+        created_by_profile_id, client_request_id, command_hash
+      ) values (
+        '${profileId}', '01890d57-02d8-7cc1-98a1-123456789aca', '${'b'.repeat(64)}'
+      )
+    `)).rejects.toThrow(
+      'Workshop package creation intent requires its actor-owned workflow and Draft',
+    );
   });
 
   it('enforces exact revision increments and freezes content permanently', async () => {
@@ -673,7 +734,9 @@ describe('Workshop PostgreSQL foundation', () => {
       );
       insert into workshop_package_version_workflows (
         work_item_id, package_record_id, created_by_profile_id
-      ) values ('${otherWorkItemId}', '${otherPackageRecordId}', '${profileId}');
+      ) values (
+        '${otherWorkItemId}', '${otherPackageRecordId}', '${profileId}'
+      );
       insert into workshop_authoring_drafts (
         draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
         created_by_profile_id, updated_by_profile_id
@@ -1022,6 +1085,19 @@ describe('Workshop PostgreSQL foundation', () => {
     expect(retainedIntent.rows).toEqual([{
       package_record_id: null,
       draft_id: null,
+    }]);
+
+    const retainedCreationIntent = await database.query<{
+      package_record_id: string | null;
+      work_item_id: string | null;
+    }>(`
+      select package_record_id, work_item_id
+      from workshop_package_creation_intents
+      where created_by_profile_id = $1 and client_request_id = $2
+    `, [profileId, workItemId]);
+    expect(retainedCreationIntent.rows).toEqual([{
+      package_record_id: null,
+      work_item_id: null,
     }]);
 
     const retainedPlanned = await database.query<{

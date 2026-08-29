@@ -33,6 +33,7 @@ const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac0';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac2';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const blobId = `sha256:${'a'.repeat(64)}`;
+const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ab8';
 
 function currentDraftSource(
   style = '.hero { background: url(./snow.webp); }',
@@ -204,7 +205,7 @@ describe('Workshop authoring request service', () => {
     );
     const command = {
       schemaVersion: 1 as const,
-      data: { packageRecordId: actor.profileId },
+      data: { clientRequestId, packageRecordId: actor.profileId },
     };
 
     await expect(authoring.createNextVersionDraft(request, command, environment)).resolves

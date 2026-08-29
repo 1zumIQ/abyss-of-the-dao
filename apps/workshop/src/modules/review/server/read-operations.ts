@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
@@ -7,7 +8,6 @@ import {
   reviewSubmissionEntryRawTransportSchemaV1,
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
-  type ReviewDiffDataV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransportV1,
   type ReviewSubmissionEntryRawTransportV1,

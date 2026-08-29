@@ -39,6 +39,7 @@ import {
   type PrivateImageGcHandoff,
   type WorkshopAuthoringPersistence,
 } from './persistence';
+import { workshopCreationCommandHash } from './creation-command';
 
 export type WorkshopIdGenerator = () => string;
 export type WorkshopClock = () => Date;
@@ -134,6 +135,11 @@ export function createWorkshopAuthoringService<Transaction>(
           {
             actor,
             packageRecordId: command.data.packageRecordId,
+            clientRequestId: command.data.clientRequestId,
+            creationCommandHash: workshopCreationCommandHash({
+              kind: 'next_version',
+              packageRecordId: command.data.packageRecordId,
+            }),
             workItemId: workshopWorkItemIdSchema.parse(generateId()),
             draftId: workshopDraftIdSchema.parse(generateId()),
           },

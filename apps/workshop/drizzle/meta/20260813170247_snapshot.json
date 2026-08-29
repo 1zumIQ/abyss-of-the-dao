@@ -1,5 +1,5 @@
 {
-  "id": "21f8d493-cfad-4051-88af-e79e9e77f4f2",
+  "id": "d78dd395-7f9b-4e9a-a35d-bfcba35df98b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -428,6 +428,115 @@
         "workshop_authoring_drafts_base_payload_bytes_nonnegative": {
           "name": "workshop_authoring_drafts_base_payload_bytes_nonnegative",
           "value": "\"workshop_authoring_drafts\".\"base_payload_bytes\" between 0 and 9007199254740991"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workshop_package_creation_intents": {
+      "name": "workshop_package_creation_intents",
+      "schema": "",
+      "columns": {
+        "created_by_profile_id": {
+          "name": "created_by_profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_request_id": {
+          "name": "client_request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "command_hash": {
+          "name": "command_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "package_record_id": {
+          "name": "package_record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "workshop_package_creation_intents_created_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
+          "name": "workshop_package_creation_intents_created_by_profile_id_workshop_publisher_profiles_profile_id_fk",
+          "tableFrom": "workshop_package_creation_intents",
+          "tableTo": "workshop_publisher_profiles",
+          "columnsFrom": [
+            "created_by_profile_id"
+          ],
+          "columnsTo": [
+            "profile_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "workshop_package_creation_intents_result_fk": {
+          "name": "workshop_package_creation_intents_result_fk",
+          "tableFrom": "workshop_package_creation_intents",
+          "tableTo": "workshop_package_version_workflows",
+          "columnsFrom": [
+            "package_record_id",
+            "work_item_id"
+          ],
+          "columnsTo": [
+            "package_record_id",
+            "work_item_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "workshop_package_creation_intents_pk": {
+          "name": "workshop_package_creation_intents_pk",
+          "columns": [
+            "created_by_profile_id",
+            "client_request_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "workshop_package_creation_intents_result_unique": {
+          "name": "workshop_package_creation_intents_result_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "package_record_id",
+            "work_item_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "workshop_package_creation_intents_request_id_v7": {
+          "name": "workshop_package_creation_intents_request_id_v7",
+          "value": "\"workshop_package_creation_intents\".\"client_request_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'"
+        },
+        "workshop_package_creation_intents_command_hash_format": {
+          "name": "workshop_package_creation_intents_command_hash_format",
+          "value": "\"workshop_package_creation_intents\".\"command_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "workshop_package_creation_intents_result_shape": {
+          "name": "workshop_package_creation_intents_result_shape",
+          "value": "(\"workshop_package_creation_intents\".\"package_record_id\" is null) = (\"workshop_package_creation_intents\".\"work_item_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -869,31 +978,9 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
         }
       },
-      "indexes": {
-        "workshop_image_normalization_permits_expiry_idx": {
-          "name": "workshop_image_normalization_permits_expiry_idx",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "workshop_image_normalization_permits_intent_fk": {
           "name": "workshop_image_normalization_permits_intent_fk",
@@ -962,10 +1049,6 @@
         "workshop_image_normalization_permits_owner_slot": {
           "name": "workshop_image_normalization_permits_owner_slot",
           "value": "\"workshop_image_normalization_permits\".\"owner_slot\" between 1\n        and 1"
-        },
-        "workshop_image_normalization_permits_ttl": {
-          "name": "workshop_image_normalization_permits_ttl",
-          "value": "\"workshop_image_normalization_permits\".\"expires_at\" > \"workshop_image_normalization_permits\".\"acquired_at\"\n        and \"workshop_image_normalization_permits\".\"expires_at\" <= \"workshop_image_normalization_permits\".\"acquired_at\" + interval '2 minutes'"
         }
       },
       "isRLSEnabled": false
@@ -1019,41 +1102,23 @@
           "notNull": true,
           "default": "'reserved'"
         },
-        "quarantine_pathname": {
-          "name": "quarantine_pathname",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "declared_byte_length": {
           "name": "declared_byte_length",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
-        "uploaded_byte_length": {
-          "name": "uploaded_byte_length",
-          "type": "bigint",
+        "declared_media_type": {
+          "name": "declared_media_type",
+          "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "reserved_bytes": {
           "name": "reserved_bytes",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
-        },
-        "uploaded_content_type": {
-          "name": "uploaded_content_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploaded_etag": {
-          "name": "uploaded_etag",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "private_object_id": {
           "name": "private_object_id",
@@ -1073,12 +1138,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "lease_expires_at": {
-          "name": "lease_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "attempt_count": {
           "name": "attempt_count",
           "type": "integer",
@@ -1092,60 +1151,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cleanup_lease_id": {
-          "name": "cleanup_lease_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleanup_lease_acquired_at": {
-          "name": "cleanup_lease_acquired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleanup_lease_expires_at": {
-          "name": "cleanup_lease_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleanup_attempt_count": {
-          "name": "cleanup_attempt_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cleanup_failure_code": {
-          "name": "cleanup_failure_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleanup_next_attempt_at": {
-          "name": "cleanup_next_attempt_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "upload_token_expires_at": {
-          "name": "upload_token_expires_at",
+        "upload_deadline_at": {
+          "name": "upload_deadline_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uploaded_at": {
-          "name": "uploaded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "ready_at": {
           "name": "ready_at",
@@ -1173,24 +1183,6 @@
         },
         "attached_at": {
           "name": "attached_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "raw_deleted_at": {
-          "name": "raw_deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "raw_reconcile_until_at": {
-          "name": "raw_reconcile_until_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "raw_reconciled_at": {
-          "name": "raw_reconciled_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1292,56 +1284,18 @@
           "method": "btree",
           "with": {}
         },
-        "workshop_upload_intents_expiry_idx": {
-          "name": "workshop_upload_intents_expiry_idx",
+        "workshop_upload_intents_deadline_idx": {
+          "name": "workshop_upload_intents_deadline_idx",
           "columns": [
             {
-              "expression": "expires_at",
+              "expression": "upload_deadline_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "where": "\"workshop_image_upload_intents\".\"state\" not in ('attached', 'failed', 'expired')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "workshop_upload_intents_lease_idx": {
-          "name": "workshop_upload_intents_lease_idx",
-          "columns": [
-            {
-              "expression": "lease_expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"workshop_image_upload_intents\".\"state\" = 'processing'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "workshop_upload_intents_cleanup_retry_idx": {
-          "name": "workshop_upload_intents_cleanup_retry_idx",
-          "columns": [
-            {
-              "expression": "cleanup_next_attempt_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "cleanup_lease_expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"workshop_image_upload_intents\".\"state\" in ('ready', 'attached', 'failed', 'expired')\n      and \"workshop_image_upload_intents\".\"raw_reconciled_at\" is null",
+          "where": "\"workshop_image_upload_intents\".\"state\" in ('reserved', 'processing', 'ready')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1390,14 +1344,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "workshop_upload_intents_environment_path_unique": {
-          "name": "workshop_upload_intents_environment_path_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "environment",
-            "quarantine_pathname"
-          ]
-        },
         "workshop_upload_intents_owner_request_unique": {
           "name": "workshop_upload_intents_owner_request_unique",
           "nullsNotDistinct": false,
@@ -1453,45 +1399,25 @@
           "name": "workshop_upload_intents_lease_id_v7",
           "value": "\"workshop_image_upload_intents\".\"lease_id\" is null or \"workshop_image_upload_intents\".\"lease_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'"
         },
-        "workshop_upload_intents_quarantine_path": {
-          "name": "workshop_upload_intents_quarantine_path",
-          "value": "\"workshop_image_upload_intents\".\"quarantine_pathname\"\n      = 'quarantine/' || \"workshop_image_upload_intents\".\"upload_intent_id\"::text || '/source'"
-        },
         "workshop_upload_intents_declared_bytes_range": {
           "name": "workshop_upload_intents_declared_bytes_range",
           "value": "\"workshop_image_upload_intents\".\"declared_byte_length\" between 1\n      and 10485760"
         },
-        "workshop_upload_intents_uploaded_bytes_range": {
-          "name": "workshop_upload_intents_uploaded_bytes_range",
-          "value": "\"workshop_image_upload_intents\".\"uploaded_byte_length\" is null\n      or \"workshop_image_upload_intents\".\"uploaded_byte_length\" between 1\n        and 10485760\n      and (\"workshop_image_upload_intents\".\"uploaded_byte_length\" is null\n        or \"workshop_image_upload_intents\".\"uploaded_byte_length\" = \"workshop_image_upload_intents\".\"declared_byte_length\")"
+        "workshop_upload_intents_declared_mime": {
+          "name": "workshop_upload_intents_declared_mime",
+          "value": "\"workshop_image_upload_intents\".\"declared_media_type\" in ('image/jpeg', 'image/png', 'image/webp')"
         },
         "workshop_upload_intents_reserved_bytes_range": {
           "name": "workshop_upload_intents_reserved_bytes_range",
-          "value": "(\"workshop_image_upload_intents\".\"state\" = 'reserved'\n        and \"workshop_image_upload_intents\".\"reserved_bytes\"\n          = \"workshop_image_upload_intents\".\"declared_byte_length\" + 8388608)\n      or (\"workshop_image_upload_intents\".\"state\" in ('uploaded', 'processing')\n        and \"workshop_image_upload_intents\".\"reserved_bytes\"\n          = \"workshop_image_upload_intents\".\"declared_byte_length\" + 8388608)\n      or (\"workshop_image_upload_intents\".\"state\" in ('ready', 'attached') and (\n        (\"workshop_image_upload_intents\".\"raw_reconciled_at\" is null\n          and \"workshop_image_upload_intents\".\"reserved_bytes\" = \"workshop_image_upload_intents\".\"declared_byte_length\")\n        or (\"workshop_image_upload_intents\".\"raw_reconciled_at\" is not null and \"workshop_image_upload_intents\".\"reserved_bytes\" = 0)\n      ))\n      or (\"workshop_image_upload_intents\".\"state\" in ('failed', 'expired') and (\n        \"workshop_image_upload_intents\".\"reserved_bytes\" = 0\n        or \"workshop_image_upload_intents\".\"reserved_bytes\" = 8388608\n        or \"workshop_image_upload_intents\".\"reserved_bytes\" = \"workshop_image_upload_intents\".\"declared_byte_length\"\n        or \"workshop_image_upload_intents\".\"reserved_bytes\"\n          = \"workshop_image_upload_intents\".\"declared_byte_length\" + 8388608\n      ))"
-        },
-        "workshop_upload_intents_uploaded_mime": {
-          "name": "workshop_upload_intents_uploaded_mime",
-          "value": "\"workshop_image_upload_intents\".\"uploaded_content_type\" is null\n      or \"workshop_image_upload_intents\".\"uploaded_content_type\" in ('image/jpeg', 'image/png', 'image/webp')"
-        },
-        "workshop_upload_intents_uploaded_metadata_shape": {
-          "name": "workshop_upload_intents_uploaded_metadata_shape",
-          "value": "(\"workshop_image_upload_intents\".\"uploaded_byte_length\" is null)\n      = (\"workshop_image_upload_intents\".\"uploaded_content_type\" is null)\n      and (\"workshop_image_upload_intents\".\"uploaded_byte_length\" is null)\n      = (\"workshop_image_upload_intents\".\"uploaded_etag\" is null)\n      and (\"workshop_image_upload_intents\".\"uploaded_byte_length\" is null)\n      = (\"workshop_image_upload_intents\".\"uploaded_at\" is null)"
+          "value": "(\"workshop_image_upload_intents\".\"state\" = 'reserved'\n        and \"workshop_image_upload_intents\".\"reserved_bytes\"\n          = \"workshop_image_upload_intents\".\"declared_byte_length\" + 8388608)\n      or (\"workshop_image_upload_intents\".\"state\" = 'processing'\n        and \"workshop_image_upload_intents\".\"reserved_bytes\" in (\n          0,\n          8388608\n        ))\n      or (\"workshop_image_upload_intents\".\"state\" in ('ready', 'attached', 'failed', 'expired')\n        and \"workshop_image_upload_intents\".\"reserved_bytes\" = 0)"
         },
         "workshop_upload_intents_lease_shape": {
           "name": "workshop_upload_intents_lease_shape",
-          "value": "(\"workshop_image_upload_intents\".\"lease_id\" is null) = (\"workshop_image_upload_intents\".\"lease_acquired_at\" is null)\n      and (\"workshop_image_upload_intents\".\"lease_id\" is null) = (\"workshop_image_upload_intents\".\"lease_expires_at\" is null)\n      and ((\"workshop_image_upload_intents\".\"state\" = 'processing') = (\"workshop_image_upload_intents\".\"lease_id\" is not null))\n      and (\"workshop_image_upload_intents\".\"lease_expires_at\" is null\n        or \"workshop_image_upload_intents\".\"lease_expires_at\" > \"workshop_image_upload_intents\".\"lease_acquired_at\")"
+          "value": "(\"workshop_image_upload_intents\".\"lease_id\" is null) = (\"workshop_image_upload_intents\".\"lease_acquired_at\" is null)\n      and ((\"workshop_image_upload_intents\".\"state\" = 'processing') = (\"workshop_image_upload_intents\".\"lease_id\" is not null))\n      and (\"workshop_image_upload_intents\".\"lease_acquired_at\" is null\n        or \"workshop_image_upload_intents\".\"lease_acquired_at\" < \"workshop_image_upload_intents\".\"upload_deadline_at\")"
         },
         "workshop_upload_intents_attempt_count": {
           "name": "workshop_upload_intents_attempt_count",
           "value": "\"workshop_image_upload_intents\".\"attempt_count\" >= 0\n      and (\"workshop_image_upload_intents\".\"state\" <> 'processing' or \"workshop_image_upload_intents\".\"attempt_count\" > 0)"
-        },
-        "workshop_upload_intents_cleanup_lease_id_v7": {
-          "name": "workshop_upload_intents_cleanup_lease_id_v7",
-          "value": "\"workshop_image_upload_intents\".\"cleanup_lease_id\" is null or \"workshop_image_upload_intents\".\"cleanup_lease_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'"
-        },
-        "workshop_upload_intents_cleanup_shape": {
-          "name": "workshop_upload_intents_cleanup_shape",
-          "value": "(\"workshop_image_upload_intents\".\"cleanup_lease_id\" is null) = (\"workshop_image_upload_intents\".\"cleanup_lease_acquired_at\" is null)\n      and (\"workshop_image_upload_intents\".\"cleanup_lease_id\" is null) = (\"workshop_image_upload_intents\".\"cleanup_lease_expires_at\" is null)\n      and (\"workshop_image_upload_intents\".\"cleanup_lease_id\" is null or (\n        \"workshop_image_upload_intents\".\"state\" in ('ready', 'attached', 'failed', 'expired')\n        and \"workshop_image_upload_intents\".\"raw_reconciled_at\" is null\n        and \"workshop_image_upload_intents\".\"cleanup_next_attempt_at\" is not null\n      ))\n      and (\"workshop_image_upload_intents\".\"cleanup_lease_expires_at\" is null\n        or \"workshop_image_upload_intents\".\"cleanup_lease_expires_at\" > \"workshop_image_upload_intents\".\"cleanup_lease_acquired_at\")\n      and \"workshop_image_upload_intents\".\"cleanup_attempt_count\" >= 0\n      and (\"workshop_image_upload_intents\".\"cleanup_lease_id\" is null or \"workshop_image_upload_intents\".\"cleanup_attempt_count\" > 0)\n      and (\"workshop_image_upload_intents\".\"cleanup_failure_code\" is null or (\n        \"workshop_image_upload_intents\".\"state\" in ('ready', 'attached', 'failed', 'expired')\n        and \"workshop_image_upload_intents\".\"raw_reconciled_at\" is null\n        and \"workshop_image_upload_intents\".\"cleanup_failure_code\" ~ '^[A-Z][A-Z0-9_]{0,63}$'\n      ))\n      and ((\"workshop_image_upload_intents\".\"state\" in ('ready', 'attached', 'failed', 'expired')\n        and \"workshop_image_upload_intents\".\"raw_reconciled_at\" is null)\n        = (\"workshop_image_upload_intents\".\"cleanup_next_attempt_at\" is not null))"
         },
         "workshop_upload_intents_failure_shape": {
           "name": "workshop_upload_intents_failure_shape",
@@ -1499,27 +1425,23 @@
         },
         "workshop_upload_intents_completion_shape": {
           "name": "workshop_upload_intents_completion_shape",
-          "value": "(\"workshop_image_upload_intents\".\"state\" not in ('ready', 'attached') or \"workshop_image_upload_intents\".\"ready_at\" is not null)\n      and (\"workshop_image_upload_intents\".\"state\" not in ('reserved', 'uploaded', 'processing')\n        or \"workshop_image_upload_intents\".\"ready_at\" is null)\n      and ((\"workshop_image_upload_intents\".\"state\" = 'expired') = (\"workshop_image_upload_intents\".\"expired_at\" is not null))"
+          "value": "(\"workshop_image_upload_intents\".\"state\" not in ('ready', 'attached') or \"workshop_image_upload_intents\".\"ready_at\" is not null)\n      and (\"workshop_image_upload_intents\".\"state\" not in ('reserved', 'processing')\n        or \"workshop_image_upload_intents\".\"ready_at\" is null)\n      and ((\"workshop_image_upload_intents\".\"state\" = 'expired') = (\"workshop_image_upload_intents\".\"expired_at\" is not null))"
         },
         "workshop_upload_intents_attachment_shape": {
           "name": "workshop_upload_intents_attachment_shape",
           "value": "((\"workshop_image_upload_intents\".\"state\" = 'attached') = (\"workshop_image_upload_intents\".\"attachment_fingerprint\" is not null))\n      and ((\"workshop_image_upload_intents\".\"state\" = 'attached') = (\"workshop_image_upload_intents\".\"attached_asset_id\" is not null))\n      and ((\"workshop_image_upload_intents\".\"state\" = 'attached') = (\"workshop_image_upload_intents\".\"attached_draft_revision\" is not null))\n      and ((\"workshop_image_upload_intents\".\"state\" = 'attached') = (\"workshop_image_upload_intents\".\"attached_at\" is not null))\n      and (\"workshop_image_upload_intents\".\"attachment_fingerprint\" is null\n        or \"workshop_image_upload_intents\".\"attachment_fingerprint\" ~ '^[0-9a-f]{64}$')\n      and (\"workshop_image_upload_intents\".\"attached_asset_id\" is null or \"workshop_image_upload_intents\".\"attached_asset_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')\n      and (\"workshop_image_upload_intents\".\"attached_draft_revision\" is null\n        or \"workshop_image_upload_intents\".\"attached_draft_revision\" between 1 and 9007199254740991)"
         },
-        "workshop_upload_intents_state_metadata": {
-          "name": "workshop_upload_intents_state_metadata",
-          "value": "(\"workshop_image_upload_intents\".\"state\" <> 'reserved' or \"workshop_image_upload_intents\".\"uploaded_at\" is null)\n      and (\"workshop_image_upload_intents\".\"state\" not in ('uploaded', 'processing', 'ready', 'attached')\n        or \"workshop_image_upload_intents\".\"uploaded_at\" is not null)"
-        },
-        "workshop_upload_intents_ttl": {
-          "name": "workshop_upload_intents_ttl",
-          "value": "\"workshop_image_upload_intents\".\"upload_token_expires_at\" > \"workshop_image_upload_intents\".\"created_at\"\n      and \"workshop_image_upload_intents\".\"upload_token_expires_at\" <= \"workshop_image_upload_intents\".\"created_at\" + interval '10 minutes'\n      and \"workshop_image_upload_intents\".\"expires_at\" >= \"workshop_image_upload_intents\".\"upload_token_expires_at\"\n      and \"workshop_image_upload_intents\".\"expires_at\" <= \"workshop_image_upload_intents\".\"created_at\" + interval '6 hours'"
+        "workshop_upload_intents_deadline": {
+          "name": "workshop_upload_intents_deadline",
+          "value": "\"workshop_image_upload_intents\".\"upload_deadline_at\" = \"workshop_image_upload_intents\".\"created_at\" + interval '3 minutes'\n      and (\"workshop_image_upload_intents\".\"ready_at\" is null\n        or \"workshop_image_upload_intents\".\"ready_at\" < \"workshop_image_upload_intents\".\"upload_deadline_at\")\n      and (\"workshop_image_upload_intents\".\"attached_at\" is null\n        or \"workshop_image_upload_intents\".\"attached_at\" < \"workshop_image_upload_intents\".\"upload_deadline_at\")"
         },
         "workshop_upload_intents_quota_release_shape": {
           "name": "workshop_upload_intents_quota_release_shape",
-          "value": "(\"workshop_image_upload_intents\".\"reserved_bytes\" = 0) = (\"workshop_image_upload_intents\".\"quota_released_at\" is not null)\n      and (\"workshop_image_upload_intents\".\"quota_released_at\" is null or \"workshop_image_upload_intents\".\"raw_reconciled_at\" is not null)\n      and (\"workshop_image_upload_intents\".\"raw_deleted_at\" is null or \"workshop_image_upload_intents\".\"raw_reconciled_at\" is not null)\n      and (\"workshop_image_upload_intents\".\"raw_reconciled_at\" is null or \"workshop_image_upload_intents\".\"raw_deleted_at\" is not null)\n      and \"workshop_image_upload_intents\".\"raw_reconcile_until_at\" = \"workshop_image_upload_intents\".\"expires_at\""
+          "value": "(\"workshop_image_upload_intents\".\"reserved_bytes\" = 0) = (\"workshop_image_upload_intents\".\"quota_released_at\" is not null)"
         },
         "workshop_upload_intents_timestamp_order": {
           "name": "workshop_upload_intents_timestamp_order",
-          "value": "\"workshop_image_upload_intents\".\"updated_at\" >= \"workshop_image_upload_intents\".\"created_at\"\n      and (\"workshop_image_upload_intents\".\"uploaded_at\" is null or \"workshop_image_upload_intents\".\"uploaded_at\" >= \"workshop_image_upload_intents\".\"created_at\")\n      and (\"workshop_image_upload_intents\".\"ready_at\" is null or \"workshop_image_upload_intents\".\"ready_at\" >= \"workshop_image_upload_intents\".\"uploaded_at\")\n      and (\"workshop_image_upload_intents\".\"ready_at\" is null or \"workshop_image_upload_intents\".\"ready_at\" <= \"workshop_image_upload_intents\".\"expires_at\")\n      and (\"workshop_image_upload_intents\".\"attached_at\" is null or \"workshop_image_upload_intents\".\"attached_at\" >= \"workshop_image_upload_intents\".\"ready_at\")\n      and (\"workshop_image_upload_intents\".\"raw_deleted_at\" is null\n        or \"workshop_image_upload_intents\".\"raw_deleted_at\" >= \"workshop_image_upload_intents\".\"raw_reconcile_until_at\")\n      and (\"workshop_image_upload_intents\".\"raw_reconciled_at\" is null\n        or \"workshop_image_upload_intents\".\"raw_reconciled_at\" >= \"workshop_image_upload_intents\".\"raw_deleted_at\")\n      and (\"workshop_image_upload_intents\".\"quota_released_at\" is null\n        or \"workshop_image_upload_intents\".\"quota_released_at\" >= \"workshop_image_upload_intents\".\"raw_deleted_at\")\n      and (\"workshop_image_upload_intents\".\"failed_at\" is null or \"workshop_image_upload_intents\".\"failed_at\" >= \"workshop_image_upload_intents\".\"created_at\")\n      and (\"workshop_image_upload_intents\".\"expired_at\" is null or \"workshop_image_upload_intents\".\"expired_at\" >= \"workshop_image_upload_intents\".\"created_at\")\n      and (\"workshop_image_upload_intents\".\"cleanup_next_attempt_at\" is null\n        or \"workshop_image_upload_intents\".\"cleanup_next_attempt_at\"\n          >= \"workshop_image_upload_intents\".\"upload_token_expires_at\" + interval '3 minutes')\n      and (\"workshop_image_upload_intents\".\"cleanup_lease_acquired_at\" is null\n        or \"workshop_image_upload_intents\".\"cleanup_lease_acquired_at\" >= \"workshop_image_upload_intents\".\"cleanup_next_attempt_at\")"
+          "value": "\"workshop_image_upload_intents\".\"updated_at\" >= \"workshop_image_upload_intents\".\"created_at\"\n      and (\"workshop_image_upload_intents\".\"ready_at\" is null or \"workshop_image_upload_intents\".\"ready_at\" >= \"workshop_image_upload_intents\".\"created_at\")\n      and (\"workshop_image_upload_intents\".\"attached_at\" is null or \"workshop_image_upload_intents\".\"attached_at\" >= \"workshop_image_upload_intents\".\"ready_at\")\n      and (\"workshop_image_upload_intents\".\"quota_released_at\" is null\n        or \"workshop_image_upload_intents\".\"quota_released_at\" >= \"workshop_image_upload_intents\".\"created_at\")\n      and (\"workshop_image_upload_intents\".\"failed_at\" is null or \"workshop_image_upload_intents\".\"failed_at\" >= \"workshop_image_upload_intents\".\"created_at\")\n      and (\"workshop_image_upload_intents\".\"expired_at\" is null or \"workshop_image_upload_intents\".\"expired_at\" >= \"workshop_image_upload_intents\".\"created_at\")"
         }
       },
       "isRLSEnabled": false
@@ -1709,18 +1631,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reconcile_until_at": {
-          "name": "reconcile_until_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reconciled_at": {
-          "name": "reconciled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1797,7 +1707,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'abandoning')\n      or (\"workshop_private_image_objects\".\"state\" = 'abandoned' and \"workshop_private_image_objects\".\"reconciled_at\" is null)",
+          "where": "\"workshop_private_image_objects\".\"state\" = 'pending_delete'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1941,31 +1851,31 @@
         },
         "workshop_private_images_storage_shape": {
           "name": "workshop_private_images_storage_shape",
-          "value": "((\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned'))\n        = (\"workshop_private_image_objects\".\"blob_url\" is null))\n      and ((\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned'))\n        = (\"workshop_private_image_objects\".\"etag\" is null))"
+          "value": "((\"workshop_private_image_objects\".\"blob_url\" is null) = (\"workshop_private_image_objects\".\"etag\" is null))\n      and (\"workshop_private_image_objects\".\"state\" <> 'planned' or \"workshop_private_image_objects\".\"blob_url\" is null)\n      and (\"workshop_private_image_objects\".\"state\" <> 'active' or \"workshop_private_image_objects\".\"blob_url\" is not null)"
         },
         "workshop_private_images_reference_shape": {
           "name": "workshop_private_images_reference_shape",
-          "value": "\"workshop_private_image_objects\".\"reference_count\" >= 0\n      and \"workshop_private_image_objects\".\"mutable_reference_count\" between 0 and \"workshop_private_image_objects\".\"reference_count\"\n      and (\"workshop_private_image_objects\".\"state\" not in ('planned', 'abandoning', 'abandoned') or (\n        \"workshop_private_image_objects\".\"reference_count\" = 0\n        and \"workshop_private_image_objects\".\"mutable_reference_count\" = 0\n        and \"workshop_private_image_objects\".\"unreferenced_at\" is null\n      ))\n      and (\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned') or (\n        ((\"workshop_private_image_objects\".\"reference_count\" = 0) = (\"workshop_private_image_objects\".\"unreferenced_at\" is not null))\n      ))\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or \"workshop_private_image_objects\".\"reference_count\" = 0)\n      and (\"workshop_private_image_objects\".\"mutable_reference_count\" = 0 or \"workshop_private_image_objects\".\"quota_released_at\" is null)"
+          "value": "\"workshop_private_image_objects\".\"reference_count\" >= 0\n      and \"workshop_private_image_objects\".\"mutable_reference_count\" between 0 and \"workshop_private_image_objects\".\"reference_count\"\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or (\n        \"workshop_private_image_objects\".\"reference_count\" = 0\n        and \"workshop_private_image_objects\".\"mutable_reference_count\" = 0\n      ))\n      and (\"workshop_private_image_objects\".\"state\" <> 'planned' or \"workshop_private_image_objects\".\"unreferenced_at\" is null)\n      and (\"workshop_private_image_objects\".\"state\" <> 'active'\n        or ((\"workshop_private_image_objects\".\"reference_count\" = 0) = (\"workshop_private_image_objects\".\"unreferenced_at\" is not null)))\n      and (\"workshop_private_image_objects\".\"state\" not in ('pending_delete', 'deleted')\n        or \"workshop_private_image_objects\".\"blob_url\" is null\n        or \"workshop_private_image_objects\".\"unreferenced_at\" is not null)\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or \"workshop_private_image_objects\".\"reference_count\" = 0)\n      and (\"workshop_private_image_objects\".\"mutable_reference_count\" = 0 or \"workshop_private_image_objects\".\"quota_released_at\" is null)"
         },
         "workshop_private_images_deletion_shape": {
           "name": "workshop_private_images_deletion_shape",
-          "value": "((\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'deleted', 'abandoning', 'abandoned'))\n        = (\"workshop_private_image_objects\".\"pending_delete_at\" is not null))\n      and ((\"workshop_private_image_objects\".\"state\" in ('deleted', 'abandoned'))\n        = (\"workshop_private_image_objects\".\"deleted_at\" is not null))\n      and (\"workshop_private_image_objects\".\"state\" not in ('pending_delete', 'deleted')\n        or \"workshop_private_image_objects\".\"pending_delete_at\" >= \"workshop_private_image_objects\".\"unreferenced_at\" + interval '24 hours')\n      and (\"workshop_private_image_objects\".\"state\" <> 'abandoning' or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\"\n          >= \"workshop_private_image_objects\".\"pending_delete_at\" + interval '3 minutes')\n      and (\"workshop_private_image_objects\".\"state\" <> 'abandoned'\n        or \"workshop_private_image_objects\".\"deleted_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\" + interval '3 minutes')\n      and ((\"workshop_private_image_objects\".\"state\" = 'abandoned') = (\"workshop_private_image_objects\".\"reconcile_until_at\" is not null))\n      and (\"workshop_private_image_objects\".\"reconciled_at\" is null or \"workshop_private_image_objects\".\"state\" = 'abandoned')\n      and (\"workshop_private_image_objects\".\"reconcile_until_at\" is null\n        or \"workshop_private_image_objects\".\"reconcile_until_at\" = \"workshop_private_image_objects\".\"pending_delete_at\" + interval '30 minutes')\n      and (\"workshop_private_image_objects\".\"reconciled_at\" is null\n        or \"workshop_private_image_objects\".\"reconciled_at\" >= \"workshop_private_image_objects\".\"reconcile_until_at\")"
+          "value": "((\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'deleted'))\n        = (\"workshop_private_image_objects\".\"pending_delete_at\" is not null))\n      and ((\"workshop_private_image_objects\".\"state\" = 'deleted')\n        = (\"workshop_private_image_objects\".\"deleted_at\" is not null))"
         },
         "workshop_private_images_delete_lease_shape": {
           "name": "workshop_private_images_delete_lease_shape",
-          "value": "(\"workshop_private_image_objects\".\"delete_lease_id\" is null) = (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null)\n      and (\"workshop_private_image_objects\".\"delete_lease_id\" is null) = (\"workshop_private_image_objects\".\"delete_lease_expires_at\" is null)\n      and (\"workshop_private_image_objects\".\"delete_lease_id\" is null\n        or \"workshop_private_image_objects\".\"state\" in ('pending_delete', 'abandoning')\n        or (\"workshop_private_image_objects\".\"state\" = 'abandoned' and \"workshop_private_image_objects\".\"reconciled_at\" is null))\n      and (\"workshop_private_image_objects\".\"delete_lease_expires_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_expires_at\" > \"workshop_private_image_objects\".\"delete_lease_acquired_at\")"
+          "value": "(\"workshop_private_image_objects\".\"delete_lease_id\" is null) = (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null)\n      and (\"workshop_private_image_objects\".\"delete_lease_id\" is null) = (\"workshop_private_image_objects\".\"delete_lease_expires_at\" is null)\n      and (\"workshop_private_image_objects\".\"delete_lease_id\" is null\n        or \"workshop_private_image_objects\".\"state\" = 'pending_delete')\n      and (\"workshop_private_image_objects\".\"delete_lease_expires_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_expires_at\" > \"workshop_private_image_objects\".\"delete_lease_acquired_at\")"
         },
         "workshop_private_images_delete_attempt_shape": {
           "name": "workshop_private_images_delete_attempt_shape",
-          "value": "\"workshop_private_image_objects\".\"delete_attempt_count\" >= 0\n      and (\"workshop_private_image_objects\".\"delete_lease_id\" is null or \"workshop_private_image_objects\".\"delete_attempt_count\" > 0)\n      and (\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'deleted', 'abandoning', 'abandoned')\n        or \"workshop_private_image_objects\".\"delete_attempt_count\" = 0)\n      and (\"workshop_private_image_objects\".\"state\" not in ('deleted', 'abandoned')\n        or \"workshop_private_image_objects\".\"delete_attempt_count\" > 0)\n      and (\"workshop_private_image_objects\".\"delete_failure_code\" is null or (\n        (\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'abandoning')\n          or (\"workshop_private_image_objects\".\"state\" = 'abandoned' and \"workshop_private_image_objects\".\"reconciled_at\" is null))\n        and \"workshop_private_image_objects\".\"delete_failure_code\" ~ '^[A-Z][A-Z0-9_]{0,63}$'\n      ))\n      and ((\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'abandoning')\n          or (\"workshop_private_image_objects\".\"state\" = 'abandoned' and \"workshop_private_image_objects\".\"reconciled_at\" is null))\n        = (\"workshop_private_image_objects\".\"delete_next_attempt_at\" is not null))"
+          "value": "\"workshop_private_image_objects\".\"delete_attempt_count\" >= 0\n      and (\"workshop_private_image_objects\".\"delete_lease_id\" is null or \"workshop_private_image_objects\".\"delete_attempt_count\" > 0)\n      and (\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'deleted')\n        or \"workshop_private_image_objects\".\"delete_attempt_count\" = 0)\n      and (\"workshop_private_image_objects\".\"state\" <> 'deleted'\n        or \"workshop_private_image_objects\".\"delete_attempt_count\" > 0)\n      and (\"workshop_private_image_objects\".\"delete_failure_code\" is null or (\n        \"workshop_private_image_objects\".\"state\" = 'pending_delete'\n        and \"workshop_private_image_objects\".\"delete_failure_code\" ~ '^[A-Z][A-Z0-9_]{0,63}$'\n      ))\n      and ((\"workshop_private_image_objects\".\"state\" = 'pending_delete')\n        = (\"workshop_private_image_objects\".\"delete_next_attempt_at\" is not null))"
         },
         "workshop_private_images_quota_release_shape": {
           "name": "workshop_private_images_quota_release_shape",
-          "value": "(\"workshop_private_image_objects\".\"state\" not in ('planned', 'abandoning', 'abandoned')\n        or \"workshop_private_image_objects\".\"quota_released_at\" is null)\n      and (\"workshop_private_image_objects\".\"state\" not in ('pending_delete', 'deleted')\n        or \"workshop_private_image_objects\".\"quota_released_at\" is not null)"
+          "value": "(\"workshop_private_image_objects\".\"quota_released_at\" is not null)\n      = (\"workshop_private_image_objects\".\"state\" = 'deleted')"
         },
         "workshop_private_images_timestamp_order": {
           "name": "workshop_private_images_timestamp_order",
-          "value": "\"workshop_private_image_objects\".\"updated_at\" >= \"workshop_private_image_objects\".\"created_at\"\n      and (\"workshop_private_image_objects\".\"unreferenced_at\" is null or \"workshop_private_image_objects\".\"unreferenced_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"pending_delete_at\" is null\n        or \"workshop_private_image_objects\".\"pending_delete_at\" >= coalesce(\"workshop_private_image_objects\".\"unreferenced_at\", \"workshop_private_image_objects\".\"created_at\"))\n      and (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\")\n      and (\"workshop_private_image_objects\".\"delete_next_attempt_at\" is null\n        or \"workshop_private_image_objects\".\"delete_next_attempt_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\")\n      and (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" >= \"workshop_private_image_objects\".\"delete_next_attempt_at\")\n      and (\"workshop_private_image_objects\".\"quota_released_at\" is null\n        or \"workshop_private_image_objects\".\"quota_released_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"deleted_at\" is null\n        or \"workshop_private_image_objects\".\"deleted_at\" >= coalesce(\"workshop_private_image_objects\".\"pending_delete_at\", \"workshop_private_image_objects\".\"created_at\"))\n      and (\"workshop_private_image_objects\".\"reconciled_at\" is null\n        or \"workshop_private_image_objects\".\"reconciled_at\" >= \"workshop_private_image_objects\".\"reconcile_until_at\")"
+          "value": "\"workshop_private_image_objects\".\"updated_at\" >= \"workshop_private_image_objects\".\"created_at\"\n      and (\"workshop_private_image_objects\".\"unreferenced_at\" is null or \"workshop_private_image_objects\".\"unreferenced_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"pending_delete_at\" is null\n        or \"workshop_private_image_objects\".\"pending_delete_at\" >= coalesce(\"workshop_private_image_objects\".\"unreferenced_at\", \"workshop_private_image_objects\".\"created_at\"))\n      and (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\")\n      and (\"workshop_private_image_objects\".\"delete_next_attempt_at\" is null\n        or \"workshop_private_image_objects\".\"delete_next_attempt_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\")\n      and (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" >= \"workshop_private_image_objects\".\"delete_next_attempt_at\")\n      and (\"workshop_private_image_objects\".\"quota_released_at\" is null\n        or \"workshop_private_image_objects\".\"quota_released_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"deleted_at\" is null\n        or \"workshop_private_image_objects\".\"deleted_at\" >= coalesce(\"workshop_private_image_objects\".\"pending_delete_at\", \"workshop_private_image_objects\".\"created_at\"))"
         }
       },
       "isRLSEnabled": false
@@ -8643,7 +8553,6 @@
       "schema": "public",
       "values": [
         "reserved",
-        "uploaded",
         "processing",
         "ready",
         "attached",
@@ -8699,9 +8608,7 @@
         "planned",
         "active",
         "pending_delete",
-        "deleted",
-        "abandoning",
-        "abandoned"
+        "deleted"
       ]
     },
     "public.workshop_profile_status": {

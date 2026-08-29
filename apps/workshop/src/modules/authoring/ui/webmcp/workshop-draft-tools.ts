@@ -7,6 +7,7 @@ import {
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
 import {
   createStyle,
@@ -102,7 +103,9 @@ export interface CreateWorkshopDraftToolsOptions {
   getStructuralAnchor?: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
-  onSubmitted: () => void;
+  onSubmitted: (
+    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
+  ) => void;
   api?: Partial<WorkshopDraftToolApi>;
 }
 

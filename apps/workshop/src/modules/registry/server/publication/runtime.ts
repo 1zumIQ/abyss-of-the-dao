@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import {
   readWorkshopDymodSigningConfiguration,
   type DymodSigningKeyring,
@@ -101,6 +102,7 @@ export function createWorkshopRegistryPublicationRuntime(
     trustedPublicKeys: signing.trustedPublicKeys,
     contentBaseUrl: `${publication.publicOrigin}/`,
     loadCardManifests,
+    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, environment),
   });
   const maintenanceService = createWorkshopRegistryMaintenanceService({
     publication: service,
