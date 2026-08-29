@@ -54,6 +54,7 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_HOST_INCOMPATIBLE',
   'TAVERN_COMPONENT_SELECTION_INVALID',
   'TAVERN_INSTALLATION_DRIFT',
+  'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
   'TAVERN_ORPHAN_BINDING_MARKER',
   'TAVERN_OWNERSHIP_AMBIGUOUS',
   'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',
@@ -156,6 +157,7 @@ export type LocalPreviewActualPackageV1 = Readonly<{
   kind: 'package';
   id: string;
   packageType: 'dlc' | 'mod';
+  installationOwnership: 'manual' | 'automatic';
   /** Null when one package has contradictory release observations. */
   selectedRelease: LocalPreviewObservedPackageReleaseV1 | null;
   observedReleases: readonly LocalPreviewObservedPackageReleaseV1[];
@@ -206,6 +208,7 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_HOST_INCOMPATIBLE: 'blocking',
   TAVERN_COMPONENT_SELECTION_INVALID: 'blocking',
   TAVERN_INSTALLATION_DRIFT: 'blocking',
+  TAVERN_INSTALLATION_RECOVERY_REQUIRED: 'warning',
   TAVERN_ORPHAN_BINDING_MARKER: 'warning',
   TAVERN_OWNERSHIP_AMBIGUOUS: 'blocking',
   TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: 'blocking',
@@ -555,6 +558,7 @@ function verifiedPackageEntries(
   snapshot: LocalSnapshotV1,
   recognition: InstalledPackageReleaseRecognitionV1,
   hydrated: HydratedReleaseDocumentV1,
+  recoverableMissing = false,
 ): Readonly<{
   entries: readonly LocalPreviewActualEntryV1[];
   diagnosticCodes: readonly LocalPreviewActualDiagnosticCode[];
@@ -572,7 +576,9 @@ function verifiedPackageEntries(
       let enabled: boolean | null = null;
       let effectiveEnabled: boolean | null = null;
       if (!claim) {
-        entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_MISSING');
+        if (!recoverableMissing) {
+          entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_MISSING');
+        }
       } else if (
         claim.sources.length !== 1
         || claim.sources[0]?.kind !== expectedMarkerKind(definition.type)
@@ -666,6 +672,101 @@ function packageStates(
   }
 
   let hasMissingDocument = false;
+  const installation = snapshot.tavern?.installation;
+  const recoveryRequired = snapshot.tavern?.diagnostics.some(
+    ({ code }) => code === 'installation-recovery-required',
+  ) ?? false;
+  if (installation !== null && installation !== undefined) {
+    const packages = Object.freeze(installation.packages.map(
+      (installedPackage): LocalPreviewActualPackageV1 => {
+        const physical = releasesByPackage.get(installedPackage.packageId) ?? [];
+        const recognized = physical.find((release) => (
+          release.version === installedPackage.version
+          && installedPackage.artifactSha256.startsWith(
+            release.artifactSha256Prefix,
+          )
+          && (
+            release.artifactSha256 === null
+            || release.artifactSha256 === installedPackage.artifactSha256
+          )
+        ));
+        const hydrated = documents.get(createReleaseKey(
+          installedPackage.packageId,
+          installedPackage.version,
+        ));
+        const availability = recognized?.status
+          ?? hydrated?.availability
+          ?? 'not-in-snapshot';
+        const selectedRelease = Object.freeze({
+          version: installedPackage.version,
+          artifactSha256: installedPackage.artifactSha256,
+          availability,
+        });
+        const diagnosticCodes: LocalPreviewActualDiagnosticCode[] =
+          recognized?.diagnostics.map(({ code }) => recognitionDiagnosticCode(code))
+            ?? [];
+        let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
+        if (hydrated !== undefined) {
+          const verificationRecognition: InstalledPackageReleaseRecognitionV1 =
+            recognized ?? (hydrated.availability === 'available'
+              ? Object.freeze({
+                  packageId: installedPackage.packageId,
+                  version: installedPackage.version,
+                  artifactSha256Prefix:
+                    installedPackage.artifactSha256.slice(0, 16),
+                  status: 'available' as const,
+                  artifactSha256: installedPackage.artifactSha256,
+                  analysisMode: 'full' as const,
+                  entryVerification: 'release-document-required' as const,
+                  entries: Object.freeze([]),
+                  diagnostics: Object.freeze([]),
+                })
+              : Object.freeze({
+                  packageId: installedPackage.packageId,
+                  version: installedPackage.version,
+                  artifactSha256Prefix:
+                    installedPackage.artifactSha256.slice(0, 16),
+                  status: 'yanked' as const,
+                  artifactSha256: installedPackage.artifactSha256,
+                  analysisMode: 'history-diagnostic-only' as const,
+                  entryVerification: 'release-document-required' as const,
+                  entries: Object.freeze([]),
+                  diagnostics: Object.freeze([]),
+                }));
+          const verified = verifiedPackageEntries(
+            snapshot,
+            verificationRecognition,
+            hydrated,
+            recoveryRequired,
+          );
+          entries = verified.entries;
+          diagnosticCodes.push(...verified.diagnosticCodes);
+        } else if (recognized !== undefined) {
+          entries = unverifiedPackageEntries(snapshot, recognized);
+          if (availability === 'available' || availability === 'yanked') {
+            hasMissingDocument = true;
+            diagnosticCodes.push('PACKAGE_RELEASE_DOCUMENT_MISSING');
+          }
+        } else if (availability === 'available' || availability === 'yanked') {
+          hasMissingDocument = true;
+          diagnosticCodes.push('PACKAGE_RELEASE_DOCUMENT_MISSING');
+        }
+        return Object.freeze({
+          kind: 'package',
+          id: installedPackage.packageId,
+          packageType: installedPackage.packageId.startsWith('dlc:')
+            ? 'dlc'
+            : 'mod',
+          installationOwnership: installedPackage.installationOwnership,
+          selectedRelease,
+          observedReleases: Object.freeze([selectedRelease]),
+          entries,
+          diagnostics: stableDiagnostics(diagnosticCodes),
+        });
+      },
+    ));
+    return Object.freeze({ packages, hasMissingDocument });
+  }
   const packages = Object.freeze([...releasesByPackage.entries()]
     .sort(([left], [right]) => compareBinaryText(left, right))
     .map(([packageId, unsortedReleases]): LocalPreviewActualPackageV1 => {
@@ -702,6 +803,7 @@ function packageStates(
         kind: 'package',
         id: packageId,
         packageType: packageId.startsWith('dlc:') ? 'dlc' : 'mod',
+        installationOwnership: 'manual',
         selectedRelease: observedReleases.length === 1
           ? observedReleases[0]!
           : null,
@@ -740,6 +842,7 @@ const tavernCaptureDiagnosticCode = {
   'host-incompatible': 'TAVERN_HOST_INCOMPATIBLE',
   'component-selection-invalid': 'TAVERN_COMPONENT_SELECTION_INVALID',
   'installation-drift': 'TAVERN_INSTALLATION_DRIFT',
+  'installation-recovery-required': 'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
   'orphan-binding-marker': 'TAVERN_ORPHAN_BINDING_MARKER',
   'ownership-ambiguous': 'TAVERN_OWNERSHIP_AMBIGUOUS',
   'primary-worldbook-unreadable': 'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',

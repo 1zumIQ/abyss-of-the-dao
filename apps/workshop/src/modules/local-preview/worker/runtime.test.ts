@@ -377,6 +377,7 @@ async function installedPackageTavernSnapshotBytes(
           version,
           artifactSha256: installedArtifactSha256,
           releaseDocumentSha256: await sha256(releaseDocumentBytes),
+          installationOwnership: 'manual' as const,
           entries: [{
             entryId: installedEntryId,
             kind: 'regex' as const,
@@ -425,19 +426,19 @@ async function installedPackageTavernSnapshotBytes(
   return encodeWorkshopTavernSnapshotBytesV1({
     snapshotId,
     cardName,
-    installation: {
-      installationId: '01890d57-02d8-4cc1-98a1-123456789401',
-      revision: 1,
-      registry: {
-        trustDomain: 'preview',
-        generation: '1',
-        indexSha256: fixture.descriptor.indexSha256,
-      },
-      planHash: '6'.repeat(64),
-      packages: ledgerBound
-        ? installedPackages.map(({ ledger }) => ledger)
-        : [],
-    },
+    installation: ledgerBound
+      ? {
+          installationId: '01890d57-02d8-4cc1-98a1-123456789401',
+          revision: 1,
+          registry: {
+            trustDomain: 'preview',
+            generation: '1',
+            indexSha256: fixture.descriptor.indexSha256,
+          },
+          planHash: '6'.repeat(64),
+          packages: installedPackages.map(({ ledger }) => ledger),
+        }
+      : null,
     componentSelection: null,
     worldbookEntries: [],
     regexes: [...card.regexes.map((regex, index) => ({

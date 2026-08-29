@@ -48,6 +48,7 @@ function actualState(): LocalPreviewActualStateV1 {
       kind: 'package',
       id: UNKNOWN_PACKAGE_ID,
       packageType: 'mod',
+      installationOwnership: 'manual',
       selectedRelease: {
         version: '1.0.0',
         artifactSha256: 'a'.repeat(64),

@@ -803,7 +803,6 @@ function synchronizeEntrySwitch(
   enabled: boolean | null,
 ): LocalPreviewPackageContentEntryStateV1 {
   if (entry.proposed.raw === null) {
-    if (enabled !== null) fail('ENTRY_UNAVAILABLE');
     return entry;
   }
   if (enabled === null) {
@@ -971,7 +970,7 @@ export function projectLocalPreviewPackageBodyIntentV1(
     fail('BODY_INTENT_INVALID');
   }
   const seenEntryIds = new Set<string>();
-  const entries = state.entries.map((entry) => {
+  const entries = state.entries.flatMap((entry) => {
     if (
       !entryIdSchema.safeParse(entry.entryId).success
       || seenEntryIds.has(entry.entryId)
@@ -982,17 +981,37 @@ export function projectLocalPreviewPackageBodyIntentV1(
       fail('BODY_INTENT_INVALID');
     }
     seenEntryIds.add(entry.entryId);
+    const actualUnavailable = entry.actual.source === null
+      && entry.actual.raw === null
+      && entry.actual.enabled === null
+      && entry.actual.normalizedContent === null
+      && entry.actual.contentStatus === 'unverified';
+    const proposedUnavailable = entry.proposed.source === null
+      && entry.proposed.raw === null
+      && entry.proposed.enabled === null
+      && entry.proposed.normalizedContent === null
+      && entry.proposed.contentStatus === 'unverified';
+    if (actualUnavailable || proposedUnavailable) {
+      if (
+        !actualUnavailable
+        || !proposedUnavailable
+        || entry.proposedBodyMode !== 'preserve-current'
+      ) {
+        fail('BODY_INTENT_INVALID');
+      }
+      return [];
+    }
     const actual = validatedNormalizedContent(entry, entry.actual);
     const proposed = validatedNormalizedContent(entry, entry.proposed);
     const valid = entry.proposedBodyMode === 'preserve-current'
       ? contentEqual(proposed, actual)
       : contentEqual(proposed, entry.originalContent);
     if (!valid) fail('BODY_INTENT_INVALID');
-    return Object.freeze({
+    return [Object.freeze({
       entryId: entry.entryId,
       kind: entry.kind,
       body: Object.freeze({ mode: entry.proposedBodyMode }),
-    });
+    })];
   });
   return deepFreezeLocalPreviewValue({
     packageId: state.packageId,

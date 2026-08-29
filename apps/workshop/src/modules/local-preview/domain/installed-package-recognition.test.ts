@@ -8,7 +8,7 @@ import {
 } from '@/modules/registry/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { decodeLocalSnapshotBytes } from './local-snapshot';
+import { decodeLocalSnapshotBytes, type LocalSnapshotV1 } from './local-snapshot';
 import { recognizeInstalledPackageReleases } from './installed-package-recognition';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
@@ -171,6 +171,39 @@ function createSnapshot(input: Readonly<{
       extensions: { regex_scripts: input.regexes ?? [] },
     },
   })));
+}
+
+function withInstallationLedger(snapshot: LocalSnapshotV1): LocalSnapshotV1 {
+  return {
+    ...snapshot,
+    format: 'workshop-tavern-snapshot',
+    tavern: {
+      snapshotId: 'snapshot_recovery_recognition',
+      installation: {
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1,
+        registry: {
+          trustDomain: 'preview',
+          generation: '1',
+          indexSha256: 'f'.repeat(64),
+        },
+        planHash: 'e'.repeat(64),
+        packages: [{
+          packageId: AVAILABLE_PACKAGE_ID,
+          displayName: 'Available package',
+          installationOwnership: 'automatic',
+          version: '1.0.0',
+          artifactSha256: YANKED_SHA,
+          releaseDocumentSha256: 'd'.repeat(64),
+          entries: [],
+        }],
+      },
+      componentSelection: null,
+      diagnostics: [{ code: 'installation-recovery-required' }],
+      worldbookSources: [],
+      regexSources: [],
+    },
+  } as unknown as LocalSnapshotV1;
 }
 
 function worldbook(comment: unknown, id = 1): unknown {
@@ -385,6 +418,29 @@ describe('installed PackageRelease recognition', () => {
     expect(result.releases.every((release) => release.diagnostics.some((item) => (
       item.code === 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION'
     )))).toBe(true);
+  });
+
+  it('keeps disjoint split releases recoverable when a ledger owns the package', () => {
+    const result = recognizeInstalledPackageReleases(withInstallationLedger(
+      createSnapshot({
+        worldbooks: [
+          worldbook(marker({ entryId: ENTRY_B })),
+          worldbook(marker({
+            version: '1.0.0',
+            artifactSha256Prefix: YANKED_SHA.slice(0, 16),
+            entryId: ENTRY_C,
+          }), 2),
+        ],
+      }),
+    ), registryIndex);
+
+    expect(result.releases.map(({ version }) => version)).toEqual([
+      '1.0.0',
+      '2.0.0',
+    ]);
+    expect(result.releases.every((release) => release.diagnostics.every(
+      ({ code }) => code !== 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
+    ))).toBe(true);
   });
 
   it('detects duplicate and cross-source claims for the same entry', () => {

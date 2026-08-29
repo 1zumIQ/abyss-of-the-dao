@@ -40,6 +40,7 @@ export interface ImageQuickUploadProps {
     file: File,
     onProgress: (percentage: number) => void,
   ) => Promise<void>;
+  size?: 'default' | 'compact';
 }
 
 export function ImageQuickUpload({
@@ -47,6 +48,7 @@ export function ImageQuickUpload({
   pickerAriaLabel,
   disabled,
   onUpload,
+  size = 'default',
 }: ImageQuickUploadProps) {
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -136,7 +138,7 @@ export function ImageQuickUpload({
     : '上传';
 
   return (
-    <section className="c-image-upload" aria-label={ariaLabel}>
+    <section className="c-image-upload" data-size={size} aria-label={ariaLabel}>
       <div
         className={`c-image-upload__drop${dragActive ? ' is-active' : ''}`}
         role="button"
@@ -170,6 +172,8 @@ export function ImageQuickUpload({
       <div className="c-image-upload__action">
         <Button
           type="button"
+          variant={size === 'compact' ? 'outline' : 'default'}
+          size={size === 'compact' ? 'sm' : 'default'}
           disabled={disabled || pending || !file}
           onClick={() => void submit()}
         >

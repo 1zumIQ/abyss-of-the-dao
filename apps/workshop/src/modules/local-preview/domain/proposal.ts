@@ -99,6 +99,7 @@ export type LocalPreviewProposedPackageV1 = Readonly<{
     | 'not-in-snapshot'
     | 'artifact-mismatch'
     | 'unresolved';
+  installationOwnership: 'manual' | 'automatic';
   entries: readonly LocalPreviewProposedEntryV1[];
   provenance: LocalPreviewPackageProvenanceV1;
 }>;
@@ -611,6 +612,7 @@ function proposedPackageFromActual(
     version: pkg.selectedRelease?.version ?? null,
     artifactSha256: pkg.selectedRelease?.artifactSha256 ?? null,
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
+    installationOwnership: pkg.installationOwnership,
     entries: Object.freeze(pkg.entries.map((entry) => (
       proposedEntryFromActual(entry, regexExecution)
     ))),
@@ -638,9 +640,7 @@ function createState(input: Readonly<{
     components: [...input.components].sort((left, right) => (
       compareBinaryText(left.id, right.id)
     )),
-    packages: [...input.packages].sort((left, right) => (
-      compareBinaryText(left.id, right.id)
-    )),
+    packages: [...input.packages],
     hardPins: [...input.hardPins].sort((left, right) => (
       compareBinaryText(left.packageId, right.packageId)
     )),
@@ -752,6 +752,7 @@ export function rebaseLocalPreviewExactReleaseV1(
     version: target.version,
     artifactSha256: target.artifactSha256,
     availability: 'available',
+    installationOwnership: current?.installationOwnership ?? 'manual',
     entries,
     provenance: current?.provenance ?? 'user',
   });
@@ -1070,10 +1071,14 @@ function applyDirectAction(
             version: null,
             artifactSha256: null,
             availability: 'unresolved' as const,
+            installationOwnership: 'manual' as const,
             entries: Object.freeze([]),
             provenance: 'user' as const,
           });
-      packages = Object.freeze([...packages, included]);
+      packages = Object.freeze([
+        ...packages,
+        Object.freeze({ ...included, installationOwnership: 'manual' as const }),
+      ]);
       hardExclusions = hardExclusions.filter((id) => id !== action.packageId);
       break;
     }
@@ -1086,6 +1091,7 @@ function applyDirectAction(
       );
       packages = replacePackage(packages, Object.freeze({
         ...migrated,
+        installationOwnership: 'manual',
         provenance: state.actual?.packages.some(({ id }) => id === migrated.id)
           ? 'actual'
           : 'user',
@@ -1112,6 +1118,7 @@ function applyDirectAction(
         version: action.selection.version,
         artifactSha256: action.selection.artifactSha256,
         availability: 'available' as const,
+        installationOwnership: 'manual' as const,
         entries: current?.entries ?? Object.freeze([]),
         provenance: actual ? 'actual' as const : current?.provenance ?? 'user' as const,
       }));
@@ -1579,7 +1586,6 @@ function applyResolvedSelection(
   const currentById = new Map(direct.packages.map((pkg) => [pkg.id, pkg] as const));
   const actualIds = new Set((direct.actual?.packages ?? []).map(({ id }) => id));
   return Object.freeze([...releases]
-    .sort((left, right) => compareBinaryText(left.packageId, right.packageId))
     .map((release): LocalPreviewProposedPackageV1 => {
       const current = currentById.get(release.packageId) ?? null;
       const migrated = rebaseLocalPreviewExactReleaseV1(
@@ -1589,6 +1595,7 @@ function applyResolvedSelection(
       );
       return Object.freeze({
         ...migrated,
+        installationOwnership: current?.installationOwnership ?? 'automatic',
         provenance: actualIds.has(release.packageId)
           ? 'actual'
           : current?.provenance === 'user'
@@ -1836,6 +1843,7 @@ function proposedPackageEqual(
     && left.version === right.version
     && left.artifactSha256 === right.artifactSha256
     && left.availability === right.availability
+    && left.installationOwnership === right.installationOwnership
     && left.provenance === right.provenance
     && proposedEntriesEqual(left.entries, right.entries);
 }

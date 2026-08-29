@@ -99,6 +99,7 @@ export type WorkshopTavernControllerOptions = Readonly<{
 
 type ManagedWorldbook = Readonly<{
   name: string;
+  bound: boolean;
   binding: WorkshopTavernCharacterBindingV1;
   ledger: WorkshopTavernInstallationLedger;
   componentSelection: WorkshopTavernComponentSelection | null;
@@ -176,9 +177,16 @@ type NormalizedApplyState = Readonly<{
   }>[];
 }>;
 
+type ApplyAdmissionState = Readonly<{
+  applyState: NormalizedApplyState;
+  coverage: CapturedWorkshopTavernState['coverage'];
+  environment: CapturedWorkshopTavernState['environment'];
+  externalRegexes: CapturedWorkshopTavernState['externalRegexes'];
+}>;
+
 type PreparedRecord = PreparedPlan & Readonly<{
   scope: ApplyReadbackScope;
-  sourceState: NormalizedApplyState;
+  sourceAdmissionState: ApplyAdmissionState;
   targetState: NormalizedApplyState;
 }>;
 
@@ -412,13 +420,14 @@ function inspectManagedWorldbook(
     const claimsCurrentCharacter = decodedBindings.some(
       ({ data }) => data.characterId === state.characterId,
     );
+    const bound = state.bindings.additional.includes(worldbook.name);
     if (
       claimsCurrentCharacter
-      && !state.bindings.additional.includes(worldbook.name)
+      && !bound
     ) {
       diagnostics.push({ code: 'orphan-binding-marker' });
     }
-    if (!state.bindings.additional.includes(worldbook.name)) continue;
+    if (!bound && !claimsCurrentCharacter) continue;
 
     if (
       namedBindings.length === 0
@@ -434,6 +443,12 @@ function inspectManagedWorldbook(
       || decodedBindings[0].data.characterId !== state.characterId
       || decodedBindings[0].data.installationId
         !== decodedLedgers[0].data.installationId
+      || (
+        !bound
+        && worldbook.name !== workshopTavernWorldbookName(
+          decodedLedgers[0]?.data.installationId ?? '',
+        )
+      )
     ) {
       diagnostics.push({ code: 'ownership-ambiguous' });
       blocked = true;
@@ -462,6 +477,7 @@ function inspectManagedWorldbook(
 
     ownershipCandidates.push({
       name: worldbook.name,
+      bound,
       binding: decodedBindings[0].data,
       ledger: decodedLedgers[0].data,
       componentSelection: componentSelection.status === 'valid'
@@ -610,6 +626,39 @@ function validateExistingInventory(
     && [...entries.keys()].every((key) => observed.has(key));
 }
 
+function validateRecoverableInventory(
+  state: CapturedWorkshopTavernState,
+  managed: ManagedWorldbook,
+): boolean {
+  const { entries, duplicate } = inventoryMaps(managed.ledger);
+  if (duplicate) return false;
+  const worldbook = findWorldbook(state, managed.name);
+  if (!worldbook) return false;
+  const observed = new Set<string>();
+  const claim = (packageId: string, entryId: string): boolean => {
+    const key = entryKey(packageId, entryId);
+    if (observed.has(key)) return false;
+    observed.add(key);
+    return true;
+  };
+
+  for (const entry of worldbook.entries) {
+    if (isControlEntry(entry)) continue;
+    const marker = parseWorkshopManagedEntryMarker(entry.name);
+    if (!marker || !claim(marker.packageId, marker.entryId)) return false;
+    const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
+    if (inventory?.kind === 'regex') return false;
+  }
+  for (const regex of state.regexes) {
+    const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+    if (!marker) continue;
+    if (!claim(marker.packageId, marker.entryId)) return false;
+    const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
+    if (inventory !== undefined && inventory.kind !== 'regex') return false;
+  }
+  return true;
+}
+
 export type WorkshopTavernRuntimeEntity = Readonly<{
   packageId: string;
   packageDisplayName: string;
@@ -638,6 +687,9 @@ export async function readWorkshopTavernRuntimeEntities(
   }
   const managed = ownership.managed;
   if (!managed) return Object.freeze([]);
+  if (!managed.bound) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
   const [worldbook, regexes] = await Promise.all([
     adapter.readWorldbook(managed.name),
     adapter.readCharacterRegexes(),
@@ -748,7 +800,6 @@ function createSnapshotProjection(
       for (const entry of worldbook.entries) {
         if (isControlEntry(entry)) continue;
         const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
-        if (!identity) continue;
         worldbookEntries.push({
           sourceId: appendSource(sources, createOpaqueId, {
             kind: 'worldbook',
@@ -814,20 +865,20 @@ function exactInstalledRelease(
     && installed.releaseDocumentSha256 === release.releaseDocumentSha256;
 }
 
-function exactEntryInventory(
+function sourceEntryInventoryMatchesLedger(
   installed: WorkshopTavernInstallationLedger['packages'][number],
   entries: readonly Readonly<{
     entryId: string;
     kind: 'worldbook' | 'character' | 'regex';
   }>[],
 ): boolean {
-  return installed.entries.length === entries.length
-    && installed.entries.every((entry, index) => {
-      const desired = entries[index];
-      return desired !== undefined
-        && entry.entryId === desired.entryId
-        && entry.kind === desired.kind;
-    });
+  const installedEntries = new Map(installed.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  return installedEntries.size === installed.entries.length
+    && entries.every((entry) => (
+      installedEntries.get(entry.entryId)?.kind === entry.kind
+    ));
 }
 
 function currentWorldbookEntry(
@@ -886,6 +937,20 @@ function verifiedMaterialEntriesMatch(
         && entry.entryId === desired.entryId
         && entry.kind === desired.kind;
     });
+}
+
+function verifiedMaterialContainsEntries(
+  material: WorkshopDymodVerifiedReleaseMaterial,
+  entries: readonly Readonly<{
+    entryId: string;
+    kind: 'worldbook' | 'character' | 'regex';
+  }>[],
+): boolean {
+  const materialEntries = new Map(material.entries.map((entry) => (
+    [entry.entryId, entry.kind] as const
+  )));
+  return materialEntries.size === material.entries.length
+    && entries.every((entry) => materialEntries.get(entry.entryId) === entry.kind);
 }
 
 function exactReusableEntityMetadata(
@@ -1089,7 +1154,7 @@ function materializeApplySource(
     throw new TypeError('Installed package inventory is ambiguous');
   }
 
-  const selectedPackageIds = new Set<string>();
+  const selectedReleaseKeys = new Set<string>();
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: MaterializedSourceRegexEntry[] = [];
@@ -1097,15 +1162,15 @@ function materializeApplySource(
   const claimedRegexIds = new Set<string>();
 
   for (const pkg of plan.source.packages) {
-    if (selectedPackageIds.has(pkg.release.packageId)) {
-      throw new TypeError('Plan source package inventory is duplicated');
+    const selectedReleaseKey = planReleaseKey(pkg.release);
+    if (selectedReleaseKeys.has(selectedReleaseKey)) {
+      throw new TypeError('Plan source release inventory is duplicated');
     }
-    selectedPackageIds.add(pkg.release.packageId);
+    selectedReleaseKeys.add(selectedReleaseKey);
     const installed = currentPackages.get(pkg.release.packageId);
-    if (installed !== undefined) {
+    if (installed !== undefined && exactInstalledRelease(installed, pkg.release)) {
       if (
-        !exactInstalledRelease(installed, pkg.release)
-        || !exactEntryInventory(installed, pkg.entries)
+        !sourceEntryInventoryMatchesLedger(installed, pkg.entries)
       ) {
         throw new TypeError('Plan source does not match the captured ledger');
       }
@@ -1149,7 +1214,13 @@ function materializeApplySource(
         claimedWorldbookEntries.add(physicalKey);
         worldbookEntries.push({ identity, entry: current });
       }
-      packages.push(installed);
+      const installedEntries = new Map(installed.entries.map((entry) => (
+        [entry.entryId, entry] as const
+      )));
+      packages.push({
+        ...installed,
+        entries: pkg.entries.map((entry) => installedEntries.get(entry.entryId)!),
+      });
       continue;
     }
 
@@ -1157,8 +1228,7 @@ function materializeApplySource(
     if (
       verified === undefined
       || !planReleaseMatchesVerified(pkg.release, verified.release)
-      || !verifiedMaterialEntriesMatch(verified.material, pkg.entries)
-      || pkg.entries.some(({ kind }) => kind !== 'regex')
+      || !verifiedMaterialContainsEntries(verified.material, pkg.entries)
     ) {
       targetMaterializationFailure(
         'regexes',
@@ -1173,12 +1243,6 @@ function materializeApplySource(
     ][number]['entries'][number][] = [];
     for (const entry of pkg.entries) {
       const signed = materialEntries.get(entry.entryId);
-      if (signed?.kind !== 'regex') {
-        targetMaterializationFailure(
-          'regexes',
-          'Plan source marker entry has the wrong signed kind',
-        );
-      }
       const marker = formatWorkshopManagedEntryMarker({
         title: verified.material.package.displayName,
         packageType: verified.material.package.type,
@@ -1187,36 +1251,85 @@ function materializeApplySource(
         artifactSha256Prefix: pkg.release.artifactSha256.slice(0, 16),
         entryId: entry.entryId,
       });
-      const matches = capture.state.regexes.filter(
-        ({ scriptName }) => scriptName === marker,
-      );
+      if (entry.kind === 'regex' && signed?.kind === 'regex') {
+        const matches = capture.state.regexes.filter(
+          ({ scriptName }) => scriptName === marker,
+        );
+        const current = matches[0];
+        if (
+          matches.length !== 1
+          || current === undefined
+          || current.enabled !== entry.enabled
+          || claimedRegexIds.has(current.id)
+          || !matchesSignedMarkerRegex(current, marker, signed)
+        ) {
+          targetMaterializationFailure(
+            'regexes',
+            'Plan source marker Regex is not exact',
+          );
+        }
+        claimedRegexIds.add(current.id);
+        regexes.push({
+          identity: { ...planIdentity(pkg.release, entry), kind: 'regex' },
+          regex: current,
+        });
+        inventory.push({
+          entryId: entry.entryId,
+          kind: 'regex',
+          regexId: current.id,
+        });
+        continue;
+      }
+      if (entry.kind === 'regex' || signed?.kind !== entry.kind) {
+        targetMaterializationFailure(
+          entry.kind === 'regex' ? 'regexes' : 'worldbook',
+          'Plan source marker entry has the wrong signed kind',
+        );
+      }
+      const managedName = capture.managedWorldbook?.name;
+      const matches = managedName === undefined
+        ? []
+        : findWorldbook(capture.state, managedName)?.entries.filter(
+            (candidate) => candidate.name === marker,
+          ) ?? [];
       const current = matches[0];
+      const physicalKey = current === undefined
+        ? ''
+        : `${managedName}\u0000${current.uid}`;
+      const expected = current === undefined
+        ? null
+        : {
+            ...projectWorkshopDymodWorldbookToTavernV1(
+              signed.content.worldbook,
+              marker,
+              entry.enabled,
+            ),
+            uid: current.uid,
+          };
       if (
         matches.length !== 1
         || current === undefined
-        || current.enabled !== entry.enabled
-        || claimedRegexIds.has(current.id)
-        || !matchesSignedMarkerRegex(current, marker, signed)
+        || claimedWorldbookEntries.has(physicalKey)
+        || !sameJson(current, expected)
       ) {
         targetMaterializationFailure(
-          'regexes',
-          'Plan source marker Regex is not exact',
+          'worldbook',
+          'Plan source marker Worldbook is not exact',
         );
       }
-      claimedRegexIds.add(current.id);
-      regexes.push({
-        identity: { ...planIdentity(pkg.release, entry), kind: 'regex' },
-        regex: current,
-      });
+      claimedWorldbookEntries.add(physicalKey);
+      worldbookEntries.push({ identity: planIdentity(pkg.release, entry), entry: current });
       inventory.push({
         entryId: entry.entryId,
-        kind: 'regex',
-        regexId: current.id,
+        kind: entry.kind,
+        displayName: signed.content.displayName,
+        images: signed.content.images,
       });
     }
     packages.push({
       packageId: pkg.release.packageId,
       displayName: verified.material.package.displayName,
+      installationOwnership: 'manual',
       version: pkg.release.version,
       artifactSha256: pkg.release.artifactSha256,
       releaseDocumentSha256: pkg.release.releaseDocumentSha256,
@@ -1224,9 +1337,6 @@ function materializeApplySource(
     });
   }
 
-  if ([...currentPackages.keys()].some((id) => !selectedPackageIds.has(id))) {
-    throw new TypeError('Plan source omits a captured ledger package');
-  }
   if (capture.state.regexes.some((regex) => (
     parseWorkshopManagedEntryMarker(regex.scriptName) !== null
     && !claimedRegexIds.has(regex.id)
@@ -1272,9 +1382,6 @@ function materializeApplyTarget(
       releaseDocumentSha256: pkg.releaseDocumentSha256,
     }), pkg] as const
   )));
-  const sourcePackagesById = new Map(source.packages.map((pkg) => (
-    [pkg.packageId, pkg] as const
-  )));
   const sourceWorldbooks = new Map(source.worldbookEntries.map((entry) => (
     [entryKey(entry.identity.packageId, entry.identity.entryId), entry] as const
   )));
@@ -1292,7 +1399,6 @@ function materializeApplyTarget(
 
   for (const pkg of plan.target.packages) {
     const sourcePackage = sourcePackages.get(planReleaseKey(pkg.release));
-    const logicalSourcePackage = sourcePackagesById.get(pkg.release.packageId);
     const verified = evidence.get(planReleaseKey(pkg.release));
     const material = verified?.material;
     const packageDisplayName = material?.package.displayName
@@ -1347,9 +1453,7 @@ function materializeApplyTarget(
           });
 
       if (entry.kind === 'regex') {
-        const current = logicalSourcePackage === undefined
-          ? null
-          : sourceRegexes.get(sourceKey)?.regex ?? null;
+        const current = sourceRegexes.get(sourceKey)?.regex ?? null;
         if (
           entry.body.mode === 'preserve-current'
           && (current === null || sourceInventoryEntry?.kind !== 'regex')
@@ -1414,9 +1518,7 @@ function materializeApplyTarget(
         continue;
       }
 
-      const current = logicalSourcePackage === undefined
-        ? null
-        : sourceWorldbooks.get(sourceKey)?.entry ?? null;
+      const current = sourceWorldbooks.get(sourceKey)?.entry ?? null;
       if (
         entry.body.mode === 'preserve-current'
         && (current === null || sourceInventoryEntry?.kind !== entry.kind)
@@ -1477,6 +1579,7 @@ function materializeApplyTarget(
     packages.push({
       packageId: pkg.release.packageId,
       displayName: packageDisplayName,
+      installationOwnership: pkg.installationOwnership,
       version: pkg.release.version,
       artifactSha256: pkg.release.artifactSha256,
       releaseDocumentSha256: pkg.release.releaseDocumentSha256,
@@ -1724,6 +1827,18 @@ function normalizeApplyState(
   });
 }
 
+function normalizeApplyAdmissionState(
+  capture: CaptureRecord,
+  scope: ApplyReadbackScope,
+): ApplyAdmissionState {
+  return Object.freeze({
+    applyState: normalizeApplyState(capture, scope),
+    coverage: capture.state.coverage,
+    environment: capture.state.environment,
+    externalRegexes: capture.state.externalRegexes,
+  });
+}
+
 function buildTargetState(
   prepared: PreparedPlan,
   scope: ApplyReadbackScope,
@@ -1742,7 +1857,7 @@ function buildTargetState(
       entry: Object.freeze({ ...source.entry, enabled: state.enabled }),
     });
   });
-  const targetBindings = prepared.capture.managedWorldbook !== null
+  const targetBindings = prepared.capture.managedWorldbook?.bound === true
     ? prepared.capture.state.bindings
     : {
         ...prepared.capture.state.bindings,
@@ -1866,8 +1981,8 @@ function preflightMatches(
   ) return false;
   try {
     return sameJson(
-      normalizeApplyState(preflight, prepared.scope),
-      prepared.sourceState,
+      normalizeApplyAdmissionState(preflight, prepared.scope),
+      prepared.sourceAdmissionState,
     );
   } catch {
     return false;
@@ -2222,12 +2337,19 @@ export class WorkshopTavernController {
     });
     const diagnostics = [...ownership.diagnostics];
     let blocked = ownership.blocked;
-    if (
-      ownership.managed
-      && !validateExistingInventory(state, ownership.managed)
-    ) {
-      diagnostics.push({ code: 'installation-drift' });
-      blocked = true;
+    if (ownership.managed) {
+      const exactInventory = validateExistingInventory(
+        state,
+        ownership.managed,
+      );
+      if (!ownership.managed.bound || !exactInventory) {
+        if (validateRecoverableInventory(state, ownership.managed)) {
+          diagnostics.push({ code: 'installation-recovery-required' });
+        } else {
+          diagnostics.push({ code: 'installation-drift' });
+          blocked = true;
+        }
+      }
     }
     const installationId = ownership.managed?.binding.installationId
       ?? installationHint
@@ -2397,7 +2519,7 @@ export class WorkshopTavernController {
       this.#prepared = {
         ...preparedPlan,
         scope,
-        sourceState,
+        sourceAdmissionState: normalizeApplyAdmissionState(capture, scope),
         targetState: buildTargetState(preparedPlan, scope, sourceState),
       };
       this.#emit(emit, {
@@ -2598,7 +2720,7 @@ export class WorkshopTavernController {
       );
       if (this.#closed) throw new TypeError('Controller session was invalidated');
 
-      if (prepared.capture.managedWorldbook === null) {
+      if (prepared.capture.managedWorldbook?.bound !== true) {
         failureDiagnostic = {
           stage: 'apply-write',
           field: 'worldbook-bindings',

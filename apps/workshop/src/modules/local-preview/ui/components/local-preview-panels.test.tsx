@@ -132,6 +132,8 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
         afterVersion: '2.0.0',
         beforeRuntimeStatus: 'enabled',
         afterRuntimeStatus: 'disabled',
+        beforeInstallationOwnership: 'manual',
+        afterInstallationOwnership: 'manual',
         hardPinned: true,
         hardExcluded: false,
         componentReplacement: false,

@@ -50,16 +50,7 @@ function DraftEditorShellContent({ children }: Readonly<{ children: ReactNode }>
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   const title = editor.draft.displayName;
   return (
-    <AuthoringIssuesProvider
-      key={[
-        editor.validation?.validationRunId ?? 'no-validation',
-        editor.validation?.status ?? 'none',
-        editor.validation?.revision ?? editor.draft.revision,
-        editor.validation?.isStale ? 'stale' : 'current',
-        editor.validation?.staleReasons.join(',') ?? '',
-      ].join(':')}
-      editor={editor}
-    >
+    <AuthoringIssuesProvider editor={editor}>
       <DraftEditorMobileChrome
         draftId={editor.draft.draftId}
         title={title}

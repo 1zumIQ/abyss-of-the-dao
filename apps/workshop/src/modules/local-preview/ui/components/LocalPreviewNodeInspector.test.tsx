@@ -35,6 +35,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     canResetSwitchDefaults: true,
     canRestoreAllOriginal: true,
     contentStatus: 'modified',
+    notice: null,
     entries: [{
       entryId: ENTRY_ID,
       title: null,
@@ -131,6 +132,21 @@ function detail(): LocalPreviewInteractionEntryContentDetailV1 {
 }
 
 describe('LocalPreviewNodeInspector', () => {
+  it('renders the automatic orphan notice supplied by the interaction projection', () => {
+    const notice = '检查器测试包为自动安装，但是当前没有其它内容依赖 检查器测试包';
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={{ ...node(), notice }}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByText(notice)).toBeVisible();
+  });
+
   it('closes ordinary component membership independently from runtime status', async () => {
     const applySwitchAction = vi.fn(async () => true);
     const rendered = render(

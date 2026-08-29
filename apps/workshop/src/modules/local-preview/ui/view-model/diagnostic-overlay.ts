@@ -241,10 +241,15 @@ export const localPreviewDiagnosticPresentationV1 = {
     title: 'Workshop 安装内容已变化',
     description: '本地条目与安装记录不一致；本次不会覆盖这些内容。',
   },
+  TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
+    category: 'content',
+    title: 'Workshop 安装需要收敛',
+    description: '检测到上次应用留下的唯一可验证中间状态；确认当前方案后会收敛为完整安装。',
+  },
   TAVERN_ORPHAN_BINDING_MARKER: {
     category: 'matching',
     title: '发现未绑定的 Workshop 记录',
-    description: '它不属于当前角色，本次不会修改。',
+    description: '安装记录尚未绑定到当前角色；确认当前方案后会补齐绑定。',
   },
   TAVERN_OWNERSHIP_AMBIGUOUS: {
     category: 'matching',

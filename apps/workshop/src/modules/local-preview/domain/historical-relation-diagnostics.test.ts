@@ -67,6 +67,7 @@ function actualPackage(pkg: PackageFixture) {
     kind: 'package' as const,
     id: pkg.id,
     packageType: 'dlc' as const,
+    installationOwnership: 'manual' as const,
     selectedRelease: {
       version,
       artifactSha256: 'a'.repeat(64),
@@ -90,6 +91,7 @@ function proposedPackage(pkg: PackageFixture) {
     version: pkg.version ?? '1.0.0',
     artifactSha256: 'a'.repeat(64),
     availability: pkg.availability ?? 'available',
+    installationOwnership: 'manual' as const,
     entries: proposedEntries(pkg),
     provenance: 'actual' as const,
   };
