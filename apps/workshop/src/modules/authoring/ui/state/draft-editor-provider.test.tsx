@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+
+import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain';
 
 import {
   DraftEditorProvider,
   type DraftSectionController,
+  useDraftEditorLifecycle,
   useDraftCoordinatorSelector,
   useDraftCoordinatorSnapshot,
   useDraftSection,
@@ -14,6 +23,61 @@ import {
 import type { DraftSectionAdapter } from './draft-mutation-coordinator';
 
 type Value = Readonly<{ text: string }>;
+
+const api = vi.hoisted(() => ({ getEditorShell: vi.fn() }));
+
+vi.mock('../api/editor-shell', () => ({ getEditorShell: api.getEditorShell }));
+
+function editor(
+  overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
+): WorkshopAuthoringEditorReadModelV1 {
+  return {
+    package: {
+      packageRecordId: '01890f00-0000-7000-8000-000000000001',
+      packageId: 'mod:test',
+      packageType: 'mod',
+      slug: 'test_mod',
+      removedAt: null,
+    },
+    stage: 'draft',
+    draft: {
+      draftId: '01890f00-0000-7000-8000-000000000002',
+      revision: 1,
+      displayName: '当前标题',
+      frozen: false,
+      updatedAt: '2026-08-29T00:00:00+08:00',
+    },
+    contentSummary: {
+      dependencyCount: 0,
+      conflictCount: 0,
+      entryCount: 0,
+      assetCount: 0,
+      styleCount: 0,
+      hasReadme: false,
+    },
+    baseRelease: null,
+    latestRelease: null,
+    validation: null,
+    submission: null,
+    rejection: null,
+    publication: null,
+    permissions: {
+      canEdit: true,
+      canValidate: true,
+      canSubmit: true,
+      canDeletePackage: true,
+      canCreateRejectedRevision: false,
+      canCreateNextVersion: false,
+      canViewPrivateAssets: true,
+    },
+    ...overrides,
+  };
+}
+
+function EditorLifecycleProbe() {
+  const { editor: current } = useDraftEditorLifecycle();
+  return <output>{current.stage}:{String(current.draft.frozen)}:{current.draft.displayName}</output>;
+}
 
 const adapters: Readonly<Record<string, DraftSectionAdapter<Value>>> = {
   basic: {
@@ -77,6 +141,72 @@ function DirtyPrimitiveProbe({ onRender }: Readonly<{ onRender: () => void }>) {
 }
 
 describe('DraftEditorProvider section subscriptions', () => {
+  it('refreshes the single editor lifecycle owner when the window regains focus', async () => {
+    const initial = editor();
+    api.getEditorShell.mockResolvedValue(editor({
+      stage: 'rejected',
+      draft: {
+        ...initial.draft,
+        displayName: '审核后的标题',
+        frozen: true,
+      },
+      permissions: {
+        ...initial.permissions,
+        canEdit: false,
+        canValidate: false,
+        canSubmit: false,
+      },
+    }));
+    render(
+      <DraftEditorProvider
+        draftId={initial.draft.draftId}
+        editor={initial}
+        revision={initial.draft.revision}
+      >
+        <EditorLifecycleProbe />
+      </DraftEditorProvider>,
+    );
+
+    expect(screen.getByText('draft:false:当前标题')).toBeVisible();
+    window.dispatchEvent(new Event('focus'));
+
+    await waitFor(() => {
+      expect(screen.getByText('rejected:true:审核后的标题')).toBeVisible();
+    });
+    expect(api.getEditorShell).toHaveBeenCalledWith(initial.draft.draftId);
+  });
+
+  it('polls only while publication is transient and stops after a stable stage', async () => {
+    vi.useFakeTimers();
+    try {
+      const initial = editor({ stage: 'approved' });
+      api.getEditorShell.mockReset();
+      api.getEditorShell.mockResolvedValue(editor({ stage: 'published' }));
+      render(
+        <DraftEditorProvider
+          draftId={initial.draft.draftId}
+          editor={initial}
+          revision={initial.draft.revision}
+        >
+          <EditorLifecycleProbe />
+        </DraftEditorProvider>,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(screen.getByText('published:false:当前标题')).toBeVisible();
+      expect(api.getEditorShell).toHaveBeenCalledOnce();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(api.getEditorShell).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps controller identity stable and does not render an unrelated editor', async () => {
     const basicRenders = vi.fn();
     const readmeRenders = vi.fn();
