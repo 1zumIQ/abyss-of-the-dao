@@ -1,14 +1,59 @@
 ---
 feature: workshop-database-single-baseline
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits: ce8dee224e9da8481d7319e83b78e1d1bf24a924..HEAD
+commits: ce8dee224e9da8481d7319e83b78e1d1bf24a924..11ab767c62fd3a2a4c1b46c0f1ddf2b4367cb41a
 ---
 
 # Workshop Database Single Baseline
 
 ## Report
+
+**What was built** — Workshop 的未发布数据库历史已经彻底收敛为新的 baseline/integrity：第一份 SQL
+直接创建最终 43-table schema，第二份只创建最终存活的 hardened function、trigger 与 deferred invariant；
+原第三、第四份 SQL、snapshot、journal entry、旧行 backfill/staging 和迁移期兼容路径均已删除。fresh
+apply 直接得到最终空业务数据终态，成功 Publication 的 Submission private-owner release、GC handoff、quota
+settlement 和提交时闭包 guard 均保留在各自现有 owner 中。
+
+对应 snapshot、journal、consolidation reference、catalog hash 与 Cloudflare compatibility tag 已从新 pair
+重新生成。当前 checkout 的完整 journal 实测为两项，但 migration contract、runner、current-lineage verifier、
+测试期望与 rebaseline target 都继续读取完整 journal；baseline/integrity 测试只固定它们位于 lineage 起点，
+没有运行时、Zod、永久测试或 pre-push 的完整 lineage `= 2` 上限。发布后可冻结这两份 SQL，并复用现有
+phase contract 正常追加 migration。
+
+迁移期专用的 `asset-in-place` CLI/control/operator/Cloudflare retained-inventory 分支已经删除，唯一操作是
+仍需显式选择且单独授权 `--destructive-reset --apply` 的既有固定目标流程。purge 前只验证当前实际
+provisioned schema 的 `upload_deadline_at`，等待实际最大 deadline 加安全余量；没有 baseline-only、三项、
+四项 source matrix、旧列 reader、genesis verifier、未来 migration 框架、发布状态框架或通用恢复系统。
+
+**Verification** — 6 个聚焦 Vitest 文件共 45 项通过；`db:check`、`db:verify-rebaseline`、
+`db:verify-current-lineage` 与 PostgreSQL 17.10 `db:verify:pg17` 全部通过。fresh plan 首次实测应用两项、
+second apply 为 0，PGlite/PostgreSQL catalog parity、安全策略、并发与 Draft WAL 预算均通过；最终 catalog
+为 43 tables、539 columns、465 constraints、196 indexes、81 functions 与 99 triggers。根级 `pnpm check`
+53/53 tasks、`pnpm build:cloudflare` 5/5 tasks 和最终 `git diff --check` 通过。构建产生的 Catalog
+`generatedAt` 副作用已恢复，没有混入交付。
+
+**Independent review and complexity** — fresh reviewer 审查冻结范围
+`ce8dee224e9da8481d7319e83b78e1d1bf24a924..11ab767c62fd3a2a4c1b46c0f1ddf2b4367cb41a`，
+分别确认 spec compliance、correctness/security/data integrity、codebase consistency/test gaps、现有 migration
+追加能力与 complexity/overengineering。首次审查只发现 ADR 把 current-schema deadline drain 误写为固定、
+source-independent 十分钟等待；修正文档而未增加兼容代码或状态机后，最终复审为 APPROVE、findings none。
+整体净删除约 25,000 行历史 SQL/snapshot/operator 分支，没有新增平行迁移模式、第二套 verifier、兼容 facade
+或恢复框架，剩余复杂度均由既有 migration、catalog、fence 与 destructive reset 安全边界拥有。
+
+**Journey log**
+
+1. 先逐对象折叠两个分支的最终 schema、11 个存活 function 与 9 个最终 trigger，把一次性数据改写与持久
+   invariant 分开，避免把旧 migration 拼接进新 baseline。
+2. 一度把 reset drain 扩到理论旧 source shape；范围收缩后删除该兼容矩阵，只保留当前实际 provisioned
+   schema 的 deadline 契约，同时把 migration 数量期望恢复为完整 journal 动态值。
+3. 新 pair 的 snapshot、journal、15-entry source provenance、840 项 reviewed difference、catalog hash 与部署
+   tag 一次性重建，并由 PGlite 与 PostgreSQL 17.10 共同验证。
+4. 独立审查发现的唯一问题是运行手册与实际 deadline 语义不一致；最终只修正文档并通过复审，没有借机扩张
+   operator 或恢复架构。
+5. 本轮只完成本地合并、验证与审查；没有连接或写入 Preview/Production Neon、R2、Registry、Queue 或
+   Workflow，没有执行 destructive rebaseline、部署、发布或 push。用户未提交的 `AGENTS.md` 未暂存或修改。
 
 ## [S1] Problem and current-only decision
 
@@ -114,7 +159,7 @@ hash、Worker compatibility tag、迁移测试和远端 operator 都继续承担
   套件通过（covers: S3-S6; depends: T3）
 - [x] T5: 完成 PG17、全库与构建验证 — acceptance: S6 列出的全部本地门禁有新鲜成功证据，未把远端状态描述为
   已验证（covers: S4-S6; depends: T4）
-- [ ] T6: 冻结实现范围并完成独立正确性与复杂度审查 — acceptance: fresh reviewer 五类结论齐全，无未解决
+- [x] T6: 冻结实现范围并完成独立正确性与复杂度审查 — acceptance: fresh reviewer 五类结论齐全，无未解决
   critical finding，任何修复均已复验与复审（covers: S5-S6; depends: T5）
-- [ ] T7: 完成交付记录 — acceptance: 本规格状态、Report、Journey log、commit range 和历史规格 supersession
+- [x] T7: 完成交付记录 — acceptance: 本规格状态、Report、Journey log、commit range 和历史规格 supersession
   说明准确；只提交 docs-only finalization，不 push 或执行远端 rebaseline（covers: S3-S6; depends: T6）
