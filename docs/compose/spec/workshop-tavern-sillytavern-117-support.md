@@ -40,9 +40,11 @@ Workshop Tavern bootstrap 把 SillyTavern 1.18 才提供的
 - `getOneCharacter`、`selectCharacterById` 与 `reloadCurrentChat` 取代 bulk writer，成为 bridge 构造时
   必需的 SillyTavern context capability；任一缺失时在任何副作用前失败关闭。
 - Owner 只在 merge HTTP 成功且同一 captured avatar 的 `/api/characters/get` 完整严格回读匹配后，
-  调用 `getOneCharacter(capturedAvatar)` 刷新 host-owned 角色内存，再以 captured session index 和
+  调用 `getOneCharacter(capturedAvatar)` 刷新 host-owned 角色内存。刷新返回后立即重新读取当前角色；只有
+  session index、精确 avatar 与预期内存 Regex 均仍匹配，才以 captured session index 和
   `{ switchMenu: false }` 调用 `selectCharacterById` 投影编辑器，最后调用 `reloadCurrentChat` 重载聊天。
-  merge 或 readback 失败不得进入任何 refresh。
+  merge 或 readback 失败不得进入任何 refresh；角色在异步刷新期间变化时不得 select 或 reload，更不得
+  借原生 selection 把用户切回 captured 角色。
 - `reloadCurrentChat` 在 1.17/1.18 只拥有聊天刷新，不把它模拟成角色 reader 或编辑器同步器；Owner 也不
   手写宿主内存/DOM 同步。原生刷新完成后复用现有当前角色、内存 `regex_scripts`、`json_data` 和编辑器
   隐藏字段确认；任一不一致继续拒绝 mutation completion。Controller 仍只把 owner resolve 视为该资源的
@@ -77,7 +79,7 @@ Workshop Tavern bootstrap 把 SillyTavern 1.18 才提供的
 
 ## Tasks
 
-- [ ] T1: 建立 1.17 owner 回归 — acceptance: 缺少 bulk writer 但具备 `getOneCharacter`、`selectCharacterById` 和 `reloadCurrentChat` 时 bridge 可构造；一次 mutation 只向 captured avatar merge/get，严格回读后按真实宿主职责 refresh，merge/readback 失败均不 reload (covers: S2.1, S2.2, S2.3)
-- [ ] T2: 收敛 Character Regex 单一写入 owner — acceptance: 生产代码删除 bulk 门禁、bulk result decoder 与调用，复用现有 HTTP/readback 和原生 refresh primitive 完成 merge → exact readback → character/editor refresh → reload → final host confirmation，且不增加版本分支、手写宿主同步或第二套状态实现 (covers: S2.1, S2.2, S2.4; depends: T1)
+- [ ] T1: 建立 1.17 owner 回归 — acceptance: 缺少 bulk writer 但具备 `getOneCharacter`、`selectCharacterById` 和 `reloadCurrentChat` 时 bridge 可构造；一次 mutation 只向 captured avatar merge/get，严格回读后按真实宿主职责 refresh，merge/readback 失败均不 reload，异步角色刷新期间切换角色不会被 selection 强制切回 (covers: S2.1, S2.2, S2.3)
+- [ ] T2: 收敛 Character Regex 单一写入 owner — acceptance: 生产代码删除 bulk 门禁、bulk result decoder 与调用，复用现有 HTTP/readback 和原生 refresh primitive 完成 merge → exact readback → character refresh → fresh identity/memory guard → editor refresh → reload → final host confirmation，且不增加版本分支、手写宿主同步或第二套状态实现 (covers: S2.1, S2.2, S2.4; depends: T1)
 - [ ] T3: 放宽并验证 SillyTavern 支持范围 — acceptance: 共享范围为 `>=1.17.0`，1.17 snapshot 无 runtime-version blocking diagnostic，1.16 仍以该 diagnostic 阻断，现有未知/无效版本行为不变 (covers: S2.3; depends: T2)
 - [ ] T4: 完成工程验证与复杂度审查 — acceptance: 定向测试、相关 workspace typecheck/lint、module boundaries 和 Scripts Preview build 有最终结果；fresh reviewer 分别通过规格、正确性、代码库一致性与复杂度合理性审查，且无未解决 critical finding (covers: S2.3, S2.4; depends: T2, T3)

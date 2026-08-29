@@ -913,6 +913,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['invalid readback response', 'invalid-readback' as const, 'persistence was not confirmed'],
     ['malformed readback JSON', 'malformed-readback' as const, 'Malformed character JSON'],
     ['character refresh rejection', 'refresh' as const, 'Character refresh failed'],
+    ['current character changed during refresh', 'identity' as const, 'Regex state was not synchronized'],
     ['editor refresh rejection', 'selection' as const, 'Character selection failed'],
     ['reload rejection', 'reload' as const, 'Chat reload failed'],
     ['current memory desynchronization', 'memory' as const, 'Regex state was not synchronized'],
@@ -970,6 +971,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       };
     });
     const data = { extensions: { regex_scripts: rawRegexes } };
+    const otherData = { extensions: { regex_scripts: [] } };
     setCharacterEditorJsonData(JSON.stringify({ data }));
     const context: Record<string, unknown> = {
       characterId: 1,
@@ -978,6 +980,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
           avatar: 'target.png',
           data,
           json_data: JSON.stringify({ data }),
+        },
+        2: {
+          avatar: 'other.png',
+          data: otherData,
+          json_data: JSON.stringify({ data: otherData }),
         },
       },
       extensionSettings: {
@@ -1001,6 +1008,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
             : JSON.stringify({ data: nextData }),
         };
       }
+      if (failure === 'identity') context.characterId = 2;
     });
     const selectCharacterById = vi.fn(async (
       characterId: number,
@@ -1011,6 +1019,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       if (failure === 'selection') {
         throw new Error('Character selection failed');
       }
+      if (failure === 'identity') context.characterId = characterId;
       if (failure !== 'editor') {
         const selected = (context.characters as Record<number, {
           json_data: string;
@@ -1078,6 +1087,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
         'invalid-readback',
         'malformed-readback',
         'refresh',
+        'identity',
+        'memory',
         'selection',
       ].includes(failure)
     ) {
@@ -1095,6 +1106,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       ].includes(failure)
     ) {
       expect(getOneCharacter).not.toHaveBeenCalled();
+      expect(selectCharacterById).not.toHaveBeenCalled();
+    }
+    if (failure === 'identity') {
+      expect(context.characterId).toBe(2);
+    }
+    if (failure === 'identity' || failure === 'memory') {
       expect(selectCharacterById).not.toHaveBeenCalled();
     }
   });
