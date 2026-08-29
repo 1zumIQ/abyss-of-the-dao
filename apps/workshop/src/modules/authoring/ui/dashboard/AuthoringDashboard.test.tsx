@@ -328,6 +328,12 @@ describe('AuthoringDashboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
     expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+    expect(packageApi.createNextVersionDraft).toHaveBeenCalledWith(
+      '019b1022-8a8e-7a86-96e8-3d458ac39003',
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+      ),
+    );
 
     created.resolve({ draftId: nextDraftId });
 

@@ -144,7 +144,11 @@ async function main(): Promise<void> {
       async (actor, transaction) => commitWorkshopProfileMutation(
         await createWorkshopPackageDraft(actor, transaction, 'mod', {
           schemaVersion: 1,
-          data: { displayName: 'Autosave Profile', slug: 'autosave_profile' },
+          data: {
+            clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac39600',
+            displayName: 'Autosave Profile',
+            slug: 'autosave_profile',
+          },
         }, generateAuthoringId),
       ),
       environmentValues,

@@ -586,7 +586,12 @@ async function seedDashboard(): Promise<void> {
           '2026-07-19T02:00:00Z', '2026-07-19T02:00:00Z'),
         ($4, $2, 'draft', $3, '2026-07-19T01:00:00Z',
           '2026-07-19T01:00:00Z', null)
-    `, [ids.terminalWorkItem, ids.package, ids.owner, ids.activeWorkItem]);
+    `, [
+      ids.terminalWorkItem,
+      ids.package,
+      ids.owner,
+      ids.activeWorkItem,
+    ]);
     await insertDraft(ids.terminalDraft, ids.terminalWorkItem, 'Terminal', true);
     await insertDraft(ids.activeDraft, ids.activeWorkItem, 'Active', false);
 
@@ -618,8 +623,7 @@ async function seedDashboard(): Promise<void> {
     `, [ids.removedPackage, ids.owner, ownerPublisherId]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id,
-        completed_at
+        work_item_id, package_record_id, status, created_by_profile_id, completed_at
       ) values ($1, $2, 'published', $3, '2026-07-19T01:00:00Z')
     `, [ids.removedWorkItem, ids.removedPackage, ids.owner]);
     await insertDraft(ids.removedDraft, ids.removedWorkItem, 'Removed', true);
@@ -1177,7 +1181,12 @@ describe('Workshop authoring private read models', () => {
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     );
     expect(shell).toMatchObject({
-      draft: { draftId: ids.activeDraft, revision: 7, frozen: false },
+      draft: {
+        draftId: ids.activeDraft,
+        revision: 7,
+        displayName: 'Snow',
+        frozen: false,
+      },
       contentSummary: { entryCount: 1, assetCount: 1, styleCount: 1, hasReadme: true },
       validation: { status: 'completed', summary: { errorCount: 1, gate: 'blocked' } },
       permissions: { canEdit: true, canSubmit: true },

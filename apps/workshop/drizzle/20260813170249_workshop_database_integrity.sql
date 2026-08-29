@@ -3255,6 +3255,61 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_guard_package_creation_intent()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF NEW.package_record_id IS NULL
+			OR NEW.work_item_id IS NULL
+			OR NOT EXISTS (
+				SELECT 1
+				FROM workshop_package_version_workflows AS workflow
+				JOIN workshop_authoring_drafts AS draft
+					ON draft.work_item_id = workflow.work_item_id
+				WHERE workflow.package_record_id = NEW.package_record_id
+					AND workflow.work_item_id = NEW.work_item_id
+					AND workflow.created_by_profile_id = NEW.created_by_profile_id
+			) THEN
+			RAISE EXCEPTION 'Workshop package creation intent requires its actor-owned workflow and Draft'
+				USING ERRCODE = '23514';
+		END IF;
+		RETURN NEW;
+	END IF;
+	IF TG_OP = 'DELETE' THEN
+		RAISE EXCEPTION 'Workshop package creation intent is permanent'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.created_by_profile_id IS DISTINCT FROM OLD.created_by_profile_id
+		OR NEW.client_request_id IS DISTINCT FROM OLD.client_request_id
+		OR NEW.command_hash IS DISTINCT FROM OLD.command_hash
+		OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+		RAISE EXCEPTION 'Workshop package creation intent identity is immutable'
+			USING ERRCODE = '23514';
+	END IF;
+	IF NEW.package_record_id IS NOT DISTINCT FROM OLD.package_record_id
+		AND NEW.work_item_id IS NOT DISTINCT FROM OLD.work_item_id THEN
+		RETURN NEW;
+	END IF;
+	IF OLD.package_record_id IS NOT NULL
+		AND OLD.work_item_id IS NOT NULL
+		AND NEW.package_record_id IS NULL
+		AND NEW.work_item_id IS NULL
+		AND pg_trigger_depth() > 1
+		AND NOT EXISTS (
+			SELECT 1 FROM workshop_package_version_workflows
+			WHERE package_record_id = OLD.package_record_id
+				AND work_item_id = OLD.work_item_id
+		) THEN
+		RETURN NEW;
+	END IF;
+	RAISE EXCEPTION 'Workshop package creation intent result is immutable'
+		USING ERRCODE = '23514';
+END;
+$function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_work_item_transition()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -5580,6 +5635,8 @@ CREATE CONSTRAINT TRIGGER workshop_package_audit_events_review_commit AFTER INSE
 CREATE TRIGGER workshop_package_entry_identities_guard_delete BEFORE DELETE ON workshop_package_entry_identities FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_identity_delete();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_entry_identities_immutable BEFORE UPDATE ON workshop_package_entry_identities FOR EACH ROW EXECUTE FUNCTION workshop_reject_row_update();
+--> statement-breakpoint
+CREATE TRIGGER workshop_package_creation_intents_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_creation_intents FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_creation_intent();
 --> statement-breakpoint
 CREATE TRIGGER workshop_package_release_assets_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_assets FOR EACH ROW EXECUTE FUNCTION workshop_guard_package_release_projection();
 --> statement-breakpoint

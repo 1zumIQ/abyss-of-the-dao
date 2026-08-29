@@ -12,6 +12,7 @@ const environment = Object.freeze({
 });
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
+const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac5';
 
 function requestWith(method: string, pathname: string, body: unknown): Request {
   return new Request(`${origin}${pathname}`, {
@@ -59,7 +60,7 @@ describe('Workshop authoring HTTP handlers', () => {
     const request = requestWith(
       'POST',
       `/workshop/api/authoring/packages/${packageRecordId}/next-version`,
-      { schemaVersion: 1, data: {} },
+      { schemaVersion: 1, data: { clientRequestId } },
     );
 
     const response = await handlers.createNextVersion(request, parameters({ packageRecordId }));
@@ -88,7 +89,7 @@ describe('Workshop authoring HTTP handlers', () => {
     const request = requestWith(
       'POST',
       `/workshop/api/authoring/packages/${packageRecordId}/next-version`,
-      { schemaVersion: 1, data: {} },
+      { schemaVersion: 1, data: { clientRequestId } },
     );
 
     const response = await handlers.createNextVersion(request, parameters({ packageRecordId }));
@@ -96,7 +97,7 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(response.status).toBe(201);
     expect(createNextVersionDraft).toHaveBeenCalledWith(
       request,
-      { schemaVersion: 1, data: { packageRecordId } },
+      { schemaVersion: 1, data: { clientRequestId, packageRecordId } },
       environment,
     );
   });

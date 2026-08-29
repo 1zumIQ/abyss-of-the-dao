@@ -1,18 +1,11 @@
 import { z } from 'zod';
 
+import { workshopAuthoringBasicValueSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
 import { draftEntrySchemaV1 } from '@/modules/content/domain/draft';
 import {
   labelSchema,
   normalizedTextSchema,
-  packageSummaryInputSchema,
-  packageTitleInputSchema,
 } from '@/modules/content/domain/primitives';
-
-const basicValueSchema = z.strictObject({
-  version: normalizedTextSchema,
-  displayName: packageTitleInputSchema,
-  summary: packageSummaryInputSchema,
-});
 
 const relationsValueSchema = z.strictObject({
   dependencies: z.record(labelSchema, normalizedTextSchema),
@@ -20,7 +13,7 @@ const relationsValueSchema = z.strictObject({
 });
 
 export const workshopDraftWebMcpValueSchemas = {
-  basic: basicValueSchema,
+  basic: workshopAuthoringBasicValueSchemaV1,
   relations: relationsValueSchema,
   readme: normalizedTextSchema,
   entry: draftEntrySchemaV1,

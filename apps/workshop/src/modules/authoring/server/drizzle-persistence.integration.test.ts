@@ -50,6 +50,7 @@ import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './d
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
+import { workshopCreationCommandHash } from './creation-command';
 import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
@@ -123,7 +124,11 @@ const otherActor: WorkshopActor = {
 };
 const createCommand = {
   schemaVersion: 1 as const,
-  data: { displayName: 'Snow', slug: 'snow' },
+  data: {
+    clientRequestId: privateClientRequestId,
+    displayName: 'Snow',
+    slug: 'snow',
+  },
 };
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -425,6 +430,13 @@ function initialPackageDraftRecord() {
     actor,
     type: 'mod' as const,
     slug: 'snow',
+    clientRequestId: privateClientRequestId,
+    creationCommandHash: workshopCreationCommandHash({
+      kind: 'initial_package',
+      packageType: 'mod',
+      displayName: 'Snow',
+      slug: 'snow',
+    }),
     packageRecordId,
     workItemId,
     draftId,
@@ -437,6 +449,7 @@ async function readInitialAggregateState() {
     packages: number;
     workflows: number;
     drafts: number;
+    creationIntents: number;
     usageRows: number;
     unpublishedContentBytes: bigint;
   }>(`
@@ -444,6 +457,7 @@ async function readInitialAggregateState() {
       (select count(*)::int from workshop_packages) as packages,
       (select count(*)::int from workshop_package_version_workflows) as workflows,
       (select count(*)::int from workshop_authoring_drafts) as drafts,
+      (select count(*)::int from workshop_package_creation_intents) as "creationIntents",
       (select count(*)::int from workshop_profile_usage where profile_id = $1) as "usageRows",
       coalesce((
         select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
@@ -455,6 +469,7 @@ async function readInitialAggregateState() {
     packages: Number(state.packages),
     workflows: Number(state.workflows),
     drafts: Number(state.drafts),
+    creationIntents: Number(state.creationIntents),
     usageRows: Number(state.usageRows),
     unpublishedContentBytes: Number(state.unpublishedContentBytes),
   };
@@ -976,6 +991,94 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBeGreaterThan(0);
   });
 
+  it('replays one initial creation without duplicating its aggregate or quota', async () => {
+    const created = await createInitialDraft();
+    const retryIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39610',
+      '019b1022-8a8e-7a86-96e8-3d458ac39611',
+      '019b1022-8a8e-7a86-96e8-3d458ac39612',
+    ][Symbol.iterator]();
+
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
+      actor,
+      transaction,
+      'mod',
+      createCommand,
+      () => retryIds.next().value!,
+    ))).resolves.toEqual(created);
+
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+      creationIntents: 1,
+      usageRows: 1,
+    });
+    const allocations = await database.query<{ count: number }>(`
+      select count(*)::int as count from workshop_unpublished_quota_allocations
+    `, [], { rowMode: 'object' });
+    expect(allocations.rows[0]?.count).toBe(1);
+  });
+
+  it('converges concurrent initial creation retries on the original result', async () => {
+    const create = (generatedIds: readonly [string, string, string]) => {
+      const ids = generatedIds[Symbol.iterator]();
+      return inTransaction((transaction) => createWorkshopPackageDraft(
+        actor,
+        transaction,
+        'mod',
+        createCommand,
+        () => ids.next().value!,
+      ));
+    };
+    const [left, right] = await Promise.all([
+      create([
+        packageRecordId,
+        workItemId,
+        draftId,
+      ]),
+      create([
+        '019b1022-8a8e-7a86-96e8-3d458ac39613',
+        '019b1022-8a8e-7a86-96e8-3d458ac39614',
+        '019b1022-8a8e-7a86-96e8-3d458ac39615',
+      ]),
+    ]);
+
+    expect(right).toEqual(left);
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+      creationIntents: 1,
+    });
+  });
+
+  it('rejects reuse of an initial creation request for different input', async () => {
+    await createInitialDraft();
+    const retryIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39616',
+      '019b1022-8a8e-7a86-96e8-3d458ac39617',
+      '019b1022-8a8e-7a86-96e8-3d458ac39618',
+    ][Symbol.iterator]();
+
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
+      actor,
+      transaction,
+      'mod',
+      {
+        ...createCommand,
+        data: { ...createCommand.data, displayName: 'Different Snow' },
+      },
+      () => retryIds.next().value!,
+    ))).rejects.toMatchObject({ code: 'CREATE_REQUEST_CONFLICT' });
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+      creationIntents: 1,
+    });
+  });
+
   it('rolls the package savepoint back when usage disappears after its insert', async () => {
     await database.exec(`
       create function workshop_test_remove_usage_after_package_insert()
@@ -999,6 +1102,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       packages: 0,
       workflows: 0,
       drafts: 0,
+      creationIntents: 0,
       usageRows: 1,
       unpublishedContentBytes: 0,
     });
@@ -1029,6 +1133,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       packages: 0,
       workflows: 0,
       drafts: 0,
+      creationIntents: 0,
       usageRows: 1,
       unpublishedContentBytes: 0,
     });
@@ -1043,13 +1148,21 @@ describe('Drizzle Workshop authoring persistence', () => {
       { ...actor, roles: ['admin'] },
       transaction,
       'dlc',
-      { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
+      {
+        schemaVersion: 1,
+        data: {
+          clientRequestId: privateClientRequestId,
+          displayName: 'Official',
+          slug: 'official',
+        },
+      },
       generateAuthoringId,
     ))).resolves.toMatchObject({ packageId: 'dlc:daoyuan.official', revision: 0 });
     await expect(readInitialAggregateState()).resolves.toMatchObject({
       packages: 1,
       workflows: 1,
       drafts: 1,
+      creationIntents: 1,
       usageRows: 0,
     });
   });
@@ -2362,7 +2475,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(result.rows[0]?.summary).toBe('');
   });
 
-  it('hard-deletes an unpublished aggregate, reclaims quota and releases the slug', async () => {
+  it('hard-deletes an unpublished aggregate without letting its creation request resurrect it', async () => {
     await createInitialDraft();
     const before = await readDraft();
     await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
@@ -2387,12 +2500,49 @@ describe('Drizzle Workshop authoring persistence', () => {
       { rowMode: 'object' },
     );
     expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBe(0);
-    const replacementIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
+    const delayedRetryIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39700',
+      '019b1022-8a8e-7a86-96e8-3d458ac39701',
+      '019b1022-8a8e-7a86-96e8-3d458ac39702',
+    ][Symbol.iterator]();
     await expect(inTransaction((transaction) => createWorkshopPackageDraft(
       actor,
       transaction,
       'mod',
       createCommand,
+      () => delayedRetryIds.next().value!,
+    ))).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(database.query(`
+      select package_record_id, work_item_id
+      from workshop_package_creation_intents
+      where created_by_profile_id = $1 and client_request_id = $2
+    `, [profileId, createCommand.data.clientRequestId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ package_record_id: null, work_item_id: null }],
+    });
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 0,
+      workflows: 0,
+      drafts: 0,
+      creationIntents: 1,
+      unpublishedContentBytes: 0,
+    });
+
+    const replacementIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39703',
+      '019b1022-8a8e-7a86-96e8-3d458ac39704',
+      '019b1022-8a8e-7a86-96e8-3d458ac39705',
+    ][Symbol.iterator]();
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
+      actor,
+      transaction,
+      'mod',
+      {
+        ...createCommand,
+        data: {
+          ...createCommand.data,
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac39706',
+        },
+      },
       () => replacementIds.next().value!,
     ))).resolves.toMatchObject({ packageId: before.packageId });
   });
