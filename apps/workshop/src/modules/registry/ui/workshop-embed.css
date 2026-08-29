@@ -1,0 +1,19 @@
+/* The embedded release-entry surface must leave its iframe canvas to Tavern. */
+html[data-embed],
+html:has(.c-embed-modal-root) {
+  --bg: transparent;
+  --modal-backdrop: rgb(5 6 4 / 30%);
+  background: transparent;
+  color-scheme: normal !important;
+  scrollbar-gutter: auto;
+}
+
+html[data-embed] body,
+html:has(.c-embed-modal-root) body {
+  background: transparent;
+}
+
+html[data-theme='light'][data-embed],
+html[data-theme='light']:has(.c-embed-modal-root) {
+  --modal-backdrop: rgb(36 35 31 / 30%);
+}
