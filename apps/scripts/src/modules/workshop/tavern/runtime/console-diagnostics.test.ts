@@ -38,6 +38,16 @@ describe('Workshop Tavern failure presentation', () => {
     });
   });
 
+  it('preserves an explicitly undefined Error cause', () => {
+    const error = new Error('outer failure', { cause: undefined });
+
+    expect(presentWorkshopTavernFailure('frame loading', error)).toEqual({
+      code: 'runtime-error',
+      operation: 'frame loading',
+      details: 'Error: outer failure\nCaused by: undefined',
+    });
+  });
+
   it('falls back safely when a structured error cannot be inspected', () => {
     const error = new Proxy(
       new WorkshopTavernRuntimeError('frame-load-invalid'),

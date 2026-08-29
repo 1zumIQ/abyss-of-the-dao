@@ -96,7 +96,7 @@ function safeErrorCause(error: Error): Readonly<{
   value?: unknown;
 }> {
   try {
-    if (!('cause' in error) || error.cause === undefined) {
+    if (!('cause' in error)) {
       return { present: false };
     }
     return { present: true, value: error.cause };
