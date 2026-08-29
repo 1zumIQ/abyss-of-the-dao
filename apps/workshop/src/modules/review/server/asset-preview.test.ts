@@ -22,7 +22,7 @@ const pathname = buildReleaseImageBlobPathname({
 });
 const url = `https://workshop-preview.public.blob.example.test/${pathname}`;
 const source: Extract<ReviewAssetStorageSource, { access: 'public' }> = {
-  kind: 'inherited_release',
+  kind: 'release_asset',
   environment: 'preview',
   releaseId,
   assetId,

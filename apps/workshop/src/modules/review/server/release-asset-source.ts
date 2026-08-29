@@ -3,6 +3,7 @@ import 'server-only';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
   publicationEtagSchema,
@@ -12,15 +13,9 @@ import {
   publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
 } from '@/modules/publication/domain';
-import type { ValidationAssetSourceV1 } from '@/modules/validation/domain';
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 
 import type { ReviewAssetStorageSource } from './persistence';
-
-type FrozenInheritedAssetSource = Extract<
-  ValidationAssetSourceV1,
-  Readonly<{ kind: 'inherited_release' }>
->;
 
 export type PersistedPackageReleaseAssetIdentity = Readonly<{
   packageRecordId: string;
@@ -43,9 +38,9 @@ export type PersistedPackageReleaseAssetIdentity = Readonly<{
   version: string;
 }>;
 
-type InheritedReviewAssetStorageSource = Extract<
+type ReviewReleaseAssetStorageSource = Extract<
   ReviewAssetStorageSource,
-  Readonly<{ kind: 'inherited_release' }>
+  Readonly<{ kind: 'release_asset' }>
 >;
 
 /**
@@ -53,13 +48,15 @@ type InheritedReviewAssetStorageSource = Extract<
  * identity returned by Blob and persisted on PackageRelease. It never derives
  * a provider download URL or accepts a caller-supplied public location.
  */
-export function projectInheritedReviewAssetStorageSource(input: Readonly<{
+export function projectReviewReleaseAssetStorageSource(input: Readonly<{
   expectedPackageRecordId: string;
+  expectedReleaseId: string;
   expectedAssetId: string;
+  expectedEnvironment: 'preview' | 'production';
   expectedPublicOrigin: string;
-  frozen: FrozenInheritedAssetSource;
+  frozen: NormalizedPrivateImageMetadataV1;
   persisted: PersistedPackageReleaseAssetIdentity;
-}>): InheritedReviewAssetStorageSource | null {
+}>): ReviewReleaseAssetStorageSource | null {
   const { frozen, persisted } = input;
   let pathname: ReturnType<typeof buildReleaseImageBlobPathname>;
   let expectedUrl: string;
@@ -93,15 +90,14 @@ export function projectInheritedReviewAssetStorageSource(input: Readonly<{
   });
   if (
     persisted.packageRecordId !== input.expectedPackageRecordId
-    || frozen.assetId !== input.expectedAssetId
     || `asset_${persisted.assetId}` !== input.expectedAssetId
-    || persisted.releaseId !== frozen.releaseId
-    || persisted.environment !== frozen.environment
+    || persisted.releaseId !== input.expectedReleaseId
+    || persisted.environment !== input.expectedEnvironment
     || !persistedMetadata.success
     || !sameNormalizedPrivateImageMetadata(frozen, persistedMetadata.data)
     || persisted.pathname !== pathname
     || !storeIdentity.success
-    || storeIdentity.data !== publicStoreIdentityForEnvironment(frozen.environment)
+    || storeIdentity.data !== publicStoreIdentityForEnvironment(input.expectedEnvironment)
     || !url.success
     || !downloadUrl.success
     || !etag.success
@@ -119,10 +115,10 @@ export function projectInheritedReviewAssetStorageSource(input: Readonly<{
     return null;
   }
   return Object.freeze({
-    kind: 'inherited_release',
-    environment: frozen.environment,
-    releaseId: frozen.releaseId,
-    assetId: frozen.assetId,
+    kind: 'release_asset',
+    environment: input.expectedEnvironment,
+    releaseId: input.expectedReleaseId,
+    assetId: input.expectedAssetId,
     access: 'public',
     storeIdentity: storeIdentity.data,
     pathname,

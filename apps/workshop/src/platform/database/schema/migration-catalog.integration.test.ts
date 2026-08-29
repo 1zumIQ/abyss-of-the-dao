@@ -180,6 +180,10 @@ describe('Workshop rebaseline catalog', () => {
         tag: '20260826142439_rebaseline_event_driven_assets',
         phase: 'rebaseline',
       },
+      {
+        tag: '20260829041916_rebaseline_published_submission_private_assets',
+        phase: 'rebaseline',
+      },
     ]);
   });
 

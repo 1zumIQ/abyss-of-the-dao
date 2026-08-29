@@ -1207,7 +1207,7 @@ describe('Drizzle Workshop review persistence', () => {
         submissionId: ids.submission,
         assetId: fixture.assetId,
         source: {
-          kind: fixture.inheritedSource.kind,
+          kind: 'release_asset',
           environment: fixture.inheritedSource.environment,
           releaseId: fixture.inheritedSource.releaseId,
           assetId: fixture.inheritedSource.assetId,

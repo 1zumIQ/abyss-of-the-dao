@@ -6,7 +6,7 @@ import {
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 
 import {
-  projectInheritedReviewAssetStorageSource,
+  projectReviewReleaseAssetStorageSource,
   type PersistedPackageReleaseAssetIdentity,
 } from './release-asset-source';
 import { createReviewTestSnapshot, reviewTestIds } from './test-fixtures';
@@ -62,14 +62,16 @@ const persisted: PersistedPackageReleaseAssetIdentity = {
 
 describe('inherited PackageRelease review asset source', () => {
   it('returns the complete persisted public identity without synthesizing it', () => {
-    expect(projectInheritedReviewAssetStorageSource({
+    expect(projectReviewReleaseAssetStorageSource({
       expectedPackageRecordId: reviewTestIds.packageRecordId,
+      expectedReleaseId: releaseId,
       expectedAssetId: assetId,
+      expectedEnvironment: 'preview',
       expectedPublicOrigin: publicOrigin,
       frozen,
       persisted,
     })).toEqual({
-      kind: 'inherited_release',
+      kind: 'release_asset',
       environment: 'preview',
       releaseId,
       assetId,
@@ -97,9 +99,11 @@ describe('inherited PackageRelease review asset source', () => {
     ['provider URL', { url: 'https://other.example.test/asset.webp' }],
     ['download URL', { downloadUrl: 'https://other.example.test/asset.webp?download=1' }],
   ])('fails closed on a mismatched %s', (_label, override) => {
-    expect(projectInheritedReviewAssetStorageSource({
+    expect(projectReviewReleaseAssetStorageSource({
       expectedPackageRecordId: reviewTestIds.packageRecordId,
+      expectedReleaseId: releaseId,
       expectedAssetId: assetId,
+      expectedEnvironment: 'preview',
       expectedPublicOrigin: publicOrigin,
       frozen,
       persisted: { ...persisted, ...override },

@@ -18,6 +18,9 @@ import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
 } from '@/modules/dymod/server';
+import {
+  createDrizzleWorkshopImagePreviewPersistence,
+} from '@/modules/assets/server/drizzle-preview-persistence';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -34,6 +37,12 @@ import {
   trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
+import {
+  createDrizzleWorkshopReviewAssetPersistence,
+} from '@/modules/review/server/drizzle-asset-persistence';
+import {
+  createDrizzleWorkshopReviewReadPersistence,
+} from '@/modules/review/server/drizzle-read-persistence';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
@@ -59,6 +68,9 @@ import {
   createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
 } from '@/platform/workflow-dispatch';
+import {
+  readWorkshopMigrationPlan,
+} from '../../../../tooling/database/migration-contract';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { publicationCanonicalIdentity } from './canonical';
@@ -91,6 +103,7 @@ const ids = {
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38112',
   sourceUploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38113',
   assetObject: '019b1022-8a8e-7a86-96e8-3d458ac38114',
+  sourceUploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac38116',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -389,6 +402,12 @@ async function publicationAssetFacts() {
   });
   const assetSnapshotEnvelope = validationSnapshotCodec.encode(assetSnapshotData);
   const assetSnapshotHash = canonicalHash(assetSnapshotEnvelope);
+  const assetReportEnvelope = validationExecutionReportCodec.encode({
+    ...reportEnvelope.data,
+    sourceDraftHash: assetSnapshotData.sourceDraftHash,
+    snapshotHash: assetSnapshotHash,
+  });
+  const assetReportHash = canonicalHash(assetReportEnvelope);
   const projected = projectValidationSnapshotToSubmissionContent(assetSnapshotData);
   if (!projected.success) throw new TypeError('Publication asset fixture is invalid');
   const assetSubmissionEnvelope = submissionContentCodec.encode(projected.data);
@@ -398,6 +417,7 @@ async function publicationAssetFacts() {
     sourceLineage: {
       ...sourceLineage,
       snapshotHash: assetSnapshotHash,
+      reportHash: assetReportHash,
       contentHash: assetContentHash,
     },
   });
@@ -421,9 +441,12 @@ async function publicationAssetFacts() {
       privateObjectId: ids.privateObject,
       sha256,
     }),
+    draftEnvelope: assetDraftEnvelope,
     sourceDraftHash: assetSnapshotData.sourceDraftHash,
     snapshotEnvelope: assetSnapshotEnvelope,
     snapshotHash: assetSnapshotHash,
+    reportEnvelope: assetReportEnvelope,
+    reportHash: assetReportHash,
     submissionEnvelope: assetSubmissionEnvelope,
     contentHash: assetContentHash,
     buildPlanEnvelope: assetBuildPlanEnvelope,
@@ -777,6 +800,22 @@ async function seedApprovedPublication(): Promise<void> {
       canonicalBytes(submissionEnvelope),
     ]);
     await database.query(`
+      insert into workshop_package_audit_events (
+        event_id, package_record_id, event_type, actor_profile_id,
+        details_envelope
+      ) values (
+        $1, $2, 'submission_review_approved', $3, $4::jsonb
+      )
+    `, [
+      ids.decisionAudit,
+      ids.packageRecord,
+      ids.profile,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: { decisionId: ids.decision },
+      }),
+    ]);
+    await database.query(`
       insert into workshop_review_decisions (
         decision_id, submission_id, package_record_id, outcome,
         reviewer_profile_id, reviewer_effective_role, details_envelope,
@@ -829,6 +868,33 @@ async function seedPublicationAsset(): Promise<
   await database.exec('set session_replication_role = replica');
   try {
     await database.query(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id,
+        package_record_id, draft_id, environment, state,
+        declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at, ready_at,
+        attachment_fingerprint, attached_asset_id, attached_draft_revision,
+        attached_at, quota_released_at, created_at, updated_at
+      ) values (
+        $1, $2, $3, $4, $5, 'preview', 'attached',
+        $6, 'image/webp', 0, $7,
+        '2026-07-19T00:03:00.000Z', '2026-07-19T00:01:00.000Z',
+        $8, $9, 1, '2026-07-19T00:02:00.000Z',
+        '2026-07-19T00:01:00.000Z', '2026-07-19T00:00:00.000Z',
+        '2026-07-19T00:02:00.000Z'
+      )
+    `, [
+      ids.sourceUploadIntent,
+      ids.sourceUploadRequest,
+      ids.profile,
+      ids.packageRecord,
+      ids.draft,
+      facts.metadata.byteLength,
+      ids.privateObject,
+      'f'.repeat(64),
+      ids.asset,
+    ]);
+    await database.query(`
       insert into workshop_package_asset_identities (asset_id, package_record_id)
       values ($1, $2)
     `, [ids.asset, ids.packageRecord]);
@@ -859,6 +925,20 @@ async function seedPublicationAsset(): Promise<
       'publication-asset-source-etag',
     ]);
     await database.query(`
+      update workshop_authoring_drafts
+      set content_envelope = $2::jsonb,
+        content_hash = $3,
+        payload_bytes = $4,
+        base_content_hash = $3,
+        base_payload_bytes = $4
+      where draft_id = $1
+    `, [
+      ids.draft,
+      JSON.stringify(facts.draftEnvelope),
+      facts.sourceDraftHash,
+      canonicalBytes(facts.draftEnvelope),
+    ]);
+    await database.query(`
       update workshop_validation_snapshots
       set source_draft_hash = $2,
         snapshot_hash = $3,
@@ -874,12 +954,16 @@ async function seedPublicationAsset(): Promise<
     ]);
     await database.query(`
       update workshop_validation_runs
-      set submission_candidate_envelope = $2::jsonb,
-        submission_content_hash = $3,
-        submission_payload_bytes = $4
+      set report_envelope = $2::jsonb,
+        report_hash = $3,
+        submission_candidate_envelope = $4::jsonb,
+        submission_content_hash = $5,
+        submission_payload_bytes = $6
       where validation_run_id = $1
     `, [
       ids.validationRun,
+      JSON.stringify(facts.reportEnvelope),
+      facts.reportHash,
       JSON.stringify(facts.submissionEnvelope),
       facts.contentHash,
       canonicalBytes(facts.submissionEnvelope),
@@ -1263,6 +1347,65 @@ function registryReleaseSource() {
       },
     },
   });
+}
+
+async function seedSucceededRegistryAuditEvidence(): Promise<void> {
+  const source = registryReleaseSource();
+  if (source.data.kind !== 'release_published') {
+    throw new TypeError('Expected Registry release publication source');
+  }
+  const releaseDocument = source.data.release.releaseDocument;
+  await testDatabase.database.exec('set session_replication_role = replica');
+  try {
+    await testDatabase.database.query(`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope,
+        source_hash, status, allocated_generation, attempt_count,
+        completed_at, created_at, updated_at
+      ) values (
+        $1, 'preview', 'preview', 'release_published', $2,
+        $3, $4, $5, 0, '2026-07-19T01:00:00.000Z', $6::jsonb,
+        $7, 'succeeded', 1, 1, '2026-07-19T02:00:00.000Z',
+        '2026-07-19T01:00:00.000Z', '2026-07-19T02:00:00.000Z'
+      )
+    `, [
+      registryFixture.request,
+      `release:${ids.publication}:completed`,
+      ids.packageRecord,
+      ids.publication,
+      ids.plannedRelease,
+      JSON.stringify(source),
+      canonicalHash(source),
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_registry_objects (
+        object_id, environment, trust_domain, store_identity, kind,
+        release_publication_id, planned_release_id, pathname,
+        canonical_sha256, canonical_byte_length, representation_sha256,
+        representation_byte_length, media_type, status, url, etag,
+        written_at, verified_at, created_at, updated_at
+      ) values (
+        $1, 'preview', 'preview', 'workshop-preview-blob-public',
+        'release_document', $2, $3, $4, $5, $6, $5, $6,
+        'application/json', 'verified', $7, $8,
+        '2026-07-19T01:30:00.000Z', '2026-07-19T01:31:00.000Z',
+        '2026-07-19T01:00:00.000Z', '2026-07-19T01:31:00.000Z'
+      )
+    `, [
+      registryFixture.releaseDocumentObject,
+      ids.publication,
+      ids.plannedRelease,
+      releaseDocument.pathname,
+      releaseDocument.sha256,
+      releaseDocument.byteLength,
+      `${publicOrigin}/${releaseDocument.pathname}`,
+      'release-document-etag',
+    ]);
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
+  }
 }
 
 function registryDescriptor(generation: string) {
@@ -2084,6 +2227,348 @@ describe('Drizzle Workshop publication runtime', () => {
     await expect(readTask()).resolves.toEqual({ ok: true, value: [] });
   });
 
+  it('releases a successful Submission private owner through the existing Asset GC lane', async () => {
+    const facts = await seedPublicationAsset();
+    const services = createStepService(
+      [ids.assetObject, ids.artifactObject, ids.build],
+      { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
+    );
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-private-owner-release',
+    } as const;
+    await expect(services.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: fence.workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await services.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(services, fence);
+
+    const release = await inTransaction(async (transaction) => {
+      const read = await persistence.readFinalization(transaction, fence);
+      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+      const lock = await persistence.lockFinalization(transaction, fence, read.value);
+      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
+      return projectPackageRelease(read.value, lock.value.publishedAt);
+    });
+    await seedSucceededRegistryAuditEvidence();
+
+    const completed = await inTransaction(async (transaction) => {
+      const materialized = await persistence.materializeRelease(
+        transaction,
+        { fence, release },
+      );
+      if (!materialized.ok) {
+        throw new Error(`Materialization failed: ${materialized.code}`);
+      }
+      const finalization = await persistence.completeFinalization(
+        transaction,
+        { fence, release },
+      );
+      if (!finalization.ok) {
+        throw new Error(`Completion failed: ${finalization.code}`);
+      }
+      return finalization;
+    });
+    expect(completed).toEqual({
+      ok: true,
+      value: {
+        releaseId: ids.plannedRelease,
+        changed: true,
+        cleanupOutboxIds: [expect.any(String)],
+      },
+    });
+
+    const retained = await testDatabase.database.query<{
+      reference_count: number;
+      state: string;
+      object_reference_count: number;
+      quota_released: boolean;
+      private_usage_bytes: number;
+      private_allocation_count: number;
+      outbox_count: number;
+      outbox_id: string | null;
+    }>(`
+      select (
+          select count(*)::int
+          from workshop_submission_private_image_references
+          where submission_id = $1
+        ) reference_count,
+        object.state,
+        object.reference_count object_reference_count,
+        object.quota_released_at is not null quota_released,
+        usage.unpublished_private_blob_bytes::int private_usage_bytes,
+        (
+          select count(*)::int
+          from workshop_unpublished_private_image_allocations
+          where private_object_id = $2
+        ) private_allocation_count,
+        (
+          select count(*)::int
+          from workshop_cleanup_outbox
+          where topic = 'asset_gc' and aggregate_id = $2
+        ) outbox_count,
+        (
+          select outbox_id::text
+          from workshop_cleanup_outbox
+          where topic = 'asset_gc' and aggregate_id = $2
+        ) outbox_id
+      from workshop_private_image_objects object
+      inner join workshop_profile_usage usage
+        on usage.profile_id = object.owner_profile_id
+      where object.private_object_id = $2
+    `, [ids.submission, ids.privateObject]);
+    expect(retained.rows).toEqual([{
+      reference_count: 0,
+      state: 'pending_delete',
+      object_reference_count: 0,
+      quota_released: false,
+      private_usage_bytes: facts.metadata.byteLength,
+      private_allocation_count: 0,
+      outbox_count: 1,
+      outbox_id: completed.ok ? completed.value.cleanupOutboxIds[0] : null,
+    }]);
+    const reviewSubmission = await inTransaction((transaction) => (
+      createDrizzleWorkshopReviewReadPersistence().readSubmission(
+        transaction,
+        ids.submission,
+      )
+    ));
+    if (!reviewSubmission.ok) {
+      throw new Error(`Review submission failed: ${reviewSubmission.code}`);
+    }
+    const reviewAsset = await inTransaction((transaction) => (
+      createDrizzleWorkshopReviewAssetPersistence().readSubmissionAsset(
+        transaction,
+        ids.submission,
+        facts.assetId,
+      )
+    ));
+    if (!reviewAsset.ok) throw new Error(`Review asset failed: ${reviewAsset.code}`);
+    expect(reviewAsset).toMatchObject({
+      ok: true,
+      value: {
+        submissionId: ids.submission,
+        assetId: facts.assetId,
+        source: {
+          kind: 'release_asset',
+          access: 'public',
+          releaseId: ids.plannedRelease,
+          blobId: facts.metadata.blobId,
+          sha256: facts.metadata.sha256,
+          byteLength: facts.metadata.byteLength,
+        },
+      },
+    });
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
+        transaction,
+        {
+          actor,
+          environment: 'preview',
+          draftId: ids.draft,
+          assetId: facts.assetId,
+        },
+      )
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        store: 'public',
+        blobId: facts.metadata.blobId,
+        sha256: facts.metadata.sha256,
+        byteLength: facts.metadata.byteLength,
+      },
+    });
+
+    const releaseMigration = readWorkshopMigrationPlan().at(-1);
+    expect(releaseMigration?.tag).toBe(
+      '20260829041916_rebaseline_published_submission_private_assets',
+    );
+    if (!releaseMigration) throw new TypeError('Published asset rebaseline is missing');
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        delete from workshop_cleanup_outbox
+        where topic = 'asset_gc' and aggregate_id = $1
+      `, [ids.privateObject]);
+      await testDatabase.database.query(`
+        update workshop_private_image_objects
+        set state = 'active', reference_count = 1,
+          unreferenced_at = null, pending_delete_at = null,
+          delete_next_attempt_at = null, updated_at = statement_timestamp()
+        where private_object_id = $1
+      `, [ids.privateObject]);
+      await testDatabase.database.query(`
+        insert into workshop_submission_private_image_references (
+          submission_id, asset_id, private_object_id, blob_id
+        ) values ($1, $2, $3, $4)
+      `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    const applyReleaseMigration = async () => {
+      await testDatabase.database.exec('begin');
+      try {
+        for (const statement of releaseMigration.statements) {
+          await testDatabase.database.exec(statement);
+        }
+        await testDatabase.database.exec('commit');
+      } catch (error) {
+        await testDatabase.database.exec('rollback');
+        throw error;
+      }
+    };
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set blur_data_url = 'data:image/webp;base64,AAAB'
+        where release_publication_id = $1 and asset_id = $2
+      `, [ids.publication, ids.asset]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(applyReleaseMigration()).rejects.toThrow(
+      'Published Submission private assets lack exact release evidence',
+    );
+    await expect(testDatabase.database.query<{ count: number }>(`
+      select count(*)::int count
+      from workshop_submission_private_image_references
+      where submission_id = $1
+    `, [ids.submission])).resolves.toMatchObject({ rows: [{ count: 1 }] });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set blur_data_url = $3
+        where release_publication_id = $1 and asset_id = $2
+      `, [ids.publication, ids.asset, facts.metadata.blurDataURL]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await applyReleaseMigration();
+    await applyReleaseMigration();
+    const migrated = await testDatabase.database.query<{
+      reference_count: number;
+      state: string;
+      object_reference_count: number;
+      quota_released: boolean;
+      private_usage_bytes: number;
+      outbox_count: number;
+      outbox_id: string | null;
+    }>(`
+      select (
+          select count(*)::int
+          from workshop_submission_private_image_references
+          where submission_id = $1
+        ) reference_count,
+        object.state,
+        object.reference_count object_reference_count,
+        object.quota_released_at is not null quota_released,
+        usage.unpublished_private_blob_bytes::int private_usage_bytes,
+        (
+          select count(*)::int
+          from workshop_cleanup_outbox
+          where topic = 'asset_gc' and aggregate_id = $2
+        ) outbox_count,
+        (
+          select outbox_id::text
+          from workshop_cleanup_outbox
+          where topic = 'asset_gc' and aggregate_id = $2
+        ) outbox_id
+      from workshop_private_image_objects object
+      inner join workshop_profile_usage usage
+        on usage.profile_id = object.owner_profile_id
+      where object.private_object_id = $2
+    `, [ids.submission, ids.privateObject]);
+    expect(migrated.rows).toEqual([{
+      reference_count: 0,
+      state: 'pending_delete',
+      object_reference_count: 0,
+      quota_released: false,
+      private_usage_bytes: facts.metadata.byteLength,
+      outbox_count: 1,
+      outbox_id: ids.privateObject,
+    }]);
+  });
+
+  it('retains Submission private assets while publication is pending or failed', async () => {
+    const facts = await seedPublicationAsset();
+    const services = createStepService(
+      [ids.assetObject, ids.artifactObject, ids.build],
+      { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
+    );
+    const readRetention = () => testDatabase.database.query<{
+      reference_count: number;
+      object_reference_count: number;
+      object_state: string;
+      private_usage_bytes: number;
+      private_allocation_count: number;
+      gc_outbox_count: number;
+    }>(`
+      select (
+          select count(*)::int
+          from workshop_submission_private_image_references
+          where submission_id = $1
+        ) reference_count,
+        object.reference_count object_reference_count,
+        object.state object_state,
+        usage.unpublished_private_blob_bytes::int private_usage_bytes,
+        (
+          select count(*)::int
+          from workshop_unpublished_private_image_allocations
+          where private_object_id = $2
+        ) private_allocation_count,
+        (
+          select count(*)::int
+          from workshop_cleanup_outbox
+          where topic = 'asset_gc' and aggregate_id = $2
+        ) gc_outbox_count
+      from workshop_private_image_objects object
+      inner join workshop_profile_usage usage
+        on usage.profile_id = object.owner_profile_id
+      where object.private_object_id = $2
+    `, [ids.submission, ids.privateObject]);
+    const retained = [{
+      reference_count: 1,
+      object_reference_count: 1,
+      object_state: 'active',
+      private_usage_bytes: facts.metadata.byteLength,
+      private_allocation_count: 1,
+      gc_outbox_count: 0,
+    }];
+    await expect(readRetention()).resolves.toMatchObject({ rows: retained });
+
+    const workflowRunId = 'publication-integration-private-owner-failed';
+    await expect(services.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await services.recordExecutionFailure({
+      address: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.initialAttempt,
+        generation: 1,
+        workflowRunId,
+      },
+      failure: {
+        code: 'PUBLICATION_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Publication failed before a trusted public release existed',
+      },
+    });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'failed',
+    });
+    await expect(readRetention()).resolves.toMatchObject({ rows: retained });
+  });
+
   it('keeps the PostgreSQL release asset pathname CHECK in parity with the public builder', async () => {
     const facts = await seedPublicationAsset();
     const fence = {
@@ -2402,7 +2887,11 @@ describe('Drizzle Workshop publication runtime', () => {
           releaseId: ids.plannedRelease,
         }),
       }),
-      completed: { releaseId: ids.plannedRelease, changed: true },
+      completed: {
+        releaseId: ids.plannedRelease,
+        changed: true,
+        cleanupOutboxIds: [],
+      },
     });
     await expect(inTransaction((transaction) => persistence.materializeRelease(
       transaction,
@@ -2426,7 +2915,11 @@ describe('Drizzle Workshop publication runtime', () => {
       record,
     ))).resolves.toEqual({
       ok: true,
-      value: { releaseId: ids.plannedRelease, changed: false },
+      value: {
+        releaseId: ids.plannedRelease,
+        changed: false,
+        cleanupOutboxIds: [],
+      },
     });
     await expect(inTransaction((transaction) => persistence.listOperations(
       transaction,
@@ -2543,7 +3036,11 @@ describe('Drizzle Workshop publication runtime', () => {
       return { materialized: materialized.value, completed: completed.value };
     })).resolves.toEqual({
       materialized: { releaseId: ids.plannedRelease, changed: true },
-      completed: { releaseId: ids.plannedRelease, changed: true },
+      completed: {
+        releaseId: ids.plannedRelease,
+        changed: true,
+        cleanupOutboxIds: [],
+      },
     });
 
     const finalized = await testDatabase.database.query<{
@@ -2657,7 +3154,11 @@ describe('Drizzle Workshop publication runtime', () => {
       });
     })).resolves.toEqual({
       ok: true,
-      value: { releaseId: ids.plannedRelease, changed: true },
+      value: {
+        releaseId: ids.plannedRelease,
+        changed: true,
+        cleanupOutboxIds: [],
+      },
     });
     const persisted = await testDatabase.database.query<{
       publication_status: string;

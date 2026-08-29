@@ -107,7 +107,7 @@ export type ReviewAssetStorageSource = Readonly<{
       etag: string;
     }>
   | Readonly<{
-      kind: 'inherited_release';
+      kind: 'release_asset';
       releaseId: string;
       assetId: string;
       access: 'public';

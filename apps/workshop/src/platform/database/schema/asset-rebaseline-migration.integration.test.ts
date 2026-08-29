@@ -368,7 +368,7 @@ describe('Workshop event-driven Asset rebaseline migration', () => {
       const applied = await database.query<{ count: number }>(`
         select count(*)::int as count from drizzle.__workshop_migrations
       `);
-      expect(applied.rows).toEqual([{ count: 3 }]);
+      expect(applied.rows).toEqual([{ count: 4 }]);
     } finally {
       await database.close();
     }

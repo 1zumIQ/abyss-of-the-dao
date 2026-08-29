@@ -6,10 +6,12 @@ import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
+  workshopPackageReleases,
   workshopPackageVersionWorkflows,
   workshopPackageReleaseAssetLineage,
   workshopPackages,
   workshopPrivateImageObjects,
+  workshopReleasePublications,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
 } from '@/platform/database/schema';
@@ -26,6 +28,63 @@ import type {
   PrivateImagePreviewDescriptor,
   WorkshopImagePreviewPersistence,
 } from './persistence';
+
+async function readReleaseAssetPreviewDescriptor(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    packageRecordId: string;
+    releaseId: string;
+    assetRecordId: string;
+    blobId: string;
+    environment: 'preview' | 'production';
+  }>,
+): Promise<DraftAssetPreviewDescriptor | null> {
+  const [releaseAsset] = await transaction.select({
+    pathname: workshopPackageReleaseAssetLineage.pathname,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+    sha256: workshopPackageReleaseAssetLineage.sha256,
+    mimeType: workshopPackageReleaseAssetLineage.mimeType,
+    width: workshopPackageReleaseAssetLineage.width,
+    height: workshopPackageReleaseAssetLineage.height,
+    byteLength: workshopPackageReleaseAssetLineage.byteLength,
+    etag: workshopPackageReleaseAssetLineage.etag,
+    environment: workshopPackageReleases.environment,
+  }).from(workshopPackageReleaseAssetLineage).innerJoin(
+    workshopPackageReleases,
+    and(
+      eq(
+        workshopPackageReleases.releaseId,
+        workshopPackageReleaseAssetLineage.releaseId,
+      ),
+      eq(
+        workshopPackageReleases.packageRecordId,
+        workshopPackageReleaseAssetLineage.packageRecordId,
+      ),
+    ),
+  ).where(and(
+    eq(workshopPackageReleaseAssetLineage.releaseId, input.releaseId),
+    eq(workshopPackageReleaseAssetLineage.packageRecordId, input.packageRecordId),
+    eq(workshopPackageReleaseAssetLineage.assetId, input.assetRecordId),
+  )).limit(1);
+  if (
+    !releaseAsset
+    || releaseAsset.environment !== input.environment
+    || releaseAsset.blobId !== input.blobId
+    || releaseAsset.mimeType !== 'image/webp'
+    || !releaseAsset.etag
+  ) return null;
+  return Object.freeze({
+    store: 'public' as const,
+    pathname: asServerOwnedPathname(releaseAsset.pathname),
+    blobId: releaseAsset.blobId,
+    sha256: releaseAsset.sha256,
+    mimeType: 'image/webp' as const,
+    width: releaseAsset.width,
+    height: releaseAsset.height,
+    byteLength: releaseAsset.byteLength,
+    etag: releaseAsset.etag,
+  } satisfies DraftAssetPreviewDescriptor);
+}
 
 export function createDrizzleWorkshopImagePreviewPersistence():
 WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
@@ -144,8 +203,33 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
       const draft = (await readMaterializedAuthoringDraft(transaction, draftRow)).data;
       const draftAsset = draft.assets[record.assetId];
       const assetRecordId = record.assetId.slice('asset_'.length);
+      if (!draftAsset) return failure('ASSET_NOT_FOUND');
 
       if (draftRow.frozenAt !== null) {
+        const [publication] = await transaction.select({
+          status: workshopReleasePublications.status,
+          plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+        }).from(workshopSubmissions).innerJoin(
+          workshopReleasePublications,
+          eq(
+            workshopReleasePublications.submissionId,
+            workshopSubmissions.submissionId,
+          ),
+        ).where(and(
+          eq(workshopSubmissions.workItemId, draftRow.workItemId),
+          eq(workshopSubmissions.packageRecordId, draftRow.packageRecordId),
+        )).limit(1);
+        if (publication?.status === 'succeeded') {
+          if (!publication.plannedReleaseId) return failure('ASSET_NOT_FOUND');
+          const descriptor = await readReleaseAssetPreviewDescriptor(transaction, {
+            packageRecordId: draftRow.packageRecordId,
+            releaseId: publication.plannedReleaseId,
+            assetRecordId,
+            blobId: draftAsset.blobId,
+            environment: record.environment,
+          });
+          return descriptor ? success(descriptor) : failure('ASSET_NOT_FOUND');
+        }
         // Promotion replaces mutable Draft references with immutable Submission references.
         const [submittedAsset] = await transaction.select({
           referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
@@ -187,8 +271,6 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
         }
       }
 
-      if (!draftAsset) return failure('ASSET_NOT_FOUND');
-
       if (draftAsset.source.kind === 'draft_private') {
         const [visible] = await transaction.select({
           privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
@@ -222,38 +304,14 @@ WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction> {
         return descriptor ? success(descriptor) : failure('ASSET_NOT_FOUND');
       }
 
-      const [releaseAsset] = await transaction.select({
-        pathname: workshopPackageReleaseAssetLineage.pathname,
-        blobId: workshopPackageReleaseAssetLineage.blobId,
-        sha256: workshopPackageReleaseAssetLineage.sha256,
-        mimeType: workshopPackageReleaseAssetLineage.mimeType,
-        width: workshopPackageReleaseAssetLineage.width,
-        height: workshopPackageReleaseAssetLineage.height,
-        byteLength: workshopPackageReleaseAssetLineage.byteLength,
-        etag: workshopPackageReleaseAssetLineage.etag,
-      }).from(workshopPackageReleaseAssetLineage).where(and(
-        eq(workshopPackageReleaseAssetLineage.releaseId, draftAsset.source.releaseId),
-        eq(workshopPackageReleaseAssetLineage.packageRecordId, draftRow.packageRecordId),
-        eq(workshopPackageReleaseAssetLineage.assetId, assetRecordId),
-      )).limit(1);
-      if (
-        !releaseAsset
-        || releaseAsset.blobId !== draftAsset.blobId
-        || releaseAsset.mimeType !== 'image/webp'
-      ) {
-        return failure('ASSET_NOT_FOUND');
-      }
-      return success(Object.freeze({
-        store: 'public' as const,
-        pathname: asServerOwnedPathname(releaseAsset.pathname),
-        blobId: releaseAsset.blobId,
-        sha256: releaseAsset.sha256,
-        mimeType: 'image/webp' as const,
-        width: releaseAsset.width,
-        height: releaseAsset.height,
-        byteLength: releaseAsset.byteLength,
-        etag: releaseAsset.etag,
-      } satisfies DraftAssetPreviewDescriptor));
+      const descriptor = await readReleaseAssetPreviewDescriptor(transaction, {
+        packageRecordId: draftRow.packageRecordId,
+        releaseId: draftAsset.source.releaseId,
+        assetRecordId,
+        blobId: draftAsset.blobId,
+        environment: record.environment,
+      });
+      return descriptor ? success(descriptor) : failure('ASSET_NOT_FOUND');
     },
   } satisfies WorkshopImagePreviewPersistence<WorkshopDatabaseTransaction>);
 }
