@@ -805,9 +805,12 @@ function assertResourceClosure(
     workshopDymodPackageReleaseRootAssetIds(document.assets),
   );
   try {
-    const addMarkdownReferences = (source: string) => {
+    const addMarkdownReferences = (
+      source: string,
+      { allowRawHtml }: Readonly<{ allowRawHtml: boolean }>,
+    ) => {
       const inspection = inspectWorkshopMarkdownResources(source);
-      if (inspection.rawHtmlRanges.length > 0) fail();
+      if (!allowRawHtml && inspection.rawHtmlRanges.length > 0) fail();
       for (const reference of inspection.references) {
         const assetId = assetIdByUrl.get(reference.destination);
         if (assetId) {
@@ -827,10 +830,10 @@ function assertResourceClosure(
         if (!assetId) fail();
         referenced.add(assetId);
       }
-      addMarkdownReferences(entry.content.worldbook.content);
+      addMarkdownReferences(entry.content.worldbook.content, { allowRawHtml: true });
     }
     if (document.readme !== null) {
-      addMarkdownReferences(document.readme);
+      addMarkdownReferences(document.readme, { allowRawHtml: false });
     }
     for (const css of Object.values(document.styles)) {
       const inspection = inspectWorkshopCssResources(css);

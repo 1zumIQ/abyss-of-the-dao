@@ -212,7 +212,33 @@ describe('active Workshop validation rules', () => {
     expect(await unusedAssetsRule.evaluate(snapshot)).toEqual([]);
   });
 
-  it('blocks empty, external, raw HTML, escaped CSS, @import and dangling references', async () => {
+  it('allows raw HTML in entry Markdown', async () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    const snapshot = createValidValidationSnapshot({
+      draft: {
+        ...draft,
+        entries: {
+          ...draft.entries,
+          [validationTestIds.entryId]: {
+            ...entry,
+            content: {
+              ...entry.content,
+              worldbook: {
+                ...entry.content.worldbook,
+                content: '<context data-origin="author">Snow falls.</context>',
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(await resourceReferencesRule.evaluate(snapshot)).toEqual([]);
+  });
+
+  it('blocks unsafe resources, README raw HTML, CSS @import and dangling references', async () => {
     const draft = draftWithAssets(
       ['assets/snow.webp'],
       [
@@ -260,19 +286,12 @@ describe('active Workshop validation rules', () => {
       'external_image_not_allowed',
       'resource_reference_dangling',
       'readme_raw_html_forbidden',
-      'entry_markdown_raw_html_forbidden',
       'css_parse_failed',
     ]));
     expect(findings.find(({ code, locator }) => (
       code === 'external_image_not_allowed' && locator.area === 'readme'
     ))?.locator)
       .toMatchObject({ area: 'readme', textRange: expect.any(Object) });
-    expect(findings.find(({ code }) => code === 'entry_markdown_raw_html_forbidden')?.locator)
-      .toMatchObject({
-        area: 'entries',
-        pointer: '/content/worldbook/content',
-        textRange: expect.any(Object),
-      });
   });
 
   it('blocks CSS resource destinations hidden behind dynamic substitution', async () => {

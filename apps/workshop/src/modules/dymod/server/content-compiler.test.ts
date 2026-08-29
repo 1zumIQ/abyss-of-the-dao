@@ -470,36 +470,48 @@ describe('dymod content compiler', () => {
     }));
   });
 
+  it('preserves entry Markdown raw HTML while rewriting managed image references', () => {
+    const content = createContent();
+    const entry = content.entries[worldbookEntryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    const compiled = compileDymodContent(createInput({
+      ...content,
+      entries: {
+        ...content.entries,
+        [worldbookEntryId]: {
+          ...entry,
+          content: {
+            ...entry.content,
+            worldbook: {
+              ...entry.content.worldbook,
+              content: [
+                '<context data-origin="author">Snow falls.</context>',
+                '',
+                '![Night snow](./assets/night.webp)',
+              ].join('\n'),
+            },
+          },
+        },
+      },
+    }));
+    const published = JSON.parse(fileSource(
+      compiled,
+      `worldbooks/${worldbookEntryId}.json`,
+    ));
+
+    expect(published.worldbook.content).toContain(
+      '<context data-origin="author">Snow falls.</context>',
+    );
+    expect(published.worldbook.content).toContain(publicBlob(nightHash, 2).url);
+    expect(published.worldbook.content).not.toContain('./assets/night.webp');
+  });
+
   it.each([
     {
       name: 'README raw HTML',
       code: 'README_RAW_HTML_FORBIDDEN',
       mutate(content: SubmissionContentDataV1) {
         return { ...content, readme: '<img src="./assets/snow.webp">' };
-      },
-    },
-    {
-      name: 'entry Markdown raw HTML',
-      code: 'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
-      mutate(content: SubmissionContentDataV1) {
-        const entry = content.entries[worldbookEntryId];
-        if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
-        return {
-          ...content,
-          entries: {
-            ...content.entries,
-            [worldbookEntryId]: {
-              ...entry,
-              content: {
-                ...entry.content,
-                worldbook: {
-                  ...entry.content.worldbook,
-                  content: '<img src="./assets/night.webp">',
-                },
-              },
-            },
-          },
-        };
       },
     },
     {

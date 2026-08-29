@@ -137,20 +137,22 @@ export function analyzeSnapshotResourceReferences(
   const inspectMarkdown = (
     source: string,
     locator: ValidationLocatorV1,
-    rawHtmlCode: 'readme_raw_html_forbidden' | 'entry_markdown_raw_html_forbidden',
     parseCode: 'readme_parse_failed' | 'entry_markdown_parse_failed',
+    rawHtmlCode?: 'readme_raw_html_forbidden',
   ) => {
     try {
       const inspection = inspectMarkdownResourceReferences(source);
-      inspection.rawHtmlRanges.forEach((textRange) => {
-        complete = false;
-        add(ruleFinding(
-          rawHtmlCode,
-          'Markdown raw HTML is not allowed in a submission',
-          locator,
-          { textRange },
-        ));
-      });
+      if (rawHtmlCode !== undefined) {
+        inspection.rawHtmlRanges.forEach((textRange) => {
+          complete = false;
+          add(ruleFinding(
+            rawHtmlCode,
+            'Markdown raw HTML is not allowed in a submission',
+            locator,
+            { textRange },
+          ));
+        });
+      }
       inspection.references.forEach(({ kind, destination, textRange }) => {
         resolveReference(
           WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
@@ -188,7 +190,6 @@ export function analyzeSnapshotResourceReferences(
     inspectMarkdown(
       entry.content.worldbook.content,
       entryLocator(entryId, '/content/worldbook/content'),
-      'entry_markdown_raw_html_forbidden',
       'entry_markdown_parse_failed',
     );
   }
@@ -197,8 +198,8 @@ export function analyzeSnapshotResourceReferences(
     inspectMarkdown(
       snapshot.draft.data.readme,
       readmeLocator(),
-      'readme_raw_html_forbidden',
       'readme_parse_failed',
+      'readme_raw_html_forbidden',
     );
   }
 
