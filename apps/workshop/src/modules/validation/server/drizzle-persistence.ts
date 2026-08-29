@@ -16,6 +16,7 @@ import { compareBinaryText } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
   submittedVersionSchemaV1,
+  validationExecutionReportMatchesLineage,
   type SubmittedVersionV1,
   type ValidationAssetSourceV1,
   type ValidationExecutionReportDataV1,
@@ -95,6 +96,9 @@ import type {
   ValidationSubmissionCandidate,
   WorkshopValidationPersistence,
 } from './persistence';
+import {
+  encodeValidatedSnapshotSubmissionCandidate,
+} from './submission-projection';
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
   blobEnvironment: 'preview' | 'production';
   releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder;
@@ -148,6 +152,70 @@ function verifyEncodedSubmissionContent(
   } catch {
     return null;
   }
+}
+
+type ValidationSnapshotPersistenceRow = Readonly<{
+  contentEnvelope: unknown;
+  payloadBytes: number;
+  snapshotHash: string;
+  packageRecordId: string;
+  workItemId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+}>;
+
+function decodeSnapshotRow(
+  row: ValidationSnapshotPersistenceRow,
+): ValidationSnapshotDataV1 {
+  return decodeValidationSnapshotWithLineage(row.contentEnvelope, {
+    snapshotHash: row.snapshotHash,
+    payloadBytes: row.payloadBytes,
+    packageRecordId: row.packageRecordId,
+    workItemId: row.workItemId,
+    draftId: row.draftId,
+    revision: row.revision,
+    sourceDraftHash: row.sourceDraftHash,
+  }).envelope.data;
+}
+
+type ProjectedSubmissionCandidate = Extract<
+  ReturnType<typeof encodeValidatedSnapshotSubmissionCandidate>,
+  { success: true }
+>;
+
+function verifySubmissionCandidateProjection(
+  candidate: EncodedSubmissionContent,
+  projection: ProjectedSubmissionCandidate,
+): ReturnType<typeof verifyEncodedSubmissionContent> {
+  const verified = verifyEncodedSubmissionContent(candidate);
+  return verified !== null
+    && candidate.contentHash === projection.contentHash
+    && candidate.payloadBytes === projection.payloadBytes
+    && candidate.assetIds.length === projection.assetIds.length
+    && candidate.assetIds.every(
+      (assetId, index) => assetId === projection.assetIds[index],
+    )
+    && exactCanonicalValue(candidate.envelope, projection.envelope)
+    ? verified
+    : null;
+}
+
+function validationReportMatchesPersistedCounts(
+  report: ValidationExecutionReportDataV1,
+  counts: Readonly<{
+    errorCount: number | null;
+    warningCount: number | null;
+    infoCount: number | null;
+  }>,
+): boolean {
+  return report.status === 'completed'
+    ? report.summary.errorCount === counts.errorCount
+      && report.summary.warningCount === counts.warningCount
+      && report.summary.infoCount === counts.infoCount
+    : counts.errorCount === null
+      && counts.warningCount === null
+      && counts.infoCount === null;
 }
 
 async function lockUsageLedgers(
@@ -1111,21 +1179,84 @@ export function createDrizzleWorkshopValidationPersistence(
 
     async finalizeRun(transaction, record) {
       const encodedReport = encodeValidationExecutionReport(record.report);
-      const completed = record.report.status === 'completed';
-      const counts = completed ? record.report.summary : null;
-      const passing = completed && record.report.summary.gate === 'passed';
-      const candidate = record.submissionCandidate === null
-        ? null
-        : verifyEncodedSubmissionContent(record.submissionCandidate);
+      const report = encodedReport.envelope.data;
+      const activeRun = await readRunRow(
+        transaction,
+        record.claim.validationRunId,
+        true,
+      );
       if (
-        (passing && candidate === null)
-        || (!passing && record.submissionCandidate !== null)
+        !activeRun
+        || activeRun.status !== 'running'
+        || activeRun.workflowRunId !== record.claim.workflowRunId
+        || activeRun.claimToken !== record.claim.claimToken
+        || activeRun.claimGeneration !== record.claim.claimGeneration
       ) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
+      const [snapshotRow] = await transaction.select({
+        contentEnvelope: workshopValidationSnapshots.contentEnvelope,
+        payloadBytes: workshopValidationSnapshots.payloadBytes,
+        snapshotHash: workshopValidationSnapshots.snapshotHash,
+        packageRecordId: workshopValidationSnapshots.packageRecordId,
+        workItemId: workshopValidationSnapshots.workItemId,
+        draftId: workshopValidationSnapshots.draftId,
+        revision: workshopValidationSnapshots.revision,
+        sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+      }).from(workshopValidationSnapshots).where(eq(
+        workshopValidationSnapshots.snapshotId,
+        activeRun.snapshotId,
+      ));
+      if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+
+      let snapshot: ValidationSnapshotDataV1;
+      try {
+        snapshot = decodeSnapshotRow(snapshotRow);
+      } catch {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
+      if (!validationExecutionReportMatchesLineage(report, {
+        validationRunId: activeRun.validationRunId,
+        snapshotId: activeRun.snapshotId,
+        draftId: snapshot.draftId,
+        revision: snapshot.revision,
+        sourceDraftHash: snapshot.sourceDraftHash,
+        snapshotHash: snapshotRow.snapshotHash,
+        catalogHash: snapshot.catalogHash,
+        rulesetVersion: activeRun.rulesetVersion,
+      })) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
+
+      const completed = report.status === 'completed';
+      const counts = completed ? report.summary : null;
+      const passing = completed && report.summary.gate === 'passed';
+      let candidate: ReturnType<typeof verifyEncodedSubmissionContent> = null;
+      if (passing) {
+        const projection = encodeValidatedSnapshotSubmissionCandidate({
+          validationRunId: activeRun.validationRunId,
+          snapshotId: activeRun.snapshotId,
+          snapshotHash: snapshotRow.snapshotHash,
+          rulesetVersion: activeRun.rulesetVersion,
+          snapshot,
+          report,
+        });
+        if (!projection.success || record.submissionCandidate === null) {
+          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        }
+        candidate = verifySubmissionCandidateProjection(
+          record.submissionCandidate,
+          projection,
+        );
+        if (candidate === null) {
+          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        }
+      } else if (record.submissionCandidate !== null) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 
       const [updated] = await transaction.update(workshopValidationRuns).set({
-        status: record.report.status,
+        status: report.status,
         reportEnvelope: encodedReport.envelope,
         reportHash: encodedReport.reportHash,
         errorCount: counts?.errorCount ?? null,
@@ -1305,18 +1436,16 @@ export function createDrizzleWorkshopValidationPersistence(
         const run = candidateRow.run;
         let snapshot: ValidationSnapshotDataV1;
         try {
-          snapshot = decodeValidationSnapshotWithLineage(
-            candidateRow.snapshotEnvelope,
-            {
-              snapshotHash: candidateRow.snapshotHash,
-              payloadBytes: candidateRow.snapshotPayloadBytes,
-              packageRecordId: candidateRow.snapshotPackageRecordId,
-              workItemId: candidateRow.snapshotWorkItemId,
-              draftId: candidateRow.snapshotDraftId,
-              revision: candidateRow.snapshotRevision,
-              sourceDraftHash: candidateRow.snapshotSourceDraftHash,
-            },
-          ).envelope.data;
+          snapshot = decodeSnapshotRow({
+            contentEnvelope: candidateRow.snapshotEnvelope,
+            payloadBytes: candidateRow.snapshotPayloadBytes,
+            snapshotHash: candidateRow.snapshotHash,
+            packageRecordId: candidateRow.snapshotPackageRecordId,
+            workItemId: candidateRow.snapshotWorkItemId,
+            draftId: candidateRow.snapshotDraftId,
+            revision: candidateRow.snapshotRevision,
+            sourceDraftHash: candidateRow.snapshotSourceDraftHash,
+          });
         } catch {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
@@ -1343,14 +1472,17 @@ export function createDrizzleWorkshopValidationPersistence(
         }
         if (
           report.status !== 'completed'
-          || report.validationRunId !== run.validationRunId
-          || report.snapshotId !== run.snapshotId
-          || report.draftId !== snapshot.draftId
-          || report.revision !== snapshot.revision
-          || report.sourceDraftHash !== snapshot.sourceDraftHash
-          || report.snapshotHash !== candidateRow.snapshotHash
-          || report.catalogHash !== snapshot.catalogHash
-          || report.rulesetVersion !== run.rulesetVersion
+          || !validationExecutionReportMatchesLineage(report, {
+            validationRunId: run.validationRunId,
+            snapshotId: run.snapshotId,
+            draftId: snapshot.draftId,
+            revision: snapshot.revision,
+            sourceDraftHash: snapshot.sourceDraftHash,
+            snapshotHash: candidateRow.snapshotHash,
+            catalogHash: snapshot.catalogHash,
+            rulesetVersion: run.rulesetVersion,
+          })
+          || !validationReportMatchesPersistedCounts(report, run)
         ) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
@@ -1362,30 +1494,24 @@ export function createDrizzleWorkshopValidationPersistence(
         ) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
-        const contentEnvelope = run.submissionCandidateEnvelope;
-        let decodedContent: ReturnType<typeof submissionContentCodec.decode>['data'];
-        try {
-          const persistedIdentity = sha256CanonicalJson(contentEnvelope);
-          if (
-            persistedIdentity.sha256 !== run.submissionContentHash
-            || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
-              !== run.submissionPayloadBytes
-          ) {
-            return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-          }
-          decodedContent = submissionContentCodec.decode(contentEnvelope).data;
-        } catch {
+        const projection = encodeValidatedSnapshotSubmissionCandidate({
+          validationRunId: run.validationRunId,
+          snapshotId: run.snapshotId,
+          snapshotHash: candidateRow.snapshotHash,
+          rulesetVersion: run.rulesetVersion,
+          snapshot,
+          report,
+        });
+        if (!projection.success) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         const content: EncodedSubmissionContent = Object.freeze({
-          envelope: contentEnvelope,
+          envelope: run.submissionCandidateEnvelope,
           contentHash: run.submissionContentHash,
           payloadBytes: run.submissionPayloadBytes,
-          assetIds: Object.freeze(
-            Object.keys(decodedContent.assets).sort(compareBinaryText),
-          ),
+          assetIds: projection.assetIds,
         });
-        if (!verifyEncodedSubmissionContent(content)) {
+        if (verifySubmissionCandidateProjection(content, projection) === null) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         const value: ValidationSubmissionCandidate = Object.freeze({

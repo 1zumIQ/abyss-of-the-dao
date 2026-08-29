@@ -2796,6 +2796,35 @@ describe('Drizzle Workshop authoring persistence', () => {
       kind: 'lease_held',
       retryAt: '2030-01-01T00:05:01.000Z',
     });
+    const claimedItem = claim.items[0];
+    if (!claimedItem) throw new Error('Expected one claimed cleanup item');
+    await expect(database.query(`
+      update workshop_blob_cleanup_items
+      set status = 'deleted',
+        deleted_at = '2030-01-01T00:00:02.000Z',
+        updated_at = '2030-01-01T00:00:02.000Z'
+      where cleanup_item_id = $1
+    `, [claimedItem.cleanupItemId])).rejects.toThrow(
+      'child changes require one parent transition',
+    );
+    await expect(inTransaction((transaction) => runtimeCleanup.recordItemDeleted(
+      transaction,
+      {
+        cleanupBatchId,
+        cleanupItemId: claimedItem.cleanupItemId,
+        claimUpdatedAt: renewedAt,
+        expectedAttemptCount: claimedItem.attemptCount,
+        deletedAt: '2030-01-01T00:00:02.000Z',
+      },
+    ))).resolves.toBe(true);
+    await expect(database.query(`
+      select batch.deleted_item_count, item.status
+      from workshop_blob_cleanup_batches batch
+      join workshop_blob_cleanup_items item using (cleanup_batch_id)
+      where batch.cleanup_batch_id = $1
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ deleted_item_count: 1, status: 'deleted' }],
+    });
     await expect(inTransaction((transaction) => runtimeCleanup.completeBatch(
       transaction,
       {
@@ -2811,12 +2840,12 @@ describe('Drizzle Workshop authoring persistence', () => {
         claimUpdatedAt: renewedAt,
         completedAt: '2030-01-01T00:00:02.000Z',
       },
-    ))).resolves.toBe('incomplete');
+    ))).resolves.toBe('completed');
     await expect(database.query(
       'select status from workshop_blob_cleanup_batches where cleanup_batch_id = $1',
       [cleanupBatchId],
       { rowMode: 'object' },
-    )).resolves.toMatchObject({ rows: [{ status: 'failed' }] });
+    )).resolves.toMatchObject({ rows: [{ status: 'succeeded' }] });
   });
 
   it.each([

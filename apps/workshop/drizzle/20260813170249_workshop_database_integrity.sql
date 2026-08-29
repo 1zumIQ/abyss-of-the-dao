@@ -3283,6 +3283,11 @@ DECLARE
 	terminal_count integer;
 BEGIN
 	IF TG_TABLE_NAME <> 'workshop_blob_cleanup_batches' THEN
+		IF TG_TABLE_NAME = 'workshop_blob_cleanup_items'
+			AND TG_OP = 'UPDATE'
+			AND to_jsonb(NEW) ->> 'status' IS DISTINCT FROM 'deleted' THEN
+			RETURN NEW;
+		END IF;
 		SELECT batch.xmin = pg_current_xact_id()::xid
 		INTO parent_written_in_current_transaction
 		FROM workshop_blob_cleanup_batches AS batch
@@ -3311,10 +3316,7 @@ BEGIN
 	FROM workshop_blob_cleanup_runs WHERE cleanup_batch_id = batch_id;
 	IF batch_row.source_publication_count IS DISTINCT FROM source_count
 		OR batch_row.item_count IS DISTINCT FROM item_count
-		OR (batch_row.status = 'running'
-			AND batch_row.deleted_item_count > deleted_count)
-		OR (batch_row.status <> 'running'
-			AND batch_row.deleted_item_count IS DISTINCT FROM deleted_count)
+		OR batch_row.deleted_item_count IS DISTINCT FROM deleted_count
 		OR batch_row.run_count IS DISTINCT FROM run_count
 		OR batch_row.terminated_run_count IS DISTINCT FROM terminal_count
 		OR (batch_row.status = 'waiting_for_workflows' AND terminal_count >= run_count)
@@ -4543,7 +4545,7 @@ CREATE CONSTRAINT TRIGGER workshop_blob_cleanup_batches_validate_handoff AFTER I
 --> statement-breakpoint
 CREATE TRIGGER workshop_blob_cleanup_items_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_blob_cleanup_items FOR EACH ROW EXECUTE FUNCTION workshop_guard_blob_cleanup_item();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_blob_cleanup_items_validate_commit AFTER INSERT ON workshop_blob_cleanup_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_blob_cleanup_batch_commit();
+CREATE CONSTRAINT TRIGGER workshop_blob_cleanup_items_validate_commit AFTER INSERT OR UPDATE ON workshop_blob_cleanup_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_blob_cleanup_batch_commit();
 --> statement-breakpoint
 CREATE TRIGGER workshop_blob_cleanup_runs_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_blob_cleanup_runs FOR EACH ROW EXECUTE FUNCTION workshop_guard_blob_cleanup_run();
 --> statement-breakpoint
