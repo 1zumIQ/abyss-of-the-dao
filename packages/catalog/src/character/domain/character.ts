@@ -71,7 +71,8 @@ export type Affiliation = (typeof AFFILIATIONS)[number];
 
 export type PortraitVariant = 'male' | 'female' | 'special';
 
-export const NAI_IMAGE_THEME = 'nai';
+export const OPT_IN_CHARACTER_IMAGE_THEMES = ['nai', 'real'] as const;
+export type OptInCharacterImageTheme = (typeof OPT_IN_CHARACTER_IMAGE_THEMES)[number];
 
 export interface CharacterPortraitAsset {
   image: string;
@@ -195,7 +196,7 @@ export function hasSpecialPortraitVariant(character: CharacterPrimaryPortraitLik
 }
 
 export interface CharacterPortraitAssetsOptions {
-  includeNai?: boolean;
+  excludedThemes?: ReadonlySet<string>;
 }
 
 export function characterPortraitAssetsFor(
@@ -207,11 +208,10 @@ export function characterPortraitAssetsFor(
   if (!images) return [];
   if (variant === 'female') return images.filter((image) => image.theme === 'female');
   if (variant === 'special') return images.filter((image) => image.theme === 'special');
-  const includeNai = options?.includeNai ?? true;
   return images.filter((image) => (
     image.theme !== 'female'
     && image.theme !== 'special'
-    && (includeNai || image.theme !== NAI_IMAGE_THEME)
+    && !options?.excludedThemes?.has(image.theme)
   ));
 }
 

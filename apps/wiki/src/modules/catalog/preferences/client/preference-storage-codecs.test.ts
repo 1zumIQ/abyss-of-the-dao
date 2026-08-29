@@ -65,25 +65,25 @@ describe('preference storage codecs', () => {
     }).success).toBe(false);
   });
 
-  it('round-trips image preferences as a v1 envelope and fails closed on anything else', () => {
+  it('round-trips current image preferences as v1 and rejects unknown shapes', () => {
     expect(imagePreferencesStorageCodec.decode({
       schemaVersion: 1,
       futureRoot: true,
-      data: { nai: true, futurePreference: true },
-    })).toEqual({ schemaVersion: 1, data: { nai: true } });
-    expect(imagePreferencesStorageCodec.encode({ nai: false })).toEqual({
+      data: { nai: true, real: false, futurePreference: true },
+    })).toEqual({ schemaVersion: 1, data: { nai: true, real: false } });
+    expect(imagePreferencesStorageCodec.encode({ nai: false, real: true })).toEqual({
       schemaVersion: 1,
-      data: { nai: false },
+      data: { nai: false, real: true },
     });
     expect(imagePreferencesStorageCodec.safeDecode({ nai: true }).success).toBe(false);
     expect(imagePreferencesStorageCodec.safeDecode('nai').success).toBe(false);
     expect(imagePreferencesStorageCodec.safeDecode({
       schemaVersion: 2,
-      data: { nai: true },
+      data: { nai: true, real: true },
     }).success).toBe(false);
     expect(imagePreferencesStorageCodec.safeDecode({
       schemaVersion: 1,
-      data: { nai: 'yes' },
+      data: { nai: true },
     }).success).toBe(false);
   });
 });

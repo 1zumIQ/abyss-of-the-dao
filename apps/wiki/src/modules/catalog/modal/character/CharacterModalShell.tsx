@@ -36,7 +36,10 @@ import {
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
-import { resolvePreferredPortraitVariant } from '@/modules/catalog/preferences/domain';
+import {
+  excludedImageThemesFor,
+  resolvePreferredPortraitVariant,
+} from '@/modules/catalog/preferences/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import { getModalMediaStyle } from '@/modules/catalog/modal/client';
 import {
@@ -214,6 +217,10 @@ function CharacterModalShellContent({
   });
   const fallbackPortrait = shareLandingPortrait ?? preferredPortraitVariant;
   const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || preferredPortraitVariant !== 'male';
+  const excludedPortraitThemes = useMemo(
+    () => excludedImageThemesFor(imagePreferences),
+    [imagePreferences],
+  );
   const [portraitState, setPortraitState] = useState<PortraitRouteState>(() => (
     resolvePortraitRouteStateFromLocation({
       character,
@@ -225,7 +232,7 @@ function CharacterModalShellContent({
     character,
     portraitState.activeVariant,
     0,
-    { includeNai: imagePreferences.nai },
+    { excludedThemes: excludedPortraitThemes },
   );
   const sharePortraitVariant = portraitState.explicitVariant;
   const characterRoutePath = useMemo(() => (
@@ -929,7 +936,7 @@ function CharacterModalShellContent({
               />
             )}
             isMobileViewport={isMobileViewport}
-            includeNaiPortraits={imagePreferences.nai}
+            excludedPortraitThemes={excludedPortraitThemes}
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}

@@ -152,22 +152,34 @@ describe('character helpers', () => {
     expect(characterPrimaryPortraitFor(character, 'male', 5)).toBe(firstPortrait);
   });
 
-  it('excludes nai-themed portraits from the default bucket when includeNai is off', () => {
+  it('independently excludes opt-in image themes from the default bucket', () => {
     const defaultPortrait = portrait('default.webp');
     const naiPortrait = portrait('nai.webp', 'nai');
+    const realPortrait = portrait('real.webp', 'real');
     const character = {
-      images: [defaultPortrait, naiPortrait, portrait('winter.webp', 'winter'), portrait('special.webp', 'special')],
+      images: [
+        defaultPortrait,
+        naiPortrait,
+        realPortrait,
+        portrait('winter.webp', 'winter'),
+        portrait('special.webp', 'special'),
+      ],
     };
 
-    expect(characterPortraitAssetsFor(character, 'male', { includeNai: false }))
+    expect(characterPortraitAssetsFor(character, 'male', { excludedThemes: new Set(['nai', 'real']) }))
       .toEqual([defaultPortrait, portrait('winter.webp', 'winter')]);
-    expect(characterPortraitAssetsFor(character, 'male', { includeNai: true }))
+    expect(characterPortraitAssetsFor(character, 'male', { excludedThemes: new Set(['real']) }))
       .toEqual([defaultPortrait, naiPortrait, portrait('winter.webp', 'winter')]);
+    expect(characterPortraitAssetsFor(character, 'male', { excludedThemes: new Set(['nai']) }))
+      .toEqual([defaultPortrait, realPortrait, portrait('winter.webp', 'winter')]);
     expect(characterPortraitAssetsFor(character, 'male')).toContain(naiPortrait);
-    expect(characterPortraitAssetsFor(character, 'special', { includeNai: false })).toHaveLength(1);
-    expect(characterPrimaryPortraitFor(character, 'male', 1, { includeNai: false }))
+    expect(characterPortraitAssetsFor(character, 'male')).toContain(realPortrait);
+    expect(characterPortraitAssetsFor(character, 'special', { excludedThemes: new Set(['nai', 'real']) })).toHaveLength(1);
+    expect(characterPrimaryPortraitFor(character, 'male', 1, { excludedThemes: new Set(['nai', 'real']) }))
       .toEqual(portrait('winter.webp', 'winter'));
-    expect(characterPrimaryPortraitFor({ images: [naiPortrait] }, 'male', 0, { includeNai: false }))
+    expect(characterPrimaryPortraitFor({ images: [naiPortrait] }, 'male', 0, { excludedThemes: new Set(['nai']) }))
+      .toBeUndefined();
+    expect(characterPrimaryPortraitFor({ images: [realPortrait] }, 'male', 0, { excludedThemes: new Set(['real']) }))
       .toBeUndefined();
   });
 });

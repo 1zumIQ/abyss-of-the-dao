@@ -10,7 +10,7 @@ describe('ImageSettingsSection', () => {
     window.localStorage.clear();
   });
 
-  it('shows the nai images switch off by default and toggles it on click', async () => {
+  it('shows independent nai and real image switches off by default and toggles them', async () => {
     const user = userEvent.setup();
 
     render(
@@ -19,10 +19,14 @@ describe('ImageSettingsSection', () => {
       </UserPreferencesProvider>,
     );
 
-    const toggle = screen.getByRole('switch', { name: 'NAI 图片' });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const naiToggle = screen.getByRole('switch', { name: 'NAI 图片' });
+    const realToggle = screen.getByRole('switch', { name: '真人图片' });
+    expect(naiToggle).toHaveAttribute('aria-checked', 'false');
+    expect(realToggle).toHaveAttribute('aria-checked', 'false');
 
-    await user.click(toggle);
+    await user.click(naiToggle);
+    await user.click(realToggle);
     expect(screen.getByRole('switch', { name: 'NAI 图片' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: '真人图片' })).toHaveAttribute('aria-checked', 'true');
   });
 });

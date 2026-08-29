@@ -8,7 +8,6 @@ import {
 } from 'react';
 import {
   hasFemalePortraitVariant,
-  NAI_IMAGE_THEME,
   type CharacterRecord,
   type PortraitAsset,
   type PortraitVariant,
@@ -75,7 +74,7 @@ export interface CharacterDetailContentProps {
   mobileActionMenu?: ReactNode;
   mediaAction?: ReactNode;
   isMobileViewport?: boolean;
-  includeNaiPortraits?: boolean;
+  excludedPortraitThemes?: ReadonlySet<string>;
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
@@ -93,7 +92,7 @@ type CharacterPortraitMediaProps = Pick<
   | 'activePortraitIndex'
   | 'activePortraitVariant'
   | 'character'
-  | 'includeNaiPortraits'
+  | 'excludedPortraitThemes'
   | 'isMobileViewport'
   | 'mediaAction'
   | 'mediaPreviewCloseSignal'
@@ -108,7 +107,7 @@ function CharacterPortraitMedia({
   activePortraitIndex,
   activePortraitVariant,
   character,
-  includeNaiPortraits = true,
+  excludedPortraitThemes,
   initialPortraitVariant,
   isMobileViewport = false,
   mediaAction,
@@ -122,8 +121,8 @@ function CharacterPortraitMedia({
   const effectivePortraitVariant = activePortraitVariant ?? initialPortraitVariant ?? 'male';
   const portraits = useMemo(() => character.images.filter((image) => (
     image.url.trim().length > 0
-    && (includeNaiPortraits || image.theme !== NAI_IMAGE_THEME)
-  )), [character.images, includeNaiPortraits]);
+    && !excludedPortraitThemes?.has(image.theme)
+  )), [character.images, excludedPortraitThemes]);
   const groups = useMemo(
     () => projectCharacterModalImageGroups(portraits),
     [portraits],
@@ -222,7 +221,7 @@ export function CharacterDetailContent({
   mobileActionMenu,
   mediaAction,
   isMobileViewport = false,
-  includeNaiPortraits = true,
+  excludedPortraitThemes,
   activePortraitVariant,
   sharePortraitVariant,
   onPortraitVariantChange,
@@ -283,7 +282,7 @@ export function CharacterDetailContent({
         activePortraitIndex={activePortraitIndex}
         activePortraitVariant={activePortraitVariant}
         character={character}
-        includeNaiPortraits={includeNaiPortraits}
+        excludedPortraitThemes={excludedPortraitThemes}
         initialPortraitVariant={activeShareLanding?.portrait}
         isMobileViewport={isMobileViewport}
         mediaAction={mediaAction}

@@ -77,7 +77,7 @@ v5 在保留该浏览器策略的同时把共享 Edge TTL 从 5 分钟提高到 
 
 Modal route history 保持既有 `sessionStorage` key；session reader 支持 legacy raw path、无版本 flat 对象、flat v1 与 Envelope v2，并在读取 legacy 时惰性重写为 v2。depth、pending timestamp、pending path、close path 与 share handoff reader 支持旧 scalar，读取后统一归一化并惰性重写为 Envelope v1；不能使用 `parseInt` 宽松截断、字符串真值判断或路径类型断言。
 
-Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 v2；浏览器 preferences 与 migration marker 保持既有 key。人物立绘偏好 reader 支持 legacy scalar 与 Envelope v1-v2，归一化后惰性重写为 Envelope v3 的 `{ female, special }` 独立布尔偏好；历史 `male`、`female`、`special` 分别迁移为全关、仅 female、仅 special。两个偏好同时开启且角色同时支持两种立绘时，解析优先级固定为 `special > female > default`；其余 preferences 与 marker 读取 legacy scalar/array 后仍惰性重写为 Envelope v1。图片显示偏好（`{ nai }` 开关）使用新 key `daoyuan_character_gallery_image`，首版即 Envelope v1，无历史 reader，垃圾字节与未知未来版本失败关闭回默认全关；后续新增字段按既有 bump 模式保留旧 Envelope reader。
+Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 v2；浏览器 preferences 与 migration marker 保持既有 key。人物立绘偏好 reader 支持 legacy scalar 与 Envelope v1-v2，归一化后惰性重写为 Envelope v3 的 `{ female, special }` 独立布尔偏好；历史 `male`、`female`、`special` 分别迁移为全关、仅 female、仅 special。两个偏好同时开启且角色同时支持两种立绘时，解析优先级固定为 `special > female > default`；其余 preferences 与 marker 读取 legacy scalar/array 后仍惰性重写为 Envelope v1。尚未发布的图片显示偏好使用 key `daoyuan_character_gallery_image`，首版 Envelope v1 直接保存 `{ nai, real }`；NAI 与真人图片开关均默认关闭且独立控制对应 theme。无历史 reader，垃圾字节、丢失字段与未知未来版本失败关闭回默认全关。
 
 Catalog Changelog writer/reader 只使用 Envelope v3。v3 的人物图片字段统一为 canonical
 `portrait`，图片变更统一为 `oldPortrait` / `newPortrait`；每个对象写入 `url`、`width`、
@@ -236,7 +236,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Auth DPoP IndexedDB active state | current-only schema v2；credential grant metadata 包含精确当前 `legalVersion` | v1、损坏与未知未来值改写为新的匿名 v2 generation；不读取旧 credential | `@daoyuan/auth/browser` |
 | Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
-| 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 首版无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
+| 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
 | Workshop Tavern iframe / controller session `postMessage` | current-only Envelope v1；`apply-state` 只携带 phase 且 dismissibility 由共享 phase 谓词唯一推导；单段正文 1 MiB，snapshot/component selection、唯一完整 source-target plan、单一 evidence closure、body-free preserve/restore intent、同次 bootstrap 的 signed RegistrySnapshot descriptor + canonical Index membership proof、fresh normalized source CAS、分阶段持久化、完整 target canonical readback、SillyTavern 本地版本与 Regex 实际执行门禁、terminal ACK 显式，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | 无历史读取；rebaseline 前 shape 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
