@@ -2,6 +2,7 @@ import {
   assetIdSchema,
   displayTextSchema,
   entryIdSchema,
+  normalizedTextSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
 } from '@/modules/content/domain/primitives';
@@ -208,13 +209,17 @@ export const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
   canViewPrivateAssets: z.boolean(),
 });
 
-export const workshopAuthoringEditorBasicSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
-  version: z.string(),
+export const workshopAuthoringBasicValueSchemaV1 = z.strictObject({
+  version: normalizedTextSchema,
   displayName: packageTitleInputSchema,
   summary: packageSummaryInputSchema,
   tags: workshopPackageTagsSchema,
+});
+
+export const workshopAuthoringEditorBasicSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  ...workshopAuthoringBasicValueSchemaV1.shape,
   updatedAt: timestampSchema,
 });
 
@@ -331,6 +336,9 @@ export type WorkshopAuthoringValidationFindingsPageV1 = z.infer<
 >;
 export type WorkshopAuthoringEditorReadModelV1 = z.infer<
   typeof workshopAuthoringEditorReadModelSchemaV1
+>;
+export type WorkshopAuthoringBasicValueV1 = z.infer<
+  typeof workshopAuthoringBasicValueSchemaV1
 >;
 export type WorkshopAuthoringEditorBasicV1 = z.infer<
   typeof workshopAuthoringEditorBasicSchemaV1

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import {
   WORKSHOP_EDITOR_BASIC_MAX_BYTES,
+  type WorkshopAuthoringBasicValueV1,
   type WorkshopAuthoringAssetsReadModelV1,
   type WorkshopAuthoringEditorBasicV1,
 } from '@/modules/authoring/domain';
@@ -31,12 +32,7 @@ import { PackageCoverControl } from './PackageCoverControl';
 import { PackageTagSelector } from './PackageTagSelector';
 
 
-type BasicValue = Pick<
-  WorkshopAuthoringEditorBasicV1,
-  'version' | 'displayName' | 'summary' | 'tags'
->;
-
-function byteLength(value: BasicValue): number {
+function byteLength(value: WorkshopAuthoringBasicValueV1): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
@@ -53,7 +49,9 @@ export function BasicInformationForm({
   initial,
   initialAssets,
 }: BasicInformationFormProps) {
-  const [touched, setTouched] = useState<ReadonlySet<keyof BasicValue>>(new Set());
+  const [touched, setTouched] = useState<
+    ReadonlySet<keyof WorkshopAuthoringBasicValueV1>
+  >(new Set());
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getBasicSection(initial.draftId);
@@ -67,11 +65,11 @@ export function BasicInformationForm({
         },
       };
     },
-    save: (value: BasicValue, expectedRevision: number) => (
+    save: (value: WorkshopAuthoringBasicValueV1, expectedRevision: number) => (
       saveBasicSection(initial.draftId, expectedRevision, value)
     ),
   }), [initial.draftId]);
-  const controller = useDraftSection<BasicValue>('basic', {
+  const controller = useDraftSection<WorkshopAuthoringBasicValueV1>('basic', {
     revision: initial.revision,
     value: {
       version: initial.version,
@@ -133,11 +131,14 @@ export function BasicInformationForm({
     return () => window.cancelAnimationFrame(frame);
   }, [focusPointer]);
 
-  function change<Key extends keyof BasicValue>(key: Key, next: BasicValue[Key]) {
+  function change<Key extends keyof WorkshopAuthoringBasicValueV1>(
+    key: Key,
+    next: WorkshopAuthoringBasicValueV1[Key],
+  ) {
     controller.update({ ...value, [key]: next });
   }
 
-  function blur(key: keyof BasicValue) {
+  function blur(key: keyof WorkshopAuthoringBasicValueV1) {
     setTouched((current) => new Set(current).add(key));
   }
 

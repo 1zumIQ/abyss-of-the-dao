@@ -137,7 +137,9 @@ export function DraftWebMcpProvider({
         api,
       });
       await registerWebMcpTools(document, tools, controller);
-    }).catch(reportRegistrationFailure);
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) reportRegistrationFailure(error);
+    });
     return () => controller.abort();
   }, [
     api,
