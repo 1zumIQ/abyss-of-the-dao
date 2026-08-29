@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { parse as parseJsonc } from 'jsonc-parser';
-import { AwsClient } from 'aws4fetch';
 import { z } from 'zod';
 
 import {
@@ -20,9 +19,6 @@ import {
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 const apiTokenSchema = z.string().min(1).max(65_536).refine(
-  (value) => !value.includes('\0'),
-);
-const r2CredentialSchema = z.string().min(1).max(65_536).refine(
   (value) => !value.includes('\0'),
 );
 const identifierSchema = z.string().regex(/^[A-Za-z0-9_-]+$/u);
@@ -390,30 +386,6 @@ export type WorkshopRebaselineCloudflareBucketInventory = Readonly<{
   inventorySha256: string;
   objects: readonly WorkshopRebaselineCloudflareObject[];
 }>;
-
-export function workshopRebaselineCloudflareRetainedInventoryIsExact(
-  input: Readonly<{
-    initial: WorkshopRebaselineCloudflareBucketInventory;
-    current: WorkshopRebaselineCloudflareBucketInventory;
-    removedKeys: ReadonlySet<string>;
-  }>,
-): boolean {
-  const retained = input.initial.objects.filter(
-    ({ key }) => !input.removedKeys.has(key),
-  );
-  return input.initial.name === input.current.name
-    && JSON.stringify(retained) === JSON.stringify(input.current.objects);
-}
-
-export function assertWorkshopRebaselineCloudflareRetainedInventory(
-  input: Parameters<
-    typeof workshopRebaselineCloudflareRetainedInventoryIsExact
-  >[0],
-): void {
-  if (!workshopRebaselineCloudflareRetainedInventoryIsExact(input)) {
-    throw new Error('Workshop Cloudflare R2 retained inventory changed');
-  }
-}
 
 export type WorkshopRebaselineCloudflareQueueEvidence = Readonly<{
   readbackExact: boolean;
@@ -996,64 +968,6 @@ async function deleteWorkshopRebaselineCloudflareObject(
     throw new Error('Workshop Cloudflare R2 deletion target differed');
   }
   return true;
-}
-
-export async function deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent(
-  input: Readonly<{
-    accountId: string;
-    apiToken: string;
-    accessKeyId: string;
-    secretAccessKey: string;
-    bucketName: string;
-    objectKeys: readonly string[];
-  }>,
-  fetchImplementation: FetchImplementation = fetch,
-): Promise<Readonly<{ deletedObjectCount: number }>> {
-  const accountId = accountIdSchema.parse(input.accountId);
-  const apiToken = apiTokenSchema.parse(input.apiToken);
-  const client = new AwsClient({
-    accessKeyId: r2CredentialSchema.parse(input.accessKeyId),
-    secretAccessKey: r2CredentialSchema.parse(input.secretAccessKey),
-    service: 's3',
-    region: 'auto',
-    retries: 0,
-  });
-  let deletedObjectCount = 0;
-  for (const objectKey of input.objectKeys) {
-    const encodedKey = encodeR2ObjectKey(objectKey);
-    const deleted = await deleteWorkshopRebaselineCloudflareObject({
-      accountId,
-      apiToken,
-      bucketName: input.bucketName,
-      objectKey,
-    }, fetchImplementation);
-
-    const head = await client.sign(new URL(
-      `/${encodeURIComponent(input.bucketName)}/${encodedKey}`,
-      `https://${accountId}.r2.cloudflarestorage.com`,
-    ), { method: 'HEAD' });
-    let response: Response;
-    try {
-      response = await fetchImplementation(head, {
-        redirect: 'error',
-        signal: AbortSignal.timeout(30_000),
-      });
-    } catch (error) {
-      throw wrapWorkshopRebaselineError(error, {
-        code: 'CLOUDFLARE_R2_ABSENCE_REQUEST_FAILED',
-        stage: 'CLOUDFLARE_R2_ABSENCE_VERIFICATION_FAILED',
-      });
-    }
-    if (response.status !== 404 || response.redirected) {
-      throw new WorkshopRebaselineError({
-        code: 'CLOUDFLARE_R2_OBJECT_ABSENCE_UNVERIFIED',
-        stage: 'CLOUDFLARE_R2_ABSENCE_VERIFICATION_FAILED',
-        causeCodes: [`CLOUDFLARE_R2_HEAD_${response.status}`],
-      });
-    }
-    if (deleted) deletedObjectCount += 1;
-  }
-  return Object.freeze({ deletedObjectCount });
 }
 
 export async function probeWorkshopRebaselineCloudflareBucketWrite(

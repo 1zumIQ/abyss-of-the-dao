@@ -36,7 +36,6 @@ import { withNeonPoolClient } from './neon-pool-session';
 import {
   readWorkshopRebaselineCloudflareContract,
   readWorkshopRebaselineCloudflareEvidence,
-  workshopRebaselineCloudflareRetainedInventoryIsExact,
   type WorkshopRebaselineCloudflareBucketInventory,
   type WorkshopRebaselineCloudflareContract,
   type WorkshopRebaselineCloudflareEvidence,
@@ -62,7 +61,6 @@ import {
 import { readWorkshopRebaselineDatabaseEvidence } from './rebaseline-database-evidence';
 import { readWorkshopRebaselineNeonConnectionIdentity } from './rebaseline-neon';
 import {
-  executeWorkshopAssetInPlaceRebaseline,
   executeWorkshopRebaseline,
   readWorkshopRebaselineFenceEvidence,
   workshopRebaselineOperatorFailure,
@@ -212,16 +210,6 @@ function targetJournalRows(): readonly FullRecordedMigrationJournalRow[] {
       createdAt: String(migration.folderMillis),
     })
   )));
-}
-
-function exactJournalRows(
-  actual: readonly FullRecordedMigrationJournalRow[],
-  expected: readonly FullRecordedMigrationJournalRow[],
-): boolean {
-  const project = (rows: readonly FullRecordedMigrationJournalRow[]) => (
-    rows.map(({ id, hash, createdAt }) => ({ id, hash, createdAt }))
-  );
-  return JSON.stringify(project(actual)) === JSON.stringify(project(expected));
 }
 
 async function readRepositoryEvidence() {
@@ -728,7 +716,6 @@ export async function runWorkshopRebaseline(
     });
     const registryRebuildCheckpointCertified = certifiedEmptyRegistry
       && control !== null
-      && control.operation === 'destructive-reset'
       && (
         control.phase === 'registry-write-window'
         || control.phase === 'registry-rebuilt'
@@ -737,30 +724,18 @@ export async function runWorkshopRebaseline(
     const currentInventoryIsControlSubset = control === null
       || registryRebuildCheckpointCertified
       || (cloudflareProvider !== null
-        && (control.operation === 'asset-in-place'
-          && control.assetRawObjectKeys !== null
-          ? workshopRebaselineCloudflareRetainedInventoryIsExact({
-              initial: control.initialStorage.public,
-              current: cloudflareProvider.buckets.public,
-              removedKeys: new Set(),
-            })
-            && workshopRebaselineCloudflareRetainedInventoryIsExact({
-              initial: control.initialStorage.private,
-              current: cloudflareProvider.buckets.private,
-              removedKeys: new Set(control.assetRawObjectKeys),
-            })
-          : inventoryIsAuthorizedSubset(
-              cloudflareProvider.buckets.public,
-              control.initialStorage.public,
-            )
-            && inventoryIsAuthorizedSubset(
-              cloudflareProvider.buckets.private,
-              control.initialStorage.private,
-              new Map([[
-                control.r2WriteProbeKey,
-                workshopRebaselineR2ProbeByteLength,
-              ]]),
-            )));
+        && inventoryIsAuthorizedSubset(
+          cloudflareProvider.buckets.public,
+          control.initialStorage.public,
+        )
+        && inventoryIsAuthorizedSubset(
+          cloudflareProvider.buckets.private,
+          control.initialStorage.private,
+          new Map([[
+            control.r2WriteProbeKey,
+            workshopRebaselineR2ProbeByteLength,
+          ]]),
+        ));
     const businessRowCount = countWorkshopBusinessRows(
       preflight.data.rowCounts,
     );
@@ -820,53 +795,7 @@ export async function runWorkshopRebaseline(
         targetCatalogTableCount: repository.catalogTableCount,
       },
     });
-    const assetMode = command.operation === 'asset-in-place';
-    const assetTargetVerifyOnly = assetMode
-      && baseGate.lineage === 'current-target'
-      && control === null
-      && fence.databaseDefaultReadOnly === 'off';
-    const assetTargetIrrelevantBlockers = new Set([
-      'CLOUDFLARE_HAS_ACTIVE_WORKFLOWS',
-      'DATABASE_HAS_NON_IDLE_CLIENT_CONNECTIONS',
-      'DATABASE_HAS_OPEN_TRANSACTIONS',
-      'EXACT_EXTERNAL_OBJECT_PURGE_UNAVAILABLE',
-    ]);
-    const assetBlockers = baseGate.blockers.filter(
-      (blocker) => !assetMode
-        || !assetTargetVerifyOnly
-        || !assetTargetIrrelevantBlockers.has(blocker),
-    );
-    const assetLineageUnsafe = assetMode && (
-      repository.migrations.at(-1)?.phase !== 'rebaseline'
-      || (!exactJournalRows(database.journalRows, expectedTargetJournal)
-        && !exactJournalRows(
-          database.journalRows,
-          expectedTargetJournal.slice(0, -1),
-        ))
-    );
-    if (assetLineageUnsafe) assetBlockers.push('ASSET_REBASELINE_LINEAGE_UNSAFE');
-    if (
-      assetMode
-      && control === null
-      && fence.databaseDefaultReadOnly !== 'off'
-    ) assetBlockers.push('UNOWNED_DATABASE_READ_ONLY_FENCE');
-    if (
-      assetTargetVerifyOnly
-      && cloudflareProvider?.deployment.compatible !== true
-    ) assetBlockers.push('COMPATIBLE_WORKER_DEPLOYMENT_REQUIRED');
-    const gate = assetMode
-      ? Object.freeze({
-          ...baseGate,
-          state: assetTargetVerifyOnly ? 'complete' as const : baseGate.state,
-          disposition: assetBlockers.length === 0
-            ? assetTargetVerifyOnly
-              || baseGate.disposition === 'idempotent-verify-only'
-              ? 'idempotent-verify-only' as const
-              : 'rebaseline-plan-ready' as const
-            : 'blocked' as const,
-          blockers: Object.freeze([...new Set(assetBlockers)].sort()),
-        })
-      : baseGate;
+    const gate = baseGate;
 
     const registryPointerInventory = cloudflareProvider === null
       ? null
@@ -963,8 +892,7 @@ export async function runWorkshopRebaseline(
             sourceLineage: 'fixed-target-explicit-operation',
             exactEnvironmentIdentityRequired: true,
             exactBucketInventoryRequired: true,
-            emptyR2RequiredBeforeDatabaseReset:
-              !assetMode,
+            emptyR2RequiredBeforeDatabaseReset: true,
           }),
           expectedTarget: repository,
         }),
@@ -1087,31 +1015,12 @@ export async function runWorkshopRebaseline(
           state: gate.state,
           disposition: gate.disposition,
           blockers: gate.blockers,
-          applySequence: assetMode
-            ? Object.freeze([
-                'acquire-fixed-target-operator-lock',
-                'establish-persistent-database-read-only-fence',
-                'freeze-legacy-raw-pathnames-and-gc-outbox-identities',
-                'drain-legacy-upload-grants',
-                'delete-exact-legacy-raw-objects-and-verify-absence',
-                'verify-retained-r2-inventory',
-                'apply-and-reapply-current-migration-lineage',
-                'verify-catalog-worker-and-runtime-probes',
-                'release-write-fence',
-              ])
-            : createWorkshopRebaselineApplySequence(target.environment),
-          partialFailureBoundaries: assetMode
-            ? Object.freeze([
-                Object.freeze({
-                  after: 'legacy-raw-delete-or-head-failure',
-                  action: 'stop-before-migration-and-keep-write-fence',
-                }),
-                Object.freeze({
-                  after: 'migration-or-verification-failure',
-                  action: `keep-${target.environment}-stopped`,
-                }),
-              ])
-            : createWorkshopRebaselineFailureBoundaries(target.environment),
+          applySequence: createWorkshopRebaselineApplySequence(
+            target.environment,
+          ),
+          partialFailureBoundaries: createWorkshopRebaselineFailureBoundaries(
+            target.environment,
+          ),
         }),
       }),
     });
@@ -1126,10 +1035,7 @@ export async function runWorkshopRebaseline(
         if (cloudflareProvider === null) {
           throw new Error('Workshop Cloudflare apply evidence is unavailable');
         }
-        const execute = assetMode
-          ? executeWorkshopAssetInPlaceRebaseline
-          : executeWorkshopRebaseline;
-        const result = await execute({
+        const result = await executeWorkshopRebaseline({
           target,
           contract,
           cloudflare: {
@@ -1154,7 +1060,8 @@ export async function runWorkshopRebaseline(
           repository: {
             targetMigrationsTreeOid: repository.migrationsTreeOid,
           },
-          environment,
+          readinessSecret:
+            environment.DAOYUAN_PRODUCTION_READINESS_SECRET,
         });
         process.stdout.write(`${JSON.stringify({
           schemaVersion: 1,
@@ -1245,14 +1152,19 @@ export async function runWorkshopRebaselineCli(
       process.exitCode = 1;
     });
   if (applySucceeded) {
-    await runWorkshopRebaseline(target, []).catch((error: unknown) => {
-      const failure = projectSafeFailure(target, error);
-      process.stderr.write(
-        `Workshop ${target.environment} post-apply verification failed: ${
-          formatWorkshopRebaselineFailure(failure)
-        }.\n`,
-      );
-      process.exitCode = 1;
-    });
+    const verificationArguments = arguments_.filter(
+      (argument) => argument !== '--apply',
+    );
+    await runWorkshopRebaseline(target, verificationArguments).catch(
+      (error: unknown) => {
+        const failure = projectSafeFailure(target, error);
+        process.stderr.write(
+          `Workshop ${target.environment} post-apply verification failed: ${
+            formatWorkshopRebaselineFailure(failure)
+          }.\n`,
+        );
+        process.exitCode = 1;
+      },
+    );
   }
 }

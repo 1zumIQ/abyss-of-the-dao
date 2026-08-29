@@ -8,6 +8,11 @@ commits: bc7d4d8970cb8817ba9a4f9b5589d846c94a7c4c..5a8f60deaf89893889ad76bc6e0a8
 
 # Workshop Published Submission Private Asset Release
 
+> 2026-08-29 lineage supersession：本规格的成功发布 private-owner release、GC handoff 与永久 guard
+> 继续有效；第四份追加 migration 的旧数据 backfill 已由
+> [`workshop-database-single-baseline.md`](./workshop-database-single-baseline.md) 吸收到最终
+> baseline/integrity 后删除。下文 4-migration/旧 hash 验证保留为当时证据，不代表当前 lineage。
+
 ## Report
 
 ### What built

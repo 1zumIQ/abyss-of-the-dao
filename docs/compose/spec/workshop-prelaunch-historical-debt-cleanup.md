@@ -8,6 +8,11 @@ commits: 54545c170..9dac7a598
 
 # Workshop Pre-launch Historical Debt Cleanup
 
+> 2026-08-29 supersession：本规格的 current-only 结论继续有效；其中 checkout-specific 的表、函数、
+> trigger 与 migration 数量已由
+> [`workshop-database-single-baseline.md`](./workshop-database-single-baseline.md) 的最终两步 lineage
+> 取代，下文数字仅是当时交付证据。
+
 ## Report
 
 **What was built** — Workshop-only 历史兼容面已按 D1–D10 原子收敛到当前契约：删除无生产

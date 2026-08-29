@@ -17,7 +17,6 @@ const nonTargetJournal = Object.freeze([
 const targetJournal = Object.freeze([
   Object.freeze({ id: '1', hash: 'c'.repeat(64), createdAt: '3' }),
   Object.freeze({ id: '2', hash: 'd'.repeat(64), createdAt: '4' }),
-  Object.freeze({ id: '3', hash: 'e'.repeat(64), createdAt: '5' }),
 ]) satisfies readonly FullRecordedMigrationJournalRow[];
 
 const previewTarget = Object.freeze({
@@ -95,16 +94,15 @@ function gateInput(
 }
 
 describe('Workshop rebaseline contract', () => {
-  it('defaults to the safe in-place operation and gates destructive reset', () => {
-    expect(parseWorkshopRebaselineArguments('preview', [])).toEqual({
-      mode: 'dry-run',
-      operation: 'asset-in-place',
-      allowRegistryUnready: false,
-    });
-    expect(parseWorkshopRebaselineArguments('preview', ['--', '--apply']))
+  it('requires the one explicit destructive reset operation', () => {
+    expect(() => parseWorkshopRebaselineArguments('preview', [])).toThrow();
+    expect(parseWorkshopRebaselineArguments('preview', [
+      '--',
+      '--destructive-reset',
+    ]))
       .toEqual({
-        mode: 'apply',
-        operation: 'asset-in-place',
+        mode: 'dry-run',
+        operation: 'destructive-reset',
         allowRegistryUnready: false,
       });
     expect(parseWorkshopRebaselineArguments('preview', ['--destructive-reset']))
@@ -143,7 +141,7 @@ describe('Workshop rebaseline contract', () => {
     ])).toThrow();
     expect(() => parseWorkshopRebaselineArguments('preview', ['--force']))
       .toThrow(
-        'Usage: pnpm workshop:db:rebaseline:preview [--apply] [--destructive-reset]',
+        'Usage: pnpm workshop:db:rebaseline:preview --destructive-reset [--apply]',
       );
     expect(() => parseWorkshopRebaselineArguments(
       'preview',
@@ -195,12 +193,12 @@ describe('Workshop rebaseline contract', () => {
     expect(result.blockers).toEqual([]);
   });
 
-  it('resets a populated target prefix instead of resuming the final migration', () => {
+  it('resets a populated baseline prefix instead of resuming integrity', () => {
     const input = gateInput();
     const result = evaluateWorkshopRebaselineGates(previewTarget, gateInput({
       database: {
         ...input.database,
-        journalRows: targetJournal.slice(0, 2),
+        journalRows: targetJournal.slice(0, 1),
         catalogTableCount: 42,
         catalogObjectCount: 414,
         businessRowCount: 12,
@@ -432,7 +430,7 @@ describe('Workshop rebaseline contract', () => {
       gateInput({
         database: {
           ...input.database,
-          journalRows: targetJournal.slice(0, 2),
+          journalRows: targetJournal.slice(0, 1),
           catalogTableCount: 42,
           catalogObjectCount: 414,
           businessRowCount: 0,

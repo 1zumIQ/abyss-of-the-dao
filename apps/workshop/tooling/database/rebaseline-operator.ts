@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { neonConfig, Pool, type PoolClient } from '@neondatabase/serverless';
-import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 import WebSocket from 'ws';
 
@@ -15,17 +14,13 @@ import {
   dropWorkshopRebaselineControlState,
   inventoryIsAuthorizedSubset,
   readWorkshopRebaselineControl,
-  recordWorkshopRebaselineAssetRawObjectKeys,
-  requireWorkshopRebaselineAssetRawObjectKeys,
   updateWorkshopRebaselineControlPhase,
   workshopRebaselineR2ProbeByteLength,
   type WorkshopRebaselineControl,
   type WorkshopRebaselineControlSession,
 } from './rebaseline-control';
 import {
-  assertWorkshopRebaselineCloudflareRetainedInventory,
   deleteWorkshopRebaselineCloudflareBucketObjects,
-  deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent,
   probeWorkshopRebaselineCloudflareBucketWrite,
   readWorkshopRebaselineCloudflareEvidence,
   type WorkshopRebaselineCloudflareContract,
@@ -95,24 +90,13 @@ const resetStateSchema = z.object({
   journalExists: z.boolean(),
 }).strict();
 const uploadExpiryColumnSchema = z.object({
-  columnName: z.enum([
-    'upload_deadline_at',
-    'upload_token_expires_at',
-  ]),
+  columnName: z.literal('upload_deadline_at'),
   isTimestampWithTimeZone: z.boolean(),
   isNotNull: z.boolean(),
   isOrdinary: z.boolean(),
 }).strict();
 const uploadExpiryValueSchema = z.object({
   expiresAtEpochMilliseconds: decimalSchema,
-}).strict();
-const legacyRawRowSchema = z.object({
-  uploadIntentId: z.uuidv7(),
-  environment: z.enum(['preview', 'production']),
-  pathname: z.string().min(1).max(1_024),
-}).strict();
-const legacyGcObjectRowSchema = z.object({
-  privateObjectId: z.uuidv7(),
 }).strict();
 const activityRowSchema = z.object({
   nonIdleClientConnections: z.string().regex(/^(0|[1-9][0-9]*)$/u),
@@ -154,7 +138,7 @@ export type WorkshopRebaselineOperatorInput = Readonly<{
   repository: Readonly<{
     targetMigrationsTreeOid: string;
   }>;
-  environment: Readonly<Record<string, string | undefined>>;
+  readinessSecret?: string;
 }>;
 
 export type WorkshopRebaselineOperatorResult = Readonly<{
@@ -206,17 +190,6 @@ function fail(code: string, mutationPerformed = false): never {
     stage: code,
     mutationPerformed,
   });
-}
-
-function requiredOperatorEnvironmentValue(
-  input: WorkshopRebaselineOperatorInput,
-  name: string,
-): string {
-  const value = input.environment[name];
-  if (typeof value !== 'string' || value.length === 0) {
-    fail('OPERATOR_ENVIRONMENT_VALUE_MISSING');
-  }
-  return value;
 }
 
 function adaptPoolClient(client: PoolClient): OperatorSession {
@@ -567,7 +540,7 @@ async function ensureReadOnlyFence(
 async function prepareOperatorControl(
   session: OperatorSession,
   input: WorkshopRebaselineOperatorInput,
-  operation: 'asset-in-place' | 'destructive-reset',
+  operation: 'destructive-reset',
 ): Promise<Readonly<{
   control: WorkshopRebaselineControl;
   resumed: boolean;
@@ -606,35 +579,6 @@ async function prepareOperatorControl(
   return Object.freeze({ control, resumed: false });
 }
 
-async function readAndAssertAssetRetainedStorage(
-  input: WorkshopRebaselineOperatorInput,
-  control: WorkshopRebaselineControl,
-): Promise<WorkshopRebaselineCloudflareEvidence> {
-  const rawKeys = new Set(
-    requireWorkshopRebaselineAssetRawObjectKeys(control),
-  );
-  const storage = await readWorkshopRebaselineCloudflareEvidence(
-    input.contract,
-    {
-      accountId: input.cloudflare.accountId,
-      apiToken: input.cloudflare.apiToken,
-    },
-  );
-  assertWorkshopRebaselineCloudflareRetainedInventory({
-    initial: control.initialStorage.public,
-    current: storage.buckets.public,
-    removedKeys: new Set(),
-  });
-  assertWorkshopRebaselineCloudflareRetainedInventory({
-    initial: control.initialStorage.private,
-    current: storage.buckets.private,
-    removedKeys: rawKeys,
-  });
-  return storage;
-}
-
-type LegacyRawRow = z.infer<typeof legacyRawRowSchema>;
-
 export async function readWorkshopRebaselineUploadGrantExpiresAt(
   session: WorkshopRebaselineControlSession,
 ): Promise<number> {
@@ -647,7 +591,7 @@ SELECT
   attribute.attgenerated = '' AND attribute.attidentity = '' AS "isOrdinary"
 FROM pg_catalog.pg_attribute AS attribute
 WHERE attribute.attrelid = 'public.workshop_image_upload_intents'::regclass
-  AND attribute.attname IN ('upload_deadline_at', 'upload_token_expires_at')
+  AND attribute.attname = 'upload_deadline_at'
   AND attribute.attnum > 0
   AND NOT attribute.attisdropped
 ORDER BY attribute.attname
@@ -660,17 +604,9 @@ ORDER BY attribute.attname
     || !column.isOrdinary
   ) fail('UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID');
 
-  const expirySql = column.columnName === 'upload_deadline_at'
-    ? `
+  const expirySql = `
 SELECT COALESCE(
   floor(extract(epoch FROM max(upload_deadline_at)) * 1000)::bigint,
-  0::bigint
-)::text AS "expiresAtEpochMilliseconds"
-FROM public.workshop_image_upload_intents
-`
-    : `
-SELECT COALESCE(
-  floor(extract(epoch FROM max(upload_token_expires_at)) * 1000)::bigint,
   0::bigint
 )::text AS "expiresAtEpochMilliseconds"
 FROM public.workshop_image_upload_intents
@@ -684,64 +620,7 @@ FROM public.workshop_image_upload_intents
   return expiresAt;
 }
 
-async function readLegacyAssetRebaselineSource(
-  session: OperatorSession,
-  target: WorkshopRebaselineTarget,
-): Promise<Readonly<{
-  raw: readonly LegacyRawRow[];
-  gcPrivateObjectIds: readonly string[];
-  uploadGrantExpiresAt: number;
-}>> {
-  const rawResult = await session.query(`
-SELECT
-  upload_intent_id::text AS "uploadIntentId",
-  environment::text AS environment,
-  quarantine_pathname AS pathname
-FROM public.workshop_image_upload_intents
-ORDER BY upload_intent_id
-`);
-  const raw = Object.freeze(rawResult.rows.map((row) => (
-    Object.freeze(legacyRawRowSchema.parse(row))
-  )));
-  if (raw.some(({ environment }) => environment !== target.environment)) {
-    fail('LEGACY_RAW_ENVIRONMENT_MISMATCH');
-  }
-
-  const uploadGrantExpiresAt = await readWorkshopRebaselineUploadGrantExpiresAt(
-    session,
-  );
-
-  const gcResult = await session.query(`
-SELECT object.private_object_id::text AS "privateObjectId"
-FROM public.workshop_private_image_objects AS object
-WHERE NOT (
-    object.state = 'active'
-    AND (
-      EXISTS (
-        SELECT 1
-        FROM public.workshop_draft_private_image_references AS reference
-        WHERE reference.private_object_id = object.private_object_id
-      )
-      OR EXISTS (
-        SELECT 1
-        FROM public.workshop_submission_private_image_references AS reference
-        WHERE reference.private_object_id = object.private_object_id
-      )
-    )
-  )
-  AND NOT (
-    object.state = 'deleted'
-    OR (object.state = 'abandoned' AND object.reconciled_at IS NOT NULL)
-  )
-ORDER BY object.private_object_id
-`);
-  const gcPrivateObjectIds = Object.freeze(gcResult.rows.map(
-    (row) => legacyGcObjectRowSchema.parse(row).privateObjectId,
-  ));
-  return Object.freeze({ raw, gcPrivateObjectIds, uploadGrantExpiresAt });
-}
-
-async function waitUntilLegacyUploadGrantExpiry(
+async function waitUntilUploadGrantExpiry(
   expiresAt: number,
   label: string,
 ): Promise<void> {
@@ -765,72 +644,6 @@ async function waitUntilLegacyUploadGrantExpiry(
   }
 }
 
-async function createLegacyAssetRebaselineStaging(
-  session: OperatorSession,
-  source: Readonly<{
-    raw: readonly LegacyRawRow[];
-    gcPrivateObjectIds: readonly string[];
-  }>,
-): Promise<void> {
-  await session.query(`
-CREATE TEMPORARY TABLE workshop_asset_rebaseline_raw_absence (
-  upload_intent_id uuid PRIMARY KEY,
-  environment workshop_blob_environment NOT NULL,
-  pathname text NOT NULL,
-  UNIQUE (environment, pathname)
-)
-`);
-  await session.query(`
-INSERT INTO pg_temp.workshop_asset_rebaseline_raw_absence (
-  upload_intent_id,
-  environment,
-  pathname
-)
-SELECT
-  staged.upload_intent_id::uuid,
-  staged.environment::workshop_blob_environment,
-  staged.pathname
-FROM jsonb_to_recordset($1::jsonb) AS staged(
-  upload_intent_id text,
-  environment text,
-  pathname text
-)
-`, [JSON.stringify(source.raw.map(({ uploadIntentId, environment, pathname }) => ({
-    upload_intent_id: uploadIntentId,
-    environment,
-    pathname,
-  })))]);
-  await session.query(`
-CREATE TEMPORARY TABLE workshop_asset_rebaseline_gc_outbox (
-  private_object_id uuid PRIMARY KEY,
-  outbox_id uuid NOT NULL UNIQUE
-)
-`);
-  await session.query(`
-INSERT INTO pg_temp.workshop_asset_rebaseline_gc_outbox (
-  private_object_id,
-  outbox_id
-)
-SELECT staged.private_object_id::uuid, staged.outbox_id::uuid
-FROM jsonb_to_recordset($1::jsonb) AS staged(
-  private_object_id text,
-  outbox_id text
-)
-`, [JSON.stringify(source.gcPrivateObjectIds.map((privateObjectId) => ({
-    private_object_id: privateObjectId,
-    outbox_id: uuidV7(),
-  })))]);
-}
-
-async function dropLegacyAssetRebaselineStaging(
-  session: OperatorSession,
-): Promise<void> {
-  await session.query(`
-DROP TABLE IF EXISTS pg_temp.workshop_asset_rebaseline_gc_outbox;
-DROP TABLE IF EXISTS pg_temp.workshop_asset_rebaseline_raw_absence
-`);
-}
-
 async function readTableNames(session: OperatorSession): Promise<readonly string[]> {
   const result = await session.query(`
 SELECT relation.relname AS "tableName"
@@ -851,7 +664,6 @@ async function assertAdjacentQuiescence(
   session: OperatorSession,
   input: WorkshopRebaselineOperatorInput,
   control: WorkshopRebaselineControl,
-  allowedLegacyRawKeys: ReadonlySet<string> = new Set(),
 ): Promise<WorkshopRebaselineCloudflareEvidence> {
   const activity = activityRowSchema.parse(await singleRow(session, `
 SELECT
@@ -882,12 +694,10 @@ WHERE datname = current_database()
     || !inventoryIsAuthorizedSubset(
       cloudflare.buckets.private,
       control.initialStorage.private,
-      new Map([
-        [control.r2WriteProbeKey, workshopRebaselineR2ProbeByteLength],
-        ...cloudflare.buckets.private.objects.flatMap(({ key, size }) => (
-          allowedLegacyRawKeys.has(key) ? [[key, size] as const] : []
-        )),
-      ]),
+      new Map([[
+        control.r2WriteProbeKey,
+        workshopRebaselineR2ProbeByteLength,
+      ]]),
     )
   ) fail('R2_INVENTORY_CHANGED_AFTER_FENCE');
   return cloudflare;
@@ -928,7 +738,7 @@ async function purgeR2(
   const uploadGrantExpiresAt = database.workshopObjectCount === 0
     ? 0
     : await readWorkshopRebaselineUploadGrantExpiresAt(session);
-  await waitUntilLegacyUploadGrantExpiry(
+  await waitUntilUploadGrantExpiry(
     uploadGrantExpiresAt,
     'rebaseline write fence',
   );
@@ -1551,7 +1361,7 @@ async function runRuntimeProbes(
   const readinessContract = workshopRebaselineReadinessContract(
     input.target.environment,
   );
-  const readinessSecret = input.environment.DAOYUAN_PRODUCTION_READINESS_SECRET;
+  const readinessSecret = input.readinessSecret;
   if (
     readinessContract.credentialRequired
     && (typeof readinessSecret !== 'string' || readinessSecret.length === 0)
@@ -1636,189 +1446,6 @@ async function releaseFence(
     code: 'FENCE_RELEASE_FAILED',
     mutationPerformed: true,
   });
-}
-
-export async function executeWorkshopAssetInPlaceRebaseline(
-  input: WorkshopRebaselineOperatorInput,
-): Promise<WorkshopRebaselineOperatorResult> {
-  const r2Credentials = Object.freeze({
-    accessKeyId: requiredOperatorEnvironmentValue(
-      input,
-      'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
-    ),
-    secretAccessKey: requiredOperatorEnvironmentValue(
-      input,
-      'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-    ),
-  });
-  const session = adaptPoolClient(input.database.client);
-  let mutationPerformed = false;
-  try {
-    return await withOperatorLock(
-      session,
-      () => mutationPerformed,
-      async () => {
-        await setOperatorSessionWritable(session);
-        const prepared = await prepareOperatorControl(
-          session,
-          input,
-          'asset-in-place',
-        );
-        let { control } = prepared;
-        mutationPerformed = true;
-        control = await ensureReadOnlyFence(session, input, control);
-
-        const starting = await readResetState(session);
-        const startsAtTarget = exactJournalRows(
-          starting.journalRows,
-          input.database.targetJournalRows,
-        );
-        const startsAtAssetSource = starting.journalRows.length
-            === input.database.targetJournalRows.length - 1
-          && exactJournalRows(
-            starting.journalRows,
-            input.database.targetJournalRows.slice(0, -1),
-          );
-        const finalMigration = readWorkshopMigrationPlan().at(-1);
-        if (
-          finalMigration?.phase !== 'rebaseline'
-          || (!startsAtTarget && !startsAtAssetSource)
-        ) {
-          fail('ASSET_REBASELINE_LINEAGE_UNSAFE', true);
-        }
-        if (
-          startsAtTarget
-          && !prepared.resumed
-          && control.assetRawObjectKeys === null
-        ) {
-          control = await recordWorkshopRebaselineAssetRawObjectKeys(
-            session,
-            control,
-            [],
-          );
-        }
-
-        let rawDeletedObjectCount = 0;
-        let storage: WorkshopRebaselineCloudflareEvidence;
-        let migration: Awaited<ReturnType<
-          typeof applyAndVerifyTargetMigrations
-        >> | undefined;
-        if (startsAtAssetSource) {
-          const source = await readLegacyAssetRebaselineSource(
-            session,
-            input.target,
-          );
-          await waitUntilLegacyUploadGrantExpiry(
-            source.uploadGrantExpiresAt,
-            'asset rebaseline',
-          );
-          const rawKeys = Object.freeze([...new Set(source.raw.map(
-            ({ pathname }) => pathname,
-          ))].sort());
-          control = await recordWorkshopRebaselineAssetRawObjectKeys(
-            session,
-            control,
-            rawKeys,
-          );
-          await assertAdjacentQuiescence(
-            session,
-            input,
-            control,
-            new Set(rawKeys),
-          );
-          rawDeletedObjectCount = (
-            await deleteWorkshopRebaselineLegacyRawObjectsAndVerifyAbsent({
-              accountId: input.cloudflare.accountId,
-              apiToken: input.cloudflare.apiToken,
-              ...r2Credentials,
-              bucketName: input.contract.privateBucketName,
-              objectKeys: rawKeys,
-            })
-          ).deletedObjectCount;
-          storage = await readAndAssertAssetRetainedStorage(input, control);
-
-          let migrationFailure: unknown;
-          try {
-            await createLegacyAssetRebaselineStaging(session, source);
-            migration = await applyAndVerifyTargetMigrations(session, input);
-          } catch (error) {
-            migrationFailure = error;
-          }
-          let stagingCleanupFailure: unknown;
-          try {
-            await dropLegacyAssetRebaselineStaging(session);
-          } catch (error) {
-            stagingCleanupFailure = error;
-          }
-          throwWorkshopRebaselineOperationError(
-            migrationFailure,
-            stagingCleanupFailure === undefined
-              ? []
-              : [stagingCleanupFailure],
-            {
-              code: 'ASSET_REBASELINE_MIGRATION_FAILED',
-              mutationPerformed: true,
-            },
-          );
-          if (migration === undefined) {
-            fail('ASSET_REBASELINE_MIGRATION_FAILED', true);
-          }
-        } else {
-          requireWorkshopRebaselineAssetRawObjectKeys(control);
-          storage = await readAndAssertAssetRetainedStorage(input, control);
-          migration = await applyAndVerifyTargetMigrations(session, input);
-        }
-
-        control = await updateWorkshopRebaselineControlPhase(
-          session,
-          control,
-          'database-baselined',
-        );
-        await assertCompatibleWorkerDeployment(input);
-        const probes = await runRuntimeProbes(input);
-        control = await updateWorkshopRebaselineControlPhase(
-          session,
-          control,
-          'verified',
-        );
-        storage = await readAndAssertAssetRetainedStorage(input, control);
-        await releaseFence(session, input, false);
-        return Object.freeze({
-          schemaVersion: 1,
-          environment: input.target.environment,
-          operationId: control.operationId,
-          resumed: prepared.resumed,
-          mutationPerformed,
-          storage: Object.freeze({
-            publicDeletedObjectCount: 0,
-            privateDeletedObjectCount: rawDeletedObjectCount,
-            publicInitialInventorySha256:
-              control.initialStorage.public.inventorySha256,
-            privateInitialInventorySha256:
-              control.initialStorage.private.inventorySha256,
-            verifiedEmptyBeforeDatabaseReset: false,
-          }),
-          database: Object.freeze({
-            destructiveResetPerformed: false,
-            ...migration,
-          }),
-          registry: Object.freeze({
-            publicationAction: 'preserved',
-            publicObjectCount: storage.buckets.public.objectCount,
-            privateObjectCount: storage.buckets.private.objectCount,
-          }),
-          probes,
-          fenceReleased: true,
-        });
-      },
-    );
-  } catch (error) {
-    throw wrapWorkshopRebaselineError(error, {
-      code: 'ASSET_REBASELINE_APPLY_FAILED',
-      stage: 'ASSET_REBASELINE_APPLY',
-      mutationPerformed,
-    });
-  }
 }
 
 export async function executeWorkshopRebaseline(

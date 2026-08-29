@@ -68,9 +68,6 @@ import {
   createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
 } from '@/platform/workflow-dispatch';
-import {
-  readWorkshopMigrationPlan,
-} from '../../../../tooling/database/migration-contract';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { publicationCanonicalIdentity } from './canonical';
@@ -2426,11 +2423,6 @@ describe('Drizzle Workshop publication runtime', () => {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
 
-    const releaseMigration = readWorkshopMigrationPlan().at(-1);
-    expect(releaseMigration?.tag).toBe(
-      '20260829041916_rebaseline_published_submission_private_assets',
-    );
-    if (!releaseMigration) throw new TypeError('Published asset rebaseline is missing');
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
       await testDatabase.database.query(`
@@ -2495,111 +2487,6 @@ describe('Drizzle Workshop publication runtime', () => {
     `)).rejects.toThrow(
       'Succeeded Workshop publication requires settled Submission private assets',
     );
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
-      await testDatabase.database.exec(`
-        update workshop_package_version_workflows
-        set status = 'published', completed_at = statement_timestamp()
-        where work_item_id = '${ids.workItem}';
-        update workshop_publication_attempts
-        set status = 'succeeded', finished_at = statement_timestamp()
-        where attempt_id = '${ids.initialAttempt}';
-        update workshop_release_publications
-        set status = 'succeeded',
-          active_attempt_id = null,
-          active_workflow_run_id = null,
-          lease_acquired_at = null,
-          lease_renewed_at = null,
-          lease_expires_at = null
-        where release_publication_id = '${ids.publication}';
-      `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
-    const applyReleaseMigration = async () => {
-      await testDatabase.database.exec('begin');
-      try {
-        for (const statement of releaseMigration.statements) {
-          await testDatabase.database.exec(statement);
-        }
-        await testDatabase.database.exec('commit');
-      } catch (error) {
-        await testDatabase.database.exec('rollback');
-        throw error;
-      }
-    };
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
-      await testDatabase.database.query(`
-        update workshop_release_publication_objects
-        set blur_data_url = 'data:image/webp;base64,AAAB'
-        where release_publication_id = $1 and asset_id = $2
-      `, [ids.publication, ids.asset]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
-    await expect(applyReleaseMigration()).rejects.toThrow(
-      'Published Submission private assets lack exact release evidence',
-    );
-    await expect(testDatabase.database.query<{ count: number }>(`
-      select count(*)::int count
-      from workshop_submission_private_image_references
-      where submission_id = $1
-    `, [ids.submission])).resolves.toMatchObject({ rows: [{ count: 1 }] });
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
-      await testDatabase.database.query(`
-        update workshop_release_publication_objects
-        set blur_data_url = $3
-        where release_publication_id = $1 and asset_id = $2
-      `, [ids.publication, ids.asset, facts.metadata.blurDataURL]);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
-    await applyReleaseMigration();
-    await applyReleaseMigration();
-    const migrated = await testDatabase.database.query<{
-      reference_count: number;
-      state: string;
-      object_reference_count: number;
-      quota_released: boolean;
-      private_usage_bytes: number;
-      outbox_count: number;
-      outbox_id: string | null;
-    }>(`
-      select (
-          select count(*)::int
-          from workshop_submission_private_image_references
-          where submission_id = $1
-        ) reference_count,
-        object.state,
-        object.reference_count object_reference_count,
-        object.quota_released_at is not null quota_released,
-        usage.unpublished_private_blob_bytes::int private_usage_bytes,
-        (
-          select count(*)::int
-          from workshop_cleanup_outbox
-          where topic = 'asset_gc' and aggregate_id = $2
-        ) outbox_count,
-        (
-          select outbox_id::text
-          from workshop_cleanup_outbox
-          where topic = 'asset_gc' and aggregate_id = $2
-        ) outbox_id
-      from workshop_private_image_objects object
-      inner join workshop_profile_usage usage
-        on usage.profile_id = object.owner_profile_id
-      where object.private_object_id = $2
-    `, [ids.submission, ids.privateObject]);
-    expect(migrated.rows).toEqual([{
-      reference_count: 0,
-      state: 'pending_delete',
-      object_reference_count: 0,
-      quota_released: false,
-      private_usage_bytes: facts.metadata.byteLength,
-      outbox_count: 1,
-      outbox_id: ids.privateObject,
-    }]);
   });
 
   it('retains Submission private assets while publication is pending or failed', async () => {

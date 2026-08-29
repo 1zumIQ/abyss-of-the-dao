@@ -118,7 +118,7 @@ export type WorkshopRebaselineMode = 'apply' | 'dry-run';
 
 export type WorkshopRebaselineCommand = Readonly<{
   mode: WorkshopRebaselineMode;
-  operation: 'asset-in-place' | 'destructive-reset';
+  operation: 'destructive-reset';
   allowRegistryUnready: boolean;
 }>;
 
@@ -218,22 +218,20 @@ export function parseWorkshopRebaselineArguments(
       '--apply',
       '--destructive-reset',
     ].includes(flag))
+    || !flags.has('--destructive-reset')
     || flags.has('--allow-registry-unready')
       && (
         environment !== 'production'
         || !flags.has('--apply')
-        || !flags.has('--destructive-reset')
       );
   if (invalid) throw new Error(
-    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply] [--destructive-reset${
+    `Usage: pnpm workshop:db:rebaseline:${environment} --destructive-reset [--apply${
       environment === 'production' ? ' [--allow-registry-unready]' : ''
     }]`,
   );
   return Object.freeze({
     mode: flags.has('--apply') ? 'apply' : 'dry-run',
-    operation: flags.has('--destructive-reset')
-      ? 'destructive-reset'
-      : 'asset-in-place',
+    operation: 'destructive-reset',
     allowRegistryUnready: flags.has('--allow-registry-unready'),
   });
 }
