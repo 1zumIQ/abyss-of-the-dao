@@ -16,7 +16,12 @@ import {
   readWorkshopTavernRuntimeEntities,
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
-import { getHostThemeObserver } from '@/modules/catalog/embed';
+import {
+  EMBED_FRAME_DIAGNOSTICS_STYLES,
+  createEmbedFrameDiagnostics,
+  getHostThemeObserver,
+  resolveEmbedFrameCopy,
+} from '@/modules/catalog/embed';
 import {
   createExternalAuthHostBridge,
   IFRAME_LOCAL_NETWORK_PERMISSIONS,
@@ -43,8 +48,10 @@ import {
   createDaoyuanWorkshopPublicApi,
 } from './public-api';
 import {
+  presentWorkshopTavernFailure,
   reportWorkshopTavernFailure,
   WorkshopTavernRuntimeError,
+  type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
 
@@ -116,6 +123,11 @@ type ModalElements = Readonly<{
   recovery: HTMLDivElement;
   closeButton: HTMLButtonElement;
   status: HTMLParagraphElement;
+  failureDetails: HTMLDListElement;
+  failureCode: HTMLElement;
+  failureOperation: HTMLElement;
+  failureContent: HTMLElement;
+  diagnostics: HTMLDivElement;
   frameSlot: HTMLDivElement;
   reloadButton: HTMLButtonElement;
   dispose(): void;
@@ -239,9 +251,12 @@ function ensureStyles(document: Document): void {
       box-shadow: 0 1rem 4rem rgb(0 0 0 / 35%);
     }
     .daoyuan-workshop-host-recovery {
+      box-sizing: border-box;
       display: grid;
       place-self: center;
-      width: min(calc(100% - 2rem), 26rem);
+      width: min(calc(100% - 2rem), 36rem);
+      max-height: calc(100dvh - 2rem);
+      overflow: auto;
       gap: 1rem;
       padding: clamp(1rem, 4vw, 1.5rem);
       border: 0.0625rem solid color-mix(in srgb, currentColor 18%, transparent);
@@ -255,6 +270,33 @@ function ensureStyles(document: Document): void {
       text-align: center;
       font: 0.9375rem/1.5 system-ui;
     }
+    .daoyuan-workshop-host-failure-details {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+    }
+    .daoyuan-workshop-host-failure-details[hidden],
+    .daoyuan-workshop-host-diagnostics[hidden] { display: none; }
+    .daoyuan-workshop-host-failure-field {
+      display: grid;
+      gap: 0.25rem;
+    }
+    .daoyuan-workshop-host-failure-label {
+      font: 600 0.8125rem/1.4 system-ui;
+      opacity: 0.72;
+    }
+    .daoyuan-workshop-host-failure-value {
+      margin: 0;
+      overflow-wrap: anywhere;
+      user-select: text;
+      white-space: pre-wrap;
+      font: 0.8125rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .daoyuan-workshop-host-diagnostics {
+      display: grid;
+      justify-items: center;
+    }
+    ${EMBED_FRAME_DIAGNOSTICS_STYLES}
     .daoyuan-workshop-host-recovery-actions {
       display: flex;
       justify-content: center;
@@ -318,6 +360,29 @@ function createModal(document: Document, state: HostState): ModalElements {
   status.setAttribute('aria-live', 'polite');
   status.textContent = '正在连接本地控制器';
 
+  const failureDetails = document.createElement('dl');
+  failureDetails.className = 'daoyuan-workshop-host-failure-details';
+  failureDetails.hidden = true;
+  const createFailureField = (label: string) => {
+    const field = document.createElement('div');
+    field.className = 'daoyuan-workshop-host-failure-field';
+    const term = document.createElement('dt');
+    term.className = 'daoyuan-workshop-host-failure-label';
+    term.textContent = label;
+    const value = document.createElement('dd');
+    value.className = 'daoyuan-workshop-host-failure-value';
+    field.append(term, value);
+    failureDetails.append(field);
+    return value;
+  };
+  const failureCode = createFailureField('错误码');
+  const failureOperation = createFailureField('失败阶段');
+  const failureContent = createFailureField('错误内容');
+
+  const diagnostics = document.createElement('div');
+  diagnostics.className = 'daoyuan-workshop-host-diagnostics';
+  diagnostics.hidden = true;
+
   const actions = document.createElement('div');
   actions.className = 'daoyuan-workshop-host-recovery-actions';
   const reloadButton = document.createElement('button');
@@ -332,7 +397,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   closeButton.textContent = '关闭';
   closeButton.addEventListener('click', () => closeModal(state));
   actions.append(reloadButton, closeButton);
-  recovery.append(status, actions);
+  recovery.append(status, failureDetails, diagnostics, actions);
 
   const frameSlot = document.createElement('div');
   frameSlot.className = 'daoyuan-workshop-host-frame-slot';
@@ -354,6 +419,11 @@ function createModal(document: Document, state: HostState): ModalElements {
     recovery,
     closeButton,
     status,
+    failureDetails,
+    failureCode,
+    failureOperation,
+    failureContent,
+    diagnostics,
     frameSlot,
     reloadButton,
     dispose: () => document.removeEventListener('keydown', onKeyDown),
@@ -373,6 +443,8 @@ function showRecovery(
 ): void {
   modal.status.textContent = message;
   modal.status.hidden = false;
+  modal.failureDetails.hidden = true;
+  modal.diagnostics.hidden = true;
   modal.recovery.hidden = false;
   modal.frameSlot.hidden = true;
   if (reloadLabel) {
@@ -384,6 +456,24 @@ function showRecovery(
   } else {
     modal.reloadButton.hidden = true;
   }
+}
+
+function showConnectionFailure(
+  modal: ModalElements,
+  failure: WorkshopTavernFailurePresentation,
+): void {
+  showRecovery(modal, '本地控制器连接失败，请重新加载', '重新加载');
+  modal.failureCode.textContent = failure.code;
+  modal.failureOperation.textContent = failure.operation;
+  modal.failureContent.textContent = failure.details;
+  modal.failureDetails.hidden = false;
+  if (modal.diagnostics.childElementCount === 0) {
+    modal.diagnostics.append(createEmbedFrameDiagnostics(
+      document,
+      resolveEmbedFrameCopy(document.documentElement.lang),
+    ));
+  }
+  modal.diagnostics.hidden = false;
 }
 
 function revealFrame(
@@ -1209,7 +1299,7 @@ function failConnection(
   updateDismissibilityControls(state, true);
   const modal = state.modal;
   if (!modal) return;
-  showRecovery(modal, '本地控制器连接失败，请重新加载', '重新加载');
+  showConnectionFailure(modal, presentWorkshopTavernFailure(operation, error));
 }
 
 function startConnectionAttempt(state: HostState, session: ActiveSession): void {

@@ -42,6 +42,115 @@ export class WorkshopTavernRuntimeError extends Error {
   }
 }
 
+export type WorkshopTavernFailurePresentation = Readonly<{
+  code: WorkshopTavernRuntimeFailureCode | 'runtime-error';
+  operation: WorkshopTavernFailureOperation;
+  details: string;
+}>;
+
+function safeErrorLabel(error: Error): string {
+  try {
+    const name = typeof error.name === 'string' && error.name !== ''
+      ? error.name
+      : 'Error';
+    const message = typeof error.message === 'string' ? error.message : '';
+    return message === '' ? name : `${name}: ${message}`;
+  } catch {
+    return 'Error';
+  }
+}
+
+function safeEventLabel(event: Event): string {
+  try {
+    return `Event: ${event.type || '(unknown type)'}`;
+  } catch {
+    return 'Event';
+  }
+}
+
+function safeValueLabel(value: unknown): string {
+  if (value instanceof Error) return safeErrorLabel(value);
+  if (typeof Event !== 'undefined' && value instanceof Event) {
+    return safeEventLabel(value);
+  }
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (typeof value === 'string') return value === '' ? '(empty string)' : value;
+  if (
+    typeof value === 'number'
+    || typeof value === 'boolean'
+    || typeof value === 'bigint'
+    || typeof value === 'symbol'
+  ) {
+    try {
+      return String(value);
+    } catch {
+      return `(${typeof value})`;
+    }
+  }
+  return typeof value === 'function' ? 'Function' : 'Object';
+}
+
+function safeErrorCause(error: Error): Readonly<{
+  present: boolean;
+  value?: unknown;
+}> {
+  try {
+    if (!('cause' in error) || error.cause === undefined) {
+      return { present: false };
+    }
+    return { present: true, value: error.cause };
+  } catch {
+    return { present: true, value: '(unreadable cause)' };
+  }
+}
+
+function formatFailureDetails(error: unknown): string {
+  const lines: string[] = [];
+  const seen = new Set<object>();
+  let current = error;
+  let prefix = '';
+
+  while (true) {
+    if (isObject(current)) {
+      if (seen.has(current)) {
+        lines.push(`${prefix}[circular cause]`);
+        break;
+      }
+      seen.add(current);
+    }
+    lines.push(`${prefix}${safeValueLabel(current)}`);
+    if (!(current instanceof Error)) break;
+    const cause = safeErrorCause(current);
+    if (!cause.present) break;
+    current = cause.value;
+    prefix = 'Caused by: ';
+  }
+
+  return lines.join('\n');
+}
+
+export function presentWorkshopTavernFailure(
+  operation: WorkshopTavernFailureOperation,
+  error: unknown,
+): WorkshopTavernFailurePresentation {
+  try {
+    return Object.freeze({
+      code: error instanceof WorkshopTavernRuntimeError
+        ? error.code
+        : 'runtime-error',
+      operation,
+      details: formatFailureDetails(error),
+    });
+  } catch {
+    return Object.freeze({
+      code: 'runtime-error',
+      operation,
+      details: 'Unknown error',
+    });
+  }
+}
+
 function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null)
     || typeof value === 'function';
