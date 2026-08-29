@@ -1188,6 +1188,7 @@ export function createDrizzleWorkshopValidationPersistence(
       if (
         !activeRun
         || activeRun.status !== 'running'
+        || activeRun.startedAt === null
         || activeRun.workflowRunId !== record.claim.workflowRunId
         || activeRun.claimToken !== record.claim.claimToken
         || activeRun.claimGeneration !== record.claim.claimGeneration
@@ -1225,6 +1226,12 @@ export function createDrizzleWorkshopValidationPersistence(
         catalogHash: snapshot.catalogHash,
         rulesetVersion: activeRun.rulesetVersion,
       })) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
+      if (
+        report.status === 'failed'
+        && report.failure.code === 'workflow_start_failed'
+      ) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 

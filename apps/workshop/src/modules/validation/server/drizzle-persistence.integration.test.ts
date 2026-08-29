@@ -507,6 +507,92 @@ describe('Drizzle Workshop validation persistence', () => {
     `, [profileId])).resolves.toMatchObject({ rows: [{ active_count: 0 }] });
   });
 
+  it('rejects a Workflow start failure after execution has begun', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') {
+      throw new Error('Expected claimed validation run');
+    }
+    const activeClaim = claimed.value.value;
+    const report = validationExecutionReportDataSchemaV1.parse({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      draftId: activeClaim.snapshot.draftId,
+      revision: activeClaim.snapshot.revision,
+      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
+      snapshotHash: activeClaim.snapshotHash,
+      catalogHash: activeClaim.snapshot.catalogHash,
+      rulesetVersion: activeClaim.rulesetVersion,
+      status: 'failed',
+      failure: {
+        code: 'workflow_start_failed',
+        message: 'Validation Workflow could not start',
+        retryable: true,
+      },
+    });
+
+    await expect(inTransaction((transaction) => persistence.finalizeRun(
+      transaction,
+      {
+        claim: activeClaim.claim,
+        report,
+        submissionCandidate: null,
+      },
+    ))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toMatchObject({
+      ok: true,
+      value: { status: 'running', startedAt: expect.any(Date) },
+    });
+  });
+
+  it('fails closed when a start-failure report has an execution start time', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const claim = await inTransaction((transaction) => dispatch.claimValidation(
+      transaction,
+      validationTestIds.validationRunId,
+    ));
+    if (claim === null) throw new Error('Expected a validation dispatch claim');
+    await expect(inTransaction((transaction) => dispatch.failValidation(
+      transaction,
+      claim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    ))).resolves.toBe(true);
+
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs disable trigger user;
+    `);
+    try {
+      await testDatabase.database.query(`
+        update workshop_validation_runs
+        set started_at = created_at
+        where validation_run_id = $1
+      `, [validationTestIds.validationRunId]);
+    } finally {
+      await testDatabase.database.exec(`
+        alter table workshop_validation_runs enable trigger user;
+      `);
+    }
+
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
+  });
+
   it('does not overwrite a Workflow first-step winner with a start failure', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
