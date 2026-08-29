@@ -1405,7 +1405,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     const beforeImport = await readDraft();
     const preview = parseTavernJsonImport(JSON.stringify({
       entries: {
-        7: { uid: 7, comment: 'Imported lore', content: 'Northern snow' },
+        7: { uid: 7, comment: 'Imported lore ', content: 'Northern snow' },
       },
     }), {
       mode: 'append',
@@ -1436,7 +1436,10 @@ describe('Drizzle Workshop authoring persistence', () => {
           },
           [importedEntryId]: {
             type: 'worldbook',
-            content: { worldbook: { id: 7, comment: 'Imported lore' } },
+            content: {
+              displayName: 'Imported lore',
+              worldbook: { id: 7, comment: 'Imported lore ' },
+            },
           },
         },
         ordering: {

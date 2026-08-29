@@ -19,6 +19,7 @@ import {
   workshopDraftIdSchema,
 } from './contracts';
 import {
+  deriveTavernWorldbookImportDisplayName,
   tavernJsonImportEntryCandidateSchemaV1,
   tavernJsonImportModeSchemaV1,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
@@ -305,7 +306,9 @@ export function importDraftEntries(
       entry = {
         type: 'worldbook',
         content: {
-          displayName: candidate.content.worldbook.comment,
+          displayName: deriveTavernWorldbookImportDisplayName(
+            candidate.content.worldbook.comment,
+          ),
           images: [],
           worldbook: { ...candidate.content.worldbook, id: localId },
         },
