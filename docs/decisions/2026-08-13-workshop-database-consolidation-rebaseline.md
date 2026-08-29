@@ -566,13 +566,13 @@ Preview R2 reset，因此使用第 2 条路径。该授权不适用于 Productio
 1. 部署/入口/Workflow/maintenance 保持冻结，锁定新 artifact；
 2. 执行 fresh preflight 并作出 go 决定，取得环境唯一 advisory lock，创建持久化 control
    record，并把数据库默认事务设为只读；新的连接也必须实测为只读；
-3. 从持久 fence checkpoint 起按所有旧 lineage 的十分钟最大期限加安全余量等待已签发 upload grant
-   到期，不读取旧或当前业务表的 expiry 列；随后紧邻重验没有 active Workflow、非空闲连接、打开事务或
-   非终态 work，并完整分页固定两只环境专用 bucket 的精确对象清单；
+3. 从当前实际 provisioned schema 的 `workshop_image_upload_intents.upload_deadline_at` 读取最后一个已签发
+   upload grant 的期限并等待安全余量；随后紧邻重验没有 active Workflow、非空闲连接、打开事务或非终态
+   work，并完整分页固定两只环境专用 bucket 的精确对象清单；
 4. 先删除清单中的精确 R2 对象并回读两只 bucket 均为空；对象删除失败时保留数据库及其
    ledger，不得开始数据库 reset；
-5. 在数据库只读 fence 内删除 Workshop catalog 和 migration journal，应用新 2-entry
-   journal，并验证 target catalog、安全策略、PostgreSQL 17 和 second apply 0；
+5. 在数据库只读 fence 内删除 Workshop catalog 和 migration journal，应用仓库当前完整 journal（本
+   amendment 实际为两项），并验证 target catalog、安全策略、PostgreSQL 17 和 second apply 0；
 6. 要求线上 100% traffic 的 Worker version 带有由 raw target catalog 派生的精确
    compatibility tag；不兼容时停在可恢复的 database-baseline checkpoint，由操作者部署
    同一 artifact 后重跑同一 `--apply`，不得绕过检查；
@@ -821,7 +821,7 @@ Submission private-owner 两份 rebaseline migration 已被彻底吸收到同一
 旧 Raw/GC staging、既有行 terminalization、quota/outbox 重算和发布 private-owner backfill 都因
 destructive reset 而删除，没有兼容 reader、alias、双写或原地 journal 升级。
 
-当前本地 lineage 精确为两项，journal SHA-256 仍为
+当前本地 lineage 在本 amendment 交付时精确为两项，journal SHA-256 仍为
 `bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d`：
 
 - baseline SQL：`fcb07f8ba07f29c0fef3126313eaba8e21aed68d04e723872d5f9cf5cfbc3e9c`；
@@ -835,15 +835,19 @@ destructive reset 而删除，没有兼容 reader、alias、双写或原地 jour
 triggers；81 个函数全部是固定 search path 的 invoker，所有 constraint/index/trigger 均处于有效启用
 状态。固定 15-entry source provenance 不变；reviewed source→target diff 更新为 840 项，manifest
 SHA-256 为 `49db1ca7ea21ff005516b8602d529b6f5ae272c3faf4369c59d0c12c9147b80a`，reference
-文件 SHA-256 为 `edb996306135c003b07d2e0ed729f3c8ee58b7afaef3f65fd569e23d5ae38edb`。
-PGlite 已证明 fresh apply 恰好两项、second apply 为 0，且 catalog/reference/current-lineage 三方一致；
+文件 SHA-256 为 `fcfa2a9075d50324171a885a3caca9cbd383c1abb1933b5e179b9b26009bb69f`。
+PGlite 已证明本轮 current plan 的 fresh apply 恰好两项、second apply 为 0，且
+catalog/reference/current-lineage 三方一致；该数量只是一项交付结果，不是运行时、Zod、永久测试或
+pre-push 对完整 lineage 的固定契约。既有 migration contract、runner 与 verifier 继续读取完整 journal，
+本 amendment 没有新增 genesis verifier、未来 migration 框架或发布状态框架。
 PostgreSQL 17.10 验证、根级 `pnpm check` 与 `pnpm build:cloudflare` 也已通过，完整命令与审查证据由
 本轮 owning spec 在完成后记录。
 
-已经 provisioned 且记录旧 SQL hash、第三/第四 journal 或旧 compatibility tag 的 Workshop 数据库，
-即使其逻辑终态接近，也不是当前 lineage。普通 migrate、journal adoption 与“重放最后一项”都必须 fail
-closed；唯一操作路径是固定环境、显式 `--destructive-reset` 的完整 purge/reset/fresh apply/Registry
-rebuild 流程，写操作仍需要环境级独立授权。本 amendment 没有连接 Neon、读取或删除远端 R2、写
+当前已经 provisioned 的 Workshop 数据库不是本 amendment 的当前 lineage。普通 migrate、journal
+adoption 与“重放最后一项”不能把它改写为新 baseline；后续唯一操作路径是固定环境、显式
+`--destructive-reset` 的完整 purge/reset/fresh apply/Registry rebuild 流程，写操作仍需要环境级独立
+授权。本 amendment 不登记或承诺 baseline-only、三项、四项等历史 source matrix，也没有连接 Neon、
+读取或删除远端 R2、写
 Registry/Queue/Workflow、部署 Worker、push 或 release。
 
 ### External execution status
@@ -892,13 +896,13 @@ fingerprint，并取得 Production 单独操作授权；禁止用 `--target`、�
 - 隔离 Preview environment 中固定的 Neon project `polished-frog-76125629`、unpooled
   connection 的 endpoint/database/role、数据库会话 `current_database()`/`current_user`，以及
   Cloudflare Preview Hyperdrive 回读的同一组连接身份；不额外要求 Neon 管理 API key；
-- 远端完整 migration journal、按 `id/hash/createdAt` 的 SHA-256、entry count 与 waterline，
-  并与固定旧 commit 的 15-entry source 或当前 2-entry target 做逐行匹配；未知、future 或
-  混合 lineage 一律关闭；
+- 远端完整 migration journal、按 `id/hash/createdAt` 的 SHA-256、entry count 与 waterline；只有与仓库
+  当前完整 target journal 精确一致时才视为 idempotent current target。其它 provisioned pre-launch
+  lineage 不映射成 baseline-only、三项、四项等 source matrix，只能在固定目标 destructive reset 的完整
+  身份、catalog、quiescence 与外部对象门禁下处理；不完整或不一致的中间状态一律关闭；
 - 远端完整规范化 catalog manifest、Workshop table/object 数量，以及仓库 target commit、
-  migration tree OID、2-entry journal SHA 和 43-table manifest；旧 source 由精确 15-entry
-  journal、46-table/419-object 数量和已固定的 Preview source catalog fingerprint 共同识别，
-  current target 仍要求精确 target manifest，已是 current target 时只做 idempotent verify；
+  migration tree OID、当前完整 journal SHA 和 target manifest；current target 仍要求精确 target
+  manifest，已是 current target 时只做 idempotent verify；
 - non-idle connection、open transaction，各类 Validation、
   Publication、Registry、image、cleanup 与 package Workflow 的非终态行，以及 Cloudflare
   两个 Workflow 的 active instance 汇总；任一不为零即 no-go；

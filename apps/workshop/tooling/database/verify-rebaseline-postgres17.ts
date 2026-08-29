@@ -599,12 +599,6 @@ async function verify(
       `Reference lineage has ${referenceMigrations.length} migrations, expected ${reference.source.journal.entryCount}`,
     );
   }
-  if (candidateMigrations.length !== reference.target.migrationCount) {
-    throw new Error(
-      `Candidate lineage has ${candidateMigrations.length} migrations, expected ${reference.target.migrationCount}`,
-    );
-  }
-
   const serverVersion = await readPostgres17ServerVersion(containerId);
   await createDatabase(containerId, referenceDatabase);
   await createDatabase(containerId, candidateDatabase);

@@ -111,10 +111,10 @@ describe('Workshop rebaseline catalog', () => {
     }
   });
 
-  it('keeps one final baseline and integrity pair', () => {
+  it('keeps the baseline and integrity entries at the start of the lineage', () => {
     const plan = readWorkshopMigrationPlan();
 
-    expect(plan.map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+    expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
       {
         tag: '20260813170247_workshop_database_baseline',
         phase: 'baseline',

@@ -64,6 +64,10 @@ const retainedTriggerSchema = catalogManifestEntrySchema.extend({
   callsFunction: z.string().regex(/^workshop_/u),
   owningInvariant: z.string().min(1),
 }).strict();
+const migrationReferenceSchema = z.object({
+  tag: z.string().min(1),
+  sha256: sha256Schema,
+}).strict();
 
 export const workshopConsolidationReferenceSchema = z.object({
   contractVersion: z.literal(1),
@@ -89,17 +93,7 @@ export const workshopConsolidationReferenceSchema = z.object({
     embeddedPostgres: z.string().min(1),
   }).strict(),
   target: z.object({
-    migrationCount: z.literal(2),
-    migrations: z.tuple([
-      z.object({
-        tag: z.literal('20260813170247_workshop_database_baseline'),
-        sha256: sha256Schema,
-      }).strict(),
-      z.object({
-        tag: z.literal('20260813170249_workshop_database_integrity'),
-        sha256: sha256Schema,
-      }).strict(),
-    ]),
+    migrations: z.array(migrationReferenceSchema).min(1),
     journalSha256: sha256Schema,
     catalogSummary: catalogSummarySchema,
     catalogManifestSha256: sha256Schema,

@@ -1034,7 +1034,7 @@ db:migrate:production
 
 `db:generate` 根据 table schema 生成可审查 SQL；`db:check` 检查 migration
 history 冲突；`db:verify-rebaseline` 从固定旧 commit 的独立临时目录重放并逐
-对象比较当前唯一 baseline/integrity pair；`:pg17` 变体只使用本地预缓存、固定 digest
+对象比较当前完整 journal 产生的 catalog；`:pg17` 变体只使用本地预缓存、固定 digest
 的无网络 PostgreSQL 17 容器验证目标 major，绝不连接远端。两个
 `db:migrate:*` 只把已提交 migration 应用到指定数据库。禁止使用
 `drizzle-kit push` 修改 Production，也禁止在 `next build`/`vinext build`、
@@ -1052,7 +1052,8 @@ journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Wo
 一次 go/no-go 证据。`--destructive-reset` 是必需且唯一的 operation；缺少该 flag 或传入旧
 `--asset-in-place` 都直接拒绝，不能原地重写旧 journal、保留旧业务数据或继续历史 migration。
 dry-run 只采证，只有同时显式传入 `--apply` 且目标环境另行授权后，才执行完整 R2 purge、
-database reset、fresh 两步 apply、Registry 重建与验证。两条命令都不能由 build、deploy、应用启动
+database reset、fresh apply 当前完整 journal（本轮实际为 baseline/integrity 两项）、Registry 重建与验证。
+两条命令都不能由 build、deploy、应用启动
 或 migration runner 隐式调用；
 Production 入口存在不代表已获得 Production apply 或部署授权。
 
@@ -1089,7 +1090,9 @@ owner、ACL 和 default privileges 必须由独立安全策略核验。所有 re
 2026-08-14 Cloudflare Preview 完成过当时基线的真实 rebaseline、兼容 Worker 部署、空 Registry
 重建和正常验收；该记录是历史证据。2026-08-29 的 current-only 单基线再次改变了 migration tree
 与 catalog compatibility tag，本轮未连接或改写 Preview/Production，因此已经 provisioned 的
-Workshop 数据库都必须在独立授权下按当前 destructive-reset 路径重建，不能把旧验收冒充当前状态。
+Workshop 数据库都必须在独立授权下按当前 destructive-reset 路径重建，不能把旧验收冒充当前状态。本轮
+两项只是当前仓库与验证结果；migration contract、runner、current-lineage verifier 和 operator 始终读取
+完整已提交 journal，不把完整 lineage 永久限制为两项。
 精确历史资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion evidence。
 
 常规迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交。Workshop 上线后，后续变更采用 forward-only 的 expand/backfill/validate/contract 方式；未上线期间的 direct rebaseline 必须原子更新完整本地 lineage 与证据，并通过单独授权的远端重置落地，不能混用普通 migrate 或自动 down migration。
