@@ -123,25 +123,7 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     sql`(
       ${versionedObjectEnvelopeCheck(table.inputEnvelope)}
       and ${table.inputEnvelope} ->> 'schemaVersion' = '1'
-      and ${table.inputEnvelope} #>> '{data,configuration}' = 'configured'
-      and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog}') = 'object'
-      and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog,schemaVersion}')
-        = 'number'
-      and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog,data}') = 'object'
-      and ${table.inputEnvelope} #>> '{data,approvalCatalog,schemaVersion}' = '1'
-      and ${table.inputEnvelope} #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'
       and ${table.plannedReleaseId} is not null
-      and ${table.inputEnvelope} #>> '{data,plannedReleaseId}'
-        = ${table.plannedReleaseId}::text
-      and ${table.inputEnvelope} #>> '{data,sourceLineage,releasePublicationId}'
-        = ${table.releasePublicationId}::text
-      and ${table.inputEnvelope} #>> '{data,sourceLineage,approvalDecisionId}'
-        = ${table.approvalDecisionId}::text
-      and ${table.inputEnvelope} #>> '{data,sourceLineage,submissionId}'
-        = ${table.submissionId}::text
-      and ${table.inputEnvelope} #>> '{data,sourceLineage,packageRecordId}'
-        = ${table.packageRecordId}::text
-      and ${table.inputEnvelope} #>> '{data,sourceLineage,version}' = ${table.version}
     ) is true`,
   ),
   check(
@@ -874,13 +856,10 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
     ),
     check(
       'workshop_package_release_authoring_snapshots_envelope',
-      sql`(${versionedObjectEnvelopeCheck(table.snapshotEnvelope)}
+      sql`(
+        ${versionedObjectEnvelopeCheck(table.snapshotEnvelope)}
         and ${table.snapshotEnvelope} ->> 'schemaVersion' = '1'
-        and ${table.snapshotEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
-        and ${table.snapshotEnvelope} #>> '{data,sourceSubmissionId}'
-          = ${table.sourceSubmissionId}::text
-        and ${table.snapshotEnvelope} #>> '{data,sourceContentHash}'
-          = ${table.sourceContentHash}) is true`,
+      ) is true`,
     ),
     foreignKey({
       name: 'workshop_package_release_authoring_snapshots_release_fk',

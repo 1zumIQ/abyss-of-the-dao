@@ -66,7 +66,7 @@ import { v7 as uuidV7 } from 'uuid';
 import {
   ValidationCanonicalError,
   decodeValidationExecutionReport,
-  decodeValidationSnapshot,
+  decodeValidationSnapshotWithLineage,
   encodeSubmissionReviewQueueSummary,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
@@ -193,11 +193,14 @@ async function projectSubmittedVersion(
   changed: boolean,
 ): Promise<SubmittedVersionV1 | null> {
   const [snapshot] = await transaction.select({
+    contentEnvelope: workshopValidationSnapshots.contentEnvelope,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
+    payloadBytes: workshopValidationSnapshots.payloadBytes,
+    packageRecordId: workshopValidationSnapshots.packageRecordId,
+    workItemId: workshopValidationSnapshots.workItemId,
     draftId: workshopValidationSnapshots.draftId,
     revision: workshopValidationSnapshots.revision,
-    catalogHash: sql<string>`${workshopValidationSnapshots.contentEnvelope}
-      #>> '{data,catalogHash}'`,
+    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
     rulesetVersion: workshopValidationRuns.rulesetVersion,
     reportHash: workshopValidationRuns.reportHash,
   }).from(workshopValidationRuns).innerJoin(
@@ -206,6 +209,18 @@ async function projectSubmittedVersion(
   ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId));
   if (!snapshot) return null;
   try {
+    const decodedSnapshot = decodeValidationSnapshotWithLineage(
+      snapshot.contentEnvelope,
+      {
+        snapshotHash: snapshot.snapshotHash,
+        payloadBytes: snapshot.payloadBytes,
+        packageRecordId: snapshot.packageRecordId,
+        workItemId: snapshot.workItemId,
+        draftId: snapshot.draftId,
+        revision: snapshot.revision,
+        sourceDraftHash: snapshot.sourceDraftHash,
+      },
+    ).envelope.data;
     return submittedVersionSchemaV1.parse({
       submissionId: row.submissionId,
       packageRecordId: row.packageRecordId,
@@ -215,7 +230,7 @@ async function projectSubmittedVersion(
       revision: snapshot.revision,
       validationRunId: row.validationRunId,
       snapshotHash: snapshot.snapshotHash,
-      catalogHash: snapshot.catalogHash,
+      catalogHash: decodedSnapshot.catalogHash,
       rulesetVersion: snapshot.rulesetVersion,
       reportHash: snapshot.reportHash,
       contentHash: row.contentHash,
@@ -254,10 +269,18 @@ async function readReusableValidationRunCandidate(
   transaction: WorkshopDatabaseTransaction,
   identity: ValidationRunPreparationAdmissionInput,
 ) {
-  const [candidate] = await transaction.select({
+  const candidates = await transaction.select({
     validationRunId: workshopValidationRuns.validationRunId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
+    snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
+    snapshotHash: workshopValidationSnapshots.snapshotHash,
+    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
+    packageRecordId: workshopValidationSnapshots.packageRecordId,
+    workItemId: workshopValidationSnapshots.workItemId,
+    draftId: workshopValidationSnapshots.draftId,
+    revision: workshopValidationSnapshots.revision,
+    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
     eq(
@@ -301,23 +324,42 @@ async function readReusableValidationRunCandidate(
     isNull(workshopAuthoringDrafts.frozenAt),
     eq(workshopPackageVersionWorkflows.status, 'draft'),
     isNull(workshopPackages.deletedAt),
-    identity.catalogHash === undefined
-      ? undefined
-      : sql`${workshopValidationSnapshots.contentEnvelope}
-        #>> '{data,catalogHash}' = ${identity.catalogHash}`,
-  )).orderBy(desc(workshopValidationRuns.createdAt)).limit(1);
-  if (
-    !candidate
-    || !hasWorkshopPackageMutationCapability(
+  )).orderBy(desc(workshopValidationRuns.createdAt)).limit(
+    WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE,
+  );
+  for (const candidate of candidates) {
+    if (!hasWorkshopPackageMutationCapability(
       identity.actor,
       candidate.packageType,
       candidate.ownerProfileId,
       'submit_owned_mod',
-    )
-  ) {
-    return null;
+    )) {
+      continue;
+    }
+    try {
+      const snapshot = decodeValidationSnapshotWithLineage(
+        candidate.snapshotEnvelope,
+        {
+          snapshotHash: candidate.snapshotHash,
+          payloadBytes: candidate.snapshotPayloadBytes,
+          packageRecordId: candidate.packageRecordId,
+          workItemId: candidate.workItemId,
+          draftId: candidate.draftId,
+          revision: candidate.revision,
+          sourceDraftHash: candidate.sourceDraftHash,
+        },
+      ).envelope.data;
+      if (
+        identity.catalogHash === undefined
+        || snapshot.catalogHash === identity.catalogHash
+      ) {
+        return candidate;
+      }
+    } catch {
+      continue;
+    }
   }
-  return candidate;
+  return null;
 }
 
 async function findExactReusableValidationRun(
@@ -895,6 +937,11 @@ export function createDrizzleWorkshopValidationPersistence(
         contentEnvelope: workshopValidationSnapshots.contentEnvelope,
         payloadBytes: workshopValidationSnapshots.payloadBytes,
         snapshotHash: workshopValidationSnapshots.snapshotHash,
+        packageRecordId: workshopValidationSnapshots.packageRecordId,
+        workItemId: workshopValidationSnapshots.workItemId,
+        draftId: workshopValidationSnapshots.draftId,
+        revision: workshopValidationSnapshots.revision,
+        sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
       }).from(workshopValidationSnapshots).where(eq(
         workshopValidationSnapshots.snapshotId,
         run.snapshotId,
@@ -902,11 +949,16 @@ export function createDrizzleWorkshopValidationPersistence(
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       let snapshot: ValidationSnapshotDataV1;
       try {
-        snapshot = decodeValidationSnapshot(
+        snapshot = decodeValidationSnapshotWithLineage(
           snapshotRow.contentEnvelope,
           {
             snapshotHash: snapshotRow.snapshotHash,
             payloadBytes: snapshotRow.payloadBytes,
+            packageRecordId: snapshotRow.packageRecordId,
+            workItemId: snapshotRow.workItemId,
+            draftId: snapshotRow.draftId,
+            revision: snapshotRow.revision,
+            sourceDraftHash: snapshotRow.sourceDraftHash,
           },
         ).envelope.data;
       } catch {
@@ -1229,6 +1281,11 @@ export function createDrizzleWorkshopValidationPersistence(
         snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
         snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
         snapshotHash: workshopValidationSnapshots.snapshotHash,
+        snapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
+        snapshotWorkItemId: workshopValidationSnapshots.workItemId,
+        snapshotDraftId: workshopValidationSnapshots.draftId,
+        snapshotRevision: workshopValidationSnapshots.revision,
+        snapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
       }).from(workshopValidationRuns).innerJoin(
         workshopValidationSnapshots,
         eq(
@@ -1248,11 +1305,16 @@ export function createDrizzleWorkshopValidationPersistence(
         const run = candidateRow.run;
         let snapshot: ValidationSnapshotDataV1;
         try {
-          snapshot = decodeValidationSnapshot(
+          snapshot = decodeValidationSnapshotWithLineage(
             candidateRow.snapshotEnvelope,
             {
               snapshotHash: candidateRow.snapshotHash,
               payloadBytes: candidateRow.snapshotPayloadBytes,
+              packageRecordId: candidateRow.snapshotPackageRecordId,
+              workItemId: candidateRow.snapshotWorkItemId,
+              draftId: candidateRow.snapshotDraftId,
+              revision: candidateRow.snapshotRevision,
+              sourceDraftHash: candidateRow.snapshotSourceDraftHash,
             },
           ).envelope.data;
         } catch {

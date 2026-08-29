@@ -167,7 +167,7 @@ async function readSubmissionAsset(
   });
   const expectedPathname = buildPrivateImageBlobPathname({
     packageRecordId: context.submission.packageRecordId,
-    draftId: context.submission.draftId,
+    draftId: context.submission.snapshotDraftId,
     privateObjectId: source.privateObjectId,
     sha256: source.sha256,
   });

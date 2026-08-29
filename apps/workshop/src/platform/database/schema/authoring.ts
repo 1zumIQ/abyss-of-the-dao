@@ -173,7 +173,10 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
   ),
   check(
     'workshop_authoring_drafts_content_envelope',
-    versionedObjectEnvelopeCheck(table.contentEnvelope),
+    sql`(
+      ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
+      and ${table.contentEnvelope} ->> 'schemaVersion' = '1'
+    ) is true`,
   ),
   check(
     'workshop_authoring_drafts_content_hash_format',
@@ -235,7 +238,10 @@ export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_sl
   ),
   check(
     'workshop_authoring_draft_slices_value_envelope',
-    versionedObjectEnvelopeCheck(table.valueEnvelope),
+    sql`(
+      ${versionedObjectEnvelopeCheck(table.valueEnvelope)}
+      and ${table.valueEnvelope} ->> 'schemaVersion' = '1'
+    ) is true`,
   ),
   check(
     'workshop_authoring_draft_slices_value_hash_format',

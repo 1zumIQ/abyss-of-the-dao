@@ -108,19 +108,9 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
   ),
   check(
     'workshop_validation_snapshots_content_envelope',
-    versionedObjectEnvelopeCheck(table.contentEnvelope),
-  ),
-  check(
-    'workshop_validation_snapshots_frozen_evidence',
     sql`(
-      ${table.contentEnvelope} ->> 'schemaVersion' = '1'
-      and (${table.contentEnvelope} #>> '{data,catalogHash}') ~ '^[0-9a-f]{64}$'
-      and jsonb_typeof(${table.contentEnvelope} #> '{data,trustedCatalog}') = 'object'
-      and jsonb_typeof(${table.contentEnvelope} #> '{data,trustedCatalog,schemaVersion}')
-        = 'number'
-      and ${table.contentEnvelope} #>> '{data,trustedCatalog,schemaVersion}' = '1'
-      and jsonb_typeof(${table.contentEnvelope} #> '{data,trustedCatalog,data}') = 'object'
-      and jsonb_typeof(${table.contentEnvelope} #> '{data,assetSources}') = 'object'
+      ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
+      and ${table.contentEnvelope} ->> 'schemaVersion' = '1'
     ) is true`,
   ),
   check(
@@ -295,6 +285,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
       and (${table.reportHash} is null or ${table.reportHash} ~ '^[0-9a-f]{64}$')
       and (${table.reportEnvelope} is null or (
         ${versionedObjectEnvelopeCheck(table.reportEnvelope)}
+        and ${table.reportEnvelope} ->> 'schemaVersion' = '1'
       ))
       and ((
         ${table.status} = 'completed' and ${table.errorCount} = 0
@@ -309,6 +300,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
         or ${jsSafePositiveIntegerCheck(table.submissionPayloadBytes)})
       and (${table.submissionCandidateEnvelope} is null or (
         ${versionedObjectEnvelopeCheck(table.submissionCandidateEnvelope)}
+        and ${table.submissionCandidateEnvelope} ->> 'schemaVersion' = '1'
       ))`,
   ),
   check(
@@ -322,11 +314,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
       and (
         (${table.status} = 'queued' and ${table.startedAt} is null)
         or (${table.status} in ('running', 'completed') and ${table.startedAt} is not null)
-        or (${table.status} = 'failed' and (
-          (${table.reportEnvelope} #>> '{data,failure,code}'
-            is not distinct from 'workflow_start_failed')
-            = (${table.startedAt} is null)
-        ))
+        or ${table.status} = 'failed'
       )
       and ((${table.status} in ('completed', 'failed')) = (${table.completedAt} is not null))
       and (${table.startedAt} is null or ${table.startedAt} >= ${table.createdAt})

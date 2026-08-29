@@ -156,10 +156,13 @@ CREATE TABLE "workshop_authoring_draft_slices" (
       and "workshop_authoring_draft_slices"."item_key" ~ '^assets/[a-z][a-z0-9_-]*\.css$'
     )),
 	CONSTRAINT "workshop_authoring_draft_slices_value_envelope" CHECK ((
+      (
     jsonb_typeof("workshop_authoring_draft_slices"."value_envelope") = 'object'
     and jsonb_typeof("workshop_authoring_draft_slices"."value_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_authoring_draft_slices"."value_envelope" -> 'data') = 'object'
-  ) is true),
+  ) is true
+      and "workshop_authoring_draft_slices"."value_envelope" ->> 'schemaVersion' = '1'
+    ) is true),
 	CONSTRAINT "workshop_authoring_draft_slices_value_hash_format" CHECK ("workshop_authoring_draft_slices"."value_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "workshop_authoring_draft_slices_value_bytes_nonnegative" CHECK ("workshop_authoring_draft_slices"."value_bytes" between 0 and 9007199254740991)
 );
@@ -182,10 +185,13 @@ CREATE TABLE "workshop_authoring_drafts" (
 	CONSTRAINT "workshop_authoring_drafts_draft_id_v7" CHECK ("workshop_authoring_drafts"."draft_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_authoring_drafts_revision_nonnegative" CHECK ("workshop_authoring_drafts"."revision" between 0 and 9007199254740991),
 	CONSTRAINT "workshop_authoring_drafts_content_envelope" CHECK ((
+      (
     jsonb_typeof("workshop_authoring_drafts"."content_envelope") = 'object'
     and jsonb_typeof("workshop_authoring_drafts"."content_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_authoring_drafts"."content_envelope" -> 'data') = 'object'
-  ) is true),
+  ) is true
+      and "workshop_authoring_drafts"."content_envelope" ->> 'schemaVersion' = '1'
+    ) is true),
 	CONSTRAINT "workshop_authoring_drafts_content_hash_format" CHECK ("workshop_authoring_drafts"."content_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "workshop_authoring_drafts_payload_bytes_nonnegative" CHECK ("workshop_authoring_drafts"."payload_bytes" between 0 and 9007199254740991),
 	CONSTRAINT "workshop_authoring_drafts_base_content_hash_format" CHECK ("workshop_authoring_drafts"."base_content_hash" ~ '^[0-9a-f]{64}$'),
@@ -869,12 +875,7 @@ CREATE TABLE "workshop_package_release_authoring_snapshots" (
     and jsonb_typeof("workshop_package_release_authoring_snapshots"."snapshot_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_package_release_authoring_snapshots"."snapshot_envelope" -> 'data') = 'object'
   ) is true
-        and "workshop_package_release_authoring_snapshots"."snapshot_envelope" ->> 'schemaVersion' = '1'
-        and "workshop_package_release_authoring_snapshots"."snapshot_envelope" #>> '{data,releaseId}' = "workshop_package_release_authoring_snapshots"."release_id"::text
-        and "workshop_package_release_authoring_snapshots"."snapshot_envelope" #>> '{data,sourceSubmissionId}'
-          = "workshop_package_release_authoring_snapshots"."source_submission_id"::text
-        and "workshop_package_release_authoring_snapshots"."snapshot_envelope" #>> '{data,sourceContentHash}'
-          = "workshop_package_release_authoring_snapshots"."source_content_hash") is true)
+        and "workshop_package_release_authoring_snapshots"."snapshot_envelope" ->> 'schemaVersion' = '1') is true)
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_package_release_entries" (
@@ -1309,25 +1310,7 @@ CREATE TABLE "workshop_release_publications" (
     and jsonb_typeof("workshop_release_publications"."input_envelope" -> 'data') = 'object'
   ) is true
       and "workshop_release_publications"."input_envelope" ->> 'schemaVersion' = '1'
-      and "workshop_release_publications"."input_envelope" #>> '{data,configuration}' = 'configured'
-      and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog}') = 'object'
-      and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog,schemaVersion}')
-        = 'number'
-      and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog,data}') = 'object'
-      and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalog,schemaVersion}' = '1'
-      and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'
       and "workshop_release_publications"."planned_release_id" is not null
-      and "workshop_release_publications"."input_envelope" #>> '{data,plannedReleaseId}'
-        = "workshop_release_publications"."planned_release_id"::text
-      and "workshop_release_publications"."input_envelope" #>> '{data,sourceLineage,releasePublicationId}'
-        = "workshop_release_publications"."release_publication_id"::text
-      and "workshop_release_publications"."input_envelope" #>> '{data,sourceLineage,approvalDecisionId}'
-        = "workshop_release_publications"."approval_decision_id"::text
-      and "workshop_release_publications"."input_envelope" #>> '{data,sourceLineage,submissionId}'
-        = "workshop_release_publications"."submission_id"::text
-      and "workshop_release_publications"."input_envelope" #>> '{data,sourceLineage,packageRecordId}'
-        = "workshop_release_publications"."package_record_id"::text
-      and "workshop_release_publications"."input_envelope" #>> '{data,sourceLineage,version}' = "workshop_release_publications"."version"
     ) is true),
 	CONSTRAINT "workshop_release_publications_planned_release_id_v7" CHECK ("workshop_release_publications"."planned_release_id" is null or "workshop_release_publications"."planned_release_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_release_publications_lease_shape" CHECK (("workshop_release_publications"."lease_generation" between 0 and 9007199254740991
@@ -1903,6 +1886,7 @@ CREATE TABLE "workshop_validation_runs" (
     and jsonb_typeof("workshop_validation_runs"."report_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_validation_runs"."report_envelope" -> 'data') = 'object'
   ) is true
+        and "workshop_validation_runs"."report_envelope" ->> 'schemaVersion' = '1'
       ))
       and ((
         "workshop_validation_runs"."status" = 'completed' and "workshop_validation_runs"."error_count" = 0
@@ -1921,6 +1905,7 @@ CREATE TABLE "workshop_validation_runs" (
     and jsonb_typeof("workshop_validation_runs"."submission_candidate_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_validation_runs"."submission_candidate_envelope" -> 'data') = 'object'
   ) is true
+        and "workshop_validation_runs"."submission_candidate_envelope" ->> 'schemaVersion' = '1'
       ))),
 	CONSTRAINT "workshop_validation_runs_timestamp_shape" CHECK ("workshop_validation_runs"."updated_at" >= "workshop_validation_runs"."created_at"
       and "workshop_validation_runs"."deadline_at" > "workshop_validation_runs"."created_at"
@@ -1929,11 +1914,7 @@ CREATE TABLE "workshop_validation_runs" (
       and (
         ("workshop_validation_runs"."status" = 'queued' and "workshop_validation_runs"."started_at" is null)
         or ("workshop_validation_runs"."status" in ('running', 'completed') and "workshop_validation_runs"."started_at" is not null)
-        or ("workshop_validation_runs"."status" = 'failed' and (
-          ("workshop_validation_runs"."report_envelope" #>> '{data,failure,code}'
-            is not distinct from 'workflow_start_failed')
-            = ("workshop_validation_runs"."started_at" is null)
-        ))
+        or "workshop_validation_runs"."status" = 'failed'
       )
       and (("workshop_validation_runs"."status" in ('completed', 'failed')) = ("workshop_validation_runs"."completed_at" is not null))
       and ("workshop_validation_runs"."started_at" is null or "workshop_validation_runs"."started_at" >= "workshop_validation_runs"."created_at")
@@ -1974,19 +1955,12 @@ CREATE TABLE "workshop_validation_snapshots" (
 	CONSTRAINT "workshop_validation_snapshots_source_hash_format" CHECK ("workshop_validation_snapshots"."source_draft_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "workshop_validation_snapshots_hash_format" CHECK ("workshop_validation_snapshots"."snapshot_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "workshop_validation_snapshots_content_envelope" CHECK ((
+      (
     jsonb_typeof("workshop_validation_snapshots"."content_envelope") = 'object'
     and jsonb_typeof("workshop_validation_snapshots"."content_envelope" -> 'schemaVersion') = 'number'
     and jsonb_typeof("workshop_validation_snapshots"."content_envelope" -> 'data') = 'object'
-  ) is true),
-	CONSTRAINT "workshop_validation_snapshots_frozen_evidence" CHECK ((
-      "workshop_validation_snapshots"."content_envelope" ->> 'schemaVersion' = '1'
-      and ("workshop_validation_snapshots"."content_envelope" #>> '{data,catalogHash}') ~ '^[0-9a-f]{64}$'
-      and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog}') = 'object'
-      and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog,schemaVersion}')
-        = 'number'
-      and "workshop_validation_snapshots"."content_envelope" #>> '{data,trustedCatalog,schemaVersion}' = '1'
-      and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog,data}') = 'object'
-      and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,assetSources}') = 'object'
+  ) is true
+      and "workshop_validation_snapshots"."content_envelope" ->> 'schemaVersion' = '1'
     ) is true),
 	CONSTRAINT "workshop_validation_snapshots_payload_bytes" CHECK ("workshop_validation_snapshots"."payload_bytes" between 1 and 9007199254740991)
 );

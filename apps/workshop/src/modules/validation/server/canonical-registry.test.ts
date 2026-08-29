@@ -5,6 +5,7 @@ import {
   ValidationCanonicalError,
   decodeValidationExecutionReport,
   decodeValidationSnapshot,
+  decodeValidationSnapshotWithLineage,
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
@@ -123,6 +124,18 @@ describe('validation canonical identities and code registry', () => {
         payloadBytes: new TextEncoder().encode(poisonedIdentity.canonicalJson).byteLength,
       },
     )).not.toThrow();
+    expect(() => decodeValidationSnapshotWithLineage(
+      poisonedEnvelope,
+      {
+        snapshotHash: poisonedIdentity.sha256,
+        payloadBytes: new TextEncoder().encode(poisonedIdentity.canonicalJson).byteLength,
+        packageRecordId: snapshot.packageRecordId,
+        workItemId: snapshot.workItemId,
+        draftId: snapshot.draftId,
+        revision: snapshot.revision,
+        sourceDraftHash: snapshot.sourceDraftHash,
+      },
+    )).toThrow(expect.objectContaining({ code: 'SNAPSHOT_LINEAGE_MISMATCH' }));
   });
 
   it('emits the current snapshot envelope with its canonical identity', () => {
