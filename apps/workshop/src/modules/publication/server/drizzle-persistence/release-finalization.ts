@@ -12,6 +12,7 @@ import {
 import semver from 'semver';
 import { z } from 'zod';
 
+import { workshopPackageTagsSchema } from '@/modules/content/domain';
 import {
   cardComponentIdSchemaV1,
   compareBinaryText,
@@ -490,6 +491,8 @@ function sameReleaseReplay(
     }),
   }).safeParse(build.envelope);
   if (!buildWire.success) return false;
+  const persistedTags = workshopPackageTagsSchema.safeParse(row.tags);
+  if (!persistedTags.success) return false;
   return row.releaseId === release.releaseId
     && row.releasePublicationId === release.releasePublicationId
     && row.buildId === build.data.buildId
@@ -507,6 +510,7 @@ function sameReleaseReplay(
     && row.version === lineage.version
     && row.displayName === content.package.displayName
     && row.summary === content.summary
+    && canonicalEqual(persistedTags.data, content.tags)
     && row.baseReleaseId === lineage.baseReleaseId
     && row.environment === release.environment
     && canonicalEqual(row.buildPlanEnvelope, buildWire.data.data.buildPlan)
@@ -928,6 +932,7 @@ export async function materializeRelease(
     version: lineage.version,
     displayName: content.package.displayName,
     summary: content.summary,
+    tags: content.tags,
     baseReleaseId: lineage.baseReleaseId,
     environment: release.environment,
     manifestEnvelope: manifest.manifest,

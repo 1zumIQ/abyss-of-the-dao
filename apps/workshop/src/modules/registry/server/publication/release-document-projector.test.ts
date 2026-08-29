@@ -204,6 +204,7 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
       publisherId,
     },
     summary: 'A complete snow package',
+    tags: ['story', 'visual'],
     dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: { 'daoyuan.future.component': '^1.0.0' },
     entries: {
@@ -617,6 +618,7 @@ async function signedProjectionFixture() {
         availability: 'available',
         displayName: projected.package.displayName,
         summary: projected.summary,
+        tags: projected.tags,
         publishedAt: times.built,
         counts: {
           dependencies: Object.keys(projected.dependencies).length,
@@ -857,6 +859,7 @@ describe('ReleaseDocument publication projector', () => {
       schemaVersion: 1,
       package: content.package,
       summary: content.summary,
+      tags: content.tags,
       artifact: {
         sha256: artifactHash,
         byteLength: 8_192,

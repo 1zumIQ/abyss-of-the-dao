@@ -29,6 +29,7 @@ const secondAssetHash = 'e'.repeat(64);
 function withReviewContent(options: Readonly<{
   version?: string;
   summary?: string;
+  tags?: AuthoringDraftDataV1['tags'];
   readme?: string | null;
   style?: string;
   styleOrder?: readonly string[];
@@ -65,6 +66,7 @@ function withReviewContent(options: Readonly<{
     ...base,
     version: options.version ?? '1.0.0',
     summary: options.summary ?? base.summary,
+    tags: options.tags ?? base.tags,
     dependencies: options.dependencies ?? base.dependencies,
     conflicts: options.conflicts ?? base.conflicts,
     readme: options.readme === undefined ? '# Snow\n\nOld line.\n' : options.readme,
@@ -230,6 +232,17 @@ describe('Workshop deterministic review diff', () => {
     expect(first.styleChanges[0]?.parts.some(({ kind }) => kind === 'removed')).toBe(true);
     expect(baseline).toEqual(beforeBaseline);
     expect(current).toEqual(beforeCurrent);
+  });
+
+  it('reports a tag-only change in the immutable package projection', () => {
+    const baseline = withReviewContent({ tags: ['story'] });
+    const current = withReviewContent({ tags: ['character', 'visual'] });
+
+    const diff = createReviewDiff({ baseline, current });
+
+    expect(diff.packageChanges).toEqual([
+      expect.objectContaining({ pointer: '/tags' }),
+    ]);
   });
 
   it('does not mislabel index shifts caused by deletion as moves', () => {

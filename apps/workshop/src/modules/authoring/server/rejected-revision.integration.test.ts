@@ -173,6 +173,7 @@ function createSubmissionEnvelope(
     data: {
       package: packageIdentity(packageType),
       summary: 'A rejected package that is ready for revision.',
+      tags: ['story'],
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: { 'mod:legacy.snow': '<2.0.0' },
       entries: { [entryId]: entry },
@@ -319,15 +320,16 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     await testDatabase.database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, environment,
+        content_hash, version, display_name, summary, tags, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at
       ) values (
         $1, '01890d57-02d8-7cc1-98a1-123456789a23',
         '01890d57-02d8-7cc1-98a1-123456789a24',
-        $2, $3, '1.0.0', 'Snow Workshop', 'A released Snow package.', 'preview',
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $4, 1,
+        $2, $3, '1.0.0', 'Snow Workshop', 'A released Snow package.',
+        $4::text[], 'preview',
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $5, 1,
         'Ed25519', 'preview-key', 'preview',
         '01890d57-02d8-7cc1-98a1-123456789a26', '2026-07-18T00:00:00Z'
       )
@@ -335,6 +337,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       baseReleaseId,
       packageRecordId,
       encoded.contentHash,
+      envelope.data.tags,
       '6'.repeat(64),
     ]);
     await testDatabase.database.query(`

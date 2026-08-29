@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getBasicSection,
+  saveBasicSection,
 } from './basic';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
@@ -138,6 +139,7 @@ describe('Workshop authoring browser transport compatibility', () => {
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A package',
+    tags: ['story', 'visual'],
     updatedAt: '2030-01-01T00:00:00.000Z',
   };
 
@@ -163,6 +165,44 @@ describe('Workshop authoring browser transport compatibility', () => {
 
     await expect(getBasicSection(draftId))
       .rejects.toThrow('服务器返回了不兼容的 Workshop 数据');
+  });
+
+  it('sends the current revision and controlled tags in the basic write body', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        revision: 8,
+        changed: true,
+        payloadBytes: 128,
+      },
+    }), {
+      headers: { 'Content-Type': 'application/json' },
+    }));
+
+    await expect(saveBasicSection(draftId, 7, {
+      version: '1.0.0',
+      displayName: 'Snow',
+      summary: 'A package',
+      tags: ['story', 'other'],
+    })).resolves.toMatchObject({ revision: 8, changed: true });
+
+    expect(request).toHaveBeenCalledWith(
+      `/workshop/api/drafts/${draftId}/basic`,
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            expectedRevision: 7,
+            version: '1.0.0',
+            displayName: 'Snow',
+            summary: 'A package',
+            tags: ['story', 'other'],
+          },
+        }),
+      }),
+    );
   });
 });
 

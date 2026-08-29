@@ -42,6 +42,7 @@ export function isPublicRegistryNotFound(
 export const loadPublicPackageDirectory = cache(async (
   query: string | null,
   type: PackageListQueryScopeV1['type'],
+  tag: PackageListQueryScopeV1['tag'],
   cursor: string | null,
 ) => {
   const registry = (await registryContext()).query;
@@ -51,6 +52,7 @@ export const loadPublicPackageDirectory = cache(async (
       packageListQueryCodec.encode({
         query,
         type,
+        tag,
         cursor,
         limit: 60,
       }),

@@ -19,6 +19,7 @@ const position = {
 const query = {
   query: 'café snow',
   type: 'dlc',
+  tag: 'story',
 } as const;
 
 const encodeCanonicalValue = (value: unknown): string => Buffer
@@ -38,10 +39,11 @@ describe('Workshop registry opaque cursor', () => {
     await expect(decodePackageListCursor(first, query)).resolves.toEqual(position);
   });
 
-  it('binds cursors to normalized query and type but not spelling-equivalent input', async () => {
+  it('binds cursors to normalized query, type, and tag', async () => {
     const cursor = await encodePackageListCursor(position, {
       query: '  cafe\u0301  snow  ',
       type: 'dlc',
+      tag: 'story',
     });
 
     await expect(decodePackageListCursor(cursor, query)).resolves.toEqual(position);
@@ -55,6 +57,13 @@ describe('Workshop registry opaque cursor', () => {
     await expect(decodePackageListCursor(cursor, {
       ...query,
       type: 'mod',
+    })).rejects.toMatchObject({
+      name: 'WorkshopRegistryError',
+      code: 'CURSOR_QUERY_MISMATCH',
+    });
+    await expect(decodePackageListCursor(cursor, {
+      ...query,
+      tag: 'visual',
     })).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'CURSOR_QUERY_MISMATCH',

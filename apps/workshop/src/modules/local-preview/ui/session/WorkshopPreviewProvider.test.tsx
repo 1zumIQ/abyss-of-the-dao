@@ -144,6 +144,7 @@ function packageItem(packageId: string): ConsumerDirectoryItemV1 {
       version: '1.0.0',
       displayName: 'Session-owned package',
       summary: 'Session-owned package fixture',
+      tags: ['gameplay'],
       publishedAt: '2026-08-24T00:00:00.000Z',
     },
     recentAvailableVersions: ['1.0.0'],

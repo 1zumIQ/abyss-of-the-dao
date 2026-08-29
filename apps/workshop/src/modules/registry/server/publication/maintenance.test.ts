@@ -133,6 +133,7 @@ async function packageFixture() {
       availability: 'available',
       displayName: 'Maintenance fixture',
       summary: 'A Registry maintenance package fixture',
+      tags: ['story'],
       publishedAt: '2026-07-20T00:00:00.000Z',
       counts: {
         dependencies: 1,

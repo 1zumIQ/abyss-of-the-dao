@@ -73,6 +73,7 @@ async function registryFixture(
         publisherId,
       },
       summary: `Consumer summary ${suffix}`,
+      tags: ['story'],
       artifact: {
         sha256: artifactSha256,
         byteLength: 2_048,
@@ -129,6 +130,7 @@ async function registryFixture(
         availability,
         displayName: document.package.displayName,
         summary: document.summary,
+        tags: document.tags,
         publishedAt: '2026-07-20T00:00:00.000Z',
         counts: {
           dependencies: 1,

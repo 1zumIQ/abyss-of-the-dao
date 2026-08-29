@@ -44,6 +44,7 @@ function release(
     availability?: 'available' | 'yanked';
     displayName?: string;
     summary?: string;
+    tags?: readonly ('story' | 'visual')[];
     publishedAt?: string;
     hashCharacter?: string;
   }> = {},
@@ -54,6 +55,7 @@ function release(
     version,
     displayName: input.displayName ?? `Release ${version}`,
     summary: input.summary ?? `Summary ${version}`,
+    tags: input.tags ?? ['story'],
     publishedAt: input.publishedAt ?? '2026-07-20T00:00:00.000000Z',
     counts: {
       dependencies: 1,
@@ -202,6 +204,7 @@ function listQuery(input: Readonly<{
   return packageListQueryCodec.encode({
     query: null,
     type: 'all',
+    tag: null,
     cursor: null,
     limit: 30,
     ...input,

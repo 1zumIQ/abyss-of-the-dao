@@ -38,6 +38,7 @@ const releaseSummary = Object.freeze({
   version,
   displayName: 'Winter',
   summary: 'Official winter content',
+  tags: ['story'] as ['story'],
   publishedAt,
 });
 const publisher = Object.freeze({
@@ -49,6 +50,7 @@ const modReleaseSummary = Object.freeze({
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'A quiet snow package',
+  tags: ['visual'] as ['visual'],
   publishedAt: '2026-07-18T02:00:00.000Z',
 });
 
@@ -60,6 +62,7 @@ function exactRelease(): PublicExactReleaseDetailV1 {
     availability: 'available',
     displayName: releaseSummary.displayName,
     summary: releaseSummary.summary,
+    tags: releaseSummary.tags,
     contentCounts: {
       worldbook: 1,
       character: 0,
@@ -249,7 +252,7 @@ describe('Workshop Registry HTTP handlers', () => {
       expect.any(Request),
       {
         schemaVersion: 1,
-        data: { query: 'winter', type: 'dlc', cursor: null, limit: 10 },
+        data: { query: 'winter', type: 'dlc', tag: null, cursor: null, limit: 10 },
       },
       environment,
     );

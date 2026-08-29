@@ -99,6 +99,7 @@ export function projectAuthoringEditorBasic(context: LoadedAuthoringDraftContext
     version: context.draft.version,
     displayName: context.draft.displayName,
     summary: context.draft.summary,
+    tags: context.draft.tags,
   };
   requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
   return boundedAuthoringResponse(

@@ -8,7 +8,8 @@ import {
 } from '../runtime/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '../runtime/entry-index-state';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-import { registerWorkshopOpenButton } from './open-button';
+import { registerWorkshopOpenButtonEvent } from './open-button-event';
+import { registerWorkshopSlashCommand } from './slash-command';
 
 import {
   bootstrapWorkshopTavern,
@@ -20,8 +21,12 @@ vi.mock('./owner-bridge', () => ({
   createWorkshopTavernOwnerBridge: vi.fn(() => Object.freeze({})),
 }));
 
-vi.mock('./open-button', () => ({
-  registerWorkshopOpenButton: vi.fn(),
+vi.mock('./open-button-event', () => ({
+  registerWorkshopOpenButtonEvent: vi.fn(),
+}));
+
+vi.mock('./slash-command', () => ({
+  registerWorkshopSlashCommand: vi.fn(),
 }));
 
 function registration() {
@@ -132,6 +137,7 @@ describe('Workshop Tavern global discovery', () => {
     const initializeGlobal = vi.fn((name: string, value: unknown) => {
       (window as unknown as Record<string, unknown>)[name] = value;
     });
+    const bootstrapSourceWindow = sourceWindow();
     const observedPublicApis: unknown[] = [];
     const onEntryState = () => {
       observedPublicApis.push((window as unknown as Record<string, unknown>)[
@@ -144,13 +150,13 @@ describe('Workshop Tavern global discovery', () => {
     let repeated: DaoyuanWorkshopRuntime;
     try {
       result = await bootstrapWorkshopTavern({
-        sourceWindow: sourceWindow(),
+        sourceWindow: bootstrapSourceWindow,
         moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
         registration: registration(),
         initializeGlobal,
       });
       repeated = await bootstrapWorkshopTavern({
-        sourceWindow: sourceWindow(),
+        sourceWindow: bootstrapSourceWindow,
         moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
         registration: registration(),
         initializeGlobal,
@@ -171,7 +177,16 @@ describe('Workshop Tavern global discovery', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBe(runtime.api);
     expect(observedPublicApis).toEqual([runtime.api]);
-    expect(registerWorkshopOpenButton).toHaveBeenCalledWith(runtime.open);
+    expect(registerWorkshopSlashCommand).toHaveBeenCalledTimes(2);
+    expect(registerWorkshopSlashCommand).toHaveBeenCalledWith(
+      bootstrapSourceWindow,
+      runtime.open,
+    );
+    expect(registerWorkshopOpenButtonEvent).toHaveBeenCalledTimes(2);
+    expect(registerWorkshopOpenButtonEvent).toHaveBeenCalledWith(
+      bootstrapSourceWindow,
+      runtime.open,
+    );
   });
 
   it('rejects a missing publisher before creating host side effects', async () => {

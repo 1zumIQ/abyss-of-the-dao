@@ -269,6 +269,7 @@ type MaterializedReleaseSummaryLike = Readonly<{
   version: string;
   displayName: string;
   summary: string;
+  tags: RegistryAvailablePackageReleaseV1['tags'];
   publishedAt: string;
   availability: 'available' | 'yanked';
 }>;
@@ -280,6 +281,8 @@ function releaseSummariesMatch(
   return left.version === right.version
     && left.displayName === right.displayName
     && left.summary === right.summary
+    && left.tags.length === right.tags.length
+    && left.tags.every((tag, index) => right.tags[index] === tag)
     && left.publishedAt === right.publishedAt
     && left.availability === right.availability;
 }
@@ -820,6 +823,7 @@ function releaseSummary(
     version: release.version,
     displayName: release.displayName,
     summary: release.summary,
+    tags: release.tags,
     publishedAt: release.publishedAt,
     availability: release.availability,
   });
@@ -836,6 +840,7 @@ function exactRelease(
     version: release.version,
     displayName: release.displayName,
     summary: release.summary,
+    tags: release.tags,
     publishedAt: release.publishedAt,
     contentCounts: {
       worldbook: release.counts.worldbookEntries,
@@ -884,6 +889,7 @@ function consumerExactRelease(
     version: materialized.version,
     displayName: materialized.displayName,
     summary: materialized.summary,
+    tags: materialized.tags,
     publishedAt: materialized.publishedAt,
     availability: materialized.availability,
     contentCounts: materialized.contentCounts,
@@ -1331,6 +1337,7 @@ export function createPublicIndexQuery(
   type DirectoryListInput = Readonly<{
     query: string | null;
     type: 'all' | 'dlc' | 'mod';
+    tag: RegistryAvailablePackageReleaseV1['tags'][number] | null;
     cursor: string | null;
     limit: number;
     publisherId: string | null;
@@ -1340,6 +1347,7 @@ export function createPublicIndexQuery(
     const cursorScope = {
       query: input.query,
       type: input.type,
+      tag: input.tag,
       publisherId: input.publisherId,
     };
     const after = input.cursor === null
@@ -1365,6 +1373,7 @@ export function createPublicIndexQuery(
       });
     const selected = directoryCandidates.filter((candidate) => (
       (input.type === 'all' || candidate.package.type === input.type)
+      && (input.tag === null || candidate.latestRelease.tags.includes(input.tag))
       && (
         input.publisherId === null
         || candidate.package.publisher?.publisherId === input.publisherId
@@ -1425,6 +1434,7 @@ export function createPublicIndexQuery(
       return list({
         ...input,
         type: 'mod',
+        tag: null,
         publisherId: publisher.publisherId,
       });
     },
@@ -1435,6 +1445,7 @@ export function createPublicIndexQuery(
       const result = await list({
         ...input,
         type: 'mod',
+        tag: null,
         publisherId: publisher.publisherId,
       });
       return materializedPublisherPageSchemaV1.parse({ publisher, packages: result });
@@ -1484,6 +1495,7 @@ export function createPublicIndexQuery(
       const packages = await consumerList({
         ...input,
         type: 'mod',
+        tag: null,
         publisherId: publisher.publisherId,
       });
       return consumerPublisherPageSchemaV1.parse({ publisher, packages });
@@ -1543,6 +1555,7 @@ export function createPublicIndexQuery(
             version: candidate.latestRelease.version,
             displayName: candidate.latestRelease.displayName,
             summary: candidate.latestRelease.summary,
+            tags: candidate.latestRelease.tags,
             publishedAt: candidate.latestRelease.publishedAt,
           },
           publisher: publicPublisher(candidate.workshopPackage.publisher),

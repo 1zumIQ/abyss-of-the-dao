@@ -16,6 +16,8 @@ import {
   packageSummarySchema,
   packageTitleSchema,
   sha256Schema,
+  workshopPackageTagIdSchema,
+  workshopPackageTagsSchema,
 } from '@/modules/content/domain';
 import {
   assetPathSchemaV1,
@@ -201,6 +203,7 @@ export const opaqueRegistryCursorSchemaV1 = z.string()
 export const packageListQueryScopeSchemaV1 = z.object({
   query: registrySearchQuerySchemaV1.default(null),
   type: packageListTypeFilterSchemaV1.default('all'),
+  tag: workshopPackageTagIdSchema.nullable().default(null),
 });
 
 export const packageListQueryDataSchemaV1 = z.object({
@@ -279,6 +282,7 @@ export const publicReleaseSummarySchemaV1 = z.object({
   version: packageVersionSchema,
   displayName: packageTitleSchema,
   summary: packageSummarySchema,
+  tags: workshopPackageTagsSchema,
   publishedAt: z.iso.datetime({ offset: true }),
 });
 
@@ -552,6 +556,7 @@ export const publicReleaseOverviewSchemaV1 = z.object({
   availability: registryReleaseAvailabilitySchemaV1,
   displayName: packageTitleSchema,
   summary: packageSummarySchema,
+  tags: workshopPackageTagsSchema,
   contentCounts: publicReleaseContentCountsSchemaV1,
   relationCounts: publicReleaseRelationCountsSchemaV1,
   hasReadme: z.boolean(),

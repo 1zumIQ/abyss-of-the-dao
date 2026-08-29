@@ -83,6 +83,7 @@ export function createReviewTestDraft(): AuthoringDraftDataV1 {
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
+    tags: ['story', 'visual'],
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     entries: {

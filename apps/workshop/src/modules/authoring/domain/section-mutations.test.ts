@@ -31,6 +31,7 @@ describe('Draft section mutation contracts', () => {
         version: '1.1.0',
         displayName: 'Snow',
         summary: 'Summary',
+        tags: ['story', 'visual'],
         additiveDataField: true,
       },
     })).toEqual({
@@ -41,6 +42,7 @@ describe('Draft section mutation contracts', () => {
         version: '1.1.0',
         displayName: 'Snow',
         summary: 'Summary',
+        tags: ['story', 'visual'],
       },
     });
     expect(updateDraftBasicCommandSchemaV1.safeParse({
@@ -51,6 +53,7 @@ describe('Draft section mutation contracts', () => {
         version: '1.1.0',
         displayName: 'Snow',
         summary: 'Summary',
+        tags: ['story'],
       },
     }).success).toBe(false);
   });
@@ -60,6 +63,7 @@ describe('Draft section mutation contracts', () => {
       version: 'work in progress',
       displayName: 'New',
       summary: 'Summary',
+      tags: ['story', 'visual'],
     });
     const readme = updateDraftReadme(basic, '# README\n');
 
@@ -67,6 +71,7 @@ describe('Draft section mutation contracts', () => {
       version: 'work in progress',
       displayName: 'New',
       summary: 'Summary',
+      tags: ['story', 'visual'],
       readme: '# README\n',
       entries: {},
       assets: {},
@@ -83,6 +88,7 @@ describe('Draft section mutation contracts', () => {
         version: '1.1.0',
         displayName,
         summary,
+        tags: ['story'],
         additiveDataField: true,
       },
     });
@@ -98,6 +104,7 @@ describe('Draft section mutation contracts', () => {
         version: '1.1.0',
         displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
         summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
+        tags: ['story'],
       },
     });
     expect(updateDraftBasicCommandSchemaV1.safeParse(command(
