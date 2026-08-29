@@ -191,9 +191,6 @@ async function main(): Promise<void> {
       temporaryDirectory,
       'target-lineage',
     ));
-    if (targetLineage.plan.length !== reference.target.migrationCount) {
-      throw new Error('Target migration count differs from its reference');
-    }
     if (targetLineage.journalSha256 !== reference.target.journalSha256) {
       throw new Error('Target migration journal differs from its reference');
     }

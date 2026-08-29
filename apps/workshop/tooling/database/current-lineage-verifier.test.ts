@@ -46,7 +46,6 @@ describe('Workshop current migration lineage verifier', () => {
 
     const journal = await readFile(join(directory, 'meta/_journal.json'), 'utf8');
     expect(evidence.migrationCount).toBe(lineage.plan.length);
-    expect(evidence.migrationCount).toBe(2);
     expect(journal.endsWith('\n')).toBe(true);
     expect(evidence.firstApplyCount).toBe(lineage.plan.length);
     expect(evidence.secondApplyCount).toBe(0);

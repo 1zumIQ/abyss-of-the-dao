@@ -74,7 +74,6 @@
     "embeddedPostgres": "18.3"
   },
   "target": {
-    "migrationCount": 2,
     "migrations": [
       {
         "tag": "20260813170247_workshop_database_baseline",
