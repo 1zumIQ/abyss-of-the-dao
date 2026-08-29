@@ -37,6 +37,7 @@ function editor(
     draft: {
       draftId: '01890f00-0000-7000-8000-000000000002',
       revision: 3,
+      displayName: '测试作品',
       frozen: false,
       updatedAt: '2026-08-29T00:00:00+08:00',
     },

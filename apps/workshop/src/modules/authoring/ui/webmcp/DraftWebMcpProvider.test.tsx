@@ -13,7 +13,7 @@ import type {
   WebMcpTool,
 } from '@daoyuan/webmcp/registration';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type {
   WorkshopAuthoringBasicValueV1,
@@ -51,6 +51,7 @@ function editor(
     draft: {
       draftId: '01890f00-0000-7000-8000-000000000002',
       revision: 3,
+      displayName: '测试作品',
       frozen: false,
       updatedAt: '2026-08-29T00:00:00+08:00',
     },
@@ -111,6 +112,38 @@ function installModelContext(activeTools: Map<string, WebMcpTool>) {
 function ReleaseAnchor() {
   useDraftWebMcpStructuralAnchor('release');
   return null;
+}
+
+function LifecycleWebMcpProvider({
+  api,
+  children,
+  coordinator,
+}: Readonly<{
+  api: Partial<WorkshopDraftToolApi>;
+  children: ReactNode;
+  coordinator: DraftMutationCoordinator;
+}>) {
+  const [currentEditor, setCurrentEditor] = useState(editor());
+  return (
+    <DraftWebMcpProvider
+      coordinator={coordinator}
+      editor={currentEditor}
+      api={api}
+      onSubmitted={() => setCurrentEditor((current) => ({
+        ...current,
+        stage: 'awaiting_review',
+        draft: { ...current.draft, frozen: true },
+        permissions: {
+          ...current.permissions,
+          canEdit: false,
+          canValidate: false,
+          canSubmit: false,
+        },
+      }))}
+    >
+      {children}
+    </DraftWebMcpProvider>
+  );
 }
 
 function BasicPort({ editable = true }: Readonly<{ editable?: boolean }>) {
@@ -440,13 +473,12 @@ describe('DraftWebMcpProvider', () => {
     }));
 
     render(
-      <DraftWebMcpProvider
+      <LifecycleWebMcpProvider
         coordinator={coordinator}
-        editor={currentEditor}
         api={{ submitDraft: submitDraftMock }}
       >
         <ReleaseAnchor />
-      </DraftWebMcpProvider>,
+      </LifecycleWebMcpProvider>,
     );
 
     await waitForTools(

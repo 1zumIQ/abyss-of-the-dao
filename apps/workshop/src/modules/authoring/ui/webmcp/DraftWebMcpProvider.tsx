@@ -17,6 +17,7 @@ import {
 import type { z } from 'zod';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
 import type { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
 import type {
@@ -46,6 +47,8 @@ type DraftWebMcpBindingContextValue = Readonly<{
 
 const DraftWebMcpBindingContext = createContext<DraftWebMcpBindingContextValue | null>(null);
 
+function ignoreSubmittedDraft(): void {}
+
 function reportRegistrationFailure(error: unknown): void {
   const reporter: unknown = Reflect.get(globalThis, 'reportError');
   if (typeof reporter === 'function') {
@@ -59,6 +62,9 @@ export interface DraftWebMcpProviderProps extends PropsWithChildren {
   coordinator: DraftMutationCoordinator;
   editor?: WorkshopAuthoringEditorReadModelV1;
   api?: Partial<WorkshopDraftToolApi>;
+  onSubmitted?: (
+    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
+  ) => void;
 }
 
 export function DraftWebMcpProvider({
@@ -66,13 +72,13 @@ export function DraftWebMcpProvider({
   children,
   coordinator,
   editor,
+  onSubmitted = ignoreSubmittedDraft,
 }: DraftWebMcpProviderProps) {
   const bindingSequence = useRef(0);
   const bindingRef = useRef<CurrentDraftSectionBinding | null>(null);
   const structuralAnchorSequence = useRef(0);
   const structuralAnchorsRef = useRef(new Map<number, string>());
   const [currentBinding, setCurrentBinding] = useState<CurrentDraftSectionBinding | null>(null);
-  const [submittedDraftId, setSubmittedDraftId] = useState<string | null>(null);
 
   const registerCurrentSection = useCallback<RegisterCurrentSectionPort>((port) => {
     bindingSequence.current += 1;
@@ -112,13 +118,8 @@ export function DraftWebMcpProvider({
     bindingRef.current = null;
     setCurrentBinding(null);
   }, []);
-  const onSubmitted = useCallback(() => {
-    if (editor) setSubmittedDraftId(editor.draft.draftId);
-  }, [editor]);
-
   const mutationToolsEnabled = editor !== undefined
-    && !editor.draft.frozen
-    && submittedDraftId !== editor.draft.draftId;
+    && !editor.draft.frozen;
 
   useEffect(() => {
     if (!editor || !getWebMcpModelContext(document)) return undefined;

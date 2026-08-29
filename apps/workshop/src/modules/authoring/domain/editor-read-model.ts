@@ -305,6 +305,7 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
   draft: z.strictObject({
     draftId: workshopDraftIdSchema,
     revision: z.number().int().nonnegative().safe(),
+    displayName: packageTitleInputSchema,
     frozen: z.boolean(),
     updatedAt: timestampSchema,
   }),

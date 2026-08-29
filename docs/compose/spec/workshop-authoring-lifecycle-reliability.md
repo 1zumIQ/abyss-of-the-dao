@@ -109,7 +109,7 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 ## Tasks
 
 - [x] T1: 统一 Basic Information current contract 与 WebMCP 工具 — acceptance: form、mutation、inspect/update 共用一份字段 schema/type，WebMCP strict 且 tags 完整保真，旧 shape 失败关闭且没有兼容 reader（covers: S2, S6, S7）
-- [ ] T2: 建立唯一 editor lifecycle owner 与显式标题投影 — acceptance: shell 与 WebMCP 消费同一 current editor；UI/WebMCP 提交后立即刷新，focus/online 和短暂发布状态按边界同步，displayName 不再靠断言猜测（covers: S3, S7; depends: T1）
+- [x] T2: 建立唯一 editor lifecycle owner 与显式标题投影 — acceptance: shell 与 WebMCP 消费同一 current editor；UI/WebMCP 提交后立即刷新，focus/online 和短暂发布状态按边界同步，displayName 不再靠断言猜测（covers: S3, S7; depends: T1）
 - [ ] T3: 为两类创建命令实现 current-only 精确重放 — acceptance: 相同 actor/request/command 顺序或并发重试返回同一创建结果且只占一次 quota；同一请求 ID 的不同命令稳定失败；schema/baseline/snapshots 同步（covers: S4, S7）
 - [ ] T4: 提供作品 ID 冲突字段反馈并复用创建请求身份 — acceptance: slug 冲突聚焦并关联作品 ID 字段；不确定结果保留 request ID，修改创建身份后生成新 ID；续版入口使用同一逻辑（covers: S4, S5, S7; depends: T3）
 - [ ] T5: 删除 Review diff 假边界并稳定 WebMCP 行为测试 — acceptance: raw diff 直接从 content-diff owner 导入，Review 不再 re-export；测试等待真实注册事件并覆盖 current tags（covers: S6, S7; depends: T1）

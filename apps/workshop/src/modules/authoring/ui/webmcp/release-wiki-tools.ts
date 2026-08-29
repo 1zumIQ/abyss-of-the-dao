@@ -104,24 +104,19 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
         '无法提交当前草稿，请重新读取后再试。',
         async () => {
           throwIfAborted(executeSignal(invocation));
-          let submitted = false;
-          try {
-            return await structural(
-              runtime,
-              input.expectedRevision,
-              async (expectedRevision) => {
-                const outcome = await runtime.api.submitDraft(
-                  runtime.draftId,
-                  expectedRevision,
-                );
-                submitted = outcome.outcome === 'submitted';
-                return { ...outcome, revision: outcome.validation.revision };
-              },
-              ['release'],
-            );
-          } finally {
-            if (submitted) runtime.onSubmitted();
-          }
+          return structural(
+            runtime,
+            input.expectedRevision,
+            async (expectedRevision) => {
+              const outcome = await runtime.api.submitDraft(
+                runtime.draftId,
+                expectedRevision,
+              );
+              if (outcome.outcome === 'submitted') runtime.onSubmitted(outcome);
+              return { ...outcome, revision: outcome.validation.revision };
+            },
+            ['release'],
+          );
         },
       ),
     }));
