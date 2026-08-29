@@ -94,6 +94,7 @@ const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
 class DraftEditorLifecycleStore {
   readonly #draftId: string;
   #editor: WorkshopAuthoringEditorReadModelV1 | null;
+  #refreshGeneration = 0;
   readonly #listeners = new Set<() => void>();
 
   constructor(
@@ -111,7 +112,29 @@ class DraftEditorLifecycleStore {
     return () => this.#listeners.delete(listener);
   };
 
+  beginRefresh(): number {
+    this.#refreshGeneration += 1;
+    return this.#refreshGeneration;
+  }
+
   replace(
+    next: WorkshopAuthoringEditorReadModelV1,
+    expectedRevision: number,
+  ): boolean {
+    this.#refreshGeneration += 1;
+    return this.#replaceCurrent(next, expectedRevision);
+  }
+
+  replaceRefresh(
+    next: WorkshopAuthoringEditorReadModelV1,
+    expectedRevision: number,
+    generation: number,
+  ): boolean {
+    if (generation !== this.#refreshGeneration) return false;
+    return this.#replaceCurrent(next, expectedRevision);
+  }
+
+  #replaceCurrent(
     next: WorkshopAuthoringEditorReadModelV1,
     expectedRevision: number,
   ): boolean {
@@ -130,6 +153,7 @@ class DraftEditorLifecycleStore {
     ) => WorkshopAuthoringEditorReadModelV1,
   ): void {
     if (!this.#editor) return;
+    this.#refreshGeneration += 1;
     this.#editor = transform(this.#editor);
     this.#emit();
   }
@@ -171,9 +195,15 @@ export function DraftEditorProvider({
   const replaceEditor = useCallback((next: WorkshopAuthoringEditorReadModelV1) => {
     return editorLifecycle.replace(next, coordinator.getSnapshot().revision);
   }, [coordinator, editorLifecycle]);
-  const refreshEditor = useCallback(async () => replaceEditor(
-    await getEditorShell(draftId),
-  ), [draftId, replaceEditor]);
+  const refreshEditor = useCallback(async () => {
+    const generation = editorLifecycle.beginRefresh();
+    const next = await getEditorShell(draftId);
+    return editorLifecycle.replaceRefresh(
+      next,
+      coordinator.getSnapshot().revision,
+      generation,
+    );
+  }, [coordinator, draftId, editorLifecycle]);
   const applySubmittedDraft = useCallback((
     outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
   ) => {
@@ -318,10 +348,21 @@ export function DraftEditorProvider({
     if (currentEditor?.stage !== 'approved' && currentEditor?.stage !== 'publishing') {
       return undefined;
     }
-    const interval = window.setInterval(() => {
-      void refreshEditor().catch(() => undefined);
-    }, 5_000);
-    return () => window.clearInterval(interval);
+    let active = true;
+    let timeout = window.setTimeout(() => void poll(), 5_000);
+    async function poll() {
+      try {
+        await refreshEditor();
+      } catch {
+        // Focus/online and the next bounded poll remain the recovery paths.
+      } finally {
+        if (active) timeout = window.setTimeout(() => void poll(), 5_000);
+      }
+    }
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
   }, [currentEditor?.stage, refreshEditor]);
 
   useEffect(() => {
