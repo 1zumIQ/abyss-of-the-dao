@@ -141,6 +141,34 @@ describe('Tavern entry import mutation', () => {
     expect(imported.draft.styles).toEqual({ 'assets/winter.css': '.snow {}' });
   });
 
+  it('keeps Tavern memo whitespace without producing an invalid Draft display name', () => {
+    const current = createBlankAuthoringDraft('Snow');
+    const candidates = importCandidates({
+      entries: {
+        51: {
+          uid: 51,
+          comment: '人物详情: 楚瑶 ',
+          content: '人物设定',
+        },
+      },
+    });
+
+    const imported = importDraftEntries(
+      current,
+      { mode: 'append', entries: candidates },
+      identities([importedEntryA]),
+    );
+
+    expect(imported.draft.entries[importedEntryA]).toMatchObject({
+      type: 'worldbook',
+      content: {
+        displayName: '人物详情: 楚瑶',
+        worldbook: { comment: '人物详情: 楚瑶 ' },
+      },
+    });
+    expect(authoringDraftDataSchemaV1.safeParse(imported.draft).success).toBe(true);
+  });
+
   it('replaces only entries and ordering while resolving duplicate Regex IDs', () => {
     const current = currentDraft();
     const candidates = importCandidates([

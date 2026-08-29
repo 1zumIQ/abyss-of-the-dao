@@ -88,6 +88,39 @@ describe('parseTavernJsonImport', () => {
     }));
   });
 
+  it('preserves a Tavern memo while reporting the trimmed Workshop display name', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        51: {
+          uid: 51,
+          comment: '人物详情: 楚瑶 ',
+          content: '人物设定',
+        },
+      },
+    }), {
+      mode: 'append',
+      existingEntries: [],
+    });
+
+    expect(preview.canImport).toBe(true);
+    expect(preview.entries).toEqual([
+      expect.objectContaining({
+        type: 'worldbook',
+        content: {
+          worldbook: expect.objectContaining({
+            comment: '人物详情: 楚瑶 ',
+          }),
+        },
+      }),
+    ]);
+    expect(preview.issues).toContainEqual(expect.objectContaining({
+      severity: 'warning',
+      code: 'compatibility-conversion',
+      path: '/entries/51/comment',
+      message: expect.stringContaining('条目名称'),
+    }));
+  });
+
   it('projects native single and bulk Regex exports with SillyTavern legacy placement semantics', () => {
     const single = parseTavernJsonImport(JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174000',
