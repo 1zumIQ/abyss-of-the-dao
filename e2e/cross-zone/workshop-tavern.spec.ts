@@ -737,6 +737,8 @@ async function installWorkshopBootstrap(
             },
             getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
             getPresetManager: () => null,
+            getOneCharacter: async () => undefined,
+            selectCharacterById: async () => undefined,
             reloadCurrentChat: async () => undefined,
           };
         },

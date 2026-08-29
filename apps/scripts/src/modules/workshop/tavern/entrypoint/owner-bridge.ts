@@ -77,6 +77,8 @@ const optionalBridgeFunctions = [
 const requiredOwnerContextFunctions = [
   'getRequestHeaders',
   'getPresetManager',
+  'getOneCharacter',
+  'selectCharacterById',
   'reloadCurrentChat',
 ] as const;
 
@@ -1383,8 +1385,14 @@ async function mutateWorkshopCharacterRegexes(
   ) {
     throwMutationConflict('Workshop character Regex mutation is incompatible');
   }
+  const getOneCharacter = writeState.context.getOneCharacter;
+  const selectCharacterById = writeState.context.selectCharacterById;
   const reloadCurrentChat = writeState.context.reloadCurrentChat;
-  if (typeof reloadCurrentChat !== 'function') {
+  if (
+    typeof getOneCharacter !== 'function'
+    || typeof selectCharacterById !== 'function'
+    || typeof reloadCurrentChat !== 'function'
+  ) {
     throw new TypeError('SillyTavern character refresh is unavailable');
   }
   assertCurrentCharacterEditorCanMutate(writeState.character);
@@ -1402,6 +1410,12 @@ async function mutateWorkshopCharacterRegexes(
     writeState.context,
     mutation.target.avatar,
     persistedOrderedRaw,
+  );
+  await getOneCharacter.call(writeState.context, mutation.target.avatar);
+  await selectCharacterById.call(
+    writeState.context,
+    mutation.target.sessionIndex,
+    { switchMenu: false },
   );
   await reloadCurrentChat.call(writeState.context);
   confirmCurrentCharacterRegexState(
