@@ -124,7 +124,8 @@ export function PackageCoverControl({
             <div className="c-basic-cover__metadata">
               <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
               <span>
-                {cover.width} × {cover.height} · {formatBytes(cover.byteLength)}
+                {cover.width} × {cover.height}{' '}
+                <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength)}</span>
               </span>
             </div>
             <Button
