@@ -1,14 +1,29 @@
 ---
 feature: workshop-entry-image-immediate-save
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: codex/ui
-commits: df142e786497ceb8a1095cc3656364b0752b390a..df142e786497ceb8a1095cc3656364b0752b390a
+commits: df142e786497ceb8a1095cc3656364b0752b390a..3c09bf326a445a1280969372d19a54149bd948ee
 ---
 
 # Workshop 条目图片上传后立即保存
 
 ## Report
+
+- Delivered the exact empty-entry direct-drop flow: after the existing image upload, normalization, and
+  package draft asset attachment returns an asset ID, the controlled entry value receives the image and
+  the existing entry controller flushes immediately.
+- Entry-save failure keeps the uploaded image visible and projects the existing retryable save error;
+  retry uses the existing coordinator path. No image-specific recovery state or duplicate error UI was added.
+- Existing-image operations, modal selection, image metadata/order changes, and ordinary autosave timing are
+  unchanged.
+- Verification passed: focused Vitest (2 files, 28 tests), focused ESLint, Workshop typecheck, and the
+  pre-commit affected suite (40/40 tasks; Workshop unit 524 files/4059 tests, workflow 8/8, Cloudflare
+  workflow 34/34).
+- Fresh independent review of the frozen range found no actionable issues and approved specification
+  compliance, correctness/data integrity, codebase consistency, and complexity proportionality. It
+  explicitly found no overengineering: the production change adds only the narrow callback wiring needed
+  to reuse the existing entry controller and save/retry ownership.
 
 ## [S1] Problem
 
@@ -41,4 +56,4 @@ commits: df142e786497ceb8a1095cc3656364b0752b390a..df142e786497ceb8a1095cc365636
 
 - [x] T1: 建立空条目直接拖放的失败回归 — acceptance: asset attach 成功后，不推进计时器也会立即提交包含第一张图片的 entry；保存失败时图片仍可见并出现既有可重试保存状态 (covers: S2)
 - [x] T2: 实现直接拖放上传后的本地更新与立即 flush — acceptance: 复用 entry controller 和既有错误状态，仅直接拖放路径改变保存时机，无新服务端合同或状态机 (covers: S2; depends: T1)
-- [ ] T3: 完成聚焦验证和独立复杂度审查 — acceptance: 相关组件测试、Workshop 类型检查与 lint 通过；reviewer 分别确认规格符合性、正确性、代码库一致性，并明确确认新增复杂度与问题规模相称 (covers: S2, S3; depends: T2)
+- [x] T3: 完成聚焦验证和独立复杂度审查 — acceptance: 相关组件测试、Workshop 类型检查与 lint 通过；reviewer 分别确认规格符合性、正确性、代码库一致性，并明确确认新增复杂度与问题规模相称 (covers: S2, S3; depends: T2)
