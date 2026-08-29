@@ -317,7 +317,13 @@ async function createVerifierFixture(
             worldbook: {
               ...createDymodTestWorldbook(),
               ...(entryMarkdownAsset
-                ? { content: `![Body only](${entryMarkdownAsset.url})` }
+                ? {
+                    content: [
+                      '<context data-origin="author">Snow falls.</context>',
+                      '',
+                      `![Body only](${entryMarkdownAsset.url})`,
+                    ].join('\n'),
+                  }
                 : {}),
             },
             images,
@@ -627,12 +633,20 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toMatchObject({ materials: [{}] });
   });
 
-  it('accepts an asset referenced only by entry Markdown', async () => {
-    await expect(transportVerifier().verify({
+  it('accepts raw HTML and an asset referenced only by entry Markdown', async () => {
+    const verified = await transportVerifier().verify({
       plan: entryMarkdownFixture.plan,
       registrySnapshot: entryMarkdownFixture.registrySnapshot,
       artifacts: [entryMarkdownFixture.transfer],
-    })).resolves.toMatchObject({ materials: [{}] });
+    });
+
+    expect(verified.materials[0]?.entries[0]?.content).toMatchObject({
+      worldbook: {
+        content: expect.stringContaining(
+          '<context data-origin="author">Snow falls.</context>',
+        ),
+      },
+    });
   });
 
   it('requires an exact transfer for restore-signed bodies', async () => {

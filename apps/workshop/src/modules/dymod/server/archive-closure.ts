@@ -249,9 +249,12 @@ function assertResourceClosure(
   const referencedAssetIds = new Set(
     workshopDymodPackageReleaseRootAssetIds(manifest.payload.assets),
   );
-  const addMarkdownReferences = (source: string) => {
+  const addMarkdownReferences = (
+    source: string,
+    { allowRawHtml }: Readonly<{ allowRawHtml: boolean }>,
+  ) => {
     const inspection = inspectMarkdownResourceReferences(source);
-    if (inspection.rawHtmlRanges.length > 0) {
+    if (!allowRawHtml && inspection.rawHtmlRanges.length > 0) {
       throw new TypeError('Compiled Markdown raw HTML is forbidden');
     }
     for (const reference of inspection.references) {
@@ -289,11 +292,11 @@ function assertResourceClosure(
         }
         referencedAssetIds.add(assetId);
       }
-      addMarkdownReferences(document.worldbook.content);
+      addMarkdownReferences(document.worldbook.content, { allowRawHtml: true });
     }
     const readme = textFiles.get('README.md');
     if (readme !== undefined) {
-      addMarkdownReferences(readme);
+      addMarkdownReferences(readme, { allowRawHtml: false });
     }
 
     for (const [path, css] of textFiles) {

@@ -93,7 +93,6 @@ export const dymodContentCompilerErrorCodeSchema = z.enum([
   'ASSET_CLOSURE_INVALID',
   'PUBLIC_BLOB_CLOSURE_INVALID',
   'README_RAW_HTML_FORBIDDEN',
-  'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
   'CSS_IMPORT_FORBIDDEN',
   'RESOURCE_REFERENCE_INVALID',
   'CONTENT_SERIALIZATION_FAILED',
@@ -111,7 +110,6 @@ const ERROR_MESSAGES = {
   ASSET_CLOSURE_INVALID: 'Dymod asset references are not closed',
   PUBLIC_BLOB_CLOSURE_INVALID: 'Dymod public Blob metadata is not closed',
   README_RAW_HTML_FORBIDDEN: 'Dymod README raw HTML is forbidden',
-  ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN: 'Dymod entry Markdown raw HTML is forbidden',
   CSS_IMPORT_FORBIDDEN: 'Dymod CSS imports are forbidden',
   RESOURCE_REFERENCE_INVALID: 'Dymod resource reference is invalid',
   CONTENT_SERIALIZATION_FAILED: 'Dymod content serialization failed',
@@ -274,11 +272,11 @@ function compilePackageMarkdown(
   source: string,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
-  rawHtmlErrorCode: 'README_RAW_HTML_FORBIDDEN' | 'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
+  rawHtmlErrorCode?: 'README_RAW_HTML_FORBIDDEN',
 ): string {
   try {
     const inspection = inspectMarkdownResourceReferences(source);
-    if (inspection.rawHtmlRanges.length > 0) {
+    if (rawHtmlErrorCode !== undefined && inspection.rawHtmlRanges.length > 0) {
       throw new DymodContentCompilerError(rawHtmlErrorCode);
     }
     for (const reference of inspection.references) {
@@ -371,7 +369,6 @@ function compileEntryContent(
       entry.content.worldbook.content,
       assetsByPath,
       referencedAssetIds,
-      'ENTRY_MARKDOWN_RAW_HTML_FORBIDDEN',
     );
     const projection = projectPublishedWorldbookEntityV1(
       {
