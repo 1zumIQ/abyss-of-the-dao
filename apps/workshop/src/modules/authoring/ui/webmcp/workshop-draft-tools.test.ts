@@ -743,6 +743,7 @@ describe('createWorkshopDraftTools', () => {
         version: '1.0.0',
         displayName: '跨标签页内容',
         summary: '必须重新载入整个编辑器',
+        tags: [],
         updatedAt: '2026-08-29T00:02:00+08:00',
       }));
       const tools = createWorkshopDraftTools({
