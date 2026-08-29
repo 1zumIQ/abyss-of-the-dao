@@ -1,12 +1,48 @@
 ---
 feature: workshop-worldbook-display-index-projection
-status: in-progress
+status: delivered
 updated: 2026-08-30
 branch: codex/ui
-commits: uncommitted
+commits: c0c0472c39f05daabf30a900b5f500bb9ed3052f..eeedca8e863d75a5779fa1e85be6629be1aa7366
 ---
 
 # Workshop Worldbook Display Index Projection
+
+## Report
+
+### What built
+
+- Worldbook projector 继续严格解码当前 DYM 正文，但不再把源端 UI 展示元数据
+  `extensions.display_index` 误判为目标行为能力；任意 schema 合法的非负值都得到与零值相同的 Tavern
+  target projection。
+- `ReleaseDocument.ordering.worldbookOrder` 保持唯一目标安装/写入顺序 owner，目标宿主按该数组顺序分配本地
+  index；其它当前 writer 无法表达的真实行为仍然失败关闭。
+- 没有增加兼容 reader、迁移、alias、dual write、canonicalization、schema 版本或第二排序状态，也没有改写或
+  重新发布任何已签名内容。
+
+### Verification
+
+- Test-first 证明：新回归在旧实现上仅因 projectability 的非零 `display_index` 分支抛出
+  `Workshop entry uses settings unavailable in the supported Tavern API`；同文件其余 3 项通过。修复后聚焦测试
+  4/4 通过。
+- Catalog unit 42 文件 / 257 测试、Catalog typecheck/lint、Scripts Tavern Controller 1 文件 / 70 测试、
+  Scripts typecheck/lint 与 `pnpm build:script` 全部通过。
+- 真实公开“地球拓展”1.0.1 ReleaseDocument 只读投影：187 个 Worldbook entries 中 186 个为非零
+  `display_index`，187/187 完成投影，`preservedOrder=true`，未重写签名内容。
+- 显式 `pnpm check:affected` 与实现提交的 pre-commit hook 均为 40/40 tasks 通过；后者完整包含 Workshop
+  524 文件 / 4068 测试。
+- 全新独立 reviewer 对冻结范围
+  `c0c0472c39f05daabf30a900b5f500bb9ed3052f..eeedca8e863d75a5779fa1e85be6629be1aa7366`
+  未发现可执行问题，Spec compliance、Correctness/security/data integrity、Codebase consistency、
+  Complexity/overengineering 与 Overall verdict 均为 PASS。
+
+### Journey log
+
+1. 真实失败定位在 apply 前的 projectability 复核，不是依赖求解或实际写入阶段。
+2. 公开 release 的 187 个条目中有 186 个非零索引，但其安装顺序已经由 `worldbookOrder` 完整拥有。
+3. 新回归在旧实现上只命中 `display_index` 拒绝，删除该错误边界后投影等价性立即通过。
+4. 签入的 SillyTavern/JS-Slash-Runner 源码确认该字段属于源 UI 顺序，而目标 writer 按数组位置分配本地索引。
+5. 独立审查沿 schema、transport、Controller、adapter 到 vendored writer 复核完整链路并给出无问题 PASS。
 
 ## [S1] Problem
 
@@ -59,4 +95,4 @@ Tavern projector 却把任何非零 `display_index` 当作归一化写入 API �
 
 - [x] T1: 固化非零 display index 的投影不变性回归 — acceptance: 只改变 schema 合法的 `display_index` 时，公开 Tavern target projection 与零值完全相同；测试先在旧实现上因 projectability 拒绝而失败 (covers: S2.1, S2.2, S2.3)
 - [x] T2: 收敛 Worldbook projectability 到真实行为边界 — acceptance: projector 忽略 `display_index`，继续严格解码当前正文并拒绝其它无法表达的行为，不增加兼容分支、迁移或第二排序 owner (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: 验证共享 runtime 与真实 release 闭包 — acceptance: Catalog 聚焦测试、类型与 lint、受影响检查和真实 ReleaseDocument 全量投影均 fresh PASS，独立 reviewer 对 spec compliance、correctness 与 codebase consistency 无 critical finding (covers: S2.3; depends: T2)
+- [x] T3: 验证共享 runtime 与真实 release 闭包 — acceptance: Catalog 聚焦测试、类型与 lint、受影响检查和真实 ReleaseDocument 全量投影均 fresh PASS，独立 reviewer 对 spec compliance、correctness 与 codebase consistency 无 critical finding (covers: S2.3; depends: T2)
