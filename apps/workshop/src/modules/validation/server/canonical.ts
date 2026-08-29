@@ -22,12 +22,15 @@ export class ValidationCanonicalError extends Error {
   constructor(readonly code:
     | 'CATALOG_HASH_MISMATCH'
     | 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
+    | 'SNAPSHOT_LINEAGE_MISMATCH'
     | 'REPORT_HASH_MISMATCH'
     | 'SNAPSHOT_HASH_MISMATCH') {
     super(code === 'CATALOG_HASH_MISMATCH'
       ? 'Validation snapshot does not match its trusted catalog hash'
       : code === 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
         ? 'Validation snapshot byte length does not match its canonical content'
+        : code === 'SNAPSHOT_LINEAGE_MISMATCH'
+          ? 'Validation snapshot does not match its relational lineage'
         : code === 'REPORT_HASH_MISMATCH'
           ? 'Validation report hash does not match its canonical content'
           : 'Validation snapshot hash does not match its canonical content');
@@ -112,6 +115,32 @@ export function decodeValidationSnapshot(
     snapshotHash: persistedIdentity.sha256,
     payloadBytes,
   };
+}
+
+export function decodeValidationSnapshotWithLineage(
+  persisted: unknown,
+  expected: Readonly<{
+    snapshotHash: string;
+    payloadBytes: number;
+    packageRecordId: string;
+    workItemId: string;
+    draftId: string;
+    revision: number;
+    sourceDraftHash: string;
+  }>,
+): EncodedValidationSnapshot {
+  const decoded = decodeValidationSnapshot(persisted, expected);
+  const snapshot = decoded.envelope.data;
+  if (
+    snapshot.packageRecordId !== expected.packageRecordId
+    || snapshot.workItemId !== expected.workItemId
+    || snapshot.draftId !== expected.draftId
+    || snapshot.revision !== expected.revision
+    || snapshot.sourceDraftHash !== expected.sourceDraftHash
+  ) {
+    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
+  }
+  return decoded;
 }
 
 export function encodeValidationExecutionReport(

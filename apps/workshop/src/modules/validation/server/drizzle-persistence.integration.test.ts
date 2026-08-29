@@ -392,7 +392,7 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop validation persistence', () => {
-  it('truthfully fails a queued run when its claimed Workflow start fails', async () => {
+  it('leaves terminal report semantics to the verified application codec', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const snapshot = createValidValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
@@ -421,6 +421,7 @@ describe('Drizzle Workshop validation persistence', () => {
         },
       },
     };
+    const reportHash = sha256CanonicalJson(reportWithoutFailureCode).sha256;
     await expect(testDatabase.database.query(`
       update workshop_validation_runs
       set status = 'failed',
@@ -434,9 +435,29 @@ describe('Drizzle Workshop validation persistence', () => {
       where validation_run_id = $3
     `, [
       JSON.stringify(reportWithoutFailureCode),
-      'a'.repeat(64),
+      reportHash,
       validationTestIds.validationRunId,
-    ])).rejects.toThrow();
+    ])).resolves.toBeDefined();
+
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
+  });
+
+  it('truthfully fails a queued run when its claimed Workflow start fails', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const snapshot = createValidValidationSnapshot();
+    const { snapshotHash } = encodeValidationSnapshot(snapshot);
+    const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
+    const claim = await inTransaction((transaction) => dispatch.claimValidation(
+      transaction,
+      validationTestIds.validationRunId,
+    ));
+    if (claim === null) throw new Error('Expected a validation dispatch claim');
 
     await expect(inTransaction((transaction) => dispatch.failValidation(
       transaction,
@@ -785,9 +806,7 @@ describe('Drizzle Workshop validation persistence', () => {
       alter table workshop_validation_snapshots
         disable trigger workshop_validation_snapshots_quota_insert;
       alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_validate_insert;
-      alter table workshop_validation_snapshots
-        disable trigger workshop_validation_snapshots_sources_complete;
+        disable trigger workshop_validation_snapshots_insert_guard;
     `);
     try {
       for (let index = 0; index < 100; index += 1) {
@@ -818,9 +837,7 @@ describe('Drizzle Workshop validation persistence', () => {
         alter table workshop_validation_snapshots
           enable trigger workshop_validation_snapshots_quota_insert;
         alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_validate_insert;
-        alter table workshop_validation_snapshots
-          enable trigger workshop_validation_snapshots_sources_complete;
+          enable trigger workshop_validation_snapshots_insert_guard;
       `);
     }
 
@@ -1013,6 +1030,61 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(claimed.value.value.snapshot.draft).toEqual(
       authoringDraftCodec.encode(createValidValidationDraft()),
     );
+  });
+
+  it('stores only Snapshot outer format and leaves nested semantics to its codec', async () => {
+    const encoded = encodeValidationSnapshot(createValidValidationSnapshot());
+    const envelope = structuredClone(encoded.envelope) as {
+      schemaVersion: number;
+      data: {
+        trustedCatalog: { schemaVersion: number };
+        catalogHash: string;
+      };
+    };
+    envelope.data.trustedCatalog.schemaVersion = 2;
+    envelope.data.catalogHash = sha256CanonicalJson(
+      envelope.data.trustedCatalog,
+    ).sha256;
+    const identity = sha256CanonicalJson(envelope);
+    const payloadBytes = new TextEncoder().encode(identity.canonicalJson).byteLength;
+    const snapshotId = '01890d57-02d8-7cc1-98a1-123456789acf';
+    const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ace';
+
+    await expect(testDatabase.database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id
+      ) values ($1, $2, $3, $4, 7, $5, $6, $7::jsonb, $8, $9)
+    `, [
+      snapshotId,
+      validationTestIds.packageRecordId,
+      validationTestIds.workItemId,
+      validationTestIds.draftId,
+      encoded.envelope.data.sourceDraftHash,
+      identity.sha256,
+      JSON.stringify(envelope),
+      payloadBytes,
+      profileId,
+    ])).resolves.toBeDefined();
+
+    await expect(testDatabase.database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+      ) values ($1, $2, $3, $4)
+    `, [
+      validationRunId,
+      snapshotId,
+      activeWorkshopValidationRuleset.rulesetVersion,
+      profileId,
+    ])).resolves.toBeDefined();
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor,
+      validationRunId,
+    }))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
   });
 
   it('preserves a verified report wire hash while normalizing additive fields', async () => {

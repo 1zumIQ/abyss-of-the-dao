@@ -288,6 +288,11 @@ async function failValidation(
     contentEnvelope: workshopValidationSnapshots.contentEnvelope,
     payloadBytes: workshopValidationSnapshots.payloadBytes,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
+    packageRecordId: workshopValidationSnapshots.packageRecordId,
+    workItemId: workshopValidationSnapshots.workItemId,
+    draftId: workshopValidationSnapshots.draftId,
+    revision: workshopValidationSnapshots.revision,
+    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
     rulesetVersion: workshopValidationRuns.rulesetVersion,
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
@@ -315,7 +320,14 @@ async function failValidation(
       || Buffer.byteLength(canonicalSnapshot, 'utf8') !== identity.payloadBytes
     ) return false;
     const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
-    if (canonicalHash(snapshot.trustedCatalog) !== snapshot.catalogHash) return false;
+    if (
+      canonicalHash(snapshot.trustedCatalog) !== snapshot.catalogHash
+      || snapshot.packageRecordId !== identity.packageRecordId
+      || snapshot.workItemId !== identity.workItemId
+      || snapshot.draftId !== identity.draftId
+      || snapshot.revision !== identity.revision
+      || snapshot.sourceDraftHash !== identity.sourceDraftHash
+    ) return false;
     reportEnvelope = validationExecutionReportCodec.encode(
       validationExecutionReportDataSchemaV1.parse({
         validationRunId: claim.work.validationRunId,

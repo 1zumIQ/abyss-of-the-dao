@@ -20,9 +20,12 @@ import {
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@/platform/database/schema/validation';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
-import { decodeValidationExecutionReport } from './canonical';
+import {
+  decodeValidationExecutionReport,
+  decodeValidationSnapshotWithLineage,
+} from './canonical';
 import type {
   PersistedValidationRunRead,
   ReadValidationRunRecord,
@@ -44,11 +47,14 @@ export async function decodePersistedValidationRun(
   run: RunRow,
 ): Promise<PersistedValidationRunRead | null> {
   const [lineage] = await transaction.select({
+    snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
+    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
+    packageRecordId: workshopValidationSnapshots.packageRecordId,
+    workItemId: workshopValidationSnapshots.workItemId,
     draftId: workshopValidationSnapshots.draftId,
     revision: workshopValidationSnapshots.revision,
-    catalogHash: sql<string>`${workshopValidationSnapshots.contentEnvelope}
-      #>> '{data,catalogHash}'`,
+    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
     currentRevision: workshopAuthoringDrafts.revision,
     currentWorkflowStatus: workshopPackageVersionWorkflows.status,
     draftFrozenAt: workshopAuthoringDrafts.frozenAt,
@@ -66,7 +72,19 @@ export async function decodePersistedValidationRun(
 
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
-    const catalogHash = sha256Schema.parse(lineage.catalogHash);
+    const snapshot = decodeValidationSnapshotWithLineage(
+      lineage.snapshotEnvelope,
+      {
+        snapshotHash,
+        payloadBytes: lineage.snapshotPayloadBytes,
+        packageRecordId: lineage.packageRecordId,
+        workItemId: lineage.workItemId,
+        draftId: lineage.draftId,
+        revision: lineage.revision,
+        sourceDraftHash: lineage.sourceDraftHash,
+      },
+    ).envelope.data;
+    const catalogHash = sha256Schema.parse(snapshot.catalogHash);
     let reportHash: string | null = null;
     let report: ValidationExecutionReportDataV1 | null = null;
     if (run.reportEnvelope !== null) {

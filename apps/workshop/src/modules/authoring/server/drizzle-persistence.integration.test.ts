@@ -2733,6 +2733,14 @@ describe('Drizzle Workshop authoring persistence', () => {
         content_type: 'application/json',
       }],
     });
+    await expect(database.query(`
+      insert into workshop_blob_cleanup_sources (
+        cleanup_batch_id, source_release_publication_id
+      ) values ($1, $2)
+    `, [
+      cleanupBatchId,
+      '01890d57-02d8-7cc1-98a1-123456789aef',
+    ])).rejects.toThrow('child changes require one parent transition');
     await expect(database.query(
       'select 1 from workshop_registry_publication_requests where request_id = $1',
       [registryRequestId],

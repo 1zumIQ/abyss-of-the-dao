@@ -441,7 +441,10 @@ BEGIN
 		AND NOT (
 			OLD.package_record_id IS NOT NULL
 			AND NEW.package_record_id IS NULL
-			AND pg_trigger_depth() > 1
+			AND NOT EXISTS (
+				SELECT 1 FROM workshop_packages
+				WHERE package_record_id = OLD.package_record_id
+			)
 		) THEN
 		RAISE EXCEPTION 'Workshop image upload intent package lineage is immutable'
 			USING ERRCODE = '23514';
@@ -450,7 +453,10 @@ BEGIN
 		AND NOT (
 			OLD.draft_id IS NOT NULL
 			AND NEW.draft_id IS NULL
-			AND pg_trigger_depth() > 1
+			AND NOT EXISTS (
+				SELECT 1 FROM workshop_authoring_drafts
+				WHERE draft_id = OLD.draft_id
+			)
 		) THEN
 		RAISE EXCEPTION 'Workshop image upload intent draft lineage is immutable'
 			USING ERRCODE = '23514';
@@ -614,7 +620,10 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_package_identity_delete()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-	IF pg_trigger_depth() <= 1 THEN
+	IF EXISTS (
+		SELECT 1 FROM workshop_packages
+		WHERE package_record_id = OLD.package_record_id
+	) THEN
 		RAISE EXCEPTION 'Workshop package identities can only be deleted with their unpublished package root'
 			USING ERRCODE = '23514';
 	END IF;
@@ -928,19 +937,17 @@ BEGIN
 		OR build_row.build_plan_hash IS DISTINCT FROM publication_row.input_hash
 		OR build_row.object_inventory_hash IS DISTINCT FROM publication_row.object_plan_hash
 		OR build_row.artifact_object_id IS DISTINCT FROM NEW.artifact_object_id
-		OR build_row.build_envelope #> '{data,signedManifest,manifest}'
-			IS DISTINCT FROM NEW.manifest_envelope
 		OR build_row.build_envelope #>> '{data,signedManifest,sha256}'
 			IS DISTINCT FROM NEW.manifest_hash
-		OR (build_row.build_envelope #>> '{data,signedManifest,byteLength}')::bigint
-			IS DISTINCT FROM NEW.manifest_byte_length
+		OR build_row.build_envelope #>> '{data,signedManifest,byteLength}'
+			IS DISTINCT FROM NEW.manifest_byte_length::text
 		OR build_row.build_envelope #>> '{data,signedManifest,signature,algorithm}'
 			IS DISTINCT FROM NEW.signature_algorithm
 		OR build_row.build_envelope #>> '{data,signedManifest,signature,keyId}'
 			IS DISTINCT FROM NEW.signing_key_id
 		OR build_row.build_envelope #>> '{data,signedManifest,signature,trustDomain}'
 			IS DISTINCT FROM NEW.trust_domain THEN
-		RAISE EXCEPTION 'Workshop PackageRelease must preserve its durable build'
+		RAISE EXCEPTION 'Workshop PackageRelease must preserve its durable build identity'
 			USING ERRCODE = '23514';
 	END IF;
 	SELECT * INTO artifact_row
@@ -949,26 +956,19 @@ BEGIN
 		AND object_id = NEW.artifact_object_id;
 	IF artifact_row.kind IS DISTINCT FROM 'artifact'
 		OR artifact_row.status IS DISTINCT FROM 'verified'
+		OR artifact_row.environment IS DISTINCT FROM NEW.environment
 		OR artifact_row.sha256 IS DISTINCT FROM
 			build_row.build_envelope #>> '{data,artifact,sha256}'
-		OR artifact_row.byte_length IS DISTINCT FROM
-			(build_row.build_envelope #>> '{data,artifact,byteLength}')::bigint THEN
+		OR artifact_row.byte_length::text IS DISTINCT FROM
+			build_row.build_envelope #>> '{data,artifact,byteLength}' THEN
 		RAISE EXCEPTION 'Workshop PackageRelease artifact identity is not verified'
 			USING ERRCODE = '23514';
 	END IF;
 	SELECT content_hash INTO submission_content_hash
 	FROM workshop_submissions
 	WHERE submission_id = publication_row.submission_id;
-	IF submission_content_hash IS DISTINCT FROM NEW.content_hash
-		OR NEW.base_release_id::text IS DISTINCT FROM
-			publication_row.input_envelope #>> '{data,sourceLineage,baseReleaseId}'
-		OR NEW.environment::text IS DISTINCT FROM
-			publication_row.input_envelope #>> '{data,environment}'
-		OR NEW.signing_key_id IS DISTINCT FROM
-			publication_row.input_envelope #>> '{data,keyId}'
-		OR NEW.trust_domain IS DISTINCT FROM
-			publication_row.input_envelope #>> '{data,trustDomain}' THEN
-		RAISE EXCEPTION 'Workshop PackageRelease output does not match its canonical sources'
+	IF submission_content_hash IS DISTINCT FROM NEW.content_hash THEN
+		RAISE EXCEPTION 'Workshop PackageRelease output does not match its submission'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
@@ -1028,7 +1028,10 @@ BEGIN
 		AND NOT (
 			OLD.package_record_id IS NOT NULL
 			AND NEW.package_record_id IS NULL
-			AND pg_trigger_depth() > 1
+			AND NOT EXISTS (
+				SELECT 1 FROM workshop_packages
+				WHERE package_record_id = OLD.package_record_id
+			)
 		) THEN
 		RAISE EXCEPTION 'Workshop private image package lineage is immutable'
 			USING ERRCODE = '23514';
@@ -1232,7 +1235,7 @@ DECLARE
 	database_now timestamp with time zone := statement_timestamp();
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1 AND NOT EXISTS (
+		IF NOT EXISTS (
 			SELECT 1 FROM workshop_release_publications
 			WHERE release_publication_id = OLD.release_publication_id
 		) THEN
@@ -1405,8 +1408,7 @@ DECLARE
 	artifact_row record;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1
-			AND NOT EXISTS (
+		IF NOT EXISTS (
 				SELECT 1
 				FROM workshop_release_publications AS publication
 				JOIN workshop_packages AS package
@@ -1450,75 +1452,15 @@ BEGIN
 		OR artifact_row.status IS DISTINCT FROM 'planned'
 		OR artifact_row.sha256 IS NULL
 		OR artifact_row.byte_length IS NULL
-		OR artifact_row.sha256 IS DISTINCT FROM
-			NEW.build_envelope #>> '{data,artifact,sha256}'
-		OR artifact_row.byte_length IS DISTINCT FROM
-			(NEW.build_envelope #>> '{data,artifact,byteLength}')::bigint
 		OR artifact_row.build_plan_hash IS DISTINCT FROM NEW.build_plan_hash
 		OR artifact_row.object_inventory_hash IS DISTINCT FROM NEW.object_inventory_hash THEN
 		RAISE EXCEPTION 'Workshop publication build must freeze under its active artifact fence'
-			USING ERRCODE = '23514';
-	END IF;
-	IF NEW.build_envelope #>> '{data,buildId}' IS DISTINCT FROM NEW.build_id::text
-		OR NEW.build_envelope #>> '{data,releasePublicationId}'
-			IS DISTINCT FROM NEW.release_publication_id::text
-		OR NEW.build_envelope #>> '{data,buildPlanHash}' IS DISTINCT FROM NEW.build_plan_hash
-		OR NEW.build_envelope #>> '{data,buildProfileHash}' IS DISTINCT FROM NEW.build_profile_hash
-		OR NEW.build_envelope #>> '{data,objectInventoryHash}'
-			IS DISTINCT FROM NEW.object_inventory_hash
-		OR NEW.build_envelope #>> '{data,artifactObjectId}'
-			IS DISTINCT FROM NEW.artifact_object_id::text
-		OR (NEW.build_envelope #>> '{data,builtAt}')::timestamp with time zone
-			IS DISTINCT FROM NEW.built_at THEN
-		RAISE EXCEPTION 'Workshop publication build envelope does not match its relational identity'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_validate_publication_build_seal_commit()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	publication_row record;
-	object_count integer;
-	build_count integer;
-BEGIN
-	SELECT object_plan_count, object_plan_hash, object_plan_sealed_at, input_hash
-	INTO publication_row
-	FROM workshop_release_publications
-	WHERE release_publication_id = NEW.release_publication_id;
-	IF NOT FOUND THEN RETURN NEW; END IF;
-	SELECT count(*)::integer INTO object_count
-	FROM workshop_release_publication_objects
-	WHERE release_publication_id = NEW.release_publication_id;
-	SELECT count(*)::integer INTO build_count
-	FROM workshop_publication_builds AS build
-	WHERE build.release_publication_id = NEW.release_publication_id
-		AND build.build_plan_hash = publication_row.input_hash
-		AND build.object_inventory_hash = publication_row.object_plan_hash
-		AND build.build_envelope #> '{data,assetObjectIds}' = (
-			SELECT coalesce(jsonb_agg(object_id::text ORDER BY object_id), '[]'::jsonb)
-			FROM workshop_release_publication_objects
-			WHERE release_publication_id = NEW.release_publication_id
-				AND kind = 'asset'
-		);
-	IF publication_row.object_plan_sealed_at IS NULL THEN
-		IF object_count <> 0 OR build_count <> 0 THEN
-			RAISE EXCEPTION 'Workshop publication objects and build must be sealed atomically'
-				USING ERRCODE = '23514';
-		END IF;
-	ELSIF object_count IS DISTINCT FROM publication_row.object_plan_count
-		OR build_count IS DISTINCT FROM 1 THEN
-		RAISE EXCEPTION 'Workshop publication seal must close one complete build and ledger'
-			USING ERRCODE = '23514';
-	END IF;
-	RETURN NEW;
-END;
-$function$;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_registry_head()
  RETURNS trigger
@@ -1995,7 +1937,7 @@ DECLARE
 	database_now timestamp with time zone := statement_timestamp();
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1 AND NOT EXISTS (
+		IF NOT EXISTS (
 			SELECT 1 FROM workshop_packages
 			WHERE package_record_id = OLD.package_record_id
 		) THEN
@@ -2074,15 +2016,7 @@ BEGIN
 			AND build.build_plan_hash = NEW.input_hash
 			AND build.object_inventory_hash = NEW.object_plan_hash
 			AND artifact.kind = 'artifact'
-			AND artifact.sha256 = build.build_envelope #>> '{data,artifact,sha256}'
-			AND artifact.byte_length =
-				(build.build_envelope #>> '{data,artifact,byteLength}')::bigint
-			AND build.build_envelope #> '{data,assetObjectIds}' = (
-				SELECT coalesce(jsonb_agg(object_id::text ORDER BY object_id), '[]'::jsonb)
-				FROM workshop_release_publication_objects
-				WHERE release_publication_id = NEW.release_publication_id
-					AND kind = 'asset'
-			);
+			AND artifact.status = 'planned';
 		IF matching_build_count IS DISTINCT FROM 1 THEN
 			RAISE EXCEPTION 'Workshop publication must seal one complete build with its ledger'
 				USING ERRCODE = '23514';
@@ -2156,8 +2090,7 @@ DECLARE
 	publication_row record;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1
-			AND NOT EXISTS (
+		IF NOT EXISTS (
 				SELECT 1 FROM workshop_packages
 				WHERE package_record_id = OLD.package_record_id
 			)
@@ -2260,7 +2193,7 @@ DECLARE
 	package_type workshop_package_type;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1 AND NOT EXISTS (
+		IF NOT EXISTS (
 			SELECT 1 FROM workshop_submissions
 			WHERE submission_id = OLD.submission_id
 		) THEN
@@ -2324,27 +2257,15 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_snapshot_private_source()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-	snapshot_row record;
-	object_row record;
-	source_value jsonb;
+	snapshot_draft_id uuid;
+	object_state workshop_private_image_object_state;
 BEGIN
-	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1
-			AND NOT EXISTS (
-				SELECT 1 FROM workshop_packages
-				WHERE package_record_id = OLD.package_record_id
-			) THEN
-			RETURN OLD;
-		END IF;
-		RAISE EXCEPTION 'Workshop validation snapshot sources are immutable'
-			USING ERRCODE = '23514';
-	END IF;
 	IF TG_OP = 'UPDATE' THEN
 		RAISE EXCEPTION 'Workshop validation snapshot sources are immutable'
 			USING ERRCODE = '23514';
 	END IF;
-	SELECT snapshot.content_envelope, snapshot.draft_id
-	INTO snapshot_row
+	SELECT snapshot.draft_id
+	INTO snapshot_draft_id
 	FROM workshop_validation_snapshots AS snapshot
 	WHERE snapshot.snapshot_id = NEW.snapshot_id
 		AND snapshot.package_record_id = NEW.package_record_id
@@ -2356,38 +2277,18 @@ BEGIN
 		RAISE EXCEPTION 'Workshop validation snapshot sources are already sealed'
 			USING ERRCODE = '23514';
 	END IF;
-	source_value := snapshot_row.content_envelope #>
-		ARRAY['data', 'assetSources', 'asset_' || NEW.asset_id::text];
-	SELECT object.environment, object.blob_id, object.sha256, object.mime_type,
-		object.normalizer_version, object.width, object.height, object.byte_length,
-		object.state
-	INTO object_row
+	SELECT object.state
+	INTO object_state
 	FROM workshop_private_image_objects AS object
 	WHERE object.package_record_id = NEW.package_record_id
 		AND object.private_object_id = NEW.private_object_id
 		AND object.blob_id = NEW.blob_id
 	FOR SHARE;
-	IF NOT FOUND
-		OR object_row.state IS DISTINCT FROM 'active'
-		OR source_value IS NULL
-		OR source_value ->> 'kind' IS DISTINCT FROM 'draft_private'
-		OR source_value ->> 'privateObjectId'
-			IS DISTINCT FROM NEW.private_object_id::text
-		OR source_value ->> 'environment'
-			IS DISTINCT FROM object_row.environment::text
-		OR source_value ->> 'blobId' IS DISTINCT FROM object_row.blob_id
-		OR source_value ->> 'sha256' IS DISTINCT FROM object_row.sha256
-		OR source_value ->> 'mimeType' IS DISTINCT FROM object_row.mime_type
-		OR source_value ->> 'normalizerVersion'
-			IS DISTINCT FROM object_row.normalizer_version
-		OR source_value ->> 'width' IS DISTINCT FROM object_row.width::text
-		OR source_value ->> 'height' IS DISTINCT FROM object_row.height::text
-		OR source_value ->> 'byteLength'
-			IS DISTINCT FROM object_row.byte_length::text
+	IF object_state IS DISTINCT FROM 'active'
 		OR NOT EXISTS (
 			SELECT 1
 			FROM workshop_draft_private_image_references AS reference
-			WHERE reference.draft_id = snapshot_row.draft_id
+			WHERE reference.draft_id = snapshot_draft_id
 				AND reference.package_record_id = NEW.package_record_id
 				AND reference.asset_id = NEW.asset_id
 				AND reference.private_object_id = NEW.private_object_id
@@ -2405,8 +2306,7 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_snapshot_private_source_delete(
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-	IF pg_trigger_depth() > 1
-		AND (
+	IF (
 			NOT EXISTS (
 				SELECT 1
 				FROM workshop_packages AS package
@@ -2435,7 +2335,7 @@ DECLARE
 	run_row record;
 BEGIN
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1 AND NOT EXISTS (
+		IF NOT EXISTS (
 			SELECT 1 FROM workshop_packages
 			WHERE package_record_id = OLD.package_record_id
 		) THEN
@@ -2448,9 +2348,8 @@ BEGIN
 		RAISE EXCEPTION 'Workshop submissions are immutable'
 			USING ERRCODE = '23514';
 	END IF;
-	SELECT run.status, run.error_count, run.submission_candidate_envelope,
-		run.submission_content_hash, snapshot.package_record_id,
-		snapshot.work_item_id
+	SELECT run.status, run.error_count, run.submission_content_hash,
+		snapshot.package_record_id, snapshot.work_item_id
 	INTO run_row
 	FROM workshop_validation_runs AS run
 	JOIN workshop_validation_snapshots AS snapshot
@@ -2462,11 +2361,7 @@ BEGIN
 		OR run_row.error_count IS DISTINCT FROM 0
 		OR run_row.submission_content_hash IS DISTINCT FROM NEW.content_hash
 		OR run_row.package_record_id IS DISTINCT FROM NEW.package_record_id
-		OR run_row.work_item_id IS DISTINCT FROM NEW.work_item_id
-		OR run_row.submission_candidate_envelope #>> '{data,package,id}'
-			IS DISTINCT FROM NEW.package_id
-		OR run_row.submission_candidate_envelope #>> '{data,package,version}'
-			IS DISTINCT FROM NEW.version THEN
+		OR run_row.work_item_id IS DISTINCT FROM NEW.work_item_id THEN
 		RAISE EXCEPTION 'Workshop submission does not bind its validated candidate'
 			USING ERRCODE = '23514';
 	END IF;
@@ -2496,7 +2391,7 @@ BEGIN
 		RAISE EXCEPTION 'Workshop submission private image references are immutable'
 			USING ERRCODE = '23514';
 	END IF;
-	IF pg_trigger_depth() > 1 AND NOT EXISTS (
+	IF NOT EXISTS (
 		SELECT 1 FROM workshop_submissions
 		WHERE submission_id = OLD.submission_id
 	) THEN
@@ -2579,8 +2474,7 @@ BEGIN
 		RETURN NEW;
 	END IF;
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1
-			AND NOT EXISTS (
+		IF NOT EXISTS (
 				SELECT 1
 				FROM workshop_publisher_profiles AS profile
 				WHERE profile.profile_id = OLD.profile_id
@@ -2617,9 +2511,6 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_validation_run()
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
-DECLARE
-	snapshot_row record;
-	finding_counts record;
 BEGIN
 	IF TG_OP = 'INSERT' THEN
 		IF NEW.status IS DISTINCT FROM 'queued'
@@ -2633,16 +2524,6 @@ BEGIN
 				USING ERRCODE = '23514';
 		END IF;
 		RETURN NEW;
-	END IF;
-	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1 AND NOT EXISTS (
-			SELECT 1 FROM workshop_validation_snapshots
-			WHERE snapshot_id = OLD.snapshot_id
-		) THEN
-			RETURN OLD;
-		END IF;
-		RAISE EXCEPTION 'Workshop validation run history is immutable'
-			USING ERRCODE = '23514';
 	END IF;
 	IF NEW.validation_run_id IS DISTINCT FROM OLD.validation_run_id
 		OR NEW.snapshot_id IS DISTINCT FROM OLD.snapshot_id
@@ -2720,7 +2601,9 @@ BEGIN
 			RAISE EXCEPTION 'Workshop validation Workflow start failure lost its dispatch fence'
 				USING ERRCODE = '23514';
 		END IF;
-	ELSIF OLD.status = 'running' AND NEW.status IN ('completed', 'failed') THEN
+		RETURN NEW;
+	END IF;
+	IF OLD.status = 'running' AND NEW.status IN ('completed', 'failed') THEN
 		IF OLD.claim_expires_at <= statement_timestamp()
 			OR NEW.workflow_run_id IS DISTINCT FROM OLD.workflow_run_id
 			OR NEW.claim_token IS DISTINCT FROM OLD.claim_token
@@ -2734,116 +2617,10 @@ BEGIN
 			RAISE EXCEPTION 'Workshop validation run finalization lost its claim fence'
 				USING ERRCODE = '23514';
 		END IF;
-	ELSE
-		RAISE EXCEPTION 'Invalid Workshop validation run state transition'
-			USING ERRCODE = '23514';
+		RETURN NEW;
 	END IF;
-	SELECT snapshot.*
-		INTO snapshot_row
-		FROM workshop_validation_snapshots AS snapshot
-		WHERE snapshot.snapshot_id = NEW.snapshot_id;
-		IF NOT FOUND
-			OR NEW.report_envelope ->> 'schemaVersion' IS DISTINCT FROM '1'
-			OR NEW.report_envelope #>> '{data,validationRunId}'
-				IS DISTINCT FROM NEW.validation_run_id::text
-			OR NEW.report_envelope #>> '{data,snapshotId}'
-				IS DISTINCT FROM NEW.snapshot_id::text
-			OR NEW.report_envelope #>> '{data,draftId}'
-				IS DISTINCT FROM snapshot_row.draft_id::text
-			OR NEW.report_envelope #>> '{data,revision}'
-				IS DISTINCT FROM snapshot_row.revision::text
-			OR NEW.report_envelope #>> '{data,sourceDraftHash}'
-				IS DISTINCT FROM snapshot_row.source_draft_hash
-			OR NEW.report_envelope #>> '{data,snapshotHash}'
-				IS DISTINCT FROM snapshot_row.snapshot_hash
-			OR NEW.report_envelope #>> '{data,catalogHash}'
-				IS DISTINCT FROM snapshot_row.content_envelope #>> '{data,catalogHash}'
-			OR NEW.report_envelope #>> '{data,rulesetVersion}'
-				IS DISTINCT FROM NEW.ruleset_version
-			OR NEW.report_envelope #>> '{data,status}'
-				IS DISTINCT FROM NEW.status::text THEN
-			RAISE EXCEPTION 'Workshop validation report identity does not match its run'
-				USING ERRCODE = '23514';
-		END IF;
-		IF NEW.status = 'failed' THEN
-			IF NEW.error_count IS NOT NULL
-				OR NEW.warning_count IS NOT NULL
-				OR NEW.info_count IS NOT NULL
-				OR NEW.submission_candidate_envelope IS NOT NULL
-				OR jsonb_typeof(NEW.report_envelope #> '{data,failure}')
-					IS DISTINCT FROM 'object'
-				OR (
-					(OLD.status = 'queued')
-					IS DISTINCT FROM (
-						NEW.report_envelope #>> '{data,failure,code}'
-							IS NOT DISTINCT FROM 'workflow_start_failed'
-					)
-				)
-				OR (
-					OLD.status = 'queued'
-					AND (
-						jsonb_typeof(NEW.report_envelope #> '{data,failure,message}')
-							IS DISTINCT FROM 'string'
-						OR char_length(NEW.report_envelope #>> '{data,failure,message}')
-							NOT BETWEEN 1 AND 512
-						OR jsonb_typeof(NEW.report_envelope #> '{data,failure,retryable}')
-							IS DISTINCT FROM 'boolean'
-						OR (NEW.report_envelope #> '{data,failure}')
-							- ARRAY['code', 'message', 'retryable']::text[]
-							<> '{}'::jsonb
-					)
-				)
-			THEN
-				RAISE EXCEPTION 'Failed Workshop validation reports require an infrastructure failure'
-					USING ERRCODE = '23514';
-			END IF;
-			RETURN NEW;
-		END IF;
-		IF jsonb_typeof(NEW.report_envelope #> '{data,findings}') IS DISTINCT FROM 'array'
-			OR jsonb_array_length(NEW.report_envelope #> '{data,findings}') > 4096 THEN
-			RAISE EXCEPTION 'Completed Workshop validation findings are invalid'
-				USING ERRCODE = '23514';
-		END IF;
-		SELECT
-			count(*) FILTER (WHERE finding.value ->> 'severity' = 'error')::integer AS errors,
-			count(*) FILTER (WHERE finding.value ->> 'severity' = 'warning')::integer AS warnings,
-			count(*) FILTER (WHERE finding.value ->> 'severity' = 'info')::integer AS infos
-		INTO finding_counts
-		FROM jsonb_array_elements(NEW.report_envelope #> '{data,findings}') AS finding(value);
-		IF NEW.error_count <> finding_counts.errors
-			OR NEW.warning_count <> finding_counts.warnings
-			OR NEW.info_count <> finding_counts.infos
-			OR NEW.report_envelope #>> '{data,summary,errorCount}' IS DISTINCT FROM NEW.error_count::text
-			OR NEW.report_envelope #>> '{data,summary,warningCount}' IS DISTINCT FROM NEW.warning_count::text
-			OR NEW.report_envelope #>> '{data,summary,infoCount}' IS DISTINCT FROM NEW.info_count::text
-			OR NEW.report_envelope #>> '{data,summary,gate}' IS DISTINCT FROM
-				(CASE WHEN NEW.error_count = 0 THEN 'passed' ELSE 'blocked' END) THEN
-			RAISE EXCEPTION 'Workshop validation report findings do not match its summary'
-				USING ERRCODE = '23514';
-		END IF;
-		IF NEW.error_count = 0 THEN
-			IF NEW.submission_candidate_envelope IS NULL
-				OR NEW.submission_content_hash IS NULL
-				OR NEW.submission_payload_bytes IS NULL
-				OR NEW.submission_candidate_envelope ->> 'schemaVersion' IS DISTINCT FROM '1'
-				OR NEW.submission_candidate_envelope #>> '{data,package,id}'
-					IS DISTINCT FROM snapshot_row.content_envelope #>> '{data,packageId}'
-				OR NEW.submission_candidate_envelope #>> '{data,package,type}'
-					IS DISTINCT FROM snapshot_row.content_envelope #>> '{data,packageType}'
-				OR NEW.submission_candidate_envelope #>> '{data,package,version}'
-					IS DISTINCT FROM snapshot_row.content_envelope #>> '{data,draft,data,version}'
-				OR jsonb_typeof(NEW.submission_candidate_envelope #> '{data,entries}')
-					IS DISTINCT FROM 'object'
-				OR jsonb_typeof(NEW.submission_candidate_envelope #> '{data,assets}')
-					IS DISTINCT FROM 'object' THEN
-				RAISE EXCEPTION 'Passing Workshop validation requires its strict submission candidate'
-					USING ERRCODE = '23514';
-			END IF;
-		ELSIF NEW.submission_candidate_envelope IS NOT NULL THEN
-			RAISE EXCEPTION 'Blocked Workshop validation cannot freeze a submission candidate'
-				USING ERRCODE = '23514';
-		END IF;
-	RETURN NEW;
+	RAISE EXCEPTION 'Invalid Workshop validation run state transition'
+		USING ERRCODE = '23514';
 END;
 $function$;
 --> statement-breakpoint
@@ -2877,7 +2654,7 @@ BEGIN
 		RETURN NEW;
 	END IF;
 	IF TG_OP = 'DELETE' THEN
-		IF pg_trigger_depth() > 1 AND (
+		IF (
 			NOT EXISTS (
 				SELECT 1 FROM workshop_validation_snapshots
 				WHERE snapshot_id = OLD.snapshot_id
@@ -3014,14 +2791,6 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_validation_snapshot()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-	IF TG_OP = 'DELETE'
-		AND pg_trigger_depth() > 1
-		AND NOT EXISTS (
-			SELECT 1 FROM workshop_packages
-			WHERE package_record_id = OLD.package_record_id
-		) THEN
-		RETURN OLD;
-	END IF;
 	RAISE EXCEPTION 'Workshop validation snapshots are immutable'
 		USING ERRCODE = '23514';
 END;
@@ -3034,8 +2803,7 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_validation_snapshot_delete()
 AS $function$
 BEGIN
 	IF (
-		pg_trigger_depth() > 1
-		AND NOT EXISTS (
+		NOT EXISTS (
 			SELECT 1
 			FROM workshop_packages AS package
 			WHERE package.package_record_id = OLD.package_record_id
@@ -3054,8 +2822,7 @@ CREATE OR REPLACE FUNCTION public.workshop_guard_work_item_delete()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-	IF pg_trigger_depth() > 1
-		AND NOT EXISTS (
+	IF NOT EXISTS (
 			SELECT 1 FROM workshop_packages
 			WHERE package_record_id = OLD.package_record_id
 		) THEN
@@ -3108,7 +2875,6 @@ BEGIN
 		AND OLD.work_item_id IS NOT NULL
 		AND NEW.package_record_id IS NULL
 		AND NEW.work_item_id IS NULL
-		AND pg_trigger_depth() > 1
 		AND NOT EXISTS (
 			SELECT 1 FROM workshop_package_version_workflows
 			WHERE package_record_id = OLD.package_record_id
@@ -3198,7 +2964,6 @@ CREATE OR REPLACE FUNCTION public.workshop_reject_package_audit_event_mutation()
 AS $function$
 BEGIN
 	IF TG_OP = 'DELETE'
-		AND pg_trigger_depth() > 1
 		AND NOT EXISTS (
 			SELECT 1
 			FROM workshop_packages
@@ -3508,22 +3273,32 @@ CREATE OR REPLACE FUNCTION public.workshop_validate_blob_cleanup_batch_commit()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-	batch_id uuid;
+	batch_id uuid := NEW.cleanup_batch_id;
 	batch_row record;
+	parent_written_in_current_transaction boolean;
 	source_count integer;
 	item_count integer;
 	deleted_count integer;
 	run_count integer;
 	terminal_count integer;
 BEGIN
-	batch_id := CASE TG_TABLE_NAME
-		WHEN 'workshop_blob_cleanup_batches' THEN NEW.cleanup_batch_id
-		ELSE NEW.cleanup_batch_id
-	END;
+	IF TG_TABLE_NAME <> 'workshop_blob_cleanup_batches' THEN
+		SELECT batch.xmin = pg_current_xact_id()::xid
+		INTO parent_written_in_current_transaction
+		FROM workshop_blob_cleanup_batches AS batch
+		WHERE batch.cleanup_batch_id = batch_id;
+		IF parent_written_in_current_transaction IS DISTINCT FROM true THEN
+			RAISE EXCEPTION 'Workshop Blob cleanup child changes require one parent transition'
+				USING ERRCODE = '23514';
+		END IF;
+		RETURN NEW;
+	END IF;
 	SELECT * INTO batch_row
 	FROM workshop_blob_cleanup_batches
 	WHERE cleanup_batch_id = batch_id;
-	IF NOT FOUND THEN RETURN NEW; END IF;
+	IF NOT FOUND THEN
+		RETURN NEW;
+	END IF;
 	SELECT count(*)::integer INTO source_count
 	FROM workshop_blob_cleanup_sources WHERE cleanup_batch_id = batch_id;
 	SELECT count(*)::integer,
@@ -3675,20 +3450,20 @@ DECLARE
 	snapshot_row record;
 	package_row record;
 	attempt_status workshop_publication_attempt_status;
-	relation_count integer;
-	entry_count integer;
-	asset_count integer;
-	expected_relation_count integer;
-	expected_entry_count integer;
-	expected_asset_count integer;
+	object_count integer;
+	verified_object_count integer;
+	asset_object_count integer;
+	artifact_object_count integer;
+	release_asset_count integer;
 BEGIN
-	SELECT publication.*, submission.work_item_id, submission.package_id
+	SELECT publication.*, submission.work_item_id,
+		submission.content_hash AS submission_content_hash
 	INTO publication_row
 	FROM workshop_release_publications AS publication
 	JOIN workshop_submissions AS submission
 		ON submission.submission_id = publication.submission_id
 	WHERE publication.release_publication_id = NEW.release_publication_id;
-	SELECT * INTO build_row
+	SELECT build_id, artifact_object_id INTO build_row
 	FROM workshop_publication_builds
 	WHERE release_publication_id = NEW.release_publication_id
 		AND build_id = NEW.build_id;
@@ -3703,154 +3478,67 @@ BEGIN
 	SELECT first_published_at INTO package_row
 	FROM workshop_packages
 	WHERE package_record_id = NEW.package_record_id;
-	SELECT * INTO snapshot_row
+	SELECT release_id, source_submission_id, source_content_hash
+	INTO snapshot_row
 	FROM workshop_package_release_authoring_snapshots
+	WHERE release_id = NEW.release_id;
+	SELECT count(*)::integer,
+		count(*) FILTER (WHERE status = 'verified')::integer,
+		count(*) FILTER (WHERE kind = 'asset')::integer,
+		count(*) FILTER (WHERE kind = 'artifact')::integer
+	INTO object_count, verified_object_count, asset_object_count,
+		artifact_object_count
+	FROM workshop_release_publication_objects
+	WHERE release_publication_id = NEW.release_publication_id;
+	SELECT count(*)::integer INTO release_asset_count
+	FROM workshop_package_release_assets
 	WHERE release_id = NEW.release_id;
 	IF publication_row.status IS DISTINCT FROM 'succeeded'
 		OR publication_row.active_attempt_id IS NOT NULL
+		OR publication_row.object_plan_sealed_at IS NULL
+		OR publication_row.object_plan_count IS DISTINCT FROM object_count
+		OR verified_object_count IS DISTINCT FROM object_count
+		OR artifact_object_count IS DISTINCT FROM 1
 		OR attempt_status IS DISTINCT FROM 'succeeded'
 		OR workflow_row.status IS DISTINCT FROM 'published'
 		OR workflow_row.completed_at IS NULL
 		OR package_row.first_published_at IS NULL
 		OR package_row.first_published_at > NEW.published_at
+		OR publication_row.submission_content_hash IS DISTINCT FROM NEW.content_hash
 		OR snapshot_row.release_id IS NULL
 		OR snapshot_row.source_submission_id IS DISTINCT FROM publication_row.submission_id
 		OR snapshot_row.source_content_hash IS DISTINCT FROM NEW.content_hash
-		OR snapshot_row.snapshot_envelope #>> '{data,packageId}'
-			IS DISTINCT FROM publication_row.package_id
-		OR snapshot_row.snapshot_envelope #>> '{data,version}' IS DISTINCT FROM NEW.version
-		OR snapshot_row.snapshot_envelope #>> '{data,environment}'
-			IS DISTINCT FROM NEW.environment::text
 		OR build_row.build_id IS NULL
-		OR build_row.build_envelope #> '{data,signedManifest,manifest}'
-			IS DISTINCT FROM NEW.manifest_envelope THEN
+		OR build_row.artifact_object_id IS DISTINCT FROM NEW.artifact_object_id
+		OR release_asset_count IS DISTINCT FROM asset_object_count THEN
 		RAISE EXCEPTION 'Workshop PackageRelease finalization is not atomically complete'
 			USING ERRCODE = '23514';
 	END IF;
-	IF NEW.manifest_envelope #> '{payload,package}' IS DISTINCT FROM
-			snapshot_row.snapshot_envelope #> '{data,content,data,package}'
-		OR to_jsonb(NEW.tags) IS DISTINCT FROM
-			snapshot_row.snapshot_envelope #> '{data,content,data,tags}'
-		OR NEW.manifest_envelope #> '{payload,dependencies}' IS DISTINCT FROM
-			snapshot_row.snapshot_envelope #> '{data,content,data,dependencies}'
-		OR NEW.manifest_envelope #> '{payload,conflicts}' IS DISTINCT FROM
-			snapshot_row.snapshot_envelope #> '{data,content,data,conflicts}'
-		OR NEW.manifest_envelope #> '{payload,ordering}' IS DISTINCT FROM
-			snapshot_row.snapshot_envelope #> '{data,content,data,ordering}' THEN
-		RAISE EXCEPTION 'Workshop PackageRelease manifest and authoring snapshot disagree'
-			USING ERRCODE = '23514';
-	END IF;
-	SELECT count(*)::integer INTO relation_count
-	FROM workshop_package_release_relations WHERE release_id = NEW.release_id;
-	SELECT count(*)::integer INTO entry_count
-	FROM workshop_package_release_entries WHERE release_id = NEW.release_id;
-	SELECT count(*)::integer INTO asset_count
-	FROM workshop_package_release_assets WHERE release_id = NEW.release_id;
-	SELECT count(*)::integer INTO expected_relation_count
-	FROM (
-		SELECT key FROM jsonb_object_keys(NEW.manifest_envelope #> '{payload,dependencies}') AS key
-		UNION ALL
-		SELECT key FROM jsonb_object_keys(NEW.manifest_envelope #> '{payload,conflicts}') AS key
-	) AS relations;
-	SELECT count(*)::integer INTO expected_entry_count
-	FROM jsonb_object_keys(NEW.manifest_envelope #> '{payload,entries}');
-	SELECT count(*)::integer INTO expected_asset_count
-	FROM jsonb_object_keys(NEW.manifest_envelope #> '{payload,assets}');
-	IF relation_count IS DISTINCT FROM expected_relation_count
-		OR entry_count IS DISTINCT FROM expected_entry_count
-		OR asset_count IS DISTINCT FROM expected_asset_count
-		OR asset_count IS DISTINCT FROM jsonb_array_length(
-			build_row.build_envelope #> '{data,assetObjectIds}'
-		)
-		OR EXISTS (
-			SELECT 1
-			FROM workshop_package_release_relations AS relation
-			WHERE relation.release_id = NEW.release_id
-				AND coalesce(
-					NEW.manifest_envelope #>> ARRAY[
-						'payload', CASE relation.relation_kind::text
-							WHEN 'dependency' THEN 'dependencies' ELSE 'conflicts' END,
-						relation.target_id
-					], ''
-				) IS DISTINCT FROM relation.version_range
-		)
-		OR EXISTS (
-			SELECT 1
-			FROM workshop_package_release_entries AS entry
-			LEFT JOIN LATERAL (
-				SELECT value AS manifest_entry
-				FROM jsonb_each(NEW.manifest_envelope #> '{payload,entries}')
-				WHERE key = 'entry_' || entry.entry_id::text
-			) AS expected ON true
-			WHERE entry.release_id = NEW.release_id
-				AND (
-					expected.manifest_entry IS NULL
-					OR expected.manifest_entry ->> 'type' IS DISTINCT FROM entry.kind::text
-					OR expected.manifest_entry ->> 'path' IS DISTINCT FROM entry.archive_path
-					OR (expected.manifest_entry ->> 'defaultEnabled')::boolean
-						IS DISTINCT FROM entry.default_enabled
-				)
-		)
-		OR EXISTS (
-			SELECT 1
-			FROM workshop_package_release_assets AS asset
-			JOIN workshop_release_publication_objects AS object
-				ON object.object_id = asset.object_id
-			LEFT JOIN LATERAL (
-				SELECT value AS snapshot_asset
-				FROM jsonb_each(
-					snapshot_row.snapshot_envelope #> '{data,content,data,assets}'
-				)
-				WHERE key = 'asset_' || asset.asset_id::text
-			) AS expected ON true
-			LEFT JOIN LATERAL (
-				SELECT value AS manifest_asset
-				FROM jsonb_each(NEW.manifest_envelope #> '{payload,assets}')
-				WHERE key = 'asset_' || asset.asset_id::text
-			) AS manifest ON true
-			LEFT JOIN LATERAL (
-				SELECT value AS manifest_blob
-				FROM jsonb_array_elements(NEW.manifest_envelope #> '{payload,blobs}')
-				WHERE value ->> 'blobId' = object.blob_id
-			) AS blob ON true
-			WHERE asset.release_id = NEW.release_id
-				AND (
-					object.release_publication_id IS DISTINCT FROM NEW.release_publication_id
-					OR object.package_record_id IS DISTINCT FROM NEW.package_record_id
-					OR object.status IS DISTINCT FROM 'verified'
-					OR object.kind IS DISTINCT FROM 'asset'
-					OR object.asset_id IS DISTINCT FROM asset.asset_id
-					OR expected.snapshot_asset IS NULL
-					OR expected.snapshot_asset ->> 'label' IS DISTINCT FROM asset.label
-					OR expected.snapshot_asset ->> 'path' IS DISTINCT FROM asset.virtual_path
-					OR expected.snapshot_asset ->> 'blobId' IS DISTINCT FROM object.blob_id
-					OR expected.snapshot_asset #>> '{source,sha256}' IS DISTINCT FROM object.sha256
-					OR expected.snapshot_asset #>> '{source,normalizerVersion}'
-						IS DISTINCT FROM object.normalizer_version
-					OR manifest.manifest_asset IS NULL
-					OR manifest.manifest_asset ->> 'label' IS DISTINCT FROM asset.label
-					OR manifest.manifest_asset ->> 'path' IS DISTINCT FROM asset.virtual_path
-					OR blob.manifest_blob IS NULL
-					OR blob.manifest_blob ->> 'sha256' IS DISTINCT FROM object.sha256
-					OR blob.manifest_blob ->> 'url' IS DISTINCT FROM object.url
-					OR blob.manifest_blob ->> 'mimeType' IS DISTINCT FROM object.mime_type
-					OR (blob.manifest_blob ->> 'width')::integer IS DISTINCT FROM object.width
-					OR (blob.manifest_blob ->> 'height')::integer IS DISTINCT FROM object.height
-					OR (blob.manifest_blob ->> 'byteLength')::bigint
-						IS DISTINCT FROM object.byte_length
-				)
-		)
-		OR EXISTS (
-			SELECT 1
-			FROM jsonb_array_elements_text(
-				build_row.build_envelope #> '{data,assetObjectIds}'
-			) AS expected(object_id)
-			LEFT JOIN workshop_package_release_assets AS asset
-				ON asset.release_id = NEW.release_id
-				AND asset.object_id::text = expected.object_id
-			WHERE asset.object_id IS NULL
-		) THEN
-		RAISE EXCEPTION 'Workshop PackageRelease projections do not close over canonical sources'
+	IF EXISTS (
+		SELECT 1
+		FROM workshop_package_release_assets AS asset
+		LEFT JOIN workshop_release_publication_objects AS object
+			ON object.object_id = asset.object_id
+			AND object.release_publication_id = NEW.release_publication_id
+			AND object.package_record_id = NEW.package_record_id
+			AND object.kind = 'asset'
+			AND object.status = 'verified'
+			AND object.asset_id = asset.asset_id
+		WHERE asset.release_id = NEW.release_id
+			AND object.object_id IS NULL
+	) OR EXISTS (
+		SELECT 1
+		FROM workshop_release_publication_objects AS object
+		LEFT JOIN workshop_package_release_assets AS asset
+			ON asset.release_id = NEW.release_id
+			AND asset.package_record_id = NEW.package_record_id
+			AND asset.object_id = object.object_id
+			AND asset.asset_id = object.asset_id
+		WHERE object.release_publication_id = NEW.release_publication_id
+			AND object.kind = 'asset'
+			AND asset.object_id IS NULL
+	) THEN
+		RAISE EXCEPTION 'Workshop PackageRelease assets do not close over the publication ledger'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
@@ -4326,373 +4014,29 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_validate_snapshot_insert()
+CREATE OR REPLACE FUNCTION public.workshop_guard_validation_snapshot_insert()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
 	draft_row record;
-	slice_row record;
-	slice_value jsonb;
-	slice_present boolean;
-	materialized_draft jsonb;
-	base_release_version text;
-	base_release_environment text;
 BEGIN
-	SELECT
-		draft.revision,
-		draft.content_hash,
-		draft.content_envelope,
-		draft.updated_at,
-		draft.frozen_at,
-		workflow.status,
-		workflow.base_release_id,
-		package.package_id,
-		package.type
+	SELECT draft.revision, draft.content_hash, draft.frozen_at, workflow.status
 	INTO draft_row
 	FROM public.workshop_authoring_drafts AS draft
 	JOIN public.workshop_package_version_workflows AS workflow
 		ON workflow.work_item_id = draft.work_item_id
-	JOIN public.workshop_packages AS package
-		ON package.package_record_id = workflow.package_record_id
+		AND workflow.package_record_id = NEW.package_record_id
 	WHERE draft.draft_id = NEW.draft_id
 		AND draft.work_item_id = NEW.work_item_id
-		AND workflow.package_record_id = NEW.package_record_id
-	FOR SHARE OF draft, workflow, package;
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop validation snapshot lineage is missing'
-			USING ERRCODE = '23514';
-	END IF;
-	IF draft_row.status <> 'draft' OR draft_row.frozen_at IS NOT NULL THEN
-		RAISE EXCEPTION 'Workshop validation snapshots require an editable draft'
-			USING ERRCODE = '23514';
-	END IF;
-
-	materialized_draft := draft_row.content_envelope;
-	FOR slice_row IN
-		SELECT
-			slice.draft_revision,
-			slice.kind,
-			slice.item_key,
-			slice.value_envelope,
-			slice.updated_at
-		FROM public.workshop_authoring_draft_slices AS slice
-		WHERE slice.draft_id = NEW.draft_id
-		ORDER BY
-			CASE slice.kind
-				WHEN 'basic' THEN 1
-				WHEN 'relations' THEN 2
-				WHEN 'readme' THEN 3
-				WHEN 'ordering' THEN 4
-				WHEN 'assets' THEN 5
-				WHEN 'entry' THEN 6
-				WHEN 'style' THEN 7
-				ELSE 8
-			END,
-			slice.item_key
-	LOOP
-		IF slice_row.draft_revision > draft_row.revision
-			OR slice_row.updated_at > draft_row.updated_at
-			OR slice_row.value_envelope ->> 'schemaVersion' IS DISTINCT FROM '1'
-			OR jsonb_typeof(slice_row.value_envelope -> 'data')
-				IS DISTINCT FROM 'object'
-			OR jsonb_typeof(slice_row.value_envelope #> '{data,present}')
-				IS DISTINCT FROM 'boolean'
-			OR slice_row.value_envelope
-				- ARRAY['schemaVersion', 'data'] <> '{}'::jsonb THEN
-			RAISE EXCEPTION 'Workshop Draft slice cannot be materialized'
-				USING ERRCODE = '23514';
-		END IF;
-
-		slice_present :=
-			(slice_row.value_envelope #>> '{data,present}')::boolean;
-		IF NOT slice_present THEN
-			IF (slice_row.value_envelope -> 'data') ? 'value' THEN
-				RAISE EXCEPTION 'Workshop Draft tombstones cannot carry content'
-					USING ERRCODE = '23514';
-			END IF;
-			CASE slice_row.kind
-				WHEN 'entry' THEN
-					materialized_draft := materialized_draft
-						#- ARRAY['data', 'entries', slice_row.item_key];
-				WHEN 'style' THEN
-					materialized_draft := materialized_draft
-						#- ARRAY['data', 'styles', slice_row.item_key];
-				ELSE
-					RAISE EXCEPTION
-						'Fixed Workshop Draft slices cannot be tombstones'
-						USING ERRCODE = '23514';
-			END CASE;
-			CONTINUE;
-		END IF;
-
-		IF NOT ((slice_row.value_envelope -> 'data') ? 'value') THEN
-			RAISE EXCEPTION 'Present Workshop Draft slices require content'
-				USING ERRCODE = '23514';
-		END IF;
-		slice_value := slice_row.value_envelope #> '{data,value}';
-		CASE slice_row.kind
-			WHEN 'basic' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'object'
-					OR NOT (slice_value ?& ARRAY[
-						'version',
-						'displayName',
-						'summary',
-						'tags'
-					])
-					OR slice_value - ARRAY[
-						'version',
-						'displayName',
-						'summary',
-						'tags'
-					] <> '{}'::jsonb THEN
-					RAISE EXCEPTION 'Workshop Draft basic slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,version}',
-					slice_value -> 'version',
-					false
-				);
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,displayName}',
-					slice_value -> 'displayName',
-					false
-				);
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,summary}',
-					slice_value -> 'summary',
-					false
-				);
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,tags}',
-					slice_value -> 'tags',
-					false
-				);
-			WHEN 'relations' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'object'
-					OR NOT (slice_value ?& ARRAY['dependencies', 'conflicts'])
-					OR slice_value - ARRAY[
-						'dependencies',
-						'conflicts'
-					] <> '{}'::jsonb THEN
-					RAISE EXCEPTION 'Workshop Draft relations slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,dependencies}',
-					slice_value -> 'dependencies',
-					false
-				);
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,conflicts}',
-					slice_value -> 'conflicts',
-					false
-				);
-			WHEN 'readme' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'string'
-					AND jsonb_typeof(slice_value) IS DISTINCT FROM 'null' THEN
-					RAISE EXCEPTION 'Workshop Draft README slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,readme}',
-					slice_value,
-					false
-				);
-			WHEN 'ordering' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'object' THEN
-					RAISE EXCEPTION 'Workshop Draft ordering slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,ordering}',
-					slice_value,
-					false
-				);
-			WHEN 'assets' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'object' THEN
-					RAISE EXCEPTION 'Workshop Draft assets slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					'{data,assets}',
-					slice_value,
-					false
-				);
-			WHEN 'entry' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'object' THEN
-					RAISE EXCEPTION 'Workshop Draft entry slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					ARRAY['data', 'entries', slice_row.item_key],
-					slice_value,
-					true
-				);
-			WHEN 'style' THEN
-				IF jsonb_typeof(slice_value) IS DISTINCT FROM 'string' THEN
-					RAISE EXCEPTION 'Workshop Draft style slice is invalid'
-						USING ERRCODE = '23514';
-				END IF;
-				materialized_draft := jsonb_set(
-					materialized_draft,
-					ARRAY['data', 'styles', slice_row.item_key],
-					slice_value,
-					true
-				);
-			ELSE
-				RAISE EXCEPTION 'Workshop Draft slice address is invalid'
-					USING ERRCODE = '23514';
-		END CASE;
-	END LOOP;
-
-	IF NEW.revision IS DISTINCT FROM draft_row.revision
-		OR NEW.source_draft_hash IS DISTINCT FROM draft_row.content_hash
-		OR NEW.content_envelope ->> 'schemaVersion' IS DISTINCT FROM '1'
-		OR NEW.content_envelope #>> '{data,packageRecordId}'
-			IS DISTINCT FROM NEW.package_record_id::text
-		OR NEW.content_envelope #>> '{data,packageId}'
-			IS DISTINCT FROM draft_row.package_id
-		OR NEW.content_envelope #>> '{data,packageType}'
-			IS DISTINCT FROM draft_row.type::text
-		OR NEW.content_envelope #>> '{data,workItemId}'
-			IS DISTINCT FROM NEW.work_item_id::text
-		OR NEW.content_envelope #>> '{data,draftId}'
-			IS DISTINCT FROM NEW.draft_id::text
-		OR NEW.content_envelope #>> '{data,revision}'
-			IS DISTINCT FROM NEW.revision::text
-		OR NEW.content_envelope #>> '{data,sourceDraftHash}'
-			IS DISTINCT FROM NEW.source_draft_hash
-		OR NOT (
-			materialized_draft @> (NEW.content_envelope #> '{data,draft}')
-		)
-		OR jsonb_typeof(materialized_draft #> '{data,assets}')
-			IS DISTINCT FROM 'object'
-		OR jsonb_typeof(NEW.content_envelope #> '{data,assetSources}')
-			IS DISTINCT FROM 'object'
-		OR NEW.content_envelope #>> '{data,catalogHash}' !~ '^[0-9a-f]{64}$'
-		OR jsonb_typeof(NEW.content_envelope #> '{data,trustedCatalog}')
-			IS DISTINCT FROM 'object'
-		OR jsonb_typeof(
-			NEW.content_envelope #> '{data,trustedCatalog,schemaVersion}'
-		) IS DISTINCT FROM 'number'
-		OR (
-			NEW.content_envelope #>> '{data,trustedCatalog,schemaVersion}' IS NULL
-			OR NEW.content_envelope #>> '{data,trustedCatalog,schemaVersion}'
-				NOT IN ('1', '2')
-		)
-		OR jsonb_typeof(
-			NEW.content_envelope #> '{data,trustedCatalog,data}'
-		) IS DISTINCT FROM 'object' THEN
-		RAISE EXCEPTION 'Workshop validation snapshot is not an exact Draft projection'
-			USING ERRCODE = '23514';
-	END IF;
-	IF draft_row.base_release_id IS NULL THEN
-		IF NEW.content_envelope #> '{data,baseRelease}' IS DISTINCT FROM 'null'::jsonb
-			OR EXISTS (
-				SELECT 1
-				FROM jsonb_each(
-					NEW.content_envelope #> '{data,assetSources}'
-				) AS source(asset_id, value)
-				WHERE source.value ->> 'kind' IS DISTINCT FROM 'draft_private'
-			) THEN
-			RAISE EXCEPTION 'First-release validation cannot inherit release assets'
-				USING ERRCODE = '23514';
-		END IF;
-	ELSE
-		SELECT version, environment::text
-		INTO base_release_version, base_release_environment
-		FROM public.workshop_package_releases
-		WHERE release_id = draft_row.base_release_id
-			AND package_record_id = NEW.package_record_id
-		FOR SHARE;
-		IF NOT FOUND
-			OR NEW.content_envelope #>> '{data,baseRelease,releaseId}'
-				IS DISTINCT FROM draft_row.base_release_id::text
-			OR NEW.content_envelope #>> '{data,baseRelease,version}'
-				IS DISTINCT FROM base_release_version THEN
-			RAISE EXCEPTION 'Inherited validation must bind the exact latest PackageRelease'
-				USING ERRCODE = '23514';
-		END IF;
-	END IF;
-	IF EXISTS (
-		SELECT 1
-		FROM jsonb_each(materialized_draft #> '{data,assets}')
-			AS draft_asset(asset_id, value)
-		FULL JOIN jsonb_each(
-			NEW.content_envelope #> '{data,assetSources}'
-		) AS source(asset_id, value)
-			USING (asset_id)
-		LEFT JOIN public.workshop_package_release_assets AS inherited_asset
-			ON draft_row.base_release_id IS NOT NULL
-			AND inherited_asset.release_id = draft_row.base_release_id
-			AND inherited_asset.package_record_id = NEW.package_record_id
-			AND inherited_asset.asset_id::text = substring(source.asset_id from 7)
-		LEFT JOIN public.workshop_release_publication_objects AS inherited_object
-			ON inherited_object.object_id = inherited_asset.object_id
-		WHERE draft_asset.asset_id IS NULL
-			OR source.asset_id IS NULL
-			OR draft_asset.asset_id
-				!~ '^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-			OR jsonb_typeof(draft_asset.value) IS DISTINCT FROM 'object'
-			OR jsonb_typeof(source.value) IS DISTINCT FROM 'object'
-			OR source.value ->> 'kind'
-				IS DISTINCT FROM draft_asset.value #>> '{source,kind}'
-			OR source.value ->> 'blobId'
-				IS DISTINCT FROM draft_asset.value ->> 'blobId'
-			OR (
-				source.value ->> 'kind' = 'draft_private'
-				AND source.value ->> 'privateObjectId'
-					IS DISTINCT FROM draft_asset.value #>> '{source,privateObjectId}'
-			) OR (
-				source.value ->> 'kind' = 'inherited_release'
-				AND (
-					draft_row.base_release_id IS NULL
-					OR inherited_asset.release_id IS NULL
-					OR inherited_object.object_id IS NULL
-					OR inherited_object.kind IS DISTINCT FROM 'asset'
-					OR inherited_object.status IS DISTINCT FROM 'verified'
-					OR source.value ->> 'releaseId'
-						IS DISTINCT FROM draft_row.base_release_id::text
-					OR source.value ->> 'assetId' IS DISTINCT FROM source.asset_id
-					OR draft_asset.value #>> '{source,releaseId}'
-						IS DISTINCT FROM draft_row.base_release_id::text
-					OR draft_asset.value #>> '{source,assetId}'
-						IS DISTINCT FROM source.asset_id
-					OR source.value ->> 'blobId'
-						IS DISTINCT FROM inherited_object.blob_id
-					OR source.value ->> 'normalizerVersion'
-						IS DISTINCT FROM inherited_object.normalizer_version
-					OR source.value ->> 'sha256'
-						IS DISTINCT FROM inherited_object.sha256
-					OR source.value ->> 'mimeType'
-						IS DISTINCT FROM inherited_object.mime_type
-					OR (source.value ->> 'width')::integer
-						IS DISTINCT FROM inherited_object.width
-					OR (source.value ->> 'height')::integer
-						IS DISTINCT FROM inherited_object.height
-					OR (source.value ->> 'byteLength')::bigint
-						IS DISTINCT FROM inherited_object.byte_length
-					OR source.value ->> 'environment'
-						IS DISTINCT FROM base_release_environment
-				)
-			) OR source.value ->> 'kind'
-				NOT IN ('draft_private', 'inherited_release')
-	) THEN
-		RAISE EXCEPTION
-			'Workshop validation snapshot asset sources do not exactly cover its Draft'
+	FOR SHARE OF draft, workflow;
+	IF NOT FOUND
+		OR draft_row.status IS DISTINCT FROM 'draft'
+		OR draft_row.frozen_at IS NOT NULL
+		OR NEW.revision IS DISTINCT FROM draft_row.revision
+		OR NEW.source_draft_hash IS DISTINCT FROM draft_row.content_hash THEN
+		RAISE EXCEPTION 'Workshop validation snapshot does not match its editable Draft lineage'
 			USING ERRCODE = '23514';
 	END IF;
 	RETURN NEW;
@@ -4736,41 +4080,49 @@ CREATE OR REPLACE FUNCTION public.workshop_validate_snapshot_sources_complete()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-	target_snapshot_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.snapshot_id ELSE NEW.snapshot_id END;
-	target_content jsonb;
+	snapshot_row record;
 BEGIN
-	SELECT snapshot.content_envelope INTO target_content
+	SELECT snapshot.draft_id, snapshot.package_record_id
+	INTO snapshot_row
 	FROM workshop_validation_snapshots AS snapshot
-	WHERE snapshot.snapshot_id = target_snapshot_id;
+	WHERE snapshot.snapshot_id = NEW.snapshot_id
+	FOR SHARE;
 	IF NOT FOUND THEN
 		RETURN NULL;
 	END IF;
 	IF EXISTS (
 		SELECT 1
-		FROM jsonb_each(target_content #> '{data,assetSources}') AS source(asset_id, value)
-		LEFT JOIN workshop_validation_snapshot_private_image_sources AS projected
-			ON projected.snapshot_id = target_snapshot_id
-			AND 'asset_' || projected.asset_id::text = source.asset_id
-			AND projected.private_object_id::text = source.value ->> 'privateObjectId'
-			AND projected.blob_id = source.value ->> 'blobId'
-		WHERE source.value ->> 'kind' = 'draft_private'
-			AND projected.snapshot_id IS NULL
+		FROM workshop_validation_snapshot_private_image_sources AS source
+		JOIN workshop_private_image_objects AS object
+			ON object.private_object_id = source.private_object_id
+			AND object.package_record_id = source.package_record_id
+			AND object.blob_id = source.blob_id
+		LEFT JOIN workshop_draft_private_image_references AS reference
+			ON reference.draft_id = snapshot_row.draft_id
+			AND reference.package_record_id = source.package_record_id
+			AND reference.asset_id = source.asset_id
+			AND reference.private_object_id = source.private_object_id
+		WHERE source.snapshot_id = NEW.snapshot_id
+			AND (
+				reference.draft_id IS NULL
+				OR object.state IS DISTINCT FROM 'active'
+				OR object.quota_released_at IS NOT NULL
+			)
 	) OR EXISTS (
 		SELECT 1
-		FROM workshop_validation_snapshot_private_image_sources AS projected
-		WHERE projected.snapshot_id = target_snapshot_id
-			AND (
-				target_content #>> ARRAY[
-					'data', 'assetSources', 'asset_' || projected.asset_id::text, 'kind'
-				] IS DISTINCT FROM 'draft_private'
-				OR target_content #>> ARRAY[
-					'data', 'assetSources', 'asset_' || projected.asset_id::text,
-					'privateObjectId'
-				] IS DISTINCT FROM projected.private_object_id::text
-				OR target_content #>> ARRAY[
-					'data', 'assetSources', 'asset_' || projected.asset_id::text, 'blobId'
-				] IS DISTINCT FROM projected.blob_id
-			)
+		FROM workshop_draft_private_image_references AS reference
+		JOIN workshop_private_image_objects AS object
+			ON object.private_object_id = reference.private_object_id
+			AND object.package_record_id = reference.package_record_id
+		LEFT JOIN workshop_validation_snapshot_private_image_sources AS source
+			ON source.snapshot_id = NEW.snapshot_id
+			AND source.package_record_id = reference.package_record_id
+			AND source.asset_id = reference.asset_id
+			AND source.private_object_id = reference.private_object_id
+			AND source.blob_id = object.blob_id
+		WHERE reference.draft_id = snapshot_row.draft_id
+			AND reference.package_record_id = snapshot_row.package_record_id
+			AND source.snapshot_id IS NULL
 	) THEN
 		RAISE EXCEPTION 'Workshop validation snapshot source projection is incomplete'
 			USING ERRCODE = '23514';
@@ -4790,8 +4142,8 @@ BEGIN
 	SELECT snapshot.snapshot_id, snapshot.draft_id, snapshot.revision,
 		snapshot.source_draft_hash, snapshot.package_record_id,
 		snapshot.work_item_id, draft.content_hash AS draft_content_hash,
-		draft.frozen_at, workflow.status,
-		run.submission_candidate_envelope
+		draft.frozen_at, workflow.status, run.status AS run_status,
+		run.error_count, run.submission_content_hash
 	INTO lineage_row
 	FROM workshop_validation_runs AS run
 	JOIN workshop_validation_snapshots AS snapshot
@@ -4808,7 +4160,10 @@ BEGIN
 		OR lineage_row.work_item_id IS DISTINCT FROM NEW.work_item_id
 		OR lineage_row.draft_content_hash IS DISTINCT FROM lineage_row.source_draft_hash
 		OR lineage_row.frozen_at IS NULL
-		OR lineage_row.status IS DISTINCT FROM 'awaiting_review' THEN
+		OR lineage_row.status IS DISTINCT FROM 'awaiting_review'
+		OR lineage_row.run_status IS DISTINCT FROM 'completed'
+		OR lineage_row.error_count IS DISTINCT FROM 0
+		OR lineage_row.submission_content_hash IS DISTINCT FROM NEW.content_hash THEN
 		RAISE EXCEPTION 'Workshop submission promotion is not atomic with its validated Draft'
 			USING ERRCODE = '23514';
 	END IF;
@@ -4822,46 +4177,18 @@ BEGIN
 	END IF;
 	IF EXISTS (
 		SELECT 1
-		FROM jsonb_each(
-			lineage_row.submission_candidate_envelope #> '{data,assets}'
-		) AS candidate(asset_id, value)
-		WHERE candidate.value #>> '{source,kind}' = 'draft_private'
-			AND NOT EXISTS (
-				SELECT 1
-				FROM workshop_validation_snapshot_private_image_sources AS source
-				JOIN workshop_submission_private_image_references AS reference
-					ON reference.submission_id = NEW.submission_id
-					AND reference.asset_id = source.asset_id
-					AND reference.private_object_id = source.private_object_id
-					AND reference.blob_id = source.blob_id
-				WHERE source.snapshot_id = lineage_row.snapshot_id
-					AND candidate.asset_id = 'asset_' || source.asset_id::text
-					AND candidate.value #>> '{source,privateObjectId}'
-						= source.private_object_id::text
-					AND candidate.value ->> 'blobId' = source.blob_id
-			)
-	) OR EXISTS (
-		SELECT 1
 		FROM workshop_submission_private_image_references AS reference
 		WHERE reference.submission_id = NEW.submission_id
 			AND NOT EXISTS (
 				SELECT 1
 				FROM workshop_validation_snapshot_private_image_sources AS source
-				JOIN jsonb_each(
-					lineage_row.submission_candidate_envelope #> '{data,assets}'
-				) AS candidate(asset_id, value)
-					ON candidate.asset_id = 'asset_' || source.asset_id::text
-					AND candidate.value #>> '{source,kind}' = 'draft_private'
-					AND candidate.value #>> '{source,privateObjectId}'
-						= source.private_object_id::text
-					AND candidate.value ->> 'blobId' = source.blob_id
 				WHERE source.snapshot_id = lineage_row.snapshot_id
 					AND source.asset_id = reference.asset_id
 					AND source.private_object_id = reference.private_object_id
 					AND source.blob_id = reference.blob_id
 			)
 	) THEN
-		RAISE EXCEPTION 'Workshop submission private image projection is incomplete'
+		RAISE EXCEPTION 'Workshop submission private image projection has invalid lineage'
 			USING ERRCODE = '23514';
 	END IF;
 	IF EXISTS (
@@ -5216,7 +4543,7 @@ CREATE CONSTRAINT TRIGGER workshop_blob_cleanup_batches_validate_handoff AFTER I
 --> statement-breakpoint
 CREATE TRIGGER workshop_blob_cleanup_items_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_blob_cleanup_items FOR EACH ROW EXECUTE FUNCTION workshop_guard_blob_cleanup_item();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_blob_cleanup_items_validate_commit AFTER INSERT OR UPDATE ON workshop_blob_cleanup_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_blob_cleanup_batch_commit();
+CREATE CONSTRAINT TRIGGER workshop_blob_cleanup_items_validate_commit AFTER INSERT ON workshop_blob_cleanup_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_blob_cleanup_batch_commit();
 --> statement-breakpoint
 CREATE TRIGGER workshop_blob_cleanup_runs_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_blob_cleanup_runs FOR EACH ROW EXECUTE FUNCTION workshop_guard_blob_cleanup_run();
 --> statement-breakpoint
@@ -5339,8 +4666,6 @@ CREATE CONSTRAINT TRIGGER workshop_publication_attempts_validate_commit AFTER IN
 --> statement-breakpoint
 CREATE TRIGGER workshop_publication_builds_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_publication_builds FOR EACH ROW EXECUTE FUNCTION workshop_guard_publication_build();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_publication_builds_validate_seal_commit AFTER INSERT ON workshop_publication_builds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_publication_build_seal_commit();
---> statement-breakpoint
 CREATE TRIGGER workshop_publisher_profiles_identity_immutable BEFORE DELETE OR UPDATE ON workshop_publisher_profiles FOR EACH ROW EXECUTE FUNCTION workshop_guard_profile_identity();
 --> statement-breakpoint
 CREATE TRIGGER workshop_publisher_profiles_public_projection_guard BEFORE INSERT OR UPDATE ON workshop_publisher_profiles FOR EACH ROW EXECUTE FUNCTION workshop_guard_profile_public_projection();
@@ -5361,11 +4686,7 @@ CREATE TRIGGER workshop_registry_snapshots_write_guard BEFORE INSERT OR UPDATE O
 --> statement-breakpoint
 CREATE TRIGGER workshop_release_publication_objects_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_release_publication_objects FOR EACH ROW EXECUTE FUNCTION workshop_guard_release_publication_object();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_release_publication_objects_validate_seal_commit AFTER INSERT ON workshop_release_publication_objects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_publication_build_seal_commit();
---> statement-breakpoint
 CREATE TRIGGER workshop_release_publications_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_release_publications FOR EACH ROW EXECUTE FUNCTION workshop_guard_release_publication();
---> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_release_publications_validate_build_seal_commit AFTER UPDATE OF object_plan_sealed_at ON workshop_release_publications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_publication_build_seal_commit();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_release_publications_validate_state_commit AFTER UPDATE ON workshop_release_publications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_release_publication_state_commit();
 --> statement-breakpoint
@@ -5410,7 +4731,7 @@ CREATE TRIGGER workshop_validation_runs_evidence_update_guard BEFORE UPDATE ON w
 --> statement-breakpoint
 CREATE TRIGGER workshop_validation_runs_execution_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_validation_runs FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_run_execution();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_validation_snapshot_private_images_complete AFTER INSERT OR DELETE ON workshop_validation_snapshot_private_image_sources DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_snapshot_sources_complete();
+CREATE CONSTRAINT TRIGGER workshop_validation_runs_validate_snapshot_sources_commit AFTER INSERT ON workshop_validation_runs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_snapshot_sources_complete();
 --> statement-breakpoint
 CREATE TRIGGER workshop_validation_snapshot_private_images_delete_guard BEFORE DELETE ON workshop_validation_snapshot_private_image_sources FOR EACH ROW EXECUTE FUNCTION workshop_guard_snapshot_private_source_delete();
 --> statement-breakpoint
@@ -5420,8 +4741,6 @@ CREATE TRIGGER workshop_validation_snapshots_delete_guard BEFORE DELETE ON works
 --> statement-breakpoint
 CREATE TRIGGER workshop_validation_snapshots_quota_insert BEFORE INSERT ON workshop_validation_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_validate_snapshot_quota();
 --> statement-breakpoint
-CREATE CONSTRAINT TRIGGER workshop_validation_snapshots_sources_complete AFTER INSERT ON workshop_validation_snapshots DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION workshop_validate_snapshot_sources_complete();
---> statement-breakpoint
 CREATE TRIGGER workshop_validation_snapshots_update_guard BEFORE UPDATE ON workshop_validation_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_snapshot();
 --> statement-breakpoint
-CREATE TRIGGER workshop_validation_snapshots_validate_insert BEFORE INSERT ON workshop_validation_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_validate_snapshot_insert();
+CREATE TRIGGER workshop_validation_snapshots_insert_guard BEFORE INSERT ON workshop_validation_snapshots FOR EACH ROW EXECUTE FUNCTION workshop_guard_validation_snapshot_insert();

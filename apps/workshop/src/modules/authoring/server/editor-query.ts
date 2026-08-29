@@ -10,9 +10,13 @@ import type { AuthoringDraftDataV1 } from '@/modules/content/domain/draft';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
-import type { ValidationExecutionReportDataV1 } from '@/modules/validation/domain/contracts';
+import type {
+  ValidationExecutionReportDataV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain/contracts';
 import {
   decodeValidationExecutionReport,
+  decodeValidationSnapshotWithLineage,
   sha256CanonicalJson,
 } from '@/modules/validation/server/canonical';
 import type {
@@ -33,7 +37,7 @@ import { workshopSubmissionLineage } from '@/platform/database/schema/projection
 import { workshopReviewDecisions } from '@/platform/database/schema/review';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import {
@@ -84,18 +88,14 @@ type EditorEvidenceRow = Readonly<{
   validationCreatedAt: Date | null;
   validationStartedAt: Date | null;
   validationCompletedAt: Date | null;
+  persistedSnapshotEnvelope: unknown;
   persistedSnapshotHash: string | null;
+  persistedSnapshotPayloadBytes: number | null;
+  persistedSnapshotPackageRecordId: string | null;
+  persistedSnapshotWorkItemId: string | null;
+  persistedSnapshotDraftId: string | null;
+  persistedSnapshotRevision: number | null;
   persistedSnapshotSourceDraftHash: string | null;
-  snapshotPackageRecordId: string | null;
-  snapshotPackageId: string | null;
-  snapshotPackageType: string | null;
-  snapshotWorkItemId: string | null;
-  snapshotDraftId: string | null;
-  snapshotRevision: string | null;
-  snapshotSourceDraftHash: string | null;
-  snapshotCatalogHash: string | null;
-  snapshotBaseReleaseId: string | null;
-  snapshotBaseReleaseVersion: string | null;
   decisionId: string | null;
   decisionOutcome: 'approved' | 'rejected' | null;
   decisionDetailsEnvelope: unknown;
@@ -143,36 +143,52 @@ function decodeValidation(
     || !row.validationSnapshotHash
     || !row.validationStatus
     || !row.validationCreatedAt
+    || row.persistedSnapshotEnvelope === null
     || !row.persistedSnapshotHash
+    || row.persistedSnapshotPayloadBytes === null
+    || !row.persistedSnapshotPackageRecordId
+    || !row.persistedSnapshotWorkItemId
+    || !row.persistedSnapshotDraftId
+    || row.persistedSnapshotRevision === null
     || !row.persistedSnapshotSourceDraftHash
-    || !row.snapshotPackageRecordId
-    || !row.snapshotPackageId
-    || !row.snapshotPackageType
-    || !row.snapshotWorkItemId
-    || !row.snapshotDraftId
-    || !row.snapshotRevision
-    || !row.snapshotSourceDraftHash
-    || !row.snapshotCatalogHash
   ) {
     return integrityFailure('Workshop validation identity is incomplete');
   }
 
+  let snapshot: ValidationSnapshotDataV1;
+  try {
+    snapshot = decodeValidationSnapshotWithLineage(
+      row.persistedSnapshotEnvelope,
+      {
+        snapshotHash: row.persistedSnapshotHash,
+        payloadBytes: row.persistedSnapshotPayloadBytes,
+        packageRecordId: row.persistedSnapshotPackageRecordId,
+        workItemId: row.persistedSnapshotWorkItemId,
+        draftId: row.persistedSnapshotDraftId,
+        revision: row.persistedSnapshotRevision,
+        sourceDraftHash: row.persistedSnapshotSourceDraftHash,
+      },
+    ).envelope.data;
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Workshop validation snapshot is not current-readable');
+  }
+
   if (
     row.persistedSnapshotHash !== row.validationSnapshotHash
-    || row.snapshotPackageRecordId !== row.packageRecordId
-    || row.snapshotPackageId !== row.packageId
-    || row.snapshotPackageType !== row.packageType
-    || row.snapshotWorkItemId !== row.workItemId
-    || row.snapshotDraftId !== row.draftId
-    || row.snapshotRevision !== String(row.validationRevision)
-    || row.snapshotSourceDraftHash !== row.persistedSnapshotSourceDraftHash
+    || row.persistedSnapshotPackageRecordId !== row.packageRecordId
+    || row.persistedSnapshotWorkItemId !== row.workItemId
+    || row.persistedSnapshotDraftId !== row.draftId
+    || row.persistedSnapshotRevision !== row.validationRevision
+    || snapshot.packageId !== row.packageId
+    || snapshot.packageType !== row.packageType
     || row.validationRevision > row.revision
     || (
       row.validationRevision === row.revision
-      && row.snapshotSourceDraftHash !== row.contentHash
+      && snapshot.sourceDraftHash !== row.contentHash
     )
-    || row.snapshotBaseReleaseId !== row.baseReleaseId
-    || row.snapshotBaseReleaseVersion !== row.baseReleaseVersion
+    || (snapshot.baseRelease?.releaseId ?? null) !== row.baseReleaseId
+    || (snapshot.baseRelease?.version ?? null) !== row.baseReleaseVersion
   ) {
     return integrityFailure('Workshop validation snapshot does not match its relational lineage');
   }
@@ -186,7 +202,7 @@ function decodeValidation(
     if (row.validationRulesetVersion !== current.rulesetVersion) {
       staleReasons.push('ruleset_changed');
     }
-    if (row.snapshotCatalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
+    if (snapshot.catalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
     if (row.deletedAt !== null) staleReasons.push('workflow_not_editable');
   }
   const isStale = staleReasons.length > 0;
@@ -255,8 +271,8 @@ function decodeValidation(
     || report.revision !== row.validationRevision
     || report.snapshotHash !== row.validationSnapshotHash
     || report.rulesetVersion !== row.validationRulesetVersion
-    || report.sourceDraftHash !== row.snapshotSourceDraftHash
-    || report.catalogHash !== row.snapshotCatalogHash
+    || report.sourceDraftHash !== snapshot.sourceDraftHash
+    || report.catalogHash !== snapshot.catalogHash
   ) {
     return integrityFailure('Workshop validation report does not match its run lineage');
   }
@@ -424,38 +440,14 @@ async function loadEditorEvidence(
     validationCreatedAt: latestValidation.createdAt,
     validationStartedAt: latestValidation.startedAt,
     validationCompletedAt: latestValidation.completedAt,
+    persistedSnapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
     persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
+    persistedSnapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
+    persistedSnapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
+    persistedSnapshotWorkItemId: workshopValidationSnapshots.workItemId,
+    persistedSnapshotDraftId: workshopValidationSnapshots.draftId,
+    persistedSnapshotRevision: workshopValidationSnapshots.revision,
     persistedSnapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
-    snapshotPackageRecordId: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageRecordId}'
-    `,
-    snapshotPackageId: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageId}'
-    `,
-    snapshotPackageType: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,packageType}'
-    `,
-    snapshotWorkItemId: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,workItemId}'
-    `,
-    snapshotDraftId: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,draftId}'
-    `,
-    snapshotRevision: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,revision}'
-    `,
-    snapshotSourceDraftHash: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,sourceDraftHash}'
-    `,
-    snapshotCatalogHash: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,catalogHash}'
-    `,
-    snapshotBaseReleaseId: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,baseRelease,releaseId}'
-    `,
-    snapshotBaseReleaseVersion: sql<string | null>`
-      ${workshopValidationSnapshots.contentEnvelope} #>> '{data,baseRelease,version}'
-    `,
     decisionId: workshopReviewDecisions.decisionId,
     decisionOutcome: workshopReviewDecisions.outcome,
     decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,

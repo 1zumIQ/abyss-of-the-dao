@@ -3555,7 +3555,7 @@ describe('Drizzle Workshop publication runtime', () => {
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
   });
 
-  it('rejects partial object, build, and seal transactions at the database boundary', async () => {
+  it('stages publication fan-out and closes it once at the parent seal', async () => {
     const services = createStepService();
     const fence = {
       releasePublicationId: ids.publication,
@@ -3606,11 +3606,18 @@ describe('Drizzle Workshop publication runtime', () => {
 
     await database.exec('begin');
     await insertArtifact();
-    await expect(database.exec('commit')).rejects.toThrow(/sealed atomically/u);
+    await expect(database.exec('commit')).resolves.toBeDefined();
+
+    await database.exec('begin');
+    await expect(database.query(`
+      update workshop_release_publications
+      set object_plan_count = 1, object_plan_hash = $2,
+        object_plan_sealed_at = statement_timestamp()
+      where release_publication_id = $1
+    `, [ids.publication, inventoryHash])).rejects.toThrow(/complete build/u);
     await rollback();
 
     await database.exec('begin');
-    await insertArtifact();
     const builtAt = '2026-08-20T00:00:00.000Z';
     const buildEnvelope = {
       schemaVersion: 1,
@@ -3648,18 +3655,16 @@ describe('Drizzle Workshop publication runtime', () => {
       'b'.repeat(64),
       builtAt,
     ]);
-    await expect(database.exec('commit')).rejects.toThrow(/sealed atomically/u);
-    await rollback();
+    await expect(database.exec('commit')).resolves.toBeDefined();
 
     await database.exec('begin');
-    await insertArtifact();
-    await expect(database.query(`
+    await database.query(`
       update workshop_release_publications
       set object_plan_count = 1, object_plan_hash = $2,
         object_plan_sealed_at = statement_timestamp()
       where release_publication_id = $1
-    `, [ids.publication, inventoryHash])).rejects.toThrow(/complete build/u);
-    await rollback();
+    `, [ids.publication, inventoryHash]);
+    await expect(database.exec('commit')).resolves.toBeDefined();
   });
 
   it('takes over an expired lease with an accurate fenced audit trail', async () => {

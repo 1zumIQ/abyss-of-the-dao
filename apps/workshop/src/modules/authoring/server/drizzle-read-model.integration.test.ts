@@ -790,7 +790,7 @@ describe('Workshop authoring private read models', () => {
     try {
       await database.query(`
         update workshop_validation_runs set
-          submission_candidate_envelope = '{"schemaVersion":2,"data":{}}'::jsonb
+          submission_candidate_envelope = '{"schemaVersion":1,"data":{}}'::jsonb
         where validation_run_id = $1
       `, [ids.validationRun]);
     } finally {
@@ -1659,15 +1659,15 @@ describe('Workshop authoring private read models', () => {
     expect(JSON.stringify(shell?.rejection)).not.toContain('detailsHash');
   });
 
-  it('fails closed on a future Draft envelope even when its hash and size match', async () => {
+  it('fails closed on an invalid Draft payload even when its hash and size match', async () => {
     const current = await database.query<{ content_envelope: unknown }>(`
       select content_envelope from workshop_authoring_drafts where draft_id = $1
     `, [ids.activeDraft], { rowMode: 'object' });
-    const futureEnvelope = {
+    const invalidEnvelope = {
       ...(current.rows[0]?.content_envelope as Record<string, unknown>),
-      schemaVersion: 2,
+      data: {},
     };
-    const canonical = requireCanonicalJson(futureEnvelope);
+    const canonical = requireCanonicalJson(invalidEnvelope);
     const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
     await database.exec('set session_replication_role = replica');
     try {
@@ -1676,7 +1676,7 @@ describe('Workshop authoring private read models', () => {
         set content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
             base_content_hash = $2, base_payload_bytes = $3
         where draft_id = $4
-      `, [futureEnvelope, hash, Buffer.byteLength(canonical, 'utf8'), ids.activeDraft]);
+      `, [invalidEnvelope, hash, Buffer.byteLength(canonical, 'utf8'), ids.activeDraft]);
     } finally {
       await database.exec('set session_replication_role = origin');
     }

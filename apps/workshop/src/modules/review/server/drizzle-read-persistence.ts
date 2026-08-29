@@ -23,7 +23,7 @@ import {
 } from '@/modules/validation/domain';
 import {
   decodeValidationExecutionReport,
-  decodeValidationSnapshot,
+  decodeValidationSnapshotWithLineage,
 } from '@/modules/validation/server/canonical';
 import {
   loadWorkshopSubmissionLineage,
@@ -318,11 +318,16 @@ export async function projectPersistedReviewSubmission(
     ) {
       return null;
     }
-    const validationSnapshot = decodeValidationSnapshot(
+    const validationSnapshot = decodeValidationSnapshotWithLineage(
       row.snapshotEnvelope,
       {
         snapshotHash: row.snapshotHash,
         payloadBytes: row.snapshotPayloadBytes,
+        packageRecordId: row.snapshotPackageRecordId,
+        workItemId: row.snapshotWorkItemId,
+        draftId: row.snapshotDraftId,
+        revision: row.snapshotRevision,
+        sourceDraftHash: row.snapshotSourceDraftHash,
       },
     ).envelope.data;
     if (
