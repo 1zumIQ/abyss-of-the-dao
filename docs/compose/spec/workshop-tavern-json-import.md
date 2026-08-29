@@ -82,6 +82,8 @@ JSON 语法错误、顶层结构不支持或所需字段类型错误均产生阻
 - `uid`（缺失时可从合法数字 record key 恢复）、`key`、`keysecondary`、`comment`、`content`、
   `constant`、`selective`、`order` 和 `disable` 分别映射为本地 ID、主/次关键词、名称、正文、
   激活策略、插入顺序和反向 `enabled`。
+- Tavern `comment` 作为世界书 memo 原样保留；若它含首尾空白，Workshop 只在派生条目名称时移除
+  这些空白，并在预览中明确提示该转换，避免生成无法持久化的 Draft 名称。
 - Tavern `position` 的 0–7 完整保存在 `extensions.position`；0 投影为 `before_char`，其余投影为
   `after_char`，与现有发布 Schema 的一致性规则相同。`use_regex` 固定为 `true`，图片初始为空。
 - probability、depth、selectiveLogic、recursion、timed effects、group、role、vector、trigger、

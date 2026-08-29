@@ -52,6 +52,16 @@ export type TavernJsonImportEntryCandidateV1 = z.infer<
   typeof tavernJsonImportEntryCandidateSchemaV1
 >;
 
+/**
+ * Tavern uses the Worldbook memo as its visible label, while Workshop keeps
+ * that memo verbatim and projects a separate Draft display name. Keep this
+ * derivation beside the import candidate contract so preview and mutation
+ * cannot disagree about which candidate produces a valid Draft entry.
+ */
+export function deriveTavernWorldbookImportDisplayName(comment: string): string {
+  return comment.trim();
+}
+
 export type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch';
 export type TavernJsonImportIssueCode =
   | 'collection-empty'
@@ -433,7 +443,9 @@ function appendCandidateIssues(
     ? {
       type: 'worldbook',
       content: {
-        displayName: parsed.data.content.worldbook.comment,
+        displayName: deriveTavernWorldbookImportDisplayName(
+          parsed.data.content.worldbook.comment,
+        ),
         images: [],
         worldbook: {
           id: parsed.data.sourceId,
@@ -556,7 +568,9 @@ function appendWorldbookPublishIssues(
 ): void {
   const recursionDelay = candidate.content.worldbook.extensions.delay_until_recursion;
   const parsed = worldbookEntitySchemaV1.safeParse({
-    displayName: candidate.content.worldbook.comment,
+    displayName: deriveTavernWorldbookImportDisplayName(
+      candidate.content.worldbook.comment,
+    ),
     images: [],
     worldbook: {
       id: candidate.sourceId,
@@ -679,6 +693,14 @@ function parseWorldbookEntry(
 
   const comment = normalizeText(raw.comment, pointer(basePath, 'comment'), issues);
   const content = normalizeText(raw.content, pointer(basePath, 'content'), issues);
+  if (deriveTavernWorldbookImportDisplayName(comment) !== comment) {
+    issues.add(issue(
+      'warning',
+      'compatibility-conversion',
+      pointer(basePath, 'comment'),
+      'Workshop 条目名称将移除 Tavern memo 的首尾空白；原始 memo 内容会保留。',
+    ));
+  }
   const candidate = appendCandidateIssues({
     type: 'worldbook',
     sourceId,
