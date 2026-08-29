@@ -102,6 +102,21 @@ describe('Workshop DYM Tavern projection', () => {
     });
   });
 
+  it('ignores lossless display indexes when projecting Tavern behavior', () => {
+    const source = worldbook();
+    source.extensions.display_index = 12;
+
+    expect(projectWorkshopDymodWorldbookToTavernV1(
+      source,
+      marker,
+      true,
+    )).toEqual(projectWorkshopDymodWorldbookToTavernV1(
+      worldbook(),
+      marker,
+      true,
+    ));
+  });
+
   it('fails closed for Worldbook settings absent from the baseline API', () => {
     const source = worldbook();
     source.extensions.group = 'weighted-group';
