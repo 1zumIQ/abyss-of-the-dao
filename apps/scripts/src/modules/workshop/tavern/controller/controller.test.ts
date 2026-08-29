@@ -707,14 +707,8 @@ function capturedComponentSelection(
 function capturedSourcePackages(
   snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytesV1>,
 ) {
-  return snapshot.installation?.packages.map((pkg) => ({
-    release: {
-      packageId: pkg.packageId,
-      version: pkg.version,
-      artifactSha256: pkg.artifactSha256,
-      releaseDocumentSha256: pkg.releaseDocumentSha256,
-    },
-    entries: pkg.entries.map((inventory) => {
+  return snapshot.installation?.packages.flatMap((pkg) => {
+    const entries = pkg.entries.flatMap((inventory) => {
       const enabled = inventory.kind === 'regex'
         ? snapshot.regexes.find(({ managed }) => (
             managed?.packageId === pkg.packageId
@@ -724,16 +718,22 @@ function capturedSourcePackages(
             managed?.packageId === pkg.packageId
             && managed.entryId === inventory.entryId
           ))?.entry.enabled;
-      if (enabled === undefined) {
-        throw new TypeError('Expected captured package entry switch');
-      }
-      return {
+      return enabled === undefined ? [] : [{
         entryId: inventory.entryId,
         kind: inventory.kind,
         enabled,
-      };
-    }),
-  })) ?? [];
+      }];
+    });
+    return entries.length === 0 ? [] : [{
+      release: {
+        packageId: pkg.packageId,
+        version: pkg.version,
+        artifactSha256: pkg.artifactSha256,
+        releaseDocumentSha256: pkg.releaseDocumentSha256,
+      },
+      entries,
+    }];
+  }) ?? [];
 }
 
 function plan(
@@ -744,6 +744,7 @@ function plan(
     documentSha256 = releaseDocumentSha256,
     enabled = true,
     installed = true,
+    installationOwnership = 'manual',
     bodyMode = 'restore-signed',
     entryKind = 'worldbook',
   }: Readonly<{
@@ -752,6 +753,7 @@ function plan(
     documentSha256?: string;
     enabled?: boolean;
     installed?: boolean;
+    installationOwnership?: 'manual' | 'automatic';
     bodyMode?: 'preserve-current' | 'restore-signed';
     entryKind?: 'worldbook' | 'character';
   }> = {},
@@ -794,6 +796,7 @@ function plan(
       packages: installed
         ? [{
             release: planRelease(selectedRelease),
+            installationOwnership,
             entries: [{
               entryId,
               kind: entryKind,
@@ -851,16 +854,24 @@ function managedRegexPlan(
   };
   const sourceSelection = capturedComponentSelection(snapshot);
   const capturedPackages = capturedSourcePackages(snapshot);
-  const markerSource = capturedPackages.some(
-    ({ release }) => release.packageId === packageId,
-  )
-    ? null
-    : order.every((index) => snapshot.regexes.some(({ regex }) => (
-        regex.scriptName === managedRegexMarker(index, version, sha256)
-      )))
+  const capturedEntryIds = new Set(capturedPackages
+    .filter(({ release }) => (
+      release.packageId === packageId
+      && release.version === version
+      && release.artifactSha256 === sha256
+      && release.releaseDocumentSha256 === documentSha256
+    ))
+    .flatMap(({ entries }) => entries.map(({ entryId }) => entryId)));
+  const markerOrder = order.filter((index) => (
+    !capturedEntryIds.has(managedRegexEntryIds[index])
+  ));
+  const markerSource = markerOrder.length > 0
+    && markerOrder.every((index) => snapshot.regexes.some(({ regex }) => (
+      regex.scriptName === managedRegexMarker(index, version, sha256)
+    )))
       ? {
           release: planRelease(selectedRelease),
-          entries: order.map((index) => ({
+          entries: markerOrder.map((index) => ({
             entryId: managedRegexEntryIds[index],
             kind: 'regex' as const,
             enabled: snapshot.regexes.find(({ regex }) => (
@@ -896,6 +907,7 @@ function managedRegexPlan(
       },
       packages: [{
         release: planRelease(selectedRelease),
+        installationOwnership: 'manual',
         entries: order.map((index) => ({
           entryId: managedRegexEntryIds[index],
           kind: 'regex' as const,
@@ -1107,6 +1119,11 @@ function removalPlan(
 ): WorkshopTavernApplyPlanV1 {
   const snapshot = capturedSnapshot(snapshotId);
   const sourcePackages = capturedSourcePackages(snapshot);
+  const ownershipByPackageId = new Map(
+    snapshot.installation?.packages.map((pkg) => (
+      [pkg.packageId, pkg.installationOwnership] as const
+    )) ?? [],
+  );
   const removals = new Set(removePackageIds);
   const sourceSelection = capturedComponentSelection(snapshot);
   return workshopTavernApplyPlanSchemaV1.parse({
@@ -1126,6 +1143,8 @@ function removalPlan(
         .filter(({ release }) => !removals.has(release.packageId))
         .map((pkg) => ({
           release: pkg.release,
+          installationOwnership:
+            ownershipByPackageId.get(pkg.release.packageId) ?? 'manual',
           entries: pkg.entries.map((entry) => ({
             ...entry,
             body: { mode: 'preserve-current' as const },
@@ -1613,6 +1632,30 @@ describe('Workshop Tavern controller', () => {
     refresh.resolve();
   });
 
+  it('persists automatic installation ownership through the next capture', async () => {
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    await apply(
+      harness,
+      plan(snapshot.snapshotId, { installationOwnership: 'automatic' }),
+      'action_apply_automatic_ownership_01',
+    );
+
+    expect(managedLedger(harness.adapter).packages).toEqual([
+      expect.objectContaining({
+        packageId,
+        installationOwnership: 'automatic',
+      }),
+    ]);
+    const captured = await capture(harness);
+    expect(captured.installation?.packages).toEqual([
+      expect.objectContaining({
+        packageId,
+        installationOwnership: 'automatic',
+      }),
+    ]);
+  });
+
   it('keeps one owned integration across upgrade, downgrade, toggle, and uninstall', async () => {
     const harness = createHarness();
     const firstSnapshot = await capture(harness);
@@ -1809,6 +1852,7 @@ describe('Workshop Tavern controller', () => {
           }],
         }, {
           release: planRelease(secondRelease),
+          installationOwnership: 'manual',
           entries: [{
             entryId: secondEntryId,
             kind: 'worldbook',
@@ -1923,7 +1967,7 @@ describe('Workshop Tavern controller', () => {
     )).toEqual(retainedRegexBefore);
   });
 
-  it('rejects a source plan that omits a captured ledger package', async () => {
+  it('rejects a source plan that omits a present physical ledger entry', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
     await apply(
@@ -1952,7 +1996,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'verification-failed',
-      diagnostic: { stage: 'apply-preflight', field: 'plan' },
+      diagnostic: { stage: 'apply-preflight', field: 'worldbook' },
     });
   });
 
@@ -2843,6 +2887,62 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.regexes).toEqual([]);
   });
 
+  it.each([
+    {
+      label: 'environment',
+      mutate: (adapter: FakeAdapter) => {
+        adapter.state = {
+          ...adapter.state,
+          environment: {
+            ...adapter.state.environment,
+            runtime: {
+              sillyTavernVersion: '1.19.0',
+              tavernHelperVersion: '4.8.19',
+            },
+          },
+        };
+      },
+    },
+    {
+      label: 'capture coverage',
+      mutate: (adapter: FakeAdapter) => {
+        adapter.failGlobalRegex = true;
+      },
+    },
+    {
+      label: 'external Regex inventory',
+      mutate: (adapter: FakeAdapter) => {
+        adapter.state = {
+          ...adapter.state,
+          externalRegexes: [{
+            scope: 'preset',
+            regex: { ...builtinRegex(9, 'external'), id: uncontrolledRegexId },
+          }],
+        };
+      },
+    },
+  ])('treats changed $label as stale before any mutation', async ({ mutate }) => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    mutate(adapter);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_stale_admission_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
+  });
+
   it('treats owner-write Regex drift as stale before any mutation', async () => {
     const adapter = new FakeAdapter();
     const target = builtinRegex(0, 'ordinary-target');
@@ -2979,6 +3079,74 @@ describe('Workshop Tavern controller', () => {
       managedRegexIds[1],
       managedRegexIds[0],
     ]);
+  });
+
+  it('re-prepares a verified split release and converges it after a partial upgrade', async () => {
+    const adapter = new FakeAdapter();
+    const initial = createHarness(adapter);
+    const initialSnapshot = await capture(initial);
+    await apply(
+      initial,
+      managedRegexPlan(initialSnapshot.snapshotId, [0]),
+      'action_apply_split_recovery_initial_01',
+    );
+
+    const upgradeSnapshot = await capture(initial);
+    const upgradePlan = managedRegexPlan(upgradeSnapshot.snapshotId, [0], {
+      version: '1.1.0',
+      sha256: upgradedArtifactSha256,
+      documentSha256: upgradedReleaseDocumentSha256,
+    });
+    const prepared = await prepare(initial, upgradePlan);
+    adapter.beforeWorldbookReplacement = () => {
+      adapter.beforeWorldbookReplacement = null;
+      throw new Error('fixture managed Worldbook write failure');
+    };
+    await initial.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_split_recovery_partial_01',
+      previewId: prepared.previewId,
+    });
+    expect(initial.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+    });
+    expect(managedLedger(adapter)).toMatchObject({
+      revision: 1,
+      packages: [{ version: '1.0.0' }],
+    });
+    expect(adapter.state.regexes[0]?.scriptName).toBe(
+      managedRegexMarker(0, '1.1.0', upgradedArtifactSha256),
+    );
+
+    adapter.calls.length = 0;
+    const restarted = createHarness(adapter);
+    const recoverySnapshot = await capture(restarted);
+    expect(recoverySnapshot.diagnostics).toContainEqual({
+      code: 'installation-recovery-required',
+    });
+    expect(recoverySnapshot.installation).toMatchObject({
+      revision: 1,
+      packages: [{ version: '1.0.0' }],
+    });
+    const recoveryPlan = managedRegexPlan(recoverySnapshot.snapshotId, [0], {
+      version: '1.1.0',
+      sha256: upgradedArtifactSha256,
+      documentSha256: upgradedReleaseDocumentSha256,
+    });
+    await apply(
+      restarted,
+      recoveryPlan,
+      'action_apply_split_recovery_converge_01',
+    );
+
+    expect(managedLedger(adapter)).toMatchObject({
+      revision: 2,
+      packages: [{ version: '1.1.0' }],
+    });
+    expect(adapter.state.regexes).toHaveLength(1);
   });
 
   it.each(['content', 'order'] as const)(
@@ -3648,7 +3816,7 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.worldbooks).toHaveLength(1);
   });
 
-  it('fails closed after restart when a partial first install left an orphan marker', async () => {
+  it('recovers a unique orphan install only after its source-target plan is confirmed', async () => {
     const adapter = new FakeAdapter();
     adapter.failRebind = true;
     const first = createHarness(adapter);
@@ -3667,23 +3835,29 @@ describe('Workshop Tavern controller', () => {
     const restartedSnapshot = await capture(restarted);
     expect(restartedSnapshot.diagnostics).toEqual(expect.arrayContaining([
       { code: 'orphan-binding-marker' },
-      { code: 'ownership-ambiguous' },
+      { code: 'installation-recovery-required' },
     ]));
-
-    await restarted.send({
-      ...frameBase(),
-      type: 'prepare-apply',
-      actionId: 'action_prepare_restart_01',
-      plan: plan(restartedSnapshot.snapshotId),
-      registrySnapshot: registrySnapshotTransfer(),
-      artifacts: [artifactTransfer(plan(restartedSnapshot.snapshotId))],
-    });
-    expect(restarted.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'verification-failed',
-      partial: false,
+    expect(restartedSnapshot.installation).toMatchObject({
+      installationId,
+      revision: 1,
+      packages: [{ packageId }],
     });
     expect(adapter.calls).toEqual([]);
+
+    await apply(
+      restarted,
+      plan(restartedSnapshot.snapshotId),
+      'action_apply_restart_recovery_01',
+    );
+
+    expect(adapter.state.bindings.additional).toEqual([
+      `DaoYuan Workshop · ${installationId}`,
+    ]);
+    expect(managedLedger(adapter)).toMatchObject({
+      installationId,
+      revision: 2,
+      packages: [{ packageId }],
+    });
   });
 
   it('does not restore a preparation that was cancelled while verification was pending', async () => {

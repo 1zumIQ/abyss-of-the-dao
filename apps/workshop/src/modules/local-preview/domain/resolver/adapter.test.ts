@@ -625,6 +625,28 @@ describe('local PubGrub resolver adapter', () => {
     });
   });
 
+  it('returns selected packages in dependency-first load order', async () => {
+    const result = await resolver([{
+      packageId: A_ID,
+      releases: [release('1.0.0', {
+        [CORE_ID]: '^5.2.0',
+        [B_ID]: '^1.0.0',
+      })],
+    }, {
+      packageId: B_ID,
+      releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' })],
+    }]).resolve(request({
+      packages: [{ packageId: A_ID }],
+    }));
+
+    expect(result).toMatchObject({ status: 'resolved' });
+    if (result.status !== 'resolved') throw new TypeError('Expected resolution');
+    expect(result.packages.map(({ packageId }) => packageId)).toEqual([
+      B_ID,
+      A_ID,
+    ]);
+  });
+
   it('rejects an implementation group that is not the reviewed physical pair', async () => {
     await expect(resolver([]).resolve(request({
       packages: [],
@@ -664,6 +686,11 @@ describe('local PubGrub resolver adapter', () => {
       status: 'resolved',
       components: [{ componentId: CORE_ID, version: '5.2.0' }],
       packages: [{
+        packageId: C_ID,
+        packageType: 'dlc',
+        version: '1.0.0',
+        artifactSha256: HASHES[C_ID],
+      }, {
         packageId: A_ID,
         packageType: 'dlc',
         version: '1.0.0',
@@ -673,11 +700,6 @@ describe('local PubGrub resolver adapter', () => {
         packageType: 'dlc',
         version: '1.0.0',
         artifactSha256: HASHES[B_ID],
-      }, {
-        packageId: C_ID,
-        packageType: 'dlc',
-        version: '1.0.0',
-        artifactSha256: HASHES[C_ID],
       }],
       diagnosticCodes: [],
     });

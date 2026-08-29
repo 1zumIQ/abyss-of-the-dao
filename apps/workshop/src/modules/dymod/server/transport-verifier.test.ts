@@ -460,6 +460,7 @@ async function createVerifierFixture(
           artifactSha256: release.artifact.sha256,
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
+        installationOwnership: 'manual',
         entries: [{
           entryId: dymodTestEntryId,
           kind: releaseEntry.type,
@@ -674,6 +675,37 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toMatchObject({
       registry: { releases: [regexFixture.plan.evidence[0]] },
       materials: [{ entries: [{ kind: 'regex' }] }],
+    });
+  });
+
+  it('verifies a partial source inventory against the complete signed release', async () => {
+    const selected = orderedFixture.plan.target.packages[0]!;
+    const plan = workshopTavernApplyPlanSchemaV1.parse({
+      ...orderedFixture.plan,
+      source: {
+        ...orderedFixture.plan.source,
+        packages: [{
+          release: selected.release,
+          entries: selected.entries.slice(0, 1).map(({
+            body: _body,
+            ...entry
+          }) => entry),
+        }],
+      },
+      target: { ...orderedFixture.plan.target, packages: [] },
+    });
+
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot: orderedFixture.registrySnapshot,
+      artifacts: [orderedFixture.transfer],
+    })).resolves.toMatchObject({
+      materials: [{
+        entries: [
+          { entryId: dymodTestEntryId },
+          { entryId: secondEntryId },
+        ],
+      }],
     });
   });
 

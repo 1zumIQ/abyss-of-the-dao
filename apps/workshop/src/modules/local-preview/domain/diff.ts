@@ -36,6 +36,9 @@ export type LocalPreviewNodeDiffV1 = Readonly<{
   beforeRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   runtimeStatusChanged: boolean;
+  beforeInstallationOwnership: 'manual' | 'automatic' | null;
+  afterInstallationOwnership: 'manual' | 'automatic' | null;
+  installationOwnershipChanged: boolean;
   hardPinned: boolean;
   hardExcluded: boolean;
   provenance: LocalPreviewPackageProvenanceV1 | null;
@@ -51,6 +54,7 @@ export type LocalPreviewDiffV1 = Readonly<{
     removedNodes: number;
     versionChangedNodes: number;
     runtimeStatusChangedNodes: number;
+    installationOwnershipChangedNodes: number;
     changedEntries: number;
   }>;
 }>;
@@ -70,6 +74,7 @@ type ComparableNode = Readonly<{
   runtimeStatus: LocalPreviewRuntimeStatusV1;
   entries: readonly ComparableEntry[];
   provenance: LocalPreviewPackageProvenanceV1 | null;
+  installationOwnership: 'manual' | 'automatic' | null;
   implementation: Readonly<{
     sourceComponentId: string;
     generatedComponentId: string;
@@ -123,6 +128,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       runtimeStatus: localPreviewRuntimeStatusV1(component.entries),
       entries: component.entries.map(actualEntry),
       provenance: null,
+      installationOwnership: null,
       implementation: component.implementation ?? null,
     })),
     ...actual.packages.map((pkg): ComparableNode => ({
@@ -132,6 +138,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
       entries: pkg.entries.map(actualEntry),
       provenance: 'actual',
+      installationOwnership: pkg.installationOwnership,
       implementation: null,
     })),
   ];
@@ -146,6 +153,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       runtimeStatus: localPreviewRuntimeStatusV1(component.entries),
       entries: component.entries.map(proposedEntry),
       provenance: null,
+      installationOwnership: null,
       implementation: component.implementation ?? null,
     })),
     ...state.packages.map((pkg): ComparableNode => ({
@@ -155,6 +163,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
       entries: pkg.entries.map(proposedEntry),
       provenance: pkg.provenance,
+      installationOwnership: pkg.installationOwnership,
       implementation: null,
     })),
   ];
@@ -275,6 +284,11 @@ export function createLocalPreviewDiffV1(
       runtimeStatusChanged: beforeNode !== undefined
         && afterNode !== undefined
         && beforeNode.runtimeStatus !== afterNode.runtimeStatus,
+      beforeInstallationOwnership: beforeNode?.installationOwnership ?? null,
+      afterInstallationOwnership: afterNode?.installationOwnership ?? null,
+      installationOwnershipChanged: beforeNode !== undefined
+        && afterNode !== undefined
+        && beforeNode.installationOwnership !== afterNode.installationOwnership,
       hardPinned: kind === 'package' && pins.has(id),
       hardExcluded: kind === 'package' && exclusions.has(id),
       provenance: kind === 'package' ? afterNode?.provenance ?? null : null,
@@ -295,6 +309,9 @@ export function createLocalPreviewDiffV1(
       runtimeStatusChangedNodes: nodes.filter(({ runtimeStatusChanged }) => (
         runtimeStatusChanged
       )).length,
+      installationOwnershipChangedNodes: nodes.filter(
+        ({ installationOwnershipChanged }) => installationOwnershipChanged,
+      ).length,
       changedEntries: nodes.reduce((count, node) => count + node.entries.filter(
         ({ change }) => change !== 'unchanged',
       ).length, 0),

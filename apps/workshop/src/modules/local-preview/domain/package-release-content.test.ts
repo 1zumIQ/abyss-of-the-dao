@@ -557,6 +557,14 @@ describe('local PackageRelease controlled content', () => {
       ]),
       'SWITCH_IDENTITY_MISMATCH',
     );
+
+    const unavailable = createState(REGEX_ENTRY_ID);
+    const recovered = synchronizeLocalPreviewPackageContentSwitchesV1(
+      unavailable,
+      unavailable.entries.map(({ entryId }) => ({ entryId, enabled: true })),
+    );
+    expect(recovered.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID))
+      .toBe(unavailable.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID));
   });
 
   it('projects a selected entry as a strictly bounded field-level envelope', () => {
@@ -609,10 +617,14 @@ describe('local PackageRelease controlled content', () => {
       actualChangedFromOriginal === null
     ))).toBe(true);
 
-    expectInvariant(
-      () => projectLocalPreviewPackageBodyIntentV1(unavailable),
-      'BODY_INTENT_INVALID',
-    );
+    expect(projectLocalPreviewPackageBodyIntentV1(unavailable).entries)
+      .toEqual(unavailable.entries
+        .filter(({ entryId }) => entryId !== REGEX_ENTRY_ID)
+        .map(({ entryId, kind }) => ({
+          entryId,
+          kind,
+          body: { mode: 'preserve-current' },
+        })));
 
     const restored = restoreLocalPreviewPackageEntryOriginalV1(
       createState(),

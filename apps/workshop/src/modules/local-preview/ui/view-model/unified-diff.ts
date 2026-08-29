@@ -67,6 +67,8 @@ export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   afterVersion: string | null;
   beforeRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
   afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
+  beforeInstallationOwnership: 'manual' | 'automatic' | null;
+  afterInstallationOwnership: 'manual' | 'automatic' | null;
   hardPinned: boolean;
   hardExcluded: boolean;
   componentReplacement: boolean;
@@ -104,7 +106,7 @@ const nodeGroupLabels = {
   added: '准备激活或安装',
   'version-changed': '将更换版本',
   removed: '将停用或卸载',
-  'settings-changed': '开关调整',
+  'settings-changed': '设置调整',
 } as const satisfies Readonly<Record<LocalPreviewUnifiedDiffGroupIdV1, string>>;
 
 const entryGroupLabels = {
@@ -121,6 +123,7 @@ function nodeGroupId(
   if (node.replacementToId) return null;
   if (node.change !== 'unchanged') return node.change;
   return node.runtimeStatusChanged
+    || node.installationOwnershipChanged
     || hasContentChanges
     || node.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'
@@ -242,9 +245,15 @@ function statusLabel(
   if (groupId === 'version-changed') {
     return `将从 v${node.beforeVersion ?? '未知'} 更换为 v${node.afterVersion ?? '未知'}`;
   }
-  return node.runtimeStatusChanged
-    ? `运行状态将从${runtimeStatusLabel(node.beforeRuntimeStatus, node.kind)}调整为${runtimeStatusLabel(node.afterRuntimeStatus, node.kind)}`
-    : '条目设置已调整';
+  if (node.runtimeStatusChanged) {
+    return `运行状态将从${runtimeStatusLabel(node.beforeRuntimeStatus, node.kind)}调整为${runtimeStatusLabel(node.afterRuntimeStatus, node.kind)}`;
+  }
+  if (node.installationOwnershipChanged) {
+    return node.afterInstallationOwnership === 'manual'
+      ? '将改为手动安装'
+      : '将改为自动安装';
+  }
+  return '条目设置已调整';
 }
 
 function runtimeStatusLabel(
@@ -268,6 +277,13 @@ function nodeAccessibleText(
   if (node.hardPinned) details.push('版本已锁定');
   if (node.hardExcluded) {
     details.push(node.kind === 'component' ? '已明确停用' : '已明确移除');
+  }
+  if (node.installationOwnershipChanged) {
+    details.push(
+      node.afterInstallationOwnership === 'manual'
+        ? '改为手动安装'
+        : '改为自动安装',
+    );
   }
   if (changedEntries > 0) details.push(`${changedEntries} 个条目变化`);
   return `${title}，${details.join('，')}`;
@@ -315,6 +331,8 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       afterVersion: node.afterVersion,
       beforeRuntimeStatus: node.beforeRuntimeStatus,
       afterRuntimeStatus: node.afterRuntimeStatus,
+      beforeInstallationOwnership: node.beforeInstallationOwnership,
+      afterInstallationOwnership: node.afterInstallationOwnership,
       hardPinned: node.hardPinned,
       hardExcluded: node.hardExcluded,
       componentReplacement: node.replacementFromId != null,

@@ -595,6 +595,7 @@ describe('Workshop preview client session', () => {
           canResetSwitchDefaults: false,
           canRestoreAllOriginal: false,
           contentStatus: 'exact',
+          notice: null,
           entries: [],
         },
       },

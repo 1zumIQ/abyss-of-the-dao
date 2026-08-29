@@ -11,6 +11,10 @@ const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
 }));
 
+const privateArtifacts = vi.hoisted(() => ({
+  download: vi.fn<WorkshopPrivateArtifactClient['download']>(),
+}));
+
 const tavernBridge = vi.hoisted(() => {
   const finalSnapshotBytes = new Uint8Array([7, 8, 9]);
   const listeners = new Set<() => void>();
@@ -70,6 +74,15 @@ const tavernBridge = vi.hoisted(() => {
 });
 
 vi.mock('@/platform/observability/client', () => observability);
+vi.mock(
+  '@/modules/local-preview/client/private-artifact-fetch',
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    createWorkshopPrivateArtifactClient: () => Object.freeze({
+      download: privateArtifacts.download,
+    }),
+  }),
+);
 vi.mock('@/modules/local-preview/client/tavern-bridge', async (importOriginal) => ({
   ...(await importOriginal()),
   activateBrowserWorkshopTavernBridgeForDocument: vi.fn(),
@@ -77,6 +90,7 @@ vi.mock('@/modules/local-preview/client/tavern-bridge', async (importOriginal) =
 }));
 
 import {
+  WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSession,
   WorkshopPreviewWorkerActionError,
@@ -89,6 +103,9 @@ import {
   type WorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
 } from '@/modules/local-preview/client/tavern-bridge';
+import type {
+  WorkshopPrivateArtifactClient,
+} from '@/modules/local-preview/client/private-artifact-fetch';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
@@ -176,6 +193,7 @@ function removedActualPackageProjection(packageId: string) {
       kind: 'package',
       id: packageId,
       packageType: 'dlc',
+      installationOwnership: 'manual',
       selectedRelease: {
         version: '1.0.0',
         artifactSha256: 'a'.repeat(64),
@@ -619,6 +637,54 @@ function tavernApplyPlan() {
 function tavernApplyDraft() {
   return {
     workerResponse: tavernApplyPlan(),
+    registrySnapshot: {
+      descriptorBytes: new Uint8Array([8, 9]),
+      indexBytes: new Uint8Array([10, 11]),
+    },
+  };
+}
+
+function tavernArtifactApplyDraft() {
+  const releases = [0, 1].map((index) => ({
+    packageId: `mod:publisher.example-${index}`,
+    version: '1.0.0',
+    artifact: {
+      sha256: (index === 0 ? 'b' : 'c').repeat(64),
+      byteLength: 1,
+      mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+    },
+    releaseDocumentSha256: (index === 0 ? 'd' : 'e').repeat(64),
+  }));
+  return {
+    workerResponse: {
+      ...tavernApplyPlan(),
+      plan: {
+        ...tavernApplyPlan().plan,
+        evidence: releases,
+        target: {
+          ...tavernApplyPlan().plan.target,
+          packages: releases.map((release, index) => ({
+            release: {
+              packageId: release.packageId,
+              version: release.version,
+              artifactSha256: release.artifact.sha256,
+              releaseDocumentSha256: release.releaseDocumentSha256,
+            },
+            installationOwnership: 'automatic' as const,
+            entries: [{
+              entryId: `entry-${index}`,
+              kind: 'regex' as const,
+              enabled: true,
+              body: { mode: 'restore-signed' as const },
+            }],
+          })),
+        },
+      },
+      releaseDocuments: releases.map((release, index) => ({
+        release,
+        bytes: new Uint8Array([index + 1]),
+      })),
+    },
     registrySnapshot: {
       descriptorBytes: new Uint8Array([8, 9]),
       indexBytes: new Uint8Array([10, 11]),
@@ -1842,6 +1908,108 @@ describe('Workshop preview React session boundary', () => {
     });
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('bounds the complete sequential artifact preparation deadline', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      resetTavernBridgeTestClient();
+      privateArtifacts.download.mockReset();
+      let stalledSignal: AbortSignal | undefined;
+      privateArtifacts.download
+        .mockImplementationOnce(async (input) => ({
+          release: input.release,
+          releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
+          artifactBytes: new Uint8Array([1]),
+        }))
+        .mockImplementationOnce((input) => {
+          stalledSignal = input.signal;
+          return new Promise(() => undefined);
+        });
+      const requireAuthorization = vi.fn(async () => true);
+      const view = render(
+        <WorkshopPreviewSessionBoundary
+          artifactAuthorization={{
+            require: requireAuthorization,
+            fetchCapability: vi.fn(async () => new Response(null)),
+          }}
+          createSession={() => createTestPreviewSessionPort({
+            createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
+          })}
+        >
+          <TavernApplyProbe />
+        </WorkshopPreviewSessionBoundary>,
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', {
+          name: 'apply prepared preview',
+        }));
+        await vi.waitFor(() => {
+          expect(privateArtifacts.download).toHaveBeenCalledTimes(2);
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
+        'prepare-failed',
+      );
+      expect(requireAuthorization).toHaveBeenCalledOnce();
+      expect(stalledSignal?.aborted).toBe(true);
+      expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
+      expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalled();
+      view.unmount();
+    } finally {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('silently supersedes stalled preparation when another preview action starts', async () => {
+    resetTavernBridgeTestClient();
+    observability.reportWorkshopClientFailure.mockClear();
+    privateArtifacts.download.mockReset();
+    let stalledSignal: AbortSignal | undefined;
+    privateArtifacts.download.mockImplementation((input) => {
+      stalledSignal = input.signal;
+      return new Promise(() => undefined);
+    });
+    const view = render(
+      <WorkshopPreviewSessionBoundary
+        artifactAuthorization={{
+          require: vi.fn(async () => true),
+          fetchCapability: vi.fn(async () => new Response(null)),
+        }}
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'change preview during apply' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
+        'prepare-failed',
+      );
+    });
+    expect(stalledSignal?.aborted).toBe(true);
+    expect(stalledSignal?.reason).toBeInstanceOf(
+      WorkshopPreviewActionSupersededError,
+    );
+    expect(screen.getByTestId('tavern-operation')).toHaveTextContent('idle');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(observability.reportWorkshopClientFailure).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it('stores known Tavern apply failures and invalidates the source baseline', async () => {

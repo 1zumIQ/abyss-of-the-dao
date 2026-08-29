@@ -740,6 +740,7 @@ async function signedProjectionFixture() {
           artifactSha256: release.artifact.sha256,
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
+        installationOwnership: 'manual',
         entries: packageEntries,
       }],
       cardRegexes: [],
