@@ -225,6 +225,7 @@ function proposedPackageForPin(
     return Object.freeze({
       ...migrated,
       availability: release.availability,
+      installationOwnership: 'manual',
       provenance,
     });
   }
@@ -236,6 +237,7 @@ function proposedPackageForPin(
     version,
     artifactSha256,
     availability: release.availability,
+    installationOwnership: 'manual',
     // Until the exact ReleaseDocument is verified, retain only already known
     // switches. This prevents a version choice from inventing entry defaults.
     entries: current?.entries ?? Object.freeze([]),
@@ -290,6 +292,7 @@ function createDirectProposalState(
         version: null,
         artifactSha256: null,
         availability: 'unresolved',
+        installationOwnership: 'manual',
         entries: Object.freeze([]),
         provenance: 'user',
       }));
@@ -299,9 +302,7 @@ function createDirectProposalState(
   return deepFreezeLocalPreviewValue({
     actual: input.actual,
     components: base.components,
-    packages: [...packagesById.values()].sort((left, right) => (
-      compareBinaryText(left.id, right.id)
-    )),
+    packages: [...packagesById.values()],
     hardPins: [...hardPins].sort(([left], [right]) => (
       compareBinaryText(left, right)
     )).map(([packageId, version]) => ({ packageId, version })),

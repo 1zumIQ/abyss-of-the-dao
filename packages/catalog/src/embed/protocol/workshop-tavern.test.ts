@@ -16,6 +16,7 @@ import {
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
+  workshopTavernArtifactTransfersSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernInstallationSummarySchemaV1,
@@ -232,6 +233,51 @@ describe('Workshop Tavern protocol codecs', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it('rejects declared and transferred artifact closures over 128 MiB', () => {
+    const artifactBytes = new Uint8Array(16 * 1_024 * 1_024);
+    const hashCharacters = '123456789abcdef012';
+    const release = (index: number) => ({
+      packageId: `mod:publisher.example-${index}`,
+      version: '1.0.0',
+      artifact: {
+        sha256: hashCharacters[index]!.repeat(64),
+        byteLength: artifactBytes.byteLength,
+        mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      },
+      releaseDocumentSha256: hashCharacters[index + 9]!.repeat(64),
+    });
+    const releases = Array.from({ length: 9 }, (_, index) => release(index));
+    const sourcePackages = releases.map((selected, index) => ({
+      release: {
+        packageId: selected.packageId,
+        version: selected.version,
+        artifactSha256: selected.artifact.sha256,
+        releaseDocumentSha256: selected.releaseDocumentSha256,
+      },
+      entries: [{
+        entryId: `entry-${index}`,
+        kind: 'regex' as const,
+        enabled: true,
+      }],
+    }));
+
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...emptySourceTargetPlan,
+      evidence: releases,
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: sourcePackages,
+      },
+    }).success).toBe(false);
+    expect(workshopTavernArtifactTransfersSchemaV1.safeParse(
+      releases.map((selected) => ({
+        release: selected,
+        releaseDocumentBytes: new Uint8Array([1]),
+        artifactBytes,
+      })),
+    ).success).toBe(false);
   });
 
   it('requires bounded canonical RegistrySnapshot byte transfers for apply', () => {
@@ -739,6 +785,7 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const targetPackage = {
       release: planRelease,
+      installationOwnership: 'manual' as const,
       entries: [characterEntry, worldbookEntry],
     };
 
@@ -746,6 +793,10 @@ describe('Workshop Tavern protocol codecs', () => {
       .toEqual(sourcePackage);
     expect(workshopTavernPlanTargetPackageSchemaV1.parse(targetPackage))
       .toEqual(targetPackage);
+    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+      release: targetPackage.release,
+      entries: targetPackage.entries,
+    }).success).toBe(false);
     const plan = {
       ...emptySourceTargetPlan,
       evidence: [release],
@@ -759,6 +810,53 @@ describe('Workshop Tavern protocol codecs', () => {
       },
     };
     expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    const previousRelease = {
+      ...release,
+      version: '0.9.0',
+      artifact: { ...release.artifact, sha256: 'c'.repeat(64) },
+      releaseDocumentSha256: 'd'.repeat(64),
+    };
+    const recoveryPlan = {
+      ...plan,
+      evidence: [previousRelease, release],
+      source: {
+        ...plan.source,
+        packages: [{
+          release: {
+            packageId: previousRelease.packageId,
+            version: previousRelease.version,
+            artifactSha256: previousRelease.artifact.sha256,
+            releaseDocumentSha256: previousRelease.releaseDocumentSha256,
+          },
+          entries: [sourcePackage.entries[0]],
+        }, {
+          ...sourcePackage,
+          entries: [sourcePackage.entries[1]],
+        }],
+      },
+      target: {
+        ...plan.target,
+        packages: [{
+          ...targetPackage,
+          entries: targetPackage.entries.map((entry) => ({
+            ...entry,
+            body: { mode: 'restore-signed' as const },
+          })),
+        }],
+      },
+    };
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(recoveryPlan).success)
+      .toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...recoveryPlan,
+      source: {
+        ...recoveryPlan.source,
+        packages: [
+          ...recoveryPlan.source.packages,
+          recoveryPlan.source.packages[1],
+        ],
+      },
+    }).success).toBe(false);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
       target: {
@@ -827,6 +925,7 @@ describe('Workshop Tavern protocol codecs', () => {
       packages: [{
         packageId: release.packageId,
         displayName: 'Snow Pack',
+        installationOwnership: 'automatic' as const,
         version: release.version,
         artifactSha256: release.artifact.sha256,
         releaseDocumentSha256: release.releaseDocumentSha256,
@@ -836,6 +935,13 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernInstallationSummarySchemaV1.parse(
       currentInstallation,
     )).toEqual(currentInstallation);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      ...currentInstallation,
+      packages: currentInstallation.packages.map(({
+        installationOwnership: _installationOwnership,
+        ...pkg
+      }) => pkg),
+    }).success).toBe(false);
     expect(workshopTavernInstallationSummarySchemaV1.safeParse({
       ...currentInstallation,
       packages: currentInstallation.packages.map(({
@@ -927,6 +1033,7 @@ describe('Workshop Tavern protocol codecs', () => {
       { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages - targetCount },
       (_, index) => ({
         release: planRelease(targetCount + index),
+        installationOwnership: 'automatic' as const,
         entries: [{
           entryId: `target-entry-${index}`,
           kind: 'regex' as const,
@@ -957,6 +1064,7 @@ describe('Workshop Tavern protocol codecs', () => {
         ...plan.target,
         packages: [...targetPackages, {
           release: planRelease(overLimitIndex),
+          installationOwnership: 'automatic' as const,
           entries: [{
             entryId: 'target-entry-over-limit',
             kind: 'regex' as const,

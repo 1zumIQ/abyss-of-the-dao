@@ -31,6 +31,7 @@ function exactLedger() {
     packages: [{
       packageId: 'mod:publisher.example',
       displayName: '雪境奇谭',
+      installationOwnership: 'automatic' as const,
       version: '1.0.0',
       artifactSha256: sha256,
       releaseDocumentSha256: sha256,

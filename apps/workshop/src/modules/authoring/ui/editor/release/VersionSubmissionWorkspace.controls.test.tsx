@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -19,6 +20,7 @@ import type { ValidationFindingV1 } from '@/modules/content/domain';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
+import { DraftEditorShell } from '../DraftEditorShell';
 import { DraftEditorProvider } from '../../state';
 import { VersionSubmissionWorkspace } from './VersionSubmissionWorkspace';
 
@@ -34,10 +36,12 @@ const api = vi.hoisted(() => ({
 }));
 
 const navigation = vi.hoisted(() => ({
+  prefetch: vi.fn(),
   push: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/workshop/drafts/01890d57-02d8-7cc1-98a1-123456789a00/release',
   useRouter: () => navigation,
 }));
 
@@ -47,6 +51,7 @@ vi.mock('next/link', () => ({
     children: React.ReactNode;
     prefetch?: boolean;
   }) => <a href={href} {...props}>{children}</a>,
+  useLinkStatus: () => ({ pending: false }),
 }));
 
 vi.mock('../../api/editor-shell', () => ({ getEditorShell: api.getEditorShell }));
@@ -114,6 +119,30 @@ function evidenceRun(): WorkshopAuthorValidationRunTransportV1 {
     status: 'completed',
     summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' },
     canSubmit: false,
+  };
+}
+
+function queuedTransportRun(): Extract<
+  WorkshopAuthorValidationRunTransportV1,
+  { status: 'queued' }
+> {
+  return {
+    purpose: 'draft_gate',
+    validationRunId: runId,
+    revision: 7,
+    rulesetVersion: 'workshop-v1',
+    matchesDraftRevision: true,
+    staleReasons: [],
+    isStale: false,
+    status: 'queued',
+    canSubmit: false,
+  };
+}
+
+function queuedReadModelRun(): WorkshopAuthoringValidationReadModelV1 {
+  return {
+    ...queuedTransportRun(),
+    queuedAt: '2026-07-19T08:00:00.000Z',
   };
 }
 
@@ -210,6 +239,18 @@ function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorMode
   );
 }
 
+function renderWorkspaceInShell(
+  editor: WorkshopAuthoringEditorReadModelV1 = editorModel(),
+) {
+  return render(
+    <WorkshopDataProvider>
+      <DraftEditorShell editor={editor}>
+        <VersionSubmissionWorkspace editor={editor} />
+      </DraftEditorShell>
+    </WorkshopDataProvider>,
+  );
+}
+
 function deferred<Value>() {
   let resolve!: (value: Value | PromiseLike<Value>) => void;
   const promise = new Promise<Value>((resolvePromise) => {
@@ -219,6 +260,7 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
+  navigation.prefetch.mockReset();
   navigation.push.mockReset();
   api.getEditorShell.mockReset();
   api.startValidation.mockReset();
@@ -275,6 +317,30 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.getByText(/先运行完整校验/u)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '删除作品' })).toBeEnabled();
     expect(api.submitDraft).not.toHaveBeenCalled();
+  });
+
+  it('keeps a newly queued validation visible after the editor shell reloads', async () => {
+    const initial = editorModel();
+    const editorReload = deferred<WorkshopAuthoringEditorReadModelV1>();
+    api.startValidation.mockResolvedValue(queuedTransportRun());
+    api.getEditorShell.mockReturnValue(editorReload.promise);
+    renderWorkspaceInShell(initial);
+
+    fireEvent.click(screen.getByRole('button', { name: '开始校验' }));
+
+    await waitFor(() => {
+      expect(api.getEditorShell).toHaveBeenCalledWith(draftId);
+    });
+    expect(screen.getByRole('button', { name: '正在校验…' })).toBeDisabled();
+
+    await act(async () => {
+      editorReload.resolve(editorModel({ validation: queuedReadModelRun() }));
+      await editorReload.promise;
+    });
+
+    expect(screen.getByText('已排队')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重试启动' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
   });
 
   it('keeps package deletion behind confirmation and disables it while pending', async () => {

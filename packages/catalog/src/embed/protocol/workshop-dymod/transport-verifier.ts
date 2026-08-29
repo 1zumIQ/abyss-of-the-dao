@@ -8,9 +8,9 @@ import {
 import { z } from 'zod';
 
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
+  workshopTavernArtifactTransfersSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernPlanSourcePackageV1,
@@ -65,9 +65,10 @@ const REGISTRY_RELEASE_DOCUMENT_MAX_BYTES = 12 * 1_024 * 1_024;
 
 type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
 type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
-type WorkshopTavernVerifiedPlanPackage =
-  | WorkshopTavernPlanSourcePackageV1
-  | WorkshopTavernPlanTargetPackageV1;
+type WorkshopTavernVerifiedPlanSelection = Readonly<{
+  source: WorkshopTavernPlanSourcePackageV1 | null;
+  target: WorkshopTavernPlanTargetPackageV1 | null;
+}>;
 
 export type WorkshopDymodVerifiedReleaseEntry = {
   [Kind in WorkshopDymodReleaseEntryKind]: Readonly<{
@@ -855,7 +856,7 @@ function assertResourceClosure(
 }
 
 function createVerifiedReleaseEntries(
-  release: WorkshopTavernVerifiedPlanPackage,
+  selection: WorkshopTavernVerifiedPlanSelection,
   document: WorkshopReleaseDocument,
 ): readonly WorkshopDymodVerifiedReleaseEntry[] {
   const orderedEntryIds = [
@@ -863,22 +864,14 @@ function createVerifiedReleaseEntries(
     ...document.ordering.regexOrder,
   ];
   if (
-    release.entries.length !== orderedEntryIds.length
+    new Set(orderedEntryIds).size !== orderedEntryIds.length
     || orderedEntryIds.length !== Object.keys(document.entries).length
   ) {
     fail();
   }
-  return Object.freeze(orderedEntryIds.map((entryId, index) => {
-    const intent = release.entries[index];
+  const entries = Object.freeze(orderedEntryIds.map((entryId) => {
     const entry = document.entries[entryId];
-    if (
-      !intent
-      || intent.entryId !== entryId
-      || !entry
-      || intent.kind !== entry.type
-    ) {
-      return fail();
-    }
+    if (!entry) return fail();
     return Object.freeze({
       entryId,
       kind: entry.type,
@@ -886,10 +879,42 @@ function createVerifiedReleaseEntries(
       content: entry.content,
     }) as WorkshopDymodVerifiedReleaseEntry;
   }));
+
+  const assertPlanInventory = (
+    planned: WorkshopTavernPlanSourcePackageV1
+      | WorkshopTavernPlanTargetPackageV1,
+    exact: boolean,
+  ) => {
+    const selectedEntryIds = new Set(planned.entries.map(({ entryId }) => entryId));
+    if (
+      selectedEntryIds.size !== planned.entries.length
+      || (exact && planned.entries.length !== orderedEntryIds.length)
+    ) {
+      fail();
+    }
+    const expectedEntryIds = orderedEntryIds.filter((entryId) => (
+      selectedEntryIds.has(entryId)
+    ));
+    if (expectedEntryIds.length !== planned.entries.length) fail();
+    for (const [index, intent] of planned.entries.entries()) {
+      const entryId = expectedEntryIds[index];
+      const entry = entryId === undefined ? undefined : document.entries[entryId];
+      if (
+        entry === undefined
+        || intent.entryId !== entryId
+        || intent.kind !== entry.type
+      ) {
+        fail();
+      }
+    }
+  };
+  if (selection.source !== null) assertPlanInventory(selection.source, false);
+  if (selection.target !== null) assertPlanInventory(selection.target, true);
+  return entries;
 }
 
 async function verifyArtifact(
-  selected: WorkshopTavernVerifiedPlanPackage,
+  selection: WorkshopTavernVerifiedPlanSelection,
   membership: RegistryReleaseMembership,
   transfer: z.infer<typeof workshopTavernArtifactTransferSchemaV1>,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
@@ -928,7 +953,7 @@ async function verifyArtifact(
   );
   assertManifestReleaseClosure(document, archive.manifest, entryDocuments);
   assertResourceClosure(document, archive.manifest);
-  const entries = createVerifiedReleaseEntries(selected, document);
+  const entries = createVerifiedReleaseEntries(selection, document);
   return Object.freeze({
     release: membership.release,
     package: document.package,
@@ -967,9 +992,9 @@ export function createWorkshopDymodTransportVerifier(
           now(),
         );
         stage = 'artifacts';
-        const artifacts = z.array(workshopTavernArtifactTransferSchemaV1)
-          .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts)
-          .parse(rawInput.artifacts);
+        const artifacts = workshopTavernArtifactTransfersSchemaV1.parse(
+          rawInput.artifacts,
+        );
         const sourcePackages = new Map(plan.source.packages.map((pkg) => [
           `${pkg.release.packageId}\u0000${pkg.release.version}`,
           pkg,
@@ -978,12 +1003,16 @@ export function createWorkshopDymodTransportVerifier(
           `${pkg.release.packageId}\u0000${pkg.release.version}`,
           pkg,
         ]));
-        const planPackages = new Map<string, WorkshopTavernVerifiedPlanPackage>();
+        const planPackages = new Map<
+          string,
+          WorkshopTavernVerifiedPlanSelection
+        >();
         for (const release of plan.evidence) {
           const key = `${release.packageId}\u0000${release.version}`;
-          const selected = targetPackages.get(key) ?? sourcePackages.get(key);
-          if (!selected || planPackages.has(key)) fail();
-          planPackages.set(key, selected);
+          const source = sourcePackages.get(key) ?? null;
+          const target = targetPackages.get(key) ?? null;
+          if ((source === null && target === null) || planPackages.has(key)) fail();
+          planPackages.set(key, Object.freeze({ source, target }));
         }
 
         const transferKeys = new Set<string>();
@@ -991,12 +1020,12 @@ export function createWorkshopDymodTransportVerifier(
         for (const transfer of artifacts) {
           const key = `${transfer.release.packageId}\u0000`
             + transfer.release.version;
-          const selected = planPackages.get(key);
+          const selection = planPackages.get(key);
           const membership = verifiedRegistry.memberships.get(key);
           if (
             transferKeys.has(key)
             || artifactHashes.has(transfer.release.artifact.sha256)
-            || !selected
+            || !selection
             || !membership
             || transfer.releaseDocumentBytes.byteLength
               !== membership.releaseDocument.byteLength
@@ -1012,11 +1041,11 @@ export function createWorkshopDymodTransportVerifier(
         for (const artifact of artifacts) {
           const key = `${artifact.release.packageId}\u0000`
             + artifact.release.version;
-          const selected = planPackages.get(key);
+          const selection = planPackages.get(key);
           const membership = verifiedRegistry.memberships.get(key);
-          if (!selected || !membership) fail();
+          if (!selection || !membership) fail();
           materials.push(await verifyArtifact(
-            selected,
+            selection,
             membership,
             artifact,
             registry,

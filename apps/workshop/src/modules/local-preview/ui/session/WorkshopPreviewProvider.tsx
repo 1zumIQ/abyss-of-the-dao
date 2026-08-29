@@ -176,6 +176,49 @@ type TavernFailureOperation = Extract<
   `tavern_${string}`
 >;
 
+const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 120_000;
+
+function tavernPreparationAbortReason(signal: AbortSignal): Error {
+  return signal.reason instanceof Error
+    ? signal.reason
+    : new WorkshopPreviewActionSupersededError();
+}
+
+function settleBeforeTavernPreparationAbort<T>(
+  operation: PromiseLike<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(tavernPreparationAbortReason(signal));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const finish = (
+      settle: (value: T | PromiseLike<T>) => void,
+      value: T | PromiseLike<T>,
+    ) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      settle(value);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      reject(error instanceof Error
+        ? error
+        : new Error('Workshop Tavern preparation failed', { cause: error }));
+    };
+    const onAbort = () => fail(tavernPreparationAbortReason(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(operation).then(
+      (value) => finish(resolve, value),
+      fail,
+    );
+  });
+}
+
 const TAVERN_FAILURE_OPERATIONS: Record<
   WorkshopTavernAction,
   TavernFailureOperation
@@ -1275,18 +1318,25 @@ class WorkshopPreviewReactStore {
     this.#setTavernOperation(Object.freeze({ status: 'preparing' }));
     const controller = new AbortController();
     this.#artifactAbortController = controller;
+    const preparationDeadline = setTimeout(() => {
+      controller.abort(new WorkshopTavernBridgeTransportError(
+        'prepare',
+        'timeout',
+      ));
+    }, TAVERN_APPLY_PREPARATION_DEADLINE_MS);
+    const signal = controller.signal;
     let bridge: WorkshopTavernBridgeClient | null = null;
     try {
       const [
         session,
         ,
         { createWorkshopTavernApplyPreparation },
-      ] = await Promise.all([
+      ] = await settleBeforeTavernPreparationAbort(Promise.all([
         this.#getSession(),
         this.#activateTavernBridge('prepare'),
         import('@/modules/local-preview/client/tavern-apply-client'),
         this.#requireTavernCancellations(cancellations),
-      ]);
+      ]), signal);
       const sessionRevision = session.getRevision();
       this.#assertTavernActionCurrent(
         tavernGeneration,
@@ -1310,7 +1360,10 @@ class WorkshopPreviewReactStore {
         bridge,
         bridgeState,
       );
-      const draft = await session.createTavernApplyPlan(snapshotId);
+      const draft = await settleBeforeTavernPreparationAbort(
+        session.createTavernApplyPlan(snapshotId),
+        signal,
+      );
       this.#assertTavernPreSendCurrent(
         tavernGeneration,
         session,
@@ -1326,7 +1379,10 @@ class WorkshopPreviewReactStore {
           this.#setTavernOperation(IDLE_TAVERN_OPERATION);
           return null;
         }
-        const authorized = await artifactAuthorization.require();
+        const authorized = await settleBeforeTavernPreparationAbort(
+          artifactAuthorization.require(),
+          signal,
+        );
         this.#assertTavernPreSendCurrent(
           tavernGeneration,
           session,
@@ -1338,9 +1394,11 @@ class WorkshopPreviewReactStore {
           this.#setTavernOperation(IDLE_TAVERN_OPERATION);
           return null;
         }
-        const { createWorkshopPrivateArtifactClient } = await import(
-          '@/modules/local-preview/client/private-artifact-fetch'
-        );
+        const { createWorkshopPrivateArtifactClient } =
+          await settleBeforeTavernPreparationAbort(
+            import('@/modules/local-preview/client/private-artifact-fetch'),
+            signal,
+          );
         this.#assertTavernPreSendCurrent(
           tavernGeneration,
           session,
@@ -1366,10 +1424,10 @@ class WorkshopPreviewReactStore {
       const artifacts: WorkshopTavernArtifactTransferV1[] = [];
       for (const download of preparation.downloads) {
         if (!artifactClient) throw new WorkshopPreviewWorkerProtocolError();
-        const artifact = await artifactClient.download({
-          ...download,
-          signal: controller.signal,
-        });
+        const artifact = await settleBeforeTavernPreparationAbort(
+          artifactClient.download({ ...download, signal }),
+          signal,
+        );
         this.#assertTavernPreSendCurrent(
           tavernGeneration,
           session,
@@ -1379,10 +1437,13 @@ class WorkshopPreviewReactStore {
         );
         artifacts.push(artifact);
       }
-      const preview = await bridge.prepareApply(
-        preparation.plan,
-        preparation.registrySnapshot,
-        artifacts,
+      const preview = await settleBeforeTavernPreparationAbort(
+        bridge.prepareApply(
+          preparation.plan,
+          preparation.registrySnapshot,
+          artifacts,
+        ),
+        signal,
       );
       this.#assertTavernPreSendCurrent(
         tavernGeneration,
@@ -1420,6 +1481,7 @@ class WorkshopPreviewReactStore {
       );
       return null;
     } finally {
+      clearTimeout(preparationDeadline);
       if (this.#artifactAbortController === controller) {
         this.#artifactAbortController = null;
       }
@@ -1635,7 +1697,9 @@ class WorkshopPreviewReactStore {
     clearSnapshot: boolean;
     cancelPrepared: boolean;
   }>): readonly Promise<void>[] {
-    this.#artifactAbortController?.abort();
+    this.#artifactAbortController?.abort(
+      new WorkshopPreviewActionSupersededError(),
+    );
     this.#artifactAbortController = null;
     const bridges = new Set<WorkshopTavernBridgeClient>();
     if (options.cancelPrepared) {

@@ -88,6 +88,7 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   canResetSwitchDefaults: z.boolean(),
   canRestoreAllOriginal: z.boolean(),
   contentStatus: interactionContentStatusSchema,
+  notice: z.string().min(1).max(2_048).nullable(),
   entries: z.array(localPreviewInteractionEntrySchemaV1)
     .max(localPreviewViewModelProfileV1.diffEntryItems)
     .readonly(),
@@ -404,6 +405,24 @@ function nodeContentStatus(
   return 'not-applicable';
 }
 
+function automaticOrphanNotice(
+  input: LocalPreviewInteractionProjectionInputV1,
+  graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
+): string | null {
+  if (graphNode.kind !== 'package' || !graphNode.membership.proposed) return null;
+  const proposed = input.state.packages.find(({ id }) => id === graphNode.ownerId);
+  if (proposed?.installationOwnership !== 'automatic') return null;
+  const hasDependent = input.graph.edges.some((edge) => (
+    edge.kind === 'dependency'
+    && edge.targetNodeId === graphNode.nodeId
+    && edge.sourceNodeId !== graphNode.nodeId
+    && edge.declarations.proposed.length > 0
+  ));
+  return hasDependent
+    ? null
+    : `${graphNode.title}为自动安装，但是当前没有其它内容依赖 ${graphNode.title}`;
+}
+
 /**
  * Builds the bounded node/entry inventory used by React. Raw local and release
  * content is deliberately absent; selected content is queried separately.
@@ -460,6 +479,7 @@ export function createLocalPreviewInteractionProjectionV1(
         content.canRestoreOriginal
       )),
       contentStatus: nodeContentStatus(entries),
+      notice: automaticOrphanNotice(input, graphNode),
       entries,
     };
   });

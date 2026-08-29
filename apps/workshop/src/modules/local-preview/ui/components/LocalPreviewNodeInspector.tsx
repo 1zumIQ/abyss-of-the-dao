@@ -475,6 +475,12 @@ export function LocalPreviewNodeInspector({
         }
       />
 
+      {node.notice ? (
+        <p className={styles.nodeInspector__notice}>
+          {node.notice}
+        </p>
+      ) : null}
+
       <div className={styles.nodeInspector__entries} ref={entriesRef}>
         {visibleEntries.map((entry) => {
           const detailOpenForEntry = activeDetailEntryId === entry.entryId

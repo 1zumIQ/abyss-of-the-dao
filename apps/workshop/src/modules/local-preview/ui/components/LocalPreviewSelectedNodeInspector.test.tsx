@@ -85,6 +85,7 @@ function node(): LocalPreviewInteractionNodeV1 {
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: false,
     contentStatus: 'exact',
+    notice: null,
     entries: [],
   };
 }

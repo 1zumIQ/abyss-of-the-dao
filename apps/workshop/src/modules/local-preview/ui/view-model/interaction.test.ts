@@ -37,6 +37,7 @@ function actual(
       kind: 'package',
       id: PACKAGE_ID,
       packageType: 'dlc',
+      installationOwnership: 'manual',
       selectedRelease: {
         version: VERSION,
         artifactSha256: `sha256:${'b'.repeat(64)}`,
@@ -271,6 +272,70 @@ function componentGraph(
 }
 
 describe('local preview interaction projection', () => {
+  it('warns when an automatic package no longer has a proposed dependent', () => {
+    const baseline = actual();
+    const automaticActual: LocalPreviewActualStateV1 = {
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        installationOwnership: 'automatic' as const,
+      })),
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(automaticActual),
+      graph: graph(),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]?.notice).toBe(
+      '交互测试包为自动安装，但是当前没有其它内容依赖 交互测试包',
+    );
+  });
+
+  it('does not warn while another proposed package still depends on it', () => {
+    const baseline = actual();
+    const automaticActual: LocalPreviewActualStateV1 = {
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        installationOwnership: 'automatic' as const,
+      })),
+    };
+    const dependencyGraph: LocalPreviewGraphViewModelV1 = {
+      ...graph(),
+      edges: [{
+        edgeId: `dependency:package:consumer->package:${PACKAGE_ID}`,
+        kind: 'dependency',
+        sourceNodeId: 'package:consumer',
+        targetNodeId: `package:${PACKAGE_ID}`,
+        declarations: {
+          actual: [],
+          proposed: [{
+            declaredByNodeId: 'package:consumer',
+            targetNodeId: `package:${PACKAGE_ID}`,
+            range: '^1.0.0',
+          }],
+        },
+        change: 'added',
+        presence: { actual: 'absent', proposed: 'installed' },
+        satisfaction: { actual: 'absent', proposed: 'satisfied' },
+        verification: 'verified',
+        attention: 'none',
+        statusLabels: ['新增依赖'],
+        accessibleText: 'consumer 依赖交互测试包',
+      }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(automaticActual),
+      graph: dependencyGraph,
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]?.notice).toBeNull();
+  });
+
   it('projects bounded switch and content capabilities without raw bodies', () => {
     const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual()),

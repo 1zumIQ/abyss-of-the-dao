@@ -66,6 +66,7 @@ function actualWithBrokenPackage(): LocalPreviewActualStateV1 {
       kind: 'package',
       id: PACKAGE_ID,
       packageType: 'dlc',
+      installationOwnership: 'manual',
       selectedRelease: {
         version: '1.0.0',
         artifactSha256: HASH_A,
@@ -320,6 +321,7 @@ describe('local preview verdict', () => {
           kind: 'package',
           id: PACKAGE_ID,
           packageType: 'dlc',
+          installationOwnership: 'manual',
           selectedRelease: {
             version: '1.0.0',
             artifactSha256: 'b'.repeat(64),

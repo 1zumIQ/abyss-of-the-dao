@@ -34,6 +34,7 @@ function actualPackage(id: string) {
     kind: 'package' as const,
     id,
     packageType: 'dlc' as const,
+    installationOwnership: 'manual' as const,
     selectedRelease: {
       version: '1.0.0',
       artifactSha256: 'a'.repeat(64),
@@ -340,6 +341,7 @@ describe('local preview projection historical diagnostics', () => {
         artifactSha256: 'd'.repeat(64),
         availability: 'available' as const,
         entries: [],
+        installationOwnership: 'manual' as const,
         provenance: 'user' as const,
       }],
       resolution: {
@@ -423,6 +425,7 @@ describe('local preview projection historical diagnostics', () => {
         artifactSha256: 'd'.repeat(64),
         availability: 'available' as const,
         entries: [],
+        installationOwnership: 'manual' as const,
         provenance: 'user' as const,
       }],
       resolution: {

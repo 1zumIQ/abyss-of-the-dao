@@ -33,6 +33,7 @@ function packageNode(
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: false,
     contentStatus: 'exact',
+    notice: null,
     entries: [],
     ...overrides,
   };

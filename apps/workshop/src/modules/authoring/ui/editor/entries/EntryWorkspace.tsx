@@ -356,6 +356,7 @@ function EntryEditor({
               ...entry,
               content: { ...entry.content, images: [...images] },
             })}
+            onDirectUploadChange={controller.flush}
           />
           <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
             <div className="c-entries-subheading">

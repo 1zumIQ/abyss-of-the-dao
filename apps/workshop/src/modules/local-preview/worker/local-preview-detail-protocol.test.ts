@@ -84,6 +84,7 @@ function node() {
     canResetSwitchDefaults: false,
     canRestoreAllOriginal: true,
     contentStatus: 'modified' as const,
+    notice: null,
     entries: [],
   };
 }
