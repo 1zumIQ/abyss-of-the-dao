@@ -8,6 +8,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopAuthoringDrafts,
+  workshopPackageCreationIntents,
   workshopPackageVersionWorkflows,
 } from '@/platform/database/schema/authoring';
 import { workshopPackages } from '@/platform/database/schema/packages';
@@ -52,9 +53,10 @@ export async function persistWorkshopPackageDraft(
         record.clientRequestId,
       );
       if (replay) {
-        if (replay.creationCommandHash !== record.creationCommandHash) {
+        if (replay.commandHash !== record.creationCommandHash) {
           return failure('CREATE_REQUEST_CONFLICT');
         }
+        if (replay.disposition === 'discarded') return failure('PACKAGE_NOT_FOUND');
         if (replay.baseReleaseId !== null || replay.baseVersion !== null) {
           throw new Error('Workshop initial package creation replay has next-version lineage');
         }
@@ -115,8 +117,6 @@ export async function persistWorkshopPackageDraft(
       await savepoint.insert(workshopPackageVersionWorkflows).values({
         workItemId: record.workItemId,
         packageRecordId: record.packageRecordId,
-        creationRequestId: record.clientRequestId,
-        creationCommandHash: record.creationCommandHash,
         status: 'draft',
         createdByProfileId: actor.profileId,
       });
@@ -131,6 +131,13 @@ export async function persistWorkshopPackageDraft(
         basePayloadBytes: encodedDraft.payloadBytes,
         createdByProfileId: actor.profileId,
         updatedByProfileId: actor.profileId,
+      });
+      await savepoint.insert(workshopPackageCreationIntents).values({
+        createdByProfileId: actor.profileId,
+        clientRequestId: record.clientRequestId,
+        commandHash: record.creationCommandHash,
+        packageRecordId: record.packageRecordId,
+        workItemId: record.workItemId,
       });
       await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
         packageRecordId: record.packageRecordId,

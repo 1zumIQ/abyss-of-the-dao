@@ -65,10 +65,9 @@ beforeEach(async () => {
     `, [packageRecordId, profileId, publisherId]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, creation_request_id,
-        creation_command_hash, created_by_profile_id
-      ) values ($1, $2, $1, $3, $4)
-    `, [workItemId, packageRecordId, 'a'.repeat(64), profileId]);
+        work_item_id, package_record_id, created_by_profile_id
+      ) values ($1, $2, $3)
+    `, [workItemId, packageRecordId, profileId]);
     await database.query(`
       insert into workshop_authoring_drafts (
         draft_id, work_item_id, revision, content_envelope, content_hash,

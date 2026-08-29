@@ -196,10 +196,9 @@ async function seedAwaitingSubmission(): Promise<void> {
     `, [ids.packageRecord, ids.owner, ownerPublisherId]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, creation_request_id,
-        creation_command_hash, status, created_by_profile_id
-      ) values ($1, $2, $1, $4, 'awaiting_review', $3)
-    `, [ids.workItem, ids.packageRecord, ids.owner, 'a'.repeat(64)]);
+        work_item_id, package_record_id, status, created_by_profile_id
+      ) values ($1, $2, 'awaiting_review', $3)
+    `, [ids.workItem, ids.packageRecord, ids.owner]);
     await database.query(`
       insert into workshop_authoring_drafts (
         draft_id, work_item_id, content_envelope, content_hash, payload_bytes,

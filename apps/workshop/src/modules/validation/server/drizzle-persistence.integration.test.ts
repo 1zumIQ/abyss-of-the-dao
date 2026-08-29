@@ -363,8 +363,6 @@ beforeEach(async () => {
     await transaction.insert(workshopPackageVersionWorkflows).values({
       workItemId: validationTestIds.workItemId,
       packageRecordId: validationTestIds.packageRecordId,
-      creationRequestId: validationTestIds.workItemId,
-      creationCommandHash: 'a'.repeat(64),
       status: 'draft',
       createdByProfileId: profileId,
     });
@@ -1679,8 +1677,6 @@ describe('Drizzle Workshop validation persistence', () => {
       await transaction.insert(workshopPackageVersionWorkflows).values({
         workItemId: quotaFillerWorkItemId,
         packageRecordId: quotaFillerPackageRecordId,
-        creationRequestId: quotaFillerWorkItemId,
-        creationCommandHash: 'b'.repeat(64),
         status: 'draft',
         createdByProfileId: profileId,
       });

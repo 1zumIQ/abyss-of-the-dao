@@ -41,6 +41,7 @@ import type {
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
+  workshopPackageCreationIntents,
   workshopPackageReleaseAssetLineage,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
@@ -127,9 +128,10 @@ export function createDrizzleAuthoringPersistence(
           record.clientRequestId,
         );
         if (replay) {
-          if (replay.creationCommandHash !== record.creationCommandHash) {
+          if (replay.commandHash !== record.creationCommandHash) {
             return failure('CREATE_REQUEST_CONFLICT');
           }
+          if (replay.disposition === 'discarded') return failure('PACKAGE_NOT_FOUND');
           if (replay.baseReleaseId === null || replay.baseVersion === null) {
             throw new Error('Workshop next-version creation replay has no release lineage');
           }
@@ -301,8 +303,6 @@ export function createDrizzleAuthoringPersistence(
           workItemId: record.workItemId,
           packageRecordId: record.packageRecordId,
           baseReleaseId: release.releaseId,
-          creationRequestId: record.clientRequestId,
-          creationCommandHash: record.creationCommandHash,
           status: 'draft',
           createdByProfileId: record.actor.profileId,
         });
@@ -317,6 +317,13 @@ export function createDrizzleAuthoringPersistence(
           basePayloadBytes: encodedDraft.payloadBytes,
           createdByProfileId: record.actor.profileId,
           updatedByProfileId: record.actor.profileId,
+        });
+        await savepoint.insert(workshopPackageCreationIntents).values({
+          createdByProfileId: record.actor.profileId,
+          clientRequestId: record.clientRequestId,
+          commandHash: record.creationCommandHash,
+          packageRecordId: record.packageRecordId,
+          workItemId: record.workItemId,
         });
         await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
           packageRecordId: record.packageRecordId,
