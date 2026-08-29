@@ -1,14 +1,44 @@
 ---
 feature: image-settings-opt-in-themes
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits:
+commits: 872366140913a486102a966914640d5f72e27740..556ce569f00a421265f97d0ce8e391c3a790dd6c
 ---
 
 # Image Settings — Opt-in Image Themes
 
 ## Report
+
+**What was built** — Wiki 图片设置现在以 current-only Envelope v1 保存 `{ nai, real }`，
+“NAI 图片”和“真人图片”两个开关独立且默认关闭。设置页通过一份局部只读定义复用现有
+`SettingsToggleRow`，没有新增 store、context、hook、注册器或表单框架。
+
+Catalog 与 modal 的过滤链已收敛为一个 `excludedThemes` 集合：Wiki preferences domain 唯一负责
+把关闭的 opt-in theme 投影为集合，Shell 将同一集合交给主图选择和媒体组件；媒体在分组前过滤，
+因此主图、切换控件、预览和预热使用同一可见图片闭包。逐主题 `includeXxx` options/props 已删除，
+未来新增同类开关不再扩张跨层 API。
+
+**Verification** — `packages/catalog: pnpm typecheck && pnpm lint && pnpm test:unit` PASS
+（42 files / 256 tests）；`apps/wiki: pnpm typecheck && pnpm lint` PASS；Wiki focused vitest PASS
+（5 files / 49 tests）；`apps/wiki: pnpm test:unit` PASS（241 files、5 skipped；1613 tests、34 skipped）；
+`git diff --check` PASS。提交钩子 `check:affected` 40/40 tasks PASS，覆盖 Catalog Data 309 tests、
+Scripts 558 tests、Workshop 4065 tests、Workshop workflow/Cloudflare worker workflow、Wiki、Catalog、
+typecheck、lint 与 module boundaries。独立 reviewer 审查
+`872366140913a486102a966914640d5f72e27740..556ce569f00a421265f97d0ce8e391c3a790dd6c`，
+四项结论全部通过，critical findings 为 0。
+
+**Journey log** —
+- 初版按主题增加 `includeNai` / `includeReal` 及对应 props，会让每个未来开关扩张整条调用链；
+  修订为一个 excluded-theme set 后，产品字段仍显式，过滤 transport 保持固定。
+- 图片偏好尚未发布，因此直接重定基线为 Envelope v1 `{ nai, real }`；没有 v2、旧 `{ nai }`
+  reader、alias、迁移或双写。
+- 自审删除了集合成为事实源后无消费者的主题常量，以及没有提供真实约束收益的 UI `satisfies`，
+  只保留 tuple/type、投影函数、集合契约和设置数组四个有当前复用依据的原语。
+- Wiki lint 曾发现 UI 新增了未登记 domain import，并要求 memo 使用完整稳定依赖；最终复用既有 client
+  边界且以稳定 `imagePreferences` 对象为依赖，没有注册新 public entry 或增加抽象层。
+- 独立审查确认过滤发生在唯一 `groups` 输入之前，主图、controls、preview 与 warming 不存在第二条
+  未过滤图片路径；浏览器网络录制未执行，但不构成未满足的验收项。
 
 ## [S1] Problem
 
@@ -80,7 +110,7 @@ Wiki 图片设置需要在已有默认关闭的 NAI 图片开关旁增加同样�
 
 ## Tasks
 
-- [ ] T7: current-only v1 图片偏好扩展与设置项结构化 — acceptance: v1 只接受 `{ nai, real }`，两项默认关闭且可独立持久化；设置页复用同一行组件呈现两个可访问 switch (covers: S2)
-- [ ] T8: 收敛 Catalog 与 modal 为 excluded theme set — acceptance: 代码中不再存在 `includeNai`、`includeReal`、`includeNaiPortraits` 或 `includeRealPortraits`；一个集合一致控制主图、分组、预览与预热，其他调用方缺省行为不变 (covers: S2; depends: T7)
-- [ ] T9: 更新生命周期文档与行为测试 — acceptance: schema 文档登记 v1 `{ nai, real }` current-only 契约；codec、provider、Catalog、设置页和 modal 聚焦测试覆盖独立开关及过滤边界 (covers: S2; depends: T7, T8)
-- [ ] T10: 完成类型、lint、测试与独立复杂度审查 — acceptance: 聚焦验证全部通过；review 分别给出规格、正确性、代码库一致性和复杂度合理性结论，且无 critical finding (covers: S2; depends: T9)
+- [x] T7: current-only v1 图片偏好扩展与设置项结构化 — acceptance: v1 只接受 `{ nai, real }`，两项默认关闭且可独立持久化；设置页复用同一行组件呈现两个可访问 switch (covers: S2)
+- [x] T8: 收敛 Catalog 与 modal 为 excluded theme set — acceptance: 代码中不再存在 `includeNai`、`includeReal`、`includeNaiPortraits` 或 `includeRealPortraits`；一个集合一致控制主图、分组、预览与预热，其他调用方缺省行为不变 (covers: S2; depends: T7)
+- [x] T9: 更新生命周期文档与行为测试 — acceptance: schema 文档登记 v1 `{ nai, real }` current-only 契约；codec、provider、Catalog、设置页和 modal 聚焦测试覆盖独立开关及过滤边界 (covers: S2; depends: T7, T8)
+- [x] T10: 完成类型、lint、测试与独立复杂度审查 — acceptance: 聚焦验证全部通过；review 分别给出规格、正确性、代码库一致性和复杂度合理性结论，且无 critical finding (covers: S2; depends: T9)
