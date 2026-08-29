@@ -7,14 +7,6 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 import { ThumbnailImage } from '#workshop/image-components';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
-import {
-  WorkshopModal,
-  WorkshopModalContent,
-  WorkshopModalDescription,
-  WorkshopModalTitle,
-  WorkshopOverlayBody,
-  WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
 
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { ImageQuickUpload } from '../../components/image-quick-upload';
@@ -45,7 +37,6 @@ export function PackageCoverControl({
   initial,
 }: PackageCoverControlProps) {
   const controller = useDraftAssets(initial);
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -74,7 +65,6 @@ export function PackageCoverControl({
       return { revision: outcome.attached.revision };
     });
     setMessage('封面已更新。');
-    setUploadOpen(false);
   }
 
   async function removeCurrentCover() {
@@ -109,28 +99,8 @@ export function PackageCoverControl({
             <p>没有设置封面时，公开目录会使用第一张作品图片；没有图片时显示作品名称。</p>
           </WorkshopHelpHint>
         </div>
-        <div className="c-basic-cover__actions">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!editable}
-            onClick={() => setUploadOpen(true)}
-          >
-            {cover ? '替换' : '上传'}
-          </Button>
-          {cover ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!editable || removing}
-              onClick={() => setRemoveOpen(true)}
-            >
-              移除
-            </Button>
-          ) : null}
-        </div>
       </div>
-      <div className="c-basic-cover__body">
+      <div className={`c-basic-cover__body${cover ? '' : ' c-basic-cover__body--empty'}`}>
         <div className="c-basic-cover__preview">
           {cover ? (
             <ThumbnailImage
@@ -150,38 +120,40 @@ export function PackageCoverControl({
           )}
         </div>
         {cover ? (
-          <div className="c-basic-cover__metadata">
-            <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
-            <span>
-              {cover.width} × {cover.height} · {formatBytes(cover.byteLength)}
-            </span>
+          <div className="c-basic-cover__content">
+            <div className="c-basic-cover__metadata">
+              <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
+              <span>
+                {cover.width} × {cover.height} · {formatBytes(cover.byteLength)}
+              </span>
+            </div>
+            <Button
+              className="c-basic-cover__remove"
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!editable || removing}
+              onClick={() => setRemoveOpen(true)}
+            >
+              移除
+            </Button>
           </div>
         ) : null}
+        <div className="c-basic-cover__upload">
+          <ImageQuickUpload
+            ariaLabel="上传作品封面"
+            pickerAriaLabel="选择封面图片"
+            disabled={!editable}
+            onUpload={uploadCover}
+            size="compact"
+          />
+        </div>
       </div>
       {message || controller.snapshot.message ? (
         <p className="c-basic-cover__message" role="status">
           {message ?? controller.snapshot.message}
         </p>
       ) : null}
-
-      <WorkshopModal open={uploadOpen} onOpenChange={setUploadOpen}>
-        <WorkshopModalContent>
-          <WorkshopOverlayHeader>
-            <WorkshopModalTitle>{cover ? '替换作品封面' : '上传作品封面'}</WorkshopModalTitle>
-            <WorkshopModalDescription>
-              请单独上传封面图片；系统会生成固定文件路径的无损 WebP，不从图片库选择。
-            </WorkshopModalDescription>
-          </WorkshopOverlayHeader>
-          <WorkshopOverlayBody>
-            <ImageQuickUpload
-              ariaLabel="上传作品封面"
-              pickerAriaLabel="选择封面图片"
-              disabled={!editable}
-              onUpload={uploadCover}
-            />
-          </WorkshopOverlayBody>
-        </WorkshopModalContent>
-      </WorkshopModal>
 
       <ConfirmDialog
         open={removeOpen}
