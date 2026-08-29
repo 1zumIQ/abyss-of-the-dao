@@ -1,13 +1,34 @@
 ---
 feature: workshop-entry-markdown-raw-html
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: preview-cf
+commits: 22fd2ba7eb6dad297922d8776c28ef96120362dc..e97af6259e72fb00bec77d8df64d03fdd439ac88
 ---
 
 # Workshop Entry Markdown Raw HTML
 
 ## Report
+
+**What was built** — Worldbook 与 Character 的注入 Markdown 现在允许 raw HTML 作为不透明文本
+贯通 Validation、发布 compiler、签名 archive closure 与 Tavern hostile verifier；既有 Markdown
+link/image 受管资源解析和 immutable URL 改写保持不变。README 仍在四个独立边界失败关闭，全部
+Workshop Web 预览/详情继续丢弃或转义 raw HTML。
+
+**Verification** — 3 个核心文件 62 项聚焦回归、4 个展示/转换文件 36 项回归、Workshop 与
+Catalog typecheck、相关 ESLint、3532 个生产 source 的 module-boundary validation 均通过；最终
+`check:affected` 40/40，Workshop 524 个文件/4066 项与 Wiki 241 个文件/1613 项测试通过；
+Cloudflare 根构建 5/5，`git diff --check` 通过。独立 reviewer 对 spec compliance、correctness、
+codebase consistency 与 complexity 均无 critical 或 actionable finding。
+
+**Journey log** —
+
+- 旧契约测试先分别在 Validation、compiler、archive closure 按预期失败，证明阻塞不是展示层文案。
+- 第一次 affected gate 被无关 Wiki `FortuneGallery` 并发波动拦住；该文件隔离 19/19 通过，完整
+  affected gate 随后重跑 40/40。
+- Cloudflare 构建只产生 20 个 Catalog `generatedAt` 时间差；逐字段验证后恢复了这些无关副作用。
+- Raw HTML attribute 明确不进入 signed asset closure；Web consumer 也不新增 `rehypeRaw` 或 HTML
+  sanitizer/renderer。
 
 ## [S1] Problem
 
@@ -57,4 +78,4 @@ CSS `@import`、受管相对路径或资源闭包规则。
 
 - [x] T1: 固化分层回归行为 — acceptance: Validation 接受条目 raw HTML；compiler 保留 raw HTML 并继续改写 Markdown 图片；签名 archive 与 Tavern verifier 接受并保留同一内容；README 拒绝断言仍通过 (covers: S2.1, S2.2, S2.3)
 - [x] T2: 原子放宽所有 entry Markdown owner — acceptance: Validation、compiler、archive closure、Catalog transport verifier 只对 entry raw HTML 放行，删除失去用途的 entry-only error code，其余资源规则不变 (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: 验证安全展示边界与仓库一致性 — acceptance: SafeMarkdown/README raw HTML 丢弃行为通过，相关测试、typecheck、lint、module boundaries 与 affected checks 获得 fresh PASS，独立 review 无 critical finding (covers: S2.2, S2.3; depends: T2)
+- [x] T3: 验证安全展示边界与仓库一致性 — acceptance: SafeMarkdown/README raw HTML 丢弃行为通过，相关测试、typecheck、lint、module boundaries 与 affected checks 获得 fresh PASS，独立 review 无 critical finding (covers: S2.2, S2.3; depends: T2)
