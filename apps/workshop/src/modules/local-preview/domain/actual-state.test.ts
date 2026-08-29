@@ -14,6 +14,7 @@ import {
 import { createLocalPreviewProposalStateV1 } from './proposal';
 
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
+const DEPENDENCY_PACKAGE_ID = 'dlc:daoyuan.preview_dependency';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const HASH = 'a'.repeat(64);
 const COMPLETE_COVERAGE = Object.freeze({
@@ -234,6 +235,151 @@ function closure(): HydratedReleaseDocumentClosureV1 {
 }
 
 describe('local preview actual state', () => {
+  it('restores package order and installation ownership from the durable ledger', () => {
+    const baseline = tavernSnapshot(null);
+    if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
+    const packageLedger = (packageId: string, installationOwnership: 'manual' | 'automatic') => ({
+      packageId,
+      displayName: packageId,
+      installationOwnership,
+      version: '1.0.0',
+      artifactSha256: HASH,
+      releaseDocumentSha256: HASH,
+      entries: [],
+    });
+    const inputSnapshot = Object.freeze({
+      ...baseline,
+      tavern: Object.freeze({
+        ...baseline.tavern,
+        installation: Object.freeze({
+          installationId: '123e4567-e89b-42d3-a456-426614174000',
+          revision: 1,
+          registry: Object.freeze({
+            trustDomain: 'preview' as const,
+            generation: '1',
+            indexSha256: HASH,
+          }),
+          planHash: HASH,
+          packages: Object.freeze([
+            packageLedger(DEPENDENCY_PACKAGE_ID, 'automatic'),
+            packageLedger(PACKAGE_ID, 'manual'),
+          ]),
+        }),
+      }),
+    }) as unknown as LocalSnapshotV1;
+    const packageRecognition = (packageId: string) => Object.freeze({
+      packageId,
+      version: '1.0.0',
+      artifactSha256Prefix: HASH.slice(0, 16),
+      artifactSha256: HASH,
+      status: 'available' as const,
+      analysisMode: 'full' as const,
+      entryVerification: 'release-document-required' as const,
+      entries: Object.freeze([]),
+      diagnostics: Object.freeze([]),
+    });
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: inputSnapshot,
+      binding: exactBinding(),
+      recognition: Object.freeze({
+        markerCount: 2,
+        releases: Object.freeze([
+          packageRecognition(PACKAGE_ID),
+          packageRecognition(DEPENDENCY_PACKAGE_ID),
+        ]),
+      }),
+      closure: null,
+    });
+
+    expect(actual.packages.map(({ id, installationOwnership }) => ({
+      id,
+      installationOwnership,
+    }))).toEqual([{
+      id: DEPENDENCY_PACKAGE_ID,
+      installationOwnership: 'automatic',
+    }, {
+      id: PACKAGE_ID,
+      installationOwnership: 'manual',
+    }]);
+  });
+
+  it('uses the ledger as the logical baseline for a recoverable split release', () => {
+    const baseline = tavernSnapshot(null);
+    if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
+    const inputSnapshot = {
+      ...baseline,
+      tavern: {
+        ...baseline.tavern,
+        diagnostics: [{ code: 'installation-recovery-required' as const }],
+        installation: {
+          installationId: '123e4567-e89b-42d3-a456-426614174000',
+          revision: 1,
+          registry: {
+            trustDomain: 'preview' as const,
+            generation: '1',
+            indexSha256: HASH,
+          },
+          planHash: HASH,
+          packages: [{
+            packageId: PACKAGE_ID,
+            displayName: 'Recovery package',
+            installationOwnership: 'automatic' as const,
+            version: '1.0.0',
+            artifactSha256: HASH,
+            releaseDocumentSha256: HASH,
+            entries: [{
+              entryId: ENTRY_ID,
+              kind: 'regex' as const,
+              regexId: '123e4567-e89b-42d3-a456-426614174099',
+            }],
+          }],
+        },
+      },
+    } as unknown as LocalSnapshotV1;
+    const recognition = {
+      markerCount: 1,
+      releases: [{
+        packageId: PACKAGE_ID,
+        version: '2.0.0',
+        artifactSha256Prefix: 'b'.repeat(16),
+        artifactSha256: 'b'.repeat(64),
+        status: 'available' as const,
+        analysisMode: 'full' as const,
+        entryVerification: 'release-document-required' as const,
+        entries: [{
+          entryId: ENTRY_ID,
+          sources: [{ kind: 'regex' as const, sourceIndex: 0 }],
+        }],
+        diagnostics: [],
+      }],
+    };
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: inputSnapshot,
+      binding: exactBinding(),
+      recognition,
+      closure: closure(),
+    });
+
+    expect(actual.packages).toHaveLength(1);
+    expect(actual.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      installationOwnership: 'automatic',
+      selectedRelease: {
+        version: '1.0.0',
+        artifactSha256: HASH,
+        availability: 'available',
+      },
+    });
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
+      effect: 'warning',
+    });
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
+      code: 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
+    }));
+  });
+
   it('uses an exact empty component selection instead of entry activation', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: tavernSnapshot({

@@ -1554,6 +1554,14 @@ export class WorkshopPreviewWorkerRuntime {
 
   #rebuildActualAndProposed(): void {
     this.#actualReleases.clear();
+    const installation = this.#snapshot?.tavern?.installation;
+    if (installation !== null && installation !== undefined) {
+      for (const pkg of installation.packages) {
+        this.#actualReleases.set(pkg.packageId, pkg.version);
+      }
+      this.#rebuildProposed();
+      return;
+    }
     const releasesByPackageId = new Map<string, InstalledPackageRecognitionV1[
       'releases'
     ]>();

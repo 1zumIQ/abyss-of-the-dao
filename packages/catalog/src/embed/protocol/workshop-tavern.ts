@@ -33,6 +33,7 @@ export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
 
 export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   artifacts: 256,
+  artifactAggregateBytes: 128 * 1_024 * 1_024,
   registryDescriptorBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   diagnostics: 256,
@@ -88,7 +89,8 @@ const registryGenerationSchema = z.string().regex(/^[1-9][0-9]*$/u);
 const transferableBytesSchema = z.custom<Uint8Array>(
   (value) => value instanceof Uint8Array
     && value.byteLength > 0
-    && value.byteLength <= 128 * 1_024 * 1_024,
+    && value.byteLength
+      <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes,
   'Expected bounded transferable bytes',
 );
 const transferableSnapshotBytesSchema = z.custom<Uint8Array>(
@@ -607,6 +609,11 @@ const workshopTavernCapturedLedgerInventoryEntrySchemaV1 =
     }),
   ]);
 
+export const workshopTavernInstallationOwnershipSchemaV1 = z.enum([
+  'manual',
+  'automatic',
+]);
+
 export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   installationId: lowercaseUuidV4Schema,
   revision: positiveSafeIntegerSchema,
@@ -615,6 +622,7 @@ export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   packages: z.array(z.strictObject({
     packageId: boundedIdentifierSchema,
     displayName: workshopDymodPackageDisplayNameSchemaV1,
+    installationOwnership: workshopTavernInstallationOwnershipSchemaV1,
     version: boundedIdentifierSchema,
     artifactSha256: lowercaseSha256Schema,
     releaseDocumentSha256: lowercaseSha256Schema,
@@ -636,6 +644,7 @@ export const workshopTavernCapturedInstallationSummarySchemaV1 = z.strictObject(
   packages: z.array(z.strictObject({
     packageId: boundedIdentifierSchema,
     displayName: workshopDymodPackageDisplayNameSchemaV1,
+    installationOwnership: workshopTavernInstallationOwnershipSchemaV1,
     version: boundedIdentifierSchema,
     artifactSha256: lowercaseSha256Schema,
     releaseDocumentSha256: lowercaseSha256Schema,
@@ -663,6 +672,7 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
       'host-incompatible',
       'component-selection-invalid',
       'installation-drift',
+      'installation-recovery-required',
       'orphan-binding-marker',
       'ownership-ambiguous',
       'primary-worldbook-unreadable',
@@ -754,6 +764,7 @@ export const workshopTavernPlanSourcePackageSchemaV1 = z.strictObject({
 
 export const workshopTavernPlanTargetPackageSchemaV1 = z.strictObject({
   release: workshopTavernPlanReleaseSchemaV1,
+  installationOwnership: workshopTavernInstallationOwnershipSchemaV1,
   entries: z.array(workshopTavernPlanTargetEntrySchemaV1)
     .min(1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
@@ -916,13 +927,23 @@ function addPlanPackageIssues(
   path: 'source' | 'target',
 ): void {
   const packageIds = new Set<string>();
+  const releaseKeys = new Set<string>();
   const entryIds = new Set<string>();
   for (const [packageIndex, pkg] of packages.entries()) {
-    if (packageIds.has(pkg.release.packageId)) {
+    const releaseKey = planReleaseKey(pkg.release);
+    if (releaseKeys.has(releaseKey)) {
+      context.addIssue({
+        code: 'custom',
+        path: [path, 'packages', packageIndex, 'release'],
+        message: 'Plan release identities must be unique',
+      });
+    }
+    releaseKeys.add(releaseKey);
+    if (path === 'target' && packageIds.has(pkg.release.packageId)) {
       context.addIssue({
         code: 'custom',
         path: [path, 'packages', packageIndex, 'release', 'packageId'],
-        message: 'Plan package IDs must be unique',
+        message: 'Target package IDs must be unique',
       });
     }
     packageIds.add(pkg.release.packageId);
@@ -1009,6 +1030,17 @@ function evidenceReleaseKey(
   });
 }
 
+function exceedsArtifactAggregateBudget(
+  byteLengths: Iterable<number>,
+): boolean {
+  let remaining = WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes;
+  for (const byteLength of byteLengths) {
+    if (byteLength > remaining) return true;
+    remaining -= byteLength;
+  }
+  return false;
+}
+
 export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   kind: z.literal('source-target'),
   snapshotId: opaqueIdSchema,
@@ -1018,6 +1050,15 @@ export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   source: workshopTavernApplySourceSchemaV1,
   target: workshopTavernApplyTargetSchemaV1,
 }).superRefine((plan, context) => {
+  if (exceedsArtifactAggregateBudget(
+    plan.evidence.map(({ artifact }) => artifact.byteLength),
+  )) {
+    context.addIssue({
+      code: 'custom',
+      path: ['evidence'],
+      message: 'Plan artifact closure exceeds its aggregate byte budget',
+    });
+  }
   addPlanPackageIssues(plan.source.packages, context, 'source');
   addPlanPackageIssues(plan.target.packages, context, 'target');
   addCardRegexTransitionIssues(
@@ -1040,20 +1081,18 @@ export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   for (const [key, sourcePackage] of sourceReleases) {
     const targetPackage = targetReleases.get(key);
     if (targetPackage === undefined) continue;
-    const sourceInventory = sourcePackage.entries.map(({ entryId, kind }) => ({
-      entryId,
-      kind,
-    }));
-    const targetInventory = targetPackage.entries.map(({ entryId, kind }) => ({
-      entryId,
-      kind,
-    }));
-    if (canonicalizeJson(sourceInventory) !== canonicalizeJson(targetInventory)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['target', 'packages'],
-        message: 'The same release must keep one exact entry inventory',
-      });
+    const targetKinds = new Map(targetPackage.entries.map((entry) => (
+      [entry.entryId, entry.kind] as const
+    )));
+    for (const sourceEntry of sourcePackage.entries) {
+      const targetKind = targetKinds.get(sourceEntry.entryId);
+      if (targetKind !== undefined && targetKind !== sourceEntry.kind) {
+        context.addIssue({
+          code: 'custom',
+          path: ['target', 'packages'],
+          message: 'Shared source and target entries must keep one kind',
+        });
+      }
     }
   }
   const selectedReleaseKeys = new Set([
@@ -1155,6 +1194,21 @@ export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   artifactBytes: transferableBytesSchema,
 });
 
+export const workshopTavernArtifactTransfersSchemaV1 = z.array(
+  workshopTavernArtifactTransferSchemaV1,
+).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts).superRefine(
+  (artifacts, context) => {
+    if (exceedsArtifactAggregateBudget(
+      artifacts.map(({ artifactBytes }) => artifactBytes.byteLength),
+    )) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Artifact transfers exceed their aggregate byte budget',
+      });
+    }
+  },
+);
+
 const frameMessageBase = {
   source: z.literal(WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE),
   channelId: safeTokenSchema,
@@ -1189,8 +1243,7 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
       actionId: actionIdSchema,
       plan: workshopTavernApplyPlanSchemaV1,
       registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1,
-      artifacts: z.array(workshopTavernArtifactTransferSchemaV1)
-        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
+      artifacts: workshopTavernArtifactTransfersSchemaV1,
     }),
     z.strictObject({
       ...frameMessageBase,

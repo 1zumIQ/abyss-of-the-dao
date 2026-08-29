@@ -442,6 +442,7 @@ function installationWithEntityName(
     packages: [{
       packageId: CHARACTER_PACKAGE_ID,
       displayName: CHARACTER_PACKAGE_DISPLAY_NAME,
+      installationOwnership: 'manual',
       version: CHARACTER_VERSION,
       artifactSha256: CHARACTER_ARTIFACT_HASH,
       releaseDocumentSha256: CHARACTER_DOCUMENT_HASH,
@@ -1041,6 +1042,7 @@ function bodyPlanScenario() {
       packages: [{
         packageId: BODY_PACKAGE_ID,
         displayName: release.hydrated.document.package.displayName,
+        installationOwnership: 'manual',
         version: BODY_VERSION,
         artifactSha256: BODY_ARTIFACT_HASH,
         releaseDocumentSha256: BODY_DOCUMENT_HASH,
@@ -1825,6 +1827,159 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       mode: 'preserve-current',
     }]);
     expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  it('describes only the recoverable physical source and restores missing ledger entries', () => {
+    const scenario = bodyPlanScenario();
+    const physicalRelease = scenario.input.recognition.releases[0]!;
+    const recognition = {
+      markerCount: 1,
+      releases: [{
+        ...physicalRelease,
+        entries: physicalRelease.entries.filter(
+          ({ entryId }) => entryId === BODY_WORLDBOOK_ENTRY_ID,
+        ),
+      }],
+    } as const;
+    const partialContent = createLocalPreviewPackageContentStateV1({
+      snapshot: scenario.input.snapshot,
+      recognition: recognition.releases[0],
+      release: scenario.release.hydrated,
+    });
+    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+      partialContent,
+      BODY_WORLDBOOK_ENTRY_ID,
+    );
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      snapshot: {
+        ...scenario.input.snapshot,
+        tavern: {
+          ...scenario.input.snapshot.tavern!,
+          diagnostics: [{ code: 'installation-recovery-required' }],
+        },
+      },
+      recognition,
+      packageContent: new Map([[
+        `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`,
+        restored,
+      ]]),
+    });
+
+    expect(result.plan.source.packages).toEqual([{
+      release: expect.objectContaining({
+        packageId: BODY_PACKAGE_ID,
+        version: BODY_VERSION,
+      }),
+      entries: [{
+        entryId: BODY_WORLDBOOK_ENTRY_ID,
+        kind: 'worldbook',
+        enabled: true,
+      }],
+    }]);
+    expect(result.plan.target.packages[0]?.entries.map(({ entryId, body }) => ({
+      entryId,
+      mode: body.mode,
+    }))).toEqual([{
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      mode: 'restore-signed',
+    }, {
+      entryId: BODY_REGEX_ENTRY_ID,
+      mode: 'restore-signed',
+    }]);
+    expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  it('restores a retained ledger package whose physical entries are all absent', () => {
+    const scenario = bodyPlanScenario();
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      snapshot: {
+        ...scenario.input.snapshot,
+        tavern: {
+          ...scenario.input.snapshot.tavern!,
+          diagnostics: [{ code: 'installation-recovery-required' }],
+        },
+      },
+      recognition: { markerCount: 0, releases: [] },
+      packageContent: new Map(),
+    });
+
+    expect(result.plan.source.packages).toEqual([]);
+    expect(result.plan.target.packages[0]?.entries.map(({ body }) => body.mode))
+      .toEqual(['restore-signed', 'restore-signed']);
+    expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  it('removes a ledger package whose physical entries are already absent', () => {
+    const base = fixture(true, null, 'source');
+    const release = entityReleaseFixture('worldbook');
+    const installation = installationWithEntityName(
+      'worldbook',
+      CHARACTER_DISPLAY_NAME,
+    );
+    const snapshotId = 'snapshot_missing_package_removal';
+    const snapshot = createLocalSnapshotFromWorkshopTavern({
+      snapshotId,
+      cardName: base.manifest.source.formalName,
+      installation,
+      componentSelection: null,
+      worldbookEntries: [],
+      regexes: base.currentRegexes.map((current, index) => ({
+        sourceId: `regex-source-${index + 1}`,
+        managed: null,
+        regex: current,
+      })),
+      externalRegexes: [],
+      coverage: base.snapshot.coverage,
+      environment: base.snapshot.environment,
+      diagnostics: [{ code: 'installation-recovery-required' }],
+    });
+    const closure: HydratedReleaseDocumentClosureV1 = {
+      ...completeClosure(),
+      releases: [release.hydrated],
+      usage: {
+        releases: 1,
+        releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
+        entries: 1,
+      },
+    };
+    const result = createWorkshopTavernApplyPlanDraft({
+      mode: 'remove-packages',
+      requestId: 'request_missing_package_removal',
+      snapshotId,
+      sessionRevision: 1,
+      descriptor: {
+        schemaVersion: 1,
+        trustDomain: 'preview',
+        generation: '1',
+        createdAt: '2026-08-17T00:00:00.000Z',
+        expiresAt: '2026-08-18T00:00:00.000Z',
+        contentBaseUrl: CHARACTER_CONTENT_BASE_URL,
+        indexPath: 'workshop-static/registry/v1/index.json',
+        indexSha256: 'a'.repeat(64),
+        indexByteLength: 1,
+        signature: {
+          algorithm: 'Ed25519',
+          keyId: 'workshop-preview-v1',
+          value: 'A'.repeat(86),
+        },
+      },
+      index: {
+        schemaVersion: 1,
+        cardManifests: [base.manifest],
+        packages: [release.indexPackage],
+      } as RegistryIndex,
+      snapshot,
+      recognition: { markerCount: 0, releases: [] },
+      evidenceClosure: closure,
+      removePackageIds: [CHARACTER_PACKAGE_ID],
+    });
+
+    expect(result.plan.source.packages).toEqual([]);
+    expect(result.plan.target.packages).toEqual([]);
+    expect(result.plan.evidence).toEqual([]);
+    expect(result.releaseDocuments).toEqual([]);
   });
 
   it.each([

@@ -314,6 +314,7 @@ function nodeChange(
   if (diff.change === 'removed') return 'removed';
   if (diff.change === 'version-changed') return 'version-changed';
   return diff.runtimeStatusChanged
+    || diff.installationOwnershipChanged
     || hasContentChanges
     || diff.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'

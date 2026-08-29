@@ -46,6 +46,7 @@ function actual(): LocalPreviewActualStateV1 {
       kind: 'package',
       id: PACKAGE_ID,
       packageType: 'dlc',
+      installationOwnership: 'manual',
       selectedRelease: {
         version: '1.0.0',
         artifactSha256: 'a'.repeat(64),
@@ -94,6 +95,30 @@ function release(
 }
 
 describe('local preview unified diff', () => {
+  it('reports a durable installation ownership change without inventing a version change', () => {
+    const baseline = createLocalPreviewProposalStateV1(actual());
+    const state = deepFreezeLocalPreviewValue({
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        installationOwnership: 'automatic' as const,
+      })),
+    }) as typeof baseline;
+
+    const diff = createLocalPreviewDiffV1(state);
+
+    expect(diff.nodes.find(({ id }) => id === PACKAGE_ID)).toMatchObject({
+      change: 'unchanged',
+      beforeInstallationOwnership: 'manual',
+      afterInstallationOwnership: 'automatic',
+      installationOwnershipChanged: true,
+    });
+    expect(diff.summary).toMatchObject({
+      versionChangedNodes: 0,
+      installationOwnershipChangedNodes: 1,
+    });
+  });
+
   it('represents version migration and solver additions in one sorted graph projection', async () => {
     const target = release(PACKAGE_ID, '2.0.0', [
       { entryId: ENTRY_A, kind: 'regex', defaultEnabled: true },
@@ -152,6 +177,7 @@ describe('local preview unified diff', () => {
       removedNodes: 0,
       versionChangedNodes: 1,
       runtimeStatusChangedNodes: 1,
+      installationOwnershipChangedNodes: 0,
       changedEntries: 3,
     });
   });

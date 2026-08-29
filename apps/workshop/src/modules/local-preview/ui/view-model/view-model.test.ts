@@ -129,6 +129,7 @@ function state(): LocalPreviewProposalStateV1 {
       kind: 'package' as const,
       id,
       packageType: id.startsWith('dlc:') ? 'dlc' as const : 'mod' as const,
+      installationOwnership: 'manual' as const,
       selectedRelease: {
         version: '1.0.0',
         artifactSha256: 'a'.repeat(64),
@@ -175,6 +176,7 @@ function state(): LocalPreviewProposalStateV1 {
       artifactSha256: 'b'.repeat(64),
       availability: 'available',
       entries: [entry(ENTRY_NEW, false)],
+      installationOwnership: 'manual',
       provenance: 'actual',
     }, {
       kind: 'package',
@@ -184,6 +186,7 @@ function state(): LocalPreviewProposalStateV1 {
       artifactSha256: 'a'.repeat(64),
       availability: 'yanked',
       entries: [],
+      installationOwnership: 'manual',
       provenance: 'actual',
     }, {
       kind: 'package',
@@ -193,6 +196,7 @@ function state(): LocalPreviewProposalStateV1 {
       artifactSha256: 'c'.repeat(64),
       availability: 'available',
       entries: [],
+      installationOwnership: 'manual',
       provenance: 'user',
     }],
     hardPins: [{ packageId: CHANGED_ID, version: '2.0.0' }],
@@ -373,6 +377,7 @@ function characterImplementationState(
       artifactSha256: 'c'.repeat(64),
       availability: 'available',
       entries: [],
+      installationOwnership: 'manual',
       provenance: 'user',
     }] : [],
     hardPins: [],
@@ -465,6 +470,7 @@ function contextState(
     kind: 'package' as const,
     id: CONTEXT_ID,
     packageType: 'dlc' as const,
+    installationOwnership: 'manual' as const,
     selectedRelease: {
       version: '1.0.0',
       artifactSha256: 'd'.repeat(64),
@@ -504,6 +510,7 @@ function contextState(
       artifactSha256: 'd'.repeat(64),
       availability: 'available',
       entries: [],
+      installationOwnership: 'manual',
       provenance: context === 'pending' ? 'user' : 'actual',
     }],
     hardPins: [],

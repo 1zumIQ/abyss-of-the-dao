@@ -728,8 +728,7 @@ function resolvedPackagesAndGraph(
         version: release.version,
         artifactSha256: release.artifact.sha256,
       };
-    })
-    .sort((left, right) => compareBinaryText(left.packageId, right.packageId));
+    });
 
   const components = [...selected.entries()]
     .filter(([, version]) => version.release === null)
@@ -742,14 +741,6 @@ function resolvedPackagesAndGraph(
     })
     .sort((left, right) => compareBinaryText(left.componentId, right.componentId));
 
-  if (compiled.manifest === null) {
-    return Object.freeze({
-      components: Object.freeze(components),
-      packages: Object.freeze(packages),
-      graphReasons: Object.freeze([]),
-      valid: true,
-    });
-  }
   const graphNodes: SelectedResolutionNode[] = [...selected.entries()]
     .map(([nodeId, version]) => {
       const node = compiled.nodes.get(nodeId);
@@ -774,7 +765,10 @@ function resolvedPackagesAndGraph(
   ));
   if (
     analysis.missingDependencies.length > 0
-    || analysis.unreachableFromCore.length > 0
+    || (
+      compiled.manifest !== null
+      && analysis.unreachableFromCore.length > 0
+    )
     || analysis.loadOrder === null
   ) {
     return Object.freeze({
@@ -784,9 +778,21 @@ function resolvedPackagesAndGraph(
       valid: false,
     });
   }
+  const packageById = new Map(packages.map((pkg) => (
+    [pkg.packageId, pkg] as const
+  )));
+  const orderedPackages = analysis.loadOrder.flatMap((nodeId) => {
+    const pkg = packageById.get(nodeId);
+    return pkg === undefined ? [] : [pkg];
+  });
+  if (orderedPackages.length !== packages.length) {
+    throw new ResolverAdapterInputError(
+      'Selected package load order is incomplete',
+    );
+  }
   return Object.freeze({
     components: Object.freeze(components),
-    packages: Object.freeze(packages),
+    packages: Object.freeze(orderedPackages),
     graphReasons: Object.freeze([]),
     valid: true,
   });

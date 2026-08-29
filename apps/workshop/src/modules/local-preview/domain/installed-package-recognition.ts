@@ -326,7 +326,10 @@ function classifyRecognitionState(
   });
 }
 
-function addCrossGroupContradictions(groups: readonly MutableRecognitionGroup[]): void {
+function addCrossGroupContradictions(
+  groups: readonly MutableRecognitionGroup[],
+  ledgerPackageIds: ReadonlySet<string>,
+): void {
   const groupsByPackageId = new Map<string, MutableRecognitionGroup[]>();
   const groupsByEntryId = new Map<string, Set<MutableRecognitionGroup>>();
 
@@ -343,7 +346,10 @@ function addCrossGroupContradictions(groups: readonly MutableRecognitionGroup[])
   }
 
   for (const packageGroups of groupsByPackageId.values()) {
-    if (packageGroups.length < 2) continue;
+    if (
+      packageGroups.length < 2
+      || ledgerPackageIds.has(packageGroups[0]!.identity.packageId)
+    ) continue;
     for (const group of packageGroups) {
       group.diagnosticCodes.add('PACKAGE_RELEASE_PACKAGE_CONTRADICTION');
     }
@@ -413,7 +419,12 @@ export function recognizeInstalledPackageReleases(
   }
 
   const groups = [...groupsByKey.values()].sort(compareGroups);
-  addCrossGroupContradictions(groups);
+  addCrossGroupContradictions(
+    groups,
+    new Set(snapshot.tavern?.installation?.packages.map(
+      ({ packageId }) => packageId,
+    ) ?? []),
+  );
 
   const releases = groups.map((group): InstalledPackageReleaseRecognitionV1 => {
     const state = classifyRecognitionState(group.identity, registryReleaseLookup);

@@ -237,6 +237,7 @@ function plan(): WorkshopTavernApplyPlanV1 {
           artifactSha256: release.artifact.sha256,
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
+        installationOwnership: 'manual',
         entries: [{
           entryId: 'entry_worldbook_test',
           kind: 'worldbook',

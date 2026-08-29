@@ -48,6 +48,7 @@ function actual(options: Readonly<{
   packageVersion?: string;
   includePackage?: boolean;
   entryEnabled?: boolean;
+  installationOwnership?: 'manual' | 'automatic';
 }> = {}): LocalPreviewActualStateV1 {
   const includePackage = options.includePackage ?? true;
   return deepFreezeLocalPreviewValue({
@@ -98,6 +99,7 @@ function actual(options: Readonly<{
         artifactSha256: HASH_A,
         availability: 'available',
       },
+      installationOwnership: options.installationOwnership ?? 'manual',
       observedReleases: [{
         version: options.packageVersion ?? '1.0.0',
         artifactSha256: HASH_A,
@@ -808,7 +810,9 @@ describe('local preview proposal state', () => {
   });
 
   it('atomically records user and solver additions and undoes the whole action', async () => {
-    const before = createLocalPreviewProposalStateV1(actual());
+    const before = createLocalPreviewProposalStateV1(actual({
+      installationOwnership: 'automatic',
+    }));
     const dependency = release({
       packageId: DEPENDENCY_ID,
       version: '1.0.0',
@@ -818,13 +822,23 @@ describe('local preview proposal state', () => {
     const after = await executeLocalPreviewProposalActionV1(before, {
       actionId: 'select-v2',
       action: { kind: 'select-exact-release', release: release() },
-      ...resolvedPorts([release(), dependency]),
+      ...resolvedPorts([dependency, release()]),
     });
 
     expect(after.hardPins).toEqual([{ packageId: PACKAGE_ID, version: '2.0.0' }]);
     expect(after.packages).toEqual([
-      expect.objectContaining({ id: PACKAGE_ID, provenance: 'actual', version: '2.0.0' }),
-      expect.objectContaining({ id: DEPENDENCY_ID, provenance: 'solver', version: '1.0.0' }),
+      expect.objectContaining({
+        id: DEPENDENCY_ID,
+        installationOwnership: 'automatic',
+        provenance: 'solver',
+        version: '1.0.0',
+      }),
+      expect.objectContaining({
+        id: PACKAGE_ID,
+        installationOwnership: 'manual',
+        provenance: 'actual',
+        version: '2.0.0',
+      }),
     ]);
     expect(after.undoStack).toHaveLength(1);
     expect(undoLocalPreviewProposalActionV1(after)).toMatchObject({
@@ -833,6 +847,26 @@ describe('local preview proposal state', () => {
       hardExclusions: [],
       sessionRevision: 2,
       undoStack: [],
+    });
+  });
+
+  it('does not promote automatic ownership for entry-only changes', () => {
+    const before = createLocalPreviewProposalStateV1(actual({
+      installationOwnership: 'automatic',
+    }));
+    const after = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'toggle-automatic-package',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: PACKAGE_ID },
+        entryId: ENTRY_A,
+        enabled: true,
+      },
+    });
+
+    expect(after.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      installationOwnership: 'automatic',
     });
   });
 
@@ -1052,6 +1086,7 @@ describe('local preview proposal state', () => {
       removedNodes: 0,
       versionChangedNodes: 0,
       runtimeStatusChangedNodes: 0,
+      installationOwnershipChangedNodes: 0,
       changedEntries: 0,
     });
   });
@@ -1428,6 +1463,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
         version: '1.0.0',
         artifactSha256: HASH_A,
         availability: 'available',
+        installationOwnership: 'automatic',
         entries: [{
           entryId: ENTRY_A,
           kind: 'regex',

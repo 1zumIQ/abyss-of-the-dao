@@ -566,6 +566,8 @@ const diffNodeItemSchema = z.object({
   afterVersion: versionSchema.nullable(),
   beforeRuntimeStatus: runtimeStatusSchema.nullable(),
   afterRuntimeStatus: runtimeStatusSchema.nullable(),
+  beforeInstallationOwnership: z.enum(['manual', 'automatic']).nullable(),
+  afterInstallationOwnership: z.enum(['manual', 'automatic']).nullable(),
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
   componentReplacement: z.boolean(),

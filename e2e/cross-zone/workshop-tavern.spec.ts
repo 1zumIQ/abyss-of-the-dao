@@ -99,67 +99,6 @@ function workshopClientHtml(): string {
       <head><meta charset="utf-8"><title>Workshop browser client</title></head>
       <body>
         <script src="/workshop-browser-e2e.js"></script>
-        <script>
-          const actions = ['handshake_0123456789', 'prepare_0123456789'];
-          const bridge = WorkshopE2E.createWorkshopTavernBridgeClient({
-            targetWindow: window,
-            createActionId: () => actions.shift(),
-          });
-          const fixture = {
-            bridge,
-            status: bridge.getSnapshot(),
-            async transfer() {
-              const transfer = {
-                release: {
-                  packageId: 'mod:publisher.example',
-                  version: '1.0.0',
-                  artifact: {
-                    sha256: '${'a'.repeat(64)}',
-                    byteLength: 4,
-                    mediaType: '${DYMOD_ARTIFACT_MEDIA_TYPE}',
-                  },
-                  releaseDocumentSha256: '${'b'.repeat(64)}',
-                  signingKeyId: 'test-signing-key',
-                },
-                releaseDocumentBytes: new Uint8Array([1, 2, 3]),
-                artifactBytes: new Uint8Array([4, 5, 6, 7]),
-              };
-              const prepared = await bridge.prepareApply({
-                snapshotId: 'snapshot_0123456789',
-                registry: {
-                  trustDomain: 'preview',
-                  generation: '1',
-                  indexSha256: '${'c'.repeat(64)}',
-                },
-                packages: [{
-                  release: {
-                    packageId: transfer.release.packageId,
-                    version: transfer.release.version,
-                    artifact: transfer.release.artifact,
-                    releaseDocumentSha256:
-                      transfer.release.releaseDocumentSha256,
-                  },
-                  entries: [],
-                }],
-                worldbookEntries: [],
-                regexes: [],
-                builtinRegexChanges: [],
-                primarySwitches: [],
-              }, [transfer]);
-              return {
-                detachedArtifactBytes: transfer.artifactBytes.byteLength,
-                detachedReleaseDocumentBytes:
-                  transfer.releaseDocumentBytes.byteLength,
-                prepared,
-              };
-            },
-          };
-          bridge.subscribe(() => {
-            fixture.status = bridge.getSnapshot();
-          });
-          bridge.connect();
-          window.__workshopBridgeFixture = fixture;
-        </script>
       </body>
     </html>`;
 }
@@ -252,20 +191,13 @@ test.beforeAll(async () => {
   const bundle = await build({
     absWorkingDir: workshopRoot,
     bundle: true,
+    entryPoints: ['tooling/e2e/workshop-tavern-browser-fixture.ts'],
     format: 'iife',
     globalName: 'WorkshopE2E',
     platform: 'browser',
     target: 'chrome111',
     tsconfig: path.join(workshopRoot, 'tsconfig.json'),
     write: false,
-    stdin: {
-      contents: [
-        "export { createWorkshopTavernBridgeClient } from './src/modules/local-preview/client/tavern-bridge';",
-        "export { createWorkshopPrivateArtifactClient } from './src/modules/local-preview/client/private-artifact-fetch';",
-      ].join('\n'),
-      resolveDir: workshopRoot,
-      sourcefile: 'workshop-browser-e2e.ts',
-    },
   });
   workshopBrowserBundle = bundle.outputFiles[0]?.text ?? '';
   if (workshopBrowserBundle === '') {
