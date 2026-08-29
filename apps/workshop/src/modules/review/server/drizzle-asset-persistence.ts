@@ -6,21 +6,17 @@ import {
   type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
-  decodePersistedPublicationBuildPlan,
-} from '@/modules/publication/server/canonical';
+  readVerifiedPackageReleaseAssetIdentity,
+} from '@/modules/publication/server/release-asset-identity';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
-  workshopPackageReleaseAssets,
-  workshopPackageReleases,
   workshopPrivateImageObjects,
   workshopReleasePublications,
-  workshopReleasePublicationObjects,
   workshopSubmissionPrivateImageReferences,
 } from '@/platform/database/schema';
 import { buildPrivateImageBlobPathname } from '@/platform/blob';
 import { and, eq } from 'drizzle-orm';
 
-import { hashPersistedReviewEnvelope } from './canonical';
 import {
   projectPersistedReviewSubmission,
   readReviewSubmissionContextRows,
@@ -46,118 +42,19 @@ async function readReleaseAssetSource(
     packageRecordId: string;
     releaseId: string;
     assetId: string;
-    frozen: NormalizedPrivateImageMetadataV1;
+    frozen: NormalizedPrivateImageMetadataV1 & Readonly<{
+      environment: 'preview' | 'production';
+    }>;
   }>,
 ): Promise<ReviewReleaseAssetStorageSource | null> {
-  const [releaseAsset] = await transaction.select({
-    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
-    releaseId: workshopPackageReleaseAssets.releaseId,
-    assetId: workshopPackageReleaseAssets.assetId,
-    blobId: workshopReleasePublicationObjects.blobId,
-    sha256: workshopReleasePublicationObjects.sha256,
-    normalizerVersion: workshopReleasePublicationObjects.normalizerVersion,
-    mimeType: workshopReleasePublicationObjects.mimeType,
-    width: workshopReleasePublicationObjects.width,
-    height: workshopReleasePublicationObjects.height,
-    byteLength: workshopReleasePublicationObjects.byteLength,
-    blurDataURL: workshopReleasePublicationObjects.blurDataUrl,
-    storeIdentity: workshopReleasePublicationObjects.storeIdentity,
-    pathname: workshopReleasePublicationObjects.pathname,
-    url: workshopReleasePublicationObjects.url,
-    downloadUrl: workshopReleasePublicationObjects.downloadUrl,
-    etag: workshopReleasePublicationObjects.etag,
-    environment: workshopPackageReleases.environment,
-    version: workshopPackageReleases.version,
-    buildPlanEnvelope: workshopReleasePublications.inputEnvelope,
-    buildPlanHash: workshopReleasePublications.inputHash,
-  }).from(workshopPackageReleaseAssets).innerJoin(
-    workshopPackageReleases,
-    and(
-      eq(
-        workshopPackageReleases.releaseId,
-        workshopPackageReleaseAssets.releaseId,
-      ),
-      eq(
-        workshopPackageReleases.packageRecordId,
-        workshopPackageReleaseAssets.packageRecordId,
-      ),
-    ),
-  ).innerJoin(
-    workshopReleasePublications,
-    eq(
-      workshopReleasePublications.releasePublicationId,
-      workshopPackageReleases.releasePublicationId,
-    ),
-  ).innerJoin(
-    workshopReleasePublicationObjects,
-    eq(
-      workshopReleasePublicationObjects.objectId,
-      workshopPackageReleaseAssets.objectId,
-    ),
-  ).where(and(
-    eq(workshopPackageReleaseAssets.packageRecordId, input.packageRecordId),
-    eq(workshopPackageReleaseAssets.releaseId, input.releaseId),
-    eq(
-      workshopPackageReleaseAssets.assetId,
-      input.assetId.slice('asset_'.length),
-    ),
-  ));
-  if (
-    !releaseAsset
-    || !releaseAsset.blobId
-    || !releaseAsset.sha256
-    || !releaseAsset.normalizerVersion
-    || releaseAsset.width === null
-    || releaseAsset.height === null
-    || releaseAsset.byteLength === null
-    || releaseAsset.blurDataURL === null
-    || releaseAsset.url === null
-    || releaseAsset.downloadUrl === null
-    || releaseAsset.etag === null
-  ) return null;
-
-  let expectedPublicOrigin: string;
-  try {
-    if (
-      releaseAsset.buildPlanHash
-        !== hashPersistedReviewEnvelope(releaseAsset.buildPlanEnvelope)
-    ) return null;
-    const buildPlan = decodePersistedPublicationBuildPlan(
-      releaseAsset.buildPlanEnvelope,
-      releaseAsset.buildPlanHash,
-    ).data;
-    if (
-      buildPlan.configuration !== 'configured'
-      || buildPlan.plannedReleaseId !== releaseAsset.releaseId
-      || buildPlan.sourceLineage.packageRecordId !== input.packageRecordId
-      || buildPlan.environment !== releaseAsset.environment
-      || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
-    ) return null;
-    expectedPublicOrigin = buildPlan.publicOrigin;
-  } catch {
-    return null;
-  }
-  return projectReviewReleaseAssetStorageSource({
-    expectedPackageRecordId: input.packageRecordId,
-    expectedReleaseId: input.releaseId,
-    expectedAssetId: input.assetId,
-    expectedEnvironment: releaseAsset.environment,
-    expectedPublicOrigin,
+  const source = await readVerifiedPackageReleaseAssetIdentity(transaction, {
+    packageRecordId: input.packageRecordId,
+    releaseId: input.releaseId,
+    assetId: input.assetId,
+    environment: input.frozen.environment,
     frozen: input.frozen,
-    persisted: {
-      ...releaseAsset,
-      blobId: releaseAsset.blobId,
-      sha256: releaseAsset.sha256,
-      normalizerVersion: releaseAsset.normalizerVersion,
-      width: releaseAsset.width,
-      height: releaseAsset.height,
-      byteLength: releaseAsset.byteLength,
-      blurDataURL: releaseAsset.blurDataURL,
-      url: releaseAsset.url,
-      downloadUrl: releaseAsset.downloadUrl,
-      etag: releaseAsset.etag,
-    },
   });
+  return source ? projectReviewReleaseAssetStorageSource(source) : null;
 }
 
 async function readSubmissionAsset(

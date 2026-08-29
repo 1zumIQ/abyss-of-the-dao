@@ -20,7 +20,7 @@ import {
 } from '@/modules/dymod/server';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/assets/server/drizzle-preview-persistence';
+} from '@/modules/authoring/server/drizzle-image-preview-persistence';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -2282,6 +2282,17 @@ describe('Drizzle Workshop publication runtime', () => {
         cleanupOutboxIds: [expect.any(String)],
       },
     });
+    await expect(inTransaction((transaction) => persistence.completeFinalization(
+      transaction,
+      { fence, release },
+    ))).resolves.toEqual({
+      ok: true,
+      value: {
+        releaseId: ids.plannedRelease,
+        changed: false,
+        cleanupOutboxIds: [],
+      },
+    });
 
     const retained = await testDatabase.database.query<{
       reference_count: number;
@@ -2383,6 +2394,37 @@ describe('Drizzle Workshop publication runtime', () => {
         byteLength: facts.metadata.byteLength,
       },
     });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set blur_data_url = 'data:image/webp;base64,AAAB'
+        where release_publication_id = $1 and asset_id = $2
+      `, [ids.publication, ids.asset]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopImagePreviewPersistence().getDraftAssetPreviewDescriptor(
+        transaction,
+        {
+          actor,
+          environment: 'preview',
+          draftId: ids.draft,
+          assetId: facts.assetId,
+        },
+      )
+    ))).resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_release_publication_objects
+        set blur_data_url = $3
+        where release_publication_id = $1 and asset_id = $2
+      `, [ids.publication, ids.asset, facts.metadata.blurDataURL]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
 
     const releaseMigration = readWorkshopMigrationPlan().at(-1);
     expect(releaseMigration?.tag).toBe(
@@ -2407,6 +2449,70 @@ describe('Drizzle Workshop publication runtime', () => {
           submission_id, asset_id, private_object_id, blob_id
         ) values ($1, $2, $3, $4)
       `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_package_version_workflows
+        set status = 'approved', completed_at = null
+        where work_item_id = '${ids.workItem}';
+        update workshop_publication_attempts
+        set status = 'running', finished_at = null
+        where attempt_id = '${ids.initialAttempt}';
+        update workshop_release_publications as publication
+        set status = 'running',
+          active_attempt_id = attempt.attempt_id,
+          active_workflow_run_id = attempt.workflow_run_id,
+          lease_acquired_at = attempt.lease_acquired_at,
+          lease_renewed_at = attempt.lease_renewed_at,
+          lease_expires_at = attempt.lease_expires_at
+        from workshop_publication_attempts as attempt
+        where publication.release_publication_id = '${ids.publication}'
+          and attempt.attempt_id = '${ids.initialAttempt}';
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(testDatabase.database.exec(`
+      begin;
+      update workshop_package_version_workflows
+      set status = 'published', completed_at = statement_timestamp()
+      where work_item_id = '${ids.workItem}';
+      update workshop_release_publications
+      set status = 'succeeded',
+        active_attempt_id = null,
+        active_workflow_run_id = null,
+        lease_acquired_at = null,
+        lease_renewed_at = null,
+        lease_expires_at = null
+      where release_publication_id = '${ids.publication}';
+      update workshop_publication_attempts
+      set status = 'succeeded', finished_at = statement_timestamp()
+      where attempt_id = '${ids.initialAttempt}';
+      commit;
+    `)).rejects.toThrow(
+      'Succeeded Workshop publication requires settled Submission private assets',
+    );
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_package_version_workflows
+        set status = 'published', completed_at = statement_timestamp()
+        where work_item_id = '${ids.workItem}';
+        update workshop_publication_attempts
+        set status = 'succeeded', finished_at = statement_timestamp()
+        where attempt_id = '${ids.initialAttempt}';
+        update workshop_release_publications
+        set status = 'succeeded',
+          active_attempt_id = null,
+          active_workflow_run_id = null,
+          lease_acquired_at = null,
+          lease_renewed_at = null,
+          lease_expires_at = null
+        where release_publication_id = '${ids.publication}';
+      `);
     } finally {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
