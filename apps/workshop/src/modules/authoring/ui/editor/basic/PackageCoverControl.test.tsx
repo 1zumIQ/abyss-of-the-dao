@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
@@ -58,51 +58,6 @@ vi.mock('@daoyuan/ui/button', () => ({
   ),
 }));
 
-vi.mock('@/modules/shell/ui/WorkshopOverlay', () => ({
-  WorkshopModal: ({
-    children,
-    open,
-  }: Readonly<{ children: ReactNode; open: boolean }>) => (
-    open ? <div>{children}</div> : null
-  ),
-  WorkshopModalContent: ({ children }: Readonly<{ children: ReactNode }>) => (
-    <div>{children}</div>
-  ),
-  WorkshopModalDescription: ({ children }: Readonly<{ children: ReactNode }>) => (
-    <p>{children}</p>
-  ),
-  WorkshopModalTitle: ({ children }: Readonly<{ children: ReactNode }>) => (
-    <h2>{children}</h2>
-  ),
-  WorkshopOverlayBody: ({ children }: Readonly<{ children: ReactNode }>) => (
-    <div>{children}</div>
-  ),
-  WorkshopOverlayHeader: ({ children }: Readonly<{ children: ReactNode }>) => (
-    <div>{children}</div>
-  ),
-}));
-
-vi.mock('../../components/image-quick-upload', () => ({
-  ImageQuickUpload: ({
-    onUpload,
-  }: Readonly<{
-    onUpload: (
-      file: File,
-      onProgress: (percentage: number) => void,
-    ) => Promise<void>;
-  }>) => (
-    <button
-      type="button"
-      onClick={() => void onUpload(
-        new File(['cover'], 'cover.png', { type: 'image/png' }),
-        () => undefined,
-      )}
-    >
-      执行封面上传
-    </button>
-  ),
-}));
-
 vi.mock('../../components/confirm-dialog', () => ({
   ConfirmDialog: ({
     onConfirm,
@@ -138,6 +93,15 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
   };
 }
 
+function uploadCover() {
+  fireEvent.drop(screen.getByRole('button', { name: '选择封面图片' }), {
+    dataTransfer: {
+      files: [new File(['cover'], 'cover.png', { type: 'image/png' })],
+    },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '上传' }));
+}
+
 describe('PackageCoverControl', () => {
   beforeEach(() => {
     mockedImage.props = null;
@@ -154,15 +118,16 @@ describe('PackageCoverControl', () => {
     mockedApi.deleteCover.mockResolvedValue({ revision: 8 });
   });
 
-  it('reveals the accepted fallback copy on demand and creates only the reserved cover path', async () => {
+  it('shows the shared quick upload inline and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
     expect(screen.getByText('尚未设置作品封面')).toBeTruthy();
+    expect(screen.getByRole('region', { name: '上传作品封面' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '选择封面图片' })).toBeTruthy();
     expect(screen.queryByText(/第一张作品图片/u)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '查看作品封面说明' }));
     expect(await screen.findByText(/第一张作品图片/u)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '上传' }));
-    fireEvent.click(screen.getByRole('button', { name: '执行封面上传' }));
+    uploadCover();
 
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -196,8 +161,7 @@ describe('PackageCoverControl', () => {
       unoptimized: true,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '替换' }));
-    fireEvent.click(screen.getByRole('button', { name: '执行封面上传' }));
+    uploadCover();
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.objectContaining({
         operation: { kind: 'replace', assetId },
