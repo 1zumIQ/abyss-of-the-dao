@@ -27,12 +27,12 @@ type WorkshopPreviewTavernOperation = WorkshopPreviewContextValue[
 ]['operation'];
 
 function createPreview(input: Readonly<{
+  analysis?: WorkshopPreviewContextValue['state']['analysis'];
   bridge?: WorkshopPreviewContextValue['tavern']['bridge'];
   operation?: WorkshopPreviewTavernOperation;
   snapshotAvailable?: boolean;
   hasCard?: boolean;
   applicable?: boolean;
-  initializing?: boolean;
   readOnly?: boolean;
   removalOnly?: boolean;
 }> = {}): WorkshopPreviewContextValue {
@@ -49,19 +49,13 @@ function createPreview(input: Readonly<{
     state: {
       card: hasCard ? {} : null,
       readOnly: input.readOnly ?? false,
-      analysis: input.initializing
-        ? {
-            status: 'no-verdict',
-            verdict: null,
-            reason: 'initializing',
-          }
-        : input.applicable
+      analysis: input.analysis ?? (input.applicable
         ? { status: 'verdict', verdict: 'valid-with-warnings', reason: null }
         : {
             status: 'no-verdict',
             verdict: null,
             reason: 'pending-card-context',
-          },
+          }),
       projection: {
         ...createEmptyLocalPreviewProjectionV1(),
         capabilities: {
@@ -127,10 +121,13 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
   });
 
-  it('captures once after preview initialization and Tavern connection are ready', async () => {
+  it('waits for Preview initialization before capturing once per mount', async () => {
     const starting = createPreview({
-      bridge: { status: 'connecting' },
-      initializing: true,
+      analysis: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'initializing',
+      },
     });
     const view = render(
       <StrictMode>
@@ -145,14 +142,30 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
     expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
 
-    const ready = {
+    const checking = {
       ...starting,
-      tavern: {
-        ...starting.tavern,
-        bridge: READY_BRIDGE,
-      },
       state: {
         ...starting.state,
+        analysis: {
+          status: 'checking' as const,
+          verdict: null,
+          reason: 'checking' as const,
+        },
+      },
+    } satisfies WorkshopPreviewContextValue;
+    view.rerender(
+      <StrictMode>
+        <WorkshopTavernSnapshotPicker preview={checking}>
+          {({ action }) => action}
+        </WorkshopTavernSnapshotPicker>
+      </StrictMode>,
+    );
+    expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+
+    const settled = {
+      ...checking,
+      state: {
+        ...checking.state,
         analysis: {
           status: 'no-verdict' as const,
           verdict: null,
@@ -162,7 +175,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     } satisfies WorkshopPreviewContextValue;
     view.rerender(
       <StrictMode>
-        <WorkshopTavernSnapshotPicker preview={ready}>
+        <WorkshopTavernSnapshotPicker preview={settled}>
           {({ action }) => action}
         </WorkshopTavernSnapshotPicker>
       </StrictMode>,
@@ -173,12 +186,48 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
     view.rerender(
       <StrictMode>
-        <WorkshopTavernSnapshotPicker preview={ready}>
+        <WorkshopTavernSnapshotPicker preview={settled}>
           {({ action }) => action}
         </WorkshopTavernSnapshotPicker>
       </StrictMode>,
     );
     expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    render(
+      <StrictMode>
+        <WorkshopTavernSnapshotPicker preview={settled}>
+          {({ action }) => action}
+        </WorkshopTavernSnapshotPicker>
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('waits for Tavern connection after Preview initialization settles', async () => {
+    const starting = createPreview({ bridge: { status: 'connecting' } });
+    const view = renderPicker(starting);
+
+    expect(starting.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+
+    const ready = {
+      ...starting,
+      tavern: {
+        ...starting.tavern,
+        bridge: READY_BRIDGE,
+      },
+    } satisfies WorkshopPreviewContextValue;
+    view.rerender(
+      <WorkshopTavernSnapshotPicker preview={ready}>
+        {({ action }) => action}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    await waitFor(() => {
+      expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+    });
   });
 
   it('projects capture state and delegates the capture transaction', () => {

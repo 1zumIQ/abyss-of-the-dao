@@ -1168,6 +1168,8 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   await clickConfiguredScriptButton(page, '道渊工坊');
   await expect(modal).toBeVisible();
   await expect(pageCloseButton).toBeVisible();
+  await expect(captureAction).toBeVisible();
+  await expect(surface.getByRole('alert')).toHaveCount(0);
   await pageCloseButton.click();
   await expect(modal).toBeHidden();
   expect(await invokeWorkshopSlashCommand(page)).toBe('');

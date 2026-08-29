@@ -48,6 +48,7 @@ export function WorkshopTavernSnapshotPicker({
     if (
       initialCaptureHandled.current
       || preview.state.analysis.reason === 'initializing'
+      || preview.state.analysis.status === 'checking'
       || state.status !== 'ready'
     ) return;
 
@@ -63,6 +64,7 @@ export function WorkshopTavernSnapshotPicker({
     operation.status,
     preview.actions,
     preview.state.analysis.reason,
+    preview.state.analysis.status,
     preview.state.readOnly,
     snapshotAvailable,
     state.status,
