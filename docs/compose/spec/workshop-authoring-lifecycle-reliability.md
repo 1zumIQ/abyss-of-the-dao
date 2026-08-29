@@ -1,14 +1,49 @@
 ---
 feature: workshop-authoring-lifecycle-reliability
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: preview-cf
-commits:
+commits: df142e786497ceb8a1095cc3656364b0752b390a..9f23992585617efb229424b24120e8a8e2276c7e
 ---
 
 # Workshop Authoring Lifecycle Reliability
 
 ## Report
+
+**What was built** — Workshop 的创建、编辑、校验、提交、审核与发布入口现在服从同一组 current-only owner：
+
+- Basic Information 表单、mutation 与 WebMCP inspect/update 共用唯一 strict schema，`tags` 在工具往返中完整保真；
+- `DraftEditorProvider` 统一拥有 editor shell 生命周期，提交、focus/online 与短暂 publication 刷新不会再让导航、
+  工具能力或较晚返回的旧响应发生状态回退；
+- 完整校验状态不再通过 validation 派生 `key` 重挂 release 子树；原有 `AuthoringIssuesProvider` 在原位区分
+  lifecycle 给出的 editor validation 快照和启动响应/polling 推进的 live value，因此旧 RSC 初值不会清空 queued/running；
+- 初始作品和下一版本使用稳定 UUIDv7 请求身份精确重放；窄 creation intent 只保存不可变命令身份与结果地址，
+  因此聚合硬删除后旧请求不能复活作品，而新请求仍可复用已释放的 slug；
+- slug 冲突成为作品 ID 字段的可访问错误并聚焦该字段，不确定响应保留原请求身份供原地重试；
+- Authoring raw diff 直接依赖 `content-diff` owner，Review 的无行为转发边界已删除，WebMCP 测试改为等待真实注册事件。
+
+已有 validation API/Workflow、submission snapshot、review decision CAS、publication lease/object ledger、signed
+artifacts 与 Registry CAS 的业务 owner 和公开行为保持不变；没有引入兼容 reader、双写、软删除、额外查询、
+刷新或轮询层、通用缓存、后台同步器、平行 context/store 或第二套状态机。
+
+**Verification** — 本次校验 live-state 修复的 2 个聚焦测试文件共 19 项通过，目标 ESLint、Workshop typecheck、
+完整 lint、524 个测试文件/4058 项单测、3531 个 production source 的 module-boundary validator 与
+`git diff --check` 均通过。实现提交的 affected pre-commit 共 40/40 项通过，其中 Workflow 8/8、Cloudflare Worker
+34/34、Workshop 524/4058。fresh independent reviewer 对冻结范围分别完成 spec compliance、correctness/security/
+data integrity、codebase consistency/test gaps 与 complexity/overengineering 审查，P0/P1/P2/P3 均为 0；其确认
+两字段的局部状态记录、render-time reconciliation 与真实 shell 测试夹具都是区分外部 lifecycle 快照和内部 polling
+推进所需的最小复杂度，移除 `key` 还减少了重挂与 effect 重放，没有形成新框架或平行 owner。按用户明确要求未做
+浏览器测试；本次客户端生命周期修复未跨构建或部署边界，因此未重跑 build。未 push、部署、发布或写入远端数据。
+
+**Journey log**
+
+1. Basic Information 的问题来自 owner 分裂，因此先把字段 schema/type 收敛到 Authoring domain，再让 UI 与工具边界派生。
+2. editor shell 收回唯一 lifecycle owner 后，validation 派生 `key` 又把普通状态更新升级成 release 子树重挂，重放了
+   旧 RSC 初值；最终保留原 provider 实例并原位协调权威快照，没有增加 refresh、轮询器或第二套 validation owner。
+3. 创建请求用只含 actor/request/hash/result address 的窄 intent 延长请求身份生命周期，并以现有数据库约束保证
+   结果地址、不可变身份及删除语义，没有复制 payload 或建立通用 receipt 系统。
+4. 审核与发布核心路径经回归验证后保持原 owner，不用入口缺陷作为重写正确事务模型的理由。
+5. 本次只完成本地实现、验证和独立审查；没有浏览器验收、push、部署、发布或 Preview/Production 外部写入。
 
 ## [S1] Problem
 
@@ -132,4 +167,4 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 - [x] T6: 完成全量验证与独立复杂度审查 — acceptance: 规格列出的聚焦/数据库/边界/构建验证有新鲜通过证据；fresh reviewer 分别确认规范、正确性、代码库一致性及复杂度合理，无未解决 critical finding（covers: S7, S8; depends: T1, T2, T3, T4, T5）
 - [x] T7: 固化完整校验 live-state 回归 — acceptance: 真实 shell 组合在启动请求和 editor-shell reload 后持续显示 queued，而既有 polling 行为仍能迁移到 completed（covers: S3, S7）
 - [x] T8: 消除旧 RSC 快照回写闭环 — acceptance: lifecycle validation 更新不再重挂 release leaf，issue context 原位采纳权威 editor validation，且不增加新 store、状态机、刷新或轮询层（covers: S3, S8; depends: T7）
-- [ ] T9: 验证并独立审查修复 — acceptance: 聚焦测试、Workshop typecheck/lint、相关边界检查及必要根级 gate 通过；fresh reviewer 分别确认规范、正确性、代码库一致性和新增复杂度合理，无过度设计或未解决 critical finding（covers: S7, S8; depends: T8）
+- [x] T9: 验证并独立审查修复 — acceptance: 聚焦测试、Workshop typecheck/lint、相关边界检查及必要根级 gate 通过；fresh reviewer 分别确认规范、正确性、代码库一致性和新增复杂度合理，无过度设计或未解决 critical finding（covers: S7, S8; depends: T8）
