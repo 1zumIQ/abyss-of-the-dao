@@ -111,6 +111,7 @@ Promise<SignedPublicRouteRegistryFixture> {
         availability: 'available',
         displayName: 'HTTP semantics fixture',
         summary: `Local HTTP semantics fixture ${fixtureIdentity}`,
+        tags: [],
         publishedAt: '2026-07-27T00:00:00.000Z',
         counts: {
           dependencies: 1,
