@@ -32,6 +32,7 @@
 ## Workshop pre-launch contracts
 
 - Workshop has not launched. Contracts owned entirely by Workshop may be atomically rebaselined with every producer, persisted shape, consumer, and fixture updated together. Keep one direct final-state contract; do not add a migration, historical reader, alias, dual write, staged rollout, or schema-version bump merely for a discarded pre-launch shape.
+- Workshop current-only is a pre-launch editing policy, not a permanent migration topology. Never hard-code the current SQL/journal count or add another migration mode or verifier. Reuse the existing migration system; after launch, keep shipped SQL immutable and append changes normally.
 - The same current-only policy applies only to the explicitly enumerated Workshop first-release closure spanning `apps/workshop`, `apps/scripts`, and shared codecs: Tavern cross-realm Envelope, package Installation Ledger, Registry/CardManifest/ReleaseDocument artifacts, and their Workshop public projections. It does not extend to unrelated Tavern state, Scripts release/CDN metadata, Wiki, third-party formats, or any launched consumer.
 - Rebaseline the provisioned Workshop database in place and reuse its Neon database and R2 bucket. Clearing remote data or mutating R2 remains a destructive external action that requires explicit authorization.
 
