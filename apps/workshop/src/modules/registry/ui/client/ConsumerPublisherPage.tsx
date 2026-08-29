@@ -127,7 +127,7 @@ function ConsumerPublisherPageContent({
         )}
         backLink={(
           <ConsumerBackLink
-            fallbackHref={workshopDirectoryPath({ query: null, type: 'all' })}
+            fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}
           >
             返回目录
           </ConsumerBackLink>

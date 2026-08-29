@@ -112,6 +112,7 @@ function createReleaseDocumentInput(options: Readonly<{
       displayName,
     },
     summary: options.summary ?? 'A strict closure fixture',
+    tags: ['story'],
     artifact: {
       sha256: hexadecimalIdentity(options.seed),
       byteLength: 1_024 + options.seed,
@@ -200,6 +201,7 @@ async function createEncodedRelease(options: Readonly<{
     availability,
     displayName: document.package.displayName,
     summary: options.indexSummary ?? document.summary,
+    tags: document.tags,
     publishedAt: '2026-07-20T00:00:00.000Z',
     counts: {
       dependencies: 1,

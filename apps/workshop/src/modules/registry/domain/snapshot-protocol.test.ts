@@ -82,6 +82,7 @@ const releaseDocument = {
     publisherId,
   },
   summary: 'A strict Registry protocol fixture',
+  tags: ['story'],
   artifact: {
     sha256: sha('b'),
     byteLength: 1_024,
@@ -144,6 +145,7 @@ const index = {
       availability: 'available',
       displayName: 'Protocol fixture',
       summary: 'A strict Registry protocol fixture',
+      tags: ['story'],
       publishedAt: '2026-07-20T00:00:00.000Z',
       counts: {
         dependencies: 1,
@@ -166,6 +168,7 @@ const index = {
       availability: 'yanked',
       displayName: 'Protocol fixture archived',
       summary: 'A yanked historical release',
+      tags: ['visual'],
       publishedAt: '2026-07-19T00:00:00.000Z',
       counts: {
         dependencies: 1,
@@ -699,6 +702,10 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       {
         ...releaseDocument,
         summary: 'Changed summary',
+      },
+      {
+        ...releaseDocument,
+        tags: ['visual'],
       },
     ];
     for (const mismatched of mismatchedDocuments) {

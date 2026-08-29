@@ -73,6 +73,7 @@ const releaseDocument = {
     publisherId,
   },
   summary: 'An authenticated ReleaseDocument fixture',
+  tags: ['story'],
   artifact: {
     sha256: sha('b'),
     byteLength: 1_024,
@@ -145,6 +146,7 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
         availability: 'available',
         displayName: releaseDocument.package.displayName,
         summary: releaseDocument.summary,
+        tags: releaseDocument.tags,
         publishedAt: '2026-07-20T00:00:00.000Z',
         counts: {
           dependencies: 1,

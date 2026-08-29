@@ -44,6 +44,7 @@ export function projectSubmissionContentDataToAuthoringDraft(
     version: submission.package.version,
     displayName: submission.package.displayName,
     summary: submission.summary,
+    tags: [...submission.tags],
     dependencies: { ...submission.dependencies },
     conflicts: { ...submission.conflicts },
     entries: { ...submission.entries },

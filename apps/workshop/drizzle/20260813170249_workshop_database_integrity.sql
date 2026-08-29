@@ -4059,6 +4059,8 @@ BEGIN
 	END IF;
 	IF NEW.manifest_envelope #> '{payload,package}' IS DISTINCT FROM
 			snapshot_row.snapshot_envelope #> '{data,content,data,package}'
+		OR to_jsonb(NEW.tags) IS DISTINCT FROM
+			snapshot_row.snapshot_envelope #> '{data,content,data,tags}'
 		OR NEW.manifest_envelope #> '{payload,dependencies}' IS DISTINCT FROM
 			snapshot_row.snapshot_envelope #> '{data,content,data,dependencies}'
 		OR NEW.manifest_envelope #> '{payload,conflicts}' IS DISTINCT FROM
@@ -4765,12 +4767,14 @@ BEGIN
 					OR NOT (slice_value ?& ARRAY[
 						'version',
 						'displayName',
-						'summary'
+						'summary',
+						'tags'
 					])
 					OR slice_value - ARRAY[
 						'version',
 						'displayName',
-						'summary'
+						'summary',
+						'tags'
 					] <> '{}'::jsonb THEN
 					RAISE EXCEPTION 'Workshop Draft basic slice is invalid'
 						USING ERRCODE = '23514';
@@ -4791,6 +4795,12 @@ BEGIN
 					materialized_draft,
 					'{data,summary}',
 					slice_value -> 'summary',
+					false
+				);
+				materialized_draft := jsonb_set(
+					materialized_draft,
+					'{data,tags}',
+					slice_value -> 'tags',
 					false
 				);
 			WHEN 'relations' THEN

@@ -67,6 +67,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
         availability: 'available',
         displayName: '冬日扩展',
         summary: '冬日扩展测试版本',
+        tags: ['story'],
         publishedAt: '2026-07-20T00:00:00.000Z',
         counts: {
           dependencies: 1,

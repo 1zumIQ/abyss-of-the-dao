@@ -53,6 +53,7 @@ const latestRelease = {
   version: '1.2.0',
   displayName: 'Snow',
   summary: 'A quiet snow package',
+  tags: ['story'] as ['story'],
   publishedAt: '2026-07-19T02:00:00.000Z',
 } as const;
 
@@ -77,6 +78,7 @@ const dlcListItem: PublicPackageListItemV1 = {
     version: '2.0.0',
     displayName: 'Winter',
     summary: 'Official winter content',
+    tags: ['visual'],
     publishedAt: '2026-07-18T02:00:00.000Z',
   },
   publisher: null,
@@ -90,6 +92,7 @@ const exactRelease: PublicReleaseOverviewV1 = {
   availability: 'available',
   displayName: latestRelease.displayName,
   summary: latestRelease.summary,
+  tags: latestRelease.tags,
   contentCounts: { worldbook: 1, character: 0, regex: 0, assets: 1 },
   relationCounts: { dependencies: 1, conflicts: 0 },
   hasReadme: true,
@@ -109,6 +112,7 @@ const exactReleaseDetail: PublicExactReleaseDetailV1 = {
   availability: 'available',
   displayName: exactRelease.displayName,
   summary: exactRelease.summary,
+  tags: exactRelease.tags,
   contentCounts: exactRelease.contentCounts,
   relationCounts: exactRelease.relationCounts,
   hasReadme: exactRelease.hasReadme,
@@ -172,6 +176,7 @@ describe('Workshop registry public contracts', () => {
       data: {
         query: 'café snow',
         type: 'all',
+        tag: null,
         cursor: null,
         limit: 30,
       },
@@ -184,6 +189,7 @@ describe('Workshop registry public contracts', () => {
       data: {
         query: null,
         type: 'all',
+        tag: null,
         cursor: null,
         limit: 30,
       },
@@ -535,6 +541,7 @@ describe('Workshop registry public contracts', () => {
         encoded: packageListQueryCodec.encode({
           query: null,
           type: 'all',
+          tag: null,
           cursor: null,
           limit: 30,
         }),

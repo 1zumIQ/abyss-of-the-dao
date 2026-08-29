@@ -27,7 +27,10 @@ export function getBasicSection(
 export function saveBasicSection(
   draftId: string,
   expectedRevision: number,
-  value: Pick<WorkshopAuthoringEditorBasicV1, 'version' | 'displayName' | 'summary'>,
+  value: Pick<
+    WorkshopAuthoringEditorBasicV1,
+    'version' | 'displayName' | 'summary' | 'tags'
+  >,
 ): Promise<DraftSectionSaveResult> {
   return requestData(
     draftPath(draftId, '/basic'),

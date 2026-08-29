@@ -17,6 +17,7 @@ import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageVersionSchema,
+  workshopPackageTagsSchema,
 } from '@/modules/content/domain';
 import {
   packageSummarySchema,
@@ -86,6 +87,7 @@ const registryReleasePresentationShapeV1 = {
   version: packageVersionSchema,
   displayName: packageTitleSchema,
   summary: packageSummarySchema,
+  tags: workshopPackageTagsSchema,
   publishedAt: z.iso.datetime({ offset: true }),
   counts: z.strictObject({
     dependencies: z.number().int().positive().safe(),

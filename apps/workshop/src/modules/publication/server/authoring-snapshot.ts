@@ -58,6 +58,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
     version: submissionContent.package.version,
     displayName: submissionContent.package.displayName,
     summary: submissionContent.summary,
+    tags: [...submissionContent.tags],
     dependencies: { ...submissionContent.dependencies },
     conflicts: { ...submissionContent.conflicts },
     entries: { ...submissionContent.entries },

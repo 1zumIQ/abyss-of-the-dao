@@ -8,7 +8,10 @@ import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import { publisherIdSchema } from '@/modules/content/domain';
+import {
+  publisherIdSchema,
+  workshopPackageTagsSchema,
+} from '@/modules/content/domain';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@/modules/dymod/domain/artifact-media';
@@ -60,6 +63,7 @@ type ReleaseRow = Readonly<{
   version: string;
   displayName: string;
   summary: string;
+  tags: unknown;
   artifactPathname: string;
   artifactSha256: string;
   artifactByteLength: number;
@@ -115,6 +119,7 @@ function projectCurrentRelease(
   }>,
 ): RegistryAvailablePackageReleaseV1 {
   const source = frozen.release;
+  const tags = workshopPackageTagsSchema.safeParse(row.tags);
   if (
     frozen.releasePublicationId !== row.releasePublicationId
     || frozen.plannedReleaseId !== row.releaseId
@@ -124,6 +129,8 @@ function projectCurrentRelease(
     || source.version !== row.version
     || source.displayName !== row.displayName
     || source.summary !== row.summary
+    || !tags.success
+    || requireCanonicalJson(source.tags) !== requireCanonicalJson(tags.data)
     || source.publishedAt !== row.publishedAt.toISOString()
     || ('pathname' in source.artifact
       && source.artifact.pathname !== row.artifactPathname)
@@ -307,6 +314,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
           version: workshopPackageReleases.version,
           displayName: workshopPackageReleases.displayName,
           summary: workshopPackageReleases.summary,
+          tags: workshopPackageReleases.tags,
           artifactPathname: workshopReleasePublicationObjects.pathname,
           artifactSha256: workshopReleasePublicationObjects.sha256,
           artifactByteLength: workshopReleasePublicationObjects.byteLength,

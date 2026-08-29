@@ -50,6 +50,7 @@ function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
         version,
         displayName: name,
         summary: `${name} summary`,
+        tags: ['story'],
         publishedAt: '2026-07-20T00:00:00.000Z',
       },
       recentAvailableVersions: [version],
@@ -63,6 +64,7 @@ const directoryQuery = (query: string | null): WorkshopConsumerRegistryQueryV1 =
   query: packageListQueryCodec.encode({
     query,
     type: 'all',
+    tag: null,
     cursor: null,
     limit: 30,
   }),
