@@ -17,6 +17,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { v7 as uuidV7 } from 'uuid';
 
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
+import { workshopCreationCommandHash } from './creation-command';
 import { unwrapWorkshopAuthoringPersistenceResult } from './persistence';
 
 export async function createWorkshopPackageDraft(
@@ -32,6 +33,13 @@ export async function createWorkshopPackageDraft(
     actor,
     type,
     slug: command.data.slug,
+    clientRequestId: command.data.clientRequestId,
+    creationCommandHash: workshopCreationCommandHash({
+      kind: 'initial_package',
+      packageType: type,
+      displayName: command.data.displayName,
+      slug: command.data.slug,
+    }),
     packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
     workItemId: workshopWorkItemIdSchema.parse(generateId()),
     draftId: workshopDraftIdSchema.parse(generateId()),

@@ -36,6 +36,8 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   ),
   baseReleaseId: uuid('base_release_id'),
   revisedFromSubmissionId: uuid('revised_from_submission_id'),
+  creationRequestId: uuid('creation_request_id'),
+  creationCommandHash: text('creation_command_hash'),
   status: workshopWorkItemStatus('status').notNull().default('draft'),
   createdByProfileId: uuid('created_by_profile_id').notNull().references(
     () => workshopPublisherProfiles.profileId,
@@ -53,6 +55,22 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   check(
     'workshop_package_version_workflows_revised_submission_id_v7',
     sql`${table.revisedFromSubmissionId} is null or ${uuidV7Check(table.revisedFromSubmissionId)}`,
+  ),
+  check(
+    'workshop_package_version_workflows_creation_identity',
+    sql`(
+      ${table.revisedFromSubmissionId} is not null
+      and ${table.creationRequestId} is null
+      and ${table.creationCommandHash} is null
+    ) or (
+      ${table.revisedFromSubmissionId} is null
+      and
+      ${table.creationRequestId} is not null
+      and ${table.creationCommandHash} is not null
+      and
+      ${uuidV7Check(table.creationRequestId)}
+      and ${table.creationCommandHash} ~ '^[0-9a-f]{64}$'
+    )`,
   ),
   check(
     'workshop_package_version_workflows_terminal_state',
@@ -86,6 +104,9 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
   uniqueIndex('workshop_package_version_workflows_revised_submission_unique')
     .on(table.revisedFromSubmissionId)
     .where(sql`${table.revisedFromSubmissionId} is not null`),
+  uniqueIndex('workshop_package_version_workflows_creation_request_unique')
+    .on(table.createdByProfileId, table.creationRequestId)
+    .where(sql`${table.creationRequestId} is not null`),
   unique('workshop_package_version_workflows_package_work_item_unique')
     .on(table.packageRecordId, table.workItemId),
   index('workshop_package_version_workflows_package_created_idx')

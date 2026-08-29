@@ -3265,6 +3265,8 @@ BEGIN
 		OR NEW.package_record_id IS DISTINCT FROM OLD.package_record_id
 		OR NEW.base_release_id IS DISTINCT FROM OLD.base_release_id
 		OR NEW.revised_from_submission_id IS DISTINCT FROM OLD.revised_from_submission_id
+		OR NEW.creation_request_id IS DISTINCT FROM OLD.creation_request_id
+		OR NEW.creation_command_hash IS DISTINCT FROM OLD.creation_command_hash
 		OR NEW.created_by_profile_id IS DISTINCT FROM OLD.created_by_profile_id
 		OR NEW.created_at IS DISTINCT FROM OLD.created_at
 		OR NEW.updated_at < OLD.updated_at THEN

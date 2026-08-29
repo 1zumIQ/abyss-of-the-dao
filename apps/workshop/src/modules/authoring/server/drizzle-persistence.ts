@@ -76,6 +76,7 @@ import {
   persistRegistryCleanupHandoff,
 } from './drizzle-registry-cleanup';
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
+import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
@@ -120,6 +121,42 @@ export function createDrizzleAuthoringPersistence(
       record: CreateNextVersionDraftRecord,
     ) {
       return transaction.transaction(async (savepoint) => {
+        const replay = await lockAndReadWorkshopCreationReplay(
+          savepoint,
+          record.actor.profileId,
+          record.clientRequestId,
+        );
+        if (replay) {
+          if (replay.creationCommandHash !== record.creationCommandHash) {
+            return failure('CREATE_REQUEST_CONFLICT');
+          }
+          if (replay.baseReleaseId === null || replay.baseVersion === null) {
+            throw new Error('Workshop next-version creation replay has no release lineage');
+          }
+          if (
+            replay.deletedAt !== null
+            || !hasWorkshopPackageMutationCapability(
+              record.actor,
+              replay.packageType,
+              replay.ownerProfileId,
+              'edit_owned_mod',
+            )
+          ) {
+            return failure('PACKAGE_NOT_FOUND');
+          }
+          return {
+            ok: true as const,
+            value: {
+              packageRecordId: replay.packageRecordId,
+              packageId: replay.packageId,
+              workItemId: replay.workItemId,
+              draftId: replay.draftId,
+              revision: 0 as const,
+              baseReleaseId: replay.baseReleaseId,
+              baseVersion: packageVersionSchema.parse(replay.baseVersion),
+            },
+          };
+        }
         /*
          * Publication finalization and permanent deletion use the package row as
          * their aggregate mutex. Taking the same lock before reading releases
@@ -264,6 +301,8 @@ export function createDrizzleAuthoringPersistence(
           workItemId: record.workItemId,
           packageRecordId: record.packageRecordId,
           baseReleaseId: release.releaseId,
+          creationRequestId: record.clientRequestId,
+          creationCommandHash: record.creationCommandHash,
           status: 'draft',
           createdByProfileId: record.actor.profileId,
         });

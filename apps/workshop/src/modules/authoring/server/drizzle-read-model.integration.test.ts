@@ -579,14 +579,22 @@ async function seedDashboard(): Promise<void> {
     `, [ids.package, ids.owner, ownerPublisherId]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id,
+        work_item_id, package_record_id, creation_request_id,
+        creation_command_hash, status, created_by_profile_id,
         created_at, updated_at, completed_at
       ) values
-        ($1, $2, 'rejected', $3, '2026-07-19T02:00:00Z',
+        ($1, $2, $1, $5, 'rejected', $3, '2026-07-19T02:00:00Z',
           '2026-07-19T02:00:00Z', '2026-07-19T02:00:00Z'),
-        ($4, $2, 'draft', $3, '2026-07-19T01:00:00Z',
+        ($4, $2, $4, $6, 'draft', $3, '2026-07-19T01:00:00Z',
           '2026-07-19T01:00:00Z', null)
-    `, [ids.terminalWorkItem, ids.package, ids.owner, ids.activeWorkItem]);
+    `, [
+      ids.terminalWorkItem,
+      ids.package,
+      ids.owner,
+      ids.activeWorkItem,
+      'a'.repeat(64),
+      'b'.repeat(64),
+    ]);
     await insertDraft(ids.terminalDraft, ids.terminalWorkItem, 'Terminal', true);
     await insertDraft(ids.activeDraft, ids.activeWorkItem, 'Active', false);
 
@@ -598,9 +606,10 @@ async function seedDashboard(): Promise<void> {
     `, [ids.dlcPackage, ids.admin]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id
-      ) values ($1, $2, 'draft', $3)
-    `, [ids.dlcWorkItem, ids.dlcPackage, ids.admin]);
+        work_item_id, package_record_id, creation_request_id,
+        creation_command_hash, status, created_by_profile_id
+      ) values ($1, $2, $1, $4, 'draft', $3)
+    `, [ids.dlcWorkItem, ids.dlcPackage, ids.admin, 'c'.repeat(64)]);
     await insertDraft(ids.dlcDraft, ids.dlcWorkItem, 'Official', false);
 
     await database.query(`
@@ -618,10 +627,10 @@ async function seedDashboard(): Promise<void> {
     `, [ids.removedPackage, ids.owner, ownerPublisherId]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id,
-        completed_at
-      ) values ($1, $2, 'published', $3, '2026-07-19T01:00:00Z')
-    `, [ids.removedWorkItem, ids.removedPackage, ids.owner]);
+        work_item_id, package_record_id, creation_request_id,
+        creation_command_hash, status, created_by_profile_id, completed_at
+      ) values ($1, $2, $1, $4, 'published', $3, '2026-07-19T01:00:00Z')
+    `, [ids.removedWorkItem, ids.removedPackage, ids.owner, 'd'.repeat(64)]);
     await insertDraft(ids.removedDraft, ids.removedWorkItem, 'Removed', true);
     await database.query(`
       insert into workshop_package_releases (
@@ -1628,7 +1637,9 @@ describe('Workshop authoring private read models', () => {
       });
       await database.query(`
         update workshop_package_version_workflows
-        set revised_from_submission_id = $1
+        set revised_from_submission_id = $1,
+            creation_request_id = null,
+            creation_command_hash = null
         where work_item_id = $2
       `, [ids.submission, ids.activeWorkItem]);
     } finally {

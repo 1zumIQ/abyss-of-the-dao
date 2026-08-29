@@ -429,10 +429,13 @@ insert into workshop_packages (
 );
 
 insert into workshop_package_version_workflows (
-  work_item_id, package_record_id, created_by_profile_id
+  work_item_id, package_record_id, creation_request_id,
+  creation_command_hash, created_by_profile_id
 ) values (
   ${sqlLiteral(ids.workItem)}::uuid,
   ${sqlLiteral(ids.packageRecord)}::uuid,
+  ${sqlLiteral(ids.workItem)}::uuid,
+  ${sqlLiteral('a'.repeat(64))},
   ${sqlLiteral(ids.quotaOwner)}::uuid
 );
 
@@ -514,10 +517,13 @@ insert into workshop_packages (
 );
 
 insert into workshop_package_version_workflows (
-  work_item_id, package_record_id, created_by_profile_id
+  work_item_id, package_record_id, creation_request_id,
+  creation_command_hash, created_by_profile_id
 ) values (
   ${sqlLiteral(ids.omittedBaseWorkItem)}::uuid,
   ${sqlLiteral(ids.omittedBasePackage)}::uuid,
+  ${sqlLiteral(ids.omittedBaseWorkItem)}::uuid,
+  ${sqlLiteral('b'.repeat(64))},
   ${sqlLiteral(ids.quotaOwner)}::uuid
 );
 
@@ -597,10 +603,13 @@ insert into workshop_packages (
 );
 
 insert into workshop_package_version_workflows (
-  work_item_id, package_record_id, created_by_profile_id
+  work_item_id, package_record_id, creation_request_id,
+  creation_command_hash, created_by_profile_id
 ) values (
   ${sqlLiteral(ids.mismatchedBaseWorkItem)}::uuid,
   ${sqlLiteral(ids.mismatchedBasePackage)}::uuid,
+  ${sqlLiteral(ids.mismatchedBaseWorkItem)}::uuid,
+  ${sqlLiteral('c'.repeat(64))},
   ${sqlLiteral(ids.quotaOwner)}::uuid
 );
 

@@ -676,9 +676,10 @@ async function seedApprovedPublication(): Promise<void> {
     `, [ids.packageRecord, ids.profile, publisherId]);
     await database.query(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id
-      ) values ($1, $2, 'approved', $3)
-    `, [ids.workItem, ids.packageRecord, ids.profile]);
+        work_item_id, package_record_id, creation_request_id,
+        creation_command_hash, status, created_by_profile_id
+      ) values ($1, $2, $1, $4, 'approved', $3)
+    `, [ids.workItem, ids.packageRecord, ids.profile, 'a'.repeat(64)]);
     await database.query(`
       insert into workshop_authoring_drafts (
         draft_id, work_item_id, content_envelope, content_hash, payload_bytes,

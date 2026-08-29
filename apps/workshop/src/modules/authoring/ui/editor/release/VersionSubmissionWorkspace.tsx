@@ -329,7 +329,7 @@ export function VersionSubmissionWorkspace({
 }: VersionSubmissionWorkspaceProps) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const openCreatedDraft = useOpenCreatedDraft();
+  const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const {
     applySubmittedDraft,
     editor: lifecycleEditor,
@@ -451,9 +451,13 @@ export function VersionSubmissionWorkspace({
     setPending('next');
     setNotice(null);
     try {
-      await openCreatedDraft(() => createNextVersionDraft(
-        editor.package.packageRecordId,
-      ));
+      await openReplayableCreatedDraft(
+        `next-version:${editor.package.packageRecordId}`,
+        (clientRequestId) => createNextVersionDraft(
+          editor.package.packageRecordId,
+          clientRequestId,
+        ),
+      );
     } catch (error) {
       setNotice({
         tone: 'error',
