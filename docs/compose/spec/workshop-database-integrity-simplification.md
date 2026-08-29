@@ -1,14 +1,66 @@
 ---
 feature: workshop-database-integrity-simplification
-status: in-progress
+status: delivered
 updated: 2026-08-29
 branch: dev-cf
-commits: 5ef703f3ced10453614866ec843d62cd8e385b35..5ef703f3ced10453614866ec843d62cd8e385b35
+commits: 2ccaeb5bdbe9442dbf654c865eb88fcdeaa44f72..15028200a01caace69935b2388477078af98efe4, 1f826a2bf4155320dd232e3070d64972c9812d20..4598707e01b0be7eafdf589b49b6ad1a29b7cdea
 ---
 
 # Workshop Database Integrity Simplification
 
 ## Report
+
+**What was built** — Workshop 的 current JSON 领域语义已经收回现有 TypeScript/Zod/canonical owner。
+ValidationSnapshot 的 production reader 统一验证原始 canonical hash/bytes、current schema 与关系 lineage；
+ValidationRun 的数据库职责只保留 dispatch/claim lease、CAS、状态迁移与 terminal 关系形状，应用 persistence/read
+边界负责 Report 的完整 lineage、severity counts、`workflow_start_failed`/`started_at` 生命周期一致性，以及
+SubmissionCandidate 必须是当前 Snapshot + passing Report 的唯一确定性投影。
+
+Publication/Release SQL 不再逐字段重演 BuildPlan、ReleaseDocument 或 manifest 的完整领域文档，只保留单 Build、
+对象 cardinality/hash/signature identity、跨表 lineage 与成功 publication fence。PublicationObject、SnapshotSource
+和 Cleanup 的重复 per-child deferred full scan 已收敛到 parent transition；Cleanup 只有真正改变 parent
+`deleted_item_count` 的 terminal item transition 需要同事务 parent write，中间 item 状态仍由既有 immediate guard
+拥有，不新增无意义 touch。FK cascade/SET NULL guard 改用 parent disappearance/prune 事实，`pg_trigger_depth()`
+从 23 处降至 2 处，仅保护 trigger-maintained private-image reference counters 与 `unreferenced_at`。
+
+最终 catalog 保持 43 tables、539 columns、196 indexes；constraints 从 465 降至 460，functions 从 81 降至 80，
+triggers 从 99 降至 95。两个隔离的 reviewed ranges 合计触及 33 个唯一文件，原始 diff 为 +1,447/-1,274；
+其中 database/generated contract 净删 625 行，新增主要是现有应用 owner 的持久边界校验、负向回归与本规格，
+没有新增持久列、状态、revision/token/touch、role/RLS/ACL、兼容 reader、双路径、dirty queue 或完整性框架。
+
+**Verification**
+
+- `pnpm --filter @daoyuan/workshop typecheck`：PASS。
+- `pnpm --filter @daoyuan/workshop lint`：PASS。
+- 聚焦 unit：submission-content、runner、cleanup-service 共 41 tests，PASS。
+- 聚焦 integration：Validation 最终 20/20、Publication 26/26、Authoring/Cleanup 42/42，PASS；组合目标集
+  6 files / 51 tests，PASS。
+- `pnpm --filter @daoyuan/workshop db:check`、`db:verify-rebaseline`、`db:verify-current-lineage`：PASS。
+- `pnpm --filter @daoyuan/workshop db:verify:pg17`：PASS；PostgreSQL 17.10，current/replica/PGlite catalog
+  hash 一致，second apply 为 0，容器无 published host port。
+- `pnpm validate:module-boundaries`：PASS，3,531 production sources。
+- 原实现冻结点 `15028200a` 的 `pnpm check`：PASS，53/53 tasks；并发 merge 后最终修复的 pre-commit
+  affected gate 为 28/28 tasks、Workshop 524 files / 4,065 tests、Workflow 8/8、Cloudflare Workers 34/34。
+- 原实现冻结点 `15028200a` 的 `pnpm build:cloudflare`：PASS，5/5 tasks。构建产生的 20 个 Catalog
+  `generatedAt` 纯时间戳差异经逐文件
+  核对后恢复，未夹带生成噪音。
+- `git diff --check`：实现范围与最终文档均 PASS。
+- 独立 reviewer 最终结论：Critical 0、High 0、Medium 0、Low 0；spec compliance、correctness、security/data
+  integrity、codebase consistency、test gaps 与 complexity/overengineering 全部通过。
+- 本轮没有连接或写入 Preview/Production，没有执行远端 rebaseline、deploy、release、push，也没有修改数据库权限。
+
+**Journey log**
+
+1. 表、函数和 trigger 数量只是定位信号；真正可删除的是数据库对 current JSON 协议的第二套解释，以及 fan-out
+   child 对同一 parent closure 的重复扫描。数量下降是结果，不是设计目标。
+2. 删除 SQL 深层 JSON 语义前，必须先枚举所有 production raw reader；Snapshot 的 JSON-path shortcut 只有在
+   canonical decoder 与 relational lineage owner 接管后才能安全删除。
+3. 首轮独立审查在初始减法后发现 Cleanup UPDATE、Candidate 精确投影、BuildPlan 完整 lineage 与 Report
+   lineage/count 四个 owner handoff 缺口；修复均落在既有 transaction/codec/view owner，没有补第二套框架。
+4. 第二轮审查继续发现 `workflow_start_failed` 会掩盖真实 `started_at`；最终用现有 finalize、persisted decoder
+   和 read model 的局部等价断言关闭，并由真实写/读数据库边界回归证明。
+5. 仓库没有独立 least-privilege application writer 的 DDL/ACL 证据，因此不能用假设权限替代 private-image
+   trigger-owned ledger guard；两处 `pg_trigger_depth()` 是有证据保留的必要复杂度。
 
 ## [S1] Problem and objective
 
@@ -74,9 +126,10 @@ SubmissionCandidate、Publication Build/ReleaseDocument/manifest JSON 语义的�
 ## [S5] Deferred fan-out and cascade guards
 
 - `PublicationObject` 与 `SnapshotSource` 按 S3/S4 收敛为一次 parent closure。Cleanup 的完整 batch scan 也只允许由现有
-  parent Batch transition 执行一次；item/source/run 的 deferred trigger 只证明 parent 在同一事务中完成 transition，随后
-  立即返回，不再逐 child 重扫 batch。不得为此新增 parent touch、revision、通用 dirty queue 或另一套状态机，并以聚焦
-  测试证明 child-only 漂移仍失败、既有计数与 terminal closure 仍有效。
+  parent Batch transition 执行一次；会改变 parent counter/terminal projection 的 item/source/run child 写入只证明 parent
+  在同一事务完成 transition，随后立即返回，不再逐 child 重扫 batch。不会改变 parent projection 的中间 item 状态由既有
+  immediate state guard 独立拥有，不得为它们新增 parent touch、revision、通用 dirty queue 或另一套状态机。聚焦测试必须
+  证明 terminal child-only 漂移仍失败、既有计数与 terminal closure 仍有效。
 - 当前 integrity SQL 的 23 处 `pg_trigger_depth()` 必须按语义处理，而非全删或全留：不可达的 DELETE 分支直接删除；
   FK `CASCADE`/`SET NULL` 例外在真实 PostgreSQL/PGlite 行为证明后改为“对应 parent 已不存在”或既有 prune predicate，
   使 guard 表达关系事实而不是 incidental nesting depth。直接 child delete/update 且 parent 仍存在必须继续失败。
@@ -111,25 +164,25 @@ SubmissionCandidate、Publication Build/ReleaseDocument/manifest JSON 语义的�
 
 ## Tasks
 
-- [ ] T1: 冻结所有 JSON producer/reader 与关系 closure 的 owner matrix，并建立边界回归 — acceptance: production direct
+- [x] T1: 冻结所有 JSON producer/reader 与关系 closure 的 owner matrix，并建立边界回归 — acceptance: production direct
   reader 全部经过现有 current codec；新增/迁移测试可分别证明 codec 失败关闭与数据库关系约束，且初始失败原因正是待删
   SQL owner/fan-out 行为（covers: S2, S3, S4, S6）
-- [ ] T2: 收敛 ValidationSnapshot、SnapshotSource、ValidationRun 与 SubmissionCandidate 边界 — acceptance: Snapshot 不再由
+- [x] T2: 收敛 ValidationSnapshot、SnapshotSource、ValidationRun 与 SubmissionCandidate 边界 — acceptance: Snapshot 不再由
   SQL 重物化 Draft 或解释 trusted catalog，Run 不再扫描 findings/report/candidate，Submission commit 不再遍历 candidate；
   SnapshotSource 只在 ValidationRun admission 执行一次 parent completeness closure，同时 lineage、immutability、quota、lease/CAS 和提交 fence 回归通过
   （covers: S2, S3, S5; depends: T1）
-- [ ] T3: 收敛 Publication Build、PublicationObject 与 PackageRelease closure — acceptance: build seal 只由 parent transition
+- [x] T3: 收敛 Publication Build、PublicationObject 与 PackageRelease closure — acceptance: build seal 只由 parent transition
   触发一次，Release commit 不再重演文档 leaf；单 Build、对象 count/hash/identity、成功 publication fence、public object
   与 private-owner handoff 回归通过（covers: S2, S4, S5; depends: T1）
-- [ ] T4: 用关系事实替代可移除的 trigger-depth 例外并审计 Cleanup — acceptance: 不可达分支删除，FK cascade/SET NULL 与直接
+- [x] T4: 用关系事实替代可移除的 trigger-depth 例外并审计 Cleanup — acceptance: 不可达分支删除，FK cascade/SET NULL 与直接
   child mutation 的真实数据库矩阵通过；最终仅 trigger-owned private-image ledger 保留必要 depth guard；Cleanup 只在 parent
   transition 做完整 closure，child 仅证明该 transition，且未新增 touch/revision/framework（covers: S5; depends: T1）
-- [ ] T5: 原子重建 current-only 数据库生成契约 — acceptance: baseline/integrity、Drizzle schema、snapshots、retained manifest、
+- [x] T5: 原子重建 current-only 数据库生成契约 — acceptance: baseline/integrity、Drizzle schema、snapshots、retained manifest、
   catalog reference/hash/tag 相互一致，无旧 function/trigger alias、追加 migration、compat reader 或孤儿函数（covers: S2-S6;
   depends: T2, T3, T4）
-- [ ] T6: 完成本地全量验证并冻结实现范围 — acceptance: S6 所列聚焦、数据库、PG17、全库与构建门禁均有新鲜终态结果，
+- [x] T6: 完成本地全量验证并冻结实现范围 — acceptance: S6 所列聚焦、数据库、PG17、全库与构建门禁均有新鲜终态结果，
   已有用户 `AGENTS.md` 修改未被改写或暂存，且没有远端写入（covers: S6; depends: T5）
-- [ ] T7: 完成 fresh 独立正确性与复杂度审查 — acceptance: reviewer 五类结论齐全且没有未解决 critical finding；任何有效
+- [x] T7: 完成 fresh 独立正确性与复杂度审查 — acceptance: reviewer 五类结论齐全且没有未解决 critical finding；任何有效
   修复均已重新运行受影响验证并复审，不以新增架构掩盖缺口（covers: S1-S7; depends: T6）
-- [ ] T8: 完成交付记录 — acceptance: 本规格状态、Report、Journey log 与 reviewed commit range 准确，doc-only finalization
+- [x] T8: 完成交付记录 — acceptance: 本规格状态、Report、Journey log 与 reviewed commit range 准确，doc-only finalization
   单独提交，不 push、不部署、不执行远端 rebaseline（covers: S6, S7; depends: T7）
