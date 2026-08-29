@@ -735,6 +735,7 @@ describe('Workshop Tavern parent host', () => {
       ]);
       expect((status as HTMLElement).hidden).toBe(false);
       expect(status.textContent).toContain('正在连接本地控制器');
+      expect(modal.querySelector('[aria-label="服务与网络状态"]')).toBeNull();
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
@@ -1201,8 +1202,25 @@ describe('Workshop Tavern parent host', () => {
 
       await vi.advanceTimersByTimeAsync(5_000);
 
-      expect(modal.querySelector('iframe')).toBeNull();
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
       expect(modal.textContent).toContain('本地控制器连接失败');
+      expect(modal.textContent).toContain('错误码');
+      expect(modal.textContent).toContain('connection-timeout');
+      expect(modal.textContent).toContain('失败阶段');
+      expect(modal.textContent).toContain('connection deadline');
+      expect(modal.textContent).toContain('错误内容');
+      expect(modal.textContent).toContain(
+        'WorkshopTavernRuntimeError: Workshop Tavern runtime failed: connection-timeout',
+      );
+      const statusFrame = modal.querySelector<HTMLIFrameElement>(
+        'iframe[title="DaoYuan 服务状态"]',
+      );
+      const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="ip-check"]');
+      expect(statusFrame?.src).toBe(
+        'https://status.daoyuan.mayuworld.com/badge?theme=light',
+      );
+      expect(statusFrame?.getAttribute('sandbox')).not.toContain('allow-scripts');
+      expect(ipCheck?.src).toBe('https://check-ip.mayuworld.com/');
       const reload = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === '重新加载');
       expect(reload?.hidden).toBe(false);
@@ -1235,13 +1253,52 @@ describe('Workshop Tavern parent host', () => {
 
     iframe.dispatchEvent(frameError);
 
-    expect(modal.querySelector('iframe')).toBeNull();
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
     expect(modal.textContent).toContain('本地控制器连接失败');
+    expect(modal.textContent).toContain('runtime-error');
+    expect(modal.textContent).toContain('frame loading');
+    expect(modal.textContent).toContain('Event: error');
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('frame loading'),
       frameError,
     );
+  });
+
+  it('hides and reuses one network diagnostic when a failed session reloads', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+
+      const modal = document.getElementById(modalId)!;
+      await vi.advanceTimersByTimeAsync(5_000);
+      const diagnostics = modal.querySelector<HTMLElement>(
+        '[aria-label="服务与网络状态"]',
+      )!;
+      const diagnosticsSlot = diagnostics.parentElement as HTMLElement;
+      expect(diagnosticsSlot.hidden).toBe(false);
+
+      const reload = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '重新加载')!;
+      reload.click();
+      expect(diagnosticsSlot.hidden).toBe(true);
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(diagnosticsSlot.hidden).toBe(false);
+      expect(modal.querySelectorAll('[aria-label="服务与网络状态"]'))
+        .toHaveLength(1);
+      expect(consoleError.mock.calls.filter(
+        ([label]) => typeof label === 'string'
+          && label.includes('connection deadline'),
+      )).toHaveLength(2);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('reports an undefined session-offer failure before connection recovery', async () => {
@@ -1262,8 +1319,11 @@ describe('Workshop Tavern parent host', () => {
       });
       iframe.dispatchEvent(new Event('load'));
 
-      expect(modal.querySelector('iframe')).toBeNull();
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
       expect(modal.textContent).toContain('本地控制器连接失败');
+      expect(modal.textContent).toContain('runtime-error');
+      expect(modal.textContent).toContain('session offer delivery');
+      expect(modal.textContent).toContain('undefined');
       expect(consoleError).toHaveBeenCalledWith(
         expect.stringContaining('session offer delivery'),
         undefined,
@@ -1275,7 +1335,9 @@ describe('Workshop Tavern parent host', () => {
 
   it('reports a lifecycle subscription exception before connection recovery', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
-    const lifecycleError = new Error('lifecycle subscription failure');
+    const lifecycleError = new Error('lifecycle subscription failure', {
+      cause: new TypeError('bridge callback exploded'),
+    });
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
@@ -1309,8 +1371,15 @@ describe('Workshop Tavern parent host', () => {
         capabilities: { pageOwnedChrome: true },
       }));
 
-      await vi.waitFor(() => expect(modal.querySelector('iframe')).toBeNull());
+      await vi.waitFor(() => {
+        expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+      });
       expect(modal.textContent).toContain('本地控制器连接失败');
+      expect(modal.textContent).toContain('runtime-error');
+      expect(modal.textContent).toContain('lifecycle subscription');
+      expect(modal.textContent).toContain(
+        'Error: lifecycle subscription failure\nCaused by: TypeError: bridge callback exploded',
+      );
       expect(consoleError).toHaveBeenCalledOnce();
       expect(consoleError).toHaveBeenCalledWith(
         expect.stringContaining('lifecycle subscription'),
