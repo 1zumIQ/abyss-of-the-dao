@@ -12,6 +12,7 @@
 @import "../modules/shell/ui/workshop-overlay.css";
 @import "../modules/shell/ui/primitives.css";
 @import "../modules/shell/ui/shell.css";
+@import "../modules/registry/ui/workshop-embed.css";
 
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
