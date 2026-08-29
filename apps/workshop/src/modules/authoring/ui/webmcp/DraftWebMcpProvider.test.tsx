@@ -15,7 +15,10 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useMemo } from 'react';
 
-import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain';
+import type {
+  WorkshopAuthoringBasicValueV1,
+  WorkshopAuthoringEditorReadModelV1,
+} from '@/modules/authoring/domain';
 
 import { DraftMutationCoordinator } from '../state/draft-mutation-coordinator';
 import {
@@ -78,18 +81,31 @@ function editor(
   };
 }
 
-function installModelContext(activeTools: Map<string, WebMcpTool>): void {
+function installModelContext(activeTools: Map<string, WebMcpTool>) {
+  const listeners = new Set<() => void>();
   Object.defineProperty(document, 'modelContext', {
     configurable: true,
     value: {
       async registerTool(tool: WebMcpTool, { signal }: WebMcpRegisterToolOptions) {
         activeTools.set(tool.name, tool);
+        for (const listener of listeners) listener();
         signal.addEventListener('abort', () => {
           if (activeTools.get(tool.name) === tool) activeTools.delete(tool.name);
         }, { once: true });
       },
     },
   });
+  return async (...names: readonly string[]) => {
+    while (!names.every((name) => activeTools.has(name))) {
+      await new Promise<void>((resolve) => {
+        const listener = () => {
+          listeners.delete(listener);
+          resolve();
+        };
+        listeners.add(listener);
+      });
+    }
+  };
 }
 
 function ReleaseAnchor() {
@@ -107,11 +123,7 @@ function BasicPort({ editable = true }: Readonly<{ editable?: boolean }>) {
   return null;
 }
 
-type BasicValue = Readonly<{
-  version: string;
-  displayName: string;
-  summary: string;
-}>;
+type BasicValue = WorkshopAuthoringBasicValueV1;
 
 function BasicSectionProbe({
   editable = true,
@@ -126,13 +138,23 @@ function BasicSectionProbe({
   const adapter = useMemo(() => ({
     load: async () => ({
       revision: 3,
-      value: { version: '1.0.0', displayName: '初始标题', summary: '初始简介' },
+      value: {
+        version: '1.0.0',
+        displayName: '初始标题',
+        summary: '初始简介',
+        tags: ['story' as const],
+      },
     }),
     save,
   }), [save]);
   const controller = useDraftSection<BasicValue>('basic', {
     revision: 3,
-    value: { version: '1.0.0', displayName: '初始标题', summary: '初始简介' },
+    value: {
+      version: '1.0.0',
+      displayName: '初始标题',
+      summary: '初始简介',
+      tags: ['story' as const],
+    },
   }, adapter);
   useAutosave(controller);
   useDraftWebMcpSectionPort({
@@ -207,7 +229,7 @@ describe('DraftWebMcpProvider', () => {
 
   it('registers through the real Draft provider, reads local input, and saves immediately', async () => {
     const activeTools = new Map<string, WebMcpTool>();
-    installModelContext(activeTools);
+    const waitForTools = installModelContext(activeTools);
     const currentEditor = editor();
     const save = vi.fn(async (_value: BasicValue, revision: number) => ({
       revision: revision + 1,
@@ -224,10 +246,10 @@ describe('DraftWebMcpProvider', () => {
       </DraftEditorProvider>,
     );
 
-    await waitFor(() => {
-      expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(true);
-      expect(activeTools.has('daoyuan.workshop.update_current_section')).toBe(true);
-    });
+    await waitForTools(
+      'daoyuan.workshop.read_current_section',
+      'daoyuan.workshop.update_current_section',
+    );
     fireEvent.click(screen.getByRole('button', { name: '初始标题' }));
     const read = await activeTools.get('daoyuan.workshop.read_current_section')!
       .execute({}, { signal: new AbortController().signal });
@@ -238,7 +260,7 @@ describe('DraftWebMcpProvider', () => {
         revision: 3,
         generation: 1,
         savedGeneration: 0,
-        value: { displayName: '尚未自动保存' },
+        value: { displayName: '尚未自动保存', tags: ['story'] },
       },
     });
     const readData = (read as { data: {
@@ -256,6 +278,7 @@ describe('DraftWebMcpProvider', () => {
           version: '1.0.0',
           displayName: 'Agent 标题',
           summary: 'Agent 简介',
+          tags: ['story', 'utility'],
         },
       }, { signal: new AbortController().signal });
     });
@@ -265,6 +288,7 @@ describe('DraftWebMcpProvider', () => {
       version: '1.0.0',
       displayName: 'Agent 标题',
       summary: 'Agent 简介',
+      tags: ['story', 'utility'],
     }, 3);
     expect(screen.getByRole('button', { name: 'Agent 标题' })).toBeVisible();
   });
@@ -292,7 +316,7 @@ describe('DraftWebMcpProvider', () => {
 
   it('invalidates an old selected-section binding before advertising the new one', async () => {
     const activeTools = new Map<string, WebMcpTool>();
-    installModelContext(activeTools);
+    const waitForTools = installModelContext(activeTools);
     const currentEditor = editor();
     const view = render(
       <DraftEditorProvider
@@ -303,9 +327,7 @@ describe('DraftWebMcpProvider', () => {
         <StyleSectionProbe key="assets/one.css" path="assets/one.css" />
       </DraftEditorProvider>,
     );
-    await waitFor(() => expect(
-      activeTools.has('daoyuan.workshop.read_current_section'),
-    ).toBe(true));
+    await waitForTools('daoyuan.workshop.read_current_section');
     const oldRead = activeTools.get('daoyuan.workshop.read_current_section')!;
 
     view.rerender(
@@ -337,7 +359,7 @@ describe('DraftWebMcpProvider', () => {
 
   it('rejects a structural call after its mounted anchor unmounts', async () => {
     const activeTools = new Map<string, WebMcpTool>();
-    installModelContext(activeTools);
+    const waitForTools = installModelContext(activeTools);
     const currentEditor = editor();
     const view = render(
       <DraftEditorProvider
@@ -348,9 +370,7 @@ describe('DraftWebMcpProvider', () => {
         <ReleaseSectionProbe />
       </DraftEditorProvider>,
     );
-    await waitFor(() => expect(
-      activeTools.has('daoyuan.workshop.manage_entries'),
-    ).toBe(true));
+    await waitForTools('daoyuan.workshop.manage_entries');
     const manageEntries = activeTools.get('daoyuan.workshop.manage_entries')!;
 
     view.rerender(
@@ -374,7 +394,7 @@ describe('DraftWebMcpProvider', () => {
 
   it('uses a mounted pseudo-section anchor and revokes every mutation tool after submit', async () => {
     const activeTools = new Map<string, WebMcpTool>();
-    installModelContext(activeTools);
+    const waitForTools = installModelContext(activeTools);
     const currentEditor = editor();
     const coordinator = new DraftMutationCoordinator({
       draftId: currentEditor.draft.draftId,
@@ -429,10 +449,10 @@ describe('DraftWebMcpProvider', () => {
       </DraftWebMcpProvider>,
     );
 
-    await waitFor(() => {
-      expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(true);
-      expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(true);
-    });
+    await waitForTools(
+      'daoyuan.workshop.submit_draft',
+      'daoyuan.workshop.manage_entries',
+    );
     expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(false);
 
     await act(async () => {
@@ -462,7 +482,7 @@ describe('DraftWebMcpProvider', () => {
 
   it('keeps current-section reads but advertises no mutation tools for a frozen Draft', async () => {
     const activeTools = new Map<string, WebMcpTool>();
-    installModelContext(activeTools);
+    const waitForTools = installModelContext(activeTools);
     const frozenEditor = editor({
       draft: { ...editor().draft, frozen: true },
       stage: 'awaiting_review',
@@ -475,6 +495,7 @@ describe('DraftWebMcpProvider', () => {
       version: '1.0.0',
       displayName: '冻结草稿',
       summary: '只读',
+      tags: ['story'],
     });
 
     render(
@@ -483,9 +504,7 @@ describe('DraftWebMcpProvider', () => {
       </DraftWebMcpProvider>,
     );
 
-    await waitFor(() => {
-      expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(true);
-    });
+    await waitForTools('daoyuan.workshop.read_current_section');
     expect([...activeTools.values()].filter(({ annotations }) => (
       annotations?.readOnlyHint === false
     ))).toEqual([]);

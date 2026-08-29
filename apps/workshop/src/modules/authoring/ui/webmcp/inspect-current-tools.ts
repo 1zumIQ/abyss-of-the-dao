@@ -167,6 +167,7 @@ async function inspect(
           version: loaded.version,
           displayName: loaded.displayName,
           summary: loaded.summary,
+          tags: loaded.tags,
         },
         updatedAt: loaded.updatedAt,
       };
