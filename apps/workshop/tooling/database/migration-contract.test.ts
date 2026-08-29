@@ -106,6 +106,7 @@ describe('Workshop migration plan contract', () => {
       'baseline',
       'integrity',
       'rebaseline',
+      'rebaseline',
     ]);
     expect(plan.every((entry) => /^[0-9a-f]{64}$/u.test(entry.hash))).toBe(true);
     expect(plan.every((entry) => entry.statements.length > 0)).toBe(true);

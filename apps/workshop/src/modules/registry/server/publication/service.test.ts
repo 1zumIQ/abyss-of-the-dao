@@ -134,6 +134,7 @@ const IDS = Object.freeze({
   validationRun: '018f0000-0000-7000-8000-000000000012',
   build: '018f0000-0000-7000-8000-000000000013',
   artifactObject: '018f0000-0000-7000-8000-000000000014',
+  cleanupOutbox: '018f0000-0000-7000-8000-000000000015',
 });
 
 const testPublicationBusinessPort = workshopRegistryPublicationBusinessPort;
@@ -494,6 +495,7 @@ function unsupported(): Promise<never> {
 function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
+  failCleanupDeferral?: boolean;
 }> = {}) {
   let pointerMode: PointerMode = options.pointerMode ?? 'normal';
   const keyPair = generateKeyPairSync('ed25519');
@@ -536,6 +538,7 @@ function createHarness(options: Readonly<{
   });
 
   let transactionId = 0;
+  let transactionActive = false;
   const transactions: Transaction[] = [];
   const prepareTransactions: Array<Readonly<{
     operation:
@@ -551,10 +554,16 @@ function createHarness(options: Readonly<{
   ): Promise<Result> => {
     const transaction = Object.freeze({ id: ++transactionId });
     transactions.push(transaction);
-    return operation(transaction);
+    transactionActive = true;
+    try {
+      return await operation(transaction);
+    } finally {
+      transactionActive = false;
+    }
   };
 
   const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
+  const deferredCleanupOutboxIds: string[] = [];
   const readyTransactions: number[] = [];
   const finalization = finalizationFixture();
   let lockedPublishedAt = PUBLISHED_AT;
@@ -609,7 +618,14 @@ function createHarness(options: Readonly<{
     },
     completeFinalization: async (transaction: Transaction) => {
       mutations.push({ name: 'core.complete', transactionId: transaction.id });
-      return { ok: true as const, value: { releaseId: IDS.release, changed: true } };
+      return {
+        ok: true as const,
+        value: {
+          releaseId: IDS.release,
+          changed: true,
+          cleanupOutboxIds: [IDS.cleanupOutbox],
+        },
+      };
     },
     recordFailure: async (transaction: Transaction) => {
       mutations.push({ name: 'core.record_failure', transactionId: transaction.id });
@@ -1071,6 +1087,13 @@ function createHarness(options: Readonly<{
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
     ]),
+    deferCleanupOutbox: (outboxId) => {
+      if (transactionActive) throw new Error('Cleanup Outbox deferred before commit');
+      if (options.failCleanupDeferral) {
+        throw new Error('Cleanup deferral unavailable');
+      }
+      deferredCleanupOutboxIds.push(outboxId);
+    },
     generateId: () => generatedIds[generatedIdIndex++]!,
     now: () => NOW,
   });
@@ -1108,6 +1131,7 @@ function createHarness(options: Readonly<{
     fence,
     retryFence,
     mutations,
+    deferredCleanupOutboxIds,
     readyTransactions,
     transactions,
     getRequest: () => request,
@@ -1387,6 +1411,19 @@ describe('Workshop Registry publication orchestration', () => {
       'core.complete',
     ]);
     expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+    expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
+  });
+
+  it('keeps a committed publication successful when immediate cleanup deferral is unavailable', async () => {
+    const harness = createHarness({ failCleanupDeferral: true });
+
+    await expect(prepareAndPublish(harness)).resolves.toMatchObject({
+      published: {
+        releaseId: IDS.release,
+        changed: true,
+      },
+    });
+    expect(harness.deferredCleanupOutboxIds).toEqual([]);
   });
 
   it('records core failure before releasing the Registry request fence', async () => {

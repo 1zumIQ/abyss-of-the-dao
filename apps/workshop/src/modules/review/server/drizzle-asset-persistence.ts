@@ -3,6 +3,7 @@ import 'server-only';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
   decodePersistedPublicationBuildPlan,
@@ -27,11 +28,137 @@ import {
   reviewPersistenceSuccess,
 } from './drizzle-read-persistence';
 import type {
+  ReviewAssetStorageSource,
   ReviewPersistenceResult,
   ReviewSubmissionAssetRead,
   WorkshopReviewAssetPersistence,
 } from './persistence';
-import { projectInheritedReviewAssetStorageSource } from './release-asset-source';
+import { projectReviewReleaseAssetStorageSource } from './release-asset-source';
+
+type ReviewReleaseAssetStorageSource = Extract<
+  ReviewAssetStorageSource,
+  Readonly<{ kind: 'release_asset' }>
+>;
+
+async function readReleaseAssetSource(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    packageRecordId: string;
+    releaseId: string;
+    assetId: string;
+    frozen: NormalizedPrivateImageMetadataV1;
+  }>,
+): Promise<ReviewReleaseAssetStorageSource | null> {
+  const [releaseAsset] = await transaction.select({
+    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
+    releaseId: workshopPackageReleaseAssets.releaseId,
+    assetId: workshopPackageReleaseAssets.assetId,
+    blobId: workshopReleasePublicationObjects.blobId,
+    sha256: workshopReleasePublicationObjects.sha256,
+    normalizerVersion: workshopReleasePublicationObjects.normalizerVersion,
+    mimeType: workshopReleasePublicationObjects.mimeType,
+    width: workshopReleasePublicationObjects.width,
+    height: workshopReleasePublicationObjects.height,
+    byteLength: workshopReleasePublicationObjects.byteLength,
+    blurDataURL: workshopReleasePublicationObjects.blurDataUrl,
+    storeIdentity: workshopReleasePublicationObjects.storeIdentity,
+    pathname: workshopReleasePublicationObjects.pathname,
+    url: workshopReleasePublicationObjects.url,
+    downloadUrl: workshopReleasePublicationObjects.downloadUrl,
+    etag: workshopReleasePublicationObjects.etag,
+    environment: workshopPackageReleases.environment,
+    version: workshopPackageReleases.version,
+    buildPlanEnvelope: workshopReleasePublications.inputEnvelope,
+    buildPlanHash: workshopReleasePublications.inputHash,
+  }).from(workshopPackageReleaseAssets).innerJoin(
+    workshopPackageReleases,
+    and(
+      eq(
+        workshopPackageReleases.releaseId,
+        workshopPackageReleaseAssets.releaseId,
+      ),
+      eq(
+        workshopPackageReleases.packageRecordId,
+        workshopPackageReleaseAssets.packageRecordId,
+      ),
+    ),
+  ).innerJoin(
+    workshopReleasePublications,
+    eq(
+      workshopReleasePublications.releasePublicationId,
+      workshopPackageReleases.releasePublicationId,
+    ),
+  ).innerJoin(
+    workshopReleasePublicationObjects,
+    eq(
+      workshopReleasePublicationObjects.objectId,
+      workshopPackageReleaseAssets.objectId,
+    ),
+  ).where(and(
+    eq(workshopPackageReleaseAssets.packageRecordId, input.packageRecordId),
+    eq(workshopPackageReleaseAssets.releaseId, input.releaseId),
+    eq(
+      workshopPackageReleaseAssets.assetId,
+      input.assetId.slice('asset_'.length),
+    ),
+  ));
+  if (
+    !releaseAsset
+    || !releaseAsset.blobId
+    || !releaseAsset.sha256
+    || !releaseAsset.normalizerVersion
+    || releaseAsset.width === null
+    || releaseAsset.height === null
+    || releaseAsset.byteLength === null
+    || releaseAsset.blurDataURL === null
+    || releaseAsset.url === null
+    || releaseAsset.downloadUrl === null
+    || releaseAsset.etag === null
+  ) return null;
+
+  let expectedPublicOrigin: string;
+  try {
+    if (
+      releaseAsset.buildPlanHash
+        !== hashPersistedReviewEnvelope(releaseAsset.buildPlanEnvelope)
+    ) return null;
+    const buildPlan = decodePersistedPublicationBuildPlan(
+      releaseAsset.buildPlanEnvelope,
+      releaseAsset.buildPlanHash,
+    ).data;
+    if (
+      buildPlan.configuration !== 'configured'
+      || buildPlan.plannedReleaseId !== releaseAsset.releaseId
+      || buildPlan.sourceLineage.packageRecordId !== input.packageRecordId
+      || buildPlan.environment !== releaseAsset.environment
+      || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
+    ) return null;
+    expectedPublicOrigin = buildPlan.publicOrigin;
+  } catch {
+    return null;
+  }
+  return projectReviewReleaseAssetStorageSource({
+    expectedPackageRecordId: input.packageRecordId,
+    expectedReleaseId: input.releaseId,
+    expectedAssetId: input.assetId,
+    expectedEnvironment: releaseAsset.environment,
+    expectedPublicOrigin,
+    frozen: input.frozen,
+    persisted: {
+      ...releaseAsset,
+      blobId: releaseAsset.blobId,
+      sha256: releaseAsset.sha256,
+      normalizerVersion: releaseAsset.normalizerVersion,
+      width: releaseAsset.width,
+      height: releaseAsset.height,
+      byteLength: releaseAsset.byteLength,
+      blurDataURL: releaseAsset.blurDataURL,
+      url: releaseAsset.url,
+      downloadUrl: releaseAsset.downloadUrl,
+      etag: releaseAsset.etag,
+    },
+  });
+}
 
 async function readSubmissionAsset(
   transaction: WorkshopDatabaseTransaction,
@@ -51,121 +178,45 @@ async function readSubmissionAsset(
     if (source.assetId !== assetId || context.baseReleaseId !== source.releaseId) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    const [releaseAsset] = await transaction.select({
-      packageRecordId: workshopPackageReleaseAssets.packageRecordId,
-      releaseId: workshopPackageReleaseAssets.releaseId,
-      assetId: workshopPackageReleaseAssets.assetId,
-      blobId: workshopReleasePublicationObjects.blobId,
-      sha256: workshopReleasePublicationObjects.sha256,
-      normalizerVersion: workshopReleasePublicationObjects.normalizerVersion,
-      mimeType: workshopReleasePublicationObjects.mimeType,
-      width: workshopReleasePublicationObjects.width,
-      height: workshopReleasePublicationObjects.height,
-      byteLength: workshopReleasePublicationObjects.byteLength,
-      blurDataURL: workshopReleasePublicationObjects.blurDataUrl,
-      storeIdentity: workshopReleasePublicationObjects.storeIdentity,
-      pathname: workshopReleasePublicationObjects.pathname,
-      url: workshopReleasePublicationObjects.url,
-      downloadUrl: workshopReleasePublicationObjects.downloadUrl,
-      etag: workshopReleasePublicationObjects.etag,
-      environment: workshopPackageReleases.environment,
-      version: workshopPackageReleases.version,
-      buildPlanEnvelope: workshopReleasePublications.inputEnvelope,
-      buildPlanHash: workshopReleasePublications.inputHash,
-    }).from(workshopPackageReleaseAssets).innerJoin(
-      workshopPackageReleases,
-      and(
-        eq(
-          workshopPackageReleases.releaseId,
-          workshopPackageReleaseAssets.releaseId,
-        ),
-        eq(
-          workshopPackageReleases.packageRecordId,
-          workshopPackageReleaseAssets.packageRecordId,
-        ),
-      ),
-    ).innerJoin(
-      workshopReleasePublications,
-      eq(
-        workshopReleasePublications.releasePublicationId,
-        workshopPackageReleases.releasePublicationId,
-      ),
-    ).innerJoin(
-      workshopReleasePublicationObjects,
-      eq(
-        workshopReleasePublicationObjects.objectId,
-        workshopPackageReleaseAssets.objectId,
-      ),
-    ).where(and(
-      eq(
-        workshopPackageReleaseAssets.packageRecordId,
-        context.submission.packageRecordId,
-      ),
-      eq(workshopPackageReleaseAssets.releaseId, source.releaseId),
-      eq(
-        workshopPackageReleaseAssets.assetId,
-        source.assetId.slice('asset_'.length),
-      ),
+    const storageSource = await readReleaseAssetSource(transaction, {
+      packageRecordId: context.submission.packageRecordId,
+      releaseId: source.releaseId,
+      assetId,
+      frozen: source,
+    });
+    if (storageSource === null) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    return reviewPersistenceSuccess(Object.freeze({
+      submissionId,
+      assetId,
+      source: storageSource,
+    }));
+  }
+
+  if (
+    submission.decision?.outcome === 'approved'
+    && submission.decision.releasePublication.status === 'succeeded'
+  ) {
+    const [publication] = await transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+      plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+      status: workshopReleasePublications.status,
+    }).from(workshopReleasePublications).where(eq(
+      workshopReleasePublications.submissionId,
+      submissionId,
     ));
     if (
-      !releaseAsset
-      || !releaseAsset.blobId
-      || !releaseAsset.sha256
-      || !releaseAsset.normalizerVersion
-      || releaseAsset.width === null
-      || releaseAsset.height === null
-      || releaseAsset.byteLength === null
-      || releaseAsset.blurDataURL === null
-      || releaseAsset.url === null
-      || releaseAsset.downloadUrl === null
-      || releaseAsset.etag === null
-    ) {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    let expectedPublicOrigin: string;
-    try {
-      if (
-        releaseAsset.buildPlanHash
-          !== hashPersistedReviewEnvelope(releaseAsset.buildPlanEnvelope)
-      ) {
-        return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-      }
-      const buildPlan = decodePersistedPublicationBuildPlan(
-        releaseAsset.buildPlanEnvelope,
-        releaseAsset.buildPlanHash,
-      ).data;
-      if (
-        buildPlan.configuration !== 'configured'
-        || buildPlan.plannedReleaseId !== releaseAsset.releaseId
-        || buildPlan.sourceLineage.packageRecordId
-          !== context.submission.packageRecordId
-        || buildPlan.environment !== releaseAsset.environment
-        || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
-      ) {
-        return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-      }
-      expectedPublicOrigin = buildPlan.publicOrigin;
-    } catch {
-      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-    }
-    const storageSource = projectInheritedReviewAssetStorageSource({
-      expectedPackageRecordId: context.submission.packageRecordId,
-      expectedAssetId: assetId,
-      expectedPublicOrigin,
+      !publication?.plannedReleaseId
+      || publication.status !== 'succeeded'
+      || publication.releasePublicationId
+        !== submission.decision.releasePublication.releasePublicationId
+    ) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    const storageSource = await readReleaseAssetSource(transaction, {
+      packageRecordId: context.submission.packageRecordId,
+      releaseId: publication.plannedReleaseId,
+      assetId,
       frozen: source,
-      persisted: {
-        ...releaseAsset,
-        blobId: releaseAsset.blobId,
-        sha256: releaseAsset.sha256,
-        normalizerVersion: releaseAsset.normalizerVersion,
-        width: releaseAsset.width,
-        height: releaseAsset.height,
-        byteLength: releaseAsset.byteLength,
-        blurDataURL: releaseAsset.blurDataURL,
-        url: releaseAsset.url,
-        downloadUrl: releaseAsset.downloadUrl,
-        etag: releaseAsset.etag,
-      },
     });
     if (storageSource === null) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');

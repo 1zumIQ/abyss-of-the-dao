@@ -840,7 +840,7 @@ describe('Workshop review read and preview operations', () => {
           submissionId: ids.submission,
           assetId: validationTestIds.assetId,
           source: {
-            kind: 'inherited_release',
+            kind: 'release_asset',
             environment: 'preview',
             releaseId: ids.publication,
             assetId: validationTestIds.assetId,
