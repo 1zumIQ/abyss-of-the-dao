@@ -34,8 +34,12 @@ beforeEach(async () => {
       '${packageRecordId}', 'mod', 'snow', '${profileId}', '${publisherId}', '${profileId}'
     );
     insert into workshop_package_version_workflows (
-      work_item_id, package_record_id, created_by_profile_id
-    ) values ('${workItemId}', '${packageRecordId}', '${profileId}');
+      work_item_id, package_record_id, creation_request_id,
+      creation_command_hash, created_by_profile_id
+    ) values (
+      '${workItemId}', '${packageRecordId}', '${workItemId}',
+      '${'a'.repeat(64)}', '${profileId}'
+    );
     insert into workshop_authoring_drafts (
       draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
       created_by_profile_id, updated_by_profile_id
@@ -351,9 +355,11 @@ describe('Workshop PostgreSQL foundation', () => {
   it('enforces one unfinished version workflow per package', async () => {
     await expect(database.exec(`
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id
+        work_item_id, package_record_id, creation_request_id,
+        creation_command_hash, created_by_profile_id
       ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ac0', '${packageRecordId}', '${profileId}'
+        '01890d57-02d8-7cc1-98a1-123456789ac0', '${packageRecordId}',
+        '01890d57-02d8-7cc1-98a1-123456789ac0', '${'b'.repeat(64)}', '${profileId}'
       )
     `)).rejects.toThrow('workshop_package_version_workflows_active_package_unique');
   });
@@ -672,8 +678,12 @@ describe('Workshop PostgreSQL foundation', () => {
         '${otherPackageRecordId}', 'mod', 'other', '${profileId}', '${publisherId}', '${profileId}'
       );
       insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, created_by_profile_id
-      ) values ('${otherWorkItemId}', '${otherPackageRecordId}', '${profileId}');
+        work_item_id, package_record_id, creation_request_id,
+        creation_command_hash, created_by_profile_id
+      ) values (
+        '${otherWorkItemId}', '${otherPackageRecordId}', '${otherWorkItemId}',
+        '${'c'.repeat(64)}', '${profileId}'
+      );
       insert into workshop_authoring_drafts (
         draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
         created_by_profile_id, updated_by_profile_id

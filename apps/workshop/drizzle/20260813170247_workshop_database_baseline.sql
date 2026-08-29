@@ -165,6 +165,8 @@ CREATE TABLE "workshop_package_version_workflows" (
 	"package_record_id" uuid NOT NULL,
 	"base_release_id" uuid,
 	"revised_from_submission_id" uuid,
+	"creation_request_id" uuid,
+	"creation_command_hash" text,
 	"status" "workshop_work_item_status" DEFAULT 'draft' NOT NULL,
 	"created_by_profile_id" uuid NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -174,6 +176,19 @@ CREATE TABLE "workshop_package_version_workflows" (
 	CONSTRAINT "workshop_package_version_workflows_work_item_id_v7" CHECK ("workshop_package_version_workflows"."work_item_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_package_version_workflows_base_release_id_v7" CHECK ("workshop_package_version_workflows"."base_release_id" is null or "workshop_package_version_workflows"."base_release_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
 	CONSTRAINT "workshop_package_version_workflows_revised_submission_id_v7" CHECK ("workshop_package_version_workflows"."revised_from_submission_id" is null or "workshop_package_version_workflows"."revised_from_submission_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+	CONSTRAINT "workshop_package_version_workflows_creation_identity" CHECK ((
+      "workshop_package_version_workflows"."revised_from_submission_id" is not null
+      and "workshop_package_version_workflows"."creation_request_id" is null
+      and "workshop_package_version_workflows"."creation_command_hash" is null
+    ) or (
+      "workshop_package_version_workflows"."revised_from_submission_id" is null
+      and
+      "workshop_package_version_workflows"."creation_request_id" is not null
+      and "workshop_package_version_workflows"."creation_command_hash" is not null
+      and
+      "workshop_package_version_workflows"."creation_request_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      and "workshop_package_version_workflows"."creation_command_hash" ~ '^[0-9a-f]{64}$'
+    )),
 	CONSTRAINT "workshop_package_version_workflows_terminal_state" CHECK ((
       "workshop_package_version_workflows"."status" in ('rejected', 'published')
       and "workshop_package_version_workflows"."completed_at" is not null
@@ -2149,6 +2164,7 @@ CREATE UNIQUE INDEX "workshop_authoring_drafts_work_item_unique" ON "workshop_au
 CREATE INDEX "workshop_authoring_drafts_updated_idx" ON "workshop_authoring_drafts" USING btree ("updated_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_package_version_workflows_active_package_unique" ON "workshop_package_version_workflows" USING btree ("package_record_id") WHERE "workshop_package_version_workflows"."completed_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_package_version_workflows_revised_submission_unique" ON "workshop_package_version_workflows" USING btree ("revised_from_submission_id") WHERE "workshop_package_version_workflows"."revised_from_submission_id" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "workshop_package_version_workflows_creation_request_unique" ON "workshop_package_version_workflows" USING btree ("created_by_profile_id","creation_request_id") WHERE "workshop_package_version_workflows"."creation_request_id" is not null;--> statement-breakpoint
 CREATE INDEX "workshop_package_version_workflows_package_created_idx" ON "workshop_package_version_workflows" USING btree ("package_record_id","created_at");--> statement-breakpoint
 CREATE INDEX "workshop_package_version_workflows_status_created_idx" ON "workshop_package_version_workflows" USING btree ("status","created_at");--> statement-breakpoint
 CREATE INDEX "workshop_draft_private_images_object_idx" ON "workshop_draft_private_image_references" USING btree ("private_object_id");--> statement-breakpoint

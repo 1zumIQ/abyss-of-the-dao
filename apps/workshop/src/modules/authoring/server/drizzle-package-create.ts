@@ -1,7 +1,10 @@
 import 'server-only';
 
 import type { CreatedPackageDraft } from '@/modules/authoring/domain/contracts';
-import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@/modules/identity/domain';
+import {
+  hasWorkshopPackageMutationCapability,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+} from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopAuthoringDrafts,
@@ -21,6 +24,7 @@ import type {
   PersistenceFailure,
   PersistenceResult,
 } from './persistence';
+import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
@@ -42,6 +46,40 @@ export async function persistWorkshopPackageDraft(
   const { actor, encodedDraft } = record;
   try {
     return await transaction.transaction(async (savepoint) => {
+      const replay = await lockAndReadWorkshopCreationReplay(
+        savepoint,
+        actor.profileId,
+        record.clientRequestId,
+      );
+      if (replay) {
+        if (replay.creationCommandHash !== record.creationCommandHash) {
+          return failure('CREATE_REQUEST_CONFLICT');
+        }
+        if (replay.baseReleaseId !== null || replay.baseVersion !== null) {
+          throw new Error('Workshop initial package creation replay has next-version lineage');
+        }
+        if (
+          replay.deletedAt !== null
+          || !hasWorkshopPackageMutationCapability(
+            actor,
+            replay.packageType,
+            replay.ownerProfileId,
+            'edit_owned_mod',
+          )
+        ) {
+          return failure('PACKAGE_NOT_FOUND');
+        }
+        return {
+          ok: true as const,
+          value: {
+            packageRecordId: replay.packageRecordId,
+            packageId: replay.packageId,
+            workItemId: replay.workItemId,
+            draftId: replay.draftId,
+            revision: 0 as const,
+          },
+        };
+      }
       /*
        * Package deletion locks package -> usage. Insert first here as well: the
        * uncommitted package row and slug unique-index entry establish the same
@@ -77,6 +115,8 @@ export async function persistWorkshopPackageDraft(
       await savepoint.insert(workshopPackageVersionWorkflows).values({
         workItemId: record.workItemId,
         packageRecordId: record.packageRecordId,
+        creationRequestId: record.clientRequestId,
+        creationCommandHash: record.creationCommandHash,
         status: 'draft',
         createdByProfileId: actor.profileId,
       });

@@ -50,6 +50,7 @@ import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './d
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
+import { workshopCreationCommandHash } from './creation-command';
 import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
@@ -123,7 +124,11 @@ const otherActor: WorkshopActor = {
 };
 const createCommand = {
   schemaVersion: 1 as const,
-  data: { displayName: 'Snow', slug: 'snow' },
+  data: {
+    clientRequestId: privateClientRequestId,
+    displayName: 'Snow',
+    slug: 'snow',
+  },
 };
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -425,6 +430,13 @@ function initialPackageDraftRecord() {
     actor,
     type: 'mod' as const,
     slug: 'snow',
+    clientRequestId: privateClientRequestId,
+    creationCommandHash: workshopCreationCommandHash({
+      kind: 'initial_package',
+      packageType: 'mod',
+      displayName: 'Snow',
+      slug: 'snow',
+    }),
     packageRecordId,
     workItemId,
     draftId,
@@ -976,6 +988,91 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBeGreaterThan(0);
   });
 
+  it('replays one initial creation without duplicating its aggregate or quota', async () => {
+    const created = await createInitialDraft();
+    const retryIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39610',
+      '019b1022-8a8e-7a86-96e8-3d458ac39611',
+      '019b1022-8a8e-7a86-96e8-3d458ac39612',
+    ][Symbol.iterator]();
+
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
+      actor,
+      transaction,
+      'mod',
+      createCommand,
+      () => retryIds.next().value!,
+    ))).resolves.toEqual(created);
+
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+      usageRows: 1,
+    });
+    const allocations = await database.query<{ count: number }>(`
+      select count(*)::int as count from workshop_unpublished_quota_allocations
+    `, [], { rowMode: 'object' });
+    expect(allocations.rows[0]?.count).toBe(1);
+  });
+
+  it('converges concurrent initial creation retries on the original result', async () => {
+    const create = (generatedIds: readonly [string, string, string]) => {
+      const ids = generatedIds[Symbol.iterator]();
+      return inTransaction((transaction) => createWorkshopPackageDraft(
+        actor,
+        transaction,
+        'mod',
+        createCommand,
+        () => ids.next().value!,
+      ));
+    };
+    const [left, right] = await Promise.all([
+      create([
+        packageRecordId,
+        workItemId,
+        draftId,
+      ]),
+      create([
+        '019b1022-8a8e-7a86-96e8-3d458ac39613',
+        '019b1022-8a8e-7a86-96e8-3d458ac39614',
+        '019b1022-8a8e-7a86-96e8-3d458ac39615',
+      ]),
+    ]);
+
+    expect(right).toEqual(left);
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+    });
+  });
+
+  it('rejects reuse of an initial creation request for different input', async () => {
+    await createInitialDraft();
+    const retryIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39616',
+      '019b1022-8a8e-7a86-96e8-3d458ac39617',
+      '019b1022-8a8e-7a86-96e8-3d458ac39618',
+    ][Symbol.iterator]();
+
+    await expect(inTransaction((transaction) => createWorkshopPackageDraft(
+      actor,
+      transaction,
+      'mod',
+      {
+        ...createCommand,
+        data: { ...createCommand.data, displayName: 'Different Snow' },
+      },
+      () => retryIds.next().value!,
+    ))).rejects.toMatchObject({ code: 'CREATE_REQUEST_CONFLICT' });
+    await expect(readInitialAggregateState()).resolves.toMatchObject({
+      packages: 1,
+      workflows: 1,
+      drafts: 1,
+    });
+  });
+
   it('rolls the package savepoint back when usage disappears after its insert', async () => {
     await database.exec(`
       create function workshop_test_remove_usage_after_package_insert()
@@ -1043,7 +1140,14 @@ describe('Drizzle Workshop authoring persistence', () => {
       { ...actor, roles: ['admin'] },
       transaction,
       'dlc',
-      { schemaVersion: 1, data: { displayName: 'Official', slug: 'official' } },
+      {
+        schemaVersion: 1,
+        data: {
+          clientRequestId: privateClientRequestId,
+          displayName: 'Official',
+          slug: 'official',
+        },
+      },
       generateAuthoringId,
     ))).resolves.toMatchObject({ packageId: 'dlc:daoyuan.official', revision: 0 });
     await expect(readInitialAggregateState()).resolves.toMatchObject({

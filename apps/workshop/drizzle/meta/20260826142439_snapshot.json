@@ -460,6 +460,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "creation_request_id": {
+          "name": "creation_request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creation_command_hash": {
+          "name": "creation_command_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "workshop_work_item_status",
@@ -524,6 +536,28 @@
           ],
           "isUnique": true,
           "where": "\"workshop_package_version_workflows\".\"revised_from_submission_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "workshop_package_version_workflows_creation_request_unique": {
+          "name": "workshop_package_version_workflows_creation_request_unique",
+          "columns": [
+            {
+              "expression": "created_by_profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "creation_request_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"workshop_package_version_workflows\".\"creation_request_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -653,6 +687,10 @@
         "workshop_package_version_workflows_revised_submission_id_v7": {
           "name": "workshop_package_version_workflows_revised_submission_id_v7",
           "value": "\"workshop_package_version_workflows\".\"revised_from_submission_id\" is null or \"workshop_package_version_workflows\".\"revised_from_submission_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'"
+        },
+        "workshop_package_version_workflows_creation_identity": {
+          "name": "workshop_package_version_workflows_creation_identity",
+          "value": "(\n      \"workshop_package_version_workflows\".\"revised_from_submission_id\" is not null\n      and \"workshop_package_version_workflows\".\"creation_request_id\" is null\n      and \"workshop_package_version_workflows\".\"creation_command_hash\" is null\n    ) or (\n      \"workshop_package_version_workflows\".\"revised_from_submission_id\" is null\n      and\n      \"workshop_package_version_workflows\".\"creation_request_id\" is not null\n      and \"workshop_package_version_workflows\".\"creation_command_hash\" is not null\n      and\n      \"workshop_package_version_workflows\".\"creation_request_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'\n      and \"workshop_package_version_workflows\".\"creation_command_hash\" ~ '^[0-9a-f]{64}$'\n    )"
         },
         "workshop_package_version_workflows_terminal_state": {
           "name": "workshop_package_version_workflows_terminal_state",

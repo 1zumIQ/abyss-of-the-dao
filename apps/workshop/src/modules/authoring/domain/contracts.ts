@@ -39,6 +39,7 @@ export const workshopPackageSlugSchema = z.string()
   .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
 
 const initialPackageDraftDataSchemaV1 = z.object({
+  clientRequestId: z.uuidv7(),
   displayName: packageTitleSchema,
   slug: workshopPackageSlugSchema,
 });
@@ -60,12 +61,15 @@ export const deleteUnpublishedPackageBodySchemaV1 = createEnvelopeSchema(
 
 export const createNextVersionDraftCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  z.object({ packageRecordId: workshopPackageRecordIdSchema }),
+  z.object({
+    clientRequestId: z.uuidv7(),
+    packageRecordId: workshopPackageRecordIdSchema,
+  }),
 );
 
 export const createNextVersionDraftBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  z.object({}),
+  z.object({ clientRequestId: z.uuidv7() }),
 );
 
 export const createdPackageDraftSchemaV1 = z.object({
@@ -136,6 +140,7 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
   'PACKAGE_WORKFLOW_ACTIVE',
   'PACKAGE_ALREADY_PUBLISHED',
   'PACKAGE_SLUG_CONFLICT',
+  'CREATE_REQUEST_CONFLICT',
   'PROFILE_USAGE_NOT_FOUND',
 ]);
 

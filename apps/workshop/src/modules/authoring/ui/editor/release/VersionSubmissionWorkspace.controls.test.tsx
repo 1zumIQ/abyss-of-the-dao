@@ -250,6 +250,12 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
     expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+    expect(api.createNextVersionDraft).toHaveBeenCalledWith(
+      '01890d57-02d8-7cc1-98a1-123456789a01',
+      expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+      ),
+    );
 
     created.resolve({ draftId: nextDraftId });
 

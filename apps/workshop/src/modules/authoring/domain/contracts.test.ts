@@ -12,6 +12,7 @@ import {
 } from './contracts';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
+const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789abd';
 
 describe('authoring command contracts', () => {
   it('persists only the review lifecycle and terminal publication state', () => {
@@ -40,7 +41,7 @@ describe('authoring command contracts', () => {
   it('keeps only author-owned fields at the create boundary', () => {
     expect(createPackageDraftCommandSchemaV1.safeParse({
       schemaVersion: 1,
-      data: { displayName: 'Snow', slug: 'snow' },
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     }).success).toBe(true);
     expect(createPackageDraftCommandSchemaV1.parse({
       schemaVersion: 1,
@@ -48,21 +49,23 @@ describe('authoring command contracts', () => {
       data: {
         displayName: 'Snow',
         slug: 'snow',
+        clientRequestId,
         ownerProfileId: draftId,
       },
     })).toEqual({
       schemaVersion: 1,
-      data: { displayName: 'Snow', slug: 'snow' },
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     });
     expect(createPackageDraftCommandSchemaV1.safeParse({
       schemaVersion: 2,
-      data: { displayName: 'Snow', slug: 'snow' },
+      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
     }).success).toBe(false);
     expect(createPackageDraftCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: {
         displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
         slug: 'snow',
+        clientRequestId,
       },
     }).success).toBe(true);
     expect(createPackageDraftCommandSchemaV1.safeParse({
@@ -70,6 +73,7 @@ describe('authoring command contracts', () => {
       data: {
         displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
         slug: 'snow',
+        clientRequestId,
       },
     }).success).toBe(false);
   });
@@ -91,22 +95,23 @@ describe('authoring command contracts', () => {
   it('lets the server select next-version lineage from only a package identity', () => {
     expect(createNextVersionDraftCommandSchemaV1.safeParse({
       schemaVersion: 1,
-      data: { packageRecordId: draftId },
+      data: { clientRequestId, packageRecordId: draftId },
     }).success).toBe(true);
     expect(createNextVersionDraftCommandSchemaV1.parse({
       schemaVersion: 1,
       additiveEnvelopeField: true,
       data: {
         packageRecordId: draftId,
+        clientRequestId,
         baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789abd',
       },
     })).toEqual({
       schemaVersion: 1,
-      data: { packageRecordId: draftId },
+      data: { clientRequestId, packageRecordId: draftId },
     });
     expect(createNextVersionDraftCommandSchemaV1.safeParse({
       schemaVersion: 2,
-      data: { packageRecordId: draftId },
+      data: { clientRequestId, packageRecordId: draftId },
     }).success).toBe(false);
   });
 });
