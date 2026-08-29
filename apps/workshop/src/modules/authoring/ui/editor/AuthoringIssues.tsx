@@ -118,6 +118,11 @@ type ValidationFindingsKeyLoader = (
   previous: WorkshopAuthoringValidationFindingsPageV1 | null,
 ) => ValidationFindingsKey | null;
 
+type AuthoringValidationState = Readonly<{
+  observedEditorValidation: WorkshopAuthoringEditorReadModelV1['validation'];
+  value: AuthoringValidationView | null;
+}>;
+
 /**
  * Owns the unified issue list (validation findings + review feedback) for the
  * draft editor. Rendering lives in AuthoringIssuesDrawer; workspaces consume
@@ -128,11 +133,24 @@ export function AuthoringIssuesProvider({
   editor,
 }: AuthoringIssuesProviderProps) {
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
-  const [validation, setValidation] = useState(() => validationViewFromEditor(editor.validation));
+  const [validationState, setValidationState] = useState<AuthoringValidationState>(() => ({
+    observedEditorValidation: editor.validation,
+    value: validationViewFromEditor(editor.validation),
+  }));
+  if (validationState.observedEditorValidation !== editor.validation) {
+    setValidationState({
+      observedEditorValidation: editor.validation,
+      value: validationViewFromEditor(editor.validation),
+    });
+  }
+  const validation = validationState.value;
   const validationRunId = validation?.validationRunId;
   const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
     const result = authoringValidationFromRun(run);
-    setValidation(result.validation);
+    setValidationState((current) => ({
+      ...current,
+      value: result.validation,
+    }));
   }, []);
   // Polling is derived behavior of the owned validation view: while the
   // draft's own run is queued or running, keep adopting fresh run states so

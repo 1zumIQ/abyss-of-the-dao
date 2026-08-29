@@ -1,50 +1,14 @@
 ---
 feature: workshop-authoring-lifecycle-reliability
-status: delivered
+status: in-progress
 updated: 2026-08-29
-branch: codex/ui
-commits: d98569e4e304c7d60e6686ff44db079f5287383d..459779dc2e23025da9e3d06e49b58d0d55a68ecd
+branch: preview-cf
+commits:
 ---
 
 # Workshop Authoring Lifecycle Reliability
 
 ## Report
-
-**What was built** — Workshop 的创建、编辑、提交、审核与发布入口现在重新服从同一组 current-only owner：
-
-- Basic Information 表单、mutation 与 WebMCP inspect/update 共用唯一 strict schema，`tags` 在工具往返中完整保真；
-- `DraftEditorProvider` 统一拥有 editor shell 生命周期，提交、focus/online 与短暂 publication 刷新不会再让导航、
-  工具能力或较晚返回的旧响应发生状态回退；
-- 初始作品和下一版本使用稳定 UUIDv7 请求身份精确重放；窄 creation intent 只保存不可变命令身份与结果地址，
-  因此聚合硬删除后旧请求不能复活作品，而新请求仍可复用已释放的 slug；
-- slug 冲突成为作品 ID 字段的可访问错误并聚焦该字段，不确定响应保留原请求身份供原地重试；
-- Authoring raw diff 直接依赖 `content-diff` owner，Review 的无行为转发边界已删除，WebMCP 测试改为等待真实注册事件。
-
-已有 validation、submission snapshot、review decision CAS、publication lease/object ledger、signed artifacts 与
-Registry CAS 的业务 owner 和公开行为保持不变；本次没有引入兼容 reader、双写、软删除、通用幂等框架、通用缓存、
-后台同步器或第二套 workflow。
-
-**Verification** — 12 个聚焦测试文件共 143 项通过；Workshop typecheck、lint、3 个数据库 migration 检查、PGlite
-rebaseline/current-lineage、PostgreSQL 17 rebaseline/current-lineage/catalog parity/security/WAL/concurrency 均通过。
-最终实现提交的 affected pre-commit 共 34/34 项通过，其中 Workshop 为 524 个测试文件、4037 项测试，Workflow
-8/8、Cloudflare Worker 34/34，module-boundary validator 检查了 3530 个 production source。根级 `pnpm check`
-53/53 与 `pnpm build:cloudflare` 5/5 通过，工作树保持干净。fresh independent reviewer 对冻结范围分别完成
-spec compliance、correctness/security/data integrity、codebase consistency/test gaps 与 complexity/overengineering
-审查，P0/P1/P2/P3 均为 0；其特别确认 refresh generation/串行 timeout 和窄 creation intent 都是各自生命周期
-不变量所需的局部复杂度，没有形成新框架或平行状态机。
-
-**Journey log**
-
-1. Basic Information 的问题来自 owner 分裂，因此先把字段 schema/type 收敛到 Authoring domain，再让 UI 与工具边界派生。
-2. 编辑器问题来自 RSC 初值、release leaf 与 WebMCP 的局部事实并存，因此将 shell read model 收回唯一 provider；
-   独立审查进一步发现较晚 GET 可覆盖提交终态，最终以 owner-local refresh generation 和完成后再调度的 timeout
-   保证只允许最新刷新写入且轮询不重叠。
-3. 创建请求最初只依赖 workflow 结果即可覆盖普通重试，但独立审查发现未发布聚合硬删除会同时删除请求身份；最终用
-   只含 actor/request/hash/result address 的窄 intent 延长请求身份生命周期，并以一个复合外键和数据库 guard 保证
-   结果地址、不可变身份及删除语义，而没有复制 payload 或建立 receipt 系统。
-4. 审核与发布核心路径经回归验证后保持原 owner，不用入口缺陷作为重写正确事务模型的理由。
-5. 本次只完成本地实现、验证和审查；未 push、部署、发布，也未写入 Preview/Production Neon、R2、Registry、Queue
-   或 Workflow，未进行真实登录态审核/发布验收。
 
 ## [S1] Problem
 
@@ -57,6 +21,9 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 - shared draft layout 只在首次渲染读取 editor shell，release leaf、shell 导航和 WebMCP provider 分别维护提交后的
   局部状态。页面内提交可以冻结 release 表面，却仍让顶层导航和工具能力保留旧的可编辑状态；外部审核或发布
   完成后，已打开页面也没有明确的重新同步时机。
+- editor lifecycle 收敛后，完整校验启动返回的新 run 会先进入 authoring issue context，再因 shell validation `key`
+  变化重挂 release 子树；重挂后的 leaf 把初始 RSC `routeEditor` 写回 lifecycle，导致 queued/running 状态和轮询 owner
+  被旧快照清空。服务端校验仍会完成，但用户必须刷新页面才能看到结果。
 - 创建作品和创建下一版本都是有超时的写请求，却没有稳定的客户端请求身份。服务端已经提交而响应丢失时，用户
   重试只会遇到 slug 冲突或 active workflow，无法恢复原始 draft 地址。
 - slug 冲突已经有稳定领域错误码，但 browser presenter 把所有 `409` 合并成通用消息，表单无法把冲突定位到
@@ -89,6 +56,9 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
   WebSocket、SSE、Queue、Cron 或第二套 workflow。
 - editor read model 显式携带 draft-owned `displayName`，shell 直接读取该字段；不通过断言猜测 package 或 basic
   私有结构。服务端仍从现有 draft content 投影名称，不把可变名称错误下沉为 package identity。
+- RSC editor props 只负责把真实页面导航或刷新得到的新快照交给 lifecycle owner；lifecycle 内部 validation
+  状态迁移不得通过重挂整棵页面重新应用同一份初始 props。authoring issue context 在原位采纳 lifecycle validation，
+  保留现有 run polling 与 findings owner，不新增第二套 editor/validation 状态机。
 
 ## [S4] Exactly replayable creation commands
 
@@ -136,6 +106,9 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
   必要 Cloudflare build 与 `git diff --check`。
 - 冻结实现提交范围后，由全新 reviewer 分别检查 spec compliance、correctness/security/data integrity、codebase
   consistency 与新增复杂度是否合理；不得以测试通过替代审查，也不得保留未解决 critical finding。
+- 回归测试必须使用真实 `DraftEditorShell`、`AuthoringIssuesProvider` 与 release workspace 组合，证明校验启动后的
+  queued 状态在 editor-shell reload 后仍可见，并由现有 polling 测试继续证明 queued/running 到 terminal 的原位迁移；
+  不以 mock 调用次数或手动刷新作为验收。
 - 不 push、不部署、不发布，不写 Preview/Production Neon、R2、Registry、Queue 或 Workflow，不进行真实登录态、
   审核决定或 publication 操作。
 
@@ -145,6 +118,8 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 - 不增加通用 command bus、幂等中间件、通用 receipt/audit 系统、事件流或实时协作基础设施；
 - 不把 editor lifecycle 扩展成通用缓存框架，不增加跨标签页同步或后台常驻 polling；
 - 不改变公开 URL、auth/session、package slug 规则、审核权限或发布恢复策略；
+- 不修改 validation API、Workflow、数据库或服务端 run 状态机，不以 `router.refresh()`、额外 timeout、重复查询层、
+  新 context/store 或兼容分支掩盖客户端 owner 回退；
 - 不执行远端数据库 rebaseline、部署、push 或真实发布验收。
 
 ## Tasks
@@ -155,3 +130,6 @@ snapshot、审核决定并发栅栏、publication attempt/lease、R2 object ledg
 - [x] T4: 提供作品 ID 冲突字段反馈并复用创建请求身份 — acceptance: slug 冲突聚焦并关联作品 ID 字段；不确定结果保留 request ID，修改创建身份后生成新 ID；续版入口使用同一逻辑（covers: S4, S5, S7; depends: T3）
 - [x] T5: 删除 Review diff 假边界并稳定 WebMCP 行为测试 — acceptance: raw diff 直接从 content-diff owner 导入，Review 不再 re-export；测试等待真实注册事件并覆盖 current tags（covers: S6, S7; depends: T1）
 - [x] T6: 完成全量验证与独立复杂度审查 — acceptance: 规格列出的聚焦/数据库/边界/构建验证有新鲜通过证据；fresh reviewer 分别确认规范、正确性、代码库一致性及复杂度合理，无未解决 critical finding（covers: S7, S8; depends: T1, T2, T3, T4, T5）
+- [x] T7: 固化完整校验 live-state 回归 — acceptance: 真实 shell 组合在启动请求和 editor-shell reload 后持续显示 queued，而既有 polling 行为仍能迁移到 completed（covers: S3, S7）
+- [x] T8: 消除旧 RSC 快照回写闭环 — acceptance: lifecycle validation 更新不再重挂 release leaf，issue context 原位采纳权威 editor validation，且不增加新 store、状态机、刷新或轮询层（covers: S3, S8; depends: T7）
+- [ ] T9: 验证并独立审查修复 — acceptance: 聚焦测试、Workshop typecheck/lint、相关边界检查及必要根级 gate 通过；fresh reviewer 分别确认规范、正确性、代码库一致性和新增复杂度合理，无过度设计或未解决 critical finding（covers: S7, S8; depends: T8）
