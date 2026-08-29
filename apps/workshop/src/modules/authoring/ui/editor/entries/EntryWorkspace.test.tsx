@@ -170,6 +170,38 @@ function entryWithImages(): WorkshopAuthoringEntryReadModelV1 {
   };
 }
 
+function preparePortraitUpload() {
+  const asset = {
+    assetId: portraitAssetId,
+    label: '条目图片',
+    path: 'assets/image-test.webp',
+    source: 'draft_private' as const,
+    mimeType: 'image/webp' as const,
+    width: 768,
+    height: 1024,
+    byteLength: 12_345,
+    previewTarget: {
+      kind: 'draft_asset' as const,
+      draftId,
+      assetId: portraitAssetId,
+      contentVersion: 'b'.repeat(64),
+    },
+  };
+  api.uploadAndAttachImage.mockImplementation(async (input) => {
+    input.onProgress?.(100);
+    return {
+      normalized: {},
+      attached: {
+        draftId,
+        assetId: portraitAssetId,
+        revision: 2,
+        status: 'attached',
+      },
+    };
+  });
+  api.getAssets.mockResolvedValue({ draftId, revision: 2, assets: [asset] });
+}
+
 function CoordinatorProbe() {
   const snapshot = useDraftCoordinatorSnapshot();
   const entries = snapshot.sections.entries;
@@ -367,35 +399,7 @@ describe('EntryWorkspace ordering coordination', () => {
   });
 
   it('quickly uploads an entity image and selects the attached asset', async () => {
-    const asset = {
-      assetId: portraitAssetId,
-      label: '条目图片',
-      path: 'assets/image-test.webp',
-      source: 'draft_private' as const,
-      mimeType: 'image/webp' as const,
-      width: 768,
-      height: 1024,
-      byteLength: 12_345,
-      previewTarget: {
-        kind: 'draft_asset' as const,
-        draftId,
-        assetId: portraitAssetId,
-        contentVersion: 'b'.repeat(64),
-      },
-    };
-    api.uploadAndAttachImage.mockImplementation(async (input) => {
-      input.onProgress?.(100);
-      return {
-        normalized: {},
-        attached: {
-          draftId,
-          assetId: portraitAssetId,
-          revision: 2,
-          status: 'attached',
-        },
-      };
-    });
-    api.getAssets.mockResolvedValue({ draftId, revision: 2, assets: [asset] });
+    preparePortraitUpload();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
     fireEvent.click(screen.getByRole('button', { name: '添加条目图片' }));
@@ -422,6 +426,44 @@ describe('EntryWorkspace ordering coordination', () => {
     }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '选择条目图片' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
+  });
+
+  it('immediately saves the first image dropped on an empty entry', async () => {
+    preparePortraitUpload();
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByRole('button', { name: '添加条目图片' }), {
+      dataTransfer: { files: [file] },
+    });
+
+    expect(await screen.findByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith({
+      draftId,
+      entryId: entryB,
+      expectedRevision: 2,
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          images: [{ assetId: portraitAssetId, theme: 'default', tags: [] }],
+        }),
+      }),
+    }));
+  });
+
+  it('keeps the first dropped image visible when its immediate entry save fails', async () => {
+    preparePortraitUpload();
+    api.updateEntry.mockRejectedValueOnce(new Error('entry save unavailable'));
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByRole('button', { name: '添加条目图片' }), {
+      dataTransfer: { files: [file] },
+    });
+
+    expect(await screen.findByRole('button', { name: '条目图片 1' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '保存失败，点击重试' }));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button', { name: '保存失败，点击重试' })).not.toBeInTheDocument();
   });
 
   it('persists image order and deletion through the shared entry controller', async () => {
