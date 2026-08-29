@@ -1412,6 +1412,14 @@ async function mutateWorkshopCharacterRegexes(
     persistedOrderedRaw,
   );
   await getOneCharacter.call(writeState.context, mutation.target.avatar);
+  const refreshedState = getCurrentCharacterRegexState(sourceWindow);
+  if (
+    !Object.is(refreshedState.characterId, mutation.target.sessionIndex)
+    || refreshedState.avatar !== mutation.target.avatar
+    || !sameHostValue(refreshedState.regexes, persistedOrderedRaw)
+  ) {
+    throw new TypeError('SillyTavern character Regex state was not synchronized');
+  }
   await selectCharacterById.call(
     writeState.context,
     mutation.target.sessionIndex,
