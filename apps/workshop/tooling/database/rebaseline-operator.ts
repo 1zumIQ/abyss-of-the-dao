@@ -68,7 +68,6 @@ import { readWorkshopRebaselineDatabaseEvidence } from './rebaseline-database-ev
 const operatorAdvisoryLockKeys = [1_768_199_543, 1_297_501_267] as const;
 const databaseIdentifierSchema = z.string().regex(/^[a-z_][a-z0-9_]*$/u);
 const tableNameSchema = z.string().regex(/^workshop_[a-z0-9_]+$/u);
-const decimalSchema = z.string().regex(/^-?(?:0|[1-9][0-9]*)$/u);
 const booleanResultSchema = z.object({ result: z.boolean() }).strict();
 const terminatedClientRowSchema = z.object({
   pid: z.number().int().positive(),
@@ -89,14 +88,8 @@ const resetStateSchema = z.object({
   workshopObjectCount: z.string().regex(/^(0|[1-9][0-9]*)$/u),
   journalExists: z.boolean(),
 }).strict();
-const uploadExpiryColumnSchema = z.object({
-  columnName: z.literal('upload_deadline_at'),
-  isTimestampWithTimeZone: z.boolean(),
-  isNotNull: z.boolean(),
-  isOrdinary: z.boolean(),
-}).strict();
-const uploadExpiryValueSchema = z.object({
-  expiresAtEpochMilliseconds: decimalSchema,
+const uploadGrantDrainSchema = z.object({
+  remainingMilliseconds: z.string().regex(/^(0|[1-9][0-9]*)$/u),
 }).strict();
 const activityRowSchema = z.object({
   nonIdleClientConnections: z.string().regex(/^(0|[1-9][0-9]*)$/u),
@@ -113,6 +106,11 @@ const targetOrigins = Object.freeze({
 });
 const registryPublicationTimeoutMilliseconds = 240_000;
 const registryPublicationPollMilliseconds = 1_000;
+// The destructive operator must safely tear down every provisioned pre-launch
+// lineage without inspecting an application-schema-specific expiry column.
+// Ten minutes is the longest grant lifetime admitted by those lineages; the
+// extra five seconds keeps the R2 purge beyond the signed-grant boundary.
+const workshopRebaselineUploadGrantDrainMilliseconds = 10 * 60_000 + 5_000;
 
 type OperatorSession = WorkshopRebaselineControlSession & WorkshopMigrationSession;
 
@@ -579,55 +577,44 @@ async function prepareOperatorControl(
   return Object.freeze({ control, resumed: false });
 }
 
-export async function readWorkshopRebaselineUploadGrantExpiresAt(
+export async function readWorkshopRebaselineUploadGrantDrainRemainingMilliseconds(
   session: WorkshopRebaselineControlSession,
+  operationId: string,
 ): Promise<number> {
-  const columns = await session.query(`
-SELECT
-  attribute.attname AS "columnName",
-  attribute.atttypid = 'pg_catalog.timestamptz'::regtype
-    AS "isTimestampWithTimeZone",
-  attribute.attnotnull AS "isNotNull",
-  attribute.attgenerated = '' AND attribute.attidentity = '' AS "isOrdinary"
-FROM pg_catalog.pg_attribute AS attribute
-WHERE attribute.attrelid = 'public.workshop_image_upload_intents'::regclass
-  AND attribute.attname = 'upload_deadline_at'
-  AND attribute.attnum > 0
-  AND NOT attribute.attisdropped
-ORDER BY attribute.attname
-`);
-  if (columns.rows.length !== 1) fail('UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID');
-  const column = uploadExpiryColumnSchema.parse(columns.rows[0]);
-  if (
-    !column.isTimestampWithTimeZone
-    || !column.isNotNull
-    || !column.isOrdinary
-  ) fail('UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID');
-
-  const expirySql = `
-SELECT COALESCE(
-  floor(extract(epoch FROM max(upload_deadline_at)) * 1000)::bigint,
+  const result = await session.query(`
+SELECT greatest(
+  ceil(extract(epoch FROM (
+    updated_at + interval '10 minutes 5 seconds' - statement_timestamp()
+  )) * 1000)::bigint,
   0::bigint
-)::text AS "expiresAtEpochMilliseconds"
-FROM public.workshop_image_upload_intents
-`;
-  const expiry = uploadExpiryValueSchema.parse(await singleRow(
-    session,
-    expirySql,
-  ));
-  const expiresAt = Number(expiry.expiresAtEpochMilliseconds);
-  if (!Number.isSafeInteger(expiresAt)) fail('UPLOAD_GRANT_EXPIRY_INVALID');
-  return expiresAt;
+)::text AS "remainingMilliseconds"
+FROM workshop_rebaseline.control
+WHERE singleton = true
+  AND payload->>'operationId' = $1
+  AND payload->>'phase' = 'fenced'
+`, [operationId]);
+  if (result.rows.length !== 1) fail('UPLOAD_GRANT_DRAIN_CONTROL_INVALID');
+  const drain = uploadGrantDrainSchema.parse(result.rows[0]);
+  const remainingMilliseconds = Number(drain.remainingMilliseconds);
+  if (
+    !Number.isSafeInteger(remainingMilliseconds)
+    || remainingMilliseconds > workshopRebaselineUploadGrantDrainMilliseconds
+  ) fail('UPLOAD_GRANT_DRAIN_CONTROL_INVALID');
+  return remainingMilliseconds;
 }
 
-async function waitUntilUploadGrantExpiry(
-  expiresAt: number,
+async function waitForUploadGrantDrain(
+  remainingMilliseconds: number,
   label: string,
 ): Promise<void> {
-  const deadline = expiresAt + 5_000;
-  if (deadline - Date.now() > 10 * 60_000 + 10_000) {
-    fail('UPLOAD_GRANT_EXPIRY_EXCEEDS_CONTRACT');
+  if (
+    !Number.isSafeInteger(remainingMilliseconds)
+    || remainingMilliseconds < 0
+    || remainingMilliseconds > workshopRebaselineUploadGrantDrainMilliseconds
+  ) {
+    fail('UPLOAD_GRANT_DRAIN_EXCEEDS_CONTRACT');
   }
+  const deadline = Date.now() + remainingMilliseconds;
   let nextProgressAt = Date.now();
   while (Date.now() < deadline) {
     if (Date.now() >= nextProgressAt) {
@@ -735,11 +722,14 @@ async function purgeR2(
   }
 
   const database = await readResetState(session);
-  const uploadGrantExpiresAt = database.workshopObjectCount === 0
+  const uploadGrantDrainRemainingMilliseconds = database.workshopObjectCount === 0
     ? 0
-    : await readWorkshopRebaselineUploadGrantExpiresAt(session);
-  await waitUntilUploadGrantExpiry(
-    uploadGrantExpiresAt,
+    : await readWorkshopRebaselineUploadGrantDrainRemainingMilliseconds(
+        session,
+        control.operationId,
+      );
+  await waitForUploadGrantDrain(
+    uploadGrantDrainRemainingMilliseconds,
     'rebaseline write fence',
   );
   await probeWorkshopRebaselineCloudflareBucketWrite({
