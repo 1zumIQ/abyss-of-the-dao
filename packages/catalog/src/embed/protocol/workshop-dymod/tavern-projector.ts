@@ -168,8 +168,9 @@ export function projectWorkshopDymodRegexObservableV1(
 
 /**
  * JS-Slash-Runner 4.8.14 exposes a normalized Worldbook writer that cannot
- * represent every field in the lossless DYM V1 source model. Refuse values
- * whose behavior would otherwise be silently discarded.
+ * represent every field in the lossless DYM V1 source model. ReleaseDocument
+ * ordering already owns target order, so source-side display_index UI ordering
+ * is intentionally omitted. Refuse values whose behavior would be discarded.
  */
 export function assertWorkshopDymodWorldbookTavernProjectable(
   rawSource: WorkshopDymodWorldbookEntryV1,
@@ -178,7 +179,6 @@ export function assertWorkshopDymodWorldbookTavernProjectable(
   const extensions = source.extensions;
   if (
     extensions.position === 7
-    || extensions.display_index !== 0
     || extensions.outlet_name !== ''
     || extensions.group !== ''
     || extensions.group_override

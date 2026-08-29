@@ -997,6 +997,8 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - manifest `payload.entries` 使用 `{ [entryId]: EntryIndex }`，不使用条目数组。
 - `EntryIndex` 保存类型、内容文件路径与默认开关，不重复 `entryId` 或条目正文。
 - 条目对象的 key 顺序不具有加载语义；`worldbookOrder` 与 `regexOrder` 是唯一顺序来源。
+- Worldbook 正文中的 `extensions.display_index` 只保留 SillyTavern 源端界面展示顺序；它不参与
+  Workshop 身份、加载顺序或 Tavern target behavior projection，目标端按 `worldbookOrder` 写入。
 
 ### DYM21：多个 CSS 使用显式 styleOrder
 
