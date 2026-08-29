@@ -21,11 +21,11 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-r
 // This protocol is the current-only browser boundary shared by Workshop and Scripts.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 /**
- * The current host contract depends on SillyTavern's public
- * `writeExtensionFieldBulk` character writer.
+ * The current host contract depends on SillyTavern's single-character
+ * merge/readback and chat-reload capabilities.
  */
 export const WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE =
-  '>=1.18.0' as const;
+  '>=1.17.0' as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =

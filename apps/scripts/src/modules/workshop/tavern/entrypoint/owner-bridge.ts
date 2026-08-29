@@ -43,12 +43,6 @@ const persistedCharacterBindingsSchema = z.object({
   }).passthrough(),
 }).passthrough();
 
-const characterBulkMutationResultSchema = z.strictObject({
-  updated: z.array(z.string().min(1).max(1_024)).max(4_096),
-  skipped: z.array(z.string().min(1).max(1_024)).max(4_096),
-  failed: z.array(z.string().min(1).max(1_024)).max(4_096),
-});
-
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
 });
@@ -83,7 +77,7 @@ const optionalBridgeFunctions = [
 const requiredOwnerContextFunctions = [
   'getRequestHeaders',
   'getPresetManager',
-  'writeExtensionFieldBulk',
+  'reloadCurrentChat',
 ] as const;
 
 type TavernEventSubscription = Readonly<{
@@ -1366,9 +1360,6 @@ async function mutateWorkshopCharacterRegexes(
     throw new TypeError('SillyTavern character Regex data is incompatible');
   }
 
-  if (typeof context.writeExtensionFieldBulk !== 'function') {
-    throw new TypeError('SillyTavern character Regex writer is unavailable');
-  }
   assertCurrentCharacterEditorCanMutate(character);
 
   const persistedBefore = await readPersistedCharacterRegexes(
@@ -1392,33 +1383,27 @@ async function mutateWorkshopCharacterRegexes(
   ) {
     throwMutationConflict('Workshop character Regex mutation is incompatible');
   }
-  const writeExtensionFieldBulk = writeState.context.writeExtensionFieldBulk;
-  if (typeof writeExtensionFieldBulk !== 'function') {
-    throw new TypeError('SillyTavern character Regex writer is unavailable');
+  const reloadCurrentChat = writeState.context.reloadCurrentChat;
+  if (typeof reloadCurrentChat !== 'function') {
+    throw new TypeError('SillyTavern character refresh is unavailable');
   }
   assertCurrentCharacterEditorCanMutate(writeState.character);
-  const mutationResult = characterBulkMutationResultSchema.parse(
-    await writeExtensionFieldBulk.call(
-      writeState.context,
-      [mutation.target.avatar],
-      'regex_scripts',
-      persistedOrderedRaw,
-    ),
+  await postTavern(
+    sourceWindow,
+    writeState.context,
+    '/api/characters/merge-attributes',
+    {
+      avatar: mutation.target.avatar,
+      data: { extensions: { regex_scripts: persistedOrderedRaw } },
+    },
   );
-  if (
-    mutationResult.updated.length !== 1
-    || mutationResult.updated[0] !== mutation.target.avatar
-    || mutationResult.skipped.length !== 0
-    || mutationResult.failed.length !== 0
-  ) {
-    throw new TypeError('SillyTavern character persistence was not confirmed');
-  }
   await confirmCharacterRegexPersistence(
     sourceWindow,
     writeState.context,
     mutation.target.avatar,
     persistedOrderedRaw,
   );
+  await reloadCurrentChat.call(writeState.context);
   confirmCurrentCharacterRegexState(
     sourceWindow,
     mutation.target,

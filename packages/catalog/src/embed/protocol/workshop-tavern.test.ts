@@ -1134,7 +1134,7 @@ describe('Workshop Tavern protocol codecs', () => {
 
   it('models only locally provable extension and Regex execution state', () => {
     expect(WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE)
-      .toBe('>=1.18.0');
+      .toBe('>=1.17.0');
 
     const installed = {
       id: 'JS-Slash-Runner',
