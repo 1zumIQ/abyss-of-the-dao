@@ -8,10 +8,12 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { useEffect } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
+import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
 import {
   DraftEditorProvider,
   type DraftSectionController,
@@ -27,6 +29,14 @@ type Value = Readonly<{ text: string }>;
 const api = vi.hoisted(() => ({ getEditorShell: vi.fn() }));
 
 vi.mock('../api/editor-shell', () => ({ getEditorShell: api.getEditorShell }));
+
+function deferred<Value>() {
+  let resolve!: (value: Value) => void;
+  const promise = new Promise<Value>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
 
 function editor(
   overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
@@ -77,6 +87,71 @@ function editor(
 function EditorLifecycleProbe() {
   const { editor: current } = useDraftEditorLifecycle();
   return <output>{current.stage}:{String(current.draft.frozen)}:{current.draft.displayName}</output>;
+}
+
+const submittedOutcome: Extract<
+  WorkshopAuthorSubmitDraftOutcomeTransportV1,
+  { outcome: 'submitted' }
+> = {
+  outcome: 'submitted',
+  submission: {
+    submissionId: '01890f00-0000-7000-8000-000000000003',
+    version: '1.0.0',
+    workItemStatus: 'awaiting_review',
+    submittedAt: '2026-08-29T00:01:00+08:00',
+    changed: true,
+  },
+  validation: {
+    purpose: 'submission_evidence',
+    validationRunId: 'validation_run_test',
+    revision: 1,
+    rulesetVersion: 'rules-v1',
+    matchesDraftRevision: true,
+    staleReasons: [],
+    isStale: false,
+    status: 'completed',
+    summary: {
+      errorCount: 0,
+      warningCount: 0,
+      infoCount: 0,
+      gate: 'passed',
+    },
+    canSubmit: false,
+  },
+};
+
+function LifecycleSubmitProbe() {
+  const lifecycle = useDraftEditorLifecycle();
+  useDraftWebMcpStructuralAnchor('release');
+  return (
+    <>
+      <output>
+        {lifecycle.editor.stage}:{String(lifecycle.editor.draft.frozen)}
+      </output>
+      <button type="button" onClick={() => lifecycle.applySubmittedDraft(submittedOutcome)}>
+        apply submission
+      </button>
+    </>
+  );
+}
+
+type RegisteredTool = Readonly<{ name: string }>;
+
+function installModelContext(activeTools: Map<string, RegisteredTool>) {
+  Object.defineProperty(document, 'modelContext', {
+    configurable: true,
+    value: {
+      async registerTool(
+        tool: RegisteredTool,
+        { signal }: Readonly<{ signal: AbortSignal }>,
+      ) {
+        activeTools.set(tool.name, tool);
+        signal.addEventListener('abort', () => {
+          if (activeTools.get(tool.name) === tool) activeTools.delete(tool.name);
+        }, { once: true });
+      },
+    },
+  });
 }
 
 const adapters: Readonly<Record<string, DraftSectionAdapter<Value>>> = {
@@ -141,6 +216,14 @@ function DirtyPrimitiveProbe({ onRender }: Readonly<{ onRender: () => void }>) {
 }
 
 describe('DraftEditorProvider section subscriptions', () => {
+  beforeEach(() => {
+    api.getEditorShell.mockReset();
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'modelContext');
+  });
+
   it('refreshes the single editor lifecycle owner when the window regains focus', async () => {
     const initial = editor();
     api.getEditorShell.mockResolvedValue(editor({
@@ -202,6 +285,148 @@ describe('DraftEditorProvider section subscriptions', () => {
         await vi.advanceTimersByTimeAsync(10_000);
       });
       expect(api.getEditorShell).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps submission frozen when an older editor refresh completes last', async () => {
+    const initial = editor();
+    const oldRefresh = deferred<WorkshopAuthoringEditorReadModelV1>();
+    const submittedRefresh = deferred<WorkshopAuthoringEditorReadModelV1>();
+    api.getEditorShell
+      .mockImplementationOnce(() => oldRefresh.promise)
+      .mockImplementationOnce(() => submittedRefresh.promise);
+    const activeTools = new Map<string, RegisteredTool>();
+    installModelContext(activeTools);
+    render(
+      <DraftEditorProvider
+        draftId={initial.draft.draftId}
+        editor={initial}
+        revision={initial.draft.revision}
+      >
+        <LifecycleSubmitProbe />
+      </DraftEditorProvider>,
+    );
+
+    await waitFor(() => {
+      expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(true);
+      expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(true);
+    });
+    window.dispatchEvent(new Event('focus'));
+    expect(api.getEditorShell).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply submission' }));
+    expect(screen.getByText('awaiting_review:true')).toBeVisible();
+    expect(api.getEditorShell).toHaveBeenCalledTimes(2);
+
+    const authoritative = editor({
+      stage: 'awaiting_review',
+      draft: { ...initial.draft, frozen: true },
+      submission: {
+        submissionId: submittedOutcome.submission.submissionId,
+        version: submittedOutcome.submission.version,
+        submittedAt: submittedOutcome.submission.submittedAt,
+      },
+      permissions: {
+        ...initial.permissions,
+        canEdit: false,
+        canValidate: false,
+        canSubmit: false,
+      },
+    });
+    await act(async () => {
+      submittedRefresh.resolve(authoritative);
+      await submittedRefresh.promise;
+    });
+    await waitFor(() => {
+      expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
+      expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
+    });
+
+    await act(async () => {
+      oldRefresh.resolve(initial);
+      await oldRefresh.promise;
+      await Promise.resolve();
+    });
+    expect(screen.getByText('awaiting_review:true')).toBeVisible();
+    expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
+    expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
+  });
+
+  it('ignores an older publication response that completes after the latest refresh', async () => {
+    const initial = editor({
+      stage: 'publishing',
+      draft: { ...editor().draft, frozen: true },
+    });
+    const older = deferred<WorkshopAuthoringEditorReadModelV1>();
+    const latest = deferred<WorkshopAuthoringEditorReadModelV1>();
+    api.getEditorShell
+      .mockImplementationOnce(() => older.promise)
+      .mockImplementationOnce(() => latest.promise);
+    render(
+      <DraftEditorProvider
+        draftId={initial.draft.draftId}
+        editor={initial}
+        revision={initial.draft.revision}
+      >
+        <EditorLifecycleProbe />
+      </DraftEditorProvider>,
+    );
+
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('online'));
+    expect(api.getEditorShell).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      latest.resolve(editor({
+        stage: 'published',
+        draft: { ...initial.draft, frozen: true },
+      }));
+      await latest.promise;
+    });
+    expect(screen.getByText('published:true:当前标题')).toBeVisible();
+
+    await act(async () => {
+      older.resolve(editor({
+        stage: 'approved',
+        draft: { ...initial.draft, frozen: true },
+      }));
+      await older.promise;
+    });
+    expect(screen.getByText('published:true:当前标题')).toBeVisible();
+  });
+
+  it('does not overlap slow publication polls', async () => {
+    vi.useFakeTimers();
+    try {
+      const initial = editor({ stage: 'approved' });
+      const firstPoll = deferred<WorkshopAuthoringEditorReadModelV1>();
+      api.getEditorShell
+        .mockImplementationOnce(() => firstPoll.promise)
+        .mockResolvedValue(editor({ stage: 'published' }));
+      render(
+        <DraftEditorProvider
+          draftId={initial.draft.draftId}
+          editor={initial}
+          revision={initial.draft.revision}
+        >
+          <EditorLifecycleProbe />
+        </DraftEditorProvider>,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      expect(api.getEditorShell).toHaveBeenCalledOnce();
+
+      await act(async () => {
+        firstPoll.resolve(initial);
+        await firstPoll.promise;
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(api.getEditorShell).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('published:false:当前标题')).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
