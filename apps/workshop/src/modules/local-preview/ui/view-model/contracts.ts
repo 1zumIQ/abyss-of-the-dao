@@ -10,18 +10,21 @@ import {
 
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
 import type { LocalPreviewGraphViewModelV1 } from './graph';
-import { localPreviewViewModelProfileV1 } from './profile';
+import {
+  localPreviewResolutionExplanationMaxLengthV1,
+  localPreviewViewModelProfileV1,
+  localPreviewViewModelTextMaxLengthV1,
+} from './profile';
 import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 const VIEW_MODEL_ID_MAX_LENGTH = 1_536;
 const VIEW_MODEL_OWNER_ID_MAX_LENGTH = 512;
-const VIEW_MODEL_TEXT_MAX_LENGTH = 2_048;
 const VIEW_MODEL_LABEL_MAX_LENGTH = 512;
 const VIEW_MODEL_STATUS_LABELS_MAX = 12;
 
 const viewModelIdSchema = z.string().min(1).max(VIEW_MODEL_ID_MAX_LENGTH);
 const ownerIdSchema = z.string().min(1).max(VIEW_MODEL_OWNER_ID_MAX_LENGTH);
-const viewModelTextSchema = z.string().max(VIEW_MODEL_TEXT_MAX_LENGTH);
+const viewModelTextSchema = z.string().max(localPreviewViewModelTextMaxLengthV1);
 const nonEmptyViewModelTextSchema = viewModelTextSchema.min(1);
 const viewModelLabelSchema = z.string().min(1).max(VIEW_MODEL_LABEL_MAX_LENGTH);
 const safeCountSchema = z.number().int().nonnegative().safe();
@@ -676,7 +679,28 @@ const diagnosticOverlayItemSchema = z.object({
   nodeIds: referencedNodeIdsSchema,
   edgeIds: referencedEdgeIdsSchema,
   unresolvedRelationIds: referencedUnresolvedIdsSchema,
+  explanations: boundedArray(
+    z.string().min(1).max(localPreviewResolutionExplanationMaxLengthV1),
+    localPreviewViewModelProfileV1.diagnosticExplanations,
+    'Diagnostic explanations',
+  ).superRefine((explanations, context) => {
+    addUniqueTextIssues(
+      explanations,
+      context,
+      [],
+      'Diagnostic explanations must be unique',
+    );
+  }),
   accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((item, context) => {
+  const expectsExplanations = item.code === 'DEPENDENCY_UNSATISFIABLE';
+  if (expectsExplanations !== (item.explanations.length > 0)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['explanations'],
+      message: 'Only an unsatisfiable dependency item must carry explanations',
+    });
+  }
 });
 
 export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({

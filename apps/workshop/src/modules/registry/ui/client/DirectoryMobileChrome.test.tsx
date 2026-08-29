@@ -36,9 +36,9 @@ describe('DirectoryMobileChrome', () => {
     document.documentElement.removeAttribute('data-workshop-directory-enhanced');
   });
 
-  it('resets search and type through the shared mobile menu action', async () => {
+  it('resets search, type, and tag through the shared mobile menu action', async () => {
     const onUrlUpdate = vi.fn();
-    renderChrome('?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod', onUrlUpdate);
+    renderChrome('?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod&tag=character', onUrlUpdate);
 
     fireEvent.pointerDown(
       screen.getByRole('button', { name: '打开筛选与设置菜单' }),
@@ -55,6 +55,41 @@ describe('DirectoryMobileChrome', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
     expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveValue('');
+  });
+
+  it('selects a controlled tag within its own keyboard group', async () => {
+    const onUrlUpdate = vi.fn();
+    renderChrome('', onUrlUpdate);
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    const filterActions = await screen.findByRole('group', { name: '公开目录筛选操作' });
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+
+    const sheet = await screen.findByRole('dialog', { name: '公开目录筛选' });
+    expect(within(sheet).getByRole('radiogroup', { name: '内容类型' }))
+      .toBeInTheDocument();
+    const themes = within(sheet).getByRole('radiogroup', { name: '主题标签' });
+    const allThemes = within(themes).getByRole('radio', { name: '全部主题' });
+    const other = within(themes).getByRole('radio', { name: '其它' });
+
+    fireEvent.keyDown(allThemes, { key: 'End' });
+    expect(other).toHaveFocus();
+    expect(other).toHaveAttribute('aria-checked', 'true');
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        searchParams: new URLSearchParams('tag=other'),
+      });
+    });
+
+    fireEvent.click(within(themes).getByRole('radio', { name: '角色' }));
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        searchParams: new URLSearchParams('tag=character'),
+      });
+    });
   });
 
   it('opens the mobile type filter from the shared filter action', async () => {

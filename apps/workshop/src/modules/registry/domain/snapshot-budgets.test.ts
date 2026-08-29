@@ -43,6 +43,7 @@ function availableRelease(version: string, availability: 'available' | 'yanked')
     availability,
     displayName: `Budget release ${version}`,
     summary: 'Budget accounting fixture',
+    tags: ['story'],
     publishedAt: '2026-07-20T00:00:00.000Z',
     counts: {
       dependencies: 1,

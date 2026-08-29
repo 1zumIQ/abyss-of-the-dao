@@ -14,6 +14,10 @@ import {
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 import {
+  WORKSHOP_PACKAGE_TAG_DEFINITIONS,
+  type WorkshopPackageTagId,
+} from '@/modules/content/domain/package-tags';
+import {
   WorkshopDrawer,
   WorkshopDrawerContent,
   WorkshopDrawerDescription,
@@ -31,23 +35,94 @@ const DIRECTORY_TYPE_OPTIONS = [
   { value: 'mod', label: '社区 MOD' },
 ] as const;
 
+type DirectoryFilterOption<Value extends string> = Readonly<{
+  value: Value;
+  label: string;
+}>;
+
+const DIRECTORY_TAG_OPTIONS = [
+  { value: 'all', label: '全部主题' },
+  ...WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id, label }) => ({ value: id, label })),
+] satisfies readonly DirectoryFilterOption<WorkshopPackageTagId | 'all'>[];
+
+function tagFilterValue(tag: WorkshopPackageTagId | null): WorkshopPackageTagId | 'all' {
+  return tag ?? 'all';
+}
+
+function DirectoryFilterRadioGroup<Value extends string>({
+  ariaLabel,
+  buttonRefs,
+  onSelect,
+  options,
+  value,
+}: Readonly<{
+  ariaLabel: string;
+  buttonRefs: Readonly<{ current: Map<Value, HTMLButtonElement> }>;
+  onSelect: (value: Value, close?: boolean) => void;
+  options: readonly DirectoryFilterOption<Value>[];
+  value: Value;
+}>) {
+  return (
+    <div className="c-pub-filter-sheet__group" role="radiogroup" aria-label={ariaLabel}>
+      {options.map((option, index) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          className="c-pub-filter-sheet__option"
+          ref={(node) => {
+            if (node) buttonRefs.current.set(option.value, node);
+            else buttonRefs.current.delete(option.value);
+          }}
+          tabIndex={value === option.value ? 0 : -1}
+          onClick={() => onSelect(option.value)}
+          onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+            const nextIndex = resolveRovingFocusIndex(
+              event.key,
+              index,
+              options.length,
+              'both',
+            );
+            if (nextIndex === null) return;
+            event.preventDefault();
+            const next = options[nextIndex];
+            if (!next) return;
+            onSelect(next.value, false);
+            buttonRefs.current.get(next.value)?.focus({ preventScroll: true });
+          }}
+        >
+          <span>{option.label}</span>
+          {value === option.value ? <Check aria-hidden="true" /> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
- * 类型筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
+ * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
 export function DirectoryMobileChrome() {
   const {
     query,
     setQuery,
+    setTag,
     setType,
   } = useDirectoryQueryState();
   const [searchDraft, setSearchDraft] = useState(query.query ?? '');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [filterTypeDraft, setFilterTypeDraft] = useState(query.type);
+  const [filterTagDraft, setFilterTagDraft] = useState(query.tag);
   const lastPushedQueryRef = useRef(query.query ?? '');
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
-  const filterRadioRefs = useRef(new Map<
+  const filterTypeRadioRefs = useRef(new Map<
     (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
+    HTMLButtonElement
+  >());
+  const filterTagRadioRefs = useRef(new Map<
+    WorkshopPackageTagId | 'all',
     HTMLButtonElement
   >());
 
@@ -76,7 +151,9 @@ export function DirectoryMobileChrome() {
     return () => window.clearTimeout(timeout);
   }, [searchDraft, setQuery]);
 
-  const activeFilterCount = (query.query ? 1 : 0) + (query.type !== 'all' ? 1 : 0);
+  const activeFilterCount = (query.query ? 1 : 0)
+    + (query.type !== 'all' ? 1 : 0)
+    + (query.tag !== null ? 1 : 0);
 
   function selectType(
     type: (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
@@ -87,11 +164,25 @@ export function DirectoryMobileChrome() {
     if (close) setFilterSheetOpen(false);
   }
 
+  function selectTag(tag: WorkshopPackageTagId | null, close = true): void {
+    setFilterTagDraft(tag);
+    setTag(tag);
+    if (close) setFilterSheetOpen(false);
+  }
+
+  function selectTagFilter(
+    tag: WorkshopPackageTagId | 'all',
+    close = true,
+  ): void {
+    selectTag(tag === 'all' ? null : tag, close);
+  }
+
   function clearFilters(): void {
     lastPushedQueryRef.current = '';
     setSearchDraft('');
     setQuery(null);
     setType('all');
+    setTag(null);
   }
 
   const menuItems: readonly MobileShellMenuItem[] = [{
@@ -105,6 +196,7 @@ export function DirectoryMobileChrome() {
         onOpenFilters={(restoreMenuTriggerFocus) => {
           filterReturnFocusRef.current = restoreMenuTriggerFocus;
           setFilterTypeDraft(query.type);
+          setFilterTagDraft(query.tag);
           setFilterSheetOpen(true);
         }}
         onResetFilters={clearFilters}
@@ -134,7 +226,7 @@ export function DirectoryMobileChrome() {
           className="c-pub-filter-sheet"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            filterRadioRefs.current.get(filterTypeDraft)?.focus({ preventScroll: true });
+            filterTypeRadioRefs.current.get(filterTypeDraft)?.focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -145,46 +237,26 @@ export function DirectoryMobileChrome() {
           <WorkshopOverlayHeader>
             <WorkshopDrawerTitle>公开目录筛选</WorkshopDrawerTitle>
             <WorkshopDrawerDescription>
-              选择要浏览的公开内容类型。
+              选择要浏览的内容类型和主题。
             </WorkshopDrawerDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody
             className="c-pub-filter-sheet__options"
-            role="radiogroup"
-            aria-label="内容类型"
           >
-            {DIRECTORY_TYPE_OPTIONS.map((option, index) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={filterTypeDraft === option.value}
-                className="c-pub-filter-sheet__option"
-                ref={(node) => {
-                  if (node) filterRadioRefs.current.set(option.value, node);
-                  else filterRadioRefs.current.delete(option.value);
-                }}
-                tabIndex={filterTypeDraft === option.value ? 0 : -1}
-                onClick={() => selectType(option.value)}
-                onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-                  const nextIndex = resolveRovingFocusIndex(
-                    event.key,
-                    index,
-                    DIRECTORY_TYPE_OPTIONS.length,
-                    'both',
-                  );
-                  if (nextIndex === null) return;
-                  event.preventDefault();
-                  const next = DIRECTORY_TYPE_OPTIONS[nextIndex];
-                  if (!next) return;
-                  selectType(next.value, false);
-                  filterRadioRefs.current.get(next.value)?.focus({ preventScroll: true });
-                }}
-              >
-                <span>{option.label}</span>
-                {filterTypeDraft === option.value ? <Check aria-hidden="true" /> : null}
-              </button>
-            ))}
+            <DirectoryFilterRadioGroup
+              ariaLabel="内容类型"
+              buttonRefs={filterTypeRadioRefs}
+              onSelect={selectType}
+              options={DIRECTORY_TYPE_OPTIONS}
+              value={filterTypeDraft}
+            />
+            <DirectoryFilterRadioGroup
+              ariaLabel="主题标签"
+              buttonRefs={filterTagRadioRefs}
+              onSelect={selectTagFilter}
+              options={DIRECTORY_TAG_OPTIONS}
+              value={tagFilterValue(filterTagDraft)}
+            />
           </WorkshopOverlayBody>
         </WorkshopDrawerContent>
       </WorkshopDrawer>

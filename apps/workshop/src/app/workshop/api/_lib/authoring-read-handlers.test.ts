@@ -92,6 +92,7 @@ describe('Workshop authoring read HTTP handlers', () => {
       version: '1.0.0',
       displayName: 'Snow',
       summary: 'A package',
+      tags: ['story'],
       updatedAt: '2030-01-01T00:00:00.000Z',
     };
     mocks.readBasic.mockResolvedValue({ ...basic, sameVersionAddition: true });

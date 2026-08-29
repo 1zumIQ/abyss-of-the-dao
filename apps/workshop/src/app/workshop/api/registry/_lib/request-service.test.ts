@@ -26,6 +26,7 @@ const releaseSummary = {
   version,
   displayName: 'Winter',
   summary: 'Official winter content',
+  tags: ['story'],
   publishedAt,
 } as const;
 const exactRelease = {
@@ -35,6 +36,7 @@ const exactRelease = {
   availability: 'available',
   displayName: releaseSummary.displayName,
   summary: releaseSummary.summary,
+  tags: releaseSummary.tags,
   contentCounts: { worldbook: 1, character: 0, regex: 0, assets: 0 },
   relationCounts: { dependencies: 1, conflicts: 0 },
   hasReadme: true,
@@ -81,7 +83,7 @@ const relationsProjection = {
 
 const packageListQuery: PackageListQueryV1 = {
   schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  data: { query: null, type: 'all', cursor: null, limit: 30 },
+  data: { query: null, type: 'all', tag: null, cursor: null, limit: 30 },
 };
 const publisherQuery: PublisherPackageListQueryV1 = {
   schemaVersion: WorkshopRegistryProtocolSchemaVersion,

@@ -175,6 +175,7 @@ const draft = authoringDraftDataSchemaV1.parse({
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'A publication integration fixture.',
+  tags: ['story'],
   dependencies: { 'daoyuan.core': '^5.2.0' },
   conflicts: {},
   entries: {
@@ -963,12 +964,13 @@ async function seedRelationTargetRelease(
     await testDatabase.database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
-        content_hash, version, display_name, summary, environment,
+        content_hash, version, display_name, summary, tags, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
         published_at, availability_updated_at
       ) values (
-        $1, $2, $3, $4, $5, $6, 'Frost', 'A dependency fixture.', 'preview',
+        $1, $2, $3, $4, $5, $6, 'Frost', 'A dependency fixture.',
+        array['utility']::text[], 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
         $7, 1, 'Ed25519', 'preview-key', 'preview', $8,
         '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'
@@ -1206,6 +1208,7 @@ function registryReleaseSource() {
     availability: 'available',
     displayName: 'Snow',
     summary: 'A publication integration fixture.',
+    tags: draft.tags,
     publishedAt: '2026-07-19T01:00:00.000Z',
     counts: {
       dependencies: 1,

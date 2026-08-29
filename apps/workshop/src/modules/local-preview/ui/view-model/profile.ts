@@ -7,10 +7,14 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   diffNodeItems: 128,
   diffEntryItems: 4_096,
   diagnostics: 64,
+  diagnosticExplanations: 6,
   minimumConflictNodeIds: 128,
   minimumConflictEdgeIds: 256,
   minimumConflictUnresolvedRelationIds: 128,
 } as const);
+
+export const localPreviewViewModelTextMaxLengthV1 = 2_048;
+export const localPreviewResolutionExplanationMaxLengthV1 = 280;
 
 export type LocalPreviewViewModelProfileNameV1 =
   keyof typeof localPreviewViewModelProfileV1;

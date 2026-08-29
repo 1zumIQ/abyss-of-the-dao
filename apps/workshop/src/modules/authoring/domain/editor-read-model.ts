@@ -12,6 +12,7 @@ import {
   draftWorldbookEntrySchemaV1,
 } from '@/modules/content/domain/draft';
 import { packageVersionSchema } from '@/modules/content/domain/manifest';
+import { workshopPackageTagsSchema } from '@/modules/content/domain/package-tags';
 import {
   reviewFeedbackSchemaV1,
   validationFindingSchemaV1,
@@ -213,6 +214,7 @@ export const workshopAuthoringEditorBasicSchemaV1 = z.object({
   version: z.string(),
   displayName: packageTitleInputSchema,
   summary: packageSummaryInputSchema,
+  tags: workshopPackageTagsSchema,
   updatedAt: timestampSchema,
 });
 

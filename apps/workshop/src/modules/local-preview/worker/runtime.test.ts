@@ -502,6 +502,7 @@ async function createSignedFixture(
             : `Worker fixture release ${packageIndex}`,
         },
         summary: 'A strict Worker fixture release',
+        tags: ['utility'] as ['utility'],
         artifact: {
           sha256: fixtureArtifactSha256(packageIndex),
           byteLength: 2_048,
@@ -569,6 +570,7 @@ async function createSignedFixture(
       availability: 'available',
       displayName: releaseDocument.input.package.displayName,
       summary: releaseDocument.input.summary,
+      tags: releaseDocument.input.tags,
       publishedAt: createdAt,
       counts: {
         dependencies: 1,

@@ -1565,6 +1565,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/content/domain/package-tags.ts',
+        importPath: '@/modules/content/domain/package-tags',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/content/domain/primitives.ts',
         importPath: '@/modules/content/domain/primitives',
       },
@@ -2641,6 +2646,10 @@ const workshopEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/workshop/src/modules/registry/ui/PackageCard.tsx',
         importPath: '@/modules/registry/ui/PackageCard',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+        importPath: '@/modules/registry/ui/PackageTags',
       },
       {
         entryFile:
@@ -4941,6 +4950,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'workshop.observability.server' },
   { from: 'workshop.registry.server', to: 'workshop.validation.domain' },
   { from: 'workshop.registry.server', to: 'workshop.resolution.domain' },
+  { from: 'workshop.registry.ui', to: 'workshop.content.domain' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.ui', to: 'ui.markdown' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.ui.client' },

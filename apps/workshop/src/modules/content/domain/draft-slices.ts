@@ -66,6 +66,7 @@ const basicDraftSliceValueSchemaV1 = z.strictObject({
   version: authoringDraftDataSchemaV1.shape.version,
   displayName: authoringDraftDataSchemaV1.shape.displayName,
   summary: authoringDraftDataSchemaV1.shape.summary,
+  tags: authoringDraftDataSchemaV1.shape.tags,
 });
 
 const relationsDraftSliceValueSchemaV1 = z.strictObject({
@@ -164,6 +165,7 @@ export function readAuthoringDraftSlice(
           version: draft.version,
           displayName: draft.displayName,
           summary: draft.summary,
+          tags: draft.tags,
         },
       };
     case 'relations':

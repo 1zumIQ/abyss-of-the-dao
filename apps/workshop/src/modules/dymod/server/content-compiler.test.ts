@@ -124,6 +124,7 @@ function createContent(): SubmissionContentDataV1 {
       publisherId,
     },
     summary: 'A snow package',
+    tags: ['story'],
     dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: {},
     entries: {

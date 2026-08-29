@@ -11,8 +11,9 @@ import {
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
 import { notifyWorkshopEntryIndexStateChanged } from '../runtime/entry-index-state';
+import { registerWorkshopOpenButtonEvent } from './open-button-event';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-import { registerWorkshopOpenButton } from './open-button';
+import { registerWorkshopSlashCommand } from './slash-command';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
@@ -130,7 +131,8 @@ export async function bootstrapWorkshopTavern(
       return waitForHostApi(targetWindow);
     })();
   publishPublicApi(targetWindow, runtime, initializeGlobal);
-  registerWorkshopOpenButton(runtime.open);
+  registerWorkshopSlashCommand(options.sourceWindow, runtime.open);
+  registerWorkshopOpenButtonEvent(options.sourceWindow, runtime.open);
   return runtime;
 }
 

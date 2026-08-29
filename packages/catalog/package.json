@@ -33,6 +33,7 @@
     "./embed/protocol/workshop-tavern": "./src/embed/protocol/workshop-tavern.ts",
     "./embed/protocol/workshop-registry-authority": "./src/embed/protocol/workshop-registry-authority.ts",
     "./embed/protocol/workshop-entry-index": "./src/embed/protocol/workshop-entry-index.ts",
+    "./embed/protocol/workshop-package-tags": "./src/embed/protocol/workshop-package-tags.ts",
     "./embed/protocol/workshop-dymod/contracts": "./src/embed/protocol/workshop-dymod/contracts.ts",
     "./embed/protocol/workshop-dymod/identity-contracts": "./src/embed/protocol/workshop-dymod/identity-contracts.ts",
     "./embed/protocol/workshop-dymod/resource-inspector": "./src/embed/protocol/workshop-dymod/resource-inspector.ts",

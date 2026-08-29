@@ -104,6 +104,7 @@ export function basicFieldIdForPointer(pointer: string | null): string | null {
   if (field === 'version') return 'draft-version';
   if (field === 'displayName') return 'draft-display-name';
   if (field === 'summary') return 'draft-summary';
+  if (field === 'tags') return 'draft-tags';
   return null;
 }
 

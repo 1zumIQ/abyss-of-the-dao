@@ -89,6 +89,7 @@ describe('Workshop section-mutation HTTP handlers', () => {
         version: '1.1.0',
         displayName: 'Snow',
         summary: 'Summary',
+        tags: ['story'],
       },
     };
     const successful = createWorkshopSectionMutationHttpHandlers({

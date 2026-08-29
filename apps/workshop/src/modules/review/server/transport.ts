@@ -370,7 +370,12 @@ export function projectReviewSubmissionSectionTransport(
 
   switch (query.kind) {
     case 'package':
-      projected = { kind: query.kind, package: content.package, summary: content.summary };
+      projected = {
+        kind: query.kind,
+        package: content.package,
+        summary: content.summary,
+        tags: content.tags,
+      };
       break;
     case 'relations': {
       const items = [

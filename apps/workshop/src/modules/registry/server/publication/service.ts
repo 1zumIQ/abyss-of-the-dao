@@ -775,6 +775,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       availability: 'available' as const,
       displayName: document.package.displayName,
       summary: document.summary,
+      tags: document.tags,
       publishedAt: frozenPublishedAt,
       counts: countReleaseDocumentEntries(document),
       dependencies: document.dependencies,

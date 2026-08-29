@@ -134,6 +134,7 @@ export async function fingerprintPackageListQuery(
     schemaVersion: PackageListCursorSchemaVersion,
     query: scope.query,
     type: scope.type,
+    tag: scope.tag,
     publisherId: scope.publisherId,
   }));
 }
