@@ -3,18 +3,33 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { WorkshopRebaselineError } from './rebaseline-errors';
 import {
-  readWorkshopRebaselineUploadGrantExpiresAt,
+  readWorkshopRebaselineUploadGrantDrainRemainingMilliseconds,
+  workshopRebaselineDatabaseResetSql,
 } from './rebaseline-operator';
 
 const databases: PGlite[] = [];
+const operationId = '019d3c73-b0b1-7d63-8613-5b221f97ac43';
 
-async function createUploadIntentDatabase(column: string): Promise<PGlite> {
+async function createFencedDatabase(
+  fenceAge: string,
+  applicationSchema = '',
+): Promise<PGlite> {
   const database = new PGlite();
   databases.push(database);
   await database.exec(`
-CREATE TABLE workshop_image_upload_intents (
-  ${column}
-)
+CREATE SCHEMA workshop_rebaseline;
+CREATE TABLE workshop_rebaseline.control (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton = true),
+  payload jsonb NOT NULL,
+  updated_at timestamptz NOT NULL
+);
+INSERT INTO workshop_rebaseline.control (singleton, payload, updated_at)
+VALUES (
+  true,
+  '{"operationId":"${operationId}","phase":"fenced"}'::jsonb,
+  statement_timestamp() - interval '${fenceAge}'
+);
+${applicationSchema}
 `);
   return database;
 }
@@ -35,72 +50,61 @@ afterEach(async () => {
 });
 
 describe('Workshop rebaseline upload drain', () => {
-  it('waits for the latest current upload deadline', async () => {
-    const database = await createUploadIntentDatabase(
-      'upload_deadline_at timestamptz NOT NULL',
-    );
-    await database.exec(`
-INSERT INTO workshop_image_upload_intents (upload_deadline_at)
-VALUES ('2030-01-01T00:01:00Z'), ('2030-01-01T00:03:00Z')
-`);
-
-    await expect(readWorkshopRebaselineUploadGrantExpiresAt(
-      session(database),
-    )).resolves.toBe(Date.parse('2030-01-01T00:03:00Z'));
-  });
-
-  it('rejects the discarded upload-token expiry lineage', async () => {
-    const database = await createUploadIntentDatabase(
-      'upload_token_expires_at timestamptz NOT NULL',
-    );
-    await database.exec(`
-INSERT INTO workshop_image_upload_intents (upload_token_expires_at)
-VALUES ('2030-01-01T00:02:00Z')
-`);
-
-    const failure = await readWorkshopRebaselineUploadGrantExpiresAt(
-      session(database),
-    ).catch((error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(WorkshopRebaselineError);
-    expect(failure).toMatchObject({
-      code: 'UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID',
-      mutationPerformed: false,
-    });
-  });
-
-  it('uses only the current upload deadline when legacy bytes coexist', async () => {
-    const database = await createUploadIntentDatabase(`
-upload_deadline_at timestamptz NOT NULL,
-upload_token_expires_at timestamptz NOT NULL
-`);
-    await database.exec(`
+  it('drains from the persisted fence without reading the discarded schema', async () => {
+    const database = await createFencedDatabase('0 seconds', `
+CREATE TABLE workshop_image_upload_intents (
+  created_at timestamptz NOT NULL,
+  upload_token_expires_at timestamptz NOT NULL,
+  CONSTRAINT workshop_upload_intents_ttl CHECK (
+    upload_token_expires_at > created_at
+    AND upload_token_expires_at <= created_at + interval '10 minutes'
+  )
+);
 INSERT INTO workshop_image_upload_intents (
-  upload_deadline_at,
+  created_at,
   upload_token_expires_at
 )
-VALUES ('2030-01-01T00:03:00Z', '2030-01-01T00:02:00Z')
+VALUES (statement_timestamp(), statement_timestamp() + interval '10 minutes');
 `);
 
-    await expect(readWorkshopRebaselineUploadGrantExpiresAt(
+    const remaining = await readWorkshopRebaselineUploadGrantDrainRemainingMilliseconds(
       session(database),
-    )).resolves.toBe(Date.parse('2030-01-01T00:03:00Z'));
+      operationId,
+    );
+
+    expect(remaining).toBeGreaterThanOrEqual(600_000);
+    expect(remaining).toBeLessThanOrEqual(605_000);
+
+    await database.exec(workshopRebaselineDatabaseResetSql);
+    const table = await database.query<{ tableName: string | null }>(`
+SELECT to_regclass('public.workshop_image_upload_intents')::text AS "tableName"
+`);
+    expect(table.rows).toEqual([{ tableName: null }]);
   });
 
-  it.each([
-    ['no current expiry column', 'created_at timestamptz NOT NULL'],
-    ['a parseable but incorrectly typed column', 'upload_deadline_at text NOT NULL'],
-    ['a nullable expiry column', 'upload_deadline_at timestamptz'],
-  ])('fails closed for %s', async (_case, column) => {
-    const database = await createUploadIntentDatabase(column);
+  it('resumes the bounded drain from the persisted fence timestamp', async () => {
+    const database = await createFencedDatabase('9 minutes 30 seconds');
 
-    const failure = await readWorkshopRebaselineUploadGrantExpiresAt(
+    const remaining = await readWorkshopRebaselineUploadGrantDrainRemainingMilliseconds(
       session(database),
+      operationId,
+    );
+
+    expect(remaining).toBeGreaterThanOrEqual(30_000);
+    expect(remaining).toBeLessThanOrEqual(35_000);
+  });
+
+  it('fails closed when the fenced control does not belong to the operation', async () => {
+    const database = await createFencedDatabase('0 seconds');
+
+    const failure = await readWorkshopRebaselineUploadGrantDrainRemainingMilliseconds(
+      session(database),
+      '019d3c73-b0b1-7d63-8613-5b221f97ac44',
     ).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WorkshopRebaselineError);
     expect(failure).toMatchObject({
-      code: 'UPLOAD_GRANT_EXPIRY_SCHEMA_INVALID',
+      code: 'UPLOAD_GRANT_DRAIN_CONTROL_INVALID',
       mutationPerformed: false,
     });
   });

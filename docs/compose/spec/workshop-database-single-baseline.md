@@ -45,7 +45,9 @@ SQL、旧 snapshot、历史 hash、兼容 reader、alias、双写或能继续旧
   与 second-apply 验证、兼容 Worker checkpoint、空 Registry rebuild/smoke 后才释放 fence。
 - 删除仅服务第三步旧 Raw/GC staging 的 `asset-in-place` operator 分支、control payload 字段、Cloudflare
   retained-inventory helper 与测试。唯一 operator operation 是显式 `--destructive-reset`；`--apply` 仍需
-  单独授权且不得因本规格自动执行。
+  单独授权且不得因本规格自动执行。purge 前的 upload-grant drain 从持久 fence checkpoint 起按所有旧
+  lineage 允许的十分钟最大期限加安全余量等待，不读取任一历史或当前业务表 expiry 列；恢复执行复用同一
+  checkpoint，不重新引入 schema compatibility reader。
 - 本轮只修改并验证本地代码和生成物，不连接或写入 Preview/Production Neon，不删除 R2，不写 Registry、
   Queue 或 Workflow，不部署、不发布、不 push。远端重建是否执行及其环境顺序是后续独立授权事项。
 

@@ -566,7 +566,8 @@ Preview R2 reset，因此使用第 2 条路径。该授权不适用于 Productio
 1. 部署/入口/Workflow/maintenance 保持冻结，锁定新 artifact；
 2. 执行 fresh preflight 并作出 go 决定，取得环境唯一 advisory lock，创建持久化 control
    record，并把数据库默认事务设为只读；新的连接也必须实测为只读；
-3. 等待已签发 upload grant 到期，紧邻重验没有 active Workflow、非空闲连接、打开事务或
+3. 从持久 fence checkpoint 起按所有旧 lineage 的十分钟最大期限加安全余量等待已签发 upload grant
+   到期，不读取旧或当前业务表的 expiry 列；随后紧邻重验没有 active Workflow、非空闲连接、打开事务或
    非终态 work，并完整分页固定两只环境专用 bucket 的精确对象清单；
 4. 先删除清单中的精确 R2 对象并回读两只 bucket 均为空；对象删除失败时保留数据库及其
    ledger，不得开始数据库 reset；
@@ -930,7 +931,8 @@ gate 同时通过时，apply 顺序固定如下，不能跳步或重排：
 
 1. 动作紧邻地重跑只读 preflight；
 2. 取得唯一 operator lock，创建或验证 control record，并建立持久化数据库只读 fence；
-3. 等待 upload grant 到期，再次确认 Workflow、non-idle connection、事务与非终态 work 归零；
+3. 从持久 fence checkpoint 起完成 source-schema-independent 的十分钟加安全余量 upload grant drain，
+   再次确认 Workflow、non-idle connection、事务与非终态 work 归零；
 4. 完整分页生成两个固定 bucket 的精确对象清单，并保留数据库账本证据；
 5. 先删除精确外部对象；
 6. 回读确认对应环境的两个 bucket 已空；
