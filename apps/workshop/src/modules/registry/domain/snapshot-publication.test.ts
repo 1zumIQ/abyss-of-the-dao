@@ -34,6 +34,7 @@ const release = {
   availability: 'available',
   displayName: 'Publication fixture',
   summary: 'A frozen Registry publication source',
+  tags: ['story'],
   publishedAt: '2026-07-20T00:00:00.000Z',
   counts: {
     dependencies: 1,

@@ -4,6 +4,11 @@ import type { FormEvent } from 'react';
 
 import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
 import type { PackageListQueryScopeV1 } from '@/modules/registry/domain/contracts';
+import {
+  isWorkshopPackageTagId,
+  WORKSHOP_PACKAGE_TAG_DEFINITIONS,
+  type WorkshopPackageTagId,
+} from '@/modules/content/domain/package-tags';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -17,29 +22,33 @@ function readFormValue(form: HTMLFormElement, name: string): string {
 }
 
 /**
- * Desktop directory filters. Submitting updates the URL query/type keys
+ * Desktop directory filters. Submitting updates the URL query/type/tag keys
  * shallowly through the owning page and re-queries the client registry
  * session; the same URL state drives the mobile chrome and pagination.
  */
 export function DirectoryFilters({
   query,
   setQuery,
+  setTag,
   setType,
 }: Readonly<{
   query: PublicDirectoryQuery;
   setQuery: (query: string | null) => void;
+  setTag: (tag: WorkshopPackageTagId | null) => void;
   setType: (type: PackageListQueryScopeV1['type']) => void;
 }>) {
-  const active = query.query !== null || query.type !== 'all';
+  const active = query.query !== null || query.type !== 'all' || query.tag !== null;
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const rawQuery = readFormValue(event.currentTarget, 'query').trim();
     const typeValue = readFormValue(event.currentTarget, 'type');
+    const tagValue = readFormValue(event.currentTarget, 'tag');
     setQuery(rawQuery === '' ? null : rawQuery);
     if (DIRECTORY_TYPE_OPTIONS.some((option) => option.value === typeValue)) {
       setType(typeValue as (typeof DIRECTORY_TYPE_OPTIONS)[number]['value']);
     }
+    setTag(isWorkshopPackageTagId(tagValue) ? tagValue : null);
   }
 
   return (
@@ -69,6 +78,18 @@ export function DirectoryFilters({
           </option>
         ))}
       </select>
+      <label className="sr-only" htmlFor="workshop-tag">主题标签</label>
+      <select
+        className="c-select"
+        id="workshop-tag"
+        name="tag"
+        defaultValue={query.tag ?? ''}
+      >
+        <option value="">全部主题</option>
+        {WORKSHOP_PACKAGE_TAG_DEFINITIONS.map(({ id, label }) => (
+          <option key={id} value={id}>{label}</option>
+        ))}
+      </select>
       <button className="c-button" type="submit">搜索</button>
       {active ? (
         <button
@@ -77,6 +98,7 @@ export function DirectoryFilters({
           onClick={() => {
             setQuery(null);
             setType('all');
+            setTag(null);
           }}
         >
           清除

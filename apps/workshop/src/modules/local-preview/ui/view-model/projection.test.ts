@@ -181,6 +181,7 @@ function characterIndex(
         publisher: null,
         releases: [{
           version: '1.0.0',
+          displayName: '角色扩展',
           availability: 'available',
           artifact: { sha256: 'd'.repeat(64) },
           dependencies: { [WORKSHOP_INJECTION_ID]: '^5.3.0' },
@@ -388,6 +389,17 @@ describe('local preview projection historical diagnostics', () => {
       state: 'blocked',
       minimumConflict: null,
     });
+    expect(projection.overlay.items.find(({ code }) => (
+      code === 'DEPENDENCY_UNSATISFIABLE'
+    ))).toMatchObject({
+      explanations: [
+        '“角色扩展” v1.0.0 需要“Workshop 角色池注入”满足 ^5.3.0，但当前方案没有可同时满足的版本。',
+      ],
+    });
+    expect(projection.overlay.accessibleText).toContain(
+      '“角色扩展” v1.0.0 需要“Workshop 角色池注入”满足 ^5.3.0',
+    );
+    expect(projection.overlay.accessibleText).not.toContain(CHARACTER_MOD_ID);
     expect(missingDependency).toMatchObject({ attention: 'blocked' });
     expect(projection.graph.componentChoices).toEqual([
       expect.objectContaining({

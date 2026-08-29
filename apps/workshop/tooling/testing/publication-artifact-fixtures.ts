@@ -69,6 +69,7 @@ export function createPublicationArtifactTestFixture() {
   const content = submissionContentDataSchemaV1.parse({
     package: dymod.packageIdentity,
     summary: 'Snow package',
+    tags: ['story'],
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     entries: {

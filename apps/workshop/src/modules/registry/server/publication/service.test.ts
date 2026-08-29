@@ -76,6 +76,7 @@ vi.mock('./release-document-projector', async (importOriginal) => {
         publisherId,
       },
       summary: 'Registry publication service fixture',
+      tags: ['story'],
       artifact: {
         sha256: 'a'.repeat(64),
         byteLength: 1_024,
@@ -289,6 +290,7 @@ function finalizationFixture(): PublicationFinalizationRead {
       publisherId,
     },
     summary: 'Registry publication service fixture',
+    tags: ['story'] as ['story'],
     dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
     conflicts: {},
     entries: {

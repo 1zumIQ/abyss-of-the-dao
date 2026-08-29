@@ -48,13 +48,14 @@ async function seedRelease(input: Readonly<{
   await database.query(`
     insert into workshop_package_releases (
       release_id, release_publication_id, build_id, package_record_id,
-      content_hash, version, display_name, summary, environment,
+      content_hash, version, display_name, summary, tags, environment,
       manifest_envelope, manifest_hash, manifest_byte_length,
       signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
       published_at, yanked_at,
       yanked_by_profile_id, availability_revision, availability_updated_at
     ) values (
-      $1, $2, $3, $4, $5, $6, 'Snow', 'Snow package', 'preview',
+      $1, $2, $3, $4, $5, $6, 'Snow', 'Snow package',
+      array[]::text[], 'preview',
       '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
       $5, 1, 'Ed25519', 'preview-key', 'preview', $7,
       $8, $9, $10, $11, $12

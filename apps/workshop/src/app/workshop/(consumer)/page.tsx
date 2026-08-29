@@ -42,7 +42,7 @@ export default async function WorkshopDirectoryPage() {
   await waitForWorkshopPublicDirectoryRequest();
   let result;
   try {
-    result = await loadPublicPackageDirectory(null, 'all', null);
+    result = await loadPublicPackageDirectory(null, 'all', null, null);
   } catch (error) {
     if (isPublicRegistryNotFound(error)) notFound();
     throw error;

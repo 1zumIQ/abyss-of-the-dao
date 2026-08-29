@@ -11,9 +11,11 @@ import {
   type WorkshopAuthoringEditorBasicV1,
 } from '@/modules/authoring/domain';
 import {
+  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   packageSummarySchema,
   packageTitleSchema,
   packageVersionSchema,
+  workshopPackageTagsSchema,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@/modules/content/domain';
@@ -26,9 +28,13 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
 import { PackageCoverControl } from './PackageCoverControl';
+import { PackageTagSelector } from './PackageTagSelector';
 
 
-type BasicValue = Pick<WorkshopAuthoringEditorBasicV1, 'version' | 'displayName' | 'summary'>;
+type BasicValue = Pick<
+  WorkshopAuthoringEditorBasicV1,
+  'version' | 'displayName' | 'summary' | 'tags'
+>;
 
 function byteLength(value: BasicValue): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -53,7 +59,12 @@ export function BasicInformationForm({
       const loaded = await getBasicSection(initial.draftId);
       return {
         revision: loaded.revision,
-        value: { version: loaded.version, displayName: loaded.displayName, summary: loaded.summary },
+        value: {
+          version: loaded.version,
+          displayName: loaded.displayName,
+          summary: loaded.summary,
+          tags: loaded.tags,
+        },
       };
     },
     save: (value: BasicValue, expectedRevision: number) => (
@@ -62,7 +73,12 @@ export function BasicInformationForm({
   }), [initial.draftId]);
   const controller = useDraftSection<BasicValue>('basic', {
     revision: initial.revision,
-    value: { version: initial.version, displayName: initial.displayName, summary: initial.summary },
+    value: {
+      version: initial.version,
+      displayName: initial.displayName,
+      summary: initial.summary,
+      tags: initial.tags,
+    },
   }, adapter);
   useAutosave(controller);
   useDraftWebMcpSectionPort({
@@ -75,6 +91,7 @@ export function BasicInformationForm({
   const versionResult = packageVersionSchema.safeParse(value.version);
   const displayNameResult = packageTitleSchema.safeParse(value.displayName);
   const summaryResult = packageSummarySchema.safeParse(value.summary);
+  const tagsResult = workshopPackageTagsSchema.safeParse(value.tags);
   const bytes = byteLength(value);
   const bytesExceeded = bytes > WORKSHOP_EDITOR_BASIC_MAX_BYTES;
   const versionIssues = useAuthoringFieldIssues({
@@ -89,6 +106,10 @@ export function BasicInformationForm({
     area: 'package',
     pointer: '/summary',
   });
+  const tagIssues = useAuthoringFieldIssues({
+    area: 'package',
+    pointer: '/tags',
+  });
   // blur 后就地显示校验错误;自动保存照常进行,不被错误态拦截。
   const versionError = versionIssues[0]?.message
     ?? (touched.has('version') && !versionResult.success ? '请输入不带前缀的三段版本号。' : null);
@@ -99,6 +120,10 @@ export function BasicInformationForm({
   const summaryError = summaryIssues[0]?.message
     ?? (touched.has('summary') && !summaryResult.success
       ? `简介不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH} 个字符。`
+      : null);
+  const tagsError = tagIssues[0]?.message
+    ?? (!tagsResult.success
+      ? `请选择不超过 ${WORKSHOP_PACKAGE_TAG_MAX_COUNT} 个受支持的主题标签。`
       : null);
 
   useEffect(() => {
@@ -211,6 +236,14 @@ export function BasicInformationForm({
               onBlur={() => blur('summary')}
             />
             {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
+          </Field>
+          <Field data-invalid={tagsError !== null} className="c-basic__field--full">
+            <PackageTagSelector
+              disabled={!editable}
+              value={value.tags}
+              onChange={(tags) => change('tags', tags)}
+            />
+            {tagsError ? <FieldError>{tagsError}</FieldError> : null}
           </Field>
         </div>
         <PackageCoverControl editable={editable} initial={initialAssets} />

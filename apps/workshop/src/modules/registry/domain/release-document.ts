@@ -21,6 +21,7 @@ import {
   normalizedTextSchema,
   packageSummarySchema,
   sha256Schema,
+  workshopPackageTagsSchema,
 } from '@/modules/content/domain';
 import {
   assetPathSchemaV1,
@@ -126,6 +127,7 @@ const releaseDocumentAssetBaseSchema = z.strictObject({
 const releaseDocumentObjectBaseShape = {
   package: packageIdentitySchemaV1,
   summary: packageSummarySchema,
+  tags: workshopPackageTagsSchema,
   artifact: registryArtifactIdentitySchemaV1,
   dependencies: registryRelationMapSchemaV1,
   conflicts: registryRelationMapSchemaV1,

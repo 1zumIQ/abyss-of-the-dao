@@ -26,7 +26,10 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
-import { localPreviewProjectionSchemaV1 } from './contracts';
+import {
+  localPreviewDiagnosticOverlayViewModelSchemaV1,
+  localPreviewProjectionSchemaV1,
+} from './contracts';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_ID = 'daoyuan.optional';
@@ -199,6 +202,15 @@ function state(): LocalPreviewProposalStateV1 {
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_CONFLICT'],
       incompleteReason: null,
+      reasons: [{
+        schemaVersion: 1,
+        kind: 'conflict',
+        sourceNodeId: CHANGED_ID,
+        sourceVersion: '2.0.0',
+        targetNodeId: BLOCKED_ID,
+        range: '^1.0.0',
+        targetVersions: ['1.0.0'],
+      }],
     },
     sessionRevision: 4,
     usedActionIds: [],
@@ -984,6 +996,7 @@ describe('local preview UI view models', () => {
         diagnosticCodes: ['DECLARED_CONFLICT'],
         nodeIds: [conflictEdge.targetNodeId, 'missing', conflictEdge.sourceNodeId],
         edgeIds: ['missing', conflictEdge.edgeId],
+        explanations: [],
       },
     });
 
@@ -1216,6 +1229,76 @@ describe('local preview UI view models', () => {
     }
   });
 
+  it('requires explanation evidence for an unsatisfiable dependency overlay', () => {
+    const proposal = contextState('pending');
+    const unsatisfiableVerdict: LocalPreviewVerdictResultV1 = {
+      status: 'verdict',
+      verdict: 'invalid',
+      reason: null,
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+    };
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      readOnly: false,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: unsatisfiableVerdict,
+      registryIndex: contextIndex(),
+    });
+
+    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+    })).toThrowError(TypeError);
+
+    for (const explanations of [
+      [''],
+      ['重复说明。', '重复说明。'],
+      ['过'.repeat(281)],
+    ]) {
+      expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+        graph,
+        verdict: unsatisfiableVerdict,
+        diagnosticEvidence: {
+          diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+          nodeIds: [],
+          edgeIds: [],
+          explanations,
+        },
+      })).toThrowError(TypeError);
+    }
+
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: ['扩展 A 需要扩展 B 1.x，但当前固定为 2.0.0。'],
+      },
+    });
+
+    expect(() => localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay))
+      .not.toThrow();
+
+    const boundedOverlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: unsatisfiableVerdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: Array.from(
+          { length: localPreviewViewModelProfileV1.diagnosticExplanations },
+          (_, index) => `${index}${'界'.repeat(279)}`,
+        ),
+      },
+    });
+
+    expect(() => localPreviewDiagnosticOverlayViewModelSchemaV1.parse(boundedOverlay))
+      .not.toThrow();
+  });
+
   it('fails closed instead of truncating an over-profile projection', () => {
     const oversizedNodeDiff = {
       nodes: Array.from(
@@ -1276,6 +1359,20 @@ describe('local preview UI view models', () => {
           (_, index) => `node-${index}`,
         ),
         edgeIds: [],
+        explanations: [],
+      },
+    })).toThrowError(LocalPreviewViewModelProfileError);
+    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: graph.verdict,
+      diagnosticEvidence: {
+        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+        nodeIds: [],
+        edgeIds: [],
+        explanations: Array.from(
+          { length: localPreviewViewModelProfileV1.diagnosticExplanations + 1 },
+          (_, index) => `说明 ${index}`,
+        ),
       },
     })).toThrowError(LocalPreviewViewModelProfileError);
   });
@@ -1420,6 +1517,20 @@ describe('local preview UI view models', () => {
     })).toThrow();
     const firstOverlayItem = overlay.items[0];
     if (!firstOverlayItem) throw new TypeError('Expected an overlay item');
+    const {
+      explanations,
+      ...overlayItemWithoutExplanations
+    } = firstOverlayItem;
+    expect(explanations).toEqual([]);
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: {
+        ...overlay,
+        items: overlay.items.map((item) => item === firstOverlayItem
+          ? overlayItemWithoutExplanations
+          : item),
+      },
+    })).toThrow();
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       overlay: {

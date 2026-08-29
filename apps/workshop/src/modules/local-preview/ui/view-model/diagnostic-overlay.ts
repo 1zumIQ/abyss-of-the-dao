@@ -5,7 +5,11 @@ import {
 } from '@/modules/local-preview/domain';
 
 import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
-import { assertLocalPreviewViewModelProfileV1 } from './profile';
+import {
+  assertLocalPreviewViewModelProfileV1,
+  localPreviewResolutionExplanationMaxLengthV1,
+  localPreviewViewModelTextMaxLengthV1,
+} from './profile';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
@@ -17,6 +21,7 @@ export type LocalPreviewDiagnosticEvidenceV1 = Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
   unresolvedRelationIds?: readonly string[];
+  explanations: readonly string[];
 }>;
 
 export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
@@ -27,6 +32,7 @@ export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
   unresolvedRelationIds: readonly string[];
+  explanations: readonly string[];
   accessibleText: string;
 }>;
 
@@ -523,6 +529,46 @@ function overlayCopy(
   return ['检查完成', '没有发现问题。'];
 }
 
+function requireUnsatisfiableDependencyExplanations(
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
+  diagnosticEvidence: LocalPreviewDiagnosticEvidenceV1 | null | undefined,
+): readonly string[] {
+  if (!diagnosticCodes.includes('DEPENDENCY_UNSATISFIABLE')) {
+    return Object.freeze([]);
+  }
+  if (
+    !diagnosticEvidence
+    || !diagnosticEvidence.diagnosticCodes.includes('DEPENDENCY_UNSATISFIABLE')
+    || diagnosticEvidence.explanations.length === 0
+  ) {
+    throw new TypeError(
+      'An unsatisfiable dependency diagnostic requires explanation evidence',
+    );
+  }
+  const seen = new Set<string>();
+  for (const explanation of diagnosticEvidence.explanations) {
+    if (
+      typeof explanation !== 'string'
+      || explanation.length === 0
+      || explanation.length > localPreviewResolutionExplanationMaxLengthV1
+      || seen.has(explanation)
+    ) {
+      throw new TypeError(
+        'Unsatisfiable dependency explanations must be unique bounded text',
+      );
+    }
+    seen.add(explanation);
+  }
+  return diagnosticEvidence.explanations;
+}
+
+function requireBoundedViewModelText(value: string): string {
+  if (value.length === 0 || value.length > localPreviewViewModelTextMaxLengthV1) {
+    throw new TypeError('Local preview view-model text exceeds its profile');
+  }
+  return value;
+}
+
 /** Creates a bounded overlay without inventing node ownership for global findings. */
 export function createLocalPreviewDiagnosticOverlayViewModelV1(
   input: LocalPreviewDiagnosticOverlayInputV1,
@@ -537,6 +583,10 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
   );
   for (const evidence of [input.diagnosticEvidence, input.minimumConflict]) {
     if (!evidence) continue;
+    assertLocalPreviewViewModelProfileV1(
+      'diagnosticExplanations',
+      evidence.explanations.length,
+    );
     assertLocalPreviewViewModelProfileV1(
       'minimumConflictNodeIds',
       evidence.nodeIds.length,
@@ -565,6 +615,11 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     ...(input.diagnosticEvidence?.diagnosticCodes ?? []),
     ...(input.minimumConflict?.diagnosticCodes ?? []),
   ]) as readonly LocalPreviewVerdictDiagnosticCode[];
+  const unsatisfiableDependencyExplanations =
+    requireUnsatisfiableDependencyExplanations(
+      diagnosticCodes,
+      input.diagnosticEvidence,
+    );
   const items = diagnosticCodes.map((code): LocalPreviewDiagnosticOverlayItemV1 => {
     const presentation = localPreviewDiagnosticPresentationV1[code];
     const usesConflictEvidence = conflictEvidenceCodes.has(code);
@@ -580,6 +635,12 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
       explicitCodes,
       explicit,
     );
+    const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
+      ? unsatisfiableDependencyExplanations
+      : Object.freeze([]);
+    const explanationText = explanations.length > 0
+      ? `以下条件无法同时满足。${explanations.join('')}`
+      : '';
     return {
       code,
       ...presentation,
@@ -587,7 +648,10 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
         ? 'warning' as const
         : 'blocked' as const,
       ...references,
-      accessibleText: `${presentation.title}。${presentation.description}`,
+      explanations,
+      accessibleText: requireBoundedViewModelText(
+        `${presentation.title}。${explanationText}${presentation.description}`,
+      ),
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
@@ -611,6 +675,9 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
   const highlightedUnresolvedRelationIds = uniqueSortedViewModelText(items.flatMap(
     ({ unresolvedRelationIds }) => unresolvedRelationIds,
   ));
+  const resolutionExplanationText = items.find(({ code }) => (
+    code === 'DEPENDENCY_UNSATISFIABLE'
+  ))?.explanations.join('') ?? '';
   return freezeLocalPreviewViewModel({
     state,
     title,
@@ -621,6 +688,8 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     highlightedNodeIds,
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
-    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}`,
+    accessibleText: requireBoundedViewModelText(
+      `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}${resolutionExplanationText}`,
+    ),
   }) as LocalPreviewDiagnosticOverlayViewModelV1;
 }

@@ -16,15 +16,16 @@ describe('Workshop Registry query parsing', () => {
       '/workshop/api/registry/packages',
     ))).toEqual({
       schemaVersion: 1,
-      data: { query: null, type: 'all', cursor: null, limit: 30 },
+      data: { query: null, type: 'all', tag: null, cursor: null, limit: 30 },
     });
     expect(parseWorkshopRegistryPackageListQuery(request(
-      '/workshop/api/registry/packages?schemaVersion=1&query=%20cafe%CC%81%20%09snow%20%20&type=mod&cursor=abc_123&limit=100',
+      '/workshop/api/registry/packages?schemaVersion=1&query=%20cafe%CC%81%20%09snow%20%20&type=mod&tag=character&cursor=abc_123&limit=100',
     ))).toEqual({
       schemaVersion: 1,
       data: {
         query: 'café snow',
         type: 'mod',
+        tag: 'character',
         cursor: 'abc_123',
         limit: 100,
       },
@@ -36,6 +37,8 @@ describe('Workshop Registry query parsing', () => {
     '?type=mod&type=mod',
     '?schemaVersion=2',
     '?type=MOD',
+    '?tag=unknown',
+    '?tag=story&tag=visual',
     '?limit=0',
     '?limit=01',
     '?limit=101',

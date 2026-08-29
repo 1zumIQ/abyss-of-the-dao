@@ -3,6 +3,7 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
+import { workshopPackageTagsSchema } from '../workshop-package-tags';
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
@@ -421,6 +422,7 @@ export const workshopReleaseDocumentSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
   package: workshopDymodPackageIdentitySchemaV1,
   summary: packageSummarySchema,
+  tags: workshopPackageTagsSchema,
   artifact: workshopTavernArtifactIdentitySchemaV1,
   dependencies: relationMapSchema,
   conflicts: relationMapSchema,

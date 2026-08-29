@@ -5,6 +5,7 @@ export * from './draft-entry-identity';
 export * from './entries';
 export * from './manifest';
 export * from './manifest-semantic-validation';
+export * from './package-tags';
 export * from './primitives';
 export * from './published-worldbook-entity';
 export * from './release-identity';

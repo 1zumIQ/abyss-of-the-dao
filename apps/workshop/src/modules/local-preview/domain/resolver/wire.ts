@@ -213,7 +213,9 @@ export const localPreviewSolverOutputSchemaV1 = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('unsatisfiable'),
     schemaVersion: z.literal(LocalPreviewSolverWireSchemaVersion),
-    reasons: z.array(solverReasonSchemaV1).max(LOCAL_PREVIEW_SOLVER_MAX_REASONS_V1),
+    reasons: z.array(solverReasonSchemaV1)
+      .min(1)
+      .max(LOCAL_PREVIEW_SOLVER_MAX_REASONS_V1),
     metrics: solverMetricsSchemaV1,
   }),
   z.strictObject({

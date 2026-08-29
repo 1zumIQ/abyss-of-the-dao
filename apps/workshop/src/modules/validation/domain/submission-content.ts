@@ -24,6 +24,7 @@ import {
   packageVersionSchema,
   regexEntrySchemaV1,
   semverRangeSchema,
+  workshopPackageTagsSchema,
   worldbookEntitySchemaV1,
   type DraftEntryV1,
 } from '@/modules/content/domain';
@@ -141,6 +142,7 @@ export const submissionProjectionSourceSchemaV1 = z.strictObject({
 export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
   summary: packageSummarySchema,
+  tags: workshopPackageTagsSchema,
   dependencies: z.record(labelSchema, semverRangeSchema).refine(
     (relations) => Object.keys(relations).length > 0,
     { message: 'A submission must declare at least one dependency' },
@@ -334,6 +336,7 @@ export function projectAuthoringDraftToSubmissionContent(
   const candidate = {
     package: packageIdentity(source),
     summary: draft.summary,
+    tags: [...draft.tags],
     dependencies: { ...draft.dependencies },
     conflicts: { ...draft.conflicts },
     entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (

@@ -40,6 +40,7 @@ const releaseDocument = releaseDocumentWireSchemaV1.parse({
     publisherId,
   },
   summary: 'Verified from one immutable ReleaseDocument',
+  tags: ['story'],
   artifact: {
     sha256: artifactSha256,
     byteLength: 2_048,
@@ -106,6 +107,7 @@ async function fixture(input: Readonly<{
     availability,
     displayName: document.package.displayName,
     summary: input.releaseSummary ?? document.summary,
+    tags: document.tags,
     publishedAt: '2026-07-20T00:00:00.000Z',
     counts: {
       dependencies: 1,

@@ -85,6 +85,7 @@ function createDraft(): AuthoringDraftDataV1 {
     version: '',
     displayName: '',
     summary: '',
+    tags: [],
     dependencies: { 'daoyuan.core': '' },
     conflicts: {},
     entries: {

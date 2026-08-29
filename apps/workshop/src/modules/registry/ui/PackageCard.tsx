@@ -8,6 +8,7 @@ import {
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import { PackageCardMedia } from './PackageCardMedia';
 import { PackageDownloadCount } from './PackageDownloadCount';
+import { PackageTags } from './PackageTags';
 import { PackageTypeBadge } from './PackageTypeBadge';
 import { PublisherIdentity } from './PublisherIdentity';
 
@@ -58,6 +59,7 @@ export function PackageCard({
           <span className="c-pub-card__version">v{item.latestRelease.version}</span>
         </div>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
+        <PackageTags tags={item.latestRelease.tags} />
         <div className="c-pub-card__meta">
           {showPublisher ? (
             <PublisherIdentity publisher={item.publisher} variant="compact" />

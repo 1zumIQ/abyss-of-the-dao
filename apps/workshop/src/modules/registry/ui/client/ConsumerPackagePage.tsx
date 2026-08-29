@@ -53,7 +53,7 @@ export function ConsumerPackagePage({
   }
   const release = page.detail.latestRelease;
   const back = {
-    fallbackHref: workshopDirectoryPath({ query: null, type: 'all' }),
+    fallbackHref: workshopDirectoryPath({ query: null, type: 'all', tag: null }),
     label: '返回目录',
   } as const;
   const actions = release === null ? (

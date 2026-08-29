@@ -164,6 +164,12 @@ describe('local preview verdict', () => {
         status: 'unsatisfiable',
         diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
         incompleteReason: null,
+        reasons: [{
+          schemaVersion: 1,
+          kind: 'no-versions',
+          nodeId: PACKAGE_ID,
+          allowedVersions: [],
+        }],
       }),
       verdict: invalid,
       readOnly: false,

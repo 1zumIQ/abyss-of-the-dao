@@ -415,6 +415,7 @@ export const reviewSubmissionSectionTransportSchemaV1 = z.discriminatedUnion('ki
     kind: z.literal('package'),
     package: packageIdentitySchemaV1,
     summary: submissionContentDataSchemaV1.shape.summary,
+    tags: submissionContentDataSchemaV1.shape.tags,
   }),
   z.object({
     kind: z.literal('relations'),

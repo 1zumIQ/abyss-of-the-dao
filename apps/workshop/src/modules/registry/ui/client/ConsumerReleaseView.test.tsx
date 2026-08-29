@@ -53,6 +53,7 @@ const release: ConsumerExactReleaseV1 = {
   version,
   displayName: '消费者内容包',
   summary: '一段简介',
+  tags: ['character', 'gameplay'],
   publishedAt: '2026-07-20T00:00:00.000000Z',
   availability: 'available',
   contentCounts: { worldbook: 1, character: 0, regex: 0, styles: 1, assets: 1 },
@@ -77,6 +78,7 @@ const history: ConsumerPackagePageV1['history'] = {
     version,
     displayName: release.displayName,
     summary: release.summary,
+    tags: release.tags,
     publishedAt: release.publishedAt,
     availability: 'available',
   }],
@@ -154,6 +156,7 @@ describe('ConsumerReleaseView', () => {
     renderReleaseView();
 
     const composition = screen.getByRole('navigation', { name: '内容构成' });
+    expect(screen.getByRole('list', { name: '主题标签' })).toHaveTextContent('角色玩法');
     const chips = within(composition).getAllByRole('link');
     expect(chips.map((chip) => chip.textContent)).toEqual([
       '1图片资源',

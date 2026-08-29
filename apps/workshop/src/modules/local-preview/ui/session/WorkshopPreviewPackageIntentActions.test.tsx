@@ -68,6 +68,7 @@ const item: ConsumerDirectoryItemV1 = {
     version: '3.0.0',
     displayName: 'Actions Fixture',
     summary: 'Actions fixture summary',
+    tags: ['utility'],
     publishedAt: '2026-07-20T00:00:00.000Z',
   },
   recentAvailableVersions: ['3.0.0', '2.0.0', '1.0.0'],

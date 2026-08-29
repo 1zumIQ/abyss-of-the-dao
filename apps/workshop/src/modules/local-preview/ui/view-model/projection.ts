@@ -42,6 +42,7 @@ import {
   uniqueSortedViewModelText,
 } from './shared';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
+import { createLocalPreviewResolutionExplanationsV1 } from './resolution-explanations';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 export {
@@ -500,6 +501,7 @@ function evidenceForReasons(
   reasons: readonly LocalPreviewResolutionReasonV1[],
   diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
   graph: LocalPreviewGraphViewModelV1,
+  explanations: readonly string[],
 ): LocalPreviewDiagnosticEvidenceV1 {
   const nodeIds = new Set(reasons.flatMap(reasonNodeIds));
   const edgeIds = new Set<string>();
@@ -533,20 +535,29 @@ function evidenceForReasons(
     nodeIds: uniqueSortedViewModelText(nodeIds),
     edgeIds: uniqueSortedViewModelText(edgeIds),
     unresolvedRelationIds: uniqueSortedViewModelText(unresolvedRelationIds),
+    explanations,
   });
 }
 
 function resolutionEvidenceForState(
   state: LocalPreviewProposalStateV1,
   graph: LocalPreviewGraphViewModelV1,
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): LocalPreviewDiagnosticEvidenceV1 | null {
-  if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
+  if (state.resolution.status !== 'unsatisfiable') {
     return null;
   }
   return evidenceForReasons(
     state.resolution.reasons,
     state.resolution.diagnosticCodes as readonly LocalPreviewVerdictDiagnosticCode[],
     graph,
+    createLocalPreviewResolutionExplanationsV1({
+      reasons: state.resolution.reasons,
+      hardPins: state.hardPins,
+      hardExclusions: state.hardExclusions,
+      componentExclusions: state.componentExclusions,
+      registryIndex,
+    }),
   );
 }
 
@@ -554,7 +565,7 @@ function minimumConflictForState(
   state: LocalPreviewProposalStateV1,
   graph: LocalPreviewGraphViewModelV1,
 ): LocalPreviewDiagnosticEvidenceV1 | null {
-  if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
+  if (state.resolution.status !== 'unsatisfiable') {
     return null;
   }
   const conflictReasons = state.resolution.reasons.filter((reason) => (
@@ -567,6 +578,7 @@ function minimumConflictForState(
       code === 'DEPENDENCY_CONFLICT'
     )) as readonly LocalPreviewVerdictDiagnosticCode[],
     graph,
+    Object.freeze([]),
   );
 }
 
@@ -589,7 +601,11 @@ function assembleProjection(
     registryIndex,
     packageContent,
   });
-  const diagnosticEvidence = resolutionEvidenceForState(state, graph);
+  const diagnosticEvidence = resolutionEvidenceForState(
+    state,
+    graph,
+    registryIndex,
+  );
   const minimumConflict = minimumConflictForState(state, graph);
   const projection = localPreviewProjectionSchemaV1.parse({
     kind,

@@ -167,6 +167,12 @@ describe('local preview unified diff', () => {
             status: 'unsatisfiable',
             packages: [],
             diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
+            reasons: [{
+              schemaVersion: 1,
+              kind: 'no-versions',
+              nodeId: PACKAGE_ID,
+              allowedVersions: [],
+            }],
           }),
         },
         releaseDefaults: {

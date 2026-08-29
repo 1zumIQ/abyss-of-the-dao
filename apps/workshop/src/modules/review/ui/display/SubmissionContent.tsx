@@ -11,6 +11,7 @@ import type {
   ReviewSubmissionSectionQueryV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
+import { workshopPackageTagLabel } from '@/modules/content/domain/package-tags';
 import {
   ReviewSectionLink,
   type ReviewSectionSelect,
@@ -82,6 +83,12 @@ function SelectedSection({
           <div className="c-facts__row">
             <dt>摘要</dt>
             <dd>{section.summary}</dd>
+          </div>
+          <div className="c-facts__row">
+            <dt>主题标签</dt>
+            <dd>{section.tags.length === 0
+              ? '未设置'
+              : section.tags.map(workshopPackageTagLabel).join('、')}</dd>
           </div>
         </dl>
       );

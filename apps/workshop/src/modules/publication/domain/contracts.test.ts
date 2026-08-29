@@ -303,6 +303,7 @@ function releaseFixture(): PackageReleasePrivateDataV1 {
   const content = submissionContentCodec.encode({
     package: packageIdentity,
     summary: 'A snow package',
+    tags: ['story'],
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     entries: {

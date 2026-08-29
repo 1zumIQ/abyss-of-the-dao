@@ -194,6 +194,16 @@ export function LocalPreviewDiagnosticOverlay({
                       影响：{subject}
                     </p>
                   ) : null}
+                  {item.explanations.length > 0 ? (
+                    <div className={styles.diagnosticOverlay__explanationBlock}>
+                      <p>以下条件无法同时满足：</p>
+                      <ul className={styles.diagnosticOverlay__explanations}>
+                        {item.explanations.map((explanation) => (
+                          <li key={explanation}>{explanation}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                   <p>{item.description}</p>
                 </div>
               </li>

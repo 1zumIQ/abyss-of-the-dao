@@ -510,30 +510,91 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
 type TavernFixture = {
   characterId: string;
   calls: Record<string, number>;
+  buttons: ScriptButtonFixture[];
   initialPublicApi?: unknown;
   publicApiWait?: Promise<void>;
-  emitChatChanged(): void;
+  slashCommands: Record<string, SlashCommandFixture>;
+  slashCommandRegistrations: SlashCommandFixture[];
   emitButtonClicked(name: string): void;
+  emitChatChanged(): void;
 };
 
 type ScriptButtonFixture = Readonly<{ name: string; visible: boolean }>;
 
-async function readScriptButtons(page: Page): Promise<ScriptButtonFixture[]> {
-  return page.evaluate(() => (
-    structuredClone((
-      window as typeof window & {
-        __workshopTavernFixture?: { buttons: ScriptButtonFixture[] };
-      }
-    ).__workshopTavernFixture?.buttons ?? [])
-  ));
+type SlashCommandFixture = Readonly<{
+  name: string;
+  callback(): unknown;
+  helpString: string;
+}>;
+
+type SlashCommandSourceWindowFixture = Window & Readonly<{
+  SillyTavern?: Readonly<{
+    SlashCommandParser?: Readonly<{
+      commands: Record<string, SlashCommandFixture>;
+    }>;
+  }>;
+}>;
+
+async function readWorkshopSlashCommandState(page: Page) {
+  return page.evaluate(() => {
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    }).__workshopTavernFixture;
+    const context = runner?.contentWindow as
+      | SlashCommandSourceWindowFixture
+      | undefined;
+    const commands = context?.SillyTavern?.SlashCommandParser?.commands;
+    if (!fixture || !commands) {
+      throw new TypeError('Tavern slash-command fixture is unavailable');
+    }
+    const current = commands.dymod;
+    const latest = fixture.slashCommandRegistrations.at(-1);
+    const previous = fixture.slashCommandRegistrations.at(-2);
+    return {
+      names: Object.keys(commands).sort(),
+      registrations: fixture.slashCommandRegistrations.length,
+      currentIsLatest: current === latest,
+      currentIsPrevious: previous !== undefined && current === previous,
+    };
+  });
 }
 
-async function clickScriptButton(page: Page, name: string): Promise<void> {
+async function invokeWorkshopSlashCommand(page: Page): Promise<unknown> {
+  return page.evaluate(async () => {
+    const runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    const context = runner?.contentWindow as
+      | SlashCommandSourceWindowFixture
+      | undefined;
+    const command = context?.SillyTavern?.SlashCommandParser?.commands.dymod;
+    if (!command) throw new TypeError('/dymod is unavailable');
+    return command.callback();
+  });
+}
+
+async function readConfiguredScriptButtons(
+  page: Page,
+): Promise<ScriptButtonFixture[]> {
+  return page.evaluate(() => {
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture?: TavernFixture;
+    }).__workshopTavernFixture;
+    if (!fixture) throw new TypeError('Tavern fixture is unavailable');
+    return structuredClone(fixture.buttons);
+  });
+}
+
+async function clickConfiguredScriptButton(
+  page: Page,
+  name: string,
+): Promise<void> {
   await page.evaluate((buttonName) => {
     const fixture = (window as typeof window & {
-      __workshopTavernFixture?: {
-        emitButtonClicked(name: string): void;
-      };
+      __workshopTavernFixture?: TavernFixture;
     }).__workshopTavernFixture;
     if (!fixture) throw new TypeError('Tavern fixture is unavailable');
     fixture.emitButtonClicked(buttonName);
@@ -554,7 +615,6 @@ async function installWorkshopBootstrap(
       listeners: Map<string, Set<(...args: unknown[]) => void>>;
       regexes: unknown[];
       worldbooks: Record<string, unknown[]>;
-      buttons: ScriptButtonFixture[];
     };
     const target = window as typeof window & {
       __workshopTavernFixture?: FixtureState;
@@ -568,14 +628,16 @@ async function installWorkshopBootstrap(
       listeners: new Map<string, Set<(...args: unknown[]) => void>>(),
       regexes: [],
       worldbooks: {},
-      buttons: [],
-      emitChatChanged() {
-        for (const listener of this.listeners.get('chat_id_changed') ?? []) {
+      buttons: [{ name: '道渊工坊', visible: true }],
+      slashCommands: {},
+      slashCommandRegistrations: [],
+      emitButtonClicked(name: string) {
+        for (const listener of this.listeners.get(`button-event:${name}`) ?? []) {
           listener();
         }
       },
-      emitButtonClicked(name: string) {
-        for (const listener of this.listeners.get(`button-event:${name}`) ?? []) {
+      emitChatChanged() {
+        for (const listener of this.listeners.get('chat_id_changed') ?? []) {
           listener();
         }
       },
@@ -663,12 +725,14 @@ async function installWorkshopBootstrap(
         listener: (...args: unknown[]) => void,
       ): Subscription {
         count('eventOn');
-        const isRegisteredButtonEvent = event.startsWith('button-event:')
-          && fixture.buttons.some((button) => `button-event:${button.name}` === event);
+        const isConfiguredButtonEvent = event.startsWith('button-event:')
+          && fixture.buttons.some((button) => (
+            `button-event:${button.name}` === event
+          ));
         if (
           event !== 'chat_id_changed'
           && event !== 'worldinfo_updated'
-          && !isRegisteredButtonEvent
+          && !isConfiguredButtonEvent
         ) {
           throw new Error('Unexpected fixture event');
         }
@@ -709,15 +773,21 @@ async function installWorkshopBootstrap(
         count('getButtonEvent');
         return `button-event:${name}`;
       },
-      appendInexistentScriptButtons(appended: ScriptButtonFixture[]) {
-        count('appendInexistentScriptButtons');
-        for (const button of appended) {
-          if (!fixture.buttons.some((existing) => existing.name === button.name)) {
-            fixture.buttons.push({ ...button });
-          }
-        }
-      },
       SillyTavern: {
+        SlashCommandParser: {
+          commands: fixture.slashCommands,
+          addCommandObject(command: SlashCommandFixture) {
+            count('addCommandObject');
+            fixture.slashCommands[command.name] = command;
+            fixture.slashCommandRegistrations.push(command);
+          },
+        },
+        SlashCommand: {
+          fromProps(properties: SlashCommandFixture) {
+            count('fromProps');
+            return { ...properties };
+          },
+        },
         getContext() {
           const characterData = currentCharacterData();
           return {
@@ -997,7 +1067,7 @@ async function openWorkshopThroughPublicApi(page: Page): Promise<void> {
   });
 }
 
-test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uninstall', async ({
+test('JS-Slash-Runner /dymod and configured button open the latest runtime', async ({
   baseURL,
   page,
 }) => {
@@ -1015,6 +1085,15 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await installWorkshopBootstrap(page, bootstrapUrl.toString(), {
     waitForPublicApiBeforeLoad: true,
   });
+  await expect.poll(() => readWorkshopSlashCommandState(page)).toEqual({
+    names: ['dymod'],
+    registrations: 1,
+    currentIsLatest: true,
+    currentIsPrevious: false,
+  });
+  expect(await readConfiguredScriptButtons(page)).toEqual([
+    { name: '道渊工坊', visible: true },
+  ]);
   const cachedControllerUrl = bootstrapUrl.toString().replace(
     'daoyuan-workshop.min.js',
     'daoyuan-workshop-controller.min.js',
@@ -1063,9 +1142,12 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   });
   bootstrapUrl.search = '?fixture=2';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
-  await expect.poll(() => readScriptButtons(page)).toEqual([
-    { name: '道渊工坊', visible: true },
-  ]);
+  await expect.poll(() => readWorkshopSlashCommandState(page)).toEqual({
+    names: ['dymod'],
+    registrations: 2,
+    currentIsLatest: true,
+    currentIsPrevious: false,
+  });
   expect(await readWorkshopRuntimeMounts(page)).toEqual({
     runtime: true,
     publicApi: true,
@@ -1115,6 +1197,12 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
 
   bootstrapUrl.search = '?fixture=3';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  await expect.poll(() => readWorkshopSlashCommandState(page)).toEqual({
+    names: ['dymod'],
+    registrations: 3,
+    currentIsLatest: true,
+    currentIsPrevious: false,
+  });
   await expect(workshopFrame).toHaveCount(0);
   await expect(modal).toContainText('控制器已重新加载');
   await modal.getByRole('button', { name: '重新加载' }).click();
@@ -1136,7 +1224,13 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await pageCloseButton.click();
   await expect(modal).toBeHidden();
   await expect(workshopFrame).toHaveCount(0);
-  await clickScriptButton(page, '道渊工坊');
+  await clickConfiguredScriptButton(page, '道渊工坊');
+  await expect(modal).toBeVisible();
+  await expect(pageCloseButton).toBeVisible();
+  await pageCloseButton.click();
+  await expect(modal).toBeHidden();
+  expect(await invokeWorkshopSlashCommand(page)).toBe('');
+  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
   await expect(modal).toBeVisible();
   await expect(pageCloseButton).toBeVisible();
   await page.keyboard.press('Escape');
@@ -1195,7 +1289,16 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
     return target.__workshopTavernFixture.initialPublicApi
       !== target.DaoyuanWorkshopAPI;
   })).toBe(true);
-  expect(await readScriptButtons(page)).toEqual([
+  expect(await readWorkshopSlashCommandState(page)).toEqual({
+    names: ['dymod'],
+    registrations: 4,
+    currentIsLatest: true,
+    currentIsPrevious: false,
+  });
+  expect(await readConfiguredScriptButtons(page)).toEqual([
     { name: '道渊工坊', visible: true },
   ]);
+  await clickConfiguredScriptButton(page, '道渊工坊');
+  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
+  await expect(page.locator('#daoyuan-workshop-modal')).toBeVisible();
 });

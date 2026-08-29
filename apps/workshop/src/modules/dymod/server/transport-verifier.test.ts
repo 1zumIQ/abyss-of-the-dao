@@ -119,6 +119,7 @@ async function createRegistrySnapshot(
     availability: 'available' as const,
     displayName: packageIdentity.displayName,
     summary: releaseDocument.summary,
+    tags: releaseDocument.tags,
     publishedAt: '2026-08-23T00:00:00.000Z',
     counts: {
       dependencies: Object.keys(releaseDocument.dependencies).length,
@@ -403,6 +404,7 @@ async function createVerifierFixture(
     schemaVersion: 1,
     package: source.packageIdentity,
     summary: 'Snow',
+    tags: ['story'],
     artifact,
     dependencies: source.input.manifestPayloadSource.dependencies,
     conflicts: source.input.manifestPayloadSource.conflicts,
