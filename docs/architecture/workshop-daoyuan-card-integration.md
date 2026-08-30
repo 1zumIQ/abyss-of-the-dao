@@ -240,7 +240,7 @@ Workshop Worldbook/Character inventory。Character 注册为 `type: "character"`
 facade 为 `WORKSHOP_API_STALE`。公开错误只承诺 `code`，原始诊断仍留在内部 owner；任何失败都不会
 返回部分、陈旧或伪造的空 index。卸载后的旧 facade 不可复活，后续安装创建新的冻结 API 身份。
 
-`getEntry()` 批量返回 current-only v1 Envelope。每个 entry 只包含
+`getEntry()` 批量返回 shipped v1 Envelope，当前 writer/reader 均支持 v1。每个 entry 只包含
 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`；仅当前角色关联、
 Binding、Ledger、marker 和完整物理 inventory 闭合且实际 enabled 的受控 Character / Worldbook 有资格
 进入。`primaryKeys` 只取当前受控物理 entry 的主 keys；Regex、控制词条、普通 Worldbook、

@@ -351,9 +351,9 @@ daoyuan.聚宝乾坤
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
 - 构图：`proposal.components` 是组件选择事实，`proposal.packages` 是 Package 安装事实。只有拟议 membership 中的节点进入依赖、冲突和加载图；组件成员即使全部停用，只要 owner 仍在 membership 中就继续满足依赖。`actual` 只提供真实 before 对照；actual-only 普通组件表示将停用，actual-only package 表示将物理卸载，proposal-only 节点按类型表示准备激活组件或准备安装 Package。
 - 物理可寻址性：普通 source-backed 组件只有在全部受评审成员可安全定位且开关可观测时才可被停用或激活；物理 locator 证明可操作性，不再单独证明逻辑 membership。零成员 `daoyuan.core` 由精确 CardManifest 身份确认为必选激活根。
-- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 current-only v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；core/hash 不匹配时不迁移旧 ID，普通可选组件直接从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
+- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 shipped strict v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目；当前 writer/reader 均支持 v1。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；core/hash 不匹配时不迁移旧 ID，普通可选组件直接从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
 - 实现组例外：角色池 Legacy/Workshop 两个 implementation candidates 不进入普通组件 sidecar。只要八个物理 locator 唯一且可观测，整组正文即使 modified、mixed 或 custom 也归到内容最接近的受评审 carrier；距离相同稳定选择 Legacy。只有 locator 缺失、重复、矛盾或状态不可观测才不可应用。
-- 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有独立 current-only schema；它不进入 Neon、Redis、浏览器存储或服务端 session。既有 package ledger v1-v3 reader 与迁移规则不改变。
+- 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有两个独立的 shipped strict v1 schema；它不进入 Neon、Redis、浏览器存储或服务端 session，却会持久留在 Tavern。当前 reader 分别支持各自 v1；不补回从未发布的旧 package ledger / sidecar 形状，后续版本必须迁移仍可到达的 v1 bytes。
 - 冲突：所有已激活组件都参与依赖与冲突解析；`mixed` 或 `disabled` 都不能绕过组件级关系。
 - 官方激活：普通 owner 的“激活组件”同时加入 membership 并按 Manifest 默认初始化成员；单个成员的“恢复默认”只重置该条目，不改变 membership。
 
