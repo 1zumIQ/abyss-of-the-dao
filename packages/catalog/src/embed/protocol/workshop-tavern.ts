@@ -18,7 +18,8 @@ import {
 
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
-// This protocol is the current-only browser boundary shared by Workshop and Scripts.
+// This published v1 protocol is a compatibility boundary shared by the
+// independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 /**
  * The current host contract depends on SillyTavern's single-character
