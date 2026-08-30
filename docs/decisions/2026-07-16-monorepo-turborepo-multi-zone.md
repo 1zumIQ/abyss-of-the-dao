@@ -1,5 +1,7 @@
 # ADR：迁移到 pnpm Monorepo、Turborepo 与 Next.js Multi-Zones
 
+> 发布状态修订（2026-08-30）：下文“未来独立部署的 Workshop”是 2026-07-16 的历史背景；Workshop 现已发布。发布后的契约兼容遵循 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Implemented
 >
 > 日期：2026-07-16

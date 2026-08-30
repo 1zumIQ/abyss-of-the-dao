@@ -8,6 +8,8 @@ commits: dad4efd7b523b097db32415ff69c1db3bd0f5b51..a43b2c00e, 792ec5dd0..b593fe6
 
 # 节点检查器条目卡与内容差异面板重构
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — 节点检查器的条目卡与内容差异展示按 S2 设计完成重构。条目卡提取为 `LocalPreviewEntryCard`，纯派生逻辑（标题/事实/开关文案）移入 `local-preview-entry.ts`；卡底部合并为单行——左侧变化事实、右下角紧凑动作组，「还原原版」与「查看内容变化」（披露按钮，`aria-expanded` + 旋转 chevron + `aria-controls`）不再独占整行。`LocalPreviewEntryContentDiff` 重写为卡内联展开面板：人类可读标题、「内容变化」徽章与信任说明、加载骨架（shimmer）、失败态 `role="alert"` + 重试按钮、按字段的版本窗格（已安装/原版/调整后）带语义状态点（本地修改 warning、待调整 gold）、UTF-8 字节数、缺失值淡色斜体占位与截断提示；展开卡片金色描边高亮，收起即卸载。

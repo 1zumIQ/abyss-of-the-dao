@@ -1,5 +1,7 @@
 # 道渊工坊第三方 API
 
+> 发布状态：Workshop 已于 2026-08-30 发布。本文列出的公开 facade 与 wire 版本是已发布兼容面；后续版本遵循 [Schema 演进规范](../architecture/schema-evolution.md) 与 [Workshop 发布后兼容 ADR](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 本文面向在 SillyTavern 中运行的第三方脚本与插件开发者。道渊工坊加载完成后，会提供冻结的
 `window.DaoyuanWorkshopAPI`（在浏览器中也可以通过 `globalThis.DaoyuanWorkshopAPI` 访问），用于：
 
@@ -282,7 +284,7 @@ declare global {
 
 - 全局名称 `DaoyuanWorkshopAPI`；
 - frozen `open()`、`getEntry()` 和 `getImages()` facade 的签名与本文描述的行为；
-- current-only Workshop entry index v1 与 ImageIndex v2 数据格式；
+- 已发布的 Workshop entry index v1 与 ImageIndex v2 数据格式；后续破坏性版本不能原地改变这些版本的格式或语义；
 - 本文列出的六个错误码，以及错误对象的 `code` 字段。
 
 本文未列出的内容都不是公开接口，可能随版本变化。如果需要其他能力，请向道渊工坊提出公开 API 需求，

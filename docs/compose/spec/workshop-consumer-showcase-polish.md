@@ -8,6 +8,8 @@ commits: 93bbe31af..<head>
 
 # Workshop 公开区展示打磨（画廊 / 条目 / 卡片操作 / Pin）
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — 公开区展示页按六项反馈整体打磨。消费投影契约的条目项新增 `label`（投影时从已验签内容提取 worldbook/character `displayName`、regex `scriptName`），条目区改为按类型分组（世界书/角色/正则）的紧凑行卡，行标题为展示名，entry id 降级到「详细设置」抽屉元信息；有界分页保留。图片资源重写为横向虚拟条带画廊：统一视觉高度、宽度随宽高比自适应，左右圆形按钮按视口步进滚动，挂载即自动补齐全量资源清单（全集 ≤100，至多一次额外 worker 查询），灯箱以全集计数浏览且不跨过未就绪槽位；资源章节不再需要翻页器。

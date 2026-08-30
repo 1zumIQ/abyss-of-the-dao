@@ -8,6 +8,8 @@ commits: d0f6ac6d6ea6189d3d5e0a45eca3547ed6c19ff4..506a66bb99363735def261c92d997
 
 # Workshop Version Authority v1 Rebaseline
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — Workshop 首发前的 37 个根版本权威（原 36 项加 Installation Ledger）已原子

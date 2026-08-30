@@ -1,5 +1,7 @@
 # Workshop 与《道渊》角色卡集成设计
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。Tavern durable state 与跨交付单元协议的后续演进须遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：已实现；目标 Tavern 运行验收待完成
 >
 > 日期：2026-08-17
@@ -205,8 +207,8 @@ realm、tier 或 beauty eligibility 元数据。
 中的 entry 内容一致；Image URL 还须与签名 `.dymod` manifest 的 asset/blob 闭包精确一致，
 才能写入 durable ledger。相同 release 只有在当前 ledger 已保存同一
 `kind + entryId + displayName + ordered images` inventory 时才可免传 ReleaseDocument；缺名、缺图或内容不同都
-必须重新传输并验证，不能信任 iframe plan 单独提供的值。Workshop 尚未上线，ledger 只读取
-当前 schema，旧版本和旧图片形状直接失败关闭，不执行迁移。
+必须重新传输并验证，不能信任 iframe plan 单独提供的值。发布时 ledger v1 是 shipped baseline；
+当前不读取未发布旧形状，后续破坏性版本必须迁移仍可能保存在 Tavern 中的 v1 bytes。
 
 第三方只使用由 JS-Slash-Runner 发现的冻结公共入口：
 

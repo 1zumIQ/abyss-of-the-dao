@@ -1,5 +1,7 @@
 # ADR：持久化 DPoP consumer grant
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文涉及未发布能力的描述仅保留当时背景；Workshop 后续 schema 与历史兼容以 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md) 为准。
+
 > 状态：Accepted（记录最初目标设计；当前 wire 版本与兼容范围见现行认证规格）
 >
 > 日期：2026-07-24

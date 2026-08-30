@@ -10,7 +10,7 @@
 
 - Before changing workspace, package, route, zone, or deployment boundaries, read `docs/architecture/project-structure.md` and `docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md`. Resolve current commands and deployment topology from checked-in configuration and those documents; keep volatile details out of this file.
 - Before Next.js work, read the relevant documentation under `node_modules/next/dist/docs/`.
-- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md` and classify the producer/storage/consumer lifecycle. Decode boundary data from `unknown` with Zod and emit only the current version. Keep historical readers only when old bytes can legitimately reach a new reader through an independent lifecycle; documented current-only and Workshop pre-launch lineages are explicit exceptions.
+- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md` and classify the producer/storage/consumer lifecycle. Decode boundary data from `unknown` with Zod and emit only the current version. Keep historical readers whenever shipped bytes can legitimately reach a new reader through storage, immutable artifacts, cached clients, rolling deployments, or independently released delivery units. A current-only lineage requires explicit evidence that its complete byte and reference closure is atomically replaced or safely regenerated.
 - Preserve existing URLs, APIs, auth/session behavior, Redis and generated-data contracts, Widget interfaces, DOM/CSS behavior, and public commands unless the request explicitly changes them.
 
 ## Architecture
@@ -29,12 +29,14 @@
 - Route-facing Client Components import concrete component or hook leaves when a broad UI barrel would pull in unrelated pages or client runtimes. Do not create a narrower-named barrel that re-exports the same broad surface.
 - Use or register an exact public entry only when an import crosses an existing strict module boundary that requires one. Internal leaves do not each need public-entry registration. Run `pnpm validate:module-boundaries` and focused graph checks after changing route wiring, barrels, runtime composition, or public-entry policy; registration alone does not prove a narrow transitive closure.
 
-## Workshop pre-launch contracts
+## Workshop post-launch compatibility
 
-- Workshop has not launched. Contracts owned entirely by Workshop may be atomically rebaselined with every producer, persisted shape, consumer, and fixture updated together. Keep one direct final-state contract; do not add a migration, historical reader, alias, dual write, staged rollout, or schema-version bump merely for a discarded pre-launch shape.
-- Workshop current-only is a pre-launch editing policy, not a permanent migration topology. Never hard-code the current SQL/journal count or add another migration mode or verifier. Reuse the existing migration system; after launch, keep shipped SQL immutable and append changes normally.
-- The same current-only policy applies only to the explicitly enumerated Workshop first-release closure spanning `apps/workshop`, `apps/scripts`, and shared codecs: Tavern cross-realm Envelope, package Installation Ledger, Registry/CardManifest/ReleaseDocument artifacts, and their Workshop public projections. It does not extend to unrelated Tavern state, Scripts release/CDN metadata, Wiki, third-party formats, or any launched consumer.
-- Rebaseline the provisioned Workshop database in place and reuse its Neon database and R2 bucket. Clearing remote data or mutating R2 remains a destructive external action that requires explicit authorization.
+- Workshop is released. Every schema, database migration, public or persisted artifact, browser/Tavern durable value, cross-realm message, HTTP contract, and independently deployed Workshop/Scripts boundary that has reached Production must be treated as shipped history.
+- Keep shipped SQL and migration metadata immutable and append forward migrations through the existing migration system. Do not rebaseline Production lineage, reuse a shipped schema version for different semantics, or delete an old reader merely because all in-repository producers changed.
+- New writers emit only the current version. New readers retain every shipped version whose bytes can still arrive through Neon, R2/Registry history, signed `.dymod` or ReleaseDocument artifacts, browser/Tavern storage, cached pages, rolling deployments, or independent Workshop/Scripts releases; verify and normalize historical data at the owning boundary.
+- Compatibility is not permanent by default. Remove a historical reader only after the owning document records the concrete reachability path, retention/TTL or migration window, cleanup/backfill evidence, deployment ordering, and failure behavior proving those bytes can no longer reach a supported reader.
+- A current-only Workshop contract now needs the same lifecycle proof as any other launched system: the complete byte set, references, producer, and reader must switch atomically or be safely regenerated, with no supported mixed-version path. Session scope or content-hashed assets alone are not sufficient when an old page, iframe, Service Worker, CDN release, or independently deployed Scripts host can still participate.
+- Clearing or rebaselining remote Workshop data, Neon, Registry, or R2 is destructive incident/recovery work, not normal schema evolution, and still requires exact-target evidence plus explicit authorization.
 
 ## Implementation quality
 

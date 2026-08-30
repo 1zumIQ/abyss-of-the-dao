@@ -8,6 +8,8 @@ commits: 7d305997bf96f814983250f5f9fcef2c467b5af1..830fb7b607f21821944237a7c92eb
 
 # 共享 Entry Modal 布局（Workshop embed + Wiki lore）
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — 新增精确共享入口 `@daoyuan/catalog/modal/entry`，由一个

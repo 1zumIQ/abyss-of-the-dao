@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-29
+> 最近更新：2026-08-30
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -13,6 +13,12 @@
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
 本文是仓库当前稳定架构的事实源。后续演进不得重新讨论已确认边界；实现与文档不一致时，先修正文档，再扩大边界。
+
+Workshop 已于 2026-08-30 发布。Production 中的数据库 migration、Registry/R2 artifact、
+公开 API、浏览器/Tavern durable state 与 Workshop/Scripts 跨交付单元协议均是已发布兼容面；
+后续演进遵循 [`schema-evolution.md`](./schema-evolution.md) 与
+[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)，
+不再适用全局 pre-launch/current-only 重基线例外。
 
 Wiki 与 Workshop 迁移到 vinext/Cloudflare Workers 的决策已接受并完成；Production
 ingress 已切换到 `daoyuan.mayuworld.com`，Workshop Registry 公开对象使用

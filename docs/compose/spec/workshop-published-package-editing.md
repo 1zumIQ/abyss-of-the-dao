@@ -8,6 +8,8 @@ commits: dad4efd7b523b097db32415ff69c1db3bd0f5b51..ccc98cd5ded351ad389d4b2dc8d78
 
 # Workshop Published Package Editing
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — 已发布作品的作者入口现在统一显示“编辑”，执行中显示“正在打开…”。内部仍

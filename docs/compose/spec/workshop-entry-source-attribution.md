@@ -8,6 +8,8 @@ commits: aa76b739d1827c8592f50c945299b164db26b1e0..503e8b0706ee48d9ca1745c1da1cc
 
 # Workshop Entry Source Attribution
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 ### Delivered

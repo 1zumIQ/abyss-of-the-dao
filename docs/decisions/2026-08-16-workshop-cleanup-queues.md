@@ -1,5 +1,7 @@
 # ADR：Workshop cleanup 使用三条领域 Queue 与共享事务 Outbox
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch rebaseline 仅记录当时 cutover；后续持久消息、数据库与 Queue contract 的兼容以 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md) 为准。
+
 > 本 ADR 中的 Asset 过期、Raw 生命周期与 24 小时 GC 策略已由
 > [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
 > 取代；当前时间与生命周期权威以新规格为准。三条 cleanup Queue 拓扑与 Cron reconciliation
