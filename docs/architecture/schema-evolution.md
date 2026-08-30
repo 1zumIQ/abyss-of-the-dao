@@ -114,9 +114,11 @@ name/alias 解析，sect 名称必须精确且唯一匹配 Lore title。R2 物�
 `@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；Catalog build
 把 character 投影到 Character artifact、sect 投影到 Lore detail artifact。
 
-Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
-原子 rebaseline 为唯一 Envelope v1：writer 只输出当前 v1，reader 只接受当前 v1 形状，不保留
-rebaseline 前任一 Envelope/message shape、migration、adapter 或双写。当前 snapshot
+Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议在首发前原子 rebaseline 为
+Envelope v1；该 v1 已随 Workshop 发布，现为独立部署的 Workshop 与 Scripts 之间的历史兼容边界。
+writer 继续输出 v1，reader 继续接受已发布 v1，后续演进必须按两个应用的独立部署生命周期保持兼容，
+不得再原地重基线该 v1。首发前从未发布的 Envelope/message shape 仍不保留 migration、adapter 或
+reader。当前 snapshot
 显式携带 captured component selection 或 `null`、SillyTavern 本地版本、本地扩展安装状态，以及
 Regex 扩展、角色授权和真实当前 preset 的执行门禁；每项可选 facet 都携带对应 coverage，读取失败时
 `regexExecution` 为 `null`，不得伪造成已禁用或已授权。
