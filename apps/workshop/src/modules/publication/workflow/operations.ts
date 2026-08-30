@@ -30,12 +30,12 @@ import {
   type PublicationWorkflowClaimedStepInputDataV1,
   type PublicationWorkflowClaimStepOutputEnvelopeV1,
   type PublicationWorkflowFailureAddress,
-  type PublicationWorkflowFailureRecordStepResultDataV1,
-  type PublicationWorkflowFailureRecordStepResultEnvelopeV1,
+  type PublicationWorkflowFailureRecordStepResultDataV2,
+  type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
   type PublicationWorkflowFence,
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
-  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
+  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV2,
   type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
@@ -288,7 +288,7 @@ export async function prepareRegistryPublicationOperation(
 export async function publishRegistrySnapshotOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV1> {
+): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV2> {
   const input = registryInput(persisted);
   const workflowRunId = runId(context.workflowRunId);
   if (input.fence.workflowRunId !== workflowRunId) {
@@ -309,7 +309,7 @@ export async function publishRegistrySnapshotOperation(
 export async function recordPublicationExecutionFailureOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
   const parsed = publicationWorkflowFailureStepInputCodec.safeDecode(persisted);
   if (!parsed.success) {
     throw new PublicationWorkflowBoundaryError(
@@ -333,7 +333,7 @@ export async function recordPublicationExecutionFailureOperation(
     phase,
     failure,
   });
-  let result: PublicationWorkflowFailureRecordStepResultDataV1;
+  let result: PublicationWorkflowFailureRecordStepResultDataV2;
   if (phase.owner === 'core') {
     try {
       await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({

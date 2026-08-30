@@ -322,16 +322,16 @@ describe('release publication durable orchestration', () => {
   });
 
   it.each([
-    ['claim', mockRegisterStep, completedOutcomes.claim, mockArtifactStep],
-    ['artifact', mockArtifactStep, completedOutcomes.artifact, mockAssetWorkStep],
-    ['asset work', mockAssetWorkStep, completedOutcomes.assetWork, mockAssetsStep],
-    ['assets', mockAssetsStep, completedOutcomes.assets, mockPrepareStep],
-    ['prepare', mockPrepareStep, completedOutcomes.prepare, mockPublishRegistryStep],
-    ['publish', mockPublishRegistryStep, completedOutcomes.publish, mockRecordFailureStep],
+    ['claim', mockRegisterStep, completedOutcomes.claim, mockArtifactStep, 2],
+    ['artifact', mockArtifactStep, completedOutcomes.artifact, mockAssetWorkStep, 2],
+    ['asset work', mockAssetWorkStep, completedOutcomes.assetWork, mockAssetsStep, 2],
+    ['assets', mockAssetsStep, completedOutcomes.assets, mockPrepareStep, 2],
+    ['prepare', mockPrepareStep, completedOutcomes.prepare, mockPublishRegistryStep, 2],
+    ['publish', mockPublishRegistryStep, completedOutcomes.publish, mockRecordFailureStep, 3],
   ] as const)(
     'fails closed before later work for a future %s output',
-    async (_phase, step, data, nextStep) => {
-      step.mockResolvedValue({ schemaVersion: 2, data });
+    async (_phase, step, data, nextStep, schemaVersion) => {
+      step.mockResolvedValue({ schemaVersion, data });
 
       await expect(releasePublicationWorkflow(
         publicationWorkflowInputCodec.encode(input),
@@ -481,6 +481,23 @@ describe('release publication durable orchestration', () => {
     expect(mockRecordFailureStep).not.toHaveBeenCalled();
   });
 
+  it('resumes a shipped V1 Registry publish step result', async () => {
+    mockPublishRegistryStep.mockResolvedValue({
+      schemaVersion: 1,
+      data: completedOutcomes.publish,
+    });
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).resolves.toMatchObject({
+      schemaVersion: 1,
+      data: { status: 'succeeded' },
+    });
+
+    expect(mockPublishRegistryStep).toHaveBeenCalledOnce();
+    expect(mockRecordFailureStep).not.toHaveBeenCalled();
+  });
+
   it('durably waits until Registry failure reconciliation owns the FIFO head', async () => {
     mockPublishRegistryStep.mockResolvedValue(
       publicationWorkflowPublishRegistryStepOutputCodec.encode({
@@ -504,6 +521,25 @@ describe('release publication durable orchestration', () => {
     expect(mockRecordFailureStep).toHaveBeenCalledTimes(6);
     expect(mockSleep).toHaveBeenCalledTimes(5);
     expect(mockSleep).toHaveBeenCalledWith(60_000);
+  });
+
+  it('resumes a shipped V1 Registry failure-record result', async () => {
+    mockPublishRegistryStep.mockResolvedValue(
+      publicationWorkflowPublishRegistryStepOutputCodec.encode({
+        status: 'failed',
+        failure: safeFailure,
+      }),
+    );
+    mockRecordFailureStep.mockResolvedValue({
+      schemaVersion: 1,
+      data: { status: 'recorded' },
+    });
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).rejects.toThrow('Release publication failed safely');
+
+    expect(mockRecordFailureStep).toHaveBeenCalledOnce();
   });
 
   it('completes when failure reconciliation recovers an already-switched pointer', async () => {

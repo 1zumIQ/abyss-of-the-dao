@@ -41,19 +41,23 @@ type TestEnvelopeCodec<Data> = Readonly<{
   decode(persisted: unknown): Readonly<{ schemaVersion: number; data: Data }>;
 }>;
 
-function expectCurrentOnlyStepOutputContract<Data>(
+function expectCurrentStepOutputContract<Data>(
   codec: TestEnvelopeCodec<Data>,
   outcome: Data,
+  schemaVersion = 1,
 ): void {
   const encoded = codec.encode(outcome);
-  expect(encoded).toEqual({ schemaVersion: 1, data: outcome });
+  expect(encoded).toEqual({ schemaVersion, data: outcome });
   expect(codec.decode({
     ...encoded,
     resumeRootField: 'ignored',
     data: { ...encoded.data, resumeDataField: 'ignored' },
   })).toEqual(encoded);
   expect(() => codec.decode(outcome)).toThrow();
-  expect(() => codec.decode({ schemaVersion: 2, data: outcome })).toThrow();
+  expect(() => codec.decode({
+    schemaVersion: schemaVersion + 1,
+    data: outcome,
+  })).toThrow();
 }
 
 describe('publication execution contracts', () => {
@@ -243,15 +247,15 @@ describe('publication execution contracts', () => {
   });
 
   it('versions every durable current step outcome', () => {
-    expectCurrentOnlyStepOutputContract(publicationWorkflowClaimStepOutputCodec, {
+    expectCurrentStepOutputContract(publicationWorkflowClaimStepOutputCodec, {
       status: 'completed',
       value: { status: 'acquired', generation },
     });
-    expectCurrentOnlyStepOutputContract(publicationWorkflowAssetStepOutputCodec, {
+    expectCurrentStepOutputContract(publicationWorkflowAssetStepOutputCodec, {
       status: 'completed',
       value: { verifiedCount: 2 },
     });
-    expectCurrentOnlyStepOutputContract(
+    expectCurrentStepOutputContract(
       publicationWorkflowAssetWorkStepOutputCodec,
       {
         status: 'completed',
@@ -262,7 +266,7 @@ describe('publication execution contracts', () => {
       status: 'completed',
       value: { objectIds: [assetObjectId, assetObjectId] },
     })).toThrow();
-    expectCurrentOnlyStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
+    expectCurrentStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
       status: 'completed',
       value: { assetObjectCount: 2, artifactSha256: 'a'.repeat(64), byteLength: 512 },
     });
@@ -271,28 +275,42 @@ describe('publication execution contracts', () => {
       generation,
       workflowRunId,
     };
-    expectCurrentOnlyStepOutputContract(
+    expectCurrentStepOutputContract(
       publicationWorkflowPrepareRegistryStepOutputCodec,
       {
         status: 'completed',
         value: { fence, registryRequestId },
       },
     );
-    expectCurrentOnlyStepOutputContract(
-      publicationWorkflowPublishRegistryStepOutputCodec,
-      {
-      status: 'completed',
+    const completedRegistryPublication = {
+      status: 'completed' as const,
       value: {
         releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
         changed: true,
-        recovery: 'committed',
+        recovery: 'committed' as const,
       },
-      },
+    };
+    expectCurrentStepOutputContract(
+      publicationWorkflowPublishRegistryStepOutputCodec,
+      completedRegistryPublication,
+      2,
     );
-    expectCurrentOnlyStepOutputContract(
+    expectCurrentStepOutputContract(
       publicationWorkflowPublishRegistryStepOutputCodec,
       { status: 'waiting', retryAfterMs: 60_000 },
+      2,
     );
+    expect(publicationWorkflowPublishRegistryStepOutputCodec.decode({
+      schemaVersion: 1,
+      data: completedRegistryPublication,
+    })).toEqual({
+      schemaVersion: 2,
+      data: completedRegistryPublication,
+    });
+    expect(() => publicationWorkflowPublishRegistryStepOutputCodec.decode({
+      schemaVersion: 1,
+      data: { status: 'waiting', retryAfterMs: 60_000 },
+    })).toThrow();
     expect(() => publicationWorkflowPublishRegistryStepOutputCodec.encode({
       status: 'waiting',
       retryAfterMs: 15 * 60 * 1_000 + 1,
@@ -327,7 +345,7 @@ describe('publication execution contracts', () => {
     const encoded = publicationWorkflowFailureRecordStepResultCodec.encode({
       status: 'recorded',
     });
-    expect(encoded).toEqual({ schemaVersion: 1, data: { status: 'recorded' } });
+    expect(encoded).toEqual({ schemaVersion: 2, data: { status: 'recorded' } });
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode(undefined)).toThrow();
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
       schemaVersion: 1,
@@ -354,6 +372,10 @@ describe('publication execution contracts', () => {
       status: 'waiting',
       retryAfterMs: 60_000,
     }).data.status).toBe('waiting');
+    expect(publicationWorkflowFailureRecordStepResultCodec.decode({
+      schemaVersion: 1,
+      data: { status: 'recorded' },
+    })).toEqual(encoded);
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
       schemaVersion: 1,
       data: {

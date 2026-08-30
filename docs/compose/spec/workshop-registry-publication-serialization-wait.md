@@ -27,9 +27,11 @@ post-CAS recovery 和 metadata consumer 隔离。
 ## [S2] Durable queue-turn wait
 
 - `REGISTRY_PUBLICATION_QUEUE_BUSY` 仍由 Registry publication service 在既有 `claimNextRequest` 结果上
-  判定，但不再消耗普通 transient failure 的三次预算。Workflow step 输出把它投影为当前版本的
-  `waiting` 结果，携带下一次观察所需的有界毫秒数；Cloudflare 使用 `WorkflowStep.sleep`，历史 WDK
-  adapter 使用 `workflow.sleep`，等待本身由 Provider 持久化且不占用运行资源。
+  判定，但不再消耗普通 transient failure 的三次预算。Registry publish step output 与 failure-record
+  result 各自写入 V2 `waiting` 结果，携带下一次观察所需的有界毫秒数；reader 同时验证并归一化已经
+  shipped、可能由 in-flight Workflow 恢复的 V1 completed/failed/recorded/recovered 结果。Cloudflare 使用
+  `WorkflowStep.sleep`，历史 WDK adapter 使用 `workflow.sleep`，等待本身由 Provider 持久化且不占用
+  运行资源；不原地改变 shipped V1 的判别集合。
 - 若 FIFO head 正被 writer 持有，等待时间取“Registry lease 剩余时间加一秒边界余量”与六十秒观察间隔
   的较小值；这样不会睡过失效 lease，也能在 writer 正常提前完成后有界观察到空闲。若队首仍是尚未领取
   的 pending request、没有 lease 时间，则使用同一六十秒持久观察间隔。每次观察都重新读取权威 ledger，
@@ -74,8 +76,9 @@ Neon ledger 仍是排队、lease、failure 与终态的唯一业务权威。
 - Cloudflare Workflow 回归让 publish 连续超过三次收到 queue busy 后再成功，证明 durable sleep 次数不受
   transient retry limit 截断；另一条回归让 failure recorder 连续超过三次 busy 后完成原子失败记录，证明
   Release 不会因 recorder 竞争永久停在队首。普通 transient failure 仍恰好在三次重试后进入既有失败路径。
-- 历史 WDK adapter 覆盖同一 waiting codec、sleep 与恢复行为；Registry persistence/metadata consumer 测试
-  继续证明 release head 严格阻塞 metadata，且 lease 到期前不能由其它 token 接管。
+- 历史 WDK adapter 覆盖同一 V2 waiting codec、V1 durable output 恢复、sleep 与恢复行为；Registry
+  persistence/metadata consumer 测试继续证明 release head 严格阻塞 metadata，且 lease 到期前不能由
+  其它 token 接管。
 - 运行 focused domain/service/Workflow/Cloudflare Worker tests、Workshop typecheck/lint、数据库与
   module-boundary checks，以及适用 Cloudflare build。全部验证结束后再由 fresh reviewer 分别审查规格
   符合性、正确性、代码库一致性与复杂度；任何第二状态机、重复 retry framework、无界热轮询、绕 fence
@@ -83,8 +86,9 @@ Neon ledger 仍是排队、lease、failure 与终态的唯一业务权威。
 
 ## [S6] Out of Scope
 
-- 不改变十分钟 Registry claim lease、十五分钟 Publication execution lease、现有 failure code、Registry
-  wire schema、request/snapshot/head/CAS protocol 或人工 retry gate。
+- 除 Registry publish step output 与 failure-record result 按发布后规则从 V1 演进到 V2 外，不改变十分钟
+  Registry claim lease、十五分钟 Publication execution lease、现有 failure code、Registry wire schema、
+  request/snapshot/head/CAS protocol 或人工 retry gate；不修改或删除 shipped V1 reader。
 - 不用 metadata Queue 执行或唤醒 Release，不增加 Publication Queue、Cron resurrection 或通用调度框架。
 - 不直接修改本地或远端数据库状态，不 rebaseline Neon/R2，不部署 Preview/Production，不 push。
 - 不保证 Provider 本身永久可用；非 queue contention 的基础设施失败仍遵守现有有界 retry 和安全失败。
@@ -97,9 +101,10 @@ Neon ledger 仍是排队、lease、failure 与终态的唯一业务权威。
 - [x] T2: 收敛 Registry queue-turn contract — acceptance: busy classification 携带由 active lease/pending
   head 计算的有界等待时间；publish 与 recorder 每次 claim 前续租 exact Publication fence，并继续只调用
   既有 FIFO `claimNextRequest`，无直接状态写或新持久状态 (covers: S2, S3, S4; depends: T1)
-- [x] T3: 接入两个 Workflow Provider 的 durable sleep — acceptance: 当前 step codec 以单一 `waiting`
-  primitive 服务 publish 与 failure recorder；Cloudflare/WDK 都在不消耗 transient retry budget 的情况下
-  重做原 operation，普通失败预算与 terminal recovery 不变 (covers: S2, S3; depends: T2)
+- [x] T3: 接入两个 Workflow Provider 的 durable sleep — acceptance: 两个持久结果 codec 以 V2 单一
+  `waiting` primitive 服务 publish 与 failure recorder、继续读取 shipped V1；Cloudflare/WDK 都在不消耗
+  transient retry budget 的情况下重做原 operation，普通失败预算与 terminal recovery 不变
+  (covers: S2, S3; depends: T2)
 - [ ] T4: 证明 FIFO、边界与完整门禁 — acceptance: focused tests、Workshop typecheck/lint、数据库与
   module-boundary checks、适用 Cloudflare build 通过；现有 metadata release-head blocked 测试继续证明
   无越过，未产生 schema/migration/Queue/config drift (covers: S4, S5, S6; depends: T3)
