@@ -16,6 +16,7 @@ import type {
 } from './card-manifest-binding';
 import {
   isWorkshopTavernLedgerPackageInventoryExactV1,
+  isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionDiagnosticCode,
   type InstalledPackageReleaseRecognitionStatus,
@@ -529,17 +530,24 @@ function hasWithdrawnSourceInventoryDrift(
   closure: HydratedReleaseDocumentClosureV1 | null,
 ): boolean {
   const installedPackages = snapshot.tavern?.installation?.packages ?? [];
-  return (closure?.withdrawn ?? []).some(({ packageId, version }) => {
-    const installed = installedPackages.filter((pkg) => (
-      pkg.packageId === packageId && pkg.version === version
-    ));
-    return installed.length !== 1
-      || !isWorkshopTavernLedgerPackageInventoryExactV1(
-        snapshot,
-        installed[0]!,
-        recognition,
-      );
-  });
+  const withdrawn = closure?.withdrawn ?? [];
+  return withdrawn.length > 0 && (
+    !isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
+      snapshot,
+      recognition,
+    )
+    || withdrawn.some(({ packageId, version }) => {
+      const installed = installedPackages.filter((pkg) => (
+        pkg.packageId === packageId && pkg.version === version
+      ));
+      return installed.length !== 1
+        || !isWorkshopTavernLedgerPackageInventoryExactV1(
+          snapshot,
+          installed[0]!,
+          recognition,
+        );
+    })
+  );
 }
 
 function localSourceActivation(
