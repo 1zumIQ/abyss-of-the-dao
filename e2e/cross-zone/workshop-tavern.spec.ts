@@ -182,6 +182,7 @@ function tavernHostHtml(): string {
       </head>
       <body>
         <main id="chat" tabindex="-1">Tavern fixture chat</main>
+        <textarea id="character_json_data" hidden></textarea>
       </body>
     </html>`;
 }
@@ -579,14 +580,22 @@ async function installWorkshopBootstrap(
     const count = (name: string) => {
       fixture.calls[name] = (fixture.calls[name] ?? 0) + 1;
     };
-    const currentCharacterData = () => ({
-      extensions: {
-        regex_scripts: structuredClone(fixture.regexes),
-        ...(fixture.bindings.primary === null
-          ? {}
-          : { world: fixture.bindings.primary }),
-      },
-    });
+    const currentCharacterData = () => {
+      const data = {
+        extensions: {
+          regex_scripts: structuredClone(fixture.regexes),
+          ...(fixture.bindings.primary === null
+            ? {}
+            : { world: fixture.bindings.primary }),
+        },
+      };
+      const editor = document.querySelector<HTMLTextAreaElement>(
+        '#character_json_data',
+      );
+      if (!editor) throw new TypeError('Missing character editor fixture');
+      editor.value = JSON.stringify({ data });
+      return data;
+    };
     let runner = document.querySelector<HTMLIFrameElement>(
       'iframe[data-js-slash-runner]',
     );
@@ -727,7 +736,7 @@ async function installWorkshopBootstrap(
             characters: [{
               avatar: fixture.characterId,
               data: characterData,
-              json_data: JSON.stringify(characterData),
+              json_data: JSON.stringify({ data: characterData }),
             }],
             extensionSettings: {
               disabledExtensions: [],
@@ -1110,7 +1119,7 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   });
   await expect(pageCloseButton).toBeVisible();
   const captureAction = surface.getByRole('button', {
-    name: '读取当前角色',
+    name: '重新读取',
     exact: true,
   });
   await expect(captureAction).toHaveCount(1);
@@ -1157,6 +1166,8 @@ test('JS-Slash-Runner /dymod and configured button open the latest runtime', asy
   await clickConfiguredScriptButton(page, '道渊工坊');
   await expect(modal).toBeVisible();
   await expect(pageCloseButton).toBeVisible();
+  await expect(captureAction).toBeVisible();
+  await expect(surface.getByRole('alert')).toHaveCount(0);
   await pageCloseButton.click();
   await expect(modal).toBeHidden();
   expect(await invokeWorkshopSlashCommand(page)).toBe('');
