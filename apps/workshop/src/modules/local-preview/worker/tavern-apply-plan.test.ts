@@ -2049,6 +2049,53 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
   });
 
+  it('fails closed when a withdrawn Ledger package has only partial marker inventory', () => {
+    const scenario = bodyPlanScenario();
+    const recognized = scenario.input.recognition.releases[0]!;
+    const evidenceClosure: HydratedReleaseDocumentClosureV1 = {
+      ...completeClosure(),
+      status: 'unverified-withdrawn',
+      withdrawn: [{
+        packageId: BODY_PACKAGE_ID,
+        version: BODY_VERSION,
+        verification: 'unverified-withdrawn',
+      }],
+    };
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      index: {
+        ...scenario.input.index,
+        packages: [{
+          packageId: BODY_PACKAGE_ID,
+          availability: 'withdrawn',
+          releases: [{
+            version: BODY_VERSION,
+            artifact: { sha256: BODY_ARTIFACT_HASH },
+            dependencies: scenario.release.hydrated.document.dependencies,
+            conflicts: scenario.release.hydrated.document.conflicts,
+          }],
+        }],
+      } as RegistryIndex,
+      recognition: {
+        markerCount: 1,
+        releases: [{
+          ...recognized,
+          status: 'withdrawn',
+          artifactSha256: BODY_ARTIFACT_HASH,
+          analysisMode: 'history-diagnostic-only',
+          entryVerification: 'unverified-withdrawn',
+          entries: recognized.entries.slice(0, 1),
+        }],
+      },
+      evidenceClosure,
+      proposal: {
+        ...scenario.input.proposal,
+        packages: [],
+      },
+    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+  });
+
   it('fails closed when an exact installed release has no body provenance state', async () => {
     const installation = installationWithEntityName(
       'worldbook',
