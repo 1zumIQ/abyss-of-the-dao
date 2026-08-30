@@ -347,11 +347,20 @@ async function installedPackageTavernSnapshotBytes(
   packageIndexes: readonly number[] = [0],
   options: Readonly<{
     ledgerBound?: boolean;
+    ledgerPackageIndexes?: readonly number[];
     unrecognizedLedgerEntryPackageIndex?: number;
   }> = {},
 ): Promise<Uint8Array> {
   const ledgerBound = options.ledgerBound ?? true;
-  const installedPackages = await Promise.all(packageIndexes.map(
+  const physicalPackageIndexes = new Set(packageIndexes);
+  const ledgerPackageIndexes = new Set(
+    ledgerBound ? options.ledgerPackageIndexes ?? packageIndexes : [],
+  );
+  const fixturePackageIndexes = [...new Set([
+    ...physicalPackageIndexes,
+    ...ledgerPackageIndexes,
+  ])].sort((left, right) => left - right);
+  const fixturePackages = await Promise.all(fixturePackageIndexes.map(
     async (packageIndex) => {
       const releaseDocumentBytes = fixture.releaseDocumentBytesByPackage[
         packageIndex
@@ -380,6 +389,7 @@ async function installedPackageTavernSnapshotBytes(
         entryId: installedEntryId,
       });
       return Object.freeze({
+        packageIndex,
         ledger: {
           packageId: installedPackageId,
           displayName: title,
@@ -401,7 +411,7 @@ async function installedPackageTavernSnapshotBytes(
         },
         contents: [{
           sourceId: `worker-managed-package-regex-${packageIndex + 1}`,
-          managed: ledgerBound
+          managed: ledgerPackageIndexes.has(packageIndex)
             ? {
                 packageId: installedPackageId,
                 version,
@@ -475,7 +485,9 @@ async function installedPackageTavernSnapshotBytes(
             indexSha256: fixture.descriptor.indexSha256,
           },
           planHash: '6'.repeat(64),
-          packages: installedPackages.map(({ ledger }) => ledger),
+          packages: fixturePackages
+            .filter(({ packageIndex }) => ledgerPackageIndexes.has(packageIndex))
+            .map(({ ledger }) => ledger),
         }
       : null,
     componentSelection: null,
@@ -484,7 +496,9 @@ async function installedPackageTavernSnapshotBytes(
       sourceId: `worker-regex-source-${index + 1}`,
       managed: null,
       regex,
-    })), ...installedPackages.flatMap(({ contents }) => contents)],
+    })), ...fixturePackages
+      .filter(({ packageIndex }) => physicalPackageIndexes.has(packageIndex))
+      .flatMap(({ contents }) => contents)],
     externalRegexes: [],
     coverage: {
       primaryWorldbook: true,
@@ -508,9 +522,16 @@ async function installedPackageTavernSnapshotBytes(
       },
       extensions: [],
     },
-    diagnostics: options.unrecognizedLedgerEntryPackageIndex === undefined
-      ? []
-      : [{ code: 'installation-recovery-required' }],
+    diagnostics: (
+      options.unrecognizedLedgerEntryPackageIndex !== undefined
+      || (
+        ledgerBound
+        && fixturePackageIndexes.some((packageIndex) => (
+          physicalPackageIndexes.has(packageIndex)
+          !== ledgerPackageIndexes.has(packageIndex)
+        ))
+      )
+    ) ? [{ code: 'installation-recovery-required' }] : [],
   });
 }
 
@@ -969,7 +990,11 @@ function installedPackageSelections(state: WorkerViewState) {
 
 async function prepareWithdrawnPackageRemoval(
   snapshotId: string,
-  options: Readonly<{ brokenMarker?: boolean }> = {},
+  options: Readonly<{
+    brokenMarker?: boolean;
+    crossPackagePartialApply?: boolean;
+    missingRetainedPackageMarker?: boolean;
+  }> = {},
 ) {
   const card = await customRegexCardFixture();
   const withdrawnPackageIndex = 1;
@@ -981,6 +1006,15 @@ async function prepareWithdrawnPackageRemoval(
     card.manifest,
     { withdrawnPackageIndexes: [withdrawnPackageIndex] },
   );
+  const physicalPackageIndexes = options.missingRetainedPackageMarker
+    ? [withdrawnPackageIndex]
+    : [0, withdrawnPackageIndex];
+  let ledgerPackageIndexes: readonly number[] | undefined;
+  if (options.crossPackagePartialApply) {
+    ledgerPackageIndexes = [withdrawnPackageIndex];
+  } else if (options.missingRetainedPackageMarker) {
+    ledgerPackageIndexes = [0, withdrawnPackageIndex];
+  }
   const harness = createHarness({ fixture, resolverKernel });
   await harness.send({
     kind: 'bootstrap-registry',
@@ -996,10 +1030,15 @@ async function prepareWithdrawnPackageRemoval(
       snapshotId,
       card.manifest.source.formalName,
       true,
-      [0, withdrawnPackageIndex],
-      options.brokenMarker
-        ? { unrecognizedLedgerEntryPackageIndex: withdrawnPackageIndex }
-        : {},
+      physicalPackageIndexes,
+      {
+        ...(options.brokenMarker
+          ? { unrecognizedLedgerEntryPackageIndex: withdrawnPackageIndex }
+          : {}),
+        ...(ledgerPackageIndexes
+          ? { ledgerPackageIndexes }
+          : {}),
+      },
     ),
   });
 
@@ -1012,11 +1051,14 @@ async function prepareWithdrawnPackageRemoval(
   if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
     throw new TypeError('Expected withdrawn source hydration plan');
   }
-  expect(actualPlan.resources).toHaveLength(1);
+  const availableDocuments = options.crossPackagePartialApply
+    ? []
+    : [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }];
+  expect(actualPlan.resources).toHaveLength(availableDocuments.length);
   await harness.send({
     kind: 'complete-actual-release-documents',
     requestId: actualPlan.requestId,
-    documents: [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }],
+    documents: availableDocuments,
   });
 
   const removing = await harness.send({
@@ -1030,11 +1072,11 @@ async function prepareWithdrawnPackageRemoval(
   if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
     throw new TypeError('Expected withdrawn removal hydration plan');
   }
-  expect(removalPlan.resources).toHaveLength(1);
+  expect(removalPlan.resources).toHaveLength(availableDocuments.length);
   const removed = finalState(await harness.send({
     kind: 'complete-release-documents',
     requestId: removalPlan.requestId,
-    documents: [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }],
+    documents: availableDocuments,
   }));
   return { harness, removed, withdrawnPackageId } as const;
 }
@@ -2665,6 +2707,63 @@ describe('Workshop preview Worker runtime', () => {
     expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
       expect.objectContaining({ type: 'error', code: 'not-valid' }),
     );
+  });
+
+  it('rejects withdrawn removal after a cross-package partial apply', async () => {
+    const snapshotId = 'snapshot_withdrawn_cross_package_partial_apply';
+    const { harness, removed } = await prepareWithdrawnPackageRemoval(
+      snapshotId,
+      { crossPackagePartialApply: true },
+    );
+
+    expect(removed.projection.capabilities.tavernApply).toBeNull();
+    expect(removed.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+      diagnosticCodes: expect.arrayContaining(['TAVERN_INSTALLATION_DRIFT']),
+    });
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
+  });
+
+  it('restores a retained Ledger package while removing a withdrawn source', async () => {
+    const snapshotId = 'snapshot_withdrawn_with_retained_recovery';
+    const {
+      harness,
+      removed,
+      withdrawnPackageId,
+    } = await prepareWithdrawnPackageRemoval(
+      snapshotId,
+      { missingRetainedPackageMarker: true },
+    );
+
+    expect(removed.projection.capabilities.tavernApply).toEqual({
+      mode: 'source-target',
+    });
+    const responses = await harness.createTavernApplyPlan(snapshotId);
+    const applyPlan = responses.find(({ type }) => type === 'apply-plan');
+    if (applyPlan?.type !== 'apply-plan') {
+      throw new TypeError('Expected a retained package recovery apply plan');
+    }
+    expect(applyPlan.plan.source.packages).toEqual([
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId: withdrawnPackageId }),
+      }),
+    ]);
+    expect(applyPlan.plan.target.packages).toEqual([
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId }),
+        entries: [expect.objectContaining({
+          body: { mode: 'restore-signed' },
+        })],
+      }),
+    ]);
+    expect(applyPlan.releaseDocuments).toEqual([
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId }),
+      }),
+    ]);
   });
 
   it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {

@@ -392,29 +392,17 @@ function materializeDiagnostics(
     .map((code) => Object.freeze({ code, effect: diagnosticEffects[code] })));
 }
 
-/**
- * Proves that one Ledger package still has the same complete physical marker
- * inventory. This is stricter than release recognition: missing markers or a
- * sibling physical release must not silently turn a Ledger-owned package into
- * a partial apply source.
- */
-export function isWorkshopTavernLedgerPackageInventoryExactV1(
+function isRecognizedReleaseCoveredByLedgerPackage(
   snapshot: LocalSnapshotV1,
   installed: CapturedInstalledPackageV1,
-  recognition: InstalledPackageRecognitionV1,
+  recognized: InstalledPackageReleaseRecognitionV1,
 ): boolean {
-  const physicalReleases = recognition.releases.filter(
-    ({ packageId }) => packageId === installed.packageId,
-  );
-  if (physicalReleases.length !== 1) return false;
-  const recognized = physicalReleases[0]!;
   if (
     recognized.packageId !== installed.packageId
     || recognized.version !== installed.version
     || recognized.artifactSha256 !== installed.artifactSha256
     || !installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
     || recognized.diagnostics.length !== 0
-    || recognized.entries.length !== installed.entries.length
   ) {
     return false;
   }
@@ -444,6 +432,58 @@ export function isWorkshopTavernLedgerPackageInventoryExactV1(
     const projection = snapshot.projection.regexes[source.sourceIndex];
     return entry.kind === 'regex'
       && projection?.locator?.sourceId === entry.regexId;
+  });
+}
+
+/**
+ * Proves that one Ledger package still has the same complete physical marker
+ * inventory. This is stricter than release recognition: missing markers or a
+ * sibling physical release must not silently turn a Ledger-owned package into
+ * a partial apply source.
+ */
+export function isWorkshopTavernLedgerPackageInventoryExactV1(
+  snapshot: LocalSnapshotV1,
+  installed: CapturedInstalledPackageV1,
+  recognition: InstalledPackageRecognitionV1,
+): boolean {
+  const physicalReleases = recognition.releases.filter(
+    ({ packageId }) => packageId === installed.packageId,
+  );
+  if (physicalReleases.length !== 1) return false;
+  const recognized = physicalReleases[0]!;
+  return recognized.entries.length === installed.entries.length
+    && isRecognizedReleaseCoveredByLedgerPackage(
+      snapshot,
+      installed,
+      recognized,
+    );
+}
+
+/**
+ * Proves that every recognized physical release and entry is covered by one
+ * exact current Ledger package identity. Ledger packages with no physical
+ * marker are intentionally allowed so verified recovery can restore them.
+ */
+export function isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageRecognitionV1,
+): boolean {
+  const installedPackages = snapshot.tavern?.installation?.packages;
+  if (installedPackages === undefined || installedPackages === null) {
+    return false;
+  }
+  const installedByPackageId = new Map(installedPackages.map((installed) => (
+    [installed.packageId, installed] as const
+  )));
+  if (installedByPackageId.size !== installedPackages.length) return false;
+  return recognition.releases.every((recognized) => {
+    const installed = installedByPackageId.get(recognized.packageId);
+    return installed !== undefined
+      && isRecognizedReleaseCoveredByLedgerPackage(
+        snapshot,
+        installed,
+        recognized,
+      );
   });
 }
 
