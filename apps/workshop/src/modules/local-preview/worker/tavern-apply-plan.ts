@@ -17,9 +17,10 @@ import type {
   HydratedReleaseDocumentClosureV1,
   HydratedReleaseDocumentV1,
 } from '@/modules/local-preview/domain/release-document-closure';
-import type {
-  InstalledPackageRecognitionV1,
-  InstalledPackageReleaseRecognitionV1,
+import {
+  isWorkshopTavernLedgerPackageInventoryExactV1,
+  type InstalledPackageRecognitionV1,
+  type InstalledPackageReleaseRecognitionV1,
 } from '@/modules/local-preview/domain/installed-package-recognition';
 import type {
   LocalCardManifestBindingV1,
@@ -701,6 +702,35 @@ function createSourcePackages(
     throw new TypeError('Workshop Tavern installed package inventory is ambiguous');
   }
 
+  for (const installed of installation?.packages ?? []) {
+    const registryPackage = input.index.packages.find(
+      ({ packageId }) => packageId === installed.packageId,
+    );
+    const withdrawn = registryPackage?.availability === 'withdrawn'
+      && registryPackage.releases.some((release) => (
+        release.version === installed.version
+        && release.artifact.sha256 === installed.artifactSha256
+      ));
+    if (!withdrawn) continue;
+    const recognized = input.recognition.releases.filter((release) => (
+      release.packageId === installed.packageId
+      && release.version === installed.version
+      && release.status === 'withdrawn'
+    ));
+    if (
+      recognized.length !== 1
+      || !isWorkshopTavernLedgerPackageInventoryExactV1(
+        input.snapshot,
+        installed,
+        recognized[0]!,
+      )
+    ) {
+      throw new TypeError(
+        'Workshop Tavern withdrawn source inventory is not exact',
+      );
+    }
+  }
+
   const documents = hydratedReleaseLookup(input.evidenceClosure);
   const packages: WorkshopTavernPlanSourcePackageV1[] = [];
 
@@ -735,12 +765,18 @@ function createSourcePackages(
         artifactSha256: exactInstalled.artifactSha256,
         releaseDocumentSha256: exactInstalled.releaseDocumentSha256,
       };
-      const recognizedEntryIds = new Set(
-        recognized.entries.map(({ entryId }) => entryId),
-      );
-      inventory = exactInstalled.entries
-        .filter(({ entryId }) => recognizedEntryIds.has(entryId))
-        .map(({ entryId, kind }) => ({ entryId, kind }));
+      if (recognized.status === 'withdrawn') {
+        inventory = exactInstalled.entries.map(
+          ({ entryId, kind }) => ({ entryId, kind }),
+        );
+      } else {
+        const recognizedEntryIds = new Set(
+          recognized.entries.map(({ entryId }) => entryId),
+        );
+        inventory = exactInstalled.entries
+          .filter(({ entryId }) => recognizedEntryIds.has(entryId))
+          .map(({ entryId, kind }) => ({ entryId, kind }));
+      }
     } else {
       if (
         recognized.status !== 'available'

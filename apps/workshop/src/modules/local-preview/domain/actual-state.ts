@@ -14,11 +14,12 @@ import type {
   LocalManagedEntryBindingStatus,
   LocalRegexImplementationGroupBindingV1,
 } from './card-manifest-binding';
-import type {
-  InstalledPackageRecognitionV1,
-  InstalledPackageReleaseRecognitionDiagnosticCode,
-  InstalledPackageReleaseRecognitionStatus,
-  InstalledPackageReleaseRecognitionV1,
+import {
+  isWorkshopTavernLedgerPackageInventoryExactV1,
+  type InstalledPackageRecognitionV1,
+  type InstalledPackageReleaseRecognitionDiagnosticCode,
+  type InstalledPackageReleaseRecognitionStatus,
+  type InstalledPackageReleaseRecognitionV1,
 } from './installed-package-recognition';
 import {
   resolveLocalRegexEffectiveEnabledV1,
@@ -522,6 +523,31 @@ function hydratedDocumentLookup(
   )));
 }
 
+function hasWithdrawnSourceInventoryDrift(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageRecognitionV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): boolean {
+  const installedPackages = snapshot.tavern?.installation?.packages ?? [];
+  return (closure?.withdrawn ?? []).some(({ packageId, version }) => {
+    const installed = installedPackages.filter((pkg) => (
+      pkg.packageId === packageId && pkg.version === version
+    ));
+    const recognized = recognition.releases.filter((release) => (
+      release.packageId === packageId
+      && release.version === version
+      && release.status === 'withdrawn'
+    ));
+    return installed.length !== 1
+      || recognized.length !== 1
+      || !isWorkshopTavernLedgerPackageInventoryExactV1(
+        snapshot,
+        installed[0]!,
+        recognized[0]!,
+      );
+  });
+}
+
 function localSourceActivation(
   snapshot: LocalSnapshotV1,
   source: Readonly<{ kind: 'worldbook' | 'regex'; sourceIndex: number }>,
@@ -957,6 +983,11 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     ...packageProjection.packages.flatMap(({ diagnostics }) => (
       diagnostics.map(({ code }) => code)
     )),
+    ...(hasWithdrawnSourceInventoryDrift(
+      input.snapshot,
+      input.recognition,
+      input.closure,
+    ) ? ['TAVERN_INSTALLATION_DRIFT' as const] : []),
     ...tavernCaptureDiagnosticCodes(input.snapshot),
     ...tavernEnvironmentDiagnosticCodes(input.snapshot),
   ];
