@@ -8,6 +8,8 @@ commits: 4f73998a39287c76e141c962a686e77b52dc7c13..7a9b3c11a19b96e5d8396a1c57311
 
 # Workshop Tavern 页面接管 Chrome 与 Envelope v1 重置
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 Tavern 成功会话的常驻 chrome 已由 Workshop 页面接管：desktop navbar 与 mobile top bar

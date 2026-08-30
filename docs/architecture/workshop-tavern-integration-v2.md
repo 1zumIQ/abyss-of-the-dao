@@ -1,6 +1,8 @@
 # Workshop V2 Tavern 集成与本地安装规格
 
-> 状态：已实施（Workshop 尚未正式发布）
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中 pre-launch session rebaseline 是历史决策；现行 v1 已成为 shipped baseline，后续跨 Workshop/Scripts/Tavern 的协议演进遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
+> 状态：已实施；Workshop 已于 2026-08-30 发布
 >
 > 日期：2026-07-23
 >
@@ -1098,9 +1100,9 @@ Controller 在 prepare 验证 descriptor 的 `[createdAt, expiresAt)`，只在�
 
 状态：**已确认**。
 
-V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。controller durable
-数据与 iframe/controller session 消息都使用标准 `{ schemaVersion, data }`
-Envelope，但二者的生命周期与 pre-launch 兼容边界不同。
+V2 不增加与 `schemaVersion` 平行的 `protocolVersion`。controller durable 数据与
+iframe/controller session 消息都使用标准 `{ schemaVersion, data }` Envelope；Workshop
+发布后，两者都按各自真实存储与部署生命周期保留已发布版本，不能再依赖全局 pre-launch 例外。
 
 ownership relation、ledger 和其它 controller-owned durable Envelope 继续遵守
 单向兼容：
@@ -1115,11 +1117,13 @@ ownership relation、ledger 和其它 controller-owned durable Envelope 继续�
 - 不保证旧 Controller 能读取新 writer 产生的数据。用户人工回退到旧
   Controller 后遇到未知未来版本时失败关闭，不猜测、不降级解释。
 
-Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
+session-scoped 跨 realm Envelope 在发布前曾采用一次性收敛；现行发布形状已统一为 shipped
+Envelope v1，后续规则如下：
 
-- `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
-  Envelope v11；writer 只写 v11，reader 只接受 v11，不保留 Envelope v1-v10、历史
-  flat/v1-v10 message shape、migration、adapter、双写或历史状态机。apply wire 只接受一个 strict
+- 当前 writer 只写 Envelope v1，reader 接受 shipped v1，不补回从未发布的 Envelope v2-v11 或
+  历史 flat message shape。下一次破坏性变化必须分配新版本，先让 `apps/workshop`、`apps/scripts`
+  与共享 codec 的 reader 覆盖支持的 old/new 部署组合，再切换 writer；旧 reader 只在缓存页面、
+  CDN bundle、Tavern 会话与回滚窗口均不可达后删除。apply wire 只接受一个 strict
   `source-target` plan：source/target 完整描述本次 Workshop 可控的 package/entry 库存、component
   selection、Card Regex 与主世界书开关，target entry 使用 `preserve-current | restore-signed` 正文意图，
   根级 `evidence` 是本次 plan 唯一的签名 release 证据集合。Projection 仍可区分普通 proposal 与
@@ -1134,8 +1138,7 @@ Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性
 - host `ready`、frame `handshake` 与 Controller `ready` 复用既有
   `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
   `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
-  在 codec 层直接失配。历史 v1-v10、flat、future Envelope 或缺 capability 都失败
-  关闭；
+  在 codec 层直接失配。未发布旧 shape、未知 future Envelope 或缺 capability 都失败关闭；
 - frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
   通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable
   bytes 只走 `MessagePort`。业务 port 失效不能复活 mutation capability；已形成
@@ -1165,8 +1168,8 @@ Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性
   支线。
 
 已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
-或旧 session 状态机；durable Envelope 的单向兼容与 pre-launch session v1
-rebaseline 是两条明确分离的规则。
+或旧 session 状态机；durable 与 session Envelope 都由 `schemaVersion` 表达单向兼容，
+但各自按实际持久化和独立部署窗口决定历史 reader 的保留期限。
 
 ### 8.21 D-011c：旧 durable Envelope 的改写时机
 

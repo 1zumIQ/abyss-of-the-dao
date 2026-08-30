@@ -8,6 +8,8 @@ commits: 1e71b9a2e4e7c6453d0b952d2dd98ba2c0322fbf..8c853255f7a0a7e9f6d9612701392
 
 # Workshop TauriTavern 角色读取与移动端动作所有权
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 - Outcome: Workshop 的 Tavern owner bridge 现在只从 `POST /api/settings/get` 的同一持久化

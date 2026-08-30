@@ -1,5 +1,7 @@
 # Workshop `.dymod` 格式与发布设计
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。已发布 migration、签名 artifact 与 wire shape 现在受 [`schema-evolution.md`](./schema-evolution.md) 和 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md) 约束。
+
 > 状态：V1 发布格式、发布链路与本地验真已实施；候选版本搜索已按 Accepted Route A 实施（WASM resolver）
 >
 > 日期：2026-07-20
@@ -1209,11 +1211,11 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - `next build`、Vercel Build Command、应用启动、请求处理和普通 deploy 都不能自动迁移。先显式迁移并验证 Preview，再由操作者显式迁移 Production。
 - Production 禁止 `drizzle-kit push` 和自动 down migration。Workshop 上线后，破坏性结构变化
   使用 forward-only expand/contract migration，保证迁移期间旧代码仍可工作。
-- Workshop 未上线期间以 pre-launch policy 为根本策略：当历史 migration 只服务已经没有
-  producer/consumer 的未发布形状时，可以把 schema、producer、consumer、migration 和固定 catalog
-  证据原子 rebaseline 为一组最终基线，不保留 forward compatibility lineage。该本地决策不授权
-  改写非空远端数据库；Preview/Production 必须在动作紧邻前重新验证身份、版本、journal 与业务状态，
-  并在单独授权后通过现役 rebaseline/cutover 工具重置。当前 final-state 收敛见
+- Workshop 发布前曾允许把只服务未发布形状的 schema、producer、consumer、migration 和固定
+  catalog 证据原子 rebaseline 为最终基线；该策略现已终止。已应用到 Production 的 migration、
+  journal 与 snapshot lineage 不可改写，后续使用 forward-only expand/migrate/contract。远端
+  destructive rebaseline 只属于另行明确授权的灾难恢复或确认可丢弃环境重建，不能替代正常演进。
+  历史 final-state 收敛见
   [`workshop-prelaunch-historical-compat-sweep`](../decisions/2026-08-19-workshop-prelaunch-historical-compat-sweep.md)
   与 [`workshop-integrity-orphan-functions`](../decisions/2026-08-19-workshop-integrity-orphan-functions.md)。
 

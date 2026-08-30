@@ -8,6 +8,8 @@ commits: 68097e59737376a8f489cc521f57bf8c8ac51dd2..4a83325552609f1d8a3ea3ea2e685
 
 # Workshop Publication Runtime Failure Diagnostics
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — Workshop publication dispatch 现在把 Development 与部署环境的执行所有权明确

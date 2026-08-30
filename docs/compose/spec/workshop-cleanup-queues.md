@@ -8,6 +8,8 @@ commits: 86944974c652a3bce095303e8210c125560c02fe..c4fc56f0c1239c53923c660d503cf
 
 # Workshop Cleanup Queues
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > Historical delivery record. Its Asset timing, Raw lifecycle, and 24-hour GC
 > policy are superseded by
 > [`workshop-immediate-cleanup-rebaseline.md`](./workshop-immediate-cleanup-rebaseline.md),

@@ -1,5 +1,7 @@
 # ADR：停用 GitHub 自动 Quality，改用本地 push 门禁
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文引用的 pre-launch 数据库决策仅为历史门禁背景，不再授权重基线；后续演进以 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md) 为准。
+
 > 状态：Superseded（2026-07-28 按用户决定停用自动 GitHub CI）
 >
 > 原始日期：2026-07-27

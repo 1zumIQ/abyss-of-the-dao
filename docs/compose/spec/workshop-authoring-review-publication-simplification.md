@@ -8,6 +8,8 @@ commits: c2b27021d9842f75c6f3e10643b0e7d3875e4705..d238f8d066c19456eef81bc3ceec4
 
 # Workshop Authoring, Review, and Publication Simplification
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 2026-08-26 current-only supersession：S8 中保留 Validation reviewer manual-restart route 的
 > 约束已废止。首次启动失败现在真实终结同一 run 为 `workflow_start_failed`；provider ACK 只拥有
 > 30 秒首步 handoff fence，queued 精确重放由作者既有校验命令显式 dispatch，超时后仍由同一 owner

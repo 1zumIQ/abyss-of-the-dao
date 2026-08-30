@@ -4,9 +4,9 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-28
+> 最近更新：2026-08-30
 >
-> 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+> 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
 本文是仓库中不稳定 JSON 边界的事实源。所有新边界与后续 schema 演进都必须遵守本规范。
 
@@ -67,6 +67,25 @@ reader 才是兼容性要求。典型边界包括：
 schema、migration、alias 或双写；陈旧 bytes 的恢复方式是重新生成，或由 reader 失败关闭。
 新增历史 reader 的提案必须先记录具体的混合生命周期路径与保留窗口。
 
+### 2.2 Workshop 发布后的兼容边界
+
+Workshop 已于 2026-08-30 进入发布后生命周期。发布时已经进入 Production 的当前 schema 是各自
+lineage 的首个 shipped baseline；从未发布的更早开发形状无需补回 reader，但后续不能复用同一
+版本号改变 shipped 格式或语义。此前文档中的 `pre-launch`、`first-release closure` 与“原子
+rebaseline”只记录发布前已经完成的收敛，不再构成新变更的授权。
+
+Workshop、Scripts 与 Tavern 之间存在独立发布、CDN cache、旧页面和 durable state；Neon、R2、
+Registry、ReleaseDocument、CardManifest、签名 `.dymod` 与公开 API 也会让旧 bytes 跨部署存活。
+破坏性演进必须先 expand reader，再切换 writer 并 migrate/backfill，最后在库存、TTL/保留期、
+reference closure 与部署版本共同证明旧 bytes 不再可达后 contract。数据库中已发布的 SQL、journal、
+snapshot lineage 与 migration identity 只允许追加 forward migration，不得改写、删除、重排或 squash。
+
+Workshop 的 current-only 登记现在必须逐 lineage 证明完整 byte set 与 reference closure 原子替换，
+或证明 bytes 可安全重建且不会跨 release 到达新 reader。仅有“Workshop owned”“session-scoped”
+“同仓库”或“同一 build”不足以证明 current-only；内容哈希 asset 也不能排除旧 host、iframe、
+controller、storage 或 Scripts CDN bundle 参与混合版本。兼容 reader 可以在明确迁移、清理、TTL、
+撤下和部署窗口结束后删除，不要求永久支持所有历史版本。
+
 `.dymod` 是明确登记的密码学不变量例外，不伪装成 `{ schemaVersion, data }`：其根固定为 `{ schemaVersion, payload, signature }`，当前版本 root、payload、signature 与内容正文全部使用严格 Zod object。Ed25519 输入是 RFC 8785 编码的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` protected message；这五项必须在历史 Schema 下原样验签后才能迁移。decoder 在 Zod 克隆前先要求原始树满足严格 JSON data model，并显式拒绝 own `__proto__` key，不能把 accessor、symbol/custom property 或被 object/record parser 丢弃的字段静默排除在签名语义之外。该专用 wire shape 只适用于 Workshop 拥有并签名的 `.dymod`，不能扩张为普通 HTTP、缓存或浏览器 storage 的新 Envelope 变体。
 
 当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope
@@ -114,9 +133,10 @@ name/alias 解析，sect 名称必须精确且唯一匹配 Lore title。R2 物�
 `@daoyuan/catalog/images` 严格解码，完整验证 `character | sect` 与开放 theme/tag；Catalog build
 把 character 投影到 Character artifact、sect 投影到 Lore detail artifact。
 
-Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
-原子 rebaseline 为唯一 Envelope v1：writer 只输出当前 v1，reader 只接受当前 v1 形状，不保留
-rebaseline 前任一 Envelope/message shape、migration、adapter 或双写。当前 snapshot
+Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议在发布前已收敛为唯一
+Envelope v1；它现在是 shipped baseline。当前 writer 只输出 v1，reader 只需接受发布过的 v1，
+不补回从未发布的更早 Envelope/message shape。下一次破坏性演进必须分配新版本，并覆盖
+Workshop 页面与 Scripts controller 独立发布造成的 old/new 组合。当前 snapshot
 显式携带 captured component selection 或 `null`、SillyTavern 本地版本、本地扩展安装状态，以及
 Regex 扩展、角色授权和真实当前 preset 的执行门禁；每项可选 facet 都携带对应 coverage，读取失败时
 `regexExecution` 为 `null`，不得伪造成已禁用或已授权。
@@ -143,13 +163,14 @@ target canonical equality；成功响应同时携带原 source snapshot identity
 后者是下一次 apply 的唯一真实基线。角色池 implementation replacement 仍显式携带相反 reviewed peer 的
 source/target carrier，matching terminal 仍由 host 保留到页面发回精确 `terminal-ack`。
 
-Tavern durable ownership 中，package Installation Ledger 的最新 exact-image 形状已在首发前直接成为
-唯一 Envelope v1；reader/writer 只接受该当前形状，不保留旧 v1/v2 或 rebaseline 前 v3 reader、migration
-与 alias。普通 CardComponent membership 不是该 ledger 的新版本，而是同一个禁用
+Tavern durable ownership 中，package Installation Ledger 的 exact-image Envelope v1 已成为
+shipped baseline；当前 reader/writer 接受 v1，不补回从未发布的旧 v1/v2 或 rebaseline 前 v3。
+后续版本必须迁移仍可能存在于 Tavern 的 v1 durable bytes。普通 CardComponent membership
+不是该 ledger 的新版本，而是同一个禁用
 `DaoYuan Workshop · Installation Ledger` 世界书条目内独立键
 `daoyuanWorkshopComponentSelection` 的 strict Envelope v1。它与 package ledger 共享
-`installationId + revision + planHash` 原子写入，但 writer/reader 只接受 current v1；未知或未来版本
-失败关闭，不增加历史 reader。键完全缺失代表尚未建立 selection，由当前 Manifest 的可寻址且至少一个
+`installationId + revision + planHash` 原子写入；v1 同样是 shipped baseline，当前未知未来版本
+失败关闭，后续破坏性版本必须保留 v1 归一化。键完全缺失代表尚未建立 selection，由当前 Manifest 的可寻址且至少一个
 成员启用的普通组件 bootstrap；空 `selectedComponentIds` 是有效当前状态。v1 中记录的 core/hash 与当前
 Manifest 不同不是旧 schema 读取，也不触发组件状态迁移：consumer 丢弃全部旧可选组件 ID，以当前必选
 组件为空基线，并复用普通 resolver 从当前 Manifest 与 Registry 重新协调；下一次 apply 只写 current v1。
@@ -173,17 +194,20 @@ channel/session 与 `MessageChannel`；rebaseline 前 shape、flat 输入、未�
 capability、解码失败、`messageerror` 或连接/接纳 deadline 未闭环均失败关闭，只暴露固定的
 `controller-incompatible` 结果或 host 恢复卡，不携带消息 payload 或 decoder/宿主异常文本。
 
-Workshop authoring、submission、`.dymod`、ReleaseDocument 与 Tavern apply plan 按未上线规则
-原子重基线为一个当前契约。普通 Worldbook 与 Character 共享实体结构；source image 只在编译
+Workshop authoring、submission、`.dymod`、ReleaseDocument 与 Tavern apply plan 在发布前曾
+原子收敛为一个当前契约；这些发布时形状现在是 shipped baseline。普通 Worldbook 与 Character
+共享实体结构；source image 只在编译
 边界把 package `assetId` 解析为 canonical URL，此后的当前边界直接传递上游
-`images.schema.json` 的 `{ url, theme, tags, comment? }`。这些 current-only reader 不读取
-portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument。
+`images.schema.json` 的 `{ url, theme, tags, comment? }`。当前 reader 不补回从未发布的
+portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument；未来破坏性变化必须为
+已发布的当前形状提供兼容 reader 或显式迁移。
 
-Workshop 尚未正式发布，因此 Tavern session、Installation Ledger、Registry/CardManifest/
-ReleaseDocument、Local Preview/Resolver/Worker、publication/moderation/authoring、consumer projection 与
-deployment artifact 的 37 个根权威在同一首发 closure 中直接 rebaseline 为 v1。所有 writer/reader、
-数据库约束、生成物与 Preview bytes 一起切换；Scripts release manifest、第三方格式、业务 SemVer、
-密钥/签名/normalizer revision 与 Wiki/Auth 等已上线 lineage 不属于该 closure。
+Tavern session、Installation Ledger、Registry/CardManifest/ReleaseDocument、Local
+Preview/Resolver/Worker、publication/moderation/authoring、consumer projection 与 deployment
+artifact 的发布时 v1 均已冻结为各自 shipped baseline。它们不再共享一个可任意重基线的
+first-release closure；后续必须分别按实际 storage、reference、consumer 与 Workshop/Scripts
+部署生命周期确定兼容窗口。Scripts release manifest、第三方格式、业务 SemVer、密钥/签名/
+normalizer revision 与 Wiki/Auth 继续保持各自独立 lineage。
 
 当前 Catalog Search Index 由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
@@ -220,6 +244,11 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 集合，并继续执行 withdrawn/yanked 与 locator 资格规则。
 
 ## 3. 当前边界登记
+
+表中 Workshop 行的 `current-only v1`、`无历史 reader` 或“首版”描述的是 2026-08-30 发布时的
+现有实现：没有义务补读从未发布的开发形状。它们不再授权原地改变 v1；下一次破坏性演进必须把
+这里登记的 shipped v1 纳入 reader/migration，除非先按第 2.2 节证明该具体 lineage 的旧 bytes
+已经不可达。对应 codec 与测试完成演进后，应同步把本表更新为准确的 writer 与 reader 版本集合。
 
 | 边界 | 当前写入 | Reader 兼容范围 | 格式事实源 |
 | :--- | :--- | :--- | :--- |
@@ -265,18 +294,19 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop CardManifest / Registry publication source | CardManifest strict current-only v1；publication source current-only Envelope v1 | producer、数据库 CHECK、Registry builder 与生成物原子重建；无历史 reader/migration | `@daoyuan/catalog-data/workshop-card-manifests` / `registry/domain/snapshot-publication.ts` |
 | Workshop Registry HTTP / consumer page projections | package list、release history、exact release、package detail、release relations、directory page、publisher page 均为 current-only Envelope v1 | 无历史 reader/alias；rebaseline 前或未知未来版本失败关闭 | `registry/domain/contracts.ts` / `registry/domain/public-index-query.ts` |
 | Workshop authoring / moderation transports | authoring dashboard、package availability command、moderation HTTP、moderation audit、package governance 均为 current-only Envelope v1 | producer、persistence 与 consumer 原子切换；无历史 reader/migration | `app/workshop/api/_lib/authoring-http.ts` / `moderation/domain` |
-| Workshop review / validation / publication contracts | current-only v1；WorkItem 只持久化 `draft | awaiting_review | rejected | approved | published`，review mutation 使用单一 `approve | reject` action，Validation 只以 `rulesetVersion` 标识当前代码规则集 | Workshop 未上线，HTTP、Workflow、PostgreSQL、UI 与 generated catalog 原子 rebaseline；无旧状态、旧 action、ruleset descriptor/manifest reader 或 migration | `review/domain` / `validation/domain` / `publication/domain` |
+| Workshop review / validation / publication contracts | shipped baseline v1；WorkItem 只持久化 `draft | awaiting_review | rejected | approved | published`，review mutation 使用单一 `approve | reject` action，Validation 只以 `rulesetVersion` 标识当前代码规则集 | 当前无 pre-v1 历史读取；后续新版本必须覆盖仍可达的 HTTP、Workflow、PostgreSQL、UI 与 generated catalog v1 bytes，并使用 forward migration | `review/domain` / `validation/domain` / `publication/domain` |
 | Workshop assets / publication persistence | image protocol 为 3 分钟 same-origin bounded source admission、无 Raw/grant/callback、plan-owned exact canonical allocation 与短期 ready owner；Dymod archive verification context、publication build plan、PackageRelease、Workflow failure input/result、cleanup batch/item 均为 current-only v1 | producer、数据库 CHECK/trigger、Queue consumer、Workflow/cleanup reader、migration 与 fixtures 原子切换；不读取旧 5h/24h/2h shape，不保留历史 reader/adapter | `assets/domain/contracts.ts` / `dymod/server/archive-closure.ts` / `publication/domain` |
 | Workshop deployment artifact manifest | current-only Envelope v1，携带 provider、target 与 build configuration SHA-256 | 旧无指纹 shape 与未知未来版本失败关闭；无历史 reader | `apps/workshop/tooling/deployment/contracts.ts` |
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
-| Workshop dependency Resolver request / response | current-only Envelope v1；请求直接携带精确 canonical `coreVersion`，以及 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | Workshop 未上线，producer/consumer 原子 rebaseline；不通过卡名解析版本，rebaseline 前或未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
+| Workshop dependency Resolver request / response | shipped baseline Envelope v1；请求直接携带精确 canonical `coreVersion`，以及 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | 当前不读取未发布的 pre-v1；后续版本须按页面/Worker mixed lifecycle 保留 v1 reader，不通过卡名解析版本，未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
 | Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | 四者均为 current-only Envelope v1；Preview Projection v1 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections 与按 activation/role-pool switch 判别的 component choices；Tavern apply 为所有响应携带 plan 所需的唯一 evidence ReleaseDocument closure；detail 携带 node runtime status；resolver 携带稳定 solver stage | 四者属于同一 Workshop build 的内容哈希静态资产，只读取各自当前 v1；rebaseline 前、未知、损坏或未来版本失败关闭，不保留 migration/alias | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 
 登记表记录的是 wire lineage，不替代 schema 本身；版本、兼容集合与字段约束仍以对应 codec
-和 fixtures 为事实源。`current-only` 表示仍有严格当前 schema reader，不表示取消版本校验。
+和 fixtures 为事实源。`current-only` 表示仍有严格当前 schema reader，不表示取消版本校验；
+对 Workshop 而言也不表示可以忽略已经发布的 baseline 或独立部署偏斜。
 已登记 codec/primitive 不等于完整 publisher、build trust root、浏览器会话 acceptance 或
 页面读路径已经装配；仍标记为“目标”或“尚未实施”的行只锁定架构边界。
 

@@ -1,12 +1,14 @@
 # Workshop Registry wire v1
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。v1 是 shipped baseline；后续版本必须遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Registry Index、CardManifest 与 ReleaseDocument 当前 v1 精确 wire 事实源；发布与 build trust-root acceptance 已实施
 >
 > 决策日期：2026-07-20
 >
 > 语义依据：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)、[`workshop-content-platform.md`](./workshop-content-platform.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
-本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的当前 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict v1 schema lineage；Workshop 尚未上线，writer/reader 都只接受当前 v1，不保留历史 reader、migration 或 fallback。private pathname、Store identity 和短期 URL 永远不进入 public Registry wire。
+本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的当前 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict v1 shipped schema lineage；当前 writer/reader 接受 v1，不补回从未发布的更早开发形状。后续破坏性版本必须先按原 v1 schema 验证 canonical bytes、hash、签名与身份，再归一化到当前模型，并在历史 Registry/reference 仍可达期间保留 v1 reader。private pathname、Store identity 和短期 URL 永远不进入 public Registry wire。
 
 实现事实源位于 `apps/workshop/src/modules/registry/domain/snapshot-*.ts` 与 `release-document.ts`。下文引用的 CardManifest、entry 和内容 primitive 均使用其 owning module 的当前公开 Zod schema，不复制第二套正文格式。
 

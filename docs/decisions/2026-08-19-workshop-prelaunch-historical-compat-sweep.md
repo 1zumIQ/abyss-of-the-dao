@@ -1,5 +1,7 @@
 # ADR：退役 Workshop 未上线阶段的历史兼容读取路径
 
+> 发布状态修订（2026-08-30）：Workshop 已发布，本文已被 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md) 取代为现行策略。下文保留发布前清理历史，不再授权删除任何已发布 reader、重用版本号或重基线 Production lineage。
+
 > 状态：Implemented
 >
 > 日期：2026-08-19

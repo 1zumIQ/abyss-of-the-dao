@@ -8,6 +8,8 @@ commits: 7607a04c2a32ed54a19314ee33f7cc6d28b11efb..0acdc9a07d129492c8fbe93b8ab4d
 
 # Workshop Entry Markdown Resource Closure
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的 first-release/current-only 说明只记录当时交付背景；后续 contract 演进遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 - Built: README 与全部非 Regex Worldbook/Character `worldbook.content` 现共用一个受控

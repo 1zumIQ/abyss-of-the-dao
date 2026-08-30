@@ -1,11 +1,11 @@
 # Workshop vinext / Cloudflare 迁移规格
 
 > 状态：Accepted；Cloudflare Preview/Production、空 Registry/R2 重建、
-> Workflow/Images E2E、WAF 可用规则与正式切换已完成
+> Workflow/Images E2E、WAF 可用规则、正式切换与 Workshop 发布已完成
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-10
+> 最近更新：2026-08-30
 >
 > 决策依据：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -18,6 +18,10 @@
 本文定义 `apps/workshop` 从 Next.js/Vercel 迁移到 vinext/Cloudflare Workers 的
 行为保持、Provider 替换和验收边界。平台实现直接采用 Cloudflare/Workers 最佳实践；
 Vercel 与 Cloudflare implementations 同时保留，具体 artifact 由构建入口显式单选。
+
+Workshop 发布后的 schema、migration 与历史 reader 生命周期不由本迁移规格中的一次性 cutover
+决定，统一遵循 [`schema-evolution.md`](./schema-evolution.md) 与
+[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
 
 ## 1. 已确认目标
 

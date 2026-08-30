@@ -8,6 +8,8 @@ commits: 1bc851235101ae5ae6fcc10573e4e8e2dd88b541..9e6ac0a898faa477c0fd39934ca5c
 
 # Workshop Tavern 角色写入身份闭合
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — Workshop 的 Character Regex capture 现在把当前会话位置、精确 avatar 文件名和

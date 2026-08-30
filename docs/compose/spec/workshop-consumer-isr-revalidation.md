@@ -8,6 +8,8 @@ commits: 5341ea611366cd1ed1fe5d70959da64405030c27..543f8052ec64ed58b3eb93950fc62
 
 # Workshop 公开目录 ISR 与 Registry Generation 刷新
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — Workshop 公开目录现在由 Cloudflare 以 24 小时 TTL 的 ISR 文档交付，

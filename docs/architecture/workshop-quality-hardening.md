@@ -1,5 +1,7 @@
 # Workshop 质量收敛与整改规格
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文引用的 pre-launch rebaseline 仅为历史整改记录；后续兼容与 migration 以 [`schema-evolution.md`](./schema-evolution.md) 和 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md) 为准。
+
 > 状态：已实施。原审查 P0/P1/P2 全部 Closed；本地全门禁、
 > Preview/Production 验收阶段各单次部署、两环境 PostgreSQL 17 fresh rebuild、
 > Registry history adoption、catalog parity 与 Production readiness 已完成。
