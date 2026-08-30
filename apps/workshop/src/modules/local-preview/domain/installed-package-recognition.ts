@@ -93,6 +93,10 @@ export type InstalledPackageRecognitionV1 = Readonly<{
   releases: readonly InstalledPackageReleaseRecognitionV1[];
 }>;
 
+type CapturedInstalledPackageV1 = NonNullable<
+  NonNullable<LocalSnapshotV1['tavern']>['installation']
+>['packages'][number];
+
 type MarkerSourceKind = InstalledPackageMarkerSourceV1['kind'];
 
 type MarkerObservation = Readonly<{
@@ -386,6 +390,61 @@ function materializeDiagnostics(
   return Object.freeze([...codes]
     .sort((left, right) => diagnosticOrder.get(left)! - diagnosticOrder.get(right)!)
     .map((code) => Object.freeze({ code, effect: diagnosticEffects[code] })));
+}
+
+/**
+ * Proves that one Ledger package still has the same complete physical marker
+ * inventory. This is stricter than release recognition: missing markers or a
+ * sibling physical release must not silently turn a Ledger-owned package into
+ * a partial apply source.
+ */
+export function isWorkshopTavernLedgerPackageInventoryExactV1(
+  snapshot: LocalSnapshotV1,
+  installed: CapturedInstalledPackageV1,
+  recognition: InstalledPackageRecognitionV1,
+): boolean {
+  const physicalReleases = recognition.releases.filter(
+    ({ packageId }) => packageId === installed.packageId,
+  );
+  if (physicalReleases.length !== 1) return false;
+  const recognized = physicalReleases[0]!;
+  if (
+    recognized.packageId !== installed.packageId
+    || recognized.version !== installed.version
+    || recognized.artifactSha256 !== installed.artifactSha256
+    || !installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
+    || recognized.diagnostics.length !== 0
+    || recognized.entries.length !== installed.entries.length
+  ) {
+    return false;
+  }
+
+  const installedEntries = new Map(installed.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  if (installedEntries.size !== installed.entries.length) return false;
+
+  const recognizedEntryIds = new Set<string>();
+  return recognized.entries.every((claim) => {
+    if (recognizedEntryIds.has(claim.entryId)) return false;
+    recognizedEntryIds.add(claim.entryId);
+    const entry = installedEntries.get(claim.entryId);
+    const source = claim.sources[0];
+    if (
+      entry === undefined
+      || claim.sources.length !== 1
+      || source === undefined
+      || source.kind !== (entry.kind === 'regex' ? 'regex' : 'worldbook')
+    ) {
+      return false;
+    }
+    if (source.kind === 'worldbook') {
+      return snapshot.projection.worldbooks[source.sourceIndex] !== undefined;
+    }
+    const projection = snapshot.projection.regexes[source.sourceIndex];
+    return entry.kind === 'regex'
+      && projection?.locator?.sourceId === entry.regexId;
+  });
 }
 
 /**

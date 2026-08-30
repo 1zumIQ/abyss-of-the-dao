@@ -400,8 +400,7 @@ function targetEvidenceComplete(
           && pkg.artifactSha256 === release.artifactSha256;
       });
   }
-  if (closure?.status !== 'complete') return false;
-  const hydrated = new Set(closure.releases.map(({ packageId, version }) => (
+  const hydrated = new Set((closure?.releases ?? []).map(({ packageId, version }) => (
     releaseKey(packageId, version)
   )));
   return state.packages.every((pkg) => (
