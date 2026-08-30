@@ -137,6 +137,10 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           recordPublicationExecutionFailureOperation,
         ),
+        waitForRegistry: (retryAfterMs) => step.sleep(
+          'wait for registry writer',
+          retryAfterMs,
+        ),
         refreshConsumerPages: async () => {
           await step.do(
             'refresh workshop consumer pages',
