@@ -11,6 +11,7 @@ import {
 import {
   type ReactNode,
   useEffect,
+  useRef,
 } from 'react';
 
 import {
@@ -35,11 +36,40 @@ export function WorkshopTavernSnapshotPicker({
   children(props: WorkshopTavernSnapshotPickerRenderProps): ReactNode;
   preview: WorkshopPreviewContextValue;
 }>) {
+  const initialCaptureHandled = useRef(false);
+
   useEffect(() => {
     void preview.actions.activateTavernBridge().catch(() => undefined);
   }, [preview.actions]);
 
   const { bridge: state, operation, snapshotAvailable } = preview.tavern;
+
+  useEffect(() => {
+    if (
+      initialCaptureHandled.current
+      || preview.state.analysis.reason === 'initializing'
+      || preview.state.analysis.status === 'checking'
+      || state.status !== 'ready'
+    ) return;
+
+    initialCaptureHandled.current = true;
+    if (
+      operation.status !== 'idle'
+      || snapshotAvailable
+      || preview.state.readOnly
+    ) return;
+
+    void preview.actions.captureTavernSnapshot();
+  }, [
+    operation.status,
+    preview.actions,
+    preview.state.analysis.reason,
+    preview.state.analysis.status,
+    preview.state.readOnly,
+    snapshotAvailable,
+    state.status,
+  ]);
+
   const capturing = operation.status === 'capturing';
   const preparing = operation.status === 'preparing';
   const applying = operation.status === 'applying';
