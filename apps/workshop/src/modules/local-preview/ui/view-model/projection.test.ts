@@ -210,6 +210,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 
@@ -239,6 +240,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 
@@ -306,6 +308,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: true,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 
@@ -373,6 +376,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
     const missingDependency = projection.graph.unresolvedRelations.find((relation) => (
@@ -466,6 +470,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
     const conflictEdge = projection.graph.edges.find((edge) => (
@@ -507,6 +512,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 
@@ -565,6 +571,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 
@@ -583,6 +590,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
     const coreRelation = projection.graph.unresolvedRelations.find(
@@ -617,6 +625,55 @@ describe('local preview projection historical diagnostics', () => {
       verification: 'verified',
       attention: 'blocked',
     });
+  });
+
+  it('withholds apply while an unmanaged removed source lacks evidence', () => {
+    const actual = deepFreezeLocalPreviewValue({
+      ...characterActual(),
+      closureStatus: 'incomplete',
+      packages: [{
+        ...actualPackage(SOURCE_ID),
+        diagnostics: [{
+          code: 'PACKAGE_RELEASE_DOCUMENT_MISSING' as const,
+          effect: 'no-verdict' as const,
+        }],
+      }],
+    }) as LocalPreviewActualStateV1;
+    const baseline = createLocalPreviewProposalStateV1(actual);
+    const proposalState = deepFreezeLocalPreviewValue({
+      ...baseline,
+      packages: [],
+      hardExclusions: [SOURCE_ID],
+      resolution: {
+        status: 'resolved' as const,
+        diagnosticCodes: [],
+        incompleteReason: null,
+      },
+    }) as LocalPreviewProposalStateV1;
+
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: index(),
+      actual,
+      proposalState,
+      closure: null,
+      packageContent: new Map(),
+      packageIntents: new Map([[SOURCE_ID, {
+        operation: 'remove',
+        version: null,
+      }]]),
+      sessionRevision: 2,
+      checking: false,
+      readOnly: false,
+      tavernInstallationPackageIds: [],
+      tavernSourcePlanReady: false,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+    });
+    expect(projection.capabilities.tavernApply).toBeNull();
   });
 
   it('exposes removal-only apply only for ledger-backed unsupported removes', () => {
@@ -665,6 +722,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 

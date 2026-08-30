@@ -2766,6 +2766,73 @@ describe('Workshop preview Worker runtime', () => {
     ]);
   });
 
+  it('withholds apply when a physical source is outside the closure', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(2, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_partial_source_evidence';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        true,
+        [0, 1],
+        { ledgerPackageIndexes: [0] },
+      ),
+    });
+
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected Ledger source hydration plan');
+    }
+    expect(actualPlan.resources).toHaveLength(1);
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }],
+    });
+
+    const removing = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    });
+    const removalPlan = removing.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected empty removal target hydration plan');
+    }
+    expect(removalPlan.resources).toEqual([]);
+    const removed = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: removalPlan.requestId,
+      documents: [],
+    }));
+    expect(removed.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+    });
+    expect(removed.projection.capabilities.tavernApply).toBeNull();
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
+  });
+
   it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
@@ -2817,10 +2884,13 @@ describe('Workshop preview Worker runtime', () => {
       throw new TypeError('Expected removal proposal hydration plan');
     }
     expect(removalPlan.resources).toEqual([]);
-    await harness.send({
+    const removed = finalState(await harness.send({
       kind: 'complete-release-documents',
       requestId: removalPlan.requestId,
       documents: [],
+    }));
+    expect(removed.projection.capabilities.tavernApply).toEqual({
+      mode: 'source-target',
     });
 
     const responses = await harness.createTavernApplyPlan(snapshotId);

@@ -111,6 +111,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
+    tavernSourcePlanReady: false,
     missingActualReason: 'pending-card-context',
   });
   return workshopPreviewWorkerCurrentViewStateSchema.parse({

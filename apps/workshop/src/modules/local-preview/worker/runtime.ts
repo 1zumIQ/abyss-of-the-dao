@@ -120,8 +120,10 @@ import {
   type WorkshopPreviewPackageIntentUndo,
 } from './runtime-package-intents';
 import {
+  canCreateWorkshopTavernApplySourceV1,
   createWorkshopTavernApplyPlanDraft,
   WorkshopTavernApplyPlanFailure,
+  type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
 import {
   workshopTavernApplyWorkerRequestCodec,
@@ -304,6 +306,10 @@ export class WorkshopPreviewWorkerRuntime {
   #readOnly = false;
   #lastStableProjection: LocalPreviewProjectionV1 =
     createEmptyLocalPreviewProjectionV1();
+  #tavernApplySourceReadinessMemo: Readonly<{
+    input: WorkshopTavernApplySourceInputV1;
+    ready: boolean;
+  }> | null = null;
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
@@ -337,6 +343,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualState = null;
     this.#proposalState = null;
     this.#pendingHydration = null;
+    this.#tavernApplySourceReadinessMemo = null;
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
@@ -1787,6 +1794,41 @@ export class WorkshopPreviewWorkerRuntime {
     return createLocalPreviewProjectionV1(this.#createProjectionInput());
   }
 
+  #canCreateTavernApplySource(): boolean {
+    const registry = this.#registry;
+    const snapshot = this.#snapshot;
+    const recognition = this.#recognition;
+    if (
+      registry === null
+      || snapshot?.format !== 'workshop-tavern-snapshot'
+      || recognition === null
+    ) {
+      this.#tavernApplySourceReadinessMemo = null;
+      return false;
+    }
+    const index = registry.index.current;
+    const evidenceClosure = this.#evidenceClosure;
+    const previous = this.#tavernApplySourceReadinessMemo;
+    if (
+      previous?.input.index === index
+      && previous.input.snapshot === snapshot
+      && previous.input.recognition === recognition
+      && previous.input.evidenceClosure === evidenceClosure
+    ) {
+      return previous.ready;
+    }
+    const input: WorkshopTavernApplySourceInputV1 = {
+      index,
+      snapshot,
+      recognition,
+      evidenceClosure,
+    };
+    const ready = canCreateWorkshopTavernApplySourceV1(input);
+    // Capture inputs are immutable. Apply planning still repeats validation.
+    this.#tavernApplySourceReadinessMemo = { input, ready };
+    return ready;
+  }
+
   #createProjectionInput() {
     const packageContent = new Map(
       [...this.#packageContent].map(([key, content]) => (
@@ -1809,6 +1851,7 @@ export class WorkshopPreviewWorkerRuntime {
             ({ packageId }) => packageId,
           ) ?? [])
         : null,
+      tavernSourcePlanReady: this.#canCreateTavernApplySource(),
       missingActualReason: this.#snapshot !== null && this.#registry === null
         ? 'network-incomplete'
         : 'pending-card-context',

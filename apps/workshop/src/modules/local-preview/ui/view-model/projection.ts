@@ -67,6 +67,8 @@ export type LocalPreviewProjectionInputV1 = Readonly<{
   readOnly: boolean;
   /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
   tavernInstallationPackageIds: readonly string[] | null;
+  /** Worker-owned preflight against the complete Tavern source-plan owner. */
+  tavernSourcePlanReady: boolean;
   missingActualReason: 'pending-card-context' | 'network-incomplete';
 }>;
 
@@ -89,7 +91,9 @@ function createTavernApplyCapability(
 ): LocalPreviewTavernApplyCapabilityV1 {
   if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
   if (isLocalPreviewVerdictApplicableV1(verdict)) {
-    return Object.freeze({ mode: 'source-target' });
+    return input.tavernSourcePlanReady
+      ? Object.freeze({ mode: 'source-target' })
+      : null;
   }
 
   const actual = input.actual;

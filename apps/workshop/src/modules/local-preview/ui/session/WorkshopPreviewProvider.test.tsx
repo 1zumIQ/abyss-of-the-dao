@@ -223,6 +223,7 @@ function removedActualPackageProjection(packageId: string) {
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
+    tavernSourcePlanReady: false,
     missingActualReason: 'pending-card-context',
   });
 }
