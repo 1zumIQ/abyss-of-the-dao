@@ -9,6 +9,8 @@ superseded-by: workshop-conflict-recovery-apply
 
 # Workshop Tavern Package Removal Integrity
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 历史交付记录：其中的 `resolved-target | package-removal` apply wire 与 Controller removal
 > materializer 已由 [`workshop-conflict-recovery-apply.md`](./workshop-conflict-recovery-apply.md)
 > 的完整 source → target plan 取代；本文后续内容仅保留当时问题、决策和验证证据，不再是当前架构事实源。

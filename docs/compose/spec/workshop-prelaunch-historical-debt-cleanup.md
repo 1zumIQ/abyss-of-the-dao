@@ -8,6 +8,8 @@ commits: 54545c170..9dac7a598
 
 # Workshop Pre-launch Historical Debt Cleanup
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 2026-08-29 supersession：本规格的 current-only 结论继续有效；其中 checkout-specific 的表、函数、
 > trigger 与 migration 数量已由
 > [`workshop-database-single-baseline.md`](./workshop-database-single-baseline.md) 的最终两步 lineage

@@ -8,6 +8,8 @@ commits: f0040736c..d8cd34179
 
 # Workshop Preview Action Continuity
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — Local Preview 的动作能力与 package 安装事实统一收口到 Projection V3。Projection 现在原子输出 `capabilities.repair` 与稳定排序的 canonical `packages` selection：首次精确角色卡处于 `unchecked + historical invalid` 时可以执行 resolver repair，稳定 `unsatisfiable`、无关 blocker、只读与 unsupported 状态继续隐藏入口；actual-only package 准备移除并退出 proposed 主图后，目录、Package/Release 详情和面板统计仍保留精确 actual version、remove intent 与“撤销卸载”。相同 exact Release（包括 yanked）恢复只发送 `clear`，浏览其它 available Release 仍可显式 `pin` 切版。Provider 只从 Projection 建一次 package Map，并保留按 package 的稳定订阅。

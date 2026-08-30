@@ -8,6 +8,8 @@ commits: cbcd4b57ffe357bb0fd2ff1987034e12924b1832..5a931a37cfbaf8b5e781df8f1e500
 
 # Workshop Tavern JSON Import
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 - Workshop 草稿条目区现已支持导入 SillyTavern 完整世界书、单个 Regex 和当前批量 Regex 导出；

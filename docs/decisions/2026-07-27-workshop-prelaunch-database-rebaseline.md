@@ -1,5 +1,7 @@
 # ADR：Workshop 在首次公开发布前重建数据库迁移基线
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文只保留发布前数据库收敛的历史记录；已发布 SQL、journal、snapshot lineage 与 migration identity 不得再重基线，后续遵循 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Implemented / Preview and Production remotely verified
 >
 > 日期：2026-07-27；实施收口：2026-07-28

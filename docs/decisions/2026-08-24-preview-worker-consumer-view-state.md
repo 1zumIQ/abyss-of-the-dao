@@ -1,5 +1,7 @@
 # ADR：让 Preview Worker browser view 只投影生产消费者状态
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的 pre-launch/current-only 说明仅记录当时投影收敛；后续版本兼容以 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md) 为准。
+
 > 状态：Implemented
 >
 > 日期：2026-08-24

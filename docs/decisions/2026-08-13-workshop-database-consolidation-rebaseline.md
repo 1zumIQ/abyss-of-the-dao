@@ -1,5 +1,7 @@
 # ADR：Workshop 数据库去重、血缘归一化与 rebaseline
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的 rebaseline 是发布前已完成的历史操作，不再是现行 migration 策略；已发布 SQL/journal/snapshot lineage 只追加 forward migration，详见 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 本文记录的 Asset permit `expiresAt` 与多小时上传策略已经由
 > [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
 > 取代；当前 Asset schema 只使用 intent 创建后绝对 3 分钟的 `uploadDeadlineAt`。本文其余数据库归一化决定不受影响。

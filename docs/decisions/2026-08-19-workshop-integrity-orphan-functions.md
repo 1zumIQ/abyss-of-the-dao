@@ -1,5 +1,7 @@
 # ADR：direct rebaseline 删除 integrity 中四个无挂载历史函数
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的 direct rebaseline 仅为发布前历史记录；已发布数据库对象与 migration 只按 forward evolution 处理，详见 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Implemented
 >
 > 日期：2026-08-19

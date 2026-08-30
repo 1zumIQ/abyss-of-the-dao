@@ -8,6 +8,8 @@ commits: b9781a55a7569534a6c92f0f52740c34d6f833bf..3cc43f3ebaabbe7cd0226709eb9e6
 
 # Workshop 公共 API 发现与图片就绪
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 本规格演进已经交付的
 > [`workshop-runtime-public-images-api.md`](./workshop-runtime-public-images-api.md)。原规格保留同步
 > `images` Getter 的历史交付证据；本文拥有 JS-Slash-Runner 跨脚本发现与动态图片 readiness 的

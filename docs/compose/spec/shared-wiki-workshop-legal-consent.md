@@ -8,6 +8,8 @@ commits: 0872890ec8f4a04a0211a14018d79d9e5e4541e3..776e5f0841140044f4fda2ae934aa
 
 # Shared Wiki and Workshop Legal Consent
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > **2026-08-28 现状修订：**下文最初交付的三份文件已经由唯一的
 > `协议与声明`（`/legal/disclaimer`，版本 `2026-08-28`）取代。
 > `/legal/terms` 与 `/legal/privacy` 的路由、metadata、导航和登录链接均已删除；
