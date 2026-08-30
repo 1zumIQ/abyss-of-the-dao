@@ -207,6 +207,9 @@ const inventoryHash = 'b'.repeat(64);
 
 type Transaction = Readonly<{ id: number }>;
 type PointerMode = 'normal' | 'lost-response' | 'previous-conflict' | 'unknown-conflict';
+type RegistryClaimBlocker =
+  | Readonly<{ requestStatus: 'pending'; leaseExpiresAt: null }>
+  | Readonly<{ requestStatus: 'running'; leaseExpiresAt: string }>;
 
 function sha256Canonical(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
@@ -496,6 +499,7 @@ function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
   failCleanupDeferral?: boolean;
+  claimBlocker?: RegistryClaimBlocker;
 }> = {}) {
   let pointerMode: PointerMode = options.pointerMode ?? 'normal';
   const keyPair = generateKeyPairSync('ed25519');
@@ -563,6 +567,7 @@ function createHarness(options: Readonly<{
   };
 
   const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
+  const claimEvents: string[] = [];
   const deferredCleanupOutboxIds: string[] = [];
   const readyTransactions: number[] = [];
   const finalization = finalizationFixture();
@@ -579,13 +584,27 @@ function createHarness(options: Readonly<{
       value: { publishedAt: lockedPublishedAt },
     };
   });
+  const renewLease = vi.fn<WorkshopPublicationPersistence<Transaction>['renewLease']>(
+    async (_transaction, fence) => {
+      claimEvents.push('renew');
+      return {
+        ok: true,
+        value: {
+          ...fence,
+          acquiredAt: PUBLISHED_AT,
+          renewedAt: NOW,
+          expiresAt: '2026-07-20T03:19:05.006Z',
+        },
+      };
+    },
+  );
   const publicationPersistence = {
-    readStatementTimestamp: unsupported,
+    readStatementTimestamp: async () => NOW,
     readStatus: unsupported,
     listOperations: unsupported,
     registerManualRetry: unsupported,
     claimAttempt: unsupported,
-    renewLease: unsupported,
+    renewLease,
     readPlanning: unsupported,
     readSealedBuild: unsupported,
     sealBuild: unsupported,
@@ -639,6 +658,7 @@ function createHarness(options: Readonly<{
   let snapshot: RegistryPublicationSnapshotRead | null = null;
   let head: RegistryPublicationHeadRead | null = null;
   let didLosePrepareResponse = false;
+  let claimBlocker = options.claimBlocker ?? null;
   const preparedIdempotencyKeys: string[] = [];
   let publisherDisplayName = 'Fixture publisher';
 
@@ -761,6 +781,16 @@ function createHarness(options: Readonly<{
       return result;
     },
     claimNextRequest: async (_transaction, input) => {
+      claimEvents.push('claim');
+      if (claimBlocker !== null) {
+        return {
+          status: 'busy' as const,
+          requestId: IDS.replayRequest,
+          kind: 'package_withdrawn' as const,
+          requestStatus: claimBlocker.requestStatus,
+          leaseExpiresAt: claimBlocker.leaseExpiresAt,
+        };
+      }
       if (request === null || input.expectedRequestId !== request.requestId) return { status: 'empty' as const };
       const recovery = request.status === 'pending'
         ? 'new' as const
@@ -1133,11 +1163,13 @@ function createHarness(options: Readonly<{
     mutations,
     deferredCleanupOutboxIds,
     readyTransactions,
+    claimEvents,
     transactions,
     getRequest: () => request,
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     lockFinalization,
+    renewLease,
     createIfAbsent,
     finalizedRead: registryPersistence.readFinalizedPostCasReconciliationState,
     preparedIdempotencyKeys,
@@ -1145,6 +1177,9 @@ function createHarness(options: Readonly<{
     setUnknownPointer,
     setPointerToSnapshot,
     setPointerMode: (mode: PointerMode) => { pointerMode = mode; },
+    setClaimBlocker: (blocker: RegistryClaimBlocker | null) => {
+      claimBlocker = blocker;
+    },
     setPublishedAt: (publishedAt: string) => { lockedPublishedAt = publishedAt; },
     failEligibilityAt: (check: number) => { failEligibilityAt = check; },
     getEligibilityCheckCount: () => eligibilityCheckCount,
@@ -1424,6 +1459,69 @@ describe('Workshop Registry publication orchestration', () => {
       },
     });
     expect(harness.deferredCleanupOutboxIds).toEqual([]);
+  });
+
+  it('renews the execution fence and schedules from the current FIFO blocker', async () => {
+    const harness = createHarness({
+      claimBlocker: {
+        requestStatus: 'running',
+        leaseExpiresAt: '2026-07-20T03:04:24.006Z',
+      },
+    });
+    const prepared = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+
+    const publishFailure = await harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    }).catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure(
+      'publish_registry_snapshot',
+      publishFailure,
+    )).toMatchObject({
+      failure: { code: 'REGISTRY_PUBLICATION_QUEUE_BUSY', retryable: true },
+      retryAfterMs: 20_000,
+    });
+    expect(harness.claimEvents).toEqual(['renew', 'claim']);
+    expect(harness.renewLease).toHaveBeenLastCalledWith(
+      expect.anything(),
+      harness.fence,
+    );
+    expect(harness.mutations).toEqual([]);
+
+    harness.claimEvents.length = 0;
+    harness.setClaimBlocker({
+      requestStatus: 'pending',
+      leaseExpiresAt: null,
+    });
+    const recordFailure = await harness.service.recordExecutionFailure({
+      address: harness.fence,
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId: prepared.registryRequestId,
+      },
+      failure: {
+        code: 'REGISTRY_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Registry publication test failure',
+      },
+    }).catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure(
+      'publish_registry_snapshot',
+      recordFailure,
+    )).toMatchObject({
+      failure: { code: 'REGISTRY_PUBLICATION_QUEUE_BUSY', retryable: true },
+      retryAfterMs: 60_000,
+    });
+    expect(harness.claimEvents).toEqual(['renew', 'claim']);
+    expect(harness.renewLease).toHaveBeenCalledTimes(2);
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()?.status).toBe('pending');
   });
 
   it('records core failure before releasing the Registry request fence', async () => {

@@ -204,6 +204,32 @@ describe('publication Workflow durable step boundaries', () => {
     );
   });
 
+  it('projects Registry writer contention as a durable wait result', async () => {
+    const queueBusy = new Error('Registry writer is active');
+    mockRegistryStepService.publishRegistrySnapshot.mockRejectedValue(queueBusy);
+    mockRegistryStepService.classifyFailure.mockReturnValue({
+      failure: {
+        code: 'REGISTRY_PUBLICATION_QUEUE_BUSY',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Registry publication is waiting for the current writer',
+      },
+      retryAfterMs: 60_000,
+    });
+    const inputEnvelope = publicationWorkflowPublishRegistryStepInputCodec.encode({
+      fence: { ...input, generation, workflowRunId },
+      registryRequestId,
+    });
+
+    await expect(steps.publishRegistrySnapshotStep(inputEnvelope)).resolves.toEqual(
+      publicationWorkflowPublishRegistryStepOutputCodec.encode({
+        status: 'waiting',
+        retryAfterMs: 60_000,
+      }),
+    );
+    expect(mockRegistryStepService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  });
+
   it('rejects a durable publish fence from a different Workflow run', async () => {
     await expect(steps.publishRegistrySnapshotStep(
       publicationWorkflowPublishRegistryStepInputCodec.encode({
@@ -270,6 +296,38 @@ describe('publication Workflow durable step boundaries', () => {
         },
       }),
     );
+  });
+
+  it('projects failure-reconciliation writer contention as the same wait result', async () => {
+    const queueBusy = new Error('Registry writer is active');
+    mockRegistryStepService.recordExecutionFailure.mockRejectedValue(queueBusy);
+    mockRegistryStepService.classifyFailure.mockReturnValue({
+      failure: {
+        code: 'REGISTRY_PUBLICATION_QUEUE_BUSY',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Registry publication is waiting for the current writer',
+      },
+      retryAfterMs: 60_000,
+    });
+    const persisted = publicationWorkflowFailureStepInputCodec.encode({
+      ...input,
+      generation,
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId,
+      },
+      failure: safeFailure,
+    });
+
+    await expect(
+      steps.recordPublicationExecutionFailureStep(persisted),
+    ).resolves.toEqual(publicationWorkflowFailureRecordStepResultCodec.encode({
+      status: 'waiting',
+      retryAfterMs: 60_000,
+    }));
+    expect(mockRegistryStepService.recordExecutionFailure).toHaveBeenCalledOnce();
   });
 
   it('strips same-version additive fields before executing current inputs', async () => {

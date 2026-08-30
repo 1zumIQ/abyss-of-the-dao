@@ -28,7 +28,8 @@ export const PublicationWorkflowAssetWorkStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowFailureStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowPublishRegistryStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowStepOutputSchemaVersion = 1 as const;
-export const PublicationWorkflowFailureRecordStepResultSchemaVersion = 1 as const;
+export const PublicationWorkflowPublishRegistryStepOutputSchemaVersion = 2 as const;
+export const PublicationWorkflowFailureRecordStepResultSchemaVersion = 2 as const;
 export const PublicationWorkflowResultSchemaVersion = 1 as const;
 
 export const publicationWorkflowInputDataSchemaV1 = z.object({
@@ -269,13 +270,14 @@ export const publicationWorkflowFailureRecordSchemaV1 = z.strictObject({
 
 export const PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS = 15 * 60 * 1_000;
 
+export const publicationWorkflowRetryAfterMillisecondsSchema = z.number()
+  .int()
+  .positive()
+  .max(PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS);
+
 export const classifiedPublicationWorkflowFailureSchema = z.strictObject({
   failure: publicationFailureSchemaV1,
-  retryAfterMs: z.number()
-    .int()
-    .positive()
-    .max(PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS)
-    .optional(),
+  retryAfterMs: publicationWorkflowRetryAfterMillisecondsSchema.optional(),
 });
 
 export const publicationWorkflowClaimResultSchema = z.discriminatedUnion('status', [
@@ -360,6 +362,11 @@ export const publicationWorkflowRecoveredRegistryResultSchema = z.strictObject({
   recovery: z.literal('recovered'),
 });
 
+export const publicationWorkflowRegistryWaitResultSchema = z.object({
+  status: z.literal('waiting'),
+  retryAfterMs: publicationWorkflowRetryAfterMillisecondsSchema,
+});
+
 /** Current V1 step data is additive at its root; nested identities stay strict. */
 export function publicationWorkflowStepOutcomeSchema<Value extends z.ZodType>(
   valueSchema: Value,
@@ -376,10 +383,9 @@ export function publicationWorkflowStepOutcomeSchema<Value extends z.ZodType>(
   ]);
 }
 
-function createPublicationWorkflowStepOutputContract<Value extends z.ZodType>(
-  valueSchema: Value,
+function createPublicationWorkflowStepOutputContractFromDataSchema<Data>(
+  dataSchema: z.ZodType<Data>,
 ) {
-  const dataSchema = publicationWorkflowStepOutcomeSchema(valueSchema);
   const envelopeSchema = createEnvelopeSchema(
     PublicationWorkflowStepOutputSchemaVersion,
     dataSchema,
@@ -391,6 +397,14 @@ function createPublicationWorkflowStepOutputContract<Value extends z.ZodType>(
     migrate: (persisted) => persisted.data,
   });
   return Object.freeze({ dataSchema, envelopeSchema, codec });
+}
+
+function createPublicationWorkflowStepOutputContract<Value extends z.ZodType>(
+  valueSchema: Value,
+) {
+  return createPublicationWorkflowStepOutputContractFromDataSchema(
+    publicationWorkflowStepOutcomeSchema(valueSchema),
+  );
 }
 
 const publicationWorkflowClaimStepOutputContract =
@@ -432,14 +446,36 @@ export const publicationWorkflowPrepareRegistryStepOutputEnvelopeSchemaV1 =
 export const publicationWorkflowPrepareRegistryStepOutputCodec =
   publicationWorkflowPrepareRegistryStepOutputContract.codec;
 
-const publicationWorkflowPublishRegistryStepOutputContract =
-  createPublicationWorkflowStepOutputContract(
+export const publicationWorkflowPublishRegistryStepOutputDataSchemaV1 =
+  publicationWorkflowStepOutcomeSchema(
     publicationWorkflowPublishRegistryResultSchema,
   );
 export const publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV1 =
-  publicationWorkflowPublishRegistryStepOutputContract.envelopeSchema;
+  createEnvelopeSchema(
+    1,
+    publicationWorkflowPublishRegistryStepOutputDataSchemaV1,
+  );
+export const publicationWorkflowPublishRegistryStepOutputDataSchemaV2 = z.union([
+  publicationWorkflowPublishRegistryStepOutputDataSchemaV1,
+  publicationWorkflowRegistryWaitResultSchema,
+]);
+export const publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV2 =
+  createEnvelopeSchema(
+    PublicationWorkflowPublishRegistryStepOutputSchemaVersion,
+    publicationWorkflowPublishRegistryStepOutputDataSchemaV2,
+  );
+const publicationWorkflowPublishRegistryStepOutputPersistedSchema =
+  z.discriminatedUnion('schemaVersion', [
+    publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV1,
+    publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV2,
+  ]);
 export const publicationWorkflowPublishRegistryStepOutputCodec =
-  publicationWorkflowPublishRegistryStepOutputContract.codec;
+  createVersionedEnvelopeCodec({
+    schemaVersion: PublicationWorkflowPublishRegistryStepOutputSchemaVersion,
+    dataSchema: publicationWorkflowPublishRegistryStepOutputDataSchemaV2,
+    persistedSchema: publicationWorkflowPublishRegistryStepOutputPersistedSchema,
+    migrate: (persisted) => persisted.data,
+  });
 
 export const publicationWorkflowFailureRecordStepResultDataSchemaV1 =
   z.discriminatedUnion('status', [
@@ -450,16 +486,36 @@ export const publicationWorkflowFailureRecordStepResultDataSchemaV1 =
     }),
   ]);
 
+export const publicationWorkflowFailureRecordStepResultDataSchemaV2 =
+  z.union([
+    publicationWorkflowFailureRecordStepResultDataSchemaV1,
+    publicationWorkflowRegistryWaitResultSchema,
+  ]);
+
 export const publicationWorkflowFailureRecordStepResultEnvelopeSchemaV1 =
   createEnvelopeSchema(
-    PublicationWorkflowFailureRecordStepResultSchemaVersion,
+    1,
     publicationWorkflowFailureRecordStepResultDataSchemaV1,
   );
 
+export const publicationWorkflowFailureRecordStepResultEnvelopeSchemaV2 =
+  createEnvelopeSchema(
+    PublicationWorkflowFailureRecordStepResultSchemaVersion,
+    publicationWorkflowFailureRecordStepResultDataSchemaV2,
+  );
+
+const publicationWorkflowFailureRecordStepResultPersistedSchema =
+  z.discriminatedUnion('schemaVersion', [
+    publicationWorkflowFailureRecordStepResultEnvelopeSchemaV1,
+    publicationWorkflowFailureRecordStepResultEnvelopeSchemaV2,
+  ]);
+
 export const publicationWorkflowFailureRecordStepResultCodec =
-  createCurrentVersionedEnvelopeCodec({
+  createVersionedEnvelopeCodec({
     schemaVersion: PublicationWorkflowFailureRecordStepResultSchemaVersion,
-    dataSchema: publicationWorkflowFailureRecordStepResultDataSchemaV1,
+    dataSchema: publicationWorkflowFailureRecordStepResultDataSchemaV2,
+    persistedSchema: publicationWorkflowFailureRecordStepResultPersistedSchema,
+    migrate: (persisted) => persisted.data,
   });
 
 export const publicationWorkflowResultDataSchemaV1 = z.discriminatedUnion('status', [
@@ -576,6 +632,15 @@ export type PublicationWorkflowPublishRegistryStepInputEnvelopeV1 = z.infer<
 export type PublicationWorkflowPublishRegistryResult = z.infer<
   typeof publicationWorkflowPublishRegistryResultSchema
 >;
+export type PublicationWorkflowRegistryWaitResult = z.infer<
+  typeof publicationWorkflowRegistryWaitResultSchema
+>;
+export type PublicationWorkflowPublishRegistryStepOutputDataV1 = z.infer<
+  typeof publicationWorkflowPublishRegistryStepOutputDataSchemaV1
+>;
+export type PublicationWorkflowPublishRegistryStepOutputDataV2 = z.infer<
+  typeof publicationWorkflowPublishRegistryStepOutputDataSchemaV2
+>;
 export type PublicationWorkflowClaimStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowClaimStepOutputEnvelopeSchemaV1
 >;
@@ -594,11 +659,20 @@ export type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1 = z.infer<
 export type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV1
 >;
+export type PublicationWorkflowPublishRegistryStepOutputEnvelopeV2 = z.infer<
+  typeof publicationWorkflowPublishRegistryStepOutputEnvelopeSchemaV2
+>;
 export type PublicationWorkflowFailureRecordStepResultDataV1 = z.infer<
   typeof publicationWorkflowFailureRecordStepResultDataSchemaV1
 >;
+export type PublicationWorkflowFailureRecordStepResultDataV2 = z.infer<
+  typeof publicationWorkflowFailureRecordStepResultDataSchemaV2
+>;
 export type PublicationWorkflowFailureRecordStepResultEnvelopeV1 = z.infer<
   typeof publicationWorkflowFailureRecordStepResultEnvelopeSchemaV1
+>;
+export type PublicationWorkflowFailureRecordStepResultEnvelopeV2 = z.infer<
+  typeof publicationWorkflowFailureRecordStepResultEnvelopeSchemaV2
 >;
 export type PublicationWorkflowResultDataV1 = z.infer<
   typeof publicationWorkflowResultDataSchemaV1
@@ -621,6 +695,7 @@ export type PublicationWorkflowStepOutcome<Value> =
 
 export type PublicationWorkflowStepExecution<Value> =
   | PublicationWorkflowStepOutcome<Value>
+  | PublicationWorkflowRegistryWaitResult
   | Readonly<{
       status: 'retry';
       failure: PublicationFailureV1;
@@ -684,5 +759,8 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
   ): ClassifiedPublicationWorkflowFailure;
   recordExecutionFailure(
     record: PublicationWorkflowFailureRecordV1,
-  ): Promise<PublicationWorkflowFailureRecordStepResultDataV1>;
+  ): Promise<Exclude<
+    PublicationWorkflowFailureRecordStepResultDataV2,
+    PublicationWorkflowRegistryWaitResult
+  >>;
 }

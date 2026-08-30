@@ -29,6 +29,15 @@ import {
 const instanceId = 'wf-publication-workers-test';
 const previewMaintenanceSecret =
   'cHJldmlldy1wdWJsaWNhdGlvbi1jYWNoZS1yZWZyZXNoLXNlY3JldA';
+const registryQueueBusyFailure = Object.freeze({
+  failure: Object.freeze({
+    code: 'REGISTRY_PUBLICATION_QUEUE_BUSY',
+    classification: 'infrastructure' as const,
+    retryable: true,
+    safeMessage: 'Registry publication is waiting for the current writer',
+  }),
+  retryAfterMs: 60_000,
+});
 
 function createWorkflow() {
   return new WorkshopReleasePublicationWorkflow(
@@ -330,6 +339,76 @@ it('retries a retryable step failure with the classified delay', async () => {
     operation: 'retry_build_artifact',
     retryable: true,
   });
+});
+
+it('durably waits beyond the step retry limit for the Registry FIFO turn', async () => {
+  const queueBusy = new Error('Registry writer is still active');
+  const { registryService } = installPublicationWorkflowTestContext();
+  registryService.classifyFailure.mockReturnValue(registryQueueBusyFailure);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    registryService.publishRegistrySnapshot.mockRejectedValueOnce(queueBusy);
+  }
+  const harness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  )).resolves.toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'succeeded' },
+  });
+
+  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledTimes(6);
+  expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(harness.stepNames().filter(
+    (name) => name === 'publish registry snapshot',
+  )).toHaveLength(6);
+  const waits = harness.calls.filter(
+    (call) => call.name === 'wait for registry writer',
+  );
+  expect(waits).toHaveLength(5);
+  expect(waits.every((call) => call.delays[0] === 60_000)).toBe(true);
+});
+
+it('durably waits to reconcile Registry failure without stranding the head', async () => {
+  const publishFailure = new Error('Registry publish failed');
+  const queueBusy = new Error('Registry writer is still active');
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { registryService } = installPublicationWorkflowTestContext();
+  registryService.publishRegistrySnapshot.mockRejectedValue(publishFailure);
+  registryService.classifyFailure.mockImplementation((_phase, error) => (
+    error === publishFailure
+      ? {
+          failure: {
+            code: 'REGISTRY_POINTER_RESULT_AMBIGUOUS',
+            classification: 'infrastructure',
+            retryable: false,
+            safeMessage: 'Registry publication outcome requires reconciliation',
+          },
+        }
+      : registryQueueBusyFailure
+  ));
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    registryService.recordExecutionFailure.mockRejectedValueOnce(queueBusy);
+  }
+  const harness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  )).rejects.toThrow('Release publication failed safely');
+
+  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  expect(registryService.recordExecutionFailure).toHaveBeenCalledTimes(6);
+  expect(harness.stepNames().filter(
+    (name) => name === 'record publication failure',
+  )).toHaveLength(6);
+  const waits = harness.calls.filter(
+    (call) => call.name === 'wait for registry writer',
+  );
+  expect(waits).toHaveLength(5);
+  expect(waits.every((call) => call.delays[0] === 60_000)).toBe(true);
+  expect(consoleError).toHaveBeenCalled();
 });
 
 it('bounds retries at three and records the classified failure', async () => {
