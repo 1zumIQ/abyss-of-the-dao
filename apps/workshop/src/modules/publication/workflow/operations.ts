@@ -30,13 +30,13 @@ import {
   type PublicationWorkflowClaimedStepInputDataV1,
   type PublicationWorkflowClaimStepOutputEnvelopeV1,
   type PublicationWorkflowFailureAddress,
-  type PublicationWorkflowFailureRecordStepResultDataV1,
-  type PublicationWorkflowFailureRecordStepResultEnvelopeV1,
+  type PublicationWorkflowFailureRecordStepResultDataV2,
+  type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
   type PublicationWorkflowFence,
-  type PublicationWorkflowInputDataV1,
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
-  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
+  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV2,
+  type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
 import {
@@ -51,7 +51,10 @@ import {
   PublicationWorkflowRetryError,
   PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
 } from './operation-policy';
-import { executePublicationWorkflowOperation } from './step-execution';
+import {
+  classifyPublicationWorkflowOperationFailure,
+  executePublicationWorkflowOperation,
+} from './step-execution';
 
 export {
   PublicationWorkflowBoundaryError,
@@ -63,6 +66,8 @@ export type PublicationWorkflowOperationContext = Readonly<{
   workflowRunId: string;
   attempt: number;
 }>;
+
+const REGISTRY_PUBLICATION_QUEUE_BUSY = 'REGISTRY_PUBLICATION_QUEUE_BUSY';
 
 function runId(value: string): string {
   const parsed = publicationWorkflowRunIdSchema.safeParse(value);
@@ -134,9 +139,6 @@ type FailureClassifier<Phase> = Readonly<{
 async function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
   service: FailureClassifier<Phase>,
   phase: Phase,
-  address: PublicationWorkflowInputDataV1,
-  workflowRunId: string,
-  generation: number | null,
   attempt: number,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
@@ -155,8 +157,37 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
       execution.retryAfterMs,
     );
   }
+  if (execution.status === 'waiting') {
+    throw new PublicationWorkflowBoundaryError(
+      'Publication Workflow operation returned an unsupported wait state',
+    );
+  }
   if (execution.status === 'failed') {
     return execution;
+  }
+  return execution;
+}
+
+async function executeRegistryQueueOperation<Value>(
+  service: FailureClassifier<'publish_registry_snapshot'>,
+  attempt: number,
+  valueSchema: z.ZodType<Value>,
+  operation: () => Promise<unknown>,
+): Promise<PublicationWorkflowStepOutcome<Value> | PublicationWorkflowRegistryWaitResult> {
+  const execution = await executePublicationWorkflowOperation({
+    service,
+    phase: 'publish_registry_snapshot',
+    valueSchema,
+    operation,
+    attempt,
+    maxRetries: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+    waitingFailureCode: REGISTRY_PUBLICATION_QUEUE_BUSY,
+  });
+  if (execution.status === 'retry') {
+    throw new PublicationWorkflowRetryError(
+      execution.failure.safeMessage,
+      execution.retryAfterMs,
+    );
   }
   return execution;
 }
@@ -171,9 +202,6 @@ export async function registerPublicationAttemptOperation(
   const outcome = await executeOperation(
     service,
     'register_attempt',
-    address,
-    workflowRunId,
-    null,
     context.attempt,
     publicationWorkflowClaimResultSchema,
     () => service.registerAndClaimAttempt({ ...address, workflowRunId }),
@@ -192,9 +220,6 @@ export async function listUnverifiedPublicationAssetsOperation(
   const outcome = await executeOperation(
     service,
     'publish_assets',
-    input,
-    workflowRunId,
-    executionFence.generation,
     context.attempt,
     publicationWorkflowAssetWorkResultSchema,
     () => service.listUnverifiedAssetObjectIds(executionFence),
@@ -214,9 +239,6 @@ export async function publishPublicationAssetOperation(
   const outcome = await executeOperation(
     service,
     'publish_assets',
-    claimed,
-    workflowRunId,
-    executionFence.generation,
     context.attempt,
     publicationWorkflowAssetResultSchema,
     () => service.publishAsset(executionFence, objectId),
@@ -235,9 +257,6 @@ export async function buildPublicationArtifactOperation(
   const outcome = await executeOperation(
     service,
     'build_artifact',
-    input,
-    workflowRunId,
-    executionFence.generation,
     context.attempt,
     publicationWorkflowArtifactResultSchema,
     () => service.buildAndPublishArtifact(executionFence),
@@ -256,9 +275,6 @@ export async function prepareRegistryPublicationOperation(
   const outcome = await executeOperation(
     service,
     'prepare_registry_publication',
-    input,
-    workflowRunId,
-    executionFence.generation,
     context.attempt,
     publicationWorkflowPrepareRegistryResultSchema,
     async () => Object.freeze({
@@ -272,7 +288,7 @@ export async function prepareRegistryPublicationOperation(
 export async function publishRegistrySnapshotOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV1> {
+): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV2> {
   const input = registryInput(persisted);
   const workflowRunId = runId(context.workflowRunId);
   if (input.fence.workflowRunId !== workflowRunId) {
@@ -280,17 +296,9 @@ export async function publishRegistrySnapshotOperation(
       'Registry publication Workflow fence is invalid',
     );
   }
-  const address = Object.freeze({
-    releasePublicationId: input.fence.releasePublicationId,
-    attemptId: input.fence.attemptId,
-  });
   const service = getWorkshopRegistryPublicationWorkflowStepService();
-  const outcome = await executeOperation(
+  const outcome = await executeRegistryQueueOperation(
     service,
-    'publish_registry_snapshot',
-    address,
-    workflowRunId,
-    input.fence.generation,
     context.attempt,
     publicationWorkflowPublishRegistryResultSchema,
     () => service.publishRegistrySnapshot(input),
@@ -301,7 +309,7 @@ export async function publishRegistrySnapshotOperation(
 export async function recordPublicationExecutionFailureOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
   const parsed = publicationWorkflowFailureStepInputCodec.safeDecode(persisted);
   if (!parsed.success) {
     throw new PublicationWorkflowBoundaryError(
@@ -325,7 +333,7 @@ export async function recordPublicationExecutionFailureOperation(
     phase,
     failure,
   });
-  let result: PublicationWorkflowFailureRecordStepResultDataV1;
+  let result: PublicationWorkflowFailureRecordStepResultDataV2;
   if (phase.owner === 'core') {
     try {
       await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({
@@ -344,13 +352,29 @@ export async function recordPublicationExecutionFailureOperation(
       );
     }
   } else {
+    const service = getWorkshopRegistryPublicationWorkflowStepService();
     try {
-      result = await getWorkshopRegistryPublicationWorkflowStepService()
-        .recordExecutionFailure(failureRecord);
-    } catch {
-      throw new PublicationWorkflowRetryError(
-        'Registry publication failure could not be reconciled safely',
+      result = await service.recordExecutionFailure(failureRecord);
+    } catch (error) {
+      const classified = classifyPublicationWorkflowOperationFailure(
+        service,
+        phase.phase,
+        error,
       );
+      if (
+        classified?.failure.code === REGISTRY_PUBLICATION_QUEUE_BUSY
+        && classified.failure.retryable
+        && classified.retryAfterMs !== undefined
+      ) {
+        result = Object.freeze({
+          status: 'waiting',
+          retryAfterMs: classified.retryAfterMs,
+        });
+      } else {
+        throw new PublicationWorkflowRetryError(
+          'Registry publication failure could not be reconciled safely',
+        );
+      }
     }
   }
   return publicationWorkflowFailureRecordStepResultCodec.encode(result);

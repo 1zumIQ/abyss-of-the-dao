@@ -16,8 +16,9 @@ import type {
   PublicationExecutionFenceV1,
   PublicationFailureV1,
   PublicationWorkflowFailureRecordV1,
-  PublicationWorkflowFailureRecordStepResultDataV1,
+  PublicationWorkflowFailureRecordStepResultDataV2,
   PublicationWorkflowPublishRegistryResult,
+  PublicationWorkflowRegistryWaitResult,
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 import type {
@@ -104,6 +105,9 @@ import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 
 const REGISTRY_CLAIM_LEASE_SECONDS = 10 * 60;
 const REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS = 60;
+const REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS = 60_000;
+const REGISTRY_QUEUE_LEASE_MARGIN_MILLISECONDS = 1_000;
+const REGISTRY_QUEUE_MINIMUM_WAIT_MILLISECONDS = 1_000;
 
 export type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
 
@@ -150,17 +154,23 @@ export type CreateWorkshopRegistryPublicationServiceOptions<Transaction> = Reado
 }>;
 
 type RegistryFailureClassification = PublicationFailureV1['classification'];
+type RegistryPublicationServiceErrorOptions = ErrorOptions & Readonly<{
+  retryAfterMs?: number;
+}>;
 
 class RegistryPublicationServiceError extends Error {
+  readonly retryAfterMs: number | undefined;
+
   constructor(
     readonly code: string,
     readonly classification: RegistryFailureClassification,
     readonly retryable: boolean,
     readonly safeMessage: string,
-    options?: ErrorOptions,
+    options?: RegistryPublicationServiceErrorOptions,
   ) {
     super(safeMessage, options);
     this.name = 'RegistryPublicationServiceError';
+    this.retryAfterMs = options?.retryAfterMs;
   }
 }
 
@@ -169,7 +179,7 @@ function serviceError(
   classification: RegistryFailureClassification,
   retryable: boolean,
   safeMessage: string,
-  options?: ErrorOptions,
+  options?: RegistryPublicationServiceErrorOptions,
 ): RegistryPublicationServiceError {
   return new RegistryPublicationServiceError(
     code,
@@ -177,6 +187,27 @@ function serviceError(
     retryable,
     safeMessage,
     options,
+  );
+}
+
+function registryQueueRetryAfterMilliseconds(
+  leaseExpiresAt: string | null,
+  observedAt: string,
+): number {
+  if (leaseExpiresAt === null) {
+    return REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS;
+  }
+  const leaseExpiration = Date.parse(leaseExpiresAt);
+  const observation = Date.parse(observedAt);
+  if (!Number.isFinite(leaseExpiration) || !Number.isFinite(observation)) {
+    return REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS;
+  }
+  return Math.min(
+    REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS,
+    Math.max(
+      REGISTRY_QUEUE_MINIMUM_WAIT_MILLISECONDS,
+      leaseExpiration - observation + REGISTRY_QUEUE_LEASE_MARGIN_MILLISECONDS,
+    ),
   );
 }
 
@@ -867,22 +898,31 @@ export function createWorkshopRegistryPublicationService<Transaction>(
 
   async function claimRequest(
     registryRequestId: string,
-    attemptId: string,
+    publicationFence: PublicationExecutionFenceV1,
   ): Promise<ClaimedRegistryRequest> {
-    const claimed = await runTransaction((transaction) => (
-      registryPersistence.claimNextRequest(transaction, {
+    const observation = await runTransaction(async (transaction) => {
+      unwrapPublicationResult(await publicationPersistence.renewLease(
+        transaction,
+        publicationFence,
+      ));
+      const observedAt = await publicationPersistence.readStatementTimestamp(
+        transaction,
+      );
+      const claimed = await registryPersistence.claimNextRequest(transaction, {
         environment: blobPlatform.environment,
         trustDomain: signingKeys.trustDomain,
-        claimedBy: publicationClaimedBy(attemptId),
+        claimedBy: publicationClaimedBy(publicationFence.attemptId),
         // The execution attempt, not the durable request, owns the fence. A
         // later Workflow retry must receive a different token so the expired
         // executor cannot keep mutating Registry ledgers after takeover.
-        claimToken: attemptId,
+        claimToken: publicationFence.attemptId,
         leaseSeconds: REGISTRY_CLAIM_LEASE_SECONDS,
         claimScope: 'release',
         expectedRequestId: registryRequestId,
-      })
-    ));
+      });
+      return Object.freeze({ claimed, observedAt });
+    });
+    const { claimed, observedAt } = observation;
     if (claimed.status === 'reconciliation_required') {
       throw serviceError(
         'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
@@ -897,6 +937,12 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'infrastructure',
         true,
         'Registry publication is waiting for the current writer',
+        {
+          retryAfterMs: registryQueueRetryAfterMilliseconds(
+            claimed.status === 'busy' ? claimed.leaseExpiresAt : null,
+            observedAt,
+          ),
+        },
       );
     }
     return Object.freeze({
@@ -1760,7 +1806,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
 
-    const claimed = await claimRequest(input.registryRequestId, publicationFence.attemptId);
+    const claimed = await claimRequest(input.registryRequestId, publicationFence);
     requireReleaseRequestLineage(claimed.request, publicationFence);
     const frozenReleaseSource = claimed.request.source;
 
@@ -2073,6 +2119,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           retryable: error.retryable,
           safeMessage: error.safeMessage,
         }),
+        ...(error.retryAfterMs === undefined
+          ? {}
+          : { retryAfterMs: error.retryAfterMs }),
       });
     }
     if (error instanceof RegistryPublicationPersistenceError) {
@@ -2122,7 +2171,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     rawRecord: Parameters<WorkshopRegistryPublicationWorkflowStepService[
       'recordExecutionFailure'
     ]>[0],
-  ): Promise<PublicationWorkflowFailureRecordStepResultDataV1> {
+  ): Promise<Exclude<
+    PublicationWorkflowFailureRecordStepResultDataV2,
+    PublicationWorkflowRegistryWaitResult
+  >> {
     const record = publicationBusiness.parseFailureRecord(rawRecord);
     if (
       record.phase.owner !== 'registry'
@@ -2205,7 +2257,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       return Object.freeze({ status: 'recorded' });
     }
 
-    const claimed = await claimRequest(requestId, record.address.attemptId);
+    const claimed = await claimRequest(requestId, publicationFence);
     const snapshot = await runTransaction((transaction) => (
       registryPersistence.readSnapshotByRequest(transaction, requestId)
     ));

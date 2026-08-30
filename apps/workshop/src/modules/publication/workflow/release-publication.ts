@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { FatalError } from 'workflow';
+import { FatalError, sleep } from 'workflow';
 
 import {
   publicationWorkflowArtifactStepOutputCodec,
@@ -18,9 +18,11 @@ import {
   publicationWorkflowResultCodec,
   PUBLICATION_ASSET_WORK_CONCURRENCY,
   type PublicationWorkflowFailurePhaseContextV1,
-  type PublicationWorkflowFailureRecordStepResultDataV1,
+  type PublicationWorkflowFailureRecordStepResultDataV2,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowPublishRegistryResult,
+  type PublicationWorkflowPublishRegistryStepOutputDataV2,
+  type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowResultEnvelopeV1,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
@@ -62,19 +64,27 @@ async function recordExecutionFailure(
   generation: number | null,
   phase: PublicationWorkflowFailurePhaseContextV1,
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
-): Promise<PublicationWorkflowFailureRecordStepResultDataV1> {
-  const persisted: unknown = await recordPublicationExecutionFailureStep(
-    publicationWorkflowFailureStepInputCodec.encode({
-      ...input,
-      generation,
-      phase,
-      failure: failed.failure,
-    }),
-  );
-  return decodeDurableWorkflowBoundary(
-    publicationWorkflowFailureRecordStepResultCodec,
-    persisted,
-  );
+): Promise<Exclude<
+  PublicationWorkflowFailureRecordStepResultDataV2,
+  PublicationWorkflowRegistryWaitResult
+>> {
+  const failureInput = publicationWorkflowFailureStepInputCodec.encode({
+    ...input,
+    generation,
+    phase,
+    failure: failed.failure,
+  });
+  for (;;) {
+    const persisted: unknown = await recordPublicationExecutionFailureStep(
+      failureInput,
+    );
+    const recorded = decodeDurableWorkflowBoundary(
+      publicationWorkflowFailureRecordStepResultCodec,
+      persisted,
+    );
+    if (recorded.status !== 'waiting') return recorded;
+    await sleep(recorded.retryAfterMs);
+  }
 }
 
 async function stopAfterRecordedFailure(
@@ -234,11 +244,24 @@ export async function releasePublicationWorkflow(
     const publishInput = publicationWorkflowPublishRegistryStepInputCodec.encode(
       prepared.value,
     );
-    const persistedPublished: unknown = await publishRegistrySnapshotStep(publishInput);
-    const published = decodeDurableWorkflowBoundary(
-      publicationWorkflowPublishRegistryStepOutputCodec,
-      persistedPublished,
-    );
+    let published: Exclude<
+      PublicationWorkflowPublishRegistryStepOutputDataV2,
+      PublicationWorkflowRegistryWaitResult
+    > | null = null;
+    while (published === null) {
+      const persistedPublished: unknown = await publishRegistrySnapshotStep(
+        publishInput,
+      );
+      const observed = decodeDurableWorkflowBoundary(
+        publicationWorkflowPublishRegistryStepOutputCodec,
+        persistedPublished,
+      );
+      if (observed.status !== 'waiting') {
+        published = observed;
+      } else {
+        await sleep(observed.retryAfterMs);
+      }
+    }
     const publication = published.status === 'failed'
       ? await recoverOrStopAfterPublishFailure(
           input,
