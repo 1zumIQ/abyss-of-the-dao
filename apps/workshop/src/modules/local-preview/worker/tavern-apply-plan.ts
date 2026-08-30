@@ -19,6 +19,7 @@ import type {
 } from '@/modules/local-preview/domain/release-document-closure';
 import {
   isWorkshopTavernLedgerPackageInventoryExactV1,
+  isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionV1,
 } from '@/modules/local-preview/domain/installed-package-recognition';
@@ -702,6 +703,7 @@ function createSourcePackages(
     throw new TypeError('Workshop Tavern installed package inventory is ambiguous');
   }
 
+  let hasWithdrawnSource = false;
   for (const installed of installation?.packages ?? []) {
     const registryPackage = input.index.packages.find(
       ({ packageId }) => packageId === installed.packageId,
@@ -712,6 +714,7 @@ function createSourcePackages(
         && release.artifact.sha256 === installed.artifactSha256
       ));
     if (!withdrawn) continue;
+    hasWithdrawnSource = true;
     if (!isWorkshopTavernLedgerPackageInventoryExactV1(
       input.snapshot,
       installed,
@@ -721,6 +724,17 @@ function createSourcePackages(
         'Workshop Tavern withdrawn source inventory is not exact',
       );
     }
+  }
+  if (
+    hasWithdrawnSource
+    && !isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
+      input.snapshot,
+      input.recognition,
+    )
+  ) {
+    throw new TypeError(
+      'Workshop Tavern withdrawn source inventory is not Ledger-covered',
+    );
   }
 
   const documents = hydratedReleaseLookup(input.evidenceClosure);
