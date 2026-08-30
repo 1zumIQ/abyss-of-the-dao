@@ -1508,7 +1508,8 @@ Bootstrap 必须通过 JS-Slash-Runner 的
 网络请求，也不 clone 或重建 index。完整输入与 origin 未变化时复用 content projection；仅图片变化时
 entry metadata snapshot 与其不透明 `revision` 保持不变。
 
-`getEntry()` 返回 current-only v1 Envelope，包含 `revision + workshopOrigin + entries`。每个 enabled
+`getEntry()` 返回 shipped v1 Envelope，当前 writer/reader 均支持 v1，并包含
+`revision + workshopOrigin + entries`。每个 enabled
 Workshop managed Character / Worldbook 只投影
 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`；
 `packageDisplayName` 来自同一受信 Ledger package 保存的签名 mod / DLC 作品名。当前角色关联、

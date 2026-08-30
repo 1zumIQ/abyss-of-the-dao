@@ -24,7 +24,36 @@ Workshop 已发布。Production 现在可能同时存在以下已发布状态：
 
 ### 1. 已发布形状成为兼容基线
 
-截至本 ADR 生效时已经进入 Production 的当前版本，是各自 lineage 的首个 shipped baseline。此前从未发布的更早开发形状不会因为本 ADR 自动获得支持；但后续不能再用相同版本号改变 shipped baseline 的格式或语义，也不能仅因仓库内调用方已更新就删除它。
+Workshop 首个已发布基线固定到以下不可变身份，不使用“本 ADR 生效时的当前版本”或移动分支名
+代替发布事实：
+
+- 发布源码 revision：`e69328810bc0f6bd0bbd4baa2169b0638166af9a`。它在发布时位于
+  `origin/main-cf`；分支名只用于定位历史，完整 commit SHA 才是兼容基线。
+- Production Scripts release：`20260829181215-e693288`；其
+  [immutable manifest](https://cdn.daoyuan.mayuworld.com/scripts/prod/releases/20260829181215-e693288/manifest.json)
+  登记相同 `gitSha`，并固定该 release 中的 Workshop bootstrap/controller 文件闭包。
+- 该 revision 的数据库源码 journal 为 `apps/workshop/drizzle/meta/_journal.json`，SHA-256 是
+  `bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d`；完整 lineage 为：
+  - `20260813170247_workshop_database_baseline`：
+    `f25a102313f1d4d6cc8c8fbe4181a42c7952c490943a9024856c6c3f6158dca0`；
+  - `20260813170249_workshop_database_integrity`：
+    `4256a6d2582f9347ef6c320a0562b69ada9f63cbb8939daaf18e0c64122e6635`。
+- 对应 raw catalog manifest 是
+  `ddc62e0290408242da7add14933967c4dc68ba29b1fa39a93a035ffa3ddd37c9`，
+  provider-neutral runtime manifest 是
+  `b5e0622633201d70107bfb5f66c633e6ce1aeba37887a3bfc3181cbcbf3910e0`，
+  Cloudflare Worker compatibility tag 是
+  `workshop-db-ddc62e0290408242da7add14933967c4d`。
+
+这些身份共同固定发布源码、独立 Scripts 资产与数据库源码契约。仓库当前没有把当时活动的
+Workshop Worker version/deployment UUID、Production 数据库 journal readback、Registry
+descriptor/generation 与对象 inventory 收敛到同一份不可变 completion evidence；后续应从发布控制面和
+只读远端状态补齐，而不能猜测。证据缺失只表示可达性尚未证明，不构成删除 reader、改写 migration
+或把某个 lineage 重新声明为 current-only 的依据。
+
+上述 revision 已经进入 Production 的形状，是各自 lineage 的首个 shipped baseline。此前从未发布的
+更早开发形状不会因为本 ADR 自动获得支持；但后续不能再用相同版本号改变 shipped baseline 的格式或
+语义，也不能仅因仓库内调用方已更新就删除它。
 
 新 writer 只产生当前版本。破坏性变更必须递增 schema version，并在新 writer 开始产生 bytes 之前，让所有可能接收这些 bytes 的 reader 具备明确的旧版验证、迁移/归一化和新版读取能力。
 

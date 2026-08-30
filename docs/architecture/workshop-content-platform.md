@@ -84,7 +84,7 @@ daoyuan.<官方组件名称>       # 门派等内置扩展，可停用
 daoyuan.regex.<namespace...> # 正则注入与 MVU 状态栏等，可停用
 ```
 
-`CardManifest` 中所有 `CardComponent` 是当前 core 的可用组件目录。完整物理 locator 只证明组件可寻址；普通可选组件的逻辑 membership 由 Installation Ledger 同条目内的 current-only component-selection sidecar 表达。停用普通组件会把它从依赖闭包摘除并停用全部成员，激活则重新选入并套用 Manifest 默认；物理内置条目不删除。角色池 Legacy/Workshop implementation candidates 是窄例外，只在受评审 peers 之间替换 carrier。成员条目仍可独立启停，条目开关不改变 owner membership；与第三方 MOD 的依赖和冲突严格描述 owner 选择关系。
+`CardManifest` 中所有 `CardComponent` 是当前 core 的可用组件目录。完整物理 locator 只证明组件可寻址；普通可选组件的逻辑 membership 由 Installation Ledger 同条目内已发布的 strict v1 component-selection sidecar 表达，当前 writer/reader 均支持 v1。停用普通组件会把它从依赖闭包摘除并停用全部成员，激活则重新选入并套用 Manifest 默认；物理内置条目不删除。角色池 Legacy/Workshop implementation candidates 是窄例外，只在受评审 peers 之间替换 carrier。成员条目仍可独立启停，条目开关不改变 owner membership；与第三方 MOD 的依赖和冲突严格描述 owner 选择关系。
 
 ### 3.4 `WorkshopPackage`
 
@@ -930,7 +930,7 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 
-RegistrySnapshot descriptor、Registry Index、CardManifest 与 ReleaseDocument 的 current-only v1 精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
+RegistrySnapshot descriptor、Registry Index、CardManifest 与 ReleaseDocument 的已发布 strict v1 精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；当前 writer/reader 均支持 v1，后续版本必须保留仍被 Registry/history 引用的 v1 reader。本节只维护平台所有权与生命周期语义，不复制字段定义。
 
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
@@ -1044,17 +1044,18 @@ Cloudflare/Vercel 部署构建入口、应用启动、普通请求、`pnpm dev` 
 可缓存任务中隐式执行
 migration。
 
-Workshop 当前基线收敛只有两个固定环境的根入口：
+Workshop 发布前基线收敛，以及发布后仅限灾难恢复或已确认可丢弃环境重建的恢复流程，只有两个固定环境的根入口：
 `pnpm workshop:db:rebaseline:preview --destructive-reset [--apply]` 与
 `pnpm workshop:db:rebaseline:production --destructive-reset [--apply]`。workspace operator 归
 `apps/workshop/tooling/database` 所有；根脚本只通过对应的隔离 environment 精确转发，不在根
 workspace 复制 provider、catalog 或对象账本逻辑。命令默认只读，并把 Neon、PostgreSQL、
 journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Workflow/deployment、
 对应环境两个 R2 bucket 的完整分页 inventory，以及 Registry 与数据库外部对象 ledger 组合成
-一次 go/no-go 证据。`--destructive-reset` 是必需且唯一的 operation；缺少该 flag 或传入旧
-`--asset-in-place` 都直接拒绝，不能原地重写旧 journal、保留旧业务数据或继续历史 migration。
-dry-run 只采证，只有同时显式传入 `--apply` 且目标环境另行授权后，才执行完整 R2 purge、
-database reset、fresh apply 当前完整 journal（本轮实际为 baseline/integrity 两项）、Registry 重建与验证。
+一次 go/no-go 证据。只有进入该恢复 operator 时，`--destructive-reset` 才是必需且唯一的 operation；
+缺少该 flag 或传入旧 `--asset-in-place` 都直接拒绝。该命令的存在不表示任何已 provisioned 环境应当
+重置，也不能替代正常的 forward migration。dry-run 只采证，只有同时显式传入 `--apply`、目标环境
+满足灾难恢复或可丢弃重建条件且另行授权后，才执行完整 R2 purge、database reset、fresh apply
+完整已提交 journal、Registry 重建与验证。
 两条命令都不能由 build、deploy、应用启动
 或 migration runner 隐式调用；
 Production 入口存在不代表已获得 Production apply 或部署授权。
@@ -1090,12 +1091,19 @@ owner、ACL 和 default privileges 必须由独立安全策略核验。所有 re
 `AggregateError`，不得用空 `catch`、无条件 fallback 或 cleanup 忽略吞错。
 
 2026-08-14 Cloudflare Preview 完成过当时基线的真实 rebaseline、兼容 Worker 部署、空 Registry
-重建和正常验收；该记录是历史证据。2026-08-29 的 current-only 单基线再次改变了 migration tree
-与 catalog compatibility tag，本轮未连接或改写 Preview/Production，因此已经 provisioned 的
-Workshop 数据库都必须在独立授权下按当前 destructive-reset 路径重建，不能把旧验收冒充当前状态。本轮
-两项只是当前仓库与验证结果；migration contract、runner、current-lineage verifier 和 operator 始终读取
-完整已提交 journal，不把完整 lineage 永久限制为两项。
-精确历史资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion evidence。
+重建和正常验收；该记录是发布前历史证据。2026-08-29 single-baseline amendment 随后在本地改变了
+migration tree 与 catalog compatibility tag，但该 amendment 当时没有连接或改写 Preview/Production，
+因此它只描述当时尚未完成的发布前 cutover，不能继续作为现行 reset 要求。
+
+Workshop 后续已发布；首个发布源码、Scripts release、database journal/migration hash、catalog manifest
+与 Worker compatibility tag 已固定在
+[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
+的 shipped-baseline inventory。任何环境是否实际处于该 lineage，必须通过自身的 journal、catalog、Worker
+version/tag 与 Registry readback 判断，不能由旧段落推断。已承载发布历史的 Production 差异使用追加
+forward migration 修复；只有另行授权的灾难恢复或已确认可丢弃环境重建才能进入上述
+destructive-reset operator。发布时 lineage 恰好为两项是一项冻结事实，不是把未来完整 journal 永久
+限制为两项的运行时契约；migration contract、runner、current-lineage verifier 与恢复 operator 始终读取
+完整已提交 journal。
 
 常规迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交。Workshop 已上线，后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。发布前 direct rebaseline 的原子 lineage/证据与独立远端授权要求只保留为历史操作记录，不再与普通 migrate 混用，也不再授权新的 Production 重基线或自动 down migration。
 
@@ -1302,8 +1310,8 @@ lineage；当前 writer/reader 接受各自 v1，先验证 canonical bytes、has
 rebaseline 前未发布形状。CardManifest 当前同样接受 v1；任何 v2 必须在原始 v1 验证完成后归一化，
 并保留仍被 Registry/history 引用的 v1 reader。
 V1 角色卡文件是第三方 SillyTavern JSON，从 `unknown` 本地解码并建立有界投影；Local Preview
-Provider 消息使用同 build 的 current-only Envelope。LocalSnapshot 和临时方案均不得因 schema
-migration 写入任何持久介质。
+Provider 消息的已发布 Envelope v1 是当前 reader floor，同一 build 本身不授权原地重基线。
+LocalSnapshot 和临时方案均不得因 schema migration 写入任何持久介质。
 
 ## 16. 实现边界
 
