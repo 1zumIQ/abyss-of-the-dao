@@ -329,6 +329,115 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
+  it.each([
+    ['Android Tauri HTTP', 'http://tauri.localhost', 'http://tauri.localhost'],
+    ['Android Tauri HTTPS', 'https://tauri.localhost', 'https://tauri.localhost'],
+    ['macOS Tauri', 'tauri://localhost', 'tauri://localhost'],
+    ['opaque WebView', 'null', '*'],
+  ])(
+    'connects from %s and addresses its parent safely',
+    async (_platform, origin, expectedTargetOrigin) => {
+      const harness = createWindowHarness();
+      const bridge = createWorkshopTavernBridgeClient({
+        targetWindow: harness.target,
+      });
+      const disconnect = bridge.connect();
+      const channel = new MessageChannel();
+      channel.port2.addEventListener('message', (event) => {
+        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+        if (decoded.data.type === 'handshake') {
+          channel.port2.postMessage(ready(decoded.data.actionId));
+        }
+      });
+      channel.port2.start();
+
+      try {
+        harness.dispatch('message', {
+          source: harness.parent,
+          origin,
+          ports: [channel.port1],
+          data: ready(),
+        } as unknown as MessageEvent<unknown>);
+
+        await vi.waitFor(() => {
+          expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+        });
+        bridge.dismissModal();
+        expect(harness.parent.postMessage).toHaveBeenCalledOnce();
+        const [dismissEnvelope, targetOrigin] = vi.mocked(
+          harness.parent.postMessage,
+        ).mock.calls[0]!;
+        expect(targetOrigin).toBe(expectedTargetOrigin);
+        expect(workshopTavernFrameMessageCodec.decode(dismissEnvelope).data)
+          .toMatchObject({
+            type: 'dismiss-modal',
+            actionId: 'connect_0123456789',
+          });
+      } finally {
+        disconnect();
+        channel.port2.close();
+      }
+    },
+  );
+
+  it('fails closed when an opaque parent changes its serialized origin', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+
+    try {
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'null',
+        ports: [channel.port1],
+        data: ready(),
+      } as unknown as MessageEvent<unknown>);
+      await vi.waitFor(() => {
+        expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      });
+
+      const mismatched = new MessageChannel();
+      const closeMismatchedPort = vi.spyOn(mismatched.port1, 'close');
+      try {
+        harness.dispatch('message', {
+          source: harness.parent,
+          origin: 'https://tavern.example',
+          ports: [mismatched.port1],
+          data: ready('mismatched_attempt_0123456789'),
+        } as unknown as MessageEvent<unknown>);
+
+        expect(closeMismatchedPort).toHaveBeenCalledOnce();
+        expect(bridge.getSnapshot()).toEqual({
+          status: 'invalidated',
+          reason: 'protocol',
+          dismissible: true,
+        });
+        expect(consoleError).toHaveBeenCalledOnce();
+        expect(consoleError).toHaveBeenCalledWith(
+          expect.stringContaining('window_message_identity'),
+          expect.objectContaining({ code: 'window-message-mismatched' }),
+        );
+      } finally {
+        mismatched.port2.close();
+      }
+    } finally {
+      disconnect();
+      channel.port2.close();
+    }
+  });
+
   it('publishes trusted host theme changes without reconnecting', async () => {
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
@@ -701,7 +810,7 @@ describe('Workshop Tavern iframe bridge', () => {
 
     for (const event of [
       { source: {}, origin: 'https://tavern.example', ports: [new MessageChannel().port1], data: ready() },
-      { source: harness.parent, origin: 'null', ports: [new MessageChannel().port1], data: ready() },
+      { source: harness.parent, origin: '', ports: [new MessageChannel().port1], data: ready() },
       { source: harness.parent, origin: 'https://tavern.example', ports: [], data: ready() },
     ]) {
       harness.dispatch('message', event as unknown as MessageEvent<unknown>);
