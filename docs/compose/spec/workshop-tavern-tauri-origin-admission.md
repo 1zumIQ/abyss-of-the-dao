@@ -1,14 +1,42 @@
 ---
 feature: workshop-tavern-tauri-origin-admission
-status: in-progress
+status: delivered
 updated: 2026-08-30
 branch: preview-cf
-commits:
+commits: 773a817536334c9926b5ab9e55c2e9b4ee592f53..12a3445cc20142d9af76e23d0aa8afae0b90b47c
 ---
 
 # Workshop Tavern Tauri Origin Admission
 
 ## Report
+
+**What was built** — Workshop Tavern iframe bridge 现在接纳来自当前 `window.parent` 的任意非空
+browser-serialized origin，并继续在首个合法 offer 后固定 origin、复用既有 MessagePort 与 session
+identity。Android Tauri 的 HTTP/HTTPS 映射、macOS `tauri://localhost` 和 opaque `null` 因而走同一
+握手路径；只有已固定为 `null` 的 modal dismissal 使用 `targetOrigin='*'`。没有增加平台枚举、
+allowlist、capability、协议字段、兼容层、第二状态机或通用 bridge 框架，生产实现反而删除了原有
+HTTP(S) URL 分类 helper。
+
+**Verification** — 修复前定向回归按预期为 1 passed / 3 failed；最终 bridge 文件 33/33 tests
+通过，覆盖 Android HTTP/HTTPS、macOS custom scheme、opaque origin、空 origin、错误 source、
+固定后 mismatch 与 dismissal target。两次 pre-commit 受影响套件均为 28/28 tasks 通过，最终
+Workshop 为 524 files / 4080 tests，并包含 typecheck、lint、workflow、Cloudflare Worker 与
+module-boundary 校验。`pnpm build:cloudflare` 为 5/5 build tasks 通过，覆盖 Workshop 与 Scripts。
+独立 reviewer 对 `a6070e9c..6007da6e` 未发现可操作问题，并明确确认每个新增分支和测试边界必要、
+没有同等可靠且更简单的方案。
+
+**Journey log**
+
+- Android 正常而 macOS 超时最终定位为同一 Tauri logical URL 的平台 origin 映射差异，而不是
+  Controller、五秒 deadline、CSP 或 TauriTavern 2.1.1 版本本身。
+- 用户明确接受 opaque `null` 较弱的来源区分能力，设计因此收敛为非空 browser serialization、
+  当前 parent WindowProxy 与既有 session identity，不伪造额外“安全”能力。
+- failing-first 测试证明 macOS custom 与 opaque offer 原先在 handshake 前被过滤；生产修复只删除
+  HTTP(S) parser、对称更新两个 browser event 入口并增加一个 `null -> '*'` dismissal 转换。
+- Cloudflare build 产生的 20 个 Catalog `generatedAt` 差异逐项确认只有时间戳噪声并精确清理，
+  交审和最终化时工作区保持干净。
+- 本地实现与构建不代表已安装 macOS TauriTavern 已生效；真实宿主验收仍需另行授权发布 Preview
+  Scripts/Workshop 后执行，本次没有 deploy、release 或 push。
 
 ## [S1] Problem
 
@@ -76,6 +104,6 @@ origin。
 
 ## Tasks
 
-- [ ] T1: 建立 WebView parent-origin 回归 — acceptance: 测试在修复前因 custom/opaque offer 无法完成 handshake 而失败，并明确证明 HTTPS、Android HTTP(S)、macOS `tauri://localhost` 与 `null` 均可连接，空 origin、错误 source 和固定后的 origin mismatch 继续失败关闭 (covers: S2.1, S2.2, S2.4)
-- [ ] T2: 收敛 Workshop bridge origin policy — acceptance: bridge 只依赖非空 browser-serialized origin、精确 parent source 与现有 session identity；opaque dismissal 使用 `'*'`，其它 dismissal 使用固定的精确 origin，且不新增协议、宿主声明或通用框架 (covers: S2.1, S2.2, S2.3; depends: T1)
-- [ ] T3: 完成跨边界验证与复杂度审查 — acceptance: 定向测试、Workshop typecheck/lint、模块边界和 Cloudflare build 通过；独立 reviewer 分别确认规格符合性、正确性、代码库一致性，以及新增复杂度必要且不存在更简单的同等安全方案 (covers: S2.3, S2.4; depends: T2)
+- [x] T1: 建立 WebView parent-origin 回归 — acceptance: 测试在修复前因 custom/opaque offer 无法完成 handshake 而失败，并明确证明 HTTPS、Android HTTP(S)、macOS `tauri://localhost` 与 `null` 均可连接，空 origin、错误 source 和固定后的 origin mismatch 继续失败关闭 (covers: S2.1, S2.2, S2.4)
+- [x] T2: 收敛 Workshop bridge origin policy — acceptance: bridge 只依赖非空 browser-serialized origin、精确 parent source 与现有 session identity；opaque dismissal 使用 `'*'`，其它 dismissal 使用固定的精确 origin，且不新增协议、宿主声明或通用框架 (covers: S2.1, S2.2, S2.3; depends: T1)
+- [x] T3: 完成跨边界验证与复杂度审查 — acceptance: 定向测试、Workshop typecheck/lint、模块边界和 Cloudflare build 通过；独立 reviewer 分别确认规格符合性、正确性、代码库一致性，以及新增复杂度必要且不存在更简单的同等安全方案 (covers: S2.3, S2.4; depends: T2)
