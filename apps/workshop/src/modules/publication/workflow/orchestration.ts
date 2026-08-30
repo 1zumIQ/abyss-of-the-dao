@@ -16,7 +16,7 @@ import {
   publicationWorkflowResultCodec,
   PUBLICATION_ASSET_WORK_CONCURRENCY,
   type PublicationWorkflowFailurePhaseContextV1,
-  type PublicationWorkflowFailureRecordStepResultDataV1,
+  type PublicationWorkflowFailureRecordStepResultDataV2,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowPublishRegistryResult,
   type PublicationWorkflowRegistryWaitResult,
@@ -63,7 +63,7 @@ async function recordExecutionFailure(
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
   steps: PublicationWorkflowSteps,
 ): Promise<Exclude<
-  PublicationWorkflowFailureRecordStepResultDataV1,
+  PublicationWorkflowFailureRecordStepResultDataV2,
   PublicationWorkflowRegistryWaitResult
 >> {
   const failureInput = publicationWorkflowFailureStepInputCodec.encode({

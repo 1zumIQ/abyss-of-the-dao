@@ -16,7 +16,7 @@ import type {
   PublicationExecutionFenceV1,
   PublicationFailureV1,
   PublicationWorkflowFailureRecordV1,
-  PublicationWorkflowFailureRecordStepResultDataV1,
+  PublicationWorkflowFailureRecordStepResultDataV2,
   PublicationWorkflowPublishRegistryResult,
   PublicationWorkflowRegistryWaitResult,
   WorkshopRegistryPublicationWorkflowStepService,
@@ -2172,7 +2172,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       'recordExecutionFailure'
     ]>[0],
   ): Promise<Exclude<
-    PublicationWorkflowFailureRecordStepResultDataV1,
+    PublicationWorkflowFailureRecordStepResultDataV2,
     PublicationWorkflowRegistryWaitResult
   >> {
     const record = publicationBusiness.parseFailureRecord(rawRecord);

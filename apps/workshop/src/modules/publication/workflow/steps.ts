@@ -12,9 +12,9 @@ import type {
   PublicationWorkflowAssetStepOutputEnvelopeV1,
   PublicationWorkflowAssetWorkStepOutputEnvelopeV1,
   PublicationWorkflowClaimStepOutputEnvelopeV1,
-  PublicationWorkflowFailureRecordStepResultEnvelopeV1,
+  PublicationWorkflowFailureRecordStepResultEnvelopeV2,
   PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
-  PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
+  PublicationWorkflowPublishRegistryStepOutputEnvelopeV2,
 } from '@/modules/publication/domain';
 import { reportProjectedWorkshopFailure } from '@/platform/observability/server';
 import {
@@ -120,7 +120,7 @@ prepareRegistryPublicationStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIE
 
 export async function publishRegistrySnapshotStep(
   ...rawArguments: unknown[]
-): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV1> {
+): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV2> {
   'use step';
 
   const { publishRegistrySnapshotOperation } = await import('./operations');
@@ -133,7 +133,7 @@ publishRegistrySnapshotStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function recordPublicationExecutionFailureStep(
   ...rawArguments: unknown[]
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
   'use step';
 
   const { recordPublicationExecutionFailureOperation } = await import('./operations');
