@@ -180,18 +180,6 @@ function randomActionId(): string {
     .join('')}`;
 }
 
-function isExactHttpOrigin(value: string): boolean {
-  try {
-    const origin = new URL(value);
-    return (origin.protocol === 'https:' || origin.protocol === 'http:')
-      && origin.origin === value
-      && origin.username === ''
-      && origin.password === '';
-  } catch {
-    return false;
-  }
-}
-
 export function createWorkshopTavernBridgeClient(options: Readonly<{
   targetWindow: WorkshopTavernWindowPort;
   createActionId?: () => string;
@@ -725,7 +713,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     if (
       leases === 0
       || event.source !== options.targetWindow.parent
-      || !isExactHttpOrigin(event.origin)
+      || event.origin.length === 0
     ) {
       return;
     }
@@ -856,7 +844,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       leases === 0
       || applyOutcomeUnknown
       || event.source !== options.targetWindow.parent
-      || !isExactHttpOrigin(event.origin)
+      || event.origin.length === 0
       || (parentOrigin !== null && event.origin !== parentOrigin)
     ) {
       return;
@@ -896,7 +884,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           type: 'dismiss-modal',
           actionId: control.attemptId,
         }),
-        parentOrigin,
+        parentOrigin === 'null' ? '*' : parentOrigin,
       );
       return true;
     } catch (error) {
