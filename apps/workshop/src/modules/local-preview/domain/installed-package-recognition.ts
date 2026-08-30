@@ -394,14 +394,20 @@ function materializeDiagnostics(
 
 /**
  * Proves that one Ledger package still has the same complete physical marker
- * inventory. This is stricter than release recognition: missing markers must
- * not silently turn a Ledger-owned package into a partial apply source.
+ * inventory. This is stricter than release recognition: missing markers or a
+ * sibling physical release must not silently turn a Ledger-owned package into
+ * a partial apply source.
  */
 export function isWorkshopTavernLedgerPackageInventoryExactV1(
   snapshot: LocalSnapshotV1,
   installed: CapturedInstalledPackageV1,
-  recognized: InstalledPackageReleaseRecognitionV1,
+  recognition: InstalledPackageRecognitionV1,
 ): boolean {
+  const physicalReleases = recognition.releases.filter(
+    ({ packageId }) => packageId === installed.packageId,
+  );
+  if (physicalReleases.length !== 1) return false;
+  const recognized = physicalReleases[0]!;
   if (
     recognized.packageId !== installed.packageId
     || recognized.version !== installed.version

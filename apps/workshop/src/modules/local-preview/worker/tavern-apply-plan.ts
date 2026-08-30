@@ -712,19 +712,11 @@ function createSourcePackages(
         && release.artifact.sha256 === installed.artifactSha256
       ));
     if (!withdrawn) continue;
-    const recognized = input.recognition.releases.filter((release) => (
-      release.packageId === installed.packageId
-      && release.version === installed.version
-      && release.status === 'withdrawn'
-    ));
-    if (
-      recognized.length !== 1
-      || !isWorkshopTavernLedgerPackageInventoryExactV1(
-        input.snapshot,
-        installed,
-        recognized[0]!,
-      )
-    ) {
+    if (!isWorkshopTavernLedgerPackageInventoryExactV1(
+      input.snapshot,
+      installed,
+      input.recognition,
+    )) {
       throw new TypeError(
         'Workshop Tavern withdrawn source inventory is not exact',
       );

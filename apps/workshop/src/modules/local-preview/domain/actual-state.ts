@@ -533,17 +533,11 @@ function hasWithdrawnSourceInventoryDrift(
     const installed = installedPackages.filter((pkg) => (
       pkg.packageId === packageId && pkg.version === version
     ));
-    const recognized = recognition.releases.filter((release) => (
-      release.packageId === packageId
-      && release.version === version
-      && release.status === 'withdrawn'
-    ));
     return installed.length !== 1
-      || recognized.length !== 1
       || !isWorkshopTavernLedgerPackageInventoryExactV1(
         snapshot,
         installed[0]!,
-        recognized[0]!,
+        recognition,
       );
   });
 }
