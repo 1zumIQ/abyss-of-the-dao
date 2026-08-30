@@ -1,14 +1,34 @@
 ---
 feature: workshop-registry-publication-serialization-wait
-status: in-progress
+status: delivered
 updated: 2026-08-30
 branch: codex/ui
-commits: e69328810c7adceff65bad1f4740952d6bb4185e..e69328810c7adceff65bad1f4740952d6bb4185e
+commits: 5468b934b1cce0117627ffb7c1d0d2dae1312a5f..c9005805710bcc5bddc9c44a59fd37afad5d475c
 ---
 
 # Workshop Registry Publication Serialization Wait
 
 ## Report
+
+- Registry writer contention 已从普通三次 transient retry 预算中分离；Release publish 与 failure
+  reconciliation 都返回同一个有界 `waiting` 结果，并由 Cloudflare Workflow / 历史 WDK adapter 使用
+  Provider 原生 durable sleep 后重新观察当前 FIFO head。
+- 每次 Release claim 前会在同一数据库事务中续租 exact Publication execution fence、读取 statement
+  timestamp，再调用既有 `claimNextRequest`。active writer 按真实 lease 剩余时间加一秒余量等待，最长
+  六十秒；pending head 使用六十秒有界观察，不产生热轮询。
+- 严格 FIFO、Registry request fence、post-CAS recovery 与 metadata `release_workflow` 阻塞协议保持原有
+  owner；没有新增数据库状态、Queue、Cron、repair、直接状态写或第二套队列状态机。
+- 已发布的 Registry publish durable output 与 failure-record result 从 V1 演进为当前 V2 writer；reader
+  继续接受 shipped V1 并归一化到当前结果，未知未来版本失败关闭，不做 alias、dual write 或历史重写。
+- 最终实现提交的 pre-commit 完整门禁 28/28 tasks 通过，其中 Workshop unit 为 524 个文件、4,076 个
+  测试，WDK Workflow 为 9 个测试，Cloudflare Workflow 为 36 个测试；typecheck、lint 与生产模块边界
+  检查同时通过。当前 HEAD 的 Workshop Cloudflare build、`db:check`、`db:verify-rebaseline` 也全部通过，
+  数据库二次应用数为 0。
+- fresh reviewer 对需求/规格、竞态/fence/FIFO、V1→V2 生命周期与测试、复杂度比例四个维度全部给出
+  PASS，并独立重跑 10 个文件、137 个聚焦测试及 `git diff --check`；无 critical/high/medium finding，
+  明确认定 `waiting + durable sleep` 是最小合理复用原语，没有形成第二状态机或重复调度框架。
+- 未执行 push、部署或远端数据写；真实 Cloudflare crash/resume 与 Neon/R2/metadata Queue 多 package 并发
+  仍属于部署后验证边界，不由本次本地交付宣称证明。
 
 ## [S1] Problem
 
@@ -65,8 +85,9 @@ FIFO 顺序继续只由 `queueOrdinal`、Registry writer lock 与 `claimNextRequ
 Workflow/metadata wake 再认领新的 head。
 
 不新增数据库列、表、migration、Queue lane、Queue message、Cron 扫描、后台 repair、HTTP route、
-状态 alias、历史 reader 或第二套 retry 状态。Workflow 的 wait event 只是 Provider 已有 durable scheduling，
-Neon ledger 仍是排队、lease、failure 与终态的唯一业务权威。
+状态 alias、与排队相关的历史 reader 或第二套 retry 状态。唯一保留的 shipped V1 durable output reader
+属于发布后 schema 演进要求；Workflow 的 wait event 只是 Provider 已有 durable scheduling，Neon ledger
+仍是排队、lease、failure 与终态的唯一业务权威。
 
 ## [S5] Regression and verification boundary
 
@@ -105,9 +126,9 @@ Neon ledger 仍是排队、lease、failure 与终态的唯一业务权威。
   `waiting` primitive 服务 publish 与 failure recorder、继续读取 shipped V1；Cloudflare/WDK 都在不消耗
   transient retry budget 的情况下重做原 operation，普通失败预算与 terminal recovery 不变
   (covers: S2, S3; depends: T2)
-- [ ] T4: 证明 FIFO、边界与完整门禁 — acceptance: focused tests、Workshop typecheck/lint、数据库与
+- [x] T4: 证明 FIFO、边界与完整门禁 — acceptance: focused tests、Workshop typecheck/lint、数据库与
   module-boundary checks、适用 Cloudflare build 通过；现有 metadata release-head blocked 测试继续证明
   无越过，未产生 schema/migration/Queue/config drift (covers: S4, S5, S6; depends: T3)
-- [ ] T5: 完成独立审查与复杂度收敛 — acceptance: fresh reviewer 对规格、正确性、一致性和新增复杂度分别
+- [x] T5: 完成独立审查与复杂度收敛 — acceptance: fresh reviewer 对规格、正确性、一致性和新增复杂度分别
   给出通过结论，无未解决 critical finding，且确认没有第二状态机、重复调度框架或可删除 pass-through
   (covers: S5, S6; depends: T4)
