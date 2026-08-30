@@ -478,6 +478,9 @@ async function createSignedFixture(
   releaseReadme = '',
   includeCardManifest = false,
   cardManifest: CardManifestDataV1 | null = null,
+  options: Readonly<{
+    withdrawnPackageIndexes?: readonly number[];
+  }> = {},
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
@@ -561,40 +564,58 @@ async function createSignedFixture(
   ));
   const primaryReleaseDocument = releaseDocuments[0];
   if (!primaryReleaseDocument) throw new TypeError('Expected a package fixture');
-  const packages = releaseDocuments.map((releaseDocument, packageIndex) => ({
-    packageId: releaseDocument.input.package.id,
-    type: 'dlc',
-    availability: 'available',
-    publisher: null,
-    releases: [{
-      version,
-      availability: 'available',
-      displayName: releaseDocument.input.package.displayName,
-      summary: releaseDocument.input.summary,
-      tags: releaseDocument.input.tags,
-      publishedAt: createdAt,
-      counts: {
-        dependencies: 1,
-        conflicts: 0,
-        worldbookEntries: 0,
-        characterEntries: 0,
-        regexEntries: 1,
-        styles: 1,
-        assets: 0,
-      },
-      dependencies: releaseDocument.input.dependencies,
-      conflicts: {},
-      thumbnail: null,
-      artifact: releaseDocument.input.artifact,
-      releaseDocument: {
-        pathname: `packages/${fixturePackageRecordId(packageIndex)}`
-          + `/releases/${version}/release-document.json`,
-        sha256: releaseDocument.sha256,
-        byteLength: releaseDocument.encoded.byteLength,
-        mediaType: 'application/json',
-      },
-    }],
-  } satisfies RegistryIndex['packages'][number]));
+  const withdrawnPackageIndexes = new Set(
+    options.withdrawnPackageIndexes ?? [],
+  );
+  const packages = releaseDocuments.map((releaseDocument, packageIndex) => (
+    withdrawnPackageIndexes.has(packageIndex)
+      ? {
+          packageId: releaseDocument.input.package.id,
+          availability: 'withdrawn' as const,
+          releases: [{
+            version,
+            artifact: {
+              sha256: releaseDocument.input.artifact.sha256,
+            },
+            dependencies: releaseDocument.input.dependencies,
+            conflicts: {},
+          }],
+        }
+      : {
+          packageId: releaseDocument.input.package.id,
+          type: 'dlc' as const,
+          availability: 'available' as const,
+          publisher: null,
+          releases: [{
+            version,
+            availability: 'available' as const,
+            displayName: releaseDocument.input.package.displayName,
+            summary: releaseDocument.input.summary,
+            tags: releaseDocument.input.tags,
+            publishedAt: createdAt,
+            counts: {
+              dependencies: 1,
+              conflicts: 0,
+              worldbookEntries: 0,
+              characterEntries: 0,
+              regexEntries: 1,
+              styles: 1,
+              assets: 0,
+            },
+            dependencies: releaseDocument.input.dependencies,
+            conflicts: {},
+            thumbnail: null,
+            artifact: releaseDocument.input.artifact,
+            releaseDocument: {
+              pathname: `packages/${fixturePackageRecordId(packageIndex)}`
+                + `/releases/${version}/release-document.json`,
+              sha256: releaseDocument.sha256,
+              byteLength: releaseDocument.encoded.byteLength,
+              mediaType: 'application/json' as const,
+            },
+          }],
+        }
+  )) satisfies RegistryIndex['packages'];
   const index = {
     schemaVersion: 1,
     cardManifests: cardManifest === null
@@ -2464,6 +2485,110 @@ describe('Workshop preview Worker runtime', () => {
       mode: 'restore-signed',
     });
     expect(restored.releaseDocuments).toHaveLength(1);
+  });
+
+  it('removes a ledger-owned withdrawn package from an exact Tavern card', async () => {
+    const card = await customRegexCardFixture();
+    const withdrawnPackageIndex = 1;
+    const withdrawnPackageId = fixturePackageId(withdrawnPackageIndex);
+    const fixture = await createSignedFixture(
+      2,
+      '',
+      false,
+      card.manifest,
+      { withdrawnPackageIndexes: [withdrawnPackageIndex] },
+    );
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_withdrawn_package_removal';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        true,
+        [0, withdrawnPackageIndex],
+      ),
+    });
+
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected withdrawn source hydration plan');
+    }
+    expect(actualPlan.resources).toHaveLength(1);
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }],
+    });
+
+    const removing = await harness.send({
+      kind: 'set-package-intent',
+      packageId: withdrawnPackageId,
+      intent: { operation: 'remove' },
+    });
+    const removalPlan = removing.find(
+      ({ kind }) => kind === 'release-document-fetch-plan',
+    );
+    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected withdrawn removal hydration plan');
+    }
+    expect(removalPlan.resources).toHaveLength(1);
+    const removed = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: removalPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytesByPackage[0]! }],
+    }));
+    expect(removed.projection.capabilities.tavernApply).toEqual({
+      mode: 'source-target',
+    });
+    const withdrawnDiff = removed.projection.diff.groups
+      .flatMap(({ items }) => items)
+      .find(({ ownerId }) => ownerId === withdrawnPackageId);
+    expect(withdrawnDiff).toMatchObject({
+      groupId: 'removed',
+      entryGroups: [],
+    });
+
+    const responses = await harness.createTavernApplyPlan(snapshotId);
+    const applyPlan = responses.find(({ type }) => type === 'apply-plan');
+    if (applyPlan?.type !== 'apply-plan') {
+      throw new TypeError('Expected a withdrawn package removal apply plan');
+    }
+    expect(applyPlan.plan.source.packages).toHaveLength(2);
+    expect(applyPlan.plan.source.packages).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId }),
+      }),
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId: withdrawnPackageId }),
+      }),
+    ]));
+    expect(applyPlan.plan.target.packages).toEqual([
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId }),
+      }),
+    ]);
+    expect(applyPlan.plan.evidence).not.toContainEqual(
+      expect.objectContaining({ packageId: withdrawnPackageId }),
+    );
+    expect(applyPlan.releaseDocuments).not.toContainEqual(
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId: withdrawnPackageId }),
+      }),
+    );
   });
 
   it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {

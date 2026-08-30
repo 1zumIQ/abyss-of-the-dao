@@ -2031,6 +2031,24 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     },
   );
 
+  it('fails closed when a partial source closure omits target evidence', () => {
+    const scenario = bodyPlanScenario();
+    const evidenceClosure: HydratedReleaseDocumentClosureV1 = {
+      ...completeClosure(),
+      status: 'unverified-withdrawn',
+      withdrawn: [{
+        packageId: 'dlc:daoyuan.withdrawn_source_fixture',
+        version: '1.0.0',
+        verification: 'unverified-withdrawn',
+      }],
+    };
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      evidenceClosure,
+    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+  });
+
   it('fails closed when an exact installed release has no body provenance state', async () => {
     const installation = installationWithEntityName(
       'worldbook',
