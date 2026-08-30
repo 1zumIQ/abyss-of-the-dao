@@ -1,5 +1,7 @@
 # Workshop CardComponent 划分设计
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中以 pre-launch/current-only 为依据的原地重基线仅记录发布前收敛；后续演进必须遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：V1 组件语义与本地识别/投影已实施；候选版本搜索已按 Accepted Route A 实施（WASM resolver）
 >
 > 日期：2026-07-20
@@ -405,8 +407,9 @@ daoyuan.聚宝乾坤
   历史 schema 才进入 migration，迁移后的数据必须再次通过当前 Zod schema。
 - 兼容：未知未来版本失败；编码只产生当前版本。
 - 迁移：已登记旧数据只 lazy 迁移为内存中的当前类型，不原地重写不可变发布物；可变 PostgreSQL
-  数据只在下一次成功写操作中事务性保存为当前 schema，GET 不回写。Workshop pre-launch 图片、
-  `.dymod`、ReleaseDocument 与 Tavern ledger/session plan 是 current-only，旧值失败关闭。
+  数据只在下一次成功写操作中事务性保存为当前 schema，GET 不回写。发布时的图片、`.dymod`、
+  ReleaseDocument 与 Tavern ledger/session plan 是 shipped baseline；当前不补回未发布旧形状，
+  后续破坏性版本必须读取仍可达的发布版本。
 - 本地输入：V1 第三方角色卡 JSON 从 `unknown` 本地解码为有界投影，不要求携带 Workshop Envelope；未来 V2 `LocalSnapshotProvider` 消息使用独立的版本化 Envelope。原始快照和临时方案不因迁移写入持久介质。
 
 ### D13：`daoyuan.core` 代表基础角色卡本体
@@ -524,7 +527,7 @@ daoyuan.core
 - Source/发布边界：编辑中的 Image 使用当前 package 的稳定 `assetId`；发布后直接是 `{ url, theme, tags, comment? }`，与 `third-party/Daoyuan/images.schema.json` 完全同形。
 - 闭包：编译器用签名 manifest 的 public Blob URL 解析 `assetId`；ReleaseDocument、Tavern plan、durable ledger 与公共 API 只传 exact Image，不保存 projector 或 `imageAssets` 并行字典。
 - 不复制语义：性别、境界、势力等角色设定继续保留在 Worldbook 内容中，不复制为 Workshop 角色字段。
-- 当前边界：Workshop 尚未上线，本契约只有一个当前 writer/reader；旧 portrait/variant 形状失败关闭，不承担历史迁移。
+- 当前边界：发布时本契约只有 v1 writer/reader；未发布的 portrait/variant 形状失败关闭。v1 已是 shipped baseline，后续破坏性变化必须升版并保留仍可达的 v1 reader。
 
 ```ts
 type WorldbookEntity = {

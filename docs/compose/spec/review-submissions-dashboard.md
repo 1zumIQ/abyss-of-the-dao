@@ -8,6 +8,8 @@ commits: d5a8ac38c..9499d9de9
 
 # Review Submissions Dashboard
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — 审核提交详情页从纵向信息流重构为两栏仪表盘:≥72rem 视口下主栏(校验报告/变更摘要/提交内容/审核决定)+ 右侧粘性 aside(概览+领取/解析证据/发布状态),锚点导航改为横向 chips 行,移动端单栏且概览在前。条目预览改为结构化只读检视器:点击条目后经既有原始端点拉取完整 JSON,用 `content/domain` 的 `worldbookEntitySchemaV1`/`regexEntrySchemaV1` 解析并渲染状态徽章、关键词 chips、关键 facts、转义正文与图片缩略图;解析失败回退可见的原始 JSON 视图,原始 JSON 默认折叠;条目列表行直接显示名称(T2 的 `label` 字段),图片可点开大图。领取控件与决定表单等生硬文案按 D3 清单整体改写,按钮按领取状态区分(领取审核/延长领取/接管审核)。新增 `ReviewSectionLink`(`scroll={false}`)替换全部同页区段链接,修复了切换区段意外滚回顶部的 bug。

@@ -8,6 +8,8 @@ commits: "56fc32847, e134488c3, eeb22fb6f; final implementation remains in the l
 
 # Workshop Immediate Cleanup Rebaseline
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的 rebaseline 只记录发布前实施；后续数据库、Queue、Workflow 与持久状态变更遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 2026-08-29 lineage supersession：本规格交付的 event-driven Asset 运行时行为继续有效；其中把旧行
 > 原地改造成终态的第三份 migration、Raw/GC staging 与 `asset-in-place` operator 已由
 > [`workshop-database-single-baseline.md`](./workshop-database-single-baseline.md) 吸收到最终

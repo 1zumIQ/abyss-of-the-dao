@@ -8,6 +8,8 @@ commits: 45b9260d5885fd7abc0734f877812f764e904bee..dddbda01fb4eff4d13d800a10c559
 
 # Workshop Installed Entry API And Term Widget Integration
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Amendment: identity/metadata-only entry index
 
 2026-08-29 的 current-only 收窄移除公开 entry 中可由现有字段无损推导的 `href` 与 `embedHref`。

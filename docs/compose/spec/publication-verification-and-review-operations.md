@@ -11,6 +11,8 @@ commits:
 
 # Publication Verification and Review Operations
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 已交付 current-only 的发布图片校验与审核恢复链路。发布服务、默认/Vercel provider 和 Cloudflare provider 现在共同严格消费完整的当前 `NormalizedPrivateImageMetadata`；发布 planning、写入以及 public Blob 写后读回均由 ledger owner 精确投影当前二进制身份，不再把 ledger 描述符误交给元数据 schema，也不再经过 V1 schema、V1 类型、fallback 或降级读取。合法的 `blurDataURL` 因此不会再被误判为图片完整性失败，而摘要、尺寸、容器、完整解码或未知字段漂移仍然失败关闭。

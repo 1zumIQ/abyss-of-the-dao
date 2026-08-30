@@ -8,6 +8,8 @@ commits: f98c5e1096dc355f7341388353aa3ed9fdb31a77..7cf0448cb8562234510bf713421ed
 
 # Workshop Review and Publication Flow Convergence
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — 作者提交入口现在只接受与当前草稿 revision 一致、已经完成且服务端

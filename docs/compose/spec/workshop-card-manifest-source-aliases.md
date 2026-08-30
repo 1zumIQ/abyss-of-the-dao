@@ -8,6 +8,8 @@ commits: 8f3bc08554dc1e67088158fdd0347642214c04b4..b9b6891b3c588ed3b6e1629c6c48d
 
 # Workshop Card Manifest Source Aliases
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 - Delivered: v53 现在通过唯一受评审 alias `《道渊》v5.31` 识别同一 canonical `5.3.0` source；正式名保持 `《道渊》v5.3`，`《道渊》v5.3.0` 与任意改名继续失败关闭。

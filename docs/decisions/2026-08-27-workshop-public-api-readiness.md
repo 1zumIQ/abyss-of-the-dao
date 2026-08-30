@@ -1,5 +1,7 @@
 # ADR：分离 Workshop 公共 API 全局发现与内容 generation readiness
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中 first-release/current-only 的一次性切换只记录当时实施；公开 API 与持久 artifact 的后续兼容遵循 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Implemented
 >
 > 日期：2026-08-27

@@ -1,5 +1,7 @@
 # ADR：Workshop Registry metadata 迁移到单一 Queue
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文引用的 pre-launch 历史清理政策不再授权新的重基线；Queue message 与 Registry persistence 后续遵循 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Accepted；本地实现及 Cloudflare Preview 交付完成；Production 尚未授权
 >
 > 日期：2026-08-27

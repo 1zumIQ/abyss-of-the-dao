@@ -1,11 +1,11 @@
 # Workshop Cloudflare 目标运行时架构
 
 > 状态：Accepted；Cloudflare Preview/Production compute、R2 Registry 重建、
-> Workflow/Images E2E、WAF 可用规则与正式域名切换已完成
+> Workflow/Images E2E、WAF 可用规则与正式域名切换已完成；Workshop 已发布
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-27
+> 最近更新：2026-08-30
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -19,6 +19,11 @@
 
 本文描述 Workshop 的双 Provider 源码结构，以及 Cloudflare 构建选中的 runtime
 ownership 与 dependency direction。Production 已部署在 `daoyuan.mayuworld.com`。
+
+Workshop 已进入发布后生命周期。Runtime、deployment artifact 与跨 Scripts/Tavern contract 的
+版本演进以 [`schema-evolution.md`](./schema-evolution.md) 和
+[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
+为准；部署完成不再等同于 producer/consumer 可以无兼容重基线。
 
 当前本地源码、配置、provider tests、WAF Rulesets tooling、vinext/Next 两套
 production build 已落地。Cloudflare Preview 与 Production Workers、Flagship binding、各自 R2

@@ -8,6 +8,8 @@ commits: 0c4431eae0eee56102deeee9af9b00491ea6d8e4..3eddb69cfffc1ae306a48d38416b4
 
 # Workshop Runtime And Public Images API
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 后续演进（2026-08-24）：`window.DaoyuanWorkshopAPI` 已增加直接复用内部 host 打开能力的
 > `open(): void`，当前接口以
 > [`daoyuan-workshop-api.md`](../../guides/daoyuan-workshop-api.md) 和

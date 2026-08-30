@@ -1,5 +1,7 @@
 # ADR：将 Local Preview Worker 协议 rebaseline 为仅当前 v6
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的 current-only rebaseline 是发布前历史决策；现行发布版本是 shipped baseline，后续协议须处理旧页面、Worker asset 与独立 Scripts 发布偏斜，详见 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Implemented
 >
 > 日期：2026-08-18

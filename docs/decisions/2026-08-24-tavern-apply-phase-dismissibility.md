@@ -1,5 +1,7 @@
 # ADR：由 Tavern apply phase 唯一决定 apply-state dismissibility
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch 协议变更已成为发布时 baseline；后续 Workshop/Scripts/Tavern 版本演进遵循 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Implemented
 >
 > 日期：2026-08-24

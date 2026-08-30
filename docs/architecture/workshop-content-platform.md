@@ -1,5 +1,7 @@
 # Workshop 创意工坊内容平台架构
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch rebaseline 是历史实施记录；现行数据库与 wire 演进遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：V1 平台与本地配置预览已实施；创作器架构已确认
 >
 > 日期：2026-07-20
@@ -997,10 +999,10 @@ Production 与 Preview 使用两个独立的 Neon 数据库和两条独立连接
   functions、constraint triggers 与 deferred cross-row invariants；catalog
   contract 另行盘点 owner、对象 ACL 与 default privileges。当前 SQL 不生成
   `GRANT`/`REVOKE`，不得把它描述成另一套 role policy。
-  Workshop 上线后，生成并提交 Git 的 SQL migration 是不可变部署历史。未上线阶段可以按
-  pre-launch policy 将所有 producer、consumer、migration 与固定 catalog 证据原子 rebaseline
-  为单一最终态；已存在的远端数据库必须在独立授权下按新基线重置，不能把 lineage 改写当作
-  普通 migrate。禁止只在数据库控制台
+  Workshop 已上线，生成并提交 Git 且应用到 Production 的 SQL migration、journal、snapshot
+  lineage 与 identity 是不可变部署历史。后续只追加 forward migration，并按需要执行
+  expand/backfill/validate/contract；pre-launch 原子 rebaseline 只记录发布前已完成的收敛，不能作为
+  新变更或 Production 重置的依据。禁止只在数据库控制台
   手工改表后再反向猜测代码结构。
 - Workshop 首次公开发布前的 migration 基线收敛已获得有条件的两环境执行授权，
   详见
@@ -1095,7 +1097,7 @@ Workshop 数据库都必须在独立授权下按当前 destructive-reset 路径�
 完整已提交 journal，不把完整 lineage 永久限制为两项。
 精确历史资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion evidence。
 
-常规迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交。Workshop 上线后，后续变更采用 forward-only 的 expand/backfill/validate/contract 方式；未上线期间的 direct rebaseline 必须原子更新完整本地 lineage 与证据，并通过单独授权的远端重置落地，不能混用普通 migrate 或自动 down migration。
+常规迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交。Workshop 已上线，后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。发布前 direct rebaseline 的原子 lineage/证据与独立远端授权要求只保留为历史操作记录，不再与普通 migrate 混用，也不再授权新的 Production 重基线或自动 down migration。
 
 四个 phase 的 statement ownership 固定为：
 
@@ -1284,18 +1286,21 @@ Workshop 页面：
 
 升级 schema 不等于升级内容 SemVer。只有已上线或由 owning contract 明确登记为仍需读取的历史
 schema 才通过显式 codec/migration 读取；不得通过可选字段堆叠形成无法判断来源的“万能对象”。
-Workshop 上线前原子 rebaseline 的图片、Dymod、ReleaseDocument 与 Tavern 契约只保留当前版本，
-旧值失败关闭，不为尚未发布的数据预置兼容 reader。
+Workshop 上线前原子 rebaseline 的图片、Dymod、ReleaseDocument 与 Tavern 契约，其发布时当前版本
+现在是 shipped baseline。未发布旧形状继续失败关闭；后续破坏性版本必须读取或显式迁移仍可到达的
+已发布 bytes。
 
 Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelope，延续仓库现有
 `@daoyuan/schema/versioned-envelope` 模式。对已登记历史版本，先通过其原 schema 验证，再迁移并
 重新通过当前 schema；未知未来版本失败。不可变发布物永不原地重写；可变 PostgreSQL 数据的已登记
 迁移只在读取时生成内存视图，下一次成功写操作才在同一事务中保存当前 schema，GET 不产生迁移回写。
-没有登记历史版本的 pre-launch current-only 契约直接拒绝旧值。
+没有登记的未发布开发形状继续拒绝；已经发布的 baseline 只有在可达性、迁移、保留期与部署证据
+证明不再需要后才能从 reader 中删除。
 
-RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict current-only v1
-schema lineage；writer/reader 都只接受各自当前 v1，先验证 canonical bytes、hash、签名与身份，不保留
-rebaseline 前 reader、migration 或 fallback。CardManifest 同样只接受当前 v1。
+RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict v1 shipped
+lineage；当前 writer/reader 接受各自 v1，先验证 canonical bytes、hash、签名与身份，不补回
+rebaseline 前未发布形状。CardManifest 当前同样接受 v1；任何 v2 必须在原始 v1 验证完成后归一化，
+并保留仍被 Registry/history 引用的 v1 reader。
 V1 角色卡文件是第三方 SillyTavern JSON，从 `unknown` 本地解码并建立有界投影；Local Preview
 Provider 消息使用同 build 的 current-only Envelope。LocalSnapshot 和临时方案均不得因 schema
 migration 写入任何持久介质。

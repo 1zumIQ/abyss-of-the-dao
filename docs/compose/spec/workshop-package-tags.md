@@ -8,6 +8,8 @@ commits: 434c17e554d0d0c97ba72ec26d7936db5c2f5ba1..9decb83522baf4602887397e8eee5
 
 # Workshop Package Tags
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 ### What was built

@@ -1,5 +1,7 @@
 # ADR：删除无人调用的 whole-Draft authoring 命令栈
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文的未上线判断只说明当时删除范围；新的 persisted/cross-process contract 变更遵循 [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)。
+
 > 状态：Closed (not implemented)
 >
 > 日期：2026-08-18

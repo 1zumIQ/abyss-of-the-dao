@@ -8,6 +8,8 @@ commits: 22fd2ba7eb6dad297922d8776c28ef96120362dc..e97af6259e72fb00bec77d8df64d0
 
 # Workshop Entry Markdown Raw HTML
 
+> 发布状态修订（2026-08-30）：Workshop 已发布。本文中的未发布/pre-launch/first-release/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
 ## Report
 
 **What was built** — Worldbook 与 Character 的注入 Markdown 现在允许 raw HTML 作为不透明文本
