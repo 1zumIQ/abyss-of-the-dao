@@ -330,7 +330,8 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it.each([
-    ['Android Tauri', 'https://tauri.localhost', 'https://tauri.localhost'],
+    ['Android Tauri HTTP', 'http://tauri.localhost', 'http://tauri.localhost'],
+    ['Android Tauri HTTPS', 'https://tauri.localhost', 'https://tauri.localhost'],
     ['macOS Tauri', 'tauri://localhost', 'tauri://localhost'],
     ['opaque WebView', 'null', '*'],
   ])(
