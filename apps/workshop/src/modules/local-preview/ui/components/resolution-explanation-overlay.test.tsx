@@ -115,6 +115,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 
@@ -147,6 +148,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 

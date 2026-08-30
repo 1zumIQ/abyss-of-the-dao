@@ -42,7 +42,10 @@ import {
   releaseDocumentWireSchemaV1,
   type RegistryIndex,
 } from '@/modules/registry/domain';
-import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
+import {
+  canCreateWorkshopTavernApplySourceV1,
+  createWorkshopTavernApplyPlanDraft,
+} from './tavern-apply-plan';
 
 const SOURCE_COMPONENT_ID =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
@@ -1775,8 +1778,50 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(JSON.stringify(result.plan)).not.toContain('Signed Regex body');
   });
 
+  it('preflights unmanaged source with the complete source-plan owner', async () => {
+    const scenario = await unmanagedRegexRemovalScenario();
+    const recognized = scenario.input.recognition.releases[0]!;
+    expect(canCreateWorkshopTavernApplySourceV1(scenario.input))
+      .toBe(true);
+    expect(canCreateWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      evidenceClosure: completeClosure(),
+    })).toBe(false);
+    expect(canCreateWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      evidenceClosure: null,
+    })).toBe(false);
+    expect(canCreateWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      recognition: {
+        markerCount: 1,
+        releases: [{
+          ...recognized,
+          diagnostics: [{
+            code: 'PACKAGE_RELEASE_ENTRY_DUPLICATE',
+            effect: 'blocking',
+          }],
+        }],
+      },
+    })).toBe(false);
+    expect(canCreateWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      recognition: {
+        markerCount: 2,
+        releases: [{
+          ...recognized,
+          entries: [...recognized.entries, {
+            entryId: 'entry_018f0000-0000-7000-8000-000000000399',
+            sources: recognized.entries[0]!.sources,
+          }],
+        }],
+      },
+    })).toBe(false);
+  });
+
   it('proves an exact unmanaged Regex removal without exposing its local ID', async () => {
     const scenario = await unmanagedRegexRemovalScenario();
+
     const result = createWorkshopTavernApplyPlanDraft(scenario.input);
 
     expect(result.plan.target.packages).toEqual([]);

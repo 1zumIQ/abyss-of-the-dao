@@ -19,6 +19,7 @@ describe('dependency-light empty local preview projection', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: false,
       missingActualReason: 'pending-card-context',
     });
 

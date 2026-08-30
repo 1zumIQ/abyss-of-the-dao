@@ -76,6 +76,7 @@ function projectionWithPackageIntents(
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
+    tavernSourcePlanReady: false,
     missingActualReason: 'pending-card-context',
   });
 }
@@ -120,6 +121,7 @@ function projectionWithComponentSelectionReset(
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
+    tavernSourcePlanReady: false,
     missingActualReason: 'pending-card-context',
   });
 }

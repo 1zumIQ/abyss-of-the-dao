@@ -59,6 +59,11 @@ type TavernPlanBaseInput = Readonly<{
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
 }>;
 
+export type WorkshopTavernApplySourceInputV1 = Pick<
+  TavernPlanBaseInput,
+  'index' | 'snapshot' | 'recognition' | 'evidenceClosure'
+>;
+
 type TavernProposalPlanInput = TavernPlanBaseInput & Readonly<{
   mode: 'proposal';
   binding: LocalCardManifestBindingV1;
@@ -72,6 +77,15 @@ type TavernRemovalPlanInput = TavernPlanBaseInput & Readonly<{
 }>;
 
 type TavernPlanInput = TavernProposalPlanInput | TavernRemovalPlanInput;
+
+type TavernInstalledPackage = NonNullable<
+  NonNullable<LocalSnapshotV1['tavern']>['installation']
+>['packages'][number];
+
+type SignedSourceReleaseEvidence = Readonly<{
+  release: WorkshopTavernPlanReleaseV1;
+  hydrated: HydratedReleaseDocumentV1;
+}>;
 
 type CardRegexImplementation = Readonly<{
   sourceComponentId: NonNullable<WorkshopTavernCardRegexStateV1['componentId']>;
@@ -667,8 +681,78 @@ function hydratedReleaseLookup(
   )));
 }
 
+function installedPackageLookup(
+  snapshot: LocalSnapshotV1,
+): ReadonlyMap<string, TavernInstalledPackage> {
+  const packages = snapshot.tavern?.installation?.packages ?? [];
+  const installed = new Map(packages.map((pkg) => (
+    [pkg.packageId, pkg] as const
+  )));
+  if (installed.size !== packages.length) {
+    throw new TypeError('Workshop Tavern installed package inventory is ambiguous');
+  }
+  return installed;
+}
+
+function exactInstalledPackageForRecognition(
+  installedByPackageId: ReadonlyMap<string, TavernInstalledPackage>,
+  recognized: InstalledPackageReleaseRecognitionV1,
+): TavernInstalledPackage | undefined {
+  const installed = installedByPackageId.get(recognized.packageId);
+  return installed !== undefined
+    && recognized.version === installed.version
+    && installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
+    && (
+      recognized.artifactSha256 === null
+      || recognized.artifactSha256 === installed.artifactSha256
+    )
+    ? installed
+    : undefined;
+}
+
+function requireSignedSourceReleaseEvidence(
+  input: WorkshopTavernApplySourceInputV1,
+  documents: ReadonlyMap<string, HydratedReleaseDocumentV1>,
+  recognized: InstalledPackageReleaseRecognitionV1,
+): SignedSourceReleaseEvidence {
+  if (
+    recognized.status !== 'available'
+    || recognized.artifactSha256 === null
+  ) {
+    throw new TypeError('Workshop Tavern unmanaged source is unverifiable');
+  }
+  const registryPackage = input.index.packages.find(
+    (pkg) => pkg.packageId === recognized.packageId,
+  );
+  const registryRelease = registryPackage?.availability === 'available'
+    ? registryPackage.releases.find(
+        ({ version }) => version === recognized.version,
+      )
+    : undefined;
+  const hydrated = documents.get(releaseKey(
+    recognized.packageId,
+    recognized.version,
+  ));
+  if (
+    registryRelease?.availability !== 'available'
+    || registryRelease.artifact.sha256 !== recognized.artifactSha256
+    || hydrated === undefined
+  ) {
+    throw new TypeError('Workshop Tavern unmanaged source evidence is missing');
+  }
+  return Object.freeze({
+    release: Object.freeze({
+      packageId: recognized.packageId,
+      version: recognized.version,
+      artifactSha256: registryRelease.artifact.sha256,
+      releaseDocumentSha256: registryRelease.releaseDocument.sha256,
+    }),
+    hydrated,
+  });
+}
+
 function sourceEntryEnabled(
-  input: TavernPlanBaseInput,
+  input: WorkshopTavernApplySourceInputV1,
   recognition: InstalledPackageReleaseRecognitionV1,
   entryId: string,
   kind: WorkshopTavernPlanSourcePackageV1['entries'][number]['kind'],
@@ -692,16 +776,11 @@ function sourceEntryEnabled(
 }
 
 function createSourcePackages(
-  input: TavernPlanBaseInput,
+  input: WorkshopTavernApplySourceInputV1,
   evidenceKeys: Set<string>,
 ): readonly WorkshopTavernPlanSourcePackageV1[] {
   const installation = input.snapshot.tavern?.installation;
-  const installedByPackageId = new Map(
-    installation?.packages.map((pkg) => [pkg.packageId, pkg] as const) ?? [],
-  );
-  if (installedByPackageId.size !== (installation?.packages.length ?? 0)) {
-    throw new TypeError('Workshop Tavern installed package inventory is ambiguous');
-  }
+  const installedByPackageId = installedPackageLookup(input.snapshot);
 
   let hasWithdrawnSource = false;
   for (const installed of installation?.packages ?? []) {
@@ -741,16 +820,10 @@ function createSourcePackages(
   const packages: WorkshopTavernPlanSourcePackageV1[] = [];
 
   for (const recognized of input.recognition.releases) {
-    const installed = installedByPackageId.get(recognized.packageId);
-    const exactInstalled = installed !== undefined
-      && recognized.version === installed.version
-      && installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
-      && (
-        recognized.artifactSha256 === null
-        || recognized.artifactSha256 === installed.artifactSha256
-      )
-      ? installed
-      : undefined;
+    const exactInstalled = exactInstalledPackageForRecognition(
+      installedByPackageId,
+      recognized,
+    );
     const allowedLedgerDiagnostic = exactInstalled !== undefined
       && recognized.diagnostics.every(
         ({ code }) => code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
@@ -784,33 +857,13 @@ function createSourcePackages(
           .map(({ entryId, kind }) => ({ entryId, kind }));
       }
     } else {
-      if (
-        recognized.status !== 'available'
-        || recognized.artifactSha256 === null
-      ) {
-        throw new TypeError('Workshop Tavern unmanaged source is unverifiable');
-      }
-      const registryPackage = input.index.packages.find(
-        (pkg) => pkg.packageId === recognized.packageId,
+      const signed = requireSignedSourceReleaseEvidence(
+        input,
+        documents,
+        recognized,
       );
-      const registryRelease = registryPackage?.availability === 'available'
-        ? registryPackage.releases.find(
-            ({ version }) => version === recognized.version,
-          )
-        : undefined;
-      const hydrated = documents.get(releaseKey(
-        recognized.packageId,
-        recognized.version,
-      ));
-      if (
-        registryRelease?.availability !== 'available'
-        || registryRelease.artifact.sha256 !== recognized.artifactSha256
-        || hydrated === undefined
-      ) {
-        throw new TypeError('Workshop Tavern unmanaged source evidence is missing');
-      }
       const document = workshopReleaseDocumentPersistedSchema.parse(
-        hydrated.document,
+        signed.hydrated.document,
       );
       const recognizedEntryIds = new Set(
         recognized.entries.map(({ entryId }) => entryId),
@@ -826,12 +879,7 @@ function createSourcePackages(
         }
         return { entryId, kind: definition.type };
       });
-      release = {
-        packageId: recognized.packageId,
-        version: recognized.version,
-        artifactSha256: registryRelease.artifact.sha256,
-        releaseDocumentSha256: registryRelease.releaseDocument.sha256,
-      };
+      release = signed.release;
       evidenceKeys.add(releaseKey(release.packageId, release.version));
     }
 
@@ -853,6 +901,22 @@ function createSourcePackages(
     });
   }
   return Object.freeze(packages);
+}
+
+/**
+ * Reuses the complete source-package owner before advertising an apply
+ * capability. The plan constructor repeats the same validation at execution.
+ */
+export function canCreateWorkshopTavernApplySourceV1(
+  input: WorkshopTavernApplySourceInputV1,
+): boolean {
+  if (input.evidenceClosure === null) return false;
+  try {
+    createSourcePackages(input, new Set());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function createProposalTargetPackages(
