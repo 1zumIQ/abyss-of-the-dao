@@ -818,9 +818,6 @@ function createProposalTargetPackages(
   installedRegexIds: ReadonlyMap<string, string>,
   evidenceKeys: Set<string>,
 ): readonly WorkshopTavernPlanTargetPackageV1[] {
-  if (input.evidenceClosure?.status !== 'complete') {
-    throw new TypeError('Workshop Tavern plan evidence is incomplete');
-  }
   const indexPackages = new Map(input.index.packages.map((pkg) => [
     pkg.packageId,
     pkg,
