@@ -380,6 +380,130 @@ describe('local preview actual state', () => {
     }));
   });
 
+  it('blocks withdrawn removal when a recoverable split release has a sibling marker', () => {
+    const baseline = tavernSnapshot(null);
+    if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
+    const currentRegexId = '123e4567-e89b-42d3-a456-426614174091';
+    const siblingRegexId = '123e4567-e89b-42d3-a456-426614174092';
+    const siblingEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+    const siblingHash = 'b'.repeat(64);
+    const inputSnapshot = Object.freeze({
+      ...baseline,
+      projection: Object.freeze({
+        ...baseline.projection,
+        regexes: Object.freeze([
+          Object.freeze({
+            ...baseline.projection.regexes[0]!,
+            sourceIndex: 0,
+            locator: Object.freeze({
+              sourceId: currentRegexId,
+              sourceName: 'Current release Regex',
+            }),
+          }),
+          Object.freeze({
+            ...baseline.projection.regexes[0]!,
+            sourceIndex: 1,
+            locator: Object.freeze({
+              sourceId: siblingRegexId,
+              sourceName: 'Partial downgrade Regex',
+            }),
+          }),
+        ]),
+      }),
+      tavern: Object.freeze({
+        ...baseline.tavern,
+        diagnostics: Object.freeze([
+          Object.freeze({ code: 'installation-recovery-required' as const }),
+        ]),
+        installation: Object.freeze({
+          installationId: '123e4567-e89b-42d3-a456-426614174000',
+          revision: 1,
+          registry: Object.freeze({
+            trustDomain: 'preview' as const,
+            generation: '1',
+            indexSha256: HASH,
+          }),
+          planHash: HASH,
+          packages: Object.freeze([Object.freeze({
+            packageId: PACKAGE_ID,
+            displayName: 'Withdrawn package',
+            installationOwnership: 'manual' as const,
+            version: '2.0.0',
+            artifactSha256: HASH,
+            releaseDocumentSha256: HASH,
+            entries: Object.freeze([Object.freeze({
+              entryId: ENTRY_ID,
+              kind: 'regex' as const,
+              regexId: currentRegexId,
+            })]),
+          })]),
+        }),
+      }),
+    }) as LocalSnapshotV1;
+    const packageRecognition: InstalledPackageRecognitionV1 = Object.freeze({
+      markerCount: 2,
+      releases: Object.freeze([
+        Object.freeze({
+          packageId: PACKAGE_ID,
+          version: '1.0.0',
+          artifactSha256Prefix: siblingHash.slice(0, 16),
+          artifactSha256: siblingHash,
+          status: 'withdrawn' as const,
+          analysisMode: 'history-diagnostic-only' as const,
+          entryVerification: 'unverified-withdrawn' as const,
+          entries: Object.freeze([Object.freeze({
+            entryId: siblingEntryId,
+            sources: Object.freeze([Object.freeze({
+              kind: 'regex' as const,
+              sourceIndex: 1,
+            })]),
+          })]),
+          diagnostics: Object.freeze([]),
+        }),
+        Object.freeze({
+          packageId: PACKAGE_ID,
+          version: '2.0.0',
+          artifactSha256Prefix: HASH.slice(0, 16),
+          artifactSha256: HASH,
+          status: 'withdrawn' as const,
+          analysisMode: 'history-diagnostic-only' as const,
+          entryVerification: 'unverified-withdrawn' as const,
+          entries: Object.freeze([Object.freeze({
+            entryId: ENTRY_ID,
+            sources: Object.freeze([Object.freeze({
+              kind: 'regex' as const,
+              sourceIndex: 0,
+            })]),
+          })]),
+          diagnostics: Object.freeze([]),
+        }),
+      ]),
+    });
+    const withdrawnClosure: HydratedReleaseDocumentClosureV1 = Object.freeze({
+      status: 'unverified-withdrawn',
+      registryIndexIdentity: Object.freeze({ sha256: HASH, byteLength: 1 }),
+      releases: Object.freeze([]),
+      withdrawn: Object.freeze([Object.freeze({
+        packageId: PACKAGE_ID,
+        version: '2.0.0',
+        verification: 'unverified-withdrawn',
+      })]),
+      usage: Object.freeze({ releases: 1, releaseDocumentBytes: 0, entries: 0 }),
+    });
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: inputSnapshot,
+      binding: exactBinding(),
+      recognition: packageRecognition,
+      closure: withdrawnClosure,
+    });
+
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_INSTALLATION_DRIFT',
+      effect: 'blocking',
+    });
+  });
+
   it('uses an exact empty component selection instead of entry activation', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: tavernSnapshot({
