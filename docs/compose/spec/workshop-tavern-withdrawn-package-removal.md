@@ -1,14 +1,49 @@
 ---
 feature: workshop-tavern-withdrawn-package-removal
-status: in-progress
+status: delivered
 updated: 2026-08-30
 branch: codex/tavern-withdrawn-removal
-commits: 5468b934b1cce0117627ffb7c1d0d2dae1312a5f..5468b934b1cce0117627ffb7c1d0d2dae1312a5f
+commits: 5468b934b1cce0117627ffb7c1d0d2dae1312a5f..3153204eda0836773965bcfac9f38a260301dd9b
 ---
 
 # Workshop Tavern 已撤回扩展卸载
 
 ## Report
+
+### What was built
+
+Projection 现在只把拟议 target 的已验证 ReleaseDocument 当作 target readiness：source-only 的
+withdrawn gap 不再让整个 closure 失效。proposal planner 同样逐个验证 target 的 Registry
+availability、artifact identity、ReleaseDocument 与 entry inventory，普通 exact-card 删除继续复用
+唯一的 `source-target` capability 和 apply plan。
+
+source 省略已撤回 ReleaseDocument 前，会由 recognition domain 的单一纯 predicate 精确核对
+Installation Ledger 与当前 marker/physical inventory，包括 package/version/artifact、双向 entry 集合、
+唯一 source、kind 及 Regex UUID。Actual state 将不精确的 withdrawn source 提升为顶层 blocking
+`TAVERN_INSTALLATION_DRIFT`，planner 在形成 source CAS 前复算同一事实；没有新增 closure、plan variant、
+协议版本、持久化 schema、兼容层或 Controller 分支。
+
+### Verification
+
+- 红测：原始成功回归收到 `tavernApply: null`；独立审查补充的 source-drift 回归在旧实现中同时出现
+  Worker 错误放行 `source-target` 和 planner 未拒绝，证明两项修复都由可复现行为驱动。
+- `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts`（5 个 local-preview 相关文件）：
+  5/5 files、113/113 tests 通过。
+- `pnpm --filter @daoyuan/workshop typecheck`：四套 Workshop TypeScript 配置通过；目标 ESLint 与
+  `git diff --check 5468b934b1cce0117627ffb7c1d0d2dae1312a5f..3153204ed` 通过。
+- 两次 pre-commit `pnpm check:affected` 均为 31/31 tasks；最终 Workshop 为 524/524 files、
+  4072/4072 tests，Cloudflare workflow 34/34、普通 workflow 8/8，lint、typecheck 与模块边界通过。
+- 最终独立审查 PASS：correctness、spec、tests 与新增复杂度均通过，先前 partial source High 已关闭。
+  未在真实 SillyTavern/JS-Slash-Runner 中执行手工卸载、Controller readback 与最终 snapshot import。
+
+### Journey log
+
+1. 从按钮条件追到 Projection 与 planner 共用的 aggregate closure gate，而 resolver/diff 已正确删除 package。
+2. 保留唯一 `actual ∪ target` closure，把 readiness 收敛为 target-scoped evidence，没有创建 removal 特例路径。
+3. 首轮独立审查发现 Ledger 多条目但 marker 仅部分可识别时会形成 partial source，并留下失去 ownership 的正文。
+4. 将完整库存证明放回 installed-package-recognition owner，由 Actual 顶层诊断和 planner 两道边界复用；
+   真实 Worker broken-marker 回归及直接 planner 回归先红后绿。
+5. 最终独立审查确认安全缺口与复杂度要求均满足；真实 Tavern 手工验收保留为非阻塞残余验证。
 
 ## [S1] Problem
 
@@ -74,4 +109,4 @@ Tavern Ledger 精确拥有、且只存在于 source 的 package 可以保留当�
 
 - [x] T1: 建立 exact Tavern withdrawn removal 失败回归 — acceptance: 当前实现中，真实 Worker 动作链在删除后因 capability 缺失或 plan 不可创建而按预期失败，fixture 同时证明 source package 由 Ledger 精确拥有 (covers: S2.1, S2.2, S2.3)
 - [x] T2: 将 readiness 与 planner 收敛到 target-scoped evidence — acceptance: 单一 closure 保持 actual 与 target release，source-only withdrawn gap 不阻断 exact target，所有 retained target release 仍逐项要求完整签名证据 (covers: S2.1, S2.2; depends: T1)
-- [ ] T3: 完成安全边界与集成验证 — acceptance: Worker 回归生成唯一 source-target plan，withdrawn package 只存在于 source 且无 ReleaseDocument transfer；缺少 target evidence 或 source 精确所有权仍拒绝，相关测试、类型、lint 和模块边界检查通过 (covers: S2.2, S2.3; depends: T2)
+- [x] T3: 完成安全边界与集成验证 — acceptance: Worker 回归生成唯一 source-target plan，withdrawn package 只存在于 source 且无 ReleaseDocument transfer；缺少 target evidence 或 source 精确所有权仍拒绝，相关测试、类型、lint 和模块边界检查通过 (covers: S2.2, S2.3; depends: T2)
