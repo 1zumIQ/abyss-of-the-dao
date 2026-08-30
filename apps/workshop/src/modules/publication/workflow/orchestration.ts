@@ -19,6 +19,7 @@ import {
   type PublicationWorkflowFailureRecordStepResultDataV1,
   type PublicationWorkflowInputDataV1,
   type PublicationWorkflowPublishRegistryResult,
+  type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowResultEnvelopeV1,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
@@ -39,6 +40,7 @@ export type PublicationWorkflowSteps = Readonly<{
   prepareRegistry(input: unknown): Promise<unknown>;
   publishRegistry(input: unknown): Promise<unknown>;
   recordFailure(input: unknown): Promise<unknown>;
+  waitForRegistry(retryAfterMs: number): Promise<void>;
   refreshConsumerPages(): Promise<void>;
 }>;
 
@@ -60,20 +62,40 @@ async function recordExecutionFailure(
   phase: PublicationWorkflowFailurePhaseContextV1,
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
   steps: PublicationWorkflowSteps,
-): Promise<PublicationWorkflowFailureRecordStepResultDataV1> {
-  const persisted = await steps.recordFailure(
-    publicationWorkflowFailureStepInputCodec.encode({
-      ...input,
-      generation,
-      phase,
-      failure: failed.failure,
-    }),
-  );
-  return decodeDurableWorkflowBoundary(
-    publicationWorkflowFailureRecordStepResultCodec,
-    persisted,
-    steps,
-  );
+): Promise<Exclude<
+  PublicationWorkflowFailureRecordStepResultDataV1,
+  PublicationWorkflowRegistryWaitResult
+>> {
+  const failureInput = publicationWorkflowFailureStepInputCodec.encode({
+    ...input,
+    generation,
+    phase,
+    failure: failed.failure,
+  });
+  for (;;) {
+    const recorded = decodeDurableWorkflowBoundary(
+      publicationWorkflowFailureRecordStepResultCodec,
+      await steps.recordFailure(failureInput),
+      steps,
+    );
+    if (recorded.status !== 'waiting') return recorded;
+    await steps.waitForRegistry(recorded.retryAfterMs);
+  }
+}
+
+async function publishRegistryWhenAvailable(
+  input: unknown,
+  steps: PublicationWorkflowSteps,
+) {
+  for (;;) {
+    const published = decodeDurableWorkflowBoundary(
+      publicationWorkflowPublishRegistryStepOutputCodec,
+      await steps.publishRegistry(input),
+      steps,
+    );
+    if (published.status !== 'waiting') return published;
+    await steps.waitForRegistry(published.retryAfterMs);
+  }
 }
 
 async function stopAfterRecordedFailure(
@@ -232,11 +254,8 @@ export async function runReleasePublicationWorkflow(
     return steps.fatal('Registry publication preparation fence is invalid');
   }
 
-  const published = decodeDurableWorkflowBoundary(
-    publicationWorkflowPublishRegistryStepOutputCodec,
-    await steps.publishRegistry(
-      publicationWorkflowPublishRegistryStepInputCodec.encode(prepared.value),
-    ),
+  const published = await publishRegistryWhenAvailable(
+    publicationWorkflowPublishRegistryStepInputCodec.encode(prepared.value),
     steps,
   );
   const publication = published.status === 'failed'

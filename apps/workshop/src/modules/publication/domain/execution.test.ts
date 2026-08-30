@@ -289,6 +289,14 @@ describe('publication execution contracts', () => {
       },
       },
     );
+    expectCurrentOnlyStepOutputContract(
+      publicationWorkflowPublishRegistryStepOutputCodec,
+      { status: 'waiting', retryAfterMs: 60_000 },
+    );
+    expect(() => publicationWorkflowPublishRegistryStepOutputCodec.encode({
+      status: 'waiting',
+      retryAfterMs: 15 * 60 * 1_000 + 1,
+    })).toThrow();
   });
 
   it('binds the publish step to the exact prepared fence and Registry request', () => {
@@ -342,6 +350,10 @@ describe('publication execution contracts', () => {
         recovery: 'recovered',
       },
     }).data.status).toBe('recovered_succeeded');
+    expect(publicationWorkflowFailureRecordStepResultCodec.encode({
+      status: 'waiting',
+      retryAfterMs: 60_000,
+    }).data.status).toBe('waiting');
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
       schemaVersion: 1,
       data: {

@@ -17,6 +17,23 @@ type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
   ): ClassifiedPublicationWorkflowFailure;
 }>;
 
+export function classifyPublicationWorkflowOperationFailure<Phase>(
+  service: PublicationWorkflowFailureClassifier<Phase>,
+  phase: Phase,
+  error: unknown,
+): ClassifiedPublicationWorkflowFailure | null {
+  let classifiedValue: unknown;
+  try {
+    classifiedValue = service.classifyFailure(phase, error);
+  } catch {
+    classifiedValue = null;
+  }
+  const classified = classifiedPublicationWorkflowFailureSchema.safeParse(
+    classifiedValue,
+  );
+  return classified.success ? classified.data : null;
+}
+
 export async function executePublicationWorkflowOperation<
   Value,
   Phase extends PublicationWorkflowOperationPhase,
@@ -27,6 +44,7 @@ export async function executePublicationWorkflowOperation<
   operation: () => Promise<unknown>;
   attempt: number;
   maxRetries: number;
+  waitingFailureCode?: string;
 }>): Promise<PublicationWorkflowStepExecution<Value>> {
   try {
     return Object.freeze({
@@ -34,16 +52,12 @@ export async function executePublicationWorkflowOperation<
       value: options.valueSchema.parse(await options.operation()),
     });
   } catch (error) {
-    let classifiedValue: unknown;
-    try {
-      classifiedValue = options.service.classifyFailure(options.phase, error);
-    } catch {
-      classifiedValue = null;
-    }
-    const classified = classifiedPublicationWorkflowFailureSchema.safeParse(
-      classifiedValue,
+    const classified = classifyPublicationWorkflowOperationFailure(
+      options.service,
+      options.phase,
+      error,
     );
-    if (!classified.success) {
+    if (classified === null) {
       return Object.freeze({
         status: 'failed' as const,
         failure: Object.freeze({
@@ -55,7 +69,27 @@ export async function executePublicationWorkflowOperation<
       });
     }
     if (
-      classified.data.failure.retryable
+      classified.failure.code === options.waitingFailureCode
+      && classified.failure.retryable
+    ) {
+      if (classified.retryAfterMs === undefined) {
+        return Object.freeze({
+          status: 'failed' as const,
+          failure: Object.freeze({
+            code: 'PUBLICATION_FAILURE_CLASSIFICATION_FAILED',
+            classification: 'configuration' as const,
+            retryable: false,
+            safeMessage: 'Publication failure handling is misconfigured',
+          }),
+        });
+      }
+      return Object.freeze({
+        status: 'waiting' as const,
+        retryAfterMs: classified.retryAfterMs,
+      });
+    }
+    if (
+      classified.failure.retryable
       && options.attempt <= options.maxRetries
     ) {
       reportWorkshopFailure(error, {
@@ -67,15 +101,15 @@ export async function executePublicationWorkflowOperation<
       });
       return Object.freeze({
         status: 'retry' as const,
-        failure: classified.data.failure,
-        ...(classified.data.retryAfterMs === undefined
+        failure: classified.failure,
+        ...(classified.retryAfterMs === undefined
           ? {}
-          : { retryAfterMs: classified.data.retryAfterMs }),
+          : { retryAfterMs: classified.retryAfterMs }),
       });
     }
     return Object.freeze({
       status: 'failed' as const,
-      failure: classified.data.failure,
+      failure: classified.failure,
     });
   }
 }

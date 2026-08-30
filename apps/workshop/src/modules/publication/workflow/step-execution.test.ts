@@ -103,6 +103,28 @@ describe('publication Workflow step execution policy', () => {
     );
   });
 
+  it('keeps Registry queue waiting outside the transient retry budget', async () => {
+    const queueBusy = Object.freeze({
+      code: 'REGISTRY_PUBLICATION_QUEUE_BUSY',
+      classification: 'infrastructure' as const,
+      retryable: true,
+      safeMessage: 'Registry publication is waiting for the current writer',
+    });
+    const result = await executePublicationWorkflowOperation({
+      service: classifier(queueBusy),
+      phase: 'publish_registry_snapshot',
+      valueSchema: z.object({ releaseId: z.string() }),
+      operation: async () => {
+        throw new Error('active Registry writer');
+      },
+      attempt: 99,
+      maxRetries: 3,
+      waitingFailureCode: queueBusy.code,
+    });
+
+    expect(result).toEqual({ status: 'waiting', retryAfterMs: 2_000 });
+  });
+
   it('does not retry a nonretryable identity conflict', async () => {
     const failure = Object.freeze({
       code: 'PUBLICATION_OBJECT_IDENTITY_CONFLICT',

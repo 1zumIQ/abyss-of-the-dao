@@ -1,5 +1,6 @@
 import type {
   WorkflowDelayFunction,
+  WorkflowSleepDuration,
   WorkflowStep,
   WorkflowStepConfig,
   WorkflowStepContext,
@@ -71,7 +72,7 @@ export function createWorkflowEntrypointTestContext(): ExecutionContext {
  * entrypoints. Applies the same retry contract as the Workflows runtime
  * (initial attempt plus `retries.limit` retries, constant configured delay,
  * NonRetryableError short-circuits) while recording attempt counts and
- * requested delays instead of sleeping.
+ * requested retry and durable sleep delays instead of sleeping.
  */
 export function createRecordingWorkflowStep(): RecordingWorkflowStepHarness {
   const recordedCalls: {
@@ -123,7 +124,18 @@ export function createRecordingWorkflowStep(): RecordingWorkflowStepHarness {
     }
   }
 
-  const step = { do: doStep } as unknown as WorkflowStep;
+  async function sleepStep(
+    name: string,
+    duration: WorkflowSleepDuration,
+  ): Promise<void> {
+    recordedCalls.push({
+      name,
+      attempts: 0,
+      delays: [normalizeDelayMs(duration)],
+    });
+  }
+
+  const step = { do: doStep, sleep: sleepStep } as unknown as WorkflowStep;
   const calls = recordedCalls as RecordedWorkflowStepCall[];
   return Object.freeze({
     calls,
