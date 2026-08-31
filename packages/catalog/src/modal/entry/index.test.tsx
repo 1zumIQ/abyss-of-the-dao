@@ -169,6 +169,8 @@ describe('ModalEntryLayout', () => {
     });
     content.scrollTop = 0;
     fireEvent.scroll(content);
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
 
     act(() => {
@@ -176,6 +178,51 @@ describe('ModalEntryLayout', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+  });
+
+  it('requires a new boundary input before returning from reading to the cover', () => {
+    vi.useFakeTimers();
+    render(
+      <ModalEntryLayout
+        ariaLabel="边界滚动词条"
+        resetKey="boundary-scroll-entry"
+        onRequestClose={() => undefined}
+        media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
+        summary={<h1>边界滚动词条</h1>}
+      >
+        <p>足够长的正文内容</p>
+      </ModalEntryLayout>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: '边界滚动词条' });
+    const { content, summary } = getEntryGeometry('边界滚动词条');
+    setElementLength(summary, 'offsetTop', 12);
+    setElementLength(summary, 'offsetHeight', 120);
+
+    fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    content.scrollTop = 120;
+    fireEvent.wheel(dialog, { deltaY: -200 });
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+
+    fireEvent.touchStart(dialog, {
+      touches: [{ clientX: 220, clientY: 220 }],
+    });
+    fireEvent.touchMove(dialog, {
+      touches: [{ clientX: 220, clientY: 420 }],
+    });
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    fireEvent.touchEnd(dialog);
+
+    content.scrollTop = 0;
+    fireEvent.scroll(content);
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+
+    fireEvent.wheel(dialog, { deltaY: -20 });
+    expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
   });
 
   it('collapses from wheel and touch intent when the expanded content cannot scroll', () => {
@@ -212,6 +259,8 @@ describe('ModalEntryLayout', () => {
       vi.advanceTimersByTime(1_000);
     });
     fireEvent.scroll(content);
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    fireEvent.wheel(dialog, { deltaY: -20 });
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
@@ -395,6 +444,8 @@ describe('ModalEntryLayout', () => {
     });
     content.scrollTop = 0;
     fireEvent.scroll(content);
+    expect(dialog).toHaveClass('is-collapsed');
+    fireEvent.wheel(dialog, { deltaY: -20 });
     expect(dialog).not.toHaveClass('is-collapsed');
     expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
   });
@@ -481,12 +532,15 @@ describe('ModalEntryLayout', () => {
       </ModalEntryLayout>,
     );
 
+    const dialog = screen.getByRole('dialog', { name: '减弱动效词条' });
     const { content, summary } = getEntryGeometry('减弱动效词条');
     setElementLength(summary, 'offsetHeight', 120);
     fireEvent.click(screen.getByRole('button', { name: '阅读正文' }));
 
     content.scrollTop = 0;
     fireEvent.scroll(content);
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+    fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
   });
 
