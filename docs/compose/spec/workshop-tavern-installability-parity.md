@@ -1,14 +1,37 @@
 ---
 feature: workshop-tavern-installability-parity
-status: in-progress
+status: delivered
 updated: 2026-09-01
 branch: dev-cf
-commits: ad75760549fc61025425e7480f7e5af99ea9d892..ad75760549fc61025425e7480f7e5af99ea9d892
+commits: ad75760549fc61025425e7480f7e5af99ea9d892..080d0991963e9f806ebb79d02dc29467c6d893fe
 ---
 
 # Workshop Tavern 安装与发布准入对齐
 
 ## Report
+
+### What was built
+
+- 新增唯一的 Tavern 可安装性 owner，统一返回稳定 `code`、DYM 相对 `path` 与中文 `message`；作者编辑器、Tavern JSON 导入、后端 Validation Ruleset、审核详情与最终 Scripts Controller 均消费同一组 finding，不再各自维护能力矩阵。
+- 冻结已发布 Worldbook/Snapshot V1，新增显式携带 `group`、`groupOverride`、`groupWeight` 与 `useGroupScoring` 的 Worldbook V2 和 Snapshot V2；当前 reader 接受 canonical V1/V2 并统一迁移为 V2，当前 writer 只发 V2，未改变 frame/apply-plan V1。
+- Scripts adapter、Controller、durable state 与 owner bridge 现在完整映射 JS-Slash-Runner 实际支持的 camelCase group 字段。签名 restore、历史 preserve-current 与最终 readback 均经过严格 V2 写模型；不兼容 target 和超过 256 条的角色 Worldbook 绑定在任何 Tavern mutation 前失败关闭。
+- 后端 active ruleset 新增 `tavern.installability@1` 并推进 ruleset version；持久 finding 沿用现有审核详情 transport/UI，旧验证报告按既有 lineage 变 stale，没有新增第二套审核或发布状态机。
+
+### Verification
+
+- Owner、V1/V2 协议与 snapshot migration、编辑器、导入、Validation、审核详情、adapter、Controller、durable state 和 owner bridge 的定向回归均通过；最终 Scripts 套件为 52 files / 572 tests，其中 Controller 73 tests、owner bridge 37 tests。
+- 主实现提交的正常 pre-commit affected check 为 42/42 tasks；两轮 Scripts 原子性修复的正常 hook 均为 21/21 tasks。最终根 `pnpm check` 为 53/53 tasks，module-boundary validator 覆盖 3,533 个 production sources。
+- 最终 `pnpm build:cloudflare` 为 5/5 tasks；构建生成的 20 个 Catalog 差异经逐项确认均仅为 `generatedAt` 噪声并已恢复，最终工作区保持干净。
+- 最终 fresh reviewer 报告无 actionable findings；Spec compliance、Correctness/data integrity、Codebase consistency/compatibility、Complexity/no-overdesign 四项全部 PASS。
+- 未部署 Workshop/Scripts、未发布 CDN/Registry、未改数据库、R2 或 Tavern 持久状态，也未改写或处置任何 Production 作品。真实 JS-Slash-Runner 4.8.14 宿主对四个 group 字段的持久化，以及未来按文档顺序发布后的旧新组合与 Production readback，仍是明确的实机/发布 proof gap，不冒充本地已验证事实。
+
+### Journey log
+
+- Production 只读症状最终落到 JS-Slash-Runner 公开 TypeScript contract 与实际 reader/writer 能力不一致，而不是线上作品内容损坏；因此修复能力 owner 和协议，不处置作品。
+- 因 Workshop 已上线，没有给 V1 原地加字段；采用一个必要的 Worldbook V2、一个 Snapshot V2 compatibility codec，并保留可达 V1 reader。
+- 第一轮独立复审发现 observed V2 比 write V2 更宽，促使完整 target 在 prepare 阶段统一通过严格 writer schema，避免 Regex 先写后失败。
+- 第二轮独立复审发现持久化 owner bridge 漏投影 group 字段，以及第 257 条绑定会在 Worldbook 写后才失败；两处都复用现有 owner/schema 前移到写前并补真实边界回归。
+- 最终独立复审确认单一支持矩阵、协议版本和写前原子性闭环成立，没有重复状态机、无依据版本层或可删除的 pass-through。
 
 ## [S1] Problem
 
@@ -114,5 +137,5 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 - [x] T3: 实现 Scripts V2 adapter 与 Controller 闭环 — acceptance: hidden camelCase group 字段写入后完整读回并参与 target exact verification，legacy V1 source 仅按历史默认值兼容，非兼容签名内容在任何写入前失败 (covers: S2.1, S2.2, S2.3; depends: T2)
 - [x] T4: 接入作者本地校验与 Tavern JSON 导入 — acceptance: group JSON 可导入且本地无误报，真实不兼容字段在来源 path/编辑器 pointer 上以同 owner message 阻止导入或提示修正 (covers: S2.1, S2.3; depends: T1)
 - [x] T5: 接入 Validation Ruleset 与审核详情 — acceptance: 当前规则集以 error 阻止不兼容 entry，group entry 通过；持久 finding 的 code/message/entry locator/rule identity 由现有 review detail 可见，旧 report 因规则集版本变化变 stale (covers: S2.1, S2.3; depends: T1)
-- [ ] T6: 完成最终工程验证与 rollout 文档 — acceptance: focused suites、Catalog/Scripts/Workshop typecheck/lint、module boundaries、affected check 与 Cloudflare build 在最终实现上有新鲜结果，schema-evolution 登记准确描述 writer/reader 和顺序且无线上写入 (covers: S2.2, S2.4; depends: T3, T4, T5)
-- [ ] T7: 完成独立规格/正确性/复杂度审查 — acceptance: fresh reviewer 对每项 acceptance 给出证据，并确认没有重复支持矩阵、无依据版本层或第二套状态机；所有 critical finding 修复后重新验证和复审 (covers: S2.1, S2.2, S2.3, S2.4; depends: T6)
+- [x] T6: 完成最终工程验证与 rollout 文档 — acceptance: focused suites、Catalog/Scripts/Workshop typecheck/lint、module boundaries、affected check 与 Cloudflare build 在最终实现上有新鲜结果，schema-evolution 登记准确描述 writer/reader 和顺序且无线上写入 (covers: S2.2, S2.4; depends: T3, T4, T5)
+- [x] T7: 完成独立规格/正确性/复杂度审查 — acceptance: fresh reviewer 对每项 acceptance 给出证据，并确认没有重复支持矩阵、无依据版本层或第二套状态机；所有 critical finding 修复后重新验证和复审 (covers: S2.1, S2.2, S2.3, S2.4; depends: T6)
