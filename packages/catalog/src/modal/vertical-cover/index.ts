@@ -17,6 +17,7 @@ const MOBILE_MODAL_FALLBACK_MAX_WIDTH = 45 * 16;
 const COVER_TRANSITION_MS = 840;
 const COLLAPSE_SCROLL_EPSILON = 4;
 const EXPAND_SCROLL_TOLERANCE = 2;
+const WHEEL_GESTURE_IDLE_MS = 120;
 const TOUCH_DIRECTION_THRESHOLD = 10;
 const EXPAND_TOUCH_PULL_DISTANCE = 15;
 
@@ -97,6 +98,8 @@ export function useModalVerticalCover({
   const transitionGuardRef = useRef(false);
   const transitionTimeoutRef = useRef<number | null>(null);
   const layoutFrameRef = useRef<number | null>(null);
+  const wheelGestureStartScrollTopRef = useRef<number | null>(null);
+  const wheelGestureTimeoutRef = useRef<number | null>(null);
   const touchStartRef = useRef<{
     x: number;
     y: number;
@@ -190,6 +193,28 @@ export function useModalVerticalCover({
     transitionGuardRef.current = false;
   }, []);
 
+  const resetWheelGesture = useCallback(() => {
+    if (wheelGestureTimeoutRef.current !== null) {
+      window.clearTimeout(wheelGestureTimeoutRef.current);
+      wheelGestureTimeoutRef.current = null;
+    }
+    wheelGestureStartScrollTopRef.current = null;
+  }, []);
+
+  const trackWheelGesture = useCallback((scrollTop: number) => {
+    if (wheelGestureStartScrollTopRef.current === null) {
+      wheelGestureStartScrollTopRef.current = scrollTop;
+    }
+    if (wheelGestureTimeoutRef.current !== null) {
+      window.clearTimeout(wheelGestureTimeoutRef.current);
+    }
+    wheelGestureTimeoutRef.current = window.setTimeout(() => {
+      wheelGestureTimeoutRef.current = null;
+      wheelGestureStartScrollTopRef.current = null;
+    }, WHEEL_GESTURE_IDLE_MS);
+    return wheelGestureStartScrollTopRef.current;
+  }, []);
+
   const completeTransition = useCallback((mode: ModalVerticalCoverMode) => {
     transitionGuardRef.current = false;
     transitionTimeoutRef.current = null;
@@ -230,6 +255,7 @@ export function useModalVerticalCover({
       return;
     }
 
+    resetWheelGesture();
     focusDialogBeforeHidingContent(mode);
     modeRef.current = mode;
     onModeChangeRef.current?.(mode);
@@ -242,7 +268,7 @@ export function useModalVerticalCover({
       updatePhase('expanding');
     }
     beginTransition(mode);
-  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
+  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, resetWheelGesture, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
 
   const collapse = useCallback(() => changeMode('compact'), [changeMode]);
   const expand = useCallback(() => changeMode('expanded'), [changeMode]);
@@ -283,14 +309,19 @@ export function useModalVerticalCover({
       if (event.cancelable) event.preventDefault();
       return;
     }
-    if (modeRef.current === 'compact' && event.deltaY < 0) {
+    if (modeRef.current === 'compact') {
       const scrollTop = contentRef.current?.scrollTop ?? 0;
-      if (scrollTop <= EXPAND_SCROLL_TOLERANCE) {
+      const gestureStartScrollTop = trackWheelGesture(scrollTop);
+      if (
+        event.deltaY < 0
+        && scrollTop <= EXPAND_SCROLL_TOLERANCE
+        && gestureStartScrollTop <= EXPAND_SCROLL_TOLERANCE
+      ) {
         expand();
         if (event.cancelable) event.preventDefault();
       }
     }
-  }, [expand, isCoverViewport, moveExpandedContent]);
+  }, [expand, isCoverViewport, moveExpandedContent, trackWheelGesture]);
 
   const handleTouchStart = useCallback((event: TouchEvent) => {
     if (!isCoverViewport) return;
@@ -413,15 +444,17 @@ export function useModalVerticalCover({
     if (previousResetKeyRef.current === resetKey) return;
     previousResetKeyRef.current = resetKey;
     clearTransition();
+    resetWheelGesture();
     modeRef.current = 'expanded';
     updatePhase('expanded');
     snapToExpandedAnchor();
     scheduleLayoutSync(true);
-  }, [clearTransition, resetKey, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
+  }, [clearTransition, resetKey, resetWheelGesture, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
 
   useEffect(() => {
     if (isCoverViewport) return;
     clearTransition();
+    resetWheelGesture();
     modeRef.current = 'expanded';
     anchorRef.current = 0;
     touchStartRef.current = null;
@@ -429,16 +462,17 @@ export function useModalVerticalCover({
     contentRef.current?.style.removeProperty('--modal-cover-summary-anchor');
     if (phaseRef.current !== 'expanded') updatePhase('expanded');
     snapToExpandedAnchor();
-  }, [clearTransition, isCoverViewport, snapToExpandedAnchor, updatePhase]);
+  }, [clearTransition, isCoverViewport, resetWheelGesture, snapToExpandedAnchor, updatePhase]);
 
   useEffect(() => () => {
     clearTransition();
+    resetWheelGesture();
     if (layoutFrameRef.current !== null) {
       if (typeof window.cancelAnimationFrame === 'function') {
         window.cancelAnimationFrame(layoutFrameRef.current);
       }
     }
-  }, [clearTransition]);
+  }, [clearTransition, resetWheelGesture]);
 
   const isCollapsed = phase === 'collapsing' || phase === 'compact';
   const isCollapsing = phase === 'collapsing';

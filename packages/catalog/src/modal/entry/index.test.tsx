@@ -205,9 +205,6 @@ describe('ModalEntryLayout', () => {
     });
 
     content.scrollTop = 120;
-    fireEvent.wheel(dialog, { deltaY: -200 });
-    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
-
     fireEvent.touchStart(dialog, {
       touches: [{ clientX: 220, clientY: 220 }],
     });
@@ -217,10 +214,18 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
     fireEvent.touchEnd(dialog);
 
+    fireEvent.wheel(dialog, { deltaY: -80 });
+    content.scrollTop = 40;
+    fireEvent.scroll(content);
+    fireEvent.wheel(dialog, { deltaY: -80 });
     content.scrollTop = 0;
     fireEvent.scroll(content);
+    fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
 
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
     fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
   });
