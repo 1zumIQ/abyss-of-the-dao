@@ -8,6 +8,7 @@ import {
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
   workshopTavernHostMessageDataSchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -266,6 +267,19 @@ function targetMaterializationFailure(
   message: string,
 ): never {
   throw new WorkshopTavernTargetMaterializationError(field, message);
+}
+
+function assertWritableWorldbookTarget(
+  entry: WorkshopTavernHostWorldbookEntry,
+): void {
+  const projection: Record<string, unknown> = { ...entry };
+  delete projection.extra;
+  if (!workshopTavernWorldbookEntrySchemaV2.safeParse(projection).success) {
+    targetMaterializationFailure(
+      'worldbook',
+      'Target Worldbook entry cannot be written exactly',
+    );
+  }
 }
 
 function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean {
@@ -1582,6 +1596,7 @@ function materializeApplyTarget(
               'worldbook',
               'Signed target Worldbook body is unavailable',
             );
+      assertWritableWorldbookTarget(target);
       worldbookEntries.push({ identity, entry: target });
       inventory.push({
         entryId: entry.entryId,
