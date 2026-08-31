@@ -1162,6 +1162,8 @@ a.c-pub-byline:hover strong {
 
   position: relative;
   display: flex;
+  inline-size: max-content;
+  min-inline-size: 100%;
   height: var(--pub-gallery-thumb-block);
   gap: var(--space-3);
 }
@@ -1178,6 +1180,7 @@ a.c-pub-byline:hover strong {
 .c-pub-gallery__thumb {
   position: relative;
   display: block;
+  flex: none;
   height: 100%;
   padding: 0;
   overflow: hidden;
