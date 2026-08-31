@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-30
+> 最近更新：2026-09-01
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -135,9 +135,14 @@ name/alias 解析，sect 名称必须精确且唯一匹配 Lore title。R2 物�
 
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议在首发前原子 rebaseline 为
 Envelope v1；该 v1 已随 Workshop 发布，现为独立部署的 Workshop 与 Scripts 之间的历史兼容边界。
-writer 继续输出 v1，reader 继续接受已发布 v1，后续演进必须按两个应用的独立部署生命周期保持兼容，
-不得再原地重基线该 v1。首发前从未发布的 Envelope/message shape 仍不保留 migration、adapter 或
-reader。当前 snapshot
+首发 writer/reader 的 v1 事实保持不变，不得再原地重基线。2026-09-01 的 expand 演进把方向拆开：
+frame→Scripts 的 command/apply-plan 继续只写/读 Envelope v1；host→Workshop 当前 writer 写 Envelope
+v2，Workshop reader 接受 host v1/v2。host v2 的 message data 表面不变，破坏性变化仅是其中
+`snapshotBytes` 从 shipped raw snapshot v1 升级为显式 snapshot Envelope v2。当前 snapshot writer 只写
+v2；reader 先按原始 canonical bytes 严格接受 raw v1 或 Envelope v2，再把 v1 Worldbook 归一化为
+Worldbook v2 的真实历史默认值。未知未来 host/snapshot 版本失败关闭。部署必须先扩展 Workshop reader，
+再切换 Scripts writer；回滚顺序相反。首发前从未发布的 Envelope/message shape 仍不保留 migration、
+adapter 或 reader。当前 snapshot
 显式携带 captured component selection 或 `null`、SillyTavern 本地版本、本地扩展安装状态，以及
 Regex 扩展、角色授权和真实当前 preset 的执行门禁；每项可选 facet 都携带对应 coverage，读取失败时
 `regexExecution` 为 `null`，不得伪造成已禁用或已授权。
@@ -180,9 +185,12 @@ Manifest 不同不是旧 schema 读取，也不触发组件状态迁移：consum
 Tavern 运行时实际使用的有限数值、历史本地 Regex 身份及 substitution mode；Scripts 在宿主
 owner 边界把非有限的空深度 sentinel 归一为 `null`。package、生成目标、managed inventory 与
 完整 managed Worldbook 写入继续使用 UUID/整数等严格 write schema，不能借 observation reader
-放宽 Workshop 自己产生的数据。
+放宽 Workshop 自己产生的数据。已发布 Worldbook v1 保持严格不含 group 字段；Worldbook v2 显式携带
+JS-Slash-Runner 实际 reader/writer 已支持的 `group`、`groupOverride`、`groupWeight` 与
+`useGroupScoring`。历史 v1 source 只在 source CAS 中按空 group、非 override、weight 100 与沿用全局
+group-scoring 归一化；所有新写入与最终 readback 使用完整 v2 exact comparison。
 
-新 v1 不增加第二套协议版本。host 在 window 上发送的 `ready` 是连接 offer，其
+首发 v1 没有增加第二套连接协商协议；该连接身份结构在 host v2 中保持不变。host 在 window 上发送的 `ready` 是连接 offer，其
 `actionId` 就是 attempt identity；frame `handshake` 与 Controller 在 port 上返回的
 `ready` 必须原样回显同一个 `actionId + channelId + sessionNonce`，且 ready/handshake
 都必须声明 `pageOwnedChrome: true`；新 Tavern-specific source discriminant 让每一类
@@ -272,7 +280,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | shipped Envelope v1；当前 writer 只发 v1；`apply-state` 只携带 phase 且 dismissibility 由共享 phase 谓词唯一推导；单段正文 1 MiB，snapshot/component selection、唯一完整 source-target plan、单一 evidence closure、body-free preserve/restore intent、同次 bootstrap 的 signed RegistrySnapshot descriptor + canonical Index membership proof、fresh normalized source CAS、分阶段持久化、完整 target canonical readback、SillyTavern 本地版本与 Regex 实际执行门禁、terminal ACK 显式，apply success 携带 source identity 与 final snapshot bytes，`pageOwnedChrome` 且角色池替换 source/target carrier 非空 | reader 支持 v1；当前无已发布 pre-v1；未知未来版本失败关闭，后续版本必须覆盖 Workshop/Scripts mixed deployment 的 v1 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller session `postMessage` | frame→Scripts command/apply-plan 当前 writer 只发 shipped Envelope v1；host→Workshop 当前 writer 发 Envelope v2；snapshot 当前 writer 发显式 Envelope v2，Worldbook v2 携带 group 四字段；`apply-state`、evidence closure、source CAS、分阶段持久化、完整 target readback、terminal ACK、`pageOwnedChrome` 与角色池 carrier 语义不变 | frame reader 支持 v1；host reader 支持 v1/v2；snapshot reader 支持 shipped raw v1 与 Envelope v2 并归一化到 Worldbook v2；未知未来版本失败关闭；先部署 Workshop reader、再部署 Scripts writer，回滚相反 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 与独立 component selection 均为 shipped strict Envelope v1；当前 writer 只写 v1 | reader 支持 v1；当前无已发布 pre-v1；键缺失 bootstrap、空 selection 有效，损坏或未知未来 schema 失败关闭，后续版本必须迁移仍可达的 Tavern v1 durable bytes | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |

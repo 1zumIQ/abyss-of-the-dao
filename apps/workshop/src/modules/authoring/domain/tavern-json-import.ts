@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
+import {
+  inspectWorkshopDymodTavernInstallability,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 
 import {
   WorkshopBoundedJsonError,
@@ -72,6 +75,7 @@ export type TavernJsonImportIssueCode =
   | 'field-invalid'
   | 'identity-conflict'
   | 'identity-reassigned'
+  | 'installation-incompatible'
   | 'json-syntax'
   | 'resource-limit'
   | 'source-too-large'
@@ -587,6 +591,21 @@ function appendWorldbookPublishIssues(
       (path) => worldbookPublishIssuePath(basePath, path),
       issues,
     );
+    return;
+  }
+  for (const finding of inspectWorkshopDymodTavernInstallability({
+    kind: 'worldbook',
+    content: parsed.data.worldbook,
+  })) {
+    issues.add(issue(
+      'error',
+      'installation-incompatible',
+      worldbookPublishIssuePath(
+        basePath,
+        ['worldbook', ...finding.path],
+      ),
+      finding.message,
+    ));
   }
 }
 
@@ -605,6 +624,18 @@ function appendRegexPublishIssues(
       (path) => zodIssuePath(basePath, path),
       issues,
     );
+    return;
+  }
+  for (const finding of inspectWorkshopDymodTavernInstallability({
+    kind: 'regex',
+    content: parsed.data,
+  })) {
+    issues.add(issue(
+      'error',
+      'installation-incompatible',
+      zodIssuePath(basePath, [...finding.path]),
+      finding.message,
+    ));
   }
 }
 

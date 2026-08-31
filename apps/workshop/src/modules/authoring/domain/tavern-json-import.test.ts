@@ -133,7 +133,7 @@ describe('parseTavernJsonImport', () => {
       markdownOnly: false,
       promptOnly: false,
       runOnEdit: true,
-      substituteRegex: 2,
+      substituteRegex: 0,
       minDepth: -1,
       maxDepth: null,
     }), {
@@ -157,7 +157,7 @@ describe('parseTavernJsonImport', () => {
           markdownOnly: true,
           promptOnly: true,
           runOnEdit: true,
-          substituteRegex: 2,
+          substituteRegex: 0,
           minDepth: -1,
           maxDepth: null,
         },
@@ -231,6 +231,72 @@ describe('parseTavernJsonImport', () => {
       expect.objectContaining({ severity: 'warning', path: '/minDepth' }),
       expect.objectContaining({ severity: 'warning', path: '/maxDepth' }),
     ]));
+  });
+
+  it('accepts group behavior but blocks unsupported Worldbook settings', () => {
+    const grouped = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        7: {
+          uid: 7,
+          comment: '分组条目',
+          content: '内容',
+          group: 'weighted-group',
+          groupOverride: true,
+          groupWeight: 250,
+          useGroupScoring: true,
+        },
+      },
+    }), { mode: 'append', existingEntries: [] });
+    expect(grouped.canImport).toBe(true);
+    expect(grouped.entries[0]).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: {
+            group: 'weighted-group',
+            group_override: true,
+            group_weight: 250,
+            use_group_scoring: true,
+          },
+        },
+      },
+    });
+    expect(grouped.issues).not.toContainEqual(expect.objectContaining({
+      code: 'installation-incompatible',
+    }));
+
+    const incompatible = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        8: {
+          uid: 8,
+          comment: '不兼容条目',
+          content: '内容',
+          matchWholeWords: true,
+        },
+      },
+    }), { mode: 'append', existingEntries: [] });
+    expect(incompatible.canImport).toBe(false);
+    expect(incompatible.issues).toContainEqual({
+      severity: 'error',
+      code: 'installation-incompatible',
+      path: '/entries/8/matchWholeWords',
+      message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+    });
+
+    const incompatibleRegex = parseTavernJsonImport(JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174000',
+      scriptName: '替换模式',
+      findRegex: 'x',
+      placement: [2],
+      substituteRegex: 2,
+    }), { mode: 'append', existingEntries: [] });
+    expect(incompatibleRegex.canImport).toBe(false);
+    expect(incompatibleRegex.entries).toEqual([]);
+    expect(incompatibleRegex.issues).toContainEqual({
+      severity: 'error',
+      code: 'installation-incompatible',
+      path: '/substituteRegex',
+      message: '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+    });
   });
 
   it('blocks malformed JSON, unsupported roots, and field type errors without candidates', () => {

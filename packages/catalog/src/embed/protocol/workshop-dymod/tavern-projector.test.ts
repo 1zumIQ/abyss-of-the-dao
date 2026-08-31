@@ -5,8 +5,10 @@ import type {
   WorkshopDymodWorldbookEntryV1,
 } from './contracts';
 import {
+  inspectWorkshopDymodTavernInstallability,
   projectWorkshopDymodRegexToTavernV1,
-  projectWorkshopDymodWorldbookToTavernV1,
+  projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
+  projectWorkshopDymodWorldbookToTavernV2,
 } from './tavern-projector';
 
 const marker = '[MOD][Example][1.0.0][mod:example#aaaaaaaaaaaaaaaa]'
@@ -81,7 +83,7 @@ function regex(): WorkshopDymodRegexEntryV1 {
 
 describe('Workshop DYM Tavern projection', () => {
   it('preserves every field available in the normalized Tavern API', () => {
-    expect(projectWorkshopDymodWorldbookToTavernV1(
+    expect(projectWorkshopDymodWorldbookToTavernV2(
       worldbook(),
       marker,
       false,
@@ -106,21 +108,79 @@ describe('Workshop DYM Tavern projection', () => {
     const source = worldbook();
     source.extensions.display_index = 12;
 
-    expect(projectWorkshopDymodWorldbookToTavernV1(
+    expect(projectWorkshopDymodWorldbookToTavernV2(
       source,
       marker,
       true,
-    )).toEqual(projectWorkshopDymodWorldbookToTavernV1(
+    )).toEqual(projectWorkshopDymodWorldbookToTavernV2(
       worldbook(),
       marker,
       true,
     ));
   });
 
-  it('fails closed for Worldbook settings absent from the baseline API', () => {
+  it('projects the group behavior supported by the actual JS-Slash-Runner writer', () => {
     const source = worldbook();
     source.extensions.group = 'weighted-group';
-    expect(() => projectWorkshopDymodWorldbookToTavernV1(
+    source.extensions.group_override = true;
+    source.extensions.group_weight = 250;
+    source.extensions.use_group_scoring = true;
+
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'worldbook',
+      content: source,
+    })).toEqual([]);
+    expect(projectWorkshopDymodWorldbookToTavernV2(
+      source,
+      marker,
+      true,
+    )).toMatchObject({
+      group: 'weighted-group',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true,
+    });
+    expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
+      source,
+      marker,
+      true,
+    )).toBeNull();
+  });
+
+  it('recognizes only the historical default group shape as a V1 source', () => {
+    expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
+      worldbook(),
+      marker,
+      true,
+    )).toMatchObject({
+      group: '',
+      groupOverride: false,
+      groupWeight: 100,
+      useGroupScoring: 'same_as_global',
+    });
+  });
+
+  it('returns structured findings for settings absent from the supported API', () => {
+    const source = worldbook();
+    source.extensions.match_whole_words = true;
+    source.extensions.triggers = ['normal'];
+
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'character',
+      content: source,
+    })).toEqual([
+      {
+        code: 'worldbook_match_whole_words_unsupported',
+        path: ['extensions', 'match_whole_words'],
+        message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+      },
+      {
+        code: 'worldbook_triggers_unsupported',
+        path: ['extensions', 'triggers'],
+        message: '当前 Tavern 安装接口不能保留触发时机设置。',
+      },
+    ]);
+    expect(() => projectWorkshopDymodWorldbookToTavernV2(
       source,
       marker,
       true,
@@ -130,6 +190,14 @@ describe('Workshop DYM Tavern projection', () => {
   it('fails closed for Regex substitution modes absent from the baseline API', () => {
     const source = regex();
     source.substituteRegex = 2;
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'regex',
+      content: source,
+    })).toEqual([{
+      code: 'regex_substitute_mode_unsupported',
+      path: ['substituteRegex'],
+      message: '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+    }]);
     expect(() => projectWorkshopDymodRegexToTavernV1(
       source,
       marker,

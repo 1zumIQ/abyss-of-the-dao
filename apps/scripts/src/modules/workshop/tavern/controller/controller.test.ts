@@ -1,5 +1,5 @@
 import {
-  decodeWorkshopTavernSnapshotBytesV1,
+  decodeWorkshopTavernSnapshotBytes,
   projectWorkshopTavernRegexObservableV1,
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -48,7 +48,7 @@ import {
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
-  type WorkshopTavernHostWorldbookEntryV1,
+  type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 import {
   WorkshopTavernController,
@@ -81,7 +81,7 @@ const managedRegexEntryIds = [
 ] as const;
 const capturedSnapshots = new Map<
   string,
-  ReturnType<typeof decodeWorkshopTavernSnapshotBytesV1>
+  ReturnType<typeof decodeWorkshopTavernSnapshotBytes>
 >();
 
 function planRelease(
@@ -163,7 +163,7 @@ function entry(
     sha256?: string;
     enabled?: boolean;
   }> = {},
-): Omit<WorkshopTavernHostWorldbookEntryV1, 'uid'> {
+): Omit<WorkshopTavernHostWorldbookEntry, 'uid'> {
   return {
     name: `[MOD][Example][${version}][${packageId}#${sha256.slice(0, 16)}]`
       + `[${entryId}]`,
@@ -192,6 +192,10 @@ function entry(
       cooldown: null,
       delay: null,
     },
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    useGroupScoring: 'same_as_global',
   };
 }
 
@@ -584,7 +588,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   async replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
-    entries: readonly WorkshopTavernHostWorldbookEntryV1[],
+    entries: readonly WorkshopTavernHostWorldbookEntry[],
   ): Promise<void> {
     this.calls.push(`worldbook:${name}`);
     this.beforeWorldbookReplacement?.();
@@ -692,7 +696,7 @@ function capturedSnapshot(snapshotId: string) {
 }
 
 function capturedComponentSelection(
-  snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytesV1>,
+  snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytes>,
 ) {
   const selection = snapshot.componentSelection;
   return selection === null
@@ -705,7 +709,7 @@ function capturedComponentSelection(
 }
 
 function capturedSourcePackages(
-  snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytesV1>,
+  snapshot: ReturnType<typeof decodeWorkshopTavernSnapshotBytes>,
 ) {
   return snapshot.installation?.packages.flatMap((pkg) => {
     const entries = pkg.entries.flatMap((inventory) => {
@@ -981,7 +985,7 @@ async function capture(harness: ReturnType<typeof createHarness>) {
       : event?.type ?? 'none';
     throw new TypeError(`Expected snapshot, received ${detail}`);
   }
-  const snapshot = decodeWorkshopTavernSnapshotBytesV1(event.snapshotBytes);
+  const snapshot = decodeWorkshopTavernSnapshotBytes(event.snapshotBytes);
   capturedSnapshots.set(snapshot.snapshotId, snapshot);
   return snapshot;
 }
@@ -1550,9 +1554,24 @@ describe('Workshop Tavern controller', () => {
     });
     const captured = emitted.at(-1);
     if (captured?.type !== 'snapshot') throw new TypeError('Expected snapshot');
-    const snapshot = decodeWorkshopTavernSnapshotBytesV1(captured.snapshotBytes);
+    const snapshot = decodeWorkshopTavernSnapshotBytes(captured.snapshotBytes);
     capturedSnapshots.set(snapshot.snapshotId, snapshot);
     const selectedPlan = plan(snapshot.snapshotId);
+    const groupedWorldbook = signedWorldbook();
+    groupedWorldbook.extensions.group = 'weighted-group';
+    groupedWorldbook.extensions.group_override = true;
+    groupedWorldbook.extensions.group_weight = 250;
+    groupedWorldbook.extensions.use_group_scoring = true;
+    registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
+      entryId,
+      kind: 'worldbook',
+      defaultEnabled: true,
+      content: {
+        displayName: '示例世界书',
+        images: [],
+        worldbook: groupedWorldbook,
+      },
+    });
     await send({
       ...frameBase(),
       type: 'prepare-apply',
@@ -1580,6 +1599,16 @@ describe('Workshop Tavern controller', () => {
     const ledgerEntry = finalWorldbook.entries.find(
       ({ name }) => name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
     );
+    const managedEntry = finalWorldbook.entries.find(
+      ({ name }) => name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME
+        && name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+    );
+    expect(managedEntry).toMatchObject({
+      group: 'weighted-group',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true,
+    });
     expect(ledgerEntry).toBeDefined();
     expect(ledgerEntry && inspectWorkshopTavernComponentSelectionEntry(ledgerEntry))
       .toMatchObject({
@@ -1590,6 +1619,57 @@ describe('Workshop Tavern controller', () => {
           selectedComponentIds: [],
         },
       });
+  });
+
+  it('fails closed on an incompatible signed entry before any Tavern write', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    const baselineWorldbook = signedWorldbook();
+    const incompatibleWorldbook = {
+      ...baselineWorldbook,
+      extensions: {
+        ...baselineWorldbook.extensions,
+        match_whole_words: true,
+      },
+    };
+    registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
+      entryId,
+      kind: 'worldbook',
+      defaultEnabled: true,
+      content: {
+        displayName: '示例世界书',
+        images: [],
+        worldbook: incompatibleWorldbook,
+      },
+    });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_incompatible_worldbook_01',
+      plan: selectedPlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(selectedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'apply-preflight', field: 'plan' },
+    });
+    expect(harness.adapter.calls).toEqual([]);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('apply preparation'),
+      expect.objectContaining({
+        findings: [expect.objectContaining({
+          code: 'worldbook_match_whole_words_unsupported',
+        })],
+      }),
+    );
   });
 
   it('keeps a verified apply successful when runtime refresh fails visibly', async () => {
@@ -1681,7 +1761,7 @@ describe('Workshop Tavern controller', () => {
       coreVersion: '5.3.0',
       selectedComponentIds: [],
     });
-    expect(decodeWorkshopTavernSnapshotBytesV1(firstResult.snapshotBytes)
+    expect(decodeWorkshopTavernSnapshotBytes(firstResult.snapshotBytes)
       .componentSelection).toEqual(managedComponentSelection(harness.adapter));
 
     const upgradeSnapshot = await capture(harness);
@@ -1810,7 +1890,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.state.worldbooks.find(
       ({ name }) => name === managedName,
     )?.entries).toHaveLength(2);
-    expect(decodeWorkshopTavernSnapshotBytesV1(result.snapshotBytes))
+    expect(decodeWorkshopTavernSnapshotBytes(result.snapshotBytes))
       .toMatchObject({
         installation: { packages: [] },
         componentSelection: {
@@ -2472,7 +2552,7 @@ describe('Workshop Tavern controller', () => {
 
     expect(result.sourceSnapshotId).toBe(snapshot.snapshotId);
     expect(result.snapshotId).not.toBe(snapshot.snapshotId);
-    expect(decodeWorkshopTavernSnapshotBytesV1(result.snapshotBytes).snapshotId)
+    expect(decodeWorkshopTavernSnapshotBytes(result.snapshotBytes).snapshotId)
       .toBe(result.snapshotId);
     expect(adapter.state.regexes).toEqual([
       unrelated,

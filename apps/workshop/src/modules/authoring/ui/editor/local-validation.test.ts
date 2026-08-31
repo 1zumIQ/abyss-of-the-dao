@@ -137,4 +137,20 @@ describe('localEntryIssues', () => {
       },
     ]);
   });
+
+  it('accepts supported group behavior and locates real installability findings', () => {
+    expect(localEntryIssues(worldbookEntry({
+      group: 'weighted-group',
+      group_override: true,
+      group_weight: 250,
+      use_group_scoring: true,
+    }))).toEqual([]);
+
+    expect(localEntryIssues(worldbookEntry({
+      match_whole_words: true,
+    }))).toEqual([{
+      pointer: '/content/worldbook/extensions/match_whole_words',
+      message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+    }]);
+  });
 });

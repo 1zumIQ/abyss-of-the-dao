@@ -1,7 +1,7 @@
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  encodeWorkshopTavernSnapshotBytesV1,
+  encodeWorkshopTavernSnapshotBytesV2,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
@@ -17,13 +17,14 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
-  type WorkshopTavernSnapshotV1,
+  type WorkshopTavernSnapshotV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/catalog/images';
 import {
   projectWorkshopDymodRegexToTavernV1,
-  projectWorkshopDymodWorldbookToTavernV1,
+  projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
+  projectWorkshopDymodWorldbookToTavernV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
   WorkshopDymodVerificationError,
@@ -58,7 +59,7 @@ import {
   toWorkshopTavernInstallationSummary,
   workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
-  type WorkshopTavernHostWorldbookEntryV1,
+  type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
   type WorkshopTavernComponentSelection,
 } from '../domain';
@@ -103,8 +104,8 @@ type ManagedWorldbook = Readonly<{
   binding: WorkshopTavernCharacterBindingV1;
   ledger: WorkshopTavernInstallationLedger;
   componentSelection: WorkshopTavernComponentSelection | null;
-  bindingEntry: WorkshopTavernHostWorldbookEntryV1;
-  ledgerEntry: WorkshopTavernHostWorldbookEntryV1;
+  bindingEntry: WorkshopTavernHostWorldbookEntry;
+  ledgerEntry: WorkshopTavernHostWorldbookEntry;
 }>;
 
 type WorldbookSource = Readonly<{
@@ -124,7 +125,7 @@ type Source = WorldbookSource | RegexSource;
 type CaptureRecord = Readonly<{
   state: CapturedWorkshopTavernState;
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
-  snapshot: WorkshopTavernSnapshotV1;
+  snapshot: WorkshopTavernSnapshotV2;
   characterId: string;
   installationId: string;
   expectedRevision: number;
@@ -162,7 +163,7 @@ type NormalizedApplyState = Readonly<{
   bindings: CapturedWorkshopTavernState['bindings'];
   managedWorldbook: Readonly<{
     name: string;
-    entries: readonly WorkshopTavernHostWorldbookEntryV1[];
+    entries: readonly WorkshopTavernHostWorldbookEntry[];
   }> | null;
   workshopRegexes: readonly WorkshopTavernObservedRegexV1[];
   cardRegexes: readonly Readonly<{
@@ -173,7 +174,7 @@ type NormalizedApplyState = Readonly<{
     sourceId: string;
     worldbookName: string;
     uid: number;
-    entry: WorkshopTavernHostWorldbookEntryV1;
+    entry: WorkshopTavernHostWorldbookEntry;
   }>[];
 }>;
 
@@ -214,7 +215,7 @@ type PlanEntryIdentity = Readonly<{
 
 type ResolvedWorldbookEntry = Readonly<{
   identity: PlanEntryIdentity;
-  entry: WorkshopTavernHostWorldbookEntryV1;
+  entry: WorkshopTavernHostWorldbookEntry;
 }>;
 
 type ResolvedRegexEntry = Readonly<{
@@ -267,7 +268,7 @@ function targetMaterializationFailure(
   throw new WorkshopTavernTargetMaterializationError(field, message);
 }
 
-function isControlEntry(entry: WorkshopTavernHostWorldbookEntryV1): boolean {
+function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean {
   return entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
     || entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME;
 }
@@ -303,8 +304,8 @@ function unavailableTavernEnvironment(): CapturedWorkshopTavernState['environmen
 }
 
 function observedWorldbookEntry(
-  entry: WorkshopTavernHostWorldbookEntryV1,
-): WorkshopTavernSnapshotV1['worldbookEntries'][number]['entry'] {
+  entry: WorkshopTavernHostWorldbookEntry,
+): WorkshopTavernSnapshotV2['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -382,10 +383,10 @@ function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV1['diagnostics'];
+  diagnostics: WorkshopTavernSnapshotV2['diagnostics'];
   blocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV1['diagnostics'][number]> = [];
+  const diagnostics: Array<WorkshopTavernSnapshotV2['diagnostics'][number]> = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let blocked = false;
 
@@ -403,7 +404,7 @@ function inspectManagedWorldbook(
         data: decodeWorkshopTavernBindingEntry(entry),
       }))
       .filter((value): value is {
-        entry: WorkshopTavernHostWorldbookEntryV1;
+        entry: WorkshopTavernHostWorldbookEntry;
         data: WorkshopTavernCharacterBindingV1;
       } => value.data !== null);
     const decodedLedgers = namedLedgers
@@ -413,7 +414,7 @@ function inspectManagedWorldbook(
         data: decodeWorkshopTavernLedgerEntry(entry),
       }))
       .filter((value): value is {
-        entry: WorkshopTavernHostWorldbookEntryV1;
+        entry: WorkshopTavernHostWorldbookEntry;
         data: WorkshopTavernInstallationLedger;
       } => value.data !== null);
 
@@ -530,7 +531,7 @@ function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
 }
 
 function managedIdentityForWorldbookEntry(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
   ledger: WorkshopTavernInstallationLedger,
 ): PlanEntryIdentity | null {
   const marker = parseWorkshopManagedEntryMarker(entry.name);
@@ -772,9 +773,9 @@ function createSnapshotProjection(
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV1['diagnostics'],
-): WorkshopTavernSnapshotV1 {
-  const worldbookEntries: WorkshopTavernSnapshotV1['worldbookEntries'][number][] = [];
+  diagnostics: WorkshopTavernSnapshotV2['diagnostics'],
+): WorkshopTavernSnapshotV2 {
+  const worldbookEntries: WorkshopTavernSnapshotV2['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -885,7 +886,7 @@ function currentWorldbookEntry(
   capture: CaptureRecord,
   packageId: string,
   entryId: string,
-): WorkshopTavernHostWorldbookEntryV1 | null {
+): WorkshopTavernHostWorldbookEntry | null {
   const managed = capture.managedWorldbook;
   if (!managed) return null;
   const worldbook = findWorldbook(capture.state, managed.name);
@@ -1296,21 +1297,34 @@ function materializeApplySource(
       const physicalKey = current === undefined
         ? ''
         : `${managedName}\u0000${current.uid}`;
+      const projected = projectWorkshopDymodWorldbookToTavernV2(
+        signed.content.worldbook,
+        marker,
+        entry.enabled,
+      );
+      const legacyProjection =
+        projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
+          signed.content.worldbook,
+          marker,
+          entry.enabled,
+        );
       const expected = current === undefined
         ? null
         : {
-            ...projectWorkshopDymodWorldbookToTavernV1(
-              signed.content.worldbook,
-              marker,
-              entry.enabled,
-            ),
+            ...projected,
             uid: current.uid,
           };
+      const legacyExpected = current === undefined || legacyProjection === null
+        ? null
+        : { ...legacyProjection, uid: current.uid };
       if (
         matches.length !== 1
         || current === undefined
         || claimedWorldbookEntries.has(physicalKey)
-        || !sameJson(current, expected)
+        || (
+          !sameJson(current, expected)
+          && (legacyExpected === null || !sameJson(current, legacyExpected))
+        )
       ) {
         targetMaterializationFailure(
           'worldbook',
@@ -1557,7 +1571,7 @@ function materializeApplyTarget(
           }
         : signed !== undefined
           ? {
-              ...projectWorkshopDymodWorldbookToTavernV1(
+              ...projectWorkshopDymodWorldbookToTavernV2(
                 signed.content.worldbook,
                 marker!,
                 entry.enabled,
@@ -1672,7 +1686,7 @@ function buildComponentSelection(
 function buildManagedWorldbook(
   prepared: PreparedPlan,
   target: MaterializedApplyTarget = prepared.target,
-): readonly WorkshopTavernHostWorldbookEntryV1[] {
+): readonly WorkshopTavernHostWorldbookEntry[] {
   const existing = prepared.capture.managedWorldbook;
   const entries = target.worldbookEntries.map(({ entry }) => entry);
   const used = new Set(entries.map(({ uid }) => uid));
@@ -2420,7 +2434,7 @@ export class WorkshopTavernController {
         type: 'snapshot',
         actionId: message.actionId,
         snapshotId: capture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(capture.snapshot),
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV2(capture.snapshot),
       });
     } catch (error) {
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -2758,7 +2772,7 @@ export class WorkshopTavernController {
         kind: 'result',
         sourceSnapshotId: prepared.capture.snapshot.snapshotId,
         snapshotId: finalCapture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(finalCapture.snapshot),
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV2(finalCapture.snapshot),
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#emit(emit, {

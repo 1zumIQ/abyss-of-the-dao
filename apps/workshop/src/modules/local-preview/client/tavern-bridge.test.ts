@@ -2,8 +2,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import {
   encodeWorkshopTavernSnapshotBytesV1,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
@@ -825,7 +825,7 @@ describe('Workshop Tavern iframe bridge', () => {
       ports: [futureChannel.port1],
       data: {
         ...ready(),
-        schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
+        schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION + 1,
       },
     } as unknown as MessageEvent<unknown>);
 

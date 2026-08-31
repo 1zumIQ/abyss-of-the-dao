@@ -1,4 +1,4 @@
-import { decodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   createLocalPreviewActualStateV1,
@@ -771,7 +771,7 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (request.kind === 'import-tavern-snapshot') {
-      const snapshot = decodeWorkshopTavernSnapshotBytesV1(
+      const snapshot = decodeWorkshopTavernSnapshotBytes(
         request.snapshotBytes,
       );
       if (snapshot.snapshotId !== request.snapshotId) {

@@ -1,4 +1,7 @@
 import type { z } from 'zod';
+import {
+  inspectWorkshopDymodTavernInstallability,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import { regexEntrySchemaV1, worldbookEntitySchemaV1 } from '@/modules/content/domain';
@@ -52,7 +55,27 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
   const result = entry.type === 'regex'
     ? regexEntrySchemaV1.safeParse(entry.content)
     : worldbookEntitySchemaV1.safeParse(entry.content);
-  if (result.success) return [];
+  if (result.success) {
+    let findings: ReturnType<typeof inspectWorkshopDymodTavernInstallability>;
+    let pathPrefix: readonly string[];
+    if ('worldbook' in result.data) {
+      findings = inspectWorkshopDymodTavernInstallability({
+        kind: entry.type === 'character' ? 'character' : 'worldbook',
+        content: result.data.worldbook,
+      });
+      pathPrefix = ['content', 'worldbook'];
+    } else {
+      findings = inspectWorkshopDymodTavernInstallability({
+        kind: 'regex',
+        content: result.data,
+      });
+      pathPrefix = ['content'];
+    }
+    return findings.map((finding) => ({
+      pointer: jsonPointerFromPath([...pathPrefix, ...finding.path]),
+      message: finding.message,
+    }));
+  }
   const seen = new Set<string>();
   return result.error.issues
     .filter((issue) => !isDraftTransientTypeIssue(entry, issue))
