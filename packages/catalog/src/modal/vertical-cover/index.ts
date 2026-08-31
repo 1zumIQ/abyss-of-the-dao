@@ -98,7 +98,10 @@ export function useModalVerticalCover({
   const transitionGuardRef = useRef(false);
   const transitionTimeoutRef = useRef<number | null>(null);
   const layoutFrameRef = useRef<number | null>(null);
-  const wheelGestureStartScrollTopRef = useRef<number | null>(null);
+  const wheelGestureRef = useRef<{
+    direction: -1 | 1;
+    startScrollTop: number;
+  } | null>(null);
   const wheelGestureTimeoutRef = useRef<number | null>(null);
   const touchStartRef = useRef<{
     x: number;
@@ -198,21 +201,22 @@ export function useModalVerticalCover({
       window.clearTimeout(wheelGestureTimeoutRef.current);
       wheelGestureTimeoutRef.current = null;
     }
-    wheelGestureStartScrollTopRef.current = null;
+    wheelGestureRef.current = null;
   }, []);
 
-  const trackWheelGesture = useCallback((scrollTop: number) => {
-    if (wheelGestureStartScrollTopRef.current === null) {
-      wheelGestureStartScrollTopRef.current = scrollTop;
+  const trackWheelGesture = useCallback((scrollTop: number, deltaY: number) => {
+    const direction = deltaY < 0 ? -1 : 1;
+    if (wheelGestureRef.current?.direction !== direction) {
+      wheelGestureRef.current = { direction, startScrollTop: scrollTop };
     }
     if (wheelGestureTimeoutRef.current !== null) {
       window.clearTimeout(wheelGestureTimeoutRef.current);
     }
     wheelGestureTimeoutRef.current = window.setTimeout(() => {
       wheelGestureTimeoutRef.current = null;
-      wheelGestureStartScrollTopRef.current = null;
+      wheelGestureRef.current = null;
     }, WHEEL_GESTURE_IDLE_MS);
-    return wheelGestureStartScrollTopRef.current;
+    return wheelGestureRef.current.startScrollTop;
   }, []);
 
   const completeTransition = useCallback((mode: ModalVerticalCoverMode) => {
@@ -309,9 +313,9 @@ export function useModalVerticalCover({
       if (event.cancelable) event.preventDefault();
       return;
     }
-    if (modeRef.current === 'compact') {
+    if (modeRef.current === 'compact' && event.deltaY !== 0) {
       const scrollTop = contentRef.current?.scrollTop ?? 0;
-      const gestureStartScrollTop = trackWheelGesture(scrollTop);
+      const gestureStartScrollTop = trackWheelGesture(scrollTop, event.deltaY);
       if (
         event.deltaY < 0
         && scrollTop <= EXPAND_SCROLL_TOLERANCE
