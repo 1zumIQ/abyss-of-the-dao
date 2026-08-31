@@ -5,10 +5,14 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
+  decodeWorkshopTavernSnapshotBytes,
   decodeWorkshopTavernSnapshotBytesV1,
+  encodeWorkshopTavernSnapshotBytesV2,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
@@ -22,12 +26,14 @@ import {
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernPlanSourcePackageSchemaV1,
   workshopTavernPlanTargetPackageSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernRegexSchemaV1,
   workshopTavernSnapshotSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
 } from './workshop-tavern';
 
 const channelId = 'channel_0123456789';
@@ -100,6 +106,113 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
     expect(encoded.schemaVersion).toBe(1);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
+  });
+
+  it('preserves V1 while versioning group-aware Worldbook and snapshot writes', () => {
+    const v1Entry = {
+      uid: 1,
+      name: 'Managed entry',
+      enabled: true,
+      strategy: {
+        type: 'selective' as const,
+        keys: ['alpha'],
+        keysSecondary: { logic: 'and_any' as const, keys: [] },
+        scanDepth: 'same_as_global' as const,
+      },
+      position: {
+        type: 'at_depth' as const,
+        role: 'system' as const,
+        depth: 4,
+        order: 100,
+      },
+      content: 'body',
+      probability: 100,
+      recursion: {
+        preventIncoming: false,
+        preventOutgoing: false,
+        delayUntil: null,
+      },
+      effect: { sticky: null, cooldown: null, delay: null },
+    };
+    const v2Entry = {
+      ...v1Entry,
+      group: '欧阳灵',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true as const,
+    };
+
+    expect(workshopTavernWorldbookEntrySchemaV1.safeParse(v2Entry).success)
+      .toBe(false);
+    expect(workshopTavernWorldbookEntrySchemaV2.parse(v2Entry)).toEqual(v2Entry);
+    expect(workshopTavernObservedWorldbookEntrySchemaV2.parse(v2Entry))
+      .toEqual(v2Entry);
+
+    const v1Bytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_v1_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [{
+        sourceId: 'source_v1_0123456789',
+        source: 'managed-additional',
+        managed: null,
+        entry: v1Entry,
+      }],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    });
+    expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).worldbookEntries[0]?.entry)
+      .toMatchObject({
+        group: '',
+        groupOverride: false,
+        groupWeight: 100,
+        useGroupScoring: 'same_as_global',
+      });
+
+    const v2Bytes = encodeWorkshopTavernSnapshotBytesV2({
+      snapshotId: 'snapshot_v2_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [{
+        sourceId: 'source_v2_0123456789',
+        source: 'managed-additional',
+        managed: null,
+        entry: v2Entry,
+      }],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    });
+    expect(JSON.parse(new TextDecoder().decode(v2Bytes))).toMatchObject({
+      schemaVersion: 2,
+    });
+    expect(decodeWorkshopTavernSnapshotBytes(v2Bytes).worldbookEntries[0]?.entry)
+      .toEqual(v2Entry);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(2);
+  });
+
+  it('writes host messages as V2 while reading the shipped V1 envelope', () => {
+    const data = {
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'theme' as const,
+      actionId: 'connect_0123456789',
+      theme: 'light' as const,
+    };
+    const current = workshopTavernHostMessageCodec.encode(data);
+
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(2);
+    expect(current.schemaVersion).toBe(2);
+    expect(workshopTavernHostMessageCodec.decode({
+      schemaVersion: 1,
+      data,
+    }).data).toEqual(data);
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      schemaVersion: 3,
+      data,
+    }).success).toBe(false);
   });
 
   it('carries the verified final snapshot as the next apply baseline', () => {

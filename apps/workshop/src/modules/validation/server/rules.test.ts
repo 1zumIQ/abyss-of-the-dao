@@ -10,6 +10,7 @@ import {
   relationsGraphRule,
   resourceReferencesRule,
   submissionSchemaRule,
+  tavernInstallabilityRule,
   unusedAssetsRule,
 } from './rules';
 import {
@@ -118,6 +119,103 @@ describe('active Workshop validation rules', () => {
     expect(await packageIdentitySemverRule.evaluate(snapshot)).toEqual([
       expect.objectContaining({ code: 'version_not_newer' }),
     ]);
+  });
+
+  it('accepts Tavern group behavior and locates unsupported entry settings', async () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    const groupedDraft = authoringDraftDataSchemaV1.parse({
+      ...draft,
+      entries: {
+        ...draft.entries,
+        [validationTestIds.entryId]: {
+          ...entry,
+          content: {
+            ...entry.content,
+            worldbook: {
+              ...entry.content.worldbook,
+              extensions: {
+                ...entry.content.worldbook.extensions,
+                group: 'weighted-group',
+                group_override: true,
+                group_weight: 250,
+                use_group_scoring: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(await tavernInstallabilityRule.evaluate(
+      createValidValidationSnapshot({ draft: groupedDraft }),
+    )).toEqual([]);
+
+    const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
+    const incompatibleDraft = authoringDraftDataSchemaV1.parse({
+      ...groupedDraft,
+      entries: {
+        ...groupedDraft.entries,
+        [validationTestIds.entryId]: {
+          ...entry,
+          content: {
+            ...entry.content,
+            worldbook: {
+              ...entry.content.worldbook,
+              extensions: {
+                ...entry.content.worldbook.extensions,
+                match_whole_words: true,
+              },
+            },
+          },
+        },
+        [regexEntryId]: {
+          type: 'regex',
+          content: {
+            id: '123e4567-e89b-42d3-a456-426614174000',
+            scriptName: '替换模式',
+            disabled: false,
+            runOnEdit: false,
+            findRegex: 'x',
+            trimStrings: [],
+            replaceString: 'y',
+            placement: [2],
+            substituteRegex: 2,
+            minDepth: null,
+            maxDepth: null,
+            markdownOnly: false,
+            promptOnly: false,
+          },
+        },
+      },
+      ordering: {
+        ...groupedDraft.ordering,
+        regexOrder: [regexEntryId],
+      },
+    });
+
+    expect(await tavernInstallabilityRule.evaluate(
+      createValidValidationSnapshot({ draft: incompatibleDraft }),
+    )).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'worldbook_match_whole_words_unsupported',
+        message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+        locator: {
+          area: 'entries',
+          target: { kind: 'entry', entryId: validationTestIds.entryId },
+          pointer: '/content/worldbook/extensions/match_whole_words',
+        },
+      }),
+      expect.objectContaining({
+        code: 'regex_substitute_mode_unsupported',
+        message: '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+        locator: {
+          area: 'entries',
+          target: { kind: 'entry', entryId: regexEntryId },
+          pointer: '/content/substituteRegex',
+        },
+      }),
+    ]));
   });
 
   it('validates relation syntax, overlap, self references and unknown targets together', async () => {

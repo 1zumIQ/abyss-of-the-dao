@@ -143,7 +143,7 @@ function createRegexContent(
     trimStrings: [' '],
     replaceString,
     placement: [1, 3, 6],
-    substituteRegex: 2,
+    substituteRegex: 0,
     minDepth: -1,
     maxDepth: 50,
     markdownOnly: false,

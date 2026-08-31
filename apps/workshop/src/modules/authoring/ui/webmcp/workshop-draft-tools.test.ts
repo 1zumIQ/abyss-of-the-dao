@@ -1101,7 +1101,7 @@ describe('createWorkshopDraftTools', () => {
         markdownOnly: false,
         promptOnly: false,
         runOnEdit: true,
-        substituteRegex: 2,
+        substituteRegex: 0,
         minDepth: -1,
         maxDepth: null,
       });

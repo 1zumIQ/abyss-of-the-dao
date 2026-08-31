@@ -1,10 +1,12 @@
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
   createWorkshopTavernObservableEntryV1,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernRegexV1,
   type WorkshopTavernWorldbookEntryV1,
+  type WorkshopTavernWorldbookEntryV2,
 } from '../workshop-tavern';
 import {
   workshopDymodRegexEntrySchemaV1,
@@ -39,10 +41,60 @@ const workshopDymodWorldbookObservableSourceSchemaV1 =
 const workshopDymodRegexObservableSourceSchemaV1 =
   workshopDymodRegexEntrySchemaV1.strip();
 
-function incompatible(): never {
-  throw new TypeError(
-    'Workshop entry uses settings unavailable in the supported Tavern API',
-  );
+export type WorkshopDymodTavernIncompatibilityCode =
+  | 'worldbook_outlet_position_unsupported'
+  | 'worldbook_outlet_name_unsupported'
+  | 'worldbook_match_whole_words_unsupported'
+  | 'worldbook_case_sensitive_unsupported'
+  | 'worldbook_automation_unsupported'
+  | 'worldbook_match_persona_description_unsupported'
+  | 'worldbook_match_character_description_unsupported'
+  | 'worldbook_match_character_personality_unsupported'
+  | 'worldbook_match_character_depth_prompt_unsupported'
+  | 'worldbook_match_scenario_unsupported'
+  | 'worldbook_match_creator_notes_unsupported'
+  | 'worldbook_triggers_unsupported'
+  | 'worldbook_ignore_budget_unsupported'
+  | 'regex_substitute_mode_unsupported';
+
+export type WorkshopDymodTavernIncompatibilityFinding = Readonly<{
+  code: WorkshopDymodTavernIncompatibilityCode;
+  path: readonly string[];
+  message: string;
+}>;
+
+export type WorkshopDymodTavernInstallabilityInput =
+  | Readonly<{
+      kind: 'worldbook' | 'character';
+      content: WorkshopDymodWorldbookEntryV1;
+    }>
+  | Readonly<{
+      kind: 'regex';
+      content: WorkshopDymodRegexEntryV1;
+    }>;
+
+function finding(
+  code: WorkshopDymodTavernIncompatibilityCode,
+  path: readonly string[],
+  message: string,
+): WorkshopDymodTavernIncompatibilityFinding {
+  return Object.freeze({ code, path: Object.freeze([...path]), message });
+}
+
+export class WorkshopDymodTavernIncompatibilityError extends TypeError {
+  readonly findings: readonly WorkshopDymodTavernIncompatibilityFinding[];
+
+  constructor(findings: readonly WorkshopDymodTavernIncompatibilityFinding[]) {
+    super('Workshop entry uses settings unavailable in the supported Tavern API');
+    this.name = 'WorkshopDymodTavernIncompatibilityError';
+    this.findings = Object.freeze([...findings]);
+  }
+}
+
+function incompatible(
+  findings: readonly WorkshopDymodTavernIncompatibilityFinding[],
+): never {
+  throw new WorkshopDymodTavernIncompatibilityError(findings);
 }
 
 function positive(value: number | null): number | null {
@@ -57,14 +109,16 @@ function recursionDelay(
   return value;
 }
 
-function projectWorldbookFields(
+function projectWorldbookFieldsV1(
   source: WorkshopDymodWorldbookEntryV1,
 ): Omit<WorkshopTavernWorldbookEntryV1, 'uid' | 'name' | 'enabled'> {
   const extensions = source.extensions;
   const position = positionByLocalValue[extensions.position];
   const role = roleByLocalValue[extensions.role];
   const logic = logicByLocalValue[extensions.selectiveLogic];
-  if (!position || !role || !logic) incompatible();
+  if (!position || !role || !logic) {
+    throw new TypeError('Workshop Worldbook projection invariant failed');
+  }
   return workshopTavernWorldbookEntrySchemaV1.omit({
     uid: true,
     name: true,
@@ -103,6 +157,22 @@ function projectWorldbookFields(
       cooldown: positive(extensions.cooldown),
       delay: positive(extensions.delay),
     },
+  });
+}
+
+function projectWorldbookFieldsV2(
+  source: WorkshopDymodWorldbookEntryV1,
+): Omit<WorkshopTavernWorldbookEntryV2, 'uid' | 'name' | 'enabled'> {
+  return workshopTavernWorldbookEntrySchemaV2.omit({
+    uid: true,
+    name: true,
+    enabled: true,
+  }).parse({
+    ...projectWorldbookFieldsV1(source),
+    group: source.extensions.group,
+    groupOverride: source.extensions.group_override,
+    groupWeight: source.extensions.group_weight,
+    useGroupScoring: source.extensions.use_group_scoring,
   });
 }
 
@@ -145,7 +215,7 @@ export function projectWorkshopDymodWorldbookObservableV1(
   const source = workshopDymodWorldbookObservableSourceSchemaV1.parse(rawSource);
   return createWorkshopTavernObservableEntryV1({
     kind: 'worldbook',
-    content: projectWorldbookFields(source),
+    content: projectWorldbookFieldsV1(source),
   });
 }
 
@@ -167,44 +237,118 @@ export function projectWorkshopDymodRegexObservableV1(
 }
 
 /**
- * JS-Slash-Runner 4.8.14 exposes a normalized Worldbook writer that cannot
- * represent every field in the lossless DYM V1 source model. ReleaseDocument
- * ordering already owns target order, so source-side display_index UI ordering
- * is intentionally omitted. Refuse values whose behavior would be discarded.
+ * Returns every setting that the supported Tavern adapter cannot preserve.
+ * ReleaseDocument ordering already owns target order, so source-side
+ * display_index UI ordering is intentionally absent from this capability
+ * decision. Group behavior is supported by JS-Slash-Runner's actual writer,
+ * despite being absent from its public WorldbookEntry TypeScript contract.
  */
+export function inspectWorkshopDymodTavernInstallability(
+  input: WorkshopDymodTavernInstallabilityInput,
+): readonly WorkshopDymodTavernIncompatibilityFinding[] {
+  if (input.kind === 'regex') {
+    const source = workshopDymodRegexEntrySchemaV1.parse(input.content);
+    return Object.freeze(source.substituteRegex === 0 ? [] : [finding(
+      'regex_substitute_mode_unsupported',
+      ['substituteRegex'],
+      '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+    )]);
+  }
+
+  const source = workshopDymodWorldbookEntrySchemaV1.parse(input.content);
+  const extensions = source.extensions;
+  const findings: WorkshopDymodTavernIncompatibilityFinding[] = [];
+  if (extensions.position === 7) findings.push(finding(
+    'worldbook_outlet_position_unsupported',
+    ['extensions', 'position'],
+    '当前 Tavern 安装接口不能保留 Outlet 插入位置。',
+  ));
+  if (extensions.outlet_name !== '') findings.push(finding(
+    'worldbook_outlet_name_unsupported',
+    ['extensions', 'outlet_name'],
+    '当前 Tavern 安装接口不能保留 Outlet 名称。',
+  ));
+  if (extensions.match_whole_words !== null) findings.push(finding(
+    'worldbook_match_whole_words_unsupported',
+    ['extensions', 'match_whole_words'],
+    '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+  ));
+  if (extensions.case_sensitive !== null) findings.push(finding(
+    'worldbook_case_sensitive_unsupported',
+    ['extensions', 'case_sensitive'],
+    '当前 Tavern 安装接口不能保留大小写匹配设置。',
+  ));
+  if (extensions.automation_id !== '') findings.push(finding(
+    'worldbook_automation_unsupported',
+    ['extensions', 'automation_id'],
+    '当前 Tavern 安装接口不能保留 Automation ID。',
+  ));
+  if (extensions.match_persona_description) findings.push(finding(
+    'worldbook_match_persona_description_unsupported',
+    ['extensions', 'match_persona_description'],
+    '当前 Tavern 安装接口不能保留用户设定匹配。',
+  ));
+  if (extensions.match_character_description) findings.push(finding(
+    'worldbook_match_character_description_unsupported',
+    ['extensions', 'match_character_description'],
+    '当前 Tavern 安装接口不能保留角色描述匹配。',
+  ));
+  if (extensions.match_character_personality) findings.push(finding(
+    'worldbook_match_character_personality_unsupported',
+    ['extensions', 'match_character_personality'],
+    '当前 Tavern 安装接口不能保留角色性格匹配。',
+  ));
+  if (extensions.match_character_depth_prompt) findings.push(finding(
+    'worldbook_match_character_depth_prompt_unsupported',
+    ['extensions', 'match_character_depth_prompt'],
+    '当前 Tavern 安装接口不能保留角色深度提示匹配。',
+  ));
+  if (extensions.match_scenario) findings.push(finding(
+    'worldbook_match_scenario_unsupported',
+    ['extensions', 'match_scenario'],
+    '当前 Tavern 安装接口不能保留场景匹配。',
+  ));
+  if (extensions.match_creator_notes) findings.push(finding(
+    'worldbook_match_creator_notes_unsupported',
+    ['extensions', 'match_creator_notes'],
+    '当前 Tavern 安装接口不能保留创作者备注匹配。',
+  ));
+  if (extensions.triggers.length !== 0) findings.push(finding(
+    'worldbook_triggers_unsupported',
+    ['extensions', 'triggers'],
+    '当前 Tavern 安装接口不能保留触发时机设置。',
+  ));
+  if (extensions.ignore_budget) findings.push(finding(
+    'worldbook_ignore_budget_unsupported',
+    ['extensions', 'ignore_budget'],
+    '当前 Tavern 安装接口不能保留忽略预算设置。',
+  ));
+  return Object.freeze(findings);
+}
+
+function assertWorkshopDymodTavernInstallable(
+  input: WorkshopDymodTavernInstallabilityInput,
+): void {
+  const findings = inspectWorkshopDymodTavernInstallability(input);
+  if (findings.length > 0) incompatible(findings);
+}
+
 export function assertWorkshopDymodWorldbookTavernProjectable(
   rawSource: WorkshopDymodWorldbookEntryV1,
 ): void {
-  const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
-  const extensions = source.extensions;
-  if (
-    extensions.position === 7
-    || extensions.outlet_name !== ''
-    || extensions.group !== ''
-    || extensions.group_override
-    || extensions.group_weight !== 100
-    || extensions.match_whole_words !== null
-    || extensions.use_group_scoring
-    || extensions.case_sensitive !== null
-    || extensions.automation_id !== ''
-    || extensions.match_persona_description
-    || extensions.match_character_description
-    || extensions.match_character_personality
-    || extensions.match_character_depth_prompt
-    || extensions.match_scenario
-    || extensions.match_creator_notes
-    || extensions.triggers.length !== 0
-    || extensions.ignore_budget
-  ) {
-    incompatible();
-  }
+  assertWorkshopDymodTavernInstallable({
+    kind: 'worldbook',
+    content: rawSource,
+  });
 }
 
 export function assertWorkshopDymodRegexTavernProjectable(
   rawSource: WorkshopDymodRegexEntryV1,
 ): void {
-  const source = workshopDymodRegexEntrySchemaV1.parse(rawSource);
-  if (source.substituteRegex !== 0) incompatible();
+  assertWorkshopDymodTavernInstallable({
+    kind: 'regex',
+    content: rawSource,
+  });
 }
 
 export function projectWorkshopDymodWorldbookToTavernV1(
@@ -214,13 +358,69 @@ export function projectWorkshopDymodWorldbookToTavernV1(
 ): Omit<WorkshopTavernWorldbookEntryV1, 'uid'> {
   const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
   assertWorkshopDymodWorldbookTavernProjectable(source);
+  const extensions = source.extensions;
+  if (
+    extensions.group !== ''
+    || extensions.group_override
+    || extensions.group_weight !== 100
+    || extensions.use_group_scoring
+  ) {
+    throw new TypeError(
+      'Workshop entry uses settings unavailable in Tavern Worldbook V1',
+    );
+  }
   const projected = workshopTavernWorldbookEntrySchemaV1.omit({ uid: true })
     .parse({
       name: marker,
       enabled,
-      ...projectWorldbookFields(source),
+      ...projectWorldbookFieldsV1(source),
     });
   return projected;
+}
+
+export function projectWorkshopDymodWorldbookToTavernV2(
+  rawSource: WorkshopDymodWorldbookEntryV1,
+  marker: string,
+  enabled: boolean,
+): Omit<WorkshopTavernWorldbookEntryV2, 'uid'> {
+  const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
+  assertWorkshopDymodWorldbookTavernProjectable(source);
+  return workshopTavernWorldbookEntrySchemaV2.omit({ uid: true }).parse({
+    name: marker,
+    enabled,
+    ...projectWorldbookFieldsV2(source),
+  });
+}
+
+/**
+ * Reconstructs the shape written by the shipped V1 projector after the
+ * current reader normalizes its absent group fields. A non-null result is
+ * only possible when the signed source was representable by that writer.
+ */
+export function projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
+  rawSource: WorkshopDymodWorldbookEntryV1,
+  marker: string,
+  enabled: boolean,
+): Omit<WorkshopTavernWorldbookEntryV2, 'uid'> | null {
+  const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
+  assertWorkshopDymodWorldbookTavernProjectable(source);
+  const extensions = source.extensions;
+  if (
+    extensions.group !== ''
+    || extensions.group_override
+    || extensions.group_weight !== 100
+    || extensions.use_group_scoring
+  ) return null;
+
+  return workshopTavernWorldbookEntrySchemaV2.omit({ uid: true }).parse({
+    name: marker,
+    enabled,
+    ...projectWorldbookFieldsV1(source),
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    useGroupScoring: 'same_as_global',
+  });
 }
 
 export function projectWorkshopDymodRegexToTavernV1(

@@ -1,5 +1,8 @@
 import {
   createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+  createUnversionedLegacySchema,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -21,6 +24,10 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-r
 // This published v1 protocol is a compatibility boundary shared by the
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 2 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 2 as const;
 /**
  * The current host contract depends on SillyTavern's single-character
  * merge/readback, character refresh, editor projection, and chat reload.
@@ -298,9 +305,23 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
 });
 
 /**
- * Bounded read model for values already accepted by the Tavern runtime. Write
- * targets keep using workshopTavernWorldbookEntrySchemaV1's integer contract.
+ * Current normalized Worldbook contract. V1 is a shipped compatibility
+ * baseline and intentionally remains unchanged; V2 adds behavior that the
+ * JS-Slash-Runner writer already persists even though its public TypeScript
+ * WorldbookEntry contract does not declare these fields.
  */
+export const workshopTavernWorldbookEntrySchemaV2 =
+  workshopTavernWorldbookEntrySchemaV1.extend({
+    group: boundedTextSchema,
+    groupOverride: z.boolean(),
+    groupWeight: positiveSafeIntegerSchema,
+    useGroupScoring: z.union([
+      z.literal('same_as_global'),
+      z.boolean(),
+    ]),
+  });
+
+/** Bounded read model for values already accepted by the Tavern runtime. */
 export const workshopTavernObservedWorldbookEntrySchemaV1 =
   workshopTavernWorldbookEntrySchemaV1.extend({
     strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
@@ -323,6 +344,32 @@ export const workshopTavernObservedWorldbookEntrySchemaV1 =
       delay: nullablePositiveFiniteSafeNumberSchema,
     }),
   });
+
+export const workshopTavernObservedWorldbookEntrySchemaV2 =
+  workshopTavernObservedWorldbookEntrySchemaV1.extend({
+    group: boundedTextSchema,
+    groupOverride: z.boolean(),
+    groupWeight: finiteSafeNumberSchema,
+    useGroupScoring: z.union([
+      z.literal('same_as_global'),
+      z.boolean(),
+    ]),
+  });
+
+function migrateWorkshopTavernObservedWorldbookEntryV1(
+  input: z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV1>,
+): z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV2> {
+  const entry = workshopTavernObservedWorldbookEntrySchemaV1.parse(input);
+  return workshopTavernObservedWorldbookEntrySchemaV2.parse({
+    ...entry,
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    // The shipped V1 writer omitted this hidden field, so JS-Slash-Runner
+    // persisted its actual null/default value rather than an explicit false.
+    useGroupScoring: 'same_as_global',
+  });
+}
 
 export const workshopTavernRegexSchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
@@ -372,6 +419,10 @@ const workshopTavernWorldbookObservableContentSchemaV1 =
     name: true,
     enabled: true,
   });
+const workshopTavernObservedWorldbookEntryCompatibilitySchema = z.union([
+  workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernObservedWorldbookEntrySchemaV1,
+]);
 const workshopTavernRegexObservableContentSchemaV1 =
   workshopTavernObservedRegexSchemaV1.omit({
     id: true,
@@ -413,9 +464,11 @@ export function createWorkshopTavernObservableEntryV1(
 }
 
 export function projectWorkshopTavernWorldbookObservableV1(
-  input: WorkshopTavernObservedWorldbookEntryV1,
+  input: WorkshopTavernObservedWorldbookEntryV1
+    | WorkshopTavernObservedWorldbookEntryV2,
 ): WorkshopTavernObservableEntryV1 {
-  const parsed = workshopTavernObservedWorldbookEntrySchemaV1.parse(input);
+  const parsed = workshopTavernObservedWorldbookEntryCompatibilitySchema
+    .parse(input);
   return createWorkshopTavernObservableEntryV1({
     kind: 'worldbook',
     content: {
@@ -480,6 +533,11 @@ export const workshopTavernSnapshotWorldbookEntrySchemaV1 = z.strictObject({
   managed: workshopTavernManagedEntryIdentitySchemaV1.nullable(),
   entry: workshopTavernObservedWorldbookEntrySchemaV1,
 });
+
+export const workshopTavernSnapshotWorldbookEntrySchemaV2 =
+  workshopTavernSnapshotWorldbookEntrySchemaV1.extend({
+    entry: workshopTavernObservedWorldbookEntrySchemaV2,
+  });
 
 export const workshopTavernSnapshotRegexSchemaV1 = z.strictObject({
   sourceId: opaqueIdSchema,
@@ -693,6 +751,56 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   }
 });
 
+export const workshopTavernSnapshotSchemaV2 =
+  workshopTavernSnapshotSchemaV1.safeExtend({
+    worldbookEntries: z.array(workshopTavernSnapshotWorldbookEntrySchemaV2)
+      .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  });
+
+function migrateWorkshopTavernSnapshotV1(
+  input: WorkshopTavernSnapshotV1,
+): WorkshopTavernSnapshotV2 {
+  const snapshot = workshopTavernSnapshotSchemaV1.parse(input);
+  return workshopTavernSnapshotSchemaV2.parse({
+    ...snapshot,
+    worldbookEntries: snapshot.worldbookEntries.map((entry) => ({
+      ...entry,
+      entry: migrateWorkshopTavernObservedWorldbookEntryV1(entry.entry),
+    })),
+  });
+}
+
+/** Normalizes in-memory V1 or V2 snapshot data to the current V2 shape. */
+export function normalizeWorkshopTavernSnapshot(
+  input: unknown,
+): WorkshopTavernSnapshotV2 {
+  const current = workshopTavernSnapshotSchemaV2.safeParse(input);
+  return current.success
+    ? current.data
+    : migrateWorkshopTavernSnapshotV1(
+        workshopTavernSnapshotSchemaV1.parse(input),
+      );
+}
+
+const workshopTavernSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  workshopTavernSnapshotSchemaV2,
+);
+const workshopTavernSnapshotPersistedSchema = z.union([
+  workshopTavernSnapshotEnvelopeSchemaV2,
+  createUnversionedLegacySchema(workshopTavernSnapshotSchemaV1),
+]);
+const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  dataSchema: workshopTavernSnapshotSchemaV2,
+  persistedSchema: workshopTavernSnapshotPersistedSchema,
+  migrate: (persisted) => (
+    'schemaVersion' in persisted
+      ? persisted.data
+      : migrateWorkshopTavernSnapshotV1(persisted)
+  ),
+});
+
 const utf8Encoder = new TextEncoder();
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -732,6 +840,42 @@ export function decodeWorkshopTavernSnapshotBytesV1(
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
   return snapshot;
+}
+
+/** Writes only the current, explicitly versioned snapshot Envelope. */
+export function encodeWorkshopTavernSnapshotBytesV2(
+  input: unknown,
+): Uint8Array {
+  const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
+  const envelope = workshopTavernSnapshotCodec.encode(snapshot);
+  const bytes = utf8Encoder.encode(canonicalizeJson(envelope));
+  if (
+    bytes.byteLength === 0
+    || bytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
+  ) {
+    throw new TypeError('Workshop Tavern snapshot exceeds its byte budget');
+  }
+  return bytes;
+}
+
+/** Reads shipped raw V1 bytes and current V2 Envelope bytes into V2. */
+export function decodeWorkshopTavernSnapshotBytes(
+  input: unknown,
+): WorkshopTavernSnapshotV2 {
+  const bytes = transferableSnapshotBytesSchema.parse(input);
+  let raw: unknown;
+  let canonical: string;
+  try {
+    canonical = fatalUtf8Decoder.decode(bytes);
+    raw = JSON.parse(canonical) as unknown;
+  } catch {
+    throw new TypeError('Workshop Tavern snapshot bytes are invalid');
+  }
+  const persisted = workshopTavernSnapshotPersistedSchema.parse(raw);
+  if (canonicalizeJson(persisted) !== canonical) {
+    throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
+  }
+  return workshopTavernSnapshotCodec.decode(persisted).data;
 }
 
 export const workshopTavernPlanEntryBodySchemaV1 = z.strictObject({
@@ -1447,13 +1591,27 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
 );
 
 export const workshopTavernFrameMessageCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  schemaVersion: WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
   dataSchema: workshopTavernFrameMessageDataSchemaV1,
 });
 
-export const workshopTavernHostMessageCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+const workshopTavernHostMessageEnvelopeSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV1,
+);
+const workshopTavernHostMessageEnvelopeSchemaV2 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV1,
+);
+
+export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   dataSchema: workshopTavernHostMessageDataSchemaV1,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    workshopTavernHostMessageEnvelopeSchemaV1,
+    workshopTavernHostMessageEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
@@ -1477,8 +1635,14 @@ export type WorkshopTavernReleaseIdentityV1 = z.infer<
 export type WorkshopTavernWorldbookEntryV1 = z.infer<
   typeof workshopTavernWorldbookEntrySchemaV1
 >;
+export type WorkshopTavernWorldbookEntryV2 = z.infer<
+  typeof workshopTavernWorldbookEntrySchemaV2
+>;
 export type WorkshopTavernObservedWorldbookEntryV1 = z.infer<
   typeof workshopTavernObservedWorldbookEntrySchemaV1
+>;
+export type WorkshopTavernObservedWorldbookEntryV2 = z.infer<
+  typeof workshopTavernObservedWorldbookEntrySchemaV2
 >;
 export type WorkshopTavernRegexV1 = z.infer<
   typeof workshopTavernRegexSchemaV1
@@ -1500,6 +1664,9 @@ export type WorkshopTavernCapturedInstallationSummaryV1 = z.infer<
 >;
 export type WorkshopTavernSnapshotV1 = z.infer<
   typeof workshopTavernSnapshotSchemaV1
+>;
+export type WorkshopTavernSnapshotV2 = z.infer<
+  typeof workshopTavernSnapshotSchemaV2
 >;
 export type WorkshopTavernPlanReleaseV1 = z.infer<
   typeof workshopTavernPlanReleaseSchemaV1

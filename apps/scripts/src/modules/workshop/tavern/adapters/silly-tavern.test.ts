@@ -310,6 +310,42 @@ describe('SillyTavern Workshop adapter', () => {
     expect(writtenEntries?.[0]?.extra).not.toHaveProperty('anotherExtension');
   });
 
+  it('round-trips the group fields supported by the JS-Slash-Runner writer', async () => {
+    const replaceWorldbook = vi.fn();
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({
+        Current: [rawWorldbookEntry({
+          group: 'weighted-group',
+          groupOverride: true,
+          groupWeight: 250,
+          useGroupScoring: true,
+        })],
+      }),
+      createOrReplaceWorldbook: replaceWorldbook,
+    });
+
+    const worldbook = await adapter.readWorldbook('Current');
+    expect(worldbook.entries[0]).toMatchObject({
+      group: 'weighted-group',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true,
+    });
+
+    await adapter.replaceWorldbook('Current', worldbook, worldbook.entries);
+    expect(replaceWorldbook).toHaveBeenCalledWith(
+      'Current',
+      [expect.objectContaining({
+        group: 'weighted-group',
+        groupOverride: true,
+        groupWeight: 250,
+        useGroupScoring: true,
+      })],
+      { render: 'debounced' },
+      expect.any(Object),
+    );
+  });
+
   it('normalizes raw character Regex values produced by the Tavern editor', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),

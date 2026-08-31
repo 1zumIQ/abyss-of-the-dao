@@ -3,10 +3,10 @@ import {
   workshopTavernCapturedComponentSelectionSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV1,
-  workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernCapturedComponentSelectionV1,
-  type WorkshopTavernObservedWorldbookEntryV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -80,8 +80,8 @@ export type WorkshopTavernInstallationLedger =
 export type WorkshopTavernComponentSelection =
   WorkshopTavernCapturedComponentSelectionV1;
 
-export type WorkshopTavernHostWorldbookEntryV1 =
-  WorkshopTavernObservedWorldbookEntryV1 & Readonly<{
+export type WorkshopTavernHostWorldbookEntry =
+  WorkshopTavernObservedWorldbookEntryV2 & Readonly<{
     extra?: Readonly<Record<string, unknown>>;
   }>;
 
@@ -103,19 +103,19 @@ export function createWorkshopTavernControlEntry(
   kind: 'binding',
   uid: number,
   data: WorkshopTavernCharacterBindingV1,
-): WorkshopTavernHostWorldbookEntryV1;
+): WorkshopTavernHostWorldbookEntry;
 export function createWorkshopTavernControlEntry(
   kind: 'ledger',
   uid: number,
   data: WorkshopTavernInstallationLedger,
   componentSelection?: WorkshopTavernComponentSelection,
-): WorkshopTavernHostWorldbookEntryV1;
+): WorkshopTavernHostWorldbookEntry;
 export function createWorkshopTavernControlEntry(
   kind: WorkshopTavernControlEntryKind,
   uid: number,
   data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedger,
   componentSelection?: WorkshopTavernComponentSelection,
-): WorkshopTavernHostWorldbookEntryV1 {
+): WorkshopTavernHostWorldbookEntry {
   const envelope = kind === 'binding'
     ? workshopTavernCharacterBindingCodec.encode(
       workshopTavernCharacterBindingDataSchemaV1.parse(data),
@@ -123,7 +123,7 @@ export function createWorkshopTavernControlEntry(
     : workshopTavernInstallationLedgerCodec.encode(
       workshopTavernInstallationLedgerDataSchemaV1.parse(data),
     );
-  const entry = workshopTavernWorldbookEntrySchemaV1.parse({
+  const entry = workshopTavernWorldbookEntrySchemaV2.parse({
     uid: z.number().int().nonnegative().safe().parse(uid),
     name: controlEntryName(kind),
     enabled: false,
@@ -151,6 +151,10 @@ export function createWorkshopTavernControlEntry(
       cooldown: null,
       delay: null,
     },
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    useGroupScoring: 'same_as_global',
   });
   let selectionEnvelope: ReturnType<
     typeof workshopTavernComponentSelectionCodec.encode
@@ -189,12 +193,12 @@ export function createWorkshopTavernControlEntry(
 }
 
 function controlEntryBaseMatches(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
   kind: WorkshopTavernControlEntryKind,
 ): boolean {
   const projection: Record<string, unknown> = { ...entry };
   delete projection.extra;
-  const parsed = workshopTavernWorldbookEntrySchemaV1.safeParse(projection);
+  const parsed = workshopTavernWorldbookEntrySchemaV2.safeParse(projection);
   return parsed.success
     && entry.name === controlEntryName(kind)
     && entry.enabled === false
@@ -208,7 +212,7 @@ function controlEntryBaseMatches(
 }
 
 function readWorkshopExtra(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
 ): unknown {
   const extra = entry.extra;
   if (typeof extra !== 'object' || extra === null || Array.isArray(extra)) {
@@ -227,7 +231,7 @@ function readWorkshopExtra(
 }
 
 export function decodeWorkshopTavernBindingEntry(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
 ): WorkshopTavernCharacterBindingV1 | null {
   if (!controlEntryBaseMatches(entry, 'binding')) return null;
   const decoded = workshopTavernCharacterBindingCodec.safeDecode(
@@ -237,7 +241,7 @@ export function decodeWorkshopTavernBindingEntry(
 }
 
 export function decodeWorkshopTavernLedgerEntry(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
 ): WorkshopTavernInstallationLedger | null {
   if (!controlEntryBaseMatches(entry, 'ledger')) return null;
   const decoded = workshopTavernInstallationLedgerCodec.safeDecode(
@@ -255,7 +259,7 @@ export type WorkshopTavernComponentSelectionInspection =
   }>;
 
 export function inspectWorkshopTavernComponentSelectionEntry(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
 ): WorkshopTavernComponentSelectionInspection {
   if (!controlEntryBaseMatches(entry, 'ledger')) return { status: 'invalid' };
   const extra = entry.extra;

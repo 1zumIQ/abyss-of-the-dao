@@ -1,10 +1,10 @@
 import {
+  normalizeWorkshopTavernSnapshot,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
-  workshopTavernSnapshotSchemaV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernObservedWorldbookEntryV1,
-  type WorkshopTavernSnapshotV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
+  type WorkshopTavernSnapshotV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { decodeBoundedLocalJsonBytes, type LocalJsonObject } from './bounded-json';
@@ -47,7 +47,7 @@ function freezeTree<Value>(value: Value): Readonly<Value> {
  * Built-in identity never hashes this lossy shape; it uses contentIdentity.
  */
 function toCompatibilityWorldbookRecord(
-  entry: WorkshopTavernObservedWorldbookEntryV1,
+  entry: WorkshopTavernObservedWorldbookEntryV2,
 ): LocalJsonObject {
   return {
     id: entry.uid,
@@ -74,7 +74,7 @@ function toCompatibilityRegexRecord(
 }
 
 function projectWorldbook(
-  entry: WorkshopTavernObservedWorldbookEntryV1,
+  entry: WorkshopTavernObservedWorldbookEntryV2,
   sourceIndex: number,
 ): LocalWorldbookProjectionV1 {
   return Object.freeze({
@@ -96,7 +96,7 @@ function projectWorldbook(
 function projectRegex(
   regex: WorkshopTavernObservedRegexV1,
   sourceIndex: number,
-  execution: WorkshopTavernSnapshotV1['environment']['regexExecution'],
+  execution: WorkshopTavernSnapshotV2['environment']['regexExecution'],
 ): LocalRegexProjectionV1 {
   return Object.freeze({
     kind: 'regex',
@@ -127,8 +127,7 @@ function projectRegex(
 export function createLocalSnapshotFromWorkshopTavern(
   input: unknown,
 ): LocalSnapshotV1 {
-  const snapshot: WorkshopTavernSnapshotV1 =
-    workshopTavernSnapshotSchemaV1.parse(input);
+  const snapshot = normalizeWorkshopTavernSnapshot(input);
   return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot);
 }
 
@@ -138,7 +137,7 @@ export function createLocalSnapshotFromWorkshopTavern(
  * clone on the memory-sensitive Tavern ingress path.
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
-  snapshot: WorkshopTavernSnapshotV1,
+  snapshot: WorkshopTavernSnapshotV2,
 ): LocalSnapshotV1 {
   const localEntries = snapshot.worldbookEntries.length
     + snapshot.regexes.length

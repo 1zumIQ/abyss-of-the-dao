@@ -7,6 +7,7 @@ import {
   relationsGraphRule,
   resourceReferencesRule,
   submissionSchemaRule,
+  tavernInstallabilityRule,
   unusedAssetsRule,
 } from './rules';
 import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
@@ -16,6 +17,7 @@ export const activeWorkshopValidationRuleset = createValidationRulesetRegistry({
   rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
   rules: [
     { definition: submissionSchemaRule, severity: 'error' },
+    { definition: tavernInstallabilityRule, severity: 'error' },
     { definition: packageIdentitySemverRule, severity: 'error' },
     { definition: relationsGraphRule, severity: 'error' },
     { definition: resourceReferencesRule, severity: 'error' },

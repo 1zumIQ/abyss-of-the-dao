@@ -4,8 +4,8 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernObservedRegexSchemaV1,
-  workshopTavernObservedWorldbookEntrySchemaV1,
-  workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnosticV1,
@@ -21,7 +21,7 @@ import {
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
-  type WorkshopTavernHostWorldbookEntryV1,
+  type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
 const HOST_OPERATION_TIMEOUT_MS = 20_000;
@@ -72,7 +72,7 @@ export type WorkshopTavernControlEntryScan =
   | Readonly<{
     kind: 'binding' | 'ledger';
     status: 'valid';
-    entry: WorkshopTavernHostWorldbookEntryV1;
+    entry: WorkshopTavernHostWorldbookEntry;
   }>
   | Readonly<{
     kind: 'binding' | 'ledger';
@@ -91,7 +91,7 @@ export type WorkshopTavernOwnershipScan = Readonly<{
 }>;
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
-  entries: readonly WorkshopTavernHostWorldbookEntryV1[];
+  entries: readonly WorkshopTavernHostWorldbookEntry[];
   rawFingerprint: string;
 }>;
 export type WorkshopTavernCharacterRegexTarget = Readonly<{
@@ -169,7 +169,7 @@ export type WorkshopTavernAdapter = Readonly<{
   replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
-    entries: readonly WorkshopTavernHostWorldbookEntryV1[],
+    entries: readonly WorkshopTavernHostWorldbookEntry[],
   ): Promise<void>;
   rebindCurrentCharacter(
     expectedCharacterId: string,
@@ -330,14 +330,14 @@ function projectControlledWorldbookExtra(
 function normalizeWorldbookEntry(
   input: unknown,
   diagnostic: WorkshopTavernFailureDiagnosticV1,
-): WorkshopTavernHostWorldbookEntryV1 {
+): WorkshopTavernHostWorldbookEntry {
   const raw = recordOrEmpty(input);
   const strategy = recordOrEmpty(raw.strategy);
   const secondary = recordOrEmpty(strategy.keys_secondary);
   const position = recordOrEmpty(raw.position);
   const recursion = recordOrEmpty(raw.recursion);
   const effect = recordOrEmpty(raw.effect);
-  const parsed = workshopTavernObservedWorldbookEntrySchemaV1.safeParse({
+  const parsed = workshopTavernObservedWorldbookEntrySchemaV2.safeParse({
     uid: raw.uid,
     name: raw.name,
     enabled: raw.enabled,
@@ -369,6 +369,10 @@ function normalizeWorldbookEntry(
       cooldown: normalizeNullablePositiveNumber(effect.cooldown),
       delay: normalizeNullablePositiveNumber(effect.delay),
     },
+    group: raw.group ?? '',
+    groupOverride: raw.groupOverride ?? false,
+    groupWeight: normalizeFiniteNumber(raw.groupWeight ?? 100, 100),
+    useGroupScoring: raw.useGroupScoring ?? 'same_as_global',
   });
   if (!parsed.success) {
     const field = parsed.error.issues.some(
@@ -657,11 +661,11 @@ async function readRegexExecution(
 }
 
 function toHostWorldbookEntry(
-  entry: WorkshopTavernHostWorldbookEntryV1,
+  entry: WorkshopTavernHostWorldbookEntry,
 ): Readonly<Record<string, unknown>> {
   const projection: Record<string, unknown> = { ...entry };
   delete projection.extra;
-  const parsed = workshopTavernWorldbookEntrySchemaV1.parse(projection);
+  const parsed = workshopTavernWorldbookEntrySchemaV2.parse(projection);
   const extra = projectControlledWorldbookExtra(entry.extra);
   return {
     uid: parsed.uid,
@@ -685,6 +689,12 @@ function toHostWorldbookEntry(
       delay_until: parsed.recursion.delayUntil,
     },
     effect: { ...parsed.effect },
+    group: parsed.group,
+    groupOverride: parsed.groupOverride,
+    groupWeight: parsed.groupWeight,
+    useGroupScoring: parsed.useGroupScoring === 'same_as_global'
+      ? null
+      : parsed.useGroupScoring,
     ...(extra === undefined ? {} : { extra }),
   };
 }
@@ -871,7 +881,7 @@ export function createSillyTavernWorkshopAdapter(
             });
             const strictEntry: Record<string, unknown> = { ...entry };
             delete strictEntry.extra;
-            if (!workshopTavernWorldbookEntrySchemaV1.safeParse(strictEntry).success) {
+            if (!workshopTavernWorldbookEntrySchemaV2.safeParse(strictEntry).success) {
               controls.push({ kind, status: 'invalid' });
               continue;
             }
@@ -1076,7 +1086,7 @@ export function createSillyTavernWorkshopAdapter(
     async replaceWorldbook(
       name: string,
       expected: WorkshopTavernWorldbookProjection | null,
-      entries: readonly WorkshopTavernHostWorldbookEntryV1[],
+      entries: readonly WorkshopTavernHostWorldbookEntry[],
     ): Promise<void> {
       const parsedName = worldbookNameSchema.parse(name);
       const snapshot = await withDiagnostic(

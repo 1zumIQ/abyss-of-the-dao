@@ -93,4 +93,49 @@ describe('ValidationReport review semantics', () => {
       `href="/workshop/review/submissions/${submissionId}?section=validation"`,
     );
   });
+
+  it('shows installability code, message, entry locator, and rule identity', () => {
+    const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab6';
+    const markup = renderToStaticMarkup(
+      <ValidationReport
+        onSelectSection={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        validation={{
+          rulesetVersion: '2026-09-01.v1',
+          summary: {
+            errorCount: 1,
+            warningCount: 0,
+            infoCount: 0,
+            gate: 'blocked',
+          },
+          findingCount: 1,
+          evidence: { isStale: false, staleReasons: [] },
+        }}
+        findings={{
+          kind: 'validation',
+          total: 1,
+          nextOffset: null,
+          items: [{
+            source: 'validation',
+            ruleId: 'tavern.installability',
+            ruleVersion: '1',
+            code: 'worldbook_match_whole_words_unsupported',
+            severity: 'error',
+            message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+            locator: {
+              area: 'entries',
+              target: { kind: 'entry', entryId },
+              pointer: '/content/worldbook/extensions/match_whole_words',
+            },
+            relatedLocators: [],
+          }],
+        }}
+      />,
+    );
+
+    expect(markup).toContain('worldbook_match_whole_words_unsupported');
+    expect(markup).toContain('当前 Tavern 安装接口不能保留“全词匹配”设置。');
+    expect(markup).toContain(entryId);
+    expect(markup).toContain('tavern.installability');
+  });
 });
