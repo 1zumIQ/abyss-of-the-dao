@@ -226,6 +226,19 @@ describe('ModalEntryLayout', () => {
     act(() => {
       vi.advanceTimersByTime(200);
     });
+
+    fireEvent.wheel(dialog, { deltaY: 80 });
+    content.scrollTop = 60;
+    fireEvent.scroll(content);
+    fireEvent.wheel(dialog, { deltaY: -80 });
+    content.scrollTop = 0;
+    fireEvent.scroll(content);
+    fireEvent.wheel(dialog, { deltaY: -20 });
+    expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
     fireEvent.wheel(dialog, { deltaY: -20 });
     expect(screen.getByRole('button', { name: '阅读正文' })).toBeInTheDocument();
   });
