@@ -933,7 +933,7 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('restores the mobile modal when a fast long pull crosses the compact anchor', async () => {
+  it('requires a new pull from the top before restoring the mobile modal', async () => {
     setViewportWidth(390);
     renderShell();
     await waitForPreferenceHydration();
@@ -956,7 +956,22 @@ describe('CharacterModalShell', () => {
         touches: [{ clientX: 220, clientY: 520 }],
       });
 
-      expect(touchMoveResult).toBe(false);
+      expect(touchMoveResult).toBe(true);
+      expect(content.scrollTop).toBe(188);
+      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
+
+      content.scrollTop = 0;
+      fireEvent.scroll(content);
+      expect(screen.queryByRole('button', { name: '展开详情' })).not.toBeInTheDocument();
+      fireEvent.touchEnd(dialog);
+
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 220 }] });
+      const boundaryPullResult = fireEvent.touchMove(dialog, {
+        cancelable: true,
+        touches: [{ clientX: 220, clientY: 246 }],
+      });
+
+      expect(boundaryPullResult).toBe(false);
       expect(content.scrollTop).toBe(0);
       expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
     } finally {

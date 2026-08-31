@@ -97,7 +97,11 @@ export function useModalVerticalCover({
   const transitionGuardRef = useRef(false);
   const transitionTimeoutRef = useRef<number | null>(null);
   const layoutFrameRef = useRef<number | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    scrollTop: number;
+  } | null>(null);
   const touchDirectionRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
   const previousResetKeyRef = useRef(resetKey);
   const onModeChangeRef = useRef(onModeChange);
@@ -281,8 +285,7 @@ export function useModalVerticalCover({
     }
     if (modeRef.current === 'compact' && event.deltaY < 0) {
       const scrollTop = contentRef.current?.scrollTop ?? 0;
-      if (scrollTop <= EXPAND_SCROLL_TOLERANCE
-        || scrollTop + event.deltaY <= EXPAND_SCROLL_TOLERANCE) {
+      if (scrollTop <= EXPAND_SCROLL_TOLERANCE) {
         expand();
         if (event.cancelable) event.preventDefault();
       }
@@ -293,7 +296,11 @@ export function useModalVerticalCover({
     if (!isCoverViewport) return;
     const touch = event.touches[0];
     if (!touch) return;
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      scrollTop: contentRef.current?.scrollTop ?? 0,
+    };
     touchDirectionRef.current = 'none';
   }, [isCoverViewport]);
 
@@ -325,17 +332,25 @@ export function useModalVerticalCover({
     }
     if (modeRef.current === 'expanded' && moveExpandedContent(deltaY)) {
       if (event.cancelable) event.preventDefault();
-      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+      touchStartRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        scrollTop: contentRef.current?.scrollTop ?? 0,
+      };
       return;
     }
-    if (modeRef.current === 'compact' && deltaY < -EXPAND_TOUCH_PULL_DISTANCE) {
-      const scrollTop = contentRef.current?.scrollTop ?? 0;
-      if (scrollTop <= EXPAND_SCROLL_TOLERANCE
-        || scrollTop + deltaY <= EXPAND_SCROLL_TOLERANCE) {
-        expand();
-        if (event.cancelable) event.preventDefault();
-        touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-      }
+    if (
+      modeRef.current === 'compact'
+      && start.scrollTop <= EXPAND_SCROLL_TOLERANCE
+      && deltaY < -EXPAND_TOUCH_PULL_DISTANCE
+    ) {
+      expand();
+      if (event.cancelable) event.preventDefault();
+      touchStartRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        scrollTop: contentRef.current?.scrollTop ?? 0,
+      };
     }
   }, [expand, isCoverViewport, moveExpandedContent]);
 
@@ -356,8 +371,7 @@ export function useModalVerticalCover({
       if (hasReachedCompactAnchor(content.scrollTop)) collapse();
       return;
     }
-    if (content.scrollTop <= EXPAND_SCROLL_TOLERANCE) expand();
-  }, [collapse, expand, hasReachedCompactAnchor, isCoverViewport]);
+  }, [collapse, hasReachedCompactAnchor, isCoverViewport]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
