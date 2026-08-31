@@ -1672,6 +1672,54 @@ describe('Workshop Tavern controller', () => {
     );
   });
 
+  it('rejects a non-writable preserved Worldbook before a Regex mutation', async () => {
+    const adapter = new FakeAdapter();
+    const ordinaryRegex = builtinRegex(0, 'ordinary-target');
+    adapter.state = { ...adapter.state, regexes: [ordinaryRegex] };
+    const harness = createHarness(adapter);
+    const initialSnapshot = await capture(harness);
+    await apply(
+      harness,
+      plan(initialSnapshot.snapshotId),
+      'action_apply_non_writable_preserved_install_01',
+    );
+    adapter.calls.length = 0;
+    adapter.state = {
+      ...adapter.state,
+      worldbooks: adapter.state.worldbooks.map((worldbook) => ({
+        ...worldbook,
+        entries: worldbook.entries.map((candidate) => (
+          candidate.name.startsWith('[MOD]')
+            ? { ...candidate, groupWeight: 0 }
+            : candidate
+        )),
+      })),
+    };
+
+    const snapshot = await capture(harness);
+    const selectedPlan = withCardRegexes(
+      plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }),
+      [ordinaryRegexChange(snapshot, ordinaryRegex, false)],
+    );
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_non_writable_preserved_01',
+      plan: selectedPlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'apply-preflight', field: 'worldbook' },
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.regexes).toEqual([ordinaryRegex]);
+  });
+
   it('keeps a verified apply successful when runtime refresh fails visibly', async () => {
     const refreshError = new Error('runtime refresh failure');
     const harness = createHarness();
