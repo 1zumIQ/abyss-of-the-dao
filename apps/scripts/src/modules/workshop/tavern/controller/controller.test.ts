@@ -5,6 +5,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
@@ -1718,6 +1719,49 @@ describe('Workshop Tavern controller', () => {
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([ordinaryRegex]);
+  });
+
+  it('rejects a 257th character Worldbook binding before any Tavern write', async () => {
+    const adapter = new FakeAdapter();
+    const existingNames = Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks },
+      (_, index) => `Existing ${index + 1}`,
+    );
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: null, additional: existingNames },
+      worldbooks: existingNames.map((name) => ({ name, entries: [] })),
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_binding_limit_01',
+      plan: selectedPlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(selectedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'apply-preflight',
+        field: 'worldbook-bindings',
+      },
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.bindings).toEqual({
+      primary: null,
+      additional: existingNames,
+    });
+    expect(adapter.state.worldbooks).toHaveLength(
+      WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks,
+    );
   });
 
   it('keeps a verified apply successful when runtime refresh fails visibly', async () => {

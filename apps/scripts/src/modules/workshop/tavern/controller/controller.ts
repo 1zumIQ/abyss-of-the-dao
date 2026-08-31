@@ -47,6 +47,7 @@ import type {
 import {
   WorkshopTavernAdapterError,
   WorkshopTavernMutationConflictError,
+  workshopTavernCharacterBindingsSchema,
 } from '../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
@@ -253,7 +254,7 @@ class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
       WorkshopTavernFailureField,
-      'plan' | 'regexes' | 'worldbook'
+      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings'
     >,
     message: string,
   ) {
@@ -1886,7 +1887,7 @@ function buildTargetState(
       entry: Object.freeze({ ...source.entry, enabled: state.enabled }),
     });
   });
-  const targetBindings = prepared.capture.managedWorldbook?.bound === true
+  const candidateBindings = prepared.capture.managedWorldbook?.bound === true
     ? prepared.capture.state.bindings
     : {
         ...prepared.capture.state.bindings,
@@ -1897,6 +1898,16 @@ function buildTargetState(
           prepared.target.managedName,
         ],
       };
+  const parsedBindings = workshopTavernCharacterBindingsSchema.safeParse(
+    candidateBindings,
+  );
+  if (!parsedBindings.success) {
+    targetMaterializationFailure(
+      'worldbook-bindings',
+      'Target character Worldbook bindings cannot be written exactly',
+    );
+  }
+  const targetBindings = parsedBindings.data;
   return Object.freeze({
     characterId: prepared.capture.characterId,
     blocked: false,

@@ -99,6 +99,10 @@ function persistedWorldbookEntry(
     sticky: null,
     cooldown: null,
     delay: null,
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    useGroupScoring: null,
     ...overrides,
   };
 }
@@ -131,6 +135,10 @@ function projectedWorldbookEntry(
       delay_until: null,
     },
     effect: { sticky: null, cooldown: null, delay: null },
+    group: raw.group,
+    groupOverride: raw.groupOverride,
+    groupWeight: raw.groupWeight,
+    useGroupScoring: raw.useGroupScoring,
   };
 }
 
@@ -2023,7 +2031,15 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it('waits for the exact Worldbook persistence event before completing a write', async () => {
-    const persistedData = { entries: { 1: persistedWorldbookEntry() } };
+    const groupFields = {
+      group: 'weighted-group',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true,
+    };
+    const persistedData = {
+      entries: { 1: persistedWorldbookEntry(groupFields) },
+    };
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const eventOn = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
       listeners.set(event, listener);
@@ -2065,7 +2081,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
     )(
       'Primary',
-      [projectedWorldbookEntry()],
+      [projectedWorldbookEntry(groupFields)],
       { render: 'debounced' },
       persistedData,
     ).then((result) => {

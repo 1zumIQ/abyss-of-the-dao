@@ -37,7 +37,7 @@ const worldbookNameSchema = z.string()
   .min(1)
   .max(1_024)
   .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
-const characterBindingsSchema = z.strictObject({
+export const workshopTavernCharacterBindingsSchema = z.strictObject({
   primary: worldbookNameSchema.nullable(),
   additional: z.array(worldbookNameSchema)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks)
@@ -66,7 +66,7 @@ const worldbookSnapshotSchema = z.discriminatedUnion('status', [
   }),
 ]);
 export type WorkshopTavernCharacterBindings = z.infer<
-  typeof characterBindingsSchema
+  typeof workshopTavernCharacterBindingsSchema
 >;
 export type WorkshopTavernControlEntryScan =
   | Readonly<{
@@ -813,7 +813,7 @@ export function createSillyTavernWorkshopAdapter(
         ),
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-bindings' },
-          async () => characterBindingsSchema.parse(
+          async () => workshopTavernCharacterBindingsSchema.parse(
             await withDeadline(host.getCharWorldbookNames('current')),
           ),
         ),
@@ -1125,8 +1125,8 @@ export function createSillyTavernWorkshopAdapter(
     ): Promise<void> {
       await withMutationConflict(() => host.rebindWorkshopCharacterWorldbooks(
         characterIdSchema.parse(expectedCharacterId),
-        characterBindingsSchema.parse(expectedBindings),
-        characterBindingsSchema.parse(targetBindings),
+        workshopTavernCharacterBindingsSchema.parse(expectedBindings),
+        workshopTavernCharacterBindingsSchema.parse(targetBindings),
       ));
     },
   });

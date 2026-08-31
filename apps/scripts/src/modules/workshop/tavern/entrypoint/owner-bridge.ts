@@ -553,6 +553,10 @@ function projectPersistedWorldbookEntry(
       cooldown: positiveOrNull(raw.cooldown),
       delay: positiveOrNull(raw.delay),
     },
+    group: raw.group,
+    groupOverride: raw.groupOverride,
+    groupWeight: raw.groupWeight,
+    useGroupScoring: raw.useGroupScoring,
     ...(raw.extra === undefined ? {} : { extra: raw.extra }),
   };
 }
