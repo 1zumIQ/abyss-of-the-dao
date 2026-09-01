@@ -119,13 +119,13 @@ describe('ValidationReport review semantics', () => {
             source: 'validation',
             ruleId: 'tavern.installability',
             ruleVersion: '1',
-            code: 'worldbook_match_whole_words_unsupported',
+            code: 'worldbook_primary_keywords_out_of_range',
             severity: 'error',
-            message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+            message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
             locator: {
               area: 'entries',
               target: { kind: 'entry', entryId },
-              pointer: '/content/worldbook/extensions/match_whole_words',
+              pointer: '/content/worldbook/keys',
             },
             relatedLocators: [],
           }],
@@ -133,8 +133,8 @@ describe('ValidationReport review semantics', () => {
       />,
     );
 
-    expect(markup).toContain('worldbook_match_whole_words_unsupported');
-    expect(markup).toContain('当前 Tavern 安装接口不能保留“全词匹配”设置。');
+    expect(markup).toContain('worldbook_primary_keywords_out_of_range');
+    expect(markup).toContain('世界书主关键词最多 256 项，且每项最多 4096 个字符。');
     expect(markup).toContain(entryId);
     expect(markup).toContain('tavern.installability');
   });

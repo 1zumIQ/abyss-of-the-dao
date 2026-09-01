@@ -1,5 +1,5 @@
 import type {
-  WorkshopTavernObservableEntryV1,
+  WorkshopTavernObservableEntryV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import type { LocalJsonObject } from './bounded-json';
@@ -30,7 +30,7 @@ const secondaryLogic = Object.freeze({
 
 function toRegexPlacements(
   source: Extract<
-    WorkshopTavernObservableEntryV1,
+    WorkshopTavernObservableEntryV2,
     { kind: 'regex' }
   >['content']['source'],
 ): number[] {
@@ -54,8 +54,7 @@ function toDymodRecursionDelay(value: number | null): boolean | number {
  * canonical representation, so host-assigned locators never look like edits.
  */
 export function projectWorkshopTavernObservableToCompatibilityContentV1(
-  observable: WorkshopTavernObservableEntryV1,
-  options: Readonly<{ outletName?: string }> = {},
+  observable: WorkshopTavernObservableEntryV2,
 ): LocalJsonObject {
   if (observable.kind === 'regex') {
     const content = observable.content;
@@ -65,7 +64,7 @@ export function projectWorkshopTavernObservableToCompatibilityContentV1(
       trimStrings: [...content.trimStrings],
       replaceString: content.replaceString,
       placement: toRegexPlacements(content.source),
-      substituteRegex: 0,
+      substituteRegex: content.substituteRegex,
       minDepth: content.minDepth,
       maxDepth: content.maxDepth,
       markdownOnly: content.destination.display,
@@ -93,12 +92,10 @@ export function projectWorkshopTavernObservableToCompatibilityContentV1(
       useProbability: true,
       depth: content.position.depth,
       selectiveLogic: secondaryLogic[content.strategy.keysSecondary.logic],
-      outlet_name: content.position.type === 'outlet'
-        ? options.outletName ?? ''
-        : '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
+      outlet_name: content.outletName,
+      group: content.group,
+      group_override: content.groupOverride,
+      group_weight: content.groupWeight,
       prevent_recursion: content.recursion.preventOutgoing,
       delay_until_recursion: toDymodRecursionDelay(
         content.recursion.delayUntil,
@@ -106,23 +103,25 @@ export function projectWorkshopTavernObservableToCompatibilityContentV1(
       scan_depth: content.strategy.scanDepth === 'same_as_global'
         ? null
         : content.strategy.scanDepth,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
+      match_whole_words: content.matchWholeWords,
+      use_group_scoring: content.useGroupScoring === 'same_as_global'
+        ? false
+        : content.useGroupScoring,
+      case_sensitive: content.caseSensitive,
+      automation_id: content.automationId,
       role: worldbookRole[content.position.role],
       vectorized: content.strategy.type === 'vectorized',
       sticky: content.effect.sticky,
       cooldown: content.effect.cooldown,
       delay: content.effect.delay,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
+      match_persona_description: content.matchPersonaDescription,
+      match_character_description: content.matchCharacterDescription,
+      match_character_personality: content.matchCharacterPersonality,
+      match_character_depth_prompt: content.matchCharacterDepthPrompt,
+      match_scenario: content.matchScenario,
+      match_creator_notes: content.matchCreatorNotes,
+      triggers: [...content.triggers],
+      ignore_budget: content.ignoreBudget,
     },
   };
 }

@@ -258,6 +258,14 @@ export function formatWorkshopManagedEntryMarkerV1(
 
 const worldbookKeywordSchema = z.string().max(4_096);
 const worldbookKeywordsSchema = z.array(worldbookKeywordSchema).max(256);
+const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
+  'normal',
+  'continue',
+  'impersonate',
+  'swipe',
+  'regenerate',
+  'quiet',
+])).max(6).refine((values) => new Set(values).size === values.length);
 
 export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   uid: nonNegativeSafeIntegerSchema,
@@ -312,6 +320,7 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
  */
 export const workshopTavernWorldbookEntrySchemaV2 =
   workshopTavernWorldbookEntrySchemaV1.extend({
+    outletName: boundedTextSchema,
     group: boundedTextSchema,
     groupOverride: z.boolean(),
     groupWeight: positiveSafeIntegerSchema,
@@ -319,6 +328,17 @@ export const workshopTavernWorldbookEntrySchemaV2 =
       z.literal('same_as_global'),
       z.boolean(),
     ]),
+    matchWholeWords: z.boolean().nullable(),
+    caseSensitive: z.boolean().nullable(),
+    automationId: boundedTextSchema,
+    matchPersonaDescription: z.boolean(),
+    matchCharacterDescription: z.boolean(),
+    matchCharacterPersonality: z.boolean(),
+    matchCharacterDepthPrompt: z.boolean(),
+    matchScenario: z.boolean(),
+    matchCreatorNotes: z.boolean(),
+    triggers: workshopTavernWorldbookTriggersSchema,
+    ignoreBudget: z.boolean(),
   });
 
 /** Bounded read model for values already accepted by the Tavern runtime. */
@@ -347,6 +367,7 @@ export const workshopTavernObservedWorldbookEntrySchemaV1 =
 
 export const workshopTavernObservedWorldbookEntrySchemaV2 =
   workshopTavernObservedWorldbookEntrySchemaV1.extend({
+    outletName: boundedTextSchema,
     group: boundedTextSchema,
     groupOverride: z.boolean(),
     groupWeight: finiteSafeNumberSchema,
@@ -354,6 +375,17 @@ export const workshopTavernObservedWorldbookEntrySchemaV2 =
       z.literal('same_as_global'),
       z.boolean(),
     ]),
+    matchWholeWords: z.boolean().nullable(),
+    caseSensitive: z.boolean().nullable(),
+    automationId: boundedTextSchema,
+    matchPersonaDescription: z.boolean(),
+    matchCharacterDescription: z.boolean(),
+    matchCharacterPersonality: z.boolean(),
+    matchCharacterDepthPrompt: z.boolean(),
+    matchScenario: z.boolean(),
+    matchCreatorNotes: z.boolean(),
+    triggers: workshopTavernWorldbookTriggersSchema,
+    ignoreBudget: z.boolean(),
   });
 
 function migrateWorkshopTavernObservedWorldbookEntryV1(
@@ -362,12 +394,24 @@ function migrateWorkshopTavernObservedWorldbookEntryV1(
   const entry = workshopTavernObservedWorldbookEntrySchemaV1.parse(input);
   return workshopTavernObservedWorldbookEntrySchemaV2.parse({
     ...entry,
+    outletName: '',
     group: '',
     groupOverride: false,
     groupWeight: 100,
     // The shipped V1 writer omitted this hidden field, so JS-Slash-Runner
     // persisted its actual null/default value rather than an explicit false.
     useGroupScoring: 'same_as_global',
+    matchWholeWords: null,
+    caseSensitive: null,
+    automationId: '',
+    matchPersonaDescription: false,
+    matchCharacterDescription: false,
+    matchCharacterPersonality: false,
+    matchCharacterDepthPrompt: false,
+    matchScenario: false,
+    matchCreatorNotes: false,
+    triggers: [],
+    ignoreBudget: false,
   });
 }
 
@@ -393,6 +437,12 @@ export const workshopTavernRegexSchemaV1 = z.strictObject({
   minDepth: z.number().int().safe().nullable(),
   maxDepth: z.number().int().safe().nullable(),
 });
+
+/** Current Regex write contract; the shipped V1 shape remains unchanged. */
+export const workshopTavernRegexSchemaV2 =
+  workshopTavernRegexSchemaV1.extend({
+    substituteRegex: z.number().int().min(0).max(2),
+  });
 
 /**
  * Character snapshots observe host-compatible identities and numeric behavior.
@@ -429,6 +479,12 @@ const workshopTavernRegexObservableContentSchemaV1 =
     scriptName: true,
     enabled: true,
   });
+const workshopTavernWorldbookObservableContentSchemaV2 =
+  workshopTavernObservedWorldbookEntrySchemaV2.omit({
+    uid: true,
+    name: true,
+    enabled: true,
+  });
 
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
@@ -449,6 +505,22 @@ export type WorkshopTavernObservableEntryV1 = z.infer<
   typeof workshopTavernObservableEntrySchemaV1
 >;
 
+export const workshopTavernObservableEntrySchemaV2 =
+  z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('worldbook'),
+      content: workshopTavernWorldbookObservableContentSchemaV2,
+    }),
+    z.strictObject({
+      kind: z.literal('regex'),
+      content: workshopTavernRegexObservableContentSchemaV1,
+    }),
+  ]);
+
+export type WorkshopTavernObservableEntryV2 = z.infer<
+  typeof workshopTavernObservableEntrySchemaV2
+>;
+
 export function createWorkshopTavernObservableEntryV1(
   input:
     | Readonly<{
@@ -461,6 +533,20 @@ export function createWorkshopTavernObservableEntryV1(
     }>,
 ): WorkshopTavernObservableEntryV1 {
   return workshopTavernObservableEntrySchemaV1.parse(input);
+}
+
+export function createWorkshopTavernObservableEntryV2(
+  input:
+    | Readonly<{
+      kind: 'worldbook';
+      content: z.input<typeof workshopTavernWorldbookObservableContentSchemaV2>;
+    }>
+    | Readonly<{
+      kind: 'regex';
+      content: z.input<typeof workshopTavernRegexObservableContentSchemaV1>;
+    }>,
+): WorkshopTavernObservableEntryV2 {
+  return workshopTavernObservableEntrySchemaV2.parse(input);
 }
 
 export function projectWorkshopTavernWorldbookObservableV1(
@@ -479,6 +565,22 @@ export function projectWorkshopTavernWorldbookObservableV1(
       recursion: parsed.recursion,
       effect: parsed.effect,
     },
+  });
+}
+
+export function projectWorkshopTavernWorldbookObservableV2(
+  input: WorkshopTavernObservedWorldbookEntryV1
+    | WorkshopTavernObservedWorldbookEntryV2,
+): WorkshopTavernObservableEntryV2 {
+  const current = workshopTavernObservedWorldbookEntrySchemaV2.safeParse(input);
+  const parsed = current.success
+    ? current.data
+    : migrateWorkshopTavernObservedWorldbookEntryV1(input);
+  return createWorkshopTavernObservableEntryV2({
+    kind: 'worldbook',
+    content: workshopTavernWorldbookObservableContentSchemaV2.strip().parse(
+      parsed,
+    ),
   });
 }
 
@@ -503,6 +605,47 @@ export function projectWorkshopTavernRegexObservableV1(
       substituteRegex: parsed.substituteRegex,
       minDepth: parsed.minDepth,
       maxDepth: parsed.maxDepth,
+    },
+  });
+}
+
+export function projectWorkshopTavernRegexObservableV2(
+  input: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV2,
+): WorkshopTavernObservableEntryV2 {
+  const parsed = workshopTavernObservedRegexSchemaV1.parse(input);
+  return createWorkshopTavernObservableEntryV2({
+    kind: 'regex',
+    content: {
+      findRegex: parsed.findRegex,
+      replaceString: parsed.replaceString,
+      trimStrings: parsed.trimStrings,
+      source: parsed.source,
+      destination: parsed.destination,
+      runOnEdit: parsed.runOnEdit,
+      substituteRegex: parsed.substituteRegex,
+      minDepth: parsed.minDepth,
+      maxDepth: parsed.maxDepth,
+    },
+  });
+}
+
+/** Explicitly preserves the shipped CardManifest V1 observable hash lineage. */
+export function projectWorkshopTavernObservableV2ToV1(
+  input: WorkshopTavernObservableEntryV2,
+): WorkshopTavernObservableEntryV1 {
+  const parsed = workshopTavernObservableEntrySchemaV2.parse(input);
+  if (parsed.kind === 'regex') {
+    return createWorkshopTavernObservableEntryV1(parsed);
+  }
+  return createWorkshopTavernObservableEntryV1({
+    kind: 'worldbook',
+    content: {
+      strategy: parsed.content.strategy,
+      position: parsed.content.position,
+      content: parsed.content.content,
+      probability: parsed.content.probability,
+      recursion: parsed.content.recursion,
+      effect: parsed.content.effect,
     },
   });
 }
@@ -1646,6 +1789,9 @@ export type WorkshopTavernObservedWorldbookEntryV2 = z.infer<
 >;
 export type WorkshopTavernRegexV1 = z.infer<
   typeof workshopTavernRegexSchemaV1
+>;
+export type WorkshopTavernRegexV2 = z.infer<
+  typeof workshopTavernRegexSchemaV2
 >;
 export type WorkshopTavernObservedRegexV1 = z.infer<
   typeof workshopTavernObservedRegexSchemaV1

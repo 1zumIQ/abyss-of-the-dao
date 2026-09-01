@@ -1,7 +1,7 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
-  projectWorkshopDymodRegexObservableV1,
-  projectWorkshopDymodWorldbookObservableV1,
+  projectWorkshopDymodRegexObservableV2,
+  projectWorkshopDymodWorldbookObservableV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import { z } from 'zod';
 
@@ -471,8 +471,8 @@ function controlledTavernContent(
   source: WorldbookEntryV1 | RegexEntryV1,
 ): LocalPreviewPackageControlledContentV1 {
   const observable = kind === 'regex'
-    ? projectWorkshopDymodRegexObservableV1(source)
-    : projectWorkshopDymodWorldbookObservableV1(source);
+    ? projectWorkshopDymodRegexObservableV2(source)
+    : projectWorkshopDymodWorldbookObservableV2(source);
   const compatibility = projectWorkshopTavernObservableToCompatibilityContentV1(
     observable,
   );

@@ -138,19 +138,21 @@ describe('localEntryIssues', () => {
     ]);
   });
 
-  it('accepts supported group behavior and locates real installability findings', () => {
+  it('accepts supported hidden behavior and locates target bounds', () => {
     expect(localEntryIssues(worldbookEntry({
       group: 'weighted-group',
       group_override: true,
       group_weight: 250,
       use_group_scoring: true,
+      match_whole_words: true,
+      match_scenario: true,
     }))).toEqual([]);
 
-    expect(localEntryIssues(worldbookEntry({
-      match_whole_words: true,
+    expect(localEntryIssues(worldbookEntry({}, {
+      keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
     }))).toEqual([{
-      pointer: '/content/worldbook/extensions/match_whole_words',
-      message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+      pointer: '/content/worldbook/keys',
+      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
     }]);
   });
 });

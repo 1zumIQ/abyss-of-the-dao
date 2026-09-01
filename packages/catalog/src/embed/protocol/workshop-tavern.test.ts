@@ -16,7 +16,10 @@ import {
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
+  projectWorkshopTavernRegexObservableV2,
+  projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV1,
+  projectWorkshopTavernWorldbookObservableV2,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
@@ -140,6 +143,18 @@ describe('Workshop Tavern protocol codecs', () => {
       groupOverride: true,
       groupWeight: 250,
       useGroupScoring: true as const,
+      outletName: '剧情出口',
+      matchWholeWords: true,
+      caseSensitive: false,
+      automationId: 'automation-1',
+      matchPersonaDescription: true,
+      matchCharacterDescription: true,
+      matchCharacterPersonality: true,
+      matchCharacterDepthPrompt: true,
+      matchScenario: true,
+      matchCreatorNotes: true,
+      triggers: ['normal', 'continue'] as const,
+      ignoreBudget: true,
     };
 
     expect(workshopTavernWorldbookEntrySchemaV1.safeParse(v2Entry).success)
@@ -665,6 +680,42 @@ describe('Workshop Tavern protocol codecs', () => {
       content: 'changed body',
     })).not.toEqual(baseline);
 
+    const currentDefaults = {
+      outletName: '',
+      matchWholeWords: null,
+      caseSensitive: null,
+      automationId: '',
+      matchPersonaDescription: false,
+      matchCharacterDescription: false,
+      matchCharacterPersonality: false,
+      matchCharacterDepthPrompt: false,
+      matchScenario: false,
+      matchCreatorNotes: false,
+      triggers: [] as Array<'normal'>,
+      ignoreBudget: false,
+    };
+    const currentBaseline = projectWorkshopTavernWorldbookObservableV2({
+      ...worldbook,
+      ...currentDefaults,
+      group: '',
+      groupOverride: false,
+      groupWeight: 100,
+      useGroupScoring: 'same_as_global',
+    });
+    const currentGrouped = projectWorkshopTavernWorldbookObservableV2({
+      ...worldbook,
+      ...currentDefaults,
+      group: '欧阳灵',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true,
+      matchScenario: true,
+    });
+    expect(currentGrouped).not.toEqual(currentBaseline);
+    expect(projectWorkshopTavernObservableV2ToV1(currentGrouped)).toEqual(
+      projectWorkshopTavernObservableV2ToV1(currentBaseline),
+    );
+
     const regex = {
       id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
       scriptName: 'Source locator',
@@ -694,6 +745,13 @@ describe('Workshop Tavern protocol codecs', () => {
       ...regex,
       substituteRegex: 2,
     })).not.toEqual(projectWorkshopTavernRegexObservableV1(regex));
+    expect(projectWorkshopTavernRegexObservableV2({
+      ...regex,
+      substituteRegex: 2,
+    })).not.toEqual(projectWorkshopTavernRegexObservableV2({
+      ...regex,
+      substituteRegex: 0,
+    }));
   });
 
   it('separates finite host observations from strict Workshop writes', () => {

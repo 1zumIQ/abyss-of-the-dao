@@ -1,7 +1,7 @@
 import {
   normalizeWorkshopTavernSnapshot,
-  projectWorkshopTavernRegexObservableV1,
-  projectWorkshopTavernWorldbookObservableV1,
+  projectWorkshopTavernRegexObservableV2,
+  projectWorkshopTavernWorldbookObservableV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernSnapshotV2,
@@ -54,8 +54,7 @@ function toCompatibilityWorldbookRecord(
     comment: entry.name,
     enabled: entry.enabled,
     ...projectWorkshopTavernObservableToCompatibilityContentV1(
-      projectWorkshopTavernWorldbookObservableV1(entry),
-      { outletName: entry.name },
+      projectWorkshopTavernWorldbookObservableV2(entry),
     ),
   };
 }
@@ -68,7 +67,7 @@ function toCompatibilityRegexRecord(
     scriptName: regex.scriptName,
     disabled: !regex.enabled,
     ...projectWorkshopTavernObservableToCompatibilityContentV1(
-      projectWorkshopTavernRegexObservableV1(regex),
+      projectWorkshopTavernRegexObservableV2(regex),
     ),
   };
 }
@@ -87,7 +86,7 @@ function projectWorldbook(
     enabled: entry.enabled,
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
-      value: projectWorkshopTavernWorldbookObservableV1(entry),
+      value: projectWorkshopTavernWorldbookObservableV2(entry),
     }),
     diagnostics: Object.freeze([]),
   });
@@ -113,7 +112,7 @@ function projectRegex(
     ),
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
-      value: projectWorkshopTavernRegexObservableV1(regex),
+      value: projectWorkshopTavernRegexObservableV2(regex),
     }),
     diagnostics: Object.freeze([]),
   });

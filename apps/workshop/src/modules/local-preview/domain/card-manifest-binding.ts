@@ -1,12 +1,13 @@
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
+  projectWorkshopTavernObservableV2ToV1,
   workshopTavernObservableHashPayloadV1,
-  type WorkshopTavernObservableEntryV1,
+  type WorkshopTavernObservableEntryV2,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
-  projectWorkshopDymodRegexObservableV1,
+  projectWorkshopDymodRegexObservableV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
   cardManifestCodec,
@@ -75,7 +76,7 @@ export type LocalRegexImplementationObservationV1 =
   | Readonly<{ kind: 'unavailable' }>;
 
 type LocalRegexObservableContentV1 = Extract<
-  WorkshopTavernObservableEntryV1,
+  WorkshopTavernObservableEntryV2,
   Readonly<{ kind: 'regex' }>
 >['content'];
 
@@ -315,7 +316,9 @@ async function computeLocalIdentityHash(
   const canonical = canonicalizeJson(
     identity.kind === 'source-record'
       ? identity.value
-      : workshopTavernObservableHashPayloadV1(identity.value),
+      : workshopTavernObservableHashPayloadV1(
+          projectWorkshopTavernObservableV2ToV1(identity.value),
+        ),
   );
   const bytes = new TextEncoder().encode(canonical);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
@@ -427,7 +430,7 @@ function regexObservableContent(
   try {
     const observable = identity.kind === 'tavern-observable'
       ? identity.value
-      : projectWorkshopDymodRegexObservableV1(identity.value);
+      : projectWorkshopDymodRegexObservableV2(identity.value);
     return observable.kind === 'regex' ? observable.content : null;
   } catch {
     return null;

@@ -7,6 +7,7 @@ import type {
 import {
   inspectWorkshopDymodTavernInstallability,
   projectWorkshopDymodRegexToTavernV1,
+  projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
   projectWorkshopDymodWorldbookToTavernV2,
 } from './tavern-projector';
@@ -119,12 +120,26 @@ describe('Workshop DYM Tavern projection', () => {
     ));
   });
 
-  it('projects the group behavior supported by the actual JS-Slash-Runner writer', () => {
+  it('projects every hidden field supported by the actual JS-Slash-Runner writer', () => {
     const source = worldbook();
+    source.extensions.position = 7;
+    source.position = 'after_char';
+    source.extensions.outlet_name = 'after-response';
     source.extensions.group = 'weighted-group';
     source.extensions.group_override = true;
     source.extensions.group_weight = 250;
     source.extensions.use_group_scoring = true;
+    source.extensions.match_whole_words = true;
+    source.extensions.case_sensitive = false;
+    source.extensions.automation_id = 'scene-transition';
+    source.extensions.match_persona_description = true;
+    source.extensions.match_character_description = true;
+    source.extensions.match_character_personality = true;
+    source.extensions.match_character_depth_prompt = true;
+    source.extensions.match_scenario = true;
+    source.extensions.match_creator_notes = true;
+    source.extensions.triggers = ['normal', 'swipe'];
+    source.extensions.ignore_budget = true;
 
     expect(inspectWorkshopDymodTavernInstallability({
       kind: 'worldbook',
@@ -135,10 +150,23 @@ describe('Workshop DYM Tavern projection', () => {
       marker,
       true,
     )).toMatchObject({
+      position: { type: 'outlet' },
+      outletName: 'after-response',
       group: 'weighted-group',
       groupOverride: true,
       groupWeight: 250,
       useGroupScoring: true,
+      matchWholeWords: true,
+      caseSensitive: false,
+      automationId: 'scene-transition',
+      matchPersonaDescription: true,
+      matchCharacterDescription: true,
+      matchCharacterPersonality: true,
+      matchCharacterDepthPrompt: true,
+      matchScenario: true,
+      matchCreatorNotes: true,
+      triggers: ['normal', 'swipe'],
+      ignoreBudget: true,
     });
     expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
       source,
@@ -158,51 +186,104 @@ describe('Workshop DYM Tavern projection', () => {
       groupWeight: 100,
       useGroupScoring: 'same_as_global',
     });
+
+    const source = worldbook();
+    source.extensions.automation_id = 'current-only';
+    expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
+      source,
+      marker,
+      true,
+    )).toBeNull();
   });
 
-  it('returns structured findings for settings absent from the supported API', () => {
+  it('normalizes inactive secondary keys without changing selective behavior', () => {
     const source = worldbook();
-    source.extensions.match_whole_words = true;
-    source.extensions.triggers = ['normal'];
+    source.selective = false;
+    source.secondary_keys = ['must remain inactive'];
 
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'worldbook',
+      content: source,
+    })).toEqual([]);
+    expect(projectWorkshopDymodWorldbookToTavernV2(
+      source,
+      marker,
+      true,
+    )).toMatchObject({
+      strategy: {
+        type: 'selective',
+        keys: ['example'],
+        keysSecondary: { logic: 'and_any', keys: [] },
+      },
+    });
+  });
+
+  it('returns structured findings from the current target resource limits', () => {
+    const primary = worldbook();
+    primary.keys = Array.from({ length: 257 }, (_, index) => `key-${index}`);
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'worldbook',
+      content: primary,
+    })).toEqual([{
+      code: 'worldbook_primary_keywords_out_of_range',
+      path: ['keys'],
+      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
+    }]);
+
+    const secondary = worldbook();
+    secondary.secondary_keys = ['x'.repeat(4_097)];
     expect(inspectWorkshopDymodTavernInstallability({
       kind: 'character',
-      content: source,
-    })).toEqual([
-      {
-        code: 'worldbook_match_whole_words_unsupported',
-        path: ['extensions', 'match_whole_words'],
-        message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
-      },
-      {
-        code: 'worldbook_triggers_unsupported',
-        path: ['extensions', 'triggers'],
-        message: '当前 Tavern 安装接口不能保留触发时机设置。',
-      },
-    ]);
-    expect(() => projectWorkshopDymodWorldbookToTavernV2(
-      source,
-      marker,
-      true,
-    )).toThrow('unavailable in the supported Tavern API');
-  });
+      content: secondary,
+    })).toEqual([{
+      code: 'worldbook_secondary_keywords_out_of_range',
+      path: ['secondary_keys', '0'],
+      message: '世界书次关键词最多 256 项，且每项最多 4096 个字符。',
+    }]);
 
-  it('fails closed for Regex substitution modes absent from the baseline API', () => {
-    const source = regex();
-    source.substituteRegex = 2;
+    const trimStrings = regex();
+    trimStrings.trimStrings = Array.from(
+      { length: 257 },
+      (_, index) => `trim-${index}`,
+    );
     expect(inspectWorkshopDymodTavernInstallability({
       kind: 'regex',
-      content: source,
+      content: trimStrings,
     })).toEqual([{
-      code: 'regex_substitute_mode_unsupported',
-      path: ['substituteRegex'],
-      message: '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+      code: 'regex_trim_strings_out_of_range',
+      path: ['trimStrings'],
+      message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
     }]);
+  });
+
+  it('accepts exact resource boundaries and current Regex substitution modes', () => {
+    const worldbookSource = worldbook();
+    worldbookSource.keys = Array.from(
+      { length: 256 },
+      () => 'x'.repeat(4_096),
+    );
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'worldbook',
+      content: worldbookSource,
+    })).toEqual([]);
+
+    const regexSource = regex();
+    regexSource.substituteRegex = 2;
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'regex',
+      content: regexSource,
+    })).toEqual([]);
     expect(() => projectWorkshopDymodRegexToTavernV1(
-      source,
+      regexSource,
       marker,
-      source.id,
+      regexSource.id,
       true,
-    )).toThrow('unavailable in the supported Tavern API');
+    )).toThrow('Tavern Regex V1');
+    expect(projectWorkshopDymodRegexToTavernV2(
+      regexSource,
+      marker,
+      regexSource.id,
+      true,
+    )).toMatchObject({ substituteRegex: 2 });
   });
 });

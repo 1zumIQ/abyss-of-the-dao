@@ -124,7 +124,7 @@ function builtinRegex(
     },
     destination: { display: true, prompt: true },
     runOnEdit: false,
-    substituteRegex: 0,
+    substituteRegex: index === 0 ? 0 : 2,
     minDepth: null,
     maxDepth: null,
   };
@@ -197,6 +197,18 @@ function entry(
     groupOverride: false,
     groupWeight: 100,
     useGroupScoring: 'same_as_global',
+    outletName: '',
+    matchWholeWords: null,
+    caseSensitive: null,
+    automationId: '',
+    matchPersonaDescription: false,
+    matchCharacterDescription: false,
+    matchCharacterPersonality: false,
+    matchCharacterDepthPrompt: false,
+    matchScenario: false,
+    matchCreatorNotes: false,
+    triggers: [],
+    ignoreBudget: false,
   };
 }
 
@@ -1558,11 +1570,29 @@ describe('Workshop Tavern controller', () => {
     const snapshot = decodeWorkshopTavernSnapshotBytes(captured.snapshotBytes);
     capturedSnapshots.set(snapshot.snapshotId, snapshot);
     const selectedPlan = plan(snapshot.snapshotId);
-    const groupedWorldbook = signedWorldbook();
-    groupedWorldbook.extensions.group = 'weighted-group';
-    groupedWorldbook.extensions.group_override = true;
-    groupedWorldbook.extensions.group_weight = 250;
-    groupedWorldbook.extensions.use_group_scoring = true;
+    const groupedWorldbookSource = signedWorldbook();
+    const groupedWorldbook = {
+      ...groupedWorldbookSource,
+      extensions: {
+        ...groupedWorldbookSource.extensions,
+        group: 'weighted-group',
+        group_override: true,
+        group_weight: 250,
+        use_group_scoring: true,
+        outlet_name: '剧情出口',
+        match_whole_words: true,
+        case_sensitive: false,
+        automation_id: 'automation-1',
+        match_persona_description: true,
+        match_character_description: true,
+        match_character_personality: true,
+        match_character_depth_prompt: true,
+        match_scenario: true,
+        match_creator_notes: true,
+        triggers: ['normal', 'continue'] as Array<'normal' | 'continue'>,
+        ignore_budget: true,
+      },
+    };
     registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
       entryId,
       kind: 'worldbook',
@@ -1609,6 +1639,18 @@ describe('Workshop Tavern controller', () => {
       groupOverride: true,
       groupWeight: 250,
       useGroupScoring: true,
+      outletName: '剧情出口',
+      matchWholeWords: true,
+      caseSensitive: false,
+      automationId: 'automation-1',
+      matchPersonaDescription: true,
+      matchCharacterDescription: true,
+      matchCharacterPersonality: true,
+      matchCharacterDepthPrompt: true,
+      matchScenario: true,
+      matchCreatorNotes: true,
+      triggers: ['normal', 'continue'],
+      ignoreBudget: true,
     });
     expect(ledgerEntry).toBeDefined();
     expect(ledgerEntry && inspectWorkshopTavernComponentSelectionEntry(ledgerEntry))
@@ -1631,10 +1673,7 @@ describe('Workshop Tavern controller', () => {
     const baselineWorldbook = signedWorldbook();
     const incompatibleWorldbook = {
       ...baselineWorldbook,
-      extensions: {
-        ...baselineWorldbook.extensions,
-        match_whole_words: true,
-      },
+      keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
     };
     registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
       entryId,
@@ -1667,7 +1706,7 @@ describe('Workshop Tavern controller', () => {
       expect.stringContaining('apply preparation'),
       expect.objectContaining({
         findings: [expect.objectContaining({
-          code: 'worldbook_match_whole_words_unsupported',
+          code: 'worldbook_primary_keywords_out_of_range',
         })],
       }),
     );
