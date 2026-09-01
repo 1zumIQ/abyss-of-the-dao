@@ -559,6 +559,22 @@ async function bindImplementationGroup(
 }
 
 describe('V1 exact local CardManifest binding', () => {
+  it('pins the shipped V1 Tavern observable hash domain', async () => {
+    const fixture = createTavernSnapshotFixture();
+
+    expect({
+      worldbook: await observableHash(
+        projectWorkshopTavernWorldbookObservableV1(fixture.worldbook),
+      ),
+      regex: await observableHash(
+        projectWorkshopTavernRegexObservableV1(fixture.regex),
+      ),
+    }).toEqual({
+      worldbook: 'sha256:d9f1ba9293503da8771d2767f007089c966fa7a52f4651f270544447ab594bf6',
+      regex: 'sha256:379ce8e08fe70965cd046ef928fdc782beac50fcd0decbb066a8f9406b0bf166',
+    });
+  });
+
   it('prepares immutable Registry name and Manifest hash facts once', async () => {
     const { catalog, pinnedIndex } = await prepareCatalog();
     expect(Object.isFrozen(catalog)).toBe(true);

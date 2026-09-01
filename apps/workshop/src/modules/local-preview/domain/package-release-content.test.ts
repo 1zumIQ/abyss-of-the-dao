@@ -21,6 +21,8 @@ import {
   LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1,
   LocalPreviewPackageContentInvariantError,
   createLocalPreviewPackageContentStateV1,
+  hasLocalPreviewPackageContentChangesV1,
+  hasLocalPreviewPackageWorkspaceChangesV1,
   localPreviewPackageContentEntryDetailSchemaV1,
   projectLocalPreviewPackageBodyIntentV1,
   projectLocalPreviewPackageContentEntryDetailV1,
@@ -417,6 +419,45 @@ describe('local PackageRelease controlled content', () => {
       .toMatchObject({ actualContentStatus: 'exact' });
     expect(inherited.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
       .toMatchObject({ actualContentStatus: 'modified-package-content' });
+  });
+
+  it('projects an inherited-to-explicit group-scoring restore as a body change', () => {
+    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+      createTavernState('Original body', '', 0, 'same_as_global'),
+      WORLDBOOK_ENTRY_ID,
+    );
+    const inventory = projectLocalPreviewPackageContentInventoryV1(restored);
+
+    expect(inventory.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
+      .toMatchObject({
+        actualContentStatus: 'modified-package-content',
+        proposedContentStatus: 'exact',
+        contentChangedFromActual: true,
+      });
+    expect(projectLocalPreviewPackageBodyIntentV1(restored).entries.find(
+      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
+    )).toEqual({
+      entryId: WORLDBOOK_ENTRY_ID,
+      kind: 'worldbook',
+      body: { mode: 'restore-signed' },
+    });
+    expect(hasLocalPreviewPackageContentChangesV1(inventory)).toBe(true);
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(inventory)).toBe(true);
+
+    const unchangedInventory = projectLocalPreviewPackageContentInventoryV1(
+      restoreLocalPreviewPackageEntryOriginalV1(
+        createTavernState('Original body', '', 0, false),
+        WORLDBOOK_ENTRY_ID,
+      ),
+    );
+    expect(unchangedInventory.entries.find(
+      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
+    )).toMatchObject({
+      actualContentStatus: 'exact',
+      proposedContentStatus: 'exact',
+      contentChangedFromActual: false,
+    });
+    expect(hasLocalPreviewPackageContentChangesV1(unchangedInventory)).toBe(false);
   });
 
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {
