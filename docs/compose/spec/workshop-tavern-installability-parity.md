@@ -1,14 +1,72 @@
 ---
 feature: workshop-tavern-installability-parity
-status: in-progress
+status: delivered
 updated: 2026-09-01
 branch: dev-cf
 commits:
+  - 688763e307abac6665e716ea6e197c76bf494c78
+  - 2248ecd11
+  - c61dc39746c8941baab65d44dae68eb308450adb
+  - b8deed923
 ---
 
 # Workshop Tavern 安装与发布准入对齐
 
 ## Report
+
+### Delivered
+
+- 在 Catalog 建立唯一的 Tavern V2 projection/installability owner；同一 projection result 同时供作者
+  本地校验、Tavern JSON 导入、后端 Validation Ruleset、审核持久 finding 和 Scripts Controller
+  mutation 前 fail-closed 检查使用。
+- 冻结已发布 Worldbook、Regex、snapshot 与 observable hash V1；在未发布 V2 中补齐 Worldbook
+  hidden fields、group/group-scoring、Outlet、匹配/trigger/ignore-budget 与 Regex
+  substituteRegex，并完成 target→host raw→持久状态→readback 的完整投影。
+- 修正 Tavern strategy 规范化、不可表达的 vectorized/secondary 组合、secondary logic 编辑器文案，
+  以及本地 PackageRelease 的完整 V2 identity。preserve-current 的开关变化不再误报正文变化，
+  restore-signed 则继续按完整 V2 identity 判断正文漂移并失败关闭无效 body intent。
+- CardManifest V1 只在唯一兼容边界显式降投影；没有重建、替换或迁移任何线上 manifest、作品或
+  ReleaseDocument。chongxingroup 被证明是 group 的内容值，不是另一宿主字段。
+
+### Verification
+
+- pnpm check：53/53 tasks；Workshop 524 files / 4108 tests；module boundaries 覆盖 3533 个
+  production sources。
+- pnpm build:cloudflare：5/5 delivery-unit builds。构建产生的 20 个 catalog generatedAt
+  时间戳 diff 经逐项确认只含时间噪声并还原，最终工作树干净。
+- focused suites：Catalog 42 files / 265 tests，Scripts 52 files / 572 tests；V1 固定 observable
+  hash、V1→V2 reader、V2 hidden-field round-trip、Controller mutation 前失败关闭和完整 readback
+  均有回归。
+- git diff --check 688763e30^..b8deed923、Catalog/Scripts/Workshop typecheck 与 lint 均通过。
+
+### Independent review and complexity
+
+最终 fresh reviewer 对四个实现提交给出“无发现”。此前独立审查发现并推动修复了两个 current
+identity 丢失点和一个“无效正文 + 仅改开关”误报点；最终复审确认：当前准入只有一个 projection
+owner，当前内容只有一个 V2 equality owner，V1 降投影只有一个兼容边界。没有新增 raw writer、
+capability negotiation、双写、第二 validator/状态机、兼容 facade、数据库 migration 或页面专用
+准入层；新增复杂度与跨版本契约边界相称。
+
+### Journey
+
+- 从 Production 安装失败追到 JS-Slash-Runner 公开类型与实际 writer/readback 的能力差异，而非处置
+  线上作品。
+- 从最初 group 假阴性扩展检查到同源 hidden fields、Regex substitute mode、strategy 与本地 identity，
+  避免只修单个作品。
+- 用失败回归先证明 projector、导入、规则、Controller 和 PackageRelease 的真实分叉，再收敛到单一
+  projection result。
+- 保留已发布 V1，直接修正用户确认从未发布的 V2，并用显式 V2→V1 边界守住历史 hash。
+- 完成 focused、全仓、构建和四轮独立审查；没有执行任何远端写入、部署、发布或 Production 修改。
+
+### Remaining proof boundaries
+
+- 未在真实 SillyTavern/TauriTavern + JS-Slash-Runner 宿主执行端到端安装，也未做真实 iframe 的
+  Workshop/Scripts 混合版本浏览器验证。
+- 未部署 Preview/Production，未发布 Scripts CDN，也未读写 Registry、R2、Neon、Installation Ledger
+  或线上作品。因此本报告证明本地源码、契约、测试和 Cloudflare build 对齐，不把它冒充为真实宿主
+  或 Production 发布读回证明。
+- V2 从未发布这一生命周期前提来自用户明确确认；未来发布仍须按本规格的 Workshop reader first、
+  Scripts writer second 顺序执行并做真实宿主读回。
 
 ## [S1] Problem
 
@@ -149,11 +207,11 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 
 ## Tasks
 
-- [ ] T1: 让当前 projector 拥有准入结果并建立失败回归 — acceptance: 全部已证实支持字段无 finding，256/4096 边界通过，超一项和不可表达的 strategy 组合在 owner 处得到稳定 code/path/message，当前 projector 不再存在第二套条件 (covers: S2.1, S2.3)
-- [ ] T2: 补齐冻结 V1 之外的当前 V2 协议 — acceptance: V1 schema/bytes/hash 不变，Worldbook V2 包含全部隐藏字段，Regex V2 包含 substitute mode，snapshot V1 迁移为完整默认 V2，当前 V2 round-trip 且未来/非 canonical 失败关闭 (covers: S2.2, S2.5; depends: T1)
-- [ ] T3: 对齐 Scripts adapter、owner bridge 与 Controller — acceptance: 全部 V2 字段和 substitute mode 在 target、host raw、持久化确认和最终 readback 中一致；constant 优先、selective=false 保持实际激活语义、不可表达组合在任何 mutation 前失败关闭 (covers: S2.1, S2.2, S2.3; depends: T2)
-- [ ] T4: 对齐作者本地校验与 Tavern JSON 导入 — acceptance: 支持字段不再误报，超限/不可表达组合在编辑器 pointer/来源 JSON path 上由同一 owner 阻止，导入 candidate 保留完整发布字段；编辑器三态和次关键词逻辑文案准确 (covers: S2.1, S2.3; depends: T1)
-- [ ] T5: 对齐 Validation Ruleset 与审核详情 — acceptance: backend 与审核详情只报告 projection-derived finding，支持字段通过，超限 entry 以既有持久 finding transport 阻止发布 (covers: S2.1, S2.3; depends: T1)
-- [ ] T6: 修复 current 本地内容身份 — acceptance: group、group-scoring 三态、Outlet、匹配、trigger、ignore-budget 与 substitute mode 的本地变化均成为 PackageRelease modified；CardManifest V1 历史 hash fixture 保持不变且无需更新线上 manifest (covers: S2.4; depends: T2)
-- [ ] T7: 完成工程验证与稳定文档 — acceptance: focused suites、root check、module boundaries 与 Cloudflare build 在最终实现上有新鲜结果，schema-evolution 登记准确且无线上写入 (covers: S2.2, S2.5; depends: T3, T4, T5, T6)
-- [ ] T8: 完成独立规格/正确性/复杂度审查 — acceptance: fresh reviewer 对所有 acceptance 给出证据，并确认只有一个 current projection owner、一个 V1 降投影边界，没有 raw writer、重复字段矩阵或第二状态机；所有 critical finding 修复并复审 (covers: S2.1, S2.2, S2.3, S2.4, S2.5; depends: T7)
+- [x] T1: 让当前 projector 拥有准入结果并建立失败回归 — acceptance: 全部已证实支持字段无 finding，256/4096 边界通过，超一项和不可表达的 strategy 组合在 owner 处得到稳定 code/path/message，当前 projector 不再存在第二套条件 (covers: S2.1, S2.3)
+- [x] T2: 补齐冻结 V1 之外的当前 V2 协议 — acceptance: V1 schema/bytes/hash 不变，Worldbook V2 包含全部隐藏字段，Regex V2 包含 substitute mode，snapshot V1 迁移为完整默认 V2，当前 V2 round-trip 且未来/非 canonical 失败关闭 (covers: S2.2, S2.5; depends: T1)
+- [x] T3: 对齐 Scripts adapter、owner bridge 与 Controller — acceptance: 全部 V2 字段和 substitute mode 在 target、host raw、持久化确认和最终 readback 中一致；constant 优先、selective=false 保持实际激活语义、不可表达组合在任何 mutation 前失败关闭 (covers: S2.1, S2.2, S2.3; depends: T2)
+- [x] T4: 对齐作者本地校验与 Tavern JSON 导入 — acceptance: 支持字段不再误报，超限/不可表达组合在编辑器 pointer/来源 JSON path 上由同一 owner 阻止，导入 candidate 保留完整发布字段；编辑器三态和次关键词逻辑文案准确 (covers: S2.1, S2.3; depends: T1)
+- [x] T5: 对齐 Validation Ruleset 与审核详情 — acceptance: backend 与审核详情只报告 projection-derived finding，支持字段通过，超限 entry 以既有持久 finding transport 阻止发布 (covers: S2.1, S2.3; depends: T1)
+- [x] T6: 修复 current 本地内容身份 — acceptance: group、group-scoring 三态、Outlet、匹配、trigger、ignore-budget 与 substitute mode 的本地变化均成为 PackageRelease modified；CardManifest V1 历史 hash fixture 保持不变且无需更新线上 manifest (covers: S2.4; depends: T2)
+- [x] T7: 完成工程验证与稳定文档 — acceptance: focused suites、root check、module boundaries 与 Cloudflare build 在最终实现上有新鲜结果，schema-evolution 登记准确且无线上写入 (covers: S2.2, S2.5; depends: T3, T4, T5, T6)
+- [x] T8: 完成独立规格/正确性/复杂度审查 — acceptance: fresh reviewer 对所有 acceptance 给出证据，并确认只有一个 current projection owner、一个 V1 降投影边界，没有 raw writer、重复字段矩阵或第二状态机；所有 critical finding 修复并复审 (covers: S2.1, S2.2, S2.3, S2.4, S2.5; depends: T7)
