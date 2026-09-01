@@ -552,19 +552,44 @@ function contentEqual(
     && canonicalizeJson(left.value) === canonicalizeJson(right.value);
 }
 
+function currentContentEqual(
+  leftNormalized: LocalPreviewPackageControlledContentV1 | null,
+  leftIdentity: LocalEntryContentIdentityV1 | null,
+  rightNormalized: LocalPreviewPackageControlledContentV1 | null,
+  rightIdentity: LocalEntryContentIdentityV1 | null,
+): boolean {
+  const leftObservable = leftIdentity?.kind === 'tavern-observable'
+    ? leftIdentity.value
+    : null;
+  const rightObservable = rightIdentity?.kind === 'tavern-observable'
+    ? rightIdentity.value
+    : null;
+  if (leftObservable !== null || rightObservable !== null) {
+    return leftObservable !== null
+      && rightObservable !== null
+      && jsonEqual(leftObservable, rightObservable);
+  }
+  return leftNormalized !== null
+    && rightNormalized !== null
+    && contentEqual(leftNormalized, rightNormalized);
+}
+
 function contentStatus(
   normalized: LocalPreviewPackageControlledContentV1 | null,
   original: LocalPreviewPackageControlledContentV1,
   contentIdentity: LocalEntryContentIdentityV1 | null,
   originalIdentity: WorkshopTavernObservableEntryV2 | null,
 ): Exclude<LocalPreviewPackageContentStatusV1, 'unverified'> {
-  if (originalIdentity !== null) {
-    return contentIdentity?.kind === 'tavern-observable'
-      && jsonEqual(contentIdentity.value, originalIdentity)
-      ? 'exact'
-      : 'modified-package-content';
-  }
-  return normalized !== null && contentEqual(normalized, original)
+  const signedIdentity: LocalEntryContentIdentityV1 | null =
+    originalIdentity === null
+      ? null
+      : { kind: 'tavern-observable', value: originalIdentity };
+  return currentContentEqual(
+    normalized,
+    contentIdentity,
+    original,
+    signedIdentity,
+  )
     ? 'exact'
     : 'modified-package-content';
 }
@@ -1099,15 +1124,11 @@ function changedFromActual(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): boolean {
   if (entry.proposed.raw === entry.actual.raw) return false;
-  if (
-    entry.actual.normalizedContent === null
-    || entry.proposed.normalizedContent === null
-  ) {
-    return true;
-  }
-  return !contentEqual(
+  return !currentContentEqual(
     entry.actual.normalizedContent,
+    entry.actual.contentIdentity,
     entry.proposed.normalizedContent,
+    entry.proposed.contentIdentity,
   );
 }
 
