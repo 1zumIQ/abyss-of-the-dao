@@ -190,9 +190,14 @@ function localWorldbook(
   };
 }
 
-function snapshot(): LocalSnapshotV1 {
+function snapshot(options: Readonly<{
+  invalidWorldbookBody?: boolean;
+}> = {}): LocalSnapshotV1 {
   const worldbooks = [
-    localWorldbook('[DLC][private worldbook marker]'),
+    localWorldbook(
+      '[DLC][private worldbook marker]',
+      options.invalidWorldbookBody ? { keys: null } : {},
+    ),
     localWorldbook('[DLC][private character marker]', {
       content: 'Privately modified character body',
     }),
@@ -281,6 +286,14 @@ function createState(omittedEntryId?: string) {
   return createLocalPreviewPackageContentStateV1({
     snapshot: snapshot(),
     recognition: recognition(omittedEntryId),
+    release: hydratedRelease(),
+  });
+}
+
+function createInvalidWorldbookState() {
+  return createLocalPreviewPackageContentStateV1({
+    snapshot: snapshot({ invalidWorldbookBody: true }),
+    recognition: recognition(),
     release: hydratedRelease(),
   });
 }
@@ -573,6 +586,45 @@ describe('local PackageRelease controlled content', () => {
       proposedBodyMode: 'restore-signed',
       proposed: { contentStatus: 'exact', enabled: true },
     });
+  });
+
+  it('does not infer a body change from switch-only edits to invalid local content', () => {
+    const reset = resetLocalPreviewPackageEntrySwitchDefaultV1(
+      createInvalidWorldbookState(),
+      WORLDBOOK_ENTRY_ID,
+    );
+    const resetInventory = projectLocalPreviewPackageContentInventoryV1(reset);
+
+    expect(resetInventory.entries.find(
+      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
+    )).toMatchObject({
+      contentChangedFromActual: false,
+      switchChangedFromActual: true,
+    });
+    expect(hasLocalPreviewPackageContentChangesV1(resetInventory)).toBe(false);
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(resetInventory)).toBe(true);
+    expectInvariant(
+      () => projectLocalPreviewPackageBodyIntentV1(reset),
+      'BODY_INTENT_INVALID',
+    );
+
+    const reverted = synchronizeLocalPreviewPackageContentSwitchesV1(reset, [
+      { entryId: WORLDBOOK_ENTRY_ID, enabled: false },
+      { entryId: CHARACTER_ENTRY_ID, enabled: false },
+      { entryId: REGEX_ENTRY_ID, enabled: false },
+    ]);
+    const revertedInventory = projectLocalPreviewPackageContentInventoryV1(reverted);
+    expect(revertedInventory.entries.find(
+      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
+    )).toMatchObject({
+      contentChangedFromActual: false,
+      switchChangedFromActual: false,
+    });
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(revertedInventory)).toBe(false);
+    expectInvariant(
+      () => projectLocalPreviewPackageBodyIntentV1(reverted),
+      'BODY_INTENT_INVALID',
+    );
   });
 
   it('restores the complete package body atomically while preserving every switch', () => {
