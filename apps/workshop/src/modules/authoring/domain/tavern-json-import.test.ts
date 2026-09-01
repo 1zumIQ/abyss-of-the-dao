@@ -233,7 +233,7 @@ describe('parseTavernJsonImport', () => {
     ]));
   });
 
-  it('accepts group behavior but blocks unsupported Worldbook settings', () => {
+  it('accepts supported hidden behavior and blocks target bounds', () => {
     const grouped = parseTavernJsonImport(JSON.stringify({
       entries: {
         7: {
@@ -244,6 +244,8 @@ describe('parseTavernJsonImport', () => {
           groupOverride: true,
           groupWeight: 250,
           useGroupScoring: true,
+          matchWholeWords: true,
+          matchScenario: true,
         },
       },
     }), { mode: 'append', existingEntries: [] });
@@ -256,6 +258,8 @@ describe('parseTavernJsonImport', () => {
             group_override: true,
             group_weight: 250,
             use_group_scoring: true,
+            match_whole_words: true,
+            match_scenario: true,
           },
         },
       },
@@ -270,7 +274,7 @@ describe('parseTavernJsonImport', () => {
           uid: 8,
           comment: '不兼容条目',
           content: '内容',
-          matchWholeWords: true,
+          key: Array.from({ length: 257 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });
@@ -278,8 +282,8 @@ describe('parseTavernJsonImport', () => {
     expect(incompatible.issues).toContainEqual({
       severity: 'error',
       code: 'installation-incompatible',
-      path: '/entries/8/matchWholeWords',
-      message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+      path: '/entries/8/key',
+      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
     });
 
     const incompatibleRegex = parseTavernJsonImport(JSON.stringify({
@@ -288,14 +292,18 @@ describe('parseTavernJsonImport', () => {
       findRegex: 'x',
       placement: [2],
       substituteRegex: 2,
+      trimStrings: Array.from(
+        { length: 257 },
+        (_, index) => `trim-${index}`,
+      ),
     }), { mode: 'append', existingEntries: [] });
     expect(incompatibleRegex.canImport).toBe(false);
     expect(incompatibleRegex.entries).toEqual([]);
     expect(incompatibleRegex.issues).toContainEqual({
       severity: 'error',
       code: 'installation-incompatible',
-      path: '/substituteRegex',
-      message: '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+      path: '/trimStrings',
+      message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
     });
   });
 

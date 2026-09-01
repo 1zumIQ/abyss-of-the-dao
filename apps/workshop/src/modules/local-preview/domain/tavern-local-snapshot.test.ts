@@ -39,6 +39,22 @@ function snapshot() {
           delayUntil: null,
         },
         effect: { sticky: null, cooldown: null, delay: null },
+        outletName: '剧情出口',
+        group: '欧阳灵',
+        groupOverride: true,
+        groupWeight: 250,
+        useGroupScoring: true,
+        matchWholeWords: true,
+        caseSensitive: false,
+        automationId: 'automation-1',
+        matchPersonaDescription: true,
+        matchCharacterDescription: true,
+        matchCharacterPersonality: true,
+        matchCharacterDepthPrompt: true,
+        matchScenario: true,
+        matchCreatorNotes: true,
+        triggers: ['normal', 'continue'] as const,
+        ignoreBudget: true,
       },
     }],
     regexes: [{
@@ -60,6 +76,7 @@ function snapshot() {
         },
         destination: { display: true, prompt: true },
         runOnEdit: false,
+        substituteRegex: 2,
         minDepth: null,
         maxDepth: null,
       },
@@ -102,7 +119,7 @@ function snapshot() {
 }
 
 describe('Workshop Tavern local snapshot projection', () => {
-  it('keeps observable identity independent from the compatibility V1 body', () => {
+  it('keeps every current observable field in identity and compatibility content', () => {
     const local = createLocalSnapshotFromWorkshopTavern(snapshot());
 
     expect(local).toMatchObject({
@@ -123,7 +140,12 @@ describe('Workshop Tavern local snapshot projection', () => {
             kind: 'tavern-observable',
             value: {
               kind: 'worldbook',
-              content: { probability: 100 },
+              content: {
+                probability: 100,
+                group: '欧阳灵',
+                outletName: '剧情出口',
+                matchScenario: true,
+              },
             },
           },
         }],
@@ -137,6 +159,7 @@ describe('Workshop Tavern local snapshot projection', () => {
               kind: 'regex',
               content: {
                 destination: { display: true, prompt: true },
+                substituteRegex: 2,
               },
             },
           },
@@ -153,6 +176,22 @@ describe('Workshop Tavern local snapshot projection', () => {
     }]);
     expect(JSON.stringify(local.raw)).not.toContain('snapshot_0123456789');
     expect(JSON.stringify(local.raw)).not.toContain('source_0123456789');
+    expect(local.raw).toMatchObject({
+      data: {
+        character_book: {
+          entries: [{
+            extensions: {
+              group: '欧阳灵',
+              outlet_name: '剧情出口',
+              match_scenario: true,
+            },
+          }],
+        },
+        extensions: {
+          regex_scripts: [{ substituteRegex: 2 }],
+        },
+      },
+    });
   });
 
   it('keeps raw Regex switches while deriving every effective scope', () => {

@@ -121,7 +121,7 @@ describe('active Workshop validation rules', () => {
     ]);
   });
 
-  it('accepts Tavern group behavior and locates unsupported entry settings', async () => {
+  it('accepts supported Tavern behavior and locates target bounds', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
@@ -141,6 +141,8 @@ describe('active Workshop validation rules', () => {
                 group_override: true,
                 group_weight: 250,
                 use_group_scoring: true,
+                match_whole_words: true,
+                match_scenario: true,
               },
             },
           },
@@ -166,6 +168,7 @@ describe('active Workshop validation rules', () => {
                 ...entry.content.worldbook.extensions,
                 match_whole_words: true,
               },
+              keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
             },
           },
         },
@@ -177,7 +180,10 @@ describe('active Workshop validation rules', () => {
             disabled: false,
             runOnEdit: false,
             findRegex: 'x',
-            trimStrings: [],
+            trimStrings: Array.from(
+              { length: 257 },
+              (_, index) => `trim-${index}`,
+            ),
             replaceString: 'y',
             placement: [2],
             substituteRegex: 2,
@@ -198,21 +204,21 @@ describe('active Workshop validation rules', () => {
       createValidValidationSnapshot({ draft: incompatibleDraft }),
     )).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        code: 'worldbook_match_whole_words_unsupported',
-        message: '当前 Tavern 安装接口不能保留“全词匹配”设置。',
+        code: 'worldbook_primary_keywords_out_of_range',
+        message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: validationTestIds.entryId },
-          pointer: '/content/worldbook/extensions/match_whole_words',
+          pointer: '/content/worldbook/keys',
         },
       }),
       expect.objectContaining({
-        code: 'regex_substitute_mode_unsupported',
-        message: '当前 Tavern 安装接口不能保留 Regex 替换模式。',
+        code: 'regex_trim_strings_out_of_range',
+        message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
         locator: {
           area: 'entries',
           target: { kind: 'entry', entryId: regexEntryId },
-          pointer: '/content/substituteRegex',
+          pointer: '/content/trimStrings',
         },
       }),
     ]));

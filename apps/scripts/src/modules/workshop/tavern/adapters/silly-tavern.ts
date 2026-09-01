@@ -373,6 +373,18 @@ function normalizeWorldbookEntry(
     groupOverride: raw.groupOverride ?? false,
     groupWeight: normalizeFiniteNumber(raw.groupWeight ?? 100, 100),
     useGroupScoring: raw.useGroupScoring ?? 'same_as_global',
+    outletName: raw.outletName ?? '',
+    matchWholeWords: raw.matchWholeWords ?? null,
+    caseSensitive: raw.caseSensitive ?? null,
+    automationId: raw.automationId ?? '',
+    matchPersonaDescription: raw.matchPersonaDescription ?? false,
+    matchCharacterDescription: raw.matchCharacterDescription ?? false,
+    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
+    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
+    matchScenario: raw.matchScenario ?? false,
+    matchCreatorNotes: raw.matchCreatorNotes ?? false,
+    triggers: raw.triggers ?? [],
+    ignoreBudget: raw.ignoreBudget ?? false,
   });
   if (!parsed.success) {
     const field = parsed.error.issues.some(
@@ -695,6 +707,18 @@ function toHostWorldbookEntry(
     useGroupScoring: parsed.useGroupScoring === 'same_as_global'
       ? null
       : parsed.useGroupScoring,
+    outletName: parsed.outletName,
+    matchWholeWords: parsed.matchWholeWords,
+    caseSensitive: parsed.caseSensitive,
+    automationId: parsed.automationId,
+    matchPersonaDescription: parsed.matchPersonaDescription,
+    matchCharacterDescription: parsed.matchCharacterDescription,
+    matchCharacterPersonality: parsed.matchCharacterPersonality,
+    matchCharacterDepthPrompt: parsed.matchCharacterDepthPrompt,
+    matchScenario: parsed.matchScenario,
+    matchCreatorNotes: parsed.matchCreatorNotes,
+    triggers: [...parsed.triggers],
+    ignoreBudget: parsed.ignoreBudget,
     ...(extra === undefined ? {} : { extra }),
   };
 }

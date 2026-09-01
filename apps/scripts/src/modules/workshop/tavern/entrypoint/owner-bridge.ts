@@ -531,7 +531,10 @@ function projectPersistedWorldbookEntry(
       keys: raw.key,
       keys_secondary: {
         logic: secondaryLogic,
-        keys: raw.keysecondary,
+        // The public helper shape cannot represent SillyTavern's independent
+        // `selective` switch. Empty secondary keys preserve the observable
+        // primary-key-only behavior when that raw switch is false.
+        keys: raw.selective === true ? raw.keysecondary : [],
       },
       scan_depth: raw.scanDepth ?? 'same_as_global',
     },
@@ -553,10 +556,22 @@ function projectPersistedWorldbookEntry(
       cooldown: positiveOrNull(raw.cooldown),
       delay: positiveOrNull(raw.delay),
     },
-    group: raw.group,
-    groupOverride: raw.groupOverride,
-    groupWeight: raw.groupWeight,
-    useGroupScoring: raw.useGroupScoring,
+    outletName: raw.outletName ?? '',
+    group: raw.group ?? '',
+    groupOverride: raw.groupOverride ?? false,
+    groupWeight: raw.groupWeight ?? 100,
+    useGroupScoring: raw.useGroupScoring ?? null,
+    matchWholeWords: raw.matchWholeWords ?? null,
+    caseSensitive: raw.caseSensitive ?? null,
+    automationId: raw.automationId ?? '',
+    matchPersonaDescription: raw.matchPersonaDescription ?? false,
+    matchCharacterDescription: raw.matchCharacterDescription ?? false,
+    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
+    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
+    matchScenario: raw.matchScenario ?? false,
+    matchCreatorNotes: raw.matchCreatorNotes ?? false,
+    triggers: raw.triggers ?? [],
+    ignoreBudget: raw.ignoreBudget ?? false,
     ...(raw.extra === undefined ? {} : { extra: raw.extra }),
   };
 }

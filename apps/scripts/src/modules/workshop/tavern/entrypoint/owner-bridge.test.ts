@@ -103,6 +103,18 @@ function persistedWorldbookEntry(
     groupOverride: false,
     groupWeight: 100,
     useGroupScoring: null,
+    outletName: '',
+    matchWholeWords: null,
+    caseSensitive: null,
+    automationId: '',
+    matchPersonaDescription: false,
+    matchCharacterDescription: false,
+    matchCharacterPersonality: false,
+    matchCharacterDepthPrompt: false,
+    matchScenario: false,
+    matchCreatorNotes: false,
+    triggers: [],
+    ignoreBudget: false,
     ...overrides,
   };
 }
@@ -118,7 +130,10 @@ function projectedWorldbookEntry(
     strategy: {
       type: raw.constant ? 'constant' : 'selective',
       keys: raw.key,
-      keys_secondary: { logic: 'and_any', keys: raw.keysecondary },
+      keys_secondary: {
+        logic: 'and_any',
+        keys: raw.selective === true ? raw.keysecondary : [],
+      },
       scan_depth: 'same_as_global',
     },
     position: {
@@ -139,6 +154,18 @@ function projectedWorldbookEntry(
     groupOverride: raw.groupOverride,
     groupWeight: raw.groupWeight,
     useGroupScoring: raw.useGroupScoring,
+    outletName: raw.outletName,
+    matchWholeWords: raw.matchWholeWords,
+    caseSensitive: raw.caseSensitive,
+    automationId: raw.automationId,
+    matchPersonaDescription: raw.matchPersonaDescription,
+    matchCharacterDescription: raw.matchCharacterDescription,
+    matchCharacterPersonality: raw.matchCharacterPersonality,
+    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt,
+    matchScenario: raw.matchScenario,
+    matchCreatorNotes: raw.matchCreatorNotes,
+    triggers: raw.triggers,
+    ignoreBudget: raw.ignoreBudget,
   };
 }
 
@@ -2032,10 +2059,24 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
   it('waits for the exact Worldbook persistence event before completing a write', async () => {
     const groupFields = {
+      selective: false,
+      keysecondary: ['must-not-reactivate-selective-matching'],
+      outletName: '剧情出口',
       group: 'weighted-group',
       groupOverride: true,
       groupWeight: 250,
       useGroupScoring: true,
+      matchWholeWords: true,
+      caseSensitive: false,
+      automationId: 'automation-1',
+      matchPersonaDescription: true,
+      matchCharacterDescription: true,
+      matchCharacterPersonality: true,
+      matchCharacterDepthPrompt: true,
+      matchScenario: true,
+      matchCreatorNotes: true,
+      triggers: ['normal', 'continue'],
+      ignoreBudget: true,
     };
     const persistedData = {
       entries: { 1: persistedWorldbookEntry(groupFields) },

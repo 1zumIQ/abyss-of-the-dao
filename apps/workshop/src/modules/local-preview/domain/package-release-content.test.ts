@@ -2,9 +2,11 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import { describe, expect, it } from 'vitest';
 import {
-  projectWorkshopDymodWorldbookToTavernV1,
+  projectWorkshopDymodRegexToTavernV2,
+  projectWorkshopDymodWorldbookToTavernV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
+  workshopDymodRegexEntrySchemaV1,
   workshopDymodWorldbookEntrySchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
@@ -281,9 +283,20 @@ function createState(omittedEntryId?: string) {
   });
 }
 
-function createTavernState(content = 'Original body') {
+function createTavernState(
+  content = 'Original body',
+  group = '',
+  substituteRegex = 0,
+) {
   const source = workshopDymodWorldbookEntrySchemaV1.parse(worldbookSource({
     content,
+    extensions: {
+      ...worldbookSource().extensions,
+      group,
+    },
+  }));
+  const regex = workshopDymodRegexEntrySchemaV1.parse(regexSource({
+    substituteRegex,
   }));
   const marker = '[DLC][Content fixture][1.2.3]'
     + `[${PACKAGE_ID}#${HASH.slice(0, 16)}][${WORLDBOOK_ENTRY_ID}]`;
@@ -299,10 +312,19 @@ function createTavernState(content = 'Original body') {
       managed: null,
       entry: {
         uid: 37,
-        ...projectWorkshopDymodWorldbookToTavernV1(source, marker, true),
+        ...projectWorkshopDymodWorldbookToTavernV2(source, marker, true),
       },
     }],
-    regexes: [],
+    regexes: [{
+      sourceId: 'regex-source_0123456789',
+      managed: null,
+      regex: projectWorkshopDymodRegexToTavernV2(
+        regex,
+        '[DLC][Content fixture Regex]',
+        REGEX_SOURCE_ID,
+        true,
+      ),
+    }],
     externalRegexes: [],
     coverage: {
       primaryWorldbook: true,
@@ -334,6 +356,9 @@ function createTavernState(content = 'Original body') {
       entries: [{
         entryId: WORLDBOOK_ENTRY_ID,
         sources: [{ kind: 'worldbook', sourceIndex: 0 }],
+      }, {
+        entryId: REGEX_ENTRY_ID,
+        sources: [{ kind: 'regex', sourceIndex: 0 }],
       }],
     },
     release: hydratedRelease(),
@@ -355,6 +380,12 @@ describe('local PackageRelease controlled content', () => {
     const modified = projectLocalPreviewPackageContentInventoryV1(
       createTavernState('Locally modified body'),
     );
+    const regrouped = projectLocalPreviewPackageContentInventoryV1(
+      createTavernState('Original body', '欧阳灵'),
+    );
+    const substitutionChanged = projectLocalPreviewPackageContentInventoryV1(
+      createTavernState('Original body', '', 2),
+    );
 
     expect(exact.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
       .toMatchObject({
@@ -365,6 +396,11 @@ describe('local PackageRelease controlled content', () => {
       .toMatchObject({
         actualContentStatus: 'modified-package-content',
       });
+    expect(regrouped.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
+      .toMatchObject({ actualContentStatus: 'modified-package-content' });
+    expect(substitutionChanged.entries.find(
+      ({ entryId }) => entryId === REGEX_ENTRY_ID,
+    )).toMatchObject({ actualContentStatus: 'modified-package-content' });
   });
 
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {

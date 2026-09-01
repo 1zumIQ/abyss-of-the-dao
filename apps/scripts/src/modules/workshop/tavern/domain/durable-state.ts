@@ -155,6 +155,18 @@ export function createWorkshopTavernControlEntry(
     groupOverride: false,
     groupWeight: 100,
     useGroupScoring: 'same_as_global',
+    outletName: '',
+    matchWholeWords: null,
+    caseSensitive: null,
+    automationId: '',
+    matchPersonaDescription: false,
+    matchCharacterDescription: false,
+    matchCharacterPersonality: false,
+    matchCharacterDepthPrompt: false,
+    matchScenario: false,
+    matchCreatorNotes: false,
+    triggers: [],
+    ignoreBudget: false,
   });
   let selectionEnvelope: ReturnType<
     typeof workshopTavernComponentSelectionCodec.encode

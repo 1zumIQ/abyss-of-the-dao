@@ -23,7 +23,7 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/catalog/images';
 import {
-  projectWorkshopDymodRegexToTavernV1,
+  projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
   projectWorkshopDymodWorldbookToTavernV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
@@ -1033,13 +1033,12 @@ function matchesSignedMarkerRegex(
   return sameJson(
     candidate,
     workshopTavernObservedRegexSchemaV1.parse({
-      ...projectWorkshopDymodRegexToTavernV1(
+      ...projectWorkshopDymodRegexToTavernV2(
         signed.content,
         marker,
         candidate.id,
         candidate.enabled,
       ),
-      substituteRegex: signed.content.substituteRegex,
     }),
   );
 }
@@ -1513,13 +1512,12 @@ function materializeApplyTarget(
             })
           : signed?.kind === 'regex'
             ? workshopTavernObservedRegexSchemaV1.parse({
-                ...projectWorkshopDymodRegexToTavernV1(
+                ...projectWorkshopDymodRegexToTavernV2(
                   signed.content,
                   marker!,
                   regexId,
                   entry.enabled,
                 ),
-                substituteRegex: signed.content.substituteRegex,
               })
             : targetMaterializationFailure(
                 'regexes',

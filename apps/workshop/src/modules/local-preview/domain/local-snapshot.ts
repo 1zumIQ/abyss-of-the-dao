@@ -3,7 +3,7 @@ import {
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernCapturedComponentSelectionV1,
-  type WorkshopTavernObservableEntryV1,
+  type WorkshopTavernObservableEntryV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernSnapshotV1,
@@ -77,7 +77,7 @@ export type LocalEntryContentIdentityV1 =
   }>
   | Readonly<{
     kind: 'tavern-observable';
-    value: WorkshopTavernObservableEntryV1;
+    value: WorkshopTavernObservableEntryV2;
   }>;
 
 export type LocalWorldbookProjectionV1 = Readonly<{
