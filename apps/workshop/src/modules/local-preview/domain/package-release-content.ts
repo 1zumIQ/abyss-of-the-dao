@@ -1123,7 +1123,7 @@ function diagnostics(
 function changedFromActual(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): boolean {
-  if (entry.proposed.raw === entry.actual.raw) return false;
+  if (entry.proposedBodyMode === 'preserve-current') return false;
   return !currentContentEqual(
     entry.actual.normalizedContent,
     entry.actual.contentIdentity,
