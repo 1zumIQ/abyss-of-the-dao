@@ -633,7 +633,19 @@ export const WorldbookFields = forwardRef<
       </Field>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
         <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
-        <BooleanField name={`${idPrefix}-constant`} label="始终激活" checked={content.constant} disabled={disabled} onChange={(constant) => onChange({ ...content, constant })} />
+        <BooleanField
+          name={`${idPrefix}-constant`}
+          label="始终激活"
+          checked={content.constant}
+          disabled={disabled}
+          onChange={(constant) => onChange({
+            ...content,
+            constant,
+            extensions: constant
+              ? { ...extension, vectorized: false }
+              : extension,
+          })}
+        />
         <BooleanField name={`${idPrefix}-selective`} label="选择性匹配" checked={content.selective} disabled={disabled} onChange={(selective) => onChange({ ...content, selective })} />
         <NumberField className="c-entries-fields__number" name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(value) => onChange({ ...content, insertion_order: value })} />
         <NumberField className="c-entries-fields__number" name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
@@ -796,9 +808,9 @@ export const WorldbookFields = forwardRef<
                 onChange={(value) => setExtension('selectiveLogic', Number(value))}
               >
                 <NativeSelectOption value="0">任一主要 + 任一次要</NativeSelectOption>
-                <NativeSelectOption value="1">任一主要 + 全部次要</NativeSelectOption>
-                <NativeSelectOption value="2">任一主要且排除次要</NativeSelectOption>
-                <NativeSelectOption value="3">全部主要 + 任一次要</NativeSelectOption>
+                <NativeSelectOption value="1">任一主要，且不同时命中全部次要</NativeSelectOption>
+                <NativeSelectOption value="2">任一主要，且不命中任一次要</NativeSelectOption>
+                <NativeSelectOption value="3">任一主要 + 全部次要</NativeSelectOption>
               </AdvancedSelectField>
               <NullableBooleanField
                 advancedField="wholeWords"
@@ -856,7 +868,11 @@ export const WorldbookFields = forwardRef<
                 label="启用语义匹配"
                 checked={extension.vectorized}
                 disabled={disabled}
-                onChange={(value) => setExtension('vectorized', value)}
+                onChange={(vectorized) => onChange({
+                  ...content,
+                  constant: vectorized ? false : content.constant,
+                  extensions: { ...extension, vectorized },
+                })}
               />
             </div>
           </AdvancedSettingsGroup>

@@ -34,6 +34,12 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 条件，本地 PackageRelease 内容比较又把 group 与 substitute mode 归一化成历史默认值，可能把真实
 漂移报告为 exact。
 
+上游语义复核与独立审查又确认两处同源问题。DYM 允许组合 `constant`、`selective` 与 `vectorized`，
+而 JS-Slash-Runner writer 只能写三态 strategy；现有 projector 让 vectorized 抢先于 constant，并在
+“vectorized + 非空选择性过滤”时静默丢弃过滤语义。PackageRelease equality 虽已生成 V2 identity，
+最后仍绕回有损 DYM 兼容体，把 `useGroupScoring: same_as_global` 与显式 `false` 合并为 exact。作者
+编辑器的选择性逻辑 1/3 中文标签也与 Tavern 的 `NOT_ALL` / `AND_ALL` 枚举含义不符。
+
 用户已经确认 Worldbook/Snapshot V2 从未离开本地分支。V2 因而仍是未发布的当前契约，可以直接补齐；
 已发布 V1、CardManifest V1、ReleaseDocument V1 与线上资源仍保持原字节、原 reader 和原语义。
 
@@ -54,6 +60,9 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 - projector 的 fail-closed assertion 只消费该 finding 列表，不再维护第二份布尔条件。Controller、
   作者本地校验、导入校验和后端规则只负责把相对 path 映射到各自 locator/JSON pointer；不得复制
   支持矩阵或根据错误字符串反推字段。
+- strategy 也由同一个 projection result 解析：constant 按 Tavern 运行时语义优先，失活次关键词只做
+  行为等价规范化；vectorized 与非空选择性过滤无法由当前 writer 同时表达时返回稳定 finding，禁止
+  任一边界自行选择丢掉语义。
 
 ### [S2.2] Versioned Tavern Worldbook and snapshot contracts
 
@@ -68,9 +77,10 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 - V2 projector 把全部 DYM 字段映射到实际 writer 的 camelCase 隐藏字段，adapter 与 owner bridge 在
   host raw shape、持久化确认和 V2 间双向映射，最终 Controller 对完整 V2 target exact readback。
   历史 V1 source CAS 只接受首发 V1 writer 真正可产生的默认隐藏字段形状。
-- JS-Slash-Runner 的三态 strategy 无法直接表达 DYM `selective=false`。当前 V2 采用行为等价规范化：
-  当 selective 关闭时不投影失活的 secondary keys；raw reader 也只在 `selective=true` 时观察这些 keys。
-  这样 JSR 写出的 selective strategy 仍保持“主关键词命中即激活”，不引入 raw writer、双写或额外协议。
+- JS-Slash-Runner 的三态 strategy 无法直接表达 DYM 的全部布尔组合。当前 V2 采用可证明的最窄
+  规范化：constant 先于 vectorized，constant 或 `selective=false` 时不投影失活的 secondary keys；
+  vectorized 只有在没有有效次关键词过滤时可直接投影。这样既保持 Tavern 的实际激活行为，也不引入
+  raw writer、双写或额外协议；真正不可表达的组合由同一 owner 失败关闭。
 - Tavern snapshot V2 以显式 `{ schemaVersion: 2, data }` canonical Envelope 编码并包含 observed
   Worldbook V2。当前 decoder 先严格验证原始 V1 raw snapshot 或 V2 Envelope 的 canonical bytes，
   再把 V1 归一化为 V2；未知未来 Envelope 失败关闭。历史 V1 encode/decode API 保持原样供 fixture
@@ -83,6 +93,8 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 
 - 作者编辑器 `localEntryIssues` 在严格发布 schema 成功后调用 installability owner，并把 finding path
   前缀为当前条目 `/content/...`；group 条目不再误报，真正不兼容设置在保存/提交前显示具体字段。
+- 作者编辑器让“始终激活/语义匹配”保持 Tavern 的互斥三态，并按 Tavern 枚举准确呈现四种次关键词
+  逻辑；vectorized 与非空选择性过滤仍保留原内容并由 installability finding 明确阻止，不静默清空。
 - Tavern JSON importer 在完成现有字段映射与发布 schema 检查后调用同一 owner。finding 映射回来源
   JSON path，作为阻止导入的 `installation-incompatible` error；已支持 group 字段完整进入 candidate，
   不产生不兼容 warning。
@@ -101,6 +113,9 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
   包含 substitute mode；Tavern snapshot、PackageRelease 原始/实际内容比较和兼容 DYM body 均消费它。
 - 兼容 DYM body 从 observable V2 完整反投影 group、Outlet、匹配、trigger、ignore-budget 和 substitute
   mode，不再硬编码默认值，也不再误用 entry name 作为 outlet name。
+- PackageRelease equality 直接比较 signed source 与 host projection 已有的 V2 observable identity，
+  明确区分 `same_as_global`、`false` 与 `true`。有损 DYM 兼容体只服务恢复/编辑 payload，不再决定
+  当前内容是否 exact。
 - 已发布 CardManifest V1 observable hash domain 与所有线上 manifest 保持不变。CardManifest binding 在
   唯一边界把 current observable 明确降投影为 V1 后计算历史 hash；PackageRelease 当前内容状态直接
   比较 V2，不要求重建、替换或迁移任何线上资源。
@@ -113,10 +128,10 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
   Scripts V1 writer 的 Workshop；读回兼容后再发布写 host/snapshot V2 的 Scripts。回滚顺序相反，
   先回滚 Scripts writer，再回滚 Workshop reader。支持组合为 new Workshop + old/new Scripts；
   old Workshop + new Scripts 不属于切换窗口允许组合并由发布顺序阻止。
-- 回归覆盖 projection-derived finding、256/4096 边界、完整 V2 hidden-field round-trip、selective 行为
-  规范化、Regex substitute mode、snapshot V1→V2 migration、adapter/owner bridge/Controller
-  preflight-write-readback，以及本地 V2 内容漂移。随后运行 focused suites、root check、module boundaries
-  与 Cloudflare build。
+- 回归覆盖 projection-derived finding、256/4096 边界、完整 V2 hidden-field round-trip、strategy 互斥/
+  规范化与不可表达组合、Regex substitute mode、snapshot V1→V2 migration、adapter/owner bridge/
+  Controller preflight-write-readback，以及 group-scoring 三态和其它本地 V2 内容漂移。随后运行 focused
+  suites、root check、module boundaries 与 Cloudflare build。
 - 复杂度上限仍是一个 projection owner、未发布的 Worldbook/Snapshot V2、一个必要的 Regex V2、一个
   current observable V2 和既有 Validation rule。不新增 capability negotiation、raw Worldbook writer、
   双写、数据库 migration、第二套队列/状态机、通用 migration framework 或页面专用 validator。独立
@@ -134,11 +149,11 @@ Envelope V1 均是已发布的持久化/跨进程基线，不能通过给 V1 sch
 
 ## Tasks
 
-- [ ] T1: 让当前 projector 拥有准入结果并建立失败回归 — acceptance: 全部已证实支持字段无 finding，256/4096 边界通过，超一项在 owner 处得到稳定 code/path/message，当前 projector 不再存在第二套条件 (covers: S2.1, S2.3)
+- [ ] T1: 让当前 projector 拥有准入结果并建立失败回归 — acceptance: 全部已证实支持字段无 finding，256/4096 边界通过，超一项和不可表达的 strategy 组合在 owner 处得到稳定 code/path/message，当前 projector 不再存在第二套条件 (covers: S2.1, S2.3)
 - [ ] T2: 补齐冻结 V1 之外的当前 V2 协议 — acceptance: V1 schema/bytes/hash 不变，Worldbook V2 包含全部隐藏字段，Regex V2 包含 substitute mode，snapshot V1 迁移为完整默认 V2，当前 V2 round-trip 且未来/非 canonical 失败关闭 (covers: S2.2, S2.5; depends: T1)
-- [ ] T3: 对齐 Scripts adapter、owner bridge 与 Controller — acceptance: 全部 V2 字段和 substitute mode 在 target、host raw、持久化确认和最终 readback 中一致；selective=false 保持主关键词激活语义；所有 target 在任何 mutation 前严格验证 (covers: S2.1, S2.2, S2.3; depends: T2)
-- [ ] T4: 对齐作者本地校验与 Tavern JSON 导入 — acceptance: 支持字段不再误报，超限字段在编辑器 pointer/来源 JSON path 上由同一 owner 阻止，导入 candidate 保留完整发布字段 (covers: S2.1, S2.3; depends: T1)
+- [ ] T3: 对齐 Scripts adapter、owner bridge 与 Controller — acceptance: 全部 V2 字段和 substitute mode 在 target、host raw、持久化确认和最终 readback 中一致；constant 优先、selective=false 保持实际激活语义、不可表达组合在任何 mutation 前失败关闭 (covers: S2.1, S2.2, S2.3; depends: T2)
+- [ ] T4: 对齐作者本地校验与 Tavern JSON 导入 — acceptance: 支持字段不再误报，超限/不可表达组合在编辑器 pointer/来源 JSON path 上由同一 owner 阻止，导入 candidate 保留完整发布字段；编辑器三态和次关键词逻辑文案准确 (covers: S2.1, S2.3; depends: T1)
 - [ ] T5: 对齐 Validation Ruleset 与审核详情 — acceptance: backend 与审核详情只报告 projection-derived finding，支持字段通过，超限 entry 以既有持久 finding transport 阻止发布 (covers: S2.1, S2.3; depends: T1)
-- [ ] T6: 修复 current 本地内容身份 — acceptance: group、Outlet、匹配、trigger、ignore-budget 与 substitute mode 的本地变化均成为 PackageRelease modified；CardManifest V1 历史 hash fixture 保持不变且无需更新线上 manifest (covers: S2.4; depends: T2)
+- [ ] T6: 修复 current 本地内容身份 — acceptance: group、group-scoring 三态、Outlet、匹配、trigger、ignore-budget 与 substitute mode 的本地变化均成为 PackageRelease modified；CardManifest V1 历史 hash fixture 保持不变且无需更新线上 manifest (covers: S2.4; depends: T2)
 - [ ] T7: 完成工程验证与稳定文档 — acceptance: focused suites、root check、module boundaries 与 Cloudflare build 在最终实现上有新鲜结果，schema-evolution 登记准确且无线上写入 (covers: S2.2, S2.5; depends: T3, T4, T5, T6)
 - [ ] T8: 完成独立规格/正确性/复杂度审查 — acceptance: fresh reviewer 对所有 acceptance 给出证据，并确认只有一个 current projection owner、一个 V1 降投影边界，没有 raw writer、重复字段矩阵或第二状态机；所有 critical finding 修复并复审 (covers: S2.1, S2.2, S2.3, S2.4, S2.5; depends: T7)

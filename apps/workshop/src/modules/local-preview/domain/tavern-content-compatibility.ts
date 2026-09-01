@@ -50,8 +50,8 @@ function toDymodRecursionDelay(value: number | null): boolean | number {
 
 /**
  * Projects the normalized Tavern API back into the legacy DYM body used by
- * the package-content workspace. Values that Tavern cannot round-trip use one
- * canonical representation, so host-assigned locators never look like edits.
+ * package restore/edit payloads. Values that DYM cannot represent use one
+ * canonical representation; current equality must compare V2 identities.
  */
 export function projectWorkshopTavernObservableToCompatibilityContentV1(
   observable: WorkshopTavernObservableEntryV2,

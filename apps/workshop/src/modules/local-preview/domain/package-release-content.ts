@@ -3,6 +3,9 @@ import {
   projectWorkshopDymodRegexObservableV2,
   projectWorkshopDymodWorldbookObservableV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import type {
+  WorkshopTavernObservableEntryV2,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
 import {
@@ -25,7 +28,10 @@ import type {
   InstalledPackageReleaseRecognitionV1,
 } from './installed-package-recognition';
 import type { LocalJsonObject, LocalJsonValue } from './bounded-json';
-import type { LocalSnapshotV1 } from './local-snapshot';
+import type {
+  LocalEntryContentIdentityV1,
+  LocalSnapshotV1,
+} from './local-snapshot';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
 import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
@@ -110,6 +116,7 @@ type LocatedPackageEntryContentV1 = Readonly<{
   source: InstalledPackageMarkerSourceV1;
   raw: LocalJsonObject;
   enabled: boolean | null;
+  contentIdentity: LocalEntryContentIdentityV1 | null;
   normalizedContent: LocalPreviewPackageControlledContentV1 | null;
   contentStatus: Exclude<LocalPreviewPackageContentStatusV1, 'unverified'>;
 }>;
@@ -118,6 +125,7 @@ type UnlocatedPackageEntryContentV1 = Readonly<{
   source: null;
   raw: null;
   enabled: null;
+  contentIdentity: null;
   normalizedContent: null;
   contentStatus: 'unverified';
 }>;
@@ -137,6 +145,7 @@ export type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   defaultEnabled: boolean;
   originalSource: WorldbookEntryV1 | RegexEntryV1;
   originalContent: LocalPreviewPackageControlledContentV1;
+  originalIdentity: WorkshopTavernObservableEntryV2 | null;
   actual: PackageEntryContentSnapshotV1;
   proposed: PackageEntryContentSnapshotV1;
   proposedBodyMode: LocalPreviewPackageBodyModeV1;
@@ -466,13 +475,20 @@ function controlledContent(
       });
 }
 
+function tavernObservableContent(
+  kind: ReleaseDocumentEntryV1['type'],
+  source: WorldbookEntryV1 | RegexEntryV1,
+): WorkshopTavernObservableEntryV2 {
+  return kind === 'regex'
+    ? projectWorkshopDymodRegexObservableV2(source)
+    : projectWorkshopDymodWorldbookObservableV2(source);
+}
+
 function controlledTavernContent(
   kind: ReleaseDocumentEntryV1['type'],
   source: WorldbookEntryV1 | RegexEntryV1,
+  observable: WorkshopTavernObservableEntryV2,
 ): LocalPreviewPackageControlledContentV1 {
-  const observable = kind === 'regex'
-    ? projectWorkshopDymodRegexObservableV2(source)
-    : projectWorkshopDymodWorldbookObservableV2(source);
   const compatibility = projectWorkshopTavernObservableToCompatibilityContentV1(
     observable,
   );
@@ -539,7 +555,15 @@ function contentEqual(
 function contentStatus(
   normalized: LocalPreviewPackageControlledContentV1 | null,
   original: LocalPreviewPackageControlledContentV1,
+  contentIdentity: LocalEntryContentIdentityV1 | null,
+  originalIdentity: WorkshopTavernObservableEntryV2 | null,
 ): Exclude<LocalPreviewPackageContentStatusV1, 'unverified'> {
+  if (originalIdentity !== null) {
+    return contentIdentity?.kind === 'tavern-observable'
+      && jsonEqual(contentIdentity.value, originalIdentity)
+      ? 'exact'
+      : 'modified-package-content';
+  }
   return normalized !== null && contentEqual(normalized, original)
     ? 'exact'
     : 'modified-package-content';
@@ -564,15 +588,19 @@ function readSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
   return { worldbooks, regexes } as const;
 }
 
-function sourceEnabled(
+function sourceProjection(
   snapshot: LocalSnapshotV1,
   source: InstalledPackageMarkerSourceV1,
-): boolean | null {
-  const projection = source.kind === 'worldbook'
-    ? snapshot.projection.worldbooks
-    : snapshot.projection.regexes;
-  return projection.find(({ sourceIndex }) => sourceIndex === source.sourceIndex)
-    ?.enabled ?? null;
+): LocalSnapshotV1['projection']['worldbooks'][number]
+  | LocalSnapshotV1['projection']['regexes'][number]
+  | undefined {
+  return source.kind === 'worldbook'
+    ? snapshot.projection.worldbooks.find(
+        ({ sourceIndex }) => sourceIndex === source.sourceIndex,
+      )
+    : snapshot.projection.regexes.find(
+        ({ sourceIndex }) => sourceIndex === source.sourceIndex,
+      );
 }
 
 function expectedSourceKind(
@@ -590,6 +618,7 @@ function locateSource(
   source: InstalledPackageMarkerSourceV1;
   raw: LocalJsonObject;
   enabled: boolean | null;
+  contentIdentity: LocalEntryContentIdentityV1 | null;
 }> | null {
   const claim = claims.get(entryId);
   const source = claim?.sources.length === 1 ? claim.sources[0] : undefined;
@@ -599,10 +628,12 @@ function locateSource(
     source.sourceIndex
   ];
   if (!isLocalJsonObject(raw)) return null;
+  const projection = sourceProjection(snapshot, source);
   return Object.freeze({
     source,
     raw,
-    enabled: sourceEnabled(snapshot, source),
+    enabled: projection?.enabled ?? null,
+    contentIdentity: projection?.contentIdentity ?? null,
   });
 }
 
@@ -613,15 +644,19 @@ function createEntryState(
   definition: ReleaseDocumentEntryV1,
 ): LocalPreviewPackageContentEntryStateV1 {
   const source = originalSource(definition);
-  const original = snapshot.format === 'workshop-tavern-snapshot'
-    ? controlledTavernContent(definition.type, source)
-    : controlledContent(definition.type, source);
+  const originalIdentity = snapshot.format === 'workshop-tavern-snapshot'
+    ? tavernObservableContent(definition.type, source)
+    : null;
+  const original = originalIdentity === null
+    ? controlledContent(definition.type, source)
+    : controlledTavernContent(definition.type, source, originalIdentity);
   const located = locateSource(snapshot, claims, entryId, definition.type);
   if (located === null) {
     const unavailable = Object.freeze({
       source: null,
       raw: null,
       enabled: null,
+      contentIdentity: null,
       normalizedContent: null,
       contentStatus: 'unverified' as const,
     });
@@ -631,6 +666,7 @@ function createEntryState(
       defaultEnabled: definition.defaultEnabled,
       originalSource: source,
       originalContent: original,
+      originalIdentity,
       actual: unavailable,
       proposed: unavailable,
       proposedBodyMode: 'preserve-current',
@@ -646,7 +682,12 @@ function createEntryState(
   const actual = Object.freeze({
     ...located,
     normalizedContent: normalized,
-    contentStatus: contentStatus(normalized, original),
+    contentStatus: contentStatus(
+      normalized,
+      original,
+      located.contentIdentity,
+      originalIdentity,
+    ),
   });
   return Object.freeze({
     entryId,
@@ -654,6 +695,7 @@ function createEntryState(
     defaultEnabled: definition.defaultEnabled,
     originalSource: source,
     originalContent: original,
+    originalIdentity,
     actual,
     proposed: actual,
     proposedBodyMode: 'preserve-current',
@@ -734,6 +776,13 @@ function updateProposedRaw(
     entry.originalSource,
     entry.originalContent,
   );
+  const contentIdentity = entry.originalIdentity !== null
+    && bodyMode === 'restore-signed'
+    ? Object.freeze({
+        kind: 'tavern-observable' as const,
+        value: entry.originalIdentity,
+      })
+    : entry.proposed.contentIdentity;
   return Object.freeze({
     ...entry,
     proposedBodyMode: bodyMode,
@@ -741,8 +790,14 @@ function updateProposedRaw(
       source,
       raw,
       enabled,
+      contentIdentity,
       normalizedContent: normalized,
-      contentStatus: contentStatus(normalized, entry.originalContent),
+      contentStatus: contentStatus(
+        normalized,
+        entry.originalContent,
+        contentIdentity,
+        entry.originalIdentity,
+      ),
     }),
   });
 }
@@ -945,7 +1000,12 @@ function validatedNormalizedContent(
     || normalized.kind !== entry.kind
     || snapshot.normalizedContent.kind !== entry.kind
     || !jsonEqual(normalized, snapshot.normalizedContent)
-    || snapshot.contentStatus !== contentStatus(normalized, entry.originalContent)
+    || snapshot.contentStatus !== contentStatus(
+      normalized,
+      entry.originalContent,
+      snapshot.contentIdentity,
+      entry.originalIdentity,
+    )
   ) {
     fail('BODY_INTENT_INVALID');
   }

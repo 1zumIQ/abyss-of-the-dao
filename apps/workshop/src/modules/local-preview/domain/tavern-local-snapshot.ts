@@ -43,8 +43,9 @@ function freezeTree<Value>(value: Value): Readonly<Value> {
 }
 
 /**
- * Compatibility body used only by the existing content-diff workspace.
- * Built-in identity never hashes this lossy shape; it uses contentIdentity.
+ * Compatibility body used only by the existing restore/edit workspace.
+ * Current equality and built-in identity never use this lossy shape; both use
+ * contentIdentity at their owning versioned boundary.
  */
 function toCompatibilityWorldbookRecord(
   entry: WorkshopTavernObservedWorldbookEntryV2,

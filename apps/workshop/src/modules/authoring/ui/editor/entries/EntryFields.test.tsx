@@ -270,6 +270,44 @@ describe('WorldbookFields insertion position', () => {
   });
 });
 
+describe('WorldbookFields Tavern activation semantics', () => {
+  it('uses the exact Tavern meanings for every secondary-key logic value', () => {
+    const markup = renderToStaticMarkup(
+      <WorldbookFields
+        content={worldbookContent()}
+        disabled={false}
+        idPrefix={idPrefix}
+        onChange={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain('任一主要 + 任一次要');
+    expect(markup).toContain('任一主要，且不同时命中全部次要');
+    expect(markup).toContain('任一主要，且不命中任一次要');
+    expect(markup).toContain('任一主要 + 全部次要');
+  });
+
+  it('keeps constant and vector activation mutually exclusive', () => {
+    const initial = worldbookContent();
+    initial.extensions.vectorized = true;
+    let current = initial;
+    render(
+      <WorldbookHarness
+        initial={initial}
+        onValue={(value) => { current = value; }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '始终激活' }));
+    expect(current.constant).toBe(true);
+    expect(current.extensions.vectorized).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '启用语义匹配' }));
+    expect(current.constant).toBe(false);
+    expect(current.extensions.vectorized).toBe(true);
+  });
+});
+
 describe('WorldbookFields Draft numeric input', () => {
   it('writes a non-nullable empty string directly into the Draft value', () => {
     let current = worldbookContent();

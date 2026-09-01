@@ -218,6 +218,52 @@ describe('Workshop DYM Tavern projection', () => {
     });
   });
 
+  it('keeps constant activation dominant over the mutually exclusive vector mode', () => {
+    const source = worldbook();
+    source.constant = true;
+    source.secondary_keys = ['inactive while constant'];
+    source.extensions.vectorized = true;
+
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'worldbook',
+      content: source,
+    })).toEqual([]);
+    expect(projectWorkshopDymodWorldbookToTavernV2(
+      source,
+      marker,
+      true,
+    )).toMatchObject({
+      strategy: {
+        type: 'constant',
+        keysSecondary: { logic: 'and_any', keys: [] },
+      },
+    });
+  });
+
+  it('rejects a vector strategy whose active secondary filter cannot be written', () => {
+    const source = worldbook();
+    source.secondary_keys = ['required filter'];
+    source.extensions.vectorized = true;
+
+    expect(inspectWorkshopDymodTavernInstallability({
+      kind: 'worldbook',
+      content: source,
+    })).toEqual([{
+      code: 'worldbook_vectorized_secondary_filter_incompatible',
+      path: ['extensions', 'vectorized'],
+      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+    }]);
+    expect(() => projectWorkshopDymodWorldbookToTavernV2(
+      source,
+      marker,
+      true,
+    )).toThrow(expect.objectContaining({
+      findings: [expect.objectContaining({
+        code: 'worldbook_vectorized_secondary_filter_incompatible',
+      })],
+    }));
+  });
+
   it('returns structured findings from the current target resource limits', () => {
     const primary = worldbook();
     primary.keys = Array.from({ length: 257 }, (_, index) => `key-${index}`);
