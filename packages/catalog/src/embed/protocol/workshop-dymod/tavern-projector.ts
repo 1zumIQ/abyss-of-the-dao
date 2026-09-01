@@ -48,6 +48,7 @@ const workshopDymodRegexObservableSourceSchemaV1 =
 export type WorkshopDymodTavernIncompatibilityCode =
   | 'worldbook_primary_keywords_out_of_range'
   | 'worldbook_secondary_keywords_out_of_range'
+  | 'worldbook_vectorized_secondary_filter_incompatible'
   | 'worldbook_projection_incompatible'
   | 'regex_trim_strings_out_of_range'
   | 'regex_projection_incompatible';
@@ -166,11 +167,21 @@ function worldbookFieldsCandidateV2(
   source: WorkshopDymodWorldbookEntryV1,
 ) {
   const extensions = source.extensions;
+  const strategyType = source.constant
+    ? 'constant'
+    : extensions.vectorized
+      ? 'vectorized'
+      : 'selective';
+  const secondaryKeys = strategyType === 'selective' && source.selective
+    ? source.secondary_keys
+    : [];
+  const baseline = worldbookFieldsCandidate(source, secondaryKeys);
   return {
-    ...worldbookFieldsCandidate(
-      source,
-      source.selective ? source.secondary_keys : [],
-    ),
+    ...baseline,
+    strategy: {
+      ...baseline.strategy,
+      type: strategyType,
+    },
     outletName: extensions.outlet_name,
     group: extensions.group,
     groupOverride: extensions.group_override,
@@ -357,6 +368,21 @@ function resolveWorldbookFieldsV2(
 ): ProjectionResult<
   Omit<WorkshopTavernWorldbookEntryV2, 'uid' | 'name' | 'enabled'>
 > {
+  if (
+    !source.constant
+    && source.extensions.vectorized
+    && source.selective
+    && source.secondary_keys.length > 0
+  ) {
+    return Object.freeze({
+      success: false,
+      findings: Object.freeze([finding(
+        'worldbook_vectorized_secondary_filter_incompatible',
+        ['extensions', 'vectorized'],
+        '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+      )]),
+    });
+  }
   const parsed = workshopTavernWorldbookEntrySchemaV2.omit({
     uid: true,
     name: true,

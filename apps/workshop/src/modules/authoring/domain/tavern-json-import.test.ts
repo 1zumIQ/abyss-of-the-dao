@@ -286,6 +286,27 @@ describe('parseTavernJsonImport', () => {
       message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
     });
 
+    const incompatibleStrategy = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        9: {
+          uid: 9,
+          comment: '组合不兼容条目',
+          content: '内容',
+          key: ['primary'],
+          keysecondary: ['required filter'],
+          selective: true,
+          vectorized: true,
+        },
+      },
+    }), { mode: 'append', existingEntries: [] });
+    expect(incompatibleStrategy.canImport).toBe(false);
+    expect(incompatibleStrategy.issues).toContainEqual({
+      severity: 'error',
+      code: 'installation-incompatible',
+      path: '/entries/9/vectorized',
+      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+    });
+
     const incompatibleRegex = parseTavernJsonImport(JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174000',
       scriptName: '替换模式',

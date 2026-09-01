@@ -287,6 +287,7 @@ function createTavernState(
   content = 'Original body',
   group = '',
   substituteRegex = 0,
+  useGroupScoring: boolean | 'same_as_global' = false,
 ) {
   const source = workshopDymodWorldbookEntrySchemaV1.parse(worldbookSource({
     content,
@@ -313,6 +314,7 @@ function createTavernState(
       entry: {
         uid: 37,
         ...projectWorkshopDymodWorldbookToTavernV2(source, marker, true),
+        useGroupScoring,
       },
     }],
     regexes: [{
@@ -401,6 +403,20 @@ describe('local PackageRelease controlled content', () => {
     expect(substitutionChanged.entries.find(
       ({ entryId }) => entryId === REGEX_ENTRY_ID,
     )).toMatchObject({ actualContentStatus: 'modified-package-content' });
+  });
+
+  it('distinguishes inherited and explicitly disabled group scoring', () => {
+    const disabled = projectLocalPreviewPackageContentInventoryV1(
+      createTavernState('Original body', '', 0, false),
+    );
+    const inherited = projectLocalPreviewPackageContentInventoryV1(
+      createTavernState('Original body', '', 0, 'same_as_global'),
+    );
+
+    expect(disabled.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
+      .toMatchObject({ actualContentStatus: 'exact' });
+    expect(inherited.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID))
+      .toMatchObject({ actualContentStatus: 'modified-package-content' });
   });
 
   it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {

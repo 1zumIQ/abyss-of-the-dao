@@ -154,5 +154,17 @@ describe('localEntryIssues', () => {
       pointer: '/content/worldbook/keys',
       message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
     }]);
+
+    expect(localEntryIssues(worldbookEntry(
+      { vectorized: true },
+      {
+        keys: ['primary'],
+        secondary_keys: ['required filter'],
+        selective: true,
+      },
+    ))).toEqual([{
+      pointer: '/content/worldbook/extensions/vectorized',
+      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+    }]);
   });
 });
