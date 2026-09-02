@@ -121,41 +121,36 @@ async function expectMinimumTouchTarget(
   expect(box?.height).toBeGreaterThanOrEqual(44);
 }
 
-async function expectVirtualRowsSeparated(page: Page): Promise<void> {
-  const { expectedGap, rows } = await page
-    .locator('.c-pub-virtual-grid__row')
-    .evaluateAll(
-      (elements) => {
-        const firstRow = elements[0];
-        const gapElement = firstRow?.querySelector(
-          '.c-pub-virtual-grid__row-grid',
-        ) ?? firstRow;
-        return {
-          expectedGap: gapElement
-            ? Number.parseFloat(getComputedStyle(gapElement).rowGap)
-            : Number.NaN,
-          rows: elements.map((row) => {
-            const bounds = row.getBoundingClientRect();
-            return {
-              bottom: bounds.bottom,
-              index: Number(row.getAttribute('data-index')),
-              top: bounds.top,
-            };
-          }).sort((left, right) => left.index - right.index),
-        };
-      },
-    );
+async function expectDirectoryCardsSeparated(
+  page: Page,
+  expectedGap?: number,
+): Promise<number> {
+  const cards = page
+    .getByRole('region', { name: '公开内容' })
+    .getByRole('article');
+  const bounds = await cards.evaluateAll((elements) => (
+    elements.map((card) => {
+      const box = card.getBoundingClientRect();
+      return { bottom: box.bottom, top: box.top };
+    }).sort((left, right) => left.top - right.top)
+  ));
 
-  expect(Number.isFinite(expectedGap)).toBe(true);
-  expect(rows.length).toBeGreaterThan(1);
-  rows.slice(1).forEach((row, index) => {
-    const gap = row.top - rows[index].bottom;
+  expect(bounds.length).toBeGreaterThan(1);
+  const gaps = bounds.slice(1).map((card, index) => (
+    card.top - bounds[index].bottom
+  ));
+  const referenceGap = expectedGap ?? gaps[0];
+  gaps.forEach((gap, index) => {
     expect(
       gap,
-      `Unexpected gap between virtual directory rows ${rows[index].index} and ${row.index}`,
-    ).toBeGreaterThanOrEqual(expectedGap - 1);
-    expect(gap).toBeLessThanOrEqual(expectedGap + 1);
+      `Directory cards ${index + 1} and ${index + 2} overlap`,
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      Math.abs(gap - referenceGap),
+      `Directory cards ${index + 1} and ${index + 2} have an inconsistent gap`,
+    ).toBeLessThanOrEqual(1);
   });
+  return referenceGap;
 }
 
 async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
@@ -317,7 +312,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
   expect(browserErrors).toEqual([]);
 });
 
-test('the mobile directory keeps variable-height virtual rows separated while scrolling', async ({
+test('the mobile directory keeps variable-height cards separated while scrolling', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-320-config');
@@ -335,18 +330,25 @@ test('the mobile directory keeps variable-height virtual rows separated while sc
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/公开目录/u);
   await expect(page.getByText('13 项', { exact: true })).toBeVisible();
-  await expect(page.locator('.c-pub-virtual-grid')).toBeVisible();
   await expectHealthyViewport(page);
-  await expectVirtualRowsSeparated(page);
+  const expectedGap = await expectDirectoryCardsSeparated(page);
 
   for (let sample = 0; sample < 8; sample += 1) {
     await page.mouse.wheel(0, 200);
     await page.waitForTimeout(100);
-    await expectVirtualRowsSeparated(page);
+    await expectDirectoryCardsSeparated(page, expectedGap);
   }
   await expect.poll(() => page.evaluate(() => window.scrollY))
     .toBeGreaterThan(900);
   await saveScreenshot(page, 'mobile-320-variable-height-directory');
+
+  for (let sample = 0; sample < 8; sample += 1) {
+    await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(100);
+    await expectDirectoryCardsSeparated(page, expectedGap);
+  }
+  await expect.poll(() => page.evaluate(() => window.scrollY))
+    .toBeLessThan(100);
   expect(browserErrors).toEqual([]);
 });
 
