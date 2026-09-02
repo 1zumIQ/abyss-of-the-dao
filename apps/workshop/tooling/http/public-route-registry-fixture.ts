@@ -42,6 +42,10 @@ export type SignedPublicRouteRegistryFixture = Readonly<{
   trustedPublicKeyRegistry: string;
 }>;
 
+type SignedPublicRouteRegistryFixtureOptions = Readonly<{
+  directoryPackageCount?: number;
+}>;
+
 type FixtureMetrics = Readonly<{
   currentReads: number;
   indexReads: number;
@@ -77,8 +81,75 @@ function respondJson(
   response.end(Buffer.from(bytes));
 }
 
-export async function createSignedPublicRouteRegistryFixture():
+function createFixturePackage(index: number, fixtureIdentity: string) {
+  const isControlPackage = index === 0;
+  const packageId = isControlPackage
+    ? PUBLIC_ROUTE_FIXTURE_PACKAGE_ID
+    : `mod:${PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID}.layout_${String(index).padStart(2, '0')}`;
+  const recordId = isControlPackage
+    ? PACKAGE_RECORD_ID
+    : `018f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
+
+  return {
+    packageId,
+    type: 'mod',
+    availability: 'available',
+    publisher: {
+      publisherId: PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID,
+      currentDisplayName: 'HTTP semantics fixture',
+      currentAvatarUrl: null,
+    },
+    releases: [{
+      version: '1.0.0',
+      availability: 'available',
+      displayName: isControlPackage
+        ? 'HTTP semantics fixture'
+        : `Variable-height directory fixture ${index}`,
+      summary: `Local HTTP semantics fixture ${fixtureIdentity}`,
+      tags: isControlPackage
+        ? []
+        : index % 2 === 0
+          ? ['story', 'character', 'gameplay', 'other']
+          : ['story'],
+      publishedAt: '2026-07-27T00:00:00.000Z',
+      counts: {
+        dependencies: 1,
+        conflicts: 0,
+        worldbookEntries: 1,
+        characterEntries: 0,
+        regexEntries: 0,
+        styles: 0,
+        assets: 0,
+      },
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+      conflicts: {},
+      artifact: {
+        sha256: 'a'.repeat(64),
+        byteLength: 2_048,
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+      },
+      releaseDocument: {
+        pathname: `packages/${recordId}/releases/1.0.0/release-document.json`,
+        sha256: 'b'.repeat(64),
+        byteLength: 1_024,
+        mediaType: 'application/json',
+      },
+      thumbnail: null,
+    }],
+  } as const;
+}
+
+export async function createSignedPublicRouteRegistryFixture({
+  directoryPackageCount = 1,
+}: SignedPublicRouteRegistryFixtureOptions = {}):
 Promise<SignedPublicRouteRegistryFixture> {
+  if (
+    !Number.isSafeInteger(directoryPackageCount)
+    || directoryPackageCount < 1
+    || directoryPackageCount > 30
+  ) {
+    throw new TypeError('Directory fixture package count must be between 1 and 30');
+  }
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },
     true,
@@ -97,48 +168,10 @@ Promise<SignedPublicRouteRegistryFixture> {
   const index = {
     schemaVersion: 1,
     cardManifests: [],
-    packages: [{
-      packageId: PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,
-      type: 'mod',
-      availability: 'available',
-      publisher: {
-        publisherId: PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID,
-        currentDisplayName: 'HTTP semantics fixture',
-        currentAvatarUrl: null,
-      },
-      releases: [{
-        version: '1.0.0',
-        availability: 'available',
-        displayName: 'HTTP semantics fixture',
-        summary: `Local HTTP semantics fixture ${fixtureIdentity}`,
-        tags: [],
-        publishedAt: '2026-07-27T00:00:00.000Z',
-        counts: {
-          dependencies: 1,
-          conflicts: 0,
-          worldbookEntries: 1,
-          characterEntries: 0,
-          regexEntries: 0,
-          styles: 0,
-          assets: 0,
-        },
-        dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-        conflicts: {},
-        artifact: {
-          sha256: 'a'.repeat(64),
-          byteLength: 2_048,
-          mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-        },
-        releaseDocument: {
-          pathname:
-            `packages/${PACKAGE_RECORD_ID}/releases/1.0.0/release-document.json`,
-          sha256: 'b'.repeat(64),
-          byteLength: 1_024,
-          mediaType: 'application/json',
-        },
-        thumbnail: null,
-      }],
-    }],
+    packages: Array.from(
+      { length: directoryPackageCount },
+      (_, index) => createFixturePackage(index, fixtureIdentity),
+    ),
   } as const;
   const indexIdentity = await identifyRegistryIndex(index);
   const unsignedDescriptor = {
