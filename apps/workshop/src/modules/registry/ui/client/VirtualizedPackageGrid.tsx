@@ -34,7 +34,6 @@ type VirtualGridStyle = CSSProperties & {
 type GridMetrics = {
   columns: number;
   gapPx: number;
-  rowHeightPx: number;
   scrollMargin: number;
 };
 
@@ -74,16 +73,10 @@ function measureGrid(element: HTMLElement): GridMetrics {
   ) ?? element;
   const style = window.getComputedStyle(gapSource);
   const gapPx = Number.parseFloat(style.rowGap) || DEFAULT_GRID_GAP_REM * getRootFontSize();
-  const measuredCardHeight = element
-    .querySelector<HTMLElement>('.c-pub-card')
-    ?.getBoundingClientRect().height;
 
   return {
     columns: columnsForViewport(window.innerWidth),
     gapPx,
-    rowHeightPx: measuredCardHeight && measuredCardHeight > 0
-      ? measuredCardHeight
-      : DEFAULT_ROW_HEIGHT_REM * getRootFontSize(),
     scrollMargin: element.getBoundingClientRect().top + window.scrollY,
   };
 }
@@ -92,7 +85,6 @@ function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
   return (
     current.columns !== next.columns
     || Math.abs(current.gapPx - next.gapPx) > METRIC_DELTA
-    || Math.abs(current.rowHeightPx - next.rowHeightPx) > METRIC_DELTA
     || Math.abs(current.scrollMargin - next.scrollMargin) > METRIC_DELTA
   );
 }
@@ -114,10 +106,12 @@ export function VirtualizedPackageGrid<
   renderStatus,
 }: VirtualizedPackageGridProps<Item>) {
   const gridRef = useRef<HTMLElement | null>(null);
+  const [estimatedRowHeightPx] = useState(
+    () => DEFAULT_ROW_HEIGHT_REM * getRootFontSize(),
+  );
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
     columns: 1,
     gapPx: DEFAULT_GRID_GAP_REM * 16,
-    rowHeightPx: DEFAULT_ROW_HEIGHT_REM * 16,
     scrollMargin: 0,
   }));
 
@@ -153,40 +147,15 @@ export function VirtualizedPackageGrid<
     virtualizer: rowVirtualizer,
   } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
-    estimateSize: () => metrics.rowHeightPx,
+    estimateSize: () => estimatedRowHeightPx,
     gap: metrics.gapPx,
-    getItemKey: (index) => rows[index]?.[0]?.packageId ?? index,
+    getItemKey: (index) => (
+      `${metrics.columns}:${rows[index]?.[0]?.packageId ?? index}`
+    ),
     overscan: 2,
     scrollMargin: metrics.scrollMargin,
     enabled: shouldVirtualize && rows.length > 0,
   });
-
-  // Column or geometry changes invalidate cached per-row measurements.
-  const measurementKey = [
-    metrics.columns,
-    metrics.gapPx,
-    metrics.rowHeightPx,
-    isVirtualizing,
-    rows.length,
-  ].join(':');
-  const lastMeasurementRef = useRef<{
-    key: string;
-    virtualizer: typeof rowVirtualizer;
-  } | null>(null);
-
-  useEffect(() => {
-    const lastMeasurement = lastMeasurementRef.current;
-    if (
-      lastMeasurement?.key === measurementKey
-      && lastMeasurement.virtualizer === rowVirtualizer
-    ) return;
-
-    rowVirtualizer.measure();
-    lastMeasurementRef.current = {
-      key: measurementKey,
-      virtualizer: rowVirtualizer,
-    };
-  }, [measurementKey, rowVirtualizer]);
 
   const renderCard = (item: Item) => (
     <PackageCard

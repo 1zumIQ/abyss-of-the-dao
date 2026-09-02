@@ -39,7 +39,9 @@ if (!fixturePath) {
     'daoyuan-workshop-public-production-',
   ));
   fixturePath = join(fixtureDirectory, 'registry-fixture.json');
-  const fixture = await createSignedPublicRouteRegistryFixture();
+  const fixture = await createSignedPublicRouteRegistryFixture({
+    directoryPackageCount: 13,
+  });
   await writeFile(
     fixturePath,
     encodePublicRouteRegistryFixture(fixture),

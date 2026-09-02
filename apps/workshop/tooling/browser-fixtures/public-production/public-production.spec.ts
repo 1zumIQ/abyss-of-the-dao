@@ -79,6 +79,22 @@ async function routeFixtureRegistryIndex(
   }));
 }
 
+async function routeEmptyDownloadCounts(page: Page): Promise<void> {
+  await page.route('**/workshop/api/registry/downloads/counts?*', (route) => (
+    route.fulfill({
+      body: JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          asOf: '2026-07-27T00:00:00.000Z',
+          items: [],
+        },
+      }),
+      contentType: 'application/json',
+      status: 200,
+    })
+  ));
+}
+
 async function expectHealthyViewport(page: Page): Promise<void> {
   await expect(page.locator('[data-nextjs-dialog-overlay]')).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => (
@@ -103,6 +119,43 @@ async function expectMinimumTouchTarget(
   expect(box, 'Expected the touch target to be visible').not.toBeNull();
   expect(box?.width).toBeGreaterThanOrEqual(44);
   expect(box?.height).toBeGreaterThanOrEqual(44);
+}
+
+async function expectVirtualRowsSeparated(page: Page): Promise<void> {
+  const { expectedGap, rows } = await page
+    .locator('.c-pub-virtual-grid__row')
+    .evaluateAll(
+      (elements) => {
+        const firstRow = elements[0];
+        const gapElement = firstRow?.querySelector(
+          '.c-pub-virtual-grid__row-grid',
+        ) ?? firstRow;
+        return {
+          expectedGap: gapElement
+            ? Number.parseFloat(getComputedStyle(gapElement).rowGap)
+            : Number.NaN,
+          rows: elements.map((row) => {
+            const bounds = row.getBoundingClientRect();
+            return {
+              bottom: bounds.bottom,
+              index: Number(row.getAttribute('data-index')),
+              top: bounds.top,
+            };
+          }).sort((left, right) => left.index - right.index),
+        };
+      },
+    );
+
+  expect(Number.isFinite(expectedGap)).toBe(true);
+  expect(rows.length).toBeGreaterThan(1);
+  rows.slice(1).forEach((row, index) => {
+    const gap = row.top - rows[index].bottom;
+    expect(
+      gap,
+      `Unexpected gap between virtual directory rows ${rows[index].index} and ${row.index}`,
+    ).toBeGreaterThanOrEqual(expectedGap - 1);
+    expect(gap).toBeLessThanOrEqual(expectedGap + 1);
+  });
 }
 
 async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
@@ -261,6 +314,39 @@ test('the client preview surface is responsive and keyboard operable', async ({
   }
 
   await saveScreenshot(page, testInfo.project.name);
+  expect(browserErrors).toEqual([]);
+});
+
+test('the mobile directory keeps variable-height virtual rows separated while scrolling', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-320-config');
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  const browserErrors = captureBrowserErrors(page, origin);
+  await routeFixtureRegistryIndex(page, origin);
+  await routeEmptyDownloadCounts(page);
+
+  const response = await page.goto('/workshop');
+
+  expect(response?.status()).toBe(200);
+  await expect(page).toHaveTitle(/公开目录/u);
+  await expect(page.getByText('13 项', { exact: true })).toBeVisible();
+  await expect(page.locator('.c-pub-virtual-grid')).toBeVisible();
+  await expectHealthyViewport(page);
+  await expectVirtualRowsSeparated(page);
+
+  for (let sample = 0; sample < 8; sample += 1) {
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(100);
+    await expectVirtualRowsSeparated(page);
+  }
+  await expect.poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(900);
+  await saveScreenshot(page, 'mobile-320-variable-height-directory');
   expect(browserErrors).toEqual([]);
 });
 
