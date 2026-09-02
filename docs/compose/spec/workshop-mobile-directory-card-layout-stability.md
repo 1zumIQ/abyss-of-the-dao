@@ -1,14 +1,67 @@
 ---
 feature: workshop-mobile-directory-card-layout-stability
-status: in-progress
+status: delivered
 updated: 2026-09-02
 branch: dev-cf
-commits: 1dbf449fa..1dbf449fa
+commits: 1dbf449fa..85fcc8f84
 ---
 
 # Workshop 移动目录卡片布局稳定性
 
 ## Report
+
+### What built
+
+Workshop 公开目录的窗口虚拟栅格现在只有一个真实行高所有者。`VirtualizedPackageGrid` 不再从当前
+首张可见卡片读取高度，也不再把这个内容相关高度写入全局 metrics 后调用 TanStack `measure()` 清空
+全部行缓存。列数、grid gap 与文档 scroll margin 仍由栅格测量；每个虚拟行的真实高度继续由现有
+`measureElement` 和行级 `ResizeObserver` 维护，未测量行只使用一次初始化的稳定估值。响应式列数
+进入 item key，因此移动单列与桌面双列拥有各自的测量身份，同时保留静态首屏、12 项阈值、overscan、
+动态标签折行、下载量和操作状态。
+
+生产浏览器 fixture 新增可选目录数量，并复用既有签名 Registry fixture 生成 13 项、单标签与四标签
+交替的确定性目录。移动回归使用“公开内容” region 与 article 语义读取用户可见卡片几何，在连续向下
+和反向滚动的每个采样点验证卡片不重叠且维持既有间距，并确认最终回到顶部附近；断言不依赖虚拟器
+缓存、transform、BEM 类名、`data-index` 或私有 DOM 层级。
+
+### Verification
+
+- 新语义回归在旧运行时实现上先以相邻卡片 `-16px` 重叠失败；恢复修复后聚焦回归为
+  `1 passed (29.6s)`，最终独立 reviewer 复跑为 `1 passed (29.7s)`。
+- 完整 public-production Playwright 套件为 `6 passed / 9 skipped`。最新提交的 affected gate 为
+  `28/28` tasks，Workshop 完整单元套件为 `524 files / 4108 tests`；此前根 `pnpm check` 为
+  `53/53` tasks。
+- Workshop 四套 typecheck、变更文件 ESLint 与 `pnpm validate:module-boundaries` 均通过，模块边界检查
+  覆盖 3533 个 production sources；`git diff --check` 通过。
+- 本地 production build 在 `412×915` 移动视口分段滚动到 `scrollY=1380.5`，抽样行高同时包含
+  `190.49px` 与 `239.69px`，可见间距保持 `11.5078–12.3125px`，没有重叠、横向溢出、底栏覆盖或
+  console warning/error；`1280×800` 桌面双列切换与滚动同样通过。
+- 没有 push、部署、发布或远端写入。自动回归使用 Chromium 320px 视口和 wheel 滚动；实体 iOS
+  WebKit/Android 设备的触摸惯性滚动仍属于发布前设备级验收边界。
+
+### Independent review and complexity
+
+首轮独立审查没有发现生产实现缺陷，但指出回归缺少反向滚动回顶覆盖，并依赖 `.c-pub-card` 与
+`data-index` 私有结构。测试改为完整的向下/向上往返滚动和纯语义 article 几何断言后，最终 reviewer
+复审冻结范围 `1dbf449fa9b754e71294b983caec63e5b77e446e..85fcc8f84a0cdd70f882262ef5cdebd59e012b8f`，
+确认两项 finding 均已关闭，且没有新的 correctness、regression 或 test-quality finding。
+
+复杂度复审确认运行时代码净删除第二套高度状态、全量失效 key、ref 和 effect，没有增加 debounce、
+轮询、定时器、卡片定高、标签截断、额外缓存或共享框架修改。fixture 的可选数量保留原单项默认值，
+数据 helper、空下载量响应与几何断言各自只拥有测试边界内的单一职责；没有发现更简单且同样保留动态
+内容、响应式换列和 TanStack 行级测量语义的 owner-level 修复。
+
+### Journey
+
+1. 在生产 412px 视口复现 13 项虚拟目录，记录不同真实行高、14–35px 重叠和 spacer 总高度跳变，
+   将问题定位到超过 12 项后启用的 `VirtualizedPackageGrid`，而不是卡片 CSS 或底部导航。
+2. 沿 TanStack 调用路径确认 `measure()` 会清空行尺寸缓存；滚动时首张可见卡片高度进入全局
+   measurement key，使已测量的不等高行退回同一估值，形成挤压、空白和位置跳动。
+3. 先用交替单行/多行标签的真实生产 fixture 建立旧实现失败回归，再删除首卡高度与全量失效链路，
+   保留现有行级测量作为唯一尺寸 owner。
+4. 完成移动往返滚动、桌面换列、几何、完整测试、类型和模块边界验证；浏览器实测同时覆盖不同行高、
+   固定间距、横向边界与 console 状态。
+5. 两轮独立审查先增强回归的滚动方向与语义稳定性，再对最终冻结范围确认无缺陷且复杂度合理。
 
 ## [S1] Problem
 
@@ -50,6 +103,6 @@ Workshop 公开目录超过 12 项后会从静态栅格切换为窗口虚拟栅�
 
 ## Tasks
 
-- [ ] T1: 增加多种标签行高的移动目录真实滚动回归 — acceptance: 当前实现可复现相邻虚拟行重叠或异常间距，修复后连续可见行保持非重叠与既有间距（covers: S2.2）
-- [ ] T2: 收敛虚拟栅格的行高测量所有权并删除全局首卡高度失效链路 — acceptance: 标签行数变化不再清空行级真实测量，静态首屏、阈值、1/2 列和动态内容测量语义保留（covers: S2.1; depends: T1）
-- [ ] T3: 完成聚焦测试、类型/边界检查及移动端与桌面浏览器验证 — acceptance: 相关 Vitest/Playwright、Workshop typecheck/lint、module boundaries 均通过，目标视口无重叠、异常空白、横向溢出、框架覆盖或相关 console 错误（covers: S2.2; depends: T2）
+- [x] T1: 增加多种标签行高的移动目录真实滚动回归 — acceptance: 当前实现可复现相邻虚拟行重叠或异常间距，修复后连续可见行保持非重叠与既有间距（covers: S2.2）
+- [x] T2: 收敛虚拟栅格的行高测量所有权并删除全局首卡高度失效链路 — acceptance: 标签行数变化不再清空行级真实测量，静态首屏、阈值、1/2 列和动态内容测量语义保留（covers: S2.1; depends: T1）
+- [x] T3: 完成聚焦测试、类型/边界检查及移动端与桌面浏览器验证 — acceptance: 相关 Vitest/Playwright、Workshop typecheck/lint、module boundaries 均通过，目标视口无重叠、异常空白、横向溢出、框架覆盖或相关 console 错误（covers: S2.2; depends: T2）
