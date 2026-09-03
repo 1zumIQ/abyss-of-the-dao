@@ -70,6 +70,22 @@
           "theme": "nai",
           "tags": [],
           "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.a375f6b647.webp",
+          "width": 1024,
+          "height": 1535,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JQBOgCHgSYCIO+AA/vbjMBCNPo84ha1vXwXsp11a0ix6+68Z9+CVyBwBALUNdqSZDbP31OAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.og.f85f557e8b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
         }
       ]
     }

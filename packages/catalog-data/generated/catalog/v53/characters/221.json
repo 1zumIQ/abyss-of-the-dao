@@ -60,6 +60,22 @@
           },
           "theme": "special",
           "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E7%B4%AB%E5%AB%A3.image.22bb41b7ef.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoHAAoAAkA4JQBOgB6SuDwkAP72/SgB1p4s1SlfKTbLtFH2gvAReISXGnMVFz0HabNlVNR6nblRvWiDLy1YQAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E7%B4%AB%E5%AB%A3.og.24932b97aa.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
         }
       ]
     }
