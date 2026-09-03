@@ -129,6 +129,22 @@
             "WIKI-2026-W35"
           ],
           "comment": "真人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.39da036bd0.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZQCdAD0udyu0EAA/vG8qghY56AyzUPX0/ap2PWe5qW4vMdpdCme4iMdpCK3y11Dr5wA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.og.235e7d0363.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
         }
       ]
     }
