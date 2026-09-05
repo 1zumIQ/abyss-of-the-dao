@@ -269,6 +269,9 @@ export const workshopDataKeys = Object.freeze({
   draftDiff: (draftId: string, revision: number) => (
     ['workshop-data', 'authoring', 'draft-diff', draftId, revision] as const
   ),
+  draftRelations: (draftId: string, revision: number) => (
+    ['workshop-data', 'authoring', 'draft-relations', draftId, revision] as const
+  ),
   draftResolutionPreview: (draftId: string, revision: number) => (
     [
       'workshop-data',

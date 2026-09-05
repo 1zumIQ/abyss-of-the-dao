@@ -4,7 +4,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { cn } from '@daoyuan/ui/cn';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
@@ -24,9 +24,8 @@ import {
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
-import { draftEditorPath } from '../../routes';
 import {
   moveByOffset,
   reorderByIdentity,
@@ -72,6 +71,7 @@ import {
   type WorldbookFieldsHandle,
 } from './EntryFields';
 import { EntryImagesEditor } from './EntryImagesEditor';
+import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import { EntryOrderGroup, ENTRY_TYPE_COPY as TYPE_COPY, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
@@ -308,35 +308,36 @@ function EntryEditor({
       </header>
 
       {authoritativeIssues.length > 0 || localIssues.length > 0 ? (
-        <div className="c-entries-issues" role="status" aria-live="polite">
-          <strong>{authoritativeIssues.length > 0 ? '当前条目问题' : '当前字段提示'}</strong>
-          <ul>
+        <WorkshopNotice
+          role="status"
+          title={authoritativeIssues.length > 0 ? '当前条目问题' : '需要修正的字段'}
+          tone="error"
+        >
+          <ul className="c-entries-issues">
             {authoritativeIssues.map((issue) => {
               const fieldId = entryFieldIdForPointer(entry, idPrefix, issue.pointer);
               return (
                 <li key={`authoritative:${issue.pointer}:${issue.message}`}>
-                  <button type="button" onClick={() => focusEntryField(fieldId)}>{issue.message}</button>
+                  <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(fieldId)}>{issue.message}</button>
                 </li>
               );
             })}
             {localIssues.map((issue) => (
               <li key={`${issue.pointer}:${issue.message}`}>
-                <button type="button" onClick={() => focusEntryField(issue.fieldId)}>{issue.message}</button>
+                <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(issue.fieldId)}>{issue.message}</button>
               </li>
             ))}
           </ul>
-          {localIssues.length > 0 ? <span>这里先提示填写问题，提交前还会进行完整检查。</span> : null}
-        </div>
+          {localIssues.length > 0 ? (
+            <p className="c-entries-issues__help">
+              点击问题可跳到对应字段。修正后，请在「版本与提交」运行完整校验。
+            </p>
+          ) : null}
+        </WorkshopNotice>
       ) : null}
 
-      {entry.type === 'character' && entry.content.worldbook.enabled ? (
-        <p className="c-entries-editor__guidance" role="note">
-          启用的角色条目需要「Workshop 角色池注入」组件，请在依赖与冲突中选择适用版本。
-          {' '}
-          <WorkshopNavigationLink href={draftEditorPath(initial.draftId, 'relations')}>
-            设置角色池依赖
-          </WorkshopNavigationLink>
-        </p>
+      {editable && entry.type === 'character' && entry.content.worldbook.enabled ? (
+        <CharacterDependencyNotice draftId={initial.draftId} />
       ) : null}
 
       {entry.type === 'regex' ? (
@@ -351,22 +352,23 @@ function EntryEditor({
       ) : (
         <div className="c-entries-entity">
           <Field>
-            <FieldLabel htmlFor={`${idPrefix}-display-name`}>
-              {entry.type === 'character' ? '角色名称' : '世界书名称'}
-            </FieldLabel>
+            <div className="c-entries-field-label-row">
+              <FieldLabel htmlFor={`${idPrefix}-display-name`}>
+                {entry.type === 'character' ? '角色名称' : '世界书名称'}
+              </FieldLabel>
+              {entry.type === 'character' ? (
+                <WorkshopHelpHint label="角色名称" size="compact">
+                  请直接填写角色姓名，不允许使用中英文冒号（:、：）或英文下划线（_），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
+                </WorkshopHelpHint>
+              ) : null}
+            </div>
             <Input
               id={`${idPrefix}-display-name`}
               value={entry.content.displayName}
               maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
               disabled={!editable}
-              aria-describedby={entry.type === 'character' ? `${idPrefix}-name-guidance` : undefined}
               onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
             />
-            {entry.type === 'character' ? (
-              <FieldDescription id={`${idPrefix}-name-guidance`}>
-                请直接填写角色姓名，不允许使用中英文冒号（:、：）或英文下划线（_），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
-              </FieldDescription>
-            ) : null}
           </Field>
           <EntryImagesEditor
             assets={assets}

@@ -516,35 +516,8 @@
   font-size: var(--text-xs);
 }
 
-.c-entries-editor__guidance {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  background: var(--panel-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.c-entries-editor__guidance > a {
-  color: var(--gold-bright);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
 /* ---- 条目问题区 ---- */
 .c-entries-issues {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--error);
-  border-radius: var(--radius-sm);
-  background: var(--error-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.c-entries-issues ul {
   display: grid;
   margin: 0;
   padding: 0;
@@ -552,7 +525,7 @@
   list-style: none;
 }
 
-.c-entries-issues li > button {
+.c-entries-issues__link {
   padding: 0;
   border: 0;
   color: var(--text);
@@ -564,11 +537,12 @@
   cursor: pointer;
 }
 
-.c-entries-issues li > button:hover {
+.c-entries-issues__link:hover {
   color: var(--gold-bright);
 }
 
-.c-entries-issues > span {
+.c-entries-issues__help {
+  margin: var(--space-2) 0 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
 }

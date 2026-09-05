@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,6 +11,7 @@ import {
   createDraftEntry,
   type WorkshopAuthoringEntryListV1,
   type WorkshopAuthoringEntryReadModelV1,
+  type WorkshopAuthoringEditorRelationsV1,
 } from '@/modules/authoring/domain';
 
 import {
@@ -44,6 +47,7 @@ const api = vi.hoisted(() => ({
   getAssets: vi.fn(),
   getEntry: vi.fn(),
   getEntryList: vi.fn(),
+  getRelationsSection: vi.fn(),
   importEntries: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
@@ -51,6 +55,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../api/entries', () => api);
+vi.mock('../../api/relations', () => ({ getRelationsSection: api.getRelationsSection }));
 vi.mock('../../api/assets', () => ({
   getAssets: api.getAssets,
 }));
@@ -223,21 +228,23 @@ function renderWorkspace(options: Readonly<{
 }> = {}) {
   const initialList = options.initialList ?? entryList();
   return render(
-    <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
-      <EntryWorkspace
-        assets={{ draftId, revision: initialList.revision, assets: [] }}
-        editable={options.editable ?? true}
-        initialEntry={options.initialEntry ?? null}
-        initialList={initialList}
-      />
-      <CoordinatorProbe />
-      <AutosaveStatus compact />
-      {options.onNavigate ? (
-        <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
-          基本信息
-        </a>
-      ) : null}
-    </DraftEditorProvider>,
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
+        <EntryWorkspace
+          assets={{ draftId, revision: initialList.revision, assets: [] }}
+          editable={options.editable ?? true}
+          initialEntry={options.initialEntry ?? null}
+          initialList={initialList}
+        />
+        <CoordinatorProbe />
+        <AutosaveStatus compact />
+        {options.onNavigate ? (
+          <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
+            基本信息
+          </a>
+        ) : null}
+      </DraftEditorProvider>
+    </SWRConfig>,
   );
 }
 
@@ -259,6 +266,7 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 
 beforeEach(() => {
   api.authoringIssues = [];
+  api.getRelationsSection.mockResolvedValue({ draftId, revision: 1, dependencies: {}, conflicts: {} });
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
   api.importEntries.mockResolvedValue({ revision: 2, changed: true });
@@ -434,11 +442,15 @@ describe('EntryWorkspace bulk deletion', () => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
-  it('guides enabled characters to their dependency settings', async () => {
+  it('guides enabled characters only after confirming the missing dependency', async () => {
     const user = userEvent.setup();
+    const response = deferred<WorkshopAuthoringEditorRelationsV1>();
+    api.getRelationsSection.mockReturnValue(response.promise);
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
 
-    expect(screen.getByRole('link', { name: '设置角色池依赖' })).toHaveAttribute(
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    await act(async () => response.resolve({ draftId, revision: 1, dependencies: {}, conflicts: {} }));
+    expect(await screen.findByRole('link', { name: '设置角色池依赖' })).toHaveAttribute(
       'href',
       `/workshop/drafts/${draftId}/relations`,
     );
@@ -446,6 +458,43 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.click(screen.getByRole('checkbox', { name: '启用条目' }));
 
     expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+  });
+
+  it('does not show a missing-dependency notice after the component was added', async () => {
+    const response = deferred<WorkshopAuthoringEditorRelationsV1>();
+    api.getRelationsSection.mockReturnValue(response.promise);
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+
+    await act(async () => response.resolve({
+      draftId,
+      revision: 1,
+      dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^5.3.0' },
+      conflicts: {},
+    }));
+
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/启用的角色条目需要/u)).not.toBeInTheDocument();
+  });
+
+  it('does not apply editable-draft dependency advice to a read-only character', () => {
+    renderWorkspace({ editable: false, initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+  });
+
+  it('keeps character naming guidance inside the accessible help hint', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    expect(screen.queryByText(/请直接填写角色姓名/u)).not.toBeInTheDocument();
+
+    const help = screen.getByRole('button', { name: '查看角色名称说明' });
+    await user.click(help);
+    const guidance = screen.getByRole('dialog', { name: '角色名称说明' });
+    expect(guidance).toHaveTextContent('英文下划线');
+    expect(guidance).toHaveTextContent('扩展角色：');
+    expect(guidance).toHaveTextContent('·');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '角色名称说明' })).not.toBeInTheDocument();
+    await waitFor(() => expect(help).toHaveFocus());
   });
 
   it('returns from content preview and focuses source when its issue is selected', async () => {
@@ -484,17 +533,14 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.tab();
 
     expect(within(editor).getByRole('status')).toBeInTheDocument();
+    expect(within(editor).getByRole('status')).toHaveTextContent('点击问题');
+    expect(within(editor).getByRole('status')).toHaveTextContent('版本与提交');
   });
 
   it.each(['扩展角色:雪', '角色详情：雪', '雪_夜'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
     const displayName = screen.getByRole('textbox', { name: '角色名称' });
-
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('扩展角色：'));
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('角色详情：'));
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('英文下划线'));
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('·'));
 
     await user.clear(displayName);
     await user.type(displayName, invalidName);
