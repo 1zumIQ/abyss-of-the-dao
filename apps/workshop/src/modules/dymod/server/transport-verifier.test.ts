@@ -1183,7 +1183,8 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   it.each([
     '扩展角色:姜梦',
     '角色详情：姜梦',
-  ])('preserves published Character name "%s" containing a colon in verified material', async (
+    '姜_梦',
+  ])('preserves historical Character name "%s" in verified material', async (
     displayName,
   ) => {
     const published = await createVerifierFixture(

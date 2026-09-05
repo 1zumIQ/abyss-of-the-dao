@@ -49,19 +49,20 @@ Content domain 的简单名称策略由编辑器和新增 `character.name` 规�
 
 ### [S2.1] Shared authoring policy
 
-- 仅 `type: character` 的 `content.displayName` 禁止半角 `:` 与全角 `：`，无论冒号出现
-  在开头、中间还是结尾，也无论条目是否启用。姓名中的 `·` 和其他原本合法的字符仍允许。
+- 仅 `type: character` 的 `content.displayName` 禁止半角 `:`、全角 `：` 与英文下划线 `_`，
+  无论出现在哪个位置，也无论条目是否启用。姓名中的 `·` 和其他原本合法的字符仍允许。
 - 规则不限制普通世界书名称、Regex 名称、package 名称或角色条目的世界书正文、comment、
   keys。不自动剥离前缀、替换冒号或改写用户内容。
 - Content domain 拥有一个简单的名称检查，由编辑器本地提示与统一 Validation entries
-  规则复用。新增 `character.name` rule v1，错误码 `character_name_contains_colon`，
+  规则复用。当前 `character.name` rule v1 的错误码为 `character_name_contains_forbidden_character`，
   severity 为 `error`，定位到对应 entry 的 `/content/displayName`；当前 ruleset 标识更新
-  为 `2026-09-05.v1`。
+  为 `2026-09-05.v1`，编辑器 ruleset 为 `editor-entry.v1`。用户确认本轮规则尚未发布，
+  英文下划线限制直接纳入 v1，不另起版本；此确认不改变其它已发布契约的生命周期。
 
 ### [S2.2] Editor feedback
 
 - 角色名称输入框始终显示命名说明，明确禁止「扩展角色：…」「角色详情：…」等带冒号
-  的名称，并说明可以使用 `·`。说明通过 `aria-describedby` 关联输入框。
+  的名称及英文下划线 `_`，并说明可以使用 `·`。说明通过 `aria-describedby` 关联输入框。
 - 沿用现有字段失焦后的本地问题提示与点击问题定位机制；修正名称后提示消失。名称检查
   不因其他字段处于草稿临时输入状态而缺失。
 - 草稿继续允许暂存尚未通过校验的名称，方便继续编辑和修复；提交前由统一校验阻断。
@@ -71,7 +72,7 @@ Content domain 的简单名称策略由编辑器和新增 `character.name` 规�
 - 这是当前作者校验策略变更，不修改 shipped Draft、Submission、ReleaseDocument、签名
   `.dymod`、安装计划或 Tavern durable state 的 schema、签名和名称读取规则。
 - 已发布包的消费者安装通过独立的 artifact signature/content/closure verification；它不
-  执行作者侧 active ruleset，因此历史包携带冒号的角色名称仍能通过既有安装验证。
+  执行作者侧 active ruleset，因此历史包携带冒号或英文下划线的角色名称仍能通过既有安装验证。
   `rulesetVersion` 标识作者校验结果，不是按包版本选取旧规则的分发器。
 - 从历史包创建新草稿后，重新运行当前 package 校验必须遵守新规则。历史报告和已发布
   artifact 保持原有字节，不增加白名单、版本分支、迁移、安装兼容层或历史规则执行器。
@@ -80,9 +81,9 @@ Content domain 的简单名称策略由编辑器和新增 `character.name` 规�
 
 ### [S2.4] Verification and review
 
-- 用当前 ruleset runner 回归证明冒号阻断提交、错误定位正确、`·` 与非 character 名称通过。
+- 用当前 ruleset runner 回归证明冒号和英文下划线阻断提交、错误定位正确、`·` 与非 character 名称通过。
 - 用本地校验和真实组件交互回归证明填写说明、失焦提示、问题定位和改名恢复。
-- 用真实签名 artifact 消费者校验回归证明带冒号的已发布角色包仍可验证安装内容。
+- 用真实签名 artifact 消费者校验回归证明带冒号或英文下划线的已发布角色包仍可验证安装内容。
 - 完成相关 typecheck、lint、module boundaries 和本地提交门禁后，fresh reviewer 独立检查
   规格、正确性、代码库一致性及复杂度；不以新增兼容框架换取历史安装通过。
 

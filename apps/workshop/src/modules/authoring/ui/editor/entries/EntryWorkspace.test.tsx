@@ -309,13 +309,14 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(within(editor).getByRole('status')).toBeInTheDocument();
   });
 
-  it.each(['扩展角色:雪', '角色详情：雪'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {
+  it.each(['扩展角色:雪', '角色详情：雪', '雪_夜'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
     const displayName = screen.getByRole('textbox', { name: '角色名称' });
 
     expect(displayName).toHaveAccessibleDescription(expect.stringContaining('扩展角色：'));
     expect(displayName).toHaveAccessibleDescription(expect.stringContaining('角色详情：'));
+    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('英文下划线'));
     expect(displayName).toHaveAccessibleDescription(expect.stringContaining('·'));
 
     await user.clear(displayName);

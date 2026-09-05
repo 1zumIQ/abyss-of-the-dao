@@ -66,7 +66,7 @@ function worldbookEntry(
 }
 
 describe('localEntryIssues', () => {
-  it.each(['扩展角色:雪', '角色详情：雪'])('locates invalid character name %s despite transient draft fields', (displayName) => {
+  it.each(['扩展角色:雪', '角色详情：雪', '雪_夜'])('locates invalid character name %s despite transient draft fields', (displayName) => {
     const entry = worldbookEntry({}, { insertion_order: '' });
     const issues = localEntryIssues({
       type: 'character',
