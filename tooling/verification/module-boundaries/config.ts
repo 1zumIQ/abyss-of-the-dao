@@ -2056,6 +2056,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         'apps/workshop/src/modules/local-preview/ui/view-model/empty-projection.ts',
       importPath:
         '@/modules/local-preview/ui/view-model/empty-projection',
+    }, {
+      entryFile:
+        'apps/workshop/src/modules/local-preview/ui/view-model/package-update.ts',
+      importPath:
+        '@/modules/local-preview/ui/view-model/package-update',
     }],
     runtimeKind: 'browser-safe',
   },

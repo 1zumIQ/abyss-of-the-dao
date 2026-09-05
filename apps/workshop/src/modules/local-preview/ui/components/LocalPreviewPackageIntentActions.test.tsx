@@ -40,6 +40,24 @@ function packageNode(
 }
 
 describe('LocalPreviewPackageIntentActions', () => {
+  it('allows updating a retired installed release even though that release cannot be pinned', async () => {
+    const setPackageIntent = vi.fn(async () => true);
+    render(
+      <LocalPreviewPackageIntentActions
+        availableUpdateVersion="1.2.4"
+        disabled={false}
+        node={packageNode({ canPinVersion: false })}
+        runMutation={async (_id, operation) => { await operation(); }}
+        setPackageIntent={setPackageIntent}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '更新至 v1.2.4' }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
+      PACKAGE_ID, { operation: 'pin', version: '1.2.4' },
+    ));
+    expect(screen.queryByRole('button', { name: `固定 v${VERSION}` })).not.toBeInTheDocument();
+  });
+
   it('maps pin and unpin states to their existing intents', async () => {
     const setPackageIntent = vi.fn(async () => true);
     const runMutation = vi.fn(async (

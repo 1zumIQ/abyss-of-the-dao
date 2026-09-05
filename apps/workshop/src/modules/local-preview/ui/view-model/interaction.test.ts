@@ -79,6 +79,7 @@ function graph(
       required: false,
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
+      availableUpdateVersion: null,
       versions: { actual: VERSION, proposed: VERSION },
       runtimeStatus: { actual: 'disabled', proposed: 'disabled' },
       availability: { actual: availability, proposed: availability },
