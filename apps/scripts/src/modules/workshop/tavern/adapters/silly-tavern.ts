@@ -18,6 +18,7 @@ import { z } from 'zod';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+  WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
@@ -312,6 +313,9 @@ function projectControlledWorldbookExtra(
   if (!isRecord(input)) return undefined;
 
   const extra = {
+    ...(Object.hasOwn(input, WORKSHOP_TAVERN_ENTRY_EXTRA_KEY)
+      ? { [WORKSHOP_TAVERN_ENTRY_EXTRA_KEY]: input[WORKSHOP_TAVERN_ENTRY_EXTRA_KEY] }
+      : {}),
     ...(Object.hasOwn(input, WORKSHOP_TAVERN_EXTRA_KEY)
       ? { [WORKSHOP_TAVERN_EXTRA_KEY]: input[WORKSHOP_TAVERN_EXTRA_KEY] }
       : {}),

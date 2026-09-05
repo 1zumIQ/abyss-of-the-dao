@@ -26,8 +26,8 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-r
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 2 as const;
-export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 2 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 3 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 3 as const;
 /**
  * The current host contract depends on SillyTavern's single-character
  * merge/readback, character refresh, editor projection, and chat reload.
@@ -925,12 +925,17 @@ export function normalizeWorkshopTavernSnapshot(
       );
 }
 
-const workshopTavernSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
+const workshopTavernSnapshotCodecV2 = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: workshopTavernSnapshotSchemaV2,
+});
+const workshopTavernSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   workshopTavernSnapshotSchemaV2,
 );
 const workshopTavernSnapshotPersistedSchema = z.union([
-  workshopTavernSnapshotEnvelopeSchemaV2,
+  workshopTavernSnapshotEnvelopeSchemaV3,
+  workshopTavernSnapshotCodecV2.currentSchema,
   createUnversionedLegacySchema(workshopTavernSnapshotSchemaV1),
 ]);
 const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
@@ -947,14 +952,9 @@ const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
 const utf8Encoder = new TextEncoder();
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
-/**
- * Canonicalizes and enforces the total snapshot budget in the Tavern sender
- * before the value crosses a structured-clone boundary.
- */
-export function encodeWorkshopTavernSnapshotBytesV1(
-  input: unknown,
+function encodeBoundedCanonicalSnapshot(
+  snapshot: unknown,
 ): Uint8Array {
-  const snapshot = workshopTavernSnapshotSchemaV1.parse(input);
   const bytes = utf8Encoder.encode(canonicalizeJson(snapshot));
   if (
     bytes.byteLength === 0
@@ -963,6 +963,13 @@ export function encodeWorkshopTavernSnapshotBytesV1(
     throw new TypeError('Workshop Tavern snapshot exceeds its byte budget');
   }
   return bytes;
+}
+
+/** Preserves the shipped raw V1 bytes for historical compatibility fixtures. */
+export function encodeWorkshopTavernSnapshotBytesV1(
+  input: unknown,
+): Uint8Array {
+  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotSchemaV1.parse(input));
 }
 
 /** Decodes one transferred canonical snapshot exactly once at its owner. */
@@ -985,23 +992,26 @@ export function decodeWorkshopTavernSnapshotBytesV1(
   return snapshot;
 }
 
-/** Writes only the current, explicitly versioned snapshot Envelope. */
+/** Preserves the shipped V2 Envelope for historical compatibility fixtures. */
 export function encodeWorkshopTavernSnapshotBytesV2(
   input: unknown,
 ): Uint8Array {
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
-  const envelope = workshopTavernSnapshotCodec.encode(snapshot);
-  const bytes = utf8Encoder.encode(canonicalizeJson(envelope));
-  if (
-    bytes.byteLength === 0
-    || bytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
-  ) {
-    throw new TypeError('Workshop Tavern snapshot exceeds its byte budget');
-  }
-  return bytes;
+  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV2.encode(snapshot));
 }
 
-/** Reads shipped raw V1 bytes and current V2 Envelope bytes into V2. */
+/**
+ * Writes the current Envelope, whose reader must use managed Worldbook
+ * identities independently of readable display names. Its data shape is V2.
+ */
+export function encodeWorkshopTavernSnapshotBytesV3(
+  input: unknown,
+): Uint8Array {
+  const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
+  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(snapshot));
+}
+
+/** Reads shipped raw V1 and Envelope V2/V3 bytes into the V2 data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
 ): WorkshopTavernSnapshotV2 {
@@ -1743,6 +1753,10 @@ const workshopTavernHostMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV1,
 );
 const workshopTavernHostMessageEnvelopeSchemaV2 = createEnvelopeSchema(
+  2,
+  workshopTavernHostMessageDataSchemaV1,
+);
+const workshopTavernHostMessageEnvelopeSchemaV3 = createEnvelopeSchema(
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
@@ -1753,6 +1767,7 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
+    workshopTavernHostMessageEnvelopeSchemaV3,
   ]),
   migrate: (persisted) => persisted.data,
 });

@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-01
+> 最近更新：2026-09-05
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -136,12 +136,16 @@ name/alias 解析，sect 名称必须精确且唯一匹配 Lore title。R2 物�
 Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议在首发前原子 rebaseline 为
 Envelope v1；该 v1 已随 Workshop 发布，现为独立部署的 Workshop 与 Scripts 之间的历史兼容边界。
 首发 writer/reader 的 v1 事实保持不变，不得再原地重基线。2026-09-01 的 expand 演进把方向拆开：
-frame→Scripts 的 command/apply-plan 继续只写/读 Envelope v1；host→Workshop 当前 writer 写 Envelope
-v2，Workshop reader 接受 host v1/v2。host v2 的 message data 表面不变，破坏性变化仅是其中
-`snapshotBytes` 从 shipped raw snapshot v1 升级为显式 snapshot Envelope v2。当前 snapshot writer 只写
-v2；reader 先按原始 canonical bytes 严格接受 raw v1 或 Envelope v2，再把 v1 Worldbook 归一化为
-Worldbook v2 的真实历史默认值。未知未来 host/snapshot 版本失败关闭。部署必须先扩展 Workshop reader，
-再切换 Scripts writer；回滚顺序相反。首发前从未发布的 Envelope/message shape 仍不保留 migration、
+frame→Scripts 的 command/apply-plan 继续只写/读 Envelope v1；host v2 的 message data 表面不变，
+破坏性变化仅是其中 `snapshotBytes` 从 shipped raw snapshot v1 升级为显式 snapshot Envelope v2。
+2026-09-05 的可读安装名称演进把当前 host 和 snapshot writer 升为 Envelope v3：data 保持各自
+原形状，但消费者必须通过已有 `managed` 身份识别受管世界书/人物，不再依赖名称中的 ID。
+host reader 接受 v1/v2/v3；snapshot reader 先按原始 canonical bytes 严格接受 raw v1 或 Envelope
+v2/v3，再把 v1 Worldbook 归一化为 Worldbook v2 的真实历史默认值。旧 Workshop 在 host v3 offer
+处拒绝连接，旧 Worker 在 snapshot v3 decode 处失败关闭；不增加第二套能力协商。
+未知未来 host/snapshot 版本失败关闭。部署必须先扩展 Workshop reader，再切换 Scripts writer；
+恢复或回滚必须保留能够读取已迁移 Tavern ledger v2 的 Scripts，不能让旧 writer 重写新安装。
+首发前从未发布的 Envelope/message shape 仍不保留 migration、
 adapter 或 reader。当前 snapshot
 显式携带 captured component selection 或 `null`、SillyTavern 本地版本、本地扩展安装状态，以及
 Regex 扩展、角色授权和真实当前 preset 的执行门禁；每项可选 facet 都携带对应 coverage，读取失败时
@@ -169,9 +173,12 @@ target canonical equality；成功响应同时携带原 source snapshot identity
 后者是下一次 apply 的唯一真实基线。角色池 implementation replacement 仍显式携带相反 reviewed peer 的
 source/target carrier，matching terminal 仍由 host 保留到页面发回精确 `terminal-ack`。
 
-Tavern durable ownership 中，package Installation Ledger 的 exact-image Envelope v1 已成为
-shipped baseline；当前 reader/writer 接受 v1，不补回从未发布的旧 v1/v2 或 rebaseline 前 v3。
-后续版本必须迁移仍可能存在于 Tavern 的 v1 durable bytes。普通 CardComponent membership
+Tavern durable ownership 中，package Installation Ledger 的 exact-image Envelope v1 是
+shipped baseline；当前 writer 输出 Envelope v2，reader 接受 shipped v1/v2。v2 保持精确库存
+data 形状，声明安装可使用条目 extra 身份，并让旧 Scripts 在控制条目 decoder 处拒绝管理，
+而不依赖可读名称一定无法解析为旧 marker。不补回从未发布的 rebaseline 前开发版本。
+读取 v1 不写宿主；下一次 source-target apply 在同一本世界书内提交当前条目与 ledger v2。
+普通 CardComponent membership
 不是该 ledger 的新版本，而是同一个禁用
 `DaoYuan Workshop · Installation Ledger` 世界书条目内独立键
 `daoyuanWorkshopComponentSelection` 的 strict Envelope v1。它与 package ledger 共享
@@ -180,6 +187,14 @@ shipped baseline；当前 reader/writer 接受 v1，不补回从未发布的旧 
 成员启用的普通组件 bootstrap；空 `selectedComponentIds` 是有效当前状态。v1 中记录的 core/hash 与当前
 Manifest 不同不是旧 schema 读取，也不触发组件状态迁移：consumer 丢弃全部旧可选组件 ID，以当前必选
 组件为空基线，并复用普通 resolver 从当前 Manifest 与 Registry 重新协调；下一次 apply 只写 current v1。
+
+受管世界书/人物条目名称当前为 `[MOD|DLC][包名][版本][displayName]`；独立
+`extra.daoyuanWorkshopEntry` Envelope v1 保存 package/version/full artifact hash/entry/kind。
+Scripts 在同一本受管世界书的 ledger 下验证完整身份，Workshop 消费已有 snapshot `managed`
+投影。新 metadata 缺键时可读取 shipped 五段名称；metadata 无效、未知版本或与 ledger
+矛盾时不可降级为名称识别。迁移仅在下一次显式 apply 内原位进行，保留 UID 和当前正文，
+并随 ledger v2 一起 exact readback。五段 reader 与 ledger v1、host v1/v2、snapshot v1/v2
+reader 保留到后续记录证明 Tavern 库存、旧页面/Worker/CDN 与回滚路径全部不可达。
 
 该 session snapshot 明确区分第三方宿主观察值与 Workshop 写入目标：观察 schema 有界接受
 Tavern 运行时实际使用的有限数值、历史本地 Regex 身份及 substitution mode；Scripts 在宿主
@@ -286,8 +301,9 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | frame→Scripts command/apply-plan 当前 writer 只发 shipped Envelope v1；host→Workshop 当前 writer 发 Envelope v2；snapshot 当前 writer 发显式 Envelope v2，Worldbook v2 携带 JSR 已支持的完整隐藏行为字段并由单一 projector 约束三态 strategy，当前 Regex target v2 携带 substitution mode；`apply-state`、evidence closure、source CAS、分阶段持久化、完整 target readback、terminal ACK、`pageOwnedChrome` 与角色池 carrier 语义不变 | frame reader 支持 v1；host reader 支持 v1/v2；snapshot reader 支持 shipped raw v1 与 Envelope v2，并把 Worldbook v1 按历史 writer 的完整默认值归一化为 v2；不可表达的 current strategy 组合在发布/安装共用 owner 失败关闭，未知未来版本失败关闭；先部署 Workshop reader、再部署 Scripts writer，回滚相反 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
-| Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 与独立 component selection 均为 shipped strict Envelope v1；当前 writer 只写 v1 | reader 支持 v1；当前无已发布 pre-v1；键缺失 bootstrap、空 selection 有效，损坏或未知未来 schema 失败关闭，后续版本必须迁移仍可达的 Tavern v1 durable bytes | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
+| Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v3，data 保持 v2 形状，受管世界书通过 `managed` 识别可读名称；Worldbook/Regex 完整行为投影、source CAS、target readback、terminal ACK 和角色池 carrier 不变 | host 读 v1/v2/v3；snapshot 读 raw v1 和 Envelope v2/v3，v1 行为按历史默认值归一化；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 拒绝 v3，回滚 Scripts 必须保留 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 写 Envelope v2，data 精确库存不变；独立 component selection 仍写 v1 | ledger 读 shipped v1/v2，下一次 apply 原位迁移；selection 读 v1，缺键 bootstrap、空值有效；损坏与未知版本失败关闭，旧 Scripts 拒绝 ledger v2 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
+| Workshop Tavern 世界书/人物条目身份 extra | `daoyuanWorkshopEntry` Envelope v1，名称只展示包名、版本和真实条目名 | 新 lineage 只读 v1；缺键读取 shipped 五段名称，已存在的坏 metadata 不可 fallback；校验 ledger、完整 hash、kind 和唯一库存 | `apps/scripts/src/modules/workshop/tavern/domain/managed-worldbook-entry.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Catalog Image Manifest | schema v6，usage 为 `version + name + index`，实体类型仅在同步/构建内存中保留 | current-only；v1-v5 与未知未来版本失败关闭 | `packages/catalog-data/src/images/sync-r2-images.ts` |

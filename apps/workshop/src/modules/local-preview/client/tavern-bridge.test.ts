@@ -279,7 +279,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
   });
 
-  it('connects when the listener precedes the offer and captures through the port', async () => {
+  it.each([1, 2, 3])('connects and captures through a V%s host offer and port', async (schemaVersion) => {
     const harness = createWindowHarness();
     const actions = ['capture_0123456789'];
     const bridge = createWorkshopTavernBridgeClient({
@@ -293,9 +293,9 @@ describe('Workshop Tavern iframe bridge', () => {
       hostMessages.push(event.data);
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       if (decoded.data.type === 'handshake') {
-        channel.port2.postMessage(ready(decoded.data.actionId));
+        channel.port2.postMessage({ ...ready(decoded.data.actionId), schemaVersion });
       } else if (decoded.data.type === 'capture-snapshot') {
-        channel.port2.postMessage(snapshot(decoded.data.actionId));
+        channel.port2.postMessage({ ...snapshot(decoded.data.actionId), schemaVersion });
       }
     });
     channel.port2.start();
@@ -304,7 +304,7 @@ describe('Workshop Tavern iframe bridge', () => {
       source: harness.parent,
       origin: 'https://tavern.example',
       ports: [channel.port1],
-      data: ready(),
+      data: { ...ready(), schemaVersion },
     } as unknown as MessageEvent<unknown>);
 
     await waitForBridgeStatus(bridge, 'ready');
