@@ -98,6 +98,19 @@ export function deleteEntry(input: Readonly<{
   );
 }
 
+export function deleteEntries(input: Readonly<{
+  draftId: string;
+  expectedRevision: number;
+  entryIds: readonly string[];
+}>): Promise<DraftSectionSaveResult> {
+  const { draftId, ...data } = input;
+  return requestData(
+    draftPath(draftId, '/entries'),
+    savedAuthoringDraftSchemaV1,
+    jsonRequest('DELETE', { schemaVersion: 1, data }),
+  );
+}
+
 export function convertEntry(input: Readonly<{
   draftId: string;
   entryId: string;

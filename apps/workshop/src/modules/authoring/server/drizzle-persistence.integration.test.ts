@@ -61,6 +61,7 @@ import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
   createWorkshopDraftStyle,
+  deleteWorkshopDraftEntries,
   deleteWorkshopDraftEntry,
   deleteWorkshopDraftStyle,
   importWorkshopDraftEntries,
@@ -422,6 +423,86 @@ async function readPrivateAssetState() {
     unreferencedAt: state.unreferenced_at,
     quotaReleasedAt: state.quota_released_at,
     referenceRows: Number(state.reference_rows),
+  };
+}
+
+async function createDraftWithSharedAsset() {
+  await createInitialDraft();
+  let revision = 0;
+  for (const type of ['worldbook', 'character', 'regex'] as const) {
+    const created = await inTransaction((transaction) => createWorkshopDraftEntry(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: revision, type, label: `Snow ${type}` },
+      },
+      sectionMutationOptions,
+    ));
+    revision = created.revision;
+  }
+  const attached = await mutateDraft({
+    actor,
+    draftId,
+    expectedRevision: revision,
+    reduce(currentDraft) {
+      const entries = { ...currentDraft.entries };
+      for (const currentEntryId of [entryId, otherEntryId]) {
+        const entry = entries[currentEntryId];
+        if (!entry || entry.type === 'regex') throw new Error('Expected an entity entry');
+        entries[currentEntryId] = {
+          ...entry,
+          content: {
+            ...entry.content,
+            worldbook: {
+              ...entry.content.worldbook,
+              content: '![Shared snow](assets/snow.webp)',
+            },
+            images: [{ assetId, theme: 'winter', tags: ['snow'], comment: 'Shared snow' }],
+          },
+        };
+      }
+      return {
+        draft: {
+          ...currentDraft,
+          entries,
+          assets: { ...currentDraft.assets, [assetId]: createDraftAsset() },
+        },
+        changedSlices: [
+          { kind: 'entry', itemKey: entryId },
+          { kind: 'entry', itemKey: otherEntryId },
+          { kind: 'assets', itemKey: '' },
+        ],
+        identityDelta: {
+          createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [assetId], deletedAssetIds: [],
+        },
+        result: null,
+      };
+    },
+  });
+  if (!attached.ok) throw new Error('Expected a Draft with its shared asset attached');
+  await seedActivePrivateAssetReference();
+}
+
+async function readBulkDeletionState() {
+  const entryIdentities = await database.query(
+    'select * from workshop_package_entry_identities where package_record_id = $1 order by entry_id',
+    [packageRecordId],
+  );
+  const assetIdentities = await database.query(
+    'select * from workshop_package_asset_identities where package_record_id = $1 order by asset_id',
+    [packageRecordId],
+  );
+  const quota = await database.query<{ unpublished_content_bytes: bigint }>(
+    'select unpublished_content_bytes from workshop_profile_usage where profile_id = $1',
+    [profileId],
+  );
+  return {
+    draft: await readDraft(),
+    privateAsset: await readPrivateAssetState(),
+    entryIdentities: entryIdentities.rows,
+    assetIdentities: assetIdentities.rows,
+    contentBytes: Number(quota.rows[0]?.unpublished_content_bytes),
   };
 }
 
@@ -1758,6 +1839,96 @@ describe('Drizzle Workshop authoring persistence', () => {
       'select entry_id from workshop_package_entry_identities where entry_id = $1',
       [entryId.slice('entry_'.length)],
     )).resolves.toMatchObject({ rows: [{ entry_id: entryId.slice('entry_'.length) }] });
+  });
+
+  it('bulk deletes entries with one revision while preserving shared assets and identity ledgers', async () => {
+    await createDraftWithSharedAsset();
+    const before = await readBulkDeletionState();
+    const regexEntryId = `entry_${assetGcOutboxId}`;
+
+    const saved = await inTransaction((transaction) => deleteWorkshopDraftEntries(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          expectedRevision: before.draft.revision,
+          entryIds: [entryId, regexEntryId],
+        },
+      },
+    ));
+
+    const after = await readBulkDeletionState();
+    expect(saved).toMatchObject({
+      draftId, revision: before.draft.revision + 1, changed: true,
+    });
+    expect(after.draft.revision).toBe(saved.revision);
+    expect(after.draft.draft).toEqual({
+      ...before.draft.draft,
+      entries: { [otherEntryId]: before.draft.draft.entries[otherEntryId] },
+      ordering: {
+        ...before.draft.draft.ordering,
+        worldbookOrder: [otherEntryId],
+        regexOrder: [],
+      },
+    });
+    expect(after.entryIdentities).toEqual(before.entryIdentities);
+    expect(after.assetIdentities).toEqual(before.assetIdentities);
+    expect(after.privateAsset).toEqual({
+      ...before.privateAsset,
+      revision: saved.revision,
+      contentHash: encodeAuthoringDraftForStorage(after.draft.draft).contentHash,
+    });
+    expect(after.contentBytes).toBe(saved.payloadBytes);
+    expect(after.contentBytes).toBeLessThan(before.contentBytes);
+    await expect(database.query(
+      `select item_key, value_envelope from workshop_authoring_draft_slices
+       where draft_id = $1 and kind = 'entry' and item_key = any($2::text[])
+       order by item_key`,
+      [draftId, [entryId, regexEntryId]],
+    )).resolves.toMatchObject({
+      rows: [entryId, regexEntryId].sort().map((itemKey) => ({
+        item_key: itemKey,
+        value_envelope: { schemaVersion: 1, data: { present: false } },
+      })),
+    });
+  });
+
+  it.each([
+    ['missing entry', 'ENTRY_NOT_FOUND'],
+    ['stale revision', 'DRAFT_REVISION_CONFLICT'],
+    ['another owner', 'DRAFT_NOT_FOUND'],
+    ['frozen draft', 'DRAFT_NOT_EDITABLE'],
+  ])('rejects bulk deletion for %s without changing persisted state', async (scenario, code) => {
+    await createDraftWithSharedAsset();
+    if (scenario === 'frozen draft') {
+      await database.query(
+        'update workshop_authoring_drafts set frozen_at = now() where draft_id = $1',
+        [draftId],
+      );
+    }
+    const before = await readBulkDeletionState();
+    const selectedIds = [
+      entryId,
+      scenario === 'missing entry'
+        ? 'entry_01890d57-02d8-7cc1-98a1-123456789fff'
+        : otherEntryId,
+    ];
+
+    await expect(inTransaction((transaction) => deleteWorkshopDraftEntries(
+      scenario === 'another owner' ? otherActor : actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          expectedRevision: before.draft.revision - (scenario === 'stale revision' ? 1 : 0),
+          entryIds: selectedIds,
+        },
+      },
+    ))).rejects.toMatchObject({ code });
+    await expect(readBulkDeletionState()).resolves.toEqual(before);
   });
 
   it('applies async asset proposals with exact identity deltas and retains the ledger', async () => {

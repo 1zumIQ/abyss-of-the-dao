@@ -224,6 +224,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/basic/route.ts',
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/readme/route.ts',
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/styles/[styleName]/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/entries/route.ts',
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/entries/[entryId]/route.ts',
     ],
     forbiddenFiles: [
