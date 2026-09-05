@@ -3,6 +3,7 @@ export {
   AGENT_KNOWLEDGE_ERROR_CODES,
   AGENT_KNOWLEDGE_MAX_LIMIT,
   AGENT_KNOWLEDGE_SCHEMA_VERSION,
+  AGENT_KNOWLEDGE_SEARCH_PAGE_SCHEMA_VERSION,
   AGENT_KNOWLEDGE_SCOPES,
   agentKnowledgeCharacterResultSchema,
   agentKnowledgeErrorResponseCodec,
@@ -11,6 +12,8 @@ export {
   agentKnowledgeReadResponseCodec,
   agentKnowledgeResultSchema,
   agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchPageInputSchema,
+  agentKnowledgeSearchPageResponseCodec,
   agentKnowledgeSearchResponseCodec,
   type AgentKnowledgeCharacterResult,
   type AgentKnowledgeErrorCode,
@@ -21,8 +24,16 @@ export {
   type AgentKnowledgeResult,
   type AgentKnowledgeScope,
   type AgentKnowledgeSearchInput,
+  type AgentKnowledgeSearchPageInput,
+  type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
 } from './contracts';
+export {
+  decodeAgentKnowledgeSearchCursor,
+  encodeAgentKnowledgeSearchCursor,
+  matchesAgentKnowledgeSearchCursor,
+  type AgentKnowledgeSearchCursor,
+} from './search-cursor';
 export {
   WikiAgentKnowledgeClientError,
   readWikiAgentKnowledge,
@@ -32,6 +43,7 @@ export {
 } from './client';
 export {
   AGENT_KNOWLEDGE_SEARCH_API_PATH,
+  AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH,
   isAgentKnowledgeCanonicalPath,
   parseAgentKnowledgeCanonicalPath,
   type AgentKnowledgeCanonicalTarget,

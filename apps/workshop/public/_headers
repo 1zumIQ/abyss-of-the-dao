@@ -6,3 +6,13 @@
 
 /workshop-static/_next/static/css/*
   Content-Type: text/css; charset=utf-8
+
+/workshop/authoring-guide.md
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: private, no-store
+  CDN-Cache-Control: no-store
+
+/workshop/mvu-fields.md
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: private, no-store
+  CDN-Cache-Control: no-store

@@ -1,6 +1,6 @@
 import {
   agentKnowledgeReadInputSchema,
-  agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchPageInputSchema,
   readWikiAgentKnowledge,
   searchWikiAgentKnowledge,
   WIKI_AGENT_KNOWLEDGE_READ_DESCRIPTION,
@@ -32,7 +32,7 @@ export function createWikiAgentKnowledgeTools(
       name: 'daoyuan.wiki.search',
       title: WIKI_AGENT_KNOWLEDGE_SEARCH_TITLE,
       description: WIKI_AGENT_KNOWLEDGE_SEARCH_DESCRIPTION,
-      inputSchema: agentKnowledgeSearchInputSchema,
+      inputSchema: agentKnowledgeSearchPageInputSchema,
       annotations: KNOWLEDGE_TOOL_ANNOTATIONS,
       execute: (input, { signal }) => searchWikiAgentKnowledge(
         input,

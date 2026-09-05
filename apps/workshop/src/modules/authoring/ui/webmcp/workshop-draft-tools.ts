@@ -51,6 +51,7 @@ import {
   type WorkshopDraftToolApi,
 } from './draft-tool-runtime';
 import { createEntriesTool } from './entries-tools';
+import { createAuthoringGuideTool } from './authoring-guide-tool';
 import { createCurrentSectionTools, createInspectTool } from './inspect-current-tools';
 import {
   createReferenceReadTools,
@@ -130,6 +131,7 @@ export function createWorkshopDraftTools(
   };
 
   const tools: WebMcpTool[] = [
+    createAuthoringGuideTool(),
     createInspectTool(runtime),
     ...createCurrentSectionTools(runtime, options.currentBinding),
     ...createReferenceReadTools(runtime),
