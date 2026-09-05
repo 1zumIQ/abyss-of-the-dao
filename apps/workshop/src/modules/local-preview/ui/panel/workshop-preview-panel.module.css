@@ -145,6 +145,19 @@
   overflow-wrap: anywhere;
 }
 
+.applyFeedback__errorMessage {
+  display: block;
+  padding-inline-end: 2.75rem;
+}
+
+.applyFeedback__dismiss {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
 /* 历史操作使用统一 icon 按钮;逐步撤销额外显示剩余次数。 */
 .historyButton {
   position: relative;

@@ -126,18 +126,20 @@ export function WorkshopTavernSnapshotPicker({
 
   const previewAction = canPrepare ? (
     <Button
+      aria-label={preparing ? '验证中' : '应用到 SillyTavern'}
       disabled={capturing || preparing || applying}
       onClick={() => {
         void preview.actions.prepareTavernApply();
       }}
       type="button"
+      title={preparing ? '验证中' : '应用到 SillyTavern'}
     >
       {preparing ? (
         <LoadingIcon data-icon="inline-start" />
       ) : (
         <Upload aria-hidden="true" data-icon="inline-start" />
       )}
-      {preparing ? '验证中' : '应用到 SillyTavern'}
+      {preparing ? '验证中' : '应用'}
     </Button>
   ) : preparedPreview ? (
     <>
@@ -153,18 +155,20 @@ export function WorkshopTavernSnapshotPicker({
         </Button>
       ) : null}
       <Button
+        aria-label={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
         disabled={applying}
         onClick={() => {
           void preview.actions.applyTavernPrepared(preparedPreview.previewId);
         }}
         type="button"
+        title={applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
       >
         {applying ? (
           <LoadingIcon data-icon="inline-start" />
         ) : (
           <Check aria-hidden="true" data-icon="inline-start" />
         )}
-        {applying ? '正在应用到 SillyTavern' : '确认应用到 SillyTavern'}
+        {applying ? '应用中' : '确认应用'}
       </Button>
     </>
   ) : null;
