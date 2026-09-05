@@ -436,9 +436,10 @@ describe('DraftMutationCoordinator', () => {
     });
   });
 
-  it('reports a committed Agent structural mutation whose mounted reload fails', async () => {
+  it.each(['unavailable', 'stale revision'])('reports a committed Agent structural mutation whose mounted reload is %s', async (failure) => {
     const coordinator = coordinatorWith({
       load: async () => {
+        if (failure === 'stale revision') return { revision: 3, value: { title: '旧标题' } };
         throw new Error('读取失败');
       },
       save: async (_value, revision) => ({ revision, changed: false }),

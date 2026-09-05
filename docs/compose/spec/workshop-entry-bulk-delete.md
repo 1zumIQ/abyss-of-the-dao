@@ -40,6 +40,9 @@ commits: pending
   既有条目命令预算，支持一次导入 4,096 条后的全选删除。
 - 前端只发送一次 structural mutation。复用 Draft coordinator 的顺序保存、revision
   采用、权威列表回读和冲突保护，不循环单条 HTTP，不引入额外草稿或持久化选择状态。
+- 协调器已接受 mutation 的成功 revision 后，回读的网络错误或旧/无效 revision 均按
+  「已提交但需重新载入」处理；原始 mutation 响应的无效 revision 仍失败关闭。人类 UI
+  与既有 Agent structural 调用共用该提交边界，不在批量删除界面增加提交状态副本。
 - 单条与批量删除复用同一 domain 删除实现。先验证全部条目存在，再一次性删除正文及
   两类 ordering 中的身份；任一身份不存在则整体失败，存活条目的身份和相对顺序不变。
 - operation 继续归 authoring section mutations，复用现有授权、事务、revision-CAS、
