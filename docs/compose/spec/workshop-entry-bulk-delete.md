@@ -1,14 +1,60 @@
 ---
 feature: workshop-entry-bulk-delete
-status: in-progress
+status: delivered
 updated: 2026-09-05
 branch: preview-cf
-commits: pending
+commits: db875d0814dd69ec7dc820d820e0d01bb8eea975..86f822dbd84bb2805976993a0ecefbb5c3f6d47f
 ---
 
 # Workshop 草稿条目批量删除
 
 ## Report
+
+**What was built** — 草稿条目列表新增批量选择、逐项勾选、全选当前筛选结果及确认删除。
+切换搜索或类型筛选清空选择，取消确认保留选择；退出后恢复原有排序与编辑。批量模式
+展开列表宽度，操作栏在长列表中保持可达；键盘选择、弹窗焦点返回和移动端避让均已验证。
+
+集合 DELETE 复用既有授权、事务、revision-CAS、slice 与 quota 写入。单删和批删共用
+同一 domain 与 server 实现，一次删除只推进一次 revision，存活条目、图片资源、历史
+identity ledger 和已发布版本保持。请求失败、冲突及已提交但回读失败均有明确反馈。
+共享 coordinator 修正了成功写入后旧 revision 回读的分类，同时保留人类 UI 与 Agent
+原有的失败关闭与重新载入契约。没有新增依赖、状态库、数据库、通用批处理框架或重试机制。
+
+**Verification** —
+
+- PASS 最终实现提交 pre-commit `pnpm check:affected`：36/36 tasks，30 cache hits；
+  Workshop 四个 tsconfig typecheck 与 lint 通过，unit 527 files / 4,213 tests，Workflow
+  8 files / 9 tests、Cloudflare Workflow 7 files / 36 tests 通过。首次实现提交也通过
+  36/36 tasks，verification workspace 10 files / 107 tests。
+- PASS 同一提交门禁的 `validate:module-boundaries`：3,540 production sources。
+- PASS `pnpm --filter @daoyuan/verification exec vitest run --config vitest.config.ts tests/workshop-public-initial-graph.test.ts`：19 tests，集合 entries route 纳入既有 G4 写入闭包。
+- PASS `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/authoring/ui/editor/entries/EntryWorkspace.test.tsx src/modules/authoring/ui/state/draft-mutation-coordinator.test.ts src/modules/authoring/ui/webmcp/workshop-draft-tools.test.ts`：3 files / 96 tests。新批量交互和旧 revision 回读均取得预期 RED 后通过。
+- PASS domain、HTTP 和 PGlite 回归已纳入完整 gate：HTTP 验证 4,096 个合法身份的单请求
+  与无效输入；真实本地数据库验证混合类型原子删除、一次 revision、tombstone、quota、
+  共享图片与身份 ledger 保留，以及缺失身份、陈旧 revision、非作者、冻结时状态不变。
+- PASS `node /tmp/daoyuan-entry-bulk-qa/browser-qa.mjs`：320/390/768/1440 宽度的键盘
+  勾选、筛选清空、取消焦点与实际请求结果，以及只读、空列表、失败重试、回读失败、
+  冲突和慢请求场景；无横向溢出、框架错误、console 错误或外部请求。
+- PASS `node /tmp/daoyuan-entry-bulk-qa/long-list-qa.mjs`：390/1440 宽度、57 条目的
+  列表末尾仍可直接命中删除按钮并打开确认框。
+- PASS `QA_SCENARIOS=stale-reload,reload-failure,conflict,failure node /tmp/daoyuan-entry-bulk-qa/browser-qa.mjs`：修正后的四个浏览器场景，旧 revision 回读明确显示删除完成并禁止继续写入。
+- PASS reviewed range `git diff --check`。完整独立审查及增量复审确认规格、正确性、
+  一致性、复杂度四项均通过，唯一 P2 已关闭；审查时验证及本地服务均已退出。
+- 浏览器使用真实组件、样式、coordinator、HTTP client 和 Zod 解码，Next 适配及 API
+  backend 为纯本地 fixture；事务正确性由 PGlite 集成测试另行证明。未执行真实登录/
+  RSC/远端数据库 HTTP E2E、完整双平台 Production build、push、合并、部署或远端写入。
+
+**Journey log** —
+
+- 从单条删除的真实 owner 扩展集合命令，并让旧单删入口委托共享实现，避免 N 次请求、
+  多次 revision 和重复 persistence。
+- 默认 HTTP 小请求预算无法覆盖一次合法批量导入后的全选删除；新命令复用既有条目
+  请求预算，并以 4,096-ID HTTP 行为测试证明。
+- 长列表实测发现手机吸顶栏被导航遮挡，使用既有 mobile shell 顶部偏移；补全本地
+  fixture 的真实主容器后验证按钮命中，未引入硬编码尺寸或新的滚动状态。
+- 初审发现写入已成功但旧 revision 回读被当作普通冲突。先复现缺失完成提示，再移除
+  coordinator 回读 catch 中错误的特殊重抛，复用既有 committed/reloadFailed 语义；
+  UI 与 Agent 两个公开行为的回归、完整门禁及独立复审均通过。
 
 ## [S1] Problem
 
@@ -71,9 +117,9 @@ commits: pending
 
 ## Tasks
 
-- [ ] T1: 在现有写入所有者增加原子删除命令 — acceptance: 单请求单 revision，错误时
+- [x] T1: 在现有写入所有者增加原子删除命令 — acceptance: 单请求单 revision，错误时
   整体拒绝，存活条目、ordering、资源和历史身份保持 (covers: S2.2, S2.3)
-- [ ] T2: 实现列表批量选择与删除反馈 — acceptance: 选择范围清晰，取消/失败/冻结/
+- [x] T2: 实现列表批量选择与删除反馈 — acceptance: 选择范围清晰，取消/失败/冻结/
   回读失败安全，复用自动保存与焦点机制 (covers: S2.1, S2.2, S2.3)
-- [ ] T3: 完成验证与独立复杂度审查 — acceptance: 检查全部有最终结果，桌面/移动端
+- [x] T3: 完成验证与独立复杂度审查 — acceptance: 检查全部有最终结果，桌面/移动端
   有行为和截图证据，审查无阻塞项或不必要复杂度 (covers: S2.3; depends: T1, T2)
