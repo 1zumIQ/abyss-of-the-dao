@@ -36,28 +36,30 @@ export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
   return createPortal(
     <div className={styles.applyFeedback}>
       <WorkshopNotice
-        action={failed ? (
-          <Button
-            aria-label="关闭应用提示"
-            onClick={() => setDismissedError(operation)}
-            size="icon"
-            title="关闭应用提示"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        ) : undefined}
         tone={failed ? 'warning' : 'info'}
       >
         <span
           aria-atomic="true"
           aria-label="SillyTavern 应用状态"
+          className={failed ? styles.applyFeedback__errorMessage : undefined}
           role={failed ? 'alert' : 'status'}
         >
           {message}
         </span>
       </WorkshopNotice>
+      {failed ? (
+        <Button
+          aria-label="关闭应用提示"
+          className={styles.applyFeedback__dismiss}
+          onClick={() => setDismissedError(operation)}
+          size="icon"
+          title="关闭应用提示"
+          type="button"
+          variant="ghost"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      ) : null}
     </div>,
     document.body,
   );
