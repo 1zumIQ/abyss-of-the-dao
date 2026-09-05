@@ -55,7 +55,9 @@ export function WorkshopPreviewPanel() {
       applyAction={applyAction}
       expanded={panelState.expanded}
       onExpandedChange={(expanded) => {
-        if (expanded) void preview.actions.start();
+        if (expanded && preview.state.analysis.reason === 'initializing') {
+          void preview.actions.start();
+        }
         setPanelState((current) => ({ ...current, expanded }));
       }}
       preview={preview}

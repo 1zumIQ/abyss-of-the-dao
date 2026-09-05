@@ -233,7 +233,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(testState.preview?.actions.start).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 
-    expect(testState.preview?.actions.start).toHaveBeenCalledTimes(1);
+    expect(testState.preview?.actions.start).not.toHaveBeenCalled();
     expect(controlledContent).not.toHaveAttribute('hidden');
     expect(await screen.findByRole('region', { name: '共享依赖图' }))
       .toBeInTheDocument();
@@ -380,6 +380,56 @@ describe('WorkshopPreviewPanel', () => {
     expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
     expect(testState.graphProjections).toEqual([]);
   });
+
+  it('starts an independent preview on its first expansion', () => {
+    testState.embedMode = 'independent';
+    const preview = createPreview();
+    testState.preview = {
+      ...preview,
+      state: {
+        ...preview.state,
+        analysis: { status: 'no-verdict', verdict: null, reason: 'initializing' },
+      },
+    };
+    render(<WorkshopPreviewPanel />);
+    expect(preview.actions.start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    expect(preview.actions.start).toHaveBeenCalledOnce();
+  });
+
+  it.each(['preparing', 'prepared'] as const)(
+    'preserves a %s apply while expanding and collapsing the dock',
+    (status) => {
+      const preview = createPreview();
+      testState.preview = {
+        ...preview,
+        tavern: {
+          bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+          snapshotAvailable: true,
+          operation: status === 'prepared' ? {
+            status,
+            preview: { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) },
+          } : { status },
+        },
+        state: {
+          ...preview.state,
+          projection: {
+            ...preview.state.projection,
+            capabilities: { repair: false, tavernApply: { mode: 'source-target' } },
+          },
+        },
+      };
+      render(<WorkshopPreviewPanel />);
+      fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+      fireEvent.click(screen.getByRole('button', { name: '收起预览' }));
+
+      expect(screen.getByRole('button', {
+        name: status === 'prepared' ? '确认应用到 SillyTavern' : '验证中',
+      })).toBeInTheDocument();
+      expect(preview.actions.start).not.toHaveBeenCalled();
+      expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
+    },
+  );
 
   it('starts a fresh embedded preview before capturing the current Tavern character', () => {
     const preview = createPreview();
