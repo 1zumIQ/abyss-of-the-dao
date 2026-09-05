@@ -251,7 +251,8 @@ export function RelationsEditor({
     ],
   );
   const searching = normalizedQuery.length >= 2
-    && (searchState.isLoading || searchState.isValidating);
+    && (normalizedQuery !== searchState.normalizedQuery
+      || searchState.isLoading || searchState.isValidating);
   const searchMessage = searchState.error
     ? presentWorkshopAuthoringFailure(searchState.error, '无法搜索正式发布目标')
     : null;
@@ -627,7 +628,7 @@ export function RelationsEditor({
                       variant={addingKind === relationKind ? 'outline' : 'default'}
                     >
                       <span aria-hidden="true">+</span>
-                      搜索添加
+                      {relationKind === 'dependencies' ? '添加依赖' : '添加冲突'}
                     </Button>
                   </div>
                 </div>
