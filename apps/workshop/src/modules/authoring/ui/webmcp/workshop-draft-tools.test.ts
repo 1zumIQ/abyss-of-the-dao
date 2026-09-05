@@ -364,9 +364,51 @@ describe('createWorkshopDraftTools', () => {
     }, 3);
   });
 
+  it('keeps the draft unchanged when the host cancels before a replacement', async () => {
+    const save = vi.fn(async (_value: BasicValue, revision: number) => ({ revision, changed: false }));
+    const coordinator = registeredBasicCoordinator({
+      load: async () => ({ revision: 3, value: {
+        version: '1.0.0', displayName: '原始标题', summary: '原始简介', tags: ['story'],
+      } }),
+      save,
+    });
+    const current = binding(coordinator, () => true);
+    const tools = createWorkshopDraftTools({
+      coordinator,
+      editor: editor(),
+      currentBinding: current,
+      getCurrentBinding: () => current,
+      invalidateCurrentBinding: vi.fn(),
+      mutationToolsEnabled: true,
+      onSubmitted: vi.fn(),
+    });
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(tool(tools, 'daoyuan.workshop.update_current_section').execute({
+      bindingToken: current.token,
+      expectedGeneration: 0,
+      expectedRevision: 3,
+      value: {
+        version: '1.0.0', displayName: '已取消的更新', summary: '不应保存', tags: ['story'],
+      },
+    }, { signal: controller.signal })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVOCATION_ABORTED' },
+    });
+    expect(save).not.toHaveBeenCalled();
+    await expect(tool(tools, 'daoyuan.workshop.read_current_section').execute({}))
+      .resolves.toMatchObject({
+        ok: true,
+        data: { revision: 3, generation: 0, value: { displayName: '原始标题' } },
+      });
+  });
+
   it('does not submit and freeze older bytes after an Agent replacement save fails', async () => {
+    const saveError = new Error('保存被拒绝');
+    const reportError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const save = vi.fn(async () => {
-      throw new Error('保存被拒绝');
+      throw saveError;
     });
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 3, value: {
@@ -414,7 +456,7 @@ describe('createWorkshopDraftTools', () => {
       api: { submitDraft },
     });
 
-    await expect(tool(tools, 'daoyuan.workshop.update_current_section').execute({
+    const result = await tool(tools, 'daoyuan.workshop.update_current_section').execute({
       bindingToken: current.token,
       expectedGeneration: 0,
       expectedRevision: 3,
@@ -424,10 +466,14 @@ describe('createWorkshopDraftTools', () => {
         summary: '不能被提交绕过',
         tags: ['story'],
       },
-    }, invocation())).resolves.toMatchObject({
+    }, invocation());
+    expect(result).toMatchObject({
       ok: false,
       error: { code: 'DRAFT_OPERATION_FAILED' },
     });
+    expect(JSON.stringify(result)).not.toContain(saveError.message);
+    expect(reportError).toHaveBeenCalledWith(expect.any(String), saveError);
+    reportError.mockRestore();
 
     await expect(tool(tools, 'daoyuan.workshop.submit_draft').execute({
       expectedRevision: 3,
@@ -523,7 +569,7 @@ describe('createWorkshopDraftTools', () => {
     expect(getValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
-  it('projects editor context without Draft identity or background permissions', async () => {
+  it('reads editor context through an interaction-only host without exposing private identities', async () => {
     const coordinator = registeredBasicCoordinator({
       load: async () => ({ revision: 3, value: {
         version: '1.0.0', displayName: '标题', summary: '简介', tags: ['story'],
@@ -548,7 +594,7 @@ describe('createWorkshopDraftTools', () => {
 
     const result = await tool(tools, 'daoyuan.workshop.inspect_draft').execute({
       view: 'editor',
-    }, invocation());
+    }, { requestUserInteraction: async () => undefined });
     expect(result).toMatchObject({
       schemaVersion: 1,
       ok: true,
