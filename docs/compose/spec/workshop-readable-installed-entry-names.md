@@ -1,13 +1,50 @@
 ---
 feature: workshop-readable-installed-entry-names
-status: in-progress
+status: delivered
 updated: 2026-09-05
 branch: codex/workshop-readable-entry-names
+commits: 60700c4b8d44c420146ed854317be5c726595781..2f8fb7d72b555e73b253a24dc5fed167ced88766
 ---
 
 # 工坊安装条目可读名称与历史迁移
 
 ## Report
+
+**What was built** — 工坊安装的世界书和人物条目现在使用
+`[MOD|DLC][包名][版本][真实条目名]`，完整身份放在各条目的
+`extra.daoyuanWorkshopEntry`。同名条目、带括号的标题和用户修改过的展示名称
+仍通过独立身份识别；Regex 继续原命名。Workshop 保留并消费现有 snapshot `managed`
+身份，与安装记录、固定 Registry 和签名条目检查交叉验证。
+
+读取历史安装不写酒馆。下一次正常应用时，旧五段名称原位迁移，保留 UID、当前正文
+和行为配置；仅按应用计划更新开关，恢复签名内容仍需显式选择。ledger 写 v2、读
+shipped v1/v2；host 与 snapshot 写 v3，保留历史 reader。先部署 Workshop reader，
+再发布 Scripts；旧页面、旧 Worker 与旧 Scripts 在各自版本边界拒绝不兼容数据。
+无需数据库迁移、Registry 重建或重发旧 MOD。
+
+**Verification** — 所有下列命令均已读到最终 exit 0：
+
+| 命令 | 观察结果 |
+| --- | --- |
+| `pnpm --filter @daoyuan/scripts exec vitest run src/modules/workshop/tavern/controller/controller.test.ts src/modules/workshop/tavern/domain/durable-state.test.ts src/modules/workshop/tavern/adapters/silly-tavern.test.ts` | 3 files / 110 tests passed；包含历史迁移、同名实体、无材料保留、完整 hash/kind/重复身份、CAS 和回读丢失 |
+| `pnpm check` | 56/56 tasks successful，36 cached；Workshop 527 files / 4202 tests、Scripts 52 files / 581 tests、Catalog 43 files / 271 tests；typecheck、lint、module boundaries 与 resolver/workflow gates 通过 |
+| `pnpm build:cloudflare` | 5/5 tasks successful，1 cached |
+| `pnpm build:vercel` | 5/5 tasks successful，1 cached |
+| `node /tmp/daoyuan-readable-entry-names-verification/compatibility.mjs` | 通过 `git show` 固定上述 base 的真实 bridge、codec、durable reader。旧 bridge 接受 host v1/v2、拒绝 v3 且发送 0 条 frame 消息；旧 snapshot reader 拒绝 v3，新 reader 接受三版；旧 Scripts 拒绝 ledger v2，新 Scripts 接受 v1/v2 |
+| `git diff --cached --check` | 通过 |
+| 实现提交的 `pre-commit` → `pnpm check:affected` | 42/42 tasks successful，最终 exit 0 |
+
+独立只读审阅覆盖上述 commits 范围，规格符合性、正确性、代码库一致性和复杂度均
+为 **no findings**。未进行真实浏览器缓存、真实 Tavern 安装或 Preview/Production
+远端写入；兼容性运行证据使用 Node MessageChannel 和固定历史源码。
+
+**Journey log**
+
+1. snapshot 原本已有完整 `managed` 身份，问题在本地投影丢失它、随后再次解析名称；修复了这条真实消费路径。
+2. 正则 API 没有原生 extra，按用户确认将范围限定为世界书和人物。
+3. 迁移复用既有 ledger 展示元数据，因此无 release 材料也可保留本地正文完成改名。
+4. 合法标题可含括号，不能仅靠新名称无法匹配旧 parser 来阻止旧 Scripts；ledger v2 提供明确的持久化版本门禁。
+5. 构建产生 20 个仅 `data.generatedAt` 改变的 Catalog 生成文件，保留为未提交工作树修改，不纳入本功能提交。
 
 ## [S1] Problem
 
@@ -73,7 +110,7 @@ branch: codex/workshop-readable-entry-names
 
 ## Tasks
 
-- [ ] T1: 实现世界书身份元数据与可读名称 — acceptance: 新装得到四段真实标题和完整身份；旧名称可读；坏元数据拒绝；同名条目可区分。(covers: S2)
-- [ ] T2: 接入原位迁移与完整性检查 — acceptance: 无材料 preserve 应用可迁移旧条目；UID、编辑正文、开关和条目数正确；升级、卸载、CAS 与回读回归通过。(covers: S2; depends: T1)
-- [ ] T3: 修复 Workshop 身份消费并建立混版门禁 — acceptance: 新名和旧名均正确识别；未纳管名称不能认领；host writer v3、reader v1/v2/v3 和旧页面拒绝路径可验证。(covers: S2)
-- [ ] T4: 完成验证、独立审阅和交付记录 — acceptance: 聚焦回归、相关静态检查与规定构建有最终结果；审阅分别评价规格、正确性和代码库一致性；文档登记兼容生命周期。(covers: S2; depends: T2,T3)
+- [x] T1: 实现世界书身份元数据与可读名称 — acceptance: 新装得到四段真实标题和完整身份；旧名称可读；坏元数据拒绝；同名条目可区分。(covers: S2)
+- [x] T2: 接入原位迁移与完整性检查 — acceptance: 无材料 preserve 应用可迁移旧条目；UID、编辑正文、开关和条目数正确；升级、卸载、CAS 与回读回归通过。(covers: S2; depends: T1)
+- [x] T3: 修复 Workshop 身份消费并建立混版门禁 — acceptance: 新名和旧名均正确识别；未纳管名称不能认领；host writer v3、reader v1/v2/v3 和旧页面拒绝路径可验证。(covers: S2)
+- [x] T4: 完成验证、独立审阅和交付记录 — acceptance: 聚焦回归、相关静态检查与规定构建有最终结果；审阅分别评价规格、正确性和代码库一致性；文档登记兼容生命周期。(covers: S2; depends: T2,T3)
