@@ -1,9 +1,12 @@
 import 'server-only';
 
+import { defineRule } from '@daoyuan/rule-engine/engine';
 import { compareBinaryText } from '@/modules/resolution/domain';
-import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
+import type {
+  ValidationRuleFindingV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain';
 
-import { defineValidationRule } from '../types';
 import {
   assetLocator,
   packageLocator,
@@ -18,7 +21,7 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
-export const archiveClosureRule = defineValidationRule({
+export const archiveClosureRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
   ruleVersion: '1',
   target: 'archive',

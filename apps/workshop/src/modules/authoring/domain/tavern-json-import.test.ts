@@ -328,6 +328,34 @@ describe('parseTavernJsonImport', () => {
     });
   });
 
+  it('keeps publication failures as source-located warnings before installability checks', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        12: {
+          uid: 12,
+          comment: '角色详情：雪',
+          content: '内容',
+          probability: 101,
+          key: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+        },
+      },
+    }), { mode: 'append', existingEntries: [] });
+
+    expect(preview.canImport).toBe(true);
+    expect(preview.entries).toHaveLength(1);
+    expect(preview.issues).toContainEqual(expect.objectContaining({
+      severity: 'warning',
+      code: 'field-invalid',
+      path: '/entries/12/probability',
+    }));
+    expect(preview.issues).not.toContainEqual(expect.objectContaining({
+      code: 'installation-incompatible',
+    }));
+    expect(preview.issues).not.toContainEqual(expect.objectContaining({
+      path: '/entries/12/comment',
+    }));
+  });
+
   it('blocks malformed JSON, unsupported roots, and field type errors without candidates', () => {
     const malformed = parseTavernJsonImport('{\n  "entries": {', {
       mode: 'append',

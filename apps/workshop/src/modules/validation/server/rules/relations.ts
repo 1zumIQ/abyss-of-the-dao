@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { defineRule } from '@daoyuan/rule-engine/engine';
 import {
   hasExplicitPrereleaseComparator,
   packageVersionSchema,
@@ -10,16 +11,18 @@ import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
 } from '@/modules/resolution/domain';
-import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
+import type {
+  ValidationRuleFindingV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain';
 
-import { defineValidationRule } from '../types';
 import {
   packageLocator,
   relationLocator,
   ruleFinding,
 } from './helpers';
 
-export const relationsGraphRule = defineValidationRule({
+export const relationsGraphRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
   ruleId: 'relations.graph',
   ruleVersion: '2',
   target: 'relations',

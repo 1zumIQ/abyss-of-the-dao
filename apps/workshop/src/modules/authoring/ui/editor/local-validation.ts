@@ -1,14 +1,8 @@
+import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import type { z } from 'zod';
-import {
-  inspectWorkshopDymodTavernInstallability,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 
 import type { DraftEntryV1 } from '@/modules/content/domain';
-import {
-  characterNameIssue,
-  regexEntrySchemaV1,
-  worldbookEntitySchemaV1,
-} from '@/modules/content/domain';
+import { editorEntryRuleset } from '@/modules/content/domain/entry-rules';
 import { jsonPointerFromPath } from '@/modules/validation/domain';
 
 export type LocalEntryIssue = Readonly<{
@@ -56,51 +50,19 @@ function isDraftTransientTypeIssue(entry: DraftEntryV1, issue: z.core.$ZodIssue)
 }
 
 export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[] {
-  const nameIssue = entry.type === 'character'
-    ? characterNameIssue(entry.content.displayName)
-    : null;
-  const nameIssues: readonly LocalEntryIssue[] = nameIssue === null ? [] : [{
-    pointer: '/content/displayName',
-    message: nameIssue,
-  }];
-  const result = entry.type === 'regex'
-    ? regexEntrySchemaV1.safeParse(entry.content)
-    : worldbookEntitySchemaV1.safeParse(entry.content);
-  if (result.success) {
-    let findings: ReturnType<typeof inspectWorkshopDymodTavernInstallability>;
-    let pathPrefix: readonly string[];
-    if ('worldbook' in result.data) {
-      findings = inspectWorkshopDymodTavernInstallability({
-        kind: entry.type === 'character' ? 'character' : 'worldbook',
-        content: result.data.worldbook,
-      });
-      pathPrefix = ['content', 'worldbook'];
-    } else {
-      findings = inspectWorkshopDymodTavernInstallability({
-        kind: 'regex',
-        content: result.data,
-      });
-      pathPrefix = ['content'];
-    }
-    return [...nameIssues, ...findings.map((finding) => ({
-      pointer: jsonPointerFromPath([...pathPrefix, ...finding.path]),
-      message: finding.message,
-    }))];
-  }
+  const result = runRulesetSync(editorEntryRuleset, entry);
   const seen = new Set<string>();
-  return [...nameIssues, ...result.error.issues
-    .filter((issue) => !isDraftTransientTypeIssue(entry, issue))
-    .flatMap((issue) => {
-      const normalized = {
-        pointer: jsonPointerFromPath([
-          'content',
-          ...issue.path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment),
-        ]),
-        message: humanEntryIssue(issue),
-      };
-      const identity = JSON.stringify([normalized.pointer, normalized.message]);
-      if (seen.has(identity)) return [];
-      seen.add(identity);
-      return [normalized];
-    })];
+  return result.results.flatMap((ruleResult) => ruleResult.findings.flatMap((finding) => {
+    if (finding.schemaIssue && isDraftTransientTypeIssue(entry, finding.schemaIssue)) {
+      return [];
+    }
+    const normalized = {
+      pointer: jsonPointerFromPath(finding.path),
+      message: finding.schemaIssue ? humanEntryIssue(finding.schemaIssue) : finding.message,
+    };
+    const identity = JSON.stringify([normalized.pointer, normalized.message]);
+    if (seen.has(identity)) return [];
+    seen.add(identity);
+    return [normalized];
+  }));
 }

@@ -1,6 +1,12 @@
 import 'server-only';
 
-import { createValidationRulesetRegistry } from './registry';
+import { defineRuleset } from '@daoyuan/rule-engine/engine';
+
+import type {
+  ValidationRuleFindingV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain';
+
 import {
   archiveClosureRule,
   characterNameRule,
@@ -13,8 +19,11 @@ import {
 } from './rules';
 import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
 
-/** The only executable ruleset: code review and deployment own activation. */
-export const activeWorkshopValidationRuleset = createValidationRulesetRegistry({
+/** Code review and deployment own activation of the author validation ruleset. */
+export const activeWorkshopValidationRuleset = defineRuleset<
+  ValidationSnapshotDataV1,
+  ValidationRuleFindingV1
+>({
   rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
   rules: [
     { definition: submissionSchemaRule, severity: 'error' },

@@ -1,0 +1,652 @@
+import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
+import {
+  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernPlanSourcePackageV1,
+  type WorkshopTavernPlanTargetPackageV1,
+  type WorkshopTavernRegistrySnapshotTransferV1,
+  type WorkshopTavernArtifactTransferV1,
+} from '../workshop-tavern';
+import { createRegistrySnapshotProtectedMessageV1 } from '../workshop-registry-authority';
+import {
+  WORKSHOP_DYMOD_LIMITS,
+  WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
+  workshopDymodProtectedSignatureSchemaV1,
+  type WorkshopDymodManifestV1,
+  type WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  type WorkshopReleaseDocument,
+} from './contracts';
+import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
+import { workshopDymodPackageReleaseRootAssetIds } from './release-root-policy';
+import {
+  inspectWorkshopCssResources,
+  inspectWorkshopMarkdownResources,
+} from './resource-inspector';
+import {
+  REGISTRY_INDEX_MAX_RELEASES,
+  base64url,
+  releaseKey,
+  sameJson,
+  sha256,
+  verifyEd25519Signature,
+  type decodeRegistryIndex,
+  type RegistryDescriptor,
+  type RegistryIndexPackage,
+  type RegistryReleaseMembership,
+  type WorkshopTavernVerifiedPlanSelection,
+} from './transport-rules-support';
+
+const encoder = new TextEncoder();
+
+export type TransportFinding = Readonly<{
+  code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED';
+}>;
+
+const rejected: readonly TransportFinding[] = Object.freeze([
+  Object.freeze({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' }),
+]);
+
+type RegistryDescriptorInput = Readonly<{
+  descriptor: RegistryDescriptor;
+  registry: WorkshopDymodPublicKeyRegistryEnvelopeV1;
+  plan: WorkshopTavernApplyPlanV1;
+  transfer: WorkshopTavernRegistrySnapshotTransferV1;
+  observedAtEpochMilliseconds: number;
+}>;
+
+const registryDescriptorSignatureRule = defineRule<
+  RegistryDescriptorInput,
+  TransportFinding
+>({
+  ruleId: 'installation.registry.descriptor-signature',
+  ruleVersion: '1',
+  target: 'Registry snapshot descriptor',
+  async evaluate({ descriptor, registry }) {
+    if (registry.data.trustDomain !== descriptor.trustDomain) return rejected;
+    const trusted = registry.data.keys[descriptor.signature.keyId];
+    if (!trusted) return rejected;
+    return await verifyEd25519Signature({
+      publicKeyBytes: base64url(trusted.value, 'registry-snapshot'),
+      signatureBytes: base64url(descriptor.signature.value, 'registry-snapshot'),
+      protectedBytes: encoder.encode(requireCanonicalJson(
+        createRegistrySnapshotProtectedMessageV1(descriptor),
+      )),
+    }) ? [] : rejected;
+  },
+});
+
+const registrySnapshotIdentityRule = defineRule<
+  RegistryDescriptorInput,
+  TransportFinding
+>({
+  ruleId: 'installation.registry.snapshot-identity',
+  ruleVersion: '1',
+  target: 'Registry snapshot identity and validity',
+  async evaluate({ descriptor, plan, transfer, observedAtEpochMilliseconds }) {
+    if (
+      !Number.isSafeInteger(observedAtEpochMilliseconds)
+      || observedAtEpochMilliseconds < Date.parse(descriptor.createdAt)
+      || observedAtEpochMilliseconds >= Date.parse(descriptor.expiresAt)
+      || !sameJson(plan.registry, {
+        trustDomain: descriptor.trustDomain,
+        generation: descriptor.generation,
+        indexSha256: descriptor.indexSha256,
+      })
+      || transfer.indexBytes.byteLength !== descriptor.indexByteLength
+      || await sha256(transfer.indexBytes) !== descriptor.indexSha256
+    ) return rejected;
+    return [];
+  },
+});
+
+export const registryDescriptorRuleset = defineRuleset({
+  rulesetVersion: 'installation-registry-descriptor-v1',
+  rules: [
+    { definition: registryDescriptorSignatureRule, severity: 'error' },
+    { definition: registrySnapshotIdentityRule, severity: 'error' },
+  ],
+});
+
+const registryIndexStructureRule = defineRule<
+  ReturnType<typeof decodeRegistryIndex>,
+  TransportFinding
+>({
+  ruleId: 'installation.registry.index-structure',
+  ruleVersion: '1',
+  target: 'Bounded Registry Index package and release collection',
+  evaluate({ packages }) {
+    const packageIds = new Set<string>();
+    let releaseCount = 0;
+    for (const pkg of packages) {
+      releaseCount += pkg.releases.length;
+      if (
+        packageIds.has(pkg.packageId)
+        || releaseCount > REGISTRY_INDEX_MAX_RELEASES
+      ) return rejected;
+      packageIds.add(pkg.packageId);
+    }
+    return [];
+  },
+});
+
+export const registryIndexRuleset = defineRuleset({
+  rulesetVersion: 'installation-registry-index-v1',
+  rules: [{ definition: registryIndexStructureRule, severity: 'error' }],
+});
+
+const registryMembershipRule = defineRule<Readonly<{
+  packages: readonly RegistryIndexPackage[];
+  memberships: ReadonlyMap<string, RegistryReleaseMembership>;
+  evidence: WorkshopTavernApplyPlanV1['evidence'];
+}>, TransportFinding>({
+  ruleId: 'installation.registry.index-membership',
+  ruleVersion: '1',
+  target: 'Selected releases in signed Registry Index',
+  evaluate({ packages, memberships, evidence }) {
+    for (const pkg of packages) {
+      const versions = new Set<string>();
+      for (const release of pkg.releases) {
+        if (versions.has(release.version)) return rejected;
+        versions.add(release.version);
+      }
+    }
+    const selected = new Set<string>();
+    for (const release of evidence) {
+      const key = releaseKey(release);
+      const membership = memberships.get(key);
+      if (
+        !membership
+        || !sameJson(release, membership.release)
+        || selected.has(key)
+      ) return rejected;
+      selected.add(key);
+    }
+    return [];
+  },
+});
+
+export const registryMembershipRuleset = defineRuleset({
+  rulesetVersion: 'installation-registry-membership-v1',
+  rules: [{ definition: registryMembershipRule, severity: 'error' }],
+});
+
+type ArtifactTransfer = WorkshopTavernArtifactTransferV1;
+
+const transferSelectionRule = defineRule<Readonly<{
+  plan: WorkshopTavernApplyPlanV1;
+  selections: ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection>;
+  memberships: ReadonlyMap<string, RegistryReleaseMembership>;
+  artifacts: readonly ArtifactTransfer[];
+}>, TransportFinding>({
+  ruleId: 'installation.transport.selection',
+  ruleVersion: '1',
+  target: 'Complete transport selection',
+  evaluate({ plan, selections, memberships, artifacts }) {
+    if (
+      selections.size !== plan.evidence.length
+      || [...selections.values()].some(({ source, target }) => (
+        source === null && target === null
+      ))
+    ) return rejected;
+    const transferKeys = new Set<string>();
+    const artifactHashes = new Set<string>();
+    for (const transfer of artifacts) {
+      const key = releaseKey(transfer.release);
+      const membership = memberships.get(key);
+      if (
+        transferKeys.has(key)
+        || artifactHashes.has(transfer.release.artifact.sha256)
+        || !selections.has(key)
+        || !membership
+        || transfer.releaseDocumentBytes.byteLength
+          !== membership.releaseDocument.byteLength
+        || !sameJson(transfer.release, membership.release)
+      ) return rejected;
+      transferKeys.add(key);
+      artifactHashes.add(transfer.release.artifact.sha256);
+    }
+    return transferKeys.size === plan.evidence.length ? [] : rejected;
+  },
+});
+
+export const transferSelectionRuleset = defineRuleset({
+  rulesetVersion: 'installation-transport-selection-v1',
+  rules: [{ definition: transferSelectionRule, severity: 'error' }],
+});
+
+const releaseBytesRule = defineRule<Readonly<{
+  membership: RegistryReleaseMembership;
+  transfer: ArtifactTransfer;
+}>, TransportFinding>({
+  ruleId: 'installation.transport.release-bytes',
+  ruleVersion: '1',
+  target: 'Selected artifact and ReleaseDocument bytes',
+  async evaluate({ membership, transfer }) {
+    if (
+      !sameJson(transfer.release, membership.release)
+      || transfer.artifactBytes.byteLength !== membership.release.artifact.byteLength
+      || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
+      || await sha256(transfer.artifactBytes) !== membership.release.artifact.sha256
+      || await sha256(transfer.releaseDocumentBytes)
+        !== membership.release.releaseDocumentSha256
+      || transfer.releaseDocumentBytes.byteLength
+        > WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
+    ) return rejected;
+    return [];
+  },
+});
+
+export const releaseBytesRuleset = defineRuleset({
+  rulesetVersion: 'installation-release-bytes-v1',
+  rules: [{ definition: releaseBytesRule, severity: 'error' }],
+});
+
+const releaseIdentityRule = defineRule<Readonly<{
+  document: WorkshopReleaseDocument;
+  membership: RegistryReleaseMembership;
+}>, TransportFinding>({
+  ruleId: 'installation.transport.release-identity',
+  ruleVersion: '1',
+  target: 'Decoded ReleaseDocument identity',
+  evaluate({ document, membership }) {
+    return (
+      document.package.id !== membership.release.packageId
+      || document.package.version !== membership.release.version
+      || !sameJson(document.artifact, membership.release.artifact)
+    ) ? rejected : [];
+  },
+});
+
+export const releaseIdentityRuleset = defineRuleset({
+  rulesetVersion: 'installation-release-identity-v1',
+  rules: [{ definition: releaseIdentityRule, severity: 'error' }],
+});
+
+const manifestSignatureRule = defineRule<Readonly<{
+  manifest: WorkshopDymodManifestV1;
+  registry: WorkshopDymodPublicKeyRegistryEnvelopeV1;
+}>, TransportFinding>({
+  ruleId: 'installation.archive.manifest-signature',
+  ruleVersion: '1',
+  target: 'Archive manifest protected signature',
+  async evaluate({ manifest, registry }) {
+    const trusted = registry.data.keys[manifest.signature.keyId];
+    if (!trusted) return rejected;
+    const protectedValue = workshopDymodProtectedSignatureSchemaV1.parse({
+      context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
+      schemaVersion: manifest.schemaVersion,
+      algorithm: manifest.signature.algorithm,
+      keyId: manifest.signature.keyId,
+      payload: manifest.payload,
+    });
+    return await verifyEd25519Signature({
+      publicKeyBytes: base64url(trusted.value),
+      signatureBytes: base64url(manifest.signature.value),
+      protectedBytes: encoder.encode(requireCanonicalJson(protectedValue)),
+    }) ? [] : rejected;
+  },
+});
+
+export const manifestSignatureRuleset = defineRuleset({
+  rulesetVersion: 'installation-manifest-signature-v1',
+  rules: [{ definition: manifestSignatureRule, severity: 'error' }],
+});
+
+type ArchiveFilesInput = Readonly<{
+  document: WorkshopReleaseDocument;
+  manifest: WorkshopDymodManifestV1;
+  files: ReadonlyMap<string, Uint8Array>;
+}>;
+
+const fileInventoryRule = defineRule<ArchiveFilesInput, TransportFinding>({
+  ruleId: 'installation.archive.file-inventory',
+  ruleVersion: '1',
+  target: 'Signed archive file inventory',
+  evaluate({ document, manifest, files }) {
+    const declaredPaths = manifest.payload.files.map(({ path }) => path);
+    if (
+      files.size !== manifest.payload.files.length
+      || new Set(declaredPaths).size !== manifest.payload.files.length
+      || declaredPaths.some((path, index) => (
+        index > 0 && declaredPaths[index - 1]! >= path
+      ))
+    ) return rejected;
+    const expectedPaths = new Set<string>([
+      ...Object.values(manifest.payload.entries).map(({ path }) => path),
+      ...document.ordering.styleOrder,
+      ...(document.readme === null ? [] : ['README.md']),
+    ]);
+    if (
+      expectedPaths.size !== files.size
+      || [...files.keys()].some((path) => !expectedPaths.has(path))
+    ) return rejected;
+    const entries = Object.entries(manifest.payload.entries);
+    if (
+      new Set(entries.map(([, entry]) => entry.path)).size !== entries.length
+      || entries.some(([entryId, entry]) => (
+        entry.path.match(/\/(entry_[^.]+)\.json$/u)?.[1] !== entryId
+      ))
+    ) return rejected;
+    return [];
+  },
+});
+
+const fileIntegrityRule = defineRule<ArchiveFilesInput, TransportFinding>({
+  ruleId: 'installation.archive.file-integrity',
+  ruleVersion: '1',
+  target: 'Signed archive file byte identities',
+  async evaluate({ manifest, files }) {
+    for (const declared of manifest.payload.files) {
+      const bytes = files.get(declared.path);
+      if (
+        !bytes
+        || bytes.byteLength !== declared.byteLength
+        || await sha256(bytes) !== declared.sha256
+      ) return rejected;
+    }
+    return [];
+  },
+});
+
+export const archiveFilesRuleset = defineRuleset({
+  rulesetVersion: 'installation-archive-files-v1',
+  rules: [
+    { definition: fileInventoryRule, severity: 'error' },
+    { definition: fileIntegrityRule, severity: 'error' },
+  ],
+});
+
+type SignedContentsInput = Readonly<{
+  document: WorkshopReleaseDocument;
+  manifest: WorkshopDymodManifestV1;
+  entryDocuments: ReadonlyMap<string, unknown>;
+  textDocuments: ReadonlyMap<string, string>;
+}>;
+
+const signedTextContentRule = defineRule<SignedContentsInput, TransportFinding>({
+  ruleId: 'installation.content.signed-text',
+  ruleVersion: '1',
+  target: 'Signed README and style content',
+  evaluate({ document, textDocuments }) {
+    for (const [path, text] of textDocuments) {
+      if (
+        text.normalize('NFC') !== text
+        || text.includes('\r')
+        || (path === 'README.md' ? document.readme : document.styles[path]) !== text
+      ) return rejected;
+    }
+    return [];
+  },
+});
+
+const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
+  ruleId: 'installation.content.release-closure',
+  ruleVersion: '1',
+  target: 'Signed package and entry content',
+  evaluate({ document, manifest, entryDocuments }) {
+    if (
+      !sameJson(document.package, manifest.payload.package)
+      || (
+        manifest.payload.package.type === 'dlc'
+          ? manifest.payload.package.id
+            !== `dlc:${manifest.payload.package.name}`
+          : (
+            manifest.payload.package.id
+              !== `mod:${manifest.payload.package.name}`
+            || !manifest.payload.package.name.startsWith(
+              `${manifest.payload.package.publisherId}.`,
+            )
+          )
+      )
+    ) {
+      return rejected;
+    }
+    if (
+      !sameJson(document.dependencies, manifest.payload.dependencies)
+      || !sameJson(document.conflicts, manifest.payload.conflicts)
+      || !sameJson(document.ordering, manifest.payload.ordering)
+      || Object.keys(document.entries).length
+        !== Object.keys(manifest.payload.entries).length
+    ) {
+      return rejected;
+    }
+    const worldbookIds = new Set<number>();
+    const regexIds = new Set<string>();
+    for (const [entryId, releaseEntry] of Object.entries(document.entries)) {
+      const manifestEntry = manifest.payload.entries[entryId];
+      const content = entryDocuments.get(entryId);
+      const pathEntryId = manifestEntry?.path.match(
+        /\/(entry_[^.]+)\.json$/u,
+      )?.[1];
+      if (
+        !manifestEntry
+        || pathEntryId !== entryId
+        || manifestEntry.type !== releaseEntry.type
+        || manifestEntry.defaultEnabled !== releaseEntry.defaultEnabled
+        || !sameJson(content, releaseEntry.content)
+      ) {
+        return rejected;
+      }
+      if (releaseEntry.type === 'regex') {
+        if (regexIds.has(releaseEntry.content.id)) return rejected;
+        regexIds.add(releaseEntry.content.id);
+      } else {
+        const worldbook = releaseEntry.content.worldbook;
+        if (worldbookIds.has(worldbook.id)) return rejected;
+        worldbookIds.add(worldbook.id);
+      }
+    }
+    if (entryDocuments.size !== Object.keys(manifest.payload.entries).length) {
+      return rejected;
+    }
+    return [];
+  },
+});
+
+const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
+  ruleId: 'installation.resources.metadata',
+  ruleVersion: '1',
+  target: 'Signed resource metadata closure',
+  evaluate({ document, manifest }) {
+    if (
+      Object.keys(document.assets).length
+        !== Object.keys(manifest.payload.assets).length
+      || manifest.payload.blobs.length !== Object.keys(document.assets).length
+    ) {
+      return rejected;
+    }
+    const blobs = new Map(manifest.payload.blobs.map((blob) => [
+      blob.blobId,
+      blob,
+    ]));
+    if (blobs.size !== manifest.payload.blobs.length) return rejected;
+    const manifestAssetPaths = Object.values(manifest.payload.assets)
+      .map(({ path }) => path);
+    const manifestAssetBlobIds = Object.values(manifest.payload.assets)
+      .map(({ blobId }) => blobId);
+    const blobHashes = manifest.payload.blobs.map(({ sha256 }) => sha256);
+    const blobUrls = manifest.payload.blobs.map(({ url }) => url);
+    if (
+      new Set(manifestAssetPaths).size !== manifestAssetPaths.length
+      || new Set(manifestAssetBlobIds).size !== manifestAssetBlobIds.length
+      || new Set(blobHashes).size !== blobHashes.length
+      || new Set(blobUrls).size !== blobUrls.length
+      || manifest.payload.blobs.some((blob, index, values) => (
+        blob.blobId !== `sha256:${blob.sha256}`
+        || (index > 0 && values[index - 1]!.blobId >= blob.blobId)
+      ))
+    ) {
+      return rejected;
+    }
+    for (const [assetId, releaseAsset] of Object.entries(document.assets)) {
+      const asset = manifest.payload.assets[assetId];
+      const blob = asset ? blobs.get(asset.blobId) : undefined;
+      if (
+        !asset
+        || !blob
+        || asset.label !== releaseAsset.label
+        || asset.path !== releaseAsset.path
+        || asset.blobId !== releaseAsset.blobId
+        || blob.sha256 !== releaseAsset.sha256
+        || blob.byteLength !== releaseAsset.byteLength
+        || blob.mimeType !== releaseAsset.mediaType
+        || blob.width !== releaseAsset.width
+        || blob.height !== releaseAsset.height
+        || releaseAsset.blobId !== `sha256:${releaseAsset.sha256}`
+      ) {
+        return rejected;
+      }
+    }
+    return [];
+  },
+});
+
+const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>({
+  ruleId: 'installation.resources.references',
+  ruleVersion: '1',
+  target: 'Release resource references and limits',
+  evaluate({ document, manifest }) {
+    const assets = Object.entries(document.assets);
+    const totalImageBytes = assets.reduce(
+      (total, [, asset]) => total + asset.byteLength,
+      0,
+    );
+    if (
+      assets.length > WORKSHOP_DYMOD_LIMITS.imageCount
+      || totalImageBytes > WORKSHOP_DYMOD_LIMITS.releaseImageBytes
+      || assets.some(([, asset]) => (
+        asset.byteLength > WORKSHOP_DYMOD_LIMITS.imageBytes
+        || asset.width > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
+        || asset.height > WORKSHOP_DYMOD_LIMITS.imageMaxEdge
+      ))
+    ) return rejected;
+    const blobs = new Map(manifest.payload.blobs.map((blob) => [blob.blobId, blob]));
+    const assetIdByUrl = new Map<string, string>();
+    for (const [assetId, asset] of assets) {
+      const blob = blobs.get(asset.blobId);
+      if (!blob) return rejected;
+      const url = new URL(blob.url);
+      if (
+        url.protocol !== 'https:'
+        || url.username !== ''
+        || url.password !== ''
+        || url.pathname !== `/${asset.pathname}`
+        || url.search !== ''
+        || url.hash !== ''
+        || url.toString() !== blob.url
+        || assetIdByUrl.has(blob.url)
+      ) return rejected;
+      assetIdByUrl.set(blob.url, assetId);
+    }
+    const referenced = new Set(
+      workshopDymodPackageReleaseRootAssetIds(document.assets),
+    );
+    const addMarkdownReferences = (source: string, allowRawHtml: boolean) => {
+      const inspection = inspectWorkshopMarkdownResources(source);
+      if (!allowRawHtml && inspection.rawHtmlRanges.length > 0) return false;
+      for (const reference of inspection.references) {
+        const assetId = assetIdByUrl.get(reference.destination);
+        if (assetId) {
+          referenced.add(assetId);
+        } else if (
+          reference.kind === 'image'
+          || !isSafeWorkshopMarkdownExternalLink(reference.destination)
+        ) return false;
+      }
+      return true;
+    };
+    for (const entry of Object.values(document.entries)) {
+      if (entry.type === 'regex') continue;
+      for (const image of entry.content.images) {
+        const assetId = assetIdByUrl.get(image.url);
+        if (!assetId) return rejected;
+        referenced.add(assetId);
+      }
+      if (!addMarkdownReferences(entry.content.worldbook.content, true)) {
+        return rejected;
+      }
+    }
+    if (document.readme !== null && !addMarkdownReferences(document.readme, false)) {
+      return rejected;
+    }
+    for (const css of Object.values(document.styles)) {
+      const inspection = inspectWorkshopCssResources(css);
+      if (inspection.importRanges.length > 0) return rejected;
+      for (const reference of inspection.references) {
+        const assetId = reference.destination === null
+          ? undefined
+          : assetIdByUrl.get(reference.destination);
+        if (!assetId) return rejected;
+        referenced.add(assetId);
+      }
+    }
+    return (
+      referenced.size !== assets.length
+      || assets.some(([assetId]) => !referenced.has(assetId))
+    ) ? rejected : [];
+  },
+});
+
+// Published Character names remain valid here. Author-only name restrictions
+// are deliberately absent from the installation content ruleset.
+export const signedContentsRuleset = defineRuleset({
+  rulesetVersion: 'installation-signed-contents-v1',
+  rules: [
+    { definition: signedTextContentRule, severity: 'error' },
+    { definition: releaseContentRule, severity: 'error' },
+    { definition: resourceMetadataRule, severity: 'error' },
+    { definition: resourceReferencesRule, severity: 'error' },
+  ],
+});
+
+const planInventoryRule = defineRule<Readonly<{
+  selection: WorkshopTavernVerifiedPlanSelection;
+  document: WorkshopReleaseDocument;
+}>, TransportFinding>({
+  ruleId: 'installation.plan.inventory',
+  ruleVersion: '1',
+  target: 'Ordered source and target entry inventory',
+  evaluate({ selection, document }) {
+    const orderedEntryIds = [
+      ...document.ordering.worldbookOrder,
+      ...document.ordering.regexOrder,
+    ];
+    if (
+      new Set(orderedEntryIds).size !== orderedEntryIds.length
+      || orderedEntryIds.length !== Object.keys(document.entries).length
+      || orderedEntryIds.some((entryId) => document.entries[entryId] === undefined)
+    ) return rejected;
+    const matchesPlanInventory = (
+      planned: WorkshopTavernPlanSourcePackageV1 | WorkshopTavernPlanTargetPackageV1,
+      exact: boolean,
+    ) => {
+      const selectedEntryIds = new Set(planned.entries.map(({ entryId }) => entryId));
+      if (
+        selectedEntryIds.size !== planned.entries.length
+        || (exact && planned.entries.length !== orderedEntryIds.length)
+      ) return false;
+      const expectedEntryIds = orderedEntryIds.filter((entryId) => (
+        selectedEntryIds.has(entryId)
+      ));
+      if (expectedEntryIds.length !== planned.entries.length) return false;
+      return planned.entries.every((intent, index) => {
+        const entryId = expectedEntryIds[index];
+        const entry = entryId === undefined ? undefined : document.entries[entryId];
+        return entry !== undefined
+          && intent.entryId === entryId
+          && intent.kind === entry.type;
+      });
+    };
+    if (
+      (selection.source !== null && !matchesPlanInventory(selection.source, false))
+      || (selection.target !== null && !matchesPlanInventory(selection.target, true))
+    ) return rejected;
+    return [];
+  },
+});
+
+export const planInventoryRuleset = defineRuleset({
+  rulesetVersion: 'installation-plan-inventory-v1',
+  rules: [{ definition: planInventoryRule, severity: 'error' }],
+});

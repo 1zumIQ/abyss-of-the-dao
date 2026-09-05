@@ -2,6 +2,12 @@ import 'server-only';
 
 import { performance } from 'node:perf_hooks';
 
+import {
+  RuleExecutionError,
+  runRuleset,
+  type Ruleset,
+  type RulesetResult,
+} from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -13,20 +19,24 @@ import {
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
   validationExecutionReportDataSchemaV1,
+  validationRuleFindingSchemaV1,
   type ValidationExecutionReportDataV1,
   type ValidationRuleFindingV1,
   type ValidationSnapshotDataV1,
 } from '@/modules/validation/domain';
 
 import { deepFreeze } from './deep-freeze';
-import type { ValidationRulesetRegistry } from './registry';
-import {
-  parseRuleFindings,
-} from './types';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
   snapshotId: z.uuidv7(),
+});
+
+const validationReportFindingFieldsSchemaV1 = validationFindingSchemaV1.omit({
+  source: true,
+  ruleId: true,
+  ruleVersion: true,
+  severity: true,
 });
 
 export const VALIDATION_RULE_TIMEOUT_MS = 5_000;
@@ -49,6 +59,8 @@ class ValidationRuleTimeoutError extends Error {
     this.name = 'ValidationRuleTimeoutError';
   }
 }
+
+class ValidationReportFindingLimitError extends Error {}
 
 async function withRuleDeadline<Value>(
   operation: Promise<Value>,
@@ -98,7 +110,7 @@ export type RunValidationRulesetInput = Readonly<{
   snapshotId: string;
   snapshot: ValidationSnapshotDataV1;
   snapshotHash: string;
-  registry: ValidationRulesetRegistry;
+  registry: Ruleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>;
 }>;
 
 function compareRuleFindings(
@@ -169,7 +181,6 @@ export async function runValidationRuleset(
 
   const snapshot = deepFreeze(input.snapshot);
 
-  const findings: ValidationFindingV1[] = [];
   const ruleTimeoutMs = process.env.NODE_ENV === 'test'
     ? (options.ruleTimeoutMs ?? VALIDATION_RULE_TIMEOUT_MS)
     : VALIDATION_RULE_TIMEOUT_MS;
@@ -191,60 +202,57 @@ export async function runValidationRuleset(
       retryable: false,
     });
   }
-  for (const [ordinal, registered] of input.registry.rules.entries()) {
-    try {
-      const remainingMs = aggregateDeadlineAt === undefined
-        ? ruleTimeoutMs
-        : aggregateDeadlineAt.getTime() - Date.now();
-      if (remainingMs <= 0) throw new ValidationRuleTimeoutError();
-      const ruleFindings = [...parseRuleFindings(
-        await evaluateWithRuleDeadline(
-          () => registered.definition.evaluate(snapshot),
+  let result: RulesetResult<ValidationRuleFindingV1>;
+  let findingCount = 0;
+  try {
+    result = await runRuleset(input.registry, snapshot, {
+      evaluate(operation) {
+        const remainingMs = aggregateDeadlineAt === undefined
+          ? ruleTimeoutMs
+          : aggregateDeadlineAt.getTime() - Date.now();
+        if (remainingMs <= 0) throw new ValidationRuleTimeoutError();
+        return evaluateWithRuleDeadline(
+          operation,
           Math.min(ruleTimeoutMs, remainingMs),
-        ),
-      )].sort(compareRuleFindings);
-      if (findings.length + ruleFindings.length > MAX_VALIDATION_REPORT_FINDINGS) {
-        return failedReport(input, snapshot, {
-          code: 'rule_execution_failed',
-          message: 'A validation rule produced an invalid result',
-          retryable: false,
-          failedRuleId: registered.definition.ruleId,
-        });
-      }
-      findings.push(...ruleFindings.map((finding) => validationFindingSchemaV1.parse({
-        source: 'validation',
-        ruleId: registered.definition.ruleId,
-        ruleVersion: registered.definition.ruleVersion,
-        code: finding.code,
-        severity: registered.severity,
-        message: finding.message,
-        locator: finding.locator,
-        relatedLocators: finding.relatedLocators,
-      })));
-    } catch (error) {
-      return failedReport(input, snapshot, {
-        code: error instanceof ValidationRuleTimeoutError
-          ? 'rule_execution_timed_out'
-          : 'rule_execution_failed',
-        message: error instanceof ValidationRuleTimeoutError
-          ? 'A validation rule exceeded its execution deadline'
-          : 'A validation rule could not complete',
-        retryable: error instanceof ValidationRuleTimeoutError,
-        failedRuleId: registered.definition.ruleId,
-      });
-    }
-    try {
-      await options.onRuleComplete?.({
+        );
+      },
+      normalizeFindings(findings) {
+        const normalized = findings
+          .map((finding) => validationRuleFindingSchemaV1.parse(finding))
+          .sort(compareRuleFindings);
+        if (findingCount + normalized.length > MAX_VALIDATION_REPORT_FINDINGS) {
+          throw new ValidationReportFindingLimitError();
+        }
+        findingCount += normalized.length;
+        // Validate V1 report fields before the rule's lease boundary, preserving
+        // the report's stricter message contract and existing failure order.
+        return normalized.map((finding) => validationReportFindingFieldsSchemaV1.parse(finding));
+      },
+      onRuleComplete: ({ ruleId }, ordinal) => options.onRuleComplete?.({
         ordinal,
-        ruleId: registered.definition.ruleId,
-      });
-    } catch {
+        ruleId,
+      }),
+    });
+  } catch (error) {
+    if (error instanceof RuleExecutionError && error.phase === 'complete') {
       return failedReport(input, snapshot, {
         code: 'rule_execution_failed',
         message: 'The validation execution lease could not be renewed',
         retryable: true,
       });
     }
+    const cause = error instanceof RuleExecutionError ? error.cause : error;
+    const timedOut = cause instanceof ValidationRuleTimeoutError;
+    return failedReport(input, snapshot, {
+      code: timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed',
+      message: timedOut
+        ? 'A validation rule exceeded its execution deadline'
+        : cause instanceof ValidationReportFindingLimitError
+          ? 'A validation rule produced an invalid result'
+          : 'A validation rule could not complete',
+      retryable: timedOut,
+      ...(error instanceof RuleExecutionError ? { failedRuleId: error.ruleId } : {}),
+    });
   }
 
   if (
@@ -257,18 +265,22 @@ export async function runValidationRuleset(
       retryable: true,
     });
   }
-  const errorCount = findings.filter(({ severity }) => severity === 'error').length;
-  const warningCount = findings.filter(({ severity }) => severity === 'warning').length;
-  const infoCount = findings.length - errorCount - warningCount;
+  const findings: ValidationFindingV1[] = result.results.flatMap((rule) => (
+    rule.findings.map((finding) => validationFindingSchemaV1.parse({
+      source: 'validation',
+      ruleId: rule.ruleId,
+      ruleVersion: rule.ruleVersion,
+      code: finding.code,
+      severity: rule.severity,
+      message: finding.message,
+      locator: finding.locator,
+      relatedLocators: finding.relatedLocators,
+    }))
+  ));
   return validationExecutionReportDataSchemaV1.parse({
     ...reportBase(input, snapshot),
     status: 'completed',
     findings,
-    summary: {
-      errorCount,
-      warningCount,
-      infoCount,
-      gate: errorCount === 0 ? 'passed' : 'blocked',
-    },
+    summary: result.summary,
   });
 }

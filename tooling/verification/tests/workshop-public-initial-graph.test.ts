@@ -402,6 +402,40 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenImportPrefixes: ['workflow/'],
   },
+  {
+    group: 'G9',
+    boundary: 'shared rule engine stays independent of business and platform runtimes',
+    entryFiles: ['packages/rule-engine/src/engine.ts'],
+    forbiddenFiles: [
+      'apps/',
+      'packages/catalog/',
+      'packages/catalog-data/',
+      'packages/ui/',
+    ],
+    forbiddenImports: ['server-only', 'react', 'next', '@zip.js/zip.js'],
+    forbiddenImportPrefixes: ['node:', 'next/', 'react/'],
+  },
+  {
+    group: 'G10',
+    boundary: 'editor and import rules stay outside server execution and artifact verification',
+    entryFiles: [
+      'apps/workshop/src/modules/content/domain/entry-rules.ts',
+      'apps/workshop/src/modules/authoring/ui/editor/local-validation.ts',
+      'apps/workshop/src/modules/authoring/domain/tavern-json-import.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/validation/server/',
+      'apps/workshop/src/modules/content/server/',
+      'apps/workshop/src/modules/publication/',
+      'apps/workshop/src/modules/local-preview/worker/',
+      'packages/catalog/src/embed/protocol/workshop-dymod/transport-verifier.ts',
+      'packages/catalog/src/embed/protocol/workshop-dymod/transport-rules.ts',
+      'packages/catalog/src/embed/protocol/workshop-dymod/transport-rules-support.ts',
+      'packages/catalog/src/embed/protocol/workshop-dymod/zip-profile.ts',
+    ],
+    forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp', 'workflow'],
+    forbiddenImportPrefixes: ['node:', 'workflow/'],
+  },
 ] as const;
 
 describe('Workshop public initial runtime graph', () => {

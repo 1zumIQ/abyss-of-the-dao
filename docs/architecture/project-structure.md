@@ -746,6 +746,15 @@ Flags 应由带测试账号的合成检查覆盖。当前监控矩阵与 Better 
 各 app 在自己的 Client Component 生命周期组合具体工具；不提供根 barrel、旧
 `navigator.modelContext` 别名、runtime polyfill、非标准注销 API 或 output schema 扩展。
 
+### 6.9 `@daoyuan/rule-engine`
+
+`@daoyuan/rule-engine/engine` 提供 code-owned rule 与 scope binding、版本化有序 ruleset、
+同步/异步执行及严重级别统计。Workshop 作者与编辑器、Scripts 消费的 Catalog 产物/安装校验
+共同使用它。核心不依赖 app DTO、Node、React、数据库或投影业务；具体规则仍由各自领域拥有，
+服务端预算/报告/lease 与 Controller 的会话/CAS/写入/读回由原 adapter 管理。
+引擎无根 barrel、动态插件、表达式 DSL 或自动依赖调度。规格见
+[`workshop-rule-engine.md`](../compose/spec/workshop-rule-engine.md)。
+
 ## 7. Auth
 
 `@daoyuan/auth` 是 Wiki 与 Workshop 的共享会话边界，公开入口固定为：

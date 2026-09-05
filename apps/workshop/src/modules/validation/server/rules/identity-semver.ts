@@ -1,13 +1,17 @@
 import 'server-only';
 
+import { defineRule } from '@daoyuan/rule-engine/engine';
 import semver from 'semver';
 
 import { packageVersionSchema } from '@/modules/content/domain';
+import type {
+  ValidationRuleFindingV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain';
 
-import { defineValidationRule } from '../types';
 import { ruleFinding, versionLocator } from './helpers';
 
-export const packageIdentitySemverRule = defineValidationRule({
+export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
   ruleId: 'package.identity-semver',
   ruleVersion: '1',
   target: 'version',

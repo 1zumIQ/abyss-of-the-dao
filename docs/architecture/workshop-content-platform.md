@@ -606,6 +606,13 @@ PackageRelease 的 artifact、ReleaseDocument 与正式图片先全部写入并�
 
 ### 8.3 V1 建立可扩展校验系统
 
+当前执行核心为跨运行环境的 `@daoyuan/rule-engine/engine`：编辑器、Tavern JSON 导入、作者
+完整校验与安装产物检查分别显式声明 ruleset，共用 rule 定义和执行机制。规则绑定只适配输入
+与定位；作者 Snapshot、服务端 deadline/lease 和 V1 报告仍由原 Validation adapter 拥有。
+安装 verifier 保留具体的信任阶段，Controller 保留会话、CAS、写入和读回。各 ruleset 可以
+选择不同规则和 severity；目前角色名称冒号规则只选入作者侧，以保留存量安装兼容。
+完整设计与验证边界见 [`workshop-rule-engine.md`](../compose/spec/workshop-rule-engine.md)。
+
 V1 必须实现完整的校验框架和端到端工作流；“第一版规则不完善”只表示规则覆盖可以逐步增加，不允许把 Schema、SemVer、依赖图和资源检查继续散落在页面或提交路由中。
 
 校验系统拥有四类明确对象：
@@ -638,7 +645,7 @@ failed fact，作者从既有校验入口显式重试。Publication 仍由有权
 
 submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用。active ruleset 在提交后更新，不得自动重跑、替换报告或让待审 submission 失效；否则审核目标会随部署漂移。新 ruleset 只约束后续 submission。审核员可以根据新政策人工驳回并要求重提，但不能改写原校验历史。
 
-规则所有权固定在 Workshop 代码：每条规则和 active ruleset 通过显式有序 registry 注册，经过正常代码审查、测试和部署后才能生效。`rulesetVersion` 是整套代码语义的唯一身份；不维护手工 semantic fingerprint、definition hash、进程内 function map、descriptor/manifest 自校验链或数据库 ruleset ledger。Neon 只在 ValidationRun、report 与 submission lineage 中持久化 `rulesetVersion`、实际 findings 和内容身份，不保存或执行规则源码。claim/execute 发现 run 版本与当前 active ruleset 不同即失败关闭。V1 不建立管理员规则编辑器、数据库表达式 DSL 或任意规则开关；严重级别和规则组合只能由新代码定义的新 `rulesetVersion` 改变。禁止通过 `eval`、`Function`、动态模块 URL 或反序列化数据库内容执行规则。
+规则所有权固定在对应领域代码，作者 active ruleset 由 Workshop 组合：每条规则和 active ruleset 通过显式有序 registry 注册，经过正常代码审查、测试和部署后才能生效。`rulesetVersion` 是整套代码语义的唯一身份；不维护手工 semantic fingerprint、definition hash、进程内 function map、descriptor/manifest 自校验链或数据库 ruleset ledger。Neon 只在 ValidationRun、report 与 submission lineage 中持久化 `rulesetVersion`、实际 findings 和内容身份，不保存或执行规则源码。claim/execute 发现 run 版本与当前 active ruleset 不同即失败关闭。V1 不建立管理员规则编辑器、数据库表达式 DSL 或任意规则开关；严重级别和规则组合只能由新代码定义的新 `rulesetVersion` 改变。禁止通过 `eval`、`Function`、动态模块 URL 或反序列化数据库内容执行规则。
 
 首批规则至少把 V1 已经不可省略的 Schema、标识、SemVer、依赖、冲突、资源/README/CSS 引用和归档闭包检查接入统一 registry，并继续调用 Zod、`semver`、`@dagrejs/graphlib`、`remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 等成熟依赖。规则框架负责编排和报告，不重新实现这些库的算法。
 

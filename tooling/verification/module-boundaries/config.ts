@@ -1005,6 +1005,7 @@ const {
   'catalog-data': catalogDataEntries,
   ui: uiEntries,
   schema: schemaEntries,
+  'rule-engine': ruleEngineEntries,
   search: searchEntries,
   webmcp: webmcpEntries,
   auth: sharedAuthEntries,
@@ -1569,6 +1570,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/content/domain/draft-slices.ts',
         importPath: '@/modules/content/domain/draft-slices',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/content/domain/entry-rules.ts',
+        importPath: '@/modules/content/domain/entry-rules',
       },
       {
         entryFile:
@@ -5511,6 +5517,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
+    'packages/rule-engine/src',
     'packages/search/src',
     'packages/webmcp/src',
     'packages/ui/src',
@@ -5535,6 +5542,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/cloudflare-waf/src',
     'tooling/cli/src',
     'packages/schema/src',
+    'packages/rule-engine/src',
     'packages/search/src',
     'packages/webmcp/src',
     'packages/ui/src',
@@ -5547,6 +5555,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...scriptsPackageEntries,
     ...catalogDataEntries,
     ...schemaEntries,
+    ...ruleEngineEntries,
     ...searchEntries,
     ...webmcpEntries,
     ...monitoringEntries,
@@ -5559,6 +5568,11 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   testSupportEntries,
   allowedEntryFamilies,
   allowedEntryEdges: [
+    { from: 'catalog.modal.embed.protocol', to: 'rule-engine.engine' },
+    { from: 'workshop.authoring.domain', to: 'rule-engine.engine' },
+    { from: 'workshop.authoring.ui', to: 'rule-engine.engine' },
+    { from: 'workshop.content.domain', to: 'rule-engine.engine' },
+    { from: 'workshop.validation.server', to: 'rule-engine.engine' },
     ...legacyAllowedEntryEdges,
     ...monitoringAllowedEdges,
     ...cloudflareWafAllowedEdges,

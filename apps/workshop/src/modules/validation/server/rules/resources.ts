@@ -1,16 +1,19 @@
 import 'server-only';
 
+import { defineRule } from '@daoyuan/rule-engine/engine';
 import {
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@/modules/assets/domain';
-import type { ValidationRuleFindingV1 } from '@/modules/validation/domain';
+import type {
+  ValidationRuleFindingV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain';
 
-import { defineValidationRule } from '../types';
 import { assetLocator, packageLocator, ruleFinding } from './helpers';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 
-export const resourceReferencesRule = defineValidationRule({
+export const resourceReferencesRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
   ruleId: 'resources.references',
   ruleVersion: '1',
   target: 'resources',
@@ -45,7 +48,7 @@ export const resourceReferencesRule = defineValidationRule({
   },
 });
 
-export const unusedAssetsRule = defineValidationRule({
+export const unusedAssetsRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
   ruleId: 'resources.unused-assets',
   ruleVersion: '1',
   target: 'resources',

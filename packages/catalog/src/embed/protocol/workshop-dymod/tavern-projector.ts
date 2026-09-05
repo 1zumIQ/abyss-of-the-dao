@@ -1,3 +1,6 @@
+import { defineRule, defineRuleset, runRulesetSync } from '@daoyuan/rule-engine/engine';
+import type { z } from 'zod';
+
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
@@ -13,11 +16,11 @@ import {
   type WorkshopTavernWorldbookEntryV2,
 } from '../workshop-tavern';
 import {
-  workshopDymodRegexEntrySchemaV1,
-  workshopDymodWorldbookEntrySchemaV1,
-  type WorkshopDymodRegexEntryV1,
-  type WorkshopDymodWorldbookEntryV1,
-} from './contracts';
+  regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
+  worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
+  type RegexEntryV1 as WorkshopDymodRegexEntryV1,
+  type WorldbookEntryV1 as WorkshopDymodWorldbookEntryV1,
+} from './content-schemas';
 
 const positionByLocalValue = Object.freeze([
   'before_character_definition',
@@ -363,86 +366,174 @@ function regexProjectionFindings(
   )]);
 }
 
-function resolveWorldbookFieldsV2(
+type WorldbookProjectionTarget = Omit<
+  WorkshopTavernWorldbookEntryV2,
+  'uid' | 'name' | 'enabled'
+>;
+type RegexProjectionTarget = Omit<
+  WorkshopTavernRegexV2,
+  'id' | 'scriptName' | 'enabled'
+>;
+type WorldbookProjectionFacts = Readonly<{
+  kind: 'worldbook' | 'character';
+  source: WorkshopDymodWorldbookEntryV1;
+  target: z.ZodSafeParseResult<WorldbookProjectionTarget>;
+}>;
+type RegexProjectionFacts = Readonly<{
+  kind: 'regex';
+  source: WorkshopDymodRegexEntryV1;
+  target: z.ZodSafeParseResult<RegexProjectionTarget>;
+}>;
+
+export type WorkshopDymodTavernProjectionFacts =
+  | WorldbookProjectionFacts
+  | RegexProjectionFacts;
+
+function prepareWorldbookProjection(
   source: WorkshopDymodWorldbookEntryV1,
-): ProjectionResult<
-  Omit<WorkshopTavernWorldbookEntryV2, 'uid' | 'name' | 'enabled'>
-> {
-  if (
-    !source.constant
-    && source.extensions.vectorized
-    && source.selective
-    && source.secondary_keys.length > 0
-  ) {
-    return Object.freeze({
-      success: false,
-      findings: Object.freeze([finding(
+  kind: 'worldbook' | 'character',
+): WorldbookProjectionFacts {
+  return Object.freeze({
+    kind,
+    source,
+    target: workshopTavernWorldbookEntrySchemaV2.omit({
+      uid: true,
+      name: true,
+      enabled: true,
+    }).safeParse(worldbookFieldsCandidateV2(source)),
+  });
+}
+
+function prepareRegexProjection(
+  source: WorkshopDymodRegexEntryV1,
+): RegexProjectionFacts {
+  return Object.freeze({
+    kind: 'regex',
+    source,
+    target: workshopTavernRegexSchemaV2.omit({
+      id: true,
+      scriptName: true,
+      enabled: true,
+    }).safeParse({
+      ...regexFieldsCandidate(source),
+      substituteRegex: source.substituteRegex,
+    }),
+  });
+}
+
+/** Decodes source content and prepares one target parse for rules and writing. */
+export function prepareWorkshopDymodTavernProjection(
+  input: Extract<WorkshopDymodTavernInstallabilityInput, { kind: 'regex' }>,
+): RegexProjectionFacts;
+export function prepareWorkshopDymodTavernProjection(
+  input: Extract<
+    WorkshopDymodTavernInstallabilityInput,
+    { kind: 'worldbook' | 'character' }
+  >,
+): WorldbookProjectionFacts;
+export function prepareWorkshopDymodTavernProjection(
+  input: WorkshopDymodTavernInstallabilityInput,
+): WorkshopDymodTavernProjectionFacts;
+export function prepareWorkshopDymodTavernProjection(
+  input: WorkshopDymodTavernInstallabilityInput,
+): WorkshopDymodTavernProjectionFacts {
+  return input.kind === 'regex'
+    ? prepareRegexProjection(workshopDymodRegexEntrySchemaV1.parse(input.content))
+    : prepareWorldbookProjection(
+        workshopDymodWorldbookEntrySchemaV1.parse(input.content),
+        input.kind,
+      );
+}
+
+export const tavernInstallabilityRule = defineRule<
+  WorkshopDymodTavernProjectionFacts,
+  WorkshopDymodTavernIncompatibilityFinding
+>({
+  ruleId: 'tavern.installability',
+  ruleVersion: '1',
+  target: 'entries',
+  evaluate(facts) {
+    if (facts.kind === 'regex') {
+      return facts.target.success ? [] : regexProjectionFindings(facts.target.error.issues);
+    }
+    const source = facts.source;
+    if (
+      !source.constant
+      && source.extensions.vectorized
+      && source.selective
+      && source.secondary_keys.length > 0
+    ) {
+      return Object.freeze([finding(
         'worldbook_vectorized_secondary_filter_incompatible',
         ['extensions', 'vectorized'],
         '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
-      )]),
-    });
+      )]);
+    }
+    return facts.target.success ? [] : worldbookProjectionFindings(facts.target.error.issues);
+  },
+});
+
+export const tavernInstallabilityCheckRuleset = defineRuleset({
+  rulesetVersion: 'tavern-installability-check.v1',
+  rules: [{ definition: tavernInstallabilityRule, severity: 'error' }],
+});
+
+// Installation deliberately selects no author-only character naming policy.
+export const tavernInstallationRuleset = defineRuleset({
+  rulesetVersion: 'tavern-installation.v1',
+  rules: [{ definition: tavernInstallabilityRule, severity: 'error' }],
+});
+
+function checkedProjection<Target>(
+  facts: WorkshopDymodTavernProjectionFacts,
+  target: z.ZodSafeParseResult<Target>,
+): ProjectionResult<Target> {
+  const result = runRulesetSync(tavernInstallationRuleset, facts);
+  const findings = result.results.flatMap((rule) => rule.findings);
+  if (result.summary.gate === 'blocked') {
+    return Object.freeze({ success: false, findings: Object.freeze(findings) });
   }
-  const parsed = workshopTavernWorldbookEntrySchemaV2.omit({
-    uid: true,
-    name: true,
-    enabled: true,
-  }).safeParse(worldbookFieldsCandidateV2(source));
-  return parsed.success
-    ? Object.freeze({
-        success: true,
-        target: parsed.data,
-        findings: Object.freeze([]) as readonly [],
-      })
-    : Object.freeze({
-        success: false,
-        findings: worldbookProjectionFindings(parsed.error.issues),
-      });
+  if (!target.success) {
+    throw new TypeError('Workshop Tavern projection rule did not reject an invalid target');
+  }
+  return Object.freeze({
+    success: true,
+    target: target.data,
+    findings: Object.freeze([]) as readonly [],
+  });
+}
+
+function resolveWorldbookFieldsV2(
+  source: WorkshopDymodWorldbookEntryV1,
+): ProjectionResult<WorldbookProjectionTarget> {
+  const facts = prepareWorldbookProjection(source, 'worldbook');
+  return checkedProjection(facts, facts.target);
 }
 
 function resolveRegexFieldsV2(
   source: WorkshopDymodRegexEntryV1,
-): ProjectionResult<
-  Omit<WorkshopTavernRegexV2, 'id' | 'scriptName' | 'enabled'>
-> {
-  const parsed = workshopTavernRegexSchemaV2.omit({
-    id: true,
-    scriptName: true,
-    enabled: true,
-  }).safeParse({
-    ...regexFieldsCandidate(source),
-    substituteRegex: source.substituteRegex,
-  });
-  return parsed.success
-    ? Object.freeze({
-        success: true,
-        target: parsed.data,
-        findings: Object.freeze([]) as readonly [],
-      })
-    : Object.freeze({
-        success: false,
-        findings: regexProjectionFindings(parsed.error.issues),
-      });
+): ProjectionResult<RegexProjectionTarget> {
+  const facts = prepareRegexProjection(source);
+  return checkedProjection(facts, facts.target);
 }
 
 /** Returns the exact failure produced by the current normalized target. */
 export function inspectWorkshopDymodTavernInstallability(
   input: WorkshopDymodTavernInstallabilityInput,
 ): readonly WorkshopDymodTavernIncompatibilityFinding[] {
-  if (input.kind === 'regex') {
-    const source = workshopDymodRegexEntrySchemaV1.parse(input.content);
-    return resolveRegexFieldsV2(source).findings;
-  }
-
-  const source = workshopDymodWorldbookEntrySchemaV1.parse(input.content);
-  return resolveWorldbookFieldsV2(source).findings;
+  const facts = prepareWorkshopDymodTavernProjection(input);
+  const result = runRulesetSync(tavernInstallabilityCheckRuleset, facts);
+  return Object.freeze(result.results.flatMap((rule) => rule.findings));
 }
 
 function assertWorkshopDymodTavernInstallable(
   input: WorkshopDymodTavernInstallabilityInput,
 ): void {
-  const findings = inspectWorkshopDymodTavernInstallability(input);
-  if (findings.length > 0) incompatible(findings);
+  const facts = prepareWorkshopDymodTavernProjection(input);
+  const result = runRulesetSync(tavernInstallationRuleset, facts);
+  if (result.summary.gate === 'blocked') {
+    incompatible(result.results.flatMap((rule) => rule.findings));
+  }
 }
 
 export function assertWorkshopDymodWorldbookTavernProjectable(

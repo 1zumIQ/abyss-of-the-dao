@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '../workshop-tavern';
 import type {
   WorkshopDymodRegexEntryV1,
   WorkshopDymodWorldbookEntryV1,
 } from './contracts';
 import {
   inspectWorkshopDymodTavernInstallability,
+  prepareWorkshopDymodTavernProjection,
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
   projectWorkshopDymodWorldbookToTavernV2,
+  tavernInstallabilityCheckRuleset,
+  tavernInstallabilityRule,
+  tavernInstallationRuleset,
+  type WorkshopDymodTavernInstallabilityInput,
 } from './tavern-projector';
 
 const marker = '[MOD][Example][1.0.0][mod:example#aaaaaaaaaaaaaaaa]'
@@ -83,6 +90,110 @@ function regex(): WorkshopDymodRegexEntryV1 {
 }
 
 describe('Workshop DYM Tavern projection', () => {
+  it('registers the same Tavern rule for checking and installation', () => {
+    expect(tavernInstallabilityCheckRuleset.rules).toMatchObject([{
+      definition: tavernInstallabilityRule,
+      severity: 'error',
+    }]);
+    expect(tavernInstallationRuleset.rules).toMatchObject([{
+      definition: tavernInstallabilityRule,
+      severity: 'error',
+    }]);
+    expect(tavernInstallationRuleset.rules[0].definition)
+      .toBe(tavernInstallabilityCheckRuleset.rules[0].definition);
+
+    const source = worldbook();
+    const facts = prepareWorkshopDymodTavernProjection({
+      kind: 'character',
+      content: source,
+    });
+    expect(runRulesetSync(tavernInstallationRuleset, facts)).toMatchObject({
+      results: [{
+        ruleId: 'tavern.installability',
+        ruleVersion: '1',
+        severity: 'error',
+        findings: [],
+      }],
+      summary: { gate: 'passed' },
+    });
+    expect(facts.target.success).toBe(true);
+    if (facts.target.success) {
+      expect(projectWorkshopDymodWorldbookToTavernV2(source, marker, true))
+        .toEqual({ ...facts.target.data, name: marker, enabled: true });
+    }
+  });
+
+  it('preserves all six diagnostics across the rule, inspector, and projector', () => {
+    const primary = worldbook();
+    primary.keys = ['x'.repeat(4_097)];
+    const secondary = worldbook();
+    secondary.secondary_keys = Array.from({ length: 257 }, () => 'keyword');
+    const vectorized = worldbook();
+    vectorized.extensions.vectorized = true;
+    vectorized.secondary_keys = ['filter'];
+    vectorized.keys = primary.keys;
+    const worldbookProjection = worldbook();
+    worldbookProjection.content = 'x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1);
+    const trimStrings = regex();
+    trimStrings.trimStrings = ['x'.repeat(4_097)];
+    const regexProjection = regex();
+    regexProjection.replaceString = 'x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1);
+
+    const cases: readonly Readonly<{
+      input: WorkshopDymodTavernInstallabilityInput;
+      code: string;
+      path: readonly string[];
+      message?: string;
+    }>[] = [
+      {
+        input: { kind: 'worldbook', content: primary },
+        code: 'worldbook_primary_keywords_out_of_range',
+        path: ['keys', '0'],
+      },
+      {
+        input: { kind: 'character', content: secondary },
+        code: 'worldbook_secondary_keywords_out_of_range',
+        path: ['secondary_keys'],
+      },
+      {
+        input: { kind: 'worldbook', content: vectorized },
+        code: 'worldbook_vectorized_secondary_filter_incompatible',
+        path: ['extensions', 'vectorized'],
+      },
+      {
+        input: { kind: 'worldbook', content: worldbookProjection },
+        code: 'worldbook_projection_incompatible',
+        path: [],
+        message: '世界书内容不能由当前 Tavern 安装契约表示。',
+      },
+      {
+        input: { kind: 'regex', content: trimStrings },
+        code: 'regex_trim_strings_out_of_range',
+        path: ['trimStrings', '0'],
+      },
+      {
+        input: { kind: 'regex', content: regexProjection },
+        code: 'regex_projection_incompatible',
+        path: [],
+        message: 'Regex 内容不能由当前 Tavern 安装契约表示。',
+      },
+    ];
+    for (const { input, ...expectedFinding } of cases) {
+      const facts = prepareWorkshopDymodTavernProjection(input);
+      const inspected = inspectWorkshopDymodTavernInstallability(input);
+      expect(inspected).toEqual([expect.objectContaining(expectedFinding)]);
+      for (const ruleset of [tavernInstallabilityCheckRuleset, tavernInstallationRuleset]) {
+        const result = runRulesetSync(ruleset, facts);
+        expect(result.results.flatMap(({ findings }) => findings)).toEqual(inspected);
+        expect(result.summary).toMatchObject({ errorCount: 1, gate: 'blocked' });
+      }
+      const project = () => input.kind === 'regex'
+        ? projectWorkshopDymodRegexToTavernV2(input.content, marker, input.content.id, true)
+        : projectWorkshopDymodWorldbookToTavernV2(input.content, marker, true);
+      expect(project).toThrow(expect.objectContaining({ findings: inspected }));
+    }
+  });
+
   it('preserves every field available in the normalized Tavern API', () => {
     expect(projectWorkshopDymodWorldbookToTavernV2(
       worldbook(),

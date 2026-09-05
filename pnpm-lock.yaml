@@ -883,6 +883,9 @@ importers:
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
+      '@daoyuan/rule-engine':
+        specifier: workspace:*
+        version: link:../../packages/rule-engine
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -1239,6 +1242,9 @@ importers:
 
   packages/catalog:
     dependencies:
+      '@daoyuan/rule-engine':
+        specifier: workspace:*
+        version: link:../rule-engine
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1487,6 +1493,25 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/rule-engine:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
