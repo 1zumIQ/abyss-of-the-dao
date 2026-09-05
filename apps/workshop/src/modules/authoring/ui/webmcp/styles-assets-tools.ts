@@ -11,10 +11,10 @@ import {
   currentBindingFor,
   draftStylePathSchemaV1,
   editorPath,
+  expectedDraftRevisionSchema,
   executeSignal,
   invalidateRemovedTarget,
   mutationToolAnnotations,
-  nonnegativeSafeIntegerSchema,
   safely,
   structural,
   styleEditorPath,
@@ -27,39 +27,39 @@ import { readAssets } from './inspect-current-tools';
 const manageStylesInputSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('create'),
-    expectedRevision: nonnegativeSafeIntegerSchema,
-    path: draftStylePathSchemaV1,
-    content: normalizedTextSchema.default(''),
+    expectedRevision: expectedDraftRevisionSchema,
+    path: draftStylePathSchemaV1.describe('新样式文件的路径，例如 assets/theme.css。'),
+    content: normalizedTextSchema.default('').describe('新样式文件的 CSS 正文；省略时创建空文件。'),
   }),
   z.strictObject({
     action: z.literal('reorder'),
-    expectedRevision: nonnegativeSafeIntegerSchema,
+    expectedRevision: expectedDraftRevisionSchema,
     styleOrder: z.array(draftStylePathSchemaV1)
       .describe('按目标顺序列出全部现有样式的 path，每个恰好一次。'),
   }),
   z.strictObject({
     action: z.literal('delete'),
-    expectedRevision: nonnegativeSafeIntegerSchema,
-    path: draftStylePathSchemaV1,
+    expectedRevision: expectedDraftRevisionSchema,
+    path: draftStylePathSchemaV1.describe('要删除的样式路径，可从 inspect_draft（view=styles）获取。'),
   }),
 ]);
 
 const manageAssetsInputSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('rename'),
-    expectedRevision: nonnegativeSafeIntegerSchema,
-    assetId: assetIdSchema,
-    path: assetPathSchemaV1,
+    expectedRevision: expectedDraftRevisionSchema,
+    assetId: assetIdSchema.describe('要重命名的图片 ID，可从 inspect_draft（view=assets）获取。'),
+    path: assetPathSchemaV1.describe('图片的新路径，例如 assets/portrait.webp。'),
   }),
   z.strictObject({
     action: z.literal('delete'),
-    expectedRevision: nonnegativeSafeIntegerSchema,
-    assetId: assetIdSchema,
+    expectedRevision: expectedDraftRevisionSchema,
+    assetId: assetIdSchema.describe('要删除的普通图片 ID，可从 inspect_draft（view=assets）获取。'),
   }),
   z.strictObject({
-    action: z.literal('delete_cover'),
-    expectedRevision: nonnegativeSafeIntegerSchema,
-    assetId: assetIdSchema,
+    action: z.literal('delete_cover').describe('移除当前封面及其引用。'),
+    expectedRevision: expectedDraftRevisionSchema,
+    assetId: assetIdSchema.describe('当前封面图片的 ID，可从 inspect_draft（view=assets）获取。'),
   }),
 ]);
 
@@ -150,20 +150,20 @@ async function manageAssets(
   if (!target) {
     throw new WorkshopWebMcpError(
       'ASSET_NOT_FOUND',
-      '当前草稿中没有这个图片资源，请重新读取资源列表。',
+      '当前草稿中没有这张图片，请重新读取图片列表。',
     );
   }
   throwIfAborted(signal);
   if (input.action !== 'delete_cover' && target.path === WORKSHOP_COVER_ASSET_PATH) {
     throw new WorkshopWebMcpError(
       'USE_DELETE_COVER_ACTION',
-      '封面只能使用明确的 delete_cover 动作删除，不能重命名或按普通资源删除。',
+      '移除封面请使用 delete_cover；封面不支持重命名。',
     );
   }
   if (input.action === 'delete_cover' && target.path !== WORKSHOP_COVER_ASSET_PATH) {
     throw new WorkshopWebMcpError(
       'ASSET_IS_NOT_COVER',
-      'delete_cover 只接受当前封面资源。',
+      '所选图片不是当前封面；删除普通图片请使用 delete。',
     );
   }
   switch (input.action) {
@@ -235,7 +235,7 @@ export function createStylesAssetsTools(runtime: DraftToolRuntime): WebMcpTool[]
     createWebMcpTool({
       name: 'daoyuan.workshop.manage_styles',
       title: '管理草稿样式文件',
-      description: '先用 inspect_draft（view=styles）取得 revision 和已有文件 path，将 revision 填入 expectedRevision。可创建 CSS 文件、按完整 styleOrder 调整顺序或删除指定文件及内容；操作会先保存待保存的手动输入，再保存变更并返回 editorPath。编辑已有样式正文，请打开对应分区后使用 read_current_section 和 update_current_section。',
+      description: '创建、排序或删除草稿中的 CSS 文件；删除会移除文件及其内容。执行前会先保存用户尚未保存的编辑。修改已有样式正文，请在对应编辑分区使用 update_current_section。',
       inputSchema: manageStylesInputSchema,
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(
@@ -249,7 +249,7 @@ export function createStylesAssetsTools(runtime: DraftToolRuntime): WebMcpTool[]
     createWebMcpTool({
       name: 'daoyuan.workshop.manage_assets',
       title: '管理草稿中的已有图片',
-      description: '先用 inspect_draft（view=assets）取得 assetId 和 revision，将 revision 填入 expectedRevision。可重命名普通图片并同步修改引用，或删除普通图片及其引用；封面及其引用只能用 delete_cover 删除。操作会先保存待保存的手动输入，再保存变更，并返回 assetId、revision 和 editorPath。',
+      description: '重命名或删除草稿中已有的图片，并同步更新或移除相关引用。封面只支持删除，不支持重命名。执行前会先保存用户尚未保存的编辑。',
       inputSchema: manageAssetsInputSchema,
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(

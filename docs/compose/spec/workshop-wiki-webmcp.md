@@ -1,6 +1,6 @@
 ---
 feature: workshop-wiki-webmcp
-status: delivered
+status: in-progress
 updated: 2026-09-06
 branch: codex/webmcp-host-compatibility
 commits: d39cc7a432b98aa137a77f39fd7c4049a034f9f0..e9261afbe9cad79d6ba0b32f291b1662fd7af8e4
@@ -9,6 +9,8 @@ commits: d39cc7a432b98aa137a77f39fd7c4049a034f9f0..e9261afbe9cad79d6ba0b32f291b1
 # Workshop + Wiki WebMCP
 
 ## Report
+
+> 本轮按使用者反馈继续校准文案，验收见 S2.9；以下暂保留上一轮交付记录。
 
 **What was built** — 2026-09-06 完成宿主执行上下文兼容与全部工具说明修订。共享
 `createWebMcpTool` 从 `unknown` 解码上下文：有效 signal 保持身份及取消通知；缺少上下文或 signal
@@ -357,7 +359,7 @@ Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/fa
 
 - 覆盖 Wiki 的两项知识工具和 Workshop 的全部工具。保留已发布 name、参数语义、返回结构、权限与
   annotations；title 用自然中文简述动作，description 说明用途、必要的前置读取、关键参数来源和结果。
-- 明确当前分区读取包含未保存输入；更新必须先读取并携带返回的 bindingToken/generation/revision，
+- 明确当前分区读取包含未保存输入；更新依据读取结果中的 bindingToken/generation/revision，
   传入完整 value，且会覆盖分区并立即保存。结构操作说明 action 对应的创建、导入、排序、删除等行为，
   覆盖导入、删除、后台校验与提交冻结等副作用不可省略。
 - Wiki search/read 在两端使用一致说明，搜索给出可供 read 使用的 canonicalPath；所有知识/草稿内容
@@ -370,6 +372,24 @@ Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/fa
 Workshop provider 使用真实 coordinator 验证宿主缺信号时读取并完成一次立即保存，旧的冲突/绑定/冻结
 测试继续通过。工具描述按真实调用路径逐项审阅，不增加固定文案快照。运行 focused tests/lint、根
 `pnpm check` 和 Cloudflare/Vercel 本地构建；这些本地验证不代表真实宿主取消或线上保存已验收。
+
+### [S2.9] 文案分层与语义校准（2026-09-06）
+
+- 核对全部 12 种工具、14 处定义及相连参数和错误说明。主描述先说明用途，再说明真正必要的前提和
+  重要副作用；参数 metadata 负责字段含义、来源和路径/排序/完整值等约束。仅在影响后续操作时解释
+  关键返回值，不在主描述重复字段搬运或逐步参数手册。
+- 推荐的取值方式不构成调用历史要求：Wiki 阅读可直接使用已有有效 canonicalPath，搜索只是获取
+  路径的一种方式；结构操作的 revision/标识可从 inspect 获取，不声称每次调用都必须先执行特定查询。
+  当前分区更新仍基于读取到的内容及观察版本，完整覆盖、冲突拒绝与立即保存必须说清。
+- 提交成功以 outcome=submitted 为准；校验尚在进行、未通过或校验执行失败会返回相应校验结果，
+  权限/网络等调用错误仍走既有 ok:false，不将所有失败统称为带 outcome/validation 的结果。
+- 所有结构修改、校验和提交保留“执行前会先保存用户尚未保存的编辑”的副作用说明；条目覆盖导入、
+  删除及引用处理、提交冻结不可因精简而省略。关联错误说明直接给出原因和可行的下一步，去掉
+  “明确的动作”“现有 Workshop 导入检查”等实现者措辞，不改错误 code、details 或异常处理分支。
+- 沿用已有 description、Zod .describe() 和共享 Wiki 字符串常量。重复的结构操作 revision 字段可在
+  既有 runtime 中复用同一语义 schema；不新增文案机制、依赖或协议。此修订仅涉及文案及 schema
+  metadata，以现有 Catalog/Wiki/Workshop 行为测试、类型检查、lint 和提交门禁验证，不新增固定文案
+  快照，也不为纯文案重复双平台构建。fresh reviewer 对照执行分支核查语义、分层和复杂度。
 
 ## [S3] Out of Scope
 
@@ -385,7 +405,6 @@ Workshop provider 使用真实 coordinator 验证宿主缺信号时读取并完�
 
 ## Tasks
 
-- [x] T8: 归一化宿主执行上下文并改善诊断 — acceptance: 缺信号调用可执行；真实信号保留取消行为；错误上下文在业务前明确拒绝；未知异常可诊断且不诱导重读重试 (covers: S2.7)
-- [x] T9: 重写全部工具说明 — acceptance: 两端知识工具说明一致；每项说明准确反映用途、参数来源及副作用；无内部机制术语和新增文案框架，业务协议与权限不变 (covers: S2.8)
-- [x] T10: 验证共享入口与真实草稿保存 — acceptance: 回归先失败后通过，缺信号宿主的 provider 读取/保存及原取消/冲突行为有本地证据；focused lint/tests、根 check、双构建均有最终退出结果 (covers: S2.7, S2.8; depends: T8, T9)
-- [x] T11: 独立审查并记录交付 — acceptance: fresh reviewer 分别审查修订规格、正确性、代码一致性与复杂度，critical 问题关闭后记录范围及验证边界 (covers: S2.7, S2.8; depends: T10)
+- [ ] T12: 校准全部工具、参数和关联错误文案 — acceptance: Wiki 有效路径可直接读取；提交说明区分校验状态和调用错误；主描述去掉字段搬运，参数说明承载来源/约束，全部重要副作用保留，错误提示准确且可行动 (covers: S2.9)
+- [ ] T13: 验证协议与行为保持 — acceptance: 现有 Catalog/Wiki/Workshop 定向测试、类型检查和 lint 通过，提交门禁最终退出；未改参数约束、业务执行或错误结构，未新增固定文案快照 (covers: S2.9; depends: T12)
+- [ ] T14: 独立复审并更新交付记录 — acceptance: fresh reviewer 对文案准确性、分层、代码一致性和复杂度分别给出结论；确认问题关闭后归档本轮范围与验证边界 (covers: S2.9; depends: T13)

@@ -42,15 +42,20 @@ const publicTextSchema = z.string().max(4_096);
 const publicTextArraySchema = z.array(publicTextSchema).max(128);
 
 export const agentKnowledgeSearchInputSchema = z.strictObject({
-  query: querySchema,
-  scope: z.enum(AGENT_KNOWLEDGE_SCOPES).default('all'),
-  version: versionSchema.default(DEFAULT_VERSION_KEY),
+  query: querySchema.describe('人物名称、别名或设定关键词。'),
+  scope: z.enum(AGENT_KNOWLEDGE_SCOPES).default('all')
+    .describe('搜索人物、设定或两者。'),
+  version: versionSchema.default(DEFAULT_VERSION_KEY)
+    .describe('要查询的已发布版本；省略时使用站点默认版本。'),
   limit: z.number().int().min(1).max(AGENT_KNOWLEDGE_MAX_LIMIT)
-    .default(AGENT_KNOWLEDGE_DEFAULT_LIMIT),
+    .default(AGENT_KNOWLEDGE_DEFAULT_LIMIT)
+    .describe('最多返回多少条搜索结果。'),
 });
 
 export const agentKnowledgeReadInputSchema = z.strictObject({
-  canonicalPath: canonicalPathSchema,
+  canonicalPath: canonicalPathSchema.describe(
+    '已发布版本的人物或设定详情路径，格式为 /<版本>/characters/<人物名> 或 /<版本>/lore/<分类>/<词条>；使用页面的规范编码，不含域名、查询参数或片段。已有有效路径可直接传入，也可从 Wiki 搜索结果获取。',
+  ),
 });
 
 const commonResultShape = {
