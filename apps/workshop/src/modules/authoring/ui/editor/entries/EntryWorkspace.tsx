@@ -153,6 +153,7 @@ function EntryEditor({
     onTargetRemoved: () => onDeleted(initial.entryId),
   });
   const entry = controller.snapshot.value;
+  const entryLabel = entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
   const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
@@ -255,8 +256,8 @@ function EntryEditor({
       <header className="c-entries-editor__head">
         <div className="c-entries-editor__title">
           <div className="c-entries-editor__title-row">
-            <h3 id="entry-editor-title" tabIndex={-1}>
-              {entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName}
+            <h3 id="entry-editor-title" tabIndex={-1} title={entryLabel}>
+              {entryLabel}
             </h3>
             <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
           </div>
@@ -849,40 +850,44 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       <header className="c-entries-head">
         <div className="c-entries-head__copy">
           <h2 id="entries-title">内容条目</h2>
+          <Badge variant="outline">{entries.length}</Badge>
           <WorkshopHelpHint label="内容条目">
             管理世界书、角色与正则条目，拖拽调整顺序。
           </WorkshopHelpHint>
         </div>
-        <div className="c-entries-head__actions">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={orderingDisabled}
-            onClick={() => {
-              setMessage(null);
-              setNotice(null);
-              setImportOpen(true);
-            }}
-          >
-            导入 Tavern JSON
-          </Button>
-          <Badge variant="outline">{entries.length}</Badge>
-        </div>
+        {!batchMode ? (
+          <div className="c-entries-head__actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={orderingDisabled}
+              onClick={() => {
+                setMessage(null);
+                setNotice(null);
+                setImportOpen(true);
+              }}
+            >
+              导入 Tavern JSON
+            </Button>
+          </div>
+        ) : null}
       </header>
       {notice ? (
         <p className="c-entries-notice" role="status" aria-label={notice.kind === 'import' ? '导入结果' : '条目操作结果'}>{notice.message}</p>
       ) : null}
       {message ? <p role="alert" className="c-entries-alert">{message}</p> : null}
-      <div className={cn('c-entries-layout', selected && 'has-selection', batchMode && 'c-entries-layout--batch')}>
+      <div className={cn('c-entries-layout', (selected || loading) && 'has-selection')}>
         <aside id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
-          <div className="c-entries-browser__create">
-            <NativeSelect aria-label="新条目类型" value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
-              <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
-            </NativeSelect>
-            <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-            <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
-          </div>
+          {!batchMode ? (
+            <div className="c-entries-browser__create">
+              <NativeSelect aria-label="新条目类型" value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
+                <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
+              </NativeSelect>
+              <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+              <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
+            </div>
+          ) : null}
           <div className="c-entries-browser__filters">
             <Input value={query} placeholder="搜索条目" aria-label="搜索条目" disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
               setQuery(event.currentTarget.value);
@@ -901,11 +906,15 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 <Field orientation="horizontal" className="c-entries-batch__select-all">
                   <Checkbox
                     id="entry-select-all"
+                    aria-label="全选当前结果"
                     checked={selectedBatchIds.length === 0 ? false : selectedBatchIds.length === visibleEntries.length ? true : 'indeterminate'}
                     disabled={batchDisabled || visibleEntries.length === 0}
                     onCheckedChange={(checked) => setBatchSelection(new Set(checked === true ? visibleEntries.map((entry) => entry.entryId) : []))}
                   />
-                  <FieldLabel htmlFor="entry-select-all">全选当前结果</FieldLabel>
+                  <FieldLabel htmlFor="entry-select-all">
+                    <span className="c-entries-batch__full-label">全选当前结果</span>
+                    <span className="c-entries-batch__compact-label">全选</span>
+                  </FieldLabel>
                 </Field>
                 <span className="c-entries-batch__count" role="status">已选 {selectedBatchIds.length} 项</span>
                 <div className="c-entries-batch__actions">
@@ -920,8 +929,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     <Trash2 aria-hidden="true" data-icon="inline-start" />
                     删除所选（{selectedBatchIds.length}）
                   </Button>
-                  <Button size="sm" type="button" variant="ghost" disabled={batchPending !== null} onClick={exitBatchSelection}>
-                    退出批量选择
+                  <Button size="sm" type="button" variant="ghost" aria-label="退出批量选择" disabled={batchPending !== null} onClick={exitBatchSelection}>
+                    <span className="c-entries-batch__full-label">退出批量选择</span>
+                    <span className="c-entries-batch__compact-label">退出</span>
                   </Button>
                 </div>
               </>
@@ -943,7 +953,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             {visibleEntries.length === 0 ? <p className="c-entries-browser__empty">没有匹配的条目。</p> : (
               <>
                 {batchMode ? (
-                  <p className="c-entries-hint">更改搜索或类型筛选后，需要重新选择。</p>
+                  <p className="c-entries-hint">更改搜索或筛选会清空选择。</p>
                 ) : filterActive ? (
                   <p className="c-entries-hint">筛选状态下排序作用于完整列表</p>
                 ) : null}
