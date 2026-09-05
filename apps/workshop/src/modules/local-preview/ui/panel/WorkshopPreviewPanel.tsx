@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import {
@@ -23,10 +23,21 @@ export function WorkshopPreviewPanel() {
   const pathname = usePathname() ?? '';
   const preview = useWorkshopPreview();
   const embedMode = useWorkshopEmbedMode();
+  const isConfiguration = isWorkshopConfigurationPath(pathname);
   const [panelState, setPanelState] = useState<WorkshopPreviewPanelState>(() => ({
     expanded: preview.state.packageIntentDirection === 'install',
     observedPreviewState: preview.state,
   }));
+
+  useEffect(() => {
+    // The directory has no file picker to start the session. Never restart a
+    // settled session here: start is a mutation and can cancel a prepared apply.
+    if (
+      embedMode === 'embed'
+      && !isConfiguration
+      && preview.state.analysis.reason === 'initializing'
+    ) void preview.actions.start();
+  }, [embedMode, isConfiguration, preview.actions, preview.state.analysis.reason]);
 
   if (panelState.observedPreviewState !== preview.state) {
     setPanelState({
@@ -37,7 +48,7 @@ export function WorkshopPreviewPanel() {
     });
   }
 
-  if (isWorkshopConfigurationPath(pathname)) return null;
+  if (isConfiguration) return null;
 
   const renderPanel = (applyAction?: ReactNode) => (
     <WorkshopPreviewPanelContent

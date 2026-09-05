@@ -381,6 +381,32 @@ describe('WorkshopPreviewPanel', () => {
     expect(testState.graphProjections).toEqual([]);
   });
 
+  it('starts a fresh embedded preview before capturing the current Tavern character', () => {
+    const preview = createPreview();
+    testState.preview = {
+      ...preview,
+      tavern: {
+        ...preview.tavern,
+        bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+      },
+      state: {
+        ...preview.state,
+        analysis: { status: 'no-verdict', verdict: null, reason: 'initializing' },
+      },
+    };
+    const view = render(<WorkshopPreviewPanel />);
+    expect(preview.actions.start).toHaveBeenCalledOnce();
+    expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+
+    testState.preview = {
+      ...testState.preview,
+      state: { ...testState.preview.state, analysis: preview.state.analysis },
+    };
+    view.rerender(<WorkshopPreviewPanel />);
+    expect(preview.actions.captureTavernSnapshot).toHaveBeenCalledOnce();
+    expect(preview.actions.start).toHaveBeenCalledOnce();
+  });
+
   it('keeps standalone previews available without activating Tavern capture', () => {
     testState.embedMode = 'independent';
     render(<WorkshopPreviewPanel />);
@@ -436,6 +462,7 @@ describe('WorkshopPreviewPanel', () => {
     view.rerender(renderPanel());
     fireEvent.click(mobile.getByRole('button', { name: '确认应用到 SillyTavern' }));
     expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
+    expect(preview.actions.start).not.toHaveBeenCalled();
     expect(screen.getAllByRole('status', { name: 'SillyTavern 应用状态' })).toHaveLength(1);
   });
 });
