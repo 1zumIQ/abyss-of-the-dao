@@ -1,16 +1,49 @@
 ---
 feature: workshop-wiki-webmcp
-status: in-progress
+status: delivered
 updated: 2026-09-06
 branch: codex/webmcp-host-compatibility
-commits: dc51571fbff1ddcb23d18bbdd20367f76cd88285..10372187dd62dfdbd903bf0805b2929f31b04eaf
+commits: 85dbca5e391a70c05ae30ed62c7a66dc526b6ca7..48ee157b63856b5e9ad488641f556c6c765501ac
 ---
 
 # Workshop + Wiki WebMCP
 
 ## Report
 
-> 本轮按使用者反馈继续校准文案，验收见 S2.9；以下暂保留上一轮交付记录。
+**What was built** — 完成 S2.9 的文案分层与语义校准，核对全部 12 种工具、14 处定义及相连参数和
+错误提示。Wiki 阅读说明允许直接使用已有有效路径，搜索仅是可选的路径来源；提交说明将失败范围
+明确限定为校验仍在进行、未通过或校验执行失败，避免与权限、网络等调用错误混淆。
+
+主描述保留用途、必要前提、自动保存已有用户编辑、完整覆盖、删除及引用处理和提交冻结；参数来源、
+路径格式、完整值与排序要求由 Zod metadata 承担。封面、导入、Wiki 请求及草稿操作错误改为直接说明
+原因和下一步。只在已有 runtime 内复用结构操作的 revision 参数说明，业务约束、错误 code/details
+和执行分支保持不变。fresh reviewer 对规格、语义正确性、代码一致性和复杂度四项通过，critical 为 0。
+
+**Verification** — 本轮最终退出证据：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm --filter @daoyuan/catalog test:unit src/agent-knowledge` | PASS：2 files / 6 tests，包含有效路径直接读取 |
+| `pnpm --filter @daoyuan/wiki test:unit src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.test.tsx` | PASS：1 file / 4 tests |
+| `pnpm --filter @daoyuan/workshop test:unit src/modules/authoring/ui/webmcp src/modules/authoring/ui/state/draft-mutation-coordinator.test.ts` | PASS：3 files / 68 tests |
+| `pnpm exec eslint packages/catalog/src/agent-knowledge/{contracts,tool-descriptions}.ts apps/workshop/src/modules/authoring/ui/webmcp/{draft-tool-runtime,entries-tools,inspect-current-tools,release-wiki-tools,styles-assets-tools}.ts apps/workshop/src/modules/authoring/ui/state/draft-mutation-coordinator.ts --max-warnings=0` | PASS：8 个修改源码文件 |
+| pre-commit：`pnpm check:affected` | 最终 PASS：43/43 tasks，40 个缓存命中；包含类型检查、lint、模块边界；Wiki 全量 1613 passed / 34 skipped，Workshop 全量 527 files / 4220 tests |
+| `git diff --check` | PASS |
+
+首次提交门禁因 `FortuneGallery.test.tsx` 的 Popper `act(...)` 警告及后续重复元素错误失败，未创建提交。
+该文件没有修改；`pnpm --filter @daoyuan/wiki test:unit src/modules/catalog/fortune/ui/FortuneGallery.test.tsx`
+单独运行 19 tests 全部通过，随后正常重试完整门禁成功。未绕过门禁或声称该测试时序问题已修复。
+本轮是文案与 schema metadata 修订，没有重复双平台构建；下方保留的双构建结果仅属于首轮修复。
+未执行 push、部署或远端写入。
+
+**Journey log**
+
+1. 首轮审查遗漏了“推荐路径来源被写成硬性前提”和“校验失败被扩大为所有执行失败”两项语义问题。
+   本轮逐句对照参数校验、协调器与返回分支，精简字段搬运而保留真正的副作用，并单独复审。
+
+### 首轮信号兼容修复交付记录
+
+以下保留首轮实现和验收事实；其中工具文案的准确性结论已由上方的本轮校准更新。
 
 **What was built** — 2026-09-06 完成宿主执行上下文兼容与全部工具说明修订。共享
 `createWebMcpTool` 从 `unknown` 解码上下文：有效 signal 保持身份及取消通知；缺少上下文或 signal
@@ -46,7 +79,8 @@ pre-commit 日志的最终结果，未重复运行已通过检查。
 
 备用 signal 无法感知宿主取消；本次没有修改 Codex 桥接、push、部署或访问远端草稿执行写入。
 本地 fixture 不构成目标宿主完整 WebMCP 实现或线上保存验收。审查期间 `dev-cf` 由其它工作推进到
-`4522c9ad4b27ade8e6621bb984cc65f5c07097c3`，本次实现与审查仍使用 frontmatter 中的固定 base/head。
+`4522c9ad4b27ade8e6621bb984cc65f5c07097c3`，首轮实现与审查仍使用固定范围
+`dc51571fbff1ddcb23d18bbdd20367f76cd88285..10372187dd62dfdbd903bf0805b2929f31b04eaf`。
 构建曾产生 20 个仅 `data.generatedAt` 变化的 Catalog 生成物，全部排除在实现提交之外；Finalize 前
 最新检查工作树已干净。
 
@@ -405,6 +439,6 @@ Workshop provider 使用真实 coordinator 验证宿主缺信号时读取并完�
 
 ## Tasks
 
-- [ ] T12: 校准全部工具、参数和关联错误文案 — acceptance: Wiki 有效路径可直接读取；提交说明区分校验状态和调用错误；主描述去掉字段搬运，参数说明承载来源/约束，全部重要副作用保留，错误提示准确且可行动 (covers: S2.9)
-- [ ] T13: 验证协议与行为保持 — acceptance: 现有 Catalog/Wiki/Workshop 定向测试、类型检查和 lint 通过，提交门禁最终退出；未改参数约束、业务执行或错误结构，未新增固定文案快照 (covers: S2.9; depends: T12)
-- [ ] T14: 独立复审并更新交付记录 — acceptance: fresh reviewer 对文案准确性、分层、代码一致性和复杂度分别给出结论；确认问题关闭后归档本轮范围与验证边界 (covers: S2.9; depends: T13)
+- [x] T12: 校准全部工具、参数和关联错误文案 — acceptance: Wiki 有效路径可直接读取；提交说明区分校验状态和调用错误；主描述去掉字段搬运，参数说明承载来源/约束，全部重要副作用保留，错误提示准确且可行动 (covers: S2.9)
+- [x] T13: 验证协议与行为保持 — acceptance: 现有 Catalog/Wiki/Workshop 定向测试、类型检查和 lint 通过，提交门禁最终退出；未改参数约束、业务执行或错误结构，未新增固定文案快照 (covers: S2.9; depends: T12)
+- [x] T14: 独立复审并更新交付记录 — acceptance: fresh reviewer 对文案准确性、分层、代码一致性和复杂度分别给出结论；确认问题关闭后归档本轮范围与验证边界 (covers: S2.9; depends: T13)
