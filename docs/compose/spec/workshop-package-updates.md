@@ -1,14 +1,40 @@
 ---
 feature: workshop-package-updates
-status: in-progress
+status: delivered
 updated: 2026-09-06
 branch: codex/workshop-package-updates
-commits: pending
+commits: d2b2afa87194e263af9e8bb87591a5c9a9b5aba0..09673c8d5ddfc1fc4803994e3104dbca03dc17cb
 ---
 
 # Workshop 安装版本更新
 
 ## Report
+
+**What was built** — 已安装版本低于当前已验证 Registry 的最新可用版本时，公开目录提供明确的更新按钮和版本状态，配置图在节点 meta 显示小型更新标记，详情提供相同更新入口。版本判断只有一个纯函数；新图字段采用缺失值归一为 null 的兼容读取。已有固定版本可以通过显式更新替换目标，待卸载、待切换、未知版本和不可用候选不误报。
+
+更新复用既有 exact-version pin、WASM 求解、完整 ReleaseDocument 验证、原子方案提交及 Tavern 应用流程。真实签名 Worker 回归验证了新增两层依赖、与已安装包冲突、第二层依赖文档缺失/篡改、checkpoint 恢复和重试。目录按钮在窄卡片自然换行，详情头部按自身宽度分行，没有新增安装器、请求、持久状态或布局测量脚本。
+
+**Verification** — 下列检查均取得最终退出结果；独立审查与增量复审分别确认规格、正确性、代码库一致性和新增复杂度通过，无未解决 critical。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm check` | PASS，整体验证 56/56 任务；最终两个实现提交的普通 `pre-commit` 均运行 `pnpm check:affected` 并通过 43/43 任务，Workshop 527 文件、4272 测试通过 |
+| `pnpm --filter @daoyuan/workshop typecheck`、`lint` | PASS，四个 TypeScript 配置及 ESLint 通过；后续仅目录 CSS 修正也通过普通提交门禁 |
+| `pnpm validate:module-boundaries` | PASS，3543 个 production source；额外图检查证明目录安装模型的非类型静态闭包只进入版本判断 leaf，不进入 Worker、领域执行、Registry 或宽 view-model barrel |
+| `pnpm --filter @daoyuan/workshop build:cloudflare` | PASS，最终代码构建，退出码 0 |
+| `pnpm --filter @daoyuan/workshop build:vercel` | PASS，最终代码构建，退出码 0 |
+| 真实组件浏览器验收 | PASS，真实 `PackageCard`、`registry.css`、全局与 CSS Modules；1440×900、390×844、360×800、320×740 的未固定/已固定卡片共 8 次正常指针点击，命令、pending、版本切换反馈正确，无文字裁切、控件越界、水平溢出或浏览器错误；Pin 保持原有尺寸 |
+| 图与详情浏览器验收 | PASS，188×48 节点内更新标记完整；手机及桌面 26rem 详情栏标题和动作正确分行；详情发送相同 pin 意图并显示操作反馈 |
+| `git diff --check` 与既有工作区改动比对 | PASS；原有 20 个 Catalog generated JSON 改动与任务开始时的 diff 逐字节一致，没有进入本次提交 |
+
+本地浏览器夹具只替代 session hook，未执行远端 Registry 或真实 Tavern 写入；完整依赖/应用方案链由真实签名 Worker/WASM 测试证明。临时浏览器命令为 `node /tmp/daoyuan-package-update-ui-20260906/build.cjs` 与 `node /tmp/daoyuan-package-update-ui-20260906/check-real-cards.cjs`，最终原始记录为同目录 `check-real-cards-pointer-final.json`。一次普通提交门禁中的未改动 Tavern 懒加载测试出现等待超时及后续异步告警；该文件单独复验 2/2、完整普通门禁重跑及后续提交门禁均通过。
+
+**Journey log**
+
+1. 目录原先只消费安装/固定布尔状态；补齐候选版本比较，并让目录与 graph owner 复用同一纯判断。
+2. 精确 pin 已拥有完整求解、文档验证与原子提交；更新入口直接复用它，保留无解诊断和失败 checkpoint 语义。
+3. 新动作暴露了详情窄栏标题被挤压的问题；用组件自身宽度的容器查询分行，没有引入额外测量状态。
+4. 独立审查发现最初浏览器夹具缺少目录 stylesheet；补齐真实卡片及样式后复现按钮压缩，以既有操作行的 flex 换行修复，并用正常指针点击及文字/控件边界证据关闭缺口。
 
 ## [S1] Problem
 
@@ -37,4 +63,4 @@ commits: pending
 - [x] T1: 复现更新发现缺口 — acceptance: 原实现下，目录更新入口和图标回归因缺少按钮、状态或标记按预期失败 (covers: S1, S2)
 - [x] T2: 共用版本判断并接入界面 — acceptance: 1.0.0 → 1.0.1 的目录和图详情都能发起既有 pin 操作，图 meta 展示提示；相同/更低/撤回/待卸载/待切换状态没有误提示，历史 graph 缺字段仍可读 (covers: S2; depends: T1)
 - [x] T3: 验证完整更新安装链 — acceptance: 真实 Worker/WASM 回归证实新版本及传递依赖全部验证后一起进入方案，UNSAT 和验证失败无部分 resolved 安装，实际库存保持原版本 (covers: S2)
-- [ ] T4: 完成验证和独立复杂度审查 — acceptance: 相关测试、typecheck、lint、边界检查和浏览器验证有最终结果；fresh reviewer 分别评估规格、正确性、一致性和复杂度，无未解决 critical (covers: S2; depends: T2, T3)
+- [x] T4: 完成验证和独立复杂度审查 — acceptance: 相关测试、typecheck、lint、边界检查和浏览器验证有最终结果；fresh reviewer 分别评估规格、正确性、一致性和复杂度，无未解决 critical (covers: S2; depends: T2, T3)
