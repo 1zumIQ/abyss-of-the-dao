@@ -19,6 +19,11 @@ publication request ledger 继续拥有 FIFO、writer lease、失败事实与 ge
 只补偿三条 cleanup Outbox、观测 overdue，并发送一次 Registry scheduled reconciliation；旧的
 Registry maintenance HTTP route、跨环境 relay 与 `registry:publish:*` CLI 已删除。
 
+公开目录、package、exact release 与 publisher 页面使用一年 Edge ISR TTL；业务发布与元数据
+变更仍主动失效。首次例行检查没有处理内容变更时保留缓存，单纯签名快照续期也保留缓存。
+同一 Queue 消息重投仍会补做失效，然后才确认完成；重试耗尽后由现有 DLQ 或下面的显式
+revalidation smoke 恢复，新的无变化 Cron 不再反复清理页面。
+
 部署后需要验证完整 revalidation 链路时，显式选择一个环境运行：
 
 ```sh

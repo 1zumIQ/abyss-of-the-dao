@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import WorkshopDirectoryPage, * as workshopDirectoryRoute from './(consumer)/page';
-import PackagePage from './(consumer)/packages/[packageId]/page';
-import ExactReleasePage from './(consumer)/packages/[packageId]/releases/[version]/page';
-import PublisherPage from './(consumer)/publishers/[publisherId]/page';
+import PackagePage, * as packageRoute from './(consumer)/packages/[packageId]/page';
+import ExactReleasePage, * as exactReleaseRoute from './(consumer)/packages/[packageId]/releases/[version]/page';
+import PublisherPage, * as publisherRoute from './(consumer)/publishers/[publisherId]/page';
 
 const routeState = vi.hoisted(() => {
   const missing = new Error('Missing public Registry projection');
@@ -67,6 +67,19 @@ describe('Workshop public page routes', () => {
     routeState.loadPublisher.mockRejectedValue(routeState.missing);
   });
 
+  it.each([
+    { path: '/workshop', route: workshopDirectoryRoute },
+    { path: '/workshop/packages/:packageId', route: packageRoute },
+    {
+      path: '/workshop/packages/:packageId/releases/:version',
+      route: exactReleaseRoute,
+    },
+    { path: '/workshop/publishers/:publisherId', route: publisherRoute },
+  ])('declares a one-year ISR fallback for $path', ({ route }) => {
+    expect(route.revalidate).toBe(31_536_000);
+    expect('dynamic' in route).toBe(false);
+  });
+
   it('renders the default directory projection with no URL state dependency', async () => {
     const order: string[] = [];
     routeState.requestDirectory.mockImplementation(async () => {
@@ -79,8 +92,6 @@ describe('Workshop public page routes', () => {
 
     await expect(WorkshopDirectoryPage()).resolves.not.toBe(undefined);
 
-    expect(workshopDirectoryRoute.revalidate).toBe(86_400);
-    expect('dynamic' in workshopDirectoryRoute).toBe(false);
     expect(order).toEqual(['request-boundary', 'registry-read']);
     expect(routeState.requestDirectory).toHaveBeenCalledOnce();
     expect(routeState.loadDirectory).toHaveBeenCalledOnce();
