@@ -1,13 +1,62 @@
 ---
 feature: workshop-wiki-webmcp
-status: in-progress
+status: delivered
 updated: 2026-09-06
 branch: codex/webmcp-host-compatibility
+commits: d39cc7a432b98aa137a77f39fd7c4049a034f9f0..e9261afbe9cad79d6ba0b32f291b1662fd7af8e4
 ---
 
 # Workshop + Wiki WebMCP
 
 ## Report
+
+**What was built** — 2026-09-06 完成宿主执行上下文兼容与全部工具说明修订。共享
+`createWebMcpTool` 从 `unknown` 解码上下文：有效 signal 保持身份及取消通知；缺少上下文或 signal
+时，每次调用生成有效备用 signal；错误上下文与伪造 signal 在业务执行前以 TypeError 拒绝。
+业务工具继续接收必有 signal 的内部契约。未知 Workshop 执行异常记录开发诊断，安全返回不携带
+原始异常，通用失败提示不再引导重读重试。
+
+Wiki 与 Workshop 的工具标题、描述及必要参数 metadata 改为自然中文，说明前置读取、参数来源和
+可见副作用，覆盖完整分区替换、条目覆盖导入、删除、后台校验及提交冻结。两端 Wiki 说明通过已有
+Catalog capability 的四个字符串常量复用；工具名、输入约束、返回结构、权限和保存 owner 保持原有契约。
+fresh reviewer 已检查固定范围内全部 14 个文件，对 spec compliance、correctness、codebase consistency
+及 complexity/no-overdesign 分别通过，critical 为 0。此次未新增依赖、平台 polyfill、第二保存路径或状态机。
+
+**Verification** — 下列检查均读取最终退出结果；未用缓存命中或中途输出替代命令成功证据。
+
+| 命令 | 最终结果 |
+| --- | --- |
+| `pnpm --filter @daoyuan/webmcp test:unit` | PASS：1 file / 18 tests |
+| `pnpm --filter @daoyuan/webmcp typecheck` | PASS：生产与测试类型检查 |
+| `pnpm --filter @daoyuan/webmcp lint` | PASS |
+| `pnpm --filter @daoyuan/wiki test:unit src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.test.tsx` | PASS：1 file / 4 tests |
+| `pnpm --filter @daoyuan/workshop test:unit src/modules/authoring/ui/webmcp src/modules/authoring/ui/state/draft-mutation-coordinator.test.ts` | PASS：3 files / 68 tests |
+| `pnpm check` | PASS：56/56 tasks；其中 33 个缓存命中；Workshop 全量 527 files / 4220 tests；模块边界覆盖 3541 production sources |
+| `pnpm build:cloudflare` | PASS：5/5 tasks，其中 1 个缓存命中 |
+| `pnpm build:vercel` | PASS：5/5 tasks，其中 1 个缓存命中 |
+| 实现提交的 pre-commit：`pnpm check:affected` | PASS：43/43 tasks，其中 29 个缓存命中 |
+| `git diff --check` | PASS |
+
+真实 Draft Provider/coordinator 在本地 fixture 中证明：缺信号的 interaction-only 宿主可读取未保存输入，
+立即保存将 revision 从 3 推进到 4，generation/savedGeneration 均为 2、saveState 为 clean，重读得到
+更新后的内容；调用前取消时零保存，原内容与 revision 保持不变。独立审查回读了根检查、双构建和
+pre-commit 日志的最终结果，未重复运行已通过检查。
+
+备用 signal 无法感知宿主取消；本次没有修改 Codex 桥接、push、部署或访问远端草稿执行写入。
+本地 fixture 不构成目标宿主完整 WebMCP 实现或线上保存验收。审查期间 `dev-cf` 由其它工作推进到
+`bc939f02fc75f9cff404daac46a8272a55dbd0c8`，本次实现与审查仍使用 frontmatter 中的固定 base/head。
+构建曾产生 20 个仅 `data.generatedAt` 变化的 Catalog 生成物，全部排除在实现提交之外；Finalize 前
+最新检查工作树已干净。
+
+**Journey log**
+
+1. 回归先证明共享入口的 8 项上下文用例失败、真实 Provider 在 interaction-only 宿主下保存失败，
+   再修复唯一入口；没有把空值判断散落到各个业务工具。
+2. 通过平台 AbortSignal getter 验证真实信号，既拒绝伪造原型又支持其它 window。跨 window 夹具使用
+   同一浏览器实现的两个 realm，避免把 Vitest 保留的 Node signal 与 JSDOM signal 混作浏览器兼容证据。
+3. 先验证未知保存错误缺少诊断，再补足记录及安全返回回归；原失败保存不能被提交绕过的保护继续通过。
+4. 工具说明按实际返回和操作分支核对：inspect 的各视图并非都有顶层 revision，replace 导入确实替换
+   全部条目；通用描述不作不准确的统一承诺，具体字段说明留在对应 schema metadata。
 
 ## 初版交付记录（2026-08-29）
 
@@ -336,7 +385,7 @@ Workshop provider 使用真实 coordinator 验证宿主缺信号时读取并完�
 
 ## Tasks
 
-- [ ] T8: 归一化宿主执行上下文并改善诊断 — acceptance: 缺信号调用可执行；真实信号保留取消行为；错误上下文在业务前明确拒绝；未知异常可诊断且不诱导重读重试 (covers: S2.7)
-- [ ] T9: 重写全部工具说明 — acceptance: 两端知识工具说明一致；每项说明准确反映用途、参数来源及副作用；无内部机制术语和新增文案框架，业务协议与权限不变 (covers: S2.8)
-- [ ] T10: 验证共享入口与真实草稿保存 — acceptance: 回归先失败后通过，缺信号宿主的 provider 读取/保存及原取消/冲突行为有本地证据；focused lint/tests、根 check、双构建均有最终退出结果 (covers: S2.7, S2.8; depends: T8, T9)
-- [ ] T11: 独立审查并记录交付 — acceptance: fresh reviewer 分别审查修订规格、正确性、代码一致性与复杂度，critical 问题关闭后记录范围及验证边界 (covers: S2.7, S2.8; depends: T10)
+- [x] T8: 归一化宿主执行上下文并改善诊断 — acceptance: 缺信号调用可执行；真实信号保留取消行为；错误上下文在业务前明确拒绝；未知异常可诊断且不诱导重读重试 (covers: S2.7)
+- [x] T9: 重写全部工具说明 — acceptance: 两端知识工具说明一致；每项说明准确反映用途、参数来源及副作用；无内部机制术语和新增文案框架，业务协议与权限不变 (covers: S2.8)
+- [x] T10: 验证共享入口与真实草稿保存 — acceptance: 回归先失败后通过，缺信号宿主的 provider 读取/保存及原取消/冲突行为有本地证据；focused lint/tests、根 check、双构建均有最终退出结果 (covers: S2.7, S2.8; depends: T8, T9)
+- [x] T11: 独立审查并记录交付 — acceptance: fresh reviewer 分别审查修订规格、正确性、代码一致性与复杂度，critical 问题关闭后记录范围及验证边界 (covers: S2.7, S2.8; depends: T10)
