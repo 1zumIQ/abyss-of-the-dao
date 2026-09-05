@@ -254,77 +254,109 @@ function registerSection(
   });
 }
 
+function crossWindowSignal(): AbortSignal {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  try {
+    // Vitest retains Node's AbortSignal; compare two browser realms instead.
+    vi.stubGlobal('AbortSignal', Reflect.get(frame.contentWindow!, 'AbortSignal'));
+    const childFrame = frame.contentDocument!.createElement('iframe');
+    frame.contentDocument!.body.appendChild(childFrame);
+    const WindowAbortController: typeof AbortController = Reflect.get(childFrame.contentWindow!, 'AbortController');
+    const signal = new WindowAbortController().signal;
+    expect(Object.getPrototypeOf(signal) === AbortSignal.prototype).toBe(false);
+    return signal;
+  } finally {
+    frame.remove();
+  }
+}
+
 describe('DraftWebMcpProvider', () => {
   afterEach(() => {
     cleanup();
     Reflect.deleteProperty(document, 'modelContext');
+    vi.unstubAllGlobals();
   });
 
-  it('registers through the real Draft provider, reads local input, and saves immediately', async () => {
-    const activeTools = new Map<string, WebMcpTool>();
-    const waitForTools = installModelContext(activeTools);
-    const currentEditor = editor();
-    const save = vi.fn(async (_value: BasicValue, revision: number) => ({
-      revision: revision + 1,
-      changed: true,
-    }));
+  it.each(['native', 'interaction-only shim', 'cross-window'] as const)(
+    'reads local input and saves immediately through the real provider with a %s host', async (host) => {
+      const activeTools = new Map<string, WebMcpTool>();
+      const waitForTools = installModelContext(activeTools);
+      const currentEditor = editor();
+      const save = vi.fn(async (_value: BasicValue, revision: number) => ({
+        revision: revision + 1,
+        changed: true,
+      }));
 
-    render(
-      <DraftEditorProvider
-        draftId={currentEditor.draft.draftId}
-        editor={currentEditor}
-        revision={currentEditor.draft.revision}
-      >
-        <BasicSectionProbe save={save} />
-      </DraftEditorProvider>,
-    );
+      render(
+        <DraftEditorProvider
+          draftId={currentEditor.draft.draftId}
+          editor={currentEditor}
+          revision={currentEditor.draft.revision}
+        >
+          <BasicSectionProbe save={save} />
+        </DraftEditorProvider>,
+      );
 
-    await waitForTools(
-      'daoyuan.workshop.read_current_section',
-      'daoyuan.workshop.update_current_section',
-    );
-    fireEvent.click(screen.getByRole('button', { name: '初始标题' }));
-    const read = await activeTools.get('daoyuan.workshop.read_current_section')!
-      .execute({}, { signal: new AbortController().signal });
-    expect(read).toMatchObject({
-      schemaVersion: 1,
-      ok: true,
-      data: {
-        revision: 3,
-        generation: 1,
-        savedGeneration: 0,
-        value: { displayName: '尚未自动保存', tags: ['story'] },
-      },
-    });
-    const readData = (read as { data: {
-      bindingToken: string;
-      generation: number;
-      revision: number;
-    } }).data;
-
-    await act(async () => {
-      await activeTools.get('daoyuan.workshop.update_current_section')!.execute({
-        bindingToken: readData.bindingToken,
-        expectedGeneration: readData.generation,
-        expectedRevision: readData.revision,
-        value: {
-          version: '1.0.0',
-          displayName: 'Agent 标题',
-          summary: 'Agent 简介',
-          tags: ['story', 'utility'],
+      await waitForTools(
+        'daoyuan.workshop.read_current_section',
+        'daoyuan.workshop.update_current_section',
+      );
+      const invocation = host === 'interaction-only shim'
+        ? { requestUserInteraction: async () => undefined }
+        : { signal: host === 'cross-window' ? crossWindowSignal() : new AbortController().signal };
+      fireEvent.click(screen.getByRole('button', { name: '初始标题' }));
+      const readTool = activeTools.get('daoyuan.workshop.read_current_section')!;
+      const read = await readTool.execute({}, invocation);
+      expect(read).toMatchObject({
+        schemaVersion: 1,
+        ok: true,
+        data: {
+          revision: 3,
+          generation: 1,
+          savedGeneration: 0,
+          value: { displayName: '尚未自动保存', tags: ['story'] },
         },
-      }, { signal: new AbortController().signal });
-    });
+      });
+      const readData = (read as { data: {
+        bindingToken: string;
+        generation: number;
+        revision: number;
+      } }).data;
 
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith({
-      version: '1.0.0',
-      displayName: 'Agent 标题',
-      summary: 'Agent 简介',
-      tags: ['story', 'utility'],
-    }, 3);
-    expect(screen.getByRole('button', { name: 'Agent 标题' })).toBeVisible();
-  });
+      await act(async () => {
+        const updateTool = activeTools.get('daoyuan.workshop.update_current_section')!;
+        await expect(updateTool.execute({
+          bindingToken: readData.bindingToken,
+          expectedGeneration: readData.generation,
+          expectedRevision: readData.revision,
+          value: {
+            version: '1.0.0',
+            displayName: 'Agent 标题',
+            summary: 'Agent 简介',
+            tags: ['story', 'utility'],
+          },
+        }, invocation)).resolves.toMatchObject({
+          ok: true,
+          data: { revision: 4, generation: 2, savedGeneration: 2, saveState: 'clean' },
+        });
+      });
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save).toHaveBeenCalledWith({
+        version: '1.0.0',
+        displayName: 'Agent 标题',
+        summary: 'Agent 简介',
+        tags: ['story', 'utility'],
+      }, 3);
+      expect(screen.getByRole('button', { name: 'Agent 标题' })).toBeVisible();
+      await expect(readTool.execute({}, invocation))
+        .resolves.toMatchObject({
+          ok: true,
+          data: { revision: 4, value: { displayName: 'Agent 标题' } },
+        });
+    },
+  );
 
   it('is a no-op without document.modelContext and leaves the ordinary editor working', () => {
     const currentEditor = editor();

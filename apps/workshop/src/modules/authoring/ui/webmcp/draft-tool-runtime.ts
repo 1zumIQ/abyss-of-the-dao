@@ -68,6 +68,9 @@ import {
 } from './draft-tool-contracts';
 
 export const nonnegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
+export const expectedDraftRevisionSchema = nonnegativeSafeIntegerSchema.describe(
+  '操作所依据的草稿 revision，可从 inspect_draft（如 view=basic）获取；版本已变化时请重新读取。',
+);
 export const emptyInputSchema = z.strictObject({});
 
 export const entryCollectionSchema = z.strictObject({
@@ -182,12 +185,12 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   }
   if (error instanceof WikiAgentKnowledgeClientError) {
     const message = error.code === 'INVALID_REQUEST'
-      ? 'Wiki 知识请求不符合当前协议。'
+      ? 'Wiki 请求参数不符合要求，请检查工具的参数说明。'
       : error.code === 'STALE_RESOURCE'
-        ? 'Wiki 知识资源已过期，请稍后重新读取。'
+        ? '暂时无法读取最新的 Wiki 内容，请稍后重试。'
         : error.code === 'NOT_AVAILABLE'
-          ? '请求的 Wiki 已发布知识当前不可用。'
-          : 'Wiki 知识服务当前不可用，请稍后重试。';
+          ? '请求的 Wiki 人物或设定当前不可用。'
+          : 'Wiki 暂时不可用，请稍后重试。';
     return failure(error.code, message);
   }
   if (error instanceof DraftMutationObservationError) {
@@ -226,6 +229,7 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   if (error instanceof DOMException && error.name === 'AbortError') {
     return failure('INVOCATION_ABORTED', '这次工具调用已取消。');
   }
+  console.error('[Workshop Draft] WebMCP operation failed.', error);
   return failure('DRAFT_OPERATION_FAILED', fallback);
 }
 
@@ -361,7 +365,7 @@ export function structural<Result extends Readonly<{ revision: number }>>(
   if (!sectionId) {
     throw new WorkshopWebMcpError(
       'CURRENT_SECTION_CHANGED',
-      '当前编辑页面尚未准备完成，请重新读取后再试。',
+      '当前没有可操作的编辑分区，请打开草稿的编辑分区后再试。',
     );
   }
   return runtime.coordinator.agentStructural({
