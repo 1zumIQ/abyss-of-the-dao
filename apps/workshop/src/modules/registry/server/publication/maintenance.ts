@@ -79,6 +79,8 @@ export type RegistryMaintenanceInitialDrainSummaryV1 = Readonly<{
   succeededCount: number;
   recoveredCount: number;
   hasMore: boolean;
+  /** Includes recovered content commits, but excludes descriptor-only renewal. */
+  hasContentChanges: boolean;
 }>;
 
 export type RegistryMaintenanceExecutionV1 = Readonly<{
@@ -345,8 +347,12 @@ function queueFailure(result: RegistryMetadataQueueDrainResult): never {
 async function drainInitialQueue(
   publication: WorkshopRegistryMaintenancePublicationPort,
 ): Promise<RegistryMaintenanceInitialDrainSummaryV1> {
-  let succeededCount = 0;
-  let recoveredCount = 0;
+  const summary = {
+    succeededCount: 0,
+    recoveredCount: 0,
+    hasMore: false,
+    hasContentChanges: false,
+  };
   for (
     let attempt = 0;
     attempt < WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS;
@@ -354,16 +360,17 @@ async function drainInitialQueue(
   ) {
     const result = await publication.drainNextMetadataRequest();
     if (result.status === 'empty') {
-      return Object.freeze({ succeededCount, recoveredCount, hasMore: false });
+      summary.hasMore = false;
+      break;
     }
     if (result.status !== 'succeeded') queueFailure(result);
-    succeededCount += 1;
-    if (result.recovery === 'recovered') recoveredCount += 1;
-    if (!result.hasMore) {
-      return Object.freeze({ succeededCount, recoveredCount, hasMore: false });
-    }
+    summary.succeededCount += 1;
+    if (result.recovery === 'recovered') summary.recoveredCount += 1;
+    summary.hasContentChanges ||= result.kind !== 'snapshot_renewal';
+    summary.hasMore = result.hasMore;
+    if (!result.hasMore) break;
   }
-  return Object.freeze({ succeededCount, recoveredCount, hasMore: true });
+  return Object.freeze(summary);
 }
 
 async function publishPreparedRequest(

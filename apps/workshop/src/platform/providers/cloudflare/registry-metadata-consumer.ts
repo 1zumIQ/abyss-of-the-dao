@@ -179,7 +179,16 @@ async function handleMaintenanceMessage(
         : service.runScheduledMaintenance();
     },
   );
-  await refreshConsumerPages(dependencies);
+  // A redelivery can observe no work after the previous attempt committed
+  // content but failed before refreshing (or even returning its drain summary).
+  // Explicit deployment/smoke reconciliation remains an invalidation trigger.
+  if (
+    envelope.data.kind === 'card_manifest_reconciliation'
+    || execution.initialDrain.hasContentChanges
+    || message.attempts > 1
+  ) {
+    await refreshConsumerPages(dependencies);
+  }
   if (execution.initialDrain.hasMore) {
     await handoffContinuation(
       message,

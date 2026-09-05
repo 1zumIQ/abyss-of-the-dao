@@ -23,7 +23,7 @@ interface ExactReleasePageProps {
   params: Promise<{ packageId: string; version: string }>;
 }
 
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 async function exactReleasePageData(packageId: string, version: string) {
   try {

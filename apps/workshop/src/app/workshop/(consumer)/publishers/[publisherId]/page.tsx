@@ -20,7 +20,7 @@ interface PublisherPageProps {
   params: Promise<{ publisherId: string }>;
 }
 
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 async function publisherPageData(publisherId: string) {
   try {

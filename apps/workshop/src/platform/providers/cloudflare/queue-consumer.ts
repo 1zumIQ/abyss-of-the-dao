@@ -4,6 +4,7 @@ const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
 
 export type WorkshopCloudflareQueueMessage = Readonly<{
   body: unknown;
+  attempts: number;
   ack: () => void;
   retry: (options?: Readonly<{ delaySeconds?: number }>) => void;
 }>;
