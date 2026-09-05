@@ -257,6 +257,7 @@ async function createVerifierFixture(
   kind: 'worldbook' | 'character' | 'regex' = 'worldbook',
   assetUsage: 'content' | 'entry-markdown' | 'package-cover' = 'content',
   includeSecondEntry = false,
+  characterDisplayName = 'Snow Character',
 ): Promise<VerifierFixture> {
   const source = createDymodTestBuild({ assetCount });
   const sourceAssets = Object.fromEntries(Object.entries(
@@ -312,7 +313,7 @@ async function createVerifierFixture(
           defaultEnabled: true,
           content: {
             displayName: kind === 'character'
-              ? 'Snow Character'
+              ? characterDisplayName
               : 'Snow Worldbook',
             worldbook: {
               ...createDymodTestWorldbook(),
@@ -1145,6 +1146,32 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       kind: 'character',
       defaultEnabled: true,
       content: characterFixture.releaseDocument.entries[dymodTestEntryId]!.content,
+    });
+  });
+
+  it.each([
+    '扩展角色:姜梦',
+    '角色详情：姜梦',
+  ])('preserves published Character name "%s" containing a colon in verified material', async (
+    displayName,
+  ) => {
+    const published = await createVerifierFixture(
+      0,
+      'character',
+      'content',
+      false,
+      displayName,
+    );
+    const { materials } = await transportVerifier().verify({
+      plan: published.plan,
+      registrySnapshot: published.registrySnapshot,
+      artifacts: [published.transfer],
+    });
+
+    expect(materials[0]?.entries[0]).toMatchObject({
+      entryId: dymodTestEntryId,
+      kind: 'character',
+      content: { displayName },
     });
   });
 

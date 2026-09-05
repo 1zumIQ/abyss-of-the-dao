@@ -309,6 +309,32 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(within(editor).getByRole('status')).toBeInTheDocument();
   });
 
+  it.each(['扩展角色:雪', '角色详情：雪'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    const displayName = screen.getByRole('textbox', { name: '角色名称' });
+
+    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('扩展角色：'));
+    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('角色详情：'));
+    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('·'));
+
+    await user.clear(displayName);
+    await user.type(displayName, invalidName);
+    await user.tab();
+
+    const issue = screen.getByRole('button', { name: /角色名称.*冒号/ });
+    await user.click(issue);
+    expect(displayName).toHaveFocus();
+    expect(displayName).toHaveValue(invalidName);
+
+    await user.clear(displayName);
+    await user.type(displayName, '艾琳·夜风');
+    await user.tab();
+
+    expect(screen.queryByRole('button', { name: /角色名称.*冒号/ })).not.toBeInTheDocument();
+    expect(displayName).toHaveValue('艾琳·夜风');
+  });
+
   it('converts a Character directly because both entity kinds share the complete content shape', async () => {
     api.getEntryList.mockResolvedValue(entryList(2, initialEntries.map((item) => (
       item.type === 'character' ? { ...item, type: 'worldbook' as const } : item
