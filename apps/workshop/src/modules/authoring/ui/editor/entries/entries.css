@@ -6,6 +6,7 @@
 
 /* ---- 分区功能头 ---- */
 .c-entries {
+  container: entries-workspace / inline-size;
   display: grid;
   align-content: start;
   gap: var(--space-5);
@@ -180,6 +181,11 @@
   gap: var(--space-4);
 }
 
+.c-entries-layout:not(.has-selection) .c-entries-detail,
+.c-entries-layout.has-selection .c-entries-browser {
+  display: none;
+}
+
 /* ---- 条目浏览器 ---- */
 .c-entries-browser {
   min-width: 0;
@@ -240,6 +246,10 @@
   font-size: var(--text-xs);
 }
 
+.c-entries-batch__compact-label {
+  display: none;
+}
+
 .c-entries-batch__actions {
   display: flex;
   flex-wrap: wrap;
@@ -286,6 +296,10 @@
 
 .c-entries-list li.is-selected {
   background: var(--accent);
+}
+
+.c-entries-list li:last-child {
+  border-bottom: 0;
 }
 
 .c-entries-list li[data-dragging] {
@@ -335,8 +349,10 @@
 }
 
 .c-entries-item__label {
+  min-width: 0;
   overflow: hidden;
   font-size: var(--text-sm);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -344,6 +360,7 @@
 .c-entries-item__controls {
   display: flex;
   align-items: center;
+  gap: var(--space-1);
 }
 
 .c-entries-item__handle {
@@ -364,7 +381,7 @@
 }
 
 .c-entries-detail__bar {
-  display: none;
+  display: flex;
   align-items: center;
   gap: var(--space-3);
 }
@@ -436,7 +453,8 @@
 
 .c-entries-editor__head {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   padding-bottom: var(--space-4);
@@ -445,7 +463,9 @@
 
 .c-entries-editor__title {
   display: grid;
+  flex: 1 1 16rem;
   min-width: 0;
+  max-width: 100%;
   justify-items: start;
   gap: var(--space-2);
 }
@@ -453,6 +473,7 @@
 .c-entries-editor__title-row {
   display: flex;
   min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-2);
 }
@@ -462,11 +483,14 @@
 }
 
 .c-entries-editor__title-row h3 {
+  min-width: 0;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 650;
   line-height: 1.35;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .c-entries-editor__id {
@@ -478,7 +502,8 @@
 
 .c-entries-editor__actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -1395,6 +1420,30 @@
 
   .c-entries-batch {
     top: var(--workshop-mobile-shell-top-offset);
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+
+  .c-entries-batch__full-label {
+    display: none;
+  }
+
+  .c-entries-batch__compact-label {
+    display: inline;
+  }
+
+  .c-entries-batch__count {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .c-entries-batch__actions {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
   }
 
   .c-entries-import {
@@ -1406,12 +1455,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .c-entries-layout:not(.has-selection) .c-entries-detail {
-    display: none;
-  }
-
-  .c-entries-layout.has-selection .c-entries-browser {
-    display: none;
+  .c-entries-item {
+    grid-template-columns: auto minmax(0, 1fr);
+    min-height: 2.75rem;
+    align-items: center;
+    gap: var(--space-2);
   }
 
   .c-entries-detail__bar {
@@ -1471,7 +1519,6 @@
   }
 
   .c-entries-editor__head {
-    flex-direction: column;
     padding-bottom: var(--space-3);
   }
 
@@ -1532,17 +1579,8 @@
   }
 }
 
-/* ---- 桌面(>=64rem):浏览器 + 详情双列 ---- */
+/* ---- 桌面列表保持独立滚动，主从布局由工作区实际宽度决定 ---- */
 @media (min-width: 64rem) {
-  .c-entries-layout {
-    min-height: 56dvh;
-    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
-  }
-
-  .c-entries-layout--batch {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .c-entries-browser {
     position: sticky;
     top: calc(var(--workshop-header-block-size) + var(--space-6));
@@ -1553,6 +1591,16 @@
 
 }
 
-.c-entries-layout--batch .c-entries-detail {
-  display: none;
+@container entries-workspace (min-width: 52rem) {
+  .c-entries-layout.has-selection {
+    grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
+  }
+
+  .c-entries-layout.has-selection .c-entries-browser {
+    display: block;
+  }
+
+  .c-entries-detail__bar {
+    display: none;
+  }
 }

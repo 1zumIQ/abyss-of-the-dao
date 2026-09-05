@@ -2,6 +2,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { useCallback } from 'react';
 
 import type { WorkshopAuthoringEntryListV1 } from '@/modules/authoring/domain';
@@ -124,9 +125,9 @@ export function EntryOrderGroup({
                         {...listeners}
                         aria-label={`拖动排序 ${entry.label}`}
                         disabled={disabled}
-                      >↕</Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`上移 ${entry.label}`} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}>↑</Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`下移 ${entry.label}`} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}>↓</Button>
+                      ><GripVertical aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`上移 ${entry.label}`} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`下移 ${entry.label}`} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
                     </div>
                   </>
                 )}
@@ -148,7 +149,7 @@ function EntrySummary({ entry, issueCount }: Readonly<{ entry: EntryListItem; is
           <span className="c-entries-item__issues" role="img" aria-label={`${issueCount} 个待处理问题`} />
         ) : null}
       </span>
-      <strong className="c-entries-item__label">{entry.label}</strong>
+      <strong className="c-entries-item__label" title={entry.label}>{entry.label}</strong>
     </>
   );
 }
