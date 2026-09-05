@@ -2,7 +2,7 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
@@ -344,7 +344,19 @@ function EntryEditor({
             <FieldLabel htmlFor={`${idPrefix}-display-name`}>
               {entry.type === 'character' ? '角色名称' : '世界书名称'}
             </FieldLabel>
-            <Input id={`${idPrefix}-display-name`} value={entry.content.displayName} maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={!editable} onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })} />
+            <Input
+              id={`${idPrefix}-display-name`}
+              value={entry.content.displayName}
+              maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+              disabled={!editable}
+              aria-describedby={entry.type === 'character' ? `${idPrefix}-name-guidance` : undefined}
+              onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
+            />
+            {entry.type === 'character' ? (
+              <FieldDescription id={`${idPrefix}-name-guidance`}>
+                请直接填写角色姓名，不允许使用中英文冒号（:、：），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
+              </FieldDescription>
+            ) : null}
           </Field>
           <EntryImagesEditor
             assets={assets}

@@ -3,6 +3,7 @@ import 'server-only';
 import { createValidationRulesetRegistry } from './registry';
 import {
   archiveClosureRule,
+  characterNameRule,
   packageIdentitySemverRule,
   relationsGraphRule,
   resourceReferencesRule,
@@ -17,6 +18,7 @@ export const activeWorkshopValidationRuleset = createValidationRulesetRegistry({
   rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
   rules: [
     { definition: submissionSchemaRule, severity: 'error' },
+    { definition: characterNameRule, severity: 'error' },
     { definition: tavernInstallabilityRule, severity: 'error' },
     { definition: packageIdentitySemverRule, severity: 'error' },
     { definition: relationsGraphRule, severity: 'error' },

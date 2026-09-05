@@ -66,6 +66,30 @@ function worldbookEntry(
 }
 
 describe('localEntryIssues', () => {
+  it.each(['扩展角色:雪', '角色详情：雪'])('locates invalid character name %s despite transient draft fields', (displayName) => {
+    const entry = worldbookEntry({}, { insertion_order: '' });
+    const issues = localEntryIssues({
+      type: 'character',
+      content: { ...entry.content, displayName },
+    });
+
+    expect(issues).toEqual([{
+      pointer: '/content/displayName',
+      message: expect.stringContaining('冒号'),
+    }]);
+  });
+
+  it.each([
+    ['character', '艾琳·夜风'],
+    ['worldbook', '角色详情:雪：补充'],
+  ] as const)('accepts %s name %s', (type, displayName) => {
+    const entry = worldbookEntry();
+    expect(localEntryIssues({
+      type,
+      content: { ...entry.content, displayName },
+    })).toEqual([]);
+  });
+
   it('maps release-schema feedback to stable editor pointers and human copy', () => {
     const issues = localEntryIssues({
       type: 'regex',

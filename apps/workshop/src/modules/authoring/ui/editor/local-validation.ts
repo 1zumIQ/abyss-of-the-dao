@@ -4,7 +4,11 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 
 import type { DraftEntryV1 } from '@/modules/content/domain';
-import { regexEntrySchemaV1, worldbookEntitySchemaV1 } from '@/modules/content/domain';
+import {
+  characterNameIssue,
+  regexEntrySchemaV1,
+  worldbookEntitySchemaV1,
+} from '@/modules/content/domain';
 import { jsonPointerFromPath } from '@/modules/validation/domain';
 
 export type LocalEntryIssue = Readonly<{
@@ -52,6 +56,13 @@ function isDraftTransientTypeIssue(entry: DraftEntryV1, issue: z.core.$ZodIssue)
 }
 
 export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[] {
+  const nameIssue = entry.type === 'character'
+    ? characterNameIssue(entry.content.displayName)
+    : null;
+  const nameIssues: readonly LocalEntryIssue[] = nameIssue === null ? [] : [{
+    pointer: '/content/displayName',
+    message: nameIssue,
+  }];
   const result = entry.type === 'regex'
     ? regexEntrySchemaV1.safeParse(entry.content)
     : worldbookEntitySchemaV1.safeParse(entry.content);
@@ -71,13 +82,13 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
       });
       pathPrefix = ['content'];
     }
-    return findings.map((finding) => ({
+    return [...nameIssues, ...findings.map((finding) => ({
       pointer: jsonPointerFromPath([...pathPrefix, ...finding.path]),
       message: finding.message,
-    }));
+    }))];
   }
   const seen = new Set<string>();
-  return result.error.issues
+  return [...nameIssues, ...result.error.issues
     .filter((issue) => !isDraftTransientTypeIssue(entry, issue))
     .flatMap((issue) => {
       const normalized = {
@@ -91,5 +102,5 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
       if (seen.has(identity)) return [];
       seen.add(identity);
       return [normalized];
-    });
+    })];
 }

@@ -6,7 +6,11 @@ import { encodeValidationSnapshot } from './canonical';
 import { createValidationRulesetRegistry } from './registry';
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
-import { createValidValidationSnapshot, validationTestIds } from './test-fixtures';
+import {
+  createValidValidationDraft,
+  createValidValidationSnapshot,
+  validationTestIds,
+} from './test-fixtures';
 import { defineValidationRule } from './types';
 
 function runInput(
@@ -66,6 +70,84 @@ describe('validation ruleset runner', () => {
       status: 'completed',
       catalogHash: createValidValidationSnapshot().catalogHash,
       rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      summary: { errorCount: 0, gate: 'passed' },
+    });
+  });
+
+  it.each([
+    ['扩展角色:雪', true],
+    ['扩展角色：雪', true],
+    ['角色详情:雪', true],
+    ['角色详情：雪', true],
+    [':雪', true],
+    ['雪：', false],
+    ['雪:夜：风', false],
+  ])('blocks character name %s even when enabled is %s', async (displayName, enabled) => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry.type === 'regex') throw new Error('Expected entity fixture');
+    draft.entries[validationTestIds.entryId] = {
+      type: 'character',
+      content: {
+        ...entry.content,
+        displayName,
+        worldbook: { ...entry.content.worldbook, enabled },
+      },
+    };
+
+    const report = await runValidationRuleset(runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft }),
+    ));
+
+    expect(report).toMatchObject({
+      status: 'completed',
+      summary: { errorCount: 1, gate: 'blocked' },
+      findings: [expect.objectContaining({
+        ruleId: 'character.name',
+        ruleVersion: '1',
+        code: 'character_name_contains_colon',
+        severity: 'error',
+        message: expect.stringContaining('冒号'),
+        locator: {
+          area: 'entries',
+          target: { kind: 'entry', entryId: validationTestIds.entryId },
+          pointer: '/content/displayName',
+        },
+      })],
+    });
+  });
+
+  it.each([
+    ['character', '艾琳·夜风'],
+    ['character', 'Jean-Luc'],
+    ['character', '雪（冬装）'],
+    ['worldbook', '角色详情:雪：补充'],
+  ] as const)('accepts %s name %s and colons in worldbook fields', async (type, displayName) => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry.type === 'regex') throw new Error('Expected entity fixture');
+    draft.entries[validationTestIds.entryId] = {
+      type,
+      content: {
+        ...entry.content,
+        displayName,
+        worldbook: {
+          ...entry.content.worldbook,
+          comment: '角色详情：雪',
+          content: '说明: 这里是世界书正文。',
+          keys: ['姓名：雪'],
+        },
+      },
+    };
+
+    const report = await runValidationRuleset(runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft }),
+    ));
+
+    expect(report).toMatchObject({
+      status: 'completed',
       summary: { errorCount: 0, gate: 'passed' },
     });
   });
