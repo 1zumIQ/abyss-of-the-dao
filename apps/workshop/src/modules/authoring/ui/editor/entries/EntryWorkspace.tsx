@@ -354,7 +354,7 @@ function EntryEditor({
             />
             {entry.type === 'character' ? (
               <FieldDescription id={`${idPrefix}-name-guidance`}>
-                请直接填写角色姓名，不允许使用中英文冒号（:、：），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
+                请直接填写角色姓名，不允许使用中英文冒号（:、：）或英文下划线（_），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
               </FieldDescription>
             ) : null}
           </Field>

@@ -90,6 +90,9 @@ describe('validation ruleset runner', () => {
     [':雪', true],
     ['雪：', false],
     ['雪:夜：风', false],
+    ['_雪', true],
+    ['雪_夜', true],
+    ['雪_', false],
   ])('blocks character name %s even when enabled is %s', async (displayName, enabled) => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
@@ -114,7 +117,7 @@ describe('validation ruleset runner', () => {
       findings: [expect.objectContaining({
         ruleId: 'character.name',
         ruleVersion: '1',
-        code: 'character_name_contains_colon',
+        code: 'character_name_contains_forbidden_character',
         severity: 'error',
         message: expect.stringContaining('冒号'),
         locator: {
@@ -130,7 +133,9 @@ describe('validation ruleset runner', () => {
     ['character', '艾琳·夜风'],
     ['character', 'Jean-Luc'],
     ['character', '雪（冬装）'],
+    ['character', '雪＿夜'],
     ['worldbook', '角色详情:雪：补充'],
+    ['worldbook', '雪_夜'],
   ] as const)('accepts %s name %s and colons in worldbook fields', async (type, displayName) => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];

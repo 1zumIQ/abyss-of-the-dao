@@ -32,10 +32,10 @@ export const characterNameRule = defineRule<DraftEntryV1, AuthoringEntryFinding>
   ruleVersion: '1',
   target: 'entries',
   evaluate(entry) {
-    return entry.type === 'character' && /[:：]/u.test(entry.content.displayName)
+    return entry.type === 'character' && /[:：_]/u.test(entry.content.displayName)
       ? [{
-        code: 'character_name_contains_colon',
-        message: '角色名称不能包含中英文冒号（:、：），请直接填写姓名，可使用「·」。',
+        code: 'character_name_contains_forbidden_character',
+        message: '角色名称不能包含中英文冒号（:、：）或英文下划线（_），请直接填写姓名，可使用「·」。',
         path: ['content', 'displayName'],
       }]
       : [];
