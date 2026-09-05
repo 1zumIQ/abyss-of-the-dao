@@ -172,6 +172,24 @@ describe('common relation shortcuts', () => {
 });
 
 describe('manual relation input', () => {
+  it('waits for the debounced search response before showing an empty result', async () => {
+    api.searchRegistryTargets.mockImplementation(async (query: string) => (
+      query === 'missing.target' ? [] : [component(query)]
+    ));
+    renderEditor();
+    const dependencies = screen.getByRole('region', { name: '依赖' });
+    fireEvent.click(within(dependencies).getByRole('button', { name: '添加依赖' }));
+    fireEvent.change(within(dependencies).getByRole('combobox', { name: '搜索公开目录' }), {
+      target: { value: 'missing.target' },
+    });
+
+    expect(within(dependencies).queryByText(/没有找到匹配/u)).not.toBeInTheDocument();
+    expect(within(dependencies).getByText(/正在搜索/u)).toBeVisible();
+    expect(await within(dependencies).findByText(/没有找到匹配/u)).toBeVisible();
+    expect(within(dependencies).queryByText(/正在搜索/u)).not.toBeInTheDocument();
+  });
+
+
   it.each([
     { mode: 'fixed', expected: '5.2.0' },
     { mode: 'compatible', expected: '^5.2.0' },
