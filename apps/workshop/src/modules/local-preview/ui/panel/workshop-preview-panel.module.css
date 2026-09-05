@@ -34,26 +34,6 @@
   overscroll-behavior: contain;
 }
 
-.mobileModalGraph {
-  padding: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-
-.mobileModalActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.mobileModalActions p {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
 /* 页头下的文件状态条:文件名状态 + 右侧提示,随 setup 槽渲染。 */
 .fileStrip {
   display: flex;
@@ -151,6 +131,20 @@
   gap: var(--space-2);
 }
 
+.applyFeedback {
+  position: fixed;
+  z-index: 45;
+  inset-block-start: calc(var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + var(--space-3));
+  inset-inline-end: var(--workshop-gutter);
+  width: min(30rem, calc(100% - 2 * var(--workshop-gutter)));
+  max-height: calc(100dvh - 2 * var(--mobile-shell-topbar-size, 4rem) - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem));
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
+}
+
 /* 历史操作使用统一 icon 按钮;逐步撤销额外显示剩余次数。 */
 .historyButton {
   position: relative;
@@ -188,15 +182,6 @@
   font-size: var(--text-sm);
 }
 
-
-.mobileModal {
-  --dialog-content-width: min(calc(100vw - 2rem), 54rem);
-}
-
-.mobileModalBody {
-  gap: var(--space-3);
-}
-
 @media (max-width: 40rem) {
   .dock {
     display: none;
@@ -216,23 +201,6 @@
     padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
   }
 
-  .mobileModal {
-    --dialog-content-compact-width: calc(100vw - 1rem);
-
-    max-height: calc(100dvh - 1rem);
-  }
-
-  .mobileModalBody {
-    padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
-  }
-
-  .mobileModalActions p {
-    display: none;
-  }
-
-  .mobileModalActions [data-slot="button"] {
-    width: 100%;
-  }
 }
 
 @media (prefers-reduced-transparency: reduce) {

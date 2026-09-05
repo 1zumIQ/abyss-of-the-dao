@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import type { ReactNode } from 'react';
 import { RotateCcw, Undo2, WandSparkles } from 'lucide-react';
 
 import type {
@@ -12,6 +13,7 @@ import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewActionsProps {
   preview: WorkshopPreviewContextValue;
+  applyAction?: ReactNode;
   /** 裸变体:去掉边框/背景/内边距,内联进页头等动作行。 */
   bare?: boolean;
   busy?: boolean;
@@ -24,6 +26,7 @@ export interface WorkshopPreviewActionsProps {
 
 export function WorkshopPreviewActions({
   preview,
+  applyAction,
   bare = false,
   busy = false,
   onRepairFeedback,
@@ -31,7 +34,7 @@ export function WorkshopPreviewActions({
   const { actions, state } = preview;
   const canRepair = state.projection.capabilities.repair;
 
-  if (!canRepair && state.undoDepth === 0) return null;
+  if (!canRepair && state.undoDepth === 0 && !applyAction) return null;
 
   const mutationDisabled = busy
     || state.readOnly
@@ -88,6 +91,7 @@ export function WorkshopPreviewActions({
             <RotateCcw aria-hidden="true" data-icon="inline-start" />
           </Button>
         ) : null}
+        {applyAction}
       </div>
     </section>
   );
