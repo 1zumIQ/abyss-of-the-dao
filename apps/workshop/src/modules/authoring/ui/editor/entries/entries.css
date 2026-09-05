@@ -455,6 +455,22 @@
   font-size: var(--text-xs);
 }
 
+.c-entries-editor__guidance {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-entries-editor__guidance > a {
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 /* ---- 条目问题区 ---- */
 .c-entries-issues {
   display: grid;

@@ -271,6 +271,20 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('guides enabled characters to their dependency settings', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+
+    expect(screen.getByRole('link', { name: '设置角色池依赖' })).toHaveAttribute(
+      'href',
+      `/workshop/drafts/${draftId}/relations`,
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: '启用条目' }));
+
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+  });
+
   it('returns from content preview and focuses source when its issue is selected', async () => {
     api.authoringIssues = [{
       id: 'entry-content-invalid',

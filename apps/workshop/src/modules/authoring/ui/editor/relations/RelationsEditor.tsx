@@ -21,9 +21,7 @@ import {
 
 import type {
   WorkshopAuthoringEditorRelationsV1,
-  WorkshopDraftResolutionPreviewAttemptV1,
 } from '@/modules/authoring/domain';
-import { WorkshopDataError } from '@/modules/client-data';
 import {
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
@@ -45,10 +43,11 @@ import {
   draftProjectionRevision,
 } from '../data/projection-state';
 import {
-  useDraftResolutionPreviewProjection,
   useRegistryTargetSearch,
 } from '../data/relations-data';
 import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
+import { CommonRelationShortcuts, commonRelationName } from './CommonRelationShortcuts';
+import { DependencyPathList, RelationsPreview } from './RelationsPreview';
 
 export type RelationsValue = Pick<
   WorkshopAuthoringEditorRelationsV1,
@@ -60,10 +59,6 @@ type RelationLocator = Readonly<{
   kind: 'dependency' | 'conflict';
   targetId: string;
 }>;
-type ResolvedAttempt = Extract<
-  WorkshopDraftResolutionPreviewAttemptV1,
-  { status: 'resolved' }
->;
 
 const RELATION_SEARCH_RESULTS_ID = 'relation-search-results';
 
@@ -112,25 +107,6 @@ function publicPackagePath(targetId: string): Route | null {
   } catch {
     return null;
   }
-}
-
-function DependencyPathList({
-  path,
-}: Readonly<{
-  path: readonly Readonly<{ declaredById: string; targetId: string; range: string }>[];
-}>) {
-  return (
-    <ol className="c-relations-path">
-      {path.map(({ declaredById, targetId, range }) => (
-        <li key={`${declaredById}:${targetId}:${range}`}>
-          <code>{declaredById}</code>
-          <span aria-hidden="true">→</span>
-          <code>{targetId}</code>
-          <span className="c-relations-path__range">{range}</span>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 export function RegistryTargetCoreDependencyPath({
@@ -189,70 +165,21 @@ export function relationsEqual(left: RelationsValue, right: RelationsValue): boo
   });
 }
 
-const ISSUE_COPY: Readonly<Record<string, string>> = {
-  CORE_VERSION_UNSUPPORTED: '核心版本不受支持',
-  REQUESTED_PACKAGE_UNAVAILABLE: '目标 package 不可用',
-  PINNED_RELEASE_UNAVAILABLE: '固定版本不可用',
-  RETAINED_RELEASE_UNAVAILABLE: '已安装版本不可继续保留',
-  PACKAGE_EXCLUDED: '依赖目标已被排除',
-  REPLACEABLE_COMPONENT_GROUP_INVALID: '可替换组件组无效',
-  DEPENDENCY_TARGET_UNAVAILABLE: '缺少依赖目标',
-  DEPENDENCY_RANGE_UNSATISFIED: '没有版本满足依赖范围',
-  NO_COMPATIBLE_RELEASE: '没有兼容的正式版本',
-  NODE_CONFLICT: '依赖图存在冲突',
-  DEPENDENCY_CYCLE: '依赖图存在循环',
-  CORE_UNREACHABLE: '无法到达 daoyuan.core',
-};
-
 function RelationTargetName({ targetId }: Readonly<{ targetId: string }>) {
+  const name = commonRelationName(targetId);
   const path = publicPackagePath(targetId);
   if (!path) {
-    return <span className="c-relations-row__id c-mono" title={targetId}>{targetId}</span>;
+    return (
+      <>
+        {name ? <strong className="c-relations-row__name">{name}</strong> : null}
+        <span className="c-relations-row__id c-mono" title={targetId}>{targetId}</span>
+      </>
+    );
   }
   return (
     <Link className="c-relations-row__id c-relations-row__id--link c-mono" href={path} title={targetId}>
       {targetId}
     </Link>
-  );
-}
-
-function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
-  return (
-    <div className="c-relations-attempt__details">
-      <div>
-        <strong>当前基础组件关系</strong>
-        <DependencyPathList path={attempt.dependencyPath} />
-      </div>
-      <details>
-        <summary>
-          依赖检查详情 · {attempt.loadOrder.length} 项内容，{attempt.dependencyDeclarations.length} 条依赖
-        </summary>
-        <div className="c-relations-graph">
-          <div>
-            <strong>生效顺序</strong>
-            <ol>
-              {attempt.loadOrder.map(({ id, kind }) => (
-                <li key={`${kind}:${id}`}>
-                  <code>{id}</code>
-                  <span>{kind === 'component' ? '系统组件' : '作品'}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div>
-            <strong>生效的依赖</strong>
-            <ul>
-              {attempt.dependencyDeclarations.map(({ declaredById, targetId, range }) => (
-                <li key={`${declaredById}:${targetId}:${range}`}>
-                  <code>{declaredById} → {targetId}</code>
-                  <span>{range}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </details>
-    </div>
   );
 }
 
@@ -296,25 +223,6 @@ export function RelationsEditor({
     editable,
   });
   const projectionRevision = useDraftCoordinatorSelector(draftProjectionRevision);
-  const previewState = useDraftResolutionPreviewProjection(
-    initial.draftId,
-    projectionRevision,
-  );
-  const preview = previewState.data ?? null;
-  const projectionSafe = projectionRevision !== null;
-  const previewMessage = !projectionSafe
-    ? null
-    : previewState.error instanceof WorkshopDataError
-      && previewState.error.status === 422
-      ? '草稿仍有未完成字段；补全后会重新生成解析预览。'
-      : previewState.error
-        ? presentWorkshopAuthoringFailure(
-            previewState.error,
-            '暂时无法生成依赖解析预览。',
-          )
-        : previewState.isLoading
-          ? '正在生成依赖解析预览…'
-          : null;
   const value = controller.snapshot.value;
   const [addingKind, setAddingKind] = useState<RelationKind | null>(null);
   const [query, setQuery] = useState('');
@@ -376,7 +284,14 @@ export function RelationsEditor({
   const candidateRange = selected
     ? rangeFor(selected, mode, customRange, selectedVersion)
     : '';
-  const validCandidate = selected !== null && isValidRelationRange(candidateRange);
+  const candidateBlock = selected && addingKind
+    ? Object.hasOwn(value[addingKind], selected.targetId)
+      ? '已在此列表中声明，可直接修改下方的版本范围。'
+      : Object.hasOwn(value[addingKind === 'dependencies' ? 'conflicts' : 'dependencies'], selected.targetId)
+        ? '已在另一列表中声明；请先移除原声明，再调整关系。'
+        : null
+    : null;
+  const validCandidate = selected !== null && !candidateBlock && isValidRelationRange(candidateRange);
   const searchResultsVisible = resultsOpen && results.length > 0;
 
   function selectSearchResult(target: RegistryTargetV1) {
@@ -449,20 +364,25 @@ export function RelationsEditor({
     }
   }
 
-  function addRelation() {
-    if (addingKind === null || !selected || !validCandidate) return;
-    const relationKind = addingKind;
-    const targetId = selected.targetId;
-    controller.update({
-      ...value,
-      [relationKind]: { ...value[relationKind], [targetId]: candidateRange },
-    });
+  function addRelation(relationKind: RelationKind, targetId: string, range: string) {
+    const oppositeKind = relationKind === 'dependencies' ? 'conflicts' : 'dependencies';
+    if (!editable || Object.hasOwn(value[relationKind], targetId)
+      || Object.hasOwn(value[oppositeKind], targetId)) return;
     pendingRelationFocusIdRef.current = relationFieldId({
       kind: relationKind === 'dependencies' ? 'dependency' : 'conflict',
       targetId,
     });
+    controller.update({
+      ...value,
+      [relationKind]: { ...value[relationKind], [targetId]: range },
+    });
     resetAddForm();
     setAddingKind(null);
+  }
+
+  function addSelectedRelation() {
+    if (addingKind === null || !selected || !validCandidate) return;
+    addRelation(addingKind, selected.targetId, candidateRange);
   }
 
   function changeRelationRange(relationKind: RelationKind, targetId: string, next: string) {
@@ -565,6 +485,9 @@ export function RelationsEditor({
           ) : null}
         </div>
         {searching ? <FieldDescription role="status">正在搜索…</FieldDescription> : null}
+        {!searching && !searchMessage && normalizedQuery.length >= 2 && results.length === 0 ? (
+          <FieldDescription role="status">没有找到匹配的已发布作品或组件，请尝试其他名称或编号。</FieldDescription>
+        ) : null}
       </Field>
       {selected ? (
         <div className="c-relations-add__selection">
@@ -572,7 +495,11 @@ export function RelationsEditor({
             <strong>{targetLabel(selected)}</strong>
             <span className="c-mono">{selected.targetId}</span>
           </div>
-          <RegistryTargetCoreDependencyPath target={selected} />
+          <details className="c-relations-add__details">
+            <summary>查看道渊核心依赖路径</summary>
+            <RegistryTargetCoreDependencyPath target={selected} />
+          </details>
+          {candidateBlock ? <p className="c-relations-error" role="status">{candidateBlock}</p> : null}
           {mode !== 'custom' ? (
             <Field>
               <div className="c-relations__label-row">
@@ -606,17 +533,19 @@ export function RelationsEditor({
             </Field>
           ) : null}
           {mode === 'custom' ? (
-            <Field data-invalid={customRange.length > 0 && !validCandidate}>
+            <Field data-invalid={customRange.length > 0 && !isValidRelationRange(customRange)}>
               <FieldLabel htmlFor="relation-range">适用版本范围</FieldLabel>
               <Input
+                aria-invalid={customRange.length > 0 && !isValidRelationRange(customRange)}
                 autoCapitalize="none"
+                disabled={!editable}
                 id="relation-range"
                 onChange={(event) => setCustomRange(event.currentTarget.value)}
                 placeholder=">=1.0.0 <2.0.0"
                 spellCheck={false}
                 value={customRange}
               />
-              {customRange.length > 0 && !validCandidate ? (
+              {customRange.length > 0 && !isValidRelationRange(customRange) ? (
                 <FieldError>请输入 semver 可以解析的范围。</FieldError>
               ) : null}
             </Field>
@@ -628,7 +557,12 @@ export function RelationsEditor({
         </div>
       ) : null}
       {searchMessage ? (
-        <p className="c-relations-error" role="alert">{searchMessage}</p>
+        <div>
+          <p className="c-relations-error" role="alert">{searchMessage}</p>
+          <Button onClick={() => { void searchState.mutate().catch(() => undefined); }} size="sm" type="button" variant="ghost">
+            重试搜索
+          </Button>
+        </div>
       ) : null}
       <div className="c-relations-add__actions">
         <NativeSelect
@@ -642,7 +576,7 @@ export function RelationsEditor({
           <NativeSelectOption value="compatible">兼容当前主版本</NativeSelectOption>
           <NativeSelectOption value="custom">自定义范围</NativeSelectOption>
         </NativeSelect>
-        <Button disabled={!editable || !validCandidate} onClick={addRelation} type="button">
+        <Button disabled={!editable || !validCandidate} onClick={addSelectedRelation} type="button">
           {addingKind === 'dependencies' ? '添加依赖' : '添加冲突'}
         </Button>
         <Button onClick={closeAddForm} type="button" variant="ghost">取消</Button>
@@ -659,6 +593,8 @@ export function RelationsEditor({
             声明本作品依赖或冲突的其他作品与版本范围。
           </WorkshopHelpHint>
         </div>
+        <p className="c-relations__description">选择作品运行所需的依赖，并标明不能同时启用的内容。</p>
+        {!editable ? <p className="c-relations__description">当前草稿为只读，无法修改关系声明。</p> : null}
       </header>
 
       <div className="c-relations__layout">
@@ -686,18 +622,27 @@ export function RelationsEditor({
                       disabled={!editable}
                       id={`relation-add-toggle-${relationKind}`}
                       onClick={() => toggleAddForm(relationKind)}
-                      size="icon-xs"
+                      size="sm"
                       type="button"
                       variant={addingKind === relationKind ? 'outline' : 'default'}
                     >
                       <span aria-hidden="true">+</span>
+                      搜索添加
                     </Button>
                   </div>
                 </div>
+                <p className="c-relations-list__description">
+                  {relationKind === 'dependencies'
+                    ? '安装本作品时，需要一并启用这些作品或组件。常用依赖按最新版本添加，之后仍可修改范围。'
+                    : '不能与本作品同时启用的内容。自带 MVU 状态栏冲突涵盖全部版本，适合提供替代状态栏的作品。'}
+                </p>
+                <CommonRelationShortcuts editable={editable} kind={relationKind} onAdd={addRelation} value={value} />
                 {addingKind === relationKind ? addForm : null}
                 {entries.length === 0 ? (
                   <p className="c-relations-list__empty">
-                    尚未声明；点击 + 搜索已正式发布的作品并添加。
+                    {relationKind === 'dependencies'
+                      ? '尚未添加依赖。可使用上方常用项，或搜索添加其他已发布内容。'
+                      : '尚未声明冲突。仅在作品不能同时启用时添加。'}
                   </p>
                 ) : (
                   <ul className="c-relations-list__rows">
@@ -725,7 +670,7 @@ export function RelationsEditor({
                             <Input
                               aria-describedby={invalid ? relationRangeErrorId(locator) : undefined}
                               aria-invalid={invalid}
-                              aria-label={`${targetId} 的适用版本范围`}
+                              aria-label={`${commonRelationName(targetId) ?? targetId} 的适用版本范围`}
                               autoCapitalize="none"
                               disabled={!editable}
                               id={relationFieldId(locator)}
@@ -773,65 +718,12 @@ export function RelationsEditor({
           })}
         </div>
 
-        <section aria-labelledby="relations-preview-title" className="c-panel c-relations-preview">
-          <div className="c-panel__head">
-            <h3 className="c-panel__title" id="relations-preview-title">Registry 解析预览</h3>
-            <Badge variant={preview?.resolvable ? 'default' : 'outline'}>
-              {!projectionSafe
-                ? '等待保存后刷新'
-                : preview?.resolvable ? '可解析' : '需处理'}
-            </Badge>
-          </div>
-          <div className="c-panel__body c-relations-preview__body">
-            <p className="c-relations-preview__summary">
-              当前直接声明 {Object.keys(value.dependencies).length} 项依赖、{Object.keys(value.conflicts).length} 项冲突。
-              预览直接来自服务端 Registry 与正式发布解析器；本页不会自动改写声明。
-            </p>
-            {previewMessage ? (
-              <p className="c-ed-note c-ed-note--warning">{previewMessage}</p>
-            ) : null}
-            {preview ? (
-              <>
-                <p className="c-relations-preview__cores">
-                  <code>{packageId}</code>
-                  {' 可到达的核心版本：'}
-                  <code>{preview.compatibleCoreVersions.length > 0
-                    ? preview.compatibleCoreVersions.join('、')
-                    : '无'}</code>
-                </p>
-                <ol className="c-relations-attempts">
-                  {preview.attempts.map((attempt) => (
-                    <li className="c-relations-attempt" data-status={attempt.status} key={attempt.coreVersion}>
-                      <div className="c-relations-attempt__head">
-                        <strong>daoyuan.core {attempt.coreVersion}</strong>
-                        <Badge variant={attempt.status === 'resolved' ? 'default' : 'destructive'}>
-                          {attempt.status === 'resolved' ? '已验证' : `${attempt.issues.length} 项问题`}
-                        </Badge>
-                      </div>
-                      {attempt.status === 'failed' ? (
-                        <ul className="c-relations-attempt__issues">
-                          {attempt.issues.map((issue, issueIndex) => (
-                            <li key={`${issue.code}:${issueIndex}`}>
-                              <strong>{ISSUE_COPY[issue.code] ?? issue.code}</strong>
-                              <span>{issue.message}</span>
-                              {issue.dependencyPath.length > 0 ? (
-                                <code>
-                                  {issue.dependencyPath.map(({ declaredById, targetId, range }) => (
-                                    `${declaredById} → ${targetId} ${range}`
-                                  )).join(' · ')}
-                                </code>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <ResolvedAttemptDetails attempt={attempt} />}
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : null}
-          </div>
-        </section>
+        <RelationsPreview
+          conflictCount={Object.keys(value.conflicts).length}
+          dependencyCount={Object.keys(value.dependencies).length}
+          draftId={initial.draftId}
+          revision={projectionRevision}
+        />
       </div>
     </div>
   );

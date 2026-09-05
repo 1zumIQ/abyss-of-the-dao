@@ -57,7 +57,8 @@ Workshop 组件由同一版本的 CardManifest builder 生成，使用该版本�
 
 ## 2. Character package 依赖
 
-包含 Character 的 MOD/DLC 是否接入 Workshop 随机池，由发布者手动声明：
+自作者 ruleset `2026-09-05.v2` 起，MOD/DLC 只要包含任一启用的 Character 条目，
+就必须由发布者显式声明 Workshop 角色池注入组件依赖；可以使用固定版本或兼容范围：
 
 ```text
 <package>
@@ -65,8 +66,11 @@ Workshop 组件由同一版本的 CardManifest builder 生成，使用该版本�
 ```
 
 发布者声明依赖后，resolver 按普通依赖引入 Workshop inject component，并通过组件
-冲突排除原版 inject component。发布者不声明时，Character 仍可作为 package 内容
-安装，但不会自动进入角色卡随机池。
+冲突排除原版 inject component。完整作者校验在缺少直接依赖时阻止提交，并提供
+前往依赖列表的中文修复说明；仅禁用的 Character 不触发这项规则。
+
+历史安装语义保持：此前发布但没有该依赖的 Character package 仍可安装，不会自动
+进入角色卡随机池。新规则不修改已签名内容、历史报告或既有安装 reader。
 
 Workshop 不自动扫描 package 的 Character 来补依赖，也不提供自动切换建议；
 resolver 只处理发布者已经声明的版本、依赖和冲突。

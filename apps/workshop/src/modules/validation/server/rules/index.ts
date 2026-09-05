@@ -1,6 +1,7 @@
 import 'server-only';
 
 export * from './archive-closure';
+export * from './character-injection-dependency';
 export * from './entries';
 export * from './identity-semver';
 export * from './relations';

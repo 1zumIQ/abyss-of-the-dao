@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
+
 import {
   authoringDraftCodec,
   authoringDraftDataSchemaV1,
@@ -117,6 +119,12 @@ export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV1 {
         id: 'daoyuan.core',
         required: true,
         dependencies: {},
+        conflicts: {},
+        entries: [],
+      }, {
+        id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+        required: false,
+        dependencies: { 'daoyuan.core': '^5.2.0' },
         conflicts: {},
         entries: [],
       }],

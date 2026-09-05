@@ -18,6 +18,7 @@ import {
 } from './canonical';
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import { runValidationRuleset } from './runner';
+import { characterInjectionDependencyRule } from './rules/character-injection-dependency';
 import {
   createValidValidationSnapshot,
   validationTestIds,
@@ -190,12 +191,13 @@ describe('validation canonical identities and code registry', () => {
   });
 
   it('preserves the active author selection and shares entry rule definitions', () => {
-    expect(activeWorkshopValidationRuleset.rulesetVersion).toBe('2026-09-05.v1');
+    expect(activeWorkshopValidationRuleset.rulesetVersion).toBe('2026-09-05.v2');
     expect(activeWorkshopValidationRuleset.rules.map(({ definition, severity }) => (
       `${definition.ruleId}@${definition.ruleVersion}:${severity}`
     ))).toEqual([
       'submission.schema@1:error',
       'character.name@1:error',
+      'character.injection-dependency@1:error',
       'tavern.installability@1:error',
       'package.identity-semver@1:error',
       'relations.graph@2:error',
@@ -205,6 +207,8 @@ describe('validation canonical identities and code registry', () => {
     ]);
     expect(activeWorkshopValidationRuleset.rules[1].definition).toBe(characterNameRule);
     expect(activeWorkshopValidationRuleset.rules[2].definition)
+      .toBe(characterInjectionDependencyRule);
+    expect(activeWorkshopValidationRuleset.rules[3].definition)
       .toBe(authoringTavernInstallabilityBinding.rule);
   });
 });
