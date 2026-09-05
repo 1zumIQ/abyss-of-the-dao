@@ -18,14 +18,14 @@ import {
   isWorkshopTavernApplyPhaseDismissible,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
-import styles from './workshop-preview-panel.module.css';
+import { WorkshopTavernApplyFeedback } from './WorkshopTavernApplyFeedback';
 
 export interface WorkshopTavernSnapshotPickerRenderProps {
   action: ReactNode;
   details: ReactNode;
   mobileAction: ReactNode;
+  mobileApplyAction: ReactNode;
   previewAction: ReactNode;
 }
 
@@ -82,9 +82,6 @@ export function WorkshopTavernSnapshotPicker({
     : null;
   const applyDismissible = applyState === null
     || isWorkshopTavernApplyPhaseDismissible(applyState.state);
-  const actionError = operation.status === 'failed'
-    ? operation.message
-    : null;
 
   const hasCard = preview.state.card !== null;
   const tavernActionLabel = capturing
@@ -172,24 +169,8 @@ export function WorkshopTavernSnapshotPicker({
     </>
   ) : null;
 
-  const mobileAction = state.status === 'ready' ? (
+  const mobileApplyAction = canPrepare || preparedPreview ? (
     <>
-      <button
-        aria-label={tavernActionLabel}
-        className={`c-mobile-topbar__action${previewAction ? '' : ' c-mobile-topbar__action--highlight'}`}
-        disabled={actionDisabled}
-        onClick={() => {
-          void preview.actions.captureTavernSnapshot();
-        }}
-        title={tavernActionLabel}
-        type="button"
-      >
-        {capturing ? (
-          <LoadingIcon data-icon="inline-start" />
-        ) : (
-          <RefreshCw aria-hidden="true" data-icon="inline-start" />
-        )}
-      </button>
       {canPrepare ? (
         <button
           aria-label={preparing ? '验证中' : '应用到 SillyTavern'}
@@ -242,28 +223,32 @@ export function WorkshopTavernSnapshotPicker({
     </>
   ) : null;
 
-  const details = actionError || preparedPreview ? (
+  const mobileAction = state.status === 'ready' ? (
     <>
-      {actionError ? (
-        <WorkshopNotice role="alert" tone="warning">
-          {actionError}
-        </WorkshopNotice>
-      ) : null}
-      {preparedPreview ? (
-        <section aria-label="SillyTavern 应用状态" className={styles.previewActions}>
-          <span aria-live="polite">
-            {applyState
-              ? applyState.state === 'preflight'
-                ? '正在重新检查本地状态'
-                : applyState.state === 'mutating'
-                  ? '正在写入 SillyTavern，请勿关闭'
-                  : '正在核对 SillyTavern 写入结果'
-              : `${preview.state.projection.diff.summary.accessibleText}；已锁定本次预览，确认后会应用以上调整`}
-          </span>
-        </section>
-      ) : null}
+      <button
+        aria-label={tavernActionLabel}
+        className={`c-mobile-topbar__action${previewAction ? '' : ' c-mobile-topbar__action--highlight'}`}
+        disabled={actionDisabled}
+        onClick={() => {
+          void preview.actions.captureTavernSnapshot();
+        }}
+        title={tavernActionLabel}
+        type="button"
+      >
+        {capturing ? (
+          <LoadingIcon data-icon="inline-start" />
+        ) : (
+          <RefreshCw aria-hidden="true" data-icon="inline-start" />
+        )}
+      </button>
+      {mobileApplyAction}
     </>
   ) : null;
 
-  return children({ action, details, mobileAction, previewAction });
+  return (
+    <>
+      {children({ action, details: null, mobileAction, mobileApplyAction, previewAction })}
+      <WorkshopTavernApplyFeedback preview={preview} />
+    </>
+  );
 }

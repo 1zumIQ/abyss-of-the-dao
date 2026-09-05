@@ -319,7 +319,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
       name: '确认应用到 SillyTavern',
     })).toBeEnabled();
-    expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
+    expect(screen.getByRole('status', { name: 'SillyTavern 应用状态' }))
       .toHaveTextContent('共 2 项调整');
   });
 
@@ -348,7 +348,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       })).toBeDisabled();
       expect(screen.queryByRole('button', { name: '取消' }))
         .not.toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'SillyTavern 应用状态' }))
+      expect(screen.getByRole('status', { name: 'SillyTavern 应用状态' }))
         .toHaveTextContent(statusText);
     },
   );
@@ -393,11 +393,37 @@ describe('WorkshopTavernSnapshotPicker', () => {
     renderPicker(preview);
 
     expect(screen.getByRole('alert')).toHaveTextContent('操作未完成');
+    expect(screen.getByLabelText('预览状态')).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(within(screen.getByLabelText('桌面操作')).getByRole(
       'button',
       { name: '读取当前角色' },
     )).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('shows a new failure after dismissing an earlier failure with the same message', () => {
+    const failed = createPreview({ operation: {
+      status: 'failed', action: 'prepare', message: '验证未完成，请重试。',
+    } });
+    const renderFeedback = (preview: WorkshopPreviewContextValue) => (
+      <WorkshopTavernSnapshotPicker preview={preview}>
+        {({ previewAction }) => previewAction}
+      </WorkshopTavernSnapshotPicker>
+    );
+    const view = render(renderFeedback(failed));
+    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    view.rerender(renderFeedback({
+      ...failed,
+      tavern: { ...failed.tavern, operation: { status: 'preparing' } },
+    }));
+    view.rerender(renderFeedback({
+      ...failed,
+      tavern: { ...failed.tavern, operation: { ...failed.tavern.operation } },
+    }));
+    expect(screen.getByRole('alert')).toHaveTextContent('验证未完成');
   });
 
   it('delegates prepare, apply, and cancellation without owning their state', () => {

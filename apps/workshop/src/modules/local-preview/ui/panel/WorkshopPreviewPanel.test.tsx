@@ -5,8 +5,8 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -25,10 +25,15 @@ import { workshopPreviewHeaderStats } from './presentation';
 
 const testState = vi.hoisted(() => ({
   pathname: '/workshop',
+  embedMode: 'embed' as 'embed' | 'independent',
   preview: null as WorkshopPreviewContextValue | null,
   graphProjections: [] as unknown[],
   graphHeaderStats: [] as unknown[],
   graphCompactValues: [] as boolean[],
+}));
+
+vi.mock('@/modules/shell/ui/useWorkshopEmbedMode', () => ({
+  useWorkshopEmbedMode: () => testState.embedMode,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -173,6 +178,7 @@ function createPreview(
 describe('WorkshopPreviewPanel', () => {
   beforeEach(() => {
     testState.pathname = '/workshop';
+    testState.embedMode = 'embed';
     testState.preview = createPreview();
     testState.graphProjections.length = 0;
     testState.graphHeaderStats.length = 0;
@@ -375,43 +381,61 @@ describe('WorkshopPreviewPanel', () => {
     expect(testState.graphProjections).toEqual([]);
   });
 
-  it('opens the shared dependency preview from the leading mobile topbar action', async () => {
-    const user = userEvent.setup();
-    window.scrollY = 80;
-    testState.preview = createPreview('resolution-incomplete');
-    render(
-      <MobileShell
-        tabs={[]}
-        title="公开目录"
-        scrollToTop
-        linkComponent={TestLink}
-      >
+  it('keeps standalone previews available without activating Tavern capture', () => {
+    testState.embedMode = 'independent';
+    render(<WorkshopPreviewPanel />);
+
+    expect(screen.getByRole('button', { name: '展开预览' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '应用到 SillyTavern' })).not.toBeInTheDocument();
+    expect(testState.preview?.actions.activateTavernBridge).not.toHaveBeenCalled();
+    expect(testState.preview?.actions.captureTavernSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('applies from the mobile directory without opening a dependency preview', async () => {
+    const preview = createPreview();
+    testState.preview = {
+      ...preview,
+      tavern: {
+        bridge: { status: 'ready', releaseId: 'release-1', generation: 1, dismissible: true },
+        operation: { status: 'idle' },
+        snapshotAvailable: true,
+      },
+      state: {
+        ...preview.state,
+        projection: {
+          ...preview.state.projection,
+          capabilities: { repair: false, tavernApply: { mode: 'source-target' } },
+        },
+      },
+    };
+    const renderPanel = () => (
+      <MobileShell tabs={[]} title="公开目录" scrollToTop linkComponent={TestLink}>
         <WorkshopPreviewPanel />
-      </MobileShell>,
+      </MobileShell>
     );
+    const view = render(renderPanel());
+    const mobile = within(screen.getByRole('banner'));
+    fireEvent.click(await mobile.findByRole('button', { name: '应用到 SillyTavern' }));
+    expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: '打开依赖预览' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '预览' }))
+      .getByRole('button', { name: '应用到 SillyTavern' })).toBeEnabled();
 
-    await screen.findByRole('button', { name: '返回顶部' });
-
-    const trigger = screen.getByRole('button', { name: '打开依赖预览' });
-
-    fireEvent.click(trigger);
-
-    expect(testState.preview?.actions.start).toHaveBeenCalledTimes(1);
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAccessibleName('依赖预览');
-    expect(await screen.findByRole('region', { name: '共享依赖图' }))
-      .toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: '查看完整预览' }))
-      .toHaveAttribute('href', '/workshop/configurations');
-    expect(screen.getByRole('button', { name: '自动处理' }))
-      .toBeInTheDocument();
-
-    const nodeSelector = screen.getByRole('button', { name: '选择预览节点' });
-    await user.click(nodeSelector);
-    nodeSelector.focus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: '自动处理' })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole('button', { name: '节点详情操作' })).toHaveFocus();
+    testState.preview = {
+      ...testState.preview,
+      tavern: {
+        ...testState.preview.tavern,
+        operation: {
+          status: 'prepared',
+          preview: { snapshotId: 'snapshot_0123456789', previewId: 'preview_0123456789', planHash: 'a'.repeat(64) },
+        },
+      },
+    };
+    view.rerender(renderPanel());
+    fireEvent.click(mobile.getByRole('button', { name: '确认应用到 SillyTavern' }));
+    expect(preview.actions.applyTavernPrepared).toHaveBeenCalledWith('preview_0123456789');
+    expect(screen.getAllByRole('status', { name: 'SillyTavern 应用状态' })).toHaveLength(1);
   });
 });
