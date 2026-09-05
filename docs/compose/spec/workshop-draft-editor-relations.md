@@ -1,14 +1,66 @@
 ---
 feature: workshop-draft-editor-relations
-status: in-progress
+status: delivered
 updated: 2026-09-05
 branch: preview-cf
-commits:
+commits: b7307150758075bf2d9a5654b0147a9b6c6ef1c6..df67daa5fe42567069cf85ab71fa64d49df6007d
 ---
 
 # Workshop 草稿编辑体验与角色依赖规则
 
 ## Report
+
+**What was built** — 依赖与冲突页新增道渊核心、Workshop 角色池注入、自带 MVU 状态栏
+三个快捷按钮。依赖从公开目录读取当前最新精确版本，状态栏冲突默认覆盖全部版本；
+已添加和反向声明受到保护，手动固定/兼容/自定义范围仍可使用。声明区使用完整编辑宽度，
+检查位于下方，低频详情按需展开；加载、失败、重试和空结果各自准确展示。
+
+新增 `character.injection-dependency` error 规则，要求含任一启用角色的草稿直接声明
+Workshop 角色池注入依赖。范围格式和可解析性继续归既有关系规则负责；规则集升至
+`2026-09-05.v2`。中文错误定位到真实依赖列表，角色编辑处提供直达设置的说明。原有
+草稿保存、V1 报告、冻结 submission、历史包安装与持久化格式保持。
+
+快捷项、检查预览和完整作者规则分别由具体组件/规则拥有；复用现有搜索、coordinator、
+自动保存、导航和解析器，没有新增依赖、接口、全局状态、第二份草稿或动态规则框架。
+
+**Verification** —
+
+- PASS 最终实现提交的 pre-commit `pnpm check:affected`：30/30 tasks，25 cache hits；
+  Workshop 的四个 tsconfig typecheck 与 lint 通过，unit 527 files / 4185 tests 通过，
+  Workflow 8 files / 9 tests、Cloudflare Workflow 7 files / 36 tests 通过。
+- PASS `pnpm validate:module-boundaries`：3539 production sources。
+- PASS `pnpm --filter @daoyuan/verification exec vitest run --config vitest.config.ts tests/workshop-public-initial-graph.test.ts`：19 tests，覆盖编辑器与公开读路径的静态依赖闭包。
+- PASS 相关定向回归：角色规则/完整报告/提交门禁 104 tests，validation workflow 单元 8 tests，
+  角色编辑指引与问题文案 29 tests，关系编辑 28 tests；全部纳入后续完整提交门禁。
+  新角色门禁、快捷项和搜索防抖空态均先取得预期失败，再实现并通过。
+- PASS `node /tmp/daoyuan-draft-relations-qa/harness-proof.mjs`：六个浏览器场景覆盖三个快捷项
+  的实际自动保存、只读、目标缺失、检查重试、目录重试与保存失败；无 console/pageerror
+  或外部请求。
+- PASS `node /tmp/daoyuan-draft-relations-qa/responsive-qa.mjs`：最终布局在
+  320/390/768/1440/1920 宽度下完成键盘添加、焦点交接、自动保存、已有范围保留；
+  无横向溢出、快捷项裁切或控制台错误。
+- PASS `node /tmp/daoyuan-draft-relations-qa/search-feedback-qa.mjs`：最终搜索修复在
+  390/1440 宽度下以 MutationObserver 和暂缓响应证明，防抖及请求执行期均无提前空态，
+  完成空响应后才显示无结果；按钮可见文字与无障碍名称一致，取消后焦点返回添加入口。
+- PASS `git diff b7307150758075bf2d9a5654b0147a9b6c6ef1c6..df67daa5fe42567069cf85ab71fa64d49df6007d --check`。
+- PASS 独立完整审查及增量复审：规格符合性、正确性、代码库一致性、复杂度四项全部通过，
+  无剩余 actionable finding。所有验证与本地测试服务均已退出后才进行审查。
+- 浏览器使用真实 Shell、组件、样式、coordinator、前端请求与 Zod 解码，Next 环境适配和
+  API backend 为纯本地 fixture。没有执行真实登录/RSC/远端 Registry E2E、完整 Production
+  build、push、部署或任何远端写入；依赖图正确性由真实规则/解析器单元与集成测试证明。
+
+**Journey log** —
+
+- 最新版本使用公开 Registry 目标投影，组件身份复用已有契约；不让浏览器导入完整生成
+  CardManifest，也不硬编码当前版本。
+- 跨条目依赖规则在完整作者快照边界实现，局部分区只提供说明，避免为即时提示扩大读取
+  契约或加载完整草稿。
+- 首轮完整门禁发现 canonical registry 测试仍固定旧版本；补入新规则的显式版本、顺序和
+  定义身份断言后，完整门禁通过，原有注册约束继续保留。
+- 浏览器实测编辑区最大宽度小于新增双列断点，删除无法触发的分支，保留上下布局和
+  已有声明行容器查询。
+- 独立审查发现防抖期间提前播报无结果；修复派生搜索状态，并以先红后绿回归和刻意延迟
+  响应的浏览器验证关闭问题，没有新增计时器或状态管理。
 
 ## [S1] Problem
 
@@ -66,11 +118,11 @@ commits:
 
 ## Tasks
 
-- [ ] T1: 优化关系编辑页与常用快捷操作 — acceptance: 常用项按目录真实版本添加，重复及
+- [x] T1: 优化关系编辑页与常用快捷操作 — acceptance: 常用项按目录真实版本添加，重复及
   反向声明受到保护，手动输入/保存/焦点/只读及响应式行为保持 (covers: S2.1, S2.3)
-- [ ] T2: 新增角色依赖门禁 — acceptance: 所有启用角色都受同一规则约束，错误阻止提交并
+- [x] T2: 新增角色依赖门禁 — acceptance: 所有启用角色都受同一规则约束，错误阻止提交并
   可定位修复，已有范围解析与历史报告/安装行为保持 (covers: S2.2, S2.3)
-- [ ] T3: 完善角色编辑指引和问题导航 — acceptance: 作者可从角色条目说明和校验错误直达
+- [x] T3: 完善角色编辑指引和问题导航 — acceptance: 作者可从角色条目说明和校验错误直达
   依赖列表，缺失声明不会指向不存在的字段 (covers: S2.2; depends: T2)
-- [ ] T4: 完成集成验证和独立复杂度审查 — acceptance: 检查有最终结果，桌面/移动端有
+- [x] T4: 完成集成验证和独立复杂度审查 — acceptance: 检查有最终结果，桌面/移动端有
   渲染证据，独立审查无阻塞项且无不必要架构 (covers: S2.3; depends: T1, T2, T3)
