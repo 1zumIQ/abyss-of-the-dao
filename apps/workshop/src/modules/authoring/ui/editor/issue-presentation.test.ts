@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
 
-import { validationFindingMessage } from './issue-presentation';
+import { locatorLinkLabel, validationFindingMessage } from './issue-presentation';
 
 function finding(
   locator: ValidationLocatorV1,
@@ -22,6 +22,14 @@ function finding(
 }
 
 describe('validationFindingMessage', () => {
+  it('labels missing dependency navigation as the owning relations section', () => {
+    expect(locatorLinkLabel({
+      area: 'package',
+      target: { kind: 'package' },
+      pointer: '/dependencies',
+    })).toBe('依赖与冲突 · 依赖');
+  });
+
   it('turns package schema diagnostics into task-oriented copy', () => {
     expect(validationFindingMessage(finding({
       area: 'package',

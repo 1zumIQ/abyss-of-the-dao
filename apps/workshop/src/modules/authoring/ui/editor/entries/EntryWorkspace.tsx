@@ -22,7 +22,9 @@ import {
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 
+import { draftEditorPath } from '../../routes';
 import {
   AccessibleSortableItem,
   AccessibleSortableList,
@@ -327,6 +329,16 @@ function EntryEditor({
           </ul>
           {localIssues.length > 0 ? <span>这里先提示填写问题，提交前还会进行完整检查。</span> : null}
         </div>
+      ) : null}
+
+      {entry.type === 'character' && entry.content.worldbook.enabled ? (
+        <p className="c-entries-editor__guidance" role="note">
+          启用的角色条目需要「Workshop 角色池注入」组件，请在依赖与冲突中选择适用版本。
+          {' '}
+          <WorkshopNavigationLink href={draftEditorPath(initial.draftId, 'relations')}>
+            设置角色池依赖
+          </WorkshopNavigationLink>
+        </p>
       ) : null}
 
       {entry.type === 'regex' ? (

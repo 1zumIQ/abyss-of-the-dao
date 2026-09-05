@@ -1,17 +1,19 @@
 /* ==========================================================================
    依赖与冲突分区(Phase 3d)
-   命名:.c-relations-<块>__<元素>--<变体>;断点 40rem / 64rem / 90rem;单位一律 rem。
-   布局:桌面端左列声明列表、右列解析预览;添加表单由列表头部的 + 按钮内联展开;移动端单列紧凑排列。
+   声明区优先;足够宽的编辑区才并列展示检查;较窄容器自然堆叠。
    ========================================================================== */
 
 /* ---- 分区骨架 ---- */
 .c-relations {
+  container: relations / inline-size;
+  min-width: 0;
   display: grid;
   gap: var(--space-5);
 }
 
 .c-relations__head {
   display: grid;
+  gap: var(--space-2);
   max-width: 46rem;
 }
 
@@ -56,7 +58,7 @@
   padding: var(--space-4);
   color: var(--text-faint);
   font-size: var(--text-sm);
-  text-align: center;
+  text-align: start;
 }
 
 .c-relations-list__rows {
@@ -83,7 +85,8 @@
 }
 
 .c-relations-row__target {
-  display: flex;
+  display: grid;
+  gap: var(--space-1);
   min-width: 0;
   grid-area: target;
   align-items: center;
@@ -92,7 +95,13 @@
 .c-relations-row__id {
   min-width: 0;
   overflow-wrap: anywhere;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-relations-row__name {
   font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .c-relations-row__id--link {
@@ -123,17 +132,92 @@
   justify-self: end;
 }
 
-/* ---- 内联添加表单(由列表卡片头部的 + 按钮展开) ---- */
+/* ---- 常用项与手动添加 ---- */
+.c-relations__description,
+.c-relations-list__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-relations-list__description {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.c-relations-shortcuts {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-relations-shortcuts__label {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-relations-shortcuts__items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.c-relations-shortcut {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.c-relations-shortcut__button[data-slot="button"] {
+  height: auto;
+  min-height: var(--ed-form-control-block-size, 2.25rem);
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: var(--space-2);
+}
+
+/* 快捷项可自然换行,覆盖编辑器普通单行按钮的固定高度。 */
+.c-ed-shell .c-ed-content .c-relations-shortcut__button[data-slot="button"] {
+  height: auto;
+}
+
+.c-relations-shortcut__status {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-relations-shortcut__description {
+  max-width: 28ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-relations-add__details {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-relations-add__details summary {
+  cursor: pointer;
+}
+
+/* ---- 内联添加表单 ---- */
 .c-relations-list__head-actions {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.c-relations-list__add {
-  font-size: var(--text-md);
-  line-height: 1;
-}
 
 .c-relations-add {
   display: grid;
@@ -495,30 +579,9 @@
   }
 }
 
-/* ---- 桌面(≥64rem):左列声明列表,右列解析预览 ---- */
-@media (min-width: 64rem) {
+/* ---- 编辑区足够宽时并列,声明保留主要空间 ---- */
+@container relations (min-width: 64rem) {
   .c-relations__layout {
-    grid-template-areas: "lists preview";
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
-  }
-
-  .c-relations__lists {
-    grid-area: lists;
-  }
-
-  .c-relations-preview {
-    grid-area: preview;
-  }
-}
-
-/* ---- 宽屏(≥90rem):声明保持单列,解析预览使用余下两列宽度 ---- */
-@media (min-width: 90rem) {
-  .c-relations__layout {
-    grid-template-areas: "lists preview";
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  }
-
-  .c-relations__lists {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }

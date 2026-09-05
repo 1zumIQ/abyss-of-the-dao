@@ -1,3 +1,4 @@
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import { defineRule, defineRuleset, scopeRule } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -82,6 +83,36 @@ describe('validation ruleset runner', () => {
     });
   });
 
+  it('blocks an enabled character without its direct injection dependency', async () => {
+    const draft = createValidValidationDraft();
+    const entry = draft.entries[validationTestIds.entryId];
+    if (entry.type === 'regex') throw new Error('Expected entity fixture');
+    draft.entries[validationTestIds.entryId] = { ...entry, type: 'character' };
+
+    const input = runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft }),
+    );
+    const report = await runValidationRuleset(input);
+
+    expect(report).toMatchObject({
+      status: 'completed',
+      summary: { errorCount: 1, gate: 'blocked' },
+      findings: [expect.objectContaining({
+        ruleId: 'character.injection-dependency',
+        code: 'character_injection_dependency_required',
+        severity: 'error',
+        message: expect.stringContaining('Workshop 角色池注入'),
+        locator: packageLocator('/dependencies'),
+      })],
+    });
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...input,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      report,
+    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
+  });
+
   it.each([
     ['扩展角色:雪', true],
     ['扩展角色：雪', true],
@@ -95,6 +126,7 @@ describe('validation ruleset runner', () => {
     ['雪_', false],
   ])('blocks character name %s even when enabled is %s', async (displayName, enabled) => {
     const draft = createValidValidationDraft();
+    draft.dependencies[WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop] = '^5.2.0';
     const entry = draft.entries[validationTestIds.entryId];
     if (entry.type === 'regex') throw new Error('Expected entity fixture');
     draft.entries[validationTestIds.entryId] = {
@@ -138,6 +170,7 @@ describe('validation ruleset runner', () => {
     ['worldbook', '雪_夜'],
   ] as const)('accepts %s name %s and colons in worldbook fields', async (type, displayName) => {
     const draft = createValidValidationDraft();
+    draft.dependencies[WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop] = '^5.2.0';
     const entry = draft.entries[validationTestIds.entryId];
     if (entry.type === 'regex') throw new Error('Expected entity fixture');
     draft.entries[validationTestIds.entryId] = {

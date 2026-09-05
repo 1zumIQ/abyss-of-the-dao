@@ -27,8 +27,9 @@ export function locatorLinkLabel(locator: ValidationLocatorV1): string {
   }
   if (locator.area === 'version') return '基本信息 · 版本号';
   const [root, targetId] = pointerSegments(locatorPointer(locator));
-  if ((root === 'dependencies' || root === 'conflicts') && targetId) {
-    return `${root === 'dependencies' ? '依赖' : '冲突'} · ${targetId}`;
+  if (root === 'dependencies' || root === 'conflicts') {
+    const relationLabel = root === 'dependencies' ? '依赖' : '冲突';
+    return targetId ? `${relationLabel} · ${targetId}` : `依赖与冲突 · ${relationLabel}`;
   }
   return '基本信息';
 }

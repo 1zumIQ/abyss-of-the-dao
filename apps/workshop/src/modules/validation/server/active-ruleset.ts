@@ -9,6 +9,7 @@ import type {
 
 import {
   archiveClosureRule,
+  characterInjectionDependencyRule,
   characterNameRule,
   packageIdentitySemverRule,
   relationsGraphRule,
@@ -28,6 +29,7 @@ export const activeWorkshopValidationRuleset = defineRuleset<
   rules: [
     { definition: submissionSchemaRule, severity: 'error' },
     { definition: characterNameRule, severity: 'error' },
+    { definition: characterInjectionDependencyRule, severity: 'error' },
     { definition: tavernInstallabilityRule, severity: 'error' },
     { definition: packageIdentitySemverRule, severity: 'error' },
     { definition: relationsGraphRule, severity: 'error' },

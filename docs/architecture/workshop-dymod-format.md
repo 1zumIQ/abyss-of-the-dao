@@ -1188,6 +1188,13 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - submission 永久绑定来源 ValidationRun、`rulesetVersion` 和报告。active ruleset 后续更新不自动重跑或使待审 submission 失效；新规则只作用于之后的 submission，审核员需要时通过人工驳回要求重提。
 - `ValidationRule` 与 ruleset 只由 Workshop 仓库中的显式代码 registry 定义并随审查、测试和部署启用。Neon 只保存规则身份/版本、快照、运行与报告，不保存可执行源码；V1 不提供管理员规则编辑器、表达式 DSL、单次规则开关或任何数据库动态代码执行路径。
 - 首批规则把 Schema、标识、SemVer、依赖图、冲突、资源/README/CSS 引用与归档闭包接入统一 registry，并复用 Zod、`semver`、`@dagrejs/graphlib`、`remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 等成熟依赖；最终 artifact 仍由发布构建器重新验证哈希、Blob 和签名。
+- 当前作者政策（`2026-09-05.v2`）：只要草稿含任一启用的 `character` 条目，
+  `character.injection-dependency` 就要求 dependencies 直接声明
+  `daoyuan.regex.workshop_character_injection`。仅禁用角色或普通条目不触发；核心组件、
+  传统角色池、传递依赖与 conflicts 声明不能替代。缺失时整份草稿产生一条 `error`，
+  定位到依赖列表并阻止提交；已有 `relations.graph` 继续校验稳定 SemVer 固定版本或范围、
+  目标存在与完整依赖图可解析性。此规则只用于后续完整作者校验，不改变 V1 报告格式、
+  历史报告、已绑定 submission 或存量包安装语义；旧校验结果按 ruleset 过期机制处理。
 
 ### DYM42：两个 Neon 数据库与四个对象存储 bucket/Store
 
