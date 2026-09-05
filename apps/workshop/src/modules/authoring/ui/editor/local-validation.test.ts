@@ -162,6 +162,29 @@ describe('localEntryIssues', () => {
     ]);
   });
 
+  it('keeps incomplete image fields ahead of Tavern projection diagnostics', () => {
+    const entry = worldbookEntry({}, {
+      keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+    });
+    entry.content.images = [{ assetId: null, theme: '', tags: [] }];
+
+    const issues = localEntryIssues({
+      type: 'character',
+      content: { ...entry.content, displayName: '角色：雪' },
+    });
+
+    expect(issues).toContainEqual({
+      pointer: '/content/displayName',
+      message: expect.stringContaining('冒号'),
+    });
+    expect(issues).toContainEqual(expect.objectContaining({
+      pointer: '/content/images/0/assetId',
+    }));
+    expect(issues).not.toContainEqual(expect.objectContaining({
+      pointer: '/content/worldbook/keys',
+    }));
+  });
+
   it('accepts supported hidden behavior and locates target bounds', () => {
     expect(localEntryIssues(worldbookEntry({
       group: 'weighted-group',

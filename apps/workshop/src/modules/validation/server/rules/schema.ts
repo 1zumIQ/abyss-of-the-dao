@@ -1,11 +1,13 @@
 import 'server-only';
 
+import { defineRule } from '@daoyuan/rule-engine/engine';
 import {
   locatorForSubmissionPath,
   projectValidationSnapshotToSubmissionContent,
+  type ValidationRuleFindingV1,
+  type ValidationSnapshotDataV1,
 } from '@/modules/validation/domain';
 
-import { defineValidationRule } from '../types';
 import { ruleFinding } from './helpers';
 
 function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
@@ -15,7 +17,7 @@ function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   return true;
 }
 
-export const submissionSchemaRule = defineValidationRule({
+export const submissionSchemaRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
   ruleId: 'submission.schema',
   ruleVersion: '1',
   target: 'snapshot',

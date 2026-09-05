@@ -197,6 +197,7 @@
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",

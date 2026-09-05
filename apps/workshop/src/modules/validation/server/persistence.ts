@@ -10,7 +10,6 @@ import type {
 } from '@/modules/validation/domain';
 
 import type { FrozenWorkshopValidationCatalog } from './catalog';
-import type { ValidationRulesetRegistry } from './registry';
 
 export type ValidationPersistenceFailure = Readonly<{
   ok: false;
@@ -59,7 +58,7 @@ export type PrepareValidationRunRecord = Readonly<{
   snapshotId: string;
   validationRunId: string;
   catalog: FrozenWorkshopValidationCatalog;
-  registry: ValidationRulesetRegistry;
+  registry: Readonly<{ rulesetVersion: string }>;
   admission: AdmittedValidationRunPreparation;
 }>;
 
@@ -167,7 +166,7 @@ export type ValidationSubmissionCandidate = Readonly<{
 export type LoadValidationSubmissionCandidateRecord = Readonly<{
   target: LockedSubmissionTarget;
   catalogHash: string;
-  registry: ValidationRulesetRegistry;
+  registry: Readonly<{ rulesetVersion: string }>;
 }>;
 
 export type EncodedSubmissionContent = Readonly<{

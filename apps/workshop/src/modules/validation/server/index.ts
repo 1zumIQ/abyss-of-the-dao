@@ -18,7 +18,6 @@ export {
   createPublishedWorkshopValidationCatalogPort,
   type WorkshopTrustedPackageCatalogLoader,
 } from './published-catalog';
-export * from './registry';
 export * from './request-service';
 export * from './runner';
 export * from './runtime';
@@ -27,4 +26,3 @@ export {
   type WorkshopValidationService,
 } from './service';
 export * from './submission-projection';
-export * from './types';

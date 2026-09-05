@@ -1,0 +1,10 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/rule-engine-tsconfig.tsbuildinfo",
+    "types": []
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

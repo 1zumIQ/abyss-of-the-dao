@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  authoringTavernInstallabilityBinding,
+  characterNameRule,
+} from '@/modules/content/domain/entry-rules';
+
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import {
   ValidationCanonicalError,
@@ -11,16 +16,12 @@ import {
   encodeValidationSnapshot,
   sha256CanonicalJson,
 } from './canonical';
-import {
-  createValidationRulesetRegistry,
-} from './registry';
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import { runValidationRuleset } from './runner';
 import {
   createValidValidationSnapshot,
   validationTestIds,
 } from './test-fixtures';
-import { defineValidationRule } from './types';
 
 describe('validation canonical identities and code registry', () => {
   it('hashes current snapshot envelopes with deterministic JCS', () => {
@@ -188,48 +189,22 @@ describe('validation canonical identities and code registry', () => {
       .toBe(encodedContent.contentHash);
   });
 
-  it('uses rulesetVersion as the active set identity and preserves rule order', () => {
-    const first = defineValidationRule({
-      ruleId: 'test.rule',
-      ruleVersion: '1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    const second = defineValidationRule({
-      ruleId: 'test.second',
-      ruleVersion: '1',
-      target: 'entries',
-      evaluate: () => [],
-    });
-    const registry = createValidationRulesetRegistry({
-      rulesetVersion: 'v1',
-      rules: [
-        { definition: first, severity: 'warning' },
-        { definition: second, severity: 'info' },
-      ],
-    });
-    expect(registry.rulesetVersion).toBe('v1');
-    expect(registry.rules.map(({ definition }) => definition.ruleId))
-      .toEqual(['test.rule', 'test.second']);
-  });
-
-  it('rejects empty sets and duplicate rule IDs within an active set', () => {
-    const rule = defineValidationRule({
-      ruleId: 'test.rule',
-      ruleVersion: '1',
-      target: 'snapshot',
-      evaluate: () => [],
-    });
-    expect(() => createValidationRulesetRegistry({
-      rulesetVersion: 'v1',
-      rules: [],
-    })).toThrow();
-    expect(() => createValidationRulesetRegistry({
-      rulesetVersion: 'v1',
-      rules: [
-        { definition: rule, severity: 'error' },
-        { definition: rule, severity: 'warning' },
-      ],
-    })).toThrow();
+  it('preserves the active author selection and shares entry rule definitions', () => {
+    expect(activeWorkshopValidationRuleset.rulesetVersion).toBe('2026-09-05.v1');
+    expect(activeWorkshopValidationRuleset.rules.map(({ definition, severity }) => (
+      `${definition.ruleId}@${definition.ruleVersion}:${severity}`
+    ))).toEqual([
+      'submission.schema@1:error',
+      'character.name@1:error',
+      'tavern.installability@1:error',
+      'package.identity-semver@1:error',
+      'relations.graph@2:error',
+      'resources.references@1:error',
+      'archive.submission-closure@1:error',
+      'resources.unused-assets@1:warning',
+    ]);
+    expect(activeWorkshopValidationRuleset.rules[1].definition).toBe(characterNameRule);
+    expect(activeWorkshopValidationRuleset.rules[2].definition)
+      .toBe(authoringTavernInstallabilityBinding.rule);
   });
 });

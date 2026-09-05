@@ -1,0 +1,552 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  Uint8ArrayReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  type Entry,
+} from '@zip.js/zip.js';
+import { z } from 'zod';
+
+import {
+  workshopTavernArtifactTransferSchemaV1,
+  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernPlanSourcePackageV1,
+  type WorkshopTavernPlanTargetPackageV1,
+  type WorkshopTavernArtifactIdentityV1,
+  type WorkshopTavernRegistryIdentityV1,
+  type WorkshopTavernRegistrySnapshotTransferV1,
+} from '../workshop-tavern';
+import {
+  registrySnapshotDescriptorWireSchemaV1,
+} from '../workshop-registry-authority';
+import {
+  workshopDymodEntrySchema,
+  workshopDymodManifestSchemaV1,
+  type WorkshopDymodManifestV1,
+  type WorkshopReleaseDocument,
+} from './contracts';
+import {
+  WorkshopDymodVerificationError,
+  workshopDymodVerificationFailure,
+  type WorkshopDymodVerificationStage,
+} from './errors';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from './media-types';
+import {
+  inspectWorkshopDymodZipProfile,
+  type WorkshopDymodRawZipEntry,
+} from './zip-profile';
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const VERSION_NEEDED = 10;
+const VERSION_MADE_BY = 0x0314;
+const EXTERNAL_ATTRIBUTES = 0o100644 * 0x10000;
+const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
+export const REGISTRY_INDEX_MAX_RELEASES = 10_000;
+const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
+const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
+const REGISTRY_RELEASE_DOCUMENT_MAX_BYTES = 12 * 1_024 * 1_024;
+
+type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
+type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
+export type WorkshopTavernVerifiedPlanSelection = Readonly<{
+  source: WorkshopTavernPlanSourcePackageV1 | null;
+  target: WorkshopTavernPlanTargetPackageV1 | null;
+}>;
+
+export type WorkshopDymodVerifiedReleaseEntry = {
+  [Kind in WorkshopDymodReleaseEntryKind]: Readonly<{
+    entryId: string;
+    kind: Kind;
+    defaultEnabled: boolean;
+    content: Extract<
+      WorkshopDymodReleaseEntry,
+      { type: Kind }
+    >['content'];
+  }>
+}[WorkshopDymodReleaseEntryKind];
+
+export type WorkshopDymodVerifiedRegistryRelease = Readonly<{
+  packageId: string;
+  version: string;
+  artifact: WorkshopTavernArtifactIdentityV1;
+  releaseDocumentSha256: string;
+}>;
+
+export type WorkshopDymodVerifiedRegistryAuthority = Readonly<{
+  identity: WorkshopTavernRegistryIdentityV1;
+  validFromEpochMilliseconds: number;
+  expiresAtEpochMilliseconds: number;
+  releases: readonly WorkshopDymodVerifiedRegistryRelease[];
+}>;
+
+export type WorkshopDymodVerifiedReleaseMaterial = Readonly<{
+  release: WorkshopDymodVerifiedRegistryRelease;
+  package: WorkshopReleaseDocument['package'];
+  entries: readonly WorkshopDymodVerifiedReleaseEntry[];
+}>;
+
+export type WorkshopDymodVerifiedTransport = Readonly<{
+  registry: WorkshopDymodVerifiedRegistryAuthority;
+  materials: readonly WorkshopDymodVerifiedReleaseMaterial[];
+}>;
+
+export type WorkshopDymodTransportVerifier = Readonly<{
+  verify(input: Readonly<{
+    plan: WorkshopTavernApplyPlanV1;
+    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+    artifacts: readonly z.infer<
+      typeof workshopTavernArtifactTransferSchemaV1
+    >[];
+  }>): Promise<WorkshopDymodVerifiedTransport>;
+}>;
+
+export type WorkshopDymodTransportVerifierOptions = Readonly<{
+  now?: () => number;
+}>;
+
+const registryIndexArtifactIdentitySchema = z.looseObject({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  byteLength: z.number().int().positive().safe(),
+  mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
+});
+
+const registryIndexReleaseDocumentIdentitySchema = z.looseObject({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  byteLength: z.number().int().positive()
+    .max(REGISTRY_RELEASE_DOCUMENT_MAX_BYTES).safe(),
+  mediaType: z.literal('application/json'),
+});
+
+const registryIndexAvailableReleaseSchema = z.looseObject({
+  version: z.string().min(1).max(256),
+  availability: z.enum(['available', 'yanked']),
+  artifact: registryIndexArtifactIdentitySchema,
+  releaseDocument: registryIndexReleaseDocumentIdentitySchema,
+});
+
+const registryIndexHistoricalReleaseSchema = z.looseObject({
+  version: z.string().min(1).max(256),
+});
+
+const registryIndexPackageSchema = z.looseObject({
+  packageId: z.string().min(1).max(256),
+  availability: z.enum(['available', 'withdrawn']),
+  releases: z.array(z.unknown())
+    .min(1)
+    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+});
+
+/**
+ * Lossless projection of the independently signed Index fields needed to bind
+ * selected apply Releases. This is deliberately not a second full Registry
+ * Index semantic decoder; canonical equality below retains the complete tree.
+ */
+const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  cardManifests: z.array(z.unknown()).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  packages: z.array(registryIndexPackageSchema)
+    .max(REGISTRY_INDEX_MAX_PACKAGES),
+});
+
+export type RegistryReleaseMembership = Readonly<{
+  release: WorkshopDymodVerifiedRegistryRelease;
+  releaseDocument: z.infer<
+    typeof registryIndexReleaseDocumentIdentitySchema
+  >;
+}>;
+
+export type VerifiedRegistrySnapshot = Readonly<{
+  authority: WorkshopDymodVerifiedRegistryAuthority;
+  memberships: ReadonlyMap<string, RegistryReleaseMembership>;
+}>;
+
+function fail(cause?: unknown): never {
+  throw workshopDymodVerificationFailure(cause);
+}
+
+function failRegistry(cause?: unknown): never {
+  throw workshopDymodVerificationFailure(cause, 'registry-snapshot');
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes]
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function sha256(bytes: Uint8Array): Promise<string> {
+  return bytesToHex(new Uint8Array(await crypto.subtle.digest(
+    'SHA-256',
+    Uint8Array.from(bytes).buffer,
+  )));
+}
+
+export function sameJson(left: unknown, right: unknown): boolean {
+  try {
+    return requireCanonicalJson(left) === requireCanonicalJson(right);
+  } catch {
+    return false;
+  }
+}
+
+function decodeUtf8(bytes: Uint8Array): string {
+  if (
+    bytes.byteLength >= 3
+    && bytes[0] === 0xef
+    && bytes[1] === 0xbb
+    && bytes[2] === 0xbf
+  ) {
+    return fail();
+  }
+  try {
+    return decoder.decode(bytes);
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export function decodeCanonicalJson<Output>(
+  bytes: Uint8Array,
+  schema: z.ZodType<Output>,
+  stage: WorkshopDymodVerificationStage = 'artifacts',
+): Output {
+  let text: string;
+  try {
+    text = decodeUtf8(bytes);
+  } catch (error) {
+    if (error instanceof WorkshopDymodVerificationError) {
+      if (error.stage === stage) throw error;
+      return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+    }
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse(text);
+  } catch (error) {
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  }
+  const parsed = schema.safeParse(input);
+  if (!parsed.success || requireCanonicalJson(parsed.data) !== text) {
+    const cause = parsed.success ? undefined : parsed.error;
+    return stage === 'registry-snapshot' ? failRegistry(cause) : fail(cause);
+  }
+  return parsed.data;
+}
+
+export function base64url(
+  value: string,
+  stage: WorkshopDymodVerificationStage = 'artifacts',
+): Uint8Array {
+  try {
+    const padding = '='.repeat((4 - (value.length % 4)) % 4);
+    const decoded = atob(
+      value.replaceAll('-', '+').replaceAll('_', '/') + padding,
+    );
+    const bytes = Uint8Array.from(decoded, (character) => (
+      character.charCodeAt(0)
+    ));
+    const canonical = btoa(String.fromCharCode(...bytes))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replace(/=+$/u, '');
+    if (canonical !== value) {
+      return stage === 'registry-snapshot' ? failRegistry() : fail();
+    }
+    return bytes;
+  } catch (error) {
+    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+  }
+}
+
+export async function verifyEd25519Signature(input: Readonly<{
+  publicKeyBytes: Uint8Array;
+  signatureBytes: Uint8Array;
+  protectedBytes: Uint8Array;
+}>): Promise<boolean> {
+  if (
+    input.publicKeyBytes.byteLength !== 32
+    || input.signatureBytes.byteLength !== 64
+  ) return false;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    Uint8Array.from(input.publicKeyBytes).buffer,
+    { name: 'Ed25519' },
+    false,
+    ['verify'],
+  );
+  return crypto.subtle.verify(
+    { name: 'Ed25519' },
+    key,
+    Uint8Array.from(input.signatureBytes).buffer,
+    Uint8Array.from(input.protectedBytes).buffer,
+  );
+}
+
+export type RegistryDescriptor = z.infer<
+  typeof registrySnapshotDescriptorWireSchemaV1
+>;
+
+export type RegistryIndexPackage = Readonly<{
+  packageId: string;
+  releases: readonly Readonly<{
+    version: string;
+    membership: RegistryReleaseMembership | null;
+  }>[];
+}>;
+
+export function decodeRegistryIndex(bytes: Uint8Array) {
+  return decodeCanonicalJson(
+    bytes,
+    registryIndexSelectedMembershipProjectionSchema,
+    'registry-snapshot',
+  );
+}
+
+export function decodeRegistryPackages(
+  index: ReturnType<typeof decodeRegistryIndex>,
+): readonly RegistryIndexPackage[] {
+  return Object.freeze(index.packages.map((pkg) => Object.freeze({
+    packageId: pkg.packageId,
+    releases: Object.freeze(pkg.releases.map((input) => {
+      const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
+      if (!historical.success) return failRegistry(historical.error);
+      if (pkg.availability !== 'available') {
+        return Object.freeze({ version: historical.data.version, membership: null });
+      }
+      const parsed = registryIndexAvailableReleaseSchema.safeParse(input);
+      if (!parsed.success) return failRegistry(parsed.error);
+      const release = parsed.data;
+      return Object.freeze({
+        version: release.version,
+        membership: release.availability !== 'available' ? null : Object.freeze({
+          release: Object.freeze({
+            packageId: pkg.packageId,
+            version: release.version,
+            artifact: Object.freeze({
+              sha256: release.artifact.sha256,
+              byteLength: release.artifact.byteLength,
+              mediaType: release.artifact.mediaType,
+            }),
+            releaseDocumentSha256: release.releaseDocument.sha256,
+          }),
+          releaseDocument: Object.freeze(release.releaseDocument),
+        }),
+      });
+    })),
+  })));
+}
+
+export function releaseKey(release: Readonly<{
+  packageId: string;
+  version: string;
+}>): string {
+  return `${release.packageId}\u0000${release.version}`;
+}
+
+export function indexMemberships(
+  packages: readonly RegistryIndexPackage[],
+): ReadonlyMap<string, RegistryReleaseMembership> {
+  return new Map(packages.flatMap((pkg) => pkg.releases.flatMap(
+    ({ membership }) => membership === null
+      ? []
+      : [[releaseKey(membership.release), membership] as const],
+  )));
+}
+
+export function createVerifiedRegistrySnapshot(
+  descriptor: RegistryDescriptor,
+  evidence: WorkshopTavernApplyPlanV1['evidence'],
+  memberships: ReadonlyMap<string, RegistryReleaseMembership>,
+): VerifiedRegistrySnapshot {
+  const selected = evidence.map((release) => (
+    [releaseKey(release), memberships.get(releaseKey(release))!] as const
+  ));
+  return Object.freeze({
+    authority: Object.freeze({
+      identity: Object.freeze({
+        trustDomain: descriptor.trustDomain,
+        generation: descriptor.generation,
+        indexSha256: descriptor.indexSha256,
+      }),
+      validFromEpochMilliseconds: Date.parse(descriptor.createdAt),
+      expiresAtEpochMilliseconds: Date.parse(descriptor.expiresAt),
+      releases: Object.freeze(selected.map(([, value]) => value.release)),
+    }),
+    memberships: new Map(selected),
+  });
+}
+
+export function createPlanSelections(
+  plan: WorkshopTavernApplyPlanV1,
+): ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection> {
+  const source = new Map(plan.source.packages.map((pkg) => [
+    releaseKey(pkg.release), pkg,
+  ]));
+  const target = new Map(plan.target.packages.map((pkg) => [
+    releaseKey(pkg.release), pkg,
+  ]));
+  return new Map(plan.evidence.map((release) => {
+    const key = releaseKey(release);
+    return [key, Object.freeze({
+      source: source.get(key) ?? null,
+      target: target.get(key) ?? null,
+    })];
+  }));
+}
+
+function assertZipMetadata(
+  entry: Entry,
+  raw: WorkshopDymodRawZipEntry,
+): void {
+  if (
+    entry.directory
+    || entry.filename !== raw.path
+    || entry.rawFilename.byteLength !== raw.pathBytes.byteLength
+    || !entry.rawFilename.every(
+      (value, index) => value === raw.pathBytes[index],
+    )
+    || !entry.filenameUTF8
+    || entry.encrypted
+    || entry.compressionMethod !== 0
+    || entry.compressedSize !== raw.byteLength
+    || entry.uncompressedSize !== raw.byteLength
+    || entry.signature !== raw.crc32
+    || entry.version !== VERSION_NEEDED
+    || entry.versionMadeBy !== VERSION_MADE_BY
+    || entry.externalFileAttributes !== EXTERNAL_ATTRIBUTES
+    || entry.internalFileAttributes !== 0
+    || entry.diskNumberStart !== 0
+    || entry.rawExtraField.byteLength !== 0
+    || entry.rawComment.byteLength !== 0
+    || entry.comment !== ''
+    || entry.zip64 === true
+  ) {
+    fail();
+  }
+}
+
+async function extract(
+  entry: Entry,
+  raw: WorkshopDymodRawZipEntry,
+): Promise<Uint8Array> {
+  if (entry.directory) fail();
+  try {
+    const bytes = await entry.getData(
+      new Uint8ArrayWriter(Math.max(1, raw.byteLength)),
+      {
+        checkSignature: true,
+        checkOverlappingEntry: true,
+        strictness: 'strict',
+        useWebWorkers: false,
+      },
+    );
+    const local = entry.localDirectory;
+    if (
+      bytes.byteLength !== raw.byteLength
+      || local === undefined
+      || local.rawExtraField.byteLength !== 0
+      || local.version !== VERSION_NEEDED
+      || local.compressionMethod !== 0
+      || local.encrypted
+      || local.bitFlag.dataDescriptor
+      || !local.bitFlag.languageEncodingFlag
+    ) {
+      fail();
+    }
+    return Uint8Array.from(bytes);
+  } catch (error) {
+    if (error instanceof WorkshopDymodVerificationError) throw error;
+    return fail(error);
+  }
+}
+
+export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
+  manifest: WorkshopDymodManifestV1;
+  files: ReadonlyMap<string, Uint8Array>;
+}>> {
+  const snapshot = Uint8Array.from(artifactBytes);
+  const raw = inspectWorkshopDymodZipProfile(snapshot);
+  const reader = new ZipReader(new Uint8ArrayReader(snapshot), {
+    checkAmbiguity: true,
+    checkOverlappingEntry: true,
+    checkSignature: true,
+    maxAppendedDataSize: 0,
+    strictness: 'strict',
+    useWebWorkers: false,
+  });
+  try {
+    const entries = await reader.getEntries({
+      checkAmbiguity: true,
+      maxAppendedDataSize: 0,
+      strictness: 'strict',
+    });
+    if (
+      reader.comment.byteLength !== 0
+      || entries.length !== raw.entries.length
+    ) {
+      fail();
+    }
+    entries.forEach((entry, index) => {
+      assertZipMetadata(entry, raw.entries[index]!);
+    });
+    const manifest = decodeCanonicalJson(
+      await extract(entries[0]!, raw.entries[0]!),
+      workshopDymodManifestSchemaV1,
+    );
+    const files = new Map<string, Uint8Array>();
+    for (let index = 1; index < entries.length; index += 1) {
+      const rawEntry = raw.entries[index]!;
+      files.set(rawEntry.path, await extract(entries[index]!, rawEntry));
+    }
+    return Object.freeze({ manifest, files });
+  } catch (error) {
+    if (error instanceof WorkshopDymodVerificationError) throw error;
+    return fail(error);
+  } finally {
+    await reader.close().catch(() => undefined);
+  }
+}
+
+export function decodeArchiveContents(
+  manifest: WorkshopDymodManifestV1,
+  files: ReadonlyMap<string, Uint8Array>,
+): Readonly<{
+  entryDocuments: ReadonlyMap<string, unknown>;
+  textDocuments: ReadonlyMap<string, string>;
+}> {
+  const entryByPath = new Map(Object.entries(manifest.payload.entries).map(
+    ([entryId, entry]) => [entry.path, { entryId, entry }] as const,
+  ));
+  const entryDocuments = new Map<string, unknown>();
+  const textDocuments = new Map<string, string>();
+  for (const declared of manifest.payload.files) {
+    const bytes = files.get(declared.path)!;
+    const indexed = entryByPath.get(declared.path);
+    if (indexed) {
+      entryDocuments.set(indexed.entryId, decodeCanonicalJson(
+        bytes,
+        workshopDymodEntrySchema(indexed.entry.type),
+      ));
+    } else {
+      textDocuments.set(declared.path, decodeUtf8(bytes));
+    }
+  }
+  return Object.freeze({ entryDocuments, textDocuments });
+}
+
+export function createVerifiedReleaseEntries(
+  document: WorkshopReleaseDocument,
+): readonly WorkshopDymodVerifiedReleaseEntry[] {
+  return Object.freeze([
+    ...document.ordering.worldbookOrder,
+    ...document.ordering.regexOrder,
+  ].map((entryId) => {
+    const entry = document.entries[entryId]!;
+    return Object.freeze({
+      entryId,
+      kind: entry.type,
+      defaultEnabled: entry.defaultEnabled,
+      content: entry.content,
+    }) as WorkshopDymodVerifiedReleaseEntry;
+  }));
+}

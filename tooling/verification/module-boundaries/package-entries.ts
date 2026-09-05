@@ -106,6 +106,14 @@ const sources: ExportSource[] = [
     grouping: 'file',
   },
   {
+    name: 'rule-engine',
+    packageJsonPath: 'packages/rule-engine/package.json',
+    idPrefix: 'rule-engine',
+    importPrefix: '@daoyuan/rule-engine',
+    runtimeKind: 'browser-safe',
+    grouping: 'file',
+  },
+  {
     name: 'search',
     packageJsonPath: 'packages/search/package.json',
     idPrefix: 'search',

@@ -11,6 +11,10 @@ import {
 } from './release-asset-pathname';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 import {
+  regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
+  worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
+} from './content-schemas';
+import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
@@ -19,6 +23,7 @@ import {
 } from './identity-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
+export { workshopDymodRegexEntrySchemaV1, workshopDymodWorldbookEntrySchemaV1 };
 
 export const workshopDymodAssetIdSchemaV1 = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
@@ -59,13 +64,9 @@ const normalizedTextSchema = wellFormedUnicodeTextSchema
 const labelSchema = normalizedTextSchema
   .min(1)
   .refine((value) => value === value.trim());
-const displayTextSchema = normalizedTextSchema.max(256);
 const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
 const packageSummarySchema = labelSchema.max(120);
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
-const lowercaseUuidV4Schema = z.uuidv4().refine(
-  (value) => value === value.toLowerCase(),
-);
 const assetIdSchema = workshopDymodAssetIdSchemaV1;
 const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
@@ -113,119 +114,6 @@ const relationTargetIdSchema = z.union([
   workshopDymodPackageIdSchemaV1,
 ]);
 const relationMapSchema = z.record(relationTargetIdSchema, semverRangeSchema);
-
-const timedEffectSchema = z.number()
-  .int()
-  .min(0)
-  .max(999_999)
-  .nullable();
-const worldbookExtensionsSchema = z.strictObject({
-  position: z.number().int().min(0).max(7),
-  exclude_recursion: z.boolean(),
-  display_index: z.number().int().nonnegative(),
-  probability: z.number().int().min(0).max(100),
-  useProbability: z.boolean(),
-  depth: z.number().int().min(0).max(9_999),
-  selectiveLogic: z.number().int().min(0).max(3),
-  outlet_name: displayTextSchema,
-  group: displayTextSchema,
-  group_override: z.boolean(),
-  group_weight: z.number().int().min(1).max(999_999),
-  prevent_recursion: z.boolean(),
-  delay_until_recursion: z.union([
-    z.boolean(),
-    z.number().int().min(2),
-  ]),
-  scan_depth: z.number().int().min(0).max(1_000).nullable(),
-  match_whole_words: z.boolean().nullable(),
-  use_group_scoring: z.boolean(),
-  case_sensitive: z.boolean().nullable(),
-  automation_id: displayTextSchema,
-  role: z.number().int().min(0).max(2),
-  vectorized: z.boolean(),
-  sticky: timedEffectSchema,
-  cooldown: timedEffectSchema,
-  delay: timedEffectSchema,
-  match_persona_description: z.boolean(),
-  match_character_description: z.boolean(),
-  match_character_personality: z.boolean(),
-  match_character_depth_prompt: z.boolean(),
-  match_scenario: z.boolean(),
-  match_creator_notes: z.boolean(),
-  triggers: z.array(z.enum([
-    'normal',
-    'continue',
-    'impersonate',
-    'swipe',
-    'regenerate',
-    'quiet',
-  ])).refine((values) => new Set(values).size === values.length),
-  ignore_budget: z.boolean(),
-});
-
-export const workshopDymodWorldbookEntrySchemaV1 = z.strictObject({
-  id: z.number().int().nonnegative(),
-  keys: z.array(normalizedTextSchema),
-  secondary_keys: z.array(normalizedTextSchema),
-  comment: displayTextSchema,
-  content: normalizedTextSchema,
-  constant: z.boolean(),
-  selective: z.boolean(),
-  insertion_order: z.number().int().min(0).max(9_999),
-  enabled: z.boolean(),
-  position: z.enum(['before_char', 'after_char']),
-  use_regex: z.literal(true),
-  extensions: worldbookExtensionsSchema,
-}).superRefine(({ position, extensions }, context) => {
-  const expected = extensions.position === 0 ? 'before_char' : 'after_char';
-  if (position !== expected) {
-    context.addIssue({
-      code: 'custom',
-      path: ['position'],
-      message: 'Worldbook position projection is inconsistent',
-    });
-  }
-});
-
-const regexPlacementSchema = z.union([
-  z.literal(1),
-  z.literal(2),
-  z.literal(3),
-  z.literal(5),
-  z.literal(6),
-]);
-export const workshopDymodRegexEntrySchemaV1 = z.strictObject({
-  id: lowercaseUuidV4Schema,
-  scriptName: displayLabelSchema,
-  disabled: z.boolean(),
-  runOnEdit: z.boolean(),
-  findRegex: normalizedTextSchema.min(1),
-  trimStrings: z.array(normalizedTextSchema),
-  replaceString: normalizedTextSchema,
-  placement: z.array(regexPlacementSchema).superRefine((values, context) => {
-    if (new Set(values).size !== values.length) {
-      context.addIssue({ code: 'custom', message: 'Duplicate Regex placement' });
-    }
-    if (values.some((value, index) => (
-      index > 0 && values[index - 1]! >= value
-    ))) {
-      context.addIssue({ code: 'custom', message: 'Regex placement is not sorted' });
-    }
-  }),
-  substituteRegex: z.number().int().min(0).max(2),
-  minDepth: z.number().int().min(-1).max(9_999).nullable(),
-  maxDepth: z.number().int().min(0).max(9_999).nullable(),
-  markdownOnly: z.boolean(),
-  promptOnly: z.boolean(),
-}).superRefine(({ minDepth, maxDepth }, context) => {
-  if (minDepth !== null && maxDepth !== null && maxDepth <= minDepth) {
-    context.addIssue({
-      code: 'custom',
-      path: ['maxDepth'],
-      message: 'Regex maxDepth must be greater than minDepth',
-    });
-  }
-});
 
 export const workshopDymodWorldbookEntitySchemaV1 = z.strictObject({
   displayName: workshopDymodEntityDisplayNameSchemaV1,

@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
-import {
-  inspectWorkshopDymodTavernInstallability,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
 import {
   WorkshopBoundedJsonError,
@@ -10,11 +8,10 @@ import {
   decodeWorkshopBoundedJsonText,
   draftRegexEntrySchemaV1,
   draftWorldbookEntrySchemaV1,
-  regexEntrySchemaV1,
-  worldbookEntitySchemaV1,
   workshopJsonDiagnosticPathSegment,
   type DraftEntryV1,
 } from '@/modules/content/domain';
+import { tavernJsonImportEntryRuleset } from '@/modules/content/domain/entry-rules';
 
 import {
   requireWorkshopAuthoringEntrySize,
@@ -433,6 +430,30 @@ function appendWorldbookUnsupportedFields(
   }
 }
 
+function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV1): DraftEntryV1 {
+  return candidate.type === 'worldbook'
+    ? {
+      type: 'worldbook',
+      content: {
+        displayName: deriveTavernWorldbookImportDisplayName(
+          candidate.content.worldbook.comment,
+        ),
+        images: [],
+        worldbook: {
+          id: candidate.sourceId,
+          ...candidate.content.worldbook,
+        },
+      },
+    }
+    : {
+      type: 'regex',
+      content: {
+        id: candidate.sourceId ?? FALLBACK_REGEX_ID,
+        ...candidate.content,
+      },
+    };
+}
+
 function appendCandidateIssues(
   candidate: unknown,
   basePath: string,
@@ -443,27 +464,7 @@ function appendCandidateIssues(
     appendZodIssues(parsed.error, basePath, issues);
     return null;
   }
-  const fullEntry: DraftEntryV1 = parsed.data.type === 'worldbook'
-    ? {
-      type: 'worldbook',
-      content: {
-        displayName: deriveTavernWorldbookImportDisplayName(
-          parsed.data.content.worldbook.comment,
-        ),
-        images: [],
-        worldbook: {
-          id: parsed.data.sourceId,
-          ...parsed.data.content.worldbook,
-        },
-      },
-    }
-    : {
-      type: 'regex',
-      content: {
-        id: parsed.data.sourceId ?? FALLBACK_REGEX_ID,
-        ...parsed.data.content,
-      },
-    };
+  const fullEntry = importedDraftEntry(parsed.data);
   try {
     requireWorkshopAuthoringEntrySize(fullEntry);
   } catch {
@@ -525,7 +526,7 @@ const WORLD_EXTENSION_SOURCE_FIELDS: Readonly<Record<string, string>> = {
   ignore_budget: 'ignoreBudget',
 };
 
-function worldbookPublishIssuePath(basePath: string, rawPath: PropertyKey[]): string {
+function worldbookPublishIssuePath(basePath: string, rawPath: readonly PropertyKey[]): string {
   const path = rawPath.map((segment) => typeof segment === 'symbol' ? String(segment) : segment);
   if (path[0] === 'displayName') return pointer(basePath, 'comment', ...path.slice(1));
   if (path[0] !== 'worldbook') return pointer(basePath, ...path);
@@ -546,96 +547,44 @@ function worldbookPublishIssuePath(basePath: string, rawPath: PropertyKey[]): st
   return basePath;
 }
 
-function appendPublishIssues(
-  error: z.ZodError,
-  pathFor: (path: PropertyKey[]) => string,
-  issues: TavernJsonImportIssueCollector,
-): void {
-  const reportedPaths = new Set<string>();
-  for (const invalid of error.issues) {
-    const path = pathFor(invalid.path);
-    if (reportedPaths.has(path)) continue;
-    reportedPaths.add(path);
-    issues.add(issue(
-      'warning',
-      'field-invalid',
-      path,
-      '该字段可写入草稿，但不符合 Workshop 发布约束，需要导入后调整。',
-    ));
-  }
-}
-
-function appendWorldbookPublishIssues(
-  candidate: Extract<TavernJsonImportEntryCandidateV1, { type: 'worldbook' }>,
+function appendEntryPublishIssues(
+  candidate: TavernJsonImportEntryCandidateV1,
   basePath: string,
   issues: TavernJsonImportIssueCollector,
 ): void {
-  const recursionDelay = candidate.content.worldbook.extensions.delay_until_recursion;
-  const parsed = worldbookEntitySchemaV1.safeParse({
-    displayName: deriveTavernWorldbookImportDisplayName(
-      candidate.content.worldbook.comment,
-    ),
-    images: [],
-    worldbook: {
-      id: candidate.sourceId,
-      ...candidate.content.worldbook,
-      extensions: {
-        ...candidate.content.worldbook.extensions,
-        delay_until_recursion: recursionDelay === 1 ? true : recursionDelay,
-      },
-    },
-  });
-  if (!parsed.success) {
-    appendPublishIssues(
-      parsed.error,
-      (path) => worldbookPublishIssuePath(basePath, path),
-      issues,
-    );
-    return;
+  const entry = importedDraftEntry(candidate);
+  if (entry.type === 'worldbook') {
+    // Tavern's legacy 1 means the same enabled recursion behavior as true.
+    // Keep the candidate itself intact; only adapt the strict publication check.
+    const extensions = entry.content.worldbook.extensions;
+    entry.content.worldbook.extensions = {
+      ...extensions,
+      delay_until_recursion: extensions.delay_until_recursion === 1
+        ? true
+        : extensions.delay_until_recursion,
+    };
   }
-  for (const finding of inspectWorkshopDymodTavernInstallability({
-    kind: 'worldbook',
-    content: parsed.data.worldbook,
-  })) {
-    issues.add(issue(
-      'error',
-      'installation-incompatible',
-      worldbookPublishIssuePath(
-        basePath,
-        ['worldbook', ...finding.path],
-      ),
-      finding.message,
-    ));
-  }
-}
-
-function appendRegexPublishIssues(
-  candidate: Extract<TavernJsonImportEntryCandidateV1, { type: 'regex' }>,
-  basePath: string,
-  issues: TavernJsonImportIssueCollector,
-): void {
-  const parsed = regexEntrySchemaV1.safeParse({
-    id: candidate.sourceId ?? FALLBACK_REGEX_ID,
-    ...candidate.content,
-  });
-  if (!parsed.success) {
-    appendPublishIssues(
-      parsed.error,
-      (path) => zodIssuePath(basePath, path),
-      issues,
-    );
-    return;
-  }
-  for (const finding of inspectWorkshopDymodTavernInstallability({
-    kind: 'regex',
-    content: parsed.data,
-  })) {
-    issues.add(issue(
-      'error',
-      'installation-incompatible',
-      zodIssuePath(basePath, [...finding.path]),
-      finding.message,
-    ));
+  const result = runRulesetSync(tavernJsonImportEntryRuleset, entry);
+  const reportedSchemaPaths = new Set<string>();
+  for (const ruleResult of result.results) {
+    for (const finding of ruleResult.findings) {
+      const contentPath = finding.path.slice(1);
+      const path = entry.type === 'worldbook'
+        ? worldbookPublishIssuePath(basePath, contentPath)
+        : zodIssuePath(basePath, contentPath);
+      if (finding.schemaIssue) {
+        if (reportedSchemaPaths.has(path)) continue;
+        reportedSchemaPaths.add(path);
+      }
+      issues.add(issue(
+        ruleResult.severity === 'warning' ? 'warning' : 'error',
+        finding.schemaIssue ? 'field-invalid' : 'installation-incompatible',
+        path,
+        finding.schemaIssue
+          ? '该字段可写入草稿，但不符合 Workshop 发布约束，需要导入后调整。'
+          : finding.message,
+      ));
+    }
   }
 }
 
@@ -794,7 +743,7 @@ function parseWorldbookEntry(
     },
   }, basePath, issues);
   if (candidate?.type === 'worldbook') {
-    appendWorldbookPublishIssues(candidate, basePath, issues);
+    appendEntryPublishIssues(candidate, basePath, issues);
   }
   return candidate ? Object.freeze({ path: basePath, candidate }) : null;
 }
@@ -940,7 +889,7 @@ function parseRegexEntry(
     },
   }, basePath, issues);
   if (candidate?.type === 'regex') {
-    appendRegexPublishIssues(candidate, basePath, issues);
+    appendEntryPublishIssues(candidate, basePath, issues);
   }
   return candidate ? Object.freeze({ path: basePath, candidate }) : null;
 }

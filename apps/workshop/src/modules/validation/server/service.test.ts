@@ -1,3 +1,8 @@
+import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
+import type {
+  ValidationRuleFindingV1,
+  ValidationSnapshotDataV1,
+} from '@/modules/validation/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -14,7 +19,6 @@ import type {
   PersistedValidationRunRead,
   WorkshopValidationPersistence,
 } from './persistence';
-import { createValidationRulesetRegistry } from './registry';
 import {
   createWorkshopValidationService,
 } from './service';
@@ -24,7 +28,6 @@ import {
   createValidValidationSnapshot,
   validationTestIds,
 } from './test-fixtures';
-import { defineValidationRule } from './types';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 
 const actor: WorkshopActor = {
@@ -427,11 +430,11 @@ describe('Workshop validation service execution fences', () => {
         code: 'VALIDATION_INFRASTRUCTURE_FAILED',
       }),
     });
-    const registry = createValidationRulesetRegistry({
+    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
       rulesetVersion: 'claim-fence-v1',
       rules: [{
         severity: 'error',
-        definition: defineValidationRule({
+        definition: defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
           ruleId: 'test.claim_fence',
           ruleVersion: '1',
           target: 'snapshot',
@@ -613,11 +616,11 @@ describe('Workshop validation service execution fences', () => {
 
   it('never executes a new registry against a claimed legacy ruleset tuple', async () => {
     const evaluate = vi.fn(() => []);
-    const registry = createValidationRulesetRegistry({
+    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
       rulesetVersion: 'current-v2',
       rules: [{
         severity: 'error',
-        definition: defineValidationRule({
+        definition: defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
           ruleId: 'test.current',
           ruleVersion: '2',
           target: 'snapshot',

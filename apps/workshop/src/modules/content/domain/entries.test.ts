@@ -232,6 +232,15 @@ describe('Workshop V1 Regex entries', () => {
 });
 
 describe('Workshop V1 Worldbook entities', () => {
+  it.each(['角色详情:雪', '角色详情：雪', '艾琳·夜风'])(
+    'keeps shipped entity names accepted by the byte schema: %s',
+    (displayName) => {
+      const entity = { displayName, worldbook: createWorldbookEntry(), images: [] };
+      expect(worldbookEntitySchemaV1.safeParse(entity).success).toBe(true);
+      expect(characterEntrySchemaV1.safeParse(entity).success).toBe(true);
+    },
+  );
+
   it('accepts upstream-aligned image metadata for characters and worldbooks', () => {
     const entity = {
       displayName: '道源',

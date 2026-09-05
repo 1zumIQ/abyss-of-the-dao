@@ -20,6 +20,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/cloudflare-waf/src',
   'tooling/cli/src',
   'packages/schema/src',
+  'packages/rule-engine/src',
   'packages/search/src',
   'packages/webmcp/src',
   'packages/ui/src',

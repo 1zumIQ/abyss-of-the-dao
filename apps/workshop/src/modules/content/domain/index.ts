@@ -1,5 +1,4 @@
 export * from './bounded-json';
-export * from './character-name-policy';
 export * from './draft';
 export * from './draft-slices';
 export * from './draft-entry-identity';

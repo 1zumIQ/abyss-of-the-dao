@@ -912,6 +912,37 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
+  it('keeps Registry rejection ahead of malformed artifact decoding', async () => {
+    const descriptor = decodeRegistryDescriptor(
+      fixture.registrySnapshot.descriptorBytes,
+    );
+    const artifacts = [{ ...fixture.transfer, artifactBytes: new Uint8Array() }];
+    const registrySnapshot = {
+      ...fixture.registrySnapshot,
+      descriptorBytes: canonicalBytes({
+        ...descriptor,
+        signature: { ...descriptor.signature, value: 'A'.repeat(86) },
+      }),
+    };
+
+    await expect(transportVerifier().verify({
+      plan: fixture.plan,
+      registrySnapshot,
+      artifacts,
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+      stage: 'registry-snapshot',
+    });
+    await expect(transportVerifier().verify({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts,
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+      stage: 'artifacts',
+    });
+  });
+
   it('rejects a signed Index whose selected Release identity is different', async () => {
     const otherReleaseDocument = {
       ...fixture.releaseDocument,

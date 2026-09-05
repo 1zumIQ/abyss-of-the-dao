@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { Ruleset } from '@daoyuan/rule-engine/engine';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
@@ -15,6 +16,8 @@ import {
   type ValidateDraftCommandV1,
   type ValidationExecutionReportDataV1,
   type ValidationRunReadModelV1,
+  type ValidationRuleFindingV1,
+  type ValidationSnapshotDataV1,
 } from '@/modules/validation/domain';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -29,7 +32,6 @@ import type {
 import {
   encodeValidatedSnapshotSubmissionCandidate,
 } from './submission-projection';
-import type { ValidationRulesetRegistry } from './registry';
 import { runValidationRuleset } from './runner';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
@@ -120,7 +122,7 @@ export type WorkshopValidationExecutionAttemptResult =
 export type CreateWorkshopValidationServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopValidationPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
-  registry: ValidationRulesetRegistry;
+  registry: Ruleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>;
   runTransaction: WorkshopValidationTransactionRunner<Transaction>;
   generateId?: WorkshopValidationIdGenerator;
 }>;
