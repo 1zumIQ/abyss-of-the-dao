@@ -1,7 +1,7 @@
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  encodeWorkshopTavernSnapshotBytesV2,
+  encodeWorkshopTavernSnapshotBytesV3,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
@@ -52,14 +52,18 @@ import {
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernBindingEntry,
   decodeWorkshopTavernLedgerEntry,
   formatWorkshopManagedEntryMarker,
+  formatWorkshopTavernWorldbookEntryName,
+  inspectWorkshopTavernEntryIdentity,
   inspectWorkshopTavernComponentSelectionEntry,
   parseWorkshopManagedEntryMarker,
   toWorkshopTavernInstallationSummary,
   workshopTavernWorldbookName,
+  workshopTavernEntryIdentityCodec,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
@@ -549,6 +553,20 @@ function managedIdentityForWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
   ledger: WorkshopTavernInstallationLedger,
 ): PlanEntryIdentity | null {
+  const metadata = inspectWorkshopTavernEntryIdentity(entry);
+  if (metadata.status === 'invalid') return null;
+  if (metadata.status === 'valid') {
+    const identity = metadata.identity;
+    const inventory = inventoryMaps(ledger).entries.get(
+      entryKey(identity.packageId, identity.entryId),
+    );
+    return inventory !== undefined
+      && identity.version === inventory.version
+      && identity.artifactSha256 === inventory.artifactSha256
+      && identity.kind === inventory.kind
+      ? identity
+      : null;
+  }
   const marker = parseWorkshopManagedEntryMarker(entry.name);
   if (!marker) return null;
   const { releases, entries } = inventoryMaps(ledger);
@@ -660,6 +678,12 @@ function validateRecoverableInventory(
 
   for (const entry of worldbook.entries) {
     if (isControlEntry(entry)) continue;
+    const metadata = inspectWorkshopTavernEntryIdentity(entry);
+    if (metadata.status !== 'missing') {
+      const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
+      if (!identity || !claim(identity.packageId, identity.entryId)) return false;
+      continue;
+    }
     const marker = parseWorkshopManagedEntryMarker(entry.name);
     if (!marker || !claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
@@ -1377,7 +1401,8 @@ function materializeApplySource(
   for (const worldbook of capture.state.worldbooks) {
     for (const entry of worldbook.entries) {
       if (
-        parseWorkshopManagedEntryMarker(entry.name) !== null
+        (inspectWorkshopTavernEntryIdentity(entry).status !== 'missing'
+          || parseWorkshopManagedEntryMarker(entry.name) !== null)
         && !claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)
       ) {
         targetMaterializationFailure(
@@ -1469,7 +1494,7 @@ function materializeApplyTarget(
       const sourceKey = entryKey(pkg.release.packageId, entry.entryId);
       const sourceInventoryEntry = sourceInventory.get(entry.entryId);
       const signed = materialEntries.get(entry.entryId);
-      const marker = material === undefined
+      const marker = material === undefined || entry.kind !== 'regex'
         ? null
         : formatWorkshopManagedEntryMarker({
             title: material.package.displayName,
@@ -1575,10 +1600,19 @@ function materializeApplyTarget(
           tags: [...image.tags],
         }));
       const uid = current?.uid ?? nextFreeUid(usedUids);
+      const entryIdentity = workshopTavernEntryIdentityCodec.encode({
+        ...identity,
+        kind: entry.kind,
+      });
+      const name = formatWorkshopTavernWorldbookEntryName(
+        entryIdentity.data,
+        packageDisplayName,
+        displayName,
+      );
       const target = entry.body.mode === 'preserve-current'
         ? {
             ...current!,
-            ...(marker === null ? {} : { name: marker }),
+            name,
             uid,
             enabled: entry.enabled,
           }
@@ -1586,7 +1620,7 @@ function materializeApplyTarget(
           ? {
               ...projectWorkshopDymodWorldbookToTavernV2(
                 signed.content.worldbook,
-                marker!,
+                name,
                 entry.enabled,
               ),
               uid,
@@ -1595,8 +1629,15 @@ function materializeApplyTarget(
               'worldbook',
               'Signed target Worldbook body is unavailable',
             );
-      assertWritableWorldbookTarget(target);
-      worldbookEntries.push({ identity, entry: target });
+      const managedTarget = {
+        ...target,
+        extra: {
+          ...target.extra,
+          [WORKSHOP_TAVERN_ENTRY_EXTRA_KEY]: entryIdentity,
+        },
+      };
+      assertWritableWorldbookTarget(managedTarget);
+      worldbookEntries.push({ identity, entry: managedTarget });
       inventory.push({
         entryId: entry.entryId,
         kind: entry.kind,
@@ -2458,7 +2499,7 @@ export class WorkshopTavernController {
         type: 'snapshot',
         actionId: message.actionId,
         snapshotId: capture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV2(capture.snapshot),
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV3(capture.snapshot),
       });
     } catch (error) {
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -2796,7 +2837,7 @@ export class WorkshopTavernController {
         kind: 'result',
         sourceSnapshotId: prepared.capture.snapshot.snapshotId,
         snapshotId: finalCapture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV2(finalCapture.snapshot),
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV3(finalCapture.snapshot),
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#emit(emit, {

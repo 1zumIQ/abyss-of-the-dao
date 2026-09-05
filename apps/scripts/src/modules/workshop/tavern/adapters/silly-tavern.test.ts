@@ -252,6 +252,10 @@ describe('SillyTavern Workshop adapter', () => {
   });
 
   it('round-trips every controlled ledger field without exposing unrelated metadata', async () => {
+    const entryIdentity = {
+      schemaVersion: 1,
+      data: { packageId: 'mod:example', entryId: 'example-entry' },
+    };
     const ledger = {
       schemaVersion: 1,
       data: { private: 'ledger' },
@@ -268,6 +272,7 @@ describe('SillyTavern Workshop adapter', () => {
         extra: {
           [WORKSHOP_TAVERN_EXTRA_KEY]: ledger,
           [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: componentSelection,
+          daoyuanWorkshopEntry: entryIdentity,
           anotherExtension: { private: 'must-not-cross-the-adapter' },
         },
       })],
@@ -281,6 +286,7 @@ describe('SillyTavern Workshop adapter', () => {
         extra: {
           [WORKSHOP_TAVERN_EXTRA_KEY]: ledger,
           [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: componentSelection,
+          daoyuanWorkshopEntry: entryIdentity,
         },
       }],
     });
@@ -301,6 +307,7 @@ describe('SillyTavern Workshop adapter', () => {
         extra: {
           [WORKSHOP_TAVERN_EXTRA_KEY]: ledger,
           [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: componentSelection,
+          daoyuanWorkshopEntry: entryIdentity,
         },
       })],
       { render: 'debounced' },

@@ -223,6 +223,7 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
         Object.freeze({
           sourceId: entry.sourceId,
           source: entry.source,
+          managed: entry.managed === null ? null : freezeTree(entry.managed),
         })
       ))),
       regexSources: Object.freeze(snapshot.regexes.map(({ sourceId }) => (

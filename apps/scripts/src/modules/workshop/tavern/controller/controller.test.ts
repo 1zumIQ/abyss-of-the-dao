@@ -1257,6 +1257,199 @@ function tamperBeforeFinalCapture(
 }
 
 describe('Workshop Tavern controller', () => {
+  it.each(['worldbook', 'character'] as const)(
+    'migrates a legacy %s name in place without restoring edited content',
+    async (entryKind) => {
+      const harness = createHarness();
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId, { entryKind }), 'action_install_names_01');
+      const installed = harness.adapter.state.worldbooks[0]!.entries[0]!;
+      const legacyName = `[MOD][Example][1.0.0][${packageId}#${artifactSha256.slice(0, 16)}][${entryId}]`;
+      const legacy = { ...installed, name: legacyName, content: 'my edited content', enabled: false };
+      delete legacy.extra;
+      const legacyLedger = managedLedger(harness.adapter);
+      harness.adapter.state = {
+        ...harness.adapter.state,
+        worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+          ...book,
+          entries: book.entries.map((entry) => entry.uid === installed.uid ? legacy
+            : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? {
+                ...entry,
+                extra: {
+                  ...entry.extra,
+                  [WORKSHOP_TAVERN_EXTRA_KEY]: { schemaVersion: 1, data: legacyLedger },
+                },
+              } : entry),
+        })),
+      };
+      const beforeRead = clone(harness.adapter.state);
+      const snapshot = await capture(harness);
+      expect(harness.adapter.state).toEqual(beforeRead);
+      expect(snapshot.worldbookEntries[0]?.managed).toMatchObject({ packageId, entryId, kind: entryKind });
+      await apply(harness, plan(snapshot.snapshotId, {
+        entryKind, enabled: false, bodyMode: 'preserve-current',
+      }), 'action_migrate_names_01', []);
+      const migrated = harness.adapter.state.worldbooks[0]!.entries[0]!;
+      expect(migrated).toEqual({
+        ...legacy,
+        name: '[MOD][Example][1.0.0][示例世界书]',
+        extra: {
+          daoyuanWorkshopEntry: {
+            schemaVersion: 1,
+            data: { packageId, version: '1.0.0', artifactSha256, entryId, kind: entryKind },
+          },
+        },
+      });
+      const next = await capture(harness);
+      await apply(harness, plan(next.snapshotId, {
+        entryKind, enabled: false, bodyMode: 'preserve-current',
+      }), 'action_repeat_names_01', []);
+      expect(harness.adapter.state.worldbooks[0]!.entries).toHaveLength(3);
+      expect(harness.adapter.state.worldbooks[0]!.entries[0]).toEqual(migrated);
+    },
+  );
+
+  it('uses entry metadata after a display rename and rejects conflicting metadata', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, plan(initial.snapshotId), 'action_install_metadata_01');
+    const installed = harness.adapter.state.worldbooks[0]!.entries[0]!;
+    expect(installed.name).toBe('[MOD][Example][1.0.0][示例世界书]');
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+        ...book,
+        entries: book.entries.map((entry) => entry.uid === installed.uid
+          ? { ...entry, name: 'my readable name' } : entry),
+      })),
+    };
+    const renamed = await capture(harness);
+    expect(renamed.worldbookEntries[0]?.managed).toMatchObject({ packageId, entryId, artifactSha256 });
+    expect(renamed.diagnostics).toEqual([]);
+    expect(await readWorkshopTavernRuntimeEntities(harness.adapter)).toMatchObject([{ entryId }]);
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+        ...book,
+        entries: book.entries.map((entry) => entry.uid === installed.uid ? {
+          ...entry,
+          name: `[MOD][Example][1.0.0][${packageId}#${artifactSha256.slice(0, 16)}][${entryId}]`,
+          extra: { daoyuanWorkshopEntry: { schemaVersion: 999, data: {} } },
+        } : entry),
+      })),
+    };
+    await expect(readWorkshopTavernRuntimeEntities(harness.adapter))
+      .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
+    const invalid = await capture(harness);
+    const before = harness.adapter.calls.length;
+    await expect(prepare(harness, plan(invalid.snapshotId)))
+      .rejects.toThrow('Expected prepared');
+    expect(harness.adapter.calls).toHaveLength(before);
+  });
+
+  it('keeps same-named entries distinct and preserves brackets in their titles', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    const originalPlan = plan(initial.snapshotId);
+    const originalPackage = originalPlan.target.packages[0]!;
+    const entryIds = [entryId, managedRegexEntryIds[0]];
+    const selectedPlan = workshopTavernApplyPlanSchemaV1.parse({
+      ...originalPlan,
+      target: {
+        ...originalPlan.target,
+        packages: [{
+          ...originalPackage,
+          entries: entryIds.map((entryId) => ({ ...originalPackage.entries[0]!, entryId })),
+        }],
+      },
+    });
+    for (const entryId of entryIds) registerSignedEntry(originalPackage.release, entryId, {
+      entryId, kind: 'worldbook', defaultEnabled: true,
+      content: { displayName: '示例[同名]', images: [], worldbook: signedWorldbook() },
+    });
+    await apply(harness, selectedPlan, 'action_install_same_names_01');
+    const snapshot = await capture(harness);
+    expect(snapshot.worldbookEntries.map(({ entry }) => entry.name))
+      .toEqual(['[MOD][Example][1.0.0][示例[同名]]', '[MOD][Example][1.0.0][示例[同名]]']);
+    expect(snapshot.worldbookEntries.map(({ managed }) => managed?.entryId)).toEqual(entryIds);
+    expect(new Set(snapshot.worldbookEntries.map(({ entry }) => entry.uid)).size).toBe(2);
+    await apply(harness, removalPlan(snapshot.snapshotId, [packageId]), 'action_remove_same_names_01', []);
+    expect(harness.adapter.state.worldbooks[0]!.entries).toHaveLength(2);
+  });
+
+  it.each(['hash', 'kind', 'duplicate'] as const)(
+    'rejects %s contradictions in entry metadata without writing',
+    async (contradiction) => {
+      const harness = createHarness();
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), 'action_install_contradiction_01');
+      const installed = harness.adapter.state.worldbooks[0]!.entries[0]!;
+      harness.adapter.state = {
+        ...harness.adapter.state,
+        worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+          ...book,
+          entries: contradiction === 'duplicate'
+            ? [...book.entries, { ...installed, uid: 100 }]
+            : book.entries.map((entry) => entry.uid !== installed.uid ? entry : {
+                ...entry,
+                extra: { daoyuanWorkshopEntry: {
+                  schemaVersion: 1,
+                  data: {
+                    packageId, version: '1.0.0', entryId,
+                    artifactSha256: contradiction === 'hash'
+                      ? `${artifactSha256.slice(0, 16)}${'b'.repeat(48)}` : artifactSha256,
+                    kind: contradiction === 'kind' ? 'character' : 'worldbook',
+                  },
+                } },
+              }),
+        })),
+      };
+      const snapshot = await capture(harness);
+      const before = harness.adapter.calls.length;
+      await expect(prepare(harness, plan(snapshot.snapshotId))).rejects.toThrow('Expected prepared');
+      expect(harness.adapter.calls).toHaveLength(before);
+      await expect(readWorkshopTavernRuntimeEntities(harness.adapter))
+        .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
+    },
+  );
+
+  it.each(['preflight', 'readback'] as const)(
+    'detects metadata loss during %s',
+    async (phase) => {
+      const harness = createHarness();
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), 'action_install_metadata_loss_01');
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }), []);
+      const removeMetadata = () => {
+        harness.adapter.state = {
+          ...harness.adapter.state,
+          worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+            ...book,
+            entries: book.entries.map((entry) => {
+              if (!entry.name.startsWith('[MOD]')) return entry;
+              const withoutMetadata = { ...entry };
+              delete withoutMetadata.extra;
+              return withoutMetadata;
+            }),
+          })),
+        };
+      };
+      harness.adapter.calls.length = 0;
+      if (phase === 'preflight') removeMetadata();
+      else tamperBeforeFinalCapture(harness.adapter, removeMetadata);
+      await harness.send({
+        ...frameBase(), type: 'apply-prepared',
+        actionId: 'action_apply_metadata_loss_01', previewId: prepared.previewId,
+      });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: phase === 'preflight' ? 'stale' : 'partial-apply',
+        partial: phase === 'readback',
+      });
+      if (phase === 'preflight') expect(harness.adapter.calls).toEqual([]);
+    },
+  );
+
   it('pins the modal session and permanently invalidates a role switch', async () => {
     const harness = createHarness();
     await harness.controller.pinCurrentCharacter(
@@ -2114,6 +2307,9 @@ describe('Workshop Tavern controller', () => {
       }],
     );
     const managedName = `DaoYuan Workshop · ${installationId}`;
+    const retainedUid = (await capture(harness)).worldbookEntries.find(
+      ({ managed }) => managed?.packageId === secondPackageId,
+    )!.entry.uid;
     harness.adapter.state = {
       ...harness.adapter.state,
       worldbooks: harness.adapter.state.worldbooks.map((worldbook) => (
@@ -2121,7 +2317,7 @@ describe('Workshop Tavern controller', () => {
           ? {
               ...worldbook,
               entries: worldbook.entries.map((candidate) => (
-                candidate.name.includes(secondPackageId)
+                candidate.uid === retainedUid
                   ? { ...candidate, content: 'retained local Worldbook body' }
                   : candidate
               )),
@@ -2136,7 +2332,7 @@ describe('Workshop Tavern controller', () => {
     };
     const retainedBefore = structuredClone(harness.adapter.state.worldbooks
       .find(({ name }) => name === managedName)?.entries
-      .find(({ name }) => name.includes(secondPackageId)));
+      .find(({ uid }) => uid === retainedUid));
     if (retainedBefore === undefined) {
       throw new TypeError('Expected retained package entry');
     }
@@ -2168,7 +2364,7 @@ describe('Workshop Tavern controller', () => {
     ]);
     expect(harness.adapter.state.worldbooks
       .find(({ name }) => name === managedName)?.entries
-      .find(({ name }) => name.includes(secondPackageId)))
+      .find(({ uid }) => uid === retainedUid))
       .toEqual(retainedBefore);
     expect(harness.adapter.state.regexes.find(
       ({ id }) => id === managedRegexIds[0],
@@ -2425,7 +2621,7 @@ describe('Workshop Tavern controller', () => {
       worldbooks: adapter.state.worldbooks.map((worldbook) => ({
         ...worldbook,
         entries: worldbook.entries.map((candidate) => (
-          candidate.name.includes(`[${entryId}]`)
+          candidate.name.startsWith('[MOD]')
             ? {
                 ...candidate,
                 strategy: {
