@@ -3,8 +3,11 @@ import 'server-only';
 import {
   agentKnowledgeErrorResponseCodec,
   agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchPageInputSchema,
   type AgentKnowledgeErrorCode,
   type AgentKnowledgeSearchInput,
+  type AgentKnowledgeSearchPageInput,
+  type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
 } from '@daoyuan/catalog/agent-knowledge';
 import {
@@ -15,6 +18,8 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 
 import {
   searchWikiAgentCatalogKnowledge,
+  searchWikiAgentCatalogKnowledgePage,
+  WikiAgentKnowledgeSearchInvalidCursorError,
   WikiAgentKnowledgeSearchUnavailableError,
 } from './search';
 
@@ -38,6 +43,14 @@ type WikiAgentKnowledgeSearchExecutor = (
 export type WikiAgentKnowledgeSearchHttpOptions = Readonly<{
   environment?: Record<string, string | undefined>;
   search?: WikiAgentKnowledgeSearchExecutor;
+}>;
+
+export type WikiAgentKnowledgeSearchPageHttpOptions = Readonly<{
+  environment?: Record<string, string | undefined>;
+  search?: (
+    input: AgentKnowledgeSearchPageInput,
+    request?: Request,
+  ) => Promise<AgentKnowledgeSearchPageResponse>;
 }>;
 
 function jsonResponse(value: unknown, status: number): Response {
@@ -65,13 +78,13 @@ function notAvailable(): Response {
   return errorResponse(404, 'NOT_AVAILABLE', 'Wiki knowledge search is not available.');
 }
 
-function readSearchInput(url: URL):
-  | Readonly<{ status: 'success'; input: AgentKnowledgeSearchInput }>
+function readSearchInput(url: URL, paginated: boolean):
+  | Readonly<{ status: 'success'; input: AgentKnowledgeSearchPageInput }>
   | Readonly<{ status: 'invalid-request' }>
   | Readonly<{ status: 'not-available' }> {
   for (const key of url.searchParams.keys()) {
     if (
-      !ALLOWED_QUERY_PARAMETERS.has(key)
+      (!ALLOWED_QUERY_PARAMETERS.has(key) && !(paginated && key === 'cursor'))
       || url.searchParams.getAll(key).length !== 1
     ) {
       return { status: 'invalid-request' };
@@ -91,22 +104,25 @@ function readSearchInput(url: URL):
   ) {
     return { status: 'invalid-request' };
   }
-  const decoded = agentKnowledgeSearchInputSchema.safeParse({
+  const schema = paginated ? agentKnowledgeSearchPageInputSchema : agentKnowledgeSearchInputSchema;
+  const decoded = schema.safeParse({
     query: url.searchParams.get('query'),
     ...(url.searchParams.has('scope')
       ? { scope: url.searchParams.get('scope') }
       : {}),
     version,
     ...(rawLimit === null ? {} : { limit: Number(rawLimit) }),
+    ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor') } : {}),
   });
   return decoded.success
     ? { status: 'success', input: decoded.data }
     : { status: 'invalid-request' };
 }
 
-export async function getWikiAgentKnowledgeSearchResponse(
+async function getSearchResponse(
   request: Request,
-  options: WikiAgentKnowledgeSearchHttpOptions = {},
+  options: WikiAgentKnowledgeSearchHttpOptions | WikiAgentKnowledgeSearchPageHttpOptions,
+  paginated: boolean,
 ): Promise<Response> {
   let enabled = false;
   try {
@@ -116,17 +132,21 @@ export async function getWikiAgentKnowledgeSearchResponse(
   }
   if (!enabled) return notAvailable();
 
-  const decoded = readSearchInput(new URL(request.url));
+  const decoded = readSearchInput(new URL(request.url), paginated);
   if (decoded.status === 'invalid-request') return invalidRequest();
   if (decoded.status === 'not-available') return notAvailable();
 
   try {
-    const response = await (options.search ?? searchWikiAgentCatalogKnowledge)(
+    const search = options.search ?? (paginated
+      ? searchWikiAgentCatalogKnowledgePage
+      : searchWikiAgentCatalogKnowledge);
+    const response = await search(
       decoded.input,
       request,
     );
     return jsonResponse(response, 200);
   } catch (error) {
+    if (error instanceof WikiAgentKnowledgeSearchInvalidCursorError) return invalidRequest();
     if (error instanceof WikiAgentKnowledgeSearchUnavailableError) {
       return error.reason === 'stale-resource'
         ? errorResponse(
@@ -146,4 +166,18 @@ export async function getWikiAgentKnowledgeSearchResponse(
       'Wiki knowledge search is temporarily unavailable.',
     );
   }
+}
+
+export async function getWikiAgentKnowledgeSearchResponse(
+  request: Request,
+  options: WikiAgentKnowledgeSearchHttpOptions = {},
+): Promise<Response> {
+  return getSearchResponse(request, options, false);
+}
+
+export async function getWikiAgentKnowledgeSearchPageResponse(
+  request: Request,
+  options: WikiAgentKnowledgeSearchPageHttpOptions = {},
+): Promise<Response> {
+  return getSearchResponse(request, options, true);
 }

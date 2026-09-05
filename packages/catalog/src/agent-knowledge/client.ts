@@ -2,17 +2,22 @@ import {
   agentKnowledgeErrorResponseCodec,
   agentKnowledgeReadInputSchema,
   agentKnowledgeReadResponseCodec,
-  agentKnowledgeSearchInputSchema,
-  agentKnowledgeSearchResponseCodec,
+  agentKnowledgeSearchPageInputSchema,
+  agentKnowledgeSearchPageResponseCodec,
   type AgentKnowledgeErrorCode,
   type AgentKnowledgeReadResponse,
   type AgentKnowledgeResult,
-  type AgentKnowledgeSearchResponse,
+  type AgentKnowledgeSearchPageResponse,
 } from './contracts';
 import {
-  AGENT_KNOWLEDGE_SEARCH_API_PATH,
+  AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH,
   parseAgentKnowledgeCanonicalPath,
 } from './paths';
+import {
+  decodeAgentKnowledgeSearchCursor,
+  matchesAgentKnowledgeSearchCursor,
+  type AgentKnowledgeSearchCursor,
+} from './search-cursor';
 
 export type WikiAgentKnowledgeFetch = (
   input: RequestInfo | URL,
@@ -110,6 +115,7 @@ function assertSearchResultIdentity(
     || target.version !== result.version
     || target.version !== expectedVersion
     || target.title !== result.title
+    || (result.kind === 'lore' && target.kind === 'lore' && target.category !== result.category)
     || (expectedScope !== 'all' && expectedScope !== resultScope)
   ) {
     throw new WikiAgentKnowledgeClientError(
@@ -124,14 +130,28 @@ export async function searchWikiAgentKnowledge(
   input: unknown,
   options: WikiAgentKnowledgeClientOptions,
   signal?: AbortSignal,
-): Promise<AgentKnowledgeSearchResponse> {
-  const decodedInput = agentKnowledgeSearchInputSchema.parse(input);
+): Promise<AgentKnowledgeSearchPageResponse> {
+  const decodedInput = agentKnowledgeSearchPageInputSchema.parse(input);
+  let cursor: AgentKnowledgeSearchCursor | undefined;
+  if (decodedInput.cursor !== undefined) {
+    try {
+      cursor = decodeAgentKnowledgeSearchCursor(decodedInput.cursor);
+      if (!matchesAgentKnowledgeSearchCursor(cursor, decodedInput)) {
+        throw new TypeError('Mismatched Wiki search continuation');
+      }
+    } catch (error) {
+      throw new WikiAgentKnowledgeClientError(
+        'INVALID_REQUEST', 'Invalid Wiki knowledge search continuation.', null, { cause: error },
+      );
+    }
+  }
   const origin = resolveOrigin(options.origin);
-  const url = new URL(AGENT_KNOWLEDGE_SEARCH_API_PATH, origin);
+  const url = new URL(AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH, origin);
   url.searchParams.set('query', decodedInput.query);
   url.searchParams.set('scope', decodedInput.scope);
   url.searchParams.set('version', decodedInput.version);
   url.searchParams.set('limit', String(decodedInput.limit));
+  if (decodedInput.cursor !== undefined) url.searchParams.set('cursor', decodedInput.cursor);
 
   const response = await resolveFetch(options.fetch)(url, {
     method: 'GET',
@@ -142,7 +162,7 @@ export async function searchWikiAgentKnowledge(
   const value = await readJson(response);
   if (!response.ok) return throwResponseError(response, value);
 
-  const decoded = agentKnowledgeSearchResponseCodec.safeDecode(value);
+  const decoded = agentKnowledgeSearchPageResponseCodec.safeDecode(value);
   if (
     !decoded.success
     || decoded.data.data.query !== decodedInput.query
@@ -163,6 +183,39 @@ export async function searchWikiAgentKnowledge(
       decodedInput.version,
       decodedInput.scope,
       response.status,
+    );
+  }
+  const page = decoded.data.data;
+  const offset = cursor?.offset ?? 0;
+  try {
+    const end = offset + page.results.length;
+    if (
+      (cursor !== undefined && offset >= page.total)
+      || page.results.length !== Math.min(decodedInput.limit, page.total - offset)
+      || new Set(page.results.map(({ canonicalPath }) => canonicalPath)).size !== page.results.length
+      || (page.nextCursor === null) !== (end === page.total)
+    ) {
+      throw new TypeError('Inconsistent Wiki search page');
+    }
+    if (page.nextCursor !== null) {
+      const next = decodeAgentKnowledgeSearchCursor(page.nextCursor);
+      if (
+        !matchesAgentKnowledgeSearchCursor(next, decodedInput)
+        || next.offset !== end
+        || (cursor && (
+          next.searchRevision !== cursor.searchRevision
+          || JSON.stringify(next.resources) !== JSON.stringify(cursor.resources)
+        ))
+      ) {
+        throw new TypeError('Inconsistent Wiki search continuation');
+      }
+    }
+  } catch (error) {
+    throw new WikiAgentKnowledgeClientError(
+      'INVALID_RESPONSE',
+      'Wiki knowledge service returned an inconsistent page.',
+      response.status,
+      { cause: error },
     );
   }
   return decoded.data;
