@@ -1,13 +1,47 @@
 ---
 feature: workshop-rule-engine
-status: in-progress
+status: delivered
 updated: 2026-09-05
 branch: dev-cf
+commits: eb25df36c682aab64cc742792d04ffe7db8fcb2c..d8123455a949d23e246561672da6763148e799c2
 ---
 
 # Workshop 共用规则引擎
 
 ## Report
+
+**What was built** — 新增 `@daoyuan/rule-engine/engine`，提供共同的 rule 定义、保留源 rule
+身份的 scope binding、版本化有序 ruleset、同步/异步执行、严重级别统计、遇错停止和失败归属。
+编辑器、Tavern JSON 导入、作者完整校验及安装产物验证已经使用该核心；旧服务端 registry/types
+及重复 entry 判断已移除。服务端仍拥有 Snapshot 冻结、整规则预算、lease 和原 V1 报告。
+
+公共 worldbook/Regex 字段 schema 收敛到 Catalog 窄 leaf，作者 source images 与公开图片外壳
+保留各自职责。Tavern inspector 和实际 projector 通过各自 ruleset 使用同一条可安装性 rule，
+复用同次目标解析结果。安装原验证链拆成 15 条规则、10 个具体阶段 ruleset，原有 codec、Crypto、
+受限 ZIP 和资源 parser 继续作为能力函数；Controller 的会话、CAS、写入顺序和完整读回不变。
+
+各 ruleset 的差异显式登记：编辑器/作者启用角色冒号限制，安装按用户确认不选用，保留存量
+签名包安装；导入继续把发布格式问题作为 warning、安装不兼容作为 error。没有变更 shipped
+schema、签名、数据库、报告或跨 realm 协议，没有新增 DSL、动态插件、规则依赖图或通用事务框架。
+
+**Verification** —
+
+- PASS `pnpm check`：56/56 tasks（18 cache hits）；Rule Engine 36 tests，Catalog 43 files / 271 tests，Scripts 52 files / 572 tests，Workshop 525 files / 4140 tests，Workflow 9 tests，Cloudflare Workflow 36 tests，verification 10 files / 107 tests；相关 typecheck/lint 全部通过。Wiki 1613 passed / 34 按配置 skipped，Catalog Data 309 passed / 1 provider skipped。
+- PASS `pnpm validate:module-boundaries`：3536 production sources。
+- PASS `pnpm --filter @daoyuan/verification exec vitest run --config vitest.config.ts tests/workshop-public-initial-graph.test.ts`：19 tests，包含引擎独立于业务/平台、编辑器/导入不带 server/ZIP/transport/Worker 的静态闭包。
+- PASS `pnpm build:cloudflare`：5/5 tasks（1 cache hit）。
+- PASS `pnpm build:vercel`：5/5 tasks（1 cache hit）。构建后逐项确认并恢复 20 个仅 `generatedAt` 变化的生成文件；未纳入业务变更。
+- PASS 最终实现提交的 `pnpm check:affected` pre-commit：42/42 tasks（23 cache hits），源代码再次通过相关静态和业务测试。`git diff eb25df36c682aab64cc742792d04ffe7db8fcb2c..d8123455a949d23e246561672da6763148e799c2 --check` 通过。
+- 定向回归另有编辑器/导入 40、作者执行/持久化 86、共享字段/投影 15、真实签名 transport 26，均纳入后续全仓验证；同步嵌套 scope 失败不启动后续输入、整绑定预算/通知、签名安全阶段与历史冒号包兼容都有行为证据。
+- PASS 集成后 fresh independent review：对以上固定范围分别检查规格符合性、正确性、代码库一致性和复杂度，无 critical 或 actionable finding。
+- 未运行真实 Tavern/browser E2E、远端 provider 测试、push、部署、CDN 发布或远端写入。
+
+**Journey log** —
+
+- 先区分规则定义、输入/定位 binding 与执行阶段，使单 entry 和完整 Snapshot 共用源 rule，避免复制 wrapper 定义或引入万能 Context。
+- 同步 scope 必须有明确执行能力，不能先挂起整条异步链再拒绝 Promise；最终用显式同步入口与共同遍历保留失败边界。
+- 安装检查按真实信任阶段选取 ruleset，保留 decoder/ZIP 能力和原错误投影；没有把整个 verifier 包成巨型 rule，也没有把 CAS/写入改成规则流水线。
+- 依赖变化限定为新 workspace 和消费链接；lockfile 保留原第三方版本及 peer resolution，未夹带升级。
 
 ## [S1] Problem
 
@@ -114,5 +148,5 @@ rule/ruleset 组织形式。不同阶段可以选择不同规则与严重级别�
   Tavern rule 无重复定义；旧 server registry/types 删除，报告与草稿行为保持 (covers: S2.2, S2.3; depends: T1, T2)
 - [x] T4: 迁移安装产物检查为分阶段 ruleset — acceptance: 主要格式/签名/内容/资源/库存检查
   有明确 rule 身份并由共同引擎执行，安全顺序、历史包和异常 contract 保持 (covers: S2.4; depends: T1, T2)
-- [ ] T5: 完成跨入口验证、构建与独立审查 — acceptance: 新鲜门禁有最终结果，复用与静态闭包
+- [x] T5: 完成跨入口验证、构建与独立审查 — acceptance: 新鲜门禁有最终结果，复用与静态闭包
   有证据，独立审查四项通过且没有不合理复杂度 (covers: S2.5; depends: T3, T4)
