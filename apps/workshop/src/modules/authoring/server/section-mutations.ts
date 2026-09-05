@@ -4,13 +4,14 @@ import {
   convertDraftEntry,
   createDraftEntry,
   createdDraftEntrySchemaV1,
-  deleteDraftEntry,
+  deleteDraftEntries,
   importDraftEntries,
   reorderDraftEntries,
   updateDraftEntry,
   type ConvertDraftEntryCommandV1,
   type CreateDraftEntryCommandV1,
   type CreatedDraftEntry,
+  type DeleteDraftEntriesCommandV1,
   type DeleteDraftEntryCommandV1,
   type ImportDraftEntriesCommandV1,
   type ReorderDraftEntriesCommandV1,
@@ -350,17 +351,33 @@ export async function deleteWorkshopDraftEntry(
   command: DeleteDraftEntryCommandV1,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
+  return deleteWorkshopDraftEntries(actor, transaction, {
+    schemaVersion: command.schemaVersion,
+    data: {
+      draftId: command.data.draftId,
+      expectedRevision: command.data.expectedRevision,
+      entryIds: [command.data.entryId],
+    },
+  }, options);
+}
+
+export async function deleteWorkshopDraftEntries(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: DeleteDraftEntriesCommandV1,
+  options: WorkshopSectionMutationOptions = {},
+): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   return (await mutate(transaction, {
     actor,
     draftId: command.data.draftId,
     expectedRevision: command.data.expectedRevision,
     reduce: (currentDraft) => ({
-      draft: deleteDraftEntry(currentDraft, command.data.entryId),
-      changedSlices: entrySlices([command.data.entryId], true),
+      draft: deleteDraftEntries(currentDraft, command.data.entryIds),
+      changedSlices: entrySlices(command.data.entryIds, true),
       identityDelta: {
         ...EMPTY_IDENTITY_DELTA,
-        deletedEntryIds: [command.data.entryId],
+        deletedEntryIds: command.data.entryIds,
       },
       result: null,
     }),

@@ -570,7 +570,8 @@ export class DraftMutationCoordinator {
             ? 'clean'
             : 'dirty';
         } catch (reloadError) {
-          if (reloadError instanceof DraftRevisionConflictError) throw reloadError;
+          // The mutation revision has already been accepted. Even an invalid
+          // refresh revision cannot undo that acknowledgement.
           this.#block(
             reloadId,
             `操作已经完成，但无法刷新本地内容：${errorMessage(reloadError)}`,
