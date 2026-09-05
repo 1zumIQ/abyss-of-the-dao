@@ -1,9 +1,9 @@
 ---
 feature: workshop-entry-bulk-delete
-status: in-progress
+status: delivered
 updated: 2026-09-06
 branch: preview-cf
-commits: db875d0814dd69ec7dc820d820e0d01bb8eea975..86f822dbd84bb2805976993a0ecefbb5c3f6d47f
+commits: db875d0814dd69ec7dc820d820e0d01bb8eea975..64562f8b784782933bb5eee846159ed8be8bb637
 ---
 
 # Workshop 草稿条目批量删除
@@ -11,8 +11,11 @@ commits: db875d0814dd69ec7dc820d820e0d01bb8eea975..86f822dbd84bb2805976993a0ecef
 ## Report
 
 **What was built** — 草稿条目列表新增批量选择、逐项勾选、全选当前筛选结果及确认删除。
-切换搜索或类型筛选清空选择，取消确认保留选择；退出后恢复原有排序与编辑。批量模式
-展开列表宽度，操作栏在长列表中保持可达；键盘选择、弹窗焦点返回和移动端避让均已验证。
+切换搜索或类型筛选清空选择，取消确认保留选择；退出后恢复原有排序与编辑。未打开条目
+时列表使用完整宽度，打开或加载条目后根据工作区实际宽度切换主从双列或独立详情。
+桌面列表保留 badge 与名称两行层次，手机将两者同行；手机多选工具栏也收为一行，
+以删除按钮显示选择数量，并暂时收起创建与导入入口。详情标题不再被操作按钮挤成竖排。
+操作栏在长列表中保持可达；键盘选择、焦点返回、加载、返回列表和名称保留均已验证。
 
 集合 DELETE 复用既有授权、事务、revision-CAS、slice 与 quota 写入。单删和批删共用
 同一 domain 与 server 实现，一次删除只推进一次 revision，存活条目、图片资源、历史
@@ -38,6 +41,12 @@ identity ledger 和已发布版本保持。请求失败、冲突及已提交但�
 - PASS `node /tmp/daoyuan-entry-bulk-qa/long-list-qa.mjs`：390/1440 宽度、57 条目的
   列表末尾仍可直接命中删除按钮并打开确认框。
 - PASS `QA_SCENARIOS=stale-reload,reload-failure,conflict,failure node /tmp/daoyuan-entry-bulk-qa/browser-qa.mjs`：修正后的四个浏览器场景，旧 revision 回读明确显示删除完成并禁止继续写入。
+- PASS 2026-09-06 布局 amendment：`node /tmp/daoyuan-entry-bulk-qa/polish-proof.mjs`
+  在 320/390/768/1024/1280/1440 六宽度证明手机 badge/名称和多选操作栏同行、桌面
+  两行、未选条目的全宽列表、标题与按钮不重叠、延迟 GET 加载可见、返回焦点和未创建
+  名称保留；无横向溢出、console 错误或外部请求。既有 browser-qa 与 long-list-qa
+  全部重验通过，EntryWorkspace 36 tests 通过，最终样式提交的完整 gate 仍为
+  36/36 tasks、527 files / 4,213 tests。新增范围的 fresh 独立审查四项通过、无 finding。
 - PASS reviewed range `git diff --check`。完整独立审查及增量复审确认规格、正确性、
   一致性、复杂度四项均通过，唯一 P2 已关闭；审查时验证及本地服务均已退出。
 - 浏览器使用真实组件、样式、coordinator、HTTP client 和 Zod 解码，Next 适配及 API
@@ -55,6 +64,9 @@ identity ledger 和已发布版本保持。请求失败、冲突及已提交但�
 - 初审发现写入已成功但旧 revision 回读被当作普通冲突。先复现缺失完成提示，再移除
   coordinator 回读 catch 中错误的特殊重抛，复用既有 committed/reloadFailed 语义；
   UI 与 Agent 两个公开行为的回归、完整门禁及独立复审均通过。
+- 移动多选反馈要求桌面继续两行、手机同行；结合截图与真实几何确认，空白和标题挤压
+  来自过早按视口展开双列。由工作区容器决定主从布局，复用既有状态压缩移动操作栏，
+  没有增加 JS 尺寸监听或布局状态。
 
 ## [S1] Problem
 
@@ -131,6 +143,6 @@ identity ledger 和已发布版本保持。请求失败、冲突及已提交但�
   回读失败安全，复用自动保存与焦点机制 (covers: S2.1, S2.2, S2.3)
 - [x] T3: 完成验证与独立复杂度审查 — acceptance: 检查全部有最终结果，桌面/移动端
   有行为和截图证据，审查无阻塞项或不必要复杂度 (covers: S2.3; depends: T1, T2)
-- [ ] T4: 收敛条目页布局与移动多选密度 — acceptance: 桌面保留两行条目信息，手机
+- [x] T4: 收敛条目页布局与移动多选密度 — acceptance: 桌面保留两行条目信息，手机
   badge/名称和多选操作栏各自同行；窄桌面详情不被按钮挤压，列表/详情/加载/返回和
   多选行为保持，几何与独立复杂度审查通过 (covers: S2.1, S2.3)
