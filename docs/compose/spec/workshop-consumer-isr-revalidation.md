@@ -1,11 +1,12 @@
 ---
 feature: workshop-consumer-isr-revalidation
-status: in-progress
-updated: 2026-09-05
+status: delivered
+updated: 2026-09-06
 branch: codex/workshop-long-lived-isr
+commits: 60700c4b8d44c420146ed854317be5c726595781..21f6df01cf368ce689446a4252cbd52faae954fd
 ---
 
-# Workshop 公开目录 ISR 与 Registry Generation 刷新
+# Workshop 公开页面 ISR 与 Registry Generation 刷新
 
 > 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
 
@@ -15,6 +16,48 @@ branch: codex/workshop-long-lived-isr
 > 下文 S1 保留最初问题背景，S3/S4 的统一失效边界和发布 Workflow 仍然适用。
 
 ## Report
+
+**What was built** — 四类公开 Registry 页面统一使用一年 Edge ISR TTL。首次 scheduled reconciliation
+没有处理内容变更时保留缓存，纯 descriptor 续期和只接管续期请求也保留缓存；内容发布与同一消息
+的重投仍在 continuation handoff/ack 前执行统一 consumer layout 失效。发布 Workflow、显式部署
+reconciliation、操作 smoke、浏览器 SWR 与会话新鲜度继续使用原有 owner。
+
+变化判定由 maintenance 的内部 summary 表达，Queue 原生 attempts 承担同一消息的失败恢复线索。
+实现没有新增依赖、数据库/Queue schema、缓存状态表或独立重试框架。自动重试耗尽后的恢复仍使用
+现有 DLQ 或显式 reconciliation；普通无变化 Cron 不再替旧消息反复 purge，一年 TTL 是用户明确选择。
+
+**Verification** —
+
+- RED：修改生产逻辑前，maintenance/consumer 聚焦回归 38 项中 9 项按预期失败；其中四项直接证明
+  无变化检查/纯续期会错误清空缓存，其余为新增变化分类契约。
+- PASS：`pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/platform/providers/cloudflare/registry-metadata-consumer.test.ts src/modules/registry/server/publication/maintenance.test.ts src/app/workshop/public-page-routes.test.tsx src/platform/providers/cloudflare/cleanup-consumers.test.ts`，4 文件/65 测试。
+- PASS：改动 TS/TSX 的聚焦 ESLint，`--max-warnings=0`。
+- PASS：`pnpm --filter @daoyuan/workshop exec vitest run --config vitest.workers.config.ts src/app/cloudflare-worker.workers.test.ts src/platform/providers/cloudflare/workflows/publication.workers.test.ts`，2 文件/15 测试。
+- PASS：`pnpm check`，56/56 tasks（50 cached），Workshop unit 527 文件/4200 测试、
+  Workflow 8 文件/9 测试、Cloudflare Workers 7 文件/38 测试；包含 typecheck、lint 和 module boundaries。
+- PASS：`pnpm build:cloudflare` 与 `pnpm build:vercel`，各 5/5 tasks（各 4 cached，Workshop 实际构建）。
+  Cloudflare 四条目标路由均输出 `31536000s`；Vercel 维持运行时渲染和原有构建 fence。
+- PASS：`pnpm --filter @daoyuan/workshop verify:http-semantics`，有效目录/package/release/publisher
+  为 200，disabled 与缺失目标为 404，无重定向退化。
+- PASS：`pnpm --filter @daoyuan/workshop verify:next-build-budgets --assume-fresh`，公开页与维护入口
+  无禁止的能力依赖；`git diff --check` 通过。
+- PASS：实现提交 pre-commit 的 `pnpm check:affected`，30/30 cached tasks。
+- PASS：fresh reviewer 对 reviewed range 分别完成 spec compliance、correctness/security/data integrity、
+  codebase consistency 与新增复杂度审查，四项全部通过，无未解决 critical finding；未重复运行已通过的重型检查。
+- 本次没有部署、push、调用远端 Queue/maintenance/purge 或修改 Neon/R2；线上缓存留存和真实失效
+  尚未实测。
+
+**Journey log** —
+
+1. 保留最初交付的 request-context 边界：通过真实默认 Vinext fetch 调用私有 route，使用包含
+   route group 的 consumer layout pattern，避免无上下文 no-op 或漏掉嵌套页面。
+2. 页面投影只消费 Index 和经校验的 contentBaseUrl。descriptor 续期复用两者，不能用
+   generation 更新或成功请求数量代替页面内容变化。
+3. 仅看本轮变化会漏掉“上一轮提交成功，purge/后续步骤失败”的恢复。原生 attempts 足以保住
+   同一 Queue 消息的重投语义，无需新建持久化缓存状态。
+4. 显式 card_manifest reconciliation 同时服务部署与已有 smoke，继续保留其主动失效语义。
+5. 长 TTL 的剩余取舍是重试耗尽后的恢复：沿用现有 DLQ/显式操作，并在设计中说明新 Cron 不再
+   无条件补刷。
 
 ## [S1] Problem
 
@@ -136,6 +179,6 @@ request-time Registry 成本。
 
 ## Tasks
 
-- [ ] T1: 统一四类公开页面的一年 TTL — acceptance: 四条 route 声明和 Cloudflare 构建输出均为 31_536_000 秒，目录 provider fence/现有路由行为保持 (covers: S2, S6)
-- [ ] T2: 区分例行检查与需恢复的页面失效 — acceptance: 首次无内容变化的定时检查和纯续期保留缓存；真实内容 drain 与重投在 handoff/ack 前失效；partial progress 不在重试中丢失；显式 reconciliation 与 publication refresh 保持 (covers: S3, S4, S5, S6)
-- [ ] T3: 完成相关验证和独立复杂度审查 — acceptance: 聚焦回归、相关 Workers、根检查、双平台构建通过，独立审查四个维度无未解决 critical，记录交付证据与远端未验证范围 (covers: S1, S2, S3, S4, S5, S6, S7; depends: T1, T2)
+- [x] T1: 统一四类公开页面的一年 TTL — acceptance: 四条 route 声明和 Cloudflare 构建输出均为 31_536_000 秒，目录 provider fence/现有路由行为保持 (covers: S2, S6)
+- [x] T2: 区分例行检查与需恢复的页面失效 — acceptance: 首次无内容变化的定时检查和纯续期保留缓存；真实内容 drain 与重投在 handoff/ack 前失效；partial progress 不在重试中丢失；显式 reconciliation 与 publication refresh 保持 (covers: S3, S4, S5, S6)
+- [x] T3: 完成相关验证和独立复杂度审查 — acceptance: 聚焦回归、相关 Workers、根检查、双平台构建通过，独立审查四个维度无未解决 critical，记录交付证据与远端未验证范围 (covers: S1, S2, S3, S4, S5, S6, S7; depends: T1, T2)
