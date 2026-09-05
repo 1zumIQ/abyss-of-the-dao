@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
   convertEntry: vi.fn(),
   createEntry: vi.fn(),
   deleteEntry: vi.fn(),
+  deleteEntries: vi.fn(),
   draftAssetPreviewPath: vi.fn((target: {
     draftId: string;
     assetId: string;
@@ -215,6 +216,7 @@ function CoordinatorProbe() {
 }
 
 function renderWorkspace(options: Readonly<{
+  editable?: boolean;
   initialEntry?: WorkshopAuthoringEntryReadModelV1 | null;
   initialList?: WorkshopAuthoringEntryListV1;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -224,7 +226,7 @@ function renderWorkspace(options: Readonly<{
     <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
       <EntryWorkspace
         assets={{ draftId, revision: initialList.revision, assets: [] }}
-        editable
+        editable={options.editable ?? true}
         initialEntry={options.initialEntry ?? null}
         initialList={initialList}
       />
@@ -268,6 +270,166 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('EntryWorkspace bulk deletion', () => {
+  it('selects only visible entries and clears selection when filters change', async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    const selectAll = screen.getByRole('checkbox', { name: '全选当前结果' });
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    expect(selectAll).toBePartiallyChecked();
+    await user.click(selectAll);
+    expect(screen.getByRole('button', { name: '删除所选（5）' })).toBeEnabled();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '条目类型筛选' }), 'regex');
+    expect(screen.getByRole('button', { name: '删除所选（0）' })).toBeDisabled();
+    await user.click(selectAll);
+    expect(screen.getByRole('button', { name: '删除所选（2）' })).toBeEnabled();
+    await user.type(screen.getByRole('textbox', { name: '搜索条目' }), 'Regex A');
+    expect(screen.getByRole('button', { name: '删除所选（0）' })).toBeDisabled();
+    await user.click(selectAll);
+    expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeEnabled();
+    await user.clear(screen.getByRole('textbox', { name: '搜索条目' }));
+    expect(selectAll).not.toBeChecked();
+  });
+
+  it('keeps selection on cancelled confirmation and restores focus on exit', async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    const remove = screen.getByRole('button', { name: '删除所选（1）' });
+    await user.click(remove);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(screen.getByRole('checkbox', { name: '选择 A' })).toBeChecked();
+    expect(api.deleteEntries).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '退出批量选择' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '批量选择' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: '下移 A' })).toBeEnabled();
+  });
+
+  it('saves the current entry and ordering before deleting multiple entries once', async () => {
+    const user = userEvent.setup();
+    const remaining = initialEntries.filter(({ entryId }) => entryId !== entryA && entryId !== regexA);
+    api.getEntryList.mockResolvedValue(entryList(4, remaining));
+    api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
+    api.reorderEntries.mockResolvedValue({ revision: 3, changed: true });
+    api.deleteEntries.mockResolvedValue({ revision: 4, changed: true });
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    fireEvent.change(screen.getByRole('textbox', { name: '世界书名称' }), { target: { value: 'Changed A' } });
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    expect(screen.queryByRole('textbox', { name: '世界书名称' })).not.toBeInTheDocument();
+    expect(new URL(window.location.href).searchParams.has('entry')).toBe(false);
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 Regex A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（2）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 2 个条目' }));
+
+    await waitFor(() => expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('已删除 2 个条目'));
+    expect(api.deleteEntries).toHaveBeenCalledExactlyOnceWith({ draftId, expectedRevision: 3, entryIds: [entryA, regexA] });
+    expect(screen.queryByRole('button', { name: /^世界书A$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /世界书C/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '批量选择' })).toHaveFocus());
+  });
+
+  it('locks collection controls until the mutation and reload finish', async () => {
+    const user = userEvent.setup();
+    const response = deferred<{ revision: number; changed: boolean }>();
+    api.deleteEntries.mockReturnValue(response.promise);
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '删除 1 个条目' }));
+    expect(within(dialog).getByRole('button', { name: '删除 1 个条目' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '搜索条目', hidden: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '退出批量选择', hidden: true })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await act(async () => response.resolve({ revision: 2, changed: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('retains selection and displays a failed deletion before allowing retry', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockRejectedValueOnce(new Error('删除服务暂时不可用'));
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('无法删除所选条目'))).toBe(true);
+    expect(screen.getByRole('checkbox', { name: '选择 A' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeEnabled();
+  });
+
+  it('reports a committed deletion with a failed reload and blocks further writes', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
+    api.getEntryList.mockRejectedValue(new Error('列表不可用'));
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
+    await waitFor(() => expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('删除已完成'));
+    expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('重新载入');
+    expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '新条目名称' })).toBeDisabled();
+    expect(api.deleteEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer deletion for read-only drafts', () => {
+    renderWorkspace({ editable: false });
+    expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
+  });
+
+  it('keeps the current editor open if its pending changes cannot be saved', async () => {
+    const user = userEvent.setup();
+    api.updateEntry.mockRejectedValue(new Error('Save unavailable'));
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    fireEvent.change(screen.getByRole('textbox', { name: '世界书名称' }), { target: { value: '未保存内容' } });
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    expect(screen.getByRole('textbox', { name: '世界书名称' })).toHaveValue('未保存内容');
+    expect(screen.queryByRole('checkbox', { name: '全选当前结果' })).not.toBeInTheDocument();
+    expect(api.deleteEntries).not.toHaveBeenCalled();
+  });
+
+  it('requires a reload after a revision conflict without retrying the deletion', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockRejectedValue(new DraftRevisionConflictError());
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: '选择 A' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeDisabled();
+    expect(api.deleteEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to an accessible empty list after deleting the final entries', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
+    api.getEntryList.mockResolvedValue(entryList(2, []));
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '全选当前结果' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（5）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 5 个条目' }));
+    await screen.findByText('没有匹配的条目。');
+    expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('complementary')).toHaveFocus());
+    expect(screen.getByRole('textbox', { name: '新条目名称' })).toBeEnabled();
+  });
 });
 
 describe('EntryWorkspace ordering coordination', () => {

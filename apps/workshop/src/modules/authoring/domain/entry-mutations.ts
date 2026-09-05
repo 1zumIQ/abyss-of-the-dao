@@ -110,6 +110,23 @@ export const deleteDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   draftMutationAddressSchemaV1.extend({ entryId: entryIdSchema }),
 );
 
+const deleteDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  entryIds: z.array(entryIdSchema).min(1).refine(
+    (entryIds) => new Set(entryIds).size === entryIds.length,
+    'Entry identities must be unique',
+  ),
+});
+
+export const deleteDraftEntriesBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  deleteDraftEntriesBodyDataSchemaV1,
+);
+
+export const deleteDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  deleteDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+);
+
 const reorderDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   worldbookOrder: z.array(entryIdSchema),
   regexOrder: z.array(entryIdSchema),
@@ -150,6 +167,7 @@ export type CreateDraftEntryCommandV1 = z.infer<typeof createDraftEntryCommandSc
 export type UpdateDraftEntryCommandV1 = z.infer<typeof updateDraftEntryCommandSchemaV1>;
 export type ConvertDraftEntryCommandV1 = z.infer<typeof convertDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntryCommandV1 = z.infer<typeof deleteDraftEntryCommandSchemaV1>;
+export type DeleteDraftEntriesCommandV1 = z.infer<typeof deleteDraftEntriesCommandSchemaV1>;
 export type ReorderDraftEntriesCommandV1 = z.infer<typeof reorderDraftEntriesCommandSchemaV1>;
 export type ImportDraftEntriesCommandV1 = z.infer<typeof importDraftEntriesCommandSchemaV1>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
@@ -467,18 +485,28 @@ export function deleteDraftEntry(
   current: ReadonlyAuthoringDraftDataV1,
   entryId: string,
 ): ReadonlyAuthoringDraftDataV1 {
-  if (!(entryId in current.entries)) {
-    throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
+  return deleteDraftEntries(current, [entryId]);
+}
+
+export function deleteDraftEntries(
+  current: ReadonlyAuthoringDraftDataV1,
+  entryIds: readonly string[],
+): ReadonlyAuthoringDraftDataV1 {
+  for (const entryId of entryIds) {
+    if (!(entryId in current.entries)) {
+      throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
+    }
   }
+  const deletedEntryIds = new Set(entryIds);
   const entries = { ...current.entries };
-  delete entries[entryId];
+  for (const entryId of deletedEntryIds) delete entries[entryId];
   return {
     ...current,
     entries,
     ordering: {
       ...current.ordering,
-      worldbookOrder: current.ordering.worldbookOrder.filter((id) => id !== entryId),
-      regexOrder: current.ordering.regexOrder.filter((id) => id !== entryId),
+      worldbookOrder: current.ordering.worldbookOrder.filter((id) => !deletedEntryIds.has(id)),
+      regexOrder: current.ordering.regexOrder.filter((id) => !deletedEntryIds.has(id)),
     },
   };
 }
