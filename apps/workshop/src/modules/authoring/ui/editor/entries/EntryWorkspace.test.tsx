@@ -370,10 +370,11 @@ describe('EntryWorkspace bulk deletion', () => {
     expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeEnabled();
   });
 
-  it('reports a committed deletion with a failed reload and blocks further writes', async () => {
+  it.each(['unavailable', 'stale revision'])('reports a committed deletion with a %s reload and blocks further writes', async (failure) => {
     const user = userEvent.setup();
     api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
-    api.getEntryList.mockRejectedValue(new Error('列表不可用'));
+    if (failure === 'stale revision') api.getEntryList.mockResolvedValue(entryList(1));
+    else api.getEntryList.mockRejectedValue(new Error('列表不可用'));
     renderWorkspace();
     await user.click(screen.getByRole('button', { name: '批量选择' }));
     await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
