@@ -1,11 +1,10 @@
 /* ==========================================================================
-   依赖与冲突分区(Phase 3d)
-   声明区优先;足够宽的编辑区才并列展示检查;较窄容器自然堆叠。
+   依赖与冲突分区
+   声明使用完整编辑宽度;检查置于下方;声明行按容器宽度自然换行。
    ========================================================================== */
 
 /* ---- 分区骨架 ---- */
 .c-relations {
-  container: relations / inline-size;
   min-width: 0;
   display: grid;
   gap: var(--space-5);
@@ -576,12 +575,5 @@
 @media (min-width: 40rem) {
   .c-relations-graph {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ---- 编辑区足够宽时并列,声明保留主要空间 ---- */
-@container relations (min-width: 64rem) {
-  .c-relations__layout {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
