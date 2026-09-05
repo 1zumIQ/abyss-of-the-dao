@@ -2,11 +2,13 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { Checkbox } from '@daoyuan/ui/checkbox';
+import { cn } from '@daoyuan/ui/cn';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ListChecks, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
@@ -26,8 +28,6 @@ import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLin
 
 import { draftEditorPath } from '../../routes';
 import {
-  AccessibleSortableItem,
-  AccessibleSortableList,
   moveByOffset,
   reorderByIdentity,
 } from '../../components/sortable-list';
@@ -36,6 +36,7 @@ import {
   convertEntry,
   createEntry,
   deleteEntry,
+  deleteEntries,
   getEntry,
   getEntryList,
   importEntries,
@@ -71,6 +72,7 @@ import {
   type WorldbookFieldsHandle,
 } from './EntryFields';
 import { EntryImagesEditor } from './EntryImagesEditor';
+import { EntryOrderGroup, ENTRY_TYPE_COPY as TYPE_COPY, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
@@ -79,11 +81,6 @@ import {
 
 type EntryType = DraftEntryV1['type'];
 
-const TYPE_COPY: Readonly<Record<EntryType, string>> = {
-  worldbook: '世界书',
-  character: '角色',
-  regex: 'Regex',
-};
 
 /**
  * 把选中条目写入 ?entry= 深链(替换当前历史记录,不堆栈)。
@@ -435,7 +432,6 @@ export interface EntryWorkspaceProps {
   navigation?: Pick<EditorNavigationState, 'entryId' | 'focusPointer' | 'textPosition'>;
 }
 
-type EntryListItem = WorkshopAuthoringEntryListV1['entries'][number];
 type EntryCollectionValue = Readonly<{
   entries: readonly EntryListItem[];
   regexOrder: readonly string[];
@@ -475,105 +471,6 @@ function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollectionValu
     && left.regexOrder.every((entryId, index) => entryId === right.regexOrder[index]);
 }
 
-function entrySelectionControlId(entryId: string): string {
-  return `entry-select-${encodeURIComponent(entryId)}`;
-}
-
-interface EntryOrderGroupProps {
-  allEntries: readonly EntryListItem[];
-  contextId: string;
-  disabled: boolean;
-  entries: readonly EntryListItem[];
-  selectedEntryId: string | null;
-  title: string;
-  issueCountFor: (entryId: string) => number;
-  onMove: (entryId: string, direction: -1 | 1) => void;
-  onReorder: (activeId: string, overId: string) => void;
-  onSelect: (entryId: string) => void | Promise<void>;
-}
-
-function EntryOrderGroup({
-  allEntries,
-  contextId,
-  disabled,
-  entries,
-  selectedEntryId,
-  title,
-  issueCountFor,
-  onMove,
-  onReorder,
-  onSelect,
-}: EntryOrderGroupProps) {
-  const getEntrySortLabel = useCallback((entryId: string) => {
-    const entry = allEntries.find((candidate) => candidate.entryId === entryId);
-    return entry ? `${TYPE_COPY[entry.type]} ${entry.label}` : '条目';
-  }, [allEntries]);
-  const titleId = `${contextId}-title`;
-
-  return (
-    <section className="c-entries-order-group" aria-labelledby={titleId}>
-      <h3 id={titleId}>{title}</h3>
-      <AccessibleSortableList
-        contextId={contextId}
-        getItemLabel={getEntrySortLabel}
-        items={entries.map((entry) => entry.entryId)}
-        onReorder={onReorder}
-      >
-        <ol className="c-entries-list">
-          {entries.map((entry) => {
-            const typeIndex = allEntries.findIndex((candidate) => candidate.entryId === entry.entryId);
-            const issueCount = issueCountFor(entry.entryId);
-            return (
-              <AccessibleSortableItem
-                key={entry.entryId}
-                id={entry.entryId}
-                className={selectedEntryId === entry.entryId ? 'is-selected' : undefined}
-                disabled={disabled}
-              >
-                {({ attributes, listeners, setActivatorNodeRef }) => (
-                  <>
-                    <button
-                      aria-pressed={selectedEntryId === entry.entryId}
-                      className="c-entries-item"
-                      disabled={disabled}
-                      id={entrySelectionControlId(entry.entryId)}
-                      onClick={() => void onSelect(entry.entryId)}
-                      type="button"
-                    >
-                      <span className="c-entries-item__meta">
-                        <Badge variant="outline" className="c-entries-item__type">{TYPE_COPY[entry.type]}</Badge>
-                        {issueCount > 0 ? (
-                          <span className="c-entries-item__issues" role="img" aria-label={`${issueCount} 个待处理问题`} />
-                        ) : null}
-                      </span>
-                      <strong className="c-entries-item__label">{entry.label}</strong>
-                    </button>
-                    <div className="c-entries-item__controls">
-                      <Button
-                        ref={setActivatorNodeRef}
-                        type="button"
-                        size="icon-xs"
-                        variant="ghost"
-                        className="c-entries-item__handle"
-                        {...attributes}
-                        {...listeners}
-                        aria-label={`拖动排序 ${entry.label}`}
-                        disabled={disabled}
-                      >↕</Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`上移 ${entry.label}`} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}>↑</Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={`下移 ${entry.label}`} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}>↓</Button>
-                    </div>
-                  </>
-                )}
-              </AccessibleSortableItem>
-            );
-          })}
-        </ol>
-      </AccessibleSortableList>
-    </section>
-  );
-}
-
 export function EntryWorkspace({ assets, editable, initialEntry, initialList, navigation }: EntryWorkspaceProps) {
   const coordinator = useDraftCoordinator();
   const assetController = useDraftAssets(assets);
@@ -608,12 +505,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Readonly<{ kind: 'import' | 'delete'; message: string }> | null>(null);
   const [creating, setCreating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [entryListStale, setEntryListStale] = useState(false);
   const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
+  const [batchSelection, setBatchSelection] = useState<ReadonlySet<string> | null>(null);
+  const [batchPending, setBatchPending] = useState<'select' | 'delete' | null>(null);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const batchButtonRef = useRef<HTMLButtonElement>(null);
+  const batchDeleteButtonRef = useRef<HTMLButtonElement>(null);
   const entryRequestSequence = useRef(0);
   const pendingListFocusRef = useRef<string | null>(null);
   const listValue = listController.snapshot.value;
@@ -628,11 +530,18 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const visibleWorldbookEntries = visibleEntries.filter((entry) => entry.type !== 'regex');
   const visibleRegexEntries = visibleEntries.filter((entry) => entry.type === 'regex');
   const filterActive = filter !== 'all' || query !== '';
-  const orderingDisabled = !editable
+  const collectionDisabled = !editable
     || entryListStale
     || creating
     || importing
+    || batchPending !== null
     || entryCollectionMutationPending;
+  const batchMode = batchSelection !== null;
+  const batchDisabled = collectionDisabled || listController.snapshot.state === 'conflict';
+  const orderingDisabled = collectionDisabled || batchMode;
+  const selectedBatchIds = visibleEntries
+    .filter((entry) => batchSelection?.has(entry.entryId))
+    .map((entry) => entry.entryId);
 
   useEffect(() => {
     const targetId = pendingListFocusRef.current;
@@ -760,11 +669,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       const successNotice = input.mode === 'replace'
         ? `已覆盖并导入 ${input.entries.length} 个条目。`
         : `已追加导入 ${input.entries.length} 个条目。`;
-      setNotice(
-        reloadFailed
+      setNotice({
+        kind: 'import',
+        message: reloadFailed
           ? '导入已提交，但条目列表刷新失败；请重新载入草稿后继续编辑。'
           : successNotice,
-      );
+      });
     } finally {
       setImporting(false);
     }
@@ -844,6 +754,74 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
+  async function startBatchSelection() {
+    if (orderingDisabled || batchDisabled || loading) return;
+    setBatchPending('select');
+    setMessage(null);
+    setNotice(null);
+    try {
+      await flushSelected();
+      entryRequestSequence.current += 1;
+      setSelected(null);
+      replaceEntryUrlParam(null);
+      setBatchSelection(new Set());
+      window.requestAnimationFrame(() => {
+        document.getElementById('entry-select-all')?.focus({ preventScroll: true });
+      });
+    } catch (error) {
+      setMessage(presentWorkshopAuthoringFailure(error, '保存完成前无法批量选择'));
+    } finally {
+      setBatchPending(null);
+    }
+  }
+
+  function exitBatchSelection() {
+    setBatchSelection(null);
+    window.requestAnimationFrame(() => {
+      batchButtonRef.current?.focus({ preventScroll: true });
+    });
+  }
+
+  function toggleBatchEntry(entryId: string) {
+    if (batchDisabled || batchDeleteOpen) return;
+    setBatchSelection((current) => {
+      if (current === null) return null;
+      const next = new Set(current);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
+  }
+
+  async function removeBatchEntries() {
+    if (batchDisabled || selectedBatchIds.length === 0) return;
+    const entryIds = selectedBatchIds;
+    setBatchPending('delete');
+    setMessage(null);
+    setNotice(null);
+    try {
+      await listController.structural((expectedRevision) => deleteEntries({
+        draftId: initialList.draftId,
+        expectedRevision,
+        entryIds,
+      }));
+      const reloadFailed = coordinator.getSnapshot().blocked;
+      setEntryListStale(reloadFailed);
+      setBatchSelection(null);
+      setNotice({
+        kind: 'delete',
+        message: reloadFailed
+          ? '删除已完成，但条目列表刷新失败；请重新载入草稿后继续编辑。'
+          : `已删除 ${entryIds.length} 个条目。`,
+      });
+    } catch (error) {
+      setMessage(presentWorkshopAuthoringFailure(error, '无法删除所选条目'));
+    } finally {
+      setBatchDeleteOpen(false);
+      setBatchPending(null);
+    }
+  }
+
   function handleDeleted(deletedEntryId: string) {
     const deletedIndex = visibleEntries.findIndex(({ entryId }) => entryId === deletedEntryId);
     const fallback = visibleEntries[deletedIndex + 1]
@@ -893,9 +871,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         </div>
       </header>
       {notice ? (
-        <p className="c-entries-notice" role="status" aria-label="导入结果">{notice}</p>
+        <p className="c-entries-notice" role="status" aria-label={notice.kind === 'import' ? '导入结果' : '条目操作结果'}>{notice.message}</p>
       ) : null}
-      <div className={`c-entries-layout${selected ? ' has-selection' : ''}`}>
+      {message ? <p role="alert" className="c-entries-alert">{message}</p> : null}
+      <div className={cn('c-entries-layout', selected && 'has-selection', batchMode && 'c-entries-layout--batch')}>
         <aside id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           <div className="c-entries-browser__create">
             <NativeSelect aria-label="新条目类型" value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
@@ -905,15 +884,67 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
           </div>
           <div className="c-entries-browser__filters">
-            <Input value={query} placeholder="搜索条目" aria-label="搜索条目" onChange={(event) => setQuery(event.currentTarget.value)} />
-            <NativeSelect value={filter} aria-label="条目类型筛选" onChange={(event) => setFilter(event.currentTarget.value as typeof filter)}>
+            <Input value={query} placeholder="搜索条目" aria-label="搜索条目" disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              if (batchMode) setBatchSelection(new Set());
+            }} />
+            <NativeSelect value={filter} aria-label="条目类型筛选" disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
+              setFilter(event.currentTarget.value as typeof filter);
+              if (batchMode) setBatchSelection(new Set());
+            }}>
               <NativeSelectOption value="all">全部类型</NativeSelectOption><NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
+          </div>
+          <div className="c-entries-batch" aria-label="条目批量操作">
+            {batchMode ? (
+              <>
+                <Field orientation="horizontal" className="c-entries-batch__select-all">
+                  <Checkbox
+                    id="entry-select-all"
+                    checked={selectedBatchIds.length === 0 ? false : selectedBatchIds.length === visibleEntries.length ? true : 'indeterminate'}
+                    disabled={batchDisabled || visibleEntries.length === 0}
+                    onCheckedChange={(checked) => setBatchSelection(new Set(checked === true ? visibleEntries.map((entry) => entry.entryId) : []))}
+                  />
+                  <FieldLabel htmlFor="entry-select-all">全选当前结果</FieldLabel>
+                </Field>
+                <span className="c-entries-batch__count" role="status">已选 {selectedBatchIds.length} 项</span>
+                <div className="c-entries-batch__actions">
+                  <Button
+                    ref={batchDeleteButtonRef}
+                    size="sm"
+                    type="button"
+                    variant="destructive"
+                    disabled={batchDisabled || selectedBatchIds.length === 0}
+                    onClick={() => setBatchDeleteOpen(true)}
+                  >
+                    <Trash2 aria-hidden="true" data-icon="inline-start" />
+                    删除所选（{selectedBatchIds.length}）
+                  </Button>
+                  <Button size="sm" type="button" variant="ghost" disabled={batchPending !== null} onClick={exitBatchSelection}>
+                    退出批量选择
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <Button
+                ref={batchButtonRef}
+                size="sm"
+                type="button"
+                variant="ghost"
+                disabled={orderingDisabled || batchDisabled || loading || visibleEntries.length === 0}
+                onClick={() => void startBatchSelection()}
+              >
+                <ListChecks aria-hidden="true" data-icon="inline-start" />
+                {batchPending === 'select' ? '正在保存…' : '批量选择'}
+              </Button>
+            )}
           </div>
           <div id="entry-order-list" tabIndex={-1}>
             {visibleEntries.length === 0 ? <p className="c-entries-browser__empty">没有匹配的条目。</p> : (
               <>
-                {filterActive ? (
+                {batchMode ? (
+                  <p className="c-entries-hint">更改搜索或类型筛选后，需要重新选择。</p>
+                ) : filterActive ? (
                   <p className="c-entries-hint">筛选状态下排序作用于完整列表</p>
                 ) : null}
                 <div className="c-entries-order-groups">
@@ -921,28 +952,32 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     <EntryOrderGroup
                       allEntries={worldbookEntries}
                       contextId="worldbook-entry-order-sortable"
-                      disabled={orderingDisabled}
+                      disabled={batchMode ? batchDisabled : collectionDisabled}
                       entries={visibleWorldbookEntries}
                       selectedEntryId={selected?.entryId ?? null}
+                      selection={batchSelection}
                       title="世界书与角色顺序"
                       issueCountFor={issueCountFor}
                       onMove={moveEntry}
                       onReorder={moveEntryTo}
                       onSelect={selectEntry}
+                      onToggle={toggleBatchEntry}
                     />
                   ) : null}
                   {visibleRegexEntries.length > 0 ? (
                     <EntryOrderGroup
                       allEntries={regexEntries}
                       contextId="regex-entry-order-sortable"
-                      disabled={orderingDisabled}
+                      disabled={batchMode ? batchDisabled : collectionDisabled}
                       entries={visibleRegexEntries}
                       selectedEntryId={selected?.entryId ?? null}
+                      selection={batchSelection}
                       title="Regex 顺序"
                       issueCountFor={issueCountFor}
                       onMove={moveEntry}
                       onReorder={moveEntryTo}
                       onSelect={selectEntry}
+                      onToggle={toggleBatchEntry}
                     />
                   ) : null}
                 </div>
@@ -964,7 +999,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <EntryEditor
                 key={selected.entryId}
                 assets={assetItems}
-                editable={editable && !entryListStale && !importing}
+                editable={editable && !entryListStale && !importing && batchPending === null}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
                 onDeleted={handleDeleted}
@@ -986,9 +1021,26 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <p className="c-empty__description">选择一个条目开始编辑。</p>
             </div>
           )}
-          {message ? <p role="alert" className="c-entries-alert">{message}</p> : null}
         </div>
       </div>
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={(open) => {
+          if (batchPending !== 'delete') setBatchDeleteOpen(open);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const target = batchDeleteButtonRef.current ?? batchButtonRef.current;
+          if (target && !target.disabled) target.focus({ preventScroll: true });
+          else document.getElementById('entry-browser')?.focus({ preventScroll: true });
+        }}
+        title={`删除所选的 ${selectedBatchIds.length} 个条目？`}
+        description="删除后无法撤销，仅影响当前草稿；图片资源和已发布的历史版本会保留。"
+        confirmLabel={`删除 ${selectedBatchIds.length} 个条目`}
+        destructive
+        busy={batchDisabled || selectedBatchIds.length === 0}
+        onConfirm={() => void removeBatchEntries()}
+      />
       <TavernJsonImportDialog
         existingEntries={entries.map((entry) => ({
           type: entry.type,

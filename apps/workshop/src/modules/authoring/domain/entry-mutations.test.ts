@@ -7,6 +7,7 @@ import {
   convertDraftEntryCommandSchemaV1,
   createDraftEntry,
   createDraftEntryCommandSchemaV1,
+  deleteDraftEntries,
   deleteDraftEntry,
   reorderDraftEntries,
   updateDraftEntry,
@@ -277,6 +278,46 @@ describe('Draft entry mutation contracts', () => {
       type: 'character',
       content: { ...character.content, images },
     });
+  });
+
+  it('deletes selected entry types together and preserves survivor content and order', () => {
+    const survivorId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
+    const lastSurvivorId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
+    const factory = identities([
+      worldbookId, survivorId, characterId, lastSurvivorId, regexEntryId,
+    ]);
+    let draft = createBlankAuthoringDraft('Snow');
+    for (const type of ['worldbook', 'worldbook', 'character', 'worldbook', 'regex'] as const) {
+      draft = createDraftEntry(draft, { type, label: 'Snow entry' }, factory).draft;
+    }
+    const before = structuredClone(draft);
+
+    const deleted = deleteDraftEntries(draft, [characterId, worldbookId, regexEntryId]);
+
+    expect(deleted.entries).toEqual({
+      [survivorId]: before.entries[survivorId],
+      [lastSurvivorId]: before.entries[lastSurvivorId],
+    });
+    expect(deleted.ordering.worldbookOrder).toEqual([survivorId, lastSurvivorId]);
+    expect(deleted.ordering.regexOrder).toEqual([]);
+    expect(draft).toEqual(before);
+    expect(deleteDraftEntry(draft, worldbookId)).toEqual(
+      deleteDraftEntries(draft, [worldbookId]),
+    );
+  });
+
+  it('rejects the complete deletion when any selected entry is missing', () => {
+    const { draft } = createDraftEntry(
+      createBlankAuthoringDraft('Snow'),
+      { type: 'worldbook', label: 'Lore' },
+      identities([worldbookId]),
+    );
+    const before = structuredClone(draft);
+
+    expect(() => deleteDraftEntries(draft, [worldbookId, characterId])).toThrow(
+      expect.objectContaining({ code: 'ENTRY_NOT_FOUND' }),
+    );
+    expect(draft).toEqual(before);
   });
 
   it('rejects colliding numeric and Regex identities across a Draft', () => {
