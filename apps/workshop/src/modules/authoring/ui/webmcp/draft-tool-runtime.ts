@@ -226,6 +226,7 @@ function safeFailure(error: unknown, fallback: string): WorkshopToolFailure {
   if (error instanceof DOMException && error.name === 'AbortError') {
     return failure('INVOCATION_ABORTED', '这次工具调用已取消。');
   }
+  console.error('[Workshop Draft] WebMCP operation failed.', error);
   return failure('DRAFT_OPERATION_FAILED', fallback);
 }
 

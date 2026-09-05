@@ -34,7 +34,8 @@ const manageStylesInputSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('reorder'),
     expectedRevision: nonnegativeSafeIntegerSchema,
-    styleOrder: z.array(draftStylePathSchemaV1),
+    styleOrder: z.array(draftStylePathSchemaV1)
+      .describe('按目标顺序列出全部现有样式的 path，每个恰好一次。'),
   }),
   z.strictObject({
     action: z.literal('delete'),
@@ -233,12 +234,12 @@ export function createStylesAssetsTools(runtime: DraftToolRuntime): WebMcpTool[]
   return [
     createWebMcpTool({
       name: 'daoyuan.workshop.manage_styles',
-      title: '管理草稿 CSS 结构',
-      description: '创建、精确重排或删除单个 CSS；删除会移除当前草稿文件，内容更新只使用当前分区工具。',
+      title: '管理草稿样式文件',
+      description: '先用 inspect_draft（view=styles）取得 revision 和已有文件 path，将 revision 填入 expectedRevision。可创建 CSS 文件、按完整 styleOrder 调整顺序或删除指定文件及内容；操作会先保存待保存的手动输入，再保存变更并返回 editorPath。编辑已有样式正文，请打开对应分区后使用 read_current_section 和 update_current_section。',
       inputSchema: manageStylesInputSchema,
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(
-        '无法完成 CSS 操作，请重新读取后再试。',
+        '无法完成草稿样式操作。',
         async () => {
           throwIfAborted(executeSignal(invocation));
           return manageStyles(runtime, input);
@@ -247,12 +248,12 @@ export function createStylesAssetsTools(runtime: DraftToolRuntime): WebMcpTool[]
     }),
     createWebMcpTool({
       name: 'daoyuan.workshop.manage_assets',
-      title: '管理已有草稿图片',
-      description: '重命名或删除单个已有图片、明确删除封面；引用会由现有领域命令同步重写。不会上传文件、抓取 URL 或删除整个作品。',
+      title: '管理草稿中的已有图片',
+      description: '先用 inspect_draft（view=assets）取得 assetId 和 revision，将 revision 填入 expectedRevision。可重命名普通图片并同步修改引用，或删除普通图片及其引用；封面及其引用只能用 delete_cover 删除。操作会先保存待保存的手动输入，再保存变更，并返回 assetId、revision 和 editorPath。',
       inputSchema: manageAssetsInputSchema,
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(
-        '无法完成图片操作，请重新读取后再试。',
+        '无法完成草稿图片操作。',
         () => manageAssets(runtime, input, executeSignal(invocation)),
       ),
     }),

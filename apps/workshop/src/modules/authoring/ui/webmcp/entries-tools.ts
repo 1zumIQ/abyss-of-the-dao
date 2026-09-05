@@ -49,8 +49,10 @@ const manageEntriesInputSchema = z.union([
   z.strictObject({
     action: z.literal('import'),
     expectedRevision: nonnegativeSafeIntegerSchema,
-    mode: tavernJsonImportModeSchemaV1,
-    tavernJson: z.string(),
+    mode: tavernJsonImportModeSchemaV1.describe(
+      'append 追加条目；replace 先移除草稿中的全部现有条目，再导入新条目。',
+    ),
+    tavernJson: z.string().describe('要导入的完整 Tavern 世界书或正则 JSON 文本。'),
   }),
   z.strictObject({
     action: z.literal('convert'),
@@ -61,8 +63,10 @@ const manageEntriesInputSchema = z.union([
   z.strictObject({
     action: z.literal('reorder'),
     expectedRevision: nonnegativeSafeIntegerSchema,
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
+    worldbookOrder: z.array(entryIdSchema)
+      .describe('按目标顺序列出全部 worldbook 和 character 条目的 entryId，每个恰好一次。'),
+    regexOrder: z.array(entryIdSchema)
+      .describe('按目标顺序列出全部 regex 条目的 entryId，每个恰好一次。'),
   }),
   z.strictObject({
     action: z.literal('delete'),
@@ -209,12 +213,12 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
   if (!runtime.mutationToolsEnabled || !runtime.editor.permissions.canEdit) return null;
   return createWebMcpTool({
     name: 'daoyuan.workshop.manage_entries',
-    title: '管理草稿条目结构',
-    description: '创建、Tavern JSON 追加或覆盖导入、转换、精确重排或删除单个条目。删除和覆盖会移除草稿内容；不包含删除整个作品。',
+    title: '管理草稿条目',
+    description: '先用 inspect_draft（view=entries）读取条目列表与 revision，将 revision 填入 expectedRevision，所需 entryId 从列表取得。可创建条目、导入 Tavern JSON、在 worldbook 与 character 间转换、完整排序或删除；replace 导入会替换全部现有条目，删除会移除所选条目及内容。操作会先保存待保存的手动输入，再保存变更并返回 editorPath，新建时还会返回 entryId。',
     inputSchema: manageEntriesInputSchema,
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(
-      '无法完成条目操作，请重新读取后再试。',
+      '无法完成草稿条目操作。',
       () => manageEntries(runtime, input, executeSignal(invocation)),
     ),
   });
