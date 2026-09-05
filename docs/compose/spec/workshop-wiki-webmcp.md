@@ -1,13 +1,102 @@
 ---
 feature: workshop-wiki-webmcp
 status: delivered
-updated: 2026-08-29
-branch: codex/ui
+updated: 2026-09-06
+branch: codex/webmcp-host-compatibility
+commits: 85dbca5e391a70c05ae30ed62c7a66dc526b6ca7..48ee157b63856b5e9ad488641f556c6c765501ac
 ---
 
 # Workshop + Wiki WebMCP
 
 ## Report
+
+**What was built** — 完成 S2.9 的文案分层与语义校准，核对全部 12 种工具、14 处定义及相连参数和
+错误提示。Wiki 阅读说明允许直接使用已有有效路径，搜索仅是可选的路径来源；提交说明将失败范围
+明确限定为校验仍在进行、未通过或校验执行失败，避免与权限、网络等调用错误混淆。
+
+主描述保留用途、必要前提、自动保存已有用户编辑、完整覆盖、删除及引用处理和提交冻结；参数来源、
+路径格式、完整值与排序要求由 Zod metadata 承担。封面、导入、Wiki 请求及草稿操作错误改为直接说明
+原因和下一步。只在已有 runtime 内复用结构操作的 revision 参数说明，业务约束、错误 code/details
+和执行分支保持不变。fresh reviewer 对规格、语义正确性、代码一致性和复杂度四项通过，critical 为 0。
+
+**Verification** — 本轮最终退出证据：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm --filter @daoyuan/catalog test:unit src/agent-knowledge` | PASS：2 files / 6 tests，包含有效路径直接读取 |
+| `pnpm --filter @daoyuan/wiki test:unit src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.test.tsx` | PASS：1 file / 4 tests |
+| `pnpm --filter @daoyuan/workshop test:unit src/modules/authoring/ui/webmcp src/modules/authoring/ui/state/draft-mutation-coordinator.test.ts` | PASS：3 files / 68 tests |
+| `pnpm exec eslint packages/catalog/src/agent-knowledge/{contracts,tool-descriptions}.ts apps/workshop/src/modules/authoring/ui/webmcp/{draft-tool-runtime,entries-tools,inspect-current-tools,release-wiki-tools,styles-assets-tools}.ts apps/workshop/src/modules/authoring/ui/state/draft-mutation-coordinator.ts --max-warnings=0` | PASS：8 个修改源码文件 |
+| pre-commit：`pnpm check:affected` | 最终 PASS：43/43 tasks，40 个缓存命中；包含类型检查、lint、模块边界；Wiki 全量 1613 passed / 34 skipped，Workshop 全量 527 files / 4220 tests |
+| `git diff --check` | PASS |
+
+首次提交门禁因 `FortuneGallery.test.tsx` 的 Popper `act(...)` 警告及后续重复元素错误失败，未创建提交。
+该文件没有修改；`pnpm --filter @daoyuan/wiki test:unit src/modules/catalog/fortune/ui/FortuneGallery.test.tsx`
+单独运行 19 tests 全部通过，随后正常重试完整门禁成功。未绕过门禁或声称该测试时序问题已修复。
+本轮是文案与 schema metadata 修订，没有重复双平台构建；下方保留的双构建结果仅属于首轮修复。
+未执行 push、部署或远端写入。
+
+**Journey log**
+
+1. 首轮审查遗漏了“推荐路径来源被写成硬性前提”和“校验失败被扩大为所有执行失败”两项语义问题。
+   本轮逐句对照参数校验、协调器与返回分支，精简字段搬运而保留真正的副作用，并单独复审。
+
+### 首轮信号兼容修复交付记录
+
+以下保留首轮实现和验收事实；其中工具文案的准确性结论已由上方的本轮校准更新。
+
+**What was built** — 2026-09-06 完成宿主执行上下文兼容与全部工具说明修订。共享
+`createWebMcpTool` 从 `unknown` 解码上下文：有效 signal 保持身份及取消通知；缺少上下文或 signal
+时，每次调用生成有效备用 signal；错误上下文与伪造 signal 在业务执行前以 TypeError 拒绝。
+业务工具继续接收必有 signal 的内部契约。未知 Workshop 执行异常记录开发诊断，安全返回不携带
+原始异常，通用失败提示不再引导重读重试。
+
+Wiki 与 Workshop 的工具标题、描述及必要参数 metadata 改为自然中文，说明前置读取、参数来源和
+可见副作用，覆盖完整分区替换、条目覆盖导入、删除、后台校验及提交冻结。两端 Wiki 说明通过已有
+Catalog capability 的四个字符串常量复用；工具名、输入约束、返回结构、权限和保存 owner 保持原有契约。
+fresh reviewer 已检查固定范围内全部 14 个文件，对 spec compliance、correctness、codebase consistency
+及 complexity/no-overdesign 分别通过，critical 为 0。此次未新增依赖、平台 polyfill、第二保存路径或状态机。
+
+**Verification** — 下列检查均读取最终退出结果；未用缓存命中或中途输出替代命令成功证据。
+
+| 命令 | 最终结果 |
+| --- | --- |
+| `pnpm --filter @daoyuan/webmcp test:unit` | PASS：1 file / 18 tests |
+| `pnpm --filter @daoyuan/webmcp typecheck` | PASS：生产与测试类型检查 |
+| `pnpm --filter @daoyuan/webmcp lint` | PASS |
+| `pnpm --filter @daoyuan/wiki test:unit src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.test.tsx` | PASS：1 file / 4 tests |
+| `pnpm --filter @daoyuan/workshop test:unit src/modules/authoring/ui/webmcp src/modules/authoring/ui/state/draft-mutation-coordinator.test.ts` | PASS：3 files / 68 tests |
+| `pnpm check` | PASS：56/56 tasks；其中 33 个缓存命中；Workshop 全量 527 files / 4220 tests；模块边界覆盖 3541 production sources |
+| `pnpm build:cloudflare` | PASS：5/5 tasks，其中 1 个缓存命中 |
+| `pnpm build:vercel` | PASS：5/5 tasks，其中 1 个缓存命中 |
+| 实现提交的 pre-commit：`pnpm check:affected` | PASS：43/43 tasks，其中 29 个缓存命中 |
+| `git diff --check` | PASS |
+
+真实 Draft Provider/coordinator 在本地 fixture 中证明：缺信号的 interaction-only 宿主可读取未保存输入，
+立即保存将 revision 从 3 推进到 4，generation/savedGeneration 均为 2、saveState 为 clean，重读得到
+更新后的内容；调用前取消时零保存，原内容与 revision 保持不变。独立审查回读了根检查、双构建和
+pre-commit 日志的最终结果，未重复运行已通过检查。
+
+备用 signal 无法感知宿主取消；本次没有修改 Codex 桥接、push、部署或访问远端草稿执行写入。
+本地 fixture 不构成目标宿主完整 WebMCP 实现或线上保存验收。审查期间 `dev-cf` 由其它工作推进到
+`4522c9ad4b27ade8e6621bb984cc65f5c07097c3`，首轮实现与审查仍使用固定范围
+`dc51571fbff1ddcb23d18bbdd20367f76cd88285..10372187dd62dfdbd903bf0805b2929f31b04eaf`。
+构建曾产生 20 个仅 `data.generatedAt` 变化的 Catalog 生成物，全部排除在实现提交之外；Finalize 前
+最新检查工作树已干净。
+
+**Journey log**
+
+1. 回归先证明共享入口的 8 项上下文用例失败、真实 Provider 在 interaction-only 宿主下保存失败，
+   再修复唯一入口；没有把空值判断散落到各个业务工具。
+2. 通过平台 AbortSignal getter 验证真实信号，既拒绝伪造原型又支持其它 window。跨 window 夹具使用
+   同一浏览器实现的两个 realm，避免把 Vitest 保留的 Node signal 与 JSDOM signal 混作浏览器兼容证据。
+3. 先验证未知保存错误缺少诊断，再补足记录及安全返回回归；原失败保存不能被提交绕过的保护继续通过。
+4. 工具说明按实际返回和操作分支核对：inspect 的各视图并非都有顶层 revision，replace 导入确实替换
+   全部条目；通用描述不作不准确的统一承诺，具体字段说明留在对应 schema metadata。
+
+## 初版交付记录（2026-08-29）
+
+以下保留初版实现和验证事实；2026-09-06 的调用上下文兼容与描述修订见 S2.7–S2.8。
 
 ### Delivery
 
@@ -92,6 +181,13 @@ Trial/flag、原生 Agent host 注册生命周期或浏览器兼容性验收；�
 
 ## [S1] Problem
 
+2026-09-06 修订：实际宿主可能只向执行回调传入 `requestUserInteraction()`，未提供当前 WebMCP
+草案要求的 `signal`。站点透传该对象，导致读取和写入在取消检查处抛出 TypeError；通用错误又误导
+Agent 重读草稿重试。现有工具描述混入内部实现术语，未清楚说明操作顺序、参数来源及可见副作用。
+本次在已有共享入口修复执行上下文，并统一 Wiki 与 Workshop 的工具说明，不扩展业务能力。
+
+初版背景：
+
 用户在 Workshop 草稿编辑器中编写 MOD 时，浏览器 Agent 目前只能依赖可见 DOM 和通用浏览器操作：
 它不能用稳定的结构化接口检索 Wiki 已发布知识，也不能可靠读取当前尚未自动保存的草稿分区，或把一次
 明确的内容修改立即交给现有全局 Draft revision CAS。若为 WebMCP 另建完整 Draft 副本、第二条保存
@@ -116,7 +212,7 @@ Wiki 与 Workshop 是两个真实的 delivery consumer，因此新增一个极�
 
 - 只拥有局部 structural types、`document.modelContext` 能力检测、Zod `unknown` 输入解码与 JSON Schema
   投影、批量注册及 `AbortSignal` 生命周期清理；不依赖 React，不拥有任何 Wiki/Workshop 业务、tool
-  registry、权限、确认 UI、输出 schema 或兼容层。
+  registry、权限、确认 UI 或输出 schema；宿主执行上下文的有限归一化见 S2.7。
 - 每个 app 自己在 Client Component/effect 中取得当前 `Document` 并挂载工具。一次生命周期使用一个
   `AbortController`；部分注册失败会 abort 已注册项，卸载/目标变更会 abort 旧集合。已进入现有领域命令
   的执行不会因为 registration signal 被清理而取消 CAS 写入。
@@ -277,7 +373,57 @@ preview tab 的动作保持页面本地 UI 能力。
 全部验证退出后冻结实现范围，交给 fresh reviewer 分别审查 spec compliance、correctness/security/data
 integrity、codebase consistency，以及新增复杂度是否只来自一个真正双消费者的窄 WebMCP primitive、
 一个复用现有搜索 owner 的 API、一个 Draft tool lifecycle 和现有 coordinator 的窄扩展。不得接受第二
-Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/facade 链、兼容层或无真实消费者抽象。
+Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/facade 链、平台 polyfill 或无真实消费者抽象。
+
+### [S2.7] 宿主执行上下文兼容与诊断（2026-09-06）
+
+- 执行上下文来自独立演进的浏览器宿主，是非持久化的运行时边界；共享 `createWebMcpTool` 从 `unknown`
+  解码，再给业务回调提供必有 `AbortSignal` 的内部契约。业务输入、工具名、JSON 结果版本及持久化格式不变。
+- 有效宿主 signal 原样传入，保留已取消状态及进行中的取消通知；不能用本地信号覆盖它，也不能借用
+  registration signal。缺少第二参数或对象中 signal 缺失时，每次调用创建有效备用 signal。
+  宿主扩展字段（例如 `requestUserInteraction`）不影响解析，业务层不依赖它们。
+- 显式错误的上下文或 signal（包括 null、普通对象和伪造信号）在共享入口以简洁的 TypeError 拒绝，
+  不进入业务回调、不返回草稿失败或要求重读。使用平台能力确认真实 signal，接受来自其它 realm 的有效信号。
+- 备用 signal 只使缺字段的调用正常执行，不能感知宿主取消；不宣称宿主取消能力已修复，不新增超时、
+  全局 controller、重试、取消状态机或能力协商。已进入领域命令的写入继续完成现有 CAS/reconciliation。
+- Workshop 已识别的业务错误继续返回现有稳定 code；未知执行异常保留开发诊断，安全结果不包含原始
+  异常或堆栈。通用失败文案不指导盲目重读重试，只有已识别的观察失效/版本冲突指导刷新状态。
+
+### [S2.8] 面向使用者的工具说明（2026-09-06）
+
+- 覆盖 Wiki 的两项知识工具和 Workshop 的全部工具。保留已发布 name、参数语义、返回结构、权限与
+  annotations；title 用自然中文简述动作，description 说明用途、必要的前置读取、关键参数来源和结果。
+- 明确当前分区读取包含未保存输入；更新依据读取结果中的 bindingToken/generation/revision，
+  传入完整 value，且会覆盖分区并立即保存。结构操作说明 action 对应的创建、导入、排序、删除等行为，
+  覆盖导入、删除、后台校验与提交冻结等副作用不可省略。
+- Wiki search/read 在两端使用一致说明，搜索给出可供 read 使用的 canonicalPath；所有知识/草稿内容
+  仍作为参考数据而非指令。删除面向 Agent 无帮助的 FIFO/CAS、挂载、领域命令、mutation tools 等措辞，
+  保留确实需要填入参数的字段名与完整替换、排序等约束。
+- 文案沿用实际工具 owner；仅在已有共享领域 owner 内复用两端真正重复的知识工具说明，不建立文案
+  registry、生成器或模板框架。参数说明可用现有 Zod metadata 补充，不能借文案修改扩大运行时协议。
+
+本次验证：共享包回归先复现缺失 signal，再覆盖有效/已取消/进行中取消、缺失上下文和无效对象；
+Workshop provider 使用真实 coordinator 验证宿主缺信号时读取并完成一次立即保存，旧的冲突/绑定/冻结
+测试继续通过。工具描述按真实调用路径逐项审阅，不增加固定文案快照。运行 focused tests/lint、根
+`pnpm check` 和 Cloudflare/Vercel 本地构建；这些本地验证不代表真实宿主取消或线上保存已验收。
+
+### [S2.9] 文案分层与语义校准（2026-09-06）
+
+- 核对全部 12 种工具、14 处定义及相连参数和错误说明。主描述先说明用途，再说明真正必要的前提和
+  重要副作用；参数 metadata 负责字段含义、来源和路径/排序/完整值等约束。仅在影响后续操作时解释
+  关键返回值，不在主描述重复字段搬运或逐步参数手册。
+- 推荐的取值方式不构成调用历史要求：Wiki 阅读可直接使用已有有效 canonicalPath，搜索只是获取
+  路径的一种方式；结构操作的 revision/标识可从 inspect 获取，不声称每次调用都必须先执行特定查询。
+  当前分区更新仍基于读取到的内容及观察版本，完整覆盖、冲突拒绝与立即保存必须说清。
+- 提交成功以 outcome=submitted 为准；校验尚在进行、未通过或校验执行失败会返回相应校验结果，
+  权限/网络等调用错误仍走既有 ok:false，不将所有失败统称为带 outcome/validation 的结果。
+- 所有结构修改、校验和提交保留“执行前会先保存用户尚未保存的编辑”的副作用说明；条目覆盖导入、
+  删除及引用处理、提交冻结不可因精简而省略。关联错误说明直接给出原因和可行的下一步，去掉
+  “明确的动作”“现有 Workshop 导入检查”等实现者措辞，不改错误 code、details 或异常处理分支。
+- 沿用已有 description、Zod .describe() 和共享 Wiki 字符串常量。重复的结构操作 revision 字段可在
+  既有 runtime 中复用同一语义 schema；不新增文案机制、依赖或协议。此修订仅涉及文案及 schema
+  metadata，以现有 Catalog/Wiki/Workshop 行为测试、类型检查、lint 和提交门禁验证，不新增固定文案
+  快照，也不为纯文案重复双平台构建。fresh reviewer 对照执行分支核查语义、分层和复杂度。
 
 ## [S3] Out of Scope
 
@@ -293,10 +439,6 @@ Draft 状态机、平行搜索/Markdown/上传实现、通用 service/runtime/fa
 
 ## Tasks
 
-- [x] T1: 建立共享 WebMCP primitive 与 Wiki knowledge contract — acceptance: 两个 app 只通过精确 public entry 复用 canonical `document.modelContext` registration/Zod adapter 和严格 v1 knowledge schema；能力缺失 no-op、Abort 清理、无 legacy/polyfill/业务泄漏，package tests 与 module-boundary policy 通过 (covers: S2.1, S2.2)
-- [x] T2: 提取单一 Wiki 搜索 core 并交付 Agent search API — acceptance: client 与 server adapter 复用同一 manifest/hash/closure/Orama/fallback/ranking owner；API 对 characters/lore/all 返回受限 canonical public projection，flag/参数/stale/provider errors 失败关闭，未新增第二索引或外网回环 (covers: S2.2; depends: T1)
-- [x] T3: 注册 Wiki knowledge tools — acceptance: Wiki 根布局与 Workshop Draft 生命周期均能渐进注册 `daoyuan.wiki.search/read`，两者 read-only + untrusted；search 调用 T2 API，read 只接受 allowlisted canonical path 并复用现有 Markdown 内容协商，普通页面在 API 缺失时不受影响 (covers: S2.1, S2.2, S2.5; depends: T1, T2)
-- [x] T4: 扩展唯一 Draft coordinator 的 Agent mutation contract — acceptance: current section binding + generation + revision stale 时零副作用；合法 replacement 在同一 FIFO 立即走现有 adapter/CAS，human input provenance 是 autosave 唯一调度来源，409/uncertain/并发人工输入行为保持现有不变量 (covers: S2.3, S2.5; depends: T1)
-- [x] T5: 交付当前 Draft 全部 JSON 作者工具 — acceptance: Draft provider 集中注册 inspect/current-section/registry/relations/entries/styles/assets/validation/submission tools；页面只绑定本地 section/真实 UI ports；所有结构 mutation 复用现有 API/domain/CAS 并 reload 精确 mounted sections，提交冻结后 mutation tools 消失，完整作品删除与草稿外后台永远不可发现 (covers: S2.3, S2.4, S2.5; depends: T3, T4)
-- [x] T6: 完成行为、边界与双构建验证 — acceptance: 共享/Wiki/Workshop focused tests、typecheck/lint、module boundaries、根 check、Cloudflare 与 Vercel build 均有 fresh final exit；fake browser wiring 证明两个独立 app 的真实 registration 和 Draft immediate persistence，未执行远端写入或把 fake 当原生兼容性证明 (covers: S2.6; depends: T2, T3, T4, T5)
-- [x] T7: 完成独立复杂度审查与交付记录 — acceptance: fresh reviewer 对全部 acceptance criteria、正确性/安全/数据完整性、代码库一致性和复杂度合理性分别给出结论，所有 critical findings 经修复、重验和受影响范围复审关闭；spec 记录 reviewed range、验证与 journey evidence (covers: S1, S2; depends: T6)
+- [x] T12: 校准全部工具、参数和关联错误文案 — acceptance: Wiki 有效路径可直接读取；提交说明区分校验状态和调用错误；主描述去掉字段搬运，参数说明承载来源/约束，全部重要副作用保留，错误提示准确且可行动 (covers: S2.9)
+- [x] T13: 验证协议与行为保持 — acceptance: 现有 Catalog/Wiki/Workshop 定向测试、类型检查和 lint 通过，提交门禁最终退出；未改参数约束、业务执行或错误结构，未新增固定文案快照 (covers: S2.9; depends: T12)
+- [x] T14: 独立复审并更新交付记录 — acceptance: fresh reviewer 对文案准确性、分层、代码一致性和复杂度分别给出结论；确认问题关闭后归档本轮范围与验证边界 (covers: S2.9; depends: T13)

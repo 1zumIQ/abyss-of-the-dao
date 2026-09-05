@@ -36,3 +36,9 @@ export {
   parseAgentKnowledgeCanonicalPath,
   type AgentKnowledgeCanonicalTarget,
 } from './paths';
+export {
+  WIKI_AGENT_KNOWLEDGE_READ_DESCRIPTION,
+  WIKI_AGENT_KNOWLEDGE_READ_TITLE,
+  WIKI_AGENT_KNOWLEDGE_SEARCH_DESCRIPTION,
+  WIKI_AGENT_KNOWLEDGE_SEARCH_TITLE,
+} from './tool-descriptions';
