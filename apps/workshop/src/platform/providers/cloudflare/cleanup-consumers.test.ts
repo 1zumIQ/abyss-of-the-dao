@@ -40,6 +40,7 @@ function queueMessage(body: unknown) {
   const decisions: QueueDecision[] = [];
   const message = {
     body,
+    attempts: 1,
     ack: () => decisions.push({ kind: 'ack' }),
     retry: (options?: Readonly<{ delaySeconds?: number }>) => decisions.push({
       kind: 'retry',

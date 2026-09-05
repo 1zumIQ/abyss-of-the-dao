@@ -9,7 +9,14 @@ vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
     metadataQueueDrainer: {
       drainNextMetadataRequest: mocks.drainRegistryMetadata,
     },
-    maintenanceService: {},
+    maintenanceService: {
+      runScheduledMaintenance: async () => ({
+        initialDrain: {
+          succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false,
+        },
+        action: { kind: 'none', reason: 'descriptor_fresh' },
+      }),
+    },
   }),
 }));
 
@@ -41,7 +48,13 @@ it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(typeof worker.queue).toBe('function');
 });
 
-it('refreshes Registry consumers through the current default Vinext handler before ack', async () => {
+it.each([
+  { kind: 'continuation', attempts: 1, refresh: true },
+  { kind: 'scheduled_reconciliation', attempts: 1, refresh: false },
+  { kind: 'scheduled_reconciliation', attempts: 2, refresh: true },
+] as const)('dispatches required consumer refresh before ack: $kind attempt $attempts', async ({
+  kind, attempts, refresh,
+}) => {
   const ack = vi.fn();
   const retry = vi.fn();
   const directFetch = vi.fn(async (
@@ -82,9 +95,9 @@ it('refreshes Registry consumers through the current default Vinext handler befo
     messages: [{
       id: 'registry-metadata-message',
       timestamp: new Date('2026-08-27T00:00:00.000Z'),
-      attempts: 1,
+      attempts,
       body: registryMetadataQueueMessageCodec.encode({
-        kind: 'continuation',
+        kind,
       }),
       ack,
       retry,
@@ -98,8 +111,7 @@ it('refreshes Registry consumers through the current default Vinext handler befo
   }
   await worker.queue(batch, workerEnv, context);
 
-  expect(mocks.drainRegistryMetadata).toHaveBeenCalledOnce();
-  expect(directFetch).toHaveBeenCalledOnce();
+  expect(directFetch).toHaveBeenCalledTimes(refresh ? 1 : 0);
   expect(loopbackFetch).not.toHaveBeenCalled();
   expect(ack).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();

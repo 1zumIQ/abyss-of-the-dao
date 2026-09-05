@@ -17,7 +17,7 @@ import {
 } from '../_lib/public-registry';
 import { createWorkshopPageMetadata } from '../_lib/workshop-metadata';
 
-export const revalidate = 86_400;
+export const revalidate = 31_536_000;
 
 export const metadata: Metadata = createWorkshopPageMetadata(
   {
