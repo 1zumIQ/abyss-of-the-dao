@@ -184,6 +184,7 @@ function node(
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
     versions: { actual: '1.0.0', proposed: '1.0.0' },
+    availableUpdateVersion: null,
     runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
     availability: {
       actual: kind === 'package' ? 'available' : null,
@@ -289,6 +290,15 @@ async function renderGraph(
 }
 
 describe('LocalPreviewGraph', () => {
+  it('shows an accessible update marker beside an installed package version', async () => {
+    await renderGraph({ graph: graphFixture([{
+      ...node('package:dlc:daoyuan.feature', 'package'),
+      availableUpdateVersion: '1.0.1',
+    }]) });
+    expect(screen.getByRole('img', { name: '可更新至 v1.0.1' })).toBeVisible();
+    expect(screen.getByText('v1.0.0')).toBeVisible();
+  });
+
   it('keeps the graph read-only while preserving keyboard focus and selection', async () => {
     const onSelectedNodeIdChange = vi.fn();
     await renderGraph({ onSelectedNodeIdChange });

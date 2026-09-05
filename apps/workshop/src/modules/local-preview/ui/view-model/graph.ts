@@ -32,6 +32,7 @@ import {
   type LocalPreviewViewModelNodeKindV1,
 } from './shared';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
+import { availablePackageUpdateVersion } from './package-update';
 
 export const localPreviewGraphNodeStatusTokensV1 = [
   'actual',
@@ -88,6 +89,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
     actual: string | null;
     proposed: string | null;
   }>;
+  availableUpdateVersion: string | null;
   runtimeStatus: Readonly<{
     actual: LocalPreviewRuntimeStatusV1 | null;
     proposed: LocalPreviewRuntimeStatusV1 | null;
@@ -1097,7 +1099,7 @@ export function createLocalPreviewGraphViewModelV1(
       packageAvailabilityAttention(availability),
       ...(incidentAttention.get(nodeId) ?? []),
     ]);
-    const labels = nodeStatusLabels(
+    const labels = [...nodeStatusLabels(
       diff.kind,
       representative.componentRole,
       diff.replacementFromId != null || diff.replacementToId != null,
@@ -1108,7 +1110,21 @@ export function createLocalPreviewGraphViewModelV1(
       diff.hardPinned,
       attention,
       nodeWarningLabel(proposedCodes, availability),
-    );
+    )];
+    const registryPackage = diff.kind === 'package'
+      ? input.registryIndex?.current.packages.find(({ packageId }) => packageId === diff.id)
+      : undefined;
+    const latestAvailableVersion = registryPackage?.availability === 'available'
+      ? registryPackage.releases.find((release) => release.availability === 'available')?.version ?? null
+      : null;
+    const availableUpdateVersion = input.state.actual?.cardContext === 'unsupported-card'
+      ? null
+      : availablePackageUpdateVersion({
+        actualVersion: actual?.version ?? null,
+        proposedVersion: proposed?.version ?? null,
+        latestAvailableVersion,
+      });
+    if (availableUpdateVersion !== null) labels.push(`可更新至 v${availableUpdateVersion}`);
     return {
       nodeId,
       kind: diff.kind,
@@ -1120,6 +1136,7 @@ export function createLocalPreviewGraphViewModelV1(
       canChangeMembership: canChangeNodeMembership(input, representative, proposed),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
       versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
+      availableUpdateVersion,
       runtimeStatus: {
         actual: actual?.runtimeStatus ?? null,
         proposed: proposed?.runtimeStatus ?? null,

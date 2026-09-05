@@ -19,6 +19,7 @@ export function dependencyGraphNodeFixture(
     required: kind === 'component',
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
+    availableUpdateVersion: null,
     versions: { actual: '1.0.0', proposed: '1.0.0' },
     runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
     availability: {

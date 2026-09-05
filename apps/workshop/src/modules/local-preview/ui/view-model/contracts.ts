@@ -10,6 +10,7 @@ import {
 
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
 import type { LocalPreviewGraphViewModelV1 } from './graph';
+import { availablePackageUpdateVersion } from './package-update';
 import {
   localPreviewResolutionExplanationMaxLengthV1,
   localPreviewViewModelProfileV1,
@@ -165,6 +166,7 @@ const graphNodeSchema = z.object({
     actual: versionSchema.nullable(),
     proposed: versionSchema.nullable(),
   }),
+  availableUpdateVersion: versionSchema.nullable().default(null),
   runtimeStatus: z.object({
     actual: runtimeStatusSchema.nullable(),
     proposed: runtimeStatusSchema.nullable(),
@@ -192,6 +194,20 @@ const graphNodeSchema = z.object({
   ),
   accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((node, context) => {
+  if (node.availableUpdateVersion !== null && (
+    node.kind !== 'package'
+    || availablePackageUpdateVersion({
+      actualVersion: node.versions.actual,
+      proposedVersion: node.versions.proposed,
+      latestAvailableVersion: node.availableUpdateVersion,
+    }) === null
+  )) {
+    context.addIssue({
+      code: 'custom',
+      path: ['availableUpdateVersion'],
+      message: 'Updates require a newer release of a retained installed package',
+    });
+  }
   if (node.nodeId !== `${node.kind}:${node.ownerId}`) {
     context.addIssue({
       code: 'custom',

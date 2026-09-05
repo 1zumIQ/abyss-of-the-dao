@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -29,6 +29,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
       canChangeMembership: true,
       membership: { actual: true, proposed: true },
       versions: { actual: '1.2.3', proposed: '1.2.3' },
+      availableUpdateVersion: null,
       runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
       availability: { actual: 'available', proposed: 'available' },
       change: 'preserved',
@@ -100,6 +101,28 @@ const inertProps = {
 };
 
 describe('LocalPreviewSelectedNodeInspector', () => {
+  it('offers the graph update through the existing package intent action', async () => {
+    const currentGraph = graph();
+    const setPackageIntent = vi.fn(async () => true);
+    render(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={{ ...currentGraph, nodes: currentGraph.nodes.map((item) => ({
+          ...item, availableUpdateVersion: '1.2.4',
+        })) }}
+        loadNodeDetail={async () => node()}
+        revision={3}
+        selectedNodeId={NODE_ID}
+        setPackageIntent={setPackageIntent}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '更新至 v1.2.4' }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
+      OWNER_ID, { operation: 'pin', version: '1.2.4' },
+    ));
+    expect(await screen.findByRole('status')).toHaveTextContent('已准备更新');
+  });
+
   it('loads only a selected node and forwards no graph-wide private state', async () => {
     const loadNodeDetail = vi.fn(async () => node());
     const { rerender } = render(
