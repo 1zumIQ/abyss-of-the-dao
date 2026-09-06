@@ -580,7 +580,8 @@ Catalog 专用搜索文档、scope、manifest 与 artifact Zod codec 位于
 Lore 与 Fortune 共享该 Catalog contract；Workshop Registry Search 不依赖
 `@daoyuan/catalog`，也不新增搜索 artifact lineage；它只对固定 generation 的现有
 Registry Index substring 查询做 provider 形状适配。Wiki 的 Gallery、Lore 与
-Fortune 已使用 Orama primary 与同一文档闭包的 deterministic substring fallback；
+Fortune 使用在同一文档闭包融合完整 substring 命中的 Orama primary，并保留
+deterministic substring fallback；
 Workshop 不读取 Catalog 搜索资源。
 
 该入口同时拥有 browser/workerd-safe 的有限字节解码与 SHA-256 校验 primitive，供
