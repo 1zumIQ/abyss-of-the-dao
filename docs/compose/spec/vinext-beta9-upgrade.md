@@ -23,6 +23,9 @@ parallel-slot 行为，也包含尚未被接替的预取、路由归属、浏览
 - 保留当前已提交 App Elements layoutIds 的 interception ownership、runtime-owned prefetch
   context（runtime 未就绪时返回 null）、preparedElements mounted-slot 兼容检查与 browser
   route manifest 投影。新 runtime 的 history、interception identity 与安全检查不回退。
+- 投影保留 beta9 乐观导航新增读取的 route.paramNames，以及 layout 的 id、patternParts、
+  rootBoundaryId；runtime bootstrap 校验必须要求 layouts Map。实际生成的浏览器 manifest
+  应能供 loading-shell layout 复用与编码参数推导直接消费；其余服务端 graph 索引不恢复。
 - 保留 Cloudflare purge 必须明确 `success: true` 的检查；拒绝畸形/失败结果，保留有限的
   数字错误码诊断，不增加重试器，不暴露 provider 消息。
 - 保留应用原有 Cache-Control 的 no-transform 指令。beta9 的共享 header policy 替换会

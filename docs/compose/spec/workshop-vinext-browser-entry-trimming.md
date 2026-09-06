@@ -8,6 +8,10 @@ commits: 7957186a8c789b8a8fb1cd8da13b8402c0059381..6f62a692a
 
 # Workshop Vinext Browser Entry Trimming
 
+> 后续修订（2026-09-06）：本文记录 beta5 的首次裁剪交付。beta9 的乐观导航开始读取
+> route 参数名与 layout 身份元数据，[升级规格](./vinext-beta9-upgrade.md) 接替下文
+> [S2.2] 的当前字段选择；原始交付与验证记录保留。
+
 ## Report
 
 ### Delivered

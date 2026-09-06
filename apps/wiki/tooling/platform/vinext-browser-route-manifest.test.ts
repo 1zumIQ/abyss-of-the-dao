@@ -8,6 +8,10 @@ import {
 } from '../../node_modules/vinext/dist/client/navigation-runtime.js';
 import { generateBrowserEntry } from '../../node_modules/vinext/dist/entries/app-browser-entry.js';
 import type { RouteManifest } from '../../node_modules/vinext/dist/routing/app-route-graph.js';
+import {
+  canCommitOptimisticRouteTemplate,
+  resolveOptimisticNavigationParamsForHref,
+} from '../../node_modules/vinext/dist/server/app-optimistic-routing.js';
 
 const browserRouteId = 'browser-route-id';
 
@@ -20,7 +24,7 @@ function createRouteManifest(): RouteManifest {
         pattern: 'server-only-route-pattern',
         patternParts: ['browser-pattern-part'],
         isDynamic: true,
-        paramNames: ['server-only-param-name'],
+        paramNames: ['browser-param-name'],
         rootParamNames: ['server-only-root-param-name'],
         rootBoundaryId: 'browser-root-boundary-id',
         pageId: 'browser-page-id',
@@ -39,11 +43,11 @@ function createRouteManifest(): RouteManifest {
         routeId: browserRouteId,
         pattern: '/',
       }]]),
-      layouts: new Map([['server-only-layout-map', {
-        id: 'server-only-layout-map',
-        treePath: '/',
-        patternParts: [],
-        paramNames: [],
+      layouts: new Map([['browser-layout-id', {
+        id: 'browser-layout-id',
+        treePath: 'server-only-layout-tree-path',
+        patternParts: ['browser-layout-pattern-part'],
+        paramNames: ['server-only-layout-param-name'],
         rootBoundaryId: null,
       }]]),
       templates: new Map([['server-only-template-map', {
@@ -108,6 +112,17 @@ function createRouteManifest(): RouteManifest {
   };
 }
 
+function loadProjectedManifest(manifest: RouteManifest): RouteManifest {
+  const source = generateBrowserEntry([], manifest).replace(/^import .*;$/gm, '');
+  let projected: RouteManifest | undefined;
+  new Function('window', 'registerNavigationRuntimeBootstrap', source)(
+    {},
+    (bootstrap: { routeManifest: RouteManifest }) => { projected = bootstrap.routeManifest; },
+  );
+  if (!projected) throw new Error('Generated browser entry did not register its route manifest');
+  return projected;
+}
+
 describe('Vinext browser route manifest', () => {
   afterEach(() => {
     Reflect.deleteProperty(window, NAVIGATION_RUNTIME_KEY);
@@ -120,8 +135,10 @@ describe('Vinext browser route manifest', () => {
       'browser-graph-version',
       browserRouteId,
       'browser-pattern-part',
+      'browser-param-name',
       'browser-page-id',
       'browser-layout-id',
+      'browser-layout-pattern-part',
       'browser-slot-id',
       'browser-slot-binding-id',
       'browser-interception-id',
@@ -132,13 +149,13 @@ describe('Vinext browser route manifest', () => {
 
     for (const serverOnlyValue of [
       'server-only-route-pattern',
-      'server-only-param-name',
       'server-only-root-param-name',
       'server-only-route-handler-id',
       'server-only-template-id',
       'server-only-page-map',
       'server-only-handler-map',
-      'server-only-layout-map',
+      'server-only-layout-tree-path',
+      'server-only-layout-param-name',
       'server-only-template-map',
       'server-only-slot-map',
       'server-only-default-map',
@@ -146,6 +163,85 @@ describe('Vinext browser route manifest', () => {
     ]) {
       expect(entry).not.toContain(serverOnlyValue);
     }
+  });
+
+  it('keeps a mounted draft layout active when a projected loading template omits it', () => {
+    const manifest = createRouteManifest();
+    const layoutId = 'layout:/workshop/drafts/:draftId';
+    const route = manifest.segmentGraph.routes.get(browserRouteId)!;
+    manifest.segmentGraph.routes = new Map([[browserRouteId, {
+      ...route,
+      pattern: '/workshop/drafts/:draftId/info',
+      patternParts: ['workshop', 'drafts', ':draftId', 'info'],
+      paramNames: ['draftId'],
+      layoutIds: [layoutId],
+      slotIds: [],
+      rootBoundaryId: null,
+    }]]);
+    manifest.segmentGraph.layouts = new Map([[layoutId, {
+      id: layoutId,
+      treePath: '/workshop/drafts/[draftId]',
+      patternParts: ['workshop', 'drafts', ':draftId'],
+      paramNames: ['draftId'],
+      rootBoundaryId: null,
+    }]]);
+    manifest.segmentGraph.slotBindings = new Map();
+    const canCommit = (routeManifest: RouteManifest) => canCommitOptimisticRouteTemplate({
+      routeManifest,
+      currentElements: {
+        [layoutId]: 'mounted',
+        __route: browserRouteId,
+        __rootLayout: null,
+        __layoutIds: [layoutId],
+      },
+      currentLayoutIds: [layoutId],
+      currentParams: { draftId: 'current-draft' },
+      targetRouteParams: { draftId: 'current-draft' },
+      targetUrlParts: ['workshop', 'drafts', 'current-draft', 'info'],
+      template: {
+        routeId: browserRouteId,
+        omittedLayoutIds: [layoutId],
+        omittedBfcacheSegmentIds: [],
+        elements: {},
+        pageElementIds: [],
+        mountedSlotsHeader: null,
+      },
+    });
+
+    expect(canCommit(manifest)).toBe(false);
+    expect(canCommit(loadProjectedManifest(manifest))).toBe(false);
+  });
+
+  it('preserves encoded route params when an active slot uses the same parameter names', () => {
+    const manifest = createRouteManifest();
+    const route = manifest.segmentGraph.routes.get(browserRouteId)!;
+    const patternParts = [':version', 'lore', ':category', ':entry'];
+    const paramNames = ['version', 'category', 'entry'];
+    manifest.segmentGraph.routes = new Map([[browserRouteId, {
+      ...route,
+      pattern: '/:version/lore/:category/:entry',
+      patternParts,
+      paramNames,
+    }]]);
+    const binding = manifest.segmentGraph.slotBindings.get('browser-slot-binding-id')!;
+    manifest.segmentGraph.slotBindings = new Map([[binding.id, {
+      ...binding,
+      slotPatternParts: patternParts,
+      slotParamNames: paramNames,
+    }]]);
+    const expected = {
+      version: 'v53',
+      category: '%E5%A2%83%E7%95%8C',
+      entry: '103-%E7%82%BC%E8%99%9A%E6%9C%9F',
+    };
+    const resolveParams = (routeManifest: RouteManifest) => resolveOptimisticNavigationParamsForHref({
+      basePath: '',
+      href: `http://localhost/v53/lore/${expected.category}/${expected.entry}`,
+      routeManifest,
+    });
+
+    expect(resolveParams(manifest)).toEqual(expected);
+    expect(resolveParams(loadProjectedManifest(manifest))).toEqual(expected);
   });
 
   it('remains registered when navigation functions attach', () => {
@@ -157,12 +253,18 @@ describe('Vinext browser route manifest', () => {
         routes: new Map([[browserRouteId, {
           id: route.id,
           patternParts: route.patternParts,
+          paramNames: route.paramNames,
           isDynamic: route.isDynamic,
           rootBoundaryId: route.rootBoundaryId,
           pageId: route.pageId,
           layoutIds: route.layoutIds,
           slotIds: route.slotIds,
         }]]),
+        layouts: new Map([...manifest.segmentGraph.layouts].map(([id, layout]) => [id, {
+          id: layout.id,
+          patternParts: layout.patternParts,
+          rootBoundaryId: layout.rootBoundaryId,
+        }])),
         slotBindings: manifest.segmentGraph.slotBindings,
         interceptions: manifest.segmentGraph.interceptions,
         interceptionsBySlotId: manifest.segmentGraph.interceptionsBySlotId,
