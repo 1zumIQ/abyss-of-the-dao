@@ -5,6 +5,8 @@ import {
 } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
+import { WorkshopCryptoError } from '../workshop-crypto';
+
 import {
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
@@ -66,6 +68,17 @@ export type {
   WorkshopDymodVerifiedReleaseMaterial,
   WorkshopDymodVerifiedTransport,
 } from './transport-rules-support';
+
+/** Local failure context; never serialized into a Tavern message. */
+export class WorkshopDymodCryptoError extends WorkshopCryptoError {
+  constructor(
+    readonly stage: WorkshopDymodVerificationStage,
+    cause: WorkshopCryptoError,
+  ) {
+    super(cause.reason, cause.algorithm, cause.operation, { cause });
+    this.name = 'WorkshopDymodCryptoError';
+  }
+}
 
 async function requireRules<Input>(
   ruleset: Ruleset<Input, TransportFinding>,
@@ -192,6 +205,9 @@ export function createWorkshopDymodTransportVerifier(
         });
       } catch (error) {
         const cause = error instanceof RuleExecutionError ? error.cause : error;
+        if (cause instanceof WorkshopCryptoError) {
+          throw new WorkshopDymodCryptoError(stage, cause);
+        }
         if (cause instanceof WorkshopDymodVerificationError) throw cause;
         throw workshopDymodVerificationFailure(error, stage);
       }

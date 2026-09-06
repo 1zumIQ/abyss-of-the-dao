@@ -17,7 +17,7 @@ import {
   type WorkshopReleaseDocument,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { buildDymodArchive } from './archive-builder';
 import {
@@ -573,6 +573,41 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       createVerifierFixture(0, 'worldbook', 'content', true),
     ]);
   });
+
+  it.each(['registry-snapshot', 'artifacts'] as const)(
+    'preserves unsupported crypto and its cause at %s',
+    async (stage) => {
+      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const unsupported = new DOMException('private browser detail', 'NotSupportedError');
+      const unavailableKey = stage === 'registry-snapshot'
+        ? registrySnapshotPublicKeyValue
+        : rawPublicKey;
+      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+        if (
+          args[1] instanceof ArrayBuffer
+          && base64url(new Uint8Array(args[1])) === unavailableKey
+        ) {
+          return Promise.reject(unsupported);
+        }
+        return original(...args);
+      });
+      try {
+        await expect(transportVerifier().verify({
+          plan: fixture.plan,
+          registrySnapshot: fixture.registrySnapshot,
+          artifacts: [fixture.transfer],
+        })).rejects.toMatchObject({
+          reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',
+          algorithm: 'Ed25519',
+          operation: 'import-key',
+          stage,
+          cause: { cause: unsupported },
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
 
   it('returns exact ordered material derived only from the signed release', async () => {
     const verifier = transportVerifier();

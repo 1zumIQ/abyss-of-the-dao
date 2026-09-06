@@ -1,3 +1,6 @@
+import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
+
 import type {
   WorkshopPreviewWorkerFailure,
 } from '@/modules/local-preview/worker/protocol';
@@ -38,6 +41,7 @@ export type WorkshopPreviewUiErrorCode =
   | 'artifact-authorization-required'
   | 'artifact-unavailable'
   | 'artifact-invalid'
+  | 'verification-unavailable'
   | 'tavern-plan-invalid'
   | 'tavern-baseline-refresh-required';
 
@@ -297,6 +301,16 @@ function dispositionForWorkerFailure(
 export function classifyWorkshopPreviewFailure(
   error: unknown,
 ): WorkshopPreviewFailureDisposition {
+  if (error instanceof WorkshopCryptoError) {
+    const presentation = presentWorkshopCryptoFailure(error.reason);
+    return reportableDisposition(error, {
+      code: 'verification-unavailable',
+      category: 'action',
+      message: `${presentation.title}。${presentation.description}`,
+      retryable: presentation.retryable,
+      stage: null,
+    }, error.code, { reason: error.reason });
+  }
   if (error instanceof WorkshopPreviewActionSupersededError) {
     return Object.freeze({ ui: null, report: null });
   }

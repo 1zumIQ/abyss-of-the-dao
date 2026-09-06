@@ -1,4 +1,7 @@
+import { WorkshopCryptoError, type WorkshopCryptoFailureReason } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+
 export type WorkshopRegistrySnapshotFailureReason =
+  | WorkshopCryptoFailureReason
   | 'BUILD_TRUST_INVALID'
   | 'DESCRIPTOR_SOURCE_UNAVAILABLE'
   | 'DESCRIPTOR_RESPONSE_INVALID'
@@ -15,16 +18,17 @@ export type WorkshopRegistrySnapshotFailureReason =
 
 /**
  * Privacy-safe failure identity for the browser Registry acceptance path.
- * Cryptographic material and verifier details deliberately remain outside the
- * error surface; callers may retain only this stable reason code.
+ * Only the stable reason is projected to UI and remote reports. The optional
+ * cause retains the original failure for local Console inspection.
  */
 export class WorkshopRegistrySnapshotUnavailableError extends Error {
   readonly code = 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' as const;
 
   constructor(
     readonly reason: WorkshopRegistrySnapshotFailureReason = 'UNKNOWN',
+    options?: ErrorOptions,
   ) {
-    super('Workshop Registry content is temporarily unavailable');
+    super('Workshop Registry content is temporarily unavailable', options);
     this.name = 'WorkshopRegistrySnapshotUnavailableError';
   }
 }
@@ -35,5 +39,8 @@ export function asWorkshopRegistrySnapshotUnavailableError(
 ): WorkshopRegistrySnapshotUnavailableError {
   return error instanceof WorkshopRegistrySnapshotUnavailableError
     ? error
-    : new WorkshopRegistrySnapshotUnavailableError(fallback);
+    : new WorkshopRegistrySnapshotUnavailableError(
+        error instanceof WorkshopCryptoError ? error.reason : fallback,
+        { cause: error },
+      );
 }

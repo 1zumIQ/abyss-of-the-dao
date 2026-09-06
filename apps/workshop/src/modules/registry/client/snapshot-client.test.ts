@@ -316,6 +316,35 @@ async function awaitLkgPersisted(storage: MemoryRegistryCacheStorage): Promise<v
 }
 
 describe('Workshop browser Registry snapshot acceptance', () => {
+  it('preserves an Index digest execution fault without blaming content integrity', async () => {
+    const chain = await createSignedChain();
+    const client = createClient(chain, { storage: null });
+    const cause = new DOMException('private digest failure', 'OperationError');
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, bytes) => {
+      if (bytes instanceof ArrayBuffer && Buffer.from(bytes).equals(Buffer.from(chain.indexBytes))) {
+        return Promise.reject(cause);
+      }
+      return digest(algorithm, bytes);
+    });
+    try {
+      await expect(client.load()).rejects.toMatchObject({ reason: 'CRYPTO_OPERATION_FAILED', cause: { cause } });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('preserves the missing Web Crypto reason before descriptor hashing', async () => {
+    const chain = await createSignedChain();
+    const client = createClient(chain, { storage: null });
+    vi.stubGlobal('crypto', undefined);
+    try {
+      await expect(client.load()).rejects.toMatchObject({ reason: 'CRYPTO_UNAVAILABLE' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('accepts one complete signed generation and fixes the handle for the tab session', async () => {
     const chain = await createSignedChain();
     const fetchRegistry = chainFetch(chain);
@@ -813,6 +842,18 @@ describe('Workshop browser Registry snapshot acceptance', () => {
 });
 
 describe('Workshop Registry build trust root constants', () => {
+  it.each(['importKey', 'digest'] as const)('preserves unavailable browser algorithms at %s', async (method) => {
+    const chain = await createSignedChain();
+    const client = createClient(chain, { storage: null });
+    const mock = vi.spyOn(globalThis.crypto.subtle, method)
+      .mockRejectedValue(new DOMException('unsupported browser algorithm', 'NotSupportedError'));
+    try {
+      await expect(client.load()).rejects.toMatchObject({ reason: 'CRYPTO_ALGORITHM_UNSUPPORTED' });
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
   it('decodes only the build-inlined versioned key registry into copied raw keys', async () => {
     const chain = await createSignedChain();
     const publicKeyRegistryJson = dymodPublicKeyRegistryCodec.encodeJson({

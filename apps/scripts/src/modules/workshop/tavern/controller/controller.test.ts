@@ -1,3 +1,4 @@
+import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import {
   decodeWorkshopTavernSnapshotBytes,
   projectWorkshopTavernRegexObservableV1,
@@ -7,6 +8,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV1,
+  workshopTavernHostMessageDataSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -19,6 +21,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   WorkshopDymodVerificationError,
+  WorkshopDymodCryptoError,
   type WorkshopDymodVerifiedReleaseEntry,
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
@@ -4044,6 +4047,43 @@ describe('Workshop Tavern controller', () => {
     expect(harness.verify).toHaveBeenCalledOnce();
     expect(harness.adapter.calls).toEqual([]);
   });
+
+  it.each(['registry-snapshot', 'artifacts'] as const)(
+    'reports crypto failure at %s with the existing host protocol before writes',
+    async (stage) => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const selectedPlan = plan(snapshot.snapshotId);
+      harness.verify.mockRejectedValueOnce(new WorkshopDymodCryptoError(
+        stage,
+        new WorkshopCryptoError(
+          'CRYPTO_ALGORITHM_UNSUPPORTED', 'Ed25519', 'import-key',
+          { cause: new DOMException('private browser detail', 'NotSupportedError') },
+        ),
+      ));
+
+      await harness.send({
+        ...frameBase(),
+        type: 'prepare-apply',
+        actionId: 'action_prepare_crypto_01',
+        plan: selectedPlan,
+        registrySnapshot: registrySnapshotTransfer(),
+        artifacts: [artifactTransfer(selectedPlan)],
+      });
+
+      const failure = harness.emitted.at(-1);
+      expect(failure).toMatchObject({
+        type: 'failure',
+        code: 'host-incompatible',
+        partial: false,
+        diagnostic: { stage: 'artifact-verification', field: stage },
+      });
+      expect(workshopTavernHostMessageDataSchemaV1.safeParse(failure).success).toBe(true);
+      expect(JSON.stringify(failure)).not.toContain('private browser detail');
+      expect(harness.adapter.calls).toEqual([]);
+      expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);
+    },
+  );
 
   it('reports artifact verification failures separately from Registry proof', async () => {
     const harness = createHarness();

@@ -29,6 +29,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
   WorkshopDymodVerificationError,
+  WorkshopDymodCryptoError,
   type WorkshopDymodVerifiedRegistryAuthority,
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedReleaseEntry,
@@ -2622,6 +2623,7 @@ export class WorkshopTavernController {
       this.#prepared = null;
       const diagnostic: WorkshopTavernFailureDiagnosticV1 =
         error instanceof WorkshopDymodVerificationError
+          || error instanceof WorkshopDymodCryptoError
           ? {
               stage: 'artifact-verification',
               field: error.stage,
@@ -2630,7 +2632,9 @@ export class WorkshopTavernController {
       this.#emitFailure(
         emit,
         message.actionId,
-        'verification-failed',
+        error instanceof WorkshopDymodCryptoError
+          ? 'host-incompatible'
+          : 'verification-failed',
         false,
         safeFailureDiagnostic(error, diagnostic),
       );

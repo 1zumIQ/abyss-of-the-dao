@@ -1,3 +1,4 @@
+import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { visit, type JSONVisitor } from 'jsonc-parser';
 import { z } from 'zod';
@@ -248,10 +249,7 @@ function assertUniqueRegistryJsonObjectKeys(
 }
 
 async function computeRegistrySha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
-    'SHA-256',
-    Uint8Array.from(bytes).buffer,
-  );
+  const digest = await digestWorkshopSha256(bytes);
   return Array.from(new Uint8Array(digest), (byte) => (
     byte.toString(16).padStart(2, '0')
   )).join('');
