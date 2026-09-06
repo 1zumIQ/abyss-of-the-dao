@@ -536,6 +536,7 @@ describe('DraftWebMcpProvider', () => {
     expect(submitDraftMock).toHaveBeenCalledWith(currentEditor.draft.draftId, 3);
     expect(releaseLoad).toHaveBeenCalledOnce();
     expect([...activeTools.keys()]).toEqual([
+      'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.search_registry_targets',
       'daoyuan.workshop.preview_relations',

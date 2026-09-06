@@ -71,6 +71,8 @@ describe('Workshop access Proxy coverage', () => {
   it.each([
     ['/workshop', true],
     ['/workshop/create', true],
+    ['/workshop/authoring-guide.md', true],
+    ['/workshop/mvu-fields.md', true],
     ['/workshop/api/registry/packages', true],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
@@ -89,6 +91,8 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     ['/workshop', 'GET', 'user'],
+    ['/workshop/authoring-guide.md', 'GET', 'user'],
+    ['/workshop/mvu-fields.md', 'GET', 'user'],
     ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],

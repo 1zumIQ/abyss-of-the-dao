@@ -5251,6 +5251,7 @@ const searchAllowedEdges = [
 ]
 
 const agentKnowledgeAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'catalog.agent-knowledge.server', to: 'catalog-data.search-metadata' },
   { from: 'catalog.agent-knowledge', to: 'catalog.character.domain' },
   { from: 'catalog.agent-knowledge', to: 'catalog.character.routes' },
   { from: 'catalog.agent-knowledge', to: 'catalog.lore.domain' },

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   agentKnowledgeReadInputSchema,
   agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchPageInputSchema,
+  agentKnowledgeSearchPageResponseCodec,
   agentKnowledgeSearchResponseCodec,
 } from './contracts';
 import {
@@ -99,6 +101,31 @@ describe('Agent knowledge contracts', () => {
     expect(agentKnowledgeSearchResponseCodec.safeDecode({
       ...response,
       schemaVersion: 2,
+    }).success).toBe(false);
+  });
+
+  it('requires explicit pagination in v2 without guessing completeness from v1', () => {
+    const legacy = { schemaVersion: 1, data: {
+      query: '境界', scope: 'all', version: 'v53', results: [],
+    } };
+    expect(agentKnowledgeSearchResponseCodec.decode(legacy)).toEqual(legacy);
+    expect(agentKnowledgeSearchPageResponseCodec.safeDecode(legacy).success).toBe(false);
+    expect(agentKnowledgeSearchPageResponseCodec.safeDecode({
+      ...legacy, schemaVersion: 2,
+    }).success).toBe(false);
+    const page = agentKnowledgeSearchPageResponseCodec.encode({
+      ...agentKnowledgeSearchInputSchema.parse({ query: '境界' }),
+      results: [], total: 0, nextCursor: null,
+    });
+    expect(page.schemaVersion).toBe(2);
+    expect(agentKnowledgeSearchResponseCodec.safeDecode(page).success).toBe(false);
+    expect(agentKnowledgeSearchPageResponseCodec.decode({ ...page, extra: true }))
+      .toEqual(page);
+    expect(agentKnowledgeSearchPageInputSchema.safeParse({
+      query: '境界', cursor: '',
+    }).success).toBe(false);
+    expect(agentKnowledgeSearchPageInputSchema.safeParse({
+      query: '境界', cursor: 'a'.repeat(4097),
     }).success).toBe(false);
   });
 });
