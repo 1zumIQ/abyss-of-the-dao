@@ -219,6 +219,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it('loads details on first expansion and shares the Worker projection', async () => {
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
 
     expect(screen.getByRole('region', { name: '预览' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '查看完整预览' }))
@@ -258,6 +259,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it('expands only when a package intent broadcast installs something', async () => {
     const rendered = render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
     expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -310,6 +312,7 @@ describe('WorkshopPreviewPanel', () => {
   it('runs dependency repair from the dock header without duplicating the action', async () => {
     testState.preview = createPreview('resolution-incomplete');
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
 
     fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
 
@@ -321,7 +324,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(screen.getAllByRole('button', { name: '自动处理' })).toHaveLength(1);
   });
 
-  it('hides the repair action when the verdict is already determined', () => {
+  it('hides the repair action when the verdict is already determined', async () => {
     const preview = createPreview();
     testState.preview = {
       ...preview,
@@ -331,6 +334,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
 
     expect(screen.queryByRole('button', { name: '自动处理' }))
       .not.toBeInTheDocument();
@@ -346,6 +350,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
     const expand = screen.queryByRole('button', { name: '展开预览' });
     if (expand) fireEvent.click(expand);
 
@@ -357,8 +362,9 @@ describe('WorkshopPreviewPanel', () => {
       .toBeInTheDocument();
   });
 
-  it('preserves expanded state across consumer client navigations', () => {
+  it('preserves expanded state across consumer client navigations', async () => {
     const rendered = render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
     fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
 
     testState.pathname = '/workshop/packages/dlc%3Adaoyuan.winter';
@@ -381,7 +387,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(testState.graphProjections).toEqual([]);
   });
 
-  it('starts an independent preview on its first expansion', () => {
+  it('starts an independent preview on its first expansion', async () => {
     testState.embedMode = 'independent';
     const preview = createPreview();
     testState.preview = {
@@ -392,6 +398,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
     expect(preview.actions.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
     expect(preview.actions.start).toHaveBeenCalledOnce();
@@ -399,7 +406,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it.each(['preparing', 'prepared'] as const)(
     'preserves a %s apply while expanding and collapsing the dock',
-    (status) => {
+    async (status) => {
       const preview = createPreview();
       testState.preview = {
         ...preview,
@@ -420,6 +427,7 @@ describe('WorkshopPreviewPanel', () => {
         },
       };
       render(<WorkshopPreviewPanel />);
+      await screen.findByRole('region', { name: '预览' });
       fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
       fireEvent.click(screen.getByRole('button', { name: '收起预览' }));
 
@@ -431,7 +439,7 @@ describe('WorkshopPreviewPanel', () => {
     },
   );
 
-  it('starts a fresh embedded preview before capturing the current Tavern character', () => {
+  it('starts a fresh embedded preview before capturing the current Tavern character', async () => {
     const preview = createPreview();
     testState.preview = {
       ...preview,
@@ -445,6 +453,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     const view = render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
     expect(preview.actions.start).toHaveBeenCalledOnce();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
 
@@ -457,9 +466,10 @@ describe('WorkshopPreviewPanel', () => {
     expect(preview.actions.start).toHaveBeenCalledOnce();
   });
 
-  it('keeps standalone previews available without activating Tavern capture', () => {
+  it('keeps standalone previews available without activating Tavern capture', async () => {
     testState.embedMode = 'independent';
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
 
     expect(screen.getByRole('button', { name: '展开预览' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '应用到 SillyTavern' })).not.toBeInTheDocument();
@@ -477,6 +487,7 @@ describe('WorkshopPreviewPanel', () => {
       },
     };
     render(<WorkshopPreviewPanel />);
+    await screen.findByRole('region', { name: '预览' });
 
     expect(screen.getByRole('button', { name: '展开预览' }))
       .toHaveAttribute('aria-expanded', 'false');

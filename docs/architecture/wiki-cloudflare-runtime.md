@@ -297,6 +297,19 @@ Cache 分三层且 authority 不混淆：
    只增加请求成本。因此 Vercel 继续使用 Runtime Cache 降低 Upstash 请求数，
    Cloudflare 不做应用层缓存，每次直读共用 Upstash repository。
 
+vinext beta9 与现有 `cdnAdapter()` 在生产构建中启用 canonical RSC：普通完整导航与
+完整预取使用不携带 client reuse、来源 router state 的请求；interception、mounted slot
+等上下文变体保留独立身份。浏览器仍可复用已完成的预取，响应的共享缓存策略单独判定。
+Cloudflare CDN 准入由上游在响应流完整结束后决定：无动态读取且具有有效缓存策略的
+HTML/RSC 保留 `CDN-Cache-Control` 与 `Cache-Tag`；动态读取、显式 private/no-store、
+`Set-Cookie`、上下文变体或流失败均不能获得共享缓存。
+
+上游也对 Proxy/Middleware 可匹配的路径禁用共享缓存。Wiki 人物与设定详情因此返回
+no-store；未匹配 Proxy 的设定索引等页面仍可通过完整响应准入。保留现有 Proxy、
+q-aware Markdown 协商、`Vary: Accept` 与公共 URL，不绕过这项安全判断。
+现有 Wrangler 发布流程使用无分类 manifest 的运行时准入；未接入上游实验性的两阶段
+探测、预热或切流。本地响应断言不证明真实外部 CDN HIT。
+
 Vercel Provider 继续执行从 snapshot `asOf` 起算的 15 秒端到端传播预算：materialization
 与 CDN 最多使用剩余 11 秒，最后 4 秒留给 cache miss 与前台请求。Cloudflare 无
 materialization 层，传播路径只有 CDN 短缓存与直读；自然周期结束时间可以进一步缩短

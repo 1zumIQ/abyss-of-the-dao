@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
@@ -12,7 +13,13 @@ import { useWorkshopEmbedMode } from '@/modules/shell/ui/useWorkshopEmbedMode';
 
 import { isWorkshopConfigurationPath } from './presentation';
 import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
-import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
+
+const WorkshopTavernSnapshotPicker = dynamic(
+  () => import('./WorkshopTavernSnapshotPicker').then(
+    (module) => module.WorkshopTavernSnapshotPicker,
+  ),
+  { ssr: false },
+);
 
 type WorkshopPreviewPanelState = Readonly<{
   expanded: boolean;
