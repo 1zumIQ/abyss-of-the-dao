@@ -721,7 +721,8 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 export async function readWorkshopTavernRuntimeEntities(
   adapter: WorkshopTavernAdapter,
 ): Promise<readonly WorkshopTavernRuntimeEntity[]> {
-  const scan = await adapter.scanOwnership();
+  const reader = adapter.createReadScope();
+  const scan = await reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
   if (ownership.blocked) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
@@ -732,8 +733,8 @@ export async function readWorkshopTavernRuntimeEntities(
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const [worldbook, regexes] = await Promise.all([
-    adapter.readWorldbook(managed.name),
-    adapter.readCharacterRegexes(),
+    reader.readWorldbook(managed.name),
+    reader.readCharacterRegexes(),
   ]);
   const state: CapturedWorkshopTavernState = Object.freeze({
     ...scan,
@@ -2322,7 +2323,8 @@ export class WorkshopTavernController {
   async #captureCurrent(
     installationHint?: string,
   ): Promise<CaptureRecord> {
-    const scan = await this.#adapter.scanOwnership();
+    const reader = this.#adapter.createReadScope();
+    const scan = await reader.scanOwnership();
     if (
       this.#sessionCharacterId === null
       || scan.characterId !== this.#sessionCharacterId
@@ -2347,13 +2349,13 @@ export class WorkshopTavernController {
     }
     const [worldbooks, characterRegexCapture, optionalCaptures] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => this.#adapter.readWorldbook(name),
+        (name) => reader.readWorldbook(name),
       )),
-      this.#adapter.captureCharacterRegexes(),
+      reader.captureCharacterRegexes(),
       Promise.allSettled([
-        this.#adapter.readGlobalRegexes(),
-        this.#adapter.readPresetRegexes(),
-        this.#adapter.readEnvironment(),
+        reader.readGlobalRegexes(),
+        reader.readPresetRegexes(),
+        reader.readEnvironment(),
       ] as const),
     ]);
     const [globalRegexCapture, presetRegexCapture, environmentCapture] =

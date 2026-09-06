@@ -373,6 +373,10 @@ function verifiedTransportFor(
 }
 
 class FakeAdapter implements WorkshopTavernAdapter {
+  createReadScope() {
+    return this;
+  }
+
   sessionIndex: string | number = 1;
   state: Omit<
     CapturedWorkshopTavernState,
