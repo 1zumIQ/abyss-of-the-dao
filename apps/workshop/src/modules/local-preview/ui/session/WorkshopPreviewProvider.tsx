@@ -80,6 +80,7 @@ import {
 import {
   classifyWorkshopPreviewFailure,
   WORKSHOP_PREVIEW_UI_ERRORS as UI_ERRORS,
+  type WorkshopPreviewFailureUi,
   type WorkshopPreviewUiError,
 } from './workshop-preview-failure-policy';
 
@@ -160,6 +161,7 @@ export type WorkshopPreviewTavernOperation =
       state: WorkshopTavernApplyStateV1 | null;
     }>
   | Readonly<{
+      /** All Tavern operation failures, including local validation and readback. */
       status: 'failed';
       action: WorkshopTavernAction;
       message: string;
@@ -1016,11 +1018,10 @@ class WorkshopPreviewReactStore {
     this.#session = null;
   }
 
-  #handleFailure(
+  #reportFailure(
     error: unknown,
     operation: string,
-    generation: number,
-  ): void {
+  ): WorkshopPreviewFailureUi | null {
     const disposition = classifyWorkshopPreviewFailure(error);
     if (disposition.report !== null) {
       reportWorkshopClientFailure(error, {
@@ -1034,14 +1035,28 @@ class WorkshopPreviewReactStore {
         capture: disposition.report.error,
       });
     }
-    if (disposition.ui === null || !this.#mounted || !this.#pageActive) return;
-
-    if (disposition.ui.target === 'registry') {
+    const failure = disposition.ui;
+    if (failure?.target === 'registry' && this.#mounted && this.#pageActive) {
       // Registry capability belongs to the session lifetime, so a later action
       // must not suppress a Registry failure from an earlier in-flight action.
-      this.#setRegistryUnavailable(disposition.ui.error);
-    } else if (this.#actionGeneration === generation) {
-      this.#setActionError(disposition.ui.error);
+      this.#setRegistryUnavailable(failure.error);
+    }
+    return failure;
+  }
+
+  #handleFailure(
+    error: unknown,
+    operation: string,
+    generation: number,
+  ): void {
+    const failure = this.#reportFailure(error, operation);
+    if (
+      failure?.target === 'action'
+      && this.#mounted
+      && this.#pageActive
+      && this.#actionGeneration === generation
+    ) {
+      this.#setActionError(failure.error);
     }
   }
 
@@ -1050,35 +1065,37 @@ class WorkshopPreviewReactStore {
     action: WorkshopTavernAction,
     operation: string,
     tavernGeneration: number,
-    uiGeneration: number,
   ): void {
     const isTavernFailure = error instanceof WorkshopTavernBridgeActionError
       || error instanceof WorkshopTavernBridgeTransportError
       || error instanceof WorkshopTavernSessionTerminatedError;
-    if (!isTavernFailure) {
-      this.#handleFailure(error, operation, uiGeneration);
-      if (this.#tavernActionGeneration === tavernGeneration) {
-        this.#setTavernOperation(IDLE_TAVERN_OPERATION);
+    let message: string | null;
+    if (isTavernFailure) {
+      if (shouldReportWorkshopTavernActionError(error)) {
+        reportWorkshopTavernClientFailure(
+          error,
+          TAVERN_FAILURE_OPERATIONS[action],
+        );
       }
-      return;
-    }
-    if (shouldReportWorkshopTavernActionError(error)) {
-      reportWorkshopTavernClientFailure(
-        error,
-        TAVERN_FAILURE_OPERATIONS[action],
-      );
+      message = presentWorkshopTavernActionError(action, error);
+    } else {
+      message = this.#reportFailure(error, operation)?.error.message ?? null;
     }
     if (
       this.#mounted
       && this.#pageActive
       && this.#tavernActionGeneration === tavernGeneration
     ) {
-      this.#setTavernOperation(Object.freeze({
-        status: 'failed',
-        action,
-        message: presentWorkshopTavernActionError(action, error),
-      }));
+      if (message !== null) {
+        this.#setTavernFailure(action, message);
+      } else {
+        this.#setTavernOperation(IDLE_TAVERN_OPERATION);
+      }
     }
+  }
+
+  #setTavernFailure(action: WorkshopTavernAction, message: string): void {
+    this.#setTavernOperation(Object.freeze({ status: 'failed', action, message }));
   }
 
   #beginAction(): number {
@@ -1222,7 +1239,6 @@ class WorkshopPreviewReactStore {
       cancelPrepared: true,
     });
     const tavernGeneration = ++this.#tavernActionGeneration;
-    const uiGeneration = this.#actionGeneration;
     if (!this.#mounted || !this.#pageActive) return false;
     this.#setActionError(null);
     this.#setTavernOperation(Object.freeze({ status: 'capturing' }));
@@ -1284,7 +1300,6 @@ class WorkshopPreviewReactStore {
         'capture',
         'capture_tavern_snapshot',
         tavernGeneration,
-        uiGeneration,
       );
       return false;
     }
@@ -1304,12 +1319,11 @@ class WorkshopPreviewReactStore {
       cancelPrepared: true,
     });
     const tavernGeneration = ++this.#tavernActionGeneration;
-    const uiGeneration = this.#actionGeneration;
     const snapshotId = this.#tavernSnapshotId;
     if (!snapshotId) {
       this.#setTavernOperation(IDLE_TAVERN_OPERATION);
       if (this.#mounted && this.#pageActive) {
-        this.#setActionError(UI_ERRORS.checkIncomplete);
+        this.#setTavernFailure('prepare', UI_ERRORS.checkIncomplete.message);
       }
       return null;
     }
@@ -1477,7 +1491,6 @@ class WorkshopPreviewReactStore {
         'prepare',
         'prepare_tavern_apply',
         tavernGeneration,
-        uiGeneration,
       );
       return null;
     } finally {
@@ -1498,7 +1511,6 @@ class WorkshopPreviewReactStore {
       || operation.preview.previewId !== previewId
     ) return false;
     const tavernGeneration = ++this.#tavernActionGeneration;
-    const uiGeneration = this.#actionGeneration;
     const prepared = this.#tavernPrepared;
     const session = this.#session;
     if (
@@ -1515,7 +1527,7 @@ class WorkshopPreviewReactStore {
         cancelPrepared: true,
       });
       if (this.#mounted && this.#pageActive) {
-        this.#setActionError(UI_ERRORS.checkIncomplete);
+        this.#setTavernFailure('apply', UI_ERRORS.checkIncomplete.message);
       }
       return false;
     }
@@ -1582,7 +1594,6 @@ class WorkshopPreviewReactStore {
           'apply',
           'apply_tavern_prepared',
           tavernGeneration,
-          uiGeneration,
         );
         return false;
       }
@@ -1611,7 +1622,6 @@ class WorkshopPreviewReactStore {
         this.#handleAppliedTavernBaselineFailure(
           error,
           tavernGeneration,
-          uiGeneration,
           session,
           prepared,
         );
@@ -1631,7 +1641,6 @@ class WorkshopPreviewReactStore {
   #handleAppliedTavernBaselineFailure(
     error: unknown,
     tavernGeneration: number,
-    uiGeneration: number,
     session: WorkshopPreviewSessionPort,
     prepared: WorkshopTavernStoredPreparation,
   ): void {
@@ -1639,10 +1648,9 @@ class WorkshopPreviewReactStore {
     if (this.#tavernActionGeneration === tavernGeneration) {
       this.#setTavernOperation(IDLE_TAVERN_OPERATION);
     }
-    this.#handleFailure(
+    this.#reportFailure(
       error,
       'refresh_applied_tavern_snapshot',
-      uiGeneration,
     );
     if (
       !this.#mounted
@@ -1650,7 +1658,7 @@ class WorkshopPreviewReactStore {
       || this.#session !== session
     ) return;
     if (!this.#invalidatePreparedTavernBaseline(prepared)) return;
-    this.#setActionError(UI_ERRORS.tavernBaselineRefreshRequired);
+    this.#setTavernFailure('apply', UI_ERRORS.tavernBaselineRefreshRequired.message);
   }
 
   async #cancelTavernPrepared(): Promise<void> {
@@ -1665,7 +1673,6 @@ class WorkshopPreviewReactStore {
       );
     if (!cancellable) return;
     const tavernGeneration = ++this.#tavernActionGeneration;
-    const uiGeneration = this.#actionGeneration;
     const cancellations = this.#scrubTavernState({
       clearSnapshot: false,
       cancelPrepared: true,
@@ -1678,7 +1685,6 @@ class WorkshopPreviewReactStore {
         'cancel',
         'cancel_tavern_prepared',
         tavernGeneration,
-        uiGeneration,
       );
     }
   }
