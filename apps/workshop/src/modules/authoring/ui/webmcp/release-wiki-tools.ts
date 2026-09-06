@@ -2,7 +2,7 @@
 
 import {
   agentKnowledgeReadInputSchema,
-  agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchPageInputSchema,
   WIKI_AGENT_KNOWLEDGE_READ_DESCRIPTION,
   WIKI_AGENT_KNOWLEDGE_READ_TITLE,
   WIKI_AGENT_KNOWLEDGE_SEARCH_DESCRIPTION,
@@ -136,7 +136,7 @@ export function createWikiTools(runtime: DraftToolRuntime): WebMcpTool[] {
       name: 'daoyuan.wiki.search',
       title: WIKI_AGENT_KNOWLEDGE_SEARCH_TITLE,
       description: WIKI_AGENT_KNOWLEDGE_SEARCH_DESCRIPTION,
-      inputSchema: agentKnowledgeSearchInputSchema,
+      inputSchema: agentKnowledgeSearchPageInputSchema,
       annotations: readToolAnnotations(),
       execute: (input, invocation) => safely(
         '无法搜索 Wiki 已发布知识。',

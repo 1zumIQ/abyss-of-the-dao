@@ -275,6 +275,16 @@ Workshop 只用 `SubstringSearchProvider` 包装现有 pinned Registry Index 查
 RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当前可发现
 集合，并继续执行 withdrawn/yanked 与 locator 资格规则。
 
+Wiki Agent 知识查询保留 `/api/v1/catalog/agent/search` 的 Envelope v1 与截取响应，
+供已发布的 Wiki / Workshop 客户端继续使用。分页通过 V2 路径与 Envelope v2 独立交付，
+两个入口复用同一搜索 owner。V2 reader 不将 V1 结果迁移为完整分页，因为旧响应没有总数或
+后续页信息；连接到不支持 V2 的服务时失败，不将其视为检索完成。
+分页 continuation 使用 URL-safe Base64 包装的 Envelope v1，从 unknown 解码并绑定
+查询、scope、version、limit、offset、既有资料身份与实际 provider，不作为权限凭据，
+不写入持久化存储。损坏、未知版本或跨查询 continuation 拒绝；资料或 provider 变化返回
+`STALE_RESOURCE`，调用者重新开始查询。后续格式演进须保留 V1 HTTP 的已发布读取路径，
+分页与 continuation 各自登记新版本，不能改写同一版本的既有语义。
+
 ## 3. 当前边界登记
 
 Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前无 pre-v1”只表示没有义务补读从未
@@ -285,6 +295,8 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 
 | 边界 | 当前写入 | Reader 兼容范围 | 格式事实源 |
 | :--- | :--- | :--- | :--- |
+| Wiki Agent 知识查询 | V1 路径 Envelope v1；V2 分页路径 Envelope v2 | V1 路径及 decoder 保留；V2 只接受 v2，不将截取的 v1 响应当作完整分页 | `packages/catalog/src/agent-knowledge/contracts.ts` |
+| Wiki Agent 分页 continuation | Envelope v1 的 URL-safe Base64 | 当前 v1；损坏、未知版本、查询不匹配时拒绝，资源或 provider 变化时重新查询 | `packages/catalog/src/agent-knowledge/search-cursor.ts` |
 | Applause HTTP、Runtime Cache | Envelope v3 | flat v1、Envelope v2 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
 | Auth session JWE claims | current-only Envelope v3，包含精确当前 `legalVersion` | v1/v2 与未知未来版本失败关闭；旧会话无当前协议与声明确认记录，必须重新登录 | `@daoyuan/auth/session/server` |

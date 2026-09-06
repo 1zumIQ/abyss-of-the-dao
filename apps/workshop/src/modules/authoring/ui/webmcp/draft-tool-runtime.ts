@@ -4,7 +4,7 @@ import { WikiAgentKnowledgeClientError } from '@daoyuan/catalog/agent-knowledge'
 import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
-import type { AgentKnowledgeSearchInput } from '@daoyuan/catalog/agent-knowledge';
+import type { AgentKnowledgeSearchPageInput } from '@daoyuan/catalog/agent-knowledge';
 import {
   workshopAuthoringEntrySummarySchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
@@ -119,7 +119,7 @@ export interface WorkshopDraftToolApi {
   startValidation: typeof startValidation;
   submitDraft: typeof submitDraft;
   searchWikiKnowledge: (
-    input: AgentKnowledgeSearchInput,
+    input: AgentKnowledgeSearchPageInput,
     signal: AbortSignal,
   ) => Promise<unknown>;
   readWikiKnowledge: (

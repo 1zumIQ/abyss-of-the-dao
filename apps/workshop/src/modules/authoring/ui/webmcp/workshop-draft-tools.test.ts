@@ -151,6 +151,7 @@ describe('createWorkshopDraftTools', () => {
     });
 
     expect(tools.map(({ name }) => name)).toEqual([
+      'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.update_current_section',
@@ -884,6 +885,8 @@ describe('createWorkshopDraftTools', () => {
       scope: 'all',
       version: 'v53',
       results: [],
+      total: 0,
+      nextCursor: null,
     }));
     const readWikiKnowledge = vi.fn(async () => ({
       canonicalPath: '/v53/characters/lin-ruoyou',
@@ -921,12 +924,14 @@ describe('createWorkshopDraftTools', () => {
       scope: 'all',
       version: 'v53',
       limit: 5,
+      cursor: 'opaque-search-continuation',
     }, { signal });
     expect(searchWikiKnowledge).toHaveBeenCalledWith({
       query: '林若悠',
       scope: 'all',
       version: 'v53',
       limit: 5,
+      cursor: 'opaque-search-continuation',
     }, signal);
 
     await tool(tools, 'daoyuan.wiki.read').execute({

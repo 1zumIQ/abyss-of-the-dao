@@ -215,7 +215,7 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
   return createWebMcpTool({
     name: 'daoyuan.workshop.manage_entries',
     title: '管理草稿条目',
-    description: '创建、导入、转换、排序或删除草稿条目。覆盖导入会替换全部现有条目，删除会移除所选条目及其内容。执行前会先保存用户尚未保存的编辑。',
+    description: '创建、导入、转换、排序或删除草稿条目。开始创作前先阅读 read_authoring_guide。覆盖导入会替换全部现有条目，删除会移除所选条目及其内容。执行前会先保存用户尚未保存的编辑。',
     inputSchema: manageEntriesInputSchema,
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(

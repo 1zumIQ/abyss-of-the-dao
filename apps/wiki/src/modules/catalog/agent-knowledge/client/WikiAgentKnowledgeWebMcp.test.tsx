@@ -3,6 +3,7 @@ import {
   render,
   waitFor,
 } from '@testing-library/react';
+import { encodeAgentKnowledgeSearchCursor } from '@daoyuan/catalog/agent-knowledge';
 import type {
   WebMcpRegisterToolOptions,
   WebMcpTool,
@@ -44,14 +45,16 @@ describe('Wiki Agent knowledge WebMCP', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       requests.push({ url, init });
-      if (url.includes('/api/v1/catalog/agent/search')) {
+      if (url.includes('/api/v2/catalog/agent/search')) {
         return Response.json({
-          schemaVersion: 1,
+          schemaVersion: 2,
           data: {
             query: '林若悠',
             scope: 'characters',
             version: 'v53',
             results: [],
+            total: 0,
+            nextCursor: null,
           },
         });
       }
@@ -88,12 +91,14 @@ describe('Wiki Agent knowledge WebMCP', () => {
       version: 'v53',
       limit: 2,
     }, { signal: invocation.signal })).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         query: '林若悠',
         scope: 'characters',
         version: 'v53',
         results: [],
+        total: 0,
+        nextCursor: null,
       },
     });
     await expect(tools[1]?.execute({
@@ -108,7 +113,7 @@ describe('Wiki Agent knowledge WebMCP', () => {
 
     expect(requests).toHaveLength(2);
     expect(requests[0]).toMatchObject({
-      url: 'https://wiki.example/api/v1/catalog/agent/search?query=%E6%9E%97%E8%8B%A5%E6%82%A0&scope=characters&version=v53&limit=2',
+      url: 'https://wiki.example/api/v2/catalog/agent/search?query=%E6%9E%97%E8%8B%A5%E6%82%A0&scope=characters&version=v53&limit=2',
       init: {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
@@ -151,6 +156,40 @@ describe('Wiki Agent knowledge WebMCP', () => {
     view.unmount();
 
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('continues a search through the advertised tool without losing its cursor', async () => {
+    const input = { query: '境界', scope: 'lore' as const, version: 'v53' as const, limit: 1 };
+    const cursor = encodeAgentKnowledgeSearchCursor({
+      ...input, offset: 1, searchRevision: `sha256:${'1'.repeat(64)}`,
+      resources: [{ scope: 'lore', generatedAt: '2026-09-01T00:00:00Z', provider: 'orama' }],
+    });
+    const results = ['境界', '修为'].map((title, index) => ({
+      kind: 'lore', title, version: 'v53', category: '境界体系', keys: [],
+      canonicalPath: `/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/${10 + index}-${encodeURIComponent(title)}`,
+    }));
+    const requestedCursors: Array<string | null> = [];
+    const [search] = createWikiAgentKnowledgeTools({
+      origin: 'https://wiki.example',
+      fetch: async (url) => {
+        const current = new URL(String(url)).searchParams.get('cursor');
+        requestedCursors.push(current);
+        return Response.json({ schemaVersion: 2, data: {
+          ...input,
+          results: [results[current ? 1 : 0]],
+          total: 2,
+          nextCursor: current ? null : cursor,
+        } });
+      },
+    });
+    const invocation = { signal: new AbortController().signal };
+    await expect(search!.execute(input, invocation)).resolves.toMatchObject({
+      data: { results: [results[0]], total: 2, nextCursor: cursor },
+    });
+    await expect(search!.execute({ ...input, cursor }, invocation)).resolves.toMatchObject({
+      data: { results: [results[1]], total: 2, nextCursor: null },
+    });
+    expect(requestedCursors).toEqual([null, cursor]);
   });
 
   it('is inert when disabled or when the browser has no WebMCP capability', async () => {
