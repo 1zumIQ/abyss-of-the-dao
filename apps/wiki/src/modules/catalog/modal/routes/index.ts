@@ -65,14 +65,19 @@ export function scheduleModalDisplayPath(
   const scheduledFromPath = currentCleanModalPath();
   const cleanDisplayPath = cleanModalRoutePath(displayPath);
   const expectedActivePath = activePath ? cleanModalRoutePath(activePath) : undefined;
+  let cancelled = false;
+  let cancelScheduled: (() => void) | undefined;
   const scheduleNext = (callback: () => void) => {
     if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(callback);
+      const frame = window.requestAnimationFrame(callback);
+      cancelScheduled = () => window.cancelAnimationFrame(frame);
       return;
     }
-    window.setTimeout(callback, 16);
+    const timeout = window.setTimeout(callback, 16);
+    cancelScheduled = () => window.clearTimeout(timeout);
   };
   const replacePath = (attempt = 0) => {
+    if (cancelled) return;
     const currentPath = currentCleanModalPath();
     if (currentPath === cleanDisplayPath || currentPath === expectedActivePath) {
       replaceModalHistoryUrl(displayPath);
@@ -91,4 +96,9 @@ export function scheduleModalDisplayPath(
     }
   };
   scheduleNext(() => replacePath());
+
+  return () => {
+    cancelled = true;
+    cancelScheduled?.();
+  };
 }

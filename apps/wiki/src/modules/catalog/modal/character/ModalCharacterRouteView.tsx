@@ -67,6 +67,7 @@ function ModalCharacterAssetPendingState({
     canonicalPath,
     routeAdapter,
     completeOpeningWhenMounted: error,
+    syncDisplayPath: false,
   });
 
   if (isOpeningCancelled) return null;
