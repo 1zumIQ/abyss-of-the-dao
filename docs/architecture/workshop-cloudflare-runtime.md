@@ -439,6 +439,17 @@ Neon、R2 与 Cloudflare Workflows 不组成分布式事务。正确性继续来
 
 ## 8. Cache 与 background plane
 
+vinext beta9 与现有 `cdnAdapter()` 在生产构建中使用 canonical RSC 和完整响应后的
+CDN 准入；普通完整导航不携带来源 router state/client reuse，上下文变体保持独立身份。
+动态读取、显式 private/no-store、`Set-Cookie` 或流失败不能获得共享缓存。上游对
+Proxy/Middleware 可匹配的路径同样返回 no-store，因此公开配置页、Registry package
+详情和 authoring 页面均受既有 access Proxy 约束，静态页面或有限 `revalidate` 不构成例外。
+存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
+与 strong ETag 身份。
+该策略不改变浏览器对已完成预取的复用，也不改变 runtime enable flag、访问控制或 URL。
+现有 Wrangler 发布流程采用无分类 manifest 的运行时准入，不接入两阶段探测、预热或切流；
+完整准入规则见 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane)。
+
 download rankings 等派生 cache 通过 provider-neutral port 使用
 `caches.default`。adapter 以 canonical synthetic `Request` 为 key，以 versioned
 JSON `Response` 保存 value，并保留现有短 TTL 与 `Cache-Tag`。Cache API 是 per-colo

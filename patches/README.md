@@ -1,5 +1,33 @@
 # Dependency patches
 
+## Vinext beta9
+
+`vinext@1.0.0-beta.9` retains five repository-owned capabilities:
+
+- Resolve interception ownership from committed App Elements layout IDs.
+- Resolve prefetch interception through the browser runtime; return no context until available.
+- Reuse prepared prefetch payloads whose mounted slots match the committed state.
+- Send only navigation-owned route graph fields to the browser.
+- Preserve the application's `no-transform` directive when replacing storage policy, keeping
+  Registry pointer and search byte/ETag contracts without changing CDN admission.
+
+Remove each capability only after an upstream release provides equivalent behavior and its
+regression passes. The local capability manifest is installation metadata checked against the
+lockfile-selected package, not a public or durable application format.
+
+Beta9 replaces the old static RSC header patch with completed-response CDN admission, replaces
+the canonical client-reuse policy with [upstream canonical RSC requests](https://github.com/cloudflare/vinext/pull/3002),
+and replaces intercepted background-slot preservation with [upstream parallel-route handling](https://github.com/cloudflare/vinext/pull/2880).
+Do not restore those old implementations. Middleware-eligible routes follow upstream no-store
+admission; ordinary Wrangler deployments retain the upstream no-manifest runtime path.
+
+`@vinext/cloudflare@1.0.0-beta.7` still needs the explicit `success: true` purge acceptance check.
+Rejected or malformed results throw bounded numeric diagnostics; provider messages are omitted,
+and owning callers retain retry responsibility. Remove this patch when upstream rejects these
+results and the purge contract tests pass.
+
+See [the upgrade specification](../docs/compose/spec/vinext-beta9-upgrade.md) for delivery evidence.
+
 ## xyflow static node measurement
 
 `@xyflow/react@12.11.2` and `@xyflow/system@0.0.79` backport the

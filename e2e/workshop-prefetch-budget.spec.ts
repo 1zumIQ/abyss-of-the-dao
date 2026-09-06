@@ -109,25 +109,24 @@ test.describe('production Workshop prefetch budget', () => {
     )).toHaveLength(1);
   });
 
-  test('canonical public RSC is cacheable while authoring RSC stays no-store', async ({ request }) => {
+  test('access Proxy keeps public and authoring RSC responses no-store', async ({ request }) => {
     const staticPage = await request.get('/workshop/configurations?_rsc', {
       headers: { RSC: '1' },
     });
     expect(staticPage.status()).toBe(200);
-    expect(staticPage.headers()['cache-control']).toContain('max-age=0');
-    expect(staticPage.headers()['cdn-cache-control']).toContain('max-age=31536000');
-    expect(staticPage.headers()['cache-tag']).toBeTruthy();
+    expect(staticPage.headers()['cache-control']).toContain('no-store');
+    expect(staticPage.headers()['cdn-cache-control']).toBeUndefined();
+    expect(staticPage.headers()['cache-tag']).toBeUndefined();
 
-    // On-demand ISR for a Registry-backed dynamic segment (Vercel prerenders
-    // fixed-route ISR, so only dynamic segments carry a finite revalidate).
+    // A route's finite revalidate does not bypass the access Proxy veto.
     const packagePage = await request.get(
       '/workshop/packages/dlc%3Adaoyuan.core?_rsc',
       { headers: { RSC: '1' } },
     );
     expect(packagePage.status()).toBe(200);
-    expect(packagePage.headers()['cache-control']).toContain('max-age=0');
-    expect(packagePage.headers()['cdn-cache-control']).toContain('max-age=300');
-    expect(packagePage.headers()['cache-tag']).toBeTruthy();
+    expect(packagePage.headers()['cache-control']).toContain('no-store');
+    expect(packagePage.headers()['cdn-cache-control']).toBeUndefined();
+    expect(packagePage.headers()['cache-tag']).toBeUndefined();
 
     const authoring = await request.get('/workshop/dashboard?_rsc', {
       headers: { RSC: '1' },
