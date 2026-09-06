@@ -11,6 +11,11 @@
 - Preserve the application's `no-transform` directive when replacing storage policy, keeping
   Registry pointer and search byte/ETag contracts without changing CDN admission.
 
+Beta9 optimistic loading-shell navigation also consumes route `paramNames` and layout
+`id`, `patternParts`, and `rootBoundaryId`; those belong in the browser projection. Its regression
+tests execute the generated bootstrap and pass the projected graph to the installed navigation
+consumers, in addition to checking that server-only graph data stays out.
+
 Remove each capability only after an upstream release provides equivalent behavior and its
 regression passes. The local capability manifest is installation metadata checked against the
 lockfile-selected package, not a public or durable application format.

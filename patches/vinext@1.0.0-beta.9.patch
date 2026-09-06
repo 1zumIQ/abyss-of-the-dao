@@ -3,7 +3,7 @@ diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtim
 +++ b/dist/client/navigation-runtime.d.ts
 @@ -1,4 +1,4 @@
 -import { RouteManifest } from "../routing/app-route-graph.js";
-+import { RouteManifest, RouteManifestRoute } from "../routing/app-route-graph.js";
++import { RouteManifest, RouteManifestLayout, RouteManifestRoute } from "../routing/app-route-graph.js";
  import { AppRouterScrollIntent } from "../shims/app-router-scroll-state.js";
  //#region src/client/navigation-runtime.d.ts
  type NavigationRuntimeSnapshot = {
@@ -15,18 +15,20 @@ diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtim
    getPrefetchRouterState?: () => NavigationRuntimePrefetchRouterState | null;
    /**
     * Called at the start of every App Router navigation so the <Link> shim can
-@@ -53,8 +54,18 @@
+@@ -53,8 +54,20 @@
    claimCurrentHistoryTreeSnapshot?: (historyUpdateMode: NavigationRuntimeHistoryUpdateMode, previousHistoryState: unknown) => void;
    commitAppOwnedHistoryStateWrite?: (historyUpdateMode: NavigationRuntimeHistoryUpdateMode, previousHistoryState: unknown) => void;
  };
 +type NavigationRuntimeRoute = Pick<
 +  RouteManifestRoute,
-+  "id" | "patternParts" | "isDynamic" | "rootBoundaryId" | "pageId" | "layoutIds" | "slotIds"
++  "id" | "patternParts" | "paramNames" | "isDynamic" | "rootBoundaryId" | "pageId" | "layoutIds" | "slotIds"
 +>;
++type NavigationRuntimeLayout = Pick<RouteManifestLayout, "id" | "patternParts" | "rootBoundaryId">;
 +type NavigationRuntimeRouteManifest = Readonly<{
 +  graphVersion: RouteManifest["graphVersion"];
 +  segmentGraph: Pick<RouteManifest["segmentGraph"], "slotBindings" | "interceptions" | "interceptionsBySlotId" | "rootBoundaries"> & Readonly<{
 +    routes: ReadonlyMap<string, NavigationRuntimeRoute>;
++    layouts: ReadonlyMap<string, NavigationRuntimeLayout>;
 +  }>;
 +}>;
  type NavigationRuntimeBootstrap = {
@@ -38,7 +40,7 @@ diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtim
 diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.js
 --- a/dist/client/navigation-runtime.js
 +++ b/dist/client/navigation-runtime.js
-@@ -2,19 +2,12 @@
+@@ -2,19 +2,13 @@
  //#region src/client/navigation-runtime.ts
  const NAVIGATION_RUNTIME_SYMBOL_DESCRIPTION = "vinext.navigationRuntime";
  const NAVIGATION_RUNTIME_KEY = Symbol.for(NAVIGATION_RUNTIME_SYMBOL_DESCRIPTION);
@@ -48,7 +50,7 @@ diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.
 +const BROWSER_ROUTE_MANIFEST_SEGMENT_GRAPH_MAP_KEYS = [
  	"interceptions",
  	"interceptionsBySlotId",
--	"layouts",
+ 	"layouts",
 -	"pages",
  	"rootBoundaries",
 -	"routeHandlers",
@@ -60,7 +62,7 @@ diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.
  ];
  function createNavigationRuntime() {
  	return {
-@@ -31,7 +24,7 @@
+@@ -31,7 +25,7 @@
  }
  function isNavigationRuntimeFunctions(value) {
  	if (!isUnknownRecord(value)) return false;
@@ -69,7 +71,7 @@ diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.
  }
  function isNavigationRuntimeRscChunk(value) {
  	if (typeof value === "string") return true;
-@@ -82,7 +75,7 @@
+@@ -82,7 +76,7 @@
  	if (typeof graphVersion !== "string" || !isUnknownRecord(segmentGraph)) return false;
  	const interceptions = Reflect.get(segmentGraph, "interceptions");
  	const interceptionsBySlotId = Reflect.get(segmentGraph, "interceptionsBySlotId");
@@ -100,7 +102,7 @@ new file mode 100644
 diff --git a/dist/entries/app-browser-entry.js b/dist/entries/app-browser-entry.js
 --- a/dist/entries/app-browser-entry.js
 +++ b/dist/entries/app-browser-entry.js
-@@ -89,23 +89,27 @@
+@@ -89,23 +89,36 @@
  	return `{
    graphVersion: ${JSON.stringify(routeManifest.graphVersion)},
    segmentGraph: {
@@ -112,6 +114,7 @@ diff --git a/dist/entries/app-browser-entry.js b/dist/entries/app-browser-entry.
 -    slots: ${buildMapExpression(graph.slots)},
 -    defaults: ${buildMapExpression(graph.defaults)},
 +    routes: ${buildMapExpression(graph.routes, toBrowserRoute)},
++    layouts: ${buildMapExpression(graph.layouts, toBrowserLayout)},
      slotBindings: ${buildMapExpression(graph.slotBindings)},
      interceptions: ${buildMapExpression(graph.interceptions)},
      interceptionsBySlotId: ${buildMapExpression(graph.interceptionsBySlotId)},
@@ -126,11 +129,19 @@ diff --git a/dist/entries/app-browser-entry.js b/dist/entries/app-browser-entry.
 +	return {
 +		id: route.id,
 +		patternParts: route.patternParts,
++		paramNames: route.paramNames,
 +		isDynamic: route.isDynamic,
 +		rootBoundaryId: route.rootBoundaryId,
 +		pageId: route.pageId,
 +		layoutIds: route.layoutIds,
 +		slotIds: route.slotIds
++	};
++}
++function toBrowserLayout(layout) {
++	return {
++		id: layout.id,
++		patternParts: layout.patternParts,
++		rootBoundaryId: layout.rootBoundaryId
 +	};
 +}
 +function buildMapExpression(map, project = (value) => value) {
@@ -212,6 +223,28 @@ diff --git a/dist/server/app-browser-interception-context.js b/dist/server/app-b
  		if (matchRoutePatternPrefix(sourceParts, interception.sourcePatternParts)) return currentPathname;
  		if (currentMatchedPathname !== null && matchedSourceParts !== null && matchRoutePatternPrefix(matchedSourceParts, interception.sourcePatternParts)) return currentMatchedPathname;
  	}
+diff --git a/dist/server/cache-control.js b/dist/server/cache-control.js
+--- a/dist/server/cache-control.js
++++ b/dist/server/cache-control.js
+@@ -38,6 +38,9 @@
+ * owns before applying that map.
+ */
+ function applyCdnResponseHeaders(headers, input) {
++	// Storage policy must not remove the application's representation constraint.
++	const noTransform = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
++	const preserveNoTransform = noTransform.test(headers.get("Cache-Control") ?? "") || noTransform.test(input.cacheControl);
+ 	headers.delete("Cache-Control");
+ 	const useNextDeployPolicy = shouldUseNextDeployCacheControl() && isSharedCacheControl(input.cacheControl);
+ 	const map = getCdnCacheAdapter().buildResponseHeaders(useNextDeployPolicy ? {
+@@ -53,6 +56,8 @@
+ 		headers.set(name, value);
+ 	}
+ 	if (useNextDeployPolicy) headers.set("Cache-Control", BROWSER_REVALIDATE_CACHE_CONTROL);
++	const cacheControl = headers.get("Cache-Control");
++	if (preserveNoTransform && !noTransform.test(cacheControl ?? "")) headers.set("Cache-Control", cacheControl ? `${cacheControl}, no-transform` : "no-transform");
+ }
+ /** Apply adapter-owned build identity to an HTML or RSC page response. */
+ function applyCdnResponseIdentityHeaders(response, request) {
 diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
 --- a/dist/shims/navigation.js
 +++ b/dist/shims/navigation.js
@@ -263,25 +296,3 @@ diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
  }
  function findPrefetchCacheEntryForNavigation(rscUrl, interceptionContext, mountedSlotsHeader, additionalRscUrls = []) {
  	const cache = getPrefetchCache();
-diff --git a/dist/server/cache-control.js b/dist/server/cache-control.js
---- a/dist/server/cache-control.js
-+++ b/dist/server/cache-control.js
-@@ -38,6 +38,9 @@
- * owns before applying that map.
- */
- function applyCdnResponseHeaders(headers, input) {
-+	// Storage policy must not remove the application's representation constraint.
-+	const noTransform = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
-+	const preserveNoTransform = noTransform.test(headers.get("Cache-Control") ?? "") || noTransform.test(input.cacheControl);
- 	headers.delete("Cache-Control");
- 	const useNextDeployPolicy = shouldUseNextDeployCacheControl() && isSharedCacheControl(input.cacheControl);
- 	const map = getCdnCacheAdapter().buildResponseHeaders(useNextDeployPolicy ? {
-@@ -53,6 +56,8 @@
- 		headers.set(name, value);
- 	}
- 	if (useNextDeployPolicy) headers.set("Cache-Control", BROWSER_REVALIDATE_CACHE_CONTROL);
-+	const cacheControl = headers.get("Cache-Control");
-+	if (preserveNoTransform && !noTransform.test(cacheControl ?? "")) headers.set("Cache-Control", cacheControl ? `${cacheControl}, no-transform` : "no-transform");
- }
- /** Apply adapter-owned build identity to an HTML or RSC page response. */
- function applyCdnResponseIdentityHeaders(response, request) {
