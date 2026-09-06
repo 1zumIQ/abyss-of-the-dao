@@ -1,13 +1,48 @@
 ---
 feature: workshop-tavern-capture-read-scope
-status: in-progress
+status: delivered
 updated: 2026-09-06
 branch: codex/vinext-beta9
+commits: c5a13c5b66035f16a2ae296d77c22a967236349d..eb9fb91e6513296a6aafcde15cd6e80573170336
 ---
 
 # Workshop Tavern 单轮采集读取复用
 
 ## Report
+
+**What was built** — owner bridge 新增可选只读作用域，单轮延迟复用 settings、角色卡及每本
+世界书原始响应。Controller 完整采集和 runtime 实体采集各自在入口创建作用域，下一轮
+重新读取。基础 bridge 和 adapter 的既有读取/写入方法保持 fresh read，旧 bridge 缺少
+能力时继续使用原路径。没有新增依赖、全局缓存、TTL、安装状态机或 wire/schema 版本。
+
+保留所有写入前置检查、持久化确认、最终回读和安装终态后的运行时采集。独立审查对
+规格符合性、正确性、仓库一致性及复杂度分别通过，无待修复行动项。
+
+**Verification** — 所有命令均在本 worktree 完成：
+
+- 修改前核心 owner/adapter/controller 测试：3 文件、145 tests 通过。
+- 新增请求边界回归先红后绿：数据输出正确时，settings 请求次数原为 7（预期 1）；
+  实现后同轮 settings/character 各 1、两本世界书各 1。新增文件共 16 tests 通过，覆盖
+  跨轮更新、失败重试、写冲突、角色同步保护、旧 bridge 和真实 Controller/runtime 接线。
+- `pnpm --filter @daoyuan/scripts test:unit src/modules/workshop/tavern`：13 文件、233 tests 通过。
+- `pnpm --filter @daoyuan/scripts typecheck`：通过。
+- `pnpm --filter @daoyuan/scripts lint`：通过。
+- `pnpm --filter @daoyuan/scripts build:script --channel preview`：本地脚本产物构建通过。
+- `pnpm validate:module-boundaries`：3550 个 production sources 通过。
+- 实现提交的普通 `pre-commit` / `pnpm check:affected`：23 tasks 成功（18 cached），
+  其中 Scripts 全套 53 文件、599 tests 通过。
+- `git diff --check`：通过。
+
+未运行全站 Cloudflare/Vercel 构建或真实酒馆浏览器安装验收；没有推送、部署或发布 CDN。
+请求下降由本地真实 owner/adapter 的受控 HTTP 边界回归证明，不代表已实测线上总请求量。
+
+**Journey log**
+
+1. 同轮重复来自多个读取入口分别读取同一持久化对象，直接复用 Promise 可同时覆盖并发、
+   串行调用和同轮失败，无需额外缓存生命周期管理。
+2. bootstrap 可复用已有 parent runtime；新增 scope 能力必须可选，既有 fresh 方法保持可用。
+3. 将读方法提取为真正只读的 reader，避免作用域向 mutation 暴露缓存；原始指纹和
+   角色同步校验继续由现有 owner/adapter 实现负责。
 
 ## [S1] Problem
 
@@ -42,5 +77,5 @@ branch: codex/vinext-beta9
   下一轮读取新值且失败可重试，原写入路径仍能识别新冲突 (covers: S2)
 - [x] T2: 实现只读作用域并接入完整采集和运行时采集 — acceptance: settings/角色各一次、
   每本世界书一次；旧 bridge 正常工作，已有同步和持久化保护通过 (covers: S2; depends: T1)
-- [ ] T3: 完成相关测试、类型/静态检查及独立审查 — acceptance: 验证完成且审查分别确认
+- [x] T3: 完成相关测试、类型/静态检查及独立审查 — acceptance: 验证完成且审查分别确认
   需求、正确性、仓库一致性和新增复杂度合理，无未解决关键问题 (covers: S2; depends: T2)
