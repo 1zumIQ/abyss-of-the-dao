@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanModalRoutePath,
   isRootModalSlotPath,
   parseCanonicalModalRoute,
   resolveModalRoute,
   rootModalSlotPath,
+  scheduleModalDisplayPath,
 } from './index';
 
 describe('modal route contracts', () => {
@@ -56,5 +57,31 @@ describe('modal route contracts', () => {
     expect(isRootModalSlotPath('/modal/v51/characters/%E6%9E%97/extra')).toBe(false);
     expect(isRootModalSlotPath('/modal/v51/lore/%E5%A2%83%E7%95%8C/10-%E5%A2%83%E7%95%8C/extra')).toBe(false);
     expect(parseCanonicalModalRoute('/v51')).toBeUndefined();
+  });
+});
+
+describe('modal display path scheduling', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it.each(['animation-frame', 'timeout'] as const)('cancels %s retries before they can overwrite a later portrait selection', (scheduler) => {
+    vi.useFakeTimers();
+    if (scheduler === 'timeout') vi.stubGlobal('requestAnimationFrame', undefined);
+    window.history.replaceState({}, '', '/v51');
+    const canonicalPath = '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+    const cancel = scheduleModalDisplayPath(
+      `${canonicalPath}?portrait=female` as import('next').Route,
+      `/modal${canonicalPath}` as import('next').Route,
+    );
+    vi.advanceTimersByTime(20);
+    cancel?.();
+    window.history.replaceState({}, '', `${canonicalPath}?portrait=male`);
+
+    vi.advanceTimersByTime(1_000);
+
+    expect(window.location.pathname).toBe(canonicalPath);
+    expect(window.location.search).toBe('?portrait=male');
   });
 });

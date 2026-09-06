@@ -1,8 +1,7 @@
 diff --git a/dist/cache/cdn-adapter.runtime.js b/dist/cache/cdn-adapter.runtime.js
-index 9ce4104a69f2fa31f07c23854d8895936267991d..e83577ba55543c0641da6f6cb9f4c8fc9b8f10fa 100644
 --- a/dist/cache/cdn-adapter.runtime.js
 +++ b/dist/cache/cdn-adapter.runtime.js
-@@ -95,7 +95,17 @@ var CloudflareCdnCacheAdapter = class {
+@@ -181,7 +181,17 @@
  		if (!cache) return;
  		const tagList = (Array.isArray(tags) ? tags : [tags]).filter((t) => typeof t === "string" && t.length > 0);
  		if (tagList.length === 0) return;
@@ -20,4 +19,4 @@ index 9ce4104a69f2fa31f07c23854d8895936267991d..e83577ba55543c0641da6f6cb9f4c8fc
 +		}
  	}
  };
- const createCloudflareCdnCacheAdapter = () => new CloudflareCdnCacheAdapter();
+ const createCloudflareCdnCacheAdapter = ({ env, options } = {}) => {

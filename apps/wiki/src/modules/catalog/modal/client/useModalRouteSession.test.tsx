@@ -156,6 +156,7 @@ type SessionProbeProps = {
   onBeforeReplace?: () => void;
   onTransitionReplace?: () => void;
   completeOpeningWhenMounted?: boolean;
+  syncDisplayPath?: boolean;
   renderPendingDialog?: boolean;
 };
 
@@ -167,6 +168,7 @@ function SessionProbe({
   onBeforeReplace,
   onTransitionReplace,
   completeOpeningWhenMounted,
+  syncDisplayPath,
   renderPendingDialog,
 }: SessionProbeProps) {
   const session = useModalRouteSession({
@@ -176,6 +178,7 @@ function SessionProbe({
     onBeforeClose,
     onBeforeReplace,
     completeOpeningWhenMounted,
+    syncDisplayPath,
   });
 
   return (
@@ -284,6 +287,57 @@ describe('useModalRouteSession', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
+  });
+
+  it.each([
+    { phase: 'loading', completeOpeningWhenMounted: false },
+    { phase: 'failed', completeOpeningWhenMounted: true },
+  ])('retains portrait display state while a $phase route has no resolved portrait path', async ({ completeOpeningWhenMounted }) => {
+    window.history.replaceState({}, '', `${currentLinPath()}?portrait=male`);
+    renderSessionProbe({ syncDisplayPath: false, completeOpeningWhenMounted });
+
+    await act(async () => {
+      await waitForAnimationFrame();
+      await waitForAnimationFrame();
+    });
+
+    expect(window.location.pathname).toBe(currentLinPath());
+    expect(window.location.search).toBe('?portrait=male');
+  });
+
+  it.each(['unmounted', 'superseded'] as const)('cancels a queued display projection when its route is %s', async (lifecycle) => {
+    const view = renderSessionProbe({
+      canonicalPath: `${currentLinPath()}?portrait=female` as import('next').Route,
+    });
+    if (lifecycle === 'unmounted') {
+      view.unmount();
+    } else {
+      view.rerender(
+        <ModalInteractionProvider>
+          <SessionProbe syncDisplayPath={false} />
+        </ModalInteractionProvider>,
+      );
+    }
+    window.history.replaceState({}, '', `${currentLinPath()}?portrait=male`);
+
+    await act(async () => {
+      await waitForAnimationFrame();
+      await waitForAnimationFrame();
+    });
+
+    expect(window.location.pathname).toBe(currentLinPath());
+    expect(window.location.search).toBe('?portrait=male');
+  });
+
+  it('projects a ready portrait display path by default', async () => {
+    renderSessionProbe({
+      canonicalPath: `${currentLinPath()}?portrait=male` as import('next').Route,
+    });
+
+    await act(async () => { await waitForAnimationFrame(); });
+
+    expect(window.location.pathname).toBe(currentLinPath());
+    expect(window.location.search).toBe('?portrait=male');
   });
 
   it('retains the opening handoff for a pending route and completes it for the ready route', async () => {

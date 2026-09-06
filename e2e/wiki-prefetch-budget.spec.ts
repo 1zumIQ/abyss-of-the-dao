@@ -110,7 +110,7 @@ test.describe('production Wiki prefetch budget', () => {
     );
   });
 
-  test('lore directory navigation reuses the shell and keeps canonical RSC cacheable', async ({ page }) => {
+  test('lore directory navigation reuses the shell while Proxy keeps the response private', async ({ page }) => {
     await page.setViewportSize({ width: 1_280, height: 800 });
     await page.mouse.move(8, 780);
     const rscRequests = captureRscRequests(page);
@@ -138,8 +138,9 @@ test.describe('production Wiki prefetch budget', () => {
     await target.click();
     const response = await targetResponse;
     expect(response.status()).toBe(200);
-    expect(response.headers()['cache-control']).toContain('max-age=0');
-    expect(response.headers()['cdn-cache-control']).toContain('max-age=31536000');
+    expect(response.headers()['cache-control']).toContain('no-store');
+    expect(response.headers()['cdn-cache-control']).toBeUndefined();
+    expect(response.headers()['cache-tag']).toBeUndefined();
     expect(rscRequests).toEqual([
       expect.objectContaining({
         pathname: '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/103-%E7%82%BC%E8%99%9A%E6%9C%9F',
