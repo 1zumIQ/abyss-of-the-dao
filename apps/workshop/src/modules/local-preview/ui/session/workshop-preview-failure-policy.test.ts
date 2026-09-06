@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 
 import {
   WorkshopTavernApplyPlanError,
   WorkshopTavernSessionTerminatedError,
+  WorkshopPreviewBootstrapError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import {
   WorkshopPrivateArtifactReadError,
@@ -11,6 +13,18 @@ import {
 import { classifyWorkshopPreviewFailure } from './workshop-preview-failure-policy';
 
 describe('Workshop Tavern apply-plan failure presentation', () => {
+  it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
+    'keeps %s distinct in directory and artifact diagnostics', (reason) => {
+      const cause = new WorkshopCryptoError(reason, 'SHA-256', 'digest', { cause: new Error('private value') });
+      for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
+        const result = classifyWorkshopPreviewFailure(error);
+        expect(result.report?.projection.reason).toBe(reason);
+        expect(result.ui?.error.message).toContain(reason === 'CRYPTO_OPERATION_FAILED' ? '异常' : '更新浏览器');
+        expect(result.ui?.error.message).not.toMatch(/内容校验未通过|信任配置不一致|private value/u);
+      }
+    },
+  );
+
   it('presents safe recognition guidance and reports the stable reason', () => {
     const result = classifyWorkshopPreviewFailure(
       new WorkshopTavernApplyPlanError(

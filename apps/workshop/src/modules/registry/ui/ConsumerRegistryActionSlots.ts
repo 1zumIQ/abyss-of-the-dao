@@ -9,6 +9,8 @@ export type ConsumerRegistryProjectionStatus =
   | 'not-found';
 
 export type WorkshopRegistryFailureCategory =
+  | 'compatibility'
+  | 'runtime'
   | 'connectivity'
   | 'freshness'
   | 'integrity'

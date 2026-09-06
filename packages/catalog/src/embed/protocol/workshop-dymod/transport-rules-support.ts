@@ -7,6 +7,10 @@ import {
 } from '@zip.js/zip.js';
 import { z } from 'zod';
 
+import { digestWorkshopSha256 } from '../workshop-crypto';
+
+export { verifyWorkshopEd25519Signature as verifyEd25519Signature } from '../workshop-crypto';
+
 import {
   workshopTavernArtifactTransferSchemaV1,
   type WorkshopTavernApplyPlanV1,
@@ -174,10 +178,7 @@ function bytesToHex(bytes: Uint8Array): string {
 }
 
 export async function sha256(bytes: Uint8Array): Promise<string> {
-  return bytesToHex(new Uint8Array(await crypto.subtle.digest(
-    'SHA-256',
-    Uint8Array.from(bytes).buffer,
-  )));
+  return bytesToHex(new Uint8Array(await digestWorkshopSha256(bytes)));
 }
 
 export function sameJson(left: unknown, right: unknown): boolean {
@@ -258,29 +259,6 @@ export function base64url(
   }
 }
 
-export async function verifyEd25519Signature(input: Readonly<{
-  publicKeyBytes: Uint8Array;
-  signatureBytes: Uint8Array;
-  protectedBytes: Uint8Array;
-}>): Promise<boolean> {
-  if (
-    input.publicKeyBytes.byteLength !== 32
-    || input.signatureBytes.byteLength !== 64
-  ) return false;
-  const key = await crypto.subtle.importKey(
-    'raw',
-    Uint8Array.from(input.publicKeyBytes).buffer,
-    { name: 'Ed25519' },
-    false,
-    ['verify'],
-  );
-  return crypto.subtle.verify(
-    { name: 'Ed25519' },
-    key,
-    Uint8Array.from(input.signatureBytes).buffer,
-    Uint8Array.from(input.protectedBytes).buffer,
-  );
-}
 
 export type RegistryDescriptor = z.infer<
   typeof registrySnapshotDescriptorWireSchemaV1

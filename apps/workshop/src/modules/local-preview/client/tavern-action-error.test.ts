@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+
+import { presentWorkshopTavernActionError } from './tavern-action-error';
+import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+
+describe('Tavern action failure presentation', () => {
+  it('explains failed runtime security verification without blaming content', () => {
+    const message = presentWorkshopTavernActionError('prepare',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'artifact-verification', field: 'registry-snapshot',
+      }));
+    expect(message).toContain('运行环境未能完成安全校验');
+    expect(message).toContain('本次尚未应用');
+    expect(message).toContain('请重试');
+    expect(message).toContain('更新浏览器');
+    expect(message).not.toContain('安装内容或应用计划验证失败');
+  });
+
+  it('keeps invalid content and unreadable Tavern data distinct', () => {
+    expect(presentWorkshopTavernActionError('prepare',
+      new WorkshopTavernBridgeActionError('verification-failed', false, {
+        stage: 'artifact-verification', field: 'artifacts',
+      }))).toContain('安装内容或应用计划验证失败');
+    expect(presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection',
+      }))).toContain('本地 Tavern 数据无法安全读取');
+  });
+});
