@@ -421,6 +421,36 @@ describe('LocalPreviewWorkspace', () => {
     }
   });
 
+  it('uses the shared dismissible Tavern feedback without a duplicate page notice', () => {
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview();
+      render(<LocalPreviewWorkspaceView preview={{
+        ...preview.value,
+        tavern: {
+          ...preview.value.tavern,
+          operation: { status: 'failed', action: 'prepare', message: '安装内容暂时无法读取，请重试。' },
+        },
+      }} />);
+
+      expect(screen.getByRole('alert', { name: 'SillyTavern 应用状态' }))
+        .toHaveTextContent('安装内容暂时无法读取');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
+
   it('time-shares the setup bar with the auto-resolve feedback', async () => {
     const preview = createPreview({
       ...cardState,

@@ -467,6 +467,28 @@ describe('WorkshopPreviewPanel', () => {
     expect(testState.preview?.actions.captureTavernSnapshot).not.toHaveBeenCalled();
   });
 
+  it('shows one dismissible apply failure even when directory preview details are closed', async () => {
+    const preview = createPreview();
+    testState.preview = {
+      ...preview,
+      tavern: {
+        ...preview.tavern,
+        operation: { status: 'failed', action: 'prepare', message: '安装内容暂时无法读取，请重试。' },
+      },
+    };
+    render(<WorkshopPreviewPanel />);
+
+    expect(screen.getByRole('button', { name: '展开预览' }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('alert', { name: 'SillyTavern 应用状态' }))
+      .toHaveTextContent('安装内容暂时无法读取');
+    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    await screen.findByRole('region', { name: '共享依赖图' });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('applies from the mobile directory without opening a dependency preview', async () => {
     const preview = createPreview();
     testState.preview = {
