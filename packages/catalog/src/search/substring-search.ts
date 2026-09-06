@@ -1,6 +1,7 @@
-export function normalizeSearchQuery(value: string): string {
-  return value.trim().toLocaleLowerCase('zh-CN');
-}
+import { normalizeSearchQuery } from '@daoyuan/search/query';
+import type { SubstringSearchMatch } from '@daoyuan/search/substring';
+
+export { normalizeSearchQuery };
 
 export function buildSearchText(parts: readonly (string | null | undefined)[]): string {
   return parts
@@ -48,7 +49,13 @@ export function filterBySearchText<T>(
 }
 
 export function matchCatalogSearchDocumentsSubstring(
-  documents: readonly CatalogSearchDocument[],
+  documents: readonly Readonly<{
+    key: string;
+    title: string;
+    aliases: readonly string[];
+    keywords: readonly string[];
+    content: string;
+  }>[],
   query: string,
 ): readonly SubstringSearchMatch<string>[] {
   const normalizedQuery = normalizeSearchQuery(query);
@@ -80,5 +87,3 @@ export function matchCatalogSearchDocumentsSubstring(
   }
   return matches;
 }
-import type { CatalogSearchDocument } from './search-contract';
-import type { SubstringSearchMatch } from '@daoyuan/search/substring';

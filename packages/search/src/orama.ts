@@ -8,6 +8,7 @@ import {
   type RawData,
   type Tokenizer,
 } from '@orama/orama';
+import { index as oramaIndex } from '@orama/orama/components';
 import { stopwords as mandarinStopwords } from '@orama/stopwords/mandarin';
 import { createTokenizer as createMandarinTokenizer } from '@orama/tokenizers/mandarin';
 
@@ -83,7 +84,23 @@ export function createCatalogSearchTokenizer(): Tokenizer {
 function createSearchDatabase(): AnyOrama {
   return create({
     schema: ORAMA_SEARCH_SCHEMA,
-    components: { tokenizer: createCatalogSearchTokenizer() },
+    components: {
+      tokenizer: createCatalogSearchTokenizer(),
+      index: {
+        ...oramaIndex,
+        search(...args: Parameters<typeof oramaIndex.search>) {
+          const [index, term, tokenizer, language, properties, exact, ...options] = args;
+          // Public exact search adds ASCII word-boundary filtering, which rejects
+          // Chinese and string[] fields. Set token equality in the native index.
+          const pinyinOnly = properties.every((property) => (
+            property === 'pinyin' || property === 'pinyinInitials'
+          ));
+          return oramaIndex.search(
+            index, term, tokenizer, language, properties, exact || !pinyinOnly, ...options,
+          );
+        },
+      },
+    },
   });
 }
 
@@ -166,11 +183,16 @@ export function createOramaSearchProvider<
   documentCount,
   loadIndex,
   tiers,
+  matchDocuments,
 }: Readonly<{
   provider: TProvider;
   documentCount: number;
   loadIndex(): Promise<RestoredOramaSearchIndex<TKey>>;
   tiers: OramaCatalogMatchTiers;
+  matchDocuments?(
+    documents: readonly OramaSearchDocument<TKey>[],
+    query: string,
+  ): readonly Pick<SearchHit<TKey, TProvider>, 'key' | 'matchTier'>[];
 }>): SearchProvider<TKey, TProvider> {
   let loadPromise: Promise<RestoredOramaSearchIndex<TKey>> | null = null;
   const ensureLoaded = () => {
@@ -267,6 +289,16 @@ export function createOramaSearchProvider<
             });
           }
         }
+
+        // Reuse the owning domain's complete matches on the verified documents.
+        // Engine scores only rank engine matches; legacy fixed scores are not BM25.
+        for (const match of matchDocuments?.(index.documents, raw) ?? []) {
+          const existing = bestByKey.get(match.key);
+          if (!existing || match.matchTier < existing.matchTier) {
+            bestByKey.set(match.key, { ...match, score: 0, provider });
+          }
+        }
+        throwIfSearchAborted(signal);
 
         return {
           status: 'success',

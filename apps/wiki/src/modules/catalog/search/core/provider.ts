@@ -262,6 +262,7 @@ export function getWikiCatalogSearchProviderCore({
     provider: 'orama',
     documentCount: expectedKeys.size,
     tiers: CATALOG_SEARCH_MATCH_TIER,
+    matchDocuments: matchCatalogSearchDocumentsSubstring,
     async loadIndex() {
       const manifest = await ensureManifest();
       assertDocumentFormat(manifest);

@@ -415,6 +415,7 @@ overrides:
   undici@>=7.0.0 <7.29.0: 7.29.0
 
 patchedDependencies:
+  '@orama/orama@3.1.18': b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e
   '@vinext/cloudflare@1.0.0-beta.5': 5727c62e4fac27633b72500d5ea0a1874c7633b54fa4746a93de7bac7fe9fb2d
   '@xyflow/react@12.11.2': ab6ff3f7af74771ef875d367e5d8cf58bd1bf686691a51224616c97c3def1043
   '@xyflow/system@0.0.79': 4f86ffbd054a8e47e99663d24d41cdfdc9a6e8fdac0315898e83d14111ef66e2
@@ -1549,7 +1550,7 @@ importers:
     dependencies:
       '@orama/orama':
         specifier: 'catalog:'
-        version: 3.1.18
+        version: 3.1.18(patch_hash=b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e)
       '@orama/stopwords':
         specifier: 'catalog:'
         version: 3.1.18
@@ -12374,13 +12375,13 @@ snapshots:
 
   '@opentelemetry/semantic-conventions@1.43.0': {}
 
-  '@orama/orama@3.1.18': {}
+  '@orama/orama@3.1.18(patch_hash=b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e)': {}
 
   '@orama/stopwords@3.1.18': {}
 
   '@orama/tokenizers@3.1.18':
     dependencies:
-      '@orama/orama': 3.1.18
+      '@orama/orama': 3.1.18(patch_hash=b95442e75170555e98e60fc002f6c694341538611dff65a2f206a5d7cda9bc0e)
 
   '@oxc-project/types@0.110.0': {}
 
