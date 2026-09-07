@@ -13,7 +13,8 @@ const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
 export const CHARACTER_CREATOR_REGEX_ID = 'ed4a8d68-33cc-4f66-bb7f-a1d4fd0e70c4';
 export const CHARACTER_CREATOR_GLOBAL = 'DaoYuanCharacterCreator';
-export const DEFAULT_CHARACTER_CREATOR_DIRECTORY = path.join(scriptsRoot, 'public', 'scripts', 'character-creator');
+export const DEFAULT_CHARACTER_CREATOR_DIRECTORY = path.resolve(scriptsRoot, '..', '..', 'artifacts', 'character-creator');
+const publicCharacterCreatorDirectory = path.join(scriptsRoot, 'public', 'scripts', 'character-creator');
 
 /** SillyTavern's native Regex JSON is a third-party format, not a Workshop Envelope. */
 export const characterCreatorRegexSchema = z.object({
@@ -104,7 +105,7 @@ var note=document.querySelector('.cc-global-note');if(note)note.textContent='本
 export async function buildCharacterCreator(options: BuildCharacterCreatorOptions): Promise<CharacterCreatorBuildResult> {
   const workshopOrigin = origin(options.workshopOrigin);
   const outputDirectory = path.resolve(options.outputDirectory ?? DEFAULT_CHARACTER_CREATOR_DIRECTORY);
-  if (outputDirectory === DEFAULT_CHARACTER_CREATOR_DIRECTORY && process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') {
+  if (outputDirectory === publicCharacterCreatorDirectory && process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') {
     throw new Error('Scripts zone is disabled. Use an explicit --out-dir outside public for isolated local artifacts.');
   }
   const built = await build({
