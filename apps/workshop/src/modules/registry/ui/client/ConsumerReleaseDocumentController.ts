@@ -33,7 +33,7 @@ type ReleaseContentView =
   | Readonly<{ kind: 'assets'; offset: number }>
   | Readonly<{ kind: 'readme'; offset: number }>
   | Readonly<{ kind: 'styles'; offset: number }>
-  | Readonly<{ kind: 'entry-detail'; entryId: string; offset: number }>
+  | Readonly<{ kind: 'entry-detail'; entryId: string; offset: number; collection?: 'opening-presets' }>
   | Readonly<{ kind: 'style-detail'; path: string; offset: number }>;
 
 export type ReleaseContentViewKind = ReleaseContentView['kind'];
@@ -119,8 +119,9 @@ function matchesRequestedView(
     case 'entry-detail':
       return result.kind === 'entry-detail'
         && result.projection.entryId === view.entryId
+        && (result.projection.presentation === 'opening-preset') === (view.collection === 'opening-presets')
         && (
-          result.projection.presentation === 'modal'
+          result.projection.presentation !== 'source'
             ? view.offset === 0
             : result.projection.page.offset === view.offset
         );
@@ -344,7 +345,7 @@ export function useConsumerReleaseDocumentController(
     setEntryDetailOffsets([]);
     void query({ kind: 'entries', offset });
   };
-  const showEntryDetail = (entryId: string, offset = 0): void => {
+  const showEntryDetail = (entryId: string, offset = 0, collection?: 'opening-presets'): void => {
     invalidateView('style-detail');
     setStyleDetail(null);
     setStyleDetailOffsets([]);
@@ -352,7 +353,7 @@ export function useConsumerReleaseDocumentController(
     if (entryDetail?.entryId !== entryId || offset === 0) {
       setEntryDetailOffsets([0]);
     }
-    void query({ kind: 'entry-detail', entryId, offset });
+    void query({ kind: 'entry-detail', entryId, offset, collection });
   };
   const hideEntryDetail = (): void => {
     invalidateView('entry-detail');
@@ -360,7 +361,7 @@ export function useConsumerReleaseDocumentController(
     setEntryDetailOffsets([]);
   };
   const showPreviousEntryDetail = (): void => {
-    if (!entryDetail || entryDetail.presentation === 'modal') return;
+    if (!entryDetail || entryDetail.presentation !== 'source') return;
     const previous = entryDetailOffsets.at(-2);
     if (previous === undefined) return;
     void query({
@@ -376,7 +377,7 @@ export function useConsumerReleaseDocumentController(
   const showNextEntryDetail = (): void => {
     if (
       !entryDetail
-      || entryDetail.presentation === 'modal'
+      || entryDetail.presentation !== 'source'
       || entryDetail.page.nextOffset === null
     ) return;
     const next = entryDetail.page.nextOffset;

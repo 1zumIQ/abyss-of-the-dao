@@ -152,7 +152,10 @@ describe('ConsumerReleaseView', () => {
     releaseContent.query.mockReset();
   });
   it('directs a pure preset release to opening configuration without offering installation', async () => {
-    releaseContent.open.mockResolvedValue({...overview, entries: {...overview.entries, items: [], totalCount: 0}});
+    releaseContent.open.mockResolvedValue({...overview, entries: {...overview.entries, items: [], totalCount: 0}, openingPresets: [
+      { entryId: 'entry_018f0000-0000-7000-8000-000000000011', displayName: '青丘来客', scope: 'complete' },
+      { entryId: 'entry_018f0000-0000-7000-8000-000000000012', displayName: '山门旧友', scope: 'partial' },
+    ]});
     render(<ConsumerReleaseView
       actions={<button type="button">安装此版本</button>}
       back={{fallbackHref: '/workshop' as Route, label: '返回目录'}}
@@ -163,7 +166,8 @@ describe('ConsumerReleaseView', () => {
     const usePreset = screen.getByRole('link', {name: '查看使用方式'});
     expect(screen.queryByRole('button', {name: '安装此版本'})).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', {name: '开局预设'})).getByRole('status')).toHaveTextContent('仅含预设，无可安装内容');
-    expect(document.getElementById(usePreset.getAttribute('href')!.slice(1))).toHaveTextContent('2 份开局预设');
+    const openingSection = document.getElementById(usePreset.getAttribute('href')!.slice(1))!;
+    expect(within(openingSection).getAllByRole('button')).toHaveLength(2);
   });
 
   it('renders a content index that jumps to live showcase anchors', async () => {

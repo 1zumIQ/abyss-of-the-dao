@@ -15,6 +15,7 @@ describe('OpeningPresetPreview', () => {
       companions: [{ name: '阿离' }],
     } }} />);
     const atoms = within(screen.getByRole('region', { name: '各步骤可选内容' }));
+    expect(within(screen.getByRole('region', { name: '载入效果' })).getByText('阿离')).toBeTruthy();
     expect(atoms.getByText('人物 · 种族')).toBeTruthy();
     expect(atoms.queryByText('人物 · 容貌')).toBeNull();
     fireEvent.click(atoms.getByText('功法 1'));

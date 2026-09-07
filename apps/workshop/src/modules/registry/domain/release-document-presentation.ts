@@ -1,3 +1,4 @@
+import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
 import {
   workshopModalAssetCodecV4,
 } from '@daoyuan/catalog/modal/asset';
@@ -443,6 +444,12 @@ const emptyConsumerReleaseStyles = () => ({
   truncated: false,
 });
 
+const consumerOpeningPresetSummarySchema = z.object({
+  entryId: entryIdSchema,
+  displayName: labelSchema.max(256),
+  scope: z.enum(['complete', 'partial']),
+});
+
 export const consumerReleaseContentSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
@@ -451,6 +458,7 @@ export const consumerReleaseContentSchemaV1 = z.object({
   entries: consumerReleaseEntriesSchemaV1,
   assets: consumerReleaseAssetsSchemaV1,
   styles: consumerReleaseStylesSchemaV1.default(emptyConsumerReleaseStyles),
+  openingPresets: z.array(consumerOpeningPresetSummarySchema).max(OPENING_PRESETS_PER_PACKAGE).optional(),
   relations: boundedReleaseRelationsSchemaV1,
 });
 
@@ -672,6 +680,11 @@ export const consumerReleaseEntryDetailPageSchemaV1 = z.discriminatedUnion(
   [
     consumerReleaseEntryModalPageSchemaV1,
     consumerReleaseEntrySourcePageSchemaV1,
+    z.object({
+      ...consumerReleaseEntryDetailCommonShapeV1,
+      presentation: z.literal('opening-preset'),
+      preset: openingPresetContentSchema,
+    }),
   ],
 );
 
@@ -1063,7 +1076,16 @@ export function projectConsumerReleaseEntryDetailPage(
   document: ReleaseDocumentWire,
   entryId: string,
   offset: number,
+  collection?: 'opening-presets',
 ): ConsumerReleaseEntryDetailPageV1 {
+  // Presets and runtime entries have separate ID namespaces in shipped documents.
+  if (collection === 'opening-presets') {
+    const preset = document.openingPresets[entryId];
+    if (!preset || offset !== 0) throw new ReleaseDocumentPresentationError();
+    return consumerReleaseEntryDetailPageSchemaV1.parse({
+      packageId, version, entryId, presentation: 'opening-preset', preset,
+    });
+  }
   const entry = document.entries[entryId];
   if (!entry) throw new ReleaseDocumentPresentationError();
   const source = JSON.stringify(entry.content, null, 2);
@@ -1268,6 +1290,10 @@ export function projectConsumerReleaseContent(
       truncated: assetProjection.truncated,
     },
     styles: styleProjection,
+    openingPresets: document.ordering.openingPresetOrder.map((entryId) => {
+      const { displayName, scope } = document.openingPresets[entryId]!;
+      return { entryId, displayName, scope };
+    }),
     relations: projectBoundedReleaseRelations(
       document.dependencies,
       document.conflicts,

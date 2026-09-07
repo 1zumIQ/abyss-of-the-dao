@@ -18,7 +18,7 @@ import {
 } from './OpeningListFields';
 import { OpeningCompanionFields, OpeningProtagonistFields } from './OpeningTextFields';
 
-export const OPENING_MODE_LABELS = { simple: '简单', normal: '普通', hard: '困难' } as const;
+import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
 
 function openingFieldId(entryId: string, pointer: string | null): string | null {
   if (!pointer) return null;

@@ -237,33 +237,12 @@
   border-top: 0.0625rem solid var(--line);
 }
 
-.c-opening-preview__text,
-.c-opening-preview__values,
 .c-opening-preview__skipped {
   margin: 0;
   font-size: var(--text-sm);
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.c-opening-preview__values {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.c-opening-preview__values > div {
-  display: grid;
-  grid-template-columns: 4em minmax(0, 1fr);
-  gap: var(--space-2);
-}
-
-.c-opening-preview__values dt {
-  color: var(--text-muted);
-}
-
-.c-opening-preview__values dd {
-  margin: 0;
 }
 
 .c-opening-preview__skipped {
