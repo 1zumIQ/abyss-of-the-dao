@@ -50,3 +50,31 @@ export function summarizeValue(value: unknown): string {
   }
   return parts.join(' · ');
 }
+
+const presetValueFields = [
+  { key: 'name', label: '姓名' }, { key: 'race', label: '种族' },
+  { key: 'gender', label: '性别' }, { key: 'realm', label: '境界' },
+  { key: 'age', label: '年龄' }, { key: 'type', label: '类型' },
+  { key: 'proficiency', label: '熟练度' },
+  { key: 'spiritRoot', label: '灵根' },
+  { key: 'identity', label: '身份' },
+  { key: 'appearance', label: '容貌' },
+  { key: 'clothing', label: '衣着' },
+  { key: 'personality', label: '性格' },
+  { key: 'description', label: '说明' },
+  { key: 'abilities', label: '能力' },
+  { key: 'backstory', label: '背景' },
+  { key: 'text', label: '开场正文' },
+  { key: 'scene', label: '情景描述' },
+] as const;
+
+/** Label each field without flattening paragraphs into a single summary. */
+export function describePresetValue(value: unknown, label = '内容') {
+  if (typeof value === 'string') return [{ key: 'text', label, text: value, multiline: value.length > 48 || value.includes('\n') }];
+  if (!value || typeof value !== 'object') return [];
+  return presetValueFields.flatMap((field) => {
+    const input: unknown = Reflect.get(value, field.key);
+    const text = typeof input === 'string' ? input : field.key === 'proficiency' && typeof input === 'number' ? `${input}%` : '';
+    return text.trim() ? [{ key: field.key, label: field.label, text, multiline: text.length > 48 || text.includes('\n') }] : [];
+  });
+}

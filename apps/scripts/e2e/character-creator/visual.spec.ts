@@ -237,3 +237,40 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
   await expect.poll(() => chat.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('profile preset details use the full card width and replace their excerpt when expanded', async ({ page }, testInfo) => {
+  const observations = await openDemo(page);
+  await page.getByRole('button', { name: '人物资料预设', exact: true }).click();
+  const candidate = page.getByRole('article', { name: '林青', exact: true });
+  await expect(candidate.getByRole('heading', { name: '林青', exact: true })).toHaveCount(1);
+  await expect(candidate.getByText('种族', { exact: true })).toBeVisible();
+  await expect(candidate.getByText('灵根', { exact: true })).toBeVisible();
+  const identity = candidate.getByRole('group', { name: '身份详情', exact: true });
+  await identity.getByText('展开全文', { exact: true }).click();
+  await expect(identity.getByText('展开全文', { exact: true })).not.toBeVisible();
+  const paragraph = identity.getByRole('paragraph');
+  await expect(paragraph).toBeVisible();
+  const fullText = await paragraph.innerText();
+  expect(fullText).toContain('\n\n');
+  await expect(candidate.getByText(fullText, { exact: true })).toHaveCount(1);
+  const cardBounds = await candidate.boundingBox();
+  const textBounds = await paragraph.boundingBox();
+  expect(textBounds!.width, 'expanded prose should not reserve a side column for the select button')
+    .toBeGreaterThan(cardBounds!.width * .9);
+  await assertNoHorizontalOverflow(page, 'expanded profile');
+  await capture(page, testInfo, 'profile-details');
+  await identity.getByText('收起全文', { exact: true }).click();
+  await candidate.getByRole('button', { name: /^选用林青，来自/u }).click();
+  await expect(page.getByLabel('身份', { exact: true })).toHaveValue(fullText);
+
+  await page.getByRole('button', { name: '工坊预设', exact: true }).click();
+  const preset = page.getByRole('article', { name: '青丘来客', exact: true });
+  await preset.getByRole('button', { name: /详情/u }).click();
+  await expect(preset.getByRole('heading', { name: '人物资料', exact: true })).toBeVisible();
+  await expect(preset.getByText(fullText, { exact: true })).toHaveCount(1);
+  await expect(preset.getByText('暮色渐深，你来到山门前。腰间旧玉微微发暖，一封未署名的请帖指向了青丘。', { exact: true })).toHaveCount(1);
+  await assertNoHorizontalOverflow(page, 'expanded complete preset');
+  await capture(page, testInfo, 'complete-preset-details');
+  await page.getByRole('button', { name: '返回编辑', exact: true }).click();
+  await assertReadOnly(page, observations);
+});
