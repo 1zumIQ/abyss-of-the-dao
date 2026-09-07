@@ -42,7 +42,17 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
       :disabled="disabled"
       @preset="emit('field', `protagonist.${field.key}`)"
     >
+      <textarea
+        v-if="field.key === 'identity'"
+        :id="`cc-${field.key}`"
+        :value="draft.protagonist[field.key]"
+        :maxlength="field.max"
+        rows="2"
+        :disabled="disabled"
+        @input="emit('input', field.key, ($event.target as HTMLTextAreaElement).value)"
+      />
       <input
+        v-else
         :id="`cc-${field.key}`"
         :value="draft.protagonist[field.key]"
         :maxlength="field.max"
@@ -88,13 +98,14 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
       :disabled="disabled"
       @preset="emit('field', 'protagonist.spiritRoot')"
     >
-      <input
+      <textarea
         id="cc-spiritRoot"
         :value="draft.protagonist.spiritRoot"
         maxlength="8192"
+        rows="2"
         :disabled="disabled"
-        @input="emit('input', 'spiritRoot', ($event.target as HTMLInputElement).value)"
-      >
+        @input="emit('input', 'spiritRoot', ($event.target as HTMLTextAreaElement).value)"
+      />
     </PresetField>
     <div
       v-else
