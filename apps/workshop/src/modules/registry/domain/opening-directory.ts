@@ -1,5 +1,7 @@
 import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
 
+import type { RegistryIndex } from './snapshot-index';
+
 import { OPENING_DIRECTORY_MAX_CANONICAL_BYTES, registryOpeningDirectoryLocatorSchemaV1 } from './snapshot-common';
 import { encodeRegistryCanonicalJson, verifyRegistryCanonicalWireBytes, type VerifiedRegistryCanonicalWireBytes } from './snapshot-codec';
 
@@ -16,4 +18,13 @@ export async function identifyOpeningDirectory(input: unknown): Promise<Verified
 
 export function openingDirectoryLocator(directory: VerifiedOpeningDirectoryV1) {
   return registryOpeningDirectoryLocatorSchemaV1.parse({ pathname: `workshop-static/registry/v1/opening-directories/${directory.identity.sha256}.json`, sha256: directory.identity.sha256, byteLength: directory.identity.byteLength });
+}
+
+/** Visibility is selected before content, so an empty latest release removes old presets. */
+export function selectOpeningDirectoryReleases(index: RegistryIndex) {
+  return index.packages.flatMap((pkg) => {
+    if (pkg.availability !== 'available') return [];
+    const release = pkg.releases.find((candidate) => candidate.availability === 'available');
+    return !release || release.counts.openingPresets === 0 ? [] : [{ pkg, release }];
+  });
 }

@@ -342,3 +342,24 @@ export function identifyReleaseDocument(
 ): Promise<RegistryCanonicalIdentity> {
   return identifyRegistryCanonicalJson(releaseDocumentPersistedWireSchema, input);
 }
+
+export function releaseDocumentCounts(document: ReleaseDocument) {
+  let worldbookEntries = 0;
+  let characterEntries = 0;
+  let regexEntries = 0;
+  for (const entry of Object.values(document.entries)) {
+    if (entry.type === 'worldbook') worldbookEntries += 1;
+    else if (entry.type === 'character') characterEntries += 1;
+    else regexEntries += 1;
+  }
+  return {
+    dependencies: Object.keys(document.dependencies).length,
+    conflicts: Object.keys(document.conflicts).length,
+    worldbookEntries,
+    characterEntries,
+    regexEntries,
+    openingPresets: Object.keys(document.openingPresets).length,
+    styles: Object.keys(document.styles).length,
+    assets: Object.keys(document.assets).length,
+  } as const;
+}

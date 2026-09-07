@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
-import { identifyOpeningDirectory, type VerifiedOpeningDirectoryV1 } from '@/modules/registry/domain/opening-directory';
+import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@/modules/registry/domain/opening-directory';
 import type { RegistryIndex } from '@/modules/registry/domain/snapshot-index';
 import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@/modules/registry/domain/snapshot-verification';
 
@@ -12,11 +12,7 @@ export async function composeRegistryOpeningDirectory(input: Readonly<{
   incoming?: Readonly<{ packageId: string; version: string; bytes: Uint8Array }>;
 }>): Promise<VerifiedOpeningDirectoryV1> {
   const releases: Parameters<typeof buildOpeningDirectory>[0][number][] = [];
-  for (const pkg of input.index.packages) {
-    if (pkg.availability !== 'available') continue;
-    // Visibility precedes content: an empty newest release cannot revive old presets.
-    const release = pkg.releases.find(candidate => candidate.availability === 'available');
-    if (!release || release.counts.openingPresets === 0) continue;
+  for (const { pkg, release } of selectOpeningDirectoryReleases(input.index)) {
     const bytes = input.incoming?.packageId === pkg.packageId && input.incoming.version === release.version
       ? input.incoming.bytes
       : await input.readReleaseDocument(release.releaseDocument.pathname);
