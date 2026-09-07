@@ -3,6 +3,7 @@
 import type { Route } from 'next';
 
 import type { PackageIdentityV1 } from '@/modules/content/domain';
+import { entryIdSchema } from '@/modules/content/domain';
 import { ReviewNavigationLink } from '../review-navigation-link';
 import { TextDiffScopeHint } from '../text-diff-scope-hint';
 
@@ -173,9 +174,11 @@ const changeLabels = {
 function JsonChange({
   anchorId,
   change,
+  relatedContent,
 }: Readonly<{
   anchorId?: string;
   change: AuthorVisibleValueChange;
+  relatedContent?: Route;
 }>) {
   return (
     <li className="c-review-change" id={anchorId}>
@@ -199,7 +202,9 @@ function JsonChange({
           </div>
         ) : null}
       </div>
-      {anchorId ? (
+      {relatedContent ? (
+        <ReviewNavigationLink href={relatedContent}>打开本次开局预设</ReviewNavigationLink>
+      ) : anchorId ? (
         <a
           aria-label={`${change.pointer || '/'} 相关内容`}
           href={`#${anchorId}`}
@@ -217,6 +222,12 @@ function stablePointerAnchor(pointer: string) {
     (byte) => byte.toString(16).padStart(2, '0'),
   ).join('');
   return `review-diff-package-${token || 'root'}`;
+}
+
+function openingPresetChangeHref(submissionId: string, change: AuthorVisibleValueChange): Route | undefined {
+  if (change.kind === 'removed' || !change.pointer.startsWith('/openingPresets/')) return undefined;
+  const parsed = entryIdSchema.safeParse(change.pointer.split('/')[2]);
+  return parsed.success ? reviewSubmissionPagePath(submissionId, { kind: 'opening-preset', entryId: parsed.data }) : undefined;
 }
 
 function EntryFieldChange({
@@ -408,6 +419,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                 <JsonChange
                   anchorId={stablePointerAnchor(change.pointer)}
                   change={change}
+                  relatedContent={openingPresetChangeHref(submissionId, change)}
                   key={`${change.kind}:${change.pointer}`}
                 />
               ))}

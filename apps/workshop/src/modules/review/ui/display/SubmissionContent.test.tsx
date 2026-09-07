@@ -26,6 +26,7 @@ const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a03';
 
 const summary = {
+  openingPresetCount: 0,
   dependencyCount: 1,
   conflictCount: 0,
   entryCount: 1,
@@ -41,6 +42,19 @@ const noopSelectSection: ComponentProps<typeof SubmissionContent>['onSelectSecti
   () => {};
 
 describe('SubmissionContent section chips', () => {
+  it('shows a pure-preset submission and lets the reviewer inspect its complete narrative values', () => {
+    const onSelectSection = vi.fn();
+    const { rerender } = render(<SubmissionContent submissionId={submissionId} onSelectSection={onSelectSection} renderEntry={renderEntry}
+      summary={{ ...summary, entryCount: 0, dependencyCount: 0, openingPresetCount: 1 }}
+      section={{ kind: 'opening-presets', total: 1, nextOffset: null, items: [{ entryId, displayName: '青丘开局', scope: 'partial', position: 0 }] }} />);
+    fireEvent.click(screen.getByRole('link', { name: '青丘开局' }));
+    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'opening-preset', entryId });
+    rerender(<SubmissionContent submissionId={submissionId} onSelectSection={onSelectSection} renderEntry={renderEntry}
+      summary={{ ...summary, entryCount: 0, dependencyCount: 0, openingPresetCount: 1 }}
+      section={{ kind: 'opening-preset', entryId, preset: { displayName: '青丘开局', scope: 'partial', values: { protagonist: { race: '狐族' }, companion: { clothing: '青衫' } } } }} />);
+    expect(screen.getByLabelText('青丘开局完整预设正文')).toHaveTextContent('狐族');
+    expect(screen.getByLabelText('青丘开局完整预设正文')).toHaveTextContent('青衫');
+  });
   it('carries the content summary counts inside the filter chips', () => {
     render(
       <SubmissionContent
@@ -48,6 +62,7 @@ describe('SubmissionContent section chips', () => {
         renderEntry={renderEntry}
         submissionId={submissionId}
         summary={{
+          openingPresetCount: 0,
           dependencyCount: 2,
           conflictCount: 1,
           entryCount: 5,

@@ -5,6 +5,7 @@ import {
   WorkshopTavernApplyPlanError,
   WorkshopTavernSessionTerminatedError,
   WorkshopPreviewBootstrapError,
+  WorkshopPreviewWorkerActionError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import {
   WorkshopPrivateArtifactReadError,
@@ -24,6 +25,23 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       }
     },
   );
+
+  it('uses the optional reason for preset guidance and retains generic historical failures', () => {
+    const failure = { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null } as const;
+    const historical = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError(failure));
+    expect(historical.ui?.error).toMatchObject({ code: 'check-incomplete', retryable: true });
+
+    const current = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      ...failure,
+      reason: 'preset-only-package',
+    }));
+    expect(current.ui).toMatchObject({
+      target: 'action',
+      error: { code: 'preset-only-package', category: 'action', retryable: false },
+    });
+    expect(current.ui?.error.message).toContain('无可安装内容');
+    expect(current.report).toBeNull();
+  });
 
   it('presents safe recognition guidance and reports the stable reason', () => {
     const result = classifyWorkshopPreviewFailure(

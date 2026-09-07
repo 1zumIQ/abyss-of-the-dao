@@ -581,6 +581,7 @@ async function verify(
   );
   const initialLineage = await freezeWorkshopMigrationLineage(
     candidateInitialMigrationsFolder,
+    reference.target.migrations.length,
   );
   if (initialLineage.journalSha256 !== reference.target.journalSha256) {
     throw new Error('Candidate initial rebaseline journal differs from its reference');

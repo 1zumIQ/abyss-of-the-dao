@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
-  registryReleasePublishedMutationSchemaV1,
+  registryReleasePublishedMutationSchemaV2,
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV1,
+  type RegistrySnapshotPublicationSourceDataV2,
 } from './snapshot-publication';
 import {
-  registryAvailablePackageSchemaV1,
-  registryWithdrawnPackageSchemaV1,
+  registryAvailablePackageSchemaV2,
+  registryWithdrawnPackageSchemaV2,
 } from './snapshot-index';
 
 const sha = (character: string) => character.repeat(64);
@@ -37,6 +37,7 @@ const release = {
   tags: ['story'],
   publishedAt: '2026-07-20T00:00:00.000Z',
   counts: {
+    openingPresets: 0,
     dependencies: 1,
     conflicts: 0,
     worldbookEntries: 1,
@@ -61,7 +62,7 @@ const release = {
   },
 } as const;
 
-const availablePackage = registryAvailablePackageSchemaV1.parse({
+const availablePackage = registryAvailablePackageSchemaV2.parse({
   packageId,
   type: 'mod',
   availability: 'available',
@@ -69,7 +70,7 @@ const availablePackage = registryAvailablePackageSchemaV1.parse({
   releases: [release],
 });
 
-const withdrawnPackage = registryWithdrawnPackageSchemaV1.parse({
+const withdrawnPackage = registryWithdrawnPackageSchemaV2.parse({
   packageId,
   availability: 'withdrawn',
   releases: [{
@@ -89,7 +90,7 @@ const publisherAuthority = {
   },
 } as const;
 
-const releasePublished = registryReleasePublishedMutationSchemaV1.parse({
+const releasePublished = registryReleasePublishedMutationSchemaV2.parse({
   kind: 'release_published',
   releasePublicationId,
   plannedReleaseId,
@@ -106,21 +107,30 @@ const releasePublished = registryReleasePublishedMutationSchemaV1.parse({
 
 const encodeInvalidSource = (input: unknown) => (
   registrySnapshotPublicationSourceCodec.encode(
-    input as RegistrySnapshotPublicationSourceDataV1,
+    input as RegistrySnapshotPublicationSourceDataV2,
   )
 );
 
 describe('RegistrySnapshot publication source envelope', () => {
+  it('reads a frozen V1 source under its original nested schemas before adding zero preset counts', () => {
+    const {openingPresets, ...counts} = releasePublished.release.counts;
+    expect(openingPresets).toBe(0);
+    const historicalRelease = {...releasePublished.release, counts};
+    const historical = {schemaVersion: 1, data: {...releasePublished, release: historicalRelease, targetPackage: {...releasePublished.targetPackage, releases: [historicalRelease]}}};
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 2, data: releasePublished});
+    expect(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: releasePublished})).toThrow();
+  });
+
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
-    expect(encoded.schemaVersion).toBe(1);
+    expect(encoded.schemaVersion).toBe(2);
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
 
   it('encodes every current one-mutation source projection', () => {
-    const sources: RegistrySnapshotPublicationSourceDataV1[] = [
+    const sources: RegistrySnapshotPublicationSourceDataV2[] = [
       { kind: 'card_manifests_changed', cardManifests: [] },
       {
         kind: 'release_yanked',
@@ -173,20 +183,20 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('strips root/data additions and keeps nested frozen identities strict', () => {
     expect(registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       additiveEnvelopeField: true,
       data: { ...releasePublished, additiveMutationField: true },
-    })).toEqual({ schemaVersion: 1, data: releasePublished });
+    })).toEqual({ schemaVersion: 2, data: releasePublished });
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...releasePublished,
         package: { ...releasePublished.package, additivePackageField: true },
       },
     })).toThrow();
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { ...releasePublished, plannedReleaseId: undefined },
     })).toThrow();
   });
@@ -201,7 +211,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     };
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: overBudgetData,
     })).toThrow(/32 MiB/u);
     expect(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData))
@@ -210,7 +220,7 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('fails closed on an unknown future source version', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: releasePublished,
     })).toThrow();
   });
@@ -249,7 +259,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     })).toThrow();
   });
 
-  it('requires a complete V1 release target and current publisher provenance', () => {
+  it('requires a complete current release target and current publisher provenance', () => {
     expect(() => encodeInvalidSource({
       ...releasePublished,
       targetPackage: undefined,
@@ -331,7 +341,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
     });
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: [releasePublished, renewal.data],
     })).toThrow();
   });
@@ -356,13 +366,13 @@ describe('RegistrySnapshot publication source envelope', () => {
           dependencies: { [`daoyuan.${dependencySegment}${index}`]: '*' },
         })),
       },
-    } satisfies RegistrySnapshotPublicationSourceDataV1;
+    } satisfies RegistrySnapshotPublicationSourceDataV2;
 
     expect(() => registrySnapshotPublicationSourceCodec.encode(
       oversizedSource,
     )).toThrow(/32 MiB/u);
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: oversizedSource,
     })).toThrow(/32 MiB/u);
   });

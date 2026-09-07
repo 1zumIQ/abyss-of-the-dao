@@ -6,13 +6,13 @@ import {
   workshopAuthoringValidationFindingsPageSchemaV1,
   type WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain/draft';
+import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
 import type {
   ValidationExecutionReportDataV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain/contracts';
 import {
   decodeValidationExecutionReport,
@@ -65,6 +65,7 @@ import {
   projectAuthoringEntry as readEntry,
   projectAuthoringEntryList as readEntryList,
   projectAuthoringReadme as readReadme,
+  projectAuthoringOpeningPresets as readOpeningPresets,
   projectAuthoringStyle as readStyle,
   projectAuthoringStyleList as readStyleList,
 } from './section-read-query';
@@ -114,7 +115,7 @@ type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 type LoadedEditorContext = Readonly<{
   actor: WorkshopActor;
   row: EditorContextRow;
-  draft: AuthoringDraftDataV1;
+  draft: AuthoringDraftDataV2;
   validation: Readonly<{
     model: WorkshopAuthoringValidationReadModelV1;
     report: ValidationExecutionReportDataV1 | null;
@@ -128,7 +129,7 @@ type CurrentValidationIdentity = Readonly<{
 
 function decodeValidation(
   row: EditorContextRow,
-  draft: AuthoringDraftDataV1,
+  draft: AuthoringDraftDataV2,
   current: CurrentValidationIdentity | null,
 ): LoadedEditorContext['validation'] {
   if (row.validationRunId === null) return null;
@@ -155,7 +156,7 @@ function decodeValidation(
     return integrityFailure('Workshop validation identity is incomplete');
   }
 
-  let snapshot: ValidationSnapshotDataV1;
+  let snapshot: ValidationSnapshotDataV2;
   try {
     snapshot = decodeValidationSnapshotWithLineage(
       row.persistedSnapshotEnvelope,
@@ -690,6 +691,7 @@ export async function readAuthoringEditorPageBundle(
     getEntryList: () => readEntryList(context),
     getEntry: (entryId: string) => readEntry(context, entryId),
     getReadme: () => readReadme(context),
+    getOpeningPresets: () => readOpeningPresets(context),
     getStyleList: () => readStyleList(context),
     getStyle: (path: string) => readStyle(context, path),
   });

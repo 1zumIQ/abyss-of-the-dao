@@ -23,7 +23,7 @@ import {
   updateDraftRelations,
   type UpdateDraftRelationsCommandV1,
 } from '@/modules/authoring/domain/section-mutations';
-import type { AuthoringDraftSliceAddressV1 } from '@/modules/content/domain/draft-slices';
+import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import {
   hasWorkshopCapability,
   requireWorkshopCapability,
@@ -45,7 +45,7 @@ export type WorkshopIdGenerator = () => string;
 export type WorkshopClock = () => Date;
 
 const RELATIONS_SLICE = [{ kind: 'relations', itemKey: '' }] as const satisfies
-  readonly AuthoringDraftSliceAddressV1[];
+  readonly AuthoringDraftSliceAddressV2[];
 
 function requirePackageAuthoringCapability(actor: WorkshopActor): void {
   if (

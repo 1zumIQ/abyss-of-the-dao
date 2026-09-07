@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { postTavern, postTavernJson } from '../shared/persistence-http';
 
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
@@ -1079,65 +1080,6 @@ function confirmCurrentCharacterRegexState(
   ) {
     throw new TypeError('SillyTavern character editor state was not synchronized');
   }
-}
-
-async function postTavernJson(
-  sourceWindow: Window,
-  context: SillyTavernContext,
-  pathname: string,
-  body: Readonly<Record<string, unknown>>,
-): Promise<unknown> {
-  const response = await postTavern(
-    sourceWindow,
-    context,
-    pathname,
-    body,
-  );
-  if (typeof response.json !== 'function') {
-    throw new TypeError('SillyTavern persistence was not confirmed');
-  }
-  return response.json.call(response);
-}
-
-async function postTavern(
-  sourceWindow: Window,
-  context: SillyTavernContext,
-  pathname: string,
-  body: Readonly<Record<string, unknown>>,
-): Promise<Record<string, unknown>> {
-  const fetch = (sourceWindow as Window & Record<string, unknown>).fetch;
-  const getRequestHeaders = context.getRequestHeaders;
-  if (typeof fetch !== 'function' || typeof getRequestHeaders !== 'function') {
-    throw new TypeError('SillyTavern persistence reader is unavailable');
-  }
-  const rawHeaders: unknown = getRequestHeaders.call(context);
-  if (
-    !isRecord(rawHeaders)
-    || Object.values(rawHeaders).some((value) => typeof value !== 'string')
-  ) {
-    throw new TypeError('SillyTavern persistence reader is unavailable');
-  }
-  const headers = Object.fromEntries(Object.entries(rawHeaders)) as Record<
-    string,
-    string
-  >;
-  const response: unknown = await fetch.call(
-    sourceWindow,
-    pathname,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      cache: 'no-cache',
-    },
-  );
-  if (
-    !isRecord(response)
-    || response.ok !== true
-  ) {
-    throw new TypeError('SillyTavern persistence was not confirmed');
-  }
-  return response;
 }
 
 function decodePersistedTavernSettings(input: unknown): Readonly<{

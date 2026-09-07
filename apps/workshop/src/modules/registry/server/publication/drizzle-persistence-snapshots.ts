@@ -87,6 +87,26 @@ export async function planIndexSnapshot(
     throw persistenceError('data_integrity', 'Registry request trust domain changed');
   }
 
+  const openingDirectory = input.openingDirectory;
+  let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
+  if (openingDirectory !== null) {
+    await transaction.insert(workshopRegistryObjects).values({
+      objectId: openingDirectory.objectId, environment: request.environment, trustDomain: request.trustDomain,
+      storeIdentity: storeIdentity(request.environment), kind: 'opening_directory', releasePublicationId: null, plannedReleaseId: null,
+      pathname: openingDirectory.pathname, canonicalSha256: openingDirectory.sha256, canonicalByteLength: openingDirectory.byteLength,
+      representationSha256: openingDirectory.sha256, representationByteLength: openingDirectory.byteLength, mediaType: 'application/json', contentEncoding: null,
+    }).onConflictDoNothing();
+    const [directoryRow] = await transaction.select().from(workshopRegistryObjects).where(and(
+      eq(workshopRegistryObjects.environment, request.environment), eq(workshopRegistryObjects.kind, 'opening_directory'), eq(workshopRegistryObjects.canonicalSha256, openingDirectory.sha256),
+    )).limit(1).for('update');
+    if (!directoryRow || directoryRow.pathname !== openingDirectory.pathname || directoryRow.canonicalByteLength !== openingDirectory.byteLength
+      || directoryRow.representationSha256 !== openingDirectory.sha256 || directoryRow.representationByteLength !== openingDirectory.byteLength
+      || directoryRow.contentEncoding !== null || directoryRow.releasePublicationId !== null || directoryRow.plannedReleaseId !== null) {
+      throw persistenceError('object_conflict', 'Registry opening directory candidate conflicts');
+    }
+    openingDirectoryObject = decodeObjectRow(directoryRow);
+  }
+
   const existingSnapshotRow = await readSnapshotByRequestRow(
     transaction,
     request.requestId,
@@ -112,6 +132,7 @@ export async function planIndexSnapshot(
       || snapshot.generation !== request.allocatedGeneration
       || snapshot.sourceHash !== request.sourceHash
       || snapshot.indexObjectId !== indexObject.objectId
+      || snapshot.openingDirectoryObjectId !== (openingDirectoryObject?.objectId ?? null)
       || snapshot.indexPathname !== pathname
       || snapshot.indexSha256 !== input.indexSha256
       || snapshot.indexByteLength !== input.indexByteLength
@@ -127,6 +148,7 @@ export async function planIndexSnapshot(
       request,
       head: headRow === null ? null : decodeHeadRow(headRow),
       indexObject,
+      openingDirectoryObject,
       snapshot,
     });
   }
@@ -183,6 +205,7 @@ export async function planIndexSnapshot(
     generation: BigInt(request.allocatedGeneration),
     sourceHash: request.sourceHash,
     indexObjectId: indexObject.objectId,
+    openingDirectoryObjectId: openingDirectoryObject?.objectId ?? null,
     indexPathname: pathname,
     indexSha256: input.indexSha256,
     indexByteLength: input.indexByteLength,
@@ -204,6 +227,7 @@ export async function planIndexSnapshot(
     || snapshot.expectedCurrentEtag !== (head?.currentEtag ?? null)
     || snapshot.expectedHeadRevision !== (head?.revision ?? null)
     || snapshot.indexObjectId !== indexObject.objectId
+    || snapshot.openingDirectoryObjectId !== (openingDirectoryObject?.objectId ?? null)
     || snapshot.generation !== request.allocatedGeneration
     || snapshot.sourceHash !== request.sourceHash
   ) {
@@ -215,6 +239,7 @@ export async function planIndexSnapshot(
     request,
     head,
     indexObject,
+    openingDirectoryObject,
     snapshot,
   });
 }
@@ -239,7 +264,7 @@ async function requireFencedObject(
     }
   } else {
     const snapshot = await readSnapshotByRequestRow(transaction, requestRow.requestId, true);
-    if (snapshot?.indexObjectId !== objectRow.objectId) {
+    if ((objectRow.kind === 'opening_directory' ? snapshot?.openingDirectoryObjectId : snapshot?.indexObjectId) !== objectRow.objectId) {
       throw persistenceError('fence_lost', 'Registry object is outside the request fence');
     }
   }
@@ -370,6 +395,12 @@ export async function recordSnapshotReady(
       'state_conflict',
       'Registry snapshot requires a verified Index object',
     );
+  }
+  if (snapshotRow.openingDirectoryObjectId !== null) {
+    const directory = await readObjectRow(transaction, snapshotRow.openingDirectoryObjectId, true);
+    if (directory?.status !== 'verified' || directory.kind !== 'opening_directory' || directory.environment !== snapshotRow.environment) {
+      throw persistenceError('state_conflict', 'Registry snapshot requires a verified opening directory');
+    }
   }
   if (requestRow.kind === 'release_published') {
     if (requestRow.plannedReleaseId === null) {
@@ -608,6 +639,12 @@ async function readReconciliationState(
   });
 
   let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
+  if (snapshot.openingDirectoryObjectId !== null) {
+    const directory = await readObjectRow(transaction, snapshot.openingDirectoryObjectId, true);
+    if (directory?.status !== 'verified' || directory.kind !== 'opening_directory' || directory.environment !== snapshot.environment) {
+      throw persistenceError('data_integrity', 'Registry snapshot opening directory is not verified');
+    }
+  }
   if (initial.kind === 'release_published') {
     if (
       initial.source.kind !== 'release_published'

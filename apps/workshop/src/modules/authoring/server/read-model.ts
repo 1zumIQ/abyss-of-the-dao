@@ -8,6 +8,7 @@ import type {
   WorkshopAuthoringEntryListV1,
   WorkshopAuthoringEntryReadModelV1,
   WorkshopAuthoringReadmeReadModelV1,
+  WorkshopAuthoringOpeningPresetsReadModelV1,
   WorkshopAuthoringStyleListV1,
   WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
@@ -45,6 +46,7 @@ export type WorkshopAuthoringEditorPageBundle = Readonly<{
   getEntryList: () => WorkshopAuthoringEntryListV1;
   getEntry: (entryId: string) => WorkshopAuthoringEntryReadModelV1 | null;
   getReadme: () => WorkshopAuthoringReadmeReadModelV1;
+  getOpeningPresets: () => WorkshopAuthoringOpeningPresetsReadModelV1;
   getStyleList: () => WorkshopAuthoringStyleListV1;
   getStyle: (path: string) => WorkshopAuthoringStyleReadModelV1 | null;
 }>;

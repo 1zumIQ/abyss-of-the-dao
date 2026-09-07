@@ -16,18 +16,18 @@ import {
   registryReleaseReadmeRawApiPath,
   registryTargetsResponseEnvelopeSchemaV1,
   releaseAssetsResponseEnvelopeSchemaV1,
-  releaseEntriesResponseEnvelopeSchemaV1,
+  releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
   releaseReadmeResponseEnvelopeSchemaV1,
   releaseRelationsResponseCodec,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV1,
-  type PublicPackageDetailV1,
+  type PublicExactReleaseDetailV2,
+  type PublicPackageDetailV2,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
-  type PublicReleaseEntriesV1,
+  type PublicReleaseEntriesV2,
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
@@ -81,7 +81,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     input: WorkshopRegistryPackageInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicPackageDetailV1>;
+  ) => Promise<PublicPackageDetailV2>;
   getReleaseHistory: (
     request: Request,
     input: WorkshopRegistryPackageInput,
@@ -91,7 +91,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     input: WorkshopRegistryReleaseInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicExactReleaseDetailV1>;
+  ) => Promise<PublicExactReleaseDetailV2>;
   getReleaseReadme: (
     request: Request,
     input: WorkshopRegistryReleaseInput,
@@ -106,7 +106,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     input: WorkshopRegistryReleaseInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseEntriesV1>;
+  ) => Promise<PublicReleaseEntriesV2>;
   getReleaseAssets: (
     request: Request,
     input: WorkshopRegistryReleaseInput,
@@ -153,7 +153,7 @@ async function readParameters<Parameters>(
 }
 
 function exactReleaseMatchesRequest(
-  release: PublicExactReleaseDetailV1,
+  release: PublicExactReleaseDetailV2,
   input: WorkshopRegistryReleaseInput,
 ): boolean {
   return release.packageId === input.packageId
@@ -177,7 +177,7 @@ function releasePartitionMatchesRequest(
 }
 
 function latestPackageMatchesRequest(
-  detail: PublicPackageDetailV1,
+  detail: PublicPackageDetailV2,
   input: WorkshopRegistryPackageInput,
 ): boolean {
   return detail.packageId === input.packageId
@@ -420,14 +420,16 @@ export function createWorkshopRegistryHttpHandlers(
     }
 
     try {
-      const envelope = encodeWorkshopBrowserJson(releaseEntriesResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseEntries(
-          request,
-          input,
-          dependencies.environment,
+      const envelope = encodeWorkshopBrowserJson(
+        releaseEntriesResponseCodec.currentSchema,
+        releaseEntriesResponseCodec.encode(
+          await dependencies.getRequestService().getReleaseEntries(
+            request,
+            input,
+            dependencies.environment,
+          ),
         ),
-      });
+      );
       if (!releasePartitionMatchesRequest(envelope.value.data, input)) {
         throw new TypeError('Registry release entries do not match the request');
       }

@@ -4,9 +4,9 @@ import type { Route } from 'next';
 import {
   listReviewQueueQuerySchemaV1,
   reviewSubmissionIdSchema,
-  reviewSubmissionSectionQuerySchemaV1,
+  reviewSubmissionSectionQuerySchemaV2,
   type ListReviewQueueQueryV1,
-  type ReviewSubmissionSectionQueryV1,
+  type ReviewSubmissionSectionQueryV2,
 } from '@/modules/review/domain';
 import {
   releasePublicationIdSchema,
@@ -76,21 +76,21 @@ function reviewSubmissionPathname(rawSubmissionId: string): string {
 }
 
 function submissionSectionSearch(
-  rawSection: ReviewSubmissionSectionQueryV1,
+  rawSection: ReviewSubmissionSectionQueryV2,
 ): URLSearchParams {
-  const section = reviewSubmissionSectionQuerySchemaV1.parse(rawSection);
+  const section = reviewSubmissionSectionQuerySchemaV2.parse(rawSection);
   const search = new URLSearchParams({ section: section.kind });
   if ('offset' in section && section.offset !== 0) {
     search.set('offset', String(section.offset));
   }
-  if (section.kind === 'entry') search.set('entryId', section.entryId);
+  if (section.kind === 'entry' || section.kind === 'opening-preset') search.set('entryId', section.entryId);
   if (section.kind === 'style') search.set('path', section.path);
   return search;
 }
 
 export function reviewSubmissionPagePath(
   rawSubmissionId: string,
-  rawSection: ReviewSubmissionSectionQueryV1 | null,
+  rawSection: ReviewSubmissionSectionQueryV2 | null,
 ): Route {
   const pathname = reviewSubmissionPathname(rawSubmissionId);
   if (rawSection === null) return pathname as Route;
@@ -105,6 +105,8 @@ const SECTION_QUERY_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
   package: new Set(['section']),
   relations: new Set(['section', 'offset']),
   entries: new Set(['section', 'offset']),
+  'opening-presets': new Set(['section', 'offset']),
+  'opening-preset': new Set(['section', 'entryId']),
   entry: new Set(['section', 'entryId']),
   readme: new Set(['section']),
   styles: new Set(['section', 'offset']),
@@ -116,7 +118,7 @@ const SECTION_QUERY_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
 
 export function parseReviewSubmissionSectionSearch(
   search: SubmissionSearch,
-): ReviewSubmissionSectionQueryV1 | null | undefined {
+): ReviewSubmissionSectionQueryV2 | null | undefined {
   const present = Object.entries(search).filter(([, value]) => value !== undefined);
   if (present.some(([, value]) => Array.isArray(value))) return undefined;
   const values = new Map<string, string>();
@@ -137,10 +139,10 @@ export function parseReviewSubmissionSectionSearch(
   ) {
     return undefined;
   }
-  const parsed = reviewSubmissionSectionQuerySchemaV1.safeParse({
+  const parsed = reviewSubmissionSectionQuerySchemaV2.safeParse({
     kind,
     ...(offset === undefined ? {} : { offset: Number(offset) }),
-    ...(kind === 'entry' ? { entryId: values.get('entryId') } : {}),
+    ...((kind === 'entry' || kind === 'opening-preset') ? { entryId: values.get('entryId') } : {}),
     ...(kind === 'style' ? { path: values.get('path') } : {}),
   });
   return parsed.success ? parsed.data : undefined;
@@ -167,7 +169,7 @@ export function reviewSubmissionEntryApiPath(
 
 export function reviewSubmissionSectionApiPath(
   submissionId: string,
-  rawSection: ReviewSubmissionSectionQueryV1,
+  rawSection: ReviewSubmissionSectionQueryV2,
 ): string {
   return withSearch(
     `${reviewSubmissionApiPath(submissionId)}/section`,

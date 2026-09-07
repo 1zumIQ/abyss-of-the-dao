@@ -15,6 +15,7 @@ import * as entryRoute from '../drafts/[draftId]/entries/[entryId]/route';
 import * as conversionRoute from '../drafts/[draftId]/entries/[entryId]/conversion/route';
 import * as entryOrderRoute from '../drafts/[draftId]/entry-order/route';
 import * as readmeRoute from '../drafts/[draftId]/readme/route';
+import * as openingPresetsRoute from '../drafts/[draftId]/opening-presets/route';
 import * as relationsRoute from '../drafts/[draftId]/relations/route';
 import * as resolutionPreviewRoute from '../drafts/[draftId]/resolution-preview/route';
 import * as styleOrderRoute from '../drafts/[draftId]/style-order/route';
@@ -42,6 +43,7 @@ const routes = [
   conversionRoute,
   entryOrderRoute,
   readmeRoute,
+  openingPresetsRoute,
   relationsRoute,
   resolutionPreviewRoute,
   styleOrderRoute,
@@ -70,6 +72,7 @@ describe('Workshop authoring and review Route Handler wiring', () => {
     expect(basicRoute.PUT).toEqual(expect.any(Function));
     expect(relationsRoute.PUT).toEqual(expect.any(Function));
     expect(readmeRoute.PUT).toEqual(expect.any(Function));
+    expect(openingPresetsRoute.PUT).toEqual(expect.any(Function));
     expect(stylesRoute.POST).toEqual(expect.any(Function));
     expect(styleRoute.PUT).toEqual(expect.any(Function));
     expect(styleRoute.DELETE).toEqual(expect.any(Function));
@@ -94,6 +97,7 @@ describe('Workshop authoring and review Route Handler wiring', () => {
     expect(entriesRoute.GET).toEqual(expect.any(Function));
     expect(entryRoute.GET).toEqual(expect.any(Function));
     expect(readmeRoute.GET).toEqual(expect.any(Function));
+    expect(openingPresetsRoute.GET).toEqual(expect.any(Function));
     expect(stylesRoute.GET).toEqual(expect.any(Function));
     expect(styleRoute.GET).toEqual(expect.any(Function));
     expect(assetsRoute.GET).toEqual(expect.any(Function));

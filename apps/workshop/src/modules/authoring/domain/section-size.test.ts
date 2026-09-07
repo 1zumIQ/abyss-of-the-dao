@@ -4,6 +4,7 @@ import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
 import {
   requireWorkshopAuthoringEntrySize,
+  requireWorkshopAuthoringChangedSliceSizes,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -102,4 +103,14 @@ describe('Workshop authoring section size limits', () => {
       },
     })).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
   });
+});
+
+
+it('rejects an oversized inline preset collection at the authoritative slice write guard', () => {
+  const openingPresets = Object.fromEntries(Array.from({ length: 64 }, (_, index) => {
+    const id = `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`;
+    return [id, { displayName: `预设${index}`, scope: 'partial' as const, values: { opening: { kind: 'fixed' as const, text: '界'.repeat(16_000) } } }];
+  }));
+  const draft = { ...createBlankAuthoringDraft('预设集'), openingPresets, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: Object.keys(openingPresets) } };
+  expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
 });

@@ -19,7 +19,8 @@ export type RegistryCanonicalIdentity = RegistryCanonicalJson & Readonly<{
 export type RegistryWireLineage =
   | 'snapshot-descriptor'
   | 'registry-index'
-  | 'release-document';
+  | 'release-document'
+  | 'opening-directory';
 
 export type RegistryCanonicalWireBytesFailure =
   | 'byte-limit-exceeded'

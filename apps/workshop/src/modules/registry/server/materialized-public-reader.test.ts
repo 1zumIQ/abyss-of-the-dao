@@ -6,8 +6,10 @@ import {
   identifyReleaseDocument,
   packageListQueryCodec,
   decodeRegistryIndexWire,
+  registryIndexCurrentSchema,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
   type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
@@ -283,6 +285,59 @@ describe('materialized Registry public reader', () => {
     })).resolves.toMatchObject({
       availability: 'available',
       completeArtifactUrl: expect.stringContaining('/artifact'),
+    });
+  });
+
+  it('projects pure-preset overview counts and a legal empty runtime inventory', async () => {
+    const current = await fixture();
+    const presetDocument = releaseDocumentWireSchemaV2.parse({
+      ...document('1.0.0', 'Presets'),
+      schemaVersion: 2,
+      dependencies: {},
+      entries: {},
+      assets: {},
+      readme: null,
+      openingPresets: {
+        [entryId]: { displayName: 'Opening', scope: 'partial', values: { protagonist: { name: 'Snow' } } },
+      },
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId] },
+    });
+    const identity = await identifyReleaseDocument(presetDocument);
+    const index = registryIndexCurrentSchema.parse({
+      ...current.snapshot.index,
+      packages: current.snapshot.index.packages.map((workshopPackage) => ({
+        ...workshopPackage,
+        releases: workshopPackage.releases.map((release) => release.version !== '1.0.0'
+          ? release
+          : {
+              ...release,
+              displayName: presetDocument.package.displayName,
+              summary: presetDocument.summary,
+              dependencies: {},
+              counts: {
+                dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0,
+                regexEntries: 0, styles: 0, assets: 0, openingPresets: 1,
+              },
+              releaseDocument: {
+                pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
+                sha256: identity.sha256,
+                byteLength: identity.byteLength,
+                mediaType: 'application/json',
+              },
+            }),
+      })),
+    });
+    current.bytesByUrl.set(
+      `${contentBaseUrl}packages/${packageRecordId}/releases/1.0.0/release-document.json`,
+      identity.bytes,
+    );
+    const registry = reader({ ...current.snapshot, index }, fetchFrom(current.bytesByUrl));
+    await expect(registry.getExactRelease({ packageId, version: '1.0.0' })).resolves.toMatchObject({
+      contentCounts: { worldbook: 0, character: 0, regex: 0, assets: 0, openingPresets: 1 },
+      relationCounts: { dependencies: 0, conflicts: 0 },
+    });
+    await expect(registry.getReleaseEntries({ packageId, version: '1.0.0' })).resolves.toEqual({
+      packageId, version: '1.0.0', entries: [],
     });
   });
 

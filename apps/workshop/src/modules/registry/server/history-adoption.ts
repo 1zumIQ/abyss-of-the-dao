@@ -13,6 +13,16 @@ export type WorkshopRegistryHistoryAdoptionEnvironment =
  * freshly rebuilt Registry database. Callers cannot use this shape to import a
  * release closure: the source adapter issues it only for an empty Index.
  */
+export type WorkshopRegistryHistoryAdoptionObject = Readonly<{
+    pathname: string;
+    sha256: string;
+    byteLength: number;
+    canonicalJson: string;
+    url: string;
+    etag: string;
+    uploadedAt: Date;
+}>;
+
 export type WorkshopRegistryHistoryAdoptionCandidate = Readonly<{
   environment: WorkshopRegistryHistoryAdoptionEnvironment;
   trustDomain: WorkshopRegistryHistoryAdoptionEnvironment;
@@ -21,15 +31,8 @@ export type WorkshopRegistryHistoryAdoptionCandidate = Readonly<{
   descriptorHash: string;
   currentEtag: string;
   currentUploadedAt: Date;
-  index: Readonly<{
-    pathname: string;
-    sha256: string;
-    byteLength: number;
-    canonicalJson: string;
-    url: string;
-    etag: string;
-    uploadedAt: Date;
-  }>;
+  index: WorkshopRegistryHistoryAdoptionObject;
+  openingDirectory: WorkshopRegistryHistoryAdoptionObject | null;
   idempotencyKey: string;
   sourceEnvelope: unknown;
   sourceHash: string;
@@ -83,6 +86,10 @@ export type WorkshopRegistryHistoryAdoptionOperatorStage =
   | 'index-body'
   | 'index-integrity'
   | 'index-empty'
+  | 'opening-directory-read'
+  | 'opening-directory-metadata'
+  | 'opening-directory-integrity'
+  | 'opening-directory-empty'
   | 'chronology'
   | 'source-envelope';
 
@@ -102,6 +109,20 @@ export class WorkshopRegistryHistoryAdoptionError extends Error {
   }
 }
 
+function exactObjectMatches(
+  expected: WorkshopRegistryHistoryAdoptionObject | null,
+  actual: WorkshopRegistryHistoryAdoptionObject | null,
+): boolean {
+  if (expected === null || actual === null) return expected === actual;
+  return expected.pathname === actual.pathname
+    && expected.sha256 === actual.sha256
+    && expected.byteLength === actual.byteLength
+    && expected.canonicalJson === actual.canonicalJson
+    && expected.url === actual.url
+    && expected.etag === actual.etag
+    && expected.uploadedAt.getTime() === actual.uploadedAt.getTime();
+}
+
 function exactFenceMatches(
   expected: WorkshopRegistryHistoryAdoptionCandidate,
   actual: WorkshopRegistryHistoryAdoptionCandidate,
@@ -112,13 +133,8 @@ function exactFenceMatches(
     && actual.currentUploadedAt.getTime() === expected.currentUploadedAt.getTime()
     && actual.descriptorCanonicalJson === expected.descriptorCanonicalJson
     && actual.descriptorHash === expected.descriptorHash
-    && actual.index.pathname === expected.index.pathname
-    && actual.index.sha256 === expected.index.sha256
-    && actual.index.byteLength === expected.index.byteLength
-    && actual.index.canonicalJson === expected.index.canonicalJson
-    && actual.index.url === expected.index.url
-    && actual.index.etag === expected.index.etag
-    && actual.index.uploadedAt.getTime() === expected.index.uploadedAt.getTime()
+    && exactObjectMatches(expected.index, actual.index)
+    && exactObjectMatches(expected.openingDirectory, actual.openingDirectory)
     && actual.idempotencyKey === expected.idempotencyKey
     && actual.sourceHash === expected.sourceHash;
 }

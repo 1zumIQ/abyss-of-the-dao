@@ -56,7 +56,7 @@ const release: ConsumerExactReleaseV1 = {
   tags: ['character', 'gameplay'],
   publishedAt: '2026-07-20T00:00:00.000000Z',
   availability: 'available',
-  contentCounts: { worldbook: 1, character: 0, regex: 0, styles: 1, assets: 1 },
+  contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, styles: 1, assets: 1 },
   relationCounts: { dependencies: 1, conflicts: 0 },
   relations: {
     dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
@@ -151,6 +151,21 @@ describe('ConsumerReleaseView', () => {
     releaseContent.open.mockReset();
     releaseContent.query.mockReset();
   });
+  it('directs a pure preset release to opening configuration without offering installation', async () => {
+    releaseContent.open.mockResolvedValue({...overview, entries: {...overview.entries, items: [], totalCount: 0}});
+    render(<ConsumerReleaseView
+      actions={<button type="button">安装此版本</button>}
+      back={{fallbackHref: '/workshop' as Route, label: '返回目录'}}
+      downloadCount={null} history={history} isLatest
+      release={{...release, contentCounts: {worldbook: 0, character: 0, regex: 0, styles: 0, assets: 0, openingPresets: 2}, relationCounts: {dependencies: 0, conflicts: 0}}}
+    />);
+    await screen.findByRole('heading', {name: 'Verified README'});
+    const usePreset = screen.getByRole('link', {name: '查看使用方式'});
+    expect(screen.queryByRole('button', {name: '安装此版本'})).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: '开局预设'})).getByRole('status')).toHaveTextContent('仅含预设，无可安装内容');
+    expect(document.getElementById(usePreset.getAttribute('href')!.slice(1))).toHaveTextContent('2 份开局预设');
+  });
+
   it('renders a content index that jumps to live showcase anchors', async () => {
     releaseContent.open.mockResolvedValue(overview);
     renderReleaseView();

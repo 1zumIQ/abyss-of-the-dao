@@ -22,7 +22,7 @@ import {
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
-  submissionContentDataSchemaV1,
+  submissionContentDataSchemaV2,
 } from '@/modules/validation/domain';
 
 import {
@@ -53,7 +53,7 @@ export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublication
 }
 
 function verifiedSubmissionContent(
-  data: ReturnType<typeof submissionContentDataSchemaV1.parse>,
+  data: ReturnType<typeof submissionContentDataSchemaV2.parse>,
 ) {
   const envelope = submissionContentCodec.encode(data);
   return Object.freeze({
@@ -66,12 +66,13 @@ function verifiedSubmissionContent(
 
 export function createPublicationArtifactTestFixture() {
   const dymod = createDymodTestBuild();
-  const content = submissionContentDataSchemaV1.parse({
+  const content = submissionContentDataSchemaV2.parse({
     package: dymod.packageIdentity,
     summary: 'Snow package',
     tags: ['story'],
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
+    openingPresets: {},
     entries: {
       [dymodTestEntryId]: {
         type: 'worldbook',
@@ -86,6 +87,7 @@ export function createPublicationArtifactTestFixture() {
       worldbookOrder: [dymodTestEntryId],
       regexOrder: [],
       styleOrder: [],
+      openingPresetOrder: [],
     },
     readme: null,
     styles: {},

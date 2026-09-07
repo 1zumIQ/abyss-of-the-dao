@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { projectSubmissionContentToAuthoringDraft } from '@/modules/authoring/domain';
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
+import type { AuthoringDraftDataV2 } from '@/modules/content/domain';
 import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -55,7 +55,7 @@ export function projectPackageReleaseSnapshotToDraft(input: Readonly<{
   release: AuthoringPackageReleaseRow;
   snapshot: AuthoringPackageReleaseSnapshotRow;
   assets: readonly AuthoringPackageReleaseAssetRow[];
-}>): AuthoringDraftDataV1 | null {
+}>): AuthoringDraftDataV2 | null {
   const {
     packageRecordId,
     packageId,

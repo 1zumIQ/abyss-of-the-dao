@@ -9,13 +9,13 @@ import {
 } from '@/modules/content/domain/entry-rules';
 import {
   jsonPointerFromPath,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { entryLocator, ruleFinding } from './helpers';
 
 const snapshotEntryScope = {
-  select: (snapshot: ValidationSnapshotDataV1) => (
+  select: (snapshot: ValidationSnapshotDataV2) => (
     Object.entries(snapshot.draft.data.entries).map(([entryId, entry]) => ({
       input: entry,
       scope: entryId,

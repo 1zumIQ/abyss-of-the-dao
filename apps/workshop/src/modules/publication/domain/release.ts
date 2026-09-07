@@ -1,6 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  createCurrentVersionedEnvelopeCodec,
+  createVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -29,6 +29,7 @@ import {
 import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 export {
   PackageReleaseAuthoringSnapshotSchemaVersion,
@@ -36,10 +37,13 @@ export {
   packageReleaseAuthoringSnapshotDataSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   type PackageReleaseAuthoringSnapshotDataV1,
+  type PackageReleaseAuthoringSnapshotDataV2,
+  packageReleaseAuthoringSnapshotDataSchemaV2,
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV1 } from './build-plan';
-import { publicationBuildEnvelopeSchemaV1 } from './build';
+import { publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2 } from './build';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
 } from './object-ledger';
@@ -62,7 +66,7 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const PackageReleaseSchemaVersion = 1 as const;
+export const PackageReleaseSchemaVersion = 2 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -184,7 +188,7 @@ function expectedEntryOrdinal(
     : ordering.worldbookOrder.indexOf(entryId);
 }
 
-export const packageReleasePrivateDataSchemaV1 = z.object({
+const packageReleasePrivateDataSchemaV1Base = z.object({
   releaseId: packageReleaseIdSchema,
   releasePublicationId: releasePublicationIdSchema,
   sourceLineage: publicationSourceLineageSchemaV1,
@@ -198,7 +202,9 @@ export const packageReleasePrivateDataSchemaV1 = z.object({
   assets: z.array(packageReleaseAssetMetadataSchemaV1)
     .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
   publishedAt: z.iso.datetime({ offset: true }),
-}).superRefine((release, context) => {
+});
+const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
+function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base>, context: z.RefinementCtx): void {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const plan = build.buildPlan.data;
@@ -248,8 +254,10 @@ export const packageReleasePrivateDataSchemaV1 = z.object({
       !== requireCanonicalJson(snapshot.content.data.dependencies)
     || requireCanonicalJson(manifest.payload.conflicts)
       !== requireCanonicalJson(snapshot.content.data.conflicts)
-    || requireCanonicalJson(manifest.payload.ordering)
-      !== requireCanonicalJson(snapshot.content.data.ordering)
+    || requireCanonicalJson({ ...manifest.payload.ordering, openingPresetOrder: manifest.schemaVersion === 2 ? manifest.payload.ordering.openingPresetOrder : [] })
+      !== requireCanonicalJson({ ...snapshot.content.data.ordering, openingPresetOrder: snapshot.content.schemaVersion === 2 ? snapshot.content.data.ordering.openingPresetOrder : [] })
+    || requireCanonicalJson(manifest.schemaVersion === 2 ? manifest.payload.openingPresets : {})
+      !== requireCanonicalJson(snapshot.content.schemaVersion === 2 ? snapshot.content.data.openingPresets : {})
   ) {
     context.addIssue({
       code: 'custom',
@@ -443,16 +451,22 @@ export const packageReleasePrivateDataSchemaV1 = z.object({
       message: 'PackageRelease cannot be published before its verified build',
     });
   }
-});
+}
+export const packageReleasePrivateDataSchemaV1 = packageReleasePrivateDataSchemaV1Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+export const packageReleasePrivateDataSchemaV2 = packageReleasePrivateDataSchemaV2Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
 
 export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
-  PackageReleaseSchemaVersion,
+  1,
   packageReleasePrivateDataSchemaV1,
 );
 
-export const packageReleaseCodec = createCurrentVersionedEnvelopeCodec({
+export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleasePrivateDataSchemaV2);
+
+export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
-  dataSchema: packageReleasePrivateDataSchemaV1,
+  dataSchema: packageReleasePrivateDataSchemaV2,
+  persistedSchema: z.union([packageReleaseEnvelopeSchemaV1, packageReleaseEnvelopeSchemaV2]),
+  migrate: (persisted) => persisted.data,
 });
 
 export type PackageReleaseRelationV1 = z.infer<
@@ -462,3 +476,5 @@ export type PackageReleaseEntryV1 = z.infer<typeof packageReleaseEntrySchemaV1>;
 export type PackageReleasePrivateDataV1 = z.infer<
   typeof packageReleasePrivateDataSchemaV1
 >;
+
+export type PackageReleasePrivateDataV2 = z.infer<typeof packageReleasePrivateDataSchemaV2>;

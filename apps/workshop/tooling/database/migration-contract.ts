@@ -70,7 +70,7 @@ export class WorkshopMigrationError extends Error {
   }
 }
 
-const journalSchema = z.object({
+export const workshopMigrationJournalSchema = z.object({
   version: z.literal('7'),
   dialect: z.literal('postgresql'),
   entries: z.array(z.object({
@@ -147,7 +147,7 @@ function parseJournal(migrationsFolder: string) {
   } catch {
     return failLocalContract('migration journal is missing or invalid');
   }
-  const parsed = journalSchema.safeParse(document);
+  const parsed = workshopMigrationJournalSchema.safeParse(document);
   if (!parsed.success) {
     return failLocalContract('migration journal does not match the supported format');
   }

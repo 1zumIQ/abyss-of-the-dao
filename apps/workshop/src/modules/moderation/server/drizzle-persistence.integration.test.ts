@@ -92,6 +92,7 @@ const registryRelease = {
   tags: ['story'] as ['story'],
   publishedAt: '2026-07-19T00:00:00.000Z',
   counts: {
+    openingPresets: 0,
     dependencies: 1,
     conflicts: 0,
     worldbookEntries: 1,

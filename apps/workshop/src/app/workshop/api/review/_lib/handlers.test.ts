@@ -250,8 +250,21 @@ describe('Workshop review HTTP handlers', () => {
       { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 1 } },
     );
     expect(sectionResponse.status).toBe(200);
-    expect(await sectionResponse.json()).toEqual({ schemaVersion: 1, data: section });
+    expect(await sectionResponse.json()).toEqual({ schemaVersion: 2, data: section });
     expect(mocks.getSubmissionSection).toHaveBeenCalledOnce();
+  });
+  it('serves the complete opening-preset section through the existing protected no-store route', async () => {
+    const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
+    const section = { kind: 'opening-preset', entryId, preset: { displayName: '青丘', scope: 'partial', values: { protagonist: { race: '狐族' } } } };
+    mocks.getSubmissionSection.mockResolvedValue(section);
+    const response = await workshopReviewReadHttpHandlers.getSubmissionSection(
+      request(`/workshop/api/review/submissions/${ids.submissionId}/section?section=opening-preset&entryId=${entryId}`),
+      Promise.resolve({ submissionId: ids.submissionId }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(await response.json()).toEqual({ schemaVersion: 2, data: section });
+    expect(mocks.getSubmissionSection.mock.calls[0]?.at(-1)).toEqual({ kind: 'opening-preset', entryId });
   });
 
   it('reauthorizes raw source GET and HEAD with private sandbox headers', async () => {

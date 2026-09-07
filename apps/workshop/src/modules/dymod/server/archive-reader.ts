@@ -15,7 +15,6 @@ import {
   dymodKeyIdSchema,
   dymodManifestCodec,
   migrateVerifiedDymodManifest,
-  type DymodManifestV1,
   type DymodManifestWire,
 } from '@/modules/dymod/domain';
 
@@ -52,7 +51,7 @@ export type VerifiedDymodArchiveFile = DymodArchiveContentFile & Readonly<{
 
 export type VerifiedDymodArchive = Readonly<{
   artifactSha256: string;
-  manifest: DymodManifestV1;
+  manifest: DymodManifestWire;
   files: readonly VerifiedDymodArchiveFile[];
 }>;
 

@@ -268,7 +268,7 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
-  it('accepts a canonical current v1 Index without migration', async () => {
+  it('preserves historical V1 Index identity while normalizing its in-memory projection', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
@@ -283,7 +283,7 @@ describe('Workshop Registry maintenance', () => {
 
     expect(verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 1 },
+      current: { schemaVersion: 2, openingDirectory: null },
       identity: { canonicalJson: historical.canonicalJson },
     });
     await expect(createWorkshopRegistryMaintenanceService({

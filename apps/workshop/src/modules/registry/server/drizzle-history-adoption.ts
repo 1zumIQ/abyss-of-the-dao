@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   eq,
@@ -24,12 +26,15 @@ import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
 
+import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain/snapshot-publication';
+
 import {
   acquireWriterLock,
 } from './publication/drizzle-persistence-records';
 import {
   WorkshopRegistryHistoryAdoptionError,
   type WorkshopRegistryHistoryAdoptionCandidate,
+  type WorkshopRegistryHistoryAdoptionObject,
   type WorkshopRegistryHistoryAdoptionPersistencePort,
   type WorkshopRegistryExpectedMigrationJournal,
 } from './history-adoption';
@@ -107,7 +112,7 @@ async function readAdoptionRows(
 ): Promise<AdoptionRows> {
   const [requests, objects, snapshots, heads] = await Promise.all([
     transaction.select().from(workshopRegistryPublicationRequests).limit(2),
-    transaction.select().from(workshopRegistryObjects).limit(2),
+    transaction.select().from(workshopRegistryObjects).limit(3),
     transaction.select().from(workshopRegistrySnapshots).limit(2),
     transaction.select().from(workshopRegistryHeadProjection).limit(2),
   ]);
@@ -201,20 +206,56 @@ function isEmpty(rows: AdoptionRows): boolean {
     && rows.heads.length === 0;
 }
 
+function isExactObject(
+  object: AdoptionRows['objects'][number] | undefined,
+  expected: WorkshopRegistryHistoryAdoptionObject,
+  environment: WorkshopRegistryHistoryAdoptionCandidate['environment'],
+  kind: 'index' | 'opening_directory',
+  updatedAt: Date,
+): boolean {
+  return object !== undefined
+    && object.environment === environment && object.trustDomain === environment
+    && object.storeIdentity === storeIdentity(environment) && object.kind === kind
+    && object.releasePublicationId === null && object.plannedReleaseId === null
+    && object.pathname === expected.pathname && object.canonicalSha256 === expected.sha256
+    && object.canonicalByteLength === expected.byteLength && object.representationSha256 === expected.sha256
+    && object.representationByteLength === expected.byteLength && object.mediaType === 'application/json'
+    && object.contentEncoding === null && object.status === 'verified'
+    && object.url === expected.url && object.etag === expected.etag
+    && sameInstant(object.writtenAt, expected.uploadedAt) && sameInstant(object.verifiedAt, expected.uploadedAt)
+    && sameInstant(object.createdAt, expected.uploadedAt) && sameInstant(object.updatedAt, updatedAt);
+}
+
+function exactSourceMatches(request: AdoptionRows['requests'][number], candidate: WorkshopRegistryHistoryAdoptionCandidate): boolean {
+  try {
+    const hash = (envelope: unknown) => createHash('sha256').update(requireCanonicalJson(envelope)).digest('hex');
+    return hash(request.sourceEnvelope) === request.sourceHash
+      && hash(candidate.sourceEnvelope) === candidate.sourceHash
+      && canonicalEqual(registrySnapshotPublicationSourceCodec.decode(request.sourceEnvelope).data,
+        registrySnapshotPublicationSourceCodec.decode(candidate.sourceEnvelope).data);
+  } catch { return false; }
+}
+
+function closureVerifiedAt(candidate: WorkshopRegistryHistoryAdoptionCandidate): Date {
+  return new Date(Math.max(candidate.index.uploadedAt.getTime(), candidate.openingDirectory?.uploadedAt.getTime() ?? 0));
+}
+
 function isExactAdoption(
   rows: AdoptionRows,
   candidate: WorkshopRegistryHistoryAdoptionCandidate,
 ): boolean {
   if (
     rows.requests.length !== 1
-    || rows.objects.length !== 1
+    || rows.objects.length !== (candidate.openingDirectory === null ? 1 : 2)
     || rows.snapshots.length !== 1
     || rows.heads.length !== 1
   ) {
     return false;
   }
   const request = rows.requests[0]!;
-  const object = rows.objects[0]!;
+  const object = rows.objects.find(object => object.kind === 'index');
+  const directoryObject = rows.objects.find(object => object.kind === 'opening_directory');
+  if (object === undefined) return false;
   const snapshot = rows.snapshots[0]!;
   const head = rows.heads[0]!;
   const generation = BigInt(candidate.descriptor.generation);
@@ -238,8 +279,7 @@ function isExactAdoption(
     && request.plannedReleaseId === null
     && request.sourceAvailabilityRevision === null
     && sameInstant(request.sourceChangedAt, descriptorCreatedAt)
-    && canonicalEqual(request.sourceEnvelope, candidate.sourceEnvelope)
-    && request.sourceHash === candidate.sourceHash
+    && exactSourceMatches(request, candidate)
     && request.status === 'succeeded'
     && request.allocatedGeneration === generation
     && request.attemptCount === 1
@@ -251,33 +291,17 @@ function isExactAdoption(
     && sameInstant(request.completedAt, candidate.currentUploadedAt)
     && sameInstant(request.createdAt, descriptorCreatedAt)
     && sameInstant(request.updatedAt, transitionAt(6))
-    && object.environment === candidate.environment
-    && object.trustDomain === candidate.trustDomain
-    && object.storeIdentity === storeIdentity(candidate.environment)
-    && object.kind === 'index'
-    && object.releasePublicationId === null
-    && object.plannedReleaseId === null
-    && object.pathname === candidate.index.pathname
-    && object.canonicalSha256 === candidate.index.sha256
-    && object.canonicalByteLength === candidate.index.byteLength
-    && object.representationSha256 === candidate.index.sha256
-    && object.representationByteLength === candidate.index.byteLength
-    && object.mediaType === 'application/json'
-    && object.contentEncoding === null
-    && object.status === 'verified'
-    && object.url === candidate.index.url
-    && object.etag === candidate.index.etag
-    && sameInstant(object.writtenAt, candidate.index.uploadedAt)
-    && sameInstant(object.verifiedAt, candidate.index.uploadedAt)
-    && sameInstant(object.createdAt, candidate.index.uploadedAt)
-    && sameInstant(object.updatedAt, transitionAt(2))
+    && isExactObject(object, candidate.index, candidate.environment, 'index', transitionAt(2))
+    && (candidate.openingDirectory === null ? directoryObject === undefined
+      : isExactObject(directoryObject, candidate.openingDirectory, candidate.environment, 'opening_directory', transitionAt(2)))
     && snapshot.requestId === request.requestId
     && snapshot.previousSnapshotId === null
     && snapshot.environment === candidate.environment
     && snapshot.trustDomain === candidate.trustDomain
     && snapshot.generation === generation
-    && snapshot.sourceHash === candidate.sourceHash
+    && snapshot.sourceHash === request.sourceHash
     && snapshot.indexObjectId === object.objectId
+    && snapshot.openingDirectoryObjectId === (directoryObject?.objectId ?? null)
     && snapshot.indexPathname === candidate.index.pathname
     && snapshot.indexSha256 === candidate.index.sha256
     && snapshot.indexByteLength === candidate.index.byteLength
@@ -287,7 +311,7 @@ function isExactAdoption(
     && snapshot.expectedCurrentEtag === null
     && snapshot.expectedHeadRevision === null
     && snapshot.publishedPointerEtag === candidate.currentEtag
-    && sameInstant(snapshot.objectsVerifiedAt, candidate.index.uploadedAt)
+    && sameInstant(snapshot.objectsVerifiedAt, closureVerifiedAt(candidate))
     && sameInstant(snapshot.publishedAt, candidate.currentUploadedAt)
     && snapshot.failedAt === null
     && snapshot.failureEnvelope === null
@@ -338,6 +362,7 @@ async function insertAdoption(
   const objectId = uuidV7Schema.parse(generateId());
   const snapshotId = uuidV7Schema.parse(generateId());
   const claimToken = uuidV7Schema.parse(generateId());
+  const directoryObjectId = candidate.openingDirectory === null ? null : uuidV7Schema.parse(generateId());
   const descriptorCreatedAt = new Date(candidate.descriptor.createdAt);
   const completedAt = new Date(candidate.currentUploadedAt);
   const transitionBase = Math.max(
@@ -388,49 +413,24 @@ async function insertAdoption(
     return fail('REGISTRY_HISTORY_INFRASTRUCTURE_FAILED');
   }
 
-  await transaction.insert(workshopRegistryObjects).values({
-    objectId,
-    environment: candidate.environment,
-    trustDomain: candidate.trustDomain,
-    storeIdentity: storeIdentity(candidate.environment),
-    kind: 'index',
-    pathname: candidate.index.pathname,
-    canonicalSha256: candidate.index.sha256,
-    canonicalByteLength: candidate.index.byteLength,
-    representationSha256: candidate.index.sha256,
-    representationByteLength: candidate.index.byteLength,
-    mediaType: 'application/json',
-    contentEncoding: null,
-    createdAt: candidate.index.uploadedAt,
-    updatedAt: candidate.index.uploadedAt,
-  });
-  const [writtenObject] = await transaction.update(
-    workshopRegistryObjects,
-  ).set({
-    status: 'written',
-    url: candidate.index.url,
-    etag: candidate.index.etag,
-    writtenAt: candidate.index.uploadedAt,
-    updatedAt: transitionAt(1),
-  }).where(eq(
-    workshopRegistryObjects.objectId,
-    objectId,
-  )).returning({ objectId: workshopRegistryObjects.objectId });
-  if (writtenObject === undefined) {
-    return fail('REGISTRY_HISTORY_INFRASTRUCTURE_FAILED');
-  }
-  const [verifiedObject] = await transaction.update(
-    workshopRegistryObjects,
-  ).set({
-    status: 'verified',
-    verifiedAt: candidate.index.uploadedAt,
-    updatedAt: transitionAt(2),
-  }).where(eq(
-    workshopRegistryObjects.objectId,
-    objectId,
-  )).returning({ objectId: workshopRegistryObjects.objectId });
-  if (verifiedObject === undefined) {
-    return fail('REGISTRY_HISTORY_INFRASTRUCTURE_FAILED');
+  const objects = [{objectId, kind: 'index' as const, source: candidate.index},
+    ...(candidate.openingDirectory === null || directoryObjectId === null ? [] : [{objectId: directoryObjectId, kind: 'opening_directory' as const, source: candidate.openingDirectory}])];
+  for (const object of objects) {
+    await transaction.insert(workshopRegistryObjects).values({
+      objectId: object.objectId, environment: candidate.environment, trustDomain: candidate.trustDomain,
+      storeIdentity: storeIdentity(candidate.environment), kind: object.kind,
+      pathname: object.source.pathname, canonicalSha256: object.source.sha256, canonicalByteLength: object.source.byteLength,
+      representationSha256: object.source.sha256, representationByteLength: object.source.byteLength,
+      mediaType: 'application/json', contentEncoding: null, createdAt: object.source.uploadedAt, updatedAt: object.source.uploadedAt,
+    });
+    const [writtenObject] = await transaction.update(workshopRegistryObjects).set({
+      status: 'written', url: object.source.url, etag: object.source.etag, writtenAt: object.source.uploadedAt, updatedAt: transitionAt(1),
+    }).where(eq(workshopRegistryObjects.objectId, object.objectId)).returning({objectId: workshopRegistryObjects.objectId});
+    if (writtenObject === undefined) return fail('REGISTRY_HISTORY_INFRASTRUCTURE_FAILED');
+    const [verifiedObject] = await transaction.update(workshopRegistryObjects).set({
+      status: 'verified', verifiedAt: object.source.uploadedAt, updatedAt: transitionAt(2),
+    }).where(eq(workshopRegistryObjects.objectId, object.objectId)).returning({objectId: workshopRegistryObjects.objectId});
+    if (verifiedObject === undefined) return fail('REGISTRY_HISTORY_INFRASTRUCTURE_FAILED');
   }
   await transaction.insert(workshopRegistrySnapshots).values({
     snapshotId,
@@ -441,6 +441,7 @@ async function insertAdoption(
     generation,
     sourceHash: candidate.sourceHash,
     indexObjectId: objectId,
+    openingDirectoryObjectId: directoryObjectId,
     indexPathname: candidate.index.pathname,
     indexSha256: candidate.index.sha256,
     indexByteLength: candidate.index.byteLength,
@@ -454,7 +455,7 @@ async function insertAdoption(
     status: 'ready',
     descriptorEnvelope: candidate.descriptor,
     descriptorHash: candidate.descriptorHash,
-    objectsVerifiedAt: candidate.index.uploadedAt,
+    objectsVerifiedAt: closureVerifiedAt(candidate),
     updatedAt: transitionAt(3),
   }).where(eq(
     workshopRegistrySnapshots.snapshotId,

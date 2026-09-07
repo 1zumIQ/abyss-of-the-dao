@@ -317,7 +317,9 @@ function finalizationFixture(): PublicationFinalizationRead {
         },
       },
     },
+    openingPresets: {},
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [],
       regexOrder: [serviceEntryId],
       styleOrder: [],
@@ -373,7 +375,7 @@ function finalizationFixture(): PublicationFinalizationRead {
   const planEnvelope = publicationBuildPlanCodec.encode(plan);
   const planHash = sha256Canonical(planEnvelope);
   const manifest = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     payload: {
       package: content.package,
       dependencies: content.dependencies,
@@ -386,6 +388,7 @@ function finalizationFixture(): PublicationFinalizationRead {
         },
       },
       ordering: content.ordering,
+      openingPresets: {},
       files: [{
         path: `regex/${serviceEntryId}.json`,
         sha256: 'f'.repeat(64),
@@ -500,6 +503,7 @@ function createHarness(options: Readonly<{
   loseFirstPrepareResponse?: boolean;
   failCleanupDeferral?: boolean;
   claimBlocker?: RegistryClaimBlocker;
+  corruptOpeningDirectoryReadback?: boolean;
 }> = {}) {
   let pointerMode: PointerMode = options.pointerMode ?? 'normal';
   const keyPair = generateKeyPairSync('ed25519');
@@ -655,6 +659,7 @@ function createHarness(options: Readonly<{
   let request: RegistryPublicationRequestRead | null = null;
   let releaseObject: RegistryPublicationObjectRead | null = null;
   let indexObject: RegistryPublicationObjectRead | null = null;
+  let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
   let snapshot: RegistryPublicationSnapshotRead | null = null;
   let head: RegistryPublicationHeadRead | null = null;
   let didLosePrepareResponse = false;
@@ -664,7 +669,7 @@ function createHarness(options: Readonly<{
 
   const objectBase = (
     objectId: string,
-    kind: 'index' | 'release_document',
+    kind: 'index' | 'release_document' | 'opening_directory',
     pathname: string,
     canonicalSha256: string,
     canonicalByteLength: number,
@@ -843,6 +848,7 @@ function createHarness(options: Readonly<{
     readObject: async (_transaction, objectId) => {
       if (releaseObject?.objectId === objectId) return releaseObject;
       if (indexObject?.objectId === objectId) return indexObject;
+      if (openingDirectoryObject?.objectId === objectId) return openingDirectoryObject;
       return null;
     },
     readReleaseDocumentObject: async () => {
@@ -859,6 +865,7 @@ function createHarness(options: Readonly<{
         input.indexSha256,
         input.indexByteLength,
       );
+      if (input.openingDirectory) openingDirectoryObject ??= objectBase(input.openingDirectory.objectId, 'opening_directory', input.openingDirectory.pathname, input.openingDirectory.sha256, input.openingDirectory.byteLength);
       const plannedSnapshot: RegistryPublicationSnapshotRead = snapshot ?? {
         snapshotId: input.snapshotId,
         requestId: request.requestId,
@@ -868,6 +875,7 @@ function createHarness(options: Readonly<{
         generation: request.allocatedGeneration,
         sourceHash: request.sourceHash,
         indexObjectId: indexObject.objectId,
+        openingDirectoryObjectId: openingDirectoryObject?.objectId ?? null,
         indexPathname: pathname,
         indexSha256: input.indexSha256,
         indexByteLength: input.indexByteLength,
@@ -885,21 +893,23 @@ function createHarness(options: Readonly<{
         updatedAt: NOW,
       };
       snapshot = plannedSnapshot;
-      return { changed: true, request, head, indexObject, snapshot: plannedSnapshot };
+      return { changed: true, request, head, indexObject, openingDirectoryObject, snapshot: plannedSnapshot };
     },
     recordObjectWritten: async (_transaction, input) => {
-      const candidate = input.objectId === releaseObject?.objectId ? releaseObject : indexObject;
+      const candidate = input.objectId === releaseObject?.objectId ? releaseObject : input.objectId === openingDirectoryObject?.objectId ? openingDirectoryObject : indexObject;
       if (candidate === null) throw new Error('missing object');
       const updated = { ...candidate, status: 'written' as const, url: input.url, etag: input.etag, writtenAt: NOW };
       if (candidate.kind === 'release_document') releaseObject = updated;
+      else if (candidate.kind === 'opening_directory') openingDirectoryObject = updated;
       else indexObject = updated;
       return updated;
     },
     recordObjectVerified: async (_transaction, input) => {
-      const candidate = input.objectId === releaseObject?.objectId ? releaseObject : indexObject;
+      const candidate = input.objectId === releaseObject?.objectId ? releaseObject : input.objectId === openingDirectoryObject?.objectId ? openingDirectoryObject : indexObject;
       if (candidate === null) throw new Error('missing object');
       const updated = { ...candidate, status: 'verified' as const, verifiedAt: NOW };
       if (candidate.kind === 'release_document') releaseObject = updated;
+      else if (candidate.kind === 'opening_directory') openingDirectoryObject = updated;
       else indexObject = updated;
       return updated;
     },
@@ -1012,6 +1022,10 @@ function createHarness(options: Readonly<{
     access: 'public',
     get: async (pathname) => {
       const stored = publicObjects.get(pathname);
+      if (stored && options.corruptOpeningDirectoryReadback && pathname.includes('/opening-directories/')) {
+        const changed = Uint8Array.from(stored.bytes); changed[0] = 0x20;
+        return publicReadable(changed, stored.metadata);
+      }
       return stored === undefined ? null : publicReadable(stored.bytes, stored.metadata);
     },
     head: async (pathname) => publicObjects.get(pathname)?.metadata ?? null,
@@ -1099,6 +1113,7 @@ function createHarness(options: Readonly<{
     IDS.releaseObject,
     IDS.indexObject,
     IDS.snapshot,
+    '018f0000-0000-7000-8000-000000000099',
     IDS.replayRequest,
     IDS.replayObject,
   ];
@@ -1168,6 +1183,8 @@ function createHarness(options: Readonly<{
     getRequest: () => request,
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
+    publicObjects,
+    getOpeningDirectoryObject: () => openingDirectoryObject,
     lockFinalization,
     renewLease,
     createIfAbsent,
@@ -1227,6 +1244,31 @@ async function prepareAndPublish(harness: ReturnType<typeof createHarness>) {
 }
 
 describe('Workshop Registry publication orchestration', () => {
+  it('seals a verified directory before publishing the Index and current pointer', async () => {
+    const harness = createHarness();
+    await prepareAndPublish(harness);
+    const objects = [...harness.publicObjects.entries()];
+    const directoryPosition = objects.findIndex(([pathname]) => pathname.includes('/opening-directories/'));
+    const indexPosition = objects.findIndex(([pathname]) => pathname.includes('/indexes/'));
+    expect(directoryPosition).toBeGreaterThanOrEqual(0);
+    expect(indexPosition).toBeGreaterThan(directoryPosition);
+    const [directoryPath, directory] = objects[directoryPosition];
+    const index = JSON.parse(new TextDecoder().decode(objects[indexPosition][1].bytes));
+    expect(index.schemaVersion).toBe(2);
+    expect(index.openingDirectory).toEqual({pathname: directoryPath, sha256: createHash('sha256').update(directory.bytes).digest('hex'), byteLength: directory.bytes.byteLength});
+    expect(harness.getOpeningDirectoryObject()?.status).toBe('verified');
+    expect(harness.getSnapshot()?.openingDirectoryObjectId).toBe(harness.getOpeningDirectoryObject()?.objectId);
+    expect(harness.getPointer()).not.toBeNull();
+  });
+
+  it('does not write an Index or move current after directory readback corruption', async () => {
+    const harness = createHarness({corruptOpeningDirectoryReadback: true});
+    await expect(prepareAndPublish(harness)).rejects.toMatchObject({reason: 'readback-content-invalid'});
+    expect([...harness.publicObjects.keys()].some(pathname => pathname.includes('/indexes/'))).toBe(false);
+    expect(harness.getSnapshot()?.status).toBe('building');
+    expect(harness.getPointer()).toBeNull();
+  });
+
   it('replays the exact prepared request after a committed response is lost', async () => {
     const harness = createHarness({ loseFirstPrepareResponse: true });
 

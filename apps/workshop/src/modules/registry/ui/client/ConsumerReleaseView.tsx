@@ -102,6 +102,9 @@ export function ConsumerReleaseView({
   ))?.version ?? null;
   // 内容索引与 showcase 分区共享同一锚点前缀,点击即可跳转对应分区。
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
+  const openingPresetCount = release.contentCounts.openingPresets ?? 0;
+  const presetOnly = openingPresetCount > 0
+    && release.contentCounts.worldbook + release.contentCounts.character + release.contentCounts.regex === 0;
   const contentIndex = ([
     {
       label: '图片资源',
@@ -170,7 +173,11 @@ export function ConsumerReleaseView({
           ) : null}
           <PackageTags tags={release.tags} />
         </div>
-        <div className="c-pub-hero__actions">{actions}</div>
+        <div className="c-pub-hero__actions">
+          {presetOnly && release.availability === 'available' ? (
+            <a className="c-button c-button--lg" href={`#${regionId}-opening`}>查看使用方式</a>
+          ) : actions}
+        </div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={release.publisher} variant="compact" />
           <time dateTime={release.publishedAt}>
@@ -203,6 +210,15 @@ export function ConsumerReleaseView({
           <p className="c-empty__description">
             不能再选择这个版本。如果已经安装，仍可卸载。
           </p>
+        </section>
+      ) : null}
+
+      {openingPresetCount > 0 ? (
+        <section className="c-pub-side-section" id={`${regionId}-opening`} aria-labelledby={`${regionId}-opening-title`}>
+          <h2 className="c-pub-side-section__title" id={`${regionId}-opening-title`}>开局预设</h2>
+          <p>含 {openingPresetCount} 份开局预设，可在开局界面选用。</p>
+          <p>打开道渊角色卡的开局设置，在预设广场搜索“{release.displayName}”后选用。</p>
+          {presetOnly ? <p role="status">仅含预设，无可安装内容；选用后会复制到你的开局配置。</p> : null}
         </section>
       ) : null}
 

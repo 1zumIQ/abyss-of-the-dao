@@ -1,0 +1,200 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
+import { identifyRegistryIndex, registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
+import {
+  createRegistrySnapshotProtectedSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@/modules/registry/domain/snapshot-descriptor';
+import { encodeRegistryCanonicalJson } from '@/modules/registry/domain/snapshot-codec';
+import { createWorkshopMaterializedRegistryRuntime } from './materialized-read-runtime';
+import { createMaterializedOpeningDirectoryReader } from './materialized-opening-directory';
+import type { WorkshopBlobReadStorePort } from '@/platform/blob';
+
+const origin = 'https://opening-content.example';
+const keyId = 'opening-preview';
+const packageId = 'dlc:daoyuan.opening_fixture';
+const packageRecordId = '018f0000-0000-7000-8000-000000000001';
+const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+const content = (name: string) => buildOpeningDirectory([{
+  packageId, version: '1.0.0', displayName: '开局合集',
+  openingPresets: { [entryId]: { displayName: name, scope: 'partial', values: { protagonist: { name } } } },
+  openingPresetOrder: [entryId],
+}]);
+
+async function fixture(name: string | null = '初见') {
+  const now = Date.now();
+  const directory = await identifyOpeningDirectory(name === null ? buildOpeningDirectory([]) : content(name));
+  const locator = openingDirectoryLocator(directory);
+  const index = registryIndexWireSchemaV2.parse({
+    schemaVersion: 2, cardManifests: [], openingDirectory: locator,
+    packages: name === null ? [] : [{ packageId, type: 'dlc', publisher: null, availability: 'available', releases: [{
+      version: '1.0.0', displayName: '开局合集', summary: '开局合集', tags: [],
+      publishedAt: new Date(now - 2000).toISOString(), availability: 'available',
+      artifact: { sha256: 'a'.repeat(64), byteLength: 256, mediaType: 'application/vnd.daoyuan.dymod+zip' },
+      dependencies: {}, conflicts: {}, thumbnail: null,
+      releaseDocument: { pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`, sha256: 'b'.repeat(64), byteLength: 512, mediaType: 'application/json' },
+      counts: { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0, openingPresets: 1 },
+    }] }],
+  });
+  const indexIdentity = await identifyRegistryIndex(index);
+  const pair = generateKeyPairSync('ed25519');
+  const rawKey = pair.publicKey.export({ format: 'jwk' }).x!;
+  const unsigned = {
+    schemaVersion: 1 as const, trustDomain: 'preview' as const, generation: '1',
+    createdAt: new Date(now - 1000).toISOString(), expiresAt: new Date(now - 1000 + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    contentBaseUrl: `${origin}/`, indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
+    indexSha256: indexIdentity.sha256, indexByteLength: indexIdentity.byteLength,
+    signature: { algorithm: 'Ed25519' as const, keyId, value: 'A'.repeat(86) },
+  };
+  const descriptor = { ...unsigned, signature: { ...unsigned.signature, value: sign(null, createRegistrySnapshotProtectedSignatureBytesV1(unsigned).bytes, pair.privateKey).toString('base64url') } };
+  let pointerBytes = encodeRegistryCanonicalJson(registrySnapshotDescriptorWireSchemaV1, descriptor).bytes;
+  let directoryBytes = directory.identity.bytes;
+  let indexBytes = indexIdentity.bytes;
+  const get = vi.fn<WorkshopBlobReadStorePort<'private'>['get']>(async pathname => ({
+    stream: new Response(Uint8Array.from(pointerBytes)).body!,
+    metadata: { pathname, url: 'https://private.example/current.json', contentType: 'application/json', contentDisposition: 'inline', cacheControl: 'private, no-store', etag: '"current"', size: pointerBytes.byteLength, uploadedAt: new Date(now) },
+  }));
+  const fetch = vi.fn(async (url: string, options: { cache: 'no-store' | 'force-cache'; signal: AbortSignal }) => {
+    void options;
+    const bytes = url === `${origin}/${descriptor.indexPath}` ? indexBytes
+      : url === `${origin}/${locator.pathname}` ? directoryBytes : null;
+    return bytes ? new Response(Uint8Array.from(bytes), { headers: { 'content-length': String(bytes.byteLength) } }) : new Response(null, { status: 404 });
+  });
+  const runtime = createWorkshopMaterializedRegistryRuntime({
+    environment: {
+      VERCEL_ENV: 'development', DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: origin,
+      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({ schemaVersion: 1, data: { trustDomain: 'preview', keys: { [keyId]: { algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value: rawKey } } } }),
+    },
+    currentPointerStore: { access: 'private', get }, fetch,
+  });
+  return { directory, locator, descriptor, index, runtime, get, fetch, now,
+    setDirectoryBytes(bytes: Uint8Array) { directoryBytes = bytes; },
+    setIndexBytes(bytes: Uint8Array) { indexBytes = bytes; },
+    setPointerBytes(bytes: Uint8Array) { pointerBytes = bytes; },
+  };
+}
+
+describe('materialized interactive opening directory', () => {
+  it('reads one signed pointer, Index and directory; cache hits reread the pointer and never scan RDs', async () => {
+    const source = await fixture();
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, fetchBytes: source.runtime.fetchOpeningDirectoryBytes });
+    expect(await read()).toBe(source.directory.identity.canonicalJson);
+    expect(await read()).toBe(source.directory.identity.canonicalJson);
+    expect(source.get).toHaveBeenCalledTimes(2);
+    expect(source.fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${origin}/${source.descriptor.indexPath}`, `${origin}/${source.locator.pathname}`,
+    ]);
+    expect(source.fetch.mock.calls.every(([, options]) => options.cache === 'force-cache')).toBe(true);
+  });
+
+  it('returns a legitimate empty V2 directory without release-document requests', async () => {
+    const source = await fixture(null);
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, fetchBytes: source.runtime.fetchOpeningDirectoryBytes });
+    expect(JSON.parse(await read())).toEqual({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
+    expect(source.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rechecks the full freshness interval on a verified snapshot/directory cache hit', async () => {
+    const source = await fixture();
+    let observed = source.now;
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, fetchBytes: source.runtime.fetchOpeningDirectoryBytes, now: () => observed });
+    await read();
+    observed = Date.parse(source.descriptor.expiresAt);
+    await expect(read()).rejects.toMatchObject({ code: 'unavailable' });
+    observed = Date.parse(source.descriptor.createdAt) - 1;
+    await expect(read()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(source.get).toHaveBeenCalledTimes(3);
+    expect(source.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects expiry during the directory fetch, before exposing bytes', async () => {
+    const source = await fixture();
+    let observed = source.now;
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, now: () => observed, fetchBytes: async (...args) => {
+      const bytes = await source.runtime.fetchOpeningDirectoryBytes(...args);
+      observed = Date.parse(source.descriptor.expiresAt);
+      return bytes;
+    } });
+    await expect(read()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('rejects directory and Index byte tampering under their original authenticated identities', async () => {
+    const source = await fixture();
+    const changed = source.directory.identity.bytes;
+    changed[changed.length - 5] ^= 1;
+    source.setDirectoryBytes(changed);
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, fetchBytes: source.runtime.fetchOpeningDirectoryBytes });
+    await expect(read()).rejects.toMatchObject({ code: 'invalid-directory' });
+    source.setDirectoryBytes(source.directory.identity.bytes);
+    expect(await read()).toBe(source.directory.identity.canonicalJson);
+    const other = await fixture();
+    other.setIndexBytes(new TextEncoder().encode('{}'));
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: other.runtime.loadSnapshot, fetchBytes: other.runtime.fetchOpeningDirectoryBytes })()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('rejects a changed descriptor signature before directory content is fetched', async () => {
+    const source = await fixture();
+    const descriptor = { ...source.descriptor, signature: { ...source.descriptor.signature, value: 'A'.repeat(86) } };
+    source.setPointerBytes(new TextEncoder().encode(requireCanonicalJson(descriptor)));
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: source.runtime.loadSnapshot, fetchBytes: source.runtime.fetchOpeningDirectoryBytes })()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(source.fetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects legacy Index absence, mismatched source counts and invalid directory references', async () => {
+    const source = await fixture();
+    const snapshot = await source.runtime.loadSnapshot();
+    const fetchBytes = vi.fn(async () => source.directory.identity.bytes);
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: null } }), fetchBytes })()).rejects.toMatchObject({ code: 'incompatible' });
+    expect(fetchBytes).not.toHaveBeenCalled();
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, packages: [] } }), fetchBytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
+    const malformed = structuredClone(source.directory.wire);
+    malformed.data.atoms['protagonist.name'] = [999];
+    const bytes = new TextEncoder().encode(requireCanonicalJson(malformed));
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    const sha256 = Buffer.from(hash).toString('hex');
+    const locator = { pathname: `workshop-static/registry/v1/opening-directories/${sha256}.json`, sha256, byteLength: bytes.byteLength };
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: locator } }), fetchBytes: async () => bytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
+  });
+
+  it('rejects a mismatched pathname identity and noncanonical bytes even with the matching byte hash', async () => {
+    const source = await fixture();
+    const snapshot = await source.runtime.loadSnapshot();
+    const fetchBytes = vi.fn(async () => source.directory.identity.bytes);
+    const wrongPath = { ...source.locator, pathname: `workshop-static/registry/v1/opening-directories/${'f'.repeat(64)}.json` };
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: wrongPath } }), fetchBytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
+    expect(fetchBytes).not.toHaveBeenCalled();
+    const bytes = new TextEncoder().encode(JSON.stringify(source.directory.wire, null, 2));
+    const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+    const locator = { pathname: `workshop-static/registry/v1/opening-directories/${sha256}.json`, sha256, byteLength: bytes.byteLength };
+    await expect(createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => ({ ...snapshot, index: { ...snapshot.index, openingDirectory: locator } }), fetchBytes: async () => bytes })()).rejects.toMatchObject({ code: 'invalid-directory' });
+  });
+
+  it('enforces expected directory length and a fixed content origin/path before network I/O', async () => {
+    const source = await fixture();
+    await expect(source.runtime.fetchOpeningDirectoryBytes('https://other.example/directory.json', { cache: 'force-cache', expectedByteLength: 10 })).rejects.toThrow();
+    await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: 8 * 1024 * 1024 + 1 })).rejects.toThrow();
+    expect(source.fetch).not.toHaveBeenCalled();
+    await expect(source.runtime.fetchOpeningDirectoryBytes(`${origin}/${source.locator.pathname}`, { cache: 'force-cache', expectedByteLength: source.locator.byteLength + 1 })).rejects.toThrow();
+  });
+
+  it('shares concurrent directory verification and keeps at most two directory hashes', async () => {
+    const sources = await Promise.all(['甲', '乙', '丙'].map(name => fixture(name)));
+    const snapshots = await Promise.all(sources.map(source => source.runtime.loadSnapshot()));
+    let selected = 0;
+    const fetchBytes = vi.fn(async (url: string) => {
+      const source = sources.find(candidate => url.endsWith(candidate.locator.pathname));
+      if (!source) throw new Error('Unknown object');
+      return source.directory.identity.bytes;
+    });
+    const read = createMaterializedOpeningDirectoryReader({ loadSnapshot: async () => snapshots[selected], fetchBytes });
+    await Promise.all([read(), read()]);
+    expect(fetchBytes).toHaveBeenCalledTimes(1);
+    selected = 1; await read();
+    selected = 2; await read();
+    selected = 0; await read();
+    expect(fetchBytes).toHaveBeenCalledTimes(4);
+  });
+});

@@ -9,7 +9,7 @@ import {
   projectDraftEntryPlatformIdentity,
   worldbookEntityDisplayNameSchemaV1,
   type DraftEntryV1,
-  type ReadonlyAuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV2,
 } from '@/modules/content/domain';
 
 import {
@@ -226,7 +226,7 @@ function blankWorldbook(localId: number, label: string) {
   };
 }
 
-function nextWorldbookLocalId(draft: ReadonlyAuthoringDraftDataV1): number {
+function nextWorldbookLocalId(draft: ReadonlyAuthoringDraftDataV2): number {
   const ids = Object.values(draft.entries).flatMap((entry) => {
     if (entry.type === 'regex') return [];
     return [entry.content.worldbook.id];
@@ -278,13 +278,13 @@ function importedRegexLocalId(
 }
 
 export type ImportedDraftEntries = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV2;
   createdEntryIds: readonly string[];
   deletedEntryIds: readonly string[];
 }>;
 
 export function importDraftEntries(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   input: Readonly<{
     mode: TavernJsonImportModeV1;
     entries: readonly TavernJsonImportEntryCandidateV1[];
@@ -294,7 +294,7 @@ export function importDraftEntries(
   const replacing = input.mode === 'replace';
   const entries: Record<
     string,
-    ReadonlyAuthoringDraftDataV1['entries'][string]
+    ReadonlyAuthoringDraftDataV2['entries'][string]
   > = replacing
     ? {}
     : { ...current.entries };
@@ -360,10 +360,10 @@ export function importDraftEntries(
 }
 
 export function createDraftEntry(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   input: Readonly<{ type: z.infer<typeof draftEntryTypeSchemaV1>; label: string }>,
   identities: DraftEntryIdentityFactory,
-): Readonly<{ draft: ReadonlyAuthoringDraftDataV1; entryId: string }> {
+): Readonly<{ draft: ReadonlyAuthoringDraftDataV2; entryId: string }> {
   const entryId = entryIdSchema.parse(identities.entryId());
   if (entryId in current.entries) {
     throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
@@ -429,10 +429,10 @@ export function createDraftEntry(
 }
 
 export function updateDraftEntry(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   entryId: string,
   nextEntry: DraftEntryV1,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   const currentEntry = current.entries[entryId];
   if (!currentEntry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -455,10 +455,10 @@ export function updateDraftEntry(
 }
 
 export function convertDraftEntry(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   entryId: string,
   conversion: Readonly<{ targetType: 'worldbook' | 'character' }>,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   const entry = current.entries[entryId];
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -482,16 +482,16 @@ export function convertDraftEntry(
 }
 
 export function deleteDraftEntry(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   entryId: string,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   return deleteDraftEntries(current, [entryId]);
 }
 
 export function deleteDraftEntries(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   entryIds: readonly string[],
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   for (const entryId of entryIds) {
     if (!(entryId in current.entries)) {
       throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -522,9 +522,9 @@ function hasExactMembers(
 }
 
 export function reorderDraftEntries(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   ordering: Readonly<{ worldbookOrder: readonly string[]; regexOrder: readonly string[] }>,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   const worldbookIds = Object.entries(current.entries)
     .filter(([, entry]) => entry.type !== 'regex')
     .map(([entryId]) => entryId);

@@ -1,20 +1,25 @@
+import { openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
 import 'server-only';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  verifyOpeningDirectoryCanonicalBytes,
+  openingDirectoryLocator,
+  type VerifiedOpeningDirectoryV1,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  registryIndexWireSchemaV1,
+  registryIndexCurrentSchema,
   registryReleaseDocumentPathnameSchemaV1,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentPersistedWireSchema,
   verifyRegistryIndexCanonicalBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryCanonicalIdentity,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV2,
   type ReleaseDocument,
-  type ReleaseDocumentWireV1,
+  type ReleaseDocumentPersistedWire,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -30,7 +35,7 @@ import {
 export const REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;
 
-type RegistryPublishedObjectKind = 'index' | 'release-document';
+type RegistryPublishedObjectKind = 'index' | 'release-document' | 'opening-directory';
 
 export type RegistryImmutableObjectPublicationFailure =
   | 'invalid-canonical-input'
@@ -80,9 +85,9 @@ export type PublishRegistryIndexObjectV1Input = Readonly<{
 export type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV1;
+  indexPackage: RegistryAvailablePackageV2;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;
@@ -109,7 +114,8 @@ type PreparedReleaseDocumentObjectV1 = Readonly<{
 
 type PreparedRegistryObjectV1 =
   | PreparedRegistryIndexObjectV1
-  | PreparedReleaseDocumentObjectV1;
+  | PreparedReleaseDocumentObjectV1
+  | Readonly<{ kind: 'opening-directory'; pathname: ServerOwnedBlobPathname; verified: VerifiedOpeningDirectoryV1; maximumReadBytes: number; verifyReadback: (bytes: Uint8Array) => Promise<VerifiedOpeningDirectoryV1> }>;
 
 function fail(reason: RegistryImmutableObjectPublicationFailure): never {
   throw new RegistryImmutableObjectPublicationError(reason);
@@ -134,11 +140,11 @@ async function prepareRegistryIndex(
       supplied.identity,
     );
     const suppliedCurrent = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV1,
+      registryIndexCurrentSchema,
       supplied.current,
     );
     const verifiedCurrent = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV1,
+      registryIndexCurrentSchema,
       verified.current,
     );
     if (
@@ -184,7 +190,7 @@ async function prepareReleaseDocument(
       supplied.identity.bytes,
     );
     const suppliedWire = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentPersistedWireSchema,
       supplied.wire,
     );
     if (
@@ -197,7 +203,7 @@ async function prepareReleaseDocument(
     const linkage = assertReleaseDocumentMatchesIndexReleaseV1(
       input.indexPackage,
       input.releaseVersion,
-      verified.wire,
+      supplied.wire,
     );
     const pathname = registryReleaseDocumentPathnameSchemaV1.parse(input.pathname);
     if (pathname !== linkage.release.releaseDocument.pathname) {
@@ -431,4 +437,14 @@ export async function publishReleaseDocumentObjectV1(
 ): Promise<PublishedRegistryImmutableObjectV1> {
   const prepared = await prepareReleaseDocument(input);
   return publishPreparedObject(input.store, prepared, input.signal);
+}
+
+/** The directory is written and read back before its locator enters the sealed Index. */
+export async function publishOpeningDirectoryObjectV1(input: Readonly<{
+  store: WorkshopBlobStorePort<'public'>; pathname: ServerOwnedBlobPathname; verifiedDirectory: VerifiedOpeningDirectoryV1; signal?: AbortSignal;
+}>): Promise<PublishedRegistryImmutableObjectV1> {
+  const verified = await verifyOpeningDirectoryCanonicalBytes(input.verifiedDirectory.identity.bytes, input.verifiedDirectory.identity);
+  if (openingDirectoryLocator(verified).pathname !== input.pathname) return fail('unauthenticated-pathname');
+  if (encodeRegistryCanonicalJson(openingDirectorySchemaV1, input.verifiedDirectory.wire).canonicalJson !== verified.identity.canonicalJson) return fail('invalid-canonical-input');
+  return publishPreparedObject(input.store, { kind: 'opening-directory', pathname: input.pathname, verified, maximumReadBytes: OPENING_DIRECTORY_MAX_CANONICAL_BYTES, verifyReadback: bytes => verifyOpeningDirectoryCanonicalBytes(bytes, verified.identity) }, input.signal);
 }

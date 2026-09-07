@@ -8,7 +8,7 @@ import {
   type FortuneRecord,
   type FortuneSourcePool,
 } from '@daoyuan/catalog/fortune/domain';
-import { decodeSourceRegexScripts } from '../source/source-json';
+import { decodeSourceRegexScripts } from '@daoyuan/catalog-data/source-json';
 
 const rawFortunePresetSchema = z.object({
   name: z.string(),

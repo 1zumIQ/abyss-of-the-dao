@@ -17,6 +17,8 @@ import {
 } from '@/modules/publication/domain/shared';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  verifyOpeningDirectoryCanonicalBytes,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotPublicationSourceCodec,
@@ -34,6 +36,7 @@ import {
 import {
   WorkshopRegistryHistoryAdoptionError,
   type WorkshopRegistryHistoryAdoptionCandidate,
+  type WorkshopRegistryHistoryAdoptionObject,
   type WorkshopRegistryHistoryAdoptionEnvironment,
   type WorkshopRegistryHistoryAdoptionOperatorStage,
   type WorkshopRegistryHistoryAdoptionSourcePort,
@@ -223,11 +226,46 @@ export function createWorkshopRegistryHistoryAdoptionSource(
         if (verifiedIndex.current.packages.length !== 0) {
           return fail(operatorStage);
         }
+        let openingDirectory: WorkshopRegistryHistoryAdoptionObject | null = null;
+        const directoryLocator = verifiedIndex.current.openingDirectory;
+        if (directoryLocator !== null) {
+          operatorStage = 'opening-directory-read';
+          // The existing provider primitive reads authenticated public objects without cache.
+          const directoryBlob = await options.blob.readPublicIndexFresh(
+            directoryLocator.pathname as ServerOwnedBlobPathname,
+            {bodyTimeoutMs: 30_000, signal: options.signal},
+          );
+          if (directoryBlob === null) return fail(operatorStage);
+          operatorStage = 'opening-directory-metadata';
+          const expectedDirectoryUrl = publicationObjectUrlSchema.parse(`${publicOrigin}/${directoryLocator.pathname}`);
+          if (directoryBlob.metadata.pathname !== directoryLocator.pathname
+            || directoryBlob.metadata.contentType !== 'application/json'
+            || directoryBlob.metadata.cacheControl !== immutableCacheControl
+            || directoryBlob.metadata.size !== directoryLocator.byteLength
+            || directoryBlob.metadata.url !== expectedDirectoryUrl
+            || !pointerEtagSchema.safeParse(directoryBlob.metadata.etag).success
+            || !publicationDownloadUrlMatchesObjectUrl(expectedDirectoryUrl, directoryBlob.metadata.downloadUrl)) {
+            return rejectBlob(directoryBlob, operatorStage);
+          }
+          const uploadedAt = safeDate(directoryBlob.metadata.uploadedAt, operatorStage);
+          operatorStage = 'opening-directory-integrity';
+          const directoryBytes = await readWorkshopBlobWithinLimit(directoryBlob, OPENING_DIRECTORY_MAX_CANONICAL_BYTES);
+          const verifiedDirectory = await verifyOpeningDirectoryCanonicalBytes(directoryBytes, directoryLocator);
+          operatorStage = 'opening-directory-empty';
+          if (verifiedDirectory.wire.data.sources.length !== 0 || verifiedDirectory.wire.data.presets.length !== 0
+            || Object.keys(verifiedDirectory.wire.data.atoms).length !== 0) return fail(operatorStage);
+          openingDirectory = Object.freeze({
+            pathname: directoryLocator.pathname, sha256: verifiedDirectory.identity.sha256,
+            byteLength: verifiedDirectory.identity.byteLength, canonicalJson: verifiedDirectory.identity.canonicalJson,
+            url: directoryBlob.metadata.url, etag: directoryBlob.metadata.etag, uploadedAt,
+          });
+        }
         operatorStage = 'chronology';
         const descriptorCreatedAt = new Date(descriptor.createdAt);
         if (
           descriptorCreatedAt.getTime() > currentUploadedAt.getTime()
           || indexUploadedAt.getTime() > currentUploadedAt.getTime()
+          || (openingDirectory !== null && openingDirectory.uploadedAt.getTime() > currentUploadedAt.getTime())
         ) {
           return fail(operatorStage);
         }
@@ -261,6 +299,7 @@ export function createWorkshopRegistryHistoryAdoptionSource(
             etag: indexBlob.metadata.etag,
             uploadedAt: indexUploadedAt,
           }),
+          openingDirectory,
           idempotencyKey:
             `registry-history-adoption:${verifiedDescriptor.identity.sha256}`,
           sourceEnvelope,

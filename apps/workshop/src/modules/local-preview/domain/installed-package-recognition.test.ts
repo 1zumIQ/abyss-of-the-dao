@@ -3,7 +3,6 @@ import type { WorkshopTavernSnapshotV1 } from '@daoyuan/catalog/embed/protocol/w
 
 import {
   encodeRegistryCanonicalJson,
-  decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
@@ -91,7 +90,7 @@ function createAvailableRelease(input: Readonly<{
 }
 
 async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryIndexV1> {
-  const index = decodeRegistryIndexWire({
+  const index = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{

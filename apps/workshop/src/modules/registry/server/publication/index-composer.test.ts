@@ -10,9 +10,10 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexCanonicalBytes,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV2,
 } from '@/modules/registry/domain';
 import {
   composeRegistryBootstrapBaseV1,
@@ -21,6 +22,7 @@ import {
 } from './index-composer';
 
 const sha = (character: string) => character.repeat(64);
+const emptyDirectoryLocator = {pathname: 'workshop-static/registry/v1/opening-directories/067120783ddd58c9c2b137d00ebbdbd42393d00543116b955d77036e44706680.json', sha256: '067120783ddd58c9c2b137d00ebbdbd42393d00543116b955d77036e44706680', byteLength: 65};
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const secondPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const missingPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -51,6 +53,7 @@ function release(
     tags: ['story'] as ['story'],
     publishedAt: '2026-07-20T00:00:00.000Z',
     counts: {
+      openingPresets: 0,
       dependencies: 1,
       conflicts: 0,
       worldbookEntries: 1,
@@ -136,9 +139,10 @@ function withdrawnPackage(available = modPackage({})) {
   } as const;
 }
 
-function currentIndexPackage(pkg: RegistryAvailablePackageV1) {
+function currentIndexPackage(pkg: RegistryAvailablePackageV2) {
   const current = decodeRegistryIndexWire({
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingDirectory: emptyDirectoryLocator,
     cardManifests: [],
     packages: [pkg],
   }).packages[0];
@@ -154,7 +158,7 @@ function releasePublishedSource(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV1;
+    targetPackage?: RegistryAvailablePackageV2;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
@@ -210,7 +214,8 @@ async function verifiedIndex(
   cardManifests: readonly unknown[] = [],
 ) {
   const index = decodeRegistryIndexWire({
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingDirectory: emptyDirectoryLocator,
     cardManifests: [...cardManifests].sort((left, right) => semver.compare(
       (left as { coreVersion: string }).coreVersion,
       (right as { coreVersion: string }).coreVersion,
@@ -221,7 +226,7 @@ async function verifiedIndex(
       )
     )),
   });
-  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
   return verifyRegistryIndexCanonicalBytes(canonical.bytes);
 }
 
@@ -241,7 +246,7 @@ async function composeRelease(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV1;
+    targetPackage?: RegistryAvailablePackageV2;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
@@ -406,7 +411,7 @@ describe('Registry Index publication composer v1', () => {
       publisherDisplayName: 'Stale publisher',
     });
     const currentPublisher = publisher(publisherId, 'Current publisher');
-    const targetPackage: RegistryAvailablePackageV1 = {
+    const targetPackage: RegistryAvailablePackageV2 = {
       ...stale,
       publisher: currentPublisher,
       releases: [
@@ -708,7 +713,7 @@ describe('Registry Index publication composer v1', () => {
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
       cardManifests: [],
-      packages: [modPackage({})],
+      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({counts: {openingPresets: _openingPresets, ...counts}, ...release}) => ({...release, counts}))}],
     });
     const previous = await verifyRegistryIndexCanonicalBytes(historical.bytes);
     const result = await composeMutation(
@@ -724,7 +729,7 @@ describe('Registry Index publication composer v1', () => {
 
     expect(result.verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 1 },
+      current: { schemaVersion: 2, openingDirectory: null },
       identity: {
         sha256: previous.identity.sha256,
         canonicalJson: historical.canonicalJson,
@@ -750,7 +755,7 @@ describe('Registry Index publication composer v1', () => {
     const v52 = await loadPublishedCardManifest('5.2.0');
     const bootstrap = await composeRegistryBootstrapBaseV1({
       cardManifests: [v52],
-      packages: [modPackage({})],
+      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({counts: {openingPresets: _openingPresets, ...counts}, ...release}) => ({...release, counts}))}],
     });
     await expect(composeMutation(bootstrap, {
       kind: 'package_withdrawn',

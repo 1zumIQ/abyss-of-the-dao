@@ -3,7 +3,6 @@ import 'server-only';
 import {
   publicationExecutionFenceSchemaV1,
   publicationFailureDataSchemaV1,
-  packageReleaseAuthoringSnapshotDataSchemaV1,
   privateStoreIdentityForEnvironment,
   publicationObjectLedgerSchema,
   publicationWorkflowRecoveredRegistryResultSchema,
@@ -17,6 +16,7 @@ import {
 } from './canonical';
 import { classifyPublicationFailure } from './errors';
 import { projectPackageRelease } from './release-projector';
+import { submissionContentCodec } from '@/modules/validation/domain';
 
 /** Publication-owned parsing and projection used by Registry publication. */
 export const workshopRegistryPublicationBusinessPort = Object.freeze({
@@ -40,9 +40,7 @@ export const workshopRegistryPublicationBusinessPort = Object.freeze({
   },
   canonicalIdentity: publicationCanonicalIdentity,
   parseSubmissionContentEnvelope(input: unknown) {
-    return packageReleaseAuthoringSnapshotDataSchemaV1.shape.content.parse(
-      input,
-    ).data;
+    return submissionContentCodec.decode(input).data;
   },
   parseObjectLedger(input: unknown) {
     return publicationObjectLedgerSchema.parse(input);

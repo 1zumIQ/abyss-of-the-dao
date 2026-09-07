@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "include": [
+    "src/modules/character-creator/**/*.ts",
+    "src/modules/character-creator/**/*.vue",
+    "src/vue-shim.d.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

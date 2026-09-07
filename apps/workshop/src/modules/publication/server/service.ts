@@ -22,7 +22,7 @@ import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
-  publicationBuildDataSchemaV1,
+  publicationBuildDataSchemaV2,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetResultSchema,
@@ -34,7 +34,7 @@ import {
   publicationObjectUrl,
   publicationAssetImageMetadata,
   type FrozenPublicationPlanV1,
-  type PublicationBuildDataV1,
+  type PublicationBuildDataV2,
   type PublicationWorkflowDispatchPreparation,
   type PublicationWorkflowFailurePhase,
   type WorkshopPublicationWorkflowStepService,
@@ -130,9 +130,9 @@ function sha256Canonical(value: unknown): string {
 }
 
 function encodePublicationBuildWithVerifiedPlan(
-  data: PublicationBuildDataV1,
+  data: PublicationBuildDataV2,
   buildPlanEnvelope: unknown,
-): VerifiedPublicationEnvelope<PublicationBuildDataV1> {
+): VerifiedPublicationEnvelope<PublicationBuildDataV2> {
   const normalizedEnvelope = publicationBuildCodec.encode(data);
   const envelope = Object.freeze({
     ...normalizedEnvelope,
@@ -465,7 +465,7 @@ export function createWorkshopPublicationStepService<Transaction>(
             return { ok: false, code: 'data_integrity' } as const;
           }
           const build = encodePublicationBuildWithVerifiedPlan(
-            publicationBuildDataSchemaV1.parse({
+            publicationBuildDataSchemaV2.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,

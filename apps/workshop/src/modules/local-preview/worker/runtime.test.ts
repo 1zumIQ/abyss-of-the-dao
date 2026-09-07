@@ -33,6 +33,9 @@ import {
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistryIndex,
@@ -547,6 +550,7 @@ async function createSignedFixture(
   cardManifest: CardManifestDataV1 | null = null,
   options: Readonly<{
     withdrawnPackageIndexes?: readonly number[];
+    presetOnly?: boolean;
     releases?: readonly Readonly<{
       packageIndex: number;
       version: string;
@@ -633,15 +637,15 @@ async function createSignedFixture(
         styles: { [stylePath]: 'PRIVATE_STYLE_BODY' },
         assets: {},
       } as const;
-      const encoded = encodeRegistryCanonicalJson(
-        releaseDocumentWireSchemaV1,
-        releaseDocumentInput,
-      );
+      const content = options.presetOnly ? {...releaseDocumentInput, schemaVersion: 2, dependencies: {}, entries: {}, openingPresets: {[indexedEntryId]: {displayName: '开局姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [indexedEntryId]}, styles: {}} : releaseDocumentInput;
+      const encoded = options.presetOnly
+        ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, content)
+        : encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, content);
       return Object.freeze({
         packageIndex,
         pathname: `packages/${fixturePackageRecordId(packageIndex)}`
           + `/releases/${releaseVersion}/release-document.json`,
-        input: releaseDocumentInput,
+        input: content,
         encoded,
         sha256: await sha256(encoded.bytes),
       });
@@ -690,8 +694,9 @@ async function createSignedFixture(
               conflicts: Object.keys(releaseDocument.input.conflicts).length,
               worldbookEntries: 0,
               characterEntries: 0,
-              regexEntries: 1,
-              styles: 1,
+              regexEntries: options.presetOnly ? 0 : 1,
+              openingPresets: options.presetOnly ? 1 : 0,
+              styles: options.presetOnly ? 0 : 1,
               assets: 0,
             },
             dependencies: releaseDocument.input.dependencies,
@@ -707,8 +712,10 @@ async function createSignedFixture(
           })),
         }
   )) satisfies RegistryIndex['packages'];
+  const emptyDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const index = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingDirectory: openingDirectoryLocator(emptyDirectory),
     cardManifests: cardManifest === null
       ? includeCardManifest ? [{
       coreVersion: '5.2.0',
@@ -1201,6 +1208,23 @@ async function prepareWithdrawnPackageRemoval(
 }
 
 describe('Workshop preview Worker runtime', () => {
+  it('rejects direct installation and pinning of a pure preset without creating an installation proposal', async () => {
+    const fixture = await createSignedFixture(1, '', false, null, {presetOnly: true});
+    const harness = createHarness({fixture});
+    await harness.send({kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes});
+    for (const intent of [{operation: 'add-unlocked'} as const, {operation: 'pin', version} as const]) {
+      const responses = await harness.send({kind: 'set-package-intent', packageId, intent});
+      expect(responses).toContainEqual(expect.objectContaining({
+        kind: 'error',
+        failure: {
+          category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null,
+          reason: 'preset-only-package',
+        },
+      }));
+      expect(responses.some(response => response.kind === 'release-document-fetch-plan')).toBe(false);
+    }
+  });
+
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();

@@ -28,6 +28,8 @@ import {
   updateDraftBasicCommandSchemaV1,
   updateDraftReadmeBodySchemaV1,
   updateDraftReadmeCommandSchemaV1,
+  updateDraftOpeningPresetsBodySchemaV2,
+  updateDraftOpeningPresetsCommandSchemaV2,
   updateDraftStyleBodySchemaV1,
   updateDraftStyleCommandSchemaV1,
 } from '@/modules/authoring/domain/section-mutations';
@@ -48,6 +50,7 @@ import {
   updateWorkshopDraftBasic,
   updateWorkshopDraftEntry,
   updateWorkshopDraftReadme,
+  updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftStyle,
 } from '@/modules/authoring/server/section-mutations';
 import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
@@ -73,6 +76,7 @@ import {
   readAuthoringParameters,
   WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
+  WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
   type AuthoringMutationBody,
@@ -203,6 +207,19 @@ export function createWorkshopSectionMutationHttpHandlers(
         operation: 'updateReadme',
         maxBytes: WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
         invoke: updateWorkshopDraftReadme,
+      },
+    ),
+    updateOpeningPresets: (request: Request, params: Promise<DynamicParameters>) => saved(
+      request,
+      params,
+      {
+        method: 'PUT',
+        bodySchema: updateDraftOpeningPresetsBodySchemaV2,
+        parametersSchema: draftParametersSchema,
+        commandSchema: updateDraftOpeningPresetsCommandSchemaV2,
+        operation: 'updateOpeningPresets',
+        maxBytes: WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES,
+        invoke: updateWorkshopDraftOpeningPresets,
       },
     ),
     createStyle: (request: Request, params: Promise<DynamicParameters>) => saved(

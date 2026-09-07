@@ -4,18 +4,18 @@ import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
-  reviewSubmissionDetailReadModelSchemaV1,
+  reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionEntryRawTransportSchemaV1,
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailTransportV1,
+  type ReviewSubmissionDetailTransportV2,
   type ReviewSubmissionEntryRawTransportV1,
-  type ReviewSubmissionSectionQueryV1,
-  type ReviewSubmissionSectionTransportV1,
+  type ReviewSubmissionSectionQueryV2,
+  type ReviewSubmissionSectionTransportV2,
   type SubmissionRejectionReadModelV1,
 } from '@/modules/review/domain';
-import { submissionContentDataSchemaV1 } from '@/modules/validation/domain';
+import { submissionContentDataSchemaV2 } from '@/modules/validation/domain';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@/modules/resolution/server/drizzle-trusted-package-catalog';
@@ -68,13 +68,13 @@ export type WorkshopReviewReadOperations<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
-  ) => Promise<ReviewSubmissionDetailTransportV1>;
+  ) => Promise<ReviewSubmissionDetailTransportV2>;
   getSubmissionSection: (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
-    query: ReviewSubmissionSectionQueryV1,
-  ) => Promise<ReviewSubmissionSectionTransportV1>;
+    query: ReviewSubmissionSectionQueryV2,
+  ) => Promise<ReviewSubmissionSectionTransportV2>;
   getSubmissionReadme: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -125,7 +125,7 @@ async function readDiff<Transaction>(
     if (persisted === null) {
       throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    baselineContent = submissionContentDataSchemaV1.parse(persisted);
+    baselineContent = submissionContentDataSchemaV2.parse(persisted);
   }
   return createReviewDiff({ baseline: baselineContent, current: submission.content });
 }
@@ -189,7 +189,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
         staleReasons.push('catalog_changed');
       }
       return projectReviewSubmissionDetailTransport(
-        reviewSubmissionDetailReadModelSchemaV1.parse({
+        reviewSubmissionDetailReadModelSchemaV2.parse({
           submission: submission.queueItem,
           content: submission.contentEnvelope,
           validationReport: submission.validationReportEnvelope,

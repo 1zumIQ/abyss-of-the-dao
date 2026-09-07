@@ -6,12 +6,12 @@ import semver from 'semver';
 import { packageVersionSchema } from '@/modules/content/domain';
 import type {
   ValidationRuleFindingV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { ruleFinding, versionLocator } from './helpers';
 
-export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'package.identity-semver',
   ruleVersion: '1',
   target: 'version',

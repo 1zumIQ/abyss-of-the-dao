@@ -25,6 +25,7 @@ function registryIndex(
 ): RegistryIndex {
   return decodeRegistryIndexWire({
     schemaVersion: RegistryIndexSchemaVersion,
+    openingDirectory: {pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`, sha256: 'a'.repeat(64), byteLength: 65},
     cardManifests: manifests,
     packages: [{
       packageId: `mod:${PUBLISHER_ID}.drift_fixture`,
@@ -43,6 +44,7 @@ function registryIndex(
         tags: ['story'],
         publishedAt: '2026-07-20T00:00:00.000Z',
         counts: {
+          openingPresets: 0,
           dependencies: 1,
           conflicts: 0,
           worldbookEntries: 1,
@@ -71,6 +73,15 @@ function registryIndex(
 }
 
 describe('Registry CardManifest drift recomputation', () => {
+  it('does not require a core installation path for data-only released presets', async () => {
+    const manifest = await loadPublishedCardManifest('5.2.0');
+    const index = registryIndex([manifest]);
+    const pkg = index.packages[0];
+    if (pkg.availability !== 'available') throw new Error('Expected available package');
+    const pure: RegistryIndex = {...index, packages: [{...pkg, releases: pkg.releases.map(release => ({...release, dependencies: {}, counts: {...release.counts, dependencies: 0, worldbookEntries: 0, openingPresets: 1}}))}]};
+    await expect(recomputeRegistryCardManifestDriftV1([manifest], pure)).resolves.toMatchObject({packageCount: 0, releaseCount: 0});
+  });
+
   it('re-proves a compatible nonempty Registry with the publication resolver', async () => {
     const [v51, v52] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),

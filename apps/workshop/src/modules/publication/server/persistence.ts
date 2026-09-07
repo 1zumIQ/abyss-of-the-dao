@@ -2,17 +2,17 @@ import 'server-only';
 
 import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
 import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
-import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {
   BlobCleanupBatchDataV1,
   BlobCleanupItemDataV1,
   FrozenPublicationPlanV1,
-  PackageReleaseAuthoringSnapshotDataV1,
-  PackageReleasePrivateDataV1,
+  PackageReleaseAuthoringSnapshotDataV2,
+  PackageReleasePrivateDataV2,
   PublicationAttemptDataV1,
-  PublicationBuildDataV1,
+  PublicationBuildDataV2,
   PublicationExecutionFenceV1,
   PublicationExecutionLeaseDataV1,
   PublicationFailureV1,
@@ -125,7 +125,7 @@ export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
 
 type PublicationFrozenInputsRead = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV1>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
 }>;
 
@@ -169,13 +169,13 @@ export type PublicationObjectVerificationRecord = Readonly<{
 
 export type SealPublicationBuildRecord = Readonly<{
   fence: PublicationFence;
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
   objectInventoryHash: string;
   objects: readonly PublicationPlannedObjectInput[];
 }>;
 
 export type SealedPublicationBuildResult = Readonly<{
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
   artifact: PublicationObjectLedger & Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }>;
   }>;
@@ -187,8 +187,8 @@ export type SealedPublicationBuildResult = Readonly<{
 export type PublicationBuildState = SealedPublicationBuildResult | null;
 
 export type PublicationFinalizationRead = Readonly<{
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
   artifact: VerifiedPublicationObjectLedger & Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }> & Readonly<{
       sha256: string;
@@ -212,7 +212,7 @@ export type PublicationCurrentEligibilityLock = Readonly<{
 
 export type MaterializeReleaseRecord = Readonly<{
   fence: PublicationFence;
-  release: PackageReleasePrivateDataV1;
+  release: PackageReleasePrivateDataV2;
 }>;
 
 export type MaterializeReleaseResult = Readonly<{
@@ -348,7 +348,7 @@ export interface WorkshopPackageReleaseReadPort<Transaction> {
   readAuthoringSnapshot(
     transaction: Transaction,
     address: Readonly<{ packageRecordId: string; releaseId: string }>,
-  ): Promise<PackageReleaseAuthoringSnapshotDataV1 | null>;
+  ): Promise<PackageReleaseAuthoringSnapshotDataV2 | null>;
 }
 
 export type PublicationCleanupHandoffRecord = Readonly<{

@@ -13,6 +13,7 @@ import {
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
   dymodManifestSchemaV1,
+  dymodManifestWireSchema,
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
 import { publicationBuildPlanEnvelopeSchemaV1 } from './build-plan';
@@ -23,7 +24,7 @@ import {
   publicationObjectIdSchema,
 } from './shared';
 
-export const PublicationBuildSchemaVersion = 1 as const;
+export const PublicationBuildSchemaVersion = 2 as const;
 
 export const publicationSignedManifestSchemaV1 = z.strictObject({
   manifest: dymodManifestSchemaV1,
@@ -36,12 +37,14 @@ export const publicationSignedManifestSchemaV1 = z.strictObject({
   }),
 });
 
+export const publicationSignedManifestSchemaV2 = publicationSignedManifestSchemaV1.extend({ manifest: dymodManifestWireSchema });
+
 export const publicationArtifactIdentitySchemaV1 = z.strictObject({
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
 });
 
-export const publicationBuildDataSchemaV1 = z.object({
+const publicationBuildDataSchemaV1Base = z.object({
   buildId: publicationBuildIdSchema,
   releasePublicationId: releasePublicationIdSchema,
   buildPlan: publicationBuildPlanEnvelopeSchemaV1,
@@ -65,7 +68,9 @@ export const publicationBuildDataSchemaV1 = z.object({
   artifact: publicationArtifactIdentitySchemaV1,
   verification: z.literal('hostile_reader_verified'),
   builtAt: z.iso.datetime({ offset: true }),
-}).superRefine((build, context) => {
+});
+const publicationBuildDataSchemaV2Base = z.object({ ...publicationBuildDataSchemaV1Base.shape, signedManifest: publicationSignedManifestSchemaV2 });
+function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base>, context: z.RefinementCtx): void {
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
   if (build.releasePublicationId !== lineage.releasePublicationId) {
@@ -112,17 +117,21 @@ export const publicationBuildDataSchemaV1 = z.object({
       message: 'Publication build cannot predate its frozen plan',
     });
   }
-});
+}
+export const publicationBuildDataSchemaV1 = publicationBuildDataSchemaV1Base.superRefine(refinePublicationBuildDataSchemaV1);
+export const publicationBuildDataSchemaV2 = publicationBuildDataSchemaV2Base.superRefine(refinePublicationBuildDataSchemaV1);
 
 export const publicationBuildEnvelopeSchemaV1 = createEnvelopeSchema(
-  PublicationBuildSchemaVersion,
+  1,
   publicationBuildDataSchemaV1,
 );
 
+export const publicationBuildEnvelopeSchemaV2 = createEnvelopeSchema(2, publicationBuildDataSchemaV2);
+
 export const publicationBuildCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildSchemaVersion,
-  dataSchema: publicationBuildDataSchemaV1,
-  persistedSchema: publicationBuildEnvelopeSchemaV1,
+  dataSchema: publicationBuildDataSchemaV2,
+  persistedSchema: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]),
   migrate: (persisted) => persisted.data,
 });
 
@@ -133,3 +142,6 @@ export type PublicationArtifactIdentityV1 = z.infer<
   typeof publicationArtifactIdentitySchemaV1
 >;
 export type PublicationBuildDataV1 = z.infer<typeof publicationBuildDataSchemaV1>;
+
+export type PublicationBuildDataV2 = z.infer<typeof publicationBuildDataSchemaV2>;
+export type PublicationSignedManifestV2 = z.infer<typeof publicationSignedManifestSchemaV2>;

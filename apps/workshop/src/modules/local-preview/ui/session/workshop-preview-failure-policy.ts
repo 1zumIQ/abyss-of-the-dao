@@ -31,6 +31,7 @@ export type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];
 
 export type WorkshopPreviewUiErrorCode =
+  | 'preset-only-package'
   | 'card-invalid'
   | 'registry-unavailable'
   | 'snapshot-expired'
@@ -88,6 +89,13 @@ const CHECK_INCOMPLETE_PRESENTATION =
 const UNKNOWN_REGISTRY_PRESENTATION = presentWorkshopRegistryFailure(null);
 
 export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
+  presetOnlyPackage: Object.freeze({
+    code: 'preset-only-package',
+    category: 'action',
+    message: '仅含预设，无可安装内容；请在开局界面选用。',
+    retryable: false,
+    stage: null,
+  }),
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     category: 'input',
@@ -224,6 +232,13 @@ function presentationForWorkerFailure(
   failure: WorkshopPreviewWorkerFailure,
   registryFailureReason: WorkshopRegistrySnapshotFailureReason | null = null,
 ): WorkshopPreviewUiError {
+  if (
+    failure.category === 'action'
+    && failure.code === 'PACKAGE_SELECTION_INVALID'
+    && failure.reason === 'preset-only-package'
+  ) {
+    return WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
+  }
   if (failure.category === 'input') {
     return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
   }

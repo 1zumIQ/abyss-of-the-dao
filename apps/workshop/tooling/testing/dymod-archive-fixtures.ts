@@ -10,7 +10,7 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {
-  ManifestPayloadV1,
+  ManifestPayloadV2,
   PackageIdentityV1,
   WorldbookEntryV1,
 } from '@/modules/content/domain';
@@ -157,8 +157,8 @@ export function createDymodTestBuild(
 }> {
   const assetCount = options.assetCount ?? 0;
   const packageIdentity = createDymodTestPackage();
-  const assets: ManifestPayloadV1['assets'] = {};
-  const blobs: ManifestPayloadV1['blobs'] = [];
+  const assets: ManifestPayloadV2['assets'] = {};
+  const blobs: ManifestPayloadV2['blobs'] = [];
   const readmeImages: string[] = [];
   for (let index = 1; index <= assetCount; index += 1) {
     const suffix = index.toString(16).padStart(12, '0');
@@ -197,6 +197,7 @@ export function createDymodTestBuild(
     package: packageIdentity,
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
+    openingPresets: {},
     entries: {
       [dymodTestEntryId]: {
         type: 'worldbook',
@@ -208,6 +209,7 @@ export function createDymodTestBuild(
       worldbookOrder: [dymodTestEntryId],
       regexOrder: [],
       styleOrder: [],
+      openingPresetOrder: [],
     },
     assets,
     blobs,

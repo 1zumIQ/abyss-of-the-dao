@@ -39,7 +39,7 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   encodeRegistryCanonicalJson,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
   type RegistryIndex,
 } from '@/modules/registry/domain';
 import {
@@ -187,8 +187,9 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
     tags: ['portrait', 'winter'],
     comment: 'Winter portrait',
   }];
-  const document = releaseDocumentWireSchemaV1.parse({
-    schemaVersion: 1,
+  const document = releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
+    openingPresets: {},
     package: {
       type: 'dlc',
       id: CHARACTER_PACKAGE_ID,
@@ -217,6 +218,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       },
     },
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [CHARACTER_ENTRY_ID],
       regexOrder: [],
       styleOrder: [],
@@ -252,7 +254,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       },
     },
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
   const exactRelease = {
     packageId: CHARACTER_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -277,6 +279,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       tags: ['character'],
       publishedAt: '2026-08-17T00:00:00.000Z',
       counts: {
+        openingPresets: 0,
         dependencies: 1,
         conflicts: 0,
         worldbookEntries: kind === 'worldbook' ? 1 : 0,
@@ -324,8 +327,9 @@ function bodyReleaseFixture() {
     markdownOnly: false,
     promptOnly: false,
   };
-  const document = releaseDocumentWireSchemaV1.parse({
-    schemaVersion: 1,
+  const document = releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
+    openingPresets: {},
     package: {
       type: 'dlc',
       id: BODY_PACKAGE_ID,
@@ -359,6 +363,7 @@ function bodyReleaseFixture() {
       },
     },
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [BODY_WORLDBOOK_ENTRY_ID],
       regexOrder: [BODY_REGEX_ENTRY_ID],
       styleOrder: [],
@@ -367,7 +372,7 @@ function bodyReleaseFixture() {
     styles: {},
     assets: {},
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
   const exactRelease = {
     packageId: BODY_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -396,6 +401,7 @@ function bodyReleaseFixture() {
       tags: ['gameplay'],
       publishedAt: '2026-08-24T00:00:00.000Z',
       counts: {
+        openingPresets: 0,
         dependencies: 1,
         conflicts: 0,
         worldbookEntries: 1,
@@ -898,7 +904,8 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 1 as const,
+      schemaVersion: 2 as const,
+      openingDirectory: null,
       cardManifests: [input.manifest],
       packages: [],
     },
@@ -1224,7 +1231,7 @@ async function unmanagedRegexRemovalScenario() {
   if (regexDefinition?.type !== 'regex') {
     throw new TypeError('Expected Regex removal fixture');
   }
-  const document = releaseDocumentWireSchemaV1.parse({
+  const document = releaseDocumentWireSchemaV2.parse({
     ...sourceRelease.hydrated.document,
     entries: { [BODY_REGEX_ENTRY_ID]: regexDefinition },
     ordering: {
@@ -1234,7 +1241,7 @@ async function unmanagedRegexRemovalScenario() {
     },
   });
   const encoded = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV1,
+    releaseDocumentWireSchemaV2,
     document,
   );
   const release = {
@@ -2011,7 +2018,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         },
       },
       index: {
-        schemaVersion: 1,
+        schemaVersion: 2,
+        openingDirectory: null,
         cardManifests: [base.manifest],
         packages: [release.indexPackage],
       } as RegistryIndex,

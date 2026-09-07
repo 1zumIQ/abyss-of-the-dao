@@ -35,7 +35,7 @@ import {
   type SourcePortraitOverrideMap,
   type SourcePortraitOverrides,
 } from '../images/portrait-sources';
-import { decodeSourceBookEntries, type SourceBookEntry } from '../source/source-json';
+import { decodeSourceBookEntries, type SourceBookEntry } from '@daoyuan/catalog-data/source-json';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 type RawEntry = SourceBookEntry;

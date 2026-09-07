@@ -1,0 +1,19 @@
+import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
+
+import { OPENING_DIRECTORY_MAX_CANONICAL_BYTES, registryOpeningDirectoryLocatorSchemaV1 } from './snapshot-common';
+import { encodeRegistryCanonicalJson, verifyRegistryCanonicalWireBytes, type VerifiedRegistryCanonicalWireBytes } from './snapshot-codec';
+
+export type VerifiedOpeningDirectoryV1 = VerifiedRegistryCanonicalWireBytes<OpeningDirectoryV1>;
+
+export function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
+  return verifyRegistryCanonicalWireBytes({ lineage: 'opening-directory', currentSchemaVersion: 1, schema: openingDirectorySchemaV1, bytes, expectedIdentity, maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES });
+}
+
+export async function identifyOpeningDirectory(input: unknown): Promise<VerifiedOpeningDirectoryV1> {
+  const encoded = encodeRegistryCanonicalJson(openingDirectorySchemaV1, input);
+  return verifyOpeningDirectoryCanonicalBytes(encoded.bytes);
+}
+
+export function openingDirectoryLocator(directory: VerifiedOpeningDirectoryV1) {
+  return registryOpeningDirectoryLocatorSchemaV1.parse({ pathname: `workshop-static/registry/v1/opening-directories/${directory.identity.sha256}.json`, sha256: directory.identity.sha256, byteLength: directory.identity.byteLength });
+}

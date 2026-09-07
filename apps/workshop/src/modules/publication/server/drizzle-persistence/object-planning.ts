@@ -20,7 +20,7 @@ import {
 } from '@/modules/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV2,
   type ValidationAssetSourceV1,
 } from '@/modules/validation/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -115,7 +115,7 @@ async function resolveAssetSource(
 }
 
 type FrozenSubmissionContent = Readonly<{
-  data: SubmissionContentDataV1;
+  data: SubmissionContentDataV2;
   envelope: unknown;
   hash: string;
   payloadBytes: number;

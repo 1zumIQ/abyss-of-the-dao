@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  authoringDraftDataSchemaV2,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import {
   trustedCatalogSnapshotCodec,
@@ -11,9 +11,9 @@ import {
   type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import {
-  validationSnapshotDataSchemaV1,
+  validationSnapshotDataSchemaV2,
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 import { sha256CanonicalJson } from '@/modules/validation/server';
 
@@ -78,8 +78,8 @@ function validWorldbook() {
   };
 }
 
-export function createReviewTestDraft(): AuthoringDraftDataV1 {
-  return authoringDraftDataSchemaV1.parse({
+export function createReviewTestDraft(): AuthoringDraftDataV2 {
+  return authoringDraftDataSchemaV2.parse({
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -96,7 +96,9 @@ export function createReviewTestDraft(): AuthoringDraftDataV1 {
       },
       },
     },
+    openingPresets: {},
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [reviewTestIds.entryId],
       regexOrder: [],
       styleOrder: [],
@@ -146,20 +148,20 @@ export function reviewPrivateAssetSource(options: Readonly<{
 }
 
 export function createReviewTestSnapshot(options: Readonly<{
-  draft?: AuthoringDraftDataV1;
+  draft?: AuthoringDraftDataV2;
   catalog?: TrustedCatalogSnapshotDataV1;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
-  baseRelease?: ValidationSnapshotDataV1['baseRelease'];
+  baseRelease?: ValidationSnapshotDataV2['baseRelease'];
 }> = {}): Readonly<
-  Omit<ValidationSnapshotDataV1, 'trustedCatalog'>
+  Omit<ValidationSnapshotDataV2, 'trustedCatalog'>
   & { trustedCatalog: ReturnType<typeof trustedCatalogSnapshotCodec.encode> }
 > {
-  const draft = authoringDraftDataSchemaV1.parse(options.draft ?? createReviewTestDraft());
+  const draft = authoringDraftDataSchemaV2.parse(options.draft ?? createReviewTestDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createReviewTestCatalog(),
   );
-  const snapshot = validationSnapshotDataSchemaV1.parse({
+  const snapshot = validationSnapshotDataSchemaV2.parse({
     packageRecordId: reviewTestIds.packageRecordId,
     packageId: reviewTestIds.packageId,
     packageType: 'mod',

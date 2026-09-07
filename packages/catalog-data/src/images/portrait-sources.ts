@@ -10,7 +10,7 @@ import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import validator from 'validator';
 import { z } from 'zod';
 
-import { decodeSourceRegexScripts } from '../source/source-json';
+import { decodeSourceRegexScripts } from '@daoyuan/catalog-data/source-json';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 export const PORTRAIT_TYPES = ['default', 'female', 'special'] as const;

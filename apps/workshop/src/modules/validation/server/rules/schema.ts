@@ -5,7 +5,7 @@ import {
   locatorForSubmissionPath,
   projectValidationSnapshotToSubmissionContent,
   type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { ruleFinding } from './helpers';
@@ -17,9 +17,9 @@ function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   return true;
 }
 
-export const submissionSchemaRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+export const submissionSchemaRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'submission.schema',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'snapshot',
   evaluate(snapshot) {
     const projection = projectValidationSnapshotToSubmissionContent(snapshot);

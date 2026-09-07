@@ -20,16 +20,16 @@ import {
   createDymodProtectedSignatureBytesV1,
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
-  type DymodManifestSigningInputV1,
+  type DymodManifestSigningInputV2,
 } from './signing';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
-function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV1 {
+function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV2 {
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
   const name = `${publisherId}.snow`;
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: {
       package: {
         type: 'mod',
@@ -41,6 +41,7 @@ function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV1 {
       },
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: {},
+      openingPresets: {},
       entries: {
         [entryId]: {
           type: 'worldbook',
@@ -52,6 +53,7 @@ function createSigningInput(displayName = 'Snow'): DymodManifestSigningInputV1 {
         worldbookOrder: [entryId],
         regexOrder: [],
         styleOrder: [],
+        openingPresetOrder: [],
       },
       files: [{
         path: `worldbooks/${entryId}.json`,
@@ -108,7 +110,7 @@ describe('.dymod Ed25519 signatures', () => {
     ]);
     expect(protectedValue).toMatchObject({
       context: DYMOD_SIGNATURE_CONTEXT,
-      schemaVersion: 1,
+      schemaVersion: 2,
       algorithm: 'Ed25519',
       keyId: 'preview-v1',
       payload: input.payload,
@@ -141,7 +143,7 @@ describe('.dymod Ed25519 signatures', () => {
     const input = createSigningInput();
     const reversedPayload = Object.fromEntries(
       Object.entries(input.payload).reverse(),
-    ) as DymodManifestSigningInputV1['payload'];
+    ) as DymodManifestSigningInputV2['payload'];
 
     expect(signer.sign({ ...input, payload: reversedPayload }).signature.value).toBe(
       signer.sign(input).signature.value,
@@ -306,7 +308,7 @@ describe('.dymod Ed25519 signatures', () => {
     );
     expect(() => verifier.verify({
       ...manifest,
-      schemaVersion: 2,
+      schemaVersion: 3,
     } as unknown as DymodManifestWire)).toThrow();
     expect(() => verifier.verify({
       ...manifest,
@@ -329,7 +331,7 @@ describe('.dymod Ed25519 signatures', () => {
 
     for (const changed of [
       { ...protectedValue, context: 'daoyuan.workshop.other-format' },
-      { ...protectedValue, schemaVersion: 2 },
+      { ...protectedValue, schemaVersion: 3 },
       { ...protectedValue, algorithm: 'Ed448' },
     ]) {
       expect(verifyEd25519(

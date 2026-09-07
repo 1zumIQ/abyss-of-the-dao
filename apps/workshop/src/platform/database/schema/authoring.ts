@@ -175,7 +175,7 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
     'workshop_authoring_drafts_content_envelope',
     sql`(
       ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
-      and ${table.contentEnvelope} ->> 'schemaVersion' = '1'
+      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2')
     ) is true`,
   ),
   check(
@@ -207,7 +207,7 @@ export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_sl
   ),
   draftRevision: bigint('draft_revision', { mode: 'number' }).notNull(),
   kind: text('kind').notNull().$type<
-    'basic' | 'relations' | 'readme' | 'ordering' | 'assets' | 'entry' | 'style'
+    'basic' | 'relations' | 'readme' | 'ordering' | 'assets' | 'entry' | 'style' | 'opening_presets'
   >(),
   itemKey: text('item_key').notNull().default(''),
   valueEnvelope: jsonb('value_envelope').notNull().$type<unknown>(),
@@ -226,7 +226,7 @@ export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_sl
   check(
     'workshop_authoring_draft_slices_address',
     sql`(
-      ${table.kind} in ('basic', 'relations', 'readme', 'ordering', 'assets')
+      ${table.kind} in ('basic', 'relations', 'readme', 'ordering', 'assets', 'opening_presets')
       and ${table.itemKey} = ''
     ) or (
       ${table.kind} = 'entry'
@@ -240,7 +240,7 @@ export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_sl
     'workshop_authoring_draft_slices_value_envelope',
     sql`(
       ${versionedObjectEnvelopeCheck(table.valueEnvelope)}
-      and ${table.valueEnvelope} ->> 'schemaVersion' = '1'
+      and ${table.valueEnvelope} ->> 'schemaVersion' in ('1', '2')
     ) is true`,
   ),
   check(

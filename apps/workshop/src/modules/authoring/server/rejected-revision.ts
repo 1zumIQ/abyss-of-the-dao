@@ -29,7 +29,7 @@ import {
 } from '@/modules/review/server/transport';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 import {
   workshopAuthoringDrafts,
@@ -157,7 +157,7 @@ function exactIdentityRows(
 function exactPrivateSource(
   source: PrivateSubmissionSource,
   expected: Extract<
-    SubmissionContentDataV1['assets'][string]['source'],
+    SubmissionContentDataV2['assets'][string]['source'],
     { kind: 'draft_private' }
   >,
   packageRecordId: string,

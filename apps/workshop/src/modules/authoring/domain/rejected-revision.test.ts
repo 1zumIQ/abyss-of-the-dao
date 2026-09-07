@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
 } from '@/modules/content/domain';
 
 import {
@@ -250,7 +250,7 @@ describe('rejected submission revision projection', () => {
     expect(regex.content.substituteRegex).toBe(2);
     expect(regex.content.minDepth).toBe(-1);
     expect(regex.content.maxDepth).toBe(50);
-    expect(authoringDraftDataSchemaV1.safeParse(draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV2.safeParse(draft).success).toBe(true);
   });
 
   it('round-trips through the versioned Draft codec without mutating its input', () => {

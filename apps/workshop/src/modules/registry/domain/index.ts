@@ -21,3 +21,5 @@ export * from './snapshot-descriptor';
 export * from './snapshot-index';
 export * from './snapshot-publication';
 export * from './snapshot-verification';
+
+export * from './opening-directory';

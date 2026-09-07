@@ -1,0 +1,135 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+// The compiled debug document mounts the production Vue SFC with explicit
+// read-only demonstration data. Actual Tavern writes have a separate suite.
+type Observations = { errors: string[]; requests: Array<{ method: string; url: string; type: string }> };
+
+async function openDemo(page: Page): Promise<Observations> {
+  const observations: Observations = { errors: [], requests: [] };
+  page.on('pageerror', (error) => observations.errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') observations.errors.push(message.text());
+  });
+  page.on('request', (request) => observations.requests.push({ method: request.method(), url: request.url(), type: request.resourceType() }));
+  await page.goto('');
+  await expect(page).toHaveTitle(/重塑仙缘.*本地演示/u);
+  await expect(page.getByText(/本地演示 · 示例预设只用于界面检查/u)).toBeVisible();
+  await expect(page.getByRole('heading', { name: '人物与模式', exact: true })).toBeVisible();
+  const name = page.getByRole('textbox', { name: '姓名', exact: true });
+  await expect(name).toBeEditable();
+  await expect(name).toHaveJSProperty('required', true);
+  return observations;
+}
+
+async function assertNoHorizontalOverflow(page: Page, step: string) {
+  const dimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    width: document.documentElement.clientWidth,
+    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+  }));
+  expect(dimensions.viewport, `${step}: actual CSS viewport`).toBe(page.viewportSize()!.width);
+  expect(dimensions.scrollWidth - dimensions.width, `${step}: page horizontally overflows (${JSON.stringify(dimensions)})`).toBeLessThanOrEqual(1);
+}
+
+async function capture(page: Page, testInfo: TestInfo, name: string) {
+  await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+  const fullPage = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path: fullPage, fullPage: true, animations: 'disabled' });
+  await testInfo.attach(name, { path: fullPage, contentType: 'image/png' });
+  console.log(`Opening visual screenshot: ${fullPage}`);
+  if (['mobile-390', 'desktop-1440'].includes(testInfo.project.name)) {
+    const viewport = testInfo.outputPath(`${name}-viewport.png`);
+    await page.screenshot({ path: viewport, fullPage: false, animations: 'disabled' });
+    await testInfo.attach(`${name}-viewport`, { path: viewport, contentType: 'image/png' });
+    console.log(`Opening visual viewport: ${viewport}`);
+  }
+}
+
+async function goToStep(page: Page, name: string) {
+  await page.getByRole('navigation', { name: '开局创建步骤' }).getByRole('button', { name: new RegExp(name, 'u') }).click();
+  const heading = page.getByRole('heading', { name, exact: true, level: 1 });
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
+  await assertNoHorizontalOverflow(page, name);
+}
+
+async function assertReadOnly(page: Page, observations: Observations) {
+  await goToStep(page, '开局总览');
+  await expect(page.getByRole('button', { name: /开始游戏/u })).toBeDisabled();
+  expect(observations.errors, 'compiled creator console/page errors').toEqual([]);
+  expect(observations.requests.filter((request) => !['GET', 'HEAD'].includes(request.method)), 'read-only demonstration must not issue writes').toEqual([]);
+  expect(observations.requests.filter((request) => ['fetch', 'xhr'].includes(request.type)), 'local selections and searches must not request directory data').toEqual([]);
+}
+
+test('main form keeps step edits and selects only the current atomic field', async ({ page }, testInfo) => {
+  const observations = await openDemo(page);
+  await assertNoHorizontalOverflow(page, 'initial profile');
+  await capture(page, testInfo, 'main');
+
+  const profile = page.getByRole('main');
+  await profile.getByRole('textbox', { name: /^姓名/u }).fill('青禾');
+  await profile.getByLabel('身份', { exact: true }).fill('山门前的游方散修');
+  const preserved = await Promise.all(['性别', '境界', '灵根', '容貌描述'].map(async (label) => ({
+    label, value: await profile.getByLabel(label).inputValue(),
+  })));
+  await profile.getByLabel('种族', { exact: true }).focus();
+  await expect(page.getByRole('combobox', { name: '预设字段类别' })).toHaveValue('protagonist.race');
+  await page.getByRole('button', { name: /^选用人族，来自/u }).click();
+  await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
+  await expect(profile.getByRole('textbox', { name: /^姓名/u })).toHaveValue('青禾');
+  await expect(profile.getByLabel('身份', { exact: true })).toHaveValue('山门前的游方散修');
+  for (const field of preserved) await expect(profile.getByLabel(field.label)).toHaveValue(field.value);
+  await expect(page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '简单', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await assertNoHorizontalOverflow(page, 'applied race atom');
+
+  await goToStep(page, '修行与气运');
+  await goToStep(page, '同行之人');
+  await goToStep(page, '情景与开场');
+  await page.getByRole('textbox', { name: /开场情景/u }).fill('晨光越过山门，青禾准备沿石阶启程。');
+  await goToStep(page, '人物与模式');
+  await expect(page.getByRole('textbox', { name: /^姓名/u })).toHaveValue('青禾');
+  await expect(page.getByLabel('种族', { exact: true })).toHaveValue('人族');
+  await goToStep(page, '情景与开场');
+  await expect(page.getByRole('textbox', { name: /开场情景/u })).toHaveValue('晨光越过山门，青禾准备沿石阶启程。');
+
+  const saveTrigger = page.getByRole('button', { name: '保存／导入', exact: true });
+  await saveTrigger.click();
+  const dialog = page.getByRole('dialog', { name: '保存与导入' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await expect(dialog.getByRole('button', { name: '保存到当前聊天', exact: true })).toBeDisabled();
+  await assertNoHorizontalOverflow(page, 'save dialog');
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(saveTrigger).toBeFocused();
+  await assertReadOnly(page, observations);
+});
+
+test('gallery search stays local and returns to the actual creator form', async ({ page }, testInfo) => {
+  const observations = await openDemo(page);
+  await page.getByRole('button', { name: '预设广场', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '预设广场', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '青丘来客', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '山门散修', exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page, 'gallery');
+  await capture(page, testInfo, 'gallery');
+
+  const search = page.getByRole('searchbox', { name: '搜索预设、人物或来源 MOD' });
+  await search.fill('沈知微');
+  await expect(page.getByRole('heading', { name: '山门散修', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '青丘来客', exact: true })).toHaveCount(0);
+  await assertNoHorizontalOverflow(page, 'filtered gallery');
+  await search.fill('没有匹配的仙缘名称');
+  await expect(page.getByText(/没有找到匹配的预设/u)).toBeVisible();
+  await search.fill('');
+  await page.getByRole('button', { name: '局部组合', exact: true }).click();
+  await expect(page.getByText(/当前暂无局部组合/u)).toBeVisible();
+  await page.getByRole('button', { name: '完整开局', exact: true }).click();
+  await search.fill('沈知微');
+  await page.getByRole('button', { name: '载入开局', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: /^姓名/u })).toHaveValue('沈知微');
+  await expect(page.getByLabel('种族', { exact: true })).toHaveValue('人族');
+  await expect(page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await assertNoHorizontalOverflow(page, 'loaded complete preset');
+  await assertReadOnly(page, observations);
+});

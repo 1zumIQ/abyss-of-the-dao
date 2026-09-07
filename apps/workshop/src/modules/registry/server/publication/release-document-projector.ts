@@ -4,8 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
 import type {
-  PackageReleasePrivateDataV1,
-  PublicationBuildDataV1,
+  PackageReleasePrivateDataV2,
+  PublicationBuildDataV2,
   PublicationObjectLedger,
   VerifiedPublicationObjectLedger,
 } from '@/modules/publication/domain';
@@ -15,19 +15,20 @@ import type {
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   ReleaseDocumentSchemaVersion,
+  releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  type ReleaseDocumentPersistedWire,
 } from '@/modules/registry/domain';
 import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
-import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
-  decodeBuild(input: unknown, expectedHash: string): PublicationBuildDataV1;
+  decodeBuild(input: unknown, expectedHash: string): PublicationBuildDataV2;
   canonicalIdentity(value: unknown): Readonly<{
     sha256: string;
     payloadBytes: number;
   }>;
-  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV1;
+  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV2;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
@@ -35,7 +36,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
   projectPackageRelease(
     read: PublicationFinalizationRead,
     publishedAt: string,
-  ): PackageReleasePrivateDataV1;
+  ): PackageReleasePrivateDataV2;
 }>;
 
 export class RegistryReleaseDocumentProjectionError extends Error {
@@ -208,7 +209,7 @@ function requireFrozenPublicationFacts(
 export function projectReleaseDocumentWireV1(
   read: PublicationFinalizationRead,
   publication: RegistryReleaseDocumentPublicationPort,
-): ReleaseDocumentWireV1 {
+): ReleaseDocumentPersistedWire {
   try {
     const frozen = requireFrozenPublicationFacts(read, publication);
     // This canonical projector closes manifest, authoring, relation, entry,
@@ -217,7 +218,7 @@ export function projectReleaseDocumentWireV1(
       frozen,
       frozen.build.data.builtAt,
     );
-    const content = release.authoringSnapshot.data.content.data;
+    const content = publication.parseSubmissionContentEnvelope(release.authoringSnapshot.data.content);
     const assetsById = new Map(release.assets.map((asset) => [asset.assetId, asset]));
     const compiled = requireSignedCompiledDymodContent({
       submissionContent: frozen.submissionContent.data,
@@ -252,7 +253,7 @@ export function projectReleaseDocumentWireV1(
       },
     ));
 
-    return releaseDocumentWireSchemaV1.parse({
+    const document = {
       schemaVersion: ReleaseDocumentSchemaVersion,
       package: content.package,
       summary: content.summary,
@@ -265,11 +266,20 @@ export function projectReleaseDocumentWireV1(
       dependencies: content.dependencies,
       conflicts: content.conflicts,
       entries: compiled.entries,
+      openingPresets: content.openingPresets,
       ordering: content.ordering,
       readme: compiled.readme,
       styles: compiled.styles,
       assets,
-    });
+    };
+    // Preserve the immutable document identity of an already signed V1 build.
+    if (frozen.build.data.signedManifest.manifest.schemaVersion === 1) {
+      const {openingPresets, ordering: currentOrdering, ...historical} = document;
+      if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
+      const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
+      return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
+    }
+    return releaseDocumentWireSchemaV2.parse(document);
   } catch (error) {
     if (error instanceof RegistryReleaseDocumentProjectionError) throw error;
     throw new RegistryReleaseDocumentProjectionError({ cause: error });
