@@ -150,7 +150,7 @@ export type WorkshopTavernWorldbookEnabledChange = Readonly<{
   enabled: boolean;
 }>;
 
-export type WorkshopTavernAdapter = Readonly<{
+export type WorkshopTavernReader = Readonly<{
   getCurrentCharacterId(): Promise<string>;
   scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
   readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
@@ -159,6 +159,10 @@ export type WorkshopTavernAdapter = Readonly<{
   readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readEnvironment(): Promise<WorkshopTavernEnvironmentCapture>;
+}>;
+
+export type WorkshopTavernAdapter = WorkshopTavernReader & Readonly<{
+  createReadScope(): WorkshopTavernReader;
   /** Mutation methods resolve only after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
@@ -201,6 +205,7 @@ export class WorkshopTavernMutationConflictError extends Error {
 type HostFunction = (...args: unknown[]) => unknown;
 
 type SillyTavernHost = Readonly<{
+  createWorkshopReadScope?: HostFunction;
   getCurrentCharacterId: HostFunction;
   getCurrentCharacterName: HostFunction;
   getWorldbookNames: HostFunction;
@@ -254,6 +259,7 @@ function requireHost(value: unknown): SillyTavernHost {
     throw new TypeError('SillyTavern host is incompatible');
   }
   const optionalFunctionNames = [
+    'createWorkshopReadScope',
     'getCharacter',
     'getTavernVersion',
     'getTavernHelperVersion',
@@ -810,11 +816,7 @@ function controlEntryKind(
   return null;
 }
 
-export function createSillyTavernWorkshopAdapter(
-  source: unknown,
-): WorkshopTavernAdapter {
-  const host = requireHost(source);
-
+function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
   return Object.freeze({
     async getCurrentCharacterId(): Promise<string> {
       return withDiagnostic(
@@ -1002,6 +1004,36 @@ export function createSillyTavernWorkshopAdapter(
           regexExecution: regexExecution !== null,
         }),
       });
+    },
+  });
+}
+
+export function createSillyTavernWorkshopAdapter(
+  source: unknown,
+): WorkshopTavernAdapter {
+  const host = requireHost(source);
+  const reader = createReadAdapter(host);
+
+  return Object.freeze({
+    ...reader,
+    createReadScope(): WorkshopTavernReader {
+      // A cached controller can still receive a bridge from an older release.
+      if (host.createWorkshopReadScope === undefined) return reader;
+      const scope = host.createWorkshopReadScope();
+      const names = [
+        'getCharWorldbookNames',
+        'getWorldbookNames',
+        'getWorldbook',
+        'readWorkshopWorldbookSnapshot',
+        'captureWorkshopCharacterRegexes',
+      ] as const;
+      if (!isRecord(scope) || names.some((name) => typeof scope[name] !== 'function')) {
+        throw new TypeError('SillyTavern read scope is incompatible');
+      }
+      const reads = Object.fromEntries(names.map((name) => [name, scope[name]])) as Pick<
+        SillyTavernHost, typeof names[number]
+      >;
+      return createReadAdapter({ ...host, ...reads });
     },
 
     async mutateCharacterRegexes(
