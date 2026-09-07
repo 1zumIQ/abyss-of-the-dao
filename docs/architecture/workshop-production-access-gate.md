@@ -150,7 +150,6 @@ provider error、target、rule 或 identity。
 集中 `src/proxy.ts` 保护：
 
 - `/workshop` 与 `/workshop/**` 中的用户 document 和用户 API；
-- `/workshop-static/registry/v1/current.json` discovery endpoint；
 - 相同 pathname 的 direct Workshop upstream 请求。
 
 以下 route class 显式旁路临时准入，但继续执行各自 credential 与业务边界：
@@ -162,6 +161,12 @@ provider error、target、rule 或 identity。
 - `/workshop/api/registry/dymod-keys` 的 `OPTIONS`；
 - 精确的 `GET|HEAD /workshop/api/registry/packages`；
 - framework/static assets 与 Workshop 之外的路径。
+
+`/workshop-static/registry/v1/current.json` 是公开 discovery endpoint，不进入 Proxy matcher。
+其 Route Handler 自行检查 zone 开关，关闭或缺失时返回不可缓存的 `404`，读取失败返回
+不可缓存的 `503`；成功响应沿用 CDN 60 秒与浏览器重验证策略，保留强 ETag 和
+`no-transform`。这与仍匹配 Proxy 的受保护用户 API 不同；不能为了统一路径匹配再次
+让它进入 vinext 的 middleware 缓存否决分支。
 
 public R2 objects、private presigned object URL 和 Wiki-owned `/api/auth/**` 不由此
 临时门禁授权。新增 Workshop route 必须在 route classification tests 中显式归类，不能

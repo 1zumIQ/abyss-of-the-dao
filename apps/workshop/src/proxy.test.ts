@@ -76,7 +76,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages', true],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, true],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, false],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
     ['/.well-known/workflow/v1/step', true],
