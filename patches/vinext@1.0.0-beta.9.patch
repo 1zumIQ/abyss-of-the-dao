@@ -296,3 +296,53 @@ diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
  }
  function findPrefetchCacheEntryForNavigation(rscUrl, interceptionContext, mountedSlotsHeader, additionalRscUrls = []) {
  	const cache = getPrefetchCache();
+diff --git a/dist/server/app-rsc-handler.js b/dist/server/app-rsc-handler.js
+index d6a33553cd29ff975fe288fe0d995b4bfa0fc673..ca26ad20324b53eab61cdfa5973950b26071e7f8 100644
+--- a/dist/server/app-rsc-handler.js
++++ b/dist/server/app-rsc-handler.js
+@@ -10,7 +10,7 @@ import { isExternalUrl } from "../utils/external-url.js";
+ import { badRequestResponse, notFoundResponse } from "./http-error-responses.js";
+ import { cloneRequestWithHeaders, cloneRequestWithUrl, filterInternalHeaders, normalizeTrailingSlash, resolvePublicFileRoute } from "./request-pipeline.js";
+ import { normalizeDefaultLocalePathname } from "./pages-i18n.js";
+-import { NEVER_CACHE_CONTROL, applyCdnResponseHeaders } from "./cache-control.js";
++import { NEVER_CACHE_CONTROL, applyCdnResponseHeaders, isNonCacheableCacheControl } from "./cache-control.js";
+ import { isOnDemandRevalidateRequest } from "./isr-cache.js";
+ import { getHeadersContext, headersContextFromRequest, runWithHeadersContext } from "../shims/headers.js";
+ import { ensureFetchPatch, setCurrentFetchSoftTags } from "../shims/fetch-cache.js";
+@@ -39,6 +39,18 @@ const STATIC_METADATA_CONFIG_HEADER_OVERRIDES = /* @__PURE__ */ new Set(["cache-
+ const HAS_CONFIG_HEADERS = process.env.__VINEXT_HAS_CONFIG_HEADERS !== "false";
+ const HAS_CONFIG_REDIRECTS = process.env.__VINEXT_HAS_CONFIG_REDIRECTS !== "false";
+ const HAS_CONFIG_REWRITES = process.env.__VINEXT_HAS_CONFIG_REWRITES !== "false";
++// An explicit public pass-through is the middleware owner's assertion that
++// this URL has no access-dependent representation. Render-time dynamic usage,
++// private response policies and Set-Cookie still veto CDN admission normally.
++function middlewareRequiresDynamicCachePolicy(result, context) {
++	if (!result.pathnameEligible) return false;
++	const cacheControl = context.headers?.get("Cache-Control");
++	return !(result.matched && result.kind === "continue" && !result.rewritten
++		&& !context.headers?.has("Set-Cookie")
++		&& !context.requestHeaders?.has("x-middleware-override-headers")
++		&& cacheControl && /(?:^|,)\s*public\s*(?:,|$)/i.test(cacheControl)
++		&& !isNonCacheableCacheControl(cacheControl));
++}
+ function ruleUsesUnkeyedRequestCondition(rule) {
+ 	return [...rule.has ?? [], ...rule.missing ?? []].some((condition) => condition.type === "header" || condition.type === "cookie" || condition.type === "host");
+ }
+@@ -304,7 +316,7 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+ 			request: userlandRequest,
+ 			validateExternalRewriteRequest: () => validateClaimedOutsideBasePathRsc(true)
+ 		});
+-		if (middlewareResult.pathnameEligible) markRouteCacheabilityDynamic(middlewareResult.matched ? "middleware matched this request" : "middleware is eligible for this pathname");
++		if (middlewareRequiresDynamicCachePolicy(middlewareResult, middlewareContext)) markRouteCacheabilityDynamic(middlewareResult.matched ? "middleware matched this request" : "middleware is eligible for this pathname");
+ 		if (middlewareResult.kind === "response") {
+ 			if (request.body && !request.body.locked) request.body.cancel().catch(() => {});
+ 			return applyConfigHeadersToMiddlewareRedirect(middlewareResult.response, {
+@@ -488,7 +500,7 @@ async function handleAppRscRequest(options, request, preMiddlewareRequestContext
+ 			if (sourceMiddlewareRequest.body && !sourceMiddlewareRequest.bodyUsed && !sourceMiddlewareRequest.body.locked) sourceMiddlewareRequest.body.cancel().catch(() => {});
+ 			if (sourceRequest !== userlandRequest && sourceRequest.body && !sourceRequest.bodyUsed && !sourceRequest.body.locked) sourceRequest.body.cancel().catch(() => {});
+ 		}
+-		if (sourceMiddlewareResult.pathnameEligible) markRouteCacheabilityDynamic(sourceMiddlewareResult.matched ? "middleware matched this request" : "middleware is eligible for this pathname");
++		if (middlewareRequiresDynamicCachePolicy(sourceMiddlewareResult, sourceMiddlewareContext)) markRouteCacheabilityDynamic(sourceMiddlewareResult.matched ? "middleware matched this request" : "middleware is eligible for this pathname");
+ 		if (sourceMiddlewareResult.kind === "response") {
+ 			options.clearRequestContext();
+ 			return sourceMiddlewareResult.response;

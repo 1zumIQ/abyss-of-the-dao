@@ -147,6 +147,13 @@ provider error、target、rule 或 identity。
 
 ## 6. 路由范围
 
+2026-09-07 起，公开目录 `/workshop`、`/workshop/packages/{packageId}`、
+`/workshop/packages/{packageId}/releases/{version}` 和 `/workshop/publishers/{publisherId}`
+的 GET/HEAD 在 zone enable 检查后匿名放行，并提供可共享缓存的已发布投影。它们不读取
+session/访问名单，不向页面注入用户专属数据；其它方法、API、配置预览、embed、创作及审核
+仍按下述准入规则处理。页面 CDN 准入与失效见
+[`workshop-cloudflare-runtime.md §8`](./workshop-cloudflare-runtime.md#8-cache-与-background-plane)。
+
 集中 `src/proxy.ts` 保护：
 
 - `/workshop` 与 `/workshop/**` 中的用户 document 和用户 API；

@@ -441,9 +441,14 @@ Neon、R2 与 Cloudflare Workflows 不组成分布式事务。正确性继续来
 
 vinext beta9 与现有 `cdnAdapter()` 在生产构建中使用 canonical RSC 和完整响应后的
 CDN 准入；普通完整导航不携带来源 router state/client reuse，上下文变体保持独立身份。
-动态读取、显式 private/no-store、`Set-Cookie` 或流失败不能获得共享缓存。上游对
-Proxy/Middleware 可匹配的路径同样返回 no-store，因此公开配置页、Registry package
-详情和 authoring 页面均受既有 access Proxy 约束，静态页面或有限 `revalidate` 不构成例外。
+动态读取、显式 private/no-store、`Set-Cookie` 或流失败不能获得共享缓存。公开目录、作品／版本
+详情与作者页的 GET/HEAD 向所有访问者提供相同的已发布 Registry 投影，Proxy 在 zone enable
+检查后匿名放行，并显式声明 `Cache-Control: public, max-age=0, must-revalidate`。
+beta9 的本地补丁仅对这一类明确 public、无 URL rewrite、无请求头 override、无 Set-Cookie 的
+middleware 直通响应跳过 pathname-eligible 强制动态判定；实际渲染和最终响应的全部 CDN 禁令
+仍有效。公开页面继续按既有一年 revalidate 和 consumer layout tags 缓存、失效，原
+`workshop:smoke:revalidation:*` 以真实 `HIT → MISS/EXPIRED → HIT` 验收。配置预览、创作、审核、
+embed 和受控 API 继续使用原门禁及 no-store，不因 public documents 的修复而进入共享缓存。
 存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
 与 strong ETag 身份。
 该策略不改变浏览器对已完成预取的复用，也不改变 runtime enable flag、访问控制或 URL。
