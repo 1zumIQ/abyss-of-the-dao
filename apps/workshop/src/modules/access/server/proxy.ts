@@ -39,6 +39,13 @@ const WORKSHOP_MAINTENANCE_PATHS = new Set([
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';
 
+// These documents contain the same published Registry projection for everyone.
+// Keep APIs, previews and authoring/review routes behind their existing gates.
+const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
+const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
+  'Cache-Control': 'public, max-age=0, must-revalidate',
+});
+
 const ACCESS_GATE_HEADERS = Object.freeze({
   ...createWorkshopProviderCacheHeaders('no-store'),
   'X-Daoyuan-Zone': 'workshop',
@@ -228,6 +235,11 @@ export function createWorkshopAccessProxy(
       return disabledZoneResponse();
     }
     if (routeClass !== 'user') return NextResponse.next();
+
+    if ((request.method === 'GET' || request.method === 'HEAD')
+      && PUBLIC_CONSUMER_PAGE.test(request.nextUrl.pathname)) {
+      return setHeaders(NextResponse.next(), PUBLIC_DOCUMENT_HEADERS);
+    }
 
     const access = await dependencies.readAccess(request);
     switch (access.kind) {

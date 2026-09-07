@@ -23,8 +23,13 @@ lockfile-selected package, not a public or durable application format.
 Beta9 replaces the old static RSC header patch with completed-response CDN admission, replaces
 the canonical client-reuse policy with [upstream canonical RSC requests](https://github.com/cloudflare/vinext/pull/3002),
 and replaces intercepted background-slot preservation with [upstream parallel-route handling](https://github.com/cloudflare/vinext/pull/2880).
-Do not restore those old implementations. Middleware-eligible routes follow upstream no-store
-admission; ordinary Wrangler deployments retain the upstream no-manifest runtime path.
+Do not restore those old implementations. Ordinary Wrangler deployments retain the upstream
+no-manifest runtime path. Middleware-eligible routes remain no-store by default. The App Router
+patch allows an explicitly `public` middleware pass-through to proceed to normal completed-response
+CDN admission, provided it performs no rewrite or request-header override and sets no cookie.
+Only the anonymous Workshop Registry document allowlist opts in; dynamic rendering and final
+private/no-store/Set-Cookie/stream-failure vetoes remain authoritative. This fixes beta9's blanket
+middleware veto without making access-controlled pages cacheable.
 
 `@vinext/cloudflare@1.0.0-beta.7` still needs the explicit `success: true` purge acceptance check.
 Rejected or malformed results throw bounded numeric diagnostics; provider messages are omitted,
