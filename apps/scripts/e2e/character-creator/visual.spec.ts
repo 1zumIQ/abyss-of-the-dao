@@ -214,6 +214,15 @@ test('auto-sized Tavern iframe keeps navigation and footer reachable without gro
     </script>` }));
   await page.goto(hostUrl);
   const creator = page.frameLocator('iframe[title="开局创建器"]');
+  // Tavern's rendered background wins over an inconsistent UA color-scheme.
+  await page.evaluate(() => { document.body.style.backgroundColor = '#f5f4f0'; document.documentElement.style.colorScheme = 'dark'; });
+  await expect(creator.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.evaluate(() => { document.body.style.backgroundColor = '#101010'; });
+  await expect(creator.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await expect(creator.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await expect(creator.locator('html')).toHaveAttribute('data-theme', 'dark');
   const nav = creator.getByRole('navigation', { name: '开局创建步骤' });
   const next = creator.getByRole('button', { name: /^下一步/u });
   await expect(nav).toBeVisible();
@@ -273,4 +282,80 @@ test('profile preset details use the full card width and replace their excerpt w
   await capture(page, testInfo, 'complete-preset-details');
   await page.getByRole('button', { name: '返回编辑', exact: true }).click();
   await assertReadOnly(page, observations);
+});
+
+test('shared light and dark themes retain edits and compact fortune details support hover and focus', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const observations = await openDemo(page);
+  await page.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
+  await goToStep(page, '修行与气运');
+  await page.getByLabel('自由选择', { exact: true }).check();
+  const option = page.getByRole('button', { name: '天命大反派', exact: true });
+  const tooltip = page.getByRole('tooltip');
+  await expect(tooltip).not.toBeVisible();
+  await option.hover();
+  await expect(tooltip).toContainText('心性狠辣');
+  await expect(tooltip).toBeInViewport({ ratio: 1 });
+  // The pointer can move into the description to read long text without dismissing it.
+  await tooltip.hover();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tooltip).not.toBeVisible();
+  await option.focus();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(option).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(tooltip).not.toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索原版气运' }).focus();
+  await expect(tooltip).not.toBeVisible();
+  await capture(page, testInfo, 'fortunes-dark');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(option).toHaveAttribute('aria-pressed', 'true');
+  await capture(page, testInfo, 'fortunes-light');
+  await option.click();
+  await expect(option).toHaveAttribute('aria-pressed', 'false');
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toBeInViewport({ ratio: 1 });
+  await capture(page, testInfo, 'fortune-details-light');
+  await page.keyboard.press('Escape');
+  await goToStep(page, '人物与模式');
+  await expect(page.getByRole('textbox', { name: '姓名', exact: true })).toHaveValue('青禾');
+  await capture(page, testInfo, 'profile-light');
+  await page.getByRole('button', { name: '工坊预设', exact: true }).click();
+  await capture(page, testInfo, 'gallery-light');
+  await page.getByRole('button', { name: '返回编辑', exact: true }).click();
+  await page.getByRole('button', { name: '保存与导入', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await capture(page, testInfo, 'save-light');
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await assertNoHorizontalOverflow(page, 'theme switch');
+  await assertReadOnly(page, observations);
+});
+
+test('touch users can read, dismiss, and toggle a fortune without hover', async ({ browser }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-390', 'One touch viewport covers the same interaction contract.');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'light', baseURL: String(testInfo.project.use.baseURL) });
+  try {
+    const page = await context.newPage();
+    const observations = await openDemo(page);
+    await goToStep(page, '修行与气运');
+    await page.getByLabel('自由选择', { exact: true }).check();
+    const option = page.getByRole('button', { name: '天命大反派', exact: true });
+    await option.tap();
+    await expect(option).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('tooltip')).toContainText('心性狠辣');
+    await expect(page.getByRole('tooltip')).toBeInViewport({ ratio: 1 });
+    await capture(page, testInfo, 'touch-fortune-light');
+    await page.getByRole('searchbox', { name: '搜索原版气运' }).tap();
+    await expect(page.getByRole('tooltip')).not.toBeVisible();
+    await option.tap();
+    await expect(option).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('tooltip')).toBeVisible();
+    expect(observations.errors).toEqual([]);
+  } finally { await context.close(); }
 });

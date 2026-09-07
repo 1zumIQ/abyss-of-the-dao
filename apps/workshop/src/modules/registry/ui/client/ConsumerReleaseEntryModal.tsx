@@ -17,6 +17,8 @@ import {
   regexPlacementLabels,
   worldbookPositionLabels,
 } from '@/modules/registry/domain/presentation';
+import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
@@ -250,6 +252,28 @@ export function ConsumerReleaseEntryModal({
   const parsedRegex = useMemo(() => (
     detail.presentation === 'source' ? parseRegexDetail(detail) : null
   ), [detail]);
+
+  if (detail.presentation === 'opening-preset') {
+    const { preset } = detail;
+    return (
+      <ModalEntryLayout
+        ariaLabel={preset.displayName}
+        resetKey={`opening-preset:${detail.entryId}`}
+        onRequestClose={onClose}
+        dialogClassName="c-workshop-modal"
+        summaryClassName="c-workshop-modal__summary"
+        summary={(
+          <EntryModalSummaryHead kindLabel="开局预设" title={preset.displayName}>
+            <RegistryBadge tone="outline">
+              {preset.scope === 'complete' ? `完整开局 · ${OPENING_MODE_LABELS[preset.values.mode]}模式` : '局部组合'}
+            </RegistryBadge>
+          </EntryModalSummaryHead>
+        )}
+      >
+        <OpeningPresetDetails preset={preset} />
+      </ModalEntryLayout>
+    );
+  }
 
   if (detail.presentation === 'modal') {
     return (

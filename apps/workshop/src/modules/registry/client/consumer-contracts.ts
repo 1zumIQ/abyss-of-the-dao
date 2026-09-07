@@ -105,7 +105,7 @@ export type WorkshopConsumerReleaseContentViewV1 =
   | Readonly<{ kind: 'assets'; offset: number }>
   | Readonly<{ kind: 'styles'; offset: number }>
   | Readonly<{ kind: 'readme'; offset: number }>
-  | Readonly<{ kind: 'entry-detail'; entryId: string; offset: number }>
+  | Readonly<{ kind: 'entry-detail'; entryId: string; offset: number; collection?: 'opening-presets' }>
   | Readonly<{ kind: 'style-detail'; path: string; offset: number }>;
 
 export type WorkshopConsumerReleaseContentViewResultV1 =

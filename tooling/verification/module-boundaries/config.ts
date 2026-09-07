@@ -1055,6 +1055,10 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/scripts/src/modules/catalog/embed',
     entryFile: 'apps/scripts/src/modules/catalog/embed/index.ts',
     importPath: '@/modules/catalog/embed',
+    additionalEntries: [{
+      entryFile: 'apps/scripts/src/modules/catalog/embed/host-theme.ts',
+      importPath: '@/modules/catalog/embed/host-theme',
+    }],
     runtimeKind: 'browser-safe'
   }
 ];
@@ -1566,6 +1570,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
     importPath: '@/modules/content/domain',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/content/domain/opening-preset-fields.ts', importPath: '@/modules/content/domain/opening-preset-fields' },
       {
         entryFile:
           'apps/workshop/src/modules/content/domain/draft.ts',
@@ -2665,6 +2670,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/index.ts',
     importPath: '@/modules/registry/ui',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
         entryFile:
           'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
@@ -3924,6 +3930,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog-data.opening', to: 'catalog.opening.contracts' },
   { from: 'catalog-data.opening.build', to: 'catalog-data.source-json' },
   { from: 'catalog-data.opening.build', to: 'catalog-data.opening' },
+  { from: 'workshop.authoring.ui', to: 'workshop.registry.ui' },
+  { from: 'workshop.registry.ui', to: 'catalog.opening.contracts' },
+  { from: 'scripts.character-creator', to: 'catalog.embed' },
+  { from: 'scripts.character-creator', to: 'ui.tokens' },
   { from: 'scripts.character-creator', to: 'catalog.opening.contracts' },
   { from: 'scripts.character-creator', to: 'catalog-data.opening' },
   { from: 'scripts.character-creator', to: 'scripts.workshop.tavern' },
