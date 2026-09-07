@@ -33,12 +33,6 @@ for (const field of companionFields) {
   atomicLabels[`companion.${field.key}`] = field.label;
   atomicLabels[`companions.${field.key}`] = field.label;
 }
-export const stepCategories: readonly (readonly AtomicField[])[] = [
-  ['protagonist', 'protagonist.name', 'protagonist.gender', 'protagonist.race', 'protagonist.identity', 'protagonist.realm', 'protagonist.spiritRoot', 'protagonist.appearance'],
-  ['protagonist.techniques', 'protagonist.fortunes'],
-  ['companions', 'companion', ...companionFields.map((field) => `companion.${field.key}` as AtomicField), ...companionFields.map((field) => `companions.${field.key}` as AtomicField), 'protagonist.name', 'protagonist.gender', 'protagonist.race', 'protagonist.appearance', 'protagonist.realm'],
-  ['opening'], [],
-];
 export function fieldStep(field: string): number {
   if (field.startsWith('compan')) return 2;
   if (field === 'opening' || field.startsWith('opening.')) return 3;

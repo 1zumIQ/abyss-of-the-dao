@@ -66,21 +66,43 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await assertNoHorizontalOverflow(page, 'initial profile');
   await capture(page, testInfo, 'main');
 
-  const profile = page.getByRole('main');
+  const profile = page.getByRole('main').filter({ has: page.getByRole('heading', { name: '人物与模式', exact: true }) });
   await profile.getByRole('textbox', { name: /^姓名/u }).fill('青禾');
   await profile.getByLabel('身份', { exact: true }).fill('山门前的游方散修');
   const preserved = await Promise.all(['性别', '境界', '灵根', '容貌描述'].map(async (label) => ({
-    label, value: await profile.getByLabel(label).inputValue(),
+    label, value: await profile.getByLabel(label, { exact: true }).inputValue(),
   })));
-  await profile.getByLabel('种族', { exact: true }).focus();
-  await expect(page.getByRole('combobox', { name: '预设字段类别' })).toHaveValue('protagonist.race');
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  const raceTrigger = page.getByRole('button', { name: '从工坊选择种族', exact: true });
+  await raceTrigger.click();
+  await expect(page.getByRole('heading', { name: '种族预设', level: 1 })).toBeFocused();
+  await expect(page.getByRole('navigation', { name: '开局创建步骤' })).not.toBeVisible();
+  await expect(profile.getByLabel('姓名', { exact: true })).not.toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索种族', exact: true }).fill('人族');
+  await assertNoHorizontalOverflow(page, 'atomic directory');
+  await capture(page, testInfo, 'atomic');
   await page.getByRole('button', { name: /^选用人族，来自/u }).click();
   await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
+  await expect(raceTrigger).toBeFocused();
   await expect(profile.getByRole('textbox', { name: /^姓名/u })).toHaveValue('青禾');
   await expect(profile.getByLabel('身份', { exact: true })).toHaveValue('山门前的游方散修');
-  for (const field of preserved) await expect(profile.getByLabel(field.label)).toHaveValue(field.value);
+  for (const field of preserved) await expect(profile.getByLabel(field.label, { exact: true })).toHaveValue(field.value);
   await expect(page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '简单', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await assertNoHorizontalOverflow(page, 'applied race atom');
+
+  await raceTrigger.click();
+  await page.getByRole('searchbox', { name: '搜索种族', exact: true }).fill('没有这种族');
+  await expect(page.getByText(/没有匹配的选项/u)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(raceTrigger).toBeFocused();
+  await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
+
+  await raceTrigger.click();
+  await page.getByRole('button', { name: '保存／导入', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '保存与导入' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: '种族预设', level: 1 })).not.toBeVisible();
+  await expect(raceTrigger).toBeFocused();
 
   await goToStep(page, '修行与气运');
   await goToStep(page, '同行之人');
@@ -107,8 +129,8 @@ test('main form keeps step edits and selects only the current atomic field', asy
 
 test('gallery search stays local and returns to the actual creator form', async ({ page }, testInfo) => {
   const observations = await openDemo(page);
-  await page.getByRole('button', { name: '预设广场', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '预设广场', exact: true, level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: '工坊预设', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '工坊预设', exact: true, level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: '青丘来客', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '山门散修', exact: true })).toBeVisible();
   await assertNoHorizontalOverflow(page, 'gallery');

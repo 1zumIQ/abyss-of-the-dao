@@ -137,6 +137,8 @@ for (const version of ['5.2.0', '5.3.0'] as const) {
     await creator.getByLabel('身份', { exact: true }).fill('尚未加入任何 MOD 的游方散修');
     await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
     await creator.getByRole('textbox', { name: /开场情景/u }).fill('雨后山门，保留当前步骤和已经输入的情景。');
+    await creator.getByRole('button', { name: '从工坊选择开场情景', exact: true }).press('Enter');
+    await creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true }).fill('山门');
     await creator.getByRole('button', { name: '展开访问验证', exact: true }).press('Enter');
     const gate = creator.frameLocator('iframe[title="Workshop 预设访问"]');
     await expect(gate.getByRole('heading', { name: '登录后继续浏览开局预设', exact: true })).toBeVisible();
@@ -161,8 +163,8 @@ for (const version of ['5.2.0', '5.3.0'] as const) {
     await expect(gate.getByRole('heading', { name: '当前账户暂无 Workshop 访问权限', exact: true })).toBeVisible();
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'error' && entry.message.data.code === 'forbidden')).toBe(true);
     expect((await readMetrics()).pointerReads).toBe(baseline.pointerReads);
-    await expect(creator.getByRole('heading', { name: '情景与开场', exact: true, level: 1 })).toBeVisible();
-    await expect(creator.getByRole('textbox', { name: /开场情景/u })).toHaveValue('雨后山门，保留当前步骤和已经输入的情景。');
+    await expect(creator.getByRole('heading', { name: '情景与开场预设', exact: true, level: 1 })).toBeVisible();
+    await expect(creator.getByLabel('开场情景', { exact: true })).toHaveValue('雨后山门，保留当前步骤和已经输入的情景。');
     await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: info.outputPath('auth-denied.png') });
 
     await setSession('allowed');
@@ -170,8 +172,9 @@ for (const version of ['5.2.0', '5.3.0'] as const) {
     await expect(creator.getByRole('button', { name: '展开访问验证', exact: true })).toHaveCount(0);
     await expect.poll(() => messages.some((entry) => entry.message.data.type === 'result')).toBe(true);
     expect(await creatorFrame(page)).toBe(creator);
-    await expect(creator.getByRole('heading', { name: '情景与开场', exact: true, level: 1 })).toBeVisible();
-    await expect(creator.getByRole('textbox', { name: /开场情景/u })).toHaveValue('雨后山门，保留当前步骤和已经输入的情景。');
+    await expect(creator.getByRole('searchbox', { name: '搜索情景与开场', exact: true })).toHaveValue('山门');
+    await expect(creator.getByRole('heading', { name: '情景与开场预设', exact: true, level: 1 })).toBeVisible();
+    await expect(creator.getByLabel('开场情景', { exact: true })).toHaveValue('雨后山门，保留当前步骤和已经输入的情景。');
     const authorized = await readMetrics();
     expect(authorized.pointerReads - baseline.pointerReads).toBe(1);
     expect(authorized.apiRequests - anonymous.apiRequests).toBe(2); // Rejected probe, then the one real bridge read.
@@ -188,11 +191,12 @@ for (const version of ['5.2.0', '5.3.0'] as const) {
       && entry.message.data.nonce === success.message.data.nonce
       && entry.message.data.requestId === success.message.data.requestId)).toBe(true);
 
+    await creator.getByRole('button', { name: '返回编辑', exact: true }).press('Enter');
     await creator.getByRole('button', { name: '01 人物与模式', exact: true }).press('Enter');
     await expect(creator.getByRole('textbox', { name: '姓名', exact: true })).toHaveValue('认证归来的青禾');
     await expect(creator.getByLabel('身份', { exact: true })).toHaveValue('尚未加入任何 MOD 的游方散修');
     await creator.getByRole('button', { name: '02 修行与气运', exact: true }).press('Enter');
-    await creator.getByRole('combobox', { name: '预设字段类别' }).selectOption({ label: '气运' });
+    await creator.getByRole('button', { name: '从工坊添加气运', exact: false }).press('Enter');
     await creator.getByRole('button', { name: /^添加剑心通明，来自/u }).press('Enter');
     await expect(creator.getByRole('button', { name: '编辑剑心通明', exact: true })).toBeVisible();
     await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: info.outputPath('auth-resumed.png') });

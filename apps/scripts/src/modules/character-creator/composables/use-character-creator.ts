@@ -17,7 +17,6 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const { host, directoryClient } = options;
   const draft = shallowRef<OpeningDraft>(host.initialDraft?.values ?? createOpeningDraft());
   const step = ref(host.initialDraft?.step ?? 0);
-  const gallery = ref(!host.initialDraft);
   const selectedCompanion = ref<number | undefined>(draft.value.companions.length ? 0 : undefined);
   const directory = shallowRef(directoryClient.getSnapshot());
   const saved = ref(Boolean(host.initialDraft));
@@ -63,30 +62,30 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       status.value = `${label}，可撤销。`;
       flush();
     } else status.value = result.skipped.length ? '这些内容不适用于当前模式或人物，草稿未改变。' : '已保留当前内容，草稿未改变。';
+    return result.changed || result.skipped.length === 0;
   }
   function propose(proposal: Proposal, label: string) {
     if (!canEdit.value) return;
     try {
       const result = proposal();
       if (result.conflicts.length) conflict.value = { result, propose: proposal, label };
-      else commit(result, label);
+      else return commit(result, label);
     } catch (error) { reportError(error); }
   }
   function applyPreset(preset: OpeningPresetData) {
     const current = draft.value;
     const companionIndex = selectedCompanion.value;
-    propose((resolutions) => applyOpeningPreset(current, preset, { companionIndex, resolutions }), preset.scope === 'complete' ? '已载入开局' : '已应用组合');
-    gallery.value = false;
+    return propose((resolutions) => applyOpeningPreset(current, preset, { companionIndex, resolutions }), preset.scope === 'complete' ? '已载入开局' : '已应用组合');
   }
   function applyAtom(field: AtomicField, value: unknown, target: 'protagonist' | 'companion' = 'protagonist') {
     const current = draft.value;
     const companionIndex = selectedCompanion.value;
-    propose((resolutions) => applyOpeningAtom(current, field, value, { companionIndex, target, resolutions }), '已选用预设内容');
+    return propose((resolutions) => applyOpeningAtom(current, field, value, { companionIndex, target, resolutions }), '已选用预设内容');
   }
   function resolveConflicts(resolutions: Readonly<Record<string, 'keep' | 'replace'>>) {
     const active = conflict.value;
     if (!active) return;
-    try { commit(active.propose(resolutions), active.label); conflict.value = null; }
+    try { const accepted = commit(active.propose(resolutions), active.label); conflict.value = null; return accepted; }
     catch (error) { reportError(error); }
   }
   function changeMode(mode: Mode) {
@@ -107,7 +106,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   async function run(action: 'start' | 'resume' | 'retry') {
     if (busy.value || targetChanged.value || blockingError.value || externalChange.value) return;
     if (action === 'start') {
-      step.value = 4; gallery.value = false;
+      step.value = 4;
       if (issues.value.length) { status.value = '请先完成总览中的待修正项。'; return; }
     }
     flush();
@@ -148,7 +147,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     if (event.type === 'storage-conflict') { externalChange.value = true; saved.value = false; clearTimeout(timer); }
   });
   onBeforeUnmount(() => { clearTimeout(timer); flush(); unwatchDirectory(); unwatchHost(); });
-  return { draft, step, gallery, selectedCompanion, directory, saved, saveError, blockingError, status,
+  return { draft, step, selectedCompanion, directory, saved, saveError, blockingError, status,
     busy, pending, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
     edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError };
 }

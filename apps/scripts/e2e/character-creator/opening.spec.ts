@@ -92,7 +92,7 @@ test('real creator selects uninstalled directory sources and reuses one director
   await prepareCard(page, card.avatar, card.primaryWorldbook, 'opening-visual');
   const creator = await creatorFrame(page);
   await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
-  await creator.getByRole('button', { name: '预设广场', exact: true }).press('Enter');
+  await creator.getByRole('button', { name: '工坊预设', exact: true }).press('Enter');
   await expect(creator.getByRole('heading', { name: '青丘来客', exact: true })).toBeVisible();
   const loaded = await metrics();
   // MVU initialization can replace the message iframe. Each resulting Vue/bridge
@@ -110,18 +110,18 @@ test('real creator selects uninstalled directory sources and reuses one director
   await expect(creator.getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await creator.getByRole('button', { name: '简单', exact: true }).press('Enter');
   await creator.getByRole('button', { name: '02 修行与气运', exact: true }).press('Enter');
-  await creator.getByRole('combobox', { name: '预设字段类别' }).selectOption({ label: '气运' });
+  await creator.getByRole('button', { name: '从工坊添加气运', exact: false }).press('Enter');
   await creator.getByRole('searchbox', { name: '搜索气运', exact: true }).fill('剑心通明');
   await creator.getByRole('button', { name: /^添加剑心通明，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '编辑剑心通明', exact: true })).toBeVisible();
-  await creator.getByRole('combobox', { name: '预设字段类别' }).selectOption({ label: '功法' });
+  await creator.getByRole('button', { name: '从工坊添加功法', exact: false }).press('Enter');
   await creator.getByRole('searchbox', { name: '搜索功法', exact: true }).fill('青灯丹诀');
   await creator.getByRole('button', { name: /^添加青灯丹诀，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '编辑青灯丹诀', exact: true })).toBeVisible();
   await creator.getByRole('button', { name: '03 同行之人', exact: true }).press('Enter');
-  await creator.getByRole('combobox', { name: '预设字段类别' }).selectOption({ label: '完整道侣' });
+  await creator.getByRole('button', { name: '从工坊添加道侣', exact: false }).press('Enter');
   await creator.getByRole('button', { name: /^添加苏晚，来自/u }).press('Enter');
-  await creator.getByRole('combobox', { name: '预设字段类别' }).selectOption({ label: '道侣资料' });
+  await creator.getByRole('button', { name: '选用道侣资料', exact: false }).press('Enter');
   await creator.getByRole('button', { name: /^选用沈知微，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '沈知微', exact: true })).toBeVisible();
   await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');

@@ -15,7 +15,7 @@ function save(item: Technique | Fortune | Companion) {
   if (index === undefined) emit('add', kind, item); else emit('replace', kind, index, item);
   editor.value = null; error.value = '';
 }
-function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = { kind, index }; error.value = ''; emit('field', `protagonist.${kind}`); }
+function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = { kind, index }; error.value = ''; }
 </script>
 
 <template>
@@ -30,15 +30,25 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           {{ kind === 'techniques' ? '功法' : '手动气运' }} <span class="cc-count">{{ draft.protagonist[kind].length }}</span>
         </h2>
       </div>
-      <button
-        v-if="kind === 'techniques' || draft.mode === 'simple'"
-        type="button"
-        class="cc-text-button"
-        :disabled="disabled"
-        @click="open(kind)"
-      >
-        ＋ 添加{{ kind === 'techniques' ? '功法' : '气运' }}
-      </button>
+      <div class="cc-item-actions">
+        <button
+          type="button"
+          class="cc-text-button"
+          :disabled="disabled"
+          @click="emit('field', `protagonist.${kind}`)"
+        >
+          从工坊添加{{ kind === 'techniques' ? '功法' : '气运' }} ↗
+        </button>
+        <button
+          v-if="kind === 'techniques' || draft.mode === 'simple'"
+          type="button"
+          class="cc-text-button"
+          :disabled="disabled"
+          @click="open(kind)"
+        >
+          ＋ 添加{{ kind === 'techniques' ? '功法' : '气运' }}
+        </button>
+      </div>
     </div>
     <p
       v-if="kind === 'fortunes' && draft.mode !== 'simple'"
