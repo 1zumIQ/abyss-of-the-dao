@@ -38,7 +38,7 @@ import {
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain/contracts';
 import {
-  requireWorkshopAuthoringOpeningPresetsSize,
+  requireWorkshopAuthoringOpeningPresetsWriteSize,
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
@@ -409,7 +409,7 @@ export async function reorderWorkshopDraftEntries(
 
 export async function updateWorkshopDraftOpeningPresets(actor: WorkshopActor, transaction: WorkshopDatabaseTransaction, command: UpdateDraftOpeningPresetsCommandV2, options: WorkshopSectionMutationOptions = {}): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  requireWorkshopAuthoringOpeningPresetsSize({
+  requireWorkshopAuthoringOpeningPresetsWriteSize({
     openingPresets: command.data.openingPresets,
     openingPresetOrder: command.data.openingPresetOrder,
   });

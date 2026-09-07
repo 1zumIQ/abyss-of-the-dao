@@ -191,11 +191,11 @@ describe('validation canonical identities and code registry', () => {
   });
 
   it('preserves the active author selection and shares entry rule definitions', () => {
-    expect(activeWorkshopValidationRuleset.rulesetVersion).toBe('2026-09-06.v1');
+    expect(activeWorkshopValidationRuleset.rulesetVersion).toBe('2026-09-07.v1');
     expect(activeWorkshopValidationRuleset.rules.map(({ definition, severity }) => (
       `${definition.ruleId}@${definition.ruleVersion}:${severity}`
     ))).toEqual([
-      'submission.schema@2:error',
+      'submission.schema@3:error',
       'character.name@1:error',
       'character.injection-dependency@1:error',
       'tavern.installability@1:error',

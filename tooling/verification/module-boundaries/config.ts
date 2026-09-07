@@ -3933,6 +3933,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'workshop.content-diff.server', to: 'catalog.opening.contracts' },
   { from: 'workshop.review.domain', to: 'catalog.opening.contracts' },
   { from: 'workshop.validation.domain', to: 'catalog.opening.contracts' },
+  { from: 'workshop.validation.server', to: 'catalog.opening.contracts' },
   { from: 'workshop.authoring.domain', to: 'catalog.opening.contracts' },
   { from: 'workshop.authoring.ui', to: 'catalog.opening.contracts' },
   { from: 'workshop.registry.domain', to: 'catalog.opening.contracts' },

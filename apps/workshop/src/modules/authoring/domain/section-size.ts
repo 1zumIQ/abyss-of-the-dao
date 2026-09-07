@@ -1,4 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/catalog/opening/contracts';
 
 import type {
   AuthoringDraftSliceAddressV2,
@@ -25,7 +26,7 @@ export function workshopAuthoringCanonicalDocumentByteLength(value: unknown): nu
 }
 
 function requireSectionSize(
-  section: 'CSS file' | 'entry' | 'README' | 'opening presets',
+  section: 'CSS file' | 'entry' | 'README' | 'opening preset' | 'opening presets',
   byteLength: number,
   maxBytes: number,
 ): number {
@@ -83,7 +84,7 @@ export function requireWorkshopAuthoringChangedSliceSizes(
 ): void {
   for (const address of changedSlices) {
     if (address.kind === 'opening_presets') {
-      requireWorkshopAuthoringOpeningPresetsSize({ openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder });
+      requireWorkshopAuthoringOpeningPresetsWriteSize({ openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder });
       continue;
     }
     if (address.kind === 'readme') {
@@ -107,4 +108,16 @@ export function requireWorkshopAuthoringOpeningPresetsSize(value: Readonly<{
   openingPresetOrder: readonly string[];
 }>): number {
   return requireSectionSize('opening presets', workshopAuthoringCanonicalDocumentByteLength(value), WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES);
+}
+
+export function requireWorkshopAuthoringOpeningPresetsWriteSize(
+  value: Parameters<typeof requireWorkshopAuthoringOpeningPresetsSize>[0],
+): number {
+  const byteLength = requireWorkshopAuthoringOpeningPresetsSize(value);
+  // Admission must fit the existing directory/export reader, including its ID.
+  // Keep persisted inline readers unchanged so older drafts remain editable.
+  for (const [entryId, preset] of Object.entries(value.openingPresets)) {
+    requireSectionSize('opening preset', workshopAuthoringCanonicalDocumentByteLength({ ...preset, entryId }), OPENING_PRESET_MAX_BYTES);
+  }
+  return byteLength;
 }

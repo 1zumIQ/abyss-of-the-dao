@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
@@ -75,6 +76,22 @@ function assetSourcesForDraft(
 }
 
 describe('active Workshop validation rules', () => {
+  it('reports a readable historical preset that exceeds the directory budget at its own locator', async () => {
+    const preset = { displayName: '旧边界预设', scope: 'partial' as const, values: {
+      protagonist: { appearance: '界'.repeat(8192), identity: '界'.repeat(8192) },
+      opening: { kind: 'generated' as const, scene: '' },
+    } };
+    preset.values.opening.scene = 'x'.repeat(OPENING_PRESET_MAX_BYTES - Buffer.byteLength(JSON.stringify(preset), 'utf8'));
+    const draft = createValidValidationDraft();
+    const id = validationTestIds.entryId;
+    draft.openingPresets = { [id]: openingPresetContentSchema.parse(preset) };
+    draft.ordering.openingPresetOrder = [id];
+    const snapshot = createValidValidationSnapshot({ draft });
+    expect(await submissionSchemaRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({ locator: { area: 'package', target: { kind: 'package' }, pointer: `/openingPresets/${id}` } }),
+    ]);
+  });
+
   it('normalizes and reports multiple strict submission schema issues', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
