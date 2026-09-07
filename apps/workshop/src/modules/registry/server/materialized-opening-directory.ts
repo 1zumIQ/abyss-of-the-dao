@@ -5,6 +5,7 @@ import {
 } from '@/modules/registry/domain/snapshot-codec';
 import {
   verifyOpeningDirectoryCanonicalBytes,
+  selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
 } from '@/modules/registry/domain/opening-directory';
 import {
@@ -38,16 +39,12 @@ function assertCurrentDirectorySources(
   snapshot: MaterializedRegistrySnapshot,
   directory: VerifiedOpeningDirectoryV1,
 ): void {
-  const expected = snapshot.index.packages.flatMap((pkg) => {
-    if (pkg.availability !== 'available') return [];
-    const release = pkg.releases.find((candidate) => candidate.availability === 'available');
-    return !release || release.counts.openingPresets === 0 ? [] : [{
-      packageId: pkg.packageId,
-      version: release.version,
-      displayName: release.displayName,
-      count: release.counts.openingPresets,
-    }];
-  }).sort((left, right) => left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0);
+  const expected = selectOpeningDirectoryReleases(snapshot.index).map(({ pkg, release }) => ({
+    packageId: pkg.packageId,
+    version: release.version,
+    displayName: release.displayName,
+    count: release.counts.openingPresets,
+  })).sort((left, right) => left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0);
   const { sources, presets } = directory.wire.data;
   const sourceCounts = new Map<number, number>();
   for (const preset of presets) {

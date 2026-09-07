@@ -36,6 +36,22 @@ commits: dff15d75edb00d8197b2eb4a71c3583ff7785ff8..369f157df6bb1064d2527d34dd6fe
 
 交付结论是**实现与分层本地验收完成**。授权返回复用生产鉴权／门禁／订阅模块，但会话签发、访问提供者和 Next 刷新传输由本地 fixture 适配；未运行真实 Discord OAuth 或完整 Next RSC 刷新。安装覆盖真实 Controller／owner／CAS／持久化，未声称完整 Workshop UI → Worker 起草 plan 的浏览器旅程。输入法覆盖独立编译界面的 Android OS 模拟器，不代表实体设备、Tauri 或移动 Tavern iframe 的组合验收。远端数据库迁移、Cloudflare JSON 缓存资格及命中、CDN／MOD 发布、push 均未执行，仍按 S15 的外部交付边界处理。
 
+**2026-09-07 有限简化复核** — 相对 `dev-cf` 的新增实现中，Registry 发布与读取校验
+共用目录来源选择和 ReleaseDocument 计数。来源选择先取最新可见版本，再判断是否有预设，
+避免新版本移除预设后旧内容重新出现。宿主操作的 preparing / committing 临时校验上下文
+合为一个互斥值；持久 pending、服务端读回和完成标记的恢复职责保持独立。
+
+数据库三步保留：expand 追加兼容约束，validate 独立扫描已有数据，contract 替换旧约束。
+现有执行器按 migration 提交，提供分别的超时与失败续跑位置；将三步合成一个事务会丢失
+这些边界。三份 Drizzle snapshot 除 identity 链与字段顺序外描述同一最终 schema，属于
+现有一条 migration 对应一份 snapshot 的工具格式。Draft 的 immutable base 与 owning
+slices 分别保存基线和修改，读取后核对 materialized hash，不是重复全量写入。以上复核
+不以本功能尚未远端迁移为由改写已经发布的两条数据库基线或删除 v1 readers。
+
+本次复核通过 Host 29 项、Registry 74 项及依赖图 19 项测试，Scripts TypeScript/Vue
+类型检查、Workshop 主程序与测试类型检查、变更文件 lint、模块边界和 `db:check`。
+上方完整构建、浏览器与数据库应用记录属于此前功能交付，本次有限重构未重跑这些检查。
+
 **Journey log**
 
 1. 将来源 MOD 安装与预设选用解耦；发布时生成一份含正文和字段引用的目录，减少客户端请求与重复数据。

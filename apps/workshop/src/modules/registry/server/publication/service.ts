@@ -1,4 +1,3 @@
-import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 import 'server-only';
 
 import { createHash, type JsonWebKey, type KeyObject } from 'node:crypto';
@@ -28,6 +27,7 @@ import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from '@/modules/publication/server/persistence';
+import { releaseDocumentCounts } from '@/modules/registry/domain/release-document';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   openingDirectoryLocator,
@@ -89,6 +89,7 @@ import {
   publishOpeningDirectoryObjectV1,
   publishReleaseDocumentObjectV1,
 } from './object-publisher';
+import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 import {
   RegistryPublicationPersistenceError,
   registryPublicationFailureCodec,
@@ -359,23 +360,6 @@ type RegistryExecutionPhase =
   | 'sign'
   | 'switch_pointer'
   | 'reconcile';
-
-function countReleaseDocumentEntries(
-  document: ReleaseDocumentPersistedWire,
-) {
-  const current = decodeReleaseDocumentWire(document);
-  const entries = Object.values(current.entries);
-  return Object.freeze({
-    dependencies: Object.keys(document.dependencies).length,
-    conflicts: Object.keys(document.conflicts).length,
-    worldbookEntries: entries.filter(({ type }) => type === 'worldbook').length,
-    characterEntries: entries.filter(({ type }) => type === 'character').length,
-    regexEntries: entries.filter(({ type }) => type === 'regex').length,
-    openingPresets: Object.keys(current.openingPresets).length,
-    styles: Object.keys(document.styles).length,
-    assets: Object.keys(document.assets).length,
-  });
-}
 
 export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
@@ -816,7 +800,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       summary: document.summary,
       tags: document.tags,
       publishedAt: frozenPublishedAt,
-      counts: countReleaseDocumentEntries(document),
+      counts: releaseDocumentCounts(decodeReleaseDocumentWire(document)),
       dependencies: document.dependencies,
       conflicts: document.conflicts,
       thumbnail: projectReleaseThumbnail(document.assets),

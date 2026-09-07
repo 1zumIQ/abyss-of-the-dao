@@ -30,6 +30,7 @@ import {
   decodeReleaseDocumentWire,
   decodeReleaseDocumentVersionedWire,
   releaseDocumentAssetEntries,
+  releaseDocumentCounts,
   type ReleaseDocument,
   type ReleaseDocumentWireSchemaVersion,
 } from './release-document';
@@ -161,27 +162,6 @@ function expectedPackageIdentity(
   return pkg.type === 'mod'
     ? { ...shared, publisherId: pkg.publisher.publisherId }
     : shared;
-}
-
-function releaseDocumentCounts(document: ReleaseDocument) {
-  let worldbookEntries = 0;
-  let characterEntries = 0;
-  let regexEntries = 0;
-  for (const entry of Object.values(document.entries)) {
-    if (entry.type === 'worldbook') worldbookEntries += 1;
-    else if (entry.type === 'character') characterEntries += 1;
-    else regexEntries += 1;
-  }
-  return {
-    dependencies: Object.keys(document.dependencies).length,
-    conflicts: Object.keys(document.conflicts).length,
-    worldbookEntries,
-    characterEntries,
-    regexEntries,
-    openingPresets: Object.keys(document.openingPresets).length,
-    styles: Object.keys(document.styles).length,
-    assets: Object.keys(document.assets).length,
-  } as const;
 }
 
 /** Decodes external wires once; normalized historical data is not a new wire representation. */

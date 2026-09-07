@@ -57,6 +57,9 @@ function isCommittedMessage(message: OpeningMessage, expected: OpeningMessage): 
 }
 
 type PendingCommit = { pending: OpeningPending; message: OpeningMessage };
+type OperationGuard =
+  | { kind: 'preparing'; baseline: OpeningCapture }
+  | { kind: 'committing'; write: PendingCommit };
 
 function hasOwnCompletion(message: OpeningMessage, pending: OpeningPending): boolean {
   const decoded = openingCompletionCodec.safeDecode(message.extra?.[OPENING_OWNERSHIP_KEY]);
@@ -107,8 +110,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   let initialError: string | null = null;
   let initialDraft: OpeningChatDraft | null = null;
   let currentDraft: OpeningChatDraft | null = null;
-  let activePending: PendingCommit | null = null;
-  let activeBaseline: OpeningCapture | null = null;
+  let operationGuard: OperationGuard | null = null;
   const emit = (event: HostEvent) => { for (const listener of listeners) listener(event); };
   try {
     target = adapter.identifyTarget();
@@ -145,8 +147,12 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   const bounded = async <T>(operation: (signal: AbortSignal) => Promise<T>, ms = 20000): Promise<T> => {
     const check = () => {
       assertCurrent();
-      if (activePending) requireBaseline(activePending, adapter.capture());
-      else if (activeBaseline && !jsonEqual(adapter.capture(), activeBaseline)) throw new Error('准备期间聊天已改变，未执行后续开局写入。');
+      if (operationGuard?.kind === 'committing') {
+        requireBaseline(operationGuard.write, adapter.capture());
+      } else if (operationGuard?.kind === 'preparing'
+        && !jsonEqual(adapter.capture(), operationGuard.baseline)) {
+        throw new Error('准备期间聊天已改变，未执行后续开局写入。');
+      }
     };
     check();
     const controller = new AbortController();
@@ -181,7 +187,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     if (old) return old;
     const key = store.key;
     const pending = operation().finally(() => {
-      activePending = null; activeBaseline = null;
+      operationGuard = null;
       if (map.get(key) === pending) map.delete(key);
     });
     map.set(key, pending); return pending;
@@ -202,7 +208,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   const finish = async (pending: OpeningPending) => {
     save({ values: pending.values, step: currentDraft?.step ?? 4, pending: null });
     emit({ type: 'progress', message: '开局已保存，正在刷新聊天。' });
-    activePending = null; activeBaseline = null;
+    operationGuard = null;
     try { await bounded(() => adapter.reload()); }
     catch {
       if (!lifetime.signal.aborted) emit({ type: 'progress', message: '开局已保存，请刷新聊天查看首轮。' });
@@ -210,7 +216,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   };
   const commit = async (pending: OpeningPending) => {
     assertCurrent();
-    activeBaseline = null; activePending = null;
+    operationGuard = null;
     if (!jsonEqual(pending.target, target)) throw new Error('待提交记录不属于当前聊天，请保留原文检查。');
     let server = await bounded((signal) => adapter.readChat(pending.target, signal));
     // The marker was saved together with this attempt's first turn and MVU.
@@ -227,7 +233,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       await finish(pending); return;
     }
     const write = { pending, message: createCommittedMessage(pending) };
-    activePending = write;
+    operationGuard = { kind: 'committing', write };
     requireInitial({ target: pending.target, message: pending.baseline.message, worldbookName: pending.baseline.worldbookName });
     if (pending.baseline.worldbook && await hash(pending.baseline.worldbook) !== pending.baseline.worldbookHash) {
       throw new Error('待提交记录中的原世界书快照不一致，请保留原文检查。');
@@ -294,7 +300,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         if (issues.length) throw new Error(issues.map((issue) => issue.reason).join('；'));
         save({ values: frozen, step, pending: null });
         const baseline = adapter.capture(); requireInitial(baseline);
-        activeBaseline = baseline;
+        operationGuard = { kind: 'preparing', baseline };
         const server = await bounded((signal) => adapter.readChat(baseline.target, signal));
         if (!jsonEqual(server, baseline)) throw new Error('初始楼层尚未在服务端确认，请保存聊天后重试。');
         const source = baseline.worldbookName ? await bounded((signal) => adapter.readWorldbook(baseline.worldbookName!, signal)) : null;
