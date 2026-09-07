@@ -2,10 +2,18 @@
 import { computed } from 'vue';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
-import { fieldStep, modeLabels, summarizeValue } from './fields';
+import { fieldStep, modeLabels } from './fields';
+import PresetValueDetails from './PresetValueDetails.vue';
 const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[] }>();
 const emit = defineEmits<{ edit: [step: number, field?: string] }>();
 const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
+const profile = computed(() => ({
+  gender: props.draft.protagonist.gender || '未设定',
+  realm: props.draft.protagonist.realm || '未设定',
+  spiritRoot: getOpeningEffectiveSpiritRoot(props.draft) || '未设定',
+  identity: props.draft.protagonist.identity || '未设定',
+  appearance: props.draft.protagonist.appearance || '未设定',
+}));
 </script>
 
 <template>
@@ -52,21 +60,7 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
       <p class="cc-eyebrow">
         {{ modeLabels[draft.mode] }}模式 · {{ draft.protagonist.race || '种族未设定' }}
       </p>
-      <dl class="cc-definition">
-        <template
-          v-for="field in [{key:'gender',label:'性别'},{key:'identity',label:'身份'},{key:'realm',label:'境界'}] as const"
-          :key="field.key"
-        >
-          <dt>{{ field.label }}</dt>
-          <dd>{{ draft.protagonist[field.key] || '未设定' }}</dd>
-        </template>
-        <dt>灵根</dt>
-        <dd>{{ getOpeningEffectiveSpiritRoot(draft) || '未设定' }}</dd>
-        <dt>容貌</dt>
-        <dd class="cc-prose">
-          {{ draft.protagonist.appearance || '未设定' }}
-        </dd>
-      </dl>
+      <PresetValueDetails :value="profile" />
     </section>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
@@ -128,13 +122,16 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
       >
         {{ draft.mode === 'simple' ? '没有道侣。' : '当前模式不启用道侣。' }}
       </p>
-      <p
+      <section
         v-for="item in draft.companions"
         :key="item.name"
-        class="cc-prose"
       >
-        {{ summarizeValue(item) }}
-      </p>
+        <h3>{{ item.name }}</h3>
+        <PresetValueDetails
+          :value="item"
+          :omit="['name']"
+        />
+      </section>
     </section>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
