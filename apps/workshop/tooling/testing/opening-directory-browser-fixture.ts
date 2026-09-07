@@ -5,8 +5,16 @@ import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
+import { NextRequest } from 'next/server';
+import { z } from 'zod';
 
+import { DAOYUAN_WIKI_LEGAL_VERSION, AUTH_SESSION_CHANNEL_NAME, encodeAuthSessionBroadcast, encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
+import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
+import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { createDiscordSessionToken, inspectRequestSession, AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK } from '@daoyuan/auth/session/server';
 import type { OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
+import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@/modules/access/server/policy';
+import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
 import { identifyRegistryIndex, registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
@@ -48,6 +56,9 @@ const releases: Parameters<typeof buildOpeningDirectory>[0] = [
 ];
 
 async function main(): Promise<void> {
+  // Default mode preserves the existing signed-directory journey. Auth mode
+  // starts without a session and never grants access from a document GET.
+  const authMode = process.argv.includes('--auth');
   const directory = await identifyOpeningDirectory(buildOpeningDirectory(releases));
   const locator = openingDirectoryLocator(directory);
   const now = Date.now();
@@ -74,7 +85,7 @@ async function main(): Promise<void> {
     [signed.descriptor.indexPath, indexIdentity.bytes],
     [locator.pathname, directory.identity.bytes],
   ]);
-  const metrics = {bridgeDocuments: 0, apiRequests: 0, deniedRequests: 0, pointerReads: 0, indexReads: 0, directoryReads: 0, publicObjectRequests: 0};
+  const metrics = {bridgeDocuments: 0, gateDocuments: 0, apiRequests: 0, deniedRequests: 0, pointerReads: 0, indexReads: 0, directoryReads: 0, publicObjectRequests: 0, sessionReads: 0, authTransitions: 0};
   const immutableBytes = async (url: string): Promise<Uint8Array> => {
     if (!url.startsWith(contentBaseUrl)) throw new Error('Fixture content-base mismatch');
     const pathname = url.slice(contentBaseUrl.length);
@@ -91,13 +102,28 @@ async function main(): Promise<void> {
   });
   const loadDirectory = createMaterializedOpeningDirectoryReader({loadSnapshot, fetchBytes: immutableBytes});
   const cookie = `daoyuan-opening-fixture=${randomBytes(24).toString('hex')}`;
+  const authEnvironment = {DAOYUAN_ENVIRONMENT: 'development', DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64')};
+  const sessionConfig = readAuthSessionRuntimeConfig(authEnvironment);
+  const allowedSubject = '123456789012345678';
+  // Loopback HTTP needs development cookie attributes, while the policy must
+  // execute its released Preview access checks instead of the local bypass.
+  const accessEnvironment = {DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'};
+  const accessPolicy = createWorkshopAccessPolicy({
+    readSession: (request, _environment, options) => readVerifiedAuthSession(request, authEnvironment, options),
+    accessProvider: {evaluate: async subject => subject === allowedSubject},
+  });
+  const readAccess = async (request: Request): Promise<WorkshopAccessResult> => {
+    const access = authMode ? await accessPolicy(request, accessEnvironment)
+      : request.headers.get('cookie')?.split(';').some(value => value.trim() === cookie)
+        ? {kind: 'allowed' as const, source: 'access-flag' as const}
+        : {kind: 'unauthenticated' as const};
+    if (access.kind !== 'allowed') metrics.deniedRequests += 1;
+    return access;
+  };
+  const proxy = createWorkshopAccessProxy({readAccess, environment: accessEnvironment});
   const handleDirectory = createWorkshopOpeningDirectoryHttpHandler({
     environment: {DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'}, loadDirectory,
-    readAccess: async request => {
-      if (request.headers.get('cookie')?.split(';').some(value => value.trim() === cookie)) return {kind: 'allowed', source: 'access-flag'};
-      metrics.deniedRequests += 1;
-      return {kind: 'unauthenticated'};
-    },
+    readAccess,
   });
   const bridge = await build({
     absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
@@ -106,32 +132,116 @@ async function main(): Promise<void> {
   });
   const javascript = bridge.outputFiles[0]?.contents;
   if (!javascript) throw new Error('Opening bridge compilation did not produce JavaScript');
+  const gate = authMode ? await build({
+    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
+    stdin: {resolveDir: fileURLToPath(new URL('../../', import.meta.url)), loader: 'tsx', contents: `
+      import {createRoot} from 'react-dom/client';
+      import {AppRouterContext} from 'next/dist/shared/lib/app-router-context.shared-runtime';
+      import {z} from 'zod';
+      import {WorkshopEmbedAccessGate} from './src/app/(embed)/workshop/embed/access-gate/_components/WorkshopEmbedAccessGate';
+      const root = document.getElementById('gate');
+      const state = z.enum(['unauthenticated', 'denied', 'unavailable']).parse(root.dataset.state);
+      // Only the Next document refresh transport is adapted. The real gate,
+      // auth facade, session subscription and bridge run unchanged. As with
+      // router.refresh(), unchanged gate state keeps the existing auth provider.
+      const router = {refresh: async () => {
+        const next = z.enum(['allowed', 'unauthenticated', 'denied', 'unavailable']).parse(
+          await (await fetch('/__fixture/auth/access', {cache: 'no-store'})).text());
+        if (next !== state) location.reload();
+      }};
+      createRoot(root).render(<AppRouterContext.Provider value={router}>
+        <WorkshopEmbedAccessGate state={state} returnTo="/workshop/embed/opening-presets" />
+      </AppRouterContext.Provider>);
+    `},
+    bundle: true, write: false, platform: 'browser', format: 'iife', target: 'es2022', minify: true, jsx: 'automatic',
+    define: {'process.env.NODE_ENV': '"production"', 'process.env.NEXT_RUNTIME': 'undefined', 'process.env': '{}'},
+  }) : null;
+  const gateJavascript = gate?.outputFiles[0]?.contents;
+  if (authMode && !gateJavascript) throw new Error('Access gate compilation did not produce JavaScript');
   const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>本地开局目录桥</title></head><body><p>本地签名目录 fixture · 非 CDN 部署</p><script src="/__fixture/opening-bridge.js"></script><script>OpeningDirectoryFixtureBridge.installOpeningDirectoryBridge(window);</script></body></html>';
   const send = (response: ServerResponse, status: number, contentType: string, body: string | Uint8Array) => {
     response.writeHead(status, {'Content-Type': contentType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow'});
     response.end(body);
   };
+  const sendResponse = async (outgoing: ServerResponse, response: Response) => {
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  };
+  if (process.argv.includes('--check')) {
+    process.stdout.write(`Compiled signed-directory fixture${authMode ? ' with production access gate' : ''}; no listener started.\n`);
+    return;
+  }
   const server = createServer((incoming, outgoing) => {
     void (async () => {
       const url = new URL(incoming.url ?? '/', origin);
+      const headers = new Headers();
+      if (incoming.headers.cookie) headers.set('cookie', incoming.headers.cookie);
+      const request = new NextRequest(url, {headers});
+      // These fixture-only transitions issue real encrypted sessions using a
+      // fresh process-local key. They do not call Discord or a remote flag store.
+      if (authMode && incoming.method === 'POST' && url.pathname.startsWith('/__fixture/auth/')) {
+        if (incoming.headers.origin !== origin) { send(outgoing, 403, 'text/plain', 'Expected fixture origin'); return; }
+        const state = z.enum(['anonymous', 'denied', 'allowed']).safeParse(url.pathname.slice('/__fixture/auth/'.length));
+        if (!state.success) { send(outgoing, 400, 'text/plain', 'Unknown fixture authentication state'); return; }
+        const token = state.data === 'anonymous' ? '' : (await createDiscordSessionToken({
+          id: state.data === 'allowed' ? allowedSubject : '223456789012345678',
+          username: 'opening_fixture', displayName: 'Local opening fixture', avatarHash: null,
+        }, sessionConfig, DAOYUAN_WIKI_LEGAL_VERSION)).token;
+        outgoing.setHeader('Set-Cookie', `${sessionConfig.primaryCookieName}=${token}; Path=/; HttpOnly; SameSite=Lax${token ? '' : '; Max-Age=0'}`);
+        metrics.authTransitions += 1;
+        send(outgoing, 204, 'text/plain', ''); return;
+      }
       if (incoming.method !== 'GET') { send(outgoing, 405, 'text/plain', 'GET only'); return; }
+      if (authMode && url.pathname === '/__fixture/auth/access') {
+        send(outgoing, 200, 'text/plain', (await readAccess(request)).kind); return;
+      }
+      if (authMode && url.pathname === '/__fixture/auth/return') {
+        const broadcast = JSON.stringify(encodeAuthSessionBroadcast());
+        // A same-origin fixture document signals the existing public session
+        // channel. No host global, auth facade or fetch implementation is replaced.
+        send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>本地认证返回 fixture</title><p>仅切换本地签名会话；未执行 Discord OAuth。</p><button>通知会话变更</button><script>document.querySelector('button').addEventListener('click', () => {const channel = new BroadcastChannel('${AUTH_SESSION_CHANNEL_NAME}'); channel.postMessage(${broadcast}); channel.close();});</script></html>`); return;
+      }
+      if (authMode && ['/api/auth/session', '/workshop/api/auth/session'].includes(url.pathname)) {
+        metrics.sessionReads += 1;
+        // The tooling boundary cannot import an App Router handler. Reuse the
+        // auth package's real cookie/JWE reader and public response encoder.
+        const inspected = await inspectRequestSession(request, sessionConfig, new Date(), AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK);
+        const session = inspected.authenticated ? inspected.requestSession.session : null;
+        send(outgoing, 200, 'application/json', JSON.stringify(encodeAuthSessionResponse(session ? {
+          authenticated: true,
+          profile: {username: session.username, displayName: session.displayName, avatarUrl: null},
+          sessionKey: session.sessionKey, expiresAt: new Date(session.expiresAt * 1000).toISOString(),
+        } : {authenticated: false, reason: inspected.authenticated ? 'unknown' : inspected.reason}))); return;
+      }
       if (url.pathname === '/workshop/embed/opening-presets') {
         metrics.bridgeDocuments += 1;
-        outgoing.setHeader('Set-Cookie', `${cookie}; Path=/workshop; HttpOnly; SameSite=Lax`);
-        outgoing.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors http://127.0.0.1:*; base-uri 'none'");
+        if (!authMode) outgoing.setHeader('Set-Cookie', `${cookie}; Path=/workshop; HttpOnly; SameSite=Lax`);
+        outgoing.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors http://127.0.0.1:*; base-uri 'none'");
+        if (authMode) {
+          const decision = await proxy(request);
+          for (const [name, value] of decision.headers) if (!name.startsWith('x-middleware-')) outgoing.setHeader(name, value);
+          const rewrite = decision.headers.get('x-middleware-rewrite');
+          if (rewrite) {
+            metrics.gateDocuments += 1;
+            const state = z.enum(['unauthenticated', 'denied', 'unavailable']).parse(new URL(rewrite).pathname.split('/').at(-1));
+            send(outgoing, 200, 'text/html; charset=utf-8', `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Workshop 访问验证 · 本地 fixture</title><div id="gate" data-state="${state}"></div><script src="/__fixture/access-gate.js"></script></html>`); return;
+          }
+          if (decision.headers.get('x-middleware-next') !== '1') { await sendResponse(outgoing, decision); return; }
+        }
         send(outgoing, 200, 'text/html; charset=utf-8', html); return;
       }
       if (url.pathname === '/__fixture/opening-bridge.js') { send(outgoing, 200, 'text/javascript; charset=utf-8', javascript); return; }
+      if (authMode && url.pathname === '/__fixture/access-gate.js' && gateJavascript) { send(outgoing, 200, 'text/javascript; charset=utf-8', gateJavascript); return; }
       if (url.pathname === '/__fixture/metrics') {
-        send(outgoing, 200, 'application/json', JSON.stringify({...metrics, fixture: {kind: 'local-signed-publication', sources: directory.wire.data.sources, presets: directory.wire.data.presets.map(preset => ({entryId: preset.entryId, displayName: preset.displayName, scope: preset.scope})), directorySha256: directory.identity.sha256}})); return;
+        send(outgoing, 200, 'application/json', JSON.stringify({...metrics, fixture: {kind: 'local-signed-publication', authMode, sources: directory.wire.data.sources, presets: directory.wire.data.presets.map(preset => ({entryId: preset.entryId, displayName: preset.displayName, scope: preset.scope})), directorySha256: directory.identity.sha256}})); return;
       }
       if (url.pathname === '/workshop/api/registry/opening-directory') {
         metrics.apiRequests += 1;
-        const headers = new Headers();
-        if (incoming.headers.cookie) headers.set('cookie', incoming.headers.cookie);
-        const result = await handleDirectory(new Request(url, {headers}));
-        outgoing.writeHead(result.status, Object.fromEntries(result.headers));
-        outgoing.end(Buffer.from(await result.arrayBuffer())); return;
+        if (authMode) {
+          const decision = await proxy(request);
+          if (decision.headers.get('x-middleware-next') !== '1') { await sendResponse(outgoing, decision); return; }
+        }
+        await sendResponse(outgoing, await handleDirectory(request)); return;
       }
       const object = objects.get(url.pathname.slice(1));
       if (object) { metrics.publicObjectRequests += 1; send(outgoing, 200, 'application/json', object); return; }
@@ -145,7 +255,7 @@ async function main(): Promise<void> {
   await new Promise<void>((resolve, reject) => server.listen(port, host, resolve).once('error', reject));
   const stop = () => server.close(() => process.exit(0));
   process.once('SIGTERM', stop); process.once('SIGINT', stop);
-  process.stdout.write(`${JSON.stringify({origin, bridge: `${origin}/workshop/embed/opening-presets`, metrics: `${origin}/__fixture/metrics`, kind: 'local-signed-publication', presetCount: directory.wire.data.presets.length})}\n`);
+  process.stdout.write(`${JSON.stringify({origin, bridge: `${origin}/workshop/embed/opening-presets`, metrics: `${origin}/__fixture/metrics`, kind: 'local-signed-publication', authMode, presetCount: directory.wire.data.presets.length})}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

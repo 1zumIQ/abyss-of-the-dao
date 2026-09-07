@@ -3,7 +3,7 @@ import { openingDraftSchema, validateOpeningFirstText, validateOpeningStart, typ
 import { z } from 'zod';
 import { validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
 import {
-  OPENING_OWNERSHIP_KEY, jsonObjectSchema, openingCompletionCodec, openingOwnershipCodec,
+  OPENING_OWNERSHIP_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec,
   openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningTarget,
 } from '../persistence/contracts';
 import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/chat-draft';
@@ -31,26 +31,32 @@ function requireInitial(capture: OpeningCapture): void {
   }
 }
 
-function expectedData(pending: OpeningPending) {
-  return jsonObjectSchema.parse({ ...messageValues(pending.baseline.message), stat_data: createOpeningStatData(pending.values) });
+function createCommittedMessage(pending: OpeningPending): OpeningMessage {
+  const message = openingMessageSchema.parse(pending.baseline.message);
+  const swipeId = pending.target.swipeId;
+  const completion = openingCompletionCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName });
+  const data = jsonObjectSchema.parse({ ...messageValues(message), stat_data: createOpeningStatData(pending.values) });
+  message.mes = pending.firstText;
+  if (message.swipes) message.swipes[swipeId] = pending.firstText;
+  message.variables ??= Array.from({ length: message.swipes?.length ?? swipeId + 1 }, () => ({}));
+  if (Array.isArray(message.variables)) {
+    while (message.variables.length <= swipeId) message.variables.push({});
+    message.variables[swipeId] = data;
+  } else message.variables[String(swipeId)] = data;
+  message.extra = { ...message.extra, [OPENING_OWNERSHIP_KEY]: completion };
+  if (message.swipe_info !== undefined) {
+    const info = z.array(jsonObjectSchema).parse(message.swipe_info);
+    const active = jsonObjectSchema.parse(info[swipeId]);
+    info[swipeId] = { ...active, extra: { ...jsonObjectSchema.parse(active.extra ?? {}), [OPENING_OWNERSHIP_KEY]: completion } };
+    message.swipe_info = info;
+  }
+  return openingMessageSchema.parse(message);
 }
-function expectedExtra(pending: OpeningPending) {
-  return jsonObjectSchema.parse({ ...z.record(z.string(), z.json()).parse(pending.baseline.message.extra ?? {}),
-    [OPENING_OWNERSHIP_KEY]: openingCompletionCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName }),
-  });
+function isCommittedMessage(message: OpeningMessage, expected: OpeningMessage): boolean {
+  return jsonEqual(message, expected);
 }
-function isCommittedMessage(message: OpeningMessage, pending: OpeningPending): boolean {
-  const baseline = pending.baseline.message;
-  const unrelated = (input: Record<string, unknown>) => Object.fromEntries(Object.entries(input)
-    .filter(([key]) => !['mes', 'variables', 'extra', 'swipe_info', 'swipes'].includes(key)));
-  return message.mes === pending.firstText
-    && jsonEqual(messageValues(message), expectedData(pending))
-    && jsonEqual(message.extra ?? {}, expectedExtra(pending))
-    && jsonEqual(unrelated(message), unrelated(baseline))
-    && (message.swipes === undefined || message.swipes.every((text, index) => text === (
-      index === pending.target.swipeId ? pending.firstText : z.array(z.string()).parse(baseline.swipes)[index]
-    )));
-}
+
+type PendingCommit = { pending: OpeningPending; message: OpeningMessage };
 
 function hasOwnCompletion(message: OpeningMessage, pending: OpeningPending): boolean {
   const decoded = openingCompletionCodec.safeDecode(message.extra?.[OPENING_OWNERSHIP_KEY]);
@@ -101,7 +107,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   let initialError: string | null = null;
   let initialDraft: OpeningChatDraft | null = null;
   let currentDraft: OpeningChatDraft | null = null;
-  let activePending: OpeningPending | null = null;
+  let activePending: PendingCommit | null = null;
   let activeBaseline: OpeningCapture | null = null;
   const emit = (event: HostEvent) => { for (const listener of listeners) listener(event); };
   try {
@@ -180,9 +186,9 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     });
     map.set(key, pending); return pending;
   };
-  const requireBaseline = (pending: OpeningPending, capture: OpeningCapture) => {
+  const requireBaseline = ({ pending, message }: PendingCommit, capture: OpeningCapture) => {
     if (!jsonEqual(capture.target, pending.target)
-      || !jsonEqual(capture.message, pending.baseline.message) && !isCommittedMessage(capture.message, pending)
+      || !jsonEqual(capture.message, pending.baseline.message) && !isCommittedMessage(capture.message, message)
       || capture.worldbookName !== pending.baseline.worldbookName && capture.worldbookName !== pending.worldbookName) {
       throw new Error('聊天或世界书已被外部修改，请保留当前记录并新建聊天。');
     }
@@ -210,8 +216,18 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     // The marker was saved together with this attempt's first turn and MVU.
     // Once present in the persisted target, never initialize it again: native
     // MVU may already have added its status bar or changed that message's state.
-    if (hasOwnCompletion(server.message, pending)) { await finish(pending); return; }
-    activePending = pending;
+    if (hasOwnCompletion(server.message, pending)) {
+      const desired = await createOwnedWorldbook(pending);
+      const actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
+      server = await bounded((signal) => adapter.readChat(pending.target, signal));
+      if (!actual || !jsonEqual(actual, desired) || server.worldbookName !== pending.worldbookName
+        || adapter.capture().worldbookName !== pending.worldbookName || !hasOwnCompletion(server.message, pending)) {
+        throw new Error('首轮已保存，但开局世界书或聊天绑定无法确认，请保留待提交记录检查。');
+      }
+      await finish(pending); return;
+    }
+    const write = { pending, message: createCommittedMessage(pending) };
+    activePending = write;
     requireInitial({ target: pending.target, message: pending.baseline.message, worldbookName: pending.baseline.worldbookName });
     if (pending.baseline.worldbook && await hash(pending.baseline.worldbook) !== pending.baseline.worldbookHash) {
       throw new Error('待提交记录中的原世界书快照不一致，请保留原文检查。');
@@ -221,19 +237,19 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     const desired = await createOwnedWorldbook(pending);
     assertCurrent();
     let actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
-    requireBaseline(pending, server); requireBaseline(pending, adapter.capture());
+    requireBaseline(write, server); requireBaseline(write, adapter.capture());
     await checkSource(pending);
     emit({ type: 'progress', message: '正在保存当前聊天的开局设定。' });
     if (!actual) {
       await bounded(() => adapter.createEmptyWorldbook(pending.worldbookName));
       // Creation and content persistence are two distinct writes. An interruption
       // here leaves an unowned object; retries must select a new attempt/name.
-      requireBaseline(pending, adapter.capture());
+      requireBaseline(write, adapter.capture());
       await bounded(() => adapter.writeWorldbook(pending.worldbookName, desired));
       actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
     }
     if (!actual || !jsonEqual(actual, desired)) throw new Error('目标世界书缺少可验证的本次所有权或正文，请换一本书重试。');
-    requireBaseline(pending, adapter.capture());
+    requireBaseline(write, adapter.capture());
     await checkSource(pending);
     if (adapter.capture().worldbookName !== pending.worldbookName) {
       try { await bounded(() => adapter.bindWorldbook(pending.worldbookName)); }
@@ -244,19 +260,19 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     try { await bounded(() => adapter.saveChat()); }
     catch { assertCurrent(); }
     server = await bounded((signal) => adapter.readChat(pending.target, signal));
-    requireBaseline(pending, server);
+    requireBaseline(write, server);
     if (server.worldbookName !== pending.worldbookName) throw new Error('聊天世界书绑定保存结果待确认，请重试。');
-    requireBaseline(pending, adapter.capture());
+    requireBaseline(write, adapter.capture());
     emit({ type: 'progress', message: '正在保存首轮并检查服务端结果。' });
     try {
-      await bounded(() => adapter.setMessage(pending.target, pending.firstText, expectedData(pending), expectedExtra(pending)));
+      await bounded(() => adapter.setMessage(pending.target, write.message));
       await bounded(() => adapter.saveChat());
     } catch {
       assertCurrent(); // Unknown save result is resolved below, never assumed failed.
     }
     server = await bounded((signal) => adapter.readChat(pending.target, signal));
-    if (server.worldbookName !== pending.worldbookName || !isCommittedMessage(server.message, pending)) {
-      requireBaseline(pending, server);
+    if (server.worldbookName !== pending.worldbookName || !isCommittedMessage(server.message, write.message)) {
+      requireBaseline(write, server);
       throw new Error('保存结果待确认。开局设定已保留，请继续提交同一份首轮。');
     }
     actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));

@@ -90,3 +90,9 @@ A missing Workshop server at the chosen origin produces the creator's recoverabl
 directory failure state. It does not establish catalog authorization acceptance;
 that is covered by the separate Workshop bridge journey. Likewise, this browser
 matrix does not establish TauriTavern device acceptance or a Production release.
+
+Each seeded opening has two swipes and starts on the second one. The suite
+checks that the inactive swipe's text, variables and native metadata survive
+initialization, and that the active swipe retains its metadata wrapper while
+merging the completion marker into its nested extra. This catches helper API
+behavior that a single-swipe fixture cannot reveal.

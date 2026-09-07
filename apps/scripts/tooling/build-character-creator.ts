@@ -55,8 +55,8 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
   const payload = encodeInlinePayload(`${javascript}\n${boot}`);
   const styles = encodeInlinePayload(css);
   return `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>重塑仙缘${debug ? ' · 本地演示' : ''}</title>
-<style>html,body{margin:0;padding:0;background:#101917;color:#f3efe5}#daoyuan-character-creator{min-height:100vh}</style>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="robots" content="noindex,nofollow"><title>重塑仙缘${debug ? ' · 本地演示' : ''}</title>
+<style>html,body{margin:0;padding:0;background:#101917;color:#f3efe5}html{scroll-padding-block:1rem 8rem}#daoyuan-character-creator{min-height:100vh}</style>
 ${debug ? '<script src="./vue.runtime.global.prod.js"></script>' : ''}</head><body>
 <div id="daoyuan-character-creator" role="region" aria-label="重塑仙缘">正在展开这段仙缘…</div>
 <script>(function(){

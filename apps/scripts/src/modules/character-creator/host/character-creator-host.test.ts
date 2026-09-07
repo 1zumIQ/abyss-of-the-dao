@@ -1,17 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { createCharacterCreatorSession } from './character-creator-host';
-import { createTavernOpeningAdapter, type OpeningWorldbook } from './tavern-adapter';
+import { createTavernOpeningAdapter, messageValues, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
 import { OPENING_OWNERSHIP_KEY } from '../persistence/contracts';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
-async function hostFixture(version = '5.3.0') {
-  const original = { mes: '[重塑仙缘]', is_user: false, swipe_id: 0, swipes: ['[重塑仙缘]'],
-    variables: [{ stat_data: createUnstartedStatData(), engine_metadata: { revision: 2 } }],
-    extra: { unrelated: { note: '保留' } }, send_date: '2026-09-06' };
+async function hostFixture(version = '5.3.0', swipeId = 0) {
+  const extra = { unrelated: { note: '保留' } };
+  const original = { mes: '[重塑仙缘]', is_user: false, swipe_id: swipeId, swipes: ['[重塑仙缘]', '其它备用开场'],
+    variables: [
+      { stat_data: createUnstartedStatData(), engine_metadata: { revision: 2 } },
+      { stat_data: createUnstartedStatData(), engine_metadata: { revision: 9 } },
+    ],
+    swipe_info: [
+      { send_date: '2026-09-06', gen_started: 100, gen_finished: 200, model: 'active-model', extra: clone(extra) },
+      { send_date: '2026-09-05', gen_started: 20, gen_finished: 50, model: 'other-model', extra: { unrelated: { note: '旧开场' } } },
+    ],
+    extra, send_date: '2026-09-06', gen_started: 100, gen_finished: 200 };
+  if (swipeId === 1) {
+    original.swipes.reverse(); original.variables.reverse(); original.swipe_info.reverse();
+  }
   const context = {
     characterId: 0, groupId: null,
     characters: [{ name: `《道渊》v${version.slice(0, 3)}`, avatar: 'card.png', chat: 'chat-one',
@@ -58,12 +69,6 @@ async function hostFixture(version = '5.3.0') {
     },
     createWorldbook: async (name: string) => { if (books.has(name)) return false; books.set(name, { entries: {} }); return true; },
     rebindChatWorldbook: async (_current: string, name: string) => { context.chatMetadata.world_info = name; await context.saveChat(); },
-    setChatMessages: async (messages: { message: string; data: typeof original.variables[0]; extra: typeof original.extra }[], options: unknown) => {
-      expect(options).toEqual({ refresh: 'none' });
-      const update = messages[0]!; const message = context.chat[0]!;
-      message.mes = update.message; message.swipes[0] = update.message;
-      message.variables[0] = update.data; message.extra = update.extra;
-    },
     generate: async (input: { preset_name: string; overrides: unknown }) => {
       state.generated += 1;
       expect(input.preset_name).toBe('in_use');
@@ -86,7 +91,65 @@ async function hostFixture(version = '5.3.0') {
     switchChat: () => { context.characters[0]!.chat = 'chat-two'; for (const listener of events.get('chat_id_changed') ?? []) listener(); } };
 }
 
+async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>) {
+  const setItem = Storage.prototype.setItem;
+  const storageFailure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (value.includes('"pending":null') && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
+    setItem.call(this, key, value);
+  });
+  await expect(f.host.start(f.draft, 4)).rejects.toThrow('空间不足');
+  expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
+  storageFailure.mockRestore();
+}
+
 describe('real Tavern boundary opening flow', () => {
+  it.each([0, 1])('preserves every other swipe and native metadata when committing swipe %s', async (swipeId) => {
+    const f = await hostFixture('5.3.0', swipeId);
+    const baseline = clone(f.context.chat[0]!);
+    await f.host.start(f.draft, 4);
+    const saved = f.server()[1] as typeof baseline;
+    const otherId = 1 - swipeId;
+    expect(saved.swipes).toHaveLength(2); expect(saved.variables).toHaveLength(2); expect(saved.swipe_info).toHaveLength(2);
+    expect(saved.swipes[otherId]).toBe(baseline.swipes[otherId]);
+    expect(saved.variables[otherId]).toEqual(baseline.variables[otherId]);
+    expect(saved.swipe_info[otherId]).toEqual(baseline.swipe_info[otherId]);
+    expect(saved.swipe_info[swipeId]).toMatchObject(baseline.swipe_info[swipeId]!);
+    expect(saved.swipe_info[swipeId]!.extra).toEqual(saved.extra);
+    expect(saved.swipe_info[swipeId]!.extra).toHaveProperty(OPENING_OWNERSHIP_KEY);
+    expect(saved.variables[swipeId]!.engine_metadata).toEqual(baseline.variables[swipeId]!.engine_metadata);
+    expect(saved.swipes[swipeId]).toBe(saved.mes);
+    expect(saved).toMatchObject({ swipe_id: swipeId, send_date: baseline.send_date,
+      gen_started: baseline.gen_started, gen_finished: baseline.gen_finished, extra: baseline.extra });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('preserves record-shaped variables and their non-target keys', async () => {
+    const f = await hostFixture();
+    const variables = { '0': clone(f.context.chat[0]!.variables[0]!),
+      '1': { otherSwipe: '保留' }, extension: { privateState: '保留' } };
+    Object.assign(f.context.chat[0]!, { variables }); await f.context.saveChat();
+    await f.host.start(f.draft, 4);
+    const saved = await f.adapter.readChat(f.host.target!, new AbortController().signal);
+    expect(Array.isArray(saved.message.variables)).toBe(false);
+    expect(saved.message.variables).toMatchObject({ '1': variables['1'], extension: variables.extension });
+    expect(messageValues(saved.message)).toMatchObject({ engine_metadata: variables['0'].engine_metadata,
+      stat_data: { 主角: { 姓名: '青.禾' } } });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each<{ label: string; mutate: (message: OpeningMessage) => void }>([
+    { label: 'native swipe metadata', mutate: (message) => { message.swipe_info = []; } },
+    { label: 'active native extra wrapper', mutate: (message) => { message.swipe_info = [message.extra!, {}]; } },
+    { label: 'non-target variables', mutate: (message) => { message.variables = [messageValues(message), {}]; } },
+    { label: 'non-target swipe text', mutate: (message) => { message.swipes = [message.mes]; } },
+  ])('retains pending when persisted $label was lost', async ({ mutate }) => {
+    const f = await hostFixture(); const readChat = f.adapter.readChat;
+    f.adapter.readChat = async (...args) => {
+      const result = await readChat(...args);
+      if (result.message.extra?.[OPENING_OWNERSHIP_KEY]) mutate(result.message);
+      return result;
+    };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('外部修改');
+    expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0); f.host.dispose();
+  });
   it.each(['5.2.0', '5.3.0'])('persists %s first turn, MVU and a lossless private book before refresh', async (version) => {
     const f = await hostFixture(version);
     await f.host.start(f.draft, 4);
@@ -144,6 +207,7 @@ describe('real Tavern boundary opening flow', () => {
     const f = await hostFixture();
     Object.assign(f.context.chat[0]!, { gen_started: undefined, gen_finished: undefined });
     Object.assign(f.context.chat[0]!.extra, { gen_started: undefined, gen_finished: undefined });
+    await f.context.saveChat();
     await f.host.start(f.draft, 4);
     expect(f.state.reloads).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
@@ -199,14 +263,7 @@ describe('real Tavern boundary opening flow', () => {
   });
   it('clears stale pending after its durable completion marker without rewriting MVU postprocessing', async () => {
     const f = await hostFixture();
-    const setItem = Storage.prototype.setItem;
-    const storageFailure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-      if (value.includes('"pending":null') && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
-      setItem.call(this, key, value);
-    });
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('空间不足');
-    expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
-    storageFailure.mockRestore();
+    await leaveCompletedPending(f);
     const message = f.context.chat[0]!;
     message.mes += '\n\n<StatusPlaceHolderImpl/>'; message.swipes[0] = message.mes;
     message.variables[0]!.stat_data.主角.生命 = 87;
@@ -217,6 +274,44 @@ describe('real Tavern boundary opening flow', () => {
     expect(resumed.pending()).toBeNull();
     expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books);
     expect(f.state.reloads).toBe(1); resumed.dispose();
+  });
+  it.each(['missing', 'content', 'ownership', 'retained content'])('keeps completed pending when its worldbook has %s damage', async (damage) => {
+    const f = await hostFixture(); await leaveCompletedPending(f);
+    const pending = f.host.pending()!;
+    const book = f.books.get(pending.worldbookName)!;
+    const owned = Object.values(book.entries).find((entry) => entry.comment === '开局设定')!;
+    if (damage === 'missing') f.books.delete(pending.worldbookName);
+    else if (damage === 'content') owned.content = '外部修改的开局';
+    else if (damage === 'ownership') owned.extra = {};
+    else book.entries['9']!.content = '外部修改的原书条目';
+    const persisted = f.server(); const books = clone([...f.books.entries()]);
+    f.host.dispose();
+    const resumed = createCharacterCreatorSession(f.adapter, window);
+    await expect(resumed.resume()).rejects.toThrow('世界书或聊天绑定无法确认');
+    expect(resumed.pending()).toEqual(pending); expect(f.state.reloads).toBe(0);
+    expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books); resumed.dispose();
+  });
+  it.each(['persisted', 'unsaved', 'during worldbook read'])('keeps completed pending after an external %s rebinding', async (timing) => {
+    const f = await hostFixture(); await leaveCompletedPending(f);
+    const pending = f.host.pending()!;
+    if (timing === 'during worldbook read') {
+      const readWorldbook = f.adapter.readWorldbook;
+      f.adapter.readWorldbook = async (...args) => {
+        const book = await readWorldbook(...args);
+        f.context.chatMetadata.world_info = 'shared'; await f.context.saveChat();
+        return book;
+      };
+    } else {
+      f.context.chatMetadata.world_info = 'shared';
+      if (timing === 'persisted') await f.context.saveChat();
+    }
+    const persistedMessage = f.server()[1]; const books = clone([...f.books.entries()]);
+    f.host.dispose();
+    const resumed = createCharacterCreatorSession(f.adapter, window);
+    await expect(resumed.resume()).rejects.toThrow('世界书或聊天绑定无法确认');
+    expect(resumed.pending()).toEqual(pending); expect(f.state.reloads).toBe(0);
+    expect(f.context.chatMetadata.world_info).toBe('shared');
+    expect(f.server()[1]).toEqual(persistedMessage); expect([...f.books.entries()]).toEqual(books); resumed.dispose();
   });
   it('uses the outer Tavern owner and shares one submission across real nested message frames', async () => {
     const f = await hostFixture();
