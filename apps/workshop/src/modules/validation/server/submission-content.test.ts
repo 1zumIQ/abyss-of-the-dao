@@ -4,7 +4,7 @@ import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   projectAuthoringDraftToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
-  submissionContentEnvelopeSchemaV1,
+  submissionContentEnvelopeSchemaV2,
   submissionReviewQueueSummaryCodec,
   validationExecutionReportDataSchemaV1,
 } from '@/modules/validation/domain';
@@ -188,13 +188,13 @@ describe('validation snapshot submission normalization', () => {
       createValidValidationSnapshot(),
     );
     if (!result.success) throw new Error('Expected valid projection');
-    expect(submissionContentEnvelopeSchemaV1.parse({
-      schemaVersion: 1,
+    expect(submissionContentEnvelopeSchemaV2.parse({
+      schemaVersion: 2,
       data: result.data,
       future: true,
-    })).toEqual({ schemaVersion: 1, data: result.data });
-    expect(submissionContentEnvelopeSchemaV1.safeParse({
-      schemaVersion: 2,
+    })).toEqual({ schemaVersion: 2, data: result.data });
+    expect(submissionContentEnvelopeSchemaV2.safeParse({
+      schemaVersion: 3,
       data: result.data,
     }).success).toBe(false);
   });
@@ -207,8 +207,8 @@ describe('validation snapshot submission normalization', () => {
     const data = projected.data;
     const firstAssetId = Object.keys(data.assets)[0];
 
-    expect(submissionContentEnvelopeSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(submissionContentEnvelopeSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         ...data,
         package: {
@@ -217,16 +217,16 @@ describe('validation snapshot submission normalization', () => {
         },
       },
     }).success).toBe(false);
-    expect(submissionContentEnvelopeSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(submissionContentEnvelopeSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         ...data,
         summary: 'x'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
     if (firstAssetId) {
-      expect(submissionContentEnvelopeSchemaV1.safeParse({
-        schemaVersion: 1,
+      expect(submissionContentEnvelopeSchemaV2.safeParse({
+        schemaVersion: 2,
         data: {
           ...data,
           assets: {

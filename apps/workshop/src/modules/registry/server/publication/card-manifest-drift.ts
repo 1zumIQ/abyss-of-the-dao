@@ -85,15 +85,18 @@ async function projectTrustedCardManifest(
 }
 
 function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV1[] {
-  return index.packages.map((pkg) => {
+  return index.packages.map((pkg): TrustedPackageV1 => {
     const type = pkg.availability === 'available'
       ? pkg.type
       : packageType(pkg.packageId);
+    const releases = pkg.availability === 'available'
+      ? pkg.releases.filter(release => release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries > 0)
+      : pkg.releases.filter(release => Object.keys(release.dependencies).length > 0);
     return {
       availability: 'available',
       id: pkg.packageId,
       type,
-      releases: pkg.releases.map((release) => ({
+      releases: releases.map((release) => ({
         availability: 'available',
         version: release.version,
         artifactSha256: release.artifact.sha256,
@@ -103,7 +106,7 @@ function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV1
         entries: [],
       })),
     };
-  });
+  }).filter(pkg => pkg.releases.length > 0);
 }
 
 function releaseCandidate(

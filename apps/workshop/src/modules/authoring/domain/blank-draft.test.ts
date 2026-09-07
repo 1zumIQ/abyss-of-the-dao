@@ -15,10 +15,12 @@ describe('blank Workshop authoring draft', () => {
       dependencies: {},
       conflicts: {},
       entries: {},
+      openingPresets: {},
       ordering: {
         worldbookOrder: [],
         regexOrder: [],
         styleOrder: [],
+        openingPresetOrder: [],
       },
       readme: null,
       styles: {},

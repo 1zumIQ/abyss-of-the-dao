@@ -18,6 +18,8 @@ import {
   type UpdateDraftEntryCommandV1,
 } from '@/modules/authoring/domain/entry-mutations';
 import {
+  updateDraftOpeningPresets,
+  type UpdateDraftOpeningPresetsCommandV2,
   createDraftStyle,
   deleteDraftStyle,
   reorderDraftStyles,
@@ -36,11 +38,12 @@ import {
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain/contracts';
 import {
+  requireWorkshopAuthoringOpeningPresetsSize,
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@/modules/authoring/domain/section-size';
-import type { AuthoringDraftSliceAddressV1 } from '@/modules/content/domain/draft-slices';
+import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
@@ -59,11 +62,11 @@ import {
 } from './persistence';
 
 const BASIC_SLICE = [{ kind: 'basic', itemKey: '' }] as const satisfies
-  readonly AuthoringDraftSliceAddressV1[];
+  readonly AuthoringDraftSliceAddressV2[];
 const README_SLICE = [{ kind: 'readme', itemKey: '' }] as const satisfies
-  readonly AuthoringDraftSliceAddressV1[];
+  readonly AuthoringDraftSliceAddressV2[];
 const ORDERING_SLICE = [{ kind: 'ordering', itemKey: '' }] as const satisfies
-  readonly AuthoringDraftSliceAddressV1[];
+  readonly AuthoringDraftSliceAddressV2[];
 
 const EMPTY_IDENTITY_DELTA = Object.freeze({
   createdEntryIds: Object.freeze([]),
@@ -75,7 +78,7 @@ const EMPTY_IDENTITY_DELTA = Object.freeze({
 function styleSlices(
   path: string,
   includeOrdering = false,
-): readonly AuthoringDraftSliceAddressV1[] {
+): readonly AuthoringDraftSliceAddressV2[] {
   return includeOrdering
     ? [{ kind: 'style', itemKey: path }, ...ORDERING_SLICE]
     : [{ kind: 'style', itemKey: path }];
@@ -84,7 +87,7 @@ function styleSlices(
 function entrySlices(
   entryIds: readonly string[],
   includeOrdering = false,
-): readonly AuthoringDraftSliceAddressV1[] {
+): readonly AuthoringDraftSliceAddressV2[] {
   return [
     ...entryIds.map((itemKey) => ({ kind: 'entry' as const, itemKey })),
     ...(includeOrdering ? ORDERING_SLICE : []),
@@ -401,5 +404,17 @@ export async function reorderWorkshopDraftEntries(
       identityDelta: EMPTY_IDENTITY_DELTA,
       result: null,
     }),
+  }, options.profile)).savedDraft;
+}
+
+export async function updateWorkshopDraftOpeningPresets(actor: WorkshopActor, transaction: WorkshopDatabaseTransaction, command: UpdateDraftOpeningPresetsCommandV2, options: WorkshopSectionMutationOptions = {}): Promise<SavedAuthoringDraft> {
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+  requireWorkshopAuthoringOpeningPresetsSize({
+    openingPresets: command.data.openingPresets,
+    openingPresetOrder: command.data.openingPresetOrder,
+  });
+  return (await mutate(transaction, {
+    actor, draftId: command.data.draftId, expectedRevision: command.data.expectedRevision,
+    reduce: (currentDraft) => ({ draft: updateDraftOpeningPresets(currentDraft, command.data), changedSlices: [{ kind: 'opening_presets', itemKey: '' }], identityDelta: EMPTY_IDENTITY_DELTA, result: null }),
   }, options.profile)).savedDraft;
 }

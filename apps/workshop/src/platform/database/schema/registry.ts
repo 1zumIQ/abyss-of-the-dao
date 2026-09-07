@@ -136,7 +136,7 @@ export const workshopRegistryPublicationRequests = pgTable(
     check(
       'workshop_registry_requests_source',
       sql`${versionedObjectEnvelopeCheck(table.sourceEnvelope)}
-        and ${table.sourceEnvelope} ->> 'schemaVersion' = '1'
+        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2')
         and ${sha256Check(table.sourceHash)}`,
     ),
     check(
@@ -337,6 +337,15 @@ export const workshopRegistryObjects = pgTable(
         and ${table.pathname} = 'workshop-static/registry/v1/indexes/'
           || ${table.canonicalSha256} || '.json'
       ) or (
+        ${table.kind}::text = 'opening_directory'
+        and ${table.releasePublicationId} is null
+        and ${table.plannedReleaseId} is null
+        and ${table.pathname} = 'workshop-static/registry/v1/opening-directories/'
+          || ${table.canonicalSha256} || '.json'
+        and ${table.contentEncoding} is null
+        and ${table.canonicalSha256} = ${table.representationSha256}
+        and ${table.canonicalByteLength} = ${table.representationByteLength}
+      ) or (
         ${table.kind} = 'release_document'
         and ${table.releasePublicationId} is not null
         and ${table.plannedReleaseId} is not null
@@ -374,6 +383,8 @@ export const workshopRegistryObjects = pgTable(
       .on(table.environment, table.storeIdentity, table.pathname),
     unique('workshop_registry_objects_content_identity_unique')
       .on(table.environment, table.kind, table.canonicalSha256),
+    unique('workshop_registry_objects_id_environment_unique')
+      .on(table.objectId, table.environment),
     unique('workshop_registry_objects_snapshot_identity_unique').on(
       table.objectId,
       table.environment,
@@ -413,6 +424,7 @@ export const workshopRegistrySnapshots = pgTable(
     generation: bigint('generation', { mode: 'bigint' }).notNull(),
     sourceHash: text('source_hash').notNull(),
     indexObjectId: uuid('index_object_id').notNull(),
+    openingDirectoryObjectId: uuid('opening_directory_object_id'),
     indexPathname: text('index_pathname').notNull(),
     indexSha256: text('index_sha256').notNull(),
     indexByteLength: bigint('index_byte_length', { mode: 'number' }).notNull(),
@@ -543,6 +555,11 @@ export const workshopRegistrySnapshots = pgTable(
         workshopRegistryObjects.canonicalSha256,
         workshopRegistryObjects.canonicalByteLength,
       ],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'workshop_registry_snapshots_opening_directory_fk',
+      columns: [table.openingDirectoryObjectId, table.environment],
+      foreignColumns: [workshopRegistryObjects.objectId, workshopRegistryObjects.environment],
     }).onDelete('restrict'),
     unique('workshop_registry_snapshots_request_unique').on(table.requestId),
     unique('workshop_registry_snapshots_generation_unique')

@@ -5,7 +5,7 @@ import type {
   SubmittedVersionV1,
   ValidationExecutionReportDataV1,
   ValidationRunReadModelV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
   WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
 
@@ -81,7 +81,7 @@ export type ClaimedValidationRun = Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  snapshot: ValidationSnapshotDataV1;
+  snapshot: ValidationSnapshotDataV2;
   attemptCount: number;
   canRetry: boolean;
   deadlineAt: Date;
@@ -156,7 +156,7 @@ export type ValidationSubmissionCandidate = Readonly<{
   validationRunId: string;
   snapshotId: string;
   snapshotHash: string;
-  snapshot: ValidationSnapshotDataV1;
+  snapshot: ValidationSnapshotDataV2;
   rulesetVersion: string;
   reportHash: string;
   report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;

@@ -28,6 +28,7 @@ import { prePublicationCandidateResolutionSchemaV1 } from '@/modules/resolution/
 import {
   passingValidationExecutionReportSchemaV1,
   submissionContentEnvelopeSchemaV1,
+  submissionContentCodec,
   ValidationExecutionReportSchemaVersion,
   validationRulesetVersionSchema,
 } from '@/modules/validation/domain';
@@ -257,7 +258,7 @@ export const reviewValidationEvidenceSchemaV1 = z.strictObject({
   }
 });
 
-export const reviewSubmissionDetailReadModelSchemaV1 = z.object({
+const reviewSubmissionDetailReadModelBaseSchemaV1 = z.object({
   submission: reviewQueueItemSchemaV1,
   content: submissionContentEnvelopeSchemaV1,
   validationReport: createEnvelopeSchema(
@@ -268,7 +269,12 @@ export const reviewSubmissionDetailReadModelSchemaV1 = z.object({
   diff: reviewDiffDataSchemaV1,
   resolutionEvidence: prePublicationCandidateResolutionSchemaV1,
   validationEvidence: reviewValidationEvidenceSchemaV1,
-}).superRefine(({ submission, content, validationReport, decision, diff }, context) => {
+});
+const reviewSubmissionDetailReadModelBaseSchemaV2 = reviewSubmissionDetailReadModelBaseSchemaV1.extend({ content: submissionContentCodec.decodedSchema });
+function refineReviewSubmissionLineage(
+  { submission, content, validationReport, decision, diff }: z.infer<typeof reviewSubmissionDetailReadModelBaseSchemaV1> | z.infer<typeof reviewSubmissionDetailReadModelBaseSchemaV2>,
+  context: z.RefinementCtx,
+) {
   const report = validationReport.data;
   if (
     content.data.package.id !== submission.packageId
@@ -325,7 +331,11 @@ export const reviewSubmissionDetailReadModelSchemaV1 = z.object({
       message: 'Review decision must match the immutable submission lineage',
     });
   }
-});
+}
+
+export const reviewSubmissionDetailReadModelSchemaV1 = reviewSubmissionDetailReadModelBaseSchemaV1.superRefine(refineReviewSubmissionLineage);
+export const reviewSubmissionDetailReadModelSchemaV2 = reviewSubmissionDetailReadModelBaseSchemaV2.superRefine(refineReviewSubmissionLineage);
+export type ReviewSubmissionDetailReadModelV2 = z.infer<typeof reviewSubmissionDetailReadModelSchemaV2>;
 
 export const submissionRejectionReadModelSchemaV1 = z.object({
   decisionId: reviewDecisionIdSchema,

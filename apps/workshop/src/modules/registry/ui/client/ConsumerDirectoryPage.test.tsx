@@ -171,6 +171,7 @@ const exactRelease = {
   publisher: null,
   availability: 'available' as const,
   contentCounts: {
+    openingPresets: 0,
     worldbook: 1,
     character: 0,
     regex: 0,

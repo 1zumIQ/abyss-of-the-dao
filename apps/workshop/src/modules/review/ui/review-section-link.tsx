@@ -2,13 +2,13 @@
 
 import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
 
-import type { ReviewSubmissionSectionQueryV1 } from '@/modules/review/domain';
+import type { ReviewSubmissionSectionQueryV2 } from '@/modules/review/domain';
 import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 import { ReviewNavigationLink } from './review-navigation-link';
 
 export type ReviewSectionSelect = (
-  query: ReviewSubmissionSectionQueryV1 | null,
+  query: ReviewSubmissionSectionQueryV2 | null,
 ) => void;
 
 /**
@@ -22,7 +22,7 @@ export function ReviewSectionLink({
   submissionId,
   ...props
 }: Readonly<{
-  query: ReviewSubmissionSectionQueryV1 | null;
+  query: ReviewSubmissionSectionQueryV2 | null;
   submissionId: string;
   onSelectSection: ReviewSectionSelect;
 }> & Omit<

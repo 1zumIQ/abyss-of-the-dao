@@ -3,11 +3,13 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
 
 import {
   assetIdSchema,
   assetPathSchemaV1,
   authoringDraftEnvelopeSchemaV1,
+  authoringDraftCodec,
   blobIdSchema,
   characterEntrySchemaV1,
   dlcPackageSchemaV1,
@@ -31,10 +33,10 @@ import {
 
 import {
   validationAssetSourceSchemaV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from './contracts';
 
-export const SubmissionContentSchemaVersion = 1 as const;
+export const SubmissionContentSchemaVersion = 2 as const;
 export const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
 export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 
@@ -70,13 +72,15 @@ const packageIdSchemaV1 = z.union([
  * authoring snapshots. Keeping this projection boundary versioned prevents
  * release diff reconstruction from copying normalization rules.
  */
-export const submissionProjectionSourceSchemaV1 = z.strictObject({
+const submissionProjectionSourceBaseSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
   baseReleaseId: z.uuidv7().nullable(),
   draft: authoringDraftEnvelopeSchemaV1,
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
-}).superRefine((source, context) => {
+});
+const submissionProjectionSourceBaseSchemaV2 = z.strictObject({ ...submissionProjectionSourceBaseSchemaV1.shape, draft: authoringDraftCodec.decodedSchema });
+function refineSubmissionProjectionSource(source: z.infer<typeof submissionProjectionSourceBaseSchemaV1> | z.infer<typeof submissionProjectionSourceBaseSchemaV2>, context: z.RefinementCtx): void {
   if (!source.packageId.startsWith(`${source.packageType}:`)) {
     context.addIssue({
       code: 'custom',
@@ -137,7 +141,10 @@ export const submissionProjectionSourceSchemaV1 = z.strictObject({
       });
     }
   }
-});
+}
+export const submissionProjectionSourceSchemaV1 = submissionProjectionSourceBaseSchemaV1.superRefine(refineSubmissionProjectionSource);
+export const submissionProjectionSourceSchemaV2 = submissionProjectionSourceBaseSchemaV2.superRefine(refineSubmissionProjectionSource);
+
 
 export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
@@ -163,16 +170,31 @@ export const submissionContentDataSchemaV1 = z.object({
 });
 
 export const submissionContentEnvelopeSchemaV1 = createEnvelopeSchema(
-  SubmissionContentSchemaVersion,
+  1,
   submissionContentDataSchemaV1,
 );
 
+export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
+  dependencies: z.record(labelSchema, semverRangeSchema),
+  entries: z.record(entryIdSchema, submissionEntrySchemaV1),
+  openingPresets: openingPresetContentMapSchema,
+  ordering: submissionContentDataSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
+}).superRefine((content, context) => {
+  const presets = Object.keys(content.openingPresets);
+  if (Object.keys(content.entries).length + presets.length === 0) context.addIssue({ code: 'custom', path: ['openingPresets'], message: 'A submission must contain runtime content or an opening preset' });
+  if (Object.keys(content.entries).length > 0 && Object.keys(content.dependencies).length === 0) context.addIssue({ code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
+  const order = content.ordering.openingPresetOrder;
+  if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(content.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
+});
+export const submissionContentEnvelopeSchemaV2 = createEnvelopeSchema(2, submissionContentDataSchemaV2);
 export const submissionContentCodec = createVersionedEnvelopeCodec({
   schemaVersion: SubmissionContentSchemaVersion,
-  dataSchema: submissionContentDataSchemaV1,
-  persistedSchema: submissionContentEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  dataSchema: submissionContentDataSchemaV2,
+  persistedSchema: z.union([submissionContentEnvelopeSchemaV1, submissionContentEnvelopeSchemaV2]),
+  migrate: (persisted) => persisted.schemaVersion === 2 ? persisted.data : { ...persisted.data, openingPresets: {}, ordering: { ...persisted.data.ordering, openingPresetOrder: [] } },
 });
+export type SubmissionContentDataV2 = z.infer<typeof submissionContentDataSchemaV2>;
+
 
 /**
  * Bounded immutable projection used by review queue pages. Full submission
@@ -285,7 +307,8 @@ function normalizeEntry(entry: DraftEntryV1): unknown {
   };
 }
 
-type SubmissionProjectionSourceV1 = z.infer<typeof submissionProjectionSourceSchemaV1>;
+
+type SubmissionProjectionSourceV1 = z.infer<typeof submissionProjectionSourceSchemaV2>;
 
 function packageIdentity(source: SubmissionProjectionSourceV1): unknown {
   const { draft } = source;
@@ -315,13 +338,13 @@ export type SubmissionProjectionIssue = Readonly<{
 }>;
 
 export type SubmissionContentProjection =
-  | Readonly<{ success: true; data: SubmissionContentDataV1 }>
+  | Readonly<{ success: true; data: SubmissionContentDataV2 }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }>;
 
 export function projectAuthoringDraftToSubmissionContent(
-  rawSource: z.input<typeof submissionProjectionSourceSchemaV1>,
+  rawSource: z.input<typeof submissionProjectionSourceSchemaV2>,
 ): SubmissionContentProjection {
-  const parsedSource = submissionProjectionSourceSchemaV1.safeParse(rawSource);
+  const parsedSource = submissionProjectionSourceSchemaV2.safeParse(rawSource);
   if (!parsedSource.success) {
     return Object.freeze({
       success: false,
@@ -339,6 +362,7 @@ export function projectAuthoringDraftToSubmissionContent(
     tags: [...draft.tags],
     dependencies: { ...draft.dependencies },
     conflicts: { ...draft.conflicts },
+    openingPresets: draft.openingPresets,
     entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
       [entryId, normalizeEntry(entry)]
     ))),
@@ -346,6 +370,7 @@ export function projectAuthoringDraftToSubmissionContent(
       worldbookOrder: [...draft.ordering.worldbookOrder],
       regexOrder: [...draft.ordering.regexOrder],
       styleOrder: [...draft.ordering.styleOrder],
+      openingPresetOrder: [...draft.ordering.openingPresetOrder],
     },
     readme: draft.readme,
     styles: { ...draft.styles },
@@ -358,17 +383,20 @@ export function projectAuthoringDraftToSubmissionContent(
       }]
     ))),
   };
-  const parsed = submissionContentDataSchemaV1.safeParse(candidate);
+  const parsed = submissionContentDataSchemaV2.safeParse(candidate);
   if (parsed.success) {
     return Object.freeze({ success: true, data: parsed.data });
   }
-  return Object.freeze({
-    success: false,
-    issues: parsed.error.issues.map((issue) => Object.freeze({
-      path: [...issue.path],
-      message: issue.message,
-    })),
-  });
+  const issues: SubmissionProjectionIssue[] = parsed.error.issues.map((issue) => Object.freeze({
+    path: [...issue.path], message: issue.message,
+  }));
+  // Object-level Zod refinements do not run after an invalid entry member.
+  // Preserve the independently knowable dependency error in the all-findings projection.
+  if (Object.keys(draft.entries).length > 0 && Object.keys(draft.dependencies).length === 0
+    && !issues.some((issue) => issue.path[0] === 'dependencies')) {
+    issues.push({ path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
+  }
+  return Object.freeze({ success: false, issues: Object.freeze(issues) });
 }
 
 /**
@@ -377,7 +405,7 @@ export function projectAuthoringDraftToSubmissionContent(
  * field so the ruleset can attach stable locators instead of failing fast.
  */
 export function projectValidationSnapshotToSubmissionContent(
-  snapshot: ValidationSnapshotDataV1,
+  snapshot: ValidationSnapshotDataV2,
 ): SubmissionContentProjection {
   return projectAuthoringDraftToSubmissionContent({
     packageId: snapshot.packageId,

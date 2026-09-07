@@ -19,9 +19,10 @@
     "release:script:preview": "tsx tooling/release-script-assets.ts --channel preview",
     "test:e2e:streaming-perf": "playwright test -c playwright.streaming-perf.config.ts",
     "preview": "next start --hostname 127.0.0.1 --port 3002",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && vue-tsc --noEmit -p tsconfig.vue.json",
     "lint": "eslint src tooling vitest.config.ts next.config.mjs --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "test:unit": "vitest run --config vitest.config.ts",
+    "build:character-creator": "tsx tooling/build-character-creator.ts"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
@@ -32,7 +33,8 @@
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "uuid": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/cli": "workspace:*",
@@ -55,6 +57,10 @@
     "vercel": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "wrangler": "catalog:",
+    "vue": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "vue-tsc": "catalog:",
+    "@types/jsdom": "catalog:"
   }
 }

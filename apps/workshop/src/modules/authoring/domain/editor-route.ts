@@ -1,6 +1,7 @@
 export type WorkshopDraftEditorSection =
   | 'basic'
   | 'entries'
+  | 'opening-presets'
   | 'assets'
   | 'relations'
   | 'readme'

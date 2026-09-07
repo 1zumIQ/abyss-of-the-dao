@@ -6,13 +6,14 @@ import { z } from 'zod';
 
 import {
   authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
   draftEntrySchemaV1,
   draftStylePathSchemaV1,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftDataV2,
 } from './draft';
 import { entryIdSchema, normalizedTextSchema } from './primitives';
 
-export const AuthoringDraftSliceSchemaVersion = 1 as const;
+export const AuthoringDraftSliceSchemaVersion = 2 as const;
 
 const fixedDraftSliceKindSchema = z.enum([
   'basic',
@@ -37,20 +38,26 @@ export const authoringDraftSliceAddressSchemaV1 = z.discriminatedUnion('kind', [
   }),
 ]);
 
+export const authoringDraftSliceAddressSchemaV2 = z.union([
+  authoringDraftSliceAddressSchemaV1,
+  z.strictObject({ kind: z.literal('opening_presets'), itemKey: z.literal('') }),
+]);
+export type AuthoringDraftSliceAddressV2 = z.infer<typeof authoringDraftSliceAddressSchemaV2>;
+
 const authoringDraftSliceDataSchemaV1 = z.discriminatedUnion('present', [
   z.strictObject({ present: z.literal(false) }),
   z.strictObject({ present: z.literal(true), value: z.unknown() }),
 ]);
 
 const authoringDraftSliceEnvelopeSchemaV1 = createEnvelopeSchema(
-  AuthoringDraftSliceSchemaVersion,
+  1,
   authoringDraftSliceDataSchemaV1,
 );
 
 export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSliceSchemaVersion,
   dataSchema: authoringDraftSliceDataSchemaV1,
-  persistedSchema: authoringDraftSliceEnvelopeSchemaV1,
+  persistedSchema: z.union([authoringDraftSliceEnvelopeSchemaV1, createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1)]),
   migrate: (persisted) => persisted.data,
 });
 
@@ -63,19 +70,19 @@ export type AuthoringDraftSliceDataV1 = z.infer<
 >;
 
 const basicDraftSliceValueSchemaV1 = z.strictObject({
-  version: authoringDraftDataSchemaV1.shape.version,
-  displayName: authoringDraftDataSchemaV1.shape.displayName,
-  summary: authoringDraftDataSchemaV1.shape.summary,
-  tags: authoringDraftDataSchemaV1.shape.tags,
+  version: authoringDraftDataSchemaV2.shape.version,
+  displayName: authoringDraftDataSchemaV2.shape.displayName,
+  summary: authoringDraftDataSchemaV2.shape.summary,
+  tags: authoringDraftDataSchemaV2.shape.tags,
 });
 
 const relationsDraftSliceValueSchemaV1 = z.strictObject({
-  dependencies: authoringDraftDataSchemaV1.shape.dependencies,
-  conflicts: authoringDraftDataSchemaV1.shape.conflicts,
+  dependencies: authoringDraftDataSchemaV2.shape.dependencies,
+  conflicts: authoringDraftDataSchemaV2.shape.conflicts,
 });
 
 export function parseAuthoringDraftSlice(
-  address: AuthoringDraftSliceAddressV1,
+  address: AuthoringDraftSliceAddressV2,
   data: AuthoringDraftSliceDataV1,
 ) {
   if (!data.present) {
@@ -116,7 +123,7 @@ export function parseAuthoringDraftSlice(
         kind: 'readme',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV1.shape.readme.parse(data.value),
+        value: authoringDraftDataSchemaV2.shape.readme.parse(data.value),
       });
     case 'ordering':
       return Object.freeze({
@@ -125,12 +132,14 @@ export function parseAuthoringDraftSlice(
         present: true,
         value: authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
       });
+    case 'opening_presets':
+      return Object.freeze({ kind: 'opening_presets', itemKey: '', present: true, value: z.object({ openingPresets: authoringDraftDataSchemaV2.shape.openingPresets, openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder }).parse(data.value) });
     case 'assets':
       return Object.freeze({
         kind: 'assets',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV1.shape.assets.parse(data.value),
+        value: authoringDraftDataSchemaV2.shape.assets.parse(data.value),
       });
     case 'entry':
       return Object.freeze({
@@ -154,8 +163,8 @@ export type ParsedAuthoringDraftSliceV1 = ReturnType<
 >;
 
 export function readAuthoringDraftSlice(
-  draft: AuthoringDraftDataV1,
-  address: AuthoringDraftSliceAddressV1,
+  draft: AuthoringDraftDataV2,
+  address: AuthoringDraftSliceAddressV2,
 ): AuthoringDraftSliceDataV1 {
   switch (address.kind) {
     case 'basic':
@@ -179,7 +188,9 @@ export function readAuthoringDraftSlice(
     case 'readme':
       return { present: true, value: draft.readme };
     case 'ordering':
-      return { present: true, value: draft.ordering };
+      return { present: true, value: { worldbookOrder: draft.ordering.worldbookOrder, regexOrder: draft.ordering.regexOrder, styleOrder: draft.ordering.styleOrder } };
+    case 'opening_presets':
+      return { present: true, value: { openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder } };
     case 'assets':
       return { present: true, value: draft.assets };
     case 'entry': {
@@ -198,9 +209,9 @@ export function readAuthoringDraftSlice(
 }
 
 export function applyAuthoringDraftSlice(
-  draft: AuthoringDraftDataV1,
+  draft: AuthoringDraftDataV2,
   slice: ParsedAuthoringDraftSliceV1,
-): AuthoringDraftDataV1 {
+): AuthoringDraftDataV2 {
   if (!slice.present) {
     if (slice.kind === 'entry') {
       const entries = { ...draft.entries };
@@ -222,7 +233,9 @@ export function applyAuthoringDraftSlice(
     case 'readme':
       return { ...draft, readme: slice.value };
     case 'ordering':
-      return { ...draft, ordering: slice.value };
+      return { ...draft, ordering: { ...draft.ordering, ...slice.value } };
+    case 'opening_presets':
+      return { ...draft, openingPresets: slice.value.openingPresets, ordering: { ...draft.ordering, openingPresetOrder: slice.value.openingPresetOrder } };
     case 'assets':
       return { ...draft, assets: slice.value };
     case 'entry':

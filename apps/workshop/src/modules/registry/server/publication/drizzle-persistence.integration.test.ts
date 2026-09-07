@@ -81,6 +81,7 @@ function releasePublishedSource(input: Readonly<{
     tags: ['utility'] as ['utility'],
     publishedAt,
     counts: {
+      openingPresets: 0,
       dependencies: Object.keys(dependencies).length,
       conflicts: Object.keys(conflicts).length,
       worldbookEntries: 1,
@@ -348,6 +349,23 @@ async function publishObject(
 }
 
 describe('Drizzle Registry publication persistence', () => {
+  it('requires the fenced opening directory object before a snapshot can become ready', async () => {
+    await seedReleasePublication();
+    await inTransaction(transaction => persistence.prepareRequest(transaction, releaseRequestInput(ids.request1, ids.document1, 'opening-ready-closure')));
+    const claimed = await claim(ids.claim1, ids.request1);
+    if (claimed.status !== 'claimed') throw new Error('Expected claim');
+    const fence = {requestId: ids.request1, claimToken: ids.claim1};
+    const directory = {objectId: ids.index2, pathname: `workshop-static/registry/v1/opening-directories/${'d'.repeat(64)}.json`, sha256: 'd'.repeat(64), byteLength: 65};
+    const plan = await inTransaction(transaction => persistence.planIndexSnapshot(transaction, {fence, indexObjectId: ids.index1, snapshotId: ids.snapshot1, indexSha256, indexByteLength: 512, openingDirectory: directory}));
+    expect(plan.snapshot.openingDirectoryObjectId).toBe(directory.objectId);
+    await publishObject(fence, ids.document1);
+    await publishObject(fence, plan.indexObject.objectId);
+    const ready = () => inTransaction(transaction => persistence.recordSnapshotReady(transaction, {fence, snapshotId: ids.snapshot1, descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration)}));
+    await expect(ready()).rejects.toMatchObject({code: 'state_conflict'});
+    await publishObject(fence, directory.objectId);
+    await expect(ready()).resolves.toMatchObject({status: 'ready', openingDirectoryObjectId: directory.objectId});
+  });
+
   it('prepares an exact request and ReleaseDocument ledger idempotently', async () => {
     await seedReleasePublication();
     const input = {

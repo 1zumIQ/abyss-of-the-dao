@@ -20,7 +20,7 @@ import {
   type SubmittedVersionV1,
   type ValidationAssetSourceV1,
   type ValidationExecutionReportDataV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
   type WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
 import {
@@ -167,7 +167,7 @@ type ValidationSnapshotPersistenceRow = Readonly<{
 
 function decodeSnapshotRow(
   row: ValidationSnapshotPersistenceRow,
-): ValidationSnapshotDataV1 {
+): ValidationSnapshotDataV2 {
   return decodeValidationSnapshotWithLineage(row.contentEnvelope, {
     snapshotHash: row.snapshotHash,
     payloadBytes: row.payloadBytes,
@@ -770,7 +770,7 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('SOURCE_BINDING_INVALID');
       }
 
-      let baseRelease: ValidationSnapshotDataV1['baseRelease'] = null;
+      let baseRelease: ValidationSnapshotDataV2['baseRelease'] = null;
       let inheritedAssetSources: Readonly<Record<string, ValidationAssetSourceV1>> = {};
       if (workflow.baseReleaseId !== null) {
         const inherited = await loadInheritedReleaseValidationProjection(
@@ -1015,7 +1015,7 @@ export function createDrizzleWorkshopValidationPersistence(
         run.snapshotId,
       ));
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      let snapshot: ValidationSnapshotDataV1;
+      let snapshot: ValidationSnapshotDataV2;
       try {
         snapshot = decodeValidationSnapshotWithLineage(
           snapshotRow.contentEnvelope,
@@ -1210,7 +1210,7 @@ export function createDrizzleWorkshopValidationPersistence(
       ));
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
 
-      let snapshot: ValidationSnapshotDataV1;
+      let snapshot: ValidationSnapshotDataV2;
       try {
         snapshot = decodeSnapshotRow(snapshotRow);
       } catch {
@@ -1441,7 +1441,7 @@ export function createDrizzleWorkshopValidationPersistence(
 
       for (const candidateRow of candidates) {
         const run = candidateRow.run;
-        let snapshot: ValidationSnapshotDataV1;
+        let snapshot: ValidationSnapshotDataV2;
         try {
           snapshot = decodeSnapshotRow({
             contentEnvelope: candidateRow.snapshotEnvelope,

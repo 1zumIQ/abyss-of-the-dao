@@ -67,6 +67,7 @@ import {
   importWorkshopDraftEntries,
   reorderWorkshopDraftEntries,
   reorderWorkshopDraftStyles,
+  updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftBasic,
   updateWorkshopDraftEntry,
   updateWorkshopDraftReadme,
@@ -865,6 +866,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     tags: ['story'] as ['story'],
     publishedAt: '2026-07-19T00:00:00.000Z',
     counts: {
+      openingPresets: 0,
       dependencies: 1,
       conflicts: 0,
       worldbookEntries: 1,
@@ -1890,7 +1892,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({
       rows: [entryId, regexEntryId].sort().map((itemKey) => ({
         item_key: itemKey,
-        value_envelope: { schemaVersion: 1, data: { present: false } },
+        value_envelope: { schemaVersion: 2, data: { present: false } },
       })),
     });
   });
@@ -3496,5 +3498,26 @@ describe('Drizzle Workshop authoring persistence', () => {
       { rowMode: 'object' },
     );
     expect(Number(packages.rows[0]?.count)).toBe(1);
+  });
+});
+
+
+describe('inline opening preset authoring persistence', () => {
+  it('saves a preset-only package and preserves it through an old scoped edit with revision CAS', async () => {
+    await createInitialDraft();
+    const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
+    const openingPresets = { [presetId]: { displayName: '山中人', scope: 'partial' as const, values: { protagonist: { identity: '来自山林' } } } };
+    const saved = await inTransaction((transaction) => updateWorkshopDraftOpeningPresets(actor, transaction, { schemaVersion: 2, data: { draftId, expectedRevision: 0, openingPresets, openingPresetOrder: [presetId] } }));
+    expect(saved.revision).toBe(1);
+    const first = await readDraft();
+    expect(first.draft.openingPresets).toEqual(openingPresets);
+    expect(first.draft.entries).toEqual({});
+    expect(first.draft.dependencies).toEqual({});
+    await inTransaction((transaction) => updateWorkshopDraftBasic(actor, transaction, { schemaVersion: 1, data: { draftId, expectedRevision: 1, version: '1.0.0', displayName: '新标题', summary: '保留预设', tags: [] } }));
+    const second = await readDraft();
+    expect(second.draft.openingPresets).toEqual(openingPresets);
+    expect(second.draft.ordering.openingPresetOrder).toEqual([presetId]);
+    await expect(inTransaction((transaction) => updateWorkshopDraftOpeningPresets(actor, transaction, { schemaVersion: 2, data: { draftId, expectedRevision: 1, openingPresets: {}, openingPresetOrder: [] } }))).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
+    expect((await readDraft()).draft.openingPresets).toEqual(openingPresets);
   });
 });

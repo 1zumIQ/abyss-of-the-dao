@@ -296,6 +296,34 @@ function createImageService(attachedAt: Date) {
 }
 
 describe('DLC private image reference lock order', () => {
+  it('preserves opening presets and their ordering while attaching a private image', async () => {
+    const presetId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac37201';
+    const preset = { displayName: '青丘', scope: 'partial' as const, values: { protagonist: { race: '狐族' } } };
+    const updated = await inTransaction((transaction) => applyDraftUpdate(transaction, {
+      actor: admin, draftId, expectedRevision: 0,
+    }, ({ lockedDraft }) => ({
+      draft: { ...lockedDraft.draft, openingPresets: { [presetId]: preset }, ordering: { ...lockedDraft.draft.ordering, openingPresetOrder: [presetId] } },
+      changedSlices: [{ kind: 'opening_presets', itemKey: '' }, { kind: 'ordering', itemKey: '' }],
+      identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
+      result: null,
+    })));
+    expect(updated.ok).toBe(true);
+    const readOpeningSlices = () => database.query(`
+      select kind, value_envelope, value_hash, value_bytes from workshop_authoring_draft_slices
+      where draft_id = $1 and kind in ('opening_presets', 'ordering') order by kind
+    `, [draftId], { rowMode: 'object' });
+    const before = await readOpeningSlices();
+    await seedReadyPrivateImage({ ownerProfileId: profileId, uploadIntentId: newUploadIntentId,
+      clientRequestId: newClientRequestId, privateObjectId: newPrivateObjectId, leaseId: newLeaseId, sha256: '2'.repeat(64) });
+    const result = await inTransaction((transaction) => createImageService(new Date()).attachImage(admin, transaction, {
+      schemaVersion: 1, data: { draftId, uploadIntentId: newUploadIntentId, expectedRevision: 1,
+        operation: { kind: 'create', label: 'Portrait', path: 'assets/portrait.webp' } },
+    }));
+    expect(result.data.revision).toBe(2);
+    expect(before.rows).toHaveLength(2);
+    expect(JSON.stringify(before.rows)).toContain('狐族');
+    expect(await readOpeningSlices()).toEqual(before);
+  });
   it('rolls back attachment when the database deadline elapsed after its timestamp was captured',
     async () => {
       const attachedAt = new Date();

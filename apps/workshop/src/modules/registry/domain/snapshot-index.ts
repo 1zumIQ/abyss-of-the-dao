@@ -1,3 +1,4 @@
+import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/catalog/opening/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
@@ -43,6 +44,7 @@ import {
   registryReleaseDocumentLocatorSchemaV1,
   registryReleaseThumbnailLocatorSchemaV1,
   registrySha256Schema,
+  registryOpeningDirectoryLocatorSchemaV1,
 } from './snapshot-common';
 import {
   identifyRegistryCanonicalJson,
@@ -157,6 +159,7 @@ function addAvailablePackageIssues(
     releases: readonly z.infer<typeof registryAvailablePackageReleaseSchemaV1>[];
   }>,
   context: z.RefinementCtx,
+  current = false,
 ): void {
   const versions = new Set<string>();
   value.releases.forEach((release, index) => {
@@ -175,11 +178,13 @@ function addAvailablePackageIssues(
         message: 'PackageRelease versions must use descending SemVer order',
       });
     }
+    const openingPresets = 'openingPresets' in release.counts ? Number(release.counts.openingPresets) : 0;
+    const runtimeCount = release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries;
     addRegistryRelationIssues({
       packageId: value.packageId,
       dependencies: release.dependencies,
       conflicts: release.conflicts,
-    }, context, ['releases', index]);
+    }, context, ['releases', index], !current || runtimeCount > 0);
     if (
       release.counts.dependencies !== Object.keys(release.dependencies).length
       || release.counts.conflicts !== Object.keys(release.conflicts).length
@@ -194,6 +199,7 @@ function addAvailablePackageIssues(
       release.counts.worldbookEntries
         + release.counts.characterEntries
         + release.counts.regexEntries
+        + openingPresets
       < 1
     ) {
       context.addIssue({
@@ -281,8 +287,56 @@ export const registryPackageSchemaV1 = z.union([
   registryWithdrawnPackageSchemaV1,
 ]);
 
-const registryIndexObjectSchemaV1 = z.strictObject({
+export const registryAvailablePackageReleaseSchemaV2 = z.union([
+  registryAvailableReleaseSchemaV1.safeExtend({ counts: registryReleasePresentationShapeV1.counts.extend({
+    dependencies: z.number().int().nonnegative().safe(), openingPresets: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE).safe(),
+  }) }),
+  registryYankedReleaseSchemaV1.safeExtend({ counts: registryReleasePresentationShapeV1.counts.extend({
+    dependencies: z.number().int().nonnegative().safe(), openingPresets: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE).safe(),
+  }) }),
+]);
+const availablePackageShapeV2 = { ...availablePackageShapeV1, releases: z.array(registryAvailablePackageReleaseSchemaV2).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE) };
+export const registryAvailablePackageSchemaV2 = z.union([
+  z.strictObject({ ...availablePackageShapeV2, packageId: dlcPackageSchemaV1.shape.id, type: z.literal('dlc'), publisher: z.null() })
+    .superRefine((value, ctx) => addAvailablePackageIssues(value, ctx, true)),
+  z.strictObject({ ...availablePackageShapeV2, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV1 })
+    .superRefine((value, ctx) => {
+      addAvailablePackageIssues(value, ctx, true);
+      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+    }),
+]);
+// Tombstones do not carry runtime counts; empty relations can represent pure data history.
+const registryWithdrawnPackageSchemaV2 = z.strictObject({
+  packageId: z.union([dlcPackageSchemaV1.shape.id, modPackageSchemaV1.shape.id]), availability: z.literal('withdrawn'),
+  releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+}).superRefine((value, ctx) => {
+  value.releases.forEach((release, index) => {
+    if (index > 0 && semver.compare(value.releases[index - 1].version, release.version) <= 0) ctx.addIssue({code: 'custom', path: ['releases', index, 'version'], message: 'Withdrawn releases must use unique descending SemVer order'});
+    addRegistryRelationIssues({ packageId: value.packageId, ...release }, ctx, ['releases', index], false);
+  });
+});
+export { registryWithdrawnPackageSchemaV2 };
+export const registryPackageSchemaV2 = z.union([registryAvailablePackageSchemaV2, registryWithdrawnPackageSchemaV2]);
+const registryIndexObjectSchemaV2 = z.strictObject({
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  cardManifests: z.array(registryCardManifestSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  packages: z.array(registryPackageSchemaV2).max(REGISTRY_INDEX_MAX_PACKAGES),
+  openingDirectory: registryOpeningDirectoryLocatorSchemaV1,
+}).superRefine(addRegistryIndexIssues);
+export const registryIndexCurrentSchema = z.strictObject({...registryIndexObjectSchemaV2.shape, openingDirectory: registryOpeningDirectoryLocatorSchemaV1.nullable()}).superRefine(addRegistryIndexIssues);
+export const registryIndexWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
+  registryIndexObjectSchemaV2, {maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES},
+);
+export type RegistryAvailablePackageReleaseV2 = z.infer<typeof registryAvailablePackageReleaseSchemaV2>;
+export type RegistryAvailablePackageV2 = z.infer<typeof registryAvailablePackageSchemaV2>;
+export type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
+export type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
+export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPackageV2 {
+  return pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: {...release.counts, openingPresets: 0} })) };
+}
+
+const registryIndexObjectSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(1),
   cardManifests: z.array(registryCardManifestSchemaV1)
     .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageSchemaV1)
@@ -402,16 +456,16 @@ export type RegistryAvailablePackageV1 = z.infer<
 >;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
 export type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
-export type RegistryIndexWireSchemaVersion = RegistryIndexWireV1['schemaVersion'];
-export type RegistryIndex = RegistryIndexWireV1;
+export type RegistryIndexWireSchemaVersion = 1 | 2;
+export type RegistryIndex = Omit<RegistryIndexWireV2, 'openingDirectory'> & { openingDirectory: RegistryIndexWireV2['openingDirectory'] | null };
 export type DecodedRegistryIndex = Readonly<{
   sourceSchemaVersion: RegistryIndexWireSchemaVersion;
   current: RegistryIndex;
 }>;
 
 export function projectRegistryWithdrawnPackageV1(
-  pkg: RegistryAvailablePackageV1,
-): Extract<RegistryPackageV1, { availability: 'withdrawn' }> {
+  pkg: RegistryAvailablePackageV1 | RegistryAvailablePackageV2,
+): Extract<RegistryPackageV2, { availability: 'withdrawn' }> {
   return {
     packageId: pkg.packageId,
     availability: 'withdrawn',
@@ -426,8 +480,10 @@ export function projectRegistryWithdrawnPackageV1(
 
 export function decodeRegistryAvailablePackage(
   input: unknown,
-): RegistryAvailablePackageV1 {
-  return registryAvailablePackageSchemaV1.parse(input);
+): RegistryAvailablePackageV2 {
+  const current = registryAvailablePackageSchemaV2.safeParse(input);
+  if (current.success) return current.data;
+  return normalizeRegistryPackageV1(registryAvailablePackageSchemaV1.parse(input)) as RegistryAvailablePackageV2;
 }
 
 function requireRegistryIndexSchemaVersion(input: unknown): number {
@@ -438,20 +494,20 @@ function requireRegistryIndexSchemaVersion(input: unknown): number {
   return probe.schemaVersion;
 }
 
-function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 {
-  const parsed = registryIndexWireSchemaV1.safeParse(input);
+function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 | RegistryIndexWireV2 {
+  const parsed = z.union([registryIndexWireSchemaV1, registryIndexWireSchemaV2]).safeParse(input);
   if (parsed.success) return parsed.data;
 
   const schemaVersion = requireRegistryIndexSchemaVersion(input);
   if (
-    schemaVersion !== RegistryIndexSchemaVersion
+    schemaVersion !== 1 && schemaVersion !== RegistryIndexSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
       'registry-index',
       schemaVersion,
     );
   }
-  return registryIndexWireSchemaV1.parse(input);
+  return registryIndexWireSchemaV2.parse(input);
 }
 
 export function decodeRegistryIndexVersionedWire(
@@ -460,7 +516,7 @@ export function decodeRegistryIndexVersionedWire(
   const persisted = decodeRegistryIndexPersistedWire(input);
   return Object.freeze({
     sourceSchemaVersion: persisted.schemaVersion,
-    current: persisted,
+    current: persisted.schemaVersion === 1 ? { ...persisted, schemaVersion: 2 as const, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null } : persisted,
   });
 }
 
@@ -471,5 +527,5 @@ export function decodeRegistryIndexWire(input: unknown): RegistryIndex {
 export function identifyRegistryIndex(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  return identifyRegistryCanonicalJson(registryIndexWireSchemaV1, input);
+  return identifyRegistryCanonicalJson(z.union([registryIndexWireSchemaV1, registryIndexWireSchemaV2]), input);
 }

@@ -13,7 +13,6 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
@@ -54,7 +53,7 @@ const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
 });
 
 async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
-  const index = decodeRegistryIndexWire({
+  const index = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{

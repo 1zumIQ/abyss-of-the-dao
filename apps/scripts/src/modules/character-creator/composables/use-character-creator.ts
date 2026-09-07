@@ -1,0 +1,154 @@
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
+import type { Mode, OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
+import type { AtomicField } from '@daoyuan/catalog/opening/directory';
+import {
+  applyOpeningAtom, applyOpeningPreset, createOpeningDraft, rememberOpeningUndo,
+  switchOpeningMode, undoOpeningChange, validateOpeningStart,
+  type OpeningApplyOptions, type OpeningApplyResult, type OpeningDraft,
+} from '@daoyuan/catalog/opening/rules';
+import type { CharacterCreatorHost } from '../host/character-creator-host';
+import type { OpeningDirectoryClient } from '../directory/client';
+
+export type CharacterCreatorOptions = { host: CharacterCreatorHost; directoryClient: OpeningDirectoryClient; workshopOrigin: string };
+type Proposal = (resolutions?: OpeningApplyOptions['resolutions']) => OpeningApplyResult;
+
+export function useCharacterCreator(options: CharacterCreatorOptions) {
+  const { host, directoryClient } = options;
+  const draft = shallowRef<OpeningDraft>(host.initialDraft?.values ?? createOpeningDraft());
+  const step = ref(host.initialDraft?.step ?? 0);
+  const gallery = ref(!host.initialDraft);
+  const selectedCompanion = ref<number | undefined>(draft.value.companions.length ? 0 : undefined);
+  const directory = shallowRef(directoryClient.getSnapshot());
+  const saved = ref(Boolean(host.initialDraft));
+  const saveError = ref<string | null>(host.initialError);
+  const blockingError = ref<string | null>(host.initialError);
+  const status = ref('');
+  const busy = ref(false);
+  const pending = shallowRef(host.pending());
+  const targetChanged = ref(false);
+  const externalChange = ref(false);
+  const history = shallowRef<OpeningDraft[]>([]);
+  const conflict = shallowRef<{ result: OpeningApplyResult; propose: Proposal; label: string } | null>(null);
+  const skipped = shallowRef<OpeningApplyResult['skipped']>([]);
+  const issues = computed(() => [
+    ...validateOpeningStart(draft.value),
+    ...validateOpeningRandomState(host.target?.coreVersion ?? '5.3.0', draft.value),
+  ]);
+  const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function reportError(error: unknown) { status.value = error instanceof Error ? error.message : '操作未完成，请重试。'; }
+  function flush() {
+    clearTimeout(timer);
+    if (!host.target || blockingError.value || externalChange.value || targetChanged.value || pending.value) return;
+    try { host.saveDraft(draft.value, step.value); saved.value = true; saveError.value = null; }
+    catch (error) { saved.value = false; saveError.value = error instanceof Error ? error.message : '草稿尚未保存，请导出备份。'; }
+  }
+  function edit(update: (next: OpeningDraft) => void, remember = false) {
+    if (!canEdit.value) return;
+    const previous = draft.value;
+    const next = structuredClone(previous);
+    update(next);
+    if (remember) history.value = rememberOpeningUndo(history.value, previous);
+    draft.value = next;
+    if (remember) flush();
+  }
+  function commit(result: OpeningApplyResult, label: string) {
+    skipped.value = result.skipped;
+    if (result.changed) {
+      if (result.previous) history.value = rememberOpeningUndo(history.value, result.previous);
+      draft.value = result.draft;
+      selectedCompanion.value = draft.value.companions.length ? Math.min(selectedCompanion.value ?? 0, draft.value.companions.length - 1) : undefined;
+      status.value = `${label}，可撤销。`;
+      flush();
+    } else status.value = result.skipped.length ? '这些内容不适用于当前模式或人物，草稿未改变。' : '已保留当前内容，草稿未改变。';
+  }
+  function propose(proposal: Proposal, label: string) {
+    if (!canEdit.value) return;
+    try {
+      const result = proposal();
+      if (result.conflicts.length) conflict.value = { result, propose: proposal, label };
+      else commit(result, label);
+    } catch (error) { reportError(error); }
+  }
+  function applyPreset(preset: OpeningPresetData) {
+    const current = draft.value;
+    const companionIndex = selectedCompanion.value;
+    propose((resolutions) => applyOpeningPreset(current, preset, { companionIndex, resolutions }), preset.scope === 'complete' ? '已载入开局' : '已应用组合');
+    gallery.value = false;
+  }
+  function applyAtom(field: AtomicField, value: unknown, target: 'protagonist' | 'companion' = 'protagonist') {
+    const current = draft.value;
+    const companionIndex = selectedCompanion.value;
+    propose((resolutions) => applyOpeningAtom(current, field, value, { companionIndex, target, resolutions }), '已选用预设内容');
+  }
+  function resolveConflicts(resolutions: Readonly<Record<string, 'keep' | 'replace'>>) {
+    const active = conflict.value;
+    if (!active) return;
+    try { commit(active.propose(resolutions), active.label); conflict.value = null; }
+    catch (error) { reportError(error); }
+  }
+  function changeMode(mode: Mode) {
+    if (!canEdit.value) return;
+    try { commit(switchOpeningMode(draft.value, mode), '已切换模式'); }
+    catch (error) { reportError(error); }
+  }
+  function undo() {
+    if (!canEdit.value) return;
+    const result = undoOpeningChange(history.value);
+    if (!result.draft) return;
+    draft.value = result.draft;
+    history.value = result.history;
+    status.value = '已撤销上一次更改。';
+    skipped.value = [];
+    flush();
+  }
+  async function run(action: 'start' | 'resume' | 'retry') {
+    if (busy.value || targetChanged.value || blockingError.value || externalChange.value) return;
+    if (action === 'start') {
+      step.value = 4; gallery.value = false;
+      if (issues.value.length) { status.value = '请先完成总览中的待修正项。'; return; }
+    }
+    flush();
+    if (saveError.value) { status.value = saveError.value; return; }
+    busy.value = true;
+    try {
+      if (action === 'start') await host.start(draft.value, step.value);
+      else if (action === 'resume') await host.resume();
+      else await host.retryWithNewWorldbook();
+      status.value = '开局已完成，可以继续故事了。';
+    } catch (error) { reportError(error); }
+    finally { pending.value = host.pending(); busy.value = false; }
+  }
+  function reload() {
+    try {
+      const restored = host.reloadDraft();
+      draft.value = restored?.values ?? createOpeningDraft();
+      step.value = restored?.step ?? 0;
+      pending.value = host.pending();
+      history.value = [];
+      externalChange.value = false; blockingError.value = null; saveError.value = null;
+      saved.value = Boolean(restored); status.value = '已重新载入此聊天的草稿。';
+    } catch (error) { reportError(error); }
+  }
+  function reset() {
+    try {
+      host.resetDraft();
+      blockingError.value = null; saveError.value = null; externalChange.value = false;
+      draft.value = createOpeningDraft(); step.value = 0; history.value = []; pending.value = null;
+      status.value = '已重置当前聊天草稿。'; flush();
+    } catch (error) { reportError(error); }
+  }
+  watch([draft, step], () => { saved.value = false; clearTimeout(timer); timer = setTimeout(flush, 400); }, { flush: 'sync' });
+  const unwatchDirectory = directoryClient.subscribe((state) => { directory.value = state; });
+  const unwatchHost = host.subscribe((event) => {
+    status.value = event.message;
+    if (event.type === 'target-changed') { targetChanged.value = true; clearTimeout(timer); conflict.value = null; }
+    if (event.type === 'storage-conflict') { externalChange.value = true; saved.value = false; clearTimeout(timer); }
+  });
+  onBeforeUnmount(() => { clearTimeout(timer); flush(); unwatchDirectory(); unwatchHost(); });
+  return { draft, step, gallery, selectedCompanion, directory, saved, saveError, blockingError, status,
+    busy, pending, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
+    edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError };
+}

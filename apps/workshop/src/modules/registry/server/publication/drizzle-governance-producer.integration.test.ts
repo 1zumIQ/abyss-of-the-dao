@@ -63,6 +63,7 @@ const frozenRelease = {
   tags: ['utility'] as ['utility'],
   publishedAt,
   counts: {
+    openingPresets: 0,
     dependencies: 1,
     conflicts: 0,
     worldbookEntries: 1,

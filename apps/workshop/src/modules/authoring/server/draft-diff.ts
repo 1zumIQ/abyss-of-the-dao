@@ -114,6 +114,8 @@ export function projectAuthoringDraftForReviewDiff(
   ];
   return reviewDiffProjectionSchemaV1.parse({
     package: packageProjection(source),
+    openingPresets: source.draft.openingPresets,
+    openingPresetOrder: source.draft.ordering.openingPresetOrder,
     relations: [
       ...relationProjection(source.draft.dependencies, 'dependency'),
       ...relationProjection(source.draft.conflicts, 'conflict'),

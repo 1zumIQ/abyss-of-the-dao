@@ -5,13 +5,13 @@ import { defineRule } from '@daoyuan/rule-engine/engine';
 
 import type {
   ValidationRuleFindingV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { packageLocator, ruleFinding } from './helpers';
 
 export const characterInjectionDependencyRule = defineRule<
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
   ValidationRuleFindingV1
 >({
   ruleId: 'character.injection-dependency',

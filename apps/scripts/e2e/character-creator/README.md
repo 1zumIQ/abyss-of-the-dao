@@ -1,0 +1,92 @@
+# Isolated real Tavern acceptance
+
+This suite runs the checked-in SillyTavern 1.18.0 server and the checked-in
+JS-Slash-Runner 4.9.3 distribution. It does not replace `window.SillyTavern`,
+`TavernHelper`, `Mvu`, `fetch`, message writes, or worldbook writes. Playwright is
+an automatic test runner here; it is distinct from a separate CUA visual review.
+
+Use commands from `apps/scripts`. Supply an existing, matching SillyTavern 1.18.0
+`node_modules` installation. Only dependencies are linked; no existing Tavern
+configuration, users, chats, cards, secrets, backups, or extensions are copied.
+
+```sh
+OPENING_TAVERN_NODE_MODULES=/absolute/path/to/SillyTavern/node_modules \
+  ./node_modules/.bin/tsx e2e/character-creator/serve-fixture.ts
+```
+
+The process prints a `fixture.json` path and starts Tavern on
+`http://127.0.0.1:18765` plus an OpenAI-compatible model stub on a dynamically
+assigned loopback port. It keeps the server alive. Stop only this process with
+Ctrl-C when finished. All runtime output, data, configuration and webpack caches
+live under its fresh `daoyuan-opening-tavern-*` temporary directory. Port 8000 and
+project preview ports 3000–3002 are not used.
+
+Start the separate signed-directory bridge fixture from `apps/workshop` with
+`NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts`.
+It listens only on `127.0.0.1:18766`; its cookie gate and signed publication data
+are local fixtures, while its bridge runtime and HTTP handler are production code.
+Then build the real creator Regex and seed its full JSON into the disposable cards:
+
+```sh
+./node_modules/.bin/tsx tooling/build-character-creator.ts \
+  --workshop-origin http://127.0.0.1:18766 \
+  --out-dir /tmp/daoyuan-character-creator-local
+./node_modules/.bin/tsx e2e/character-creator/seed-fixture.ts \
+  /absolute/path/to/fixture.json \
+  /tmp/daoyuan-character-creator-local/character-creator.regex.json
+OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
+  ./node_modules/.bin/playwright test \
+  -c e2e/character-creator/playwright.config.ts --max-failures=1
+```
+
+Seeding recreates only the fixture cards and their `opening-fixed`,
+`opening-generated`, `opening-control`, `opening-visual`, and `opening-recovery` chats. Reseed before
+rerunning the matrix because a successfully started chat must refuse a second
+opening. Previously created private books are retained in this disposable
+instance; the creator never deletes or overwrites them to make a test pass.
+
+The cards retain the original MVU and ZOD scripts. Their original read-only CDN
+imports must be reachable. Other card scripts are disabled in the isolated
+copies to exclude unrelated Wiki and configuration-assistant effects. The helper's
+own CDN dependencies also remain intact. No model credentials are imported. The
+local model stub serves both ordinary and streaming completion responses and
+records requests under the temporary fixture root; generation still crosses the
+real helper and Tavern backend APIs.
+
+The matrix exercises v52/v53 fixed and generated openings. Each case uses the
+actual compiled Regex and visible editor controls, independently reads
+`/api/chats/get` and `/api/worldinfo/get`, verifies source-book and control-chat
+preservation, waits for the native chat refresh, checks the active chat identity,
+and reads the completion marker again after refresh. It saves creator profile,
+overview and completed-chat screenshots plus initial and final service readbacks.
+Traces and screenshots go to a fresh `/tmp/daoyuan-opening-tavern-playwright-*`
+folder; `OPENING_E2E_OUTPUT` can select a specific output directory.
+
+The recovery case rejects one HTTP write for a newly created worldbook's body
+with a 503 response. It then refreshes the real Tavern page and resumes with a
+new owned book, proving that the first turn is generated once, the unowned empty
+book remains untouched, and the original shared book and initial message survive
+the failure. Native generation may add its own empty timed-world-info metadata;
+this is recorded separately from creator initialization writes. No helper or
+host global is replaced for fault injection.
+
+The directory journey loads presets from sources without an installed Workshop
+runtime, then applies complete and atomic values across multiple editor steps.
+Requests are counted per actual Vue/bridge iframe instance. MVU initialization
+can rebuild a message iframe, yielding two real instances and two API reads;
+this is recorded explicitly. Each instance loads at most once, stable step/search/
+selection changes add no requests, and backend cached Index/directory bytes are
+not reread. This is not a claim of one request across every native iframe rebuild.
+
+Native `convertCharacterBook`, `saveWorldInfo`, `selectCharacterById`, and
+`openCharacterChat` are used only for isolated fixture preparation. MVU
+initialization can populate the disabled source `[initvar]` entry: both source
+cards specify encounter cooldown 20, and the shared ZOD clamps it to 15 after
+registration. The creator recognizes both exact original initial shapes, as well
+as the reset default 0, while rejecting progressed data and other cooldowns.
+The creator's submitted clean initial state uses the reset default 0.
+
+A missing Workshop server at the chosen origin produces the creator's recoverable
+directory failure state. It does not establish catalog authorization acceptance;
+that is covered by the separate Workshop bridge journey. Likewise, this browser
+matrix does not establish TauriTavern device acceptance or a Production release.

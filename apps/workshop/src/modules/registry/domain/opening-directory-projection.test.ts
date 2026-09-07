@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { getOpeningAtomicValue, openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
+import { buildOpeningDirectory, type OpeningDirectoryRelease } from './opening-directory-projection';
+
+const completeId = 'entry_00000000-0000-7000-8000-000000000001';
+const partialId = 'entry_00000000-0000-7000-8000-000000000002';
+const packageId = 'mod:pub_v1_00000000000000000000000000000000.openings';
+function release(): OpeningDirectoryRelease {
+  return { packageId, version: '1.0.0', displayName: '青丘合集', openingPresetOrder: [completeId, partialId], openingPresets: {
+    [completeId]: { displayName: '林青开局', scope: 'complete', values: { mode: 'simple', protagonist: {
+      name: '林青', gender: '女', appearance: '', spiritRoot: '火灵根',
+      fortunes: [{ name: '剑骨', description: '剑道通明' }, { name: '福缘', description: '常有机缘' }],
+      techniques: [{ name: '归元诀', description: '凝气归元', proficiency: 0 }, { name: '剑诀', description: '御剑' }],
+    }, companions: [{ name: '洛璃', realm: '金丹', clothing: '青衣' }, { name: '云舒', gender: '女', race: '狐族', clothing: '' }], opening: { kind: 'fixed', text: '你来到山门前。' } } },
+    [partialId]: { displayName: '云裳', scope: 'partial', values: { protagonist: { identity: '散修' }, companion: { clothing: '云纹长衣', abilities: '' } } },
+  } };
+}
+
+describe('opening publication and author-preview projection', () => {
+  it('publishes each parent body once and projects complete plus partial atoms in source order', () => {
+    const directory = buildOpeningDirectory([release()]);
+    expect(directory.data.sources).toEqual([{ packageId, version: '1.0.0', displayName: '青丘合集' }]);
+    expect(directory.data.presets.map((preset) => preset.entryId)).toEqual([completeId, partialId]);
+    expect(directory.data.atoms['protagonist.fortunes']).toEqual([{ presetIndex: 0, itemIndex: 0 }, { presetIndex: 0, itemIndex: 1 }]);
+    expect(directory.data.atoms['protagonist.techniques']).toHaveLength(2);
+    expect(directory.data.atoms.companions).toHaveLength(2);
+    expect(directory.data.atoms['companions.realm']).toEqual([{ presetIndex: 0, itemIndex: 0 }]);
+    expect(directory.data.atoms['companion.clothing']).toEqual([1]);
+    expect(directory.data.atoms['protagonist.appearance']).toBeUndefined();
+    expect(directory.data.atoms['companion.abilities']).toBeUndefined();
+    expect(getOpeningAtomicValue(directory, 'protagonist', 0)).toEqual({ name: '林青', gender: '女', appearance: '', spiritRoot: '火灵根' });
+    expect(getOpeningAtomicValue(directory, 'protagonist.techniques', { presetIndex: 0, itemIndex: 0 })).toEqual({ name: '归元诀', description: '凝气归元', proficiency: 0 });
+    expect(getOpeningAtomicValue(directory, 'companions.realm', { presetIndex: 0, itemIndex: 0 })).toBe('金丹');
+    expect(JSON.stringify(directory).match(/凝气归元/gu)).toHaveLength(1);
+  });
+  it('does not create a protagonist profile candidate from fortunes or techniques alone', () => {
+    const source = release();
+    source.openingPresets = { [partialId]: { displayName: '修行组合', scope: 'partial', values: { protagonist: { fortunes: [{ name: '剑骨', description: '' }] } } } };
+    source.openingPresetOrder = [partialId];
+    const directory = buildOpeningDirectory([source]);
+    expect(directory.data.atoms.protagonist).toBeUndefined();
+    expect(directory.data.atoms['protagonist.fortunes']).toEqual([{ presetIndex: 0, itemIndex: 0 }]);
+  });
+  it('normalizes JSON round trips and rejects wrong coordinate kind, unknown field, out-of-bounds, duplicates and missing refs', () => {
+    const valid = buildOpeningDirectory([release()]);
+    expect(openingDirectorySchemaV1.parse(JSON.parse(JSON.stringify(valid)))).toEqual(valid);
+    const mutations: ((data: Record<string, unknown>) => void)[] = [
+      (atoms) => { atoms['protagonist.name'] = [{ presetIndex: 0, itemIndex: 0 }]; },
+      (atoms) => { atoms['protagonist.fortunes'] = [[0, 0]]; },
+      (atoms) => { atoms['companions.realm'] = [{ presetIndex: 0, itemIndex: 8 }]; },
+      (atoms) => { atoms['protagonist.name'] = [0, 0]; },
+      (atoms) => { atoms['protagonist.name'] = [Number.MAX_SAFE_INTEGER + 1]; },
+      (atoms) => { delete atoms['companions.realm']; },
+      (atoms) => { atoms['protagonist.typo'] = [0]; },
+    ];
+    for (const mutate of mutations) {
+      const invalid = structuredClone(valid);
+      mutate(invalid.data.atoms);
+      expect(openingDirectorySchemaV1.safeParse(invalid).success).toBe(false);
+    }
+    expect(openingDirectorySchemaV1.safeParse({ ...valid, schemaVersion: 2 }).success).toBe(false);
+  });
+  it('injects trusted source identity, sorts sources deterministically and validates release ordering', () => {
+    const first = release();
+    const second = { ...release(), packageId: packageId.replace('.openings', '.zeta'), version: '2.0.0' };
+    expect(buildOpeningDirectory([second, first])).toEqual(buildOpeningDirectory([first, second]));
+    expect(() => buildOpeningDirectory([first, first])).toThrow();
+    expect(() => buildOpeningDirectory([{ ...first, openingPresetOrder: [completeId] }])).toThrow();
+    expect(() => buildOpeningDirectory([{ ...first, openingPresetOrder: [completeId, completeId] }])).toThrow();
+    const injected = release();
+    Reflect.set(injected.openingPresets[completeId]!, 'source', 42);
+    expect(() => buildOpeningDirectory([injected])).toThrow(/source/u);
+  });
+  it('publishes a legal empty directory when the selected latest release has no presets', () => {
+    expect(buildOpeningDirectory([{ ...release(), openingPresets: {}, openingPresetOrder: [] }])).toEqual({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
+  });
+});

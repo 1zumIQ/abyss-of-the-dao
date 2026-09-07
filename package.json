@@ -97,7 +97,8 @@
     "verify:local": "pnpm audit:prod && pnpm check && pnpm --filter @daoyuan/workshop db:check && pnpm --filter @daoyuan/workshop db:verify-rebaseline && pnpm --filter @daoyuan/workshop db:verify-current-lineage && pnpm --filter @daoyuan/workshop verify:resolver-wasm && pnpm --filter @daoyuan/workshop test:e2e:navigation && pnpm build && pnpm test:e2e:workshop-cloudflare-preview && pnpm build:vercel && pnpm --filter @daoyuan/wiki verify:route-runtime-boundaries --assume-fresh && pnpm --filter @daoyuan/workshop verify:next-build-budgets --assume-fresh && pnpm --filter @daoyuan/workshop verify:http-semantics && pnpm --filter @daoyuan/workshop test:e2e:public-production",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
-    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm kill 3003 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev apps/check-ip/.next/dev && pnpm dev"
+    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm kill 3003 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev apps/check-ip/.next/dev && pnpm dev",
+    "build:character-creator": "pnpm --filter @daoyuan/scripts build:character-creator"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

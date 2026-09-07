@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 
 import {
   AuthoringDraftSchemaVersion,
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
   authoringDraftCodec,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -20,7 +20,7 @@ export type EncodedAuthoringDraft = Readonly<{
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
-  data: AuthoringDraftDataV1;
+  data: AuthoringDraftDataV2;
 }>;
 
 export type PersistedAuthoringDraftIntegrity = Readonly<{
@@ -68,12 +68,12 @@ export function decodeAuthoringDraftFromStorage(
 
 export function parseAuthoringDraftForStorage(
   value: unknown,
-): AuthoringDraftDataV1 {
-  return authoringDraftDataSchemaV1.parse(value);
+): AuthoringDraftDataV2 {
+  return authoringDraftDataSchemaV2.parse(value);
 }
 
 export function encodeValidatedAuthoringDraftForStorage(
-  data: AuthoringDraftDataV1,
+  data: AuthoringDraftDataV2,
 ): EncodedAuthoringDraft {
   const envelope: ReturnType<typeof authoringDraftCodec.encode> = Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,

@@ -3,6 +3,7 @@ import {
   copyFile,
   mkdir,
   readFile,
+  writeFile,
 } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -21,6 +22,7 @@ import {
 import { assertRecordedMigrationJournalExactMatch } from './migration-plumbing';
 import {
   readWorkshopMigrationPlan,
+  workshopMigrationJournalSchema,
   workshopMigrationsFolder,
   type WorkshopMigrationPlan,
 } from './migration-contract';
@@ -100,22 +102,42 @@ function assertSamePlan(
 
 /**
  * Freezes one internally consistent view of the committed migration lineage.
+ * An optional prefix isolates the historical baseline from forward migrations.
  * A concurrent journal or SQL edit fails closed instead of mixing two plans.
  */
 export async function freezeWorkshopMigrationLineage(
   destination: string,
+  migrationCount?: number,
 ): Promise<FrozenWorkshopMigrationLineage> {
+  if (migrationCount !== undefined
+      && (!Number.isSafeInteger(migrationCount) || migrationCount < 1)) {
+    throw new Error('Workshop migration prefix count must be a positive integer');
+  }
   const sourcePlanBefore = readWorkshopMigrationPlan();
+  if (migrationCount !== undefined && migrationCount > sourcePlanBefore.length) {
+    throw new Error('Workshop migration prefix exceeds the current lineage');
+  }
+  const selectedPlan = sourcePlanBefore.slice(0, migrationCount);
   const sourceJournalPath = resolve(
     workshopMigrationsFolder,
     'meta/_journal.json',
   );
   const journalBytesBefore = await readFile(sourceJournalPath);
+  let selectedJournalBytes: string | Uint8Array = journalBytesBefore;
+  if (migrationCount !== undefined) {
+    const journal = workshopMigrationJournalSchema.parse(
+      JSON.parse(journalBytesBefore.toString('utf8')) as unknown,
+    );
+    selectedJournalBytes = `${JSON.stringify({
+      ...journal,
+      entries: journal.entries.slice(0, migrationCount),
+    }, null, 2)}\n`;
+  }
 
   await mkdir(resolve(destination, 'meta'), { recursive: true });
   const frozenJournalPath = resolve(destination, 'meta/_journal.json');
-  await copyFile(sourceJournalPath, frozenJournalPath);
-  await Promise.all(sourcePlanBefore.map(({ tag }) => copyFile(
+  await writeFile(frozenJournalPath, selectedJournalBytes);
+  await Promise.all(selectedPlan.map(({ tag }) => copyFile(
     resolve(workshopMigrationsFolder, `${tag}.sql`),
     resolve(destination, `${tag}.sql`),
   )));
@@ -124,9 +146,10 @@ export async function freezeWorkshopMigrationLineage(
   const sourcePlanAfter = readWorkshopMigrationPlan();
   const journalBytesAfter = await readFile(sourceJournalPath);
   const frozenJournalBytes = await readFile(frozenJournalPath);
-  assertSamePlan(sourcePlanBefore, frozenPlan, 'while it was being frozen');
+  assertSamePlan(selectedPlan, frozenPlan, 'while it was being frozen');
   assertSamePlan(sourcePlanBefore, sourcePlanAfter, 'while it was being read');
-  if (sha256(journalBytesBefore) !== sha256(journalBytesAfter)) {
+  if (sha256(journalBytesBefore) !== sha256(journalBytesAfter)
+      || sha256(selectedJournalBytes) !== sha256(frozenJournalBytes)) {
     throw new Error(
       'Workshop migration journal changed while it was being frozen; rerun the verifier',
     );

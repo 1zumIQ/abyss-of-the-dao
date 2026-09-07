@@ -25,8 +25,8 @@ import {
 } from '../workshop-registry-authority';
 import {
   workshopDymodEntrySchema,
-  workshopDymodManifestSchemaV1,
-  type WorkshopDymodManifestV1,
+  workshopDymodManifestWireSchema,
+  type WorkshopDymodManifestWire,
   type WorkshopReleaseDocument,
 } from './contracts';
 import {
@@ -150,6 +150,13 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
   packages: z.array(registryIndexPackageSchema)
     .max(REGISTRY_INDEX_MAX_PACKAGES),
 });
+
+// Installation authenticates the complete Index bytes. The opening locator
+// is retained losslessly but is not interpreted by the runtime entry projector.
+const registryIndexSelectedMembershipWireSchema = z.union([
+  registryIndexSelectedMembershipProjectionSchema,
+  registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.literal(2), openingDirectory: z.unknown() }),
+]);
 
 export type RegistryReleaseMembership = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
@@ -275,7 +282,7 @@ export type RegistryIndexPackage = Readonly<{
 export function decodeRegistryIndex(bytes: Uint8Array) {
   return decodeCanonicalJson(
     bytes,
-    registryIndexSelectedMembershipProjectionSchema,
+    registryIndexSelectedMembershipWireSchema,
     'registry-snapshot',
   );
 }
@@ -439,7 +446,7 @@ async function extract(
 }
 
 export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
-  manifest: WorkshopDymodManifestV1;
+  manifest: WorkshopDymodManifestWire;
   files: ReadonlyMap<string, Uint8Array>;
 }>> {
   const snapshot = Uint8Array.from(artifactBytes);
@@ -469,7 +476,7 @@ export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
     });
     const manifest = decodeCanonicalJson(
       await extract(entries[0]!, raw.entries[0]!),
-      workshopDymodManifestSchemaV1,
+      workshopDymodManifestWireSchema,
     );
     const files = new Map<string, Uint8Array>();
     for (let index = 1; index < entries.length; index += 1) {
@@ -486,7 +493,7 @@ export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
 }
 
 export function decodeArchiveContents(
-  manifest: WorkshopDymodManifestV1,
+  manifest: WorkshopDymodManifestWire,
   files: ReadonlyMap<string, Uint8Array>,
 ): Readonly<{
   entryDocuments: ReadonlyMap<string, unknown>;

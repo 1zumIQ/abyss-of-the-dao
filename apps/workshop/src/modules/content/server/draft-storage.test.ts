@@ -16,7 +16,8 @@ const draft = {
   dependencies: { 'daoyuan.core': '^5.2.0' },
   conflicts: {},
   entries: {},
-  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
+  openingPresets: {},
+  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
   readme: null,
   styles: {},
   assets: {},
@@ -37,8 +38,9 @@ describe('authoring draft storage encoding', () => {
       assets: {},
       styles: {},
       readme: null,
-      ordering: { styleOrder: [], regexOrder: [], worldbookOrder: [] },
+      ordering: { styleOrder: [], regexOrder: [], worldbookOrder: [], openingPresetOrder: [] },
       entries: {},
+      openingPresets: {},
       conflicts: {},
       dependencies: { 'daoyuan.core': '^5.2.0' },
       summary: '',
@@ -55,7 +57,7 @@ describe('authoring draft storage encoding', () => {
   it('encodes only the current versioned envelope', () => {
     const encoded = encodeAuthoringDraftForStorage(draft);
     expect(encoded.envelope).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: draft,
     });
     expect(decodeAuthoringDraftFromStorage(encoded.envelope, encoded).data).toEqual(draft);
@@ -85,7 +87,7 @@ describe('authoring draft storage encoding', () => {
   });
 
   it('fails closed on unknown future versions after wire verification', () => {
-    const futureEnvelope = { schemaVersion: 2, data: draft };
+    const futureEnvelope = { schemaVersion: 3, data: draft };
 
     expect(() => decodeAuthoringDraftFromStorage(
       futureEnvelope,

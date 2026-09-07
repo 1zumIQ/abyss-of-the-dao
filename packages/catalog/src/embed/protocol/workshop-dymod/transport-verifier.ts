@@ -17,6 +17,7 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '../workshop-registry-aut
 import {
   workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
   workshopReleaseDocumentPersistedSchema,
+  normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
 } from './contracts';
 import {
@@ -98,10 +99,10 @@ async function verifyArtifact(
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
 ): Promise<WorkshopDymodVerifiedReleaseMaterial> {
   await requireRules(releaseBytesRuleset, { membership, transfer });
-  const document = decodeCanonicalJson(
+  const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
     transfer.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
-  );
+  ));
   await requireRules(releaseIdentityRuleset, { document, membership });
 
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation

@@ -7,6 +7,7 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
+  submissionContentDataSchemaV2,
   submissionContentDataSchemaV1,
 } from '@/modules/validation/domain';
 
@@ -26,7 +27,7 @@ const projected = projectValidationSnapshotToSubmissionContent(
 );
 if (!projected.success) throw new TypeError('Expected a valid baseline fixture');
 
-const content = submissionContentDataSchemaV1.parse({
+const content = submissionContentDataSchemaV2.parse({
   ...projected.data,
   assets: Object.fromEntries(Object.entries(projected.data.assets).map(
     ([assetId, asset]) => [assetId, {
@@ -87,6 +88,16 @@ function transactionReturning(value: ReturnType<typeof row> | null) {
 }
 
 describe('PackageRelease-backed review baseline', () => {
+  it('verifies the original v1 snapshot bytes and then normalizes its baseline into current content', async () => {
+    const legacyContent = submissionContentDataSchemaV1.parse({ ...content, ordering: {
+      worldbookOrder: content.ordering.worldbookOrder, regexOrder: content.ordering.regexOrder, styleOrder: content.ordering.styleOrder,
+    } });
+    const legacy = { schemaVersion: 1, data: { ...snapshotEnvelope.data, content: { schemaVersion: 1, data: legacyContent } } };
+    const baseline = createDrizzleWorkshopReviewBaselinePort();
+    expect(await baseline.readBaseline(transactionReturning(row(legacy)), { packageRecordId: reviewTestIds.packageRecordId, baseReleaseId: releaseId })).toEqual(content);
+    const wrongHash = { ...row(legacy), snapshotHash: hashPersistedReviewEnvelope(snapshotEnvelope) };
+    expect(await baseline.readBaseline(transactionReturning(wrongHash), { packageRecordId: reviewTestIds.packageRecordId, baseReleaseId: releaseId })).toBeNull();
+  });
   it('returns only the strict immutable content for the exact package release', async () => {
     const baseline = createDrizzleWorkshopReviewBaselinePort();
     await expect(baseline.readBaseline(transactionReturning(row()), {

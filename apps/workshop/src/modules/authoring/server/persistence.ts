@@ -11,8 +11,8 @@ import {
   type SavedAuthoringDraft,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain/contracts';
-import type { ReadonlyAuthoringDraftDataV1 } from '@/modules/content/domain/draft';
-import type { AuthoringDraftSliceAddressV1 } from '@/modules/content/domain/draft-slices';
+import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain/draft';
+import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import type { EncodedAuthoringDraft } from '@/modules/content/server/draft-storage';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
@@ -92,8 +92,8 @@ export type AuthoringDraftIdentityDelta = Readonly<{
 }>;
 
 export type AuthoringDraftMutation<Result> = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV1;
-  changedSlices: readonly AuthoringDraftSliceAddressV1[];
+  draft: ReadonlyAuthoringDraftDataV2;
+  changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
 }>;
@@ -104,7 +104,7 @@ export type MutateAuthoringDraftRecord<Result> = Readonly<{
   expectedRevision: number;
   /** Runs synchronously against a readonly Draft after ownership, locks and revision checks. */
   reduce: (
-    currentDraft: ReadonlyAuthoringDraftDataV1,
+    currentDraft: ReadonlyAuthoringDraftDataV2,
   ) => AuthoringDraftMutation<Result>;
 }>;
 

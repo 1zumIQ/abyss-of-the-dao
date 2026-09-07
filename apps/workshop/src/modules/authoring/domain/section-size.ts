@@ -1,9 +1,9 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {
-  AuthoringDraftSliceAddressV1,
+  AuthoringDraftSliceAddressV2,
   DraftEntryV1,
-  ReadonlyAuthoringDraftDataV1,
+  ReadonlyAuthoringDraftDataV2,
 } from '@/modules/content/domain';
 
 import { WorkshopAuthoringError } from './contracts';
@@ -14,6 +14,7 @@ const utf8Encoder = new TextEncoder();
 export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 1024 * 1024;
 export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
+export const WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 
 export function workshopAuthoringTextByteLength(value: string): number {
   return utf8Encoder.encode(value).byteLength;
@@ -24,7 +25,7 @@ export function workshopAuthoringCanonicalDocumentByteLength(value: unknown): nu
 }
 
 function requireSectionSize(
-  section: 'CSS file' | 'entry' | 'README',
+  section: 'CSS file' | 'entry' | 'README' | 'opening presets',
   byteLength: number,
   maxBytes: number,
 ): number {
@@ -68,18 +69,23 @@ export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
  * invariant is the authoritative write guard for server-generated mutations as well.
  */
 export function requireWorkshopAuthoringDraftSectionSizes(
-  draft: ReadonlyAuthoringDraftDataV1,
+  draft: ReadonlyAuthoringDraftDataV2,
 ): void {
+  requireWorkshopAuthoringOpeningPresetsSize({ openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder });
   requireWorkshopAuthoringReadmeSize(draft.readme);
   Object.values(draft.styles).forEach(requireWorkshopAuthoringStyleSize);
   Object.values(draft.entries).forEach(requireWorkshopAuthoringEntrySize);
 }
 
 export function requireWorkshopAuthoringChangedSliceSizes(
-  draft: ReadonlyAuthoringDraftDataV1,
-  changedSlices: readonly AuthoringDraftSliceAddressV1[],
+  draft: ReadonlyAuthoringDraftDataV2,
+  changedSlices: readonly AuthoringDraftSliceAddressV2[],
 ): void {
   for (const address of changedSlices) {
+    if (address.kind === 'opening_presets') {
+      requireWorkshopAuthoringOpeningPresetsSize({ openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder });
+      continue;
+    }
     if (address.kind === 'readme') {
       requireWorkshopAuthoringReadmeSize(draft.readme);
       continue;
@@ -94,4 +100,11 @@ export function requireWorkshopAuthoringChangedSliceSizes(
       if (entry !== undefined) requireWorkshopAuthoringEntrySize(entry);
     }
   }
+}
+
+export function requireWorkshopAuthoringOpeningPresetsSize(value: Readonly<{
+  openingPresets: ReadonlyAuthoringDraftDataV2['openingPresets'];
+  openingPresetOrder: readonly string[];
+}>): number {
+  return requireSectionSize('opening presets', workshopAuthoringCanonicalDocumentByteLength(value), WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES);
 }

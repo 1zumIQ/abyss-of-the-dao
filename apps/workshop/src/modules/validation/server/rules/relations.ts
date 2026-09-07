@@ -13,7 +13,7 @@ import {
 } from '@/modules/resolution/domain';
 import type {
   ValidationRuleFindingV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import {
@@ -22,15 +22,15 @@ import {
   ruleFinding,
 } from './helpers';
 
-export const relationsGraphRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+export const relationsGraphRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'relations.graph',
-  ruleVersion: '2',
+  ruleVersion: '3',
   target: 'relations',
   evaluate(snapshot) {
     const { dependencies, conflicts, entries } = snapshot.draft.data;
     const findings: ValidationRuleFindingV1[] = [];
 
-    if (Object.keys(dependencies).length === 0) {
+    if (Object.keys(entries).length > 0 && Object.keys(dependencies).length === 0) {
       findings.push(ruleFinding(
         'dependency_required',
         'A release must declare at least one dependency path to daoyuan.core',
@@ -44,7 +44,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV1, Validatio
       )),
       ...snapshot.trustedCatalog.data.packages.map(({ id }) => id),
     ]);
-    let relationsAreStructurallyValid = Object.keys(dependencies).length > 0;
+    let relationsAreStructurallyValid = Object.keys(entries).length === 0 || Object.keys(dependencies).length > 0;
     for (const [relation, declarations] of [
       ['dependency', dependencies],
       ['conflict', conflicts],
@@ -99,6 +99,8 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV1, Validatio
     if (!relationsAreStructurallyValid || !packageVersionSchema.safeParse(version).success) {
       return findings;
     }
+
+    if (Object.keys(entries).length === 0) return findings;
 
     const candidate = prePublicationPackageCandidateSchemaV1.safeParse({
       id: snapshot.packageId,

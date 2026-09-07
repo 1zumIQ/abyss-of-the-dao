@@ -17,7 +17,7 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationRunReadModelV1,
   type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -122,7 +122,7 @@ export type WorkshopValidationExecutionAttemptResult =
 export type CreateWorkshopValidationServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopValidationPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
-  registry: Ruleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>;
+  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
   runTransaction: WorkshopValidationTransactionRunner<Transaction>;
   generateId?: WorkshopValidationIdGenerator;
 }>;

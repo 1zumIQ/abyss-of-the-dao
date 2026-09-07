@@ -59,7 +59,11 @@
     "./applause/domain/ranking": "./src/applause/domain/ranking.ts",
     "./applause/domain/registry": "./src/applause/domain/registry.ts",
     "./applause/protocol": "./src/applause/protocol/index.ts",
-    "./agent-knowledge": "./src/agent-knowledge/index.ts"
+    "./agent-knowledge": "./src/agent-knowledge/index.ts",
+    "./opening/contracts": "./src/opening/contracts.ts",
+    "./opening/directory": "./src/opening/directory.ts",
+    "./opening/rules": "./src/opening/rules.ts",
+    "./opening/bridge": "./src/opening/bridge.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

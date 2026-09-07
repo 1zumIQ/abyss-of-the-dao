@@ -322,6 +322,8 @@ export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
       category: z.literal('action'),
       code: workshopPreviewWorkerActionErrorCodeSchema,
       stage: z.null(),
+      // Missing reason keeps the shipped generic action failure presentation.
+      reason: z.literal('preset-only-package').optional(),
     }),
     z.object({
       category: z.literal('resolver'),

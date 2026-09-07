@@ -16,7 +16,7 @@ import {
   blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
-  packageReleasePrivateDataSchemaV1,
+  packageReleasePrivateDataSchemaV2,
   publicationAttemptCodec,
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
@@ -28,7 +28,7 @@ import {
   releaseArtifactPathname,
   releaseAssetPathname,
   type FrozenPublicationPlanV1,
-  type PackageReleasePrivateDataV1,
+  type PackageReleasePrivateDataV2,
   type PublicationAttemptDataV1,
   type PublicationObjectLedger,
 } from './index';
@@ -276,7 +276,7 @@ function worldbook() {
   };
 }
 
-function releaseFixture(): PackageReleasePrivateDataV1 {
+function releaseFixture(): PackageReleasePrivateDataV2 {
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
   const assetPathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
@@ -301,6 +301,7 @@ function releaseFixture(): PackageReleasePrivateDataV1 {
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
   const content = submissionContentCodec.encode({
+    openingPresets: {},
     package: packageIdentity,
     summary: 'A snow package',
     tags: ['story'],
@@ -316,7 +317,7 @@ function releaseFixture(): PackageReleasePrivateDataV1 {
         },
       },
     },
-    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
     readme: `![Snow](${assetPath})\n`,
     styles: {},
     assets: {
@@ -335,8 +336,9 @@ function releaseFixture(): PackageReleasePrivateDataV1 {
     },
   });
   const manifest = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     payload: {
+      openingPresets: {},
       package: packageIdentity,
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: {},
@@ -347,7 +349,7 @@ function releaseFixture(): PackageReleasePrivateDataV1 {
           defaultEnabled: true,
         },
       },
-      ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+      ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
       files: [
         { path: 'README.md', sha256: 'e'.repeat(64), byteLength: 100 },
         { path: archivePath, sha256: hashes.entry, byteLength: 512 },
@@ -986,12 +988,12 @@ describe('PackageRelease closure', () => {
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
-    expect(packageReleasePrivateDataSchemaV1.safeParse(release).success).toBe(true);
-    expect(packageReleasePrivateDataSchemaV1.safeParse({
+    expect(packageReleasePrivateDataSchemaV2.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchemaV2.safeParse({
       ...release,
       relations: [],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV1.safeParse({
+    expect(packageReleasePrivateDataSchemaV2.safeParse({
       ...release,
       assets: [...release.assets, release.assets[0]],
     }).success).toBe(false);
@@ -1003,7 +1005,7 @@ describe('PackageRelease closure', () => {
     const asset = snapshot.data.content.data.assets[assetId];
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleasePrivateDataSchemaV1.safeParse({
+    expect(packageReleasePrivateDataSchemaV2.safeParse({
       ...release,
       authoringSnapshot: snapshot,
     }).success).toBe(false);
@@ -1014,11 +1016,11 @@ describe('PackageRelease closure', () => {
     const asset = release.assets[0];
     expect(asset).toBeDefined();
 
-    expect(packageReleasePrivateDataSchemaV1.safeParse({
+    expect(packageReleasePrivateDataSchemaV2.safeParse({
       ...release,
       assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV1.safeParse({
+    expect(packageReleasePrivateDataSchemaV2.safeParse({
       ...release,
       artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
     }).success).toBe(false);
@@ -1082,5 +1084,41 @@ describe('publication nested integrity boundaries', () => {
         artifact: { ...releaseEnvelope.data.artifact, addedArtifactField: true },
       },
     }).success).toBe(false);
+  });
+});
+
+
+describe('opening preset immutable publication closure', () => {
+  it('binds inline preset content and order to the released authoring snapshot', () => {
+    const release = releaseFixture();
+    const manifest = release.build.data.signedManifest.manifest;
+    const content = release.authoringSnapshot.data.content;
+    if (manifest.schemaVersion !== 2 || content.schemaVersion !== 2) throw new Error('Expected current fixture');
+    const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
+    const presets = { [presetId]: { displayName: '起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } };
+    manifest.payload.openingPresets = presets;
+    manifest.payload.ordering.openingPresetOrder = [presetId];
+    content.data.openingPresets = presets;
+    content.data.ordering.openingPresetOrder = [presetId];
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 2, data: release }).success).toBe(true);
+    manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 2, data: release }).success).toBe(false);
+  });
+
+  it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
+    const release = releaseFixture();
+    const manifest = release.build.data.signedManifest.manifest;
+    const source = release.authoringSnapshot.data.content;
+    if (manifest.schemaVersion !== 2 || source.schemaVersion !== 2) throw new Error('Expected current fixture');
+    const { openingPresets: ignored, ordering, ...payload } = manifest.payload;
+    const { openingPresetOrder: ignoredOrder, ...oldOrdering } = ordering;
+    const { openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
+    const { openingPresetOrder: ignoredContentOrder, ...oldContentOrdering } = contentOrdering;
+    void ignored; void ignoredOrder; void ignoredContent; void ignoredContentOrder;
+    const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
+    const oldRelease = { ...release, build: { schemaVersion: 1, data: { ...release.build.data, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
+    const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
+    expect(normalized.schemaVersion).toBe(2);
+    expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });

@@ -15,13 +15,13 @@ import {
   createDymodZipEpochLocalDate,
   dymodKeyIdSchema,
   dymodManifestCodec,
-  dymodManifestPayloadSchemaV1,
-  dymodManifestPayloadSourceSchemaV1,
+  dymodManifestPayloadSchemaV2,
+  dymodManifestPayloadSourceSchemaV2,
   getDymodEntryByteLimit,
-  type DymodManifestV1,
-  type DymodManifestPayloadSourceV1,
+  type DymodManifestV2,
+  type DymodManifestPayloadSourceV2,
 } from '@/modules/dymod/domain';
-import type { ManifestPayloadV1 } from '@/modules/content/domain';
+import type { ManifestPayloadV2 } from '@/modules/content/domain';
 
 import {
   assertDymodArchiveClosure,
@@ -57,7 +57,7 @@ function createDymodBufferedEntryStream(): TransformStream<Uint8Array, Uint8Arra
 }
 
 export type BuildDymodArchiveInput = Readonly<{
-  manifestPayloadSource: DymodManifestPayloadSourceV1;
+  manifestPayloadSource: DymodManifestPayloadSourceV2;
   files: readonly DymodArchiveContentFile[];
 }>;
 
@@ -69,7 +69,7 @@ export type BuildDymodArchiveOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export type BuiltDymodArchive = VerifiedDymodArchive & Readonly<{
+export type BuiltDymodArchive = Omit<VerifiedDymodArchive, 'manifest'> & Readonly<{ manifest: DymodManifestV2 }> & Readonly<{
   artifactBytes: Uint8Array;
 }>;
 
@@ -151,7 +151,7 @@ function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function deepFreezePayload(payload: ManifestPayloadV1): ManifestPayloadV1 {
+function deepFreezePayload(payload: ManifestPayloadV2): ManifestPayloadV2 {
   const snapshot = structuredClone(payload);
   const freeze = (value: unknown, visited = new WeakSet<object>()): void => {
     if (typeof value !== 'object' || value === null || visited.has(value)) return;
@@ -164,7 +164,7 @@ function deepFreezePayload(payload: ManifestPayloadV1): ManifestPayloadV1 {
 }
 
 function encodeAndAssertArchiveSize(
-  manifest: DymodManifestV1,
+  manifest: DymodManifestV2,
   files: readonly DymodArchiveContentFile[],
 ): Uint8Array {
   const manifestBytes = utf8Encoder.encode(dymodManifestCodec.encodeCanonicalJson(manifest));
@@ -183,7 +183,7 @@ function encodeAndAssertArchiveSize(
 }
 
 async function assembleSignedDymodArchive(
-  manifest: DymodManifestV1,
+  manifest: DymodManifestV2,
   files: readonly DymodArchiveContentFile[],
   options: BuildDymodArchiveOptions,
 ): Promise<BuiltDymodArchive> {
@@ -261,9 +261,11 @@ async function assembleSignedDymodArchive(
     verificationContext: options.verificationContext,
     signal: options.signal,
   });
+  if (verified.manifest.schemaVersion !== 2) throw new DymodArchiveError('MANIFEST_INVALID', 'A new archive must use the current manifest version');
   const immutableArtifactBytes = Uint8Array.from(artifactBytes);
   return Object.freeze({
     ...verified,
+    manifest: verified.manifest,
     get artifactBytes() {
       return Uint8Array.from(immutableArtifactBytes);
     },
@@ -281,9 +283,9 @@ export async function buildDymodArchive(
   options.signal?.throwIfAborted();
   // Limits are checked before any untrusted file bytes are duplicated.
   const files = snapshotFiles(input.files);
-  let payloadSourceSnapshot: DymodManifestPayloadSourceV1;
+  let payloadSourceSnapshot: DymodManifestPayloadSourceV2;
   try {
-    payloadSourceSnapshot = dymodManifestPayloadSourceSchemaV1.parse(
+    payloadSourceSnapshot = dymodManifestPayloadSourceSchemaV2.parse(
       input.manifestPayloadSource,
     );
   } catch (error) {
@@ -301,9 +303,9 @@ export async function buildDymodArchive(
       byteLength: bytes.byteLength,
     })),
   };
-  let parsedPayload: ManifestPayloadV1;
+  let parsedPayload: ManifestPayloadV2;
   try {
-    parsedPayload = dymodManifestPayloadSchemaV1.parse(rawPayload);
+    parsedPayload = dymodManifestPayloadSchemaV2.parse(rawPayload);
   } catch (error) {
     throw new DymodArchiveError(
       'MANIFEST_INVALID',

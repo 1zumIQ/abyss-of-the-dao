@@ -11,7 +11,9 @@
     "./paths": "./src/paths.ts",
     "./term-summaries": "./src/terms/generate-term-summaries.ts",
     "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts",
-    "./workshop-character-pools": "./src/workshop/card-manifests/character-pools.ts"
+    "./workshop-character-pools": "./src/workshop/card-manifests/character-pools.ts",
+    "./opening": "./src/opening/index.ts",
+    "./source-json": "./src/source/source-json.ts"
   },
   "scripts": {
     "build": "pnpm build:data",

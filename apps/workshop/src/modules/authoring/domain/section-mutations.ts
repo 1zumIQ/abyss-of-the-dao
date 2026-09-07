@@ -3,9 +3,10 @@ import { z } from 'zod';
 
 import {
   draftStylePathSchemaV1,
+  authoringDraftDataSchemaV2,
   labelSchema,
   normalizedTextSchema,
-  type ReadonlyAuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV2,
 } from '@/modules/content/domain';
 
 import {
@@ -134,12 +135,12 @@ export type DeleteDraftStyleCommandV1 = z.infer<typeof deleteDraftStyleCommandSc
 export type ReorderDraftStylesCommandV1 = z.infer<typeof reorderDraftStylesCommandSchemaV1>;
 
 export function updateDraftBasic(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   basic: Pick<
-    ReadonlyAuthoringDraftDataV1,
+    ReadonlyAuthoringDraftDataV2,
     'version' | 'displayName' | 'summary' | 'tags'
   >,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   return {
     ...current,
     version: basic.version,
@@ -150,12 +151,12 @@ export function updateDraftBasic(
 }
 
 export function updateDraftRelations(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   relations: Readonly<{
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
   }>,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   return {
     ...current,
     dependencies: { ...relations.dependencies },
@@ -164,17 +165,17 @@ export function updateDraftRelations(
 }
 
 export function updateDraftReadme(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   readme: string | null,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   return { ...current, readme };
 }
 
 export function createDraftStyle(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   path: string,
   content: string,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   if (path in current.styles) {
     throw new WorkshopAuthoringError(
       'STYLE_PATH_CONFLICT',
@@ -192,10 +193,10 @@ export function createDraftStyle(
 }
 
 export function updateDraftStyle(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   path: string,
   content: string,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   if (!(path in current.styles)) {
     throw new WorkshopAuthoringError('STYLE_NOT_FOUND', 'The Draft style does not exist');
   }
@@ -206,9 +207,9 @@ export function updateDraftStyle(
 }
 
 export function deleteDraftStyle(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   path: string,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   if (!(path in current.styles)) {
     throw new WorkshopAuthoringError('STYLE_NOT_FOUND', 'The Draft style does not exist');
   }
@@ -235,9 +236,9 @@ function isExactOrdering(
 }
 
 export function reorderDraftStyles(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   styleOrder: readonly string[],
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   if (!isExactOrdering(styleOrder, Object.keys(current.styles))) {
     throw new WorkshopAuthoringError(
       'STYLE_ORDER_INVALID',
@@ -248,4 +249,19 @@ export function reorderDraftStyles(
     ...current,
     ordering: { ...current.ordering, styleOrder: [...styleOrder] },
   };
+}
+
+const updateDraftOpeningPresetsDataSchemaV2 = z.object({
+  expectedRevision: z.number().int().nonnegative().safe(),
+  openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
+  openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,
+}).superRefine((value, context) => {
+  const ids = Object.keys(value.openingPresets);
+  if (ids.length !== value.openingPresetOrder.length || new Set(value.openingPresetOrder).size !== ids.length || value.openingPresetOrder.some((id) => !Object.hasOwn(value.openingPresets, id))) context.addIssue({ code: 'custom', path: ['openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
+});
+export const updateDraftOpeningPresetsBodySchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2);
+export const updateDraftOpeningPresetsCommandSchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2.safeExtend({ draftId: workshopDraftIdSchema }));
+export type UpdateDraftOpeningPresetsCommandV2 = z.infer<typeof updateDraftOpeningPresetsCommandSchemaV2>;
+export function updateDraftOpeningPresets(draft: ReadonlyAuthoringDraftDataV2, value: z.infer<typeof updateDraftOpeningPresetsDataSchemaV2>) {
+  return authoringDraftDataSchemaV2.parse({ ...draft, openingPresets: value.openingPresets, ordering: { ...draft.ordering, openingPresetOrder: value.openingPresetOrder } });
 }

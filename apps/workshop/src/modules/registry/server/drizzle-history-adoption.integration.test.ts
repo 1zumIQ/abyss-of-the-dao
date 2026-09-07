@@ -1,8 +1,11 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import {
   Buffer,
 } from 'node:buffer';
 import {
   generateKeyPairSync,
+  createHash,
   sign,
   type KeyObject,
 } from 'node:crypto';
@@ -13,11 +16,13 @@ import type {
   DymodTrustedPublicKeyRegistry,
 } from '@/modules/dymod/server/signing-config';
 import {
-  RegistryIndexSchemaVersion,
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
   registrySnapshotDescriptorWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
@@ -57,6 +62,7 @@ const ids = {
   adoptionClaim: '019b1022-8a8e-7a86-96e8-3d458ac38904',
   nextRequest: '019b1022-8a8e-7a86-96e8-3d458ac38905',
   nextClaim: '019b1022-8a8e-7a86-96e8-3d458ac38906',
+  directoryObject: '019b1022-8a8e-7a86-96e8-3d458ac38907',
 } as const;
 
 const publicOrigin = 'https://registry-adoption.public.example';
@@ -64,12 +70,6 @@ const keyId = 'preview-registry-v1';
 const uploadedAt = new Date('2026-07-27T00:05:00.000Z');
 const descriptorCreatedAt = '2026-07-27T00:00:00.000Z';
 const descriptorExpiresAt = '2026-08-03T00:00:00.000Z';
-
-type IndexInput = Readonly<{
-  schemaVersion: typeof RegistryIndexSchemaVersion;
-  cardManifests: readonly unknown[];
-  packages: readonly unknown[];
-}>;
 
 function stream(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new ReadableStream({
@@ -136,16 +136,13 @@ function base64Url(bytes: Uint8Array): string {
 
 async function sourceFixture(
   packages: readonly unknown[] = [],
+  options: Readonly<{version?: 1 | 2; directoryInput?: unknown; corruptDirectory?: boolean; invalidDirectoryMetadata?: boolean}> = {},
 ): Promise<ReturnType<typeof createWorkshopRegistryHistoryAdoptionSource>> {
-  const index = registryIndexWireSchemaV1.parse({
-    schemaVersion: RegistryIndexSchemaVersion,
-    cardManifests: [],
-    packages,
-  } satisfies IndexInput);
-  const indexCanonical = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV1,
-    index,
-  );
+  const directory = options.version === 2
+    ? await identifyOpeningDirectory(options.directoryInput ?? buildOpeningDirectory([])) : null;
+  const indexCanonical = directory === null
+    ? encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {schemaVersion: 1, cardManifests: [], packages})
+    : encodeRegistryCanonicalJson(registryIndexWireSchemaV2, {schemaVersion: 2, cardManifests: [], packages, openingDirectory: openingDirectoryLocator(directory)});
   const verifiedIndex = await verifyRegistryIndexCanonicalBytes(
     indexCanonical.bytes,
   );
@@ -189,10 +186,14 @@ async function sourceFixture(
       descriptorCanonical.bytes,
       privateMetadata(descriptorCanonical.bytes),
     ),
-    readPublicIndexFresh: async () => blobRead<'public'>(
-      indexCanonical.bytes,
-      publicMetadata(descriptor.indexPath, indexCanonical.bytes),
-    ),
+    readPublicIndexFresh: async pathname => {
+      if (pathname === descriptor.indexPath) return blobRead<'public'>(indexCanonical.bytes, publicMetadata(descriptor.indexPath, indexCanonical.bytes));
+      if (directory === null || pathname !== openingDirectoryLocator(directory).pathname) return null;
+      const bytes = directory.identity.bytes;
+      const metadata = publicMetadata(pathname, bytes);
+      if (options.corruptDirectory) bytes[0] = 0x20;
+      return blobRead<'public'>(bytes, options.invalidDirectoryMetadata ? {...metadata, cacheControl: 'public, max-age=60'} : metadata);
+    },
   });
   return createWorkshopRegistryHistoryAdoptionSource({
     environment: 'preview',
@@ -220,6 +221,7 @@ function adoptionPersistence(
     ids.object,
     ids.snapshot,
     ids.adoptionClaim,
+    ids.directoryObject,
   ][Symbol.iterator]();
   return createDrizzleRegistryHistoryAdoptionPersistence({
     execute: testDatabase.execute,
@@ -291,6 +293,75 @@ describe('Drizzle Registry current-history adoption', () => {
     });
   });
 
+  it('adopts and exactly replays the complete V2 empty directory closure', async () => {
+    const source = await sourceFixture([], {version: 2});
+    const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
+    await expect(service.prepare()).resolves.toMatchObject({changed: false});
+    await expect(service.apply()).resolves.toMatchObject({changed: true});
+    await expect(service.apply()).resolves.toMatchObject({changed: false});
+    const state = await testDatabase.database.query<{kind: string; status: string; opening_directory_object_id: string}>(`
+      select object.kind, object.status, snapshot.opening_directory_object_id
+      from workshop_registry_objects object cross join workshop_registry_snapshots snapshot order by object.kind
+    `);
+    expect(state.rows).toEqual([
+      {kind: 'index', status: 'verified', opening_directory_object_id: ids.directoryObject},
+      {kind: 'opening_directory', status: 'verified', opening_directory_object_id: ids.directoryObject},
+    ]);
+  });
+
+  it.each([
+    [{corruptDirectory: true}, 'opening-directory-integrity'],
+    [{invalidDirectoryMetadata: true}, 'opening-directory-metadata'],
+  ] as const)('rejects invalid V2 provider evidence %j before adoption', async (fault, stage) => {
+    const source = await sourceFixture([], {version: 2, ...fault});
+    const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
+    await expect(service.apply()).rejects.toMatchObject({code: 'REGISTRY_HISTORY_SOURCE_INVALID', operatorStage: stage});
+    const rows = await testDatabase.database.query<{count: number}>('select count(*)::int as count from workshop_registry_objects');
+    expect(rows.rows[0]?.count).toBe(0);
+  });
+
+  it('rejects a nonempty directory referenced by an empty V2 Index', async () => {
+    const directoryInput = buildOpeningDirectory([{packageId: 'dlc:daoyuan.adoption_fixture', version: '1.0.0', displayName: 'Adoption fixture', openingPresets: {'entry_018f0000-0000-7000-8000-000000000001': {displayName: '姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, openingPresetOrder: ['entry_018f0000-0000-7000-8000-000000000001']}]);
+    const source = await sourceFixture([], {version: 2, directoryInput});
+    await expect(source.readAuthenticatedEmptyCurrent()).rejects.toMatchObject({operatorStage: 'opening-directory-empty'});
+  });
+
+  it.each(['etag', 'uploadedAt'] as const)('includes directory %s in the existing authenticated adoption fence', async field => {
+    const original = await (await sourceFixture([], {version: 2})).readAuthenticatedEmptyCurrent();
+    if (original.openingDirectory === null) throw new Error('Expected V2 directory');
+    const directory = {...original.openingDirectory, [field]: field === 'etag' ? 'changed-directory-etag' : new Date(original.openingDirectory.uploadedAt.getTime() - 1000)};
+    let reads = 0;
+    const service = createWorkshopRegistryHistoryAdoptionService({readAuthenticatedEmptyCurrent: async () => ++reads === 1 ? original : {...original, openingDirectory: directory}}, adoptionPersistence());
+    await expect(service.apply()).rejects.toMatchObject({code: 'REGISTRY_HISTORY_FENCE_CHANGED'});
+    const rows = await testDatabase.database.query<{count: number}>('select count(*)::int as count from workshop_registry_objects');
+    expect(rows.rows[0]?.count).toBe(0);
+  });
+
+  it('rejects a partial V2 adoption whose directory closure has been removed', async () => {
+    const source = await sourceFixture([], {version: 2});
+    const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
+    await service.apply();
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`update workshop_registry_snapshots set opening_directory_object_id = null; delete from workshop_registry_objects where kind::text = 'opening_directory'`);
+    } finally { await testDatabase.database.exec('set session_replication_role = origin'); }
+    await expect(service.apply()).rejects.toMatchObject({code: 'REGISTRY_HISTORY_DATABASE_MISMATCH'});
+    const rows = await testDatabase.database.query<{count: number}>('select count(*)::int as count from workshop_registry_objects');
+    expect(rows.rows[0]?.count).toBe(1);
+  });
+
+  it('retains an earlier V1 source-envelope identity when the same historical Index is already adopted', async () => {
+    const source = await sourceFixture();
+    const current = await source.readAuthenticatedEmptyCurrent();
+    const sourceEnvelope = {...current.sourceEnvelope as {data: unknown}, schemaVersion: 1};
+    const historical = {...current, sourceEnvelope, sourceHash: createHash('sha256').update(requireCanonicalJson(sourceEnvelope)).digest('hex')};
+    const persistence = adoptionPersistence();
+    await persistence.apply(historical, async () => undefined);
+    await expect(createWorkshopRegistryHistoryAdoptionService(source, persistence).apply()).resolves.toMatchObject({changed: false});
+    const rows = await testDatabase.database.query<{source_schema: number; source_hash: string}>("select (source_envelope->>'schemaVersion')::int as source_schema, source_hash from workshop_registry_publication_requests");
+    expect(rows.rows).toEqual([{source_schema: 1, source_hash: historical.sourceHash}]);
+  });
+
   it('keeps dry-run read-only and applies one complete current history', async () => {
     const source = await sourceFixture();
     const service = createWorkshopRegistryHistoryAdoptionService(
@@ -354,7 +425,7 @@ describe('Drizzle Registry current-history adoption', () => {
       request_status: 'succeeded',
       request_kind: 'snapshot_renewal',
       attempt_count: 1,
-      source_schema: 1,
+      source_schema: 2,
       allocated_generation: '7',
       object_id: ids.object,
       object_status: 'verified',

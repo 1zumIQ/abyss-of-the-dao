@@ -151,7 +151,7 @@ export const workshopRegistryRequestStatus = pgEnum(
 
 export const workshopRegistryObjectKind = pgEnum(
   'workshop_registry_object_kind',
-  ['index', 'release_document'],
+  ['index', 'release_document', 'opening_directory'],
 );
 
 export const workshopRegistryObjectStatus = pgEnum(

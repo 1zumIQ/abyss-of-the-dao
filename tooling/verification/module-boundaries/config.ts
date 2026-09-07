@@ -983,6 +983,7 @@ const corePublicEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/scripts/src/modules/workshop/tavern/index.ts',
     importPath: '@/modules/workshop/tavern',
     additionalEntries: [
+      { entryFile: 'apps/scripts/src/modules/workshop/tavern/shared/persistence-http.ts', importPath: '@/modules/workshop/tavern/shared/persistence-http' },
       {
         entryFile: 'apps/scripts/src/modules/workshop/tavern/entrypoint/index.ts',
         importPath: '@/modules/workshop/tavern/entrypoint',
@@ -1015,6 +1016,13 @@ const {
 } = derivePackageEntries();
 
 const scriptsPackageEntries: PublicEntryDefinition[] = [
+  {
+    id: 'scripts.character-creator',
+    sourceRoot: 'apps/scripts/src/modules/character-creator',
+    entryFile: 'apps/scripts/src/modules/character-creator/main.ts',
+    importPath: '@/modules/character-creator/main',
+    runtimeKind: 'widget',
+  },
   {
     id: 'platform.embedded',
     sourceRoot: 'apps/scripts/src/platform/embedded',
@@ -1125,6 +1133,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/access/server/index.ts',
     importPath: '@/modules/access/server',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/access/server/policy.ts', importPath: '@/modules/access/server/policy' },
       {
         entryFile: 'apps/workshop/src/modules/access/server/provider.ts',
         importPath: '@/modules/access/server/provider',
@@ -1409,6 +1418,8 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath:
       '@/modules/authoring/ui/state/workshop-history-tracker',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.tsx', importPath: '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace' },
+      { entryFile: 'apps/workshop/src/modules/authoring/ui/editor/opening-presets/opening-presets.css', importPath: '@/modules/authoring/ui/editor/opening-presets/opening-presets.css' },
       {
         entryFile:
           'apps/workshop/src/modules/authoring/ui/state/draft-editor-provider.tsx',
@@ -2433,6 +2444,8 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/domain/index.ts',
     importPath: '@/modules/registry/domain',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/domain/opening-directory.ts', importPath: '@/modules/registry/domain/opening-directory' },
+      { entryFile: 'apps/workshop/src/modules/registry/domain/opening-directory-projection.ts', importPath: '@/modules/registry/domain/opening-directory-projection' },
       {
         entryFile: 'apps/workshop/src/modules/registry/domain/errors.ts',
         importPath: '@/modules/registry/domain/errors',
@@ -2535,6 +2548,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/server/index.ts',
     importPath: '@/modules/registry/server',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/server/publication/signer.ts', importPath: '@/modules/registry/server/publication/signer' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-opening-directory.ts', importPath: '@/modules/registry/server/materialized-opening-directory' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-registry-reader.ts', importPath: '@/modules/registry/server/materialized-registry-reader' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/opening-directory-http.ts', importPath: '@/modules/registry/server/opening-directory-http' },
       {
         entryFile:
           'apps/workshop/src/modules/registry/server/card-catalog.ts',
@@ -2732,6 +2749,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/client/index.ts',
     importPath: '@/modules/registry/ui/client',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
       {
         entryFile:
           'apps/workshop/src/modules/registry/ui/client/ConsumerDirectoryPage.tsx',
@@ -3795,6 +3813,7 @@ const workshopEntries: PublicEntryDefinition[] = [
 ]
 
 const privateAreas: PrivateAreaDefinition[] = [
+  { id: 'catalog-data.opening.build', sourceRoot: 'packages/catalog-data/src/opening/extract.ts', runtimeKind: 'build' },
   {
     id: 'shared.testing',
     sourceRoot: 'apps/wiki/src/shared/testing',
@@ -3897,6 +3916,29 @@ const retiredSourceRoots: readonly string[] = [
   ];
 
 const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
+  { from: 'catalog.opening.contracts', to: 'schema.text' },
+  { from: 'catalog.opening.contracts', to: 'schema.versioned-envelope' },
+  { from: 'catalog.opening.contracts', to: 'schema.canonical-json' },
+  { from: 'catalog.opening.contracts', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.modal.embed.protocol', to: 'catalog.opening.contracts' },
+  { from: 'catalog-data.opening', to: 'catalog.opening.contracts' },
+  { from: 'catalog-data.opening.build', to: 'catalog-data.source-json' },
+  { from: 'catalog-data.opening.build', to: 'catalog-data.opening' },
+  { from: 'scripts.character-creator', to: 'catalog.opening.contracts' },
+  { from: 'scripts.character-creator', to: 'catalog-data.opening' },
+  { from: 'scripts.character-creator', to: 'scripts.workshop.tavern' },
+  { from: 'scripts.character-creator', to: 'schema.canonical-json' },
+  { from: 'scripts.character-creator', to: 'schema.versioned-envelope' },
+  { from: 'workshop.content.domain', to: 'catalog.opening.contracts' },
+  { from: 'workshop.content-diff.server', to: 'catalog.opening.contracts' },
+  { from: 'workshop.review.domain', to: 'catalog.opening.contracts' },
+  { from: 'workshop.validation.domain', to: 'catalog.opening.contracts' },
+  { from: 'workshop.authoring.domain', to: 'catalog.opening.contracts' },
+  { from: 'workshop.authoring.ui', to: 'catalog.opening.contracts' },
+  { from: 'workshop.registry.domain', to: 'catalog.opening.contracts' },
+  { from: 'workshop.registry.server', to: 'catalog.opening.contracts' },
+  { from: 'workshop.registry.server', to: 'workshop.access.server' },
+  { from: 'workshop.registry.ui.client', to: 'catalog.opening.contracts' },
   { from: 'ui.native-select', to: 'ui.select-control-styles' },
   { from: 'ui.select', to: 'ui.select-control-styles' },
   { from: 'catalog.preferences.domain', to: 'catalog.versioning' },

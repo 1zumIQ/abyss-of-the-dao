@@ -3,7 +3,7 @@ import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 
 import { describe, expect, it } from 'vitest';
 
-import { releaseDocumentWireSchemaV1 } from './release-document';
+import { decodeReleaseDocumentWire } from './release-document';
 import {
   consumerReleaseAssetPageCodec,
   consumerReleaseContentCodec,
@@ -63,7 +63,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       '^1.0.0',
     ]),
   ]);
-  const document = releaseDocumentWireSchemaV1.parse({
+  const document = decodeReleaseDocumentWire({
     schemaVersion: 1,
     package: {
       type: 'dlc',
@@ -252,7 +252,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const current = fixture();
     const worldbookEntryId = entryId(1);
     const regexEntryId = entryId(2);
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = decodeReleaseDocumentWire({
       ...current.document,
       entries: {
         [worldbookEntryId]: {
@@ -387,7 +387,7 @@ describe('consumer ReleaseDocument presentation', () => {
       consumerReleaseAssetPageCodec.encode(secondAssetPage),
     ).data).toEqual(secondAssetPage);
 
-    const detailDocument = releaseDocumentWireSchemaV1.parse({
+    const detailDocument = decodeReleaseDocumentWire({
       ...current.document,
       entries: {
         ...current.document.entries,
@@ -432,7 +432,7 @@ describe('consumer ReleaseDocument presentation', () => {
       `  --private-token: "${'界'.repeat(30_000)}";`,
       '}',
     ].join('\n');
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = decodeReleaseDocumentWire({
       ...current.document,
       ordering: {
         ...current.document.ordering,
@@ -505,7 +505,7 @@ describe('consumer ReleaseDocument presentation', () => {
       `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
       + `/assets/${assetSha(10)}.webp`
     );
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = decodeReleaseDocumentWire({
       ...current.document,
       entries: {
         [worldbookEntryId]: {
@@ -725,7 +725,7 @@ describe('consumer ReleaseDocument presentation', () => {
   it('keeps text cursors on Unicode scalar boundaries', () => {
     const current = fixture();
     const source = `${'a'.repeat(65_535)}🧭tail`;
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = decodeReleaseDocumentWire({
       ...current.document,
       readme: source,
     });

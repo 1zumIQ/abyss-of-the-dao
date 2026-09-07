@@ -13,12 +13,15 @@ import {
   DYMOD_SIGNATURE_CONTEXT,
   DymodManifestSchemaVersion,
   dymodKeyIdSchema,
-  dymodManifestSchemaV1,
+  dymodManifestWireSchema,
+  dymodManifestSchemaV2,
   dymodProtectedSignatureSchemaV1,
+  dymodProtectedSignatureSchemaV2,
   dymodSignatureSchemaV1,
   manifestPayloadSchemaV1,
+  manifestPayloadSchemaV2,
   withDymodCryptographicJsonPrecondition,
-  type DymodManifestV1,
+  type DymodManifestV2,
   type DymodManifestWire,
 } from '@/modules/dymod/domain';
 
@@ -27,25 +30,25 @@ import type {
   DymodTrustedPublicKeyRegistry,
 } from './signing-config';
 
-const dymodManifestSigningInputSchemaV1 = withDymodCryptographicJsonPrecondition(
+const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     schemaVersion: z.literal(DymodManifestSchemaVersion),
-    payload: manifestPayloadSchemaV1,
+    payload: manifestPayloadSchemaV2,
   }),
 );
 
-export type DymodManifestSigningInputV1 = z.infer<
-  typeof dymodManifestSigningInputSchemaV1
+export type DymodManifestSigningInputV2 = z.infer<
+  typeof dymodManifestSigningInputSchemaV2
 >;
 
 export type DymodManifestSigner = Readonly<{
   keyId: string;
-  sign(input: DymodManifestSigningInputV1): DymodManifestV1 | Promise<DymodManifestV1>;
+  sign(input: DymodManifestSigningInputV2): DymodManifestV2 | Promise<DymodManifestV2>;
 }>;
 
 export type DymodSynchronousManifestSigner = Readonly<{
   keyId: string;
-  sign(input: DymodManifestSigningInputV1): DymodManifestV1;
+  sign(input: DymodManifestSigningInputV2): DymodManifestV2;
 }>;
 
 export type DymodManifestVerifier = Readonly<{
@@ -89,15 +92,15 @@ function parseLosslessCryptographicJson<Output>(
 }
 
 export function createDymodProtectedSignatureBytesV1(
-  input: DymodManifestSigningInputV1,
+  input: Pick<DymodManifestWire, 'schemaVersion' | 'payload'>,
   keyId: string,
 ): Uint8Array {
   const parsedInput = parseLosslessCryptographicJson(
-    dymodManifestSigningInputSchemaV1,
+    z.union([z.strictObject({ schemaVersion: z.literal(1), payload: manifestPayloadSchemaV1 }), dymodManifestSigningInputSchemaV2]),
     input,
   );
   const protectedSignature = parseLosslessCryptographicJson(
-    dymodProtectedSignatureSchemaV1,
+    z.union([dymodProtectedSignatureSchemaV1, dymodProtectedSignatureSchemaV2]),
     {
       context: DYMOD_SIGNATURE_CONTEXT,
       schemaVersion: parsedInput.schemaVersion,
@@ -117,9 +120,9 @@ export function createEd25519DymodManifestSigner(
   const keyId = dymodKeyIdSchema.parse(activeSigningKey.keyId);
   return Object.freeze({
     keyId,
-    sign(input: DymodManifestSigningInputV1): DymodManifestV1 {
+    sign(input: DymodManifestSigningInputV2): DymodManifestV2 {
       const parsedInput = parseLosslessCryptographicJson(
-        dymodManifestSigningInputSchemaV1,
+        dymodManifestSigningInputSchemaV2,
         input,
       );
       const protectedBytes = createDymodProtectedSignatureBytesV1(parsedInput, keyId);
@@ -130,7 +133,7 @@ export function createEd25519DymodManifestSigner(
           .toString('base64url'),
       });
       return parseLosslessCryptographicJson(
-        dymodManifestSchemaV1,
+        dymodManifestSchemaV2,
         { ...parsedInput, signature },
       );
     },
@@ -148,7 +151,7 @@ export function createEd25519DymodManifestVerifier(
   }));
   return Object.freeze({
     verify(manifest: DymodManifestWire): void {
-      const parsed = parseLosslessCryptographicJson(dymodManifestSchemaV1, manifest);
+      const parsed = parseLosslessCryptographicJson(dymodManifestWireSchema, manifest);
       const publicKey = trustedKeys.get(parsed.signature.keyId);
       if (!publicKey) throw new DymodUnknownSigningKeyError(parsed.signature.keyId);
 
@@ -169,3 +172,5 @@ export function createEd25519DymodManifestVerifier(
     },
   });
 }
+
+export type DymodManifestSigningInputV1 = Pick<Extract<DymodManifestWire, { schemaVersion: 1 }>, 'schemaVersion' | 'payload'>;

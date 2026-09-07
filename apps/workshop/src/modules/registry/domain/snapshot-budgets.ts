@@ -1,3 +1,4 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   REGISTRY_BUDGET_WARNING_RATIO,
   REGISTRY_INDEX_MAX_BROTLI_BYTES,
@@ -13,14 +14,12 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from './snapshot-common';
-import { encodeRegistryCanonicalJson } from './snapshot-codec';
 import {
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV1,
+  registryIndexCurrentSchema,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
-  releaseDocumentWireSchemaV1,
 } from './release-document';
 
 export const REGISTRY_PROTOCOL_BUDGETS_V1 = Object.freeze({
@@ -159,11 +158,9 @@ export function inspectRegistryIndexBudgetsV1(
   if (!Number.isSafeInteger(brotliByteLength) || brotliByteLength < 0) {
     throw new TypeError('Registry Index Brotli length must be a non-negative safe integer');
   }
-  const index = decodeRegistryIndexWire(indexInput);
-  const indexCanonicalBytes = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV1,
-    index,
-  ).byteLength;
+  const normalized = registryIndexCurrentSchema.safeParse(indexInput);
+  const index = normalized.success ? normalized.data : decodeRegistryIndexWire(indexInput);
+  const indexCanonicalBytes = new TextEncoder().encode(requireCanonicalJson(indexInput)).byteLength;
   const packages = index.packages.length;
   const releases = index.packages.reduce(
     (count, pkg) => count + pkg.releases.length,
@@ -228,10 +225,7 @@ export function inspectRegistryPreviewClosureBudgetsV1(
   let entries = 0;
   for (const input of releaseDocumentInputs) {
     const document = decodeReleaseDocumentWire(input);
-    const byteLength = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
-      document,
-    ).byteLength;
+    const byteLength = new TextEncoder().encode(requireCanonicalJson(input)).byteLength;
     assertBudget('releaseDocumentCanonicalBytes', byteLength);
     releaseDocumentBytes += byteLength;
     entries += Object.keys(document.entries).length;

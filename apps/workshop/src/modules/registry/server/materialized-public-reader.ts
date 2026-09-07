@@ -4,11 +4,11 @@ import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   packageListResponseDataSchemaV1,
-  publicExactReleaseDetailSchemaV1,
-  publicPackageDetailSchemaV1,
+  publicExactReleaseDetailSchemaV2,
+  publicPackageDetailSchemaV2,
   publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
-  publicReleaseEntriesProjectionSchemaV1,
+  publicReleaseEntriesProjectionSchemaV2,
   publicReleaseHistorySchemaV1,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
@@ -20,11 +20,11 @@ import {
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV1,
-  type PublicPackageDetailV1,
+  type PublicExactReleaseDetailV2,
+  type PublicPackageDetailV2,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
-  type PublicReleaseEntriesV1,
+  type PublicReleaseEntriesV2,
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
@@ -50,14 +50,14 @@ type PublisherInput = Readonly<{ publisherId: string }>;
 
 export type MaterializedRegistryPublicReader = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
-  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV1>;
+  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
   getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
-  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV1>;
+  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV2>;
   getReleaseReadme: (input: ReleaseInput) => Promise<PublicReleaseReadmeV1>;
   getReleaseReadmeSource: (
     input: ReleaseInput,
   ) => Promise<PublicReleaseReadmeSourceV1>;
-  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntriesV1>;
+  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntriesV2>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
   getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
@@ -124,9 +124,9 @@ function orderedReleaseAssets(
 
 function projectOverview(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicExactReleaseDetailV1 {
+): PublicExactReleaseDetailV2 {
   const { workshopPackage, release, document } = verified;
-  return publicExactReleaseDetailSchemaV1.parse({
+  return publicExactReleaseDetailSchemaV2.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
     version: release.version,
@@ -139,6 +139,7 @@ function projectOverview(
       character: release.counts.characterEntries,
       regex: release.counts.regexEntries,
       assets: release.counts.assets,
+      openingPresets: release.counts.openingPresets,
     },
     relationCounts: {
       dependencies: release.counts.dependencies,
@@ -190,8 +191,8 @@ function projectReadmeSource(
 
 function projectEntries(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicReleaseEntriesV1 {
-  return publicReleaseEntriesProjectionSchemaV1.parse({
+): PublicReleaseEntriesV2 {
+  return publicReleaseEntriesProjectionSchemaV2.parse({
     packageId: verified.workshopPackage.packageId,
     version: verified.release.version,
     entries: orderedReleaseEntries(verified.document),
@@ -281,7 +282,7 @@ export function createMaterializedRegistryPublicReader(
       const query = createMaterializedRegistryQuery(snapshot);
       const detail = query.getPackage(input.packageId);
       if (detail.latestRelease === null) {
-        return publicPackageDetailSchemaV1.parse({
+        return publicPackageDetailSchemaV2.parse({
           packageId: detail.packageId,
           type: detail.type,
           publisher: detail.publisher,
@@ -294,7 +295,7 @@ export function createMaterializedRegistryPublicReader(
         detail.latestRelease.version,
         options.fetchReleaseDocumentBytes,
       );
-      return publicPackageDetailSchemaV1.parse({
+      return publicPackageDetailSchemaV2.parse({
         packageId: detail.packageId,
         type: detail.type,
         publisher: detail.publisher,
