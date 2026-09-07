@@ -132,7 +132,7 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
         id="cc-appearance"
         :value="draft.protagonist.appearance"
         maxlength="8192"
-        rows="6"
+        rows="3"
         :disabled="disabled"
         @input="emit('input', 'appearance', ($event.target as HTMLTextAreaElement).value)"
       />

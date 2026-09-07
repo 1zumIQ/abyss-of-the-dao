@@ -1,11 +1,11 @@
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 
 export const steps = [
-  { title: '人物与模式', subtitle: '选择开局模式，填写主角的基本资料。' },
-  { title: '修行与气运', subtitle: '添加功法与气运，或使用原版抽取。' },
-  { title: '道侣', subtitle: '添加与你一起开局的道侣。' },
-  { title: '情景与开场', subtitle: '设置首轮故事如何展开。' },
-  { title: '开局总览', subtitle: '检查所有设置，确认后开始游戏。' },
+  { title: '人物与模式' },
+  { title: '修行与气运' },
+  { title: '道侣' },
+  { title: '情景与开场' },
+  { title: '开局总览' },
 ] as const;
 export const modeLabels = { simple: '简单', normal: '普通', hard: '困难' } as const;
 export const modeDescriptions = {
