@@ -90,6 +90,10 @@ request-time Registry 成本。
 - 历史 Vercel provider 保留目录读取前的 `connection()` fence，Cloudflare provider 仍为 no-op；
   不改变 route URL、metadata、筛选/分页、私有 no-store 页面或业务组件。
 
+后续扩展：[Registry API 缓存规格](./workshop-registry-api-cache.md) 将本节既有维护入口扩展为
+页面与公开 API 的共同失效操作 `revalidateWorkshopConsumerCache()`；下文记录原页面失效实现，
+事件触发、无变化保留和失败重试规则继续适用。
+
 ## [S3] Request-context revalidation boundary
 
 - Registry owner 提供唯一的 `revalidateWorkshopConsumerPages()` 操作，并且只执行

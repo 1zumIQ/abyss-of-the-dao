@@ -471,16 +471,23 @@ JSON `Response` 保存 value，并保留现有短 TTL 与 `Cache-Tag`。Cache AP
 disposable cache，不是 authority；miss/error 时回源 Upstash/Registry，不能跨环境、
 principal 或 revision 污染。
 
-2026-09-08 Registry 缓存用途核对：
+Registry HTTP 缓存按数据用途区分，完整契约见
+[Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)：
 
-- 不可变 Index、OpeningDirectory、ReleaseDocument 沿用 public R2 对象缓存。
-- `opening-directory`、artifact 下载及常规 Registry 查询明确返回 `no-store`，不批量改为共享缓存。
-- `dymod-keys` GET/HEAD 的 provider `no-store` 是有意设计：先检查已发布密钥集合再处理
-  ETag；OPTIONS 的一天时长主要服务浏览器 CORS preflight 缓存。
-- 下载排行、批量下载量和单包下载量的 handler 声明最长 11 秒共享缓存，原设计要求匿名公开，
-  但当前 access Proxy 将三者归为用户 API。Preview/Production 匿名 GET/HEAD 均返回 401，
-  无法到达 handler。此为既有访问分类与缓存意图冲突；本轮仅记录，不随公开 pointer 修复
-  扩大访问范围，后续需统一准入分类与最终响应缓存策略。
+- 已发布元数据的目录、详情、历史、README、条目、资源、关系、发布者与 targets 为匿名 GET/HEAD，
+  CDN TTL 一年，浏览器每次重验证；所有查询和分页共用环境隔离的
+  `workshop-registry-public:v1:<preview|production>` 标签。精确版本 API 仍受当前可见性控制，
+  不能等同于永久可见的不可变对象。
+- 现有 consumer cache 维护操作同时失效页面和该 API 标签，发布、撤回、恢复、资料与候选内容
+  变更复用既有 Workflow/Queue 重试。纯续期和无内容变化保留缓存；任一必要 purge 失败不能返回
+  成功或 ack。Cloudflare 调用已配置的 vinext CDN adapter，沿用默认 Worker entrypoint 和明确
+  `success: true` 检查；历史 Vercel provider 用 Functions SDK 删除 CDN tag。
+- 下载排行、批量和单包下载量同为匿名读取，但保留 authority `asOf` 和最长 11 秒的剩余缓存预算。
+  不将统计放进一年缓存，也不因每次下载 purge 元数据。
+- 所有 API 的非法、关闭、未找到、拒绝与失败响应不缓存。`opening-directory` 和 artifact 下载
+  保持独立鉴权及私有 `no-store`；`dymod-keys` GET/HEAD 保持 provider no-store，OPTIONS 一天
+  时长主要服务浏览器 CORS preflight。
+- public R2 的不可变 Index、OpeningDirectory、ReleaseDocument 保持原有一年对象缓存。
 
 现有 rankings best-effort cache write 通过显式 adapter 调用
 `cloudflare:workers#waitUntil()`，并保留 deadline 与 structured failure event。

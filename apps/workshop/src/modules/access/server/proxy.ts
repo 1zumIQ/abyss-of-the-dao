@@ -61,6 +61,9 @@ export type WorkshopAccessRouteClass =
   | 'registry-public-read'
   | 'workflow-machine';
 
+// Keep the published read boundary exact; artifact and future routes are not public by prefix.
+const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
+
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
 }
@@ -98,7 +101,7 @@ export function classifyWorkshopAccessRequest(
   }
   if (
     (
-      pathname === WORKSHOP_REGISTRY_PACKAGE_LIST_PATH
+      PUBLIC_REGISTRY_READ_PATH.test(pathname)
       || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH
     )
     && (method === 'GET' || method === 'HEAD')

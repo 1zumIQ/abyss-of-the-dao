@@ -65,6 +65,7 @@ export async function searchRegistryTargets(
   const response = await requestEnvelope(
     `${registryTargetsApiPath()}?${search.toString()}`,
     registryTargetsResponseEnvelopeSchemaV1,
+    { cache: 'default', credentials: 'omit' },
   );
   return response.data.targets;
 }
