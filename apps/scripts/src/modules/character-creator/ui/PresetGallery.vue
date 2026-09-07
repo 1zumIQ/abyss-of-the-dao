@@ -6,6 +6,7 @@ import type { OpeningDirectoryClientState } from '../directory/client';
 import { modeLabels, summarizeValue } from './fields';
 import CcIcon from './CcIcon.vue';
 import DirectoryStatus from './DirectoryStatus.vue';
+import PresetValueDetails from './PresetValueDetails.vue';
 const props = defineProps<{ state: OpeningDirectoryClientState; disabled: boolean; sourceUrl: (packageId: string, version: string) => string }>();
 const emit = defineEmits<{ select: [preset: OpeningPresetData]; refresh: []; access: [] }>();
 const scope = ref<'complete' | 'partial'>('complete');
@@ -18,11 +19,12 @@ const filtered = computed(() => all.value.filter((preset) => {
 }));
 function toggle(key: string) { const next = new Set(expanded.value); if (next.has(key)) next.delete(key); else next.add(key); expanded.value = next; }
 function identityOf(preset: OpeningPresetData) {
-  return [preset.values.protagonist?.name, preset.values.protagonist?.race, preset.values.protagonist?.identity].filter(Boolean).join(' · ');
+  return [preset.values.protagonist?.name, preset.values.protagonist?.race, preset.values.protagonist?.gender, preset.values.protagonist?.realm].filter(Boolean).join(' · ');
 }
 function summaryOf(preset: OpeningPresetData) {
-  if (preset.values.opening) return summarizeValue(preset.values.opening);
-  return summarizeValue(preset.values.protagonist) || (preset.scope === 'partial' ? summarizeValue(preset.values.companion) : '');
+  if (preset.values.opening) return preset.values.opening.kind === 'fixed' ? preset.values.opening.text : preset.values.opening.scene;
+  return preset.values.protagonist?.identity || preset.values.protagonist?.appearance
+    || (preset.scope === 'partial' ? preset.values.companion?.backstory || preset.values.companion?.personality || '' : '');
 }
 </script>
 
@@ -85,13 +87,29 @@ function summaryOf(preset: OpeningPresetData) {
       v-for="preset in filtered"
       :key="`${preset.source}:${preset.entryId}`"
       class="cc-preset"
+      :aria-label="preset.displayName"
     >
-      <div class="cc-preset__identity">
+      <header class="cc-preset__header">
         <p class="cc-eyebrow">
           {{ preset.scope === 'complete' ? `${modeLabels[preset.values.mode]}模式` : '局部组合 · 不改变当前模式' }}
         </p>
+        <div class="cc-source">
+          <a
+            :href="sourceUrl(state.directory!.data.sources[preset.source]!.packageId, state.directory!.data.sources[preset.source]!.version)"
+            :title="`${state.directory!.data.sources[preset.source]!.displayName} ${state.directory!.data.sources[preset.source]!.version}`"
+            aria-label="查看来源"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <CcIcon name="external" />
+            <span class="cc-source__name">{{ state.directory!.data.sources[preset.source]!.displayName }}</span>
+          </a>
+          <span class="cc-meta__version">{{ state.directory!.data.sources[preset.source]!.version }}</span>
+        </div>
+      </header>
+      <div class="cc-preset__identity">
         <h2>{{ preset.displayName }}</h2>
-        <p v-if="identityOf(preset)">
+        <p v-if="identityOf(preset) && !expanded.has(`${preset.source}:${preset.entryId}`)">
           {{ identityOf(preset) }}
         </p>
         <p
@@ -104,25 +122,13 @@ function summaryOf(preset: OpeningPresetData) {
           {{ preset.values.protagonist?.techniques?.length ?? 0 }} 门功法 · {{ preset.values.protagonist?.fortunes?.length ?? 0 }} 项气运 · {{ preset.values.companions?.length ?? 0 }} 位道侣
         </p>
       </div>
-      <div class="cc-preset__story">
-        <p
-          v-if="summaryOf(preset)"
-          class="cc-clamp"
-        >
+      <div
+        v-if="summaryOf(preset) && !expanded.has(`${preset.source}:${preset.entryId}`)"
+        class="cc-preset__story"
+      >
+        <p class="cc-clamp">
           {{ summaryOf(preset) }}
         </p>
-        <div class="cc-source">
-          <span class="cc-meta">
-            <span class="cc-meta__label">来源</span>
-            <span class="cc-meta__value">{{ state.directory?.data.sources[preset.source]?.displayName }}</span>
-            <span class="cc-meta__version">{{ state.directory?.data.sources[preset.source]?.version }}</span>
-          </span>
-          <a
-            :href="sourceUrl(state.directory!.data.sources[preset.source]!.packageId, state.directory!.data.sources[preset.source]!.version)"
-            target="_blank"
-            rel="noopener noreferrer"
-          ><CcIcon name="external" />查看来源</a>
-        </div>
       </div>
       <div class="cc-preset__actions">
         <button
@@ -146,37 +152,49 @@ function summaryOf(preset: OpeningPresetData) {
         v-if="expanded.has(`${preset.source}:${preset.entryId}`)"
         class="cc-preset__details"
       >
-        <p v-if="preset.values.protagonist">
-          <strong>人物设定</strong>
-          <br>{{ summarizeValue(preset.values.protagonist) }}
-        </p>
-        <p
+        <section v-if="preset.values.protagonist">
+          <h3>人物资料</h3>
+          <PresetValueDetails
+            :value="preset.values.protagonist"
+          />
+        </section>
+        <section
           v-for="technique in preset.values.protagonist?.techniques"
           :key="`technique:${technique.name}`"
         >
-          <strong>{{ technique.name }}</strong> · {{ technique.description }}<span v-if="technique.proficiency !== undefined"> · 熟练度 {{ technique.proficiency }}%</span>
-        </p>
-        <p
+          <h3>功法 · {{ technique.name }}</h3>
+          <PresetValueDetails
+            :value="technique"
+            :omit="['name']"
+          />
+        </section>
+        <section
           v-for="fortune in preset.values.protagonist?.fortunes"
           :key="`fortune:${fortune.name}`"
         >
-          <strong>{{ fortune.name }}</strong> · {{ fortune.description }}
-        </p>
-        <p
+          <h3>气运 · {{ fortune.name }}</h3>
+          <PresetValueDetails
+            :value="fortune"
+            :omit="['name']"
+          />
+        </section>
+        <section
           v-for="companion in preset.values.companions"
           :key="`companion:${companion.name}`"
         >
-          <strong>道侣</strong> · {{ summarizeValue(companion) }}
-        </p>
-        <p v-if="preset.scope === 'partial' && preset.values.companion">
-          <strong>应用到当前道侣</strong> · {{ summarizeValue(preset.values.companion) }}
-        </p>
-        <p
-          v-if="preset.values.opening"
-          class="cc-prose"
-        >
-          {{ summarizeValue(preset.values.opening) }}
-        </p>
+          <h3>道侣 · {{ companion.name }}</h3>
+          <PresetValueDetails
+            :value="companion"
+            :omit="['name']"
+          />
+        </section>
+        <section v-if="preset.scope === 'partial' && preset.values.companion">
+          <h3>应用到当前道侣</h3>
+          <PresetValueDetails :value="preset.values.companion" />
+        </section>
+        <section v-if="preset.values.opening">
+          <PresetValueDetails :value="preset.values.opening" />
+        </section>
       </div>
     </article>
     <footer class="cc-gallery__footer">

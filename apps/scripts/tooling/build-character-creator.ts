@@ -79,14 +79,15 @@ function productionBoot(): string {
 function debugBoot(workshopOrigin: string): string {
   const values = createOpeningDraft();
   values.protagonist = { ...values.protagonist, name: '林青', gender: '女', race: '狐族', identity: '青丘散修', realm: '筑基初期', spiritRoot: '火灵根', appearance: '眉眼清澈，衣衫素净，腰间系着一枚旧玉佩。' };
+  const profileDescription = '青丘散修，因一封没有署名的旧信离开熟悉的山林。她记得草药的气味、照看灵兽的办法，也记得独自赶路时要先找到水源，却始终想不起信上那个模糊的名字。她习惯先听别人把话说完，再温和地追问细节，不会因一句许诺便交出自己的信任。\n\n腰间旧玉偶尔会在月下发暖，让她想起竹叶声与一阵遥远的铃音。她希望沿着这些零散线索找到旧友，也愿意先帮助路上遇见的人。';
   const presets = [
-    { source: 0, entryId: 'entry_00000000-0000-7000-8000-000000000001', displayName: '青丘来客', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青', race: '狐族', identity: '青丘散修' }, opening: { kind: 'generated', scene: '暮色渐深，你来到山门前。腰间旧玉微微发暖，一封未署名的请帖指向了青丘。' } } },
+    { source: 0, entryId: 'entry_00000000-0000-7000-8000-000000000001', displayName: '青丘来客', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青', race: '狐族', gender: '女', realm: '筑基初期', spiritRoot: '火灵根', identity: profileDescription, appearance: '银白长发束在肩后，蓝色眼眸清澈，旧斗篷上还沾着林间的露水。' }, opening: { kind: 'generated', scene: '暮色渐深，你来到山门前。腰间旧玉微微发暖，一封未署名的请帖指向了青丘。' } } },
     { source: 1, entryId: 'entry_00000000-0000-7000-8000-000000000002', displayName: '山门散修', scope: 'complete', values: { mode: 'normal', protagonist: { name: '沈知微', race: '人族', identity: '初入仙途' }, opening: { kind: 'generated', scene: '清晨的山门前，试炼钟声响起。你的仙途，要从眼前的石阶开始。' } } },
     { source: 2, entryId: 'entry_00000000-0000-7000-8000-000000000003', displayName: '草木初醒', scope: 'complete', values: { mode: 'simple', protagonist: { name: '碧萝', race: '灵族', identity: '山林来客' }, opening: { kind: 'generated', scene: '你在一场春雨中醒来，群山第一次有了声音。' } } },
   ];
   const directory = openingDirectorySchemaV1.parse({ schemaVersion: 1, data: {
     sources: ['青丘开局合集', '凡间修行录', '灵境拾遗'].map((name, index) => ({ packageId: `mod:pub_v1_00000000000000000000000000000000.local_demo_${index + 1}`, version: '1.0.0', displayName: `本地演示 · ${name}` })),
-    presets, atoms: { protagonist: [0, 1, 2], 'protagonist.name': [0, 1, 2], 'protagonist.race': [0, 1, 2], 'protagonist.identity': [0, 1, 2], opening: [0, 1, 2] },
+    presets, atoms: { protagonist: [0, 1, 2], 'protagonist.name': [0, 1, 2], 'protagonist.race': [0, 1, 2], 'protagonist.identity': [0, 1, 2], 'protagonist.gender': [0], 'protagonist.realm': [0], 'protagonist.spiritRoot': [0], 'protagonist.appearance': [0], opening: [0, 1, 2] },
   } });
   return `(function(){
 var values=${JSON.stringify(values)};var directory=${JSON.stringify(directory)};

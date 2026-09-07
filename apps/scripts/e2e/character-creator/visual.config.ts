@@ -33,6 +33,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
+    { name: 'message-280', use: { viewport: { width: 280, height: 800 } } },
     { name: 'mobile-360', use: { viewport: { width: 360, height: 800 } } },
     { name: 'mobile-390', use: { viewport: { width: 390, height: 844 } } },
     { name: 'tablet-768', use: { viewport: { width: 768, height: 1024 } } },
