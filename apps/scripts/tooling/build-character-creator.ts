@@ -56,7 +56,7 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
   const styles = encodeInlinePayload(css);
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="robots" content="noindex,nofollow"><title>重塑仙缘${debug ? ' · 本地演示' : ''}</title>
-<style>html,body{margin:0;padding:0;background:#101917;color:#f3efe5}html{scroll-padding-block:1rem 8rem}#daoyuan-character-creator{min-height:100vh}</style>
+<style>html,body{margin:0;padding:0;background:#101917;color:#f3efe5}</style>
 ${debug ? '<script src="./vue.runtime.global.prod.js"></script>' : ''}</head><body>
 <div id="daoyuan-character-creator" role="region" aria-label="重塑仙缘">正在载入开局创建器…</div>
 <script>(function(){
@@ -97,7 +97,7 @@ pending:function(){return null;},rawDraft:function(){return null;},rawLegacyPres
 legacyPresets:function(){return {presets:[],warning:null};},subscribe:function(){return function(){};},dispose:function(){}};
 var client={getSnapshot:function(){return state;},subscribe:function(){return function(){};},mountAccess:function(){return function(){};},load:function(){return Promise.resolve(directory);},refresh:function(){return Promise.resolve(directory);},dispose:function(){}};
 ${CHARACTER_CREATOR_GLOBAL}.mountCharacterCreator(document.getElementById('daoyuan-character-creator'),{host:host,directoryClient:client,workshopOrigin:${JSON.stringify(workshopOrigin)}});
-var note=document.createElement('p');note.textContent='本地演示 · 示例预设只用于界面检查，不代表已发布 MOD；开始游戏已禁用。';note.style.cssText='margin:0;padding:.65rem 1.25rem;background:#293526;color:#ddd6be;font:14px/1.6 sans-serif';document.body.prepend(note);
+var note=document.querySelector('.cc-global-note');if(note)note.textContent='本地演示 · 示例预设只用于界面检查，不代表已发布 MOD；开始游戏已禁用。';
 })();`;
 }
 
