@@ -347,7 +347,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop Registry metadata Queue wake-up | shipped Envelope v1；当前 writer 只发 v1；消息只携带 request correlation 或 reconciliation/continuation kind，持久 FIFO 与失败状态仍由 Registry ledger 拥有 | reader 支持 v1；当前无已发布 pre-v1，未知未来版本失败关闭；后续版本须覆盖 Queue 中仍可投递的 v1 | `apps/workshop/src/modules/registry/domain/metadata-queue-message.ts` |
 | Workshop ReleaseDocument | 新签 v2 build 投影 strict canonical v2，新增内联预设与顺序；重放已签 v1 build 时按原 v1 投影保留不可变 document identity | Workshop 与共享安装 reader 读 v1/v2；先验 raw length/hash，v1 补空预设／顺序后再做 Index release cross-check。Index/history、下载材料与独立安装客户端仍可引用 v1，未知未来版本失败关闭 | `registry/domain/release-document.ts` / `registry/server/publication/release-document-projector.ts` / `@daoyuan/catalog/embed/protocol/workshop-dymod/contracts` |
 | Workshop CardManifest | shipped strict v1；当前 writer 只发 v1；开局预设不修改源卡、内置 entry ID 或 CardManifest | reader 支持 v1；当前无已发布 pre-v1；后续版本必须覆盖 Git producer、数据库与仍可达生成物 | `@daoyuan/catalog-data/workshop-card-manifests` / `registry/domain/snapshot-index.ts` |
-| Workshop RegistrySnapshotPublicationSource | 新冻结 mutation 写 Envelope v2，release/package 分支携带 Index v2 计数；仅 ID 的 mutation 仍保留原 data 形状 | 读 v1/v2；先验数据库原 source hash，再给历史 release／restored package 计数补 `openingPresets: 0`。FIFO ledger、失败重放和 reconciliation 继续读旧 source，不覆盖其 frozen bytes | `registry/domain/snapshot-publication.ts` / `registry/server/publication/drizzle-persistence-requests.ts` |
+| Workshop RegistrySnapshotPublicationSource | 新冻结 mutation 写 Envelope v2，release/package 分支携带 Index v2 计数；仅 ID 的 mutation 仍保留原 data 形状 | 读 v1/v2；先验数据库原 source hash，再给历史 release／restored package 计数补 `openingPresets: 0`。发布重试与封存前复核比较归一化后的冻结事实；FIFO ledger、失败重放和 reconciliation 保留原 `sourceEnvelope`／`sourceHash`，不覆盖其 frozen bytes | `registry/domain/snapshot-publication.ts` / `registry/server/publication/drizzle-persistence-requests.ts` / `registry/server/publication/service.ts` |
 | Workshop Registry exact release / package detail / release entries HTTP | 三条响应 lineage 写 Envelope v2；detail 提供预设计数与零依赖合法性，entries 允许纯预设包的空运行库存 | 读 v1/v2；v1 仍按原非空运行内容／正依赖约束验证，detail 读后补 `openingPresets: 0`，entries 保留历史成员。旧响应、缓存页面、外部消费者与滚动部署仍可到达新 reader；未知未来版本失败关闭 | `registry/domain/contracts.ts` |
 | Workshop 其余 Registry HTTP / consumer page projections | package list、release history、release relations、README/assets、directory page、publisher page 等继续写各自 shipped Envelope v1 | reader 支持各自 v1；本次演进不改变未受影响的外层版本，后续须覆盖缓存页面、滚动部署与外部消费者 | `registry/domain/contracts.ts` / `registry/domain/public-index-query.ts` |
 | Workshop authoring / moderation transports | authoring dashboard、package availability command、moderation HTTP、moderation audit、package governance 均为 shipped Envelope v1；当前 writer 只发 v1 | reader 支持 v1；当前无已发布 pre-v1；后续版本须覆盖 HTTP、持久 audit/数据库与滚动部署 | `app/workshop/api/_lib/authoring-http.ts` / `moderation/domain` |
@@ -398,6 +398,11 @@ Envelope 与字段引用，真实性来自 Workshop HTTPS API 和精确桥绑定
 再启用新 writer。旧 Index reader 会拒绝整个 v2 current，旧审核／Registry HTTP reader 同样不能
 读取 v2 响应；旧页面需要刷新，独立 Scripts 需要兼容更新。回滚必须保留已写 v2 的读取能力。
 表中当前版本是本地实现事实，不证明这些迁移、reader 或 writer 已部署。
+
+跨部署恢复发布时，若 v1 请求已经冻结了尚未 ready 的 v1 Index plan，release publication 与
+metadata drainer 复用同一 mutation 规则重建历史 Index，并要求 canonical hash／byte length
+与持久 plan 完全一致；不能丢弃预设内容来匹配旧格式。原 request、snapshot、Index object
+身份及 source hash 保留，新建计划仍只写 v2，不能用删除或重规划旧 plan 绕过身份校验。
 
 Tavern localStorage 草稿、世界书所有权和消息完成标记是三条独立 durable lineage，不能因为
 同用 `extra.daoyuanOpening` 或由同一 Regex 创建就共用迁移语义。pending 保存冻结输入、原消息／

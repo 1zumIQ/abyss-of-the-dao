@@ -27,6 +27,7 @@ import {
   registryAvailablePackageSchemaV2,
   registryCardManifestSchemaV1,
   registryIndexWireSchemaV2,
+  registryIndexWireSchemaV1,
   registryPackageSchemaV2,
   registryPackageSchemaV1,
   normalizeRegistryPackageV1,
@@ -37,6 +38,8 @@ import {
   type RegistryCardManifestV1,
   type RegistryIndexBudgetUsageV1,
   type RegistryIndex,
+  type RegistryIndexWireV1,
+  type RegistryCanonicalIdentity,
   type RegistryPackageRestoredMutationV2,
   type RegistryPackageWithdrawnMutationV2,
   type RegistryPackageV2,
@@ -85,6 +88,8 @@ export type RegistryIndexCompositionInputV1 = Readonly<{
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
   resolveOpeningDirectory?: (index: RegistryIndex) => Promise<VerifiedOpeningDirectoryV1>;
+  /** Recovery only: an existing V1 building plan, never a new writer choice. */
+  frozenV1IndexIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>;
 }>;
 
 type MaterializedRegistryIndexMutationKind = Exclude<
@@ -94,7 +99,7 @@ type MaterializedRegistryIndexMutationKind = Exclude<
 
 export type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
-  openingDirectory: VerifiedOpeningDirectoryV1;
+  openingDirectory: VerifiedOpeningDirectoryV1 | null;
   verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
   budgetUsage: RegistryIndexBudgetUsageV1;
@@ -513,7 +518,7 @@ function overlayMutation(
   }
 }
 
-function assertPrecompressionBudgets(index: RegistryIndex): Uint8Array {
+function assertPrecompressionBudgets(index: RegistryIndex | RegistryIndexWireV1): Uint8Array {
   const releaseCount = index.packages.reduce(
     (count, pkg) => count + pkg.releases.length,
     0,
@@ -557,7 +562,8 @@ async function verifyComposedIndex(
 }
 
 async function materializeRegistryIndex(
-  input: RegistryIndex,
+  input: RegistryIndex | RegistryIndexWireV1,
+  expectedIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>,
 ): Promise<Readonly<{
   verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
@@ -565,8 +571,11 @@ async function materializeRegistryIndex(
 }>> {
   try {
     const canonical = assertPrecompressionBudgets(input);
-    const encoded = registryIndexWireSchemaV2.parse(input);
+    const encoded = input.schemaVersion === 1
+      ? registryIndexWireSchemaV1.parse(input)
+      : registryIndexWireSchemaV2.parse(input);
     inspectRegistryIndexBudgetsV1(encoded, 0);
+    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity);
     const brotliBytes = Uint8Array.from(brotliCompressSync(canonical, {
       params: {
         [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
@@ -578,7 +587,6 @@ async function materializeRegistryIndex(
       encoded,
       brotliBytes.byteLength,
     );
-    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical);
     return Object.freeze({ verifiedIndex, brotliBytes, budgetUsage });
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
@@ -657,6 +665,27 @@ export async function composeRegistryIndexPublicationV1(
     ? input.base.verifiedIndex.current
     : requirePreviousIndex(input.base);
   const target = overlayMutation(previous, source);
+  if (input.frozenV1IndexIdentity !== undefined) {
+    if (!z.object({ schemaVersion: z.literal(1) }).safeParse(input.sourceEnvelope).success) {
+      fail('invalid-source-envelope');
+    }
+    // Reuse the same mutation rules, then recover only the exact bytes already
+    // committed to the plan. No preset content can be discarded to fit V1.
+    const packages = target.packages.map((pkg) => pkg.availability === 'withdrawn' ? pkg : {
+      ...pkg,
+      releases: pkg.releases.map((release) => {
+        const { openingPresets, ...counts } = release.counts;
+        if (openingPresets !== 0) fail('composed-index-invalid');
+        return { ...release, counts };
+      }),
+    });
+    const materialized = await materializeRegistryIndex({
+      schemaVersion: 1,
+      cardManifests: target.cardManifests,
+      packages,
+    }, input.frozenV1IndexIdentity);
+    return Object.freeze({ kind: source.kind, openingDirectory: null, ...materialized });
+  }
   const openingDirectory = input.resolveOpeningDirectory
     ? await input.resolveOpeningDirectory(target)
     : await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});

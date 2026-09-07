@@ -861,7 +861,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       request.kind !== 'release_published'
       || request.source.kind !== 'release_published'
     ) return false;
-    return exactCanonical(request.sourceEnvelope, projection.sourceEnvelope);
+    // Persistence already verifies the original source hash before normalizing.
+    // Compare frozen facts across versions without rewriting the stored wire.
+    return exactCanonical(request.source, projection.source);
   }
 
   async function projectReleasePublicationInTransaction(
@@ -1371,7 +1373,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           const object = await blobPlatform.publicStore.get(directoryObject.pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
           if (!object) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable');
           directory = await verifyOpeningDirectoryCanonicalBytes(await readWorkshopBlobWithinLimit(object, directoryObject.canonicalByteLength), {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength});
-        } else directory = composition.openingDirectory;
+        } else {
+          if (composition.openingDirectory === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition');
+          directory = composition.openingDirectory;
+        }
         if (openingDirectoryLocator(directory).pathname !== directoryObject.pathname) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory identity diverged');
         const publishedDirectory = await publishOpeningDirectoryObjectV1({store: blobPlatform.publicStore, pathname: directoryObject.pathname as ServerOwnedBlobPathname, verifiedDirectory: directory});
         await recordPublishedObject(claimed.fence, directoryObject.objectId, publishedDirectory.destination);
@@ -1868,6 +1873,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       base: compositionBase.base,
       sourceEnvelope: claimed.request.sourceEnvelope,
       resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed, projection),
+      frozenV1IndexIdentity: existingSnapshot?.status === 'building' && existingSnapshot.openingDirectoryObjectId === null
+        ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
+        : undefined,
       expectedReleaseExecutionIdentity: {
         releasePublicationId: projection.source.releasePublicationId,
         plannedReleaseId: projection.source.plannedReleaseId,
@@ -2037,6 +2045,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         sourceEnvelope: claimed.request.sourceEnvelope,
         expectedReleaseExecutionIdentity: null,
         resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed),
+        frozenV1IndexIdentity: existingSnapshot?.status === 'building' && existingSnapshot.openingDirectoryObjectId === null
+          ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
+          : undefined,
       });
       if (composition.kind === 'release_published') {
         throw serviceError(
