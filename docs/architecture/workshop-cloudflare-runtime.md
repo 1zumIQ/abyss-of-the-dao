@@ -455,6 +455,12 @@ Proxy/Middleware 可匹配的路径同样返回 no-store，因此公开配置页
 详情和 authoring 页面均受既有 access Proxy 约束，静态页面或有限 `revalidate` 不构成例外。
 存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
 与 strong ETag 身份。
+公开的 `/workshop-static/registry/v1/current.json` 不进入 access Proxy matcher：该端点
+本来不检查用户身份，zone 开关与错误响应由 Route Handler 自行处理。保留 `force-dynamic`
+以逐请求读取当前指针、处理 GET/HEAD/If-None-Match，同时沿用既有的浏览器重验证
+和 CDN 60 秒策略。beta9 的 middleware 准入否决不能覆盖这项显式公开策略；
+`src/app/workshop-static/registry/v1/current.json/_lib/cache-admission.test.ts` 通过实际 matcher、动态处理器和最终
+Cloudflare CDN adapter 验证完整响应，不能只检查处理器返回前的缓存头。
 该策略不改变浏览器对已完成预取的复用，也不改变 runtime enable flag、访问控制或 URL。
 现有 Wrangler 发布流程采用无分类 manifest 的运行时准入，不接入两阶段探测、预热或切流；
 完整准入规则见 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane)。
@@ -464,6 +470,17 @@ download rankings 等派生 cache 通过 provider-neutral port 使用
 JSON `Response` 保存 value，并保留现有短 TTL 与 `Cache-Tag`。Cache API 是 per-colo
 disposable cache，不是 authority；miss/error 时回源 Upstash/Registry，不能跨环境、
 principal 或 revision 污染。
+
+2026-09-08 Registry 缓存用途核对：
+
+- 不可变 Index、OpeningDirectory、ReleaseDocument 沿用 public R2 对象缓存。
+- `opening-directory`、artifact 下载及常规 Registry 查询明确返回 `no-store`，不批量改为共享缓存。
+- `dymod-keys` GET/HEAD 的 provider `no-store` 是有意设计：先检查已发布密钥集合再处理
+  ETag；OPTIONS 的一天时长主要服务浏览器 CORS preflight 缓存。
+- 下载排行、批量下载量和单包下载量的 handler 声明最长 11 秒共享缓存，原设计要求匿名公开，
+  但当前 access Proxy 将三者归为用户 API。Preview/Production 匿名 GET/HEAD 均返回 401，
+  无法到达 handler。此为既有访问分类与缓存意图冲突；本轮仅记录，不随公开 pointer 修复
+  扩大访问范围，后续需统一准入分类与最终响应缓存策略。
 
 现有 rankings best-effort cache write 通过显式 adapter 调用
 `cloudflare:workers#waitUntil()`，并保留 deadline 与 structured failure event。
