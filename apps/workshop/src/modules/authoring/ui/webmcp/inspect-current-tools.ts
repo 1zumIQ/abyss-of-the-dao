@@ -14,6 +14,7 @@ import { validationRunIdSchema } from '@/modules/validation/domain';
 import {
   DraftMutationObservationError,
 } from '../state/draft-mutation-coordinator';
+import { readOpeningPresets, requireOpeningPreset } from './opening-presets-tools';
 import {
   abortableRead,
   bindingMatches,
@@ -43,6 +44,11 @@ const inspectDraftInputSchema = z.discriminatedUnion('view', [
   z.strictObject({ view: z.literal('relations').describe('依赖与冲突设置。') }),
   z.strictObject({ view: z.literal('readme').describe('草稿说明的 Markdown 正文。') }),
   z.strictObject({ view: z.literal('entries').describe('条目列表，包含 entryId 与类型。') }),
+  z.strictObject({ view: z.literal('opening_presets').describe('开局预设列表，按顺序返回 entryId、名称与完整/局部范围。') }),
+  z.strictObject({
+    view: z.literal('opening_preset').describe('指定开局预设的完整内容。'),
+    entryId: entryIdSchema.describe('要读取的预设 ID，可从 view=opening_presets 获取。'),
+  }),
   z.strictObject({
     view: z.literal('entry').describe('指定条目的内容。'),
     entryId: entryIdSchema.describe('要读取的条目 ID，可从 view=entries 的条目列表获取。'),
@@ -213,6 +219,23 @@ async function inspect(
     }
     case 'entries':
       return { view: input.view, ...(await readEntries(runtime, signal)) };
+    case 'opening_presets': {
+      const loaded = await readOpeningPresets(runtime, signal);
+      return {
+        view: input.view, source: loaded.source, revision: loaded.revision,
+        presets: loaded.openingPresetOrder.map((entryId) => {
+          const preset = requireOpeningPreset(loaded.openingPresets, entryId);
+          return { entryId, displayName: preset.displayName, scope: preset.scope };
+        }),
+      };
+    }
+    case 'opening_preset': {
+      const loaded = await readOpeningPresets(runtime, signal);
+      return {
+        view: input.view, source: loaded.source, revision: loaded.revision,
+        entryId: input.entryId, value: requireOpeningPreset(loaded.openingPresets, input.entryId),
+      };
+    }
     case 'entry': {
       const binding = currentBindingFor(runtime, 'entry', input.entryId);
       if (binding) {

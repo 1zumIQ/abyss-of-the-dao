@@ -35,6 +35,8 @@ import {
   workshopDraftWebMcpValueSchemas,
 } from './draft-tool-contracts';
 import type { WorkshopDraftToolApi } from './draft-tool-runtime';
+import { OpeningPresetsWorkspace } from '../editor/opening-presets/OpeningPresetsWorkspace';
+import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
 
 function editor(
   overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
@@ -276,6 +278,43 @@ describe('DraftWebMcpProvider', () => {
     cleanup();
     Reflect.deleteProperty(document, 'modelContext');
     vi.unstubAllGlobals();
+  });
+
+  it('creates an opening preset from its actual mounted page and displays the saved result', async () => {
+    const activeTools = new Map<string, WebMcpTool>();
+    const waitForTools = installModelContext(activeTools);
+    const currentEditor = editor();
+    let persisted: WorkshopAuthoringOpeningPresetsReadModelV1 = {
+      draftId: currentEditor.draft.draftId, revision: 3, openingPresets: {}, openingPresetOrder: [],
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('/opening-presets')) throw new Error(`Unexpected request: ${url}`);
+      if (init?.method === 'PUT') {
+        const command = JSON.parse(String(init.body));
+        expect(command.schemaVersion).toBe(2);
+        expect(command.data.expectedRevision).toBe(persisted.revision);
+        persisted = { draftId: persisted.draftId, revision: persisted.revision + 1, openingPresets: command.data.openingPresets, openingPresetOrder: command.data.openingPresetOrder };
+        return Response.json({ schemaVersion: 1, data: { draftId: persisted.draftId, revision: persisted.revision, changed: true, payloadBytes: 1024 } });
+      }
+      return Response.json({ schemaVersion: 1, data: persisted });
+    }));
+    render(
+      <DraftEditorProvider draftId={persisted.draftId} revision={3} editor={currentEditor}>
+        <OpeningPresetsWorkspace initial={persisted} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '开局合集' }} />
+      </DraftEditorProvider>,
+    );
+    await waitForTools('daoyuan.workshop.manage_opening_presets');
+    expect(activeTools.has('daoyuan.workshop.read_current_section')).toBe(false);
+    const preset = { displayName: '失忆的小琳狐', scope: 'complete', values: { mode: 'simple', protagonist: { name: '小琳狐' }, opening: { kind: 'fixed', text: '溪边传来金铃声。' } } };
+    await act(async () => {
+      await expect(activeTools.get('daoyuan.workshop.manage_opening_presets')!.execute({ action: 'create', expectedRevision: 3, value: preset }))
+        .resolves.toMatchObject({ ok: true, data: { revision: 4 } });
+    });
+    expect(screen.getByRole('textbox', { name: '预设名称' })).toHaveValue('失忆的小琳狐');
+    expect(screen.getByRole('textbox', { name: '姓名' })).toHaveValue('小琳狐');
+    expect(Object.values(persisted.openingPresets)).toEqual([preset]);
+    await expect(activeTools.get('daoyuan.workshop.inspect_draft')!.execute({ view: 'opening_preset', entryId: persisted.openingPresetOrder[0] }))
+      .resolves.toMatchObject({ ok: true, data: { source: 'mounted', value: preset } });
   });
 
   it.each(['native', 'interaction-only shim', 'cross-window'] as const)(
@@ -529,7 +568,7 @@ describe('DraftWebMcpProvider', () => {
     await waitFor(() => {
       expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(false);
       expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(false);
-      expect(activeTools.has('daoyuan.workshop.manage_styles')).toBe(false);
+      expect(activeTools.has('daoyuan.workshop.manage_opening_presets')).toBe(false);
       expect(activeTools.has('daoyuan.workshop.manage_assets')).toBe(false);
       expect(activeTools.has('daoyuan.workshop.validate_draft')).toBe(false);
     });
@@ -539,7 +578,7 @@ describe('DraftWebMcpProvider', () => {
       'daoyuan.workshop.read_authoring_guide',
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.search_registry_targets',
-      'daoyuan.workshop.preview_relations',
+      'daoyuan.workshop.manage_dependencies',
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
     ]);
