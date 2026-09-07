@@ -8,6 +8,12 @@ import './ui/character-creator.css';
 declare const __DAOYUAN_WORKSHOP_ORIGIN__: string;
 
 export function mountCharacterCreator(element: HTMLElement, options: CharacterCreatorOptions) {
+  const frameWindow = element.ownerDocument.defaultView;
+  // Tavern auto-sizes message iframes from their content. Use its outer viewport
+  // variable to avoid feeding the iframe's own height back into that measurement.
+  if (frameWindow && frameWindow.parent !== frameWindow) {
+    element.style.setProperty('--cc-viewport-height', 'calc(var(--TH-viewport-height, 100dvh) * .8)');
+  }
   const app = createApp(CharacterCreatorApp, { options });
   app.mount(element);
   let disposed = false;

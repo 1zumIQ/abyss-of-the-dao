@@ -70,8 +70,11 @@ export function createOpeningDirectoryClient({
     pending = null;
     if (request) clearTimeout(request.timeout);
     const accessRequired = code === 'unauthenticated' || code === 'forbidden';
-    publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, message: errorMessages[code] } });
-    request?.reject(new Error(errorMessages[code]));
+    const message = code === 'unavailable'
+      ? `预设目录暂时无法读取（${workshopOrigin}），请检查工坊地址或稍后重试。`
+      : errorMessages[code];
+    publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, message } });
+    request?.reject(new Error(message));
   }
   function send() {
     if (!pending || pending.sent || !ready || !frame.contentWindow || !mounted) return;

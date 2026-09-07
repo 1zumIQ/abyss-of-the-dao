@@ -50,6 +50,8 @@ async function goToStep(page: Page, name: string) {
   const heading = page.getByRole('heading', { name, exact: true, level: 1 });
   await expect(heading).toBeVisible();
   await expect(heading).toBeFocused();
+  await expect(page.getByRole('navigation', { name: '开局创建步骤' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: /下一步|开始游戏/u })).toBeInViewport({ ratio: 1 });
   await assertNoHorizontalOverflow(page, name);
 }
 
@@ -84,6 +86,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await page.getByRole('button', { name: /^选用人族，来自/u }).click();
   await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
   await expect(raceTrigger).toBeFocused();
+  await expect(raceTrigger).toBeInViewport({ ratio: 1 });
   await expect(profile.getByRole('textbox', { name: /^姓名/u })).toHaveValue('青禾');
   await expect(profile.getByLabel('身份', { exact: true })).toHaveValue('山门前的游方散修');
   for (const field of preserved) await expect(profile.getByLabel(field.label, { exact: true })).toHaveValue(field.value);
@@ -187,4 +190,50 @@ test('gallery search stays local and returns to the actual creator form', async 
   await expect(page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await assertNoHorizontalOverflow(page, 'loaded complete preset');
   await assertReadOnly(page, observations);
+});
+
+test('auto-sized Tavern iframe keeps navigation and footer reachable without growing the host page', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const demoUrl = String(testInfo.project.use.baseURL);
+  const hostUrl = new URL('/embedded-layout', demoUrl).href;
+  await page.route(hostUrl, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>body{margin:0}iframe{display:block;width:100%;border:0}main{height:90dvh;overflow:auto}</style>
+    <main aria-label="酒馆聊天"><iframe title="开局创建器"></iframe></main>
+    <script>
+      const frame = document.querySelector('iframe');
+      function viewport() { frame.contentDocument.documentElement.style.setProperty('--TH-viewport-height', innerHeight + 'px'); }
+      frame.onload = () => {
+        viewport();
+        // The helper measures body.scrollHeight and feeds it back into iframe height.
+        new ResizeObserver(() => { frame.style.height = frame.contentDocument.body.scrollHeight + 'px'; }).observe(frame.contentDocument.body);
+      };
+      addEventListener('resize', viewport);
+      frame.src = ${JSON.stringify(demoUrl)};
+    </script>` }));
+  await page.goto(hostUrl);
+  const creator = page.frameLocator('iframe[title="开局创建器"]');
+  const nav = creator.getByRole('navigation', { name: '开局创建步骤' });
+  const next = creator.getByRole('button', { name: /^下一步/u });
+  await expect(nav).toBeVisible();
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await creator.getByRole('textbox', { name: '容貌描述', exact: true }).fill('清风拂过衣袖。');
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.click();
+  await expect(creator.getByRole('heading', { name: '修行与气运', level: 1 })).toBeInViewport({ ratio: 1 });
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await creator.getByRole('region', { name: '重塑仙缘', exact: true }).screenshot({ path: testInfo.outputPath('embedded-training.png') });
+  await creator.getByRole('button', { name: '工坊预设', exact: true }).click();
+  await expect(creator.getByRole('button', { name: '返回编辑', exact: true })).toBeInViewport({ ratio: 1 });
+  await creator.getByRole('button', { name: '返回编辑', exact: true }).click();
+  await expect(nav).toBeInViewport({ ratio: 1 });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: Math.floor(viewport.height * .7) });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  const chat = page.getByRole('main', { name: '酒馆聊天' });
+  await expect.poll(() => chat.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
+  expect(errors).toEqual([]);
 });
