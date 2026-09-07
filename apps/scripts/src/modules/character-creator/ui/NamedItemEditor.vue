@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique } from '@daoyuan/catalog/opening/contracts';
+import PresetField from './PresetField.vue';
 import { companionFields } from './fields';
 type Item = Companion | Technique | Fortune;
 const props = defineProps<{ kind: 'technique' | 'fortune' | 'companion'; item?: Item; disabled?: boolean }>();
-const emit = defineEmits<{ save: [item: Item]; cancel: []; field: [field: string] }>();
+const emit = defineEmits<{ save: [item: Item]; cancel: []; field: [field: string, apply: (value: unknown) => void] }>();
 const fields = ref<Record<string, string>>({});
 const error = ref('');
 watch(() => [props.item, props.kind] as const, () => {
   fields.value = Object.fromEntries(Object.entries(props.item ?? {}).map(([key, value]) => [key, String(value)])); error.value = '';
 }, { immediate: true });
+function selectField(field: string) {
+  emit('field', field, (value) => {
+    if (typeof value !== 'string') throw new Error('该预设不能填入文字字段。');
+    fields.value[field] = value;
+  });
+}
 function submit() {
   const schema = props.kind === 'companion' ? companionSchema : props.kind === 'technique' ? techniqueSchema : fortuneSchema;
   const input: Record<string, unknown> = { ...fields.value, name: fields.value.name ?? '' };
@@ -32,33 +39,32 @@ function submit() {
       v-if="kind === 'companion'"
       class="cc-form-grid"
     >
-      <label
+      <PresetField
         v-for="field in companionFields"
         :key="field.key"
-        class="cc-field"
+        v-slot="{ id }"
+        :label="field.label"
+        :required="field.key === 'name'"
+        :disabled="disabled"
         :class="{ 'cc-field--full': 'multiline' in field }"
+        @preset="selectField(field.key)"
       >
-        <span>{{ field.label }}<span
-          v-if="field.key === 'name'"
-          class="cc-required"
-        >必填</span>
-        </span>
         <textarea
           v-if="'multiline' in field"
+          :id="id"
           v-model="fields[field.key]"
           :maxlength="field.max"
           rows="3"
           :disabled="disabled"
-          @focus="emit('field', field.key)"
         />
         <input
           v-else
+          :id="id"
           v-model="fields[field.key]"
           :maxlength="field.max"
           :disabled="disabled"
-          @focus="emit('field', field.key)"
         >
-      </label>
+      </PresetField>
     </div>
     <div
       v-else

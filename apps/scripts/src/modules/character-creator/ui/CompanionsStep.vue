@@ -6,7 +6,7 @@ import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import NamedItemEditor from './NamedItemEditor.vue';
 import { summarizeValue } from './fields';
 defineProps<{ draft: OpeningDraft; selected?: number; disabled: boolean }>();
-const emit = defineEmits<{ select: [index: number]; add: [item: Companion]; update: [item: Companion]; remove: [index: number]; field: [field: AtomicField] }>();
+const emit = defineEmits<{ select: [index: number]; add: [item: Companion]; update: [item: Companion]; remove: [index: number]; field: [field: AtomicField, apply?: (value: unknown) => void] }>();
 const adding = ref(false);
 const editing = ref(false);
 function save(item: Companion | Technique | Fortune) { if (adding.value) emit('add', item); else emit('update', item); adding.value = false; editing.value = false; }
@@ -20,7 +20,15 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
     <h2>此行，先独自启程</h2>
     <p>普通与困难模式不启用道侣。你仍可浏览预设，选用时会提示跳过；切回简单模式后可添加多位同行之人。</p>
   </div>
-  <template v-else>
+  <button
+    type="button"
+    class="cc-text-button"
+    :disabled="disabled"
+    @click="emit('field', 'companions')"
+  >
+    从工坊添加道侣 ↗
+  </button>
+  <template v-if="draft.mode === 'simple'">
     <div class="cc-section-heading">
       <h2>
         同行名录 <span class="cc-count">{{ draft.companions.length }}</span>
@@ -29,7 +37,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
         type="button"
         class="cc-text-button"
         :disabled="disabled"
-        @click="adding = true; editing = false; emit('field', 'companions')"
+        @click="adding = true; editing = false"
       >
         ＋ 添加道侣
       </button>
@@ -57,13 +65,21 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
         :disabled="disabled"
         @save="save"
         @cancel="adding = false"
-        @field="emit('field', `companion.${$event}` as AtomicField)"
+        @field="(field, apply) => emit('field', `companion.${field}` as AtomicField, apply)"
       />
     </div>
     <template v-else-if="selected !== undefined && draft.companions[selected]">
       <div class="cc-section-heading">
         <h3>{{ draft.companions[selected]!.name }}</h3>
         <div class="cc-item-actions">
+          <button
+            type="button"
+            class="cc-text-button"
+            :disabled="disabled"
+            @click="emit('field', 'companion')"
+          >
+            选用道侣资料 ↗
+          </button>
           <button
             type="button"
             class="cc-text-button"
@@ -90,7 +106,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
         :disabled="disabled"
         @save="save"
         @cancel="editing = false"
-        @field="emit('field', `companion.${$event}` as AtomicField)"
+        @field="(field, apply) => emit('field', `companion.${field}` as AtomicField, apply)"
       />
       <p
         v-else
@@ -99,7 +115,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
         {{ summarizeValue(draft.companions[selected]) }}
       </p>
       <p class="cc-muted">
-        右侧预设字段会填入当前选中的人物；完整道侣会加入名录。
+        在编辑框旁选用预设，只填入对应字段；完整道侣会加入名录。
       </p>
     </template>
     <div

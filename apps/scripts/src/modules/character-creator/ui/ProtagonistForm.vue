@@ -3,6 +3,7 @@ import type { Mode } from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import { OPENING_NORMAL_REALMS, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import RandomTools from './RandomTools.vue';
+import PresetField from './PresetField.vue';
 import { modeDescriptions, modeLabels } from './fields';
 defineProps<{ draft: OpeningDraft; version: '5.2.0' | '5.3.0'; disabled: boolean }>();
 const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance', value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
@@ -33,17 +34,15 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
     {{ modeDescriptions[draft.mode] }}
   </p>
   <div class="cc-form-grid cc-protagonist-form">
-    <label
+    <PresetField
       v-for="field in fields"
       :key="field.key"
-      class="cc-field"
+      :label="field.label"
+      :input-id="`cc-${field.key}`"
+      :required="field.key === 'name'"
+      :disabled="disabled"
+      @preset="emit('field', `protagonist.${field.key}`)"
     >
-      <span>{{ field.label }}<span
-        v-if="field.key === 'name'"
-        class="cc-required"
-        aria-hidden="true"
-      >*</span>
-      </span>
       <input
         :id="`cc-${field.key}`"
         :value="draft.protagonist[field.key]"
@@ -51,24 +50,28 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
         :required="field.key === 'name'"
         :disabled="disabled"
         :list="field.key === 'gender' ? 'cc-genders' : undefined"
-        @focus="emit('field', `protagonist.${field.key}`)"
         @input="emit('input', field.key, ($event.target as HTMLInputElement).value)"
       >
-    </label>
-    <label class="cc-field">
-      <span>境界</span>
+    </PresetField>
+    <PresetField
+      label="境界"
+      input-id="cc-realm"
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.realm')"
+    >
       <select
         v-if="draft.mode === 'normal'"
         id="cc-realm"
         :value="draft.protagonist.realm"
         :disabled="disabled"
-        @focus="emit('field', 'protagonist.realm')"
         @change="emit('input', 'realm', ($event.target as HTMLSelectElement).value)"
       >
         <option
           v-for="realm in OPENING_NORMAL_REALMS"
           :key="realm"
-        >{{ realm }}</option>
+        >
+          {{ realm }}
+        </option>
       </select>
       <input
         v-else
@@ -76,28 +79,36 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
         :value="draft.protagonist.realm"
         maxlength="512"
         :disabled="disabled || draft.mode === 'hard'"
-        @focus="emit('field', 'protagonist.realm')"
         @input="emit('input', 'realm', ($event.target as HTMLInputElement).value)"
       >
-    </label>
-    <label
+    </PresetField>
+    <PresetField
       v-if="draft.mode === 'simple'"
-      class="cc-field"
+      label="灵根"
+      input-id="cc-spiritRoot"
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.spiritRoot')"
     >
-      <span>灵根</span>
       <input
         id="cc-spiritRoot"
         :value="draft.protagonist.spiritRoot"
         maxlength="8192"
         :disabled="disabled"
-        @focus="emit('field', 'protagonist.spiritRoot')"
         @input="emit('input', 'spiritRoot', ($event.target as HTMLInputElement).value)"
       >
-    </label>
+    </PresetField>
     <div
       v-else
       class="cc-field cc-field--full"
     >
+      <button
+        type="button"
+        class="cc-text-button"
+        :disabled="disabled"
+        @click="emit('field', 'protagonist.spiritRoot')"
+      >
+        浏览工坊灵根预设 ↗
+      </button>
       <RandomTools
         :draft="draft"
         :version="version"
@@ -107,19 +118,23 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
         @error="emit('error', $event)"
       />
     </div>
-    <label class="cc-field cc-field--full">
-      <span>容貌描述</span>
+    <PresetField
+      class="cc-field--full"
+      label="容貌描述"
+      input-id="cc-appearance"
+      :disabled="disabled"
+      @preset="emit('field', 'protagonist.appearance')"
+    >
       <textarea
         id="cc-appearance"
         :value="draft.protagonist.appearance"
         maxlength="8192"
         rows="6"
         :disabled="disabled"
-        @focus="emit('field', 'protagonist.appearance')"
         @input="emit('input', 'appearance', ($event.target as HTMLTextAreaElement).value)"
       />
       <small>{{ draft.protagonist.appearance.length }} / 8192</small>
-    </label>
+    </PresetField>
   </div>
   <datalist id="cc-genders">
     <option value="女" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import type { Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
@@ -12,16 +12,22 @@ import PresetGallery from './PresetGallery.vue';
 import ProtagonistForm from './ProtagonistForm.vue';
 import SaveDialog from './SaveDialog.vue';
 import TrainingStep from './TrainingStep.vue';
-import { steps, stepCategories } from './fields';
+import { steps, atomicLabels } from './fields';
+import PresetField from './PresetField.vue';
 
 const props = defineProps<{ options: CharacterCreatorOptions }>();
 const { host, directoryClient } = props.options;
 const {
-  draft, step, gallery, selectedCompanion, directory, saved, saveError, blockingError, status,
+  draft, step, selectedCompanion, directory, saved, saveError, blockingError, status,
   busy, pending, targetChanged, externalChange, history, conflict, skipped, issues, canEdit,
   edit, flush, applyPreset, applyAtom, resolveConflicts, changeMode, undo, run, reload, reset, reportError,
 } = useCharacterCreator(props.options);
-const field = ref<AtomicField>('protagonist');
+type PresetPage = { kind: 'gallery' } | { kind: 'atomic'; field: AtomicField; apply?: (value: unknown) => void };
+const presetPage = shallowRef<PresetPage | null>(null);
+const presetHeading = ref<HTMLElement>();
+const presetTitle = computed(() => presetPage.value?.kind === 'atomic' ? `${atomicLabels[presetPage.value.field] ?? '字段'}预设` : '工坊预设');
+let returnFocus: HTMLElement | null = null;
+let returnScroll = 0;
 const saveDialog = ref(false);
 const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
@@ -29,20 +35,73 @@ const editorHeading = ref<HTMLElement>();
 const version = host.target?.coreVersion ?? '5.3.0';
 const saveLabel = computed(() => targetChanged.value ? '聊天已切换' : externalChange.value ? '另一窗口有更新' : saveError.value || blockingError.value ? '草稿保存遇到问题' : !host.target ? '仅在本页编辑' : saved.value ? '已保存到当前聊天' : '正在保存…');
 let unmountAccess: (() => void) | undefined;
-onMounted(() => { if (accessContainer.value) unmountAccess = directoryClient.mountAccess(accessContainer.value); void directoryClient.load().catch(() => undefined); });
+onMounted(() => { if (accessContainer.value) unmountAccess = directoryClient.mountAccess(accessContainer.value); });
 onBeforeUnmount(() => unmountAccess?.());
-watch(step, () => { field.value = stepCategories[step.value]?.[0] ?? 'protagonist'; });
 watch(() => directory.value.status, (value) => { if (value === 'ready') accessExpanded.value = false; });
 function sourceUrl(packageId: string, releaseVersion: string) { return new URL(`/workshop/packages/${encodeURIComponent(packageId)}/releases/${encodeURIComponent(releaseVersion)}`, props.options.workshopOrigin).href; }
 function refreshDirectory() { void directoryClient.refresh().catch(() => undefined); }
 function showAccess() { flush(); accessExpanded.value = true; nextTick(() => accessContainer.value?.scrollIntoView({ block: 'nearest' })); }
 async function goToStep(index: number, problemField?: string) {
-  step.value = index; gallery.value = false;
+  step.value = index; presetPage.value = null; accessExpanded.value = false;
   await nextTick();
   const fieldId = problemField?.startsWith('protagonist.') ? `cc-${problemField.slice('protagonist.'.length)}` : undefined;
   const input = fieldId ? document.getElementById(fieldId) : null;
   (input ?? editorHeading.value)?.focus({ preventScroll: true });
   editorHeading.value?.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+async function openPresets(page: PresetPage) {
+  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  returnScroll = window.scrollY;
+  presetPage.value = page;
+  void directoryClient.load().catch(() => undefined);
+  await nextTick();
+  presetHeading.value?.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+function openField(field: AtomicField, apply?: (value: unknown) => void) {
+  void openPresets({ kind: 'atomic', field, apply });
+}
+async function closePresets() {
+  presetPage.value = null;
+  accessExpanded.value = false;
+  await nextTick();
+  (returnFocus?.isConnected ? returnFocus : editorHeading.value)?.focus({ preventScroll: true });
+  window.scrollTo({ top: returnScroll, behavior: 'instant' });
+}
+async function openSaveDialog() {
+  if (presetPage.value) await closePresets();
+  flush();
+  saveDialog.value = true;
+}
+function reloadDraft() {
+  presetPage.value = null;
+  accessExpanded.value = false;
+  reload();
+  void goToStep(step.value);
+}
+function selectPreset(preset: Parameters<typeof applyPreset>[0]) {
+  if (applyPreset(preset)) void closePresets();
+}
+function selectAtom(field: AtomicField, value: unknown) {
+  if (!canEdit.value) return;
+  try {
+    if (presetPage.value?.kind === 'atomic' && presetPage.value.apply) {
+      presetPage.value.apply(value);
+      status.value = '已填入当前编辑字段，保存这项设定后生效。';
+      void closePresets();
+    } else if (applyAtom(field, value, step.value === 2 ? 'companion' : 'protagonist')) {
+      void closePresets();
+    }
+  } catch (error) { reportError(error); }
+}
+function confirmConflicts(resolutions: Readonly<Record<string, 'keep' | 'replace'>>) {
+  if (resolveConflicts(resolutions) && presetPage.value) void closePresets();
+}
+function escapePresets(event: KeyboardEvent) {
+  if (presetPage.value && !conflict.value && !saveDialog.value && !event.defaultPrevented) {
+    event.preventDefault();
+    void closePresets();
+  }
 }
 function randomChange(next: OpeningDraft, rolled: boolean) {
   if (!canEdit.value) return;
@@ -64,7 +123,10 @@ function switchOpening(kind: 'fixed' | 'generated') {
 </script>
 
 <template>
-  <div class="cc-root">
+  <div
+    class="cc-root"
+    @keydown.esc="escapePresets"
+  >
     <header class="cc-header">
       <a
         class="cc-brand"
@@ -75,16 +137,17 @@ function switchOpening(kind: 'fixed' | 'generated') {
       <div class="cc-header__actions">
         <span class="cc-header__status">v{{ version === '5.2.0' ? '5.2' : '5.3' }} · {{ saved ? '已保存' : host.target ? '草稿' : '自由编辑' }}</span>
         <button
+          v-show="!presetPage"
           type="button"
           class="cc-text-button"
-          @click="gallery = !gallery"
+          @click="openPresets({ kind: 'gallery' })"
         >
-          {{ gallery ? '返回创建' : '预设广场' }}
+          工坊预设
         </button>
         <button
           type="button"
           class="cc-text-button"
-          @click="flush(); saveDialog = true"
+          @click="openSaveDialog"
         >
           保存／导入
         </button>
@@ -112,7 +175,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
       <button
         type="button"
         class="cc-button"
-        @click="reload"
+        @click="reloadDraft"
       >
         重新载入已保存草稿
       </button>
@@ -126,7 +189,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
       <button
         type="button"
         class="cc-text-button"
-        @click="saveDialog = true"
+        @click="openSaveDialog"
       >
         打开保存与恢复
       </button>
@@ -162,37 +225,75 @@ function switchOpening(kind: 'fixed' | 'generated') {
         </button>
       </div>
     </section>
-    <div
-      v-show="accessExpanded && directory.status === 'access-required'"
-      class="cc-access"
+    <main
+      v-show="presetPage"
+      class="cc-preset-page"
+      aria-labelledby="cc-preset-page-heading"
     >
-      <div class="cc-section-heading">
-        <h2>Workshop 访问验证</h2>
+      <div class="cc-preset-page__heading">
         <button
           type="button"
           class="cc-text-button"
-          @click="accessExpanded = false"
+          @click="closePresets"
         >
-          收起
+          ← 返回编辑
         </button>
+        <h1
+          id="cc-preset-page-heading"
+          ref="presetHeading"
+          tabindex="-1"
+        >
+          {{ presetTitle }}
+        </h1>
+        <p class="cc-muted">
+          {{ presetPage?.kind === 'gallery' ? '浏览完整开局或局部组合，选用后继续编辑。' : '搜索并选用需要的内容，返回后继续填写。' }}
+        </p>
       </div>
       <div
-        ref="accessContainer"
-        class="cc-access__frame"
+        v-show="accessExpanded && directory.status === 'access-required'"
+        class="cc-access"
+      >
+        <div class="cc-section-heading">
+          <h2>Workshop 访问验证</h2>
+          <button
+            type="button"
+            class="cc-text-button"
+            @click="accessExpanded = false"
+          >
+            收起
+          </button>
+        </div>
+        <div
+          ref="accessContainer"
+          class="cc-access__frame"
+        />
+      </div>
+      <PresetGallery
+        v-if="presetPage?.kind === 'gallery'"
+        :state="directory"
+        :disabled="!canEdit"
+        :source-url="sourceUrl"
+        @select="selectPreset"
+        @create="closePresets"
+        @refresh="refreshDirectory"
+        @access="showAccess"
       />
-    </div>
-    <PresetGallery
-      v-if="gallery"
-      :state="directory"
-      :disabled="!canEdit"
-      :source-url="sourceUrl"
-      @select="applyPreset"
-      @create="gallery = false"
-      @refresh="refreshDirectory"
-      @access="showAccess"
-    />
+      <AtomicPicker
+        v-else-if="presetPage?.kind === 'atomic'"
+        :state="directory"
+        :step="step"
+        :mode="draft.mode"
+        :field="presetPage.field"
+        :target-name="presetPage.apply ? '正在编辑的道侣' : selectedCompanion === undefined ? undefined : draft.companions[selectedCompanion]?.name"
+        :disabled="!canEdit"
+        :source-url="sourceUrl"
+        @select="selectAtom"
+        @refresh="refreshDirectory"
+        @access="showAccess"
+      />
+    </main>
     <div
-      v-else
+      v-show="!presetPage"
       class="cc-workspace"
     >
       <nav
@@ -217,7 +318,6 @@ function switchOpening(kind: 'fixed' | 'generated') {
       </nav>
       <main
         class="cc-editor"
-        :class="{ 'cc-editor--overview': step === 4 }"
       >
         <div class="cc-editor__heading">
           <h1
@@ -230,6 +330,15 @@ function switchOpening(kind: 'fixed' | 'generated') {
             <span aria-hidden="true">◇</span>
           </div>
           <p>{{ steps[step]!.subtitle }}</p>
+          <button
+            v-if="step === 0"
+            type="button"
+            class="cc-text-button"
+            :disabled="!canEdit"
+            @click="openField('protagonist')"
+          >
+            从工坊选用人物资料 ↗
+          </button>
         </div>
         <ProtagonistForm
           v-if="step === 0"
@@ -237,7 +346,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           :version="version"
           :disabled="!canEdit"
           @mode="changeMode"
-          @field="field = $event"
+          @field="openField"
           @input="(key, value) => edit((next) => { next.protagonist[key] = value; })"
           @random="randomChange"
           @error="reportError"
@@ -250,7 +359,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           @add="(kind, item) => applyAtom(`protagonist.${kind}`, item)"
           @replace="replaceItem"
           @remove="removeItem"
-          @field="field = $event"
+          @field="openField"
           @random="randomChange"
           @error="reportError"
         />
@@ -263,7 +372,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           @add="applyAtom('companions', $event, 'companion')"
           @update="applyAtom('companion', $event, 'companion')"
           @remove="removeCompanion"
-          @field="field = $event"
+          @field="openField"
         />
         <template v-else-if="step === 3">
           <div
@@ -291,9 +400,14 @@ function switchOpening(kind: 'fixed' | 'generated') {
           <p class="cc-mode-description">
             {{ draft.opening.kind === 'generated' ? '写下故事发生的情景，首轮将结合所有人物设定生成。留空时，依据人物配置生成。' : '这段文字将作为故事首轮。正文以纯文本处理，请直接写出你希望出现的内容。' }}
           </p>
-          <label class="cc-field">
-            <span>{{ draft.opening.kind === 'generated' ? '开场情景' : '首轮正文' }}</span>
+          <PresetField
+            v-slot="{ id }"
+            :label="draft.opening.kind === 'generated' ? '开场情景' : '首轮正文'"
+            :disabled="!canEdit"
+            @preset="openField('opening')"
+          >
             <textarea
+              :id="id"
               :value="draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene"
               maxlength="16384"
               rows="12"
@@ -301,7 +415,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
               @input="edit((next) => { const text = ($event.target as HTMLTextAreaElement).value; next.opening = next.opening.kind === 'fixed' ? { kind: 'fixed', text } : { kind: 'generated', scene: text }; })"
             />
             <small>{{ draft.opening.kind === 'fixed' ? draft.opening.text.length : draft.opening.scene.length }} / 16384</small>
-          </label>
+          </PresetField>
           <details class="cc-opening-preview">
             <summary>阅读正文预览</summary>
             <p class="cc-prose">
@@ -316,20 +430,6 @@ function switchOpening(kind: 'fixed' | 'generated') {
           @edit="goToStep"
         />
       </main>
-      <AtomicPicker
-        v-if="step < 4"
-        :state="directory"
-        :step="step"
-        :mode="draft.mode"
-        :field="field"
-        :target-name="selectedCompanion === undefined ? undefined : draft.companions[selectedCompanion]?.name"
-        :disabled="!canEdit"
-        :source-url="sourceUrl"
-        @select="(key, value) => applyAtom(key, value, step === 2 ? 'companion' : 'protagonist')"
-        @category="field = $event"
-        @refresh="refreshDirectory"
-        @access="showAccess"
-      />
     </div>
     <div
       v-if="status || skipped.length"
@@ -361,7 +461,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         <span>{{ saveLabel }}</span>
       </div>
       <div
-        v-if="!gallery"
+        v-if="!presetPage"
         class="cc-footer__navigation"
       >
         <button
@@ -391,16 +491,20 @@ function switchOpening(kind: 'fixed' | 'generated') {
           {{ busy ? '正在开启故事…' : '开始游戏' }} <span aria-hidden="true">→</span>
         </button>
       </div>
-      <span
+      <button
         v-else
-        class="cc-muted"
-      >选择一段来处，余下由你书写。</span>
+        type="button"
+        class="cc-button cc-button--quiet"
+        @click="closePresets"
+      >
+        返回编辑
+      </button>
     </footer>
     <ConflictDialog
       v-if="conflict"
       :conflicts="conflict.result.conflicts"
       @cancel="conflict = null"
-      @confirm="resolveConflicts"
+      @confirm="confirmConflicts"
     />
     <SaveDialog
       v-if="saveDialog"

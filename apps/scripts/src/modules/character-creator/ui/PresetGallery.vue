@@ -21,21 +21,8 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
 <template>
   <section
     class="cc-gallery"
-    aria-labelledby="cc-gallery-heading"
+    aria-label="完整开局与局部组合"
   >
-    <div class="cc-gallery__intro">
-      <h1 id="cc-gallery-heading">
-        预设广场
-      </h1>
-      <p>选一段来处，继续写自己的故事。</p>
-      <button
-        type="button"
-        class="cc-text-button"
-        @click="emit('create')"
-      >
-        自由创建 <span aria-hidden="true">↗</span>
-      </button>
-    </div>
     <div class="cc-gallery__tools">
       <div
         class="cc-segmented"
@@ -78,13 +65,13 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
     >
       <span aria-hidden="true">◇</span>
       <h2>还没有发布的开局预设</h2>
-      <p>从自由创建开始，写下你自己的仙缘。</p>
+      <p>可以返回编辑，写下你自己的仙缘。</p>
       <button
         type="button"
         class="cc-button cc-button--primary"
         @click="emit('create')"
       >
-        自由创建
+        返回编辑
       </button>
     </div>
     <p

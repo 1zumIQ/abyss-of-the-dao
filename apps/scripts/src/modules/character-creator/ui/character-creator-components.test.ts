@@ -6,6 +6,9 @@ import PresetGallery from './PresetGallery.vue';
 import AtomicPicker from './AtomicPicker.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import ConflictDialog from './ConflictDialog.vue';
+import CharacterCreatorApp from './CharacterCreatorApp.vue';
+import type { CharacterCreatorHost } from '../host/character-creator-host';
+import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).reverse().forEach((dispose) => dispose()));
@@ -14,6 +17,13 @@ function render(component: Component, props: Record<string, unknown>) {
   const app = createApp(component, props); app.mount(container);
   cleanup.push(() => { app.unmount(); container.remove(); });
   return within(container);
+}
+function enableDialogs() {
+    const originalShow = HTMLDialogElement.prototype.showModal;
+    const originalClose = HTMLDialogElement.prototype.close;
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    cleanup.push(() => { HTMLDialogElement.prototype.showModal = originalShow; HTMLDialogElement.prototype.close = originalClose; });
 }
 const directory: OpeningDirectoryV1 = {
   schemaVersion: 1,
@@ -69,11 +79,7 @@ describe('character creator accessible controls', () => {
   });
 
   it('defaults every conflict to keeping current and commits explicit replacements together', async () => {
-    const originalShow = HTMLDialogElement.prototype.showModal;
-    const originalClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
-    cleanup.push(() => { HTMLDialogElement.prototype.showModal = originalShow; HTMLDialogElement.prototype.close = originalClose; });
+    enableDialogs();
     const confirm = vi.fn();
     const view = render(ConflictDialog, { conflicts: [
       { id: 'fortune:剑骨', field: 'protagonist.fortunes', name: '剑骨', existing: { name: '剑骨', description: '原效果' }, incoming: { name: '剑骨', description: '新效果' } },
@@ -85,4 +91,132 @@ describe('character creator accessible controls', () => {
     fireEvent.click(view.getByRole('button', { name: '应用选择' }));
     expect(confirm).toHaveBeenCalledWith({ 'fortune:剑骨': 'keep', 'companion:青枝': 'replace' });
   });
+});
+
+function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides: Partial<CharacterCreatorHost> = {}) {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  const scrollTo = window.scrollTo;
+  Element.prototype.scrollIntoView = () => undefined;
+  window.scrollTo = () => undefined;
+  cleanup.push(() => { Element.prototype.scrollIntoView = scrollIntoView; window.scrollTo = scrollTo; });
+  return render(CharacterCreatorApp, { options: {
+    workshopOrigin: 'https://workshop.example',
+    host: {
+      target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null,
+      pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+      ...hostOverrides,
+    },
+    directoryClient: {
+      getSnapshot: () => ({ status: 'ready', directory: presets, error: null }),
+      subscribe: () => () => undefined, mountAccess: () => () => undefined,
+      load: async () => presets,
+    },
+  } });
+}
+
+async function clickAndRender(element: HTMLElement) {
+  element.focus();
+  fireEvent.click(element);
+  await nextTick();
+}
+
+describe('character creator secondary preset pages', () => {
+  it('starts at the form, opens a field directory and returns without losing input or focus', async () => {
+    const view = renderCreator();
+    expect(view.getByRole('heading', { name: '人物与模式' })).toBeTruthy();
+    expect(view.queryByRole('searchbox')).toBeNull();
+    fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '青禾' } });
+    const trigger = view.getByRole('button', { name: '从工坊选择种族' });
+    await clickAndRender(trigger);
+    expect(view.getByRole('heading', { name: '种族预设' })).toBe(document.activeElement);
+    expect(view.queryByRole('navigation', { name: '开局创建步骤' })).toBeNull();
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: '不存在' } });
+    await nextTick();
+    expect(view.getByText(/没有匹配的选项/)).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '返回编辑' }));
+    expect(document.activeElement).toBe(trigger);
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('青禾');
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /选用狐族/ }));
+    expect(document.activeElement).toBe(trigger);
+    expect((view.getByLabelText('种族') as HTMLInputElement).value).toBe('狐族');
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('青禾');
+  });
+
+  it('preserves a companion edit across directory and save navigation without changing the selected companion', async () => {
+    enableDialogs();
+    const draft = createOpeningDraft();
+    draft.companions = [{ name: '旧同行', race: '旧族' }];
+    const view = renderCreator(draft);
+    await clickAndRender(view.getByRole('button', { name: /同行之人/ }));
+    await clickAndRender(view.getByRole('button', { name: '＋ 添加道侣' }));
+    fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '新同行' } });
+    const trigger = view.getByRole('button', { name: '从工坊选择种族' });
+    await clickAndRender(trigger);
+    expect(view.getByText(/应用到：正在编辑的道侣/)).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '保存／导入' }));
+    await nextTick();
+    expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '关闭对话框' }));
+    expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /选用狐族/ }));
+    expect(document.activeElement).toBe(trigger);
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
+    expect((view.getByLabelText('种族') as HTMLInputElement).value).toBe('狐族');
+    await clickAndRender(view.getByRole('button', { name: '添加设定' }));
+    expect(view.getByRole('button', { name: '新同行' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '旧同行' }));
+    expect(view.getByText('旧同行 · 旧族')).toBeTruthy();
+  });
+  it('keeps the directory after cancelling a conflict, then applies one explicit replacement and returns', async () => {
+    enableDialogs();
+    const draft = createOpeningDraft();
+    draft.protagonist.fortunes = [{ name: '剑骨', description: '原效果' }];
+    const presets = structuredClone(directory);
+    presets.data.presets[1] = {
+      ...presets.data.presets[1]!, scope: 'partial',
+      values: { protagonist: { fortunes: [{ name: '剑骨', description: '新效果' }] } },
+    };
+    presets.data.atoms['protagonist.fortunes'] = [{ presetIndex: 1, itemIndex: 0 }];
+    const view = renderCreator(draft, presets);
+    await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: /修行与气运/ }));
+    const trigger = view.getByRole('button', { name: /从工坊添加气运/ });
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
+    await clickAndRender(view.getByRole('button', { name: '取消本次选用' }));
+    expect(view.getByRole('heading', { name: '气运预设' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '返回编辑' }));
+    expect(view.getByText('原效果')).toBeTruthy();
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
+    await clickAndRender(view.getByRole('radio', { name: '整项替换' }));
+    await clickAndRender(view.getByRole('button', { name: '应用选择' }));
+    expect(document.activeElement).toBe(trigger);
+    expect(view.getByText('新效果')).toBeTruthy();
+    expect(view.queryByText('原效果')).toBeNull();
+  });
+
+  it('closes a field directory before reloading an externally changed draft', async () => {
+    const draft = createOpeningDraft();
+    draft.companions = [{ name: '旧同行' }];
+    let notify: Parameters<CharacterCreatorHost['subscribe']>[0] = () => undefined;
+    const replacement = createOpeningDraft('normal');
+    replacement.protagonist.name = '重新载入的人物';
+    const view = renderCreator(draft, directory, {
+      subscribe: (listener) => { notify = listener; return () => undefined; },
+      reloadDraft: () => ({ values: replacement, step: 0, pending: null }),
+    });
+    await clickAndRender(view.getByRole('button', { name: /同行之人/ }));
+    await clickAndRender(view.getByRole('button', { name: '编辑人物' }));
+    await clickAndRender(view.getByRole('button', { name: '从工坊选择种族' }));
+    notify({ type: 'storage-conflict', message: '另一窗口修改了草稿。' });
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: '重新载入已保存草稿' }));
+    expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
+    expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement);
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
+  });
+
 });
