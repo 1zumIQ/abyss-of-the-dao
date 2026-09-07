@@ -32,8 +32,11 @@ import {
 } from '@/modules/validation/domain';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  identifyRegistryCanonicalJson,
+  registryIndexWireSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
+  registrySnapshotPublicationSourceEnvelopeSchemaV1,
 } from '@/modules/registry/domain';
 import type {
   RegistryPostCasReconciliationState,
@@ -857,6 +860,10 @@ function createHarness(options: Readonly<{
     },
     planIndexSnapshot: async (_transaction, input) => {
       if (request === null || request.allocatedGeneration === null) throw new Error('missing claim');
+      if (snapshot !== null && (
+        snapshot.indexSha256 !== input.indexSha256
+        || snapshot.indexByteLength !== input.indexByteLength
+      )) throw new Error('Registry request already owns a different snapshot plan');
       const pathname = `workshop-static/registry/v1/indexes/${input.indexSha256}.json`;
       indexObject ??= objectBase(
         input.indexObjectId,
@@ -1181,6 +1188,60 @@ function createHarness(options: Readonly<{
     claimEvents,
     transactions,
     getRequest: () => request,
+    restoreV1RequestSource: () => {
+      if (request?.source.kind !== 'release_published') throw new Error('missing release request');
+      const source = request.source;
+      const historicalRelease = (release: typeof source.release) => {
+        const { openingPresets, ...counts } = release.counts;
+        if (openingPresets !== 0) throw new Error('V1 fixture cannot contain opening presets');
+        return { ...release, counts };
+      };
+      // Model bytes frozen by the previous deployment. The real persistence
+      // reader checks their original hash and separately normalizes the data.
+      const sourceEnvelope = registrySnapshotPublicationSourceEnvelopeSchemaV1.parse({
+        schemaVersion: 1,
+        data: {
+          ...source,
+          release: historicalRelease(source.release),
+          targetPackage: {
+            ...source.targetPackage,
+            releases: source.targetPackage.releases.map(historicalRelease),
+          },
+        },
+      });
+      request = {
+        ...request,
+        sourceEnvelope,
+        sourceHash: sha256Canonical(sourceEnvelope),
+        source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data,
+      };
+    },
+    restoreV1IndexPlan: async () => {
+      if (request === null) throw new Error('missing request');
+      const requestId = request.requestId;
+      const source = registrySnapshotPublicationSourceEnvelopeSchemaV1.parse(request.sourceEnvelope).data;
+      if (source.kind !== 'release_published') throw new Error('missing release source');
+      const index = await identifyRegistryCanonicalJson(registryIndexWireSchemaV1, {
+        schemaVersion: 1,
+        cardManifests: await Promise.all([
+          loadPublishedCardManifest('5.1.0'),
+          loadPublishedCardManifest('5.2.0'),
+        ]),
+        packages: [source.targetPackage],
+      });
+      await runTransaction((transaction) => registryPersistence.claimNextRequest(transaction, {
+        environment: 'preview', trustDomain: 'preview',
+        claimScope: 'release', expectedRequestId: requestId,
+        claimedBy: 'legacy-publication', claimToken: IDS.attempt, leaseSeconds: 300,
+      }));
+      await runTransaction((transaction) => registryPersistence.planIndexSnapshot(transaction, {
+        fence: { requestId, claimToken: IDS.attempt },
+        indexObjectId: IDS.indexObject, snapshotId: IDS.snapshot,
+        indexSha256: index.sha256, indexByteLength: index.byteLength,
+        openingDirectory: null,
+      }));
+      return index;
+    },
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     publicObjects,
@@ -1244,6 +1305,58 @@ async function prepareAndPublish(harness: ReturnType<typeof createHarness>) {
 }
 
 describe('Workshop Registry publication orchestration', () => {
+  it('finishes a V1 building snapshot without replacing its frozen plan or object', async () => {
+    const harness = createHarness();
+    const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    harness.restoreV1RequestSource();
+    const index = await harness.restoreV1IndexPlan();
+    const frozenRequest = harness.getRequest()!;
+    const frozenSnapshot = harness.getSnapshot()!;
+
+    await expect(harness.service.publishRegistrySnapshot({
+      fence: harness.retryFence,
+      registryRequestId: prepared.registryRequestId,
+    })).resolves.toMatchObject({ releaseId: IDS.release });
+
+    expect(harness.getRequest()).toMatchObject({
+      requestId: frozenRequest.requestId, status: 'succeeded',
+      sourceEnvelope: frozenRequest.sourceEnvelope, sourceHash: frozenRequest.sourceHash,
+    });
+    expect(harness.getSnapshot()).toMatchObject({
+      snapshotId: frozenSnapshot.snapshotId, indexObjectId: frozenSnapshot.indexObjectId,
+      indexSha256: index.sha256, indexByteLength: index.byteLength,
+      sourceHash: frozenRequest.sourceHash, openingDirectoryObjectId: null, status: 'published',
+    });
+    expect(harness.publicObjects.get(frozenSnapshot.indexPathname)?.bytes).toEqual(index.bytes);
+    expect(harness.getOpeningDirectoryObject()).toBeNull();
+  });
+
+  it.each(['original', 'manual retry'] as const)(
+    'resumes a frozen V1 request with the %s execution and preserves its stored identity',
+    async (execution) => {
+      const harness = createHarness();
+      const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+      harness.restoreV1RequestSource();
+      const frozen = harness.getRequest()!;
+      const fence = execution === 'original' ? harness.fence : harness.retryFence;
+
+      await expect(harness.service.prepareRegistryPublication({ fence })).resolves.toEqual(prepared);
+      await expect(harness.service.publishRegistrySnapshot({
+        fence,
+        registryRequestId: prepared.registryRequestId,
+      })).resolves.toMatchObject({ releaseId: IDS.release, recovery: 'committed' });
+
+      expect(harness.getRequest()).toMatchObject({
+        requestId: frozen.requestId,
+        status: 'succeeded',
+        sourceEnvelope: frozen.sourceEnvelope,
+        sourceHash: frozen.sourceHash,
+      });
+      expect(harness.getSnapshot()).toMatchObject({ status: 'published', sourceHash: frozen.sourceHash });
+      expect(harness.getPointer()).not.toBeNull();
+    },
+  );
+
   it('seals a verified directory before publishing the Index and current pointer', async () => {
     const harness = createHarness();
     await prepareAndPublish(harness);
@@ -1362,9 +1475,10 @@ describe('Workshop Registry publication orchestration', () => {
     });
   });
 
-  it('fails closed when a manual retry projects different frozen release facts', async () => {
+  it.each([1, 2] as const)('rejects changed frozen release facts when retrying a V%s request', async (version) => {
     const harness = createHarness();
     await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    if (version === 1) harness.restoreV1RequestSource();
     harness.setPublisherDisplayName('Changed publisher');
 
     const failure = await harness.service.prepareRegistryPublication({
