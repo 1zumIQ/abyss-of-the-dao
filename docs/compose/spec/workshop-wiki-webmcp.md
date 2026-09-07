@@ -300,7 +300,7 @@ value、generation、FIFO、adapter 与服务端 CAS，不建立第二状态机�
 页面不逐个注册 domain tools。工具只在已认证的 private Draft editor document 可见，不在 Workshop
 consumer、admin、embed、Tavern 或其它页面注册。
 
-初版工具集合：
+当前工具集合（2026-09-07 精简修订；上方保留历史交付记录）：
 
 | Tool | Annotation / capability |
 | --- | --- |
@@ -308,9 +308,9 @@ consumer、admin、embed、Tavern 或其它页面注册。
 | `daoyuan.workshop.read_current_section` | read-only；S2.3 的当前 binding/local generation contract。 |
 | `daoyuan.workshop.update_current_section` | mutation；S2.3 的完整分区 replacement + immediate CAS save。 |
 | `daoyuan.workshop.search_registry_targets` | read-only；复用现有正式 Registry target search 与输入限制。 |
-| `daoyuan.workshop.preview_relations` | read-only；复用当前 Draft resolution preview。 |
+| `daoyuan.workshop.manage_dependencies` | `set/remove` 修改单项依赖并保留其它依赖与冲突；`preview` 复用现有 resolution preview。不可编辑时仅注册只读 preview 分支。 |
 | `daoyuan.workshop.manage_entries` | mutation；`create`、文本 Tavern JSON `append/replace import`、`convert`、exact reorder、删除单个 entry；复用现有 parser、API client、domain command 和 section reload。 |
-| `daoyuan.workshop.manage_styles` | mutation；create、exact reorder、删除单个 style；style 内容更新只走当前分区工具。 |
+| `daoyuan.workshop.manage_opening_presets` | mutation；一次创建完整/局部预设、替换单份内容、exact reorder、删除单份；复用已有开局预设分区 PUT 和 coordinator，读取并入 inspect_draft 的 opening_presets/opening_preset。 |
 | `daoyuan.workshop.manage_assets` | mutation；rename、删除单个 asset、删除 cover；复用现有跨引用 rewrite/domain reducer，结果精确 reload 受影响的 mounted sections。 |
 | `daoyuan.workshop.validate_draft` | mutation；复用现有 validation run command，返回 run identity/status/revision。 |
 | `daoyuan.workshop.submit_draft` | mutation；复用现有提交命令；validation failure 原样投影为安全结构结果，成功提交后 Draft 冻结并立即撤下全部 mutation tools。 |
@@ -322,8 +322,13 @@ consumer、admin、embed、Tavern 或其它页面注册。
 现有 command，并只 reload 声明受影响且仍 mounted 的 sections。这样 Agent 操作、autosave、另一个
 分区保存和 release mutation 仍是一条单调 revision 序列；Agent 不直接构造 HTTP CAS payload。
 
+开局预设编辑页注册既有 structural anchor，使预设管理、依赖操作与校验可直接在该页执行；
+它不额外增加一组当前分区读写工具。样式文件管理工具已删除，样式正文仍可通过既有当前分区工具编辑。
+这次工具表变化与页面定义/执行器一同注册并随 document 注销；工具参数不写持久化存储，旧页面仍使用
+自己的定义与执行器。已有 HTTP、数据库、预设正文 codec 和历史 reader 不变，不为旧工具名增加别名。
+
 `manage_*` 的 action 是 current-only discriminated union，复用现有 Zod command/value schema。删除 entry、
-style、asset 或 cover 被允许，但 description 必须明确其具体副作用；**不存在删除整个作品/package 的
+opening preset、asset 或 cover 被允许，但 description 必须明确其具体副作用；**不存在删除整个作品/package 的
 action、tool、raw endpoint 或任意 URL escape hatch**。create package、next version、rejected revision、
 admin/review/governance 属于草稿外后台，也不注册。
 
