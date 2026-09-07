@@ -159,8 +159,16 @@ provider error、target、rule 或 identity。
 - `/workshop/api/healthz` 与 `/workshop/api/readyz/**`；
 - `/workshop/api/internal/maintenance/**`；
 - `/workshop/api/registry/dymod-keys` 的 `OPTIONS`；
-- 精确的 `GET|HEAD /workshop/api/registry/packages`；
 - framework/static assets 与 Workshop 之外的路径。
+
+已发布 Registry 的目录、package 最新/精确版本/历史、README（含 raw）、条目、资源、关系、
+发布者及其作品、targets，以及下载排行/批量与单包下载量，明确为匿名 GET/HEAD。
+仅这些已有路由形状被静态 matcher 排除，以保留其显式 CDN 策略；各 handler 仍自行检查
+zone 开关，非法输入、未找到与失败响应不缓存，未实现的方法由框架拒绝。未知路径和额外
+后缀默认继续匹配门禁。`opening-directory`、`dymod-keys` GET/HEAD、私有 artifact 下载、
+草稿、审核和管理接口不在公开集合中。规则由 Next 与 vinext 两个实际 matcher 及最终响应测试
+共同验证，不能用整个 `/workshop/api/registry/**` 前缀旁路代替精确分类。
+完整分类与失效契约见 [Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)。
 
 `/workshop-static/registry/v1/current.json` 是公开 discovery endpoint，不进入 Proxy matcher。
 其 Route Handler 自行检查 zone 开关，关闭或缺失时返回不可缓存的 `404`，读取失败返回

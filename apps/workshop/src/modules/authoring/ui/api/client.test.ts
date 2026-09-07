@@ -145,7 +145,7 @@ describe('Workshop authoring browser transport compatibility', () => {
   };
 
   it('strips same-version envelope and data additions from a newer server', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       schemaVersion: 1,
       envelopeAddition: true,
       data: { ...basic, sameVersionAddition: true },
@@ -154,6 +154,10 @@ describe('Workshop authoring browser transport compatibility', () => {
     }));
 
     await expect(getBasicSection(draftId)).resolves.toEqual(basic);
+    expect(fetch).toHaveBeenCalledWith(
+      `/workshop/api/drafts/${draftId}/basic`,
+      expect.objectContaining({ cache: 'no-store', credentials: 'same-origin' }),
+    );
   });
 
   it('fails closed on an unknown future response version', async () => {

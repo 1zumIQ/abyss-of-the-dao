@@ -3,15 +3,16 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { SWRConfig, useSWRConfig } from 'swr';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   packageDownloadCountCodec,
   packageDownloadCountsCodec,
+  registryPackageDownloadCountApiPath,
+  registryPackageDownloadCountsApiUrl,
 } from '@/modules/registry/domain';
 import {
   workshopDataKeys,
-  WorkshopDataError,
 } from '@/modules/client-data';
 
 import {
@@ -19,14 +20,7 @@ import {
   usePackageDownloadCounts,
 } from './use-package-download-counts';
 
-const mockedClientData = vi.hoisted(() => ({
-  requestWorkshopData: vi.fn(),
-}));
-
-vi.mock('@/modules/client-data', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/client-data')>(),
-  requestWorkshopData: mockedClientData.requestWorkshopData,
-}));
+const fetch = vi.fn<typeof globalThis.fetch>();
 
 const asOf = '2026-08-23T00:00:00.000Z';
 const packageId = 'dlc:daoyuan.alpha';
@@ -48,22 +42,25 @@ function createWrapper() {
 
 describe('package download count hooks', () => {
   beforeEach(() => {
-    mockedClientData.requestWorkshopData.mockReset();
+    fetch.mockReset();
+    vi.stubGlobal('fetch', fetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('withdraws a stale package count when revalidation fails', async () => {
-    mockedClientData.requestWorkshopData
-      .mockResolvedValueOnce(packageDownloadCountCodec.encode({
+    fetch
+      .mockResolvedValueOnce(Response.json(packageDownloadCountCodec.encode({
         asOf,
         packageId,
         downloadCount: 4,
-      }))
-      .mockRejectedValueOnce(new WorkshopDataError(
-        'http',
-        'Registry package is unavailable',
-        404,
-        'PACKAGE_NOT_FOUND',
-      ));
+      })))
+      .mockResolvedValueOnce(Response.json({
+        schemaVersion: 1,
+        data: { code: 'PACKAGE_NOT_FOUND', message: 'Registry package is unavailable' },
+      }, { status: 404 }));
     const view = renderHook(() => {
       const count = usePackageDownloadCount(packageId);
       const { mutate } = useSWRConfig();
@@ -76,6 +73,10 @@ describe('package download count hooks', () => {
     }, { wrapper: createWrapper() });
 
     await waitFor(() => expect(view.result.current.count).toBe(4));
+    expect(fetch).toHaveBeenCalledWith(
+      registryPackageDownloadCountApiPath(packageId),
+      expect.objectContaining({ cache: 'default', credentials: 'omit' }),
+    );
     await act(async () => {
       await view.result.current.revalidate().catch(() => undefined);
     });
@@ -84,15 +85,12 @@ describe('package download count hooks', () => {
   });
 
   it('withdraws stale directory counts when revalidation fails', async () => {
-    mockedClientData.requestWorkshopData
-      .mockResolvedValueOnce(packageDownloadCountsCodec.encode({
+    fetch
+      .mockResolvedValueOnce(Response.json(packageDownloadCountsCodec.encode({
         asOf,
         items: [{ packageId, downloadCount: 4 }],
-      }))
-      .mockRejectedValueOnce(new WorkshopDataError(
-        'network',
-        'Network unavailable',
-      ));
+      })))
+      .mockRejectedValueOnce(new TypeError('Network unavailable'));
     const view = renderHook(() => {
       const counts = usePackageDownloadCounts([packageId]);
       const { mutate } = useSWRConfig();
@@ -105,6 +103,10 @@ describe('package download count hooks', () => {
     }, { wrapper: createWrapper() });
 
     await waitFor(() => expect(view.result.current.counts?.get(packageId)).toBe(4));
+    expect(fetch).toHaveBeenCalledWith(
+      registryPackageDownloadCountsApiUrl([packageId]),
+      expect.objectContaining({ cache: 'default', credentials: 'omit' }),
+    );
     await act(async () => {
       await view.result.current.revalidate().catch(() => undefined);
     });

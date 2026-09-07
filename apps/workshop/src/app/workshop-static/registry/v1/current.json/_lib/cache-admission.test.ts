@@ -5,21 +5,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
-import {
-  consumeDynamicUsage, getAndClearPendingCookies, getDraftModeCookieHeader,
-  headersContextFromRequest, markDynamicUsage, runWithHeadersContext, setHeadersAccessPhase,
-} from 'vinext/shims/headers';
-import { runWithExecutionContext } from 'vinext/shims/request-context';
+import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { dynamic } from '@/app/workshop-static/registry/v1/current.json/route';
 import { createWorkshopRegistryCurrentPointerHttpHandlers } from '@/app/workshop-static/registry/v1/current.json/_lib/handlers';
 import type { WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
-import { applyAppMiddleware } from '../../../../../../../node_modules/vinext/dist/server/app-middleware.js';
-import { executeAppRouteHandler } from '../../../../../../../node_modules/vinext/dist/server/app-route-handler-execution.js';
-import { createWorkerCacheabilityAdmissionContext, finalizeWorkerCacheabilityResponse } from '../../../../../../../node_modules/vinext/dist/server/cacheability-request.js';
-import { beginRouteCacheability, markRouteCacheabilityDynamic } from '../../../../../../../node_modules/vinext/dist/shims/cacheability-classification.js';
 
 vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-headers.ts')).href,
@@ -57,33 +49,15 @@ async function requestPointer({
 } = {}) {
   const request = new Request(`https://workshop.example${path}`, { method, headers: { Accept: 'application/json', ...Object.fromEntries(new Headers(headers)) } });
   const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: enabled };
-  const context = createWorkerCacheabilityAdmissionContext({ waitUntil() {} }, request, undefined, undefined, adapter.requiresCompletedResponseAdmission, adapter.responseVary);
   const handlers = createWorkshopRegistryCurrentPointerHttpHandlers({
     environment,
     getPointerStore: () => ({ readFresh: read, createIfAbsent: async () => { throw new Error('read only'); }, compareAndSwap: async () => { throw new Error('read only'); } }),
   });
-  return runWithExecutionContext(context, () => runWithHeadersContext(headersContextFromRequest(request), async () => {
-    const middlewareContext = { headers: null, requestHeaders: null, status: null };
-    const middleware = await applyAppMiddleware({
-      cleanPathname: path, context: middlewareContext, isProxy: true, request,
-      module: { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) },
-    });
-    if (middleware.pathnameEligible) markRouteCacheabilityDynamic('middleware is eligible for this pathname');
-    if (middleware.kind === 'response') return finalizeWorkerCacheabilityResponse(middleware.response, context);
-    beginRouteCacheability('app-route', pathname);
-    const response = await executeAppRouteHandler({
-      request, handler: { dynamic }, handlerFn: method === 'HEAD' ? handlers.head : handlers.get,
-      method, params: null, routePattern: pathname, cleanPathname: pathname,
-      isProduction: true, isAutoHead: false, isDraftMode: false, middlewareContext,
-      executionContext: context, revalidateSeconds: null,
-      consumeDynamicUsage, markDynamicUsage, getAndClearPendingCookies, getDraftModeCookieHeader,
-      setHeadersAccessPhase, clearRequestContext() {}, getCollectedFetchTags: () => [],
-      buildPageCacheTags: () => [], isrRouteKey: (path) => path,
-      isrSet: async () => { throw new Error('The pointer must not use a second ISR store'); },
-      reportRequestError: (error) => { throw error; },
-    });
-    return finalizeWorkerCacheabilityResponse(response, context);
-  }));
+  return runCdnRoute(request, {
+    middleware: { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) },
+    handler: method === 'HEAD' ? handlers.head : handlers.get,
+    dynamic,
+  });
 }
 
 function expectPrivate(response: Response) {

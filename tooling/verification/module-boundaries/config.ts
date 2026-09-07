@@ -2449,6 +2449,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/domain/index.ts',
     importPath: '@/modules/registry/domain',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/domain/public-cache-policy.ts', importPath: '@/modules/registry/domain/public-cache-policy' },
       { entryFile: 'apps/workshop/src/modules/registry/domain/opening-directory.ts', importPath: '@/modules/registry/domain/opening-directory' },
       { entryFile: 'apps/workshop/src/modules/registry/domain/opening-directory-projection.ts', importPath: '@/modules/registry/domain/opening-directory-projection' },
       {
@@ -2564,9 +2565,9 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/server/consumer-page-cache.ts',
+          'apps/workshop/src/modules/registry/server/consumer-cache.ts',
         importPath:
-          '@/modules/registry/server/consumer-page-cache',
+          '@/modules/registry/server/consumer-cache',
       },
       {
         entryFile:
@@ -3507,6 +3508,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/platform/providers/index.ts',
     importPath: '@/platform/providers',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/platform/providers/cloudflare/cache-invalidation.ts', importPath: '#workshop/provider/cache-invalidation' },
       {
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/artifact-signer.ts',
@@ -3878,6 +3880,7 @@ const privateAreas: PrivateAreaDefinition[] = [
 ];
 
 const testSupportEntries: TestSupportEntryDefinition[] = [
+  { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts', importPath: '#test/vinext-cdn-admission' },
   {
     id: 'workshop.test.dymod-archive-fixtures',
     entryFile: 'apps/workshop/tooling/testing/dymod-archive-fixtures.ts',
