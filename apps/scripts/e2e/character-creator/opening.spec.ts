@@ -179,9 +179,19 @@ for (const version of ['5.2.0', '5.3.0'] as const) {
       const chat = exactFirstReads.at(-1)!;
       const metadata = object.parse(chat[0]?.chat_metadata); const message = chat[1]!;
       const variables = z.array(object).parse(message.variables);
-      const stat = object.parse(variables[0]?.stat_data);
+      const swipeId = z.number().parse(message.swipe_id);
+      const stat = object.parse(variables[swipeId]?.stat_data);
       expect(stat.主角).toMatchObject({ 姓名: '青禾', 性别: '女' });
-      expect(variables[0]?.e2e_preserved).toEqual({ fixture: fixture.instanceId });
+      expect(variables[swipeId]?.e2e_preserved).toEqual({ fixture: fixture.instanceId });
+      expect(variables[0]).toEqual(z.array(object).parse(baselineChat[1]?.variables)[0]);
+      expect(z.array(z.string()).parse(message.swipes)[0]).toBe('备用开场保持原样。');
+      const swipeInfo = z.array(object).parse(message.swipe_info);
+      const baselineInfo = z.array(object).parse(baselineChat[1]?.swipe_info);
+      expect(swipeInfo[0]).toEqual(baselineInfo[0]);
+      expect(swipeInfo[swipeId]).toEqual({ ...baselineInfo[swipeId], extra: {
+        ...object.parse(baselineInfo[swipeId]?.extra),
+        daoyuanOpening: object.parse(message.extra).daoyuanOpening,
+      } });
       expect(message.extra).toEqual({ ...object.parse(baselineChat[1]?.extra), daoyuanOpening: expect.objectContaining({ schemaVersion: 1 }) });
       expect(metadata.world_info).not.toBe(fixture.sharedWorldbook);
       const source = await post(page.request, '/api/worldinfo/get', { name: fixture.sharedWorldbook });
@@ -264,7 +274,10 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   expect(await modelRequests()).toBe(beforeRequests + 1);
   await page.reload();
   // The default Tavern welcome screen lists recent chats after a full reload.
-  await page.getByTitle('opening-recovery.jsonl', { exact: true }).filter({ hasText: descriptor.name }).click();
+  const recent = page.getByTitle('opening-recovery.jsonl', { exact: true }).filter({ hasText: descriptor.name });
+  await recent.waitFor({ state: 'attached' });
+  if (!await recent.isVisible()) await page.getByTitle('Show more recent chats', { exact: true }).click();
+  await recent.click();
   const restored = await creatorFrame(page);
   await expect(restored.getByRole('button', { name: '以新世界书重试', exact: true })).toBeEnabled();
   await restored.getByRole('button', { name: '以新世界书重试', exact: true }).press('Enter');

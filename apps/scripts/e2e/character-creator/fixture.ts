@@ -121,9 +121,14 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
     await mkdir(directory, { recursive: true });
     for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery']) {
       const header = { user_name: 'unused', character_name: 'unused', chat_metadata: { integrity: randomUUID(), world_info: fixture.sharedWorldbook } };
+      const extra = { e2e_preserved: '保留消息扩展' };
       const message = { name: descriptor.name, is_user: false, is_system: false, send_date: '2026-09-06T00:00:00.000Z',
-        mes: '[重塑仙缘]', swipe_id: 0, swipes: ['[重塑仙缘]'],
-        variables: [{ stat_data: {}, e2e_preserved: { fixture: fixture.instanceId } }], extra: { e2e_preserved: '保留消息扩展' } };
+        mes: '[重塑仙缘]', swipe_id: 1, swipes: ['备用开场保持原样。', '[重塑仙缘]'],
+        variables: [{ untouchedAlternative: { fixture: fixture.instanceId } }, { stat_data: {}, e2e_preserved: { fixture: fixture.instanceId } }],
+        swipe_info: [
+          { send_date: '2026-09-05T00:00:00.000Z', gen_started: '2026-09-05T00:00:01.000Z', extra: { inactiveSwipe: '保留另一开场扩展' } },
+          { send_date: '2026-09-06T00:00:00.000Z', extra, activeMetadata: '保留当前分支元数据' },
+        ], extra };
       await writeFile(path.join(directory, `${name}.jsonl`), `${JSON.stringify(header)}\n${JSON.stringify(message)}\n`);
     }
   }

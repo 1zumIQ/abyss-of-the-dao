@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/catalog-data/opening';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-http';
 import { jsonObjectSchema, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import { openingMemoryJsonSchema } from './memory-json';
@@ -108,8 +109,13 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       await functionSchema.parse(context.saveWorldInfo).call(context, name, worldbook, true);
     },
     bindWorldbook: async (name: string): Promise<void> => { await helper('rebindChatWorldbook', 'current', name); },
-    setMessage: async (target: OpeningTarget, message: string, data: unknown, extra: unknown): Promise<void> => {
-      await helper('setChatMessages', [{ message_id: target.messageId, message, data, extra }], { refresh: 'none' });
+    setMessage: async (target: OpeningTarget, message: OpeningMessage): Promise<void> => {
+      if (canonicalizeJson(capture().target) !== canonicalizeJson(target)) throw new Error('当前聊天目标已改变。');
+      const chat = z.custom<unknown[]>(Array.isArray).parse(getContext().chat);
+      // Keep native swipe_info wrappers intact. The helper's message overload
+      // resets that array, and its swiped overload unwraps extra incorrectly.
+      // This synchronous slot update is persisted by the host's saveChat lock.
+      chat[target.messageId] = openingMessageSchema.parse(message);
     },
     saveChat: async (): Promise<void> => {
       const context = getContext(); await functionSchema.parse(context.saveChat).call(context);
