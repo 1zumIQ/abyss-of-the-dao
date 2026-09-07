@@ -15,6 +15,7 @@ import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from 
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { moveByOffset } from '../../components/sortable-list';
 import { useAutosave, useDraftSection } from '../../state';
+import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { OpeningPresetForm } from './OpeningPresetForm';
 import { OpeningPresetPreview } from './OpeningPresetPreview';
 
@@ -42,6 +43,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   }), [initial.draftId]);
   const controller = useDraftSection<OpeningPresetsValue>('opening-presets', { revision: initial.revision, value: presetCollection(initial) }, adapter);
   useAutosave(controller);
+  useDraftWebMcpStructuralAnchor('opening-presets');
   const collection = controller.snapshot.value;
   const [selection, setSelection] = useState({ origin: selectedPresetId, entryId: selectedPresetId });
   const [deleteOpen, setDeleteOpen] = useState(false);

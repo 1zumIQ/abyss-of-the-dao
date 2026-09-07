@@ -15,6 +15,13 @@
 
 ## 编写角色与世界书
 
+**如果 MOD 的内容条目中包含角色条目（`character`），必须声明对 Workshop 角色池注入组件
+`daoyuan.regex.workshop_character_injection` 的依赖。** 该组件负责将 MOD 角色接入酒馆的
+Workshop 角色池。先用 `daoyuan.workshop.search_registry_targets` 核实已发布组件及版本，
+再用 `daoyuan.workshop.manage_dependencies` 的 `set` 操作填写兼容范围；例如面向 5.3 的
+MOD 可使用经核实可用的 `^5.3.0`。仅在开局预设的人物资料中填写主角，不等于创建了内容角色
+条目，不因此额外要求角色池注入依赖。
+
 让条目各自承担清楚的作用，保留人物身份、关系和世界规则的一致性。需要随状态变化的内容先查[道渊 MVU 字段参考](/workshop/mvu-fields.md)，其余按本次创作需要阅读上游文档：
 
 - [ST-Prompt-Template API](https://github.com/zonde306/ST-Prompt-Template/blob/main/docs/reference.md)：EJS 中的变量读取、世界书引用等函数。
@@ -24,7 +31,7 @@
 
 动态正文用原生 EJS 条件表达好感、地点等变化，并为人物记录缺失、条件未满足的情况安排合理输出。读取已有状态来决定内容；普通渲染、重复引用或再次打开消息时，不要重新初始化或覆盖已保存的 MVU 状态。
 
-世界书可以通过原生名称或正则引用。例如：
+世界书可以通过原生名称+正则引用。例如：
 
 ```ejs
 <%- await getwi('', /.*勇敢妞妞.*/) %>
@@ -45,3 +52,12 @@
 5. 对有动态效果的内容，检查变量路径、缺失记录、好感阈值两侧、地点匹配与不匹配、条目引用及重复注入。在可用的 Tavern 环境查看实际输出；草稿校验通过不代表 EJS 和宿主触发行为已经验证。
 
 交付时说明完成内容、关键原作来源、本次原创或改写的依据，以及有实质影响的资料或运行验证缺口，不输出完整搜索日志。提交审核、发布或安装仅在用户对相应动作已有授权时进行。
+
+开局预设使用一个 `daoyuan.workshop.manage_opening_presets` 工具完成创建、更新、排序和删除。
+`create` 可一次提交完整预设内容；更新前用 `inspect_draft` 的 `opening_presets` 列表和
+`opening_preset` 详情读取当前内容，只修改目标预设。完整开局须提供模式和主角姓名，局部组合
+只填写要应用的字段；省略表示不修改，允许清空的字段显式留空表示清空。
+
+依赖管理使用 `daoyuan.workshop.manage_dependencies`：`set` 添加或修改单项依赖，`remove`
+移除单项依赖，`preview` 检查已保存关系的兼容性。当前依赖与冲突从 `inspect_draft` 的
+`relations` 读取；管理依赖不会改动其它依赖或冲突设置。

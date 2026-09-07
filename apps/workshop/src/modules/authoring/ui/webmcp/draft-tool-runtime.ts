@@ -28,10 +28,12 @@ import type {
   reorderEntries,
 } from '../api/entries';
 import type { getEditorShell } from '../api/editor-shell';
+import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import type { getReadmeSection } from '../api/readme';
 import type {
   getDraftResolutionPreview,
   getRelationsSection,
+  saveRelationsSection,
   searchRegistryTargets,
 } from '../api/relations';
 import type {
@@ -47,12 +49,9 @@ import {
 } from '../api/request';
 import type { getValidationFindings } from '../api/validation-findings';
 import type {
-  createStyle,
   deleteAsset,
   deleteCover,
-  deleteStyle,
   renameAsset,
-  reorderStyles,
 } from '../api/assets';
 import { draftEditorPath, type DraftEditorSection } from '../routes';
 import {
@@ -94,6 +93,9 @@ export interface WorkshopDraftToolApi {
   getEditorShell: typeof getEditorShell;
   getBasicSection: typeof getBasicSection;
   getRelationsSection: typeof getRelationsSection;
+  saveRelationsSection: typeof saveRelationsSection;
+  getOpeningPresets: typeof getOpeningPresets;
+  saveOpeningPresets: typeof saveOpeningPresets;
   getReadmeSection: typeof getReadmeSection;
   getEntryList: typeof getEntryList;
   getEntry: typeof getEntry;
@@ -110,9 +112,6 @@ export interface WorkshopDraftToolApi {
   convertEntry: typeof convertEntry;
   deleteEntry: typeof deleteEntry;
   reorderEntries: typeof reorderEntries;
-  createStyle: typeof createStyle;
-  deleteStyle: typeof deleteStyle;
-  reorderStyles: typeof reorderStyles;
   renameAsset: typeof renameAsset;
   deleteAsset: typeof deleteAsset;
   deleteCover: typeof deleteCover;
@@ -345,11 +344,6 @@ export function editorPath(draftId: string, section: DraftEditorSection): string
 export function entryEditorPath(draftId: string, entryId: string): string {
   const search = new URLSearchParams({ entry: entryId });
   return `${editorPath(draftId, 'entries')}?${search.toString()}`;
-}
-
-export function styleEditorPath(draftId: string, path: string): string {
-  const search = new URLSearchParams({ style: path });
-  return `${editorPath(draftId, 'assets')}?${search.toString()}`;
 }
 
 export function structural<Result extends Readonly<{ revision: number }>>(

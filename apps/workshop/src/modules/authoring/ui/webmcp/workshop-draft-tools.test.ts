@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -156,9 +155,9 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.update_current_section',
       'daoyuan.workshop.search_registry_targets',
-      'daoyuan.workshop.preview_relations',
+      'daoyuan.workshop.manage_dependencies',
+      'daoyuan.workshop.manage_opening_presets',
       'daoyuan.workshop.manage_entries',
-      'daoyuan.workshop.manage_styles',
       'daoyuan.workshop.manage_assets',
       'daoyuan.workshop.validate_draft',
       'daoyuan.workshop.submit_draft',
@@ -180,7 +179,6 @@ describe('createWorkshopDraftTools', () => {
       'daoyuan.workshop.inspect_draft',
       'daoyuan.workshop.read_current_section',
       'daoyuan.workshop.search_registry_targets',
-      'daoyuan.workshop.preview_relations',
       'daoyuan.wiki.search',
       'daoyuan.wiki.read',
     ]) {
@@ -225,7 +223,7 @@ describe('createWorkshopDraftTools', () => {
     for (const mutationName of [
       'daoyuan.workshop.update_current_section',
       'daoyuan.workshop.manage_entries',
-      'daoyuan.workshop.manage_styles',
+      'daoyuan.workshop.manage_opening_presets',
       'daoyuan.workshop.manage_assets',
     ]) {
       expect(readOnlyAuthor).not.toContain(mutationName);
@@ -916,7 +914,7 @@ describe('createWorkshopDraftTools', () => {
     );
     expect(searchRegistryTargets).toHaveBeenCalledWith('测试目标');
 
-    await tool(tools, 'daoyuan.workshop.preview_relations').execute({}, { signal });
+    await tool(tools, 'daoyuan.workshop.manage_dependencies').execute({ action: 'preview' }, { signal });
     expect(getDraftResolutionPreview).toHaveBeenCalledWith(editor().draft.draftId);
 
     await tool(tools, 'daoyuan.wiki.search').execute({
@@ -1179,137 +1177,6 @@ describe('createWorkshopDraftTools', () => {
       expect(active).toBe(mode === 'append');
     },
   );
-
-  it.each([
-    {
-      action: 'create',
-      input: {
-        action: 'create',
-        expectedRevision: 3,
-        path: 'assets/theme.css',
-        content: ':root {}',
-      },
-      apiName: 'createStyle',
-      expectedInput: {
-        draftId: editor().draft.draftId,
-        expectedRevision: 3,
-        path: 'assets/theme.css',
-        content: ':root {}',
-      },
-    },
-    {
-      action: 'reorder',
-      input: {
-        action: 'reorder',
-        expectedRevision: 3,
-        styleOrder: ['assets/theme.css'],
-      },
-      apiName: 'reorderStyles',
-      expectedInput: {
-        draftId: editor().draft.draftId,
-        expectedRevision: 3,
-        styleOrder: ['assets/theme.css'],
-      },
-    },
-  ] as const)(
-    'maps manage_styles $action to its existing command and style-list reload',
-    async ({ action, input, apiName, expectedInput }) => {
-      const { coordinator, load } = coordinatorWithMountedSection(
-        'style-list',
-        [],
-        [],
-      );
-      const mutate = vi.fn(async () => ({ revision: 4, changed: true }));
-      const tools = createWorkshopDraftTools({
-        coordinator,
-        editor: editor(),
-        currentBinding: null,
-        getCurrentBinding: () => null,
-        getStructuralAnchor: () => 'style-list',
-        invalidateCurrentBinding: vi.fn(),
-        mutationToolsEnabled: true,
-        onSubmitted: vi.fn(),
-        api: { [apiName]: mutate } as Partial<WorkshopDraftToolApi>,
-      });
-
-      await expect(tool(tools, 'daoyuan.workshop.manage_styles').execute(
-        input,
-        invocation(),
-      )).resolves.toMatchObject({
-        schemaVersion: 1,
-        ok: true,
-        data: { action, revision: 4 },
-      });
-      expect(mutate).toHaveBeenCalledWith(expectedInput);
-      expect(load).toHaveBeenCalledOnce();
-    },
-  );
-
-  it('invalidates a deleted mounted style without reloading the removed slice', async () => {
-    const { coordinator, load: listLoad } = coordinatorWithMountedSection(
-      'style-list',
-      [{ path: 'assets/theme.css', byteLength: 8, order: 0 }],
-      [],
-    );
-    const styleLoad = vi.fn(async () => {
-      throw new Error('A deleted style must not be reloaded');
-    });
-    coordinator.register('style:assets/theme.css', {
-      revision: 3,
-      value: ':root {}',
-    }, {
-      load: styleLoad,
-      save: async (_value, revision) => ({ revision, changed: false }),
-    });
-    let active = true;
-    const onTargetRemoved = vi.fn();
-    const current: CurrentDraftSectionBinding<string> = {
-      token: 'style-binding',
-      sectionId: 'style:assets/theme.css',
-      target: {
-        kind: 'style',
-        label: 'theme.css',
-        identity: 'assets/theme.css',
-      },
-      valueSchema: z.string(),
-      editable: true,
-      isCurrent: () => active,
-      onTargetRemoved,
-    };
-    const deleteStyle = vi.fn<WorkshopDraftToolApi['deleteStyle']>(async () => ({
-      revision: 4,
-      changed: true,
-    }));
-    const tools = createWorkshopDraftTools({
-      coordinator,
-      editor: editor(),
-      currentBinding: current,
-      getCurrentBinding: () => active ? current : null,
-      invalidateCurrentBinding: () => { active = false; },
-      mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
-      api: { deleteStyle },
-    });
-
-    await expect(tool(tools, 'daoyuan.workshop.manage_styles').execute({
-      action: 'delete',
-      expectedRevision: 3,
-      path: 'assets/theme.css',
-    }, invocation())).resolves.toMatchObject({
-      schemaVersion: 1,
-      ok: true,
-      data: { action: 'delete', path: 'assets/theme.css', revision: 4 },
-    });
-    expect(deleteStyle).toHaveBeenCalledWith({
-      draftId: editor().draft.draftId,
-      expectedRevision: 3,
-      path: 'assets/theme.css',
-    });
-    expect(styleLoad).not.toHaveBeenCalled();
-    expect(listLoad).toHaveBeenCalledOnce();
-    expect(onTargetRemoved).toHaveBeenCalledOnce();
-    expect(active).toBe(false);
-  });
 
   it('reloads every mounted asset-reference section after deleting an existing asset', async () => {
     const coordinator = new DraftMutationCoordinator({
@@ -1665,5 +1532,169 @@ describe('createWorkshopDraftTools', () => {
       ok: false,
       error: { code: 'CURRENT_SECTION_CHANGED' },
     });
+  });
+});
+
+const openingId = 'entry_01890f00-0000-7000-8000-000000000010';
+const siblingOpeningId = 'entry_01890f00-0000-7000-8000-000000000011';
+const foxPreset = {
+  displayName: '失忆的小琳狐', scope: 'complete' as const,
+  values: { mode: 'simple' as const, protagonist: { name: '小琳狐' }, opening: { kind: 'fixed' as const, text: '溪边传来了妞妞的金铃声。' } },
+};
+
+function openingToolsHarness() {
+  let revision = 3;
+  let value: import('../api/opening-presets').OpeningPresetsValue = {
+    openingPresets: { [openingId]: { ...foxPreset, displayName: '原有预设' } },
+    openingPresetOrder: [openingId],
+  };
+  const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision });
+  const read = async () => ({ revision, value: structuredClone(value) });
+  const save = async (next: typeof value, expectedRevision: number) => {
+    if (expectedRevision !== revision) throw new Error('Unexpected stale write');
+    value = structuredClone(next); revision += 1;
+    return { revision, changed: true };
+  };
+  coordinator.register('opening-presets', { revision, value: structuredClone(value) }, { load: read, save });
+  const api: Partial<WorkshopDraftToolApi> = {
+    getOpeningPresets: async () => ({ draftId: editor().draft.draftId, revision, ...structuredClone(value) }),
+    saveOpeningPresets: async (_draftId, expectedRevision, next) => ({ ...(await save(next, expectedRevision)), draftId: editor().draft.draftId, payloadBytes: 1024 }),
+  };
+  const tools = createWorkshopDraftTools({
+    coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
+    getStructuralAnchor: () => 'opening-presets', invalidateCurrentBinding: vi.fn(),
+    mutationToolsEnabled: true, onSubmitted: vi.fn(), api,
+  });
+  return { coordinator, tools, api, read, save };
+}
+
+describe('opening preset WebMCP management', () => {
+  it('creates a complete preset after saving human edits and keeps the existing preset', async () => {
+    const h = openingToolsHarness();
+    const local = (await h.read()).value;
+    local.openingPresets[openingId]!.displayName = '用户尚未保存的标题';
+    h.coordinator.update('opening-presets', local);
+    await expect(tool(h.tools, 'daoyuan.workshop.inspect_draft').execute({ view: 'opening_preset', entryId: openingId }))
+      .resolves.toMatchObject({ ok: true, data: { source: 'mounted', value: { displayName: '用户尚未保存的标题' } } });
+    await expect(tool(h.tools, 'daoyuan.workshop.manage_opening_presets').execute({ action: 'create', expectedRevision: 3, value: foxPreset }))
+      .resolves.toMatchObject({ ok: true, data: { action: 'create', revision: 5, changed: true } });
+    const persisted = await h.read();
+    const newId = persisted.value.openingPresetOrder[1]!;
+    expect(persisted.value.openingPresetOrder).toEqual([openingId, newId]);
+    expect(persisted.value.openingPresets[newId]).toEqual(foxPreset);
+    expect(persisted.value.openingPresets[openingId]!.displayName).toBe('用户尚未保存的标题');
+    expect(h.coordinator.getSectionSnapshot('opening-presets')?.value).toEqual(persisted.value);
+  });
+
+  it('updates, reorders and deletes only the selected preset', async () => {
+    const h = openingToolsHarness();
+    await h.save({ openingPresets: { [openingId]: foxPreset, [siblingOpeningId]: { ...foxPreset, displayName: '保留的预设' } }, openingPresetOrder: [openingId, siblingOpeningId] }, 3);
+    h.coordinator.register('opening-presets', await h.read(), { load: h.read, save: h.save });
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_opening_presets');
+    const partial = { displayName: '一段情景', scope: 'partial', values: { opening: { kind: 'generated', scene: '桃花瘴外的小路。' } } };
+    await expect(manage.execute({ action: 'update', expectedRevision: 4, entryId: openingId, value: partial }))
+      .resolves.toMatchObject({ ok: true, data: { revision: 5 } });
+    expect((await h.read()).value.openingPresets[openingId]).toEqual(partial);
+    await expect(manage.execute({ action: 'reorder', expectedRevision: 5, openingPresetOrder: [siblingOpeningId, openingId] }))
+      .resolves.toMatchObject({ ok: true, data: { revision: 6 } });
+    expect((await h.read()).value.openingPresetOrder).toEqual([siblingOpeningId, openingId]);
+    await expect(manage.execute({ action: 'delete', expectedRevision: 6, entryId: openingId }))
+      .resolves.toMatchObject({ ok: true, data: { revision: 7 } });
+    expect((await h.read()).value).toEqual({ openingPresets: { [siblingOpeningId]: { ...foxPreset, displayName: '保留的预设' } }, openingPresetOrder: [siblingOpeningId] });
+  });
+
+  it('rejects stale revisions, missing targets and incomplete orders without writing', async () => {
+    const h = openingToolsHarness();
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_opening_presets');
+    await expect(manage.execute({ action: 'create', expectedRevision: 2, value: foxPreset }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'DRAFT_REVISION_CHANGED' } });
+    await expect(manage.execute({ action: 'delete', expectedRevision: 3, entryId: siblingOpeningId }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'OPENING_PRESET_NOT_FOUND' } });
+    await expect(manage.execute({ action: 'reorder', expectedRevision: 3, openingPresetOrder: [] }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'INVALID_PRESET_ORDER' } });
+    expect((await h.read()).revision).toBe(3);
+  });
+
+  it('rejects invalid content and cancellation before writes', async () => {
+    const h = openingToolsHarness();
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_opening_presets');
+    await expect(manage.execute({ action: 'create', expectedRevision: 3, value: { ...foxPreset, values: { mode: 'simple', protagonist: {} } } })).rejects.toThrow();
+    const controller = new AbortController(); controller.abort();
+    await expect(manage.execute({ action: 'create', expectedRevision: 3, value: foxPreset }, { signal: controller.signal }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'INVOCATION_ABORTED' } });
+    expect((await h.read()).revision).toBe(3);
+  });
+
+  it('reads saved presets from other sections and rejects a stale server read', async () => {
+    const h = openingToolsHarness();
+    const create = (api: Partial<WorkshopDraftToolApi>) => createWorkshopDraftTools({
+      coordinator: h.coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
+      getStructuralAnchor: () => null, invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: false, onSubmitted: vi.fn(), api,
+    });
+    const inspect = tool(create(h.api), 'daoyuan.workshop.inspect_draft');
+    await expect(inspect.execute({ view: 'opening_presets' })).resolves.toMatchObject({ ok: true, data: { source: 'server', presets: [{ entryId: openingId, displayName: '原有预设', scope: 'complete' }] } });
+    await expect(inspect.execute({ view: 'opening_preset', entryId: openingId })).resolves.toMatchObject({ ok: true, data: { value: { ...foxPreset, displayName: '原有预设' } } });
+    const stale = tool(create({ ...h.api, getOpeningPresets: async () => ({ ...(await h.api.getOpeningPresets!('')), revision: 4 }) }), 'daoyuan.workshop.inspect_draft');
+    await expect(stale.execute({ view: 'opening_presets' })).resolves.toMatchObject({ ok: false, error: { code: 'DRAFT_RELOAD_REQUIRED' } });
+  });
+});
+
+function dependencyToolsHarness(editable = true) {
+  let revision = 3;
+  let value = { dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.3.0', 'dlc:daoyuan.example': '^1.0.0' }, conflicts: { 'dlc:daoyuan.other': '*' } } as { dependencies: Record<string, string>; conflicts: Record<string, string> };
+  const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision });
+  const read = async () => ({ revision, value: structuredClone(value) });
+  const save = async (next: typeof value, expectedRevision: number) => {
+    if (revision !== expectedRevision) throw new Error('Unexpected stale write');
+    value = structuredClone(next); revision += 1; return { revision, changed: true };
+  };
+  coordinator.register('relations', { revision, value: structuredClone(value) }, { load: read, save });
+  const tools = createWorkshopDraftTools({
+    coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
+    getStructuralAnchor: () => 'relations', invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: editable, onSubmitted: vi.fn(),
+    api: {
+      getRelationsSection: async () => ({ draftId: editor().draft.draftId, revision, ...structuredClone(value) }),
+      saveRelationsSection: async (_draftId, expectedRevision, next) => save(next, expectedRevision),
+      getDraftResolutionPreview: async () => ({ draftId: editor().draft.draftId, revision, version: { status: 'valid', value: '1.0.0' }, resolvable: true, compatibleCoreVersions: [], attempts: [] }),
+    },
+  });
+  return { tools, read, coordinator };
+}
+
+describe('MOD dependency WebMCP management', () => {
+  it('saves human changes first and preserves conflicts and unrelated dependencies', async () => {
+    const h = dependencyToolsHarness();
+    const human = (await h.read()).value;
+    human.dependencies['dlc:daoyuan.human'] = '^2.0.0';
+    h.coordinator.update('relations', human);
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
+    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: 'dlc:daoyuan.example', range: '^1.1.0' }))
+      .resolves.toMatchObject({ ok: true, data: { revision: 5 } });
+    const updated = (await h.read()).value;
+    expect(updated).toEqual({ ...human, dependencies: { ...human.dependencies, 'dlc:daoyuan.example': '^1.1.0' } });
+    await expect(manage.execute({ action: 'remove', expectedRevision: 5, targetId: 'dlc:daoyuan.example' }))
+      .resolves.toMatchObject({ ok: true, data: { revision: 6 } });
+    const remaining = (await h.read()).value;
+    expect(remaining.dependencies).toEqual({ 'daoyuan.regex.workshop_character_injection': '^5.3.0', 'dlc:daoyuan.human': '^2.0.0' });
+    expect(remaining.conflicts).toEqual(human.conflicts);
+    await expect(manage.execute({ action: 'preview' })).resolves.toMatchObject({ ok: true, data: { revision: 6, resolvable: true } });
+  });
+
+  it('rejects invalid dependency IDs, invalid ranges and stale revisions', async () => {
+    const h = dependencyToolsHarness();
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
+    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: '__proto__', range: '*' })).rejects.toThrow();
+    await expect(manage.execute({ action: 'set', expectedRevision: 3, targetId: 'dlc:daoyuan.example', range: 'not a version' })).rejects.toThrow();
+    await expect(manage.execute({ action: 'remove', expectedRevision: 2, targetId: 'dlc:daoyuan.example' })).resolves.toMatchObject({ ok: false, error: { code: 'DRAFT_REVISION_CHANGED' } });
+    expect((await h.read()).revision).toBe(3);
+  });
+
+  it('keeps compatibility preview available for a frozen draft while rejecting mutations', async () => {
+    const h = dependencyToolsHarness(false);
+    const manage = tool(h.tools, 'daoyuan.workshop.manage_dependencies');
+    expect(manage.annotations).toMatchObject({ readOnlyHint: true });
+    await expect(manage.execute({ action: 'preview' })).resolves.toMatchObject({ ok: true });
+    await expect(manage.execute({ action: 'remove', expectedRevision: 3, targetId: 'dlc:daoyuan.example' })).rejects.toThrow();
+    expect((await h.read()).revision).toBe(3);
   });
 });

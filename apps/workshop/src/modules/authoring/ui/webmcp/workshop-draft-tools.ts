@@ -10,15 +10,12 @@ import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/dom
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 
 import {
-  createStyle,
   deleteAsset,
   deleteCover,
-  deleteStyle,
   getAssets,
   getStyle,
   getStyleList,
   renameAsset,
-  reorderStyles,
 } from '../api/assets';
 import { getBasicSection } from '../api/basic';
 import {
@@ -31,10 +28,12 @@ import {
   reorderEntries,
 } from '../api/entries';
 import { getEditorShell } from '../api/editor-shell';
+import { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import { getReadmeSection } from '../api/readme';
 import {
   getDraftResolutionPreview,
   getRelationsSection,
+  saveRelationsSection,
   searchRegistryTargets,
 } from '../api/relations';
 import {
@@ -58,13 +57,18 @@ import {
   createReleaseTools,
   createWikiTools,
 } from './release-wiki-tools';
-import { createStylesAssetsTools } from './styles-assets-tools';
+import { createAssetsTools } from './assets-tools';
+import { createOpeningPresetsTool } from './opening-presets-tools';
+import { createDependenciesTool } from './dependencies-tool';
 
 const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   getEditorShell,
   getBasicSection,
   getRelationsSection,
+  saveRelationsSection,
   getReadmeSection,
+  getOpeningPresets,
+  saveOpeningPresets,
   getEntryList,
   getEntry,
   getStyleList,
@@ -80,9 +84,6 @@ const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   convertEntry,
   deleteEntry,
   reorderEntries,
-  createStyle,
-  deleteStyle,
-  reorderStyles,
   renameAsset,
   deleteAsset,
   deleteCover,
@@ -136,10 +137,13 @@ export function createWorkshopDraftTools(
     ...createCurrentSectionTools(runtime, options.currentBinding),
     ...createReferenceReadTools(runtime),
   ];
+  tools.push(createDependenciesTool(runtime));
+  const openingPresets = createOpeningPresetsTool(runtime);
+  if (openingPresets) tools.push(openingPresets);
   const entries = createEntriesTool(runtime);
   if (entries) tools.push(entries);
   tools.push(
-    ...createStylesAssetsTools(runtime),
+    ...createAssetsTools(runtime),
     ...createReleaseTools(runtime),
     ...createWikiTools(runtime),
   );
