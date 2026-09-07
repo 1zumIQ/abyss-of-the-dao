@@ -35,6 +35,8 @@ const saveDialog = ref(false);
 const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
 const editorHeading = ref<HTMLElement>();
+const content = ref<HTMLElement>();
+const stepNavigation = ref<HTMLElement>();
 const version = host.target?.coreVersion ?? '5.3.0';
 const saveLabel = computed(() => targetChanged.value ? '聊天已切换' : externalChange.value ? '另一窗口有更新' : saveError.value || blockingError.value ? '草稿保存遇到问题' : !host.target ? '仅在本页编辑' : saved.value ? '已保存到当前聊天' : '正在保存…');
 let unmountAccess: (() => void) | undefined;
@@ -50,16 +52,20 @@ async function goToStep(index: number, problemField?: string) {
   const fieldId = problemField?.startsWith('protagonist.') ? `cc-${problemField.slice('protagonist.'.length)}` : undefined;
   const input = fieldId ? document.getElementById(fieldId) : null;
   (input ?? editorHeading.value)?.focus({ preventScroll: true });
-  editorHeading.value?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  if (input) input.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  else if (content.value && stepNavigation.value) {
+    content.value.scrollTop = 0;
+    content.value.scrollTop = stepNavigation.value.getBoundingClientRect().top - content.value.getBoundingClientRect().top;
+  }
 }
 async function openPresets(page: PresetPage) {
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  returnScroll = window.scrollY;
+  returnScroll = content.value?.scrollTop ?? 0;
   presetPage.value = page;
   void directoryClient.load().catch(() => undefined);
   await nextTick();
   presetShell.value?.focus();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (content.value) content.value.scrollTop = 0;
 }
 function openField(field: AtomicField, apply?: (value: unknown) => void) {
   void openPresets({ kind: 'atomic', field, apply });
@@ -69,7 +75,7 @@ async function closePresets() {
   accessExpanded.value = false;
   await nextTick();
   (returnFocus?.isConnected ? returnFocus : editorHeading.value)?.focus({ preventScroll: true });
-  window.scrollTo({ top: returnScroll, behavior: 'instant' });
+  if (content.value) content.value.scrollTop = returnScroll;
 }
 async function openSaveDialog() {
   if (presetPage.value) await closePresets();
@@ -157,300 +163,298 @@ function switchOpening(kind: 'fixed' | 'generated') {
       </div>
     </header>
     <div
-      v-if="!host.target"
-      class="cc-global-note"
+      ref="content"
+      class="cc-content"
     >
-      {{ host.initialError || '未检测到聊天目标。可以编辑与导出，但无法保存或开始游戏；请在角色卡的初始聊天中打开创建器。' }}
-    </div>
-    <div
-      v-if="targetChanged"
-      class="cc-global-note"
-      role="alert"
-    >
-      聊天目标已变化，这份草稿已停止保存与提交。请在新聊天中重新打开创建器。
-    </div>
-    <div
-      v-if="externalChange"
-      class="cc-global-note"
-      role="status"
-    >
-      <p>另一个窗口更新了这个聊天的草稿。当前编辑内容仍然保留；如需保留，请先导出，再重新载入。</p>
-      <button
-        type="button"
-        class="cc-button"
-        @click="reloadDraft"
+      <div
+        v-if="!host.target"
+        class="cc-global-note"
       >
-        重新载入草稿
-      </button>
-    </div>
-    <div
-      v-if="blockingError || saveError"
-      class="cc-global-note"
-      role="status"
-    >
-      <p>{{ blockingError || saveError }}</p>
-      <button
-        type="button"
-        class="cc-text-button"
-        @click="openSaveDialog"
+        {{ host.initialError || '未检测到聊天目标。可以编辑与导出，但无法保存或开始游戏；请在角色卡的初始聊天中打开创建器。' }}
+      </div>
+      <div
+        v-if="targetChanged"
+        class="cc-global-note"
+        role="alert"
       >
-        打开保存与导入
-      </button>
-    </div>
-    <section
-      v-if="pending"
-      class="cc-pending"
-      aria-labelledby="cc-pending-heading"
-    >
-      <p class="cc-eyebrow">
-        未完成的开局
-      </p>
-      <h2 id="cc-pending-heading">
-        上次开局还没有完成
-      </h2>
-      <p>当前配置已冻结。可以继续完成这次开局，或换用新的世界书重新尝试。</p>
-      <div class="cc-editor-actions">
+        聊天目标已变化，这份草稿已停止保存与提交。请在新聊天中重新打开创建器。
+      </div>
+      <div
+        v-if="externalChange"
+        class="cc-global-note"
+        role="status"
+      >
+        <p>另一个窗口更新了这个聊天的草稿。当前编辑内容仍然保留；如需保留，请先导出，再重新载入。</p>
         <button
           type="button"
-          class="cc-button cc-button--primary"
-          :disabled="busy || targetChanged"
-          @click="run('resume')"
+          class="cc-button"
+          @click="reloadDraft"
         >
-          {{ busy ? '正在核对…' : '继续开局' }}
-        </button>
-        <button
-          type="button"
-          class="cc-button cc-button--quiet"
-          :disabled="busy || targetChanged"
-          @click="run('retry')"
-        >
-          换世界书重试
+          重新载入草稿
         </button>
       </div>
-    </section>
-    <PresetPageShell
-      v-show="presetPage"
-      ref="presetShell"
-      :title="presetTitle"
-      @back="closePresets"
-    >
-      <template #hint>
-        <HelpHint :label="presetTitle">
-          {{ presetPage?.kind === 'gallery' ? '完整开局会替换当前全部设置；局部组合只应用它包含的字段。应用后立即生效，可撤销。' : '「选用」会直接写入对应字段；功法、气运与道侣会「添加」到列表。应用后立即生效，可撤销。' }}
-        </HelpHint>
-      </template>
       <div
-        v-show="accessExpanded && directory.status === 'access-required'"
-        class="cc-access"
+        v-if="blockingError || saveError"
+        class="cc-global-note"
+        role="status"
       >
-        <div class="cc-section-heading">
-          <h2>工坊访问验证</h2>
+        <p>{{ blockingError || saveError }}</p>
+        <button
+          type="button"
+          class="cc-text-button"
+          @click="openSaveDialog"
+        >
+          打开保存与导入
+        </button>
+      </div>
+      <section
+        v-if="pending"
+        class="cc-pending"
+        aria-labelledby="cc-pending-heading"
+      >
+        <p class="cc-eyebrow">
+          未完成的开局
+        </p>
+        <h2 id="cc-pending-heading">
+          上次开局还没有完成
+        </h2>
+        <p>当前配置已冻结。可以继续完成这次开局，或换用新的世界书重新尝试。</p>
+        <div class="cc-editor-actions">
           <button
             type="button"
-            class="cc-icon-button"
-            aria-label="收起访问验证"
-            @click="accessExpanded = false"
+            class="cc-button cc-button--primary"
+            :disabled="busy || targetChanged"
+            @click="run('resume')"
           >
-            <CcIcon name="close" />
+            {{ busy ? '正在核对…' : '继续开局' }}
+          </button>
+          <button
+            type="button"
+            class="cc-button cc-button--quiet"
+            :disabled="busy || targetChanged"
+            @click="run('retry')"
+          >
+            换世界书重试
           </button>
         </div>
+      </section>
+      <PresetPageShell
+        v-show="presetPage"
+        ref="presetShell"
+        :title="presetTitle"
+        @back="closePresets"
+      >
+        <template #hint>
+          <HelpHint :label="presetTitle">
+            {{ presetPage?.kind === 'gallery' ? '完整开局会替换当前全部设置；局部组合只应用它包含的字段。应用后立即生效，可撤销。' : '「选用」会直接写入对应字段；功法、气运与道侣会「添加」到列表。应用后立即生效，可撤销。' }}
+          </HelpHint>
+        </template>
         <div
-          ref="accessContainer"
-          class="cc-access__frame"
-        />
-      </div>
-      <PresetGallery
-        v-if="presetPage?.kind === 'gallery'"
-        :state="directory"
-        :disabled="!canEdit"
-        :source-url="sourceUrl"
-        @select="selectPreset"
-        @refresh="refreshDirectory"
-        @access="showAccess"
-      />
-      <AtomicPicker
-        v-else-if="presetPage?.kind === 'atomic'"
-        :state="directory"
-        :step="step"
-        :mode="draft.mode"
-        :field="presetPage.field"
-        :target-name="presetPage.apply ? '正在编辑的道侣' : selectedCompanion === undefined ? undefined : draft.companions[selectedCompanion]?.name"
-        :disabled="!canEdit"
-        :source-url="sourceUrl"
-        @select="selectAtom"
-        @refresh="refreshDirectory"
-        @access="showAccess"
-      />
-    </PresetPageShell>
-    <div
-      v-show="!presetPage"
-      class="cc-workspace"
-    >
-      <nav
-        class="cc-steps"
-        aria-label="开局创建步骤"
-      >
-        <button
-          v-for="(item, index) in steps"
-          :key="item.title"
-          type="button"
-          :aria-current="step === index ? 'step' : undefined"
-          @click="goToStep(index)"
+          v-show="accessExpanded && directory.status === 'access-required'"
+          class="cc-access"
         >
-          <span class="cc-steps__number">0{{ index + 1 }}</span>
-          <span>{{ item.title }}</span>
-          <span
-            v-if="step === index"
-            class="cc-steps__diamond"
-            aria-hidden="true"
-          >◆</span>
-        </button>
-      </nav>
-      <main
-        class="cc-editor"
-      >
-        <div class="cc-editor__heading">
-          <div class="cc-editor__title-row">
-            <h1
-              ref="editorHeading"
-              tabindex="-1"
-            >
-              {{ steps[step]!.title }}
-            </h1>
+          <div class="cc-section-heading">
+            <h2>工坊访问验证</h2>
             <button
-              v-if="step === 0"
               type="button"
-              class="cc-text-button"
-              :disabled="!canEdit"
-              @click="openField('protagonist')"
+              class="cc-icon-button"
+              aria-label="收起访问验证"
+              @click="accessExpanded = false"
             >
-              <CcIcon name="library" />人物资料预设
+              <CcIcon name="close" />
             </button>
           </div>
-          <div class="cc-heading-rule">
-            <span aria-hidden="true">◇</span>
-          </div>
-          <p>{{ steps[step]!.subtitle }}</p>
+          <div
+            ref="accessContainer"
+            class="cc-access__frame"
+          />
         </div>
-        <ProtagonistForm
-          v-if="step === 0"
-          :draft="draft"
-          :version="version"
+        <PresetGallery
+          v-if="presetPage?.kind === 'gallery'"
+          :state="directory"
           :disabled="!canEdit"
-          @mode="changeMode"
-          @field="openField"
-          @input="(key, value) => edit((next) => { next.protagonist[key] = value; })"
-          @random="randomChange"
-          @error="reportError"
+          :source-url="sourceUrl"
+          @select="selectPreset"
+          @refresh="refreshDirectory"
+          @access="showAccess"
         />
-        <TrainingStep
-          v-else-if="step === 1"
-          :draft="draft"
-          :version="version"
+        <AtomicPicker
+          v-else-if="presetPage?.kind === 'atomic'"
+          :state="directory"
+          :step="step"
+          :mode="draft.mode"
+          :field="presetPage.field"
+          :target-name="presetPage.apply ? '正在编辑的道侣' : selectedCompanion === undefined ? undefined : draft.companions[selectedCompanion]?.name"
           :disabled="!canEdit"
-          @add="(kind, item) => applyAtom(`protagonist.${kind}`, item)"
-          @replace="replaceItem"
-          @remove="removeItem"
-          @field="openField"
-          @random="randomChange"
-          @error="reportError"
+          :source-url="sourceUrl"
+          @select="selectAtom"
+          @refresh="refreshDirectory"
+          @access="showAccess"
         />
-        <CompanionsStep
-          v-else-if="step === 2"
-          :draft="draft"
-          :selected="selectedCompanion"
-          :disabled="!canEdit"
-          @select="selectedCompanion = $event"
-          @add="applyAtom('companions', $event, 'companion')"
-          @update="applyAtom('companion', $event, 'companion')"
-          @remove="removeCompanion"
-          @field="openField"
-        />
-        <template v-else-if="step === 3">
-          <div class="cc-opening-kind">
-            <div
-              class="cc-segmented"
-              role="group"
-              aria-label="开场方式"
-            >
-              <button
-                type="button"
-                :aria-pressed="draft.opening.kind === 'generated'"
-                :disabled="!canEdit"
-                @click="switchOpening('generated')"
+      </PresetPageShell>
+      <div
+        v-show="!presetPage"
+        class="cc-workspace"
+      >
+        <nav
+          ref="stepNavigation"
+          class="cc-steps"
+          aria-label="开局创建步骤"
+        >
+          <button
+            v-for="(item, index) in steps"
+            :key="item.title"
+            type="button"
+            :aria-current="step === index ? 'step' : undefined"
+            :class="{ 'cc-steps__visited': index < step }"
+            @click="goToStep(index)"
+          >
+            <span class="cc-steps__number">0{{ index + 1 }}</span>
+            <span>{{ item.title }}</span>
+          </button>
+        </nav>
+        <main
+          class="cc-editor"
+        >
+          <div class="cc-editor__heading">
+            <div class="cc-editor__title-row">
+              <h1
+                ref="editorHeading"
+                tabindex="-1"
               >
-                情景生成
-              </button>
+                {{ steps[step]!.title }}
+              </h1>
               <button
+                v-if="step === 0"
                 type="button"
-                :aria-pressed="draft.opening.kind === 'fixed'"
+                class="cc-text-button"
                 :disabled="!canEdit"
-                @click="switchOpening('fixed')"
+                @click="openField('protagonist')"
               >
-                固定开场
+                <CcIcon name="library" />人物资料预设
               </button>
             </div>
-            <HelpHint
-              label="开场方式"
-              align="end"
-            >
-              情景生成：写下故事发生的情景，首轮会结合所有人物设定生成；留空则只根据人物设定生成。固定开场：这段文字会原样作为首轮正文，按纯文本处理。
-            </HelpHint>
           </div>
-          <PresetField
-            v-slot="{ id }"
-            :label="draft.opening.kind === 'generated' ? '开场情景' : '首轮正文'"
+          <ProtagonistForm
+            v-if="step === 0"
+            :draft="draft"
+            :version="version"
             :disabled="!canEdit"
-            @preset="openField('opening')"
-          >
-            <textarea
-              :id="id"
-              :value="draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene"
-              maxlength="16384"
-              rows="12"
+            @mode="changeMode"
+            @field="openField"
+            @input="(key, value) => edit((next) => { next.protagonist[key] = value; })"
+            @random="randomChange"
+            @error="reportError"
+          />
+          <TrainingStep
+            v-else-if="step === 1"
+            :draft="draft"
+            :version="version"
+            :disabled="!canEdit"
+            @add="(kind, item) => applyAtom(`protagonist.${kind}`, item)"
+            @replace="replaceItem"
+            @remove="removeItem"
+            @field="openField"
+            @random="randomChange"
+            @error="reportError"
+          />
+          <CompanionsStep
+            v-else-if="step === 2"
+            :draft="draft"
+            :selected="selectedCompanion"
+            :disabled="!canEdit"
+            @select="selectedCompanion = $event"
+            @add="applyAtom('companions', $event, 'companion')"
+            @update="applyAtom('companion', $event, 'companion')"
+            @remove="removeCompanion"
+            @field="openField"
+          />
+          <template v-else-if="step === 3">
+            <div class="cc-opening-kind">
+              <div
+                class="cc-segmented"
+                role="group"
+                aria-label="开场方式"
+              >
+                <button
+                  type="button"
+                  :aria-pressed="draft.opening.kind === 'generated'"
+                  :disabled="!canEdit"
+                  @click="switchOpening('generated')"
+                >
+                  情景生成
+                </button>
+                <button
+                  type="button"
+                  :aria-pressed="draft.opening.kind === 'fixed'"
+                  :disabled="!canEdit"
+                  @click="switchOpening('fixed')"
+                >
+                  固定开场
+                </button>
+              </div>
+              <HelpHint
+                label="开场方式"
+                align="end"
+              >
+                情景生成：写下故事发生的情景，首轮会结合所有人物设定生成；留空则只根据人物设定生成。固定开场：这段文字会原样作为首轮正文，按纯文本处理。
+              </HelpHint>
+            </div>
+            <PresetField
+              v-slot="{ id }"
+              :label="draft.opening.kind === 'generated' ? '开场情景' : '首轮正文'"
               :disabled="!canEdit"
-              @input="edit((next) => { const text = ($event.target as HTMLTextAreaElement).value; next.opening = next.opening.kind === 'fixed' ? { kind: 'fixed', text } : { kind: 'generated', scene: text }; })"
-            />
-            <small>{{ draft.opening.kind === 'fixed' ? draft.opening.text.length : draft.opening.scene.length }} / 16384</small>
-          </PresetField>
-          <details class="cc-opening-preview">
-            <summary>预览正文</summary>
-            <p class="cc-prose">
-              {{ draft.opening.kind === 'fixed' ? draft.opening.text || '正文尚未填写。' : draft.opening.scene || '将根据人物设定生成首轮。' }}
-            </p>
-          </details>
-        </template>
-        <OpeningOverview
-          v-else
-          :draft="draft"
-          :issues="issues"
-          @edit="goToStep"
-        />
-      </main>
-    </div>
-    <div
-      v-if="status || skipped.length"
-      class="cc-feedback"
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      <p>{{ status }}</p>
-      <ul v-if="skipped.length">
-        <li
-          v-for="(item, index) in skipped"
-          :key="index"
-        >
-          {{ item.reason }}
-        </li>
-      </ul>
-      <button
-        v-if="history.length && canEdit"
-        type="button"
-        class="cc-text-button"
-        @click="undo"
+              @preset="openField('opening')"
+            >
+              <textarea
+                :id="id"
+                :value="draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene"
+                maxlength="16384"
+                rows="12"
+                :disabled="!canEdit"
+                @input="edit((next) => { const text = ($event.target as HTMLTextAreaElement).value; next.opening = next.opening.kind === 'fixed' ? { kind: 'fixed', text } : { kind: 'generated', scene: text }; })"
+              />
+              <small>{{ draft.opening.kind === 'fixed' ? draft.opening.text.length : draft.opening.scene.length }} / 16384</small>
+            </PresetField>
+            <details class="cc-opening-preview">
+              <summary>预览正文</summary>
+              <p class="cc-prose">
+                {{ draft.opening.kind === 'fixed' ? draft.opening.text || '正文尚未填写。' : draft.opening.scene || '将根据人物设定生成首轮。' }}
+              </p>
+            </details>
+          </template>
+          <OpeningOverview
+            v-else
+            :draft="draft"
+            :issues="issues"
+            @edit="goToStep"
+          />
+        </main>
+      </div>
+      <div
+        v-if="status || skipped.length"
+        class="cc-feedback"
+        aria-live="polite"
+        aria-atomic="true"
       >
-        <CcIcon name="undo" />撤销
-      </button>
+        <p>{{ status }}</p>
+        <ul v-if="skipped.length">
+          <li
+            v-for="(item, index) in skipped"
+            :key="index"
+          >
+            {{ item.reason }}
+          </li>
+        </ul>
+        <button
+          v-if="history.length && canEdit"
+          type="button"
+          class="cc-text-button"
+          @click="undo"
+        >
+          <CcIcon name="undo" />撤销
+        </button>
+      </div>
     </div>
     <footer class="cc-footer">
       <div class="cc-save-status">
@@ -474,9 +478,10 @@ function switchOpening(kind: 'fixed' | 'generated') {
           v-if="step < 4"
           type="button"
           class="cc-button cc-button--primary"
+          :aria-label="`下一步：${steps[step + 1]!.title}`"
           @click="goToStep(step + 1)"
         >
-          下一步：{{ steps[step + 1]!.title }} <CcIcon name="forward" />
+          下一步 <CcIcon name="forward" />
         </button>
         <button
           v-else

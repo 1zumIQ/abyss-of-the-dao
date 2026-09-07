@@ -60,7 +60,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
       v-if="!draft.protagonist[kind].length && editor?.kind !== kind"
       class="cc-muted cc-list-empty"
     >
-      {{ kind === 'techniques' ? '还没有功法。可以手动添加，或从功法预设中选用。' : '还没有自选气运。可以只使用下方原版抽取。' }}
+      {{ kind === 'techniques' ? '暂无功法' : '暂无自选气运，可使用原版抽取。' }}
     </p>
     <article
       v-for="(item, index) in draft.protagonist[kind]"
