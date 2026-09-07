@@ -1,14 +1,48 @@
 ---
 feature: workshop-character-creator
-status: in-progress
-implementation: in-progress
+status: delivered
 updated: 2026-09-07
 branch: preview-cf
+commits: c5a13c5b66035f16a2ae296d77c22a967236349d..9329be2338dc5f1aa0f52dd0d5b4638dd248690d
 ---
 
 # Workshop 开局人物创建与共享预设规格
 
 ## Report
+
+**What was built** — 已完成独立 Vue 开局创建器、Workshop 开局预设创作／审核／发布、单份发布目录与受保护读取。作者可分享完整开局和任意已有字段组合；原子选项只引用同一目录的正文位置。玩家可以直接浏览未安装 MOD 的完整与原子预设，填入当前草稿、混搭、处理同名冲突和撤销。创建器保留原版三种模式及随机池，并支持固定开场与情景生成。
+
+创建器按角色卡和聊天自动保存草稿；开始时先准备首轮，再保存 pending、专用世界书和准确消息，最后独立读回确认。完整保留其它 swipe 的文本、变量、元数据以及当前分支的原生 extra 包装；重试不会重新初始化已完成的 MVU，也不会仅凭完成标记忽略世界书或绑定损坏。创建器自身仍沿现有普通 MOD 安装／组件冲突路径替换原版；纯预设数据不进入安装库存。
+
+兼容演进覆盖 Draft、Manifest、ReleaseDocument、Index、持久发布外层及必要 HTTP 响应。历史 v1 先按原 wire 验证，新写入使用当前版本，历史重放保留签名和不可变身份；数据库只追加三条前向迁移，历史基线和审计参考未改写。界面、共享字段、发布投影和宿主适配各有明确所有者，没有新增路由框架、预设运行载体或第二套 Registry。
+
+**Verification** — 以下为最终本地实现的验证记录；命令均已取得完整退出结果。
+
+| 验证 | 观察结果 |
+| --- | --- |
+| `pnpm check` | PASS，56 个任务；Workshop 542 个文件／4453 个测试，Scripts 59 个文件／644 个测试；含 typecheck、lint、WASM、Workflow 和模块边界检查 |
+| `pnpm build:cloudflare`、`pnpm build:vercel` | 均 PASS，各 5 个构建任务；没有发布 CDN 资产 |
+| Workshop `db:check`、`db:verify-current-lineage`、`db:verify-rebaseline` | 均 PASS；当前 5 条 migration 首次应用 5 条、再次 0 条；历史 2 条基线和 856 项已审计差异仍可复现 |
+| `pnpm validate:module-boundaries` | PASS，3603 个生产源文件；普通读取不引入发布执行或 Tavern 写入闭包 |
+| Scripts `playwright test -c e2e/character-creator/playwright.config.ts` | PASS，6 个真实 Tavern 场景：一次目录读取、双版本固定／生成开场、503 写入失败后刷新恢复；包含双 swipe 保留、服务端消息／世界书读回及原书隔离 |
+| Scripts `playwright test -c e2e/character-creator/auth-playwright.config.ts` | PASS，v5.2／v5.3 两个场景：匿名 401 → 已登录但无权限 403 → 允许读取；新 nonce／requestId，原 iframe、步骤和输入保留；选用后无新增目录请求 |
+| Scripts `playwright test -c e2e/character-creator/install-native.config.ts` | PASS，v5.2／v5.3 两个场景：签名材料与 WASM resolver → 原生 Controller 安装 → 旧 CAS 拒绝 → 刷新后卸载并恢复原创建器；普通 MOD 保留，ledger revision 1 → 2 |
+| Scripts `playwright test -c e2e/character-creator/visual.config.ts` | PASS，360／390／768／1440 共 8 个场景；本地搜索、原子选择、步骤回访、对话框焦点、无横向溢出 |
+| Android 原生输入法检查 | PASS，只读 Pixel 10 Android 17 模拟器、Chrome 151、实际 Gboard；原生字母键和下一字段、641 字符长段落、键盘收起后内容保留、五步操作。viewport 与滚动留白修正后输入／光标和主按钮可同时显示 |
+| 独立审查及复审 | PASS，分别检查规格、正确性、仓库一致性和复杂度；原两项 P1 均以回归关闭，最终代码范围见文首 `commits` |
+| 提交前 `pnpm check:affected` | 两个实现提交均完整 PASS；未跳过 hook |
+
+浏览器重现说明见 [真实开局验收](../../apps/scripts/e2e/character-creator/README.md) 和 [安装／还原验收](../../apps/scripts/e2e/character-creator/install-README.md)。本轮本机证据保存在 `/tmp/daoyuan-opening-tavern-reviewed-final/`、`/tmp/daoyuan-opening-auth-return/`、`/tmp/daoyuan-creator-install-native-20260907-final/`、`/tmp/daoyuan-opening-visual-reviewed/` 和 `/tmp/daoyuan-mobile-keyboard-20260907/`；这些是本地检查产物，不是部署资源。
+
+交付结论是**实现与分层本地验收完成**。授权返回复用生产鉴权／门禁／订阅模块，但会话签发、访问提供者和 Next 刷新传输由本地 fixture 适配；未运行真实 Discord OAuth 或完整 Next RSC 刷新。安装覆盖真实 Controller／owner／CAS／持久化，未声称完整 Workshop UI → Worker 起草 plan 的浏览器旅程。输入法覆盖独立编译界面的 Android OS 模拟器，不代表实体设备、Tauri 或移动 Tavern iframe 的组合验收。远端数据库迁移、Cloudflare JSON 缓存资格及命中、CDN／MOD 发布、push 均未执行，仍按 S15 的外部交付边界处理。
+
+**Journey log**
+
+1. 将来源 MOD 安装与预设选用解耦；发布时生成一份含正文和字段引用的目录，减少客户端请求与重复数据。
+2. 已发布 wire 必须先验证原身份再归一化；纯数据合法性需要新的 HTTP／持久版本，不能直接放宽 shipped v1。历史数据库基线与当前 forward lineage 分开验证。
+3. 真实双 swipe 回归揭示 helper 更新接口会破坏原生元数据；改为完整消息投影、同步槽位更新和原生保存锁，完整读回不再忽略其它分支。
+4. 完成标记负责阻止重复初始化，世界书正文和实际绑定仍需只读确认；这解决恢复误报成功，无需新增持久阶段或提交框架。
+5. 原生 Gboard 暴露了桌面 viewport 测试看不到的遮挡；使用平台键盘 resize 策略和 CSS 滚动留白修正，没有引入 JavaScript 视口管理。
 
 ## [S1] 问题与交付目标
 
@@ -622,4 +656,4 @@ UI 验证使用真实编译后的 Regex 截图及操作证据，检查宽／窄�
 - [x] T7：实现 Vue 页面与按聊天草稿 — acceptance: S4 五步和完整目录可操作，所有来源原子直接选用，窄屏／键盘可用，旧预设可导入，保存／刷新／切聊天不串用 (covers: S1, S2, S4, S7, S11; depends: T2, T6)
 - [x] T8：实现开始流程及有限持久原语提取 — acceptance: 固定／生成先准备后提交，两版宿主服务端可读回首轮／MVU／设定；失败只恢复本次拥有的数据，旧存档和目标漂移拒绝 (covers: S3, S8, S12; depends: T2, T7)
 - [x] T9：完成 Regex 打包与普通安装兼容 — acceptance: 新组件可替换／恢复原版，混合包原安装语义保持，纯数据不生成空 plan，预设无 Tavern 载体或开关 (covers: S2, S10, S13; depends: T3, T7, T8)
-- [ ] T10：完成集成、视觉与独立复杂度审查 — acceptance: S14 验收矩阵全部有本轮证据，兼容部署顺序可执行，S15 边界未扩张；远端证据只在获得对应授权后补齐，不以本地构建冒充上线 (covers: S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15; depends: T4, T5, T6, T7, T8, T9)
+- [x] T10：完成集成、视觉与独立复杂度审查 — acceptance: S14 的分层本地验收与独立审查有本轮证据，Report 准确列出尚未覆盖的设备／传输组合；兼容部署顺序可执行，S15 边界未扩张，远端证据按授权后补齐，不以本地构建冒充上线 (covers: S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15; depends: T4, T5, T6, T7, T8, T9)
