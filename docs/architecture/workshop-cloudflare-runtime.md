@@ -217,6 +217,15 @@ public endpoint。public bucket CORS 仅允许同环境 canonical Workshop origi
 `http://127.0.0.1:3001` 与 `http://localhost:3001`，
 production bucket 保持仅 canonical origin。
 
+公开不可变 JSON 使用现有 zone 的 `http_request_cache_settings` ruleset。规则请求体
+保存在 [`public-bucket-cache-rule.json`](../../apps/workshop/tooling/storage/public-bucket-cache-rule.json)，
+以 `daoyuan_workshop_immutable_json_respect_origin` 为稳定 ref；通过现有 Cloudflare
+Rulesets API 做 dry-run、按 ref 查重、添加或更新单条规则，并回读核对，不替换其它规则。
+规则同时覆盖 Preview/Production 对象域名的 `GET`/`HEAD`，仅匹配 Index、Opening
+Directory 和已发布 ReleaseDocument 的不可变 JSON 路径。它显式启用 cache eligibility，
+Edge TTL 与 Browser TTL 均设为 `respect_origin`，沿用对象自身的一年缓存响应头。
+不能将该规则扩展到可变 `current.json`、Workshop API 或私有对象。
+
 Registry `current.json` 的稳定公开 path 继续由 Workshop Route Handler 拥有；它读取
 private pointer、验证 descriptor，再返回受控 cache headers。不能直接把 private
 pointer bucket 暴露为 public origin。该响应的 strong ETag 是 canonical bytes identity，
