@@ -41,6 +41,9 @@ blob-report/
 /apps/scripts/public/scripts/*/latest/
 /apps/scripts/public/scripts/character-creator/
 
+# Local character creator build artifacts
+/artifacts/character-creator/
+
 # Generated Wiki-private Catalog search delivery assets
 /apps/wiki/public/_daoyuan/catalog-search/
 /apps/wiki/public/_daoyuan/catalog-modal/
