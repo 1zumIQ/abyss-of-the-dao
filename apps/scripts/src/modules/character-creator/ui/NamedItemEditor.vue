@@ -13,7 +13,7 @@ watch(() => [props.item, props.kind] as const, () => {
 }, { immediate: true });
 function selectField(field: string) {
   emit('field', field, (value) => {
-    if (typeof value !== 'string') throw new Error('该预设不能填入文字字段。');
+    if (typeof value !== 'string') throw new Error('这个预设不能填入文字字段。');
     fields.value[field] = value;
   });
 }
@@ -25,7 +25,7 @@ function submit() {
     if (fields.value.proficiency?.trim()) input.proficiency = Number(fields.value.proficiency); else delete input.proficiency;
   }
   const result = schema.safeParse(input);
-  if (!result.success) { error.value = !fields.value.name?.trim() ? '请填写名称，再保存这项设定。' : '请检查字段长度；功法熟练度须为 0–100。'; return; }
+  if (!result.success) { error.value = !fields.value.name?.trim() ? '请先填写名称。' : '请检查各字段长度；熟练度须为 0–100。'; return; }
   emit('save', result.data);
 }
 </script>
@@ -132,14 +132,14 @@ function submit() {
         class="cc-button cc-button--primary"
         :disabled="disabled"
       >
-        {{ item ? '保存修改' : '添加设定' }}
+        {{ item ? '保存修改' : '添加' }}
       </button>
       <button
         type="button"
         class="cc-button cc-button--quiet"
         @click="emit('cancel')"
       >
-        取消编辑
+        取消
       </button>
     </div>
   </form>

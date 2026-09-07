@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
+import CcIcon from './CcIcon.vue';
 import { fieldStep, modeLabels, summarizeValue } from './fields';
 const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[] }>();
 const emit = defineEmits<{ edit: [step: number, field?: string] }>();
@@ -14,7 +15,7 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
       class="cc-validation"
       role="status"
     >
-      <h2>启程前，再补上这几笔</h2>
+      <h2>还有内容需要完善</h2>
       <ul>
         <li
           v-for="issue in issues"
@@ -25,7 +26,7 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
             class="cc-text-button"
             @click="emit('edit', fieldStep(issue.field), issue.field)"
           >
-            {{ issue.reason }} <span aria-hidden="true">↗</span>
+            {{ issue.reason }} <CcIcon name="forward" />
           </button>
         </li>
       </ul>
@@ -34,17 +35,18 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
       v-else
       class="cc-ready"
     >
-      <span aria-hidden="true">✓</span> 设定已齐备，可以开启故事。
+      <CcIcon name="check" /> 设置已完成，可以开始游戏。
     </p>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
-        <h2>{{ draft.protagonist.name || '尚未落名' }}</h2>
+        <h2>{{ draft.protagonist.name || '未填写姓名' }}</h2>
         <button
           type="button"
           class="cc-text-button"
+          aria-label="编辑人物"
           @click="emit('edit', 0)"
         >
-          编辑人物 ↗
+          <CcIcon name="edit" />编辑
         </button>
       </div>
       <p class="cc-eyebrow">
@@ -72,9 +74,10 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
         <button
           type="button"
           class="cc-text-button"
+          aria-label="编辑修行"
           @click="emit('edit', 1)"
         >
-          编辑修行 ↗
+          <CcIcon name="edit" />编辑
         </button>
       </div>
       <h3>功法 · {{ draft.protagonist.techniques.length }}</h3>
@@ -82,7 +85,7 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
         v-if="!draft.protagonist.techniques.length"
         class="cc-muted"
       >
-        未设置功法
+        还没有功法
       </p>
       <p
         v-for="item in draft.protagonist.techniques"
@@ -97,7 +100,7 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
         v-if="!fortunes.length"
         class="cc-muted"
       >
-        未选择气运
+        还没有气运
       </p>
       <p
         v-for="item in fortunes"
@@ -109,20 +112,21 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
     </section>
     <section class="cc-overview__section">
       <div class="cc-section-heading">
-        <h2>同行之人 · {{ draft.companions.length }}</h2>
+        <h2>道侣 · {{ draft.companions.length }}</h2>
         <button
           type="button"
           class="cc-text-button"
+          aria-label="编辑道侣"
           @click="emit('edit', 2)"
         >
-          编辑同行 ↗
+          <CcIcon name="edit" />编辑
         </button>
       </div>
       <p
         v-if="!draft.companions.length"
         class="cc-muted"
       >
-        {{ draft.mode === 'simple' ? '此行暂独自出发。' : '当前模式不启用道侣设定。' }}
+        {{ draft.mode === 'simple' ? '没有道侣。' : '当前模式不启用道侣。' }}
       </p>
       <p
         v-for="item in draft.companions"
@@ -138,13 +142,14 @@ const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
         <button
           type="button"
           class="cc-text-button"
+          aria-label="编辑开场"
           @click="emit('edit', 3)"
         >
-          编辑开场 ↗
+          <CcIcon name="edit" />编辑
         </button>
       </div>
       <p class="cc-prose">
-        {{ draft.opening.kind === 'fixed' ? draft.opening.text || '尚未填写开场文本' : draft.opening.scene || '根据以上人物与修行设定生成首轮故事。' }}
+        {{ draft.opening.kind === 'fixed' ? draft.opening.text || '还没有填写开场正文。' : draft.opening.scene || '将根据人物与修行设定生成首轮。' }}
       </p>
     </section>
   </section>

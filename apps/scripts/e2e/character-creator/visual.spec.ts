@@ -73,7 +73,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
     label, value: await profile.getByLabel(label, { exact: true }).inputValue(),
   })));
   await expect(page.getByRole('searchbox')).toHaveCount(0);
-  const raceTrigger = page.getByRole('button', { name: '从工坊选择种族', exact: true });
+  const raceTrigger = page.getByRole('button', { name: '选择种族预设', exact: true });
   await raceTrigger.click();
   await expect(page.getByRole('heading', { name: '种族预设', level: 1 })).toBeFocused();
   await expect(page.getByRole('navigation', { name: '开局创建步骤' })).not.toBeVisible();
@@ -98,14 +98,14 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
 
   await raceTrigger.click();
-  await page.getByRole('button', { name: '保存／导入', exact: true }).click();
+  await page.getByRole('button', { name: '保存与导入', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '保存与导入' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: '种族预设', level: 1 })).not.toBeVisible();
   await expect(raceTrigger).toBeFocused();
 
   await goToStep(page, '修行与气运');
-  await goToStep(page, '同行之人');
+  await goToStep(page, '道侣');
   await goToStep(page, '情景与开场');
   await page.getByRole('textbox', { name: /开场情景/u }).fill('晨光越过山门，青禾准备沿石阶启程。');
   await goToStep(page, '人物与模式');
@@ -114,7 +114,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await goToStep(page, '情景与开场');
   await expect(page.getByRole('textbox', { name: /开场情景/u })).toHaveValue('晨光越过山门，青禾准备沿石阶启程。');
 
-  const saveTrigger = page.getByRole('button', { name: '保存／导入', exact: true });
+  const saveTrigger = page.getByRole('button', { name: '保存与导入', exact: true });
   await saveTrigger.click();
   const dialog = page.getByRole('dialog', { name: '保存与导入' });
   await expect(dialog).toBeVisible();
@@ -127,6 +127,39 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await assertReadOnly(page, observations);
 });
 
+test('help panels stay within the page and close without leaving the current view', async ({ page }, testInfo) => {
+  const observations = await openDemo(page);
+  async function checkHelp(label: string, screenshot?: string) {
+    const trigger = page.getByRole('button', { name: `查看${label}说明`, exact: true });
+    await trigger.click();
+    const note = page.getByRole('note');
+    await expect(note).toBeVisible();
+    const bounds = await note.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x, `${label}: left edge`).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width, `${label}: right edge`).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await assertNoHorizontalOverflow(page, `${label} help`);
+    if (screenshot) await capture(page, testInfo, screenshot);
+    await page.keyboard.press('Escape');
+    await expect(note).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+
+  await checkHelp('开局模式');
+  await page.getByRole('group', { name: '开局模式' }).getByRole('button', { name: '普通', exact: true }).click();
+  await goToStep(page, '修行与气运');
+  await checkHelp('自选气运');
+  await goToStep(page, '道侣');
+  await checkHelp('道侣限制');
+  await goToStep(page, '情景与开场');
+  await checkHelp('开场方式');
+  await page.getByRole('button', { name: '工坊预设', exact: true }).click();
+  await checkHelp('工坊预设', 'gallery-help');
+  await expect(page.getByRole('heading', { name: '工坊预设', level: 1, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '返回编辑', exact: true }).click();
+  await assertReadOnly(page, observations);
+});
+
 test('gallery search stays local and returns to the actual creator form', async ({ page }, testInfo) => {
   const observations = await openDemo(page);
   await page.getByRole('button', { name: '工坊预设', exact: true }).click();
@@ -136,16 +169,16 @@ test('gallery search stays local and returns to the actual creator form', async 
   await assertNoHorizontalOverflow(page, 'gallery');
   await capture(page, testInfo, 'gallery');
 
-  const search = page.getByRole('searchbox', { name: '搜索预设、人物或来源 MOD' });
+  const search = page.getByRole('searchbox', { name: '搜索预设', exact: true });
   await search.fill('沈知微');
   await expect(page.getByRole('heading', { name: '山门散修', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: '青丘来客', exact: true })).toHaveCount(0);
   await assertNoHorizontalOverflow(page, 'filtered gallery');
   await search.fill('没有匹配的仙缘名称');
-  await expect(page.getByText(/没有找到匹配的预设/u)).toBeVisible();
+  await expect(page.getByText(/没有匹配的预设/u)).toBeVisible();
   await search.fill('');
   await page.getByRole('button', { name: '局部组合', exact: true }).click();
-  await expect(page.getByText(/当前暂无局部组合/u)).toBeVisible();
+  await expect(page.getByText(/当前还没有局部组合预设/u)).toBeVisible();
   await page.getByRole('button', { name: '完整开局', exact: true }).click();
   await search.fill('沈知微');
   await page.getByRole('button', { name: '载入开局', exact: true }).click();

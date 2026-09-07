@@ -2,6 +2,8 @@
 import type { Mode } from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import { OPENING_NORMAL_REALMS, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import CcIcon from './CcIcon.vue';
+import HelpHint from './HelpHint.vue';
 import RandomTools from './RandomTools.vue';
 import PresetField from './PresetField.vue';
 import { modeDescriptions, modeLabels } from './fields';
@@ -12,7 +14,7 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
 
 <template>
   <div class="cc-mode">
-    <span>模式</span>
+    <span class="cc-mode__label">模式 <HelpHint label="开局模式">{{ modeLabels.simple }}：{{ modeDescriptions.simple }} {{ modeLabels.normal }}：{{ modeDescriptions.normal }} {{ modeLabels.hard }}：{{ modeDescriptions.hard }}</HelpHint></span>
     <div
       class="cc-segmented"
       role="group"
@@ -30,9 +32,6 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
       </button>
     </div>
   </div>
-  <p class="cc-mode-description">
-    {{ modeDescriptions[draft.mode] }}
-  </p>
   <div class="cc-form-grid cc-protagonist-form">
     <PresetField
       v-for="field in fields"
@@ -101,14 +100,18 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
       v-else
       class="cc-field cc-field--full"
     >
-      <button
-        type="button"
-        class="cc-text-button"
-        :disabled="disabled"
-        @click="emit('field', 'protagonist.spiritRoot')"
-      >
-        浏览工坊灵根预设 ↗
-      </button>
+      <div class="cc-field__heading">
+        <span>灵根</span>
+        <button
+          type="button"
+          class="cc-preset-trigger"
+          aria-label="选择灵根预设"
+          :disabled="disabled"
+          @click="emit('field', 'protagonist.spiritRoot')"
+        >
+          <CcIcon name="library" />选预设
+        </button>
+      </div>
       <RandomTools
         :draft="draft"
         :version="version"

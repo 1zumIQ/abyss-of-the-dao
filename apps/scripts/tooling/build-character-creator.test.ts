@@ -16,6 +16,7 @@ function prepareBrowser(window: JSDOM['window']) {
   Object.defineProperty(window, 'TextEncoder', { value: TextEncoder });
   Object.defineProperty(window, 'structuredClone', { value: structuredClone });
   window.HTMLElement.prototype.scrollIntoView = () => undefined;
+  window.scrollTo = () => undefined;
 }
 
 describe('self-contained character creator Regex build', () => {
@@ -59,9 +60,9 @@ describe('self-contained character creator Regex build', () => {
       const navigation = within(view.getByRole('navigation', { name: '开局创建步骤' }));
       fireEvent.click(navigation.getByRole('button', { name: /开局总览/u }));
       await vi.waitFor(() => expect(view.getByRole('button', { name: /开始游戏/u })).toHaveProperty('disabled', true));
-      fireEvent.click(view.getByRole('button', { name: '预设广场' }));
+      fireEvent.click(view.getByRole('button', { name: '工坊预设' }));
       await vi.waitFor(() => expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy());
-      expect(view.getByText(/共 3 份预设/u)).toBeTruthy();
+      expect(view.getByText(/共 3 份/u)).toBeTruthy();
       expect(errors).toEqual([]);
     } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
   });

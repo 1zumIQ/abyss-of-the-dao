@@ -14,7 +14,7 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
     @close="emit('cancel')"
   >
     <p class="cc-muted">
-      以下名称已在草稿中。逐项选择后，本次组合会一起应用；取消会保留原来的全部内容。
+      以下内容与草稿中已有的内容同名。逐项选择保留或替换；取消则不应用任何内容。
     </p>
     <fieldset
       v-for="(item, index) in conflicts"
@@ -51,14 +51,14 @@ const resolutions = reactive<Record<string, 'keep' | 'replace'>>(Object.fromEntr
         class="cc-button cc-button--quiet"
         @click="emit('cancel')"
       >
-        取消本次选用
+        取消
       </button>
       <button
         type="button"
         class="cc-button cc-button--primary"
         @click="emit('confirm', resolutions)"
       >
-        应用选择
+        应用
       </button>
     </footer>
   </CreatorDialog>

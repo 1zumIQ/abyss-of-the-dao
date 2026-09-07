@@ -102,7 +102,7 @@ test('real creator selects uninstalled directory sources and reuses one director
   expect(Number(loaded.pointerReads) - Number(before.pointerReads)).toBe(Number(loaded.apiRequests) - Number(before.apiRequests));
   for (const key of ['indexReads', 'directoryReads']) expect([0, 1], key).toContain(Number(loaded[key]) - Number(before[key]));
   expect(await page.evaluate(() => typeof Reflect.get(window, 'DaoyuanWorkshopAPI'))).toBe('undefined');
-  await creator.getByRole('searchbox', { name: '搜索预设、人物或来源 MOD' }).fill('青丘');
+  await creator.getByRole('searchbox', { name: '搜索预设', exact: true }).fill('青丘');
   // Keyboard activation also covers the gallery after its filtered iframe height changes.
   await creator.getByRole('article').filter({ has: creator.getByRole('heading', { name: '青丘来客', exact: true }) })
     .getByRole('button', { name: '载入开局', exact: true }).press('Enter');
@@ -110,18 +110,18 @@ test('real creator selects uninstalled directory sources and reuses one director
   await expect(creator.getByRole('button', { name: '普通', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await creator.getByRole('button', { name: '简单', exact: true }).press('Enter');
   await creator.getByRole('button', { name: '02 修行与气运', exact: true }).press('Enter');
-  await creator.getByRole('button', { name: '从工坊添加气运', exact: false }).press('Enter');
+  await creator.getByRole('button', { name: '气运预设', exact: true }).press('Enter');
   await creator.getByRole('searchbox', { name: '搜索气运', exact: true }).fill('剑心通明');
   await creator.getByRole('button', { name: /^添加剑心通明，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '编辑剑心通明', exact: true })).toBeVisible();
-  await creator.getByRole('button', { name: '从工坊添加功法', exact: false }).press('Enter');
+  await creator.getByRole('button', { name: '功法预设', exact: true }).press('Enter');
   await creator.getByRole('searchbox', { name: '搜索功法', exact: true }).fill('青灯丹诀');
   await creator.getByRole('button', { name: /^添加青灯丹诀，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '编辑青灯丹诀', exact: true })).toBeVisible();
-  await creator.getByRole('button', { name: '03 同行之人', exact: true }).press('Enter');
-  await creator.getByRole('button', { name: '从工坊添加道侣', exact: false }).press('Enter');
+  await creator.getByRole('button', { name: '03 道侣', exact: true }).press('Enter');
+  await creator.getByRole('button', { name: '道侣预设', exact: true }).press('Enter');
   await creator.getByRole('button', { name: /^添加苏晚，来自/u }).press('Enter');
-  await creator.getByRole('button', { name: '选用道侣资料', exact: false }).press('Enter');
+  await creator.getByRole('button', { name: '道侣资料预设', exact: true }).press('Enter');
   await creator.getByRole('button', { name: /^选用沈知微，来自/u }).press('Enter');
   await expect(creator.getByRole('button', { name: '沈知微', exact: true })).toBeVisible();
   await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
@@ -262,7 +262,7 @@ test('failed worldbook persistence resumes after refresh without regenerating th
     } else await route.continue();
   });
   await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
-  await expect(creator.getByRole('button', { name: '以新世界书重试', exact: true })).toBeEnabled();
+  await expect(creator.getByRole('button', { name: '换世界书重试', exact: true })).toBeEnabled();
   expect(rejectedBook).toBeDefined();
   const failedChat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
   expect(failedChat.slice(1)).toEqual(beforeChat.slice(1));
@@ -279,8 +279,8 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   if (!await recent.isVisible()) await page.getByTitle('Show more recent chats', { exact: true }).click();
   await recent.click();
   const restored = await creatorFrame(page);
-  await expect(restored.getByRole('button', { name: '以新世界书重试', exact: true })).toBeEnabled();
-  await restored.getByRole('button', { name: '以新世界书重试', exact: true }).press('Enter');
+  await expect(restored.getByRole('button', { name: '换世界书重试', exact: true })).toBeEnabled();
+  await restored.getByRole('button', { name: '换世界书重试', exact: true }).press('Enter');
   await expect(page.getByText(FIRST_TEXT, { exact: true }).filter({ visible: true })).toBeVisible();
   const chat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
   const metadata = object.parse(chat[0]?.chat_metadata);

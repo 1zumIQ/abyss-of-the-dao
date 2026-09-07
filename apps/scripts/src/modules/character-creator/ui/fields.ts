@@ -1,17 +1,17 @@
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 
 export const steps = [
-  { title: '人物与模式', subtitle: '从名字开始，写下此世的来处。' },
-  { title: '修行与气运', subtitle: '一门所学，一份天命，由此踏上仙途。' },
-  { title: '同行之人', subtitle: '天地辽阔，与谁共赴这一程。' },
-  { title: '情景与开场', subtitle: '落笔之处，便是故事的开始。' },
-  { title: '开局总览', subtitle: '再看一眼此世的你，然后启程。' },
+  { title: '人物与模式', subtitle: '选择开局模式，填写主角的基本资料。' },
+  { title: '修行与气运', subtitle: '添加功法与气运，或使用原版抽取。' },
+  { title: '道侣', subtitle: '添加与你一起开局的道侣。' },
+  { title: '情景与开场', subtitle: '设置首轮故事如何展开。' },
+  { title: '开局总览', subtitle: '检查所有设置，确认后开始游戏。' },
 ] as const;
 export const modeLabels = { simple: '简单', normal: '普通', hard: '困难' } as const;
 export const modeDescriptions = {
-  simple: '自由设定境界、灵根、气运与同行之人，按你的心意开启故事。',
-  normal: '灵根须抽取，气运从原版候选中选择；境界可选，道侣暂不可用。',
-  hard: '从未修炼起步，灵根最多抽取 3 次，气运最多抽取 5 次。',
+  simple: '所有内容均可自由设定，包括灵根、气运与道侣。',
+  normal: '灵根与气运通过原版抽取获得，不能添加道侣。',
+  hard: '从凡人起步：灵根最多抽取 3 次、气运最多 5 次，不能添加道侣。',
 } as const;
 export const companionFields = [
   { key: 'name', label: '姓名', max: 128 }, { key: 'gender', label: '性别', max: 512 },

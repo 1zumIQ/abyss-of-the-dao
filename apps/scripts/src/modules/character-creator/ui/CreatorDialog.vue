@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import CcIcon from './CcIcon.vue';
 defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
@@ -25,10 +26,10 @@ onBeforeUnmount(() => { dialog.value?.close(); trigger?.focus(); });
       <button
         type="button"
         class="cc-icon-button"
-        aria-label="关闭对话框"
+        aria-label="关闭"
         @click="emit('close')"
       >
-        ×
+        <CcIcon name="close" />
       </button>
     </header>
     <slot />

@@ -3,6 +3,8 @@ import { ref } from 'vue';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import CcIcon from './CcIcon.vue';
+import HelpHint from './HelpHint.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import { summarizeValue } from './fields';
 defineProps<{ draft: OpeningDraft; selected?: number; disabled: boolean }>();
@@ -13,40 +15,49 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
 </script>
 
 <template>
-  <div
-    v-if="draft.mode !== 'simple'"
-    class="cc-note"
-  >
-    <h2>此行，先独自启程</h2>
-    <p>普通与困难模式不启用道侣。你仍可浏览预设，选用时会提示跳过；切回简单模式后可添加多位同行之人。</p>
-  </div>
-  <button
-    type="button"
-    class="cc-text-button"
-    :disabled="disabled"
-    @click="emit('field', 'companions')"
-  >
-    从工坊添加道侣 ↗
-  </button>
-  <template v-if="draft.mode === 'simple'">
-    <div class="cc-section-heading">
-      <h2>
-        同行名录 <span class="cc-count">{{ draft.companions.length }}</span>
-      </h2>
+  <div class="cc-section-heading">
+    <h2>
+      道侣 <span
+        v-if="draft.mode === 'simple'"
+        class="cc-count"
+      >{{ draft.companions.length }}</span>
+    </h2>
+    <div class="cc-item-actions">
       <button
+        type="button"
+        class="cc-text-button"
+        :disabled="disabled"
+        @click="emit('field', 'companions')"
+      >
+        <CcIcon name="library" />道侣预设
+      </button>
+      <button
+        v-if="draft.mode === 'simple'"
         type="button"
         class="cc-text-button"
         :disabled="disabled"
         @click="adding = true; editing = false"
       >
-        ＋ 添加道侣
+        <CcIcon name="plus" />添加道侣
       </button>
     </div>
+  </div>
+  <div
+    v-if="draft.mode !== 'simple'"
+    class="cc-note cc-note--inline"
+  >
+    <CcIcon name="alert" />
+    <span>当前模式不启用道侣。</span>
+    <HelpHint label="道侣限制">
+      普通与困难模式不能添加道侣，切回简单模式后可添加。仍可浏览道侣预设，但选用的内容会被跳过。
+    </HelpHint>
+  </div>
+  <template v-if="draft.mode === 'simple'">
     <div
       v-if="draft.companions.length"
       class="cc-companion-tabs"
       role="group"
-      aria-label="当前道侣"
+      aria-label="道侣列表"
     >
       <button
         v-for="(item, index) in draft.companions"
@@ -59,7 +70,7 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       </button>
     </div>
     <div v-if="adding">
-      <h3>添一位同行之人</h3>
+      <h3>添加道侣</h3>
       <NamedItemEditor
         kind="companion"
         :disabled="disabled"
@@ -78,23 +89,25 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
             :disabled="disabled"
             @click="emit('field', 'companion')"
           >
-            选用道侣资料 ↗
+            <CcIcon name="library" />道侣资料预设
           </button>
           <button
             type="button"
             class="cc-text-button"
             :disabled="disabled"
+            :aria-label="editing ? '收起编辑' : `编辑${draft.companions[selected]!.name}`"
             @click="editing = !editing"
           >
-            {{ editing ? '收起编辑' : '编辑人物' }}
+            <CcIcon :name="editing ? 'chevron' : 'edit'" />{{ editing ? '收起' : '编辑' }}
           </button>
           <button
             type="button"
             class="cc-text-button"
             :disabled="disabled"
+            :aria-label="`删除${draft.companions[selected]!.name}`"
             @click="emit('remove', selected)"
           >
-            删除道侣
+            <CcIcon name="trash" />删除
           </button>
         </div>
       </div>
@@ -114,18 +127,15 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       >
         {{ summarizeValue(draft.companions[selected]) }}
       </p>
-      <p class="cc-muted">
-        在编辑框旁选用预设，只填入对应字段；完整道侣会加入名录。
-      </p>
     </template>
     <div
       v-else
       class="cc-empty cc-empty--compact"
     >
       <span aria-hidden="true">◇</span>
-      <p>此间尚无人相伴。</p>
+      <p>还没有道侣。</p>
       <p class="cc-muted">
-        添加人物，或从预设中选一位同行之人。
+        手动添加，或从道侣预设中选用。
       </p>
     </div>
   </template>

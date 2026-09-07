@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { OpeningDirectoryClientState } from '../directory/client';
+import CcIcon from './CcIcon.vue';
 defineProps<{ state: OpeningDirectoryClientState }>();
 const emit = defineEmits<{ retry: []; access: [] }>();
 </script>
@@ -10,7 +11,7 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     class="cc-directory-status"
     aria-busy="true"
   >
-    <p>正在读取预设目录，仍可自由填写。</p>
+    <p>正在读取预设目录…</p>
     <div class="cc-skeleton" />
     <div class="cc-skeleton cc-skeleton--short" />
   </div>
@@ -18,13 +19,13 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     v-else-if="state.status === 'access-required'"
     class="cc-directory-status"
   >
-    <p>读取预设需要完成 Workshop 访问验证。草稿会保留在当前步骤。</p>
+    <p>浏览预设需要先完成工坊访问验证，当前内容会保留。</p>
     <button
       type="button"
       class="cc-button"
       @click="emit('access')"
     >
-      展开访问验证
+      去验证
     </button>
   </div>
   <div
@@ -38,7 +39,7 @@ const emit = defineEmits<{ retry: []; access: [] }>();
       class="cc-button"
       @click="emit('retry')"
     >
-      重试读取
+      <CcIcon name="refresh" />重试
     </button>
   </div>
 </template>
