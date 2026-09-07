@@ -2,6 +2,8 @@
 import { ref } from 'vue';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import CcIcon from './CcIcon.vue';
+import HelpHint from './HelpHint.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import RandomTools from './RandomTools.vue';
 const props = defineProps<{ draft: OpeningDraft; version: '5.2.0' | '5.3.0'; disabled: boolean }>();
@@ -11,7 +13,7 @@ const error = ref('');
 function save(item: Technique | Fortune | Companion) {
   if (!editor.value || !('description' in item)) return;
   const { kind, index } = editor.value;
-  if (index !== undefined && props.draft.protagonist[kind].some((other, otherIndex) => otherIndex !== index && other.name === item.name)) { error.value = '已有同名条目，请使用另一个名称，或返回列表编辑原条目。'; return; }
+  if (index !== undefined && props.draft.protagonist[kind].some((other, otherIndex) => otherIndex !== index && other.name === item.name)) { error.value = '已存在同名条目，请换一个名称，或编辑原有条目。'; return; }
   if (index === undefined) emit('add', kind, item); else emit('replace', kind, index, item);
   editor.value = null; error.value = '';
 }
@@ -25,11 +27,15 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
     class="cc-list-section"
   >
     <div class="cc-section-heading">
-      <div>
-        <h2>
-          {{ kind === 'techniques' ? '功法' : '手动气运' }} <span class="cc-count">{{ draft.protagonist[kind].length }}</span>
-        </h2>
-      </div>
+      <h2>
+        {{ kind === 'techniques' ? '功法' : '自选气运' }} <span class="cc-count">{{ draft.protagonist[kind].length }}</span>
+        <HelpHint
+          v-if="kind === 'fortunes' && draft.mode !== 'simple'"
+          label="自选气运"
+        >
+          当前模式的气运通过下方原版抽取获得。仍可浏览气运预设，但添加时会被跳过。
+        </HelpHint>
+      </h2>
       <div class="cc-item-actions">
         <button
           type="button"
@@ -37,7 +43,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           :disabled="disabled"
           @click="emit('field', `protagonist.${kind}`)"
         >
-          从工坊添加{{ kind === 'techniques' ? '功法' : '气运' }} ↗
+          <CcIcon name="library" />{{ kind === 'techniques' ? '功法' : '气运' }}预设
         </button>
         <button
           v-if="kind === 'techniques' || draft.mode === 'simple'"
@@ -46,21 +52,15 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           :disabled="disabled"
           @click="open(kind)"
         >
-          ＋ 添加{{ kind === 'techniques' ? '功法' : '气运' }}
+          <CcIcon name="plus" />添加{{ kind === 'techniques' ? '功法' : '气运' }}
         </button>
       </div>
     </div>
     <p
-      v-if="kind === 'fortunes' && draft.mode !== 'simple'"
-      class="cc-note"
-    >
-      当前模式的气运来自下方原版抽取。Workshop 气运仍可浏览，选用时会说明跳过原因。
-    </p>
-    <p
-      v-else-if="!draft.protagonist[kind].length && editor?.kind !== kind"
+      v-if="!draft.protagonist[kind].length && editor?.kind !== kind"
       class="cc-muted cc-list-empty"
     >
-      {{ kind === 'techniques' ? '还未习得功法。自己写一门，或从预设中选择。' : '暂无手动气运，也可以只使用原版随机。' }}
+      {{ kind === 'techniques' ? '还没有功法。可以手动添加，或从功法预设中选用。' : '还没有自选气运。可以只使用下方原版抽取。' }}
     </p>
     <article
       v-for="(item, index) in draft.protagonist[kind]"
@@ -87,7 +87,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           :aria-label="`编辑${item.name}`"
           @click="open(kind, index)"
         >
-          编辑
+          <CcIcon name="edit" />编辑
         </button>
         <button
           type="button"
@@ -96,7 +96,7 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
           :aria-label="`删除${item.name}`"
           @click="emit('remove', kind, index)"
         >
-          删除
+          <CcIcon name="trash" />删除
         </button>
       </div>
     </article>

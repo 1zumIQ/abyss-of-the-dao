@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '@daoyuan/catalog-data/opening';
 import { OPENING_MODE_RULES, type OpeningDraft, type OpeningFortuneCandidate, type OpeningRandomState } from '@daoyuan/catalog/opening/rules';
+import CcIcon from './CcIcon.vue';
 const props = defineProps<{ draft: OpeningDraft; version: '5.2.0' | '5.3.0'; kind: 'root' | 'fortune'; disabled: boolean }>();
 const emit = defineEmits<{ change: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
 const search = ref('');
@@ -61,7 +62,7 @@ function select(candidate: OpeningFortuneCandidate) {
       <span class="cc-muted">{{ rules.fortuneRolls === null ? `已抽 ${draft.random.fortuneRolls} 次 · 次数不限` : `已抽 ${draft.random.fortuneRolls} / ${rules.fortuneRolls} 次` }}</span>
     </div>
     <p class="cc-muted">
-      {{ draft.random.customSelection ? '从原版气运中自由选择，可选多项。' : draft.random.ero ? '普通与合欢气运各选一项，再次点击可取消。' : '从本次候选中选择一项，再次点击可取消；也可以不选。' }}
+      {{ draft.random.customSelection ? '可自由选择多项。' : draft.random.ero ? '普通与合欢各选一项，再次点击可取消。' : '从本次候选中选择一项，再次点击可取消。' }}
     </p>
     <div class="cc-inline-options">
       <label v-if="rules.cheat">
@@ -106,7 +107,7 @@ function select(candidate: OpeningFortuneCandidate) {
       v-if="draft.random.customSelection"
       class="cc-search"
     >
-      <span aria-hidden="true">⌕</span>
+      <CcIcon name="search" />
       <input
         v-model="search"
         type="search"

@@ -61,7 +61,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
       selectedCompanion.value = draft.value.companions.length ? Math.min(selectedCompanion.value ?? 0, draft.value.companions.length - 1) : undefined;
       status.value = `${label}，可撤销。`;
       flush();
-    } else status.value = result.skipped.length ? '这些内容不适用于当前模式或人物，草稿未改变。' : '已保留当前内容，草稿未改变。';
+    } else status.value = result.skipped.length ? '所选内容不适用于当前模式或人物，草稿未改动。' : '已保留当前内容，未做改动。';
     return result.changed || result.skipped.length === 0;
   }
   function propose(proposal: Proposal, label: string) {
@@ -107,7 +107,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     if (busy.value || targetChanged.value || blockingError.value || externalChange.value) return;
     if (action === 'start') {
       step.value = 4;
-      if (issues.value.length) { status.value = '请先完成总览中的待修正项。'; return; }
+      if (issues.value.length) { status.value = '请先在总览中完善缺少的内容。'; return; }
     }
     flush();
     if (saveError.value) { status.value = saveError.value; return; }

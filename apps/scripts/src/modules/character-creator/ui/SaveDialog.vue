@@ -19,8 +19,8 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 function report(errorValue: unknown) {
-  if (errorValue instanceof SyntaxError) error.value = '文件不是可读取的 JSON。请检查是否选中了导出的预设文件。';
-  else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = '请检查玉简名称、必填字段和内容长度。当前草稿保留。';
+  if (errorValue instanceof SyntaxError) error.value = '文件不是可读取的 JSON，请确认选择的是导出的预设文件。';
+  else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = '预设内容不符合要求，请检查名称、必填字段与长度；当前草稿未改动。';
   else error.value = errorValue instanceof Error ? errorValue.message : '文件操作未完成。';
 }
 function exportDraft() {
@@ -41,14 +41,14 @@ async function readFile(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 4 * 1024 * 1024) throw new Error('预设文件过大，请选择小于 4 MiB 的文件。');
+    if (file.size > 4 * 1024 * 1024) throw new Error('文件过大，请选择小于 4 MiB 的文件。');
     imported.value = decodeOpeningPresetImport(await file.text()); error.value = '';
   } catch (errorValue) { report(errorValue); }
   finally { input.value = ''; }
 }
 function exportCollection() { try { download('开局预设合集.json', JSON.stringify(encodeOpeningPresetCollection(imported.value), null, 2)); } catch (errorValue) { report(errorValue); } }
 function backup(which: 'draft' | 'legacy') {
-  try { const raw = which === 'draft' ? props.host.rawDraft() : props.host.rawLegacyPresets(); if (!raw) throw new Error('没有可导出的保存原文。'); download(which === 'draft' ? '聊天草稿原文.json' : '旧玉简原文.json', raw); }
+  try { const raw = which === 'draft' ? props.host.rawDraft() : props.host.rawLegacyPresets(); if (!raw) throw new Error('没有可导出的原文。'); download(which === 'draft' ? '聊天草稿原文.json' : '旧存档原文.json', raw); }
   catch (errorValue) { report(errorValue); }
 }
 function select(preset: OpeningPresetData) { emit('close'); emit('select', preset); }
@@ -60,18 +60,18 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
     @close="emit('close')"
   >
     <section class="cc-dialog-section">
-      <h3>把这段仙缘留作玉简</h3>
+      <h3>导出与保存</h3>
       <p class="cc-muted">
-        导出当前配置，可在另一个聊天中载入或分享。文件不包含聊天身份与抽取次数。
+        导出为 JSON 文件，可在其他聊天中导入或分享；文件不包含聊天身份与抽取次数。
       </p>
       <p
         v-if="draft.mode !== 'simple'"
         class="cc-note"
       >
-        普通与困难模式在导入后须重新抽取灵根。
+        普通与困难模式在导入后需要重新抽取灵根。
       </p>
       <label class="cc-field">
-        <span>玉简名称</span>
+        <span>预设名称</span>
         <input
           v-model="label"
           maxlength="128"
@@ -98,7 +98,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
     <section class="cc-dialog-section">
       <h3>从文件导入</h3>
       <p class="cc-muted">
-        支持开局预设、预设集合及原版玉简文件。载入前可先选择其中一份。
+        支持导出的预设文件、预设合集和原版玉简存档。选择文件后，可挑选其中一份载入。
       </p>
       <label class="cc-file-input">
         <span>选择 JSON 文件</span>
@@ -139,7 +139,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
       </button>
     </section>
     <section class="cc-dialog-section">
-      <h3>原版保存的玉简</h3>
+      <h3>原版玉简存档</h3>
       <p
         v-if="legacy.warning"
         class="cc-note"
@@ -150,7 +150,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         v-else-if="!legacy.presets.length"
         class="cc-muted"
       >
-        此浏览器中没有已保存的原版玉简。
+        此浏览器中没有已保存的原版存档。
       </p>
       <article
         v-for="(preset, index) in legacy.presets"
@@ -164,7 +164,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
           :disabled="disabled"
           @click="select(preset)"
         >
-          导入玉简
+          导入
         </button>
       </article>
       <button
@@ -173,16 +173,16 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         class="cc-text-button"
         @click="backup('legacy')"
       >
-        导出旧玉简原文
+        导出旧存档原文
       </button>
     </section>
     <section
       v-if="hasError"
       class="cc-dialog-section"
     >
-      <h3>恢复当前聊天草稿</h3>
+      <h3>恢复草稿</h3>
       <p class="cc-muted">
-        无法读取的原文仍保留着。你可以先导出备份，再明确重置这个聊天的草稿。
+        无法读取的草稿原文仍然保留。可以先导出备份，再确认重置。
       </p>
       <div class="cc-editor-actions">
         <button
@@ -204,13 +204,13 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         v-if="resetRequested"
         class="cc-note"
       >
-        <p>重置会删除此聊天已保存的草稿原文。已导出备份后，可在下方确认。</p>
+        <p>重置会删除此聊天已保存的草稿原文，且不可恢复。请确认已导出备份。</p>
         <button
           type="button"
           class="cc-button"
           @click="emit('reset'); resetRequested = false; emit('close')"
         >
-          确认重置此聊天草稿
+          确认重置草稿
         </button>
       </div>
     </section>

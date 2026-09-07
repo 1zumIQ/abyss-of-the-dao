@@ -23,11 +23,11 @@ export type OpeningDirectoryClient = Readonly<{
 }>;
 
 const errorMessages: Record<OpeningDirectoryErrorCode, string> = {
-  unauthenticated: '登录 Workshop 后即可浏览预设，当前开局内容会保留。',
-  forbidden: '当前账户暂无 Workshop 访问权限，可切换账户后重试。',
+  unauthenticated: '登录工坊后即可浏览预设，当前内容会保留。',
+  forbidden: '当前账户没有工坊访问权限，请切换账户后重试。',
   unavailable: '预设目录暂时无法读取，请稍后重试。',
-  incompatible: '预设目录版本暂不兼容，请更新开局创建器后重试。',
-  'invalid-directory': '预设目录未通过校验，当前开局内容未改变。',
+  incompatible: '预设目录版本不兼容，请更新创建器后重试。',
+  'invalid-directory': '预设目录校验未通过，当前内容未改动。',
 };
 
 /** One origin-bound read bridge and one directory per creator instance. */
@@ -41,7 +41,7 @@ export function createOpeningDirectoryClient({
     throw new TypeError('Workshop origin is invalid');
   }
   const frame = frameWindow.document.createElement('iframe');
-  frame.title = 'Workshop 预设访问';
+  frame.title = '工坊预设访问';
   frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
   frame.hidden = true;
   frame.style.cssText = 'width:100%;min-height:22rem;border:0;color-scheme:dark;';
@@ -81,7 +81,7 @@ export function createOpeningDirectoryClient({
     }), workshopOrigin);
   }
   function requestDirectory(force = false): Promise<OpeningDirectoryV1> {
-    if (disposed) return Promise.reject(new Error('开局预设读取已关闭。'));
+    if (disposed) return Promise.reject(new Error('预设目录读取已关闭。'));
     if (pending) return pending.promise;
     if (!force && state.directory) return Promise.resolve(state.directory);
     let resolve!: (directory: OpeningDirectoryV1) => void;
@@ -153,7 +153,7 @@ export function createOpeningDirectoryClient({
       disposed = true;
       const request = pending;
       pending = null;
-      if (request) { clearTimeout(request.timeout); request.reject(new Error('开局预设读取已关闭。')); }
+      if (request) { clearTimeout(request.timeout); request.reject(new Error('预设目录读取已关闭。')); }
       frameWindow.removeEventListener('message', onMessage);
       frame.removeEventListener('load', onLoad);
       frame.remove();

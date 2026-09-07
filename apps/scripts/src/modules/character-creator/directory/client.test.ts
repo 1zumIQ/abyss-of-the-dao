@@ -66,7 +66,7 @@ describe('Opening directory client', () => {
     const second = harness.client.load();
     const refreshWhileLoading = harness.client.refresh();
     expect(harness.sent).toHaveLength(0);
-    expect(harness.iframe.title).toBe('Workshop 预设访问');
+    expect(harness.iframe.title).toBe('工坊预设访问');
     expect(harness.iframe.hidden).toBe(true);
     harness.ready();
     expect(harness.sent).toHaveLength(1);
@@ -106,7 +106,7 @@ describe('Opening directory client', () => {
     const initial = harness.client.load();
     harness.ready(); harness.result(directory()); await initial;
     const refresh = harness.client.refresh();
-    const rejection = expect(refresh).rejects.toThrow(/未通过校验/u);
+    const rejection = expect(refresh).rejects.toThrow(/校验未通过/u);
     const request = harness.latestLoad();
     const invalid = directory('损坏目录');
     invalid.data.atoms.protagonist = [99];
@@ -136,7 +136,7 @@ describe('Opening directory client', () => {
   it('reveals the existing gate frame and resumes with a new nonce after login readiness', async () => {
     const harness = createHarness();
     const initial = harness.client.load();
-    const rejected = expect(initial).rejects.toThrow(/登录 Workshop/u);
+    const rejected = expect(initial).rejects.toThrow(/登录工坊/u);
     harness.ready();
     const beforeLogin = harness.latestLoad();
     harness.message({ ...beforeLogin, type: 'error', code: 'unauthenticated' });

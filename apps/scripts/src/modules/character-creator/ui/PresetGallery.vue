@@ -4,9 +4,10 @@ import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
 import { getOpeningDirectoryPreset } from '@daoyuan/catalog/opening/directory';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import { modeLabels, summarizeValue } from './fields';
+import CcIcon from './CcIcon.vue';
 import DirectoryStatus from './DirectoryStatus.vue';
 const props = defineProps<{ state: OpeningDirectoryClientState; disabled: boolean; sourceUrl: (packageId: string, version: string) => string }>();
-const emit = defineEmits<{ select: [preset: OpeningPresetData]; create: []; refresh: []; access: [] }>();
+const emit = defineEmits<{ select: [preset: OpeningPresetData]; refresh: []; access: [] }>();
 const scope = ref<'complete' | 'partial'>('complete');
 const search = ref('');
 const expanded = ref(new Set<string>());
@@ -16,6 +17,13 @@ const filtered = computed(() => all.value.filter((preset) => {
   return preset.scope === scope.value && `${preset.displayName} ${summarizeValue(preset.values.protagonist)} ${(preset.values.companions ?? []).map(summarizeValue).join(' ')} ${source?.displayName ?? ''} ${source?.packageId ?? ''}`.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase());
 }));
 function toggle(key: string) { const next = new Set(expanded.value); if (next.has(key)) next.delete(key); else next.add(key); expanded.value = next; }
+function identityOf(preset: OpeningPresetData) {
+  return [preset.values.protagonist?.name, preset.values.protagonist?.race, preset.values.protagonist?.identity].filter(Boolean).join(' · ');
+}
+function summaryOf(preset: OpeningPresetData) {
+  if (preset.values.opening) return summarizeValue(preset.values.opening);
+  return summarizeValue(preset.values.protagonist) || (preset.scope === 'partial' ? summarizeValue(preset.values.companion) : '');
+}
 </script>
 
 <template>
@@ -45,12 +53,12 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
         </button>
       </div>
       <label class="cc-search">
-        <span aria-hidden="true">⌕</span>
+        <CcIcon name="search" />
         <input
           v-model="search"
           type="search"
-          aria-label="搜索预设、人物或来源 MOD"
-          placeholder="搜索预设、人物或来源 MOD"
+          aria-label="搜索预设"
+          placeholder="搜索预设、人物或来源…"
         >
       </label>
     </div>
@@ -64,21 +72,14 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
       class="cc-empty"
     >
       <span aria-hidden="true">◇</span>
-      <h2>还没有发布的开局预设</h2>
-      <p>可以返回编辑，写下你自己的仙缘。</p>
-      <button
-        type="button"
-        class="cc-button cc-button--primary"
-        @click="emit('create')"
-      >
-        返回编辑
-      </button>
+      <h2>还没有已发布的预设</h2>
+      <p>返回后可以直接手动填写。</p>
     </div>
     <p
       v-else-if="state.directory && !filtered.length"
       class="cc-empty"
     >
-      {{ search ? '没有找到匹配的预设，试试人物名或来源 MOD。' : `当前暂无${scope === 'complete' ? '完整开局' : '局部组合'}。` }}
+      {{ search ? '没有匹配的预设，换个关键词试试。' : `当前还没有${scope === 'complete' ? '完整开局' : '局部组合'}预设。` }}
     </p>
     <article
       v-for="preset in filtered"
@@ -87,25 +88,40 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
     >
       <div class="cc-preset__identity">
         <p class="cc-eyebrow">
-          {{ preset.scope === 'complete' ? modeLabels[preset.values.mode] : '局部组合 · 保留当前模式' }}
+          {{ preset.scope === 'complete' ? `${modeLabels[preset.values.mode]}模式` : '局部组合 · 不改变当前模式' }}
         </p>
         <h2>{{ preset.displayName }}</h2>
-        <p>{{ [preset.values.protagonist?.name, preset.values.protagonist?.race, preset.values.protagonist?.identity].filter(Boolean).join(' · ') || (preset.scope === 'partial' && preset.values.companion ? '当前道侣的局部设定' : '为这段仙缘添一笔') }}</p>
+        <p v-if="identityOf(preset)">
+          {{ identityOf(preset) }}
+        </p>
+        <p
+          v-else-if="preset.scope === 'partial' && preset.values.companion"
+          class="cc-muted"
+        >
+          应用到当前道侣
+        </p>
         <p class="cc-muted">
-          {{ preset.values.protagonist?.techniques?.length ?? 0 }} 门功法 · {{ preset.values.protagonist?.fortunes?.length ?? 0 }} 项气运 · {{ preset.values.companions?.length ?? 0 }} 位同行
+          {{ preset.values.protagonist?.techniques?.length ?? 0 }} 门功法 · {{ preset.values.protagonist?.fortunes?.length ?? 0 }} 项气运 · {{ preset.values.companions?.length ?? 0 }} 位道侣
         </p>
       </div>
       <div class="cc-preset__story">
-        <p class="cc-clamp">
-          {{ preset.values.opening ? summarizeValue(preset.values.opening) : summarizeValue(preset.values.protagonist) || (preset.scope === 'partial' ? summarizeValue(preset.values.companion) : '') || '载入后，可继续逐项完善设定。' }}
+        <p
+          v-if="summaryOf(preset)"
+          class="cc-clamp"
+        >
+          {{ summaryOf(preset) }}
         </p>
         <div class="cc-source">
-          <span>{{ state.directory?.data.sources[preset.source]?.displayName }} · {{ state.directory?.data.sources[preset.source]?.version }}</span>
+          <span class="cc-meta">
+            <span class="cc-meta__label">来源</span>
+            <span class="cc-meta__value">{{ state.directory?.data.sources[preset.source]?.displayName }}</span>
+            <span class="cc-meta__version">{{ state.directory?.data.sources[preset.source]?.version }}</span>
+          </span>
           <a
             :href="sourceUrl(state.directory!.data.sources[preset.source]!.packageId, state.directory!.data.sources[preset.source]!.version)"
             target="_blank"
             rel="noopener noreferrer"
-          >查看来源</a>
+          ><CcIcon name="external" />查看来源</a>
         </div>
       </div>
       <div class="cc-preset__actions">
@@ -119,11 +135,11 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
         </button>
         <button
           type="button"
-          class="cc-text-button"
+          class="cc-text-button cc-details-toggle"
           :aria-expanded="expanded.has(`${preset.source}:${preset.entryId}`)"
           @click="toggle(`${preset.source}:${preset.entryId}`)"
         >
-          {{ expanded.has(`${preset.source}:${preset.entryId}`) ? '收起详情' : '查看详情' }}
+          <CcIcon name="chevron" />详情
         </button>
       </div>
       <div
@@ -150,10 +166,10 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
           v-for="companion in preset.values.companions"
           :key="`companion:${companion.name}`"
         >
-          <strong>同行之人</strong> · {{ summarizeValue(companion) }}
+          <strong>道侣</strong> · {{ summarizeValue(companion) }}
         </p>
         <p v-if="preset.scope === 'partial' && preset.values.companion">
-          <strong>当前道侣</strong> · {{ summarizeValue(preset.values.companion) }}
+          <strong>应用到当前道侣</strong> · {{ summarizeValue(preset.values.companion) }}
         </p>
         <p
           v-if="preset.values.opening"
@@ -164,14 +180,14 @@ function toggle(key: string) { const next = new Set(expanded.value); if (next.ha
       </div>
     </article>
     <footer class="cc-gallery__footer">
-      <span>共 {{ all.length }} 份预设 · 当前显示 {{ filtered.length }} 份</span>
+      <span>共 {{ all.length }} 份 · 显示 {{ filtered.length }} 份</span>
       <button
         type="button"
         class="cc-text-button"
         :disabled="state.status === 'loading'"
         @click="emit('refresh')"
       >
-        {{ state.status === 'loading' ? '正在刷新…' : '刷新目录' }}
+        <CcIcon name="refresh" />{{ state.status === 'loading' ? '正在刷新…' : '刷新' }}
       </button>
     </footer>
   </section>

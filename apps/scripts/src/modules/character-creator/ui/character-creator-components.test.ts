@@ -45,8 +45,8 @@ describe('character creator accessible controls', () => {
   it('searches the full gallery locally and selects a source-free preset body', async () => {
     const select = vi.fn();
     const view = render(PresetGallery, { state: { status: 'ready', directory, error: null }, disabled: false, sourceUrl, onSelect: select });
-    expect(view.getByText(/共 2 份预设/)).toBeTruthy();
-    fireEvent.input(view.getByRole('searchbox', { name: '搜索预设、人物或来源 MOD' }), { target: { value: '林青' } }); await nextTick();
+    expect(view.getByText(/共 2 份/)).toBeTruthy();
+    fireEvent.input(view.getByRole('searchbox', { name: '搜索预设' }), { target: { value: '林青' } }); await nextTick();
     expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
     expect(view.getByRole('link', { name: '查看来源' }).getAttribute('href')).toBe(sourceUrl(directory.data.sources[0]!.packageId, '1.0.0'));
     fireEvent.click(view.getByRole('button', { name: '载入开局' }));
@@ -61,7 +61,7 @@ describe('character creator accessible controls', () => {
   it('keeps restricted atomic candidates visible and emits the real resolved value', () => {
     const select = vi.fn();
     const view = render(AtomicPicker, { state: { status: 'ready', directory, error: null }, step: 0, mode: 'normal', field: 'protagonist.spiritRoot', disabled: false, sourceUrl, onSelect: select });
-    expect(view.getByText(/当前模式须抽取灵根/)).toBeTruthy();
+    expect(view.getByText(/灵根须随机抽取/)).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: /选用水灵根，来自海潮集/ }));
     expect(select).toHaveBeenCalledWith('protagonist.spiritRoot', '水灵根');
   });
@@ -69,12 +69,12 @@ describe('character creator accessible controls', () => {
   it('validates a named business item before adding and retains zero proficiency', async () => {
     const save = vi.fn();
     const view = render(NamedItemEditor, { kind: 'technique', onSave: save });
-    fireEvent.click(view.getByRole('button', { name: '添加设定' })); await nextTick();
-    expect(view.getByRole('alert').textContent).toContain('请填写名称'); expect(save).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: '添加' })); await nextTick();
+    expect(view.getByRole('alert').textContent).toContain('填写名称'); expect(save).not.toHaveBeenCalled();
     fireEvent.input(view.getByLabelText(/功法名称/), { target: { value: '归元诀' } });
     fireEvent.input(view.getByLabelText('功法说明'), { target: { value: '凝气归元。' } });
     fireEvent.input(view.getByLabelText('熟练度（%）'), { target: { value: '0' } });
-    fireEvent.click(view.getByRole('button', { name: '添加设定' })); await nextTick();
+    fireEvent.click(view.getByRole('button', { name: '添加' })); await nextTick();
     expect(save).toHaveBeenCalledWith({ name: '归元诀', description: '凝气归元。', proficiency: 0 });
   });
 
@@ -88,7 +88,7 @@ describe('character creator accessible controls', () => {
     const keeps = view.getAllByRole('radio', { name: '保留当前' });
     expect(keeps.every((input) => (input as HTMLInputElement).checked)).toBe(true);
     fireEvent.click(view.getAllByRole('radio', { name: '整项替换' })[1]!); await nextTick();
-    fireEvent.click(view.getByRole('button', { name: '应用选择' }));
+    fireEvent.click(view.getByRole('button', { name: '应用' }));
     expect(confirm).toHaveBeenCalledWith({ 'fortune:剑骨': 'keep', 'companion:青枝': 'replace' });
   });
 });
@@ -121,12 +121,33 @@ async function clickAndRender(element: HTMLElement) {
 }
 
 describe('character creator secondary preset pages', () => {
+  it('mounts the directory bridge once so preset pages can load the directory', () => {
+    const mountAccess = vi.fn((_container: HTMLElement) => () => undefined);
+    const container = document.createElement('div'); document.body.append(container);
+    const app = createApp(CharacterCreatorApp, { options: {
+      workshopOrigin: 'https://workshop.example',
+      host: {
+        target: null, initialDraft: null, initialError: null,
+        pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+      },
+      directoryClient: {
+        getSnapshot: () => ({ status: 'idle' as const, directory: null, error: null }),
+        subscribe: () => () => undefined, mountAccess,
+        load: async () => directory,
+      },
+    } });
+    app.mount(container);
+    cleanup.push(() => { app.unmount(); container.remove(); });
+    expect(mountAccess).toHaveBeenCalledTimes(1);
+    expect(mountAccess.mock.calls[0]![0]).toBeInstanceOf(HTMLElement);
+  });
+
   it('starts at the form, opens a field directory and returns without losing input or focus', async () => {
     const view = renderCreator();
     expect(view.getByRole('heading', { name: '人物与模式' })).toBeTruthy();
     expect(view.queryByRole('searchbox')).toBeNull();
     fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '青禾' } });
-    const trigger = view.getByRole('button', { name: '从工坊选择种族' });
+    const trigger = view.getByRole('button', { name: '选择种族预设' });
     await clickAndRender(trigger);
     expect(view.getByRole('heading', { name: '种族预设' })).toBe(document.activeElement);
     expect(view.queryByRole('navigation', { name: '开局创建步骤' })).toBeNull();
@@ -148,16 +169,16 @@ describe('character creator secondary preset pages', () => {
     const draft = createOpeningDraft();
     draft.companions = [{ name: '旧同行', race: '旧族' }];
     const view = renderCreator(draft);
-    await clickAndRender(view.getByRole('button', { name: /同行之人/ }));
-    await clickAndRender(view.getByRole('button', { name: '＋ 添加道侣' }));
+    await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
+    await clickAndRender(view.getByRole('button', { name: '添加道侣' }));
     fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '新同行' } });
-    const trigger = view.getByRole('button', { name: '从工坊选择种族' });
+    const trigger = view.getByRole('button', { name: '选择种族预设' });
     await clickAndRender(trigger);
-    expect(view.getByText(/应用到：正在编辑的道侣/)).toBeTruthy();
-    await clickAndRender(view.getByRole('button', { name: '保存／导入' }));
+    expect(view.getByText(/填入到：/)).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
     await nextTick();
     expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();
-    await clickAndRender(view.getByRole('button', { name: '关闭对话框' }));
+    await clickAndRender(view.getByRole('button', { name: '关闭' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
     await clickAndRender(trigger);
@@ -165,7 +186,7 @@ describe('character creator secondary preset pages', () => {
     expect(document.activeElement).toBe(trigger);
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
     expect((view.getByLabelText('种族') as HTMLInputElement).value).toBe('狐族');
-    await clickAndRender(view.getByRole('button', { name: '添加设定' }));
+    await clickAndRender(view.getByRole('button', { name: '添加' }));
     expect(view.getByRole('button', { name: '新同行' })).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '旧同行' }));
     expect(view.getByText('旧同行 · 旧族')).toBeTruthy();
@@ -182,17 +203,17 @@ describe('character creator secondary preset pages', () => {
     presets.data.atoms['protagonist.fortunes'] = [{ presetIndex: 1, itemIndex: 0 }];
     const view = renderCreator(draft, presets);
     await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: /修行与气运/ }));
-    const trigger = view.getByRole('button', { name: /从工坊添加气运/ });
+    const trigger = view.getByRole('button', { name: '气运预设' });
     await clickAndRender(trigger);
     await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
-    await clickAndRender(view.getByRole('button', { name: '取消本次选用' }));
+    await clickAndRender(view.getByRole('button', { name: '取消' }));
     expect(view.getByRole('heading', { name: '气运预设' })).toBeTruthy();
     await clickAndRender(view.getByRole('button', { name: '返回编辑' }));
     expect(view.getByText('原效果')).toBeTruthy();
     await clickAndRender(trigger);
     await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
     await clickAndRender(view.getByRole('radio', { name: '整项替换' }));
-    await clickAndRender(view.getByRole('button', { name: '应用选择' }));
+    await clickAndRender(view.getByRole('button', { name: '应用' }));
     expect(document.activeElement).toBe(trigger);
     expect(view.getByText('新效果')).toBeTruthy();
     expect(view.queryByText('原效果')).toBeNull();
@@ -208,12 +229,12 @@ describe('character creator secondary preset pages', () => {
       subscribe: (listener) => { notify = listener; return () => undefined; },
       reloadDraft: () => ({ values: replacement, step: 0, pending: null }),
     });
-    await clickAndRender(view.getByRole('button', { name: /同行之人/ }));
-    await clickAndRender(view.getByRole('button', { name: '编辑人物' }));
-    await clickAndRender(view.getByRole('button', { name: '从工坊选择种族' }));
+    await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
+    await clickAndRender(view.getByRole('button', { name: '编辑旧同行' }));
+    await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
     notify({ type: 'storage-conflict', message: '另一窗口修改了草稿。' });
     await nextTick();
-    await clickAndRender(view.getByRole('button', { name: '重新载入已保存草稿' }));
+    await clickAndRender(view.getByRole('button', { name: '重新载入草稿' }));
     expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
     expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement);
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
