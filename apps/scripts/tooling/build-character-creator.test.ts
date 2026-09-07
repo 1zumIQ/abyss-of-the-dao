@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { fireEvent, within } from '@testing-library/react';
@@ -94,7 +94,12 @@ describe('self-contained character creator Regex build', () => {
   it('requires an explicit origin and refuses public materialization while the Scripts zone is disabled', async () => {
     await expect(buildCharacterCreator({ workshopOrigin: 'https://example.test/path', outputDirectory })).rejects.toThrow('explicit HTTP(S) origin');
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'false');
-    try { await expect(buildCharacterCreator({ workshopOrigin: 'http://127.0.0.1:3000' })).rejects.toThrow('Scripts zone is disabled'); }
+    try {
+      await expect(buildCharacterCreator({
+        workshopOrigin: 'http://127.0.0.1:3000',
+        outputDirectory: fileURLToPath(new URL('../public/scripts/character-creator', import.meta.url)),
+      })).rejects.toThrow('Scripts zone is disabled');
+    }
     finally { vi.unstubAllEnvs(); }
   });
 });
