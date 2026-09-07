@@ -1,13 +1,40 @@
 ---
 feature: workshop-registry-api-cache
-status: in-progress
+status: delivered
 updated: 2026-09-08
 branch: codex/verification-failure-diagnostics
+commits: 6154b67dca8b7ee090674db5fc797fe596d6a47a..3676bcf67094fe47a999b3a4cd39b15b614fe314
 ---
 
 # Workshop Registry API 缓存分类与事件失效
 
 ## Report
+
+**What was built** — 列明的已发布元数据 GET/HEAD 现按匿名公开读取分类，最终响应使用一年 CDN 缓存与环境隔离的公共标签；浏览器每次重验证。下载排行、批量和单包下载量保留 authority 时间预算，CDN 最多缓存 11 秒。非法、未找到、关闭及失败响应继续 `no-store`，私有接口保留原权限。
+
+已有 consumer cache 操作同时清理页面与公共 Registry API 标签，复用 Queue／Publication Workflow、鉴权维护入口、provider adapter 和失败重试。内容变化清缓存，无变化或纯 descriptor 续期保留缓存。公开客户端显式省略凭据并采用默认缓存策略，共享 helper 保留私有默认。没有新增存储、事件协议、依赖或框架补丁。
+
+**Verification** — 以下命令均已等待最终退出并检查结果：
+
+- `pnpm install --offline --frozen-lockfile --ignore-scripts`：PASS，无依赖变更。
+- 修复前回归：公开准入／响应策略 16 failed、100 passed；失效覆盖与失败传播 2 failed、1 passed；公开客户端 3 failed、12 passed。失败对应本次修复目标。
+- `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/proxy.test.ts src/app/workshop/api/registry/_lib src/app/workshop-static/registry/v1/current.json/_lib src/modules/registry/server/consumer-cache.test.ts src/modules/registry/server/consumer-cache.cloudflare.test.ts src/modules/registry/server/download-rankings.test.ts src/platform/providers/cloudflare/registry-metadata-consumer.test.ts src/modules/authoring/ui/api/relations.test.ts src/modules/authoring/ui/api/client.test.ts src/modules/client-data/ui/http.test.ts src/modules/registry/ui/client/use-package-download-counts.test.tsx`：PASS，20 文件、287 测试。
+- 独立审查补测后，`pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/app/workshop/api/registry/_lib src/modules/registry/server/consumer-cache.test.ts src/modules/registry/server/consumer-cache.cloudflare.test.ts src/platform/providers/cloudflare/registry-metadata-consumer.test.ts`：PASS，13 文件、120 测试；包含真实 materialized reader → request service → HTTP／vinext → 现有 Queue／维护入口 → CDN tag purge 的生命周期回归。
+- `pnpm --filter @daoyuan/workshop typecheck`：PASS，四套 TypeScript 配置；补测后再次通过。`pnpm --filter @daoyuan/workshop lint`：PASS；补测文件单独 eslint 通过。
+- `pnpm validate:module-boundaries`：PASS，3,622 个生产源码；`pnpm check`：PASS，56/56 任务，Workshop 单元测试 546 文件、4,527 测试。
+- `pnpm build:cloudflare`、`pnpm build:vercel`：均 PASS，各 5/5 任务；`pnpm --filter @daoyuan/workshop verify:next-build-budgets --assume-fresh`：PASS。之后只补测试，生产构建输入未变。
+- 两次实现提交的 `pnpm check:affected` hook 均 PASS，39/39 任务；最终补测提交覆盖 Workshop 547 文件、4,528 测试。`git diff --check`：PASS。
+- Fresh reviewer 初审发现 S5 集成证据缺口，补测并顺序验证后复审通过：规格符合性、正确性、代码库一致性、复杂度均 PASS；审查范围见 frontmatter。本文交付报告提交在该范围之外。
+
+本次仅完成本地实现、验证和提交；未 push、部署、远端 purge 或 replay。真实 CDN 的 HIT 与事件失效仍须部署后通过既有 smoke 验证，不能由本地 adapter 测试代替。
+
+**Journey log**
+
+1. 区分公开数据与历史匿名访问契约；经用户确认，将全部列明元数据统一纳入公开读取和事件缓存。
+2. vinext 会否决 middleware-eligible 响应的共享缓存；静态 matcher 必须同时通过 Next 和 vinext 的实际引擎验证，避免复杂正则触发安全降级。
+3. HEAD 在真实框架中收到跟踪代理 Request，原生复制构造触发 brand check；通过公开 URL、headers 和 signal 重建 GET 请求，保留同一处理路径。
+4. API HTTP 缓存失效使用现有 CDN adapter／Functions SDK，并等待失败传播；不能把仅调度或仅作用于 Data Cache 的调用视为已完成 CDN purge。
+5. 独立审查要求把真实投影与事件失效连成一条测试链；局部补测覆盖发布、撤回、恢复、改名和续期，未增加生产抽象。
 
 ## [S1] Problem
 
@@ -99,4 +126,4 @@ Registry API。直接给 API 增加一年 TTL 会使发布、撤回、恢复和�
 - [x] T1: 收敛公开路由与响应策略 — acceptance: 全部列明元数据/统计 GET/HEAD 可匿名执行，最终 CDN 策略按类别保留；非法、未知和私有路径不获公共数据响应 (covers: S2, S4)
 - [x] T2: 接入既有内容事件失效 — acceptance: 元数据响应标签被同一内容变更入口清理；失败继续重试，无变化保留缓存，两种 provider 边界有对应验证 (covers: S3; depends: T1)
 - [x] T3: 调整公开客户端读取 — acceptance: 下载量与 targets 允许公共缓存且不带凭据，私有 helper 默认/解码/错误行为保持 (covers: S4)
-- [ ] T4: 完成综合验证与独立审查 — acceptance: S5 各项证据齐全；所有 critical 解决后记录交付范围，既有边界与复杂度通过审查 (covers: S2, S3, S4, S5, S6; depends: T1, T2, T3)
+- [x] T4: 完成综合验证与独立审查 — acceptance: S5 各项证据齐全；所有 critical 解决后记录交付范围，既有边界与复杂度通过审查 (covers: S2, S3, S4, S5, S6; depends: T1, T2, T3)
