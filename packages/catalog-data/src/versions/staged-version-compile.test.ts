@@ -2,12 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { renderStagedDefinitions, stagedDefinitions } from './testing/staged-definitions';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WIKI_ROOT = path.join(PROJECT_ROOT, 'apps/wiki');
 const REGISTRY_PATH = path.join(
   PROJECT_ROOT,
-  'packages/catalog/src/versioning/registry.ts',
+  'packages/catalog/src/versioning/definitions.ts',
 );
 const GENERATED_INDEX_MANIFEST_PATH = path.join(
   PROJECT_ROOT,
@@ -73,20 +74,13 @@ function read(pathname: string): string {
 }
 
 function stageRegistry(source: string): string {
-  const marker = '] as const satisfies readonly CatalogVersionRegistration[];';
-  if (!source.includes(marker)) {
-    throw new Error('Unable to locate the Catalog Registry declaration.');
-  }
-
-  return source.replace(marker, [
-    '  {',
-    "    key: 'v55',",
-    "    label: '5.5',",
-    "    coreVersion: '5.5.0',",
-    "    sourceFile: 'data/cards/5.5.0/source.json',",
-    '  },',
-    marker,
-  ].join('\n'));
+  const definitions = stagedDefinitions();
+  definitions.catalog.push({ key: 'v55', label: '5.5', coreVersion: '5.5.0' });
+  definitions.cards.push({
+    coreVersion: '5.5.0', catalogVersion: 'v55', formalName: '《道渊》v5.5', aliases: [],
+    manifest: false, characterPools: false, opening: false,
+  });
+  return renderStagedDefinitions(source, definitions);
 }
 
 function cloneGeneratedVersionEntries(

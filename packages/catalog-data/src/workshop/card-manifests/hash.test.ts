@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardManifestCodec } from './contracts';
+import { cardManifestCodec } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import {
   canonicalizeCardManifest,
   computeCardManifestHash,
-} from './hash';
-import { canonicalizeJson } from './jcs';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 describe('CardManifest content hash', () => {

@@ -3,17 +3,15 @@ import semver from 'semver';
 import {
   cardCoreVersionSchema,
   cardManifestCodec,
+  cardManifestExternalNodeInventorySchemaV1,
+  validateCardManifestCatalogIntegrity,
+  computeCardManifestHash,
   type CardCoreVersion,
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
-  type SourceContentHash,
-} from './contracts';
-import {
-  cardManifestExternalNodeInventorySchemaV1,
-  validateCardManifestCatalogIntegrity,
   type CardManifestExternalNodeV1,
-} from './catalog-integrity';
-import { computeCardManifestHash } from './hash';
+  type SourceContentHash,
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 
 export type PublishedCardManifestSource = () => unknown | Promise<unknown>;
 export type PublishedCardManifestSources = Readonly<

@@ -8,6 +8,7 @@ import { build } from 'vite';
 import { z } from 'zod';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 
 const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
@@ -149,7 +150,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   await fs.writeFile(regexPath, `${JSON.stringify(regex, null, 2)}\n`);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.iife.js'), javascript);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.css'), css);
-  await fs.writeFile(guidancePath, `# 重塑仙缘创建器本地产物\n\n此目录由当前源码生成，尚未发布、签名或取得 Workshop MOD 身份。\n\n- Regex 文件：character-creator.regex.json；在 Workshop 作者表单中按普通 Regex JSON 导入。\n- Regex ID：${CHARACTER_CREATOR_REGEX_ID}，区别于原版创建器；不修改源卡或已发布 CardManifest。\n- 依赖建议：组件 daoyuan.worldbook.core.mvu，精确范围 5.2.0 || 5.3.0。\n- 冲突建议：组件 daoyuan.character_creator；通过现有组件替换与安装预览处理。\n- Workshop 读取 origin：${workshopOrigin}。\n- 执行要求：消息 iframe 中酒馆助手提供 Vue 3.5+ 的 Vue 3 runtime 及 Tavern API。\n- Regex 内 HTML、CSS 和编译后 IIFE 全部内联；Base64 保留脚本结束标签、Markdown 围栏、Tavern 宏及替换分组的字面值，无运行时模板编译或远程创建器代码。\n- debug.html 只使用本地复制的 Vue runtime 与明确示例，不能写入 Tavern 或开始游戏。\n\n构建不发布 CDN，不创建 MOD 包身份或签名；安装和发布使用既有 Workshop 流程。\n`);
+  await fs.writeFile(guidancePath, `# 重塑仙缘创建器本地产物\n\n此目录由当前源码生成，尚未发布、签名或取得 Workshop MOD 身份。\n\n- Regex 文件：character-creator.regex.json；在 Workshop 作者表单中按普通 Regex JSON 导入。\n- Regex ID：${CHARACTER_CREATOR_REGEX_ID}，区别于原版创建器；不修改源卡或已发布 CardManifest。\n- 依赖建议：组件 daoyuan.worldbook.core.mvu，精确范围 ${OPENING_CORE_VERSIONS.join(' || ')}。\n- 冲突建议：组件 daoyuan.character_creator；通过现有组件替换与安装预览处理。\n- Workshop 读取 origin：${workshopOrigin}。\n- 执行要求：消息 iframe 中酒馆助手提供 Vue 3.5+ 的 Vue 3 runtime 及 Tavern API。\n- Regex 内 HTML、CSS 和编译后 IIFE 全部内联；Base64 保留脚本结束标签、Markdown 围栏、Tavern 宏及替换分组的字面值，无运行时模板编译或远程创建器代码。\n- debug.html 只使用本地复制的 Vue runtime 与明确示例，不能写入 Tavern 或开始游戏。\n\n构建不发布 CDN，不创建 MOD 包身份或签名；安装和发布使用既有 Workshop 流程。\n`);
   if (debugHtmlPath && debugHtml && runtimePath && vueRuntime) {
     await fs.writeFile(debugHtmlPath, debugHtml);
     await fs.writeFile(runtimePath, vueRuntime);

@@ -3821,7 +3821,7 @@ const workshopEntries: PublicEntryDefinition[] = [
 ]
 
 const privateAreas: PrivateAreaDefinition[] = [
-  { id: 'catalog-data.opening.build', sourceRoot: 'packages/catalog-data/src/opening/extract.ts', runtimeKind: 'build' },
+  { id: 'catalog-data.versions.build', sourceRoot: 'packages/catalog-data/src/versions', runtimeKind: 'build' },
   {
     id: 'shared.testing',
     sourceRoot: 'apps/wiki/src/shared/testing',
@@ -3931,8 +3931,28 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.opening.contracts', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.protocol', to: 'catalog.opening.contracts' },
   { from: 'catalog-data.opening', to: 'catalog.opening.contracts' },
-  { from: 'catalog-data.opening.build', to: 'catalog-data.source-json' },
-  { from: 'catalog-data.opening.build', to: 'catalog-data.opening' },
+  { from: 'catalog-data.opening', to: 'catalog-data.opening-contracts' },
+  { from: 'catalog-data.opening', to: 'catalog.versioning' },
+  { from: 'catalog-data.opening-contracts', to: 'catalog.versioning' },
+  { from: 'catalog-data.opening-build', to: 'catalog-data.source-json' },
+  { from: 'catalog-data.opening-build', to: 'catalog-data.opening-contracts' },
+  { from: 'catalog-data.opening-build', to: 'catalog-data.paths' },
+  { from: 'catalog-data.opening-build', to: 'catalog.versioning' },
+  { from: 'catalog-data.opening-build', to: 'catalog-data.workshop-card-manifest-build' },
+  { from: 'catalog-data.opening-build', to: 'catalog-data.workshop-card-manifests-definition' },
+  { from: 'catalog-data.versions.build', to: 'catalog-data.opening-build' },
+  { from: 'catalog-data.versions.build', to: 'catalog-data.workshop-card-manifest-build' },
+  { from: 'catalog-data.versions.build', to: 'catalog-data.workshop-card-manifests-definition' },
+  { from: 'catalog-data.versions.build', to: 'catalog-data.paths' },
+  { from: 'catalog-data.versions.build', to: 'catalog.versioning' },
+  { from: 'catalog-data.versions.build', to: 'catalog.images' },
+  { from: 'catalog-data.paths', to: 'catalog.versioning' },
+  { from: 'scripts.character-creator', to: 'catalog.versioning' },
+  { from: 'catalog.modal.embed.protocol', to: 'catalog.versioning' },
+  { from: 'catalog-data.workshop-card-manifests', to: 'catalog-data.workshop-card-manifests-definition' },
+  { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog-data.workshop-card-manifests-definition' },
+  { from: 'catalog-data.workshop-card-manifests-definition', to: 'catalog.versioning' },
+  { from: 'catalog-data.workshop-card-manifests-definition', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.authoring.ui', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.ui', to: 'catalog.opening.contracts' },
   { from: 'scripts.character-creator', to: 'catalog.embed' },
@@ -5540,6 +5560,7 @@ const schemaEntryFamilySourceIds = [
   'catalog.applause.server.redis.scripts',
   'generated.public',
   'catalog-data.workshop-card-manifest-build',
+  'catalog-data.workshop-card-manifests-definition',
 ] as const;
 
 const schemaEntryFamilyTargetIds = [

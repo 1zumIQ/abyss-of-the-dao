@@ -178,11 +178,13 @@ describe('monorepo operational safety', () => {
       .not.toContain('--apply');
   });
 
-  it('fails Catalog builds closed when published CardManifest projections are stale', () => {
+  it('fails Catalog builds closed when registered version projections are stale', () => {
     expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests'])
       .toContain('generate-published-manifests.ts --check');
+    expect(catalogDataPackage.scripts?.['validate:version-artifacts'])
+      .toContain('generate-version-data.ts --check');
     expect(catalogDataPackage.scripts?.['build:data'])
-      .toMatch(/validate:workshop-card-manifests.*build-data/u);
+      .toMatch(/validate:version-artifacts.*build-data/u);
   });
 
   it('keeps CDN writes behind explicit release commands', () => {

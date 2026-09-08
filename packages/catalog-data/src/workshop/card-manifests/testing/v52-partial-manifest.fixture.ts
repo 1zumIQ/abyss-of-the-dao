@@ -1,7 +1,7 @@
 import {
   cardManifestCodec,
   type CardComponentV1,
-} from '../contracts';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 
 const DAOYUAN_CORE_DEPENDENCY = {
   'daoyuan.core': '>=4.9.0 <6.0.0',

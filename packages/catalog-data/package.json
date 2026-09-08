@@ -13,11 +13,14 @@
     "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts",
     "./workshop-character-pools": "./src/workshop/card-manifests/character-pools.ts",
     "./opening": "./src/opening/index.ts",
-    "./source-json": "./src/source/source-json.ts"
+    "./source-json": "./src/source/source-json.ts",
+    "./workshop-card-manifests/definition": "./src/workshop/card-manifests/definition/index.ts",
+    "./opening/build": "./src/opening/build/index.ts",
+    "./opening/contracts": "./src/opening/source-contract.ts"
   },
   "scripts": {
     "build": "pnpm build:data",
-    "build:data": "pnpm validate:workshop-card-manifests && NODE_OPTIONS=--conditions=react-server tsx src/build/build-data.ts",
+    "build:data": "pnpm validate:version-artifacts && NODE_OPTIONS=--conditions=react-server tsx src/build/build-data.ts",
     "sync:wiki-public": "tsx src/public/sync-wiki-public.ts",
     "validate:versions": "tsx src/versions/validate-catalog-versions.ts",
     "generate:workshop-card-manifests": "tsx src/workshop/card-manifests/build/generate-published-manifests.ts",
@@ -28,7 +31,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run",
-    "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 vitest run src/terms/generate-term-summaries.provider.test.ts"
+    "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 vitest run src/terms/generate-term-summaries.provider.test.ts",
+    "generate:versions": "tsx src/versions/generate-version-data.ts",
+    "validate:version-artifacts": "tsx src/versions/generate-version-data.ts --check"
   },
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",

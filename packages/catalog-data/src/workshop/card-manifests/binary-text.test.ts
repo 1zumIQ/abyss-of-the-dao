@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareCardSourceNamesBinary } from './binary-text';
+import { compareCardSourceNamesBinary } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 
 describe('CardManifest source-name binary order', () => {
   it('uses unsigned UTF-16 code units for astral characters', () => {

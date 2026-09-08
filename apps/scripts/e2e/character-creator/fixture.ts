@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
@@ -13,7 +15,7 @@ export const fixtureManifestSchema = z.object({
   url: z.literal('http://127.0.0.1:18765'), modelUrl: z.url().refine((value) => {
     const url = new URL(value); return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/v1';
   }), instanceId: z.uuid(),
-  cards: z.array(z.object({ version: z.enum(['5.2.0', '5.3.0']), avatar: z.enum(['opening-v52.png', 'opening-v53.png']),
+  cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.enum(['opening-v52.png', 'opening-v53.png']),
     name: z.enum(['《道渊》v5.2', '《道渊》v5.3']), primaryWorldbook: z.enum(['道渊原书 v52 E2E', '道渊原书 v53 E2E']) })).length(2),
   sharedWorldbook: z.literal('开局 E2E 共享原书'), externalScriptUrls: z.array(z.url()),
 });
@@ -104,7 +106,7 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
   await writeFile(path.join(user, 'worlds', `${fixture.sharedWorldbook}.json`), JSON.stringify(shared));
   await writeFile(path.join(fixture.root, 'shared-baseline.json'), JSON.stringify(shared));
   for (const descriptor of fixture.cards) {
-    const card = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/catalog-data/data/cards/${descriptor.version}/source.json`), 'utf8')));
+    const card = object.parse(JSON.parse(await readFile(catalogDataCardSourcePath(descriptor.version), 'utf8')));
     const data = object.parse(card.data); const extensions = object.parse(data.extensions);
     const regexes = z.array(object).parse(extensions.regex_scripts);
     const creator = regexes.filter((entry) => entry.scriptName === '开局创造人物2');

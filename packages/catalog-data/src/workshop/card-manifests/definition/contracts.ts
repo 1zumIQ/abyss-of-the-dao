@@ -15,7 +15,7 @@ import {
   findDependencyCycle,
 } from './dependency-graph';
 import { compareCardSourceNamesBinary } from './binary-text';
-import { getCardManifestRegistration } from './version-policy';
+import { getCardManifestRegistration } from '@daoyuan/catalog/versioning/cards';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
