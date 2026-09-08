@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   decodeRegistryIndexWire,
+  decodeReleaseDocumentWire,
   identifyReleaseDocument,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   registrySnapshotDescriptorWireSchemaV1,
@@ -885,4 +886,33 @@ describe('Workshop consumer ReleaseDocument session', () => {
       { kind: 'entries', offset: 0 },
     )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
   });
+});
+
+
+it('reads opening details from the verified cached release without confusing runtime entry IDs', async () => {
+  const fixture = await registryFixture(1);
+  const release = fixture.releases[0];
+  const document = decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(release.bytes)));
+  const sharedId = entryId(1);
+  document.openingPresets = {
+    [sharedId]: { displayName: '狐族开局', scope: 'partial', values: { protagonist: { race: '狐族' } } },
+  };
+  document.ordering.openingPresetOrder = [sharedId];
+  const identity = await identifyReleaseDocument(document);
+  const pinned = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
+  const handle = { ...pinned, index: { ...pinned.index, packages: pinned.index.packages.map((pkg) => (
+    pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map((item) => ({ ...item, counts: { ...item.counts, openingPresets: 1 } })) }
+  )) } };
+  const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>(async () => exactJsonResponse(identity.bytes));
+  const session = createWorkshopConsumerReleaseContentSession({ handle, fetch: fetchDocument, now: () => createdAt + 1 });
+  try {
+    await expect(session.open(release.packageId, version)).resolves.toMatchObject({ openingPresets: [{ entryId: sharedId, displayName: '狐族开局' }] });
+    await expect(session.query(release.packageId, version, { kind: 'entry-detail', entryId: sharedId, offset: 0, collection: 'opening-presets' })).resolves.toMatchObject({
+      projection: { presentation: 'opening-preset', preset: document.openingPresets[sharedId] },
+    });
+    await expect(session.query(release.packageId, version, { kind: 'entry-detail', entryId: sharedId, offset: 0 })).resolves.toMatchObject({
+      projection: { presentation: 'source', kind: 'regex' },
+    });
+    expect(fetchDocument).toHaveBeenCalledTimes(1);
+  } finally { session.dispose(); }
 });

@@ -1,0 +1,199 @@
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { registryArtifactDownloadApiPath, registryReleaseReadmeRawApiPath } from '@/modules/registry/domain';
+import type { PackageListResponseDataV1, PublicExactReleaseDetailV2, PublicPackageDetailV2, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@/modules/registry/domain';
+import type { WorkshopRegistryRouteService } from '../handlers';
+
+export const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+export const publisherId = `pub_v1_${'a'.repeat(32)}`;
+export const packageId = 'dlc:daoyuan.winter';
+export const modPackageId = `mod:${publisherId}.snow`;
+export const version = '1.2.0';
+export const publishedAt = '2026-07-19T02:00:00.000Z';
+export const artifactSha256 = 'c'.repeat(64);
+export const thumbnail = Object.freeze({
+  url: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/assets/cover.webp',
+  width: 1_200,
+  height: 675,
+  blurDataURL: 'data:image/webp;base64,AAAA',
+});
+
+export const releaseSummary = Object.freeze({
+  version,
+  displayName: 'Winter',
+  summary: 'Official winter content',
+  tags: ['story'] as ['story'],
+  publishedAt,
+});
+export const publisher = Object.freeze({
+  publisherId,
+  currentDisplayName: 'Snow Author',
+  currentAvatarUrl: null,
+});
+export const modReleaseSummary = Object.freeze({
+  version: '1.0.0',
+  displayName: 'Snow',
+  summary: 'A quiet snow package',
+  tags: ['visual'] as ['visual'],
+  publishedAt: '2026-07-18T02:00:00.000Z',
+});
+
+export function exactRelease(): PublicExactReleaseDetailV2 {
+  return {
+    packageId,
+    type: 'dlc',
+    version,
+    availability: 'available',
+    displayName: releaseSummary.displayName,
+    summary: releaseSummary.summary,
+    tags: releaseSummary.tags,
+    contentCounts: {
+      openingPresets: 0,
+      worldbook: 1,
+      character: 0,
+      regex: 0,
+      assets: 0,
+    },
+    relationCounts: {
+      dependencies: 1,
+      conflicts: 0,
+    },
+    hasReadme: true,
+    artifact: {
+      sha256: artifactSha256,
+      byteLength: 4_096,
+      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+      downloadUrl: registryArtifactDownloadApiPath(packageId, version),
+    },
+    publishedAt,
+  };
+}
+
+export function listData(): PackageListResponseDataV1 {
+  return {
+    items: [{
+      packageId,
+      type: 'dlc',
+      latestRelease: releaseSummary,
+      publisher: null,
+      thumbnail,
+    }],
+    nextCursor: null,
+  };
+}
+
+export function latestPackage(): PublicPackageDetailV2 {
+  return {
+    packageId,
+    type: 'dlc',
+    publisher: null,
+    latestRelease: exactRelease(),
+  };
+}
+
+export function releaseHistory(): PublicReleaseHistoryV1 {
+  return {
+    packageId,
+    type: 'dlc',
+    releases: [{ ...releaseSummary, availability: 'available' }],
+  };
+}
+
+export function releaseReadme() {
+  return {
+    packageId,
+    version,
+    preview: '# Winter\n',
+    previewTruncated: false,
+    rawUrl: registryReleaseReadmeRawApiPath(packageId, version),
+    allowedImageUrls: [] as string[],
+  };
+}
+
+export function releaseEntries() {
+  return {
+    packageId,
+    version,
+    entries: [{
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+      kind: 'worldbook' as const,
+      ordinal: 0,
+      defaultEnabled: true,
+    }],
+  };
+}
+
+export function releaseAssets() {
+  return { packageId, version, assets: [] };
+}
+
+export function releaseRelations() {
+  return {
+    packageId,
+    version,
+    availability: 'available' as const,
+    dependencies: [{ targetId: 'daoyuan.core' as const, range: '^5.2.0' }],
+    conflicts: [],
+    truncated: false,
+    completeArtifactUrl: registryArtifactDownloadApiPath(packageId, version),
+  };
+}
+
+export function publisherDetail(): PublicPublisherDetailV1 {
+  return publisher;
+}
+
+export function publisherPackages(): PackageListResponseDataV1 {
+  return {
+    items: [{
+      packageId: modPackageId,
+      type: 'mod',
+      latestRelease: modReleaseSummary,
+      publisher,
+      thumbnail,
+    }],
+    nextCursor: null,
+  };
+}
+
+export function serviceWith(
+  overrides: Partial<WorkshopRegistryRouteService> = {},
+): WorkshopRegistryRouteService {
+  return Object.freeze({
+    listPackages: async () => listData(),
+    getLatestPackage: async () => latestPackage(),
+    getReleaseHistory: async () => releaseHistory(),
+    getExactRelease: async () => exactRelease(),
+    getReleaseReadme: async () => releaseReadme(),
+    getReleaseReadmeSource: async () => ({
+      packageId,
+      version,
+      readme: '# Winter\n',
+    }),
+    getReleaseEntries: async () => releaseEntries(),
+    getReleaseAssets: async () => releaseAssets(),
+    getReleaseRelations: async () => releaseRelations(),
+    getPublisher: async () => publisherDetail(),
+    listPublisherPackages: async () => publisherPackages(),
+    listTargets: async () => ({
+      targets: [{
+        kind: 'component' as const,
+        targetId: 'daoyuan.core' as const,
+        displayName: 'Daoyuan Core',
+        availableVersions: ['5.2.0'],
+        availableVersionsTruncated: false,
+        knownCoreDependencyPath: [],
+      }],
+      nextCursor: null,
+    }),
+    ...overrides,
+  });
+}
+
+export function request(path: string, method: 'GET' | 'HEAD' | 'POST' = 'GET'): Request {
+  return new Request(`https://daoyuan.example${path}`, { method });
+}
+
+export const packageParams = Promise.resolve({ packageId });
+export const releaseParams = Promise.resolve({ packageId, version });
+export const publisherParams = Promise.resolve({ publisherId });
+

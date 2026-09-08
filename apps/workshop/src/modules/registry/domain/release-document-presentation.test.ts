@@ -20,7 +20,7 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
 } from './release-document-presentation';
-import { registryAvailablePackageSchemaV1 } from './snapshot-index';
+import { registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from './snapshot-index';
 
 const packageId = 'dlc:daoyuan.presentation';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
@@ -831,5 +831,40 @@ describe('consumer ReleaseDocument presentation', () => {
         },
       },
     })).toThrow();
+  });
+});
+
+
+describe('opening preset consumer projection', () => {
+  it('preserves preset order, defers bodies, and distinguishes colliding runtime IDs', () => {
+    const { document, workshopPackage } = fixture();
+    const sharedId = document.ordering.regexOrder[0]!;
+    const otherId = entryId(999);
+    document.openingPresets = {
+      [sharedId]: { displayName: '狐族开局', scope: 'complete', values: { mode: 'simple', protagonist: { name: '小琳狐' }, opening: { kind: 'generated', scene: '失忆后在山中醒来。' } } },
+      [otherId]: { displayName: '旧友', scope: 'partial', values: { companion: { name: '妞妞' } } },
+    };
+    document.ordering.openingPresetOrder = [otherId, sharedId];
+    const currentPackage = registryAvailablePackageSchemaV2.parse({
+      ...workshopPackage,
+      releases: workshopPackage.releases.map((release) => ({ ...release, counts: { ...release.counts, openingPresets: 2 } })),
+    });
+    const overview = projectConsumerReleaseContent(contentBaseUrl, currentPackage, version, document);
+    expect(overview.openingPresets).toEqual([
+      { entryId: otherId, displayName: '旧友', scope: 'partial' },
+      { entryId: sharedId, displayName: '狐族开局', scope: 'complete' },
+    ]);
+    expect(JSON.stringify(overview)).not.toContain('失忆后');
+    const detail = projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0, 'opening-presets');
+    expect(detail).toMatchObject({ presentation: 'opening-preset', preset: document.openingPresets[sharedId] });
+    expect(consumerReleaseEntryDetailPageCodec.decode(consumerReleaseEntryDetailPageCodec.encode(detail)).data).toEqual(detail);
+    expect(projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0)).toMatchObject({ presentation: 'source', kind: 'regex' });
+    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow();
+    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow();
+  });
+
+  it('keeps historical v1 release documents readable without an opening section', () => {
+    const { document, workshopPackage } = fixture();
+    expect(projectConsumerReleaseContent(contentBaseUrl, workshopPackage, version, document).openingPresets).toEqual([]);
   });
 });

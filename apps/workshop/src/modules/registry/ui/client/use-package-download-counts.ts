@@ -20,6 +20,7 @@ async function readPackageDownloadCounts(packageIds: readonly string[]) {
   const envelope = await requestWorkshopData(
     registryPackageDownloadCountsApiUrl(packageIds),
     packageDownloadCountsEnvelopeSchemaV1,
+    { cache: 'default', credentials: 'omit' },
   );
   return packageDownloadCountsCodec.decode(envelope).data;
 }
@@ -28,6 +29,7 @@ async function readPackageDownloadCount(packageId: string) {
   const envelope = await requestWorkshopData(
     registryPackageDownloadCountApiPath(packageId),
     packageDownloadCountEnvelopeSchemaV1,
+    { cache: 'default', credentials: 'omit' },
   );
   return packageDownloadCountCodec.decode(envelope).data;
 }

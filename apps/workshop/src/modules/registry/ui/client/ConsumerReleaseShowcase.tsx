@@ -8,6 +8,7 @@ import { ConsumerReleaseAssetsSection } from './ConsumerReleaseAssetsSection';
 import {
   useConsumerReleaseDocumentController,
 } from './ConsumerReleaseDocumentController';
+import { ConsumerReleaseOpeningPresetsSection } from './ConsumerReleaseOpeningPresetsSection';
 import { ConsumerReleaseEntriesSection } from './ConsumerReleaseEntriesSection';
 import { ConsumerReleaseEntryModal } from './ConsumerReleaseEntryModal';
 import { ConsumerReleaseReadmeSection } from './ConsumerReleaseReadmeSection';
@@ -16,6 +17,8 @@ import { ConsumerReleaseStylesSection } from './ConsumerReleaseStylesSection';
 
 export interface ConsumerReleaseShowcaseProps {
   packageId: string;
+  packageName?: string;
+  presetOnly?: boolean;
   version: string;
   availability: 'available' | 'yanked';
   /** 分区锚点 id 前缀;hero 内容芯片跳转时传入,缺省内部生成。 */
@@ -24,11 +27,13 @@ export interface ConsumerReleaseShowcaseProps {
 
 /**
  * 版本内容展示:挂载后自动读取版本文档,按 图片资源(横向画廊)→ 版本说明 →
- * 条目 → 样式 的阅读顺序呈现;加载失败可原地重试,快照过期时要求刷新。
+ * 条目 → 样式 → 开局预设 的阅读顺序呈现;加载失败可原地重试,快照过期时要求刷新。
  */
 export function ConsumerReleaseShowcase({
   availability,
   packageId,
+  packageName = packageId,
+  presetOnly = false,
   regionId: regionIdProp,
   version,
 }: ConsumerReleaseShowcaseProps) {
@@ -143,6 +148,17 @@ export function ConsumerReleaseShowcase({
             />
           ) : null}
         </>
+      ) : null}
+
+      {overview?.openingPresets?.length ? (
+        <ConsumerReleaseOpeningPresetsSection
+          presets={overview.openingPresets}
+          packageName={packageName}
+          presetOnly={presetOnly}
+          pending={pendingViews.has('entry-detail')}
+          regionId={regionId}
+          onDetailShow={(entryId) => controller.showEntryDetail(entryId, 0, 'opening-presets')}
+        />
       ) : null}
 
       {/* 预览模态挂在 showcase 根部:fixed 背板不能落在带入场 transform 的

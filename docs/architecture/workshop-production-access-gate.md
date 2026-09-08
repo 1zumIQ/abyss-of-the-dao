@@ -157,7 +157,6 @@ session/访问名单，不向页面注入用户专属数据；其它方法、API
 集中 `src/proxy.ts` 保护：
 
 - `/workshop` 与 `/workshop/**` 中的用户 document 和用户 API；
-- `/workshop-static/registry/v1/current.json` discovery endpoint；
 - 相同 pathname 的 direct Workshop upstream 请求。
 
 以下 route class 显式旁路临时准入，但继续执行各自 credential 与业务边界：
@@ -167,8 +166,22 @@ session/访问名单，不向页面注入用户专属数据；其它方法、API
 - `/workshop/api/healthz` 与 `/workshop/api/readyz/**`；
 - `/workshop/api/internal/maintenance/**`；
 - `/workshop/api/registry/dymod-keys` 的 `OPTIONS`；
-- 精确的 `GET|HEAD /workshop/api/registry/packages`；
 - framework/static assets 与 Workshop 之外的路径。
+
+已发布 Registry 的目录、package 最新/精确版本/历史、README（含 raw）、条目、资源、关系、
+发布者及其作品、targets，以及下载排行/批量与单包下载量，明确为匿名 GET/HEAD。
+仅这些已有路由形状被静态 matcher 排除，以保留其显式 CDN 策略；各 handler 仍自行检查
+zone 开关，非法输入、未找到与失败响应不缓存，未实现的方法由框架拒绝。未知路径和额外
+后缀默认继续匹配门禁。`opening-directory`、`dymod-keys` GET/HEAD、私有 artifact 下载、
+草稿、审核和管理接口不在公开集合中。规则由 Next 与 vinext 两个实际 matcher 及最终响应测试
+共同验证，不能用整个 `/workshop/api/registry/**` 前缀旁路代替精确分类。
+完整分类与失效契约见 [Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)。
+
+`/workshop-static/registry/v1/current.json` 是公开 discovery endpoint，不进入 Proxy matcher。
+其 Route Handler 自行检查 zone 开关，关闭或缺失时返回不可缓存的 `404`，读取失败返回
+不可缓存的 `503`；成功响应沿用 CDN 60 秒与浏览器重验证策略，保留强 ETag 和
+`no-transform`。这与仍匹配 Proxy 的受保护用户 API 不同；不能为了统一路径匹配再次
+让它进入 vinext 的 middleware 缓存否决分支。
 
 public R2 objects、private presigned object URL 和 Wiki-owned `/api/auth/**` 不由此
 临时门禁授权。新增 Workshop route 必须在 route classification tests 中显式归类，不能

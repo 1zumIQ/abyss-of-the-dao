@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '@daoyuan/catalog-data/opening';
 import { OPENING_MODE_RULES, type OpeningDraft, type OpeningFortuneCandidate, type OpeningRandomState } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
+import FortuneOption from './FortuneOption.vue';
 const props = defineProps<{ draft: OpeningDraft; version: '5.2.0' | '5.3.0'; kind: 'root' | 'fortune'; disabled: boolean }>();
 const emit = defineEmits<{ change: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
 const search = ref('');
@@ -116,21 +117,14 @@ function select(candidate: OpeningFortuneCandidate) {
       >
     </label>
     <div class="cc-fortune-grid">
-      <button
+      <FortuneOption
         v-for="candidate in candidates"
         :key="`${candidate.kind}:${candidate.fortune.name}`"
-        type="button"
-        class="cc-fortune-option"
-        :aria-pressed="selected(candidate)"
+        :candidate="candidate"
+        :selected="selected(candidate)"
         :disabled="disabled"
-        @click="select(candidate)"
-      >
-        <span class="cc-fortune-option__top">
-          <strong>{{ candidate.fortune.name }}</strong>
-          <span>{{ selected(candidate) ? '已选 ✓' : candidate.kind === 'ero' ? '合欢' : '普通' }}</span>
-        </span>
-        <span>{{ candidate.fortune.description }}</span>
-      </button>
+        @select="select(candidate)"
+      />
     </div>
     <p
       v-if="draft.random.customSelection && !filtered.length"

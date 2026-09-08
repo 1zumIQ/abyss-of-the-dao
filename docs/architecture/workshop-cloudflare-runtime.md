@@ -460,6 +460,12 @@ middleware 直通响应跳过 pathname-eligible 强制动态判定；实际渲�
 embed 和受控 API 继续使用原门禁及 no-store，不因 public documents 的修复而进入共享缓存。
 存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
 与 strong ETag 身份。
+公开的 `/workshop-static/registry/v1/current.json` 不进入 access Proxy matcher：该端点
+本来不检查用户身份，zone 开关与错误响应由 Route Handler 自行处理。保留 `force-dynamic`
+以逐请求读取当前指针、处理 GET/HEAD/If-None-Match，同时沿用既有的浏览器重验证
+和 CDN 60 秒策略。beta9 的 middleware 准入否决不能覆盖这项显式公开策略；
+`src/app/workshop-static/registry/v1/current.json/_lib/cache-admission.test.ts` 通过实际 matcher、动态处理器和最终
+Cloudflare CDN adapter 验证完整响应，不能只检查处理器返回前的缓存头。
 该策略不改变浏览器对已完成预取的复用，也不改变 runtime enable flag、访问控制或 URL。
 现有 Wrangler 发布流程采用无分类 manifest 的运行时准入，不接入两阶段探测、预热或切流；
 完整准入规则见 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane)。
@@ -469,6 +475,24 @@ download rankings 等派生 cache 通过 provider-neutral port 使用
 JSON `Response` 保存 value，并保留现有短 TTL 与 `Cache-Tag`。Cache API 是 per-colo
 disposable cache，不是 authority；miss/error 时回源 Upstash/Registry，不能跨环境、
 principal 或 revision 污染。
+
+Registry HTTP 缓存按数据用途区分，完整契约见
+[Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)：
+
+- 已发布元数据的目录、详情、历史、README、条目、资源、关系、发布者与 targets 为匿名 GET/HEAD，
+  CDN TTL 一年，浏览器每次重验证；所有查询和分页共用环境隔离的
+  `workshop-registry-public:v1:<preview|production>` 标签。精确版本 API 仍受当前可见性控制，
+  不能等同于永久可见的不可变对象。
+- 现有 consumer cache 维护操作同时失效页面和该 API 标签，发布、撤回、恢复、资料与候选内容
+  变更复用既有 Workflow/Queue 重试。纯续期和无内容变化保留缓存；任一必要 purge 失败不能返回
+  成功或 ack。Cloudflare 调用已配置的 vinext CDN adapter，沿用默认 Worker entrypoint 和明确
+  `success: true` 检查；历史 Vercel provider 用 Functions SDK 删除 CDN tag。
+- 下载排行、批量和单包下载量同为匿名读取，但保留 authority `asOf` 和最长 11 秒的剩余缓存预算。
+  不将统计放进一年缓存，也不因每次下载 purge 元数据。
+- 所有 API 的非法、关闭、未找到、拒绝与失败响应不缓存。`opening-directory` 和 artifact 下载
+  保持独立鉴权及私有 `no-store`；`dymod-keys` GET/HEAD 保持 provider no-store，OPTIONS 一天
+  时长主要服务浏览器 CORS preflight。
+- public R2 的不可变 Index、OpeningDirectory、ReleaseDocument 保持原有一年对象缓存。
 
 现有 rankings best-effort cache write 通过显式 adapter 调用
 `cloudflare:workers#waitUntil()`，并保留 deadline 与 structured failure event。

@@ -42,8 +42,9 @@ import {
   workshopEncodedBrowserJsonResponse,
 } from '@/platform/browser-json';
 
+import { publicRegistryReadHeaders } from './cache-policy';
+
 import {
-  WORKSHOP_REGISTRY_NO_STORE_HEADERS,
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
@@ -193,9 +194,9 @@ function latestPackageMatchesRequest(
     );
 }
 
-function rawReadmeHeaders(byteLength: number): Headers {
+function rawReadmeHeaders(byteLength: number, environment: WorkshopEnvironment): Headers {
   return new Headers({
-    ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+    ...publicRegistryReadHeaders(environment),
     'Content-Disposition': 'inline; filename="README.md"',
     'Content-Length': String(byteLength),
     'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox",
@@ -229,7 +230,7 @@ export function createWorkshopRegistryHttpHandlers(
       return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data,
-      }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
+      }, { headers: publicRegistryReadHeaders(dependencies.environment) });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_packages', projectWorkshopRegistryHttpError, request);
     }
@@ -263,7 +264,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry package detail does not match the request');
       }
       return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_latest_package', projectWorkshopRegistryHttpError, request);
@@ -298,7 +299,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry release history does not match the request');
       }
       return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_history', projectWorkshopRegistryHttpError, request);
@@ -333,7 +334,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry release detail does not match the request');
       }
       return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_exact_release', projectWorkshopRegistryHttpError, request);
@@ -371,7 +372,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry README preview does not match the request');
       }
       return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme', projectWorkshopRegistryHttpError, request);
@@ -401,7 +402,7 @@ export function createWorkshopRegistryHttpHandlers(
       }
       if (source.readme === null) return workshopRegistryHttpError('NOT_FOUND');
       const byteLength = Buffer.byteLength(source.readme, 'utf8');
-      return new Response(source.readme, { headers: rawReadmeHeaders(byteLength) });
+      return new Response(source.readme, { headers: rawReadmeHeaders(byteLength, dependencies.environment) });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme_raw', projectWorkshopRegistryHttpError, request);
     }
@@ -434,7 +435,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry release entries do not match the request');
       }
       return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_entries', projectWorkshopRegistryHttpError, request);
@@ -466,7 +467,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry release assets do not match the request');
       }
       return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_assets', projectWorkshopRegistryHttpError, request);
@@ -511,7 +512,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry release relations do not match the request');
       }
       return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_relations', projectWorkshopRegistryHttpError, request);
@@ -543,7 +544,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry publisher detail does not match the request');
       }
       return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_publisher', projectWorkshopRegistryHttpError, request);
@@ -579,7 +580,7 @@ export function createWorkshopRegistryHttpHandlers(
         throw new TypeError('Registry publisher package list escaped its scope');
       }
       return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+        headers: publicRegistryReadHeaders(dependencies.environment),
       });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_publisher_packages', projectWorkshopRegistryHttpError, request);
@@ -601,7 +602,7 @@ export function createWorkshopRegistryHttpHandlers(
           query,
           dependencies.environment,
         ),
-      }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
+      }, { headers: publicRegistryReadHeaders(dependencies.environment) });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_targets', projectWorkshopRegistryHttpError, request);
     }
