@@ -14951,10 +14951,10 @@ export const modalAssetsManifest = {
         },
         "龙傲飞": {
           "identity": {
-            "revision": "sha256:c5f3f4a5f5bf44ad6152b66aed803eba645bc504cb601fa2fd467280d09330eb",
+            "revision": "sha256:97021377ca672075bf704027a695c7bc01a9525eb837c19b948afcaa070a6402",
             "sourceVersion": "v54"
           },
-          "pathname": "/_daoyuan/catalog-modal/v54/characters/52.c5f3f4a5f5bf44ad6152b66aed803eba645bc504cb601fa2fd467280d09330eb.json"
+          "pathname": "/_daoyuan/catalog-modal/v54/characters/52.97021377ca672075bf704027a695c7bc01a9525eb837c19b948afcaa070a6402.json"
         },
         "龙清宛": {
           "identity": {
