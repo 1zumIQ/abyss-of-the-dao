@@ -103,6 +103,96 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
 }
 
 describe('real Tavern boundary opening flow', () => {
+  it.each([0, 1])('persists the rendered EJS flag on swipe %s before generating the first turn', async (swipeId) => {
+    const f = await hostFixture('5.3.0', swipeId);
+    const processed = Array.from({ length: swipeId }, () => true);
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: processed });
+    await f.context.saveChat();
+    processed[swipeId] = true;
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    const generate = f.adapter.generate;
+    f.adapter.generate = async (...args) => {
+      expect(f.server()[1]).toMatchObject({ mes: '[重塑仙缘]', is_ejs_processed: processed });
+      return generate(...args);
+    };
+    await f.host.start(f.draft, 4);
+    expect(f.server()[1]).toMatchObject({ is_ejs_processed: processed });
+    expect(f.state.generated).toBe(1);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('does not generate or create a worldbook when the initial flag save is silently dropped', async () => {
+    const f = await hostFixture();
+    const persisted = f.server();
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
+    f.state.dropSaves = true;
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('初始楼层');
+    expect(f.server()).toEqual(persisted);
+    expect(f.state.generated).toBe(0); expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('does not overwrite a server worldbook binding while syncing the render flag', async () => {
+    const f = await hostFixture();
+    f.context.chatMetadata.world_info = 'externally-bound'; await f.context.saveChat();
+    const persisted = f.server();
+    f.context.chatMetadata.world_info = 'shared';
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('初始楼层');
+    expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('does not overwrite server-only chat metadata while syncing the render flag', async () => {
+    const f = await hostFixture();
+    const metadata = clone(f.context.chatMetadata);
+    Object.assign(f.context.chatMetadata, { scenario: '另一窗口设定的情景', extension: { keep: true } });
+    await f.context.saveChat();
+    const persisted = f.server();
+    f.context.chatMetadata = metadata;
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('初始楼层');
+    expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('accepts the display-only context cursor omitted by native persistence', async () => {
+    const f = await hostFixture();
+    Object.assign(f.context.chatMetadata, { lastInContextMessageId: 0 });
+    await f.host.start(f.draft, 4);
+    expect(f.state.reloads).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each(['message', 'chat'])('stops before generation when the %s changes during the initial save', async (changed) => {
+    const f = await hostFixture();
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    const saveChat = f.adapter.saveChat;
+    f.adapter.saveChat = async () => {
+      await saveChat();
+      if (changed === 'chat') f.switchChat();
+      else f.context.chat[0]!.mes = '保存期间的外部改动';
+    };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    expect(f.server()[1]).toMatchObject({ mes: '[重塑仙缘]' });
+    expect(f.state.generated).toBe(0); expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each<{ label: string; mutate: (message: OpeningMessage) => void }>([
+    { label: 'first-turn text', mutate: (message) => { message.mes = '已开始的故事'; } },
+    { label: 'other swipe text', mutate: (message) => { message.swipes![1] = '别处编辑的开场'; } },
+    { label: 'variables', mutate: (message) => { messageValues(message).otherExtension = '外部更新'; } },
+    { label: 'extra', mutate: (message) => { message.extra!.otherExtension = '外部更新'; } },
+    { label: 'other swipe EJS flag', mutate: (message) => { message.is_ejs_processed = [false, true]; } },
+  ])('does not overwrite a server change to $label while syncing the active render flag', async ({ mutate }) => {
+    const f = await hostFixture();
+    const memory = clone(f.context.chat[0]!);
+    mutate(f.context.chat[0]!); await f.context.saveChat();
+    const persisted = f.server();
+    f.context.chat[0] = memory;
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('初始楼层');
+    expect(f.server()).toEqual(persisted);
+    expect(f.state.generated).toBe(0); expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
   it.each([0, 1])('preserves every other swipe and native metadata when committing swipe %s', async (swipeId) => {
     const f = await hostFixture('5.3.0', swipeId);
     const baseline = clone(f.context.chat[0]!);
@@ -185,6 +275,7 @@ describe('real Tavern boundary opening flow', () => {
   });
   it('resolves a thrown save result using the independent server read', async () => {
     const f = await hostFixture(); f.state.throwAfterSave = true;
+    Object.assign(f.context.chat[0]!, { is_ejs_processed: [true] });
     await f.host.start(f.draft, 4);
     expect(f.state.reloads).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
