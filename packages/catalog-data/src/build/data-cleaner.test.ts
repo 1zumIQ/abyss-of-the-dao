@@ -215,20 +215,26 @@ describe('parseCharacterEntry', () => {
     expect(character).not.toHaveProperty('image');
   });
 
-  it('extracts the realm from a combined realm and combat-analysis field', () => {
+  it.each([
+    ['化神期大圆满（DC 106）；擅长阵法与傀儡操控。', '化神期大圆满', '化神期'],
+    ['金丹初期，长于肉身搏杀、近身爆发与绝境遁逃；短于神识远攻。', '金丹初期', '金丹期'],
+    ['金丹初期,长于肉身搏杀。', '金丹初期', '金丹期'],
+    ['金丹初期（等同人族金丹初期，DC约30；擅长近战）；长于肉身搏杀。', '金丹初期', '金丹期'],
+  ])('extracts only the realm from the combined field %s', (fieldValue, realm, realmTier) => {
+    const content = [
+      '姓名：凌月',
+      `境界/实力：${fieldValue}`,
+      '外貌：银发。',
+    ].join('\n');
     const character = parseCharacterEntry({
       id: 38,
       comment: '人物详情：凌月',
-      content: [
-        '姓名：凌月',
-        '境界/实力：化神期大圆满（DC 106）；擅长阵法与傀儡操控。',
-        '外貌：银发。',
-      ].join('\n'),
+      content,
     });
 
-    expect(character.realm).toBe('化神期大圆满');
-    expect(character.realmTier).toBe('化神期');
-    expect(character.rawText).toContain('擅长阵法与傀儡操控');
+    expect(character.realm).toBe(realm);
+    expect(character.realmTier).toBe(realmTier);
+    expect(character.rawText).toBe(content);
   });
 
   it('combines raw and mapped affiliations into a stable multi-affiliation list', () => {

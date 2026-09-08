@@ -927,11 +927,11 @@
         "kind": "character",
         "title": "龙傲飞",
         "summary": "气运惊人的散修，逆境中常撞见转机。",
-        "sourceHash": "sha256:29f3746b709b3b95e95f10f99bc26e0ccdefc3149e6b9e3486f94921d07ef5a5",
+        "sourceHash": "sha256:1168bb676a0abb0c43ed4876a232228d99976ef35ba80305d997212f87751fed",
         "promptVersion": 2,
         "model": null,
         "generatedBy": "manual",
-        "updatedAt": "2026-09-09T00:00:00.000Z",
+        "updatedAt": "2026-09-08T19:15:45.662Z",
         "qualityIssues": []
       },
       "character:龙清宛": {
