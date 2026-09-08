@@ -1,13 +1,73 @@
 ---
 feature: cloudflare-cache-purge
-status: in-progress
+status: delivered
 updated: 2026-09-09
 branch: codex/workshop-cache-purge-context
+commits: a42f0f241316ee9450fb8b79a3e3b0300830e318..a570f38b0871d27fa417be1d66a0736f5bb25904
 ---
 
 # Cloudflare Cache Purge 失败处理
 
 ## Report
+
+**What was built** — Queue 的 consumer cache 刷新改为通过 `ctx.exports.default.fetch()` 进入同一
+Worker 默认入口的真实 fetch invocation，与既有 Publication Workflow 一致。保留唯一维护请求、
+鉴权、页面/API 缓存操作、明确 purge 成功判断及原有重试/ack 边界；生产只有一处分发修改，
+没有新增 binding、endpoint、依赖、缓存层、fallback 或重试状态机。
+
+旧 Preview 两轮 Queue smoke 失败并出现原生 purge internal error，而同维护操作的真实 HTTPS
+对照连续两次返回 204。修复后已获授权部署 Workshop Preview，并通过真实页面和 API 缓存失效
+验收。该证据支持本次分发边界修复有效，不声称已解释 Cloudflare 未公开的内部错误实现，也不
+保证提供方将来永久无故障。
+
+**Verification** —
+
+- `pnpm install --offline --frozen-lockfile --ignore-scripts`：PASS，无依赖变更。
+- 失败优先回归：旧 wiring 在初版及补强后的组合回归均为 5 failed / 2 passed；补强回归的
+  失败指向 Event cache unavailable，恢复修复代码后通过。未把测试夹具初期配置/类型错误当作
+  有效产品复现。
+- `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.workers.config.ts`：最终 PASS，
+  7 files / 41 tests。组合真实 access Proxy、维护 handler、consumer cache operation、Cloudflare
+  adapter 和既有 vinext Route Handler 执行工具；验证页面/API 缓存、无关缓存、204/no-store、
+  失败保留、成功重投及 ack/retry。
+- Queue、maintenance-request、consumer-cache.cloudflare、维护 handler 与已有 smoke 的聚焦
+  Vitest：PASS，5 files / 39 tests。四套 `typecheck` 和聚焦 ESLint PASS。
+- `pnpm check`：生产修复后 PASS，56/56 tasks（51 cached）；Workshop 547 files / 4535 tests，
+  Workers 41 tests、Workflow 9 tests。补强测试后提交 hook 再次 PASS，30/30 tasks（25 cached），
+  包含 Workshop 4535 tests 与 Workers 41 tests。所有命令均等待最终退出。
+- `pnpm build:cloudflare`、`pnpm build:vercel`：各 PASS，5/5 tasks（4 cached）。
+  `pnpm workshop:deploy:check:cloudflare:preview`：PASS。之后只补测试与文档，生产构建输入未变。
+  构建产生的 20 处 generatedAt-only 变化经语义比较后恢复，未纳入提交。
+- Fresh independent review 初审发现组合证据缺口，补强后复审关闭；规格、正确性、代码库
+  一致性、新增复杂度均 PASS。线上证据再审后确认 T4 可关闭，无未关闭 critical。
+- 用户授权后执行 `pnpm workshop:deploy:publish:cloudflare:preview`：PASS，exit 0。
+  source commit `a570f38b0871d27fa417be1d66a0736f5bb25904`；Worker `daoyuan-workshop-preview`；
+  version `adc44f76-503f-4ac5-ac7c-c4416d865787`，100%；deployment
+  `e93c0894-3270-49f4-ada3-789fcc4c920c`，创建于 `2026-09-08T16:16:58.339467Z`。
+- `pnpm workshop:smoke:revalidation:preview`：PASS，exit 0；同 HKG 节点
+  `HIT → MISS → HIT`，CF-Ray 为 `a37f46b7fd271056-HKG`、`a37f471258811056-HKG`、
+  `a37f471abc381056-HKG`。
+- 同次 Queue 刷新的额外只读 API 观察：`/workshop/api/registry/packages?limit=5` 在 SIN 节点
+  `HIT (age 54) → MISS → HIT (age 1)`；最后三次 Ray 为 `a37f4709dd29fcff-SIN`、
+  `a37f47129c534059-SIN`、`a37f471cbfbae10a-SIN`。没有用跨节点冷缓存冒充失效。
+- `2026-09-08T16:20:55.944Z` 按精确新 version 查询日志：error events 0；主 Queue
+  backlog count/bytes 均 0。仅为本次观察窗口证据，没有创建持续监控。
+
+本机证据位于 `/tmp/daoyuan-purge-fix-preview-smoke.log`、
+`/tmp/daoyuan-purge-fix-api-probes.json`、`/tmp/daoyuan-purge-fix-preview-evidence.json`，
+以及 `/tmp/daoyuan-purge-fix-*.log`。本轮只部署 Workshop Preview；未 merge、push、操作生产、
+迁移数据库或发布 CDN。本文收尾提交在上方 reviewed range 之外。
+
+**Journey log** —
+
+1. 保留已交付的 purge `success: true` 检查；“Promise 正常返回但被拒绝”与“平台原生异常”
+   是两个边界，不能通过吞错解决后者。
+2. JavaScript 内直接调用框架 handler 不会创建平台 fetch invocation；采用项目已有的
+   default loopback，避免新增具名入口导致缓存 scope 改变。
+3. 独立审查拒绝简化维护 stub 的自证测试；改为复用真实业务、框架执行工具和带实际标签的响应。
+4. Queue outcome:ok 与积压归零不能单独证明失效；必须观察同一节点真实缓存冷却和重新命中。
+5. 用同版本 HTTPS 对照与修复后 Preview 验收逐步排除候选，不同时改分发、TTL、标签和重试，
+   保持问题可归因；平台内部实现未知的边界在报告中明确保留。
 
 ## [S1] Problem
 
@@ -86,5 +146,5 @@ adapter 原先忽略 purge 返回值；已交付补丁拒绝 `{ success: false, 
 
 - [x] T1: 建立事件/请求上下文回归 — acceptance: 旧 Queue wiring 的刷新行为失败，接收 fetch scope 的缓存与 ack/retry 有可观察断言 (covers: S1, S4)
 - [x] T2: 统一 Queue 默认入口分发 — acceptance: 复用现有维护请求和 default loopback；缓存清除后才 ack，失败重试与无变化策略保持 (covers: S2, S3, S4; depends: T1)
-- [ ] T3: 本地验证与独立审查 — acceptance: S5 本地命令完成；规格、正确性、一致性和复杂度无未关闭 critical (covers: S3, S4, S5; depends: T2)
-- [ ] T4: Preview 对照验收 — acceptance: 授权部署后的精确 SHA 通过真实缓存失效 smoke，记录 Queue 状态；未授权或失败时保持未完成 (covers: S4, S5; depends: T3)
+- [x] T3: 本地验证与独立审查 — acceptance: S5 本地命令完成；规格、正确性、一致性和复杂度无未关闭 critical (covers: S3, S4, S5; depends: T2)
+- [x] T4: Preview 对照验收 — acceptance: 授权部署后的精确 SHA 通过真实缓存失效 smoke，记录 Queue 状态；未授权或失败时保持未完成 (covers: S4, S5; depends: T3)
