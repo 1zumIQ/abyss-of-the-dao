@@ -3,6 +3,8 @@ import { createCharacterCreatorHost } from './host/character-creator-host';
 import { createOpeningDirectoryClient } from './directory/client';
 import type { CharacterCreatorOptions } from './composables/use-character-creator';
 import CharacterCreatorApp from './ui/CharacterCreatorApp.vue';
+import { connectCharacterCreatorTheme } from './host/theme';
+import '@daoyuan/ui/tokens.css';
 import './ui/character-creator.css';
 
 declare const __DAOYUAN_WORKSHOP_ORIGIN__: string;
@@ -14,11 +16,12 @@ export function mountCharacterCreator(element: HTMLElement, options: CharacterCr
   if (frameWindow && frameWindow.parent !== frameWindow) {
     element.style.setProperty('--cc-viewport-height', 'calc(var(--TH-viewport-height, 100dvh) * .8)');
   }
+  const disconnectTheme = connectCharacterCreatorTheme(element.ownerDocument);
   const app = createApp(CharacterCreatorApp, { options });
   app.mount(element);
   let disposed = false;
   return {
-    dispose() { if (disposed) return; disposed = true; app.unmount(); options.directoryClient.dispose(); options.host.dispose(); },
+    dispose() { if (disposed) return; disposed = true; disconnectTheme(); app.unmount(); options.directoryClient.dispose(); options.host.dispose(); },
   };
 }
 

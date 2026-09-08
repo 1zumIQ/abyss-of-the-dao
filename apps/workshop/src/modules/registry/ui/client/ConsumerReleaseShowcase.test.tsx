@@ -807,3 +807,34 @@ describe('ConsumerReleaseShowcase', () => {
     expect(document.body).not.toHaveTextContent('安装');
   });
 });
+
+
+describe('opening presets in release showcase', () => {
+  beforeEach(() => { releaseContent.open.mockReset(); releaseContent.query.mockReset(); });
+  it('shows preset details after runtime entries and restores focus on close', async () => {
+    const presetId = entryId(0);
+    const preset = { displayName: '失忆的小琳狐', scope: 'complete' as const, values: {
+      mode: 'simple' as const,
+      protagonist: { name: '小琳狐', identity: '失去记忆的狐族旅人', spiritRoot: '木灵根', techniques: [{ name: '归元诀', description: '凝气归元', proficiency: 0 }], fortunes: [{ name: '旧梦', description: '梦中有人呼唤' }] },
+      companions: [{ name: '勇敢妞妞', personality: '勇敢而执着' }],
+      opening: { kind: 'generated' as const, scene: '在青丘山脚醒来。' },
+    } };
+    releaseContent.open.mockResolvedValue({ ...overview(), openingPresets: [{ entryId: presetId, displayName: preset.displayName, scope: preset.scope }] });
+    releaseContent.query.mockResolvedValue({ kind: 'entry-detail', projection: { packageId, version, entryId: presetId, presentation: 'opening-preset', preset } });
+    renderShowcase();
+    const section = await screen.findByRole('region', { name: '开局预设' });
+    expect(screen.getByRole('region', { name: '条目' }).compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('region', { name: '样式' }).compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const trigger = within(section).getByRole('button', { name: /失忆的小琳狐/ });
+    trigger.focus(); fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: preset.displayName });
+    expect(dialog).toHaveTextContent('木灵根');
+    expect(dialog).toHaveTextContent('归元诀');
+    expect(dialog).toHaveTextContent('梦中有人呼唤');
+    expect(dialog).toHaveTextContent('勇敢而执着');
+    expect(dialog).toHaveTextContent('在青丘山脚醒来');
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭详情' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+});

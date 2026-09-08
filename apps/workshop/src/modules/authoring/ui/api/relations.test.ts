@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { searchRegistryTargets } from './relations';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('public Registry target search', () => {
+  it('normalizes the query and reads validated targets with anonymous HTTP caching', async () => {
+    const target = {
+      kind: 'component',
+      targetId: 'daoyuan.core',
+      displayName: 'DaoYuan Core',
+      availableVersions: ['5.2.0'],
+      availableVersionsTruncated: false,
+      knownCoreDependencyPath: [],
+    };
+    const fetch = vi.fn(async () => Response.json({
+      schemaVersion: 1,
+      data: { targets: [{ ...target, sameVersionAddition: true }], nextCursor: null },
+    }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(searchRegistryTargets('  cafe\u0301  ')).resolves.toEqual([target]);
+    expect(fetch).toHaveBeenCalledWith('/workshop/api/registry/targets?query=caf%C3%A9', {
+      cache: 'default',
+      credentials: 'omit',
+    });
+  });
+
+  it('rejects an incompatible target response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      schemaVersion: 2,
+      data: { targets: [], nextCursor: null },
+    })));
+
+    await expect(searchRegistryTargets('core')).rejects.toMatchObject({
+      kind: 'decode', status: 200,
+    });
+  });
+
+  it('preserves HTTP failure and retry information', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      schemaVersion: 1,
+      data: { code: 'SERVICE_UNAVAILABLE', message: 'Registry unavailable' },
+    }, { status: 503, headers: { 'Retry-After': '4' } })));
+
+    await expect(searchRegistryTargets('core')).rejects.toMatchObject({
+      kind: 'http',
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      retryAfterMilliseconds: 4_000,
+    });
+  });
+});

@@ -1,0 +1,202 @@
+// @vitest-environment node
+
+import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
+import { afterEach, expect, it, vi } from 'vitest';
+import { runCdnRoute } from '#test/vinext-cdn-admission';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import {
+  decodeRegistryIndexWire, identifyRegistryIndex, identifyReleaseDocument,
+  registrySnapshotDescriptorWireSchemaV1, releaseDocumentWireSchemaV1,
+  registryMetadataQueueMessageCodec,
+} from '@/modules/registry/domain';
+import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized-public-reader';
+import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized-registry-reader';
+import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
+import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
+import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/maintenance-request';
+import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
+import { cacheabilityRequestIdentity } from '../../../../../../node_modules/vinext/dist/server/cacheability-manifest.js';
+import { createWorkshopRegistryHttpHandlers } from './handlers';
+import { createWorkshopRegistryRequestService } from './request-service';
+
+vi.mock('next/cache', () => import('vinext/shims/cache'));
+vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
+  pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-headers.ts')).href,
+));
+vi.mock('#workshop/provider/cache-invalidation', () => vi.importActual<Record<string, unknown>>(
+  pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-invalidation.ts')).href,
+));
+const { config } = await vi.importActual<{ config: { matcher: readonly string[] } }>(
+  pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href,
+);
+const previousAdapter = getCdnCacheAdapter();
+afterEach(() => { setCdnCacheAdapter(previousAdapter); vi.unstubAllEnvs(); });
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const alphaId = `mod:${publisherId}.alpha`;
+const betaId = `mod:${publisherId}.beta`;
+const baseUrl = 'https://registry-objects.example/';
+const secret = 'cHJldmlldy1jb25zdW1lci1jYWNoZS1yZWZyZXNoLXNlY3JldA';
+const environment = {
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview',
+  DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: secret,
+};
+
+async function publishedRelease(slug: string, version: string) {
+  const title = slug === 'alpha' ? 'Alpha' : 'Beta';
+  const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+  const document = releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
+    package: { type: 'mod', id: `mod:${publisherId}.${slug}`, name: `${publisherId}.${slug}`, version, displayName: title, publisherId },
+    summary: `${title} ${version}`, tags: ['story'],
+    artifact: { sha256: 'c'.repeat(64), byteLength: 2048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' }, conflicts: {},
+    entries: { [entryId]: { type: 'regex', defaultEnabled: true, content: {
+      id: '00000000-0000-4000-8000-000000000001', scriptName: title, disabled: false, runOnEdit: false,
+      findRegex: title, trimStrings: [], replaceString: title, placement: [1], substituteRegex: 0,
+      minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+    } } },
+    ordering: { worldbookOrder: [], regexOrder: [entryId], styleOrder: [] },
+    readme: `# ${title} ${version}`, styles: {}, assets: {},
+  });
+  const identity = await identifyReleaseDocument(document);
+  const pathname = `packages/${slug === 'alpha' ? '018f0000-0000-7000-8000-000000000001' : '018f0000-0000-7000-8000-000000000002'}/releases/${version}/release-document.json`;
+  return {
+    identity, pathname,
+    release: {
+      version, availability: 'available' as 'available' | 'yanked', displayName: title, summary: document.summary,
+      tags: document.tags, publishedAt: version === '2.0.0' ? '2026-09-08T00:00:00.000Z' : '2026-09-07T00:00:00.000Z',
+      counts: { dependencies: 1, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 1, styles: 0, assets: 0 },
+      dependencies: document.dependencies, conflicts: {}, artifact: document.artifact, thumbnail: null,
+      releaseDocument: { pathname, sha256: identity.sha256, byteLength: identity.byteLength, mediaType: 'application/json' },
+    },
+  };
+}
+
+it('updates real published projections through content events and retains them for renewal-only events', async () => {
+  setCdnCacheAdapter(new CloudflareCdnCacheAdapter());
+  vi.stubEnv('VERCEL_ENV', 'preview'); vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+  const [alpha1, alpha2, beta] = await Promise.all([
+    publishedRelease('alpha', '1.0.0'), publishedRelease('alpha', '2.0.0'), publishedRelease('beta', '1.0.0'),
+  ]);
+  // Only the external snapshot/object store and edge storage/purge are substituted.
+  const objects = new Map([alpha1, alpha2, beta].map((item) => [`${baseUrl}${item.pathname}`, item.identity.bytes]));
+  let generation = 0;
+  async function snapshot({ published = false, yanked = false, withdrawn = false, name = 'Original publisher' } = {}): Promise<MaterializedRegistrySnapshot> {
+    const publisher = { publisherId, currentDisplayName: name, currentAvatarUrl: null };
+    const releases = published ? [{ ...alpha2.release, availability: yanked ? 'yanked' : 'available' }, alpha1.release] : [alpha1.release];
+    const alpha = withdrawn
+      ? { packageId: alphaId, availability: 'withdrawn', releases: releases.map((release) => ({ version: release.version, artifact: { sha256: release.artifact.sha256 }, dependencies: release.dependencies, conflicts: release.conflicts })) }
+      : { packageId: alphaId, type: 'mod', availability: 'available', publisher, releases };
+    const rawIndex = { schemaVersion: 1, cardManifests: [await loadPublishedCardManifest('5.2.0')], packages: [alpha, ...(published ? [{ packageId: betaId, type: 'mod', availability: 'available', publisher, releases: [beta.release] }] : [])] };
+    const identity = await identifyRegistryIndex(rawIndex);
+    const createdAt = Date.now() - 1000;
+    return {
+      index: decodeRegistryIndexWire(rawIndex),
+      descriptor: registrySnapshotDescriptorWireSchemaV1.parse({
+        schemaVersion: 1, trustDomain: 'preview', generation: String(++generation),
+        createdAt: new Date(createdAt).toISOString(), expiresAt: new Date(createdAt + 604800000).toISOString(),
+        contentBaseUrl: baseUrl, indexPath: `workshop-static/registry/v1/indexes/${identity.sha256}.json`,
+        indexSha256: identity.sha256, indexByteLength: identity.byteLength,
+        signature: { algorithm: 'Ed25519', keyId: 'preview-registry-v1', value: 'A'.repeat(86) },
+      }),
+    };
+  }
+  let stored = await snapshot();
+  let snapshotReads = 0;
+  const reader = createMaterializedRegistryPublicReader({
+    loadSnapshot: async () => { snapshotReads++; return stored; },
+    fetchReleaseDocumentBytes: async (url) => {
+      const bytes = objects.get(url); if (!bytes) throw new Error('missing object'); return bytes;
+    },
+  });
+  const service = createWorkshopRegistryRequestService(reader);
+  const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => service });
+  const edge = new Map<string, Response>();
+  const context = { waitUntil() {}, cache: { purge: async ({ tags }: { tags: string[] }) => {
+    for (const [key, response] of edge) if (tags.includes(response.headers.get('cache-tag') ?? '')) edge.delete(key);
+    return { success: true, errors: [] };
+  } } };
+  const middleware = { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) };
+  async function get(path: string, handler: (request: Request) => Promise<Response>): Promise<Response> {
+    const request = new Request(`https://workshop.example${path}`, { headers: { Accept: 'application/json' } });
+    const identity = cacheabilityRequestIdentity(request);
+    if (!identity) throw new Error('request is not cacheable');
+    const key = `${new URL(request.url).origin}${identity.requestKey}`;
+    const hit = edge.get(key); if (hit) return hit.clone();
+    const response = await runCdnRoute(request, { middleware, handler, dynamic: 'force-dynamic', context });
+    if (response.status === 200) {
+      expect(response.headers.get('cache-tag')).toBe('workshop-registry-public:v1:preview');
+      edge.set(key, response.clone());
+    }
+    return response;
+  }
+  const maintenance = createWorkshopConsumerCacheRefreshHandler({ environment, refreshConsumerPages: revalidateWorkshopConsumerCache });
+  const refresh = () => refreshWorkshopConsumerPages((request) => runCdnRoute(request, { middleware, handler: maintenance, dynamic: 'force-dynamic', context }), environment);
+  async function event(kind: 'content' | 'unchanged' | 'renewal') {
+    let acked = false;
+    const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
+    const execution = {
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+      action: kind === 'renewal'
+        ? { kind: 'snapshot_renewal' as const, requestId, generation: stored.descriptor.generation, recovery: 'committed' as const }
+        : { kind: 'none' as const, reason: 'descriptor_fresh' as const },
+    };
+    await routeWorkshopRegistryMetadataQueueBatch({ queue: 'daoyuan-workshop-preview-registry-metadata', messages: [{
+      body: registryMetadataQueueMessageCodec.encode(kind === 'content' ? { kind: 'request_committed', requestId } : { kind: 'scheduled_reconciliation' }),
+      attempts: 1, ack() { acked = true; }, retry() { throw new Error('unexpected retry'); },
+    }] }, environment, {
+      // The publication is already committed in the external store; its queue notification may see an empty ledger.
+      getDrainer: () => ({ drainNextMetadataRequest: async () => ({ status: 'empty' }) }),
+      getMaintenanceService: () => ({ runScheduledMaintenance: async () => execution, runCardManifestReconciliation: async () => execution }),
+      refreshConsumerPages: refresh, sendQueueMessage: async () => { throw new Error('unexpected continuation'); },
+    });
+    expect(acked).toBe(true);
+  }
+  const alphaQuery = '/workshop/api/registry/packages?query=Alpha';
+  const betaQuery = '/workshop/api/registry/packages?query=Beta';
+  const alphaPath = `/workshop/api/registry/packages/${encodeURIComponent(alphaId)}`;
+  const exactPath = `${alphaPath}/releases/2.0.0`;
+  const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
+  const latest = (request: Request) => handlers.getLatestPackage(request, Promise.resolve({ packageId: alphaId }));
+  const exact = (request: Request) => handlers.getExactRelease(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' }));
+  const publisher = (request: Request) => handlers.getPublisher(request, Promise.resolve({ publisherId }));
+  expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ packageId: alphaId, latestRelease: { version: '1.0.0' } }] } });
+  expect(await (await get(betaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [] } });
+  const beforeRepeat = snapshotReads;
+  await get(alphaQuery, handlers.listPackages); await get(betaQuery, handlers.listPackages);
+  expect(snapshotReads).toBe(beforeRepeat);
+  // Publication changes the real search projection; both existing query variants must leave the edge.
+  stored = await snapshot({ published: true }); await event('content');
+  expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ latestRelease: { version: '2.0.0' } }] } });
+  expect(await (await get(betaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [{ packageId: betaId }] } });
+  expect(await (await get(exactPath, exact)).json()).toMatchObject({ data: { availability: 'available' } });
+  const raw = () => get(`${exactPath}/readme/raw`, (request) => handlers.getReleaseReadmeRaw(request, Promise.resolve({ packageId: alphaId, version: '2.0.0' })));
+  expect(await (await raw()).text()).toBe('# Alpha 2.0.0');
+  expect(await (await get('/workshop/api/registry/targets?query=Beta', handlers.listTargets)).json()).toMatchObject({ data: { targets: [{ targetId: betaId }] } });
+  stored = await snapshot({ published: true, yanked: true }); await event('content');
+  expect(await (await get(alphaPath, latest)).json()).toMatchObject({ data: { latestRelease: { version: '1.0.0' } } });
+  expect(await (await get(exactPath, exact)).json()).toMatchObject({ data: { availability: 'yanked', artifact: { downloadUrl: null } } });
+  stored = await snapshot({ published: true }); await event('content');
+  expect(await (await get(alphaPath, latest)).json()).toMatchObject({ data: { latestRelease: { version: '2.0.0' } } });
+  expect(await (await get(publisherPath, publisher)).json()).toMatchObject({ data: { currentDisplayName: 'Original publisher' } });
+  stored = await snapshot({ published: true, name: 'Renamed publisher' }); await event('content');
+  expect(await (await get(publisherPath, publisher)).json()).toMatchObject({ data: { currentDisplayName: 'Renamed publisher' } });
+  stored = await snapshot({ published: true, withdrawn: true }); await event('content');
+  const hidden = await get(exactPath, exact); expect(hidden.status).toBe(404); expect(hidden.headers.get('cache-control')).toContain('no-store');
+  expect(await (await get(alphaQuery, handlers.listPackages)).json()).toMatchObject({ data: { items: [] } });
+  stored = await snapshot({ published: true }); await event('content');
+  expect((await get(exactPath, exact)).status).toBe(200);
+  await get(alphaQuery, handlers.listPackages);
+  const beforeUnchanged = snapshotReads;
+  await event('unchanged');
+  stored = await snapshot({ published: true });
+  await event('renewal');
+  await get(alphaQuery, handlers.listPackages); await get(exactPath, exact);
+  expect(snapshotReads).toBe(beforeUnchanged);
+});

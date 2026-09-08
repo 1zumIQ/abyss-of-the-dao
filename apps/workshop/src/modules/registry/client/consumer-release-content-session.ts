@@ -70,6 +70,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('entry-detail'),
+    collection: z.literal('opening-presets').optional(),
     entryId: consumerReleaseEntryIdSchemaV1,
     offset: z.number().int().nonnegative().safe(),
   }),
@@ -392,6 +393,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
             cached.document,
             view.entryId,
             view.offset,
+            view.collection,
           ),
         };
       } else {

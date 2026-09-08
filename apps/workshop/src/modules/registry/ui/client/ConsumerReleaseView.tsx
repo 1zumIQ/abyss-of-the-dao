@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  Library,
   Braces,
   Images,
   Paintbrush,
@@ -136,6 +137,12 @@ export function ConsumerReleaseView({
       anchor: 'styles',
       icon: Paintbrush,
     },
+    {
+      label: '开局预设',
+      count: openingPresetCount,
+      anchor: 'opening',
+      icon: Library,
+    },
   ] as const).filter(({ count }) => count > 0);
 
   return (
@@ -213,26 +220,18 @@ export function ConsumerReleaseView({
         </section>
       ) : null}
 
-      {openingPresetCount > 0 ? (
-        <section className="c-pub-side-section" id={`${regionId}-opening`} aria-labelledby={`${regionId}-opening-title`}>
-          <h2 className="c-pub-side-section__title" id={`${regionId}-opening-title`}>开局预设</h2>
-          <p>含 {openingPresetCount} 份开局预设，可在开局界面选用。</p>
-          <p>打开道渊角色卡的开局设置，在预设广场搜索“{release.displayName}”后选用。</p>
-          {presetOnly ? <p role="status">仅含预设，无可安装内容；选用后会复制到你的开局配置。</p> : null}
-        </section>
-      ) : null}
-
       <div className="c-pub-release__layout">
         <div className="c-pub-release__content">
           <ConsumerReleaseShowcase
             key={`${release.packageId}@${release.version}`}
             packageId={release.packageId}
+            packageName={release.displayName}
+            presetOnly={presetOnly}
             version={release.version}
             availability={release.availability}
             regionId={regionId}
           />
         </div>
-
         <aside className="c-pub-release__sidebar l-stack">
           <ReleaseHistory
             history={history}

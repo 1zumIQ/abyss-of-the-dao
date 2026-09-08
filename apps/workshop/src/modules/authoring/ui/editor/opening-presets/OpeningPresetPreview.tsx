@@ -14,13 +14,8 @@ import { useMemo, useState } from 'react';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 
-import { OPENING_MODE_LABELS } from './OpeningPresetForm';
-import { COMPANION_FIELDS, PROTAGONIST_FIELDS } from './OpeningTextFields';
-
-const VALUE_LABELS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries([...PROTAGONIST_FIELDS, ...COMPANION_FIELDS].map((field) => [field.key, field.label])),
-  description: '描述', type: '类型', proficiency: '熟练度',
-};
+import { OPENING_MODE_LABELS, OPENING_VALUE_LABELS as VALUE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
 
 function fieldLabel(field: AtomicField): string {
   if (field === 'protagonist') return '人物资料';
@@ -31,24 +26,6 @@ function fieldLabel(field: AtomicField): string {
   if (field === 'protagonist.techniques') return '功法';
   const [target, key = ''] = field.split('.');
   return `${target === 'protagonist' ? '人物' : '道侣'} · ${VALUE_LABELS[key] ?? key}`;
-}
-
-function OpeningValuePreview({ value }: Readonly<{ value: unknown }>) {
-  if (typeof value === 'string' || typeof value === 'number') return <p className="c-opening-preview__text">{value}</p>;
-  if (!value || typeof value !== 'object') return null;
-  if ('kind' in value) {
-    const text = value.kind === 'fixed' && 'text' in value ? value.text : 'scene' in value ? value.scene : '';
-    return <p className="c-opening-preview__text">{typeof text === 'string' && text ? text : '根据人物配置生成开场'}</p>;
-  }
-  return (
-    <dl className="c-opening-preview__values">
-      {Object.entries(value).flatMap(([key, text]) => {
-        const label = VALUE_LABELS[key];
-        if (!label || (typeof text !== 'string' && typeof text !== 'number') || text === '') return [];
-        return [<div key={key}><dt>{label}</dt><dd>{text}</dd></div>];
-      })}
-    </dl>
-  );
 }
 
 export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
@@ -105,7 +82,7 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             <h4>{value.scope === 'complete' ? '完整载入效果' : '应用到空白草稿'}</h4>
             <OpeningValuePreview value={preview.result.draft.protagonist} />
             <p className="c-opening-note">{preview.result.draft.protagonist.techniques.length} 部功法 · {preview.result.draft.protagonist.fortunes.length} 项气运 · {preview.result.draft.companions.length} 位道侣</p>
-            {preview.result.draft.companions.length > 0 ? <p className="c-opening-preview__text">{preview.result.draft.companions.map((companion) => companion.name).join('、')}</p> : null}
+            {preview.result.draft.companions.length > 0 ? <OpeningValuePreview value={preview.result.draft.companions.map((companion) => companion.name).join('、')} /> : null}
             <OpeningValuePreview value={preview.result.draft.opening} />
           </section>
           <section className="c-opening-preview__section" aria-label="模式跳过项">

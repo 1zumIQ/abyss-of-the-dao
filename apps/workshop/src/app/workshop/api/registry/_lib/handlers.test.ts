@@ -1,16 +1,10 @@
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopRegistryError,
-  registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   type PackageListResponseDataV1,
   type PublicExactReleaseDetailV2,
-  type PublicPackageDetailV2,
-  type PublicPublisherDetailV1,
-  type PublicReleaseHistoryV1,
   type RegistryTargetsQueryV1,
 } from '@/modules/registry/domain';
 
@@ -20,199 +14,9 @@ import {
 } from './handlers';
 import { createWorkshopRegistryHeadHandler } from './head';
 
-const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
-const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const packageId = 'dlc:daoyuan.winter';
-const modPackageId = `mod:${publisherId}.snow`;
-const version = '1.2.0';
-const publishedAt = '2026-07-19T02:00:00.000Z';
-const artifactSha256 = 'c'.repeat(64);
-const thumbnail = Object.freeze({
-  url: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/assets/cover.webp',
-  width: 1_200,
-  height: 675,
-  blurDataURL: 'data:image/webp;base64,AAAA',
-});
-
-const releaseSummary = Object.freeze({
-  version,
-  displayName: 'Winter',
-  summary: 'Official winter content',
-  tags: ['story'] as ['story'],
-  publishedAt,
-});
-const publisher = Object.freeze({
-  publisherId,
-  currentDisplayName: 'Snow Author',
-  currentAvatarUrl: null,
-});
-const modReleaseSummary = Object.freeze({
-  version: '1.0.0',
-  displayName: 'Snow',
-  summary: 'A quiet snow package',
-  tags: ['visual'] as ['visual'],
-  publishedAt: '2026-07-18T02:00:00.000Z',
-});
-
-function exactRelease(): PublicExactReleaseDetailV2 {
-  return {
-    packageId,
-    type: 'dlc',
-    version,
-    availability: 'available',
-    displayName: releaseSummary.displayName,
-    summary: releaseSummary.summary,
-    tags: releaseSummary.tags,
-    contentCounts: {
-      openingPresets: 0,
-      worldbook: 1,
-      character: 0,
-      regex: 0,
-      assets: 0,
-    },
-    relationCounts: {
-      dependencies: 1,
-      conflicts: 0,
-    },
-    hasReadme: true,
-    artifact: {
-      sha256: artifactSha256,
-      byteLength: 4_096,
-      contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      downloadUrl: registryArtifactDownloadApiPath(packageId, version),
-    },
-    publishedAt,
-  };
-}
-
-function listData(): PackageListResponseDataV1 {
-  return {
-    items: [{
-      packageId,
-      type: 'dlc',
-      latestRelease: releaseSummary,
-      publisher: null,
-      thumbnail,
-    }],
-    nextCursor: null,
-  };
-}
-
-function latestPackage(): PublicPackageDetailV2 {
-  return {
-    packageId,
-    type: 'dlc',
-    publisher: null,
-    latestRelease: exactRelease(),
-  };
-}
-
-function releaseHistory(): PublicReleaseHistoryV1 {
-  return {
-    packageId,
-    type: 'dlc',
-    releases: [{ ...releaseSummary, availability: 'available' }],
-  };
-}
-
-function releaseReadme() {
-  return {
-    packageId,
-    version,
-    preview: '# Winter\n',
-    previewTruncated: false,
-    rawUrl: registryReleaseReadmeRawApiPath(packageId, version),
-    allowedImageUrls: [] as string[],
-  };
-}
-
-function releaseEntries() {
-  return {
-    packageId,
-    version,
-    entries: [{
-      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
-      kind: 'worldbook' as const,
-      ordinal: 0,
-      defaultEnabled: true,
-    }],
-  };
-}
-
-function releaseAssets() {
-  return { packageId, version, assets: [] };
-}
-
-function releaseRelations() {
-  return {
-    packageId,
-    version,
-    availability: 'available' as const,
-    dependencies: [{ targetId: 'daoyuan.core' as const, range: '^5.2.0' }],
-    conflicts: [],
-    truncated: false,
-    completeArtifactUrl: registryArtifactDownloadApiPath(packageId, version),
-  };
-}
-
-function publisherDetail(): PublicPublisherDetailV1 {
-  return publisher;
-}
-
-function publisherPackages(): PackageListResponseDataV1 {
-  return {
-    items: [{
-      packageId: modPackageId,
-      type: 'mod',
-      latestRelease: modReleaseSummary,
-      publisher,
-      thumbnail,
-    }],
-    nextCursor: null,
-  };
-}
-
-function serviceWith(
-  overrides: Partial<WorkshopRegistryRouteService> = {},
-): WorkshopRegistryRouteService {
-  return Object.freeze({
-    listPackages: async () => listData(),
-    getLatestPackage: async () => latestPackage(),
-    getReleaseHistory: async () => releaseHistory(),
-    getExactRelease: async () => exactRelease(),
-    getReleaseReadme: async () => releaseReadme(),
-    getReleaseReadmeSource: async () => ({
-      packageId,
-      version,
-      readme: '# Winter\n',
-    }),
-    getReleaseEntries: async () => releaseEntries(),
-    getReleaseAssets: async () => releaseAssets(),
-    getReleaseRelations: async () => releaseRelations(),
-    getPublisher: async () => publisherDetail(),
-    listPublisherPackages: async () => publisherPackages(),
-    listTargets: async () => ({
-      targets: [{
-        kind: 'component' as const,
-        targetId: 'daoyuan.core' as const,
-        displayName: 'Daoyuan Core',
-        availableVersions: ['5.2.0'],
-        availableVersionsTruncated: false,
-        knownCoreDependencyPath: [],
-      }],
-      nextCursor: null,
-    }),
-    ...overrides,
-  });
-}
-
-function request(path: string, method: 'GET' | 'HEAD' | 'POST' = 'GET'): Request {
-  return new Request(`https://daoyuan.example${path}`, { method });
-}
-
-const packageParams = Promise.resolve({ packageId });
-const releaseParams = Promise.resolve({ packageId, version });
-const publisherParams = Promise.resolve({ publisherId });
+import {
+  environment, publisherId, packageId, version, exactRelease, listData, latestPackage, releaseHistory, releaseReadme, releaseEntries, releaseAssets, releaseRelations, publisherDetail, publisherPackages, serviceWith, request, packageParams, releaseParams, publisherParams
+} from './__tests__/registry-fixture';
 
 describe('Workshop Registry HTTP handlers', () => {
   it('fails closed before parsing input or resolving services unless the zone is exact true', async () => {
@@ -246,8 +50,8 @@ describe('Workshop Registry HTTP handlers', () => {
     ));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('public, s-maxage=31536000');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(listPackages).toHaveBeenCalledWith(
       expect.any(Request),
@@ -567,4 +371,34 @@ describe('Workshop Registry HTTP handlers', () => {
     },
   );
 
+});
+
+describe('published Registry cache policy', () => {
+  it('gives all successful metadata and content partitions the same environment-scoped long CDN policy', async () => {
+    const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => serviceWith() });
+    const packagePath = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
+    const releasePath = `${packagePath}/releases/${version}`;
+    const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
+    const calls = [
+      () => handlers.listPackages(request('/workshop/api/registry/packages?query=winter&limit=5')),
+      () => handlers.getLatestPackage(request(packagePath), packageParams),
+      () => handlers.getReleaseHistory(request(`${packagePath}/releases`), packageParams),
+      () => handlers.getExactRelease(request(releasePath), releaseParams),
+      () => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams),
+      () => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams),
+      () => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams),
+      () => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams),
+      () => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams),
+      () => handlers.getPublisher(request(publisherPath), publisherParams),
+      () => handlers.listPublisherPackages(request(`${publisherPath}/packages`), publisherParams),
+      () => handlers.listTargets(request('/workshop/api/registry/targets?query=core')),
+    ];
+    for (const call of calls) {
+      const response = await call();
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBe('public, s-maxage=31536000');
+      expect(response.headers.get('vercel-cache-tag')).toBe('workshop-registry-public:v1:preview');
+    }
+  });
 });

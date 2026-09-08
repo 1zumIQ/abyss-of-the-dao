@@ -145,6 +145,10 @@ valid primary Cookie
 Service Worker、Cache Storage、`localStorage` 或 IndexedDB。SWR 的默认
 内存 cache 只在当前认证 scope 内复用。
 
+明确公开的 Registry 下载量与 targets 查询复用现有解码及错误处理，但显式使用
+`cache: 'default'`、`credentials: 'omit'`，让响应头决定浏览器/CDN 复用；通用 helper 默认仍为
+私有 `no-store` + same-origin 凭据。公开选项不改变作者保存、审核、管理和其他私有读取的策略。
+
 ### 4.2 DPoP 边界
 
 Workshop 固定使用两条互不混合的认证链路：

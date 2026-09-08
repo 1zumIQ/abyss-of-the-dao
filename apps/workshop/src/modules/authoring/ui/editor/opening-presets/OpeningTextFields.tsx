@@ -4,36 +4,7 @@ import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import type { CompanionFields, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
 import type { ChangeEvent } from 'react';
-
-export const PROTAGONIST_FIELDS = [
-  { key: 'name', label: '姓名', maxLength: 128 },
-  { key: 'gender', label: '性别' },
-  { key: 'race', label: '种族' },
-  { key: 'realm', label: '境界' },
-  { key: 'spiritRoot', label: '灵根', paragraph: true },
-  { key: 'identity', label: '身份', paragraph: true },
-  { key: 'appearance', label: '容貌', paragraph: true },
-] as const satisfies readonly TextFieldDefinition<keyof ProtagonistFields>[];
-
-export const COMPANION_FIELDS = [
-  { key: 'name', label: '姓名', maxLength: 128 },
-  { key: 'gender', label: '性别' },
-  { key: 'race', label: '种族' },
-  { key: 'realm', label: '境界' },
-  { key: 'age', label: '年龄' },
-  { key: 'appearance', label: '容貌', paragraph: true },
-  { key: 'clothing', label: '衣着', paragraph: true },
-  { key: 'personality', label: '性格', paragraph: true },
-  { key: 'abilities', label: '能力', paragraph: true },
-  { key: 'backstory', label: '背景', paragraph: true },
-] as const satisfies readonly TextFieldDefinition<keyof CompanionFields>[];
-
-type TextFieldDefinition<Key extends string> = Readonly<{
-  key: Key;
-  label: string;
-  maxLength?: number;
-  paragraph?: boolean;
-}>;
+import { COMPANION_FIELDS, PROTAGONIST_FIELDS } from '@/modules/content/domain/opening-preset-fields';
 
 export function OpeningTextField({
   disabled, id, label, maxLength, onChange, optional = false, paragraph = false, value,
