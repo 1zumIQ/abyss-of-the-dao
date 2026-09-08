@@ -4,6 +4,7 @@ import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/con
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
+import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import { summarizeValue } from './fields';
@@ -23,22 +24,20 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       >{{ draft.companions.length }}</span>
     </h2>
     <div class="cc-item-actions">
-      <button
-        type="button"
-        class="cc-text-button"
+      <PresetButton
         :disabled="disabled"
+        label="道侣预设"
         @click="emit('field', 'companions')"
-      >
-        <CcIcon name="library" />道侣预设
-      </button>
+      />
       <button
         v-if="draft.mode === 'simple'"
         type="button"
         class="cc-text-button"
         :disabled="disabled"
+        aria-label="添加道侣"
         @click="adding = true; editing = false"
       >
-        <CcIcon name="plus" />添加道侣
+        <CcIcon name="plus" />添加
       </button>
     </div>
   </div>
@@ -83,14 +82,11 @@ function save(item: Companion | Technique | Fortune) { if (adding.value) emit('a
       <div class="cc-section-heading">
         <h3>{{ draft.companions[selected]!.name }}</h3>
         <div class="cc-item-actions">
-          <button
-            type="button"
-            class="cc-text-button"
+          <PresetButton
             :disabled="disabled"
+            label="道侣资料预设"
             @click="emit('field', 'companion')"
-          >
-            <CcIcon name="library" />道侣资料预设
-          </button>
+          />
           <button
             type="button"
             class="cc-text-button"

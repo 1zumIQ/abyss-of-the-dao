@@ -2,7 +2,7 @@
 import type { Mode } from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import { OPENING_NORMAL_REALMS, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
-import CcIcon from './CcIcon.vue';
+import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';
 import RandomTools from './RandomTools.vue';
 import PresetField from './PresetField.vue';
@@ -113,15 +113,12 @@ const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性�
     >
       <div class="cc-field__heading">
         <span>灵根</span>
-        <button
-          type="button"
-          class="cc-preset-trigger"
-          aria-label="选择灵根预设"
+        <PresetButton
+          label="选择灵根预设"
+          icon-only
           :disabled="disabled"
           @click="emit('field', 'protagonist.spiritRoot')"
-        >
-          <CcIcon name="library" />选预设
-        </button>
+        />
       </div>
       <RandomTools
         :draft="draft"

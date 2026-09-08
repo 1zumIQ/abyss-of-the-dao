@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
-import { fieldStep, modeLabels } from './fields';
+import { fieldStep, modeLabels, steps } from './fields';
 import PresetValueDetails from './PresetValueDetails.vue';
 const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[] }>();
 const emit = defineEmits<{ edit: [step: number, field?: string] }>();
+const issueId = useId();
 const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
 const profile = computed(() => ({
   gender: props.draft.protagonist.gender || '未设定',
@@ -26,15 +27,18 @@ const profile = computed(() => ({
       <h2>还有内容需要完善</h2>
       <ul>
         <li
-          v-for="issue in issues"
+          v-for="(issue, index) in issues"
           :key="`${issue.field}:${issue.reason}`"
         >
+          <span :id="`${issueId}-${index}`">{{ issue.reason }}</span>
           <button
             type="button"
             class="cc-text-button"
+            :aria-label="`去完善${steps[fieldStep(issue.field)]!.title}`"
+            :aria-describedby="`${issueId}-${index}`"
             @click="emit('edit', fieldStep(issue.field), issue.field)"
           >
-            {{ issue.reason }} <CcIcon name="forward" />
+            去完善 <CcIcon name="forward" />
           </button>
         </li>
       </ul>

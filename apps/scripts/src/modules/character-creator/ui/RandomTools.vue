@@ -46,7 +46,7 @@ function select(candidate: OpeningFortuneCandidate) {
       :disabled="disabled || draft.random.spiritRootRolls >= rules.spiritRootRolls"
       @click="draw"
     >
-      {{ draft.random.spiritRootRolls >= rules.spiritRootRolls ? '次数已用完' : draft.random.spiritRootRolls ? '再抽一次灵根' : '抽取灵根' }}
+      {{ draft.random.spiritRootRolls ? '重抽灵根' : '抽取灵根' }}
     </button>
   </section>
   <section
@@ -102,7 +102,7 @@ function select(candidate: OpeningFortuneCandidate) {
       :disabled="disabled || (rules.fortuneRolls !== null && draft.random.fortuneRolls >= rules.fortuneRolls)"
       @click="draw"
     >
-      {{ rules.fortuneRolls !== null && draft.random.fortuneRolls >= rules.fortuneRolls ? '抽取次数已用完' : draft.random.fortuneRolls ? '重抽气运' : '抽取气运' }}
+      {{ draft.random.fortuneRolls ? '重抽气运' : '抽取气运' }}
     </button>
     <label
       v-if="draft.random.customSelection"
@@ -132,13 +132,18 @@ function select(candidate: OpeningFortuneCandidate) {
     >
       没有匹配的原版气运。
     </p>
-    <button
+    <div
       v-if="filtered.length > 15 && !showAll"
-      type="button"
-      class="cc-text-button"
-      @click="showAll = true"
+      class="cc-item-actions"
     >
-      浏览全部 {{ filtered.length }} 项气运
-    </button>
+      <span class="cc-muted">共 {{ filtered.length }} 项气运</span>
+      <button
+        type="button"
+        class="cc-text-button"
+        @click="showAll = true"
+      >
+        展开全部
+      </button>
+    </div>
   </section>
 </template>
