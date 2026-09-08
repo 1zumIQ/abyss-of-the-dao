@@ -167,6 +167,7 @@ export type BrowserAuthFacade = Readonly<{
     init?: RequestInit,
   ): Promise<Response>;
   cancelLogin(): void;
+  openTopLevelWorkshop(returnTo: string): boolean;
   expireSession(): void;
   logout(): Promise<BrowserAuthLogoutResult>;
 }>;
@@ -638,6 +639,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     );
     if (preparationFailure) return preparationFailure;
     return this.#publicConsumerResult(outcome);
+  }
+
+  openTopLevelWorkshop(returnTo: string): boolean {
+    return this.#surface === 'workshop-tavern-iframe'
+      && this.#ports.externalBrowser.openWorkshop(returnTo);
   }
 
   startLogin(

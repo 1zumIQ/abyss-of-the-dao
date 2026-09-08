@@ -21,6 +21,7 @@ import {
 } from 'react';
 
 import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
+import { WorkshopTopLevelRecovery } from './WorkshopTopLevelRecovery';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -162,14 +163,10 @@ export function WorkshopAccountSettingsDialog({
       privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
       error={error}
       errorAction={showTopLevelRecovery ? (
-        <a
+        <WorkshopTopLevelRecovery
           className="c-settings-account__action c-settings-account__action--primary"
-          href={safeReturnTo}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          在顶层打开当前 Workshop 页面
-        </a>
+          returnTo={safeReturnTo}
+        />
       ) : undefined}
       logoutPending={logoutPending}
       onLogin={() => {
