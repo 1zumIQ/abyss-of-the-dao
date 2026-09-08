@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 276,
+      "name": "金玉满",
+      "aliases": [
+        "黑金之主",
+        "黑金阁阁主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：金玉满",
+      "affiliation": "黑金阁",
+      "affiliations": [
+        "黑金阁"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘初期",
+      "realmTier": "大乘期",
+      "rawText": "角色信息\n\n姓名: 金玉满\n\n职位: 黑金阁阁主 / 黑金之主\n\n境界: 大乘初期\n\n性格: \n\n表面雍容和煦，实则冷酷狡诈。视天下宝物如囊中之物，认为“规则就是用来打破的”。\n对合作伙伴笑脸相迎，对挡路者从不手软。享受混乱带来的利益，信奉“强者通吃，弱者认命”。\n外貌描述: \n看起来如同二十多岁的雍容贵妇，身段高挑丰腴，腰肢却极为纤细。走动时乳浪起伏，但从无人敢出言不逊。一袭正红色紧身旗袍，领口开得很大，露出雪白沟壑。头戴金累丝嵌宝牡丹簪，珠光宝气却丝毫不显俗气，反而透着久居上位的威严。面容丰润娇艳，眼角上挑，常挂着一抹和煦笑意，但那双丹凤眼却如算盘珠子般精明冷酷——笑的时候，往往比不笑更令人胆寒。\n\n功法/能力\n\n主修功法: 《大衍算天诀》（商道残篇）——能以极快速度推演市场走向与利益得失。斗法时可掷出“乾坤落宝金钱”，强行落去敌人法宝。\n\n能力: [财可通神]，燃烧海量灵石，短时间内将自身感知、遁速、防御推至大乘中期水准。\n特殊手段: 掌握黑金阁“五面”所有暗桩的联络方式，任何风吹草动都逃不过她的耳目。常年佩戴“乱天蔽目珠”，可扰乱天机因果。\n\n底牌: 从未在人前展露的真正实力——据传她炼有一枚“本命金钱”，与《大衍算天诀》相辅相成，一旦祭出，可短暂操控对手气运。\n\n其他: 精通商道阵法，其坐镇之处可瞬间化为“铜钱困杀阵”，以灵石为引，困敌于财气迷阵之中。\n\n宗门地位/事迹\n\n地位: 黑金阁的实际掌控者，黑金议会九席中唯一的“已知者”。一言九鼎，但极少露面，世人多称“黑金之主”，不知其真实身份。\n\n特权: 可无条件调动黑金阁“五面”任何一面的力量，不受议会常规约束。拥有黑金阁历代积累的“人情账本”——记载着各大势力欠下的人情债，连大乘修士亦在其中留有名字。\n\n处境: 身份保密的需求让她如履薄冰，稍有不慎便会引来昆仑道门号召的明面围剿\n\n事迹:\n\n曾暗中操纵过至少五座中型宗门的崛起与覆灭，只为验证《大衍算天诀》中“利益引导大势”的推演。\n与昆仑道门的因果交锋中，三次让对方铩羽而归，反噬之力令昆仑道门损失四位推演长老，推演实力大损。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.f8de9aafaf.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JQBOgB6KBbtwuAAA/vXxuCz9sZHGLw/aSkzzRmAZoLRmWKXNIn24WWNb2BfRe5qecKhYBlhhME68qDGFtnppgAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.og.80af9dd486.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.3c1c16a460.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JYwCdAD0prnMosAAAP7sVtXe0Ly377GF4+hDyfY5P3xrobuXmy0gJmpAGnyp5+Q9mKr8FISB/6zTzOCGLVZpnuWFAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.og.44454c9281.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.082a3c1639.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoIAAoAAkA4JQBOgB6FK3AAAP6JflddEQfZglBNA9MX1/YqJKW9GvHH11vMaoL6bbOH77oDk2U569FyqiHJz74zTxZyRUkfAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.og.f75701f088.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.05e8a40815.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAAAQAgCdASoHAAoAAkA4JQBOgCLKIPsQgBIAAP7tJ2GIg6QTOb5nhpAm7P9r/N9affndjyYo0FbR4rLIT6lp8HDaOm9Mzd94AF/iOykrcR6pKvGFlCA8UX2AKX4mZKmWyobvzDAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.og.d4a6391746.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.da06135d27.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JQBOgB6ViGU/gAD+9LhpQr9ky3O2sEEve90DMK2rkpQ0WWnD5GJ+hsB0Od1bMB5u9pps2ATwj6S0AAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.og.e20a691c2a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "jk",
+          "tags": [
+            "WIKI-2026-W36"
+          ],
+          "comment": "JK"
+        }
+      ]
+    }
+  }
+}

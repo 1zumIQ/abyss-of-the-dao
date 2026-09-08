@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 240,
+      "category": "势力",
+      "title": "大雷音寺",
+      "keys": [
+        "大雷音寺"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详细:大雷音寺",
+      "rawText": "大雷音寺:\n    基本信息:\n      类型: 西漠佛国顶尖势力\n      领袖: 慧空(大乘后期)\n      驻地: 西漠佛国须弥山\n      地貌: 须弥山如琥珀巨佛垂首横亘西漠，亿万佛光自发流转，万里魔气触之即融。山脚菩提林落叶如金毯，风过叶片齐诵梵音。大雄宝殿踞山巅，混沌陨金雕成，殿顶九重金轮播万亿佛光粒子；达摩院三千铜人阵铭《金刚经》，般若堂百零八根菩提木悬空，三千舍利凝梵文飘浮；罗汉堂五百石雕金身睁目如万轮骄阳；雷峰塔镇山底，雷霆锁链缠玄黑石塔，魔修修为化金烟散入地脉。整山嗡鸣如诵经\n    核心设定:\n      理念: 镇压邪魔，修罗汉金身\n      建制: 设达摩院、般若堂、罗汉堂\n      行事: 诵经剥离魔修修为，将其禁锢于雷峰塔下\n    实力底蕴:\n      武备: 铜人阵与八部天龙大阵，修狮子吼与金刚罩\n      资源: 收纳西漠凡人香火愿力，产出菩提子\n    地缘交涉:\n      距离: 向东三百亿里入叹息沙海，距神都一千九百二十亿里\n      外交: 遣武僧直击血神宫与万魂殿，与蜀山同伐魔修",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E9%9B%B7%E9%9F%B3%E5%AF%BA.image.ec8f50a138.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoKAAYAAkA4JYgCdADyfwiuAP0CyT+1dvLXZYfL+77imTl9NYJWeo70rJZ52xmdnBX8HI/JwKVRfs7QGwO1Lc76y/kNoAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E9%9B%B7%E9%9F%B3%E5%AF%BA.og.d8d02c0436.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

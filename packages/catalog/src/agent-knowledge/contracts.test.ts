@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 
 import {
   agentKnowledgeReadInputSchema,
@@ -17,7 +18,7 @@ describe('Agent knowledge contracts', () => {
     })).toEqual({
       query: 'é境',
       scope: 'all',
-      version: 'v53',
+      version: DEFAULT_VERSION_KEY,
       limit: 5,
     });
 

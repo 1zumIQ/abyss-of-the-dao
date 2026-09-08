@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 353,
+      "name": "白噗噜",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "妖族人物：白噗噜",
+      "affiliation": "大周仙朝、散修",
+      "affiliations": [
+        "大周仙朝",
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "金丹初期",
+      "realmTier": "金丹期",
+      "rawText": "人物设定 · 白噗噜\n基础：\n· 姓名：白噗噜\n· 身份：大周仙朝天京城“两姐妹的小店”店主之一，来自地球穿越者，月影兔妖\n· 境界：金丹初期\n· 种族：妖族（月影兔）\n·外貌：\n身高一米六五，身形纤细灵动，看似不过二八年华，眉眼间却藏着几分精明与老成。\n一头银白长发垂至腰际，平日以幻术将一双长长兔耳隐作普通银簪，情绪激动时幻术失效，兔耳便会高高竖起，随心情摆动。\n眼眸呈红宝石般剔透之色，月夜下隐隐泛着微光，是她感知情绪波动时的征兆。\n常着素色窄袖衣裙，腰间系一条耐磨的深色围裙，袖口挽至手肘，一副随时准备动手干活的利落模样。\n足蹬一双自制的软底布鞋，鞋头上绣着歪歪扭扭的胡萝卜图案——那是妹妹白璃的手笔。\n能力：\n· 太阴之力：身蕴月华法则，可从月光中汲取能量，月圆之夜实力大幅提升。这股力量亦是杂货铺各类改造设备的核心能源。\n· 超感兔耳：一双兔耳可捕捉方圆百米内细微声响，更能感知他人情绪波动与模糊恶意，是天然的防骗雷达与测谎仪。\n· 蓝星制造：将蓝星生活用品与修仙界术法原理强行嫁接，自创“灵力驱动·肥宅快乐水复刻大阵”“月光能源·留影石即时成像法器”等奇技淫巧。\n· 护短本能：当妹妹白璃受到威胁时，战力短时间内呈指数级暴增，具体增幅视威胁程度而定，上限未知。\n性格与事迹：\n· 性格：表面精明市侩，算账锱铢必较，实则护短入骨，世间万物皆可算计，唯独妹妹是唯一的例外。行事雷厉风行，信奉“与其等人救，不如自己动手”，是杂货铺名副其实的CEO、技术总监兼财务兼保安。\n· 理念：\n  这家小店，是妹妹在异世安稳活下去的避风港；\n  什么修仙长生、皇图霸业，都不如给妹妹做一碗热腾腾的泡面来得重要。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%99%97%E5%99%9C.image.2d9624363e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZQCdADzYq/6wAD+ikc33+978XvyhUFz6djgFO3D9Hp1tkkG3k2ON7ZYhnctUimlM005tEaywlaAsigwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%99%97%E5%99%9C.og.e09856fa12.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

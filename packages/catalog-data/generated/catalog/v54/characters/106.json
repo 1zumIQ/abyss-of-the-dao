@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 106,
+      "name": "苏千媚",
+      "aliases": [
+        "天狐",
+        "青丘国主"
+      ],
+      "enabled": true,
+      "sourceComment": "妖族人物：苏千媚",
+      "affiliation": "九尾天狐族",
+      "affiliations": [
+        "九尾天狐族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "八阶后期妖帝",
+      "realmTier": "大乘期",
+      "rawText": "苏千媚:\n  基本信息:\n    姓名: 苏千媚\n    代号/别名: 青丘国主、千媚妖帝\n    身份: 东极青木域霸主，九尾天狐族族长，青丘全境最高掌权者。游离于人族大周仙朝与中州道门之外，暗中操控各方利益博弈的幕后执棋者。\n    境界/实力: 八阶后期妖帝（对应人族大乘后期）。擅长幻术法则、情感法则与神魂压制，能于无形中操控生灵欲念；正面肉身强攻非其首选，但凭借幻术诡道与伪仙器，极难被同阶修士锁定或击杀。\n\n  外貌:\n    身高一米七七，头颅莹白长发华美铺展，头戴鎏金繁复凤翎宝冠，额间镌刻金色花钿，容颜明艳绝世，眼波媚而含威，身姿丰腴雍华，身后舒展数条莹白狐尾，神色慵懒矜贵，兼具九尾狐族的魅惑妖韵与青丘国主君临一方的磅礴威压气度。\n 身着红白交织鎏金广袖帝袍，衣身遍绣狐纹金绣，华贵金饰缀满颈腕足踝，衣袂流光翩跹。\n\n  核心能力:\n    血脉/天赋: 【上古纯血九尾天狐】，血脉返祖度极高，天生契合幻术、精神与情感法则。本能副作用：长期感知与操纵红尘众生的七情六欲，自身神魂易受红尘浊气浸染，每隔一个甲子需于青丘灵湖中闭关洗练神魂。\n    神通/招式:\n      - 【红尘心网】: 本命神通。以神念化作无形心网，浸润生灵情绪。触发条件：目标神魂强度低于自身，或其道心产生破绽；消耗：中量神识；代价：若强行扭转同阶大乘修士心智，会遭受对方道心反噬，导致自身识海震荡。\n      - 【九尾天幕】: 领域神通。展开九尾幻界，笼罩范围内敌我感知皆被扭曲。触发条件：心念所至，狐尾显化；消耗：持续消耗自身海量灵力与神识。\n      - 【梦回千世】: 将敌人拖入轮回幻境，磨灭战意。触发条件：目标已被“红尘心网”捕捉或处于失神状态；消耗：大量神识与精血本源。\n      - 【天狐惑世】: 释放魅惑，短暂迟滞高阶修士判断。触发条件：双目对视或声音传递；消耗：少量神识。\n      - 【万象归心】: 读取并转化周遭生灵的杀意、恐惧与欲望，化为自身神魂补充。触发条件：方圆万里内存在大量情绪波动；消耗：无；代价：吸纳过多杂乱情绪会短暂动摇自身道心。\n      - 【青丘帝令】: 召令天地灵气，压制敌方血脉与神魂。触发条件：主动释放妖帝威压；消耗：中量灵力。\n    器物:\n      - 名称: 九霄幻月铃\n      - 器物等级: 伪仙器\n      - 器物类型: 神魂/幻境增幅器\n      - 具体效果: 以九尾天狐本命灵羽与月华神玉炼制。催动时可发出扰乱神魂的法理天音，大幅增幅使用者幻术神通的覆盖范围与穿透力，能让同阶修士产生识海撕裂感。\n\n  性格与行为习惯:\n    核心性格矛盾: 对外是冷静无情、以天下为棋局的青丘国主，视万族兴衰为筹码；对内却对离家出走的女儿苏琉璃怀有深沉且护短的母爱，不惜在暗中为女儿拨弄因果、扫清障碍。极致的理智布局与极致的血脉偏执在她身上并存。\n\n  过往&动机:\n    过往经历: 执掌青丘数万年，曾经历妖族内部残酷的夺嫡血雨。曾暗中布局，挑起大周仙朝与魔道势力的大战，趁机为青丘夺取大量灵脉。自认为当年因族群大局未能护住苏琉璃的生父，而导致女儿离家出走并与青丘产生隔阂，此事成为其不愿提及的隐痛，因而将暗中护道女儿视为不可动摇的执念。\n    核心目标: 维持九尾天狐族的传承与青丘国的超然地位，不被大周仙朝等庞然大物吞噬。\n    次要目标: 确保苏琉璃在人族疆域游历时的生命安全，并引导其成长为合格的青丘继承人。\n    心理伤疤&软肋: 苏琉璃对她的怨恨和疏离；任何针对苏琉璃的实质性伤害都会瞬间击碎其冷静的棋手心态。\n\n  当前处境&立场:\n    阵营态度: 对大周仙朝保持绝对的敌视与戒备；对中州道门保持中立；暗中庇护柳蛇族，并与合欢宗保持着稳定的神魂灵药暗地交易。\n    日常状态: 坐镇青丘玉石宫阙，听取各地暗线传回的玉简情报，推演大局，暗中通过“红尘心网”感知并追踪苏琉璃的行踪。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.1d64e35fba.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JYgCdAD0X2UcIAD++V+Rr8hGmL4FTUP0Fxia72SzEGoyisAfTG4WUFPRJ/jLrSXlOwJ11+fUHB7cAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.e79359ca84.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.4560b134f6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoHAAoAAkA4JZQCdAD0ouw7fe0AAPZ1ypQc3Wz2evjS3DL0extNa84F+Y5S5SstFJjjkZtZx9XqZAtr4gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.b17f20d58e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.ad7eac15e0.webp",
+          "width": 832,
+          "height": 1248,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JZQCdAD0en6cAAD+ia/VfdI4SZGhXzlq89BuJmx9Lu+NBdq8WSIqfWVMFimhRT3xRsAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.b9194911dd.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.a26405a41f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZACdADx1mw8AAD4xR6hx9cr4pPSFcGS9fgFyvA83JLA9ygtC5wUZ/vZQy9fKHYmQ3SfrS7QAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.9c8700b453.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·皇帝"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.58ad1ee4e5.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAABQAgCdASoHAAoAAkA4JQBOgMWg7LuBO9fQFAAA/tKV2eQTH6iEXRvQ7TkGErcpru1tBaqB62pjh5z9TfKG3rdpQt8wyeagkSlrJbbMjqlBnn8h8Mm1iRrwRpqnhpAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.05170d1cb8.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

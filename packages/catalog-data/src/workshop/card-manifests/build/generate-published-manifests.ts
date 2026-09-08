@@ -71,7 +71,7 @@ export function renderPublishedCardManifestModule(
 
 export function renderPublishedWorkshopCharacterPoolsModule(): string {
   const pools = Object.fromEntries(
-    (['v52', 'v53'] as const).map((catalogVersion) => {
+    (['v52', 'v53', 'v54'] as const).map((catalogVersion) => {
       const source = readSource(catalogVersion);
       const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
       const sourceRegexEntries = plan.entries.filter((entry): entry is Extract<
@@ -111,6 +111,7 @@ export function renderPublishedWorkshopCharacterPoolsModule(): string {
     'export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({',
     "  '5.2.0': freezePools(RAW_POOLS['5.2.0']),",
     "  '5.3.0': freezePools(RAW_POOLS['5.3.0']),",
+    "  '5.4.0': freezePools(RAW_POOLS['5.4.0']),",
     '});',
     '',
     'export function getWorkshopLegacyCharacterPools(',

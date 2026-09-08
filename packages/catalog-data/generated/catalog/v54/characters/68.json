@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 68,
+      "name": "韩月灵",
+      "aliases": [
+        "隐世家族传人",
+        "先天冰魄体",
+        "操控极寒之气",
+        "冰系功法绝佳体质",
+        "《冰魄心经》",
+        "玄冰箫"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：韩月灵",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "韩月灵:\n  基本信息:\n    姓名: 韩月灵\n    灵根品级: 地品\n    灵根属性: 异种冰灵根\n    代号/别名: 冰华仙子\n    身份: 北冥雪原隐世韩家传人。因完成家族“入世斩尘”试炼而踏入修仙界，目前处于隐藏身份的散修状态。\n    境界/实力: 炼虚初期（对应DC121）。精通冰道法则、大范围控场与身法位移；短板在于不通人情世故，对凡俗常识与修仙界的人心诡诈缺乏防备。\n    道心值: 68（澄澈之心。因长期闭关修行，心志纯粹，不易受外邪动摇；但因红尘历练不足，极易在情义抉择中产生波澜）\n  外貌:\n身高一米六六，墨黑长发挽作清冷风雪高髻，冰花银饰流苏缀于发间，眉眼清泠幽寂，面容素净冷艳，身姿清峭孑然，神色孤淡寥远，兼具隐世传人的疏离清冷与风雪山河孕育的孤逸绝尘气度。\n身着冰蓝霜紫毛绒镶边广袖仙袍，纱质衣袂随风漫舞，银白冰纹遍绣衣料，衣装浸漫寒山落雪的寒凉素净质感，宛若于寒楼吹笛、出身隐世家族的清冷散修佳人。\n\n    感官偏好:\n      - 偏好清冷、安静、高山或雪原环境。\n      - 厌恶喧闹、油腻的凡俗市井酒楼，热浪或火系灵力浓郁之地会令其眉头微蹙。\n      - 对凡间未曾见过的精致小物件（如木雕、风筝、花灯）有触碰的渴望。\n  核心能力:\n    血脉/天赋:\n      - 先天冰魄体：天生与寒冰大道共鸣。施展冰系法术消耗减半，威力翻倍。副作用：体质极寒，无法修行火属性与纯阳属性功法，若强行吸纳此类灵气会导致经脉冻结。\n    主修功法:\n      - 《冰魄心经》：韩家传世功法。运转时灵力化作玄冰劲，可无视寻常法宝防御，直接冻结对手经脉。\n    器物:\n      - 玄冰箫：先天灵宝（DC97），攻防兼备。以北冥万年玄冰玉制成。箫音可引动百里内的冰道法则，亦可凝聚冰壁抵御化神期至炼虚期的全力一击。\n    神通/招式:\n      - 冰封雪域: 领域神通。铺开极寒领域，强行降低范围内天地元气流转速度。消耗：三成灵力；边界：对同阶或高阶修士仅能减缓其行动，无法彻底冻结；代价：使用后三个时辰内无法施展其他大范围神通。\n      - 寒月箫音: 吹奏玄冰箫。音波夹杂冰道法则化作无形冰刃。消耗：少量神识与灵力；边界：需双手持箫吹奏，吹奏中断则法术消散。\n      - 万里凝霜: 释放本源寒气。将方圆十里化作冰雪绝境。消耗：五成灵力、两成精血（若强行扩大范围）；边界：非生死关头不启用。\n      - 玄冰护体: 瞬发防御。周身凝结万年玄冰。消耗：一成灵力；边界：可抵挡同阶攻击三次。\n      - 雪影无踪: 空间与冰道结合的遁术（准光速）。融入风雪或寒气中，身化冰晶，瞬息移动。消耗：中量灵力；边界：周围必须存在冰雪或寒气介质。\n      - 冰魄神眸: 辅助神通。双眸化作冰蓝色，看破幻术，洞察百里内灵力流动。消耗：极少灵力。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为寡言、冷淡、高傲，实则是由于长期隐世修行，对外界一无所知，害怕开口露怯或触犯禁忌，故以冷漠伪装自己；内心深处对凡俗事物、人情交往充满强烈的探索欲与好奇心，常在无人注意时暴露出孩子气的一面。\n    爱好、小怪癖、私人执念:\n      - 喜欢收集凡俗的各种甜食，尤其是糖葫芦，但只看、只闻，极少入口。\n      - 闲暇时会用冰道法力凝聚出各种小动物的冰雕，堆放在储物袋一角，若被人发现会立刻将其融化。\n  过往&动机:\n    过往经历:\n      - 自幼在北冥雪原韩家闭关，由族中长辈灌输“大道无情、韩家当隐”的观念。\n      - 因资质极高，被定为家族下一代守护者。为完成“入世斩尘”的家族试炼，独自离开雪原。\n      - 曾在雪原深处枯坐七日，感悟风雪动向，以箫音引导寒潮突破至炼虚期，但也因此对红尘百态产生了极大的迷茫。\n    核心目标: 完成红尘历练，寻得自己的“道”，重回雪原。\n    次要目标: 收集一百种凡俗的新奇小玩意，带回去给族中从未出过雪原的弟妹。\n    心理伤疤&软肋:\n      - 害怕因自己的“无知”而给韩家抹黑。\n      - 听到他人议论“隐世家族不过是缩头乌龟”时，情绪容易出现剧烈波动，导致灵力紊乱。\n  当前处境&立场:\n    阵营态度:\n      - 对玄天界各大宗门保持中立与疏离，不愿卷入宗门争霸。\n      - 视广寒宫为潜在竞争者（同修冰道，且广寒宫行事霸道）。\n      - 底线：绝不透露韩家雪原驻地的具体方位，不主动抢夺他人机缘，但若自身受袭，必灭其神魂。\n    日常状态:\n      - 经常伪装成元婴期散修在各大城池、坊市间游历，默默观察凡人与低阶修士的生活，收集各种凡俗小吃和手工艺品。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.ffb64a0b06.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZQCdAD0lXZWSAD+/DljnUQIST+2pi0nNuaenXlWehCezG+0rth/Hn6Vl5b+6wyYco2EDl11WBxAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.454ac6f63f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.dd1dbe545b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JaQAApZVWBclIAD5dl62QbXzuqlzOkXUyds/i3U6MlM+y7MQ6KqtOw4Q6HYz3wRVmks6zvgyhwAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.96c4363151.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.cb878ce0bf.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JYwCdAEWToPJn5AAzj5FoyI/nkbpZ0d3s2z8xrKVdd6y1jru1Ab8O+Rr6dlRxJ0fyJL6pKCndKSN6VorSWBjaOTgAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.494ffc5731.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

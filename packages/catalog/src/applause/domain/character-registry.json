@@ -881,6 +881,111 @@
       "characterId": 318,
       "name": "虚渊",
       "status": "active"
+    },
+    {
+      "characterId": 334,
+      "name": "萝敏",
+      "status": "active"
+    },
+    {
+      "characterId": 335,
+      "name": "檀虹羽",
+      "status": "active"
+    },
+    {
+      "characterId": 337,
+      "name": "尹熙雯",
+      "status": "active"
+    },
+    {
+      "characterId": 338,
+      "name": "岚清影",
+      "status": "active"
+    },
+    {
+      "characterId": 339,
+      "name": "岚德",
+      "status": "active"
+    },
+    {
+      "characterId": 340,
+      "name": "艾瑟莉雅",
+      "status": "active"
+    },
+    {
+      "characterId": 341,
+      "name": "谭茜",
+      "status": "active"
+    },
+    {
+      "characterId": 342,
+      "name": "残无心",
+      "status": "active"
+    },
+    {
+      "characterId": 343,
+      "name": "毋忘",
+      "status": "active"
+    },
+    {
+      "characterId": 344,
+      "name": "祈",
+      "status": "active"
+    },
+    {
+      "characterId": 345,
+      "name": "龙清宛",
+      "status": "active"
+    },
+    {
+      "characterId": 346,
+      "name": "苏半夏",
+      "status": "active"
+    },
+    {
+      "characterId": 347,
+      "name": "洛挽心",
+      "status": "active"
+    },
+    {
+      "characterId": 348,
+      "name": "叶云娇",
+      "status": "active"
+    },
+    {
+      "characterId": 349,
+      "name": "夜魅魇",
+      "status": "active"
+    },
+    {
+      "characterId": 350,
+      "name": "古娜扎",
+      "status": "active"
+    },
+    {
+      "characterId": 351,
+      "name": "苏灵素",
+      "status": "active"
+    },
+    {
+      "characterId": 352,
+      "name": "白玖",
+      "status": "active"
+    },
+    {
+      "characterId": 353,
+      "name": "白噗噜",
+      "status": "active"
+    },
+    {
+      "characterId": 354,
+      "name": "天铭虚",
+      "status": "active"
+    },
+    {
+      "characterId": 355,
+      "name": "文十七",
+      "status": "active"
     }
     ]
   }

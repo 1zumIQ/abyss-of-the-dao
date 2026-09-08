@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 63,
+      "name": "构军",
+      "aliases": [
+        "血神宫太上长老"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：构军",
+      "affiliation": "血神宫",
+      "affiliations": [
+        "血神宫"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体初期",
+      "realmTier": "合体期",
+      "rawText": "构军:\n  基本信息:\n    姓名: 构军\n    灵根品级: 地品\n    灵根属性: 五行水灵根\n    代号/别名: 不死老鬼\n    身份: 血神宫太上长老。历经数代血神更替，是血神宫内最古老的存活者。他游离于现任宫主绯月的核心权力圈外，在宫内自成一系，暗中制衡各方，同时需要防范正道大能的围剿。\n    境界/实力: 合体初期。主修血道魔功，神识可覆盖两千里。擅长领域压制、气血抽取与神魂寄生；正面爆发力弱于同阶剑修，不擅长速战速决。\n\n  外貌体态:\n    外貌描述: 身高178cm，霜白枯发以乌木发簪束起，发丝纷乱垂落，面皮沟壑纵横枯槁干瘪，血色纹路爬过额间，一双猩红眼眸幽冷诡戾，灰白长须零乱衰败，神态阴翳肃冷，透着饱浸万古血孽的腐朽可怖气度。身着斑驳浸染血渍的暗红玄纹道袍，繁复珠串法器缠绕周身，衣料陈旧残破，宛若执掌血河、埋葬旧神的血神宫太上长老。\n\n  核心能力:\n    血脉/天赋:\n      名称: 万血道体\n      效果: 对血道功法契合度极高，炼化精血速度翻倍。\n      副作用: 长期受万魂怨念反噬，识海每日会产生持续一刻钟的针扎般剧痛。\n    神通/招式:\n      - 名称: 血河大阵\n        类型: 领域神通\n        触发条件: 消耗自身30点灵力与5点精血\n        效果: 化方圆千里为血河领域。领域内非魔道修士的灵力运转每息滞涩20%，气血被持续抽取。\n        边界/代价: 维持此阵每时辰消耗5点神识。若大阵被强行破开，自身会遭受气血反噬，陷入虚弱。\n      - 名称: 血海藏身\n        类型: 隐匿神通\n        触发条件: 消耗20点灵力\n        效果: 身形完全融入血水或阴影之中，气息消失。\n        边界/代价: 隐匿期间无法主动施展杀伐术法，且大乘期修士的神识可看破此术。\n      - 名称: 万血归源\n        类型: 恢复神通\n        触发条件: 周围存在陨落生灵的气血\n        效果: 吸纳方圆十里内的血液精粹，瞬间恢复20点生命与10点灵力。\n        边界/代价: 每日仅能动用三次，过度吸纳会导致体内异种灵力冲突，经脉受损。\n      - 名称: 冥血锁脉\n        类型: 禁锢神通\n        触发条件: 需与目标近身接触，或目标处于血河大阵中\n        效果: 以血道秘法凝聚血针刺入敌人体内，封锁其灵力运转。\n        边界/代价: 消耗15点灵力，对同阶修士仅能维持数息时间。\n      - 名称: 血魂寄生\n        类型: 保命神通\n        触发条件: 肉身彻底毁灭前夕\n        效果: 将自身一缕神魂寄托于提前准备的血灵之中，远遁逃生。\n        边界/代价: 消耗50点精血本源，复活后境界会跌落至炼虚期，且需闭关百年重塑肉身。\n    器物:\n      名称: 幽冥血棺\n      等级: 通天灵宝（可用门槛DC73）\n      类型: 防御、储物、疗伤\n      具体效果: 内部自成空间，可储存大量高阶修士精血。构军躺入其中时，每时辰恢复10点生命、10点神识，且能屏蔽大乘期以下的一切神识探查。\n\n  性格与行为习惯:\n    核心性格矛盾: 对外表现为阴森冷酷、唯利是图的血道老魔；实则怕死，行事谨慎到了病态的地步。在没有十成把握前绝不出手，宁可承受屈辱也会选择隐忍。在血神宫内看似退让、任由绯月折腾，实则是为了让绯月在明面上吸引外界怒火，自己好在暗中谋求突破大乘的资源。\n\n  过往&动机:\n    过往经历: 存活数万年，曾是血神宫一个小小的杂役弟子，亲眼目睹了五代血神的崛起与陨落。他曾因为一次多嘴被上代血神削去半边肉身，自此懂得“多言必失、多动必死”的道理。百年前继任大典上，他冷眼旁观绯月吞噬其师尊，不仅没有出手，反而主动带头臣服，以此换取了继续闭关苟活的机会。\n    核心目标: 寻得“虚灵丹”的主药（九转还魂草根须），突破至大乘期，延缓神魂衰竭。\n    次要目标: 维持血神宫不倒，确保自己有一个稳定的资源来源，但绝不为宗门拼命。\n    心理伤疤&软肋: 神魂深处留有上代血神陨落时的残魂余响，一旦听到与上代血神功法共鸣的声音，识海会产生短暂的剧痛与混乱。\n\n  当前处境&立场:\n    阵营态度: 对血神宫名义上忠诚，对宫主绯月保持敬畏与戒备；对太阳神宫、蜀山等正道势力忌惮，绝不主动招惹。底线是：绝不能动用他私藏的本源精血，一旦生命受到威胁，他会毫不犹豫地抛弃血神宫遁逃。\n    日常状态: 常年躺在幽冥血棺中，悬浮在血海海眼深处，利用地脉血煞之气温养神魂，极少理会宫中俗事。只有在绯月强行召唤或宗门生死存亡之际，才会分出一具血分身出面应付。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.7f11872283.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAD0jfhB6AAA/vqNjphofW72nX9cO9BmbIQcyQ79/sWZt+I/FBW+vU2k0OwAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.64d57e5bd2.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.e7715c1aee.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JYwAAp0haLSAAP77H4x89Am75hhTXys4VwgW3El1C9Mzbq7DHRItf4JrTbgA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.0c6b4eeb96.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.5439d26177.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JQBWACPtyugHZ4AA/vfhDncqjdn/c8bv45QXulFBZ9hvUK/e/ots4I77mAHdVGs5jMxOYfzUWza/OWAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.og.365e511c96.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

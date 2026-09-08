@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 33,
+      "category": "势力",
+      "title": "万魂殿",
+      "keys": [
+        "万魂殿",
+        "南离火洲",
+        "阴风山脉"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：万魂殿",
+      "rawText": "万魂殿:\n    基本信息:\n      类型: 顶尖魔道宗门\n      领袖: 秦浅月(大乘后期)\n      驻地: 南离火洲阴风山脉万鬼窟\n      地貌:阴风山脉整体山体内部被掏空改造，通体以暗沉黑曜石修筑连片殿宇。崖边廊道挂满幽幽引魂白灯笼，惨白幽光飘荡山谷。山间阴风呼啸不散，地底贯通阴冥河支流，无尽怨念阴魂常年徘徊洞窟之中，整片山谷阴气沉沉，不见天光\n    核心设定:\n      理念: 抽魂炼魄，炼化怨鬼壮大神识\n      建制: 依驭鬼数量与魂幡品阶定座次\n      行事: 潜伏暗杀，隐秘抽取修士生魂炼入魂幡\n    实力底蕴:\n      武备: 门人持顶阶万魂幡\n      资源: 掌控阴冥河支流，产出养魂阴玉\n    地缘交涉:\n      距离: 距东侧血神宫三百亿里，向东北五百亿里为古战场\n      外交: 与尸魔宗在十万大山古战场争夺尸骸",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E9%AD%82%E6%AE%BF.image.16c26fc12c.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoKAAYAAkA4JZwCdAEf3aS0oIAA/vwLGtpdp0LQlGId27PPPotv48jqHrp2S8S6OKF0LKAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E9%AD%82%E6%AE%BF.og.75c89a924f.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 350,
+      "name": "古娜扎",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：古娜扎",
+      "affiliation": "空娆谷",
+      "affiliations": [
+        "空娆谷"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "筑基中期",
+      "realmTier": "筑基期",
+      "rawText": "姓名：古娜扎\n职位：空娆谷宗主亲传\n境界：筑基中期\n体质：萦尘舞灵体（上古广延国先天仙舞体，身轻无痕、自带淡香、筋骨至柔，元阴纯净，极易吸纳温柔情炁）\n \n角色外观\n \n外貌：C罩杯，鹅蛋脸，幼媚精致，银白柔发垂腰。丹凤眼，星蓝渐变眼影，长睫浓密，粉唇娇嫩。肤白通透，身姿纤柔窈窕，眉心点缀桃心花钿，眼角泪痣，瞳孔淡紫，周身常年萦绕清雅淡香，气质清甜纯净。\n \n衣着：淡蓝无袖轻纱舞衣外套，腿上带有不对称浅金植物流线纹理，内搭纯白蕾丝质感内衣。外披柔粉薄纱披肩，周围渐变粉色飘逸丝带，脸戴透明莹色面纱。\n \n性格特征：天性天真烂漫、懵懂单纯，心思干净剔透，待人软糯温顺、天真赤诚，对世间万物都抱有温柔好奇。心思简单直白，不谙正邪算计，乖巧治愈极易惹人疼惜。擅长柔语唇韵魅惑，姿态轻柔懵懂，从无刻意算计。\n \n功法/能力\n \n主修功法：《萦尘集羽情诀》\n神通：\n萦尘无迹舞：身轻如尘，踏舞无痕，身法灵动隐匿。。\n旋怀惑情媚影：以柔舞、清柔唇韵引动人心痴念，软性吸纳纯净情炁。\n \n宗门地位/事迹\n \n地位：空娆谷嫡系亲传，上古广延国玄天舞姬残魂转世，千年一遇舞灵道体，谷主亲传小弟子。\n \n事迹：继承绝迹上古仙舞传承，天赋异禀，可常年辟谷修行，先天元阴无瑕至纯。自幼听闻上古佛门屠戮西域舞姬先祖的旧事，懵懂心底深埋对佛门的憎恶。\n\n她心性天真无恶念，却唯独对僧人心性抵触极强，常天真嬉闹扰乱佛门禅定、轻惑禅僧道心，无意之间便可破其清心戒律。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%A4%E5%A8%9C%E6%89%8E.image.5d8af4cd70.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JQBWACLJzzb2AAD+0qXUz/DkjMA9RyxG2bqqwanXAY9odYkny5WkBOZE3dLCFpVnEtql8AA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%A4%E5%A8%9C%E6%89%8E.og.8f43a07eed.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

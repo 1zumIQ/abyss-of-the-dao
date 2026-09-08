@@ -121,6 +121,7 @@ const WORKSHOP_CHARACTER_POOL_SOURCE_ENTRY_ID_SET = new Set<string>(
 const SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = new Set([
   '5.2.0',
   '5.3.0',
+  '5.4.0',
 ]);
 
 type SourceBackedRegexPlanEntry = Extract<

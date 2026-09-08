@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 151,
+      "name": "侯小妹",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：侯小妹",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "筑基初期",
+      "realmTier": "筑基期",
+      "rawText": "侯小妹人物设定：\n \n- 境界：筑基初期\n- 身份：散修，白小纯青梅\n- 外观：身高一米五五，身材小巧玲珑，肌肤白皙细嫩，模样娇俏可爱，元气灵动，气质清纯，常穿浅色系衣裙，娇憨动人\n- 贞洁：处女\n- 体质：普通修士体质，心性纯净，亲和力强\n- 功法：基础灵修功法，擅长简单符箓、疗伤术\n- 核心能力：\n- 感知敏锐，能察觉危险气息\n- 擅长辅助、疗伤、简单防护\n- 心性坚韧，遇事冷静，能稳定白小纯情绪\n- 性格：温柔乖巧、重情重义、胆小却勇敢、极度护着白小纯\n- 法器：护身玉佩、储物袋、基础符箓、低阶法器\n- 特点：辅助能力强，心思细腻，是白小纯重要的精神寄托\n- 事迹：和白小纯一起意外穿越到了玄天界",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E5%B0%8F%E5%A6%B9.image.703c055405.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEWzLNS0vAAAP71YkoOBGUlBs5ZbFNsJ+++4RW7emKdXEtQ4dg6dPitRoAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E5%B0%8F%E5%A6%B9.og.0e78902d2c.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E5%B0%8F%E5%A6%B9.image.94270b949c.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAwAgCdASoHAAoAAkA4JYwCdAYrny4K2rkAAAD+wGDlRZH2fericG4gLUGkHSbT3hZzNcHYeWhC3zZbeVHd3binz3zVMYYGvzjADrPSP6aU84wTF5UcgAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E5%B0%8F%E5%A6%B9.og.6e881f0b2d.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

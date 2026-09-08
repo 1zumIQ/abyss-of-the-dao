@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 97,
+      "name": "蛛心儿",
+      "aliases": [
+        "万蛛谷谷主",
+        "万蛛谷",
+        "谷主"
+      ],
+      "enabled": true,
+      "sourceComment": "妖族人物：蛛心儿",
+      "affiliation": "万蛛谷",
+      "affiliations": [
+        "万蛛谷"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "七阶大圆满妖圣",
+      "realmTier": "合体期",
+      "rawText": "蛛心儿:\n  基本信息:\n    姓名: 蛛心儿\n    代号/别名: 万蛛谷主、天欲蛛母（自封）\n    身份: 东极青木域割据势力“万蛛谷”之主，上古魔蛛血脉传承者。游离于青丘等顶级大族之外，建立“蛛影秘网”搜集各大妖域情报，专门诱杀进入青木域的高阶修士与同阶大妖作为修行养分。\n    境界/实力: 七阶大圆满妖圣（等同人族合体期大圆满）。擅长隐匿潜行、情欲幻境与法则困杀；纯粹的肉身硬撼与正面对攻是其明显短板。\n\n  外貌:\n    身高一米六八，头颅墨色长发如云铺散，头戴蛛网样式镶紫晶的繁复头冠，额间垂落碎钻珠链，面庞柔媚惑人，眼瞳潋滟含幽，身姿曼妙妖娆，神色慵懒似笑非笑，兼具蚀骨魅惑与蛛妖诡秘阴寒的妖圣气度。\n 身着暗紫蛛网纹透纱长裙，玄黑蛛形镂金配饰遍布肩颈臂腕，紫晶宝石缀满衣装首饰，薄纱衣袂流转幽紫暗光。\n\n  核心能力:\n    血脉/天赋:\n      - 【上古魔蛛血脉】: 天生掌控情欲、幻境与剧毒法则。可通过吞噬高阶生灵的精气神壮大自身。\n      - 本能副作用: 每隔一个甲子必须吞噬一名同阶生灵的识海，否则血脉中的暴戾欲念会反噬自身，导致理智丧失、疯狂攻击周遭一切。\n    神通/招式:\n      - 【情丝天罗】: 凝聚情欲与神魂之力化为无形蛛丝。触发条件：目标对蛛心儿产生怜悯、欲望或轻视。消耗：两成神识。代价：若目标心境无暇、不受诱惑，神魂蛛丝崩断将导致自身识海撕裂。\n      - 【万蛛噬魂】: 召唤无数魔蛛虚影吞噬敌人神魂。触发条件：目标已被蛛丝缠绕或陷入幻境。消耗：三成灵力。代价：虚影若被大范围剿灭，自身妖躯将承受等量的气血逆流反噬。\n      - 【幻蛛魅影】: 化出千百具虚实难辨的分身幻影。触发条件：身处自身毒域或迷雾环境中。消耗：少量灵力与一滴精血。\n      - 【天欲毒域】: 释放覆盖方圆千里的无形剧毒法则领域。触发条件：主动张开合体期法则。消耗：每维持一刻钟消耗一成灵力。\n      - 【蛛皇蜕变】: 燃烧本源血脉进入半觉醒状态，速度、防御与恢复力瞬间提升一倍。触发条件：濒死或遭遇无法逃脱的绝境。消耗：二十点精血。代价：脱战后陷入百年虚弱期，修为倒退一个小境界。\n      - 【千丝锁界】: 封锁方圆万里虚空，阻断一切空间遁术。触发条件：方圆万里内无元磁绝地干扰。消耗：半数灵力与神识。\n    器物:\n      名称: 幽冥蛛皇网\n      等级: 伪仙器\n      类型: 困锁、侵蚀\n      具体效果: 以万年玄蛛丝与幽冥寒铁淬炼而成。祭出后融入虚空，触碰者肉身瞬间被缚，且神魂与灵力会遭到幽冥寒毒的持续侵蚀，非同阶法则之力无法强行挣脱。\n\n  性格与行为习惯:\n    核心性格矛盾:\n      - 表面维持着温顺、柔弱、楚楚可怜的侍女或落难女修姿态，说话轻声细语，极易引发旁人的保护欲。\n      - 内心则冷漠残忍、狡诈多疑，将除自己以外的万物皆视为“食物”与“修行资源”。为了获取突破大乘期（妖帝）的契机，可以毫不犹豫地出卖、折磨任何合作者。\n\n    爱好:\n      - 闲暇时喜欢用蛛丝编织各种精致的黑紫色丝织小物件，随手挂在万蛛谷的枯树上。\n\n  过往&动机:\n    过往经历: 幼时血脉尚未觉醒，曾被多名低阶人族修士联手捕获，关在玄铁笼中作为观赏妖兽，期间遭受了长达数年的剥皮抽血之苦。后在一次生死危机中意外觉醒上古魔蛛血脉，将仇人满门屠灭吞噬。这段经历让她对“失去力量”和“被囚禁”产生了的病态恐惧，也奠定了她“万物皆为养分”的冷酷道心。\n    核心目标: 彻底觉醒完整的“天欲蛛母”血脉，破阶晋升为八阶妖帝。\n    次要目标: 完善“蛛影秘网”，将其渗透进中央神州与南离火洲，掌控整个人妖两界的高阶修士动向。\n    心理伤疤&软肋:\n      - 畏惧黑暗、封闭且无法动用灵力的绝魔环境。一旦被困于此类禁制中，理智会瞬间崩溃，陷入无差别的疯狂攻击状态。\n      - 看到类似于幼年囚禁她的玄铁兽笼或锁链法宝时，身体会本能地产生颤抖与强烈的毁灭冲动。\n\n  当前处境&立场:\n    阵营态度:\n      - 对东极青木域的顶级霸主（如九尾天狐族、神猿族）保持表面上的恭顺与中立，绝不主动挑衅其核心利益。\n      - 坚决敌视人族修士，将其视为单纯的“血食”与“花肥”。\n      - 底线：万蛛谷领地内不容许任何外来势力插手，任何敢于窥探其本源血脉的生灵，皆是不死不休的死敌。\n    日常状态: 长期盘踞在万蛛谷深处的白骨大殿中温养伪仙器，指使麾下蛛奴与秘网搜集外界高阶修士的行踪，偶尔会伪装成元婴期或筑基期的落难女修，在青木域边界诱杀落单的合体期散修。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.7351a7f313.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JQBOgB6PXmz8AAD++yDLCHwGgnjG5Cn/JDPT4reyv2kYwoaC7Yq9kwiPpMCiwAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.og.63988176c4.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.d0daae5a4d.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoHAAoAAkA4JaACdAEWUHpOXaAA/vb+RxhTTV7q4Xu+cB/jjU8RXZG//QwTj4zeaGvfO8xmBdrftGmuiOORwEv2iNDILLFc7xvYhuMJXky9KcfL/r3IQAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.og.f89e22b899.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.9c1075becf.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JQAAU67TVXvYAP76nCYTI1CJ9XjAvuqK/nQmgZdwlwaf0FSMtX/hdKpE+oAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.og.59bf1a8deb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
+        }
+      ]
+    }
+  }
+}

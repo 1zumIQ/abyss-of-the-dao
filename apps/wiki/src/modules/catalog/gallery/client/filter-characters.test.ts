@@ -130,4 +130,14 @@ describe('filterCharacters', () => {
   it('keeps specific real-data factions visible under the default affiliation filter', () => {
     expect(filterCharacters(characters, filters()).map((character) => character.name)).toContain('孔灵月');
   });
+
+  it.each(['斩仙盟', '空娆谷'] as const)('includes %s in default and explicit affiliation filters', (affiliation) => {
+    const character = { ...characters[1]!, affiliation, affiliations: [affiliation] };
+
+    expect(filterCharacters([character], filters())).toEqual([character]);
+    expect(filterCharacters([character], filters({ affiliations: new Set([affiliation]) })))
+      .toEqual([character]);
+    expect(filterCharacters([character], filters({ affiliations: new Set(['蜀山剑门']) })))
+      .toEqual([]);
+  });
 });

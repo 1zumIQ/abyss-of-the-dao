@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 354,
+      "name": "天铭虚",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：天铭虚",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼气十层",
+      "realmTier": "炼气期",
+      "rawText": "角色：天铭虚\n性别：女\n身份：散修\n境界：炼气十层\n灵根：天品虚灵根\n功法：《虚律规诀》（地阶）\n虚道，隶属空间流派分支，可虚化自身，虚化攻击，虚化时限安全范围内最高为一次五分钟，没达到五分钟冷却为一分钟，达到五分钟后冷却质变，24小时内无法使用；\n虚化极限为10分钟，每超过一分钟，冷却时间成倍增长，如使用6分钟冷却48小时…\n主要攻击手段：自身虚化躲闪对手攻击，然后虚无化对方攻击，一旦接触到对方，可虚无其体内灵力，使其虚弱，自身虚化期间无法接触物理存在。\n体质：虚湮体，异世界体质来此界发生的变化，虚化并不与灵力挂钩，而是一种机制，过度使用虚化后，三日内，她无法接触世界，世界屏蔽了她。（与其交合时，利用虚湮体的特性说不定能看到内部情况。）\n性格：\n坐不住板凳，喜欢到处走动，言语幽默，与熟人对话喜欢讲点荤段子，遇见不平出言相助，发现打不过后带着人虚化跑路，中立善良型，坊市人称灰虚仙子。\n外貌：\n五官秀丽，眼睛稍长，眼角有颗痣，灰暗色长发，身形饱满，成S形弧度，常穿一身宽松灰暗色衣，带有一种寂静感\n往事：\n在原本世界有一个现代穿越者，听她讲过很多现代东西，后穿越到玄天界，知晓玄天界本质后果断选择对抗黑暗森林，曾将一个欺负灵玥的路边修士打成人彘。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.image.3d3324b198.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZwCdAD0jNwIAAD+C+Ij2LHXTdhWZMWbbsU7l5ClAYFH4Qms2DHnm1PgGDyk9cJxpH4tTOcAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.og.506f97796d.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

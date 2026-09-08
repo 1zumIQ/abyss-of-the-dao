@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 41,
+      "name": "瑶汐",
+      "aliases": [
+        "瑶汐宫主",
+        "广寒宫之主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：瑶汐宫主",
+      "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "瑶汐:\n  基本信息:\n    姓名: 瑶汐\n    灵根品级: 天品\n    灵根属性: 异种冰灵根\n    代号/别名: 广寒宫主、月尊、月中仙\n    身份: 北冥雪原顶级宗门广寒宫之主。执掌万里雪原秩序，抵御地底蛟龙族，追寻破碎虚空之道的顶尖修士。\n    境界/实力: 大乘后期（DC 155）。主修太阴法则，擅长法则封禁与大范围冰封。短板为不长于近身肉搏，且由于长期闭关，神魂与天地同频，对世俗琐事反应迟缓。\n  外貌:\n    身高173cm，乌黑长发高挽成仙髻，银饰点发，眉眼清冷雍容，肤色莹白，神态淡漠疏离。\n 月白鎏银广纱仙裙，镂花薄纱外衫飘逸，衣纹缀莹光云纹，配饰冰蓝宝石，身姿华贵，满身月华仙气。\n    神通/招式:\n      - 名称: 月华天境\n        类型: 领域神通\n        触发条件: 耗费五成灵力与三成神识。\n        具体效果: 展开万里太阴神域。领域内一切无仙力护体的生灵肉身与神魂流速减缓，直至冻结。\n        使用边界: 无法冻结持有完整仙器的同阶修士。\n        负面代价: 施展后识海冰封三日，期间无法动用任何神识。\n      - 名称: 太阴寒曦\n        类型: 攻击神通\n        触发条件: 调动体内太阴本源。\n        具体效果: 自指尖射出一缕极寒光束，无视寻常法宝防御，直接冻结目标气海与灵力本源。\n        使用边界: 每次战斗限用三次。\n        负面代价: 透支肉身气血，使用后指尖经脉冰封，需耗费灵力温养。\n      - 名称: 寒月锁灵\n        类型: 禁锢神通\n        触发条件: 锁定目标神魂印记。\n        具体效果: 虚空凝聚太阴锁链，捆缚目标躯体，封禁其元婴与神魂运转。\n        使用边界: 目标境界需低于自身或处于重伤状态。\n        负面代价: 消耗大量神识，若被强行挣脱会遭受神魂反噬。\n      - 名称: 万载霜封\n        类型: 规则类神通\n        具体效果: 将太阴寒气打入地脉，永久性改变方圆万里地貌，使其沦为不化冰原。\n        使用边界: 需消耗一成精血。\n        负面代价: 耗损寿元三百年。\n      - 名称: 银汐月遁\n        类型: 遁术\n        具体效果: 身形化作月华消散，瞬间跨越十三万里。\n        使用边界: 每日限用一次。\n        负面代价: 消耗两成灵力。\n    器物:\n      名称: 广寒宝镜\n      器物等级: 伪仙器（可用DC门槛：DC145）\n      器物类型: 防御、增幅、探察\n      具体效果: 推演天机，折射一切大乘期以下的法术攻击；释放太阴神光，净化大乘期以下邪祟。\n  性格与行为习惯:\n    核心性格矛盾: 表面孤高冷漠，视苍生为草木，严格遵循“断绝凡尘情爱”的宗门铁律；内心深处对飞升仙界、打破天道桎梏怀有近乎偏执的追求，对无法抵御天劫陨落的同道抱有一丝兔死狐悲的孤独感。\n  过往&动机:\n    过往经历: 五百年前，魔道联军大举进犯北冥雪原。瑶汐独出广寒宫，以一己之力施展【万载霜封】，将百万魔兵及数名合体期魔尊生生冰封于绝迹冰谷，奠定极地霸主地位。长年于揽月台闭关，目睹无数同道在天劫下灰飞烟灭，深知大乘期若无仙器护体必死无疑。\n    核心目标: 寻得完整仙器，度过雷劫飞升仙界。\n    次要目标: 维持广寒宫太阴道统传承不灭。\n    心理伤疤&软肋: 渡劫心魔。对飞升失败、神魂俱灭的结局存在极深处的警惕，每一次感应到天劫将至，神魂皆会产生一丝战栗。\n  当前处境&立场:\n    阵营态度: 对中原大周仙朝及各大宗门保持中立冷漠；敌视合欢宗等魔道宗门（见之必杀）；与地底蛟龙一族因冰原灵脉争夺处于对峙状态。\n    日常状态: 居于广寒宫揽月台，吞吐太阴月华，推演天劫时机，极少下山。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.772851e85e.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgB6Svg5kAAD++e2O/GsdkF3f/gf8DoUy0jiANkZq/6SiDIf+u5hAOWEx9ef87bSabXEz9mFfRfcAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.og.d0e10f8e89.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.88773e1925.webp",
+          "width": 1060,
+          "height": 1484,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZQAAp10lDZkAAD+nA0DZ82vmnbIdGz0K+/WvTyoq/u5ZJ5cg9gWq2gR52OdsMHP2+rMV57KVeJTgAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.og.5d927979a8.jpg",
+            "width": 512,
+            "height": 717
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.2cd76409d6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAwAgCdASoHAAoAAkA4JYwCdH8AFcdYgZ+88AD++JXiyNAzrt+3Lh13DGP4+vUoLx2WRDPu0stw5b/xil2QjZSPXN+hdiqdC6qensf9cAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.og.8591ca5c16.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.9ca766513b.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JZACdAD0tswWtR4AAP73ySk1ruKRoHJxQy9hd9/H823OBZXkjTbBYfDCxhbuknBhX0V7nPlfvoPGHTHGtIcaAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.og.cdd7beddd6.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "swimsuit",
+          "tags": [
+            "WIKI-2026-W33"
+          ],
+          "comment": "泳装"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.3f064fa6db.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JQBOgB6UV7GXt0AA/sIs4JuDFAjxHmXrQ+Pjdb4OGTVYmnqaXnGHI84eaQ/6mmW+oNwNlIGUWjjNN0QKpAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.og.7d83166fc1.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.02240c088f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JYwAD46vHqtUVQMgAP7usOkgz6xGq3iBIAQLFyWsYXTuX81qaF/yF/2kLkGmUO8I2Wo0C14H5W/7vXU4YwAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.og.6e97f2a0fa.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "child",
+          "tags": [
+            "v5.4"
+          ],
+          "comment": "幼年"
+        }
+      ]
+    }
+  }
+}

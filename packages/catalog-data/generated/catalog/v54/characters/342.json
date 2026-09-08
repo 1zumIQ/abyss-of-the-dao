@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 342,
+      "name": "残无心",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：残无心",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "筑基后期",
+      "realmTier": "筑基期",
+      "rawText": "名称：残无心\n称号：八败\n境界：筑基后期\n角色外观\n外貌描述：身形纤细，肤色惨白，半黑半白长发，银色眼眸。常年受病痛与邪气侵蚀，面容憔悴，气质柔弱怯静。身着黑紫色布衣长袍，几乎不露肌肤。\n性格与事迹\n性格：本性善良，胆怯柔弱，习惯退让避祸，却拥有极强的求生欲，越是濒临死亡，越能爆发惊人潜力。偶尔会受邪气影响，性格阴晴不定。\n事迹：南梁贵族世家独女，六岁时因身具邪祟惨遭灭门，被一位大乘期仙医救下，改名“残无心”，收为传承者。十四岁时仙医渡劫飞升，临行前于她识海中留下专属功法，踏上修行之路。\n功法/能力\n灵根：天品·暗灵根\n特殊体质：百邪体——经脉残毁、寿元短暂、百病缠身，吸引世间邪祟，注定薄命。\n主修功法：《百邪体大法》：仙医飞升前专为她编撰的至高大法，可借暗灵根吞噬炼化世间邪祟为己用，却必须时刻承受邪气侵蚀，于死境之中求得一线生机。\n神通\n· 百邪入体：邪气改造丹田，吸纳灵气便可转化各种邪气。\n百邪归一：将体内多种邪气强行融合，以百邪之力归于一身。不同邪气叠加产生远超单一邪气的侵蚀效果，但同时也会承受数倍的邪气反噬。越是接近死亡，此术威力越强。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AE%8B%E6%97%A0%E5%BF%83.image.6fec50d89f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZwCdAD0uGQvngAA/AtaBqWqalcJghw4tMylKttqTSKE2LXGqbeqvIJkgsnCqosYAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AE%8B%E6%97%A0%E5%BF%83.og.3a30cda301.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

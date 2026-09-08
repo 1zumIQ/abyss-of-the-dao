@@ -81,14 +81,14 @@ describe('Catalog Versioning', () => {
       {
         key: 'staged',
         label: 'staged',
-        coreVersion: '5.4.0',
+        coreVersion: '5.5.0',
         sourceFile: 'source.json',
       },
     ];
 
     expect(stagedRegistry.at(-1)?.key).toBe('staged');
     expect(CATALOG_VERSION_POLICY.published).not.toContain('staged');
-    expect(getPublishedVersionKeyByCoreVersion('5.4.0')).toBeUndefined();
+    expect(getPublishedVersionKeyByCoreVersion('5.5.0')).toBeUndefined();
     expect(deriveVersionSelectorOrder(CATALOG_VERSION_POLICY.published)).toEqual(
       [...CATALOG_VERSION_POLICY.published].reverse(),
     );

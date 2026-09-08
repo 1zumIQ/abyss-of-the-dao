@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 69,
+      "name": "林妙音",
+      "aliases": [
+        "音修",
+        "《九天霓裳曲》",
+        "音律入道",
+        "琴音化音刃伤人",
+        "抚平伤痛安抚神魂",
+        "琴声对妖兽有奇效",
+        "《安魂引》天音仙子",
+        "抚琴疗伤不求回报"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：林妙音",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "林妙音:\n  基本信息:\n    姓名: 林妙音\n    灵根品级: 地品\n    灵根属性: 异种风灵根\n    代号/别名: 天音仙子\n    身份: 玄天界游历散修，不依附任何宗门，在底层散修与凡人中声望极高。\n    境界/实力: 化神后期（DC103）；擅长神魂防御、大范围安抚与群体疗愈；近身肉搏与物理防御为明显短板，一旦被高阶体修或剑修近身，处境被动。\n  外貌体态:\n    身高一米六七，墨黑长发半绾清雅云鬓，银蓝珠花流苏簪饰垂落，眉眼温润柔婉，面容清丽娴静，身姿温婉悠然，神色淡然疏雅，兼具音修散修的灵韵清雅与江南烟雨浸染的恬淡疏离气度。\n身着烟蓝鎏银水墨广袖古裙，薄纱裙裾轻扬，银线云纹绣满衣身，衣装晕染烟雨湖山的清浅泠雅质感，宛若抚琴弄乐、以音道入道的江南音修奇女子。\n\n    感官偏好: 偏爱听风声、雨声等自然天籁；厌恶嘈杂、刺耳的金属摩擦声。\n  核心能力:\n    血脉/天赋: 【太音灵体】，天生对声音具有极强感知力，能轻易捕捉到百里内修士的灵力波动与情绪起伏。本能副作用：识海对外界声音过度敏感，若处于杂乱音波中，易引发偏头痛与神识紊乱。\n    神通/招式:\n      - 天籁净心【领域神通】: 以自身为中心展开方圆百里的音域，压制音域内生灵的暴戾、恐惧与心魔。触发条件：持续抚琴；消耗：每息消耗中量神识与灵力；使用边界：对超出自身一个大境界的强者效果极微；代价：施展后神魂会陷入短暂的空洞期。\n      - 九霄琴刃: 拨动琴弦释放无形音刃，直击敌方神魂。触发条件：十指抚琴急奏；消耗：少量灵力与神识；代价：连续使用会使指尖皲裂，精血受损。\n      - 安魂引: 弹奏温和琴音，平复神魂狂暴力量，镇压妖兽凶性。\n      - 幻音入梦: 构筑无形音波梦境，使人在不知不觉中陷入幻象。\n      - 万灵和鸣: 沟通天地万灵，召唤周遭妖兽化解敌意。\n      - 清音渡厄: 短暂稳定濒临崩溃的神魂，压制伤势。\n    器物:\n      名称: 天音古琴\n      等级: 通天灵宝（DC73）\n      类型: 攻防/辅助\n      具体效果: 琴身可抵挡神魂攻击，琴弦射出的音波威能可破开虚空，对神魂有极强的穿透性，能增幅所有音修神通三成威力。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现随和淡泊，不喜争斗，愿意免费为凡人与低阶修士抚琴；但内心深处有着近乎偏执的“护生”执念。面对肆意践踏凡人与低阶修士性命的宗门高阶或强横妖兽，会毫不犹豫地撕开温和面具，以最决绝的杀伐琴音与对方同归于尽。\n\n      - 面对陌生人: 态度温和客气，微微躬身行礼。若对方有伤在身，会主动询问是否需要抚琴调理，但不会透露自己的来历。\n      - 面对普通相识: 谈吐轻柔，会分享一些游历各地的奇闻轶事，保留神识防备。\n      - 面对熟人挚友: 展现出少见的俏皮，会用琴音模仿对方的说话声来打趣，在对方遭遇危机时会毫不犹豫地挡在身前。\n      - 面对仇敌: 眼神平静无波，不发一言，直接调动通天灵宝“天音”，以九霄琴刃和幻音入梦进行神魂绝杀。\n      - 恼怒状态: 眉峰微蹙，不再言语，十指搭在琴弦上按而不发，周身虚空因音波共鸣而出现细微涟漪。\n      - 愉悦状态: 嘴角带着浅浅的弧度，指尖会在衣袖下轻轻敲击，口中轻轻哼唱着乡野小调。\n      - 紧张状态: 呼吸变得缓慢，双眼死死盯着对手的气机变化，抱琴的左手会不由自主地抓紧琴身。\n      - 被戳伤疤: 拨弦的手会有瞬间停顿，导致琴音出现一丝杂音。随后神色恢复平静，不再回答相关问题。\n    爱好、小怪癖、私人执念: 喜欢收集凡俗间的各种特色竹笛与口琴；每到一个新地方，都会去当地的茶馆听凡人说书；执着于将世间所有的悲欢离合都谱写成曲。\n  过往&动机:\n    过往经历: 幼时曾是凡俗琴女，家乡遭遇高阶修士斗法波及，全城凡人沦为余波下的飞灰，唯独她因身怀太音灵体，在废墟中抱琴感悟音律而侥幸活下。此后独自摸索修仙，深知低阶修士与凡人在高阶修士眼中的卑微，故而立誓以琴音守护弱者。曾于兽潮中弹奏《安魂引》平息数万妖兽暴乱救下仙城，也曾以琴音化解妖王戾气使其放弃杀戮。\n    核心目标: 践行“万灵和平”的道途，用琴音消弭修仙界的无端杀戮。\n    心理伤疤&软肋: 无法看到凡人或低阶修士被高阶存在如蝼蚁般随意虐杀，一旦目睹此类场景，其理智极易被童年阴影激发，不惜跨阶死斗。\n  当前处境&立场:\n    阵营态度: 对玄天界各大宗门保持高度警惕与疏离，认为宗门垄断资源是修仙界杀戮不断的根源；对散修与凡人持绝对的同情与亲近立场。\n    日常状态: 游历于各个凡人城镇与混乱的散修聚集地，免费抚琴疗伤，暗中化解各方势力的局部冲突。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.98d4855e84.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZwAAvxQ9YqIAAD++EUFWOwaxR1M/j7tfqRAhc13P7NEEQHVYieAyt1Uhl5VdDV35eFh53zIDaQUAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.og.309e7ca31c.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.e9d1c35785.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACQAQCdASoHAAoAAkA4JaQAApn5qSAA/rfv46b+51s9KFj1U5AaYYqYnKdyLindQdMfEu1j/kGzUA0NXflZ9eCR5vxz1oE5QAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.og.2ac2c06e6d.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.ea24cf5084.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JYgC7AD5jVt0HiAA/t3tCLIvZkc+XLPKfG4oAhxB1InuyZUgv0ztY6llDz9DTKmYBMxNJjpD+oE8HcqXLwBejmcgAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.og.2d5efcf772.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.23eb51ee4f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoHAAoAAkA4JZgCdAEOuwSAAP78vfod8fSovjtvE72+5edVrGf/hLfLMhHzv8fZK5E7yLjHRufMVnY62wsTgAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.og.c9463cbe18.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 96,
+      "name": "孔灵月",
+      "aliases": [
+        "孔雀",
+        "五色孔雀王族",
+        "五色孔雀"
+      ],
+      "enabled": true,
+      "sourceComment": "妖族人物：孔灵月",
+      "affiliation": "五色孔雀族",
+      "affiliations": [
+        "五色孔雀族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "八阶初期妖帝",
+      "realmTier": "大乘期",
+      "rawText": "孔灵月:\n  基本信息:\n    姓名: 孔灵月\n    代号/别名: 五色孔雀族长\n    身份: 东极青木域南部落凤坡五色谷执掌者，五色孔雀一族领袖。游离于人族大周仙朝与蜀山剑门之外，占据五行矿脉，处于多方妖族与人族势力博弈的中心。\n    境界/实力: 八阶初期妖帝（等同于人族大乘初期）；极擅长五行法则、法宝克制、领域压制；不擅长神魂防御与无形幻术，对物理钝击抗性较弱。\n\n  外貌:\n  身高173cm，头颅翠色长发盘作高髻，头戴镶满彩宝鎏金雀羽冠冕，额间点有艳色灵印，面庞绮丽华贵，金瞳潋滟魅惑，身姿丰艳雍容，神色矜傲冶艳，兼具百鸟之主的华美贵气与妖帝睥睨众生的慑人气度。\n 身着五彩雀羽鎏金华裙，衣身缀满宝石雀眼纹样，金链珠络缠绕肩颈臂腕，彩羽流光萦绕衣袂，宛若艳冠万禽、执掌孔雀一族的妖帝。\n\n  生理&本能特征:\n    种族本能: 灵力或情绪产生剧烈波动时，身后会显化万丈五彩神羽虚影。\n\n  核心能力:\n    血脉/天赋: 【五色神光孔雀血脉】，天生与天地五行法则共鸣，能直接抽取虚空中的五行灵力。本能副作用：对非五行属性（如纯粹肉身力量、神魂异术）的感知度较低。\n    主修功法: 《五彩神羽经》，孔雀族皇脉秘典，以五行本源淬炼妖躯，使肉身强度堪比同阶防御法宝。\n    神通/招式:\n      - 五色神光: 释放青、黄、赤、白、黑五色神辉。触发条件：对方祭出五行属性的法宝或施展五行术法；消耗：两成灵力与一成神识；边界：无法刷落非五行属性的奇门器物；代价：连续使用会导致体内五行失衡，经脉产生刺痛。\n      - 五行天幕: 展开五色领域，调动天地五行之力。触发条件：身处五行灵气充沛之地；消耗：持续消耗灵力；边界：在无灵之地或单一属性极端之地（如无尽沙海）威能减半；代价：领域维持期间无法移动位置。\n      - 神羽幻界: 洒落万千五彩神羽，构筑虚实交错的幻境。触发条件：挥动五光宝扇；消耗：一成精血与三成神识；边界：对神魂强度高于自身的对手无效；代价：幻境破裂时，自身神魂会遭受对等反噬。\n      - 乾坤易位: 借五行之力瞬间转换自身位置。触发条件：感知到致命攻击临身；消耗：半成灵力；边界：无法跨越空间禁制；代价：施展后肉身会有短暂的僵直。\n      - 孔雀开屏: 显化五彩神羽，释放毁灭光华。触发条件：自身灵力处于充盈状态；消耗：五成灵力；边界：攻击范围固定，无法进行精准单体锁定；代价：施展后会进入三个时辰的虚弱状态。\n      - 五灵封禁: 以五行本源凝聚封印之力。触发条件：对方处于被动防御状态；消耗：三成灵力；边界：无法封禁超出自身境界的灵力运转；代价：封印期间必须持续注入灵力维持。\n    器物:\n      名称: 五光宝扇\n      等级: 伪仙器\n      类型: 攻防/辅助\n      具体效果: 由自身五根本命尾羽炼制，可增幅五色神光两成威能，扇动时可释放五行神辉抵挡同阶攻击。\n\n  性格与行为习惯:\n    核心性格矛盾: 对外表现出对低阶修士、寻常俗物的彻底漠视与慵懒，不愿为无意义之事动用灵力；内心则对五行资源的垄断执着，对任何试图染指五色谷矿脉或挑衅其威严的生灵，会以最直接、最残暴的手段进行抹杀，绝不留情。\n\n  过往&动机:\n    过往经历: 执掌五色谷数千载，曾有蜀山剑门长老率众侵入落凤坡挑衅，孔灵月以五色神光将其本命飞剑强行刷落，使蜀山剑门在中央神州颜面尽失。此后建立五彩神珍阁，搜罗天下五行奇珍，长年处于各方势力的窥伺与防备之中。\n    核心目标: 提纯自身五行血脉，将五色神光淬炼至先天法则层次，突破至九阶（准真灵境）。\n    次要目标: 确保五色谷的五行矿脉不被外族染指。\n    心理伤疤&软肋: 提及族中曾经陨落的先祖，或看到与当年围剿孔雀一族相关的上古阵法标识时，情绪会产生剧烈波动。\n\n  当前处境&立场:\n    阵营态度: 对人族大周仙朝与蜀山剑门保持敌视与戒备；对西北神猿族等邻近大族维持互不侵犯的中立立场。底线：绝不容许外族修士踏入落凤坡两百亿里地界一步，违者必杀。\n    日常状态: 盘踞于五色谷琉璃鸟巢中闭关修行，定期巡视五色灵瘴，审查五彩神珍阁的藏品，极少在外人面前现身。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.6601c738f1.webp",
+          "width": 1189,
+          "height": 1323,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoJAAoAAkA4JYwCdAYt9bY6PYgA/ubQqaV5PdYDrod49Xz8SyYIkqUlmkzAQm0y0Z3dzKxoKqcwdJVI2V5rMbb9azIyb/4Cpj886pwA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.og.f486f668a7.jpg",
+            "width": 512,
+            "height": 570
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.abd212eff7.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JYwCdAD0TAM0qtIAAP731/YO+oU+ZPd+jDKiuLix/1M6+sWCvVG5e18epkpZN3RVn3IpQwozdXOATmJ2eKpQYAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.og.bbc18f14e0.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.61952afd94.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JYwCdAD0or5zeYAAAP14z0SbjiPBIBpsu7EYuy20aCf7j7SNOY6A+it899gDzZWux7XAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.og.49719af4cc.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.e028eae894.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JYwCdAEOvFc1EAD+9MWHDWBaCz/uxR378xgQLN4AF7VxxsrhsxlmpNKnphh4qmgEZEQyWVfGJLbSZGAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.og.09584116c8.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.784c0ae4f1.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAQCdASoHAAoAAkA4JYwCdAEPDXAQYYAA/u0hf4PFWKSZcRBvKsfiPzA0f0gqXAk8s32k1IUbze+ag4V3G9VJDDZMdHlMt+UIoIWHIQMuAoTcJAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.og.ec73d5e43c.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.65361c6797.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZQCdAEPAujktAAA/vShVhpbbA8oRIuBi3rFkQgniJlZ0yWnjJ/HnROHV2aAB4YBmvd0AROwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.og.b9101f8e8a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

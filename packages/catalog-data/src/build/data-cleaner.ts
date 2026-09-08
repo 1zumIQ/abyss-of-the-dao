@@ -85,6 +85,7 @@ type ParsedFieldName =
   | '名称'
   | '别名'
   | '宗门/势力'
+  | '身份'
   | '性别'
   | '世界'
   | '境界';
@@ -106,18 +107,19 @@ const fieldAliases = new Map<string, ParsedFieldName | undefined>([
   ['所属势力', '宗门/势力'],
   ['所属', '宗门/势力'],
   ['阵营', '宗门/势力'],
-  ['身份', '宗门/势力'],
-  ['身份/称号', '宗门/势力'],
-  ['身份称号', '宗门/势力'],
-  ['称号', '宗门/势力'],
-  ['职位', '宗门/势力'],
-  ['职业', '宗门/势力'],
-  ['地位', '宗门/势力'],
-  ['宗门地位', '宗门/势力'],
+  ['身份', '身份'],
+  ['身份/称号', '身份'],
+  ['身份称号', '身份'],
+  ['称号', '身份'],
+  ['职位', '身份'],
+  ['职业', '身份'],
+  ['地位', '身份'],
+  ['宗门地位', '身份'],
   ['性别', '性别'],
   ['世界', '世界'],
   ['所在世界', '世界'],
   ['境界', '境界'],
+  ['境界/实力', '境界'],
   ['修为', '境界'],
   ['实力等级', '境界'],
   ['等级', '境界'],
@@ -768,10 +770,13 @@ export function parseCharacterEntry(
     ...((fields['别名'] ?? []).flatMap(splitAliases).filter((alias) => alias !== name)),
   ]);
   const realm = normalizeRealmValue(firstNonEmpty(fields['境界']));
-  const rawAffiliation = firstNonEmpty(fields['宗门/势力']);
+  const explicitAffiliation = firstNonEmpty(fields['宗门/势力']);
+  const identity = firstNonEmpty(fields['身份']);
   const explicitGender = normalizeGender(firstNonEmpty(fields['性别']));
   const mappedAffiliations = getOwnRecordValue(affiliationMap, name) ?? [];
-  const rawAffiliations = cleanupAffiliations(rawAffiliation, knownFactions);
+  const rawAffiliations = explicitAffiliation
+    ? cleanupAffiliations(explicitAffiliation, knownFactions)
+    : extractIdentityAffiliations(identity, knownFactions);
   const affiliations = uniqueStrings([
     ...(mappedAffiliations.length > 0 ? rawAffiliations.filter((affiliation) => isKnownAffiliation(affiliation, knownFactions)) : rawAffiliations),
     ...mappedAffiliations,
@@ -895,7 +900,10 @@ function extractFields(content: string): Record<string, string[]> {
 
     const start = (match.index ?? 0) + match[0].length;
     const end = matches[index + 1]?.index ?? content.length;
-    const value = normalizeFieldValue(content.slice(start, end), fieldName);
+    const rawValue = content.slice(start, end);
+    // The combined field appends combat analysis after the actual realm.
+    const fieldValue = label === '境界/实力' ? rawValue.split(/[。；;]/u, 1)[0]! : rawValue;
+    const value = normalizeFieldValue(fieldValue, fieldName);
     if (!value) continue;
     fields[fieldName] = [...(fields[fieldName] ?? []), value];
   }
@@ -1120,6 +1128,8 @@ export function extractKnownFactions(entries: RawEntry[]): string[] {
 /** Title/position suffixes that follow a faction name */
 const positionSuffixes = /(?:之主|宗主|宫主|掌门|掌教|阁主|门主|圣女|佛女|长老|大长老|太上长老|首座|执法长老|传功长老|外交长老|刑罚长老|大师姐|小师妹|弟子|内门弟子|外门弟子|亲传|大小姐|侍女|贴身侍女|理事|执事|外务执事|公主|圣子|帝女|女王|王女|少主|族长|大祭司|统领|监军|国主|皇帝|太后|大帝|神女|神将|仙官|宗主亲传|圣魂女|谷主|总楼主|堂主)$/;
 
+const broadPositionSuffixes = /(?:最高领袖|现任宫主|首席大弟子|执剑神将|掌灯小仙官|内门弟子|外门弟子|护宗神兽|天骄|长老之一)$/;
+
 /**
  * Clean up a raw affiliation string to extract just the faction name.
  * Priority: match known faction → strip position suffix → take first segment → truncate.
@@ -1156,7 +1166,7 @@ export function cleanupAffiliations(raw: string, knownFactions: string[]): strin
   }
 
   // 3. Try broader suffix stripping (e.g., 最高领袖, 现任宫主)
-  const broadStripped = firstSegment.replace(/(?:最高领袖|现任宫主|首席大弟子|执剑神将|掌灯小仙官|内门弟子|外门弟子|护宗神兽|天骄|长老之一)$/, '');
+  const broadStripped = firstSegment.replace(broadPositionSuffixes, '');
   if (broadStripped !== firstSegment && broadStripped.length >= 2 && broadStripped.length <= 8) {
     return [broadStripped];
   }
@@ -1173,6 +1183,27 @@ export function cleanupAffiliations(raw: string, knownFactions: string[]): strin
 
   // 6. Last resort: truncate to first segment but cap length
   return [firstSegment.slice(0, 10)];
+}
+
+/** Identity prose is evidence only for its opening affiliation statement. */
+function extractIdentityAffiliations(raw: string, knownFactions: string[]): string[] {
+  const statement = raw.replace(/[（(][^）)]*[）)]/gu, '')
+    .replace(/[•·*]/gu, '')
+    .split(/[。；;]/u, 1)[0] ?? '';
+  const segments = statement.split(/[，,\n]/u)
+    .map(normalizeInlineText)
+    .filter((segment) => segment && !/^(?:曾|原为|原属|前任|与|同|和|游离|被|应对|抵御|抗衡|对抗)/u.test(segment))
+    .flatMap((segment) => segment.split(/[、/／+]/u).map(normalizeInlineText));
+  const found = segments.flatMap((segment) => findKnownFactionsInText(segment, knownFactions));
+  if (found.length > 0) return uniqueStrings(found);
+
+  // A title or profession alone is not a faction; never truncate it into one.
+  return uniqueStrings(segments.flatMap((segment) => {
+    const faction = segment.replace(positionSuffixes, '').replace(broadPositionSuffixes, '');
+    return faction !== segment && /(?:宗|门|宫|阁|谷|寺|楼|族|盟|国|朝|庭|岛|府|殿)$/u.test(faction)
+      ? [faction]
+      : segment === '散修' ? [segment] : [];
+  }));
 }
 
 function addMappedAffiliations(map: AffiliationMap, name: string, affiliations: string[]): void {

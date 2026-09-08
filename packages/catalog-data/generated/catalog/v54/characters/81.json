@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 81,
+      "name": "姬紫月",
+      "aliases": [
+        "永宁公主",
+        "神策军监军",
+        "紫色帝气",
+        "紫绶仙衣",
+        "大周皇室明珠",
+        "淡紫色流仙裙",
+        "流云丝带",
+        "古灵精怪",
+        "紫衣女侠",
+        "溜出神都游历江湖",
+        "惩治恶少",
+        "向往宗门逍遥"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：姬紫月",
+      "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神中期",
+      "realmTier": "化神期",
+      "rawText": "姬紫月:\n  基本信息:\n    姓名: 姬紫月\n    灵根品级: 天品\n    灵根属性: 五行土、金双属性灵根\n    代号/别名: 永宁公主、紫衣女侠、神策军监军\n    身份: 大周仙朝皇帝姬昊天之女，神策军监军。名义上是深受宠爱的帝女，实质上在大周皇室与天下宗门的博弈中，常被视作稳固皇权气运的棋子，肩负着监视边境军权与宗门动向的职责。\n    境界/实力: 化神中期。天生拥有紫薇帝气，气运深厚。擅长净化、防御与气运流转类神通，身法诡异。短板在于缺乏爆发性的毁灭杀伐手段，且正面死斗经验弱于同阶散修。\n\n  外貌:\n    身高一米七零，头颅乌黑如云，发髻遍缀紫花鎏金饰件，额间凝着浅淡花钿，面庞柔媚妍丽，眼波流转温婉含情，身姿窈窕绰约，神色嫣然浅笑，兼具贵胄温婉与执掌军权的飒爽英锐气度。\n 身着淡紫薄纱绣金长裙，衣料轻盈莹润，金纹缕络点缀裙衫，华美珠饰垂坠耳畔，宛若风华绝代、手握兵权的永宁公主。\n\n  核心能力:\n    血脉/天赋: 【紫色帝气】，天生拥有紫薇气运加持，万邪难侵，对天地灵力的亲和度极高，修炼几乎无瓶颈。本能副作用：气运虽强，但容易招致心怀叵测之人的觊觎与掠夺，且容易因过于顺遂而低估人心险恶。\n    神通/招式:\n      - 紫薇护命: 消耗三成灵力与两成神识，引动紫薇帝气结成护体金芒。效果：硬抗一次致命的物理或神魂攻击，并将攻击者震退十丈。代价：施展后自身气运在接下来的三天内陷入低谷，极易遭遇意外倒霉事件。\n      - 紫霞万丈: 消耗两成灵力，释放万道紫色霞光。效果：净化方圆百里内的魔气与毒瘴，压制敌方两成灵力运转。消耗：每次维持需要消耗半成灵力/十个呼吸。\n      - 帝星临世: 消耗四成灵力，在头顶凝聚帝星虚影。效果：临时提升一个小境界的战力，并豁免一切化神期以下的精神控制。限制：持续时间仅限半个时辰，事后虚弱三个时辰。\n      - 流云幻步: 消耗一成灵力。效果：肉身融入天地灵气，化作一道紫云，瞬息挪移至五百里之外，无视大部分物理障碍。代价：在空间不稳定的区域施展容易遭到空间乱流割伤。\n      - 紫绶封天: 催动紫绶仙衣。效果：释放出紫色禁制，锁死方圆十里内的空间，封禁元婴期以下修士的遁术。消耗：每维持十个呼吸消耗一成灵力。\n      - 福缘天佑: 被动神通。效果：在遭遇生死危机时，直觉会产生强烈预警，并引导其在千钧一发之际寻得生路。\n    器物:\n      名称: 紫绶仙衣\n      等级: 极品通天灵宝\n      类型: 防御、辅助、辟邪\n      效果: 由皇室秘法用万年冰蚕丝与紫薇帝气淬炼而成。佩戴时可水火不侵，万邪难避。能够自主吸收外界灵力抵消受到的法术伤害，并能源源不断地滋养修士的元神。\n\n  性格与行为习惯:\n    核心性格矛盾: 外在表现得活泼随性，游历民间时毫无皇家架子，极易与散修、凡人打成一片，向往江湖的快意恩仇；但内心深处有着极强的皇族骄傲与责任感。一旦涉及大周尊严或社稷安危，她会瞬间展露出不容置疑的皇家威仪与冷酷手腕，绝不允许任何人践踏皇权。\n    爱好、小怪癖、私人执念: 喜欢化名“紫衣女侠”在茶馆听说书人讲江湖逸闻；讨厌别人弄脏她的流仙裙；喜欢收集各种民间的精巧机关木偶，并在夜深人静时独自拆解研究，以此作为宣泄皇室沉重压力的手段。\n\n  过往&动机:\n    过往经历: 幼时天生紫薇帝气，被皇室寄予厚望，但也因此失去了童年的自由，常年被圈禁在钦天监与深宫中修炼。少年时曾偷偷溜出神都，化名“紫衣女侠”惩治恶徒，体验到了短暂的江湖快意。后被召回，任命为神策军监军，开始接触大周残酷的边境战争与朝堂算计。在经历了几次血腥的叛乱平定后，她深知权力的残酷，但为了保护母后与大周的安宁，不得不将那份单纯的江湖梦深埋心底。\n    核心目标: 突破至炼虚期，掌握真正的天地法则，以此获得在大周皇室中绝对的话语权，摆脱沦为联姻工具的命运。\n    次要目标: 护持神策军边境安宁，寻找能够彻底净化体内帝气胀痛隐疾的古方。\n\n  当前处境&立场:\n    阵营态度: 对大周仙朝与父皇、母后绝对忠诚；对昆仑道门与蜀山剑门等游离于皇权之外的宗门持戒备与监视态度；对魔修与邪祟持坚决斩杀立场。\n    日常状态: 游走于神策军大营与神都之间，偶尔会化装成散修前往中州各处的坊市，暗中打探宗门动向，寻找传说中的古丹方。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp",
+          "width": 1199,
+          "height": 1312,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoJAAoAAkA4JYgC7AEPAaCVTVUAAP71+ZLwgIzpnkHXf438Zz3DYfHWmJX0ts5+37nbmA5A4Tb8TYTGztbIujjwZUjVpQAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.a906a300f9.jpg",
+            "width": 512,
+            "height": 560
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.615f86a05f.webp",
+          "width": 1149,
+          "height": 1369,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoIAAoAAkA4JQBdgB6TO1smAAD+C6+HXq5n56aQz4YJOZNI6kQ81nDBW54UYJ9dIZXr0Pge/+nA96hzvMtBrU5ZAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.4321db7d3a.jpg",
+            "width": 512,
+            "height": 610
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.492a42d589.webp",
+          "width": 880,
+          "height": 1184,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JbACdAEO6nFyQAD+8zgkaDKrKVHnnJQm4+0BxhmAzasDZ4KIGPvk62agtdkg2evWmEURr/8byAX3L/8qw7B/O7M63AAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.39aebbfc20.jpg",
+            "width": 512,
+            "height": 689
+          },
+          "theme": "wedding",
+          "tags": [
+            "WIKI-2026-W32"
+          ],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.03731db556.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JaACdAEegcWVCpwgAP7m9+ZK3Bt1Q6+5prQ0wCRW8vOi98ve3BAjwl9uMudjRyI5+7BkHK8c9LqRQN5mhVEtfTmuoTRg2gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.46958d9db9.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

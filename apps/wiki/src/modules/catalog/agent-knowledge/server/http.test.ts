@@ -6,6 +6,7 @@ import {
   type AgentKnowledgeSearchInput,
 } from '@daoyuan/catalog/agent-knowledge';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 
 import { getWikiAgentKnowledgeSearchResponse } from './http';
 import { WikiAgentKnowledgeSearchUnavailableError } from './search';
@@ -39,7 +40,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     expect(search).toHaveBeenCalledWith({
       query: 'é境',
       scope: 'all',
-      version: 'v53',
+      version: DEFAULT_VERSION_KEY,
       limit: 5,
     }, expect.any(Request));
     await expect(response.json()).resolves.toEqual({
@@ -47,7 +48,7 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
       data: {
         query: 'é境',
         scope: 'all',
-        version: 'v53',
+        version: DEFAULT_VERSION_KEY,
         results: [],
       },
     });

@@ -16,6 +16,7 @@ function getPublishedCardManifestLoader(): PublishedCardManifestLoader {
     '5.1.0': async () => (await import('./published-manifests/v51')).default,
     '5.2.0': async () => (await import('./published-manifests/v52')).default,
     '5.3.0': async () => (await import('./published-manifests/v53')).default,
+    '5.4.0': async () => (await import('./published-manifests/v54')).default,
   } satisfies Record<CardManifestCoreVersion, PublishedCardManifestSource>);
   return publishedCardManifestLoader;
 }

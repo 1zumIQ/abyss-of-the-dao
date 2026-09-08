@@ -4,7 +4,7 @@
  * dependencies so generated browser projections can reuse the same authority.
  */
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
-  coreVersions: Object.freeze(['5.2.0', '5.3.0'] as const),
+  coreVersions: Object.freeze(['5.2.0', '5.3.0', '5.4.0'] as const),
   componentIds: Object.freeze({
     legacy: 'daoyuan.regex.legacy_character_injection',
     workshop: 'daoyuan.regex.workshop_character_injection',

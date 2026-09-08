@@ -34,7 +34,7 @@ describe('generated modal assets manifest', () => {
       version: 'v52',
       canonicalName: '玄曦',
       matchedBy: 'name',
-      versionsWithCharacter: ['v53'],
+      versionsWithCharacter: ['v53', 'v54'],
     });
     expect(resolveModalCharacterAssetData('v53', '不存在的人物')).toBeNull();
     for (const inheritedName of ['toString', 'constructor', '__proto__']) {
@@ -46,5 +46,6 @@ describe('generated modal assets manifest', () => {
     const params = getAllModalCharacterAssetRouteParams();
     expect(params).toContainEqual({ version: 'v53', name: '林若悠' });
     expect(params).not.toContainEqual({ version: 'v53', name: '玉灵宫圣女' });
+    expect(params).toContainEqual({ version: 'v54', name: '萝敏' });
   });
 });

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 351,
+      "name": "苏灵素",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：苏灵素",
+      "affiliation": "散修、九尾天狐族",
+      "affiliations": [
+        "散修",
+        "九尾天狐族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "金丹中期",
+      "realmTier": "金丹期",
+      "rawText": "姓名：苏灵素\n种族：人族（青丘九尾天狐族长养女）\n身份：青丘养女；云游符医\n境界：金丹中期\n灵根：乙木生灵根，天生对生灵之气极为敏感。\n功法/能力\n《灵狐天符》：天生符法，符文吸纳灵狐之气，化为守护与治愈之力，祭出后如活物自主追踪目标。\n《治愈符阵》：以精血绘制，瞬息愈合伤口、驱散邪毒，曾将濒死之人拉回。\n《天狐守护咒》：梦中灵狐赋予的守护印记，召唤天狐虚影抵挡致命一击，每日仅一次。\n《灵踪渡》：从灵狐潜行中悟出的瞬身术，化白狐虚影穿梭至目标身旁，救人于瞬息。\n\n外貌：身形娇小，银白长发松松束起，琥珀色杏眼微挑，笑起来有几分狐狸相的狡黠。无尾无耳——这在青丘是最明显的异类标志。常穿月白色轻裘，腰间挂着三个鼓鼓囊囊的符袋，目光习惯性游移观察周围。\n\n性格：外柔内刚，表面温和爱笑，触及底线便暗中较劲到底；重情护短，认定之人无论如何都护；机灵狡黠，在狐族长大练就了看透人心的眼力；恩怨分明，有债必偿。\n\n事迹\n雪夜被遗弃青丘，野狐以体温相护，九尾天狐族长惊异之下亲自收养，赐名“苏灵素”。\n身为青丘唯一无尾无狐族血脉之人，幼年被问“尾巴藏哪了”，笑答“本来就没有”，转身攥紧拳头。\n狐族不用符箓，她却天生会画。族长见她三岁画出第一道护罩，沉默道：“这条路，你自己走。”\n成年后云游行医，不涉纷争，不站人族妖族、正道魔教，只站身边人。手段与归途，皆是青丘教会她的。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%B5%E7%B4%A0.image.6a377cfb98.webp",
+          "width": 1214,
+          "height": 1295,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoJAAoAAkA4JZQC7AD5i7ImOgbAAP7mwFXt6m+AZwh3zo3ICmCFRaa4BeqGxXiPZAixqQDq1+Hs3crykt2O3FHPQQvpgAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%B5%E7%B4%A0.og.e97b951eff.jpg",
+            "width": 512,
+            "height": 546
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

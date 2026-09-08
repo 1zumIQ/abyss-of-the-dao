@@ -53,6 +53,7 @@ describe('reviewed built-in entry registry', () => {
       'daoyuan.character.桃幽',
       'daoyuan.character.颜小落',
       'daoyuan.character.桃夭诺',
+      'daoyuan.character.谭茜',
     ]);
   });
 
@@ -99,6 +100,12 @@ describe('reviewed built-in entry registry', () => {
           sourceId: '1a17b0eb-48a4-43a7-bcd2-0160eb72465f',
         }),
       }),
+      expect.objectContaining({
+        catalogVersions: ['v54'],
+        sourceLocator: expect.objectContaining({
+          sourceId: 'b3401833-e93e-4c76-92ff-2220083959d0',
+        }),
+      }),
     ]);
     expect(characterCreator?.bindings).toEqual([
       expect.objectContaining({
@@ -111,6 +118,12 @@ describe('reviewed built-in entry registry', () => {
         catalogVersions: ['v50', 'v51', 'v52'],
         sourceLocator: expect.objectContaining({
           sourceId: '525b64bd-cb0c-4bc4-886d-fdd8d0a1c428',
+        }),
+      }),
+      expect.objectContaining({
+        catalogVersions: ['v54'],
+        sourceLocator: expect.objectContaining({
+          sourceId: '86184967-d9de-4918-bee1-da2af0ed860d',
         }),
       }),
     ]);
@@ -193,7 +206,7 @@ describe('reviewed built-in entry registry', () => {
       expect(members(catalogVersion, 'daoyuan.regex.core.mvu.statusbar'))
         .toEqual(new Set([
           ...statusbarEntries,
-          ...(catalogVersion === 'v53'
+          ...((catalogVersion === 'v53' || catalogVersion === 'v54')
             ? ['daoyuan.regex.吃鱼_mvu状态栏_v1_9_5']
             : []),
         ]));
@@ -201,10 +214,11 @@ describe('reviewed built-in entry registry', () => {
     for (const catalogVersion of ['v50', 'v51'] as const) {
       expect(members(catalogVersion, 'daoyuan.聚宝乾坤')).toEqual(treasureEntries);
     }
-    for (const catalogVersion of ['v52', 'v53'] as const) {
+    for (const catalogVersion of ['v52', 'v53', 'v54'] as const) {
       expect(members(catalogVersion, 'daoyuan.聚宝乾坤')).toEqual(new Set([
         ...treasureEntries,
         'daoyuan.character.百铃',
+        ...(catalogVersion === 'v54' ? ['daoyuan.character.谭茜'] : []),
       ]));
       expect(members(catalogVersion, 'daoyuan.桃花灼灼')).toEqual(new Set([
         'daoyuan.worldbook.势力详情_桃花宗',
@@ -381,7 +395,7 @@ describe('reviewed built-in entry registry', () => {
       const sourceEntries = manifest.entries.filter(
         (entry) => entry.provenance === 'source-backed',
       );
-      const generatedEntryCount = catalogVersion === 'v52' || catalogVersion === 'v53'
+      const generatedEntryCount = catalogVersion === 'v52' || catalogVersion === 'v53' || catalogVersion === 'v54'
         ? 8
         : 0;
 
@@ -451,6 +465,30 @@ describe('reviewed built-in entry registry', () => {
     expect(candidate.reviewState).toBe('candidate');
     expect(candidate.entries.length).toBeGreaterThan(0);
     expect(builtinEntryRegistrySchemaV1.safeParse(candidate).success).toBe(false);
+  });
+
+  it('preserves v54 renamed identities but gives a repurposed source slot a new identity', () => {
+    const manifests = (['v53', 'v54'] as const).map((version) => (
+      buildCardManifestFromSource(
+        readSource(version),
+        createReviewedCardManifestSourcePlan(readSource(version), version),
+      ).data
+    ));
+    const entryAt = (versionIndex: number, sourceId: number) => (
+      manifests[versionIndex]!.entries.find((entry) => (
+        entry.provenance === 'source-backed'
+        && entry.sourceBinding.sourceType === 'worldbook'
+        && entry.sourceBinding.sourceId === sourceId
+      ))
+    );
+
+    expect(entryAt(1, 116)?.entryId).toBe(entryAt(0, 116)?.entryId);
+    expect(entryAt(1, 144)?.entryId).toBe(entryAt(0, 144)?.entryId);
+    expect(entryAt(1, 319)).toMatchObject({
+      entryId: 'daoyuan.worldbook.生成类',
+      sourceBinding: { sourceName: '—— 生成类 ——' },
+    });
+    expect(entryAt(1, 319)?.entryId).not.toBe(entryAt(0, 319)?.entryId);
   });
 
   it('fails closed when an exact reviewed locator drifts', () => {

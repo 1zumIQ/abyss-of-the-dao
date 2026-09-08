@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 39,
+      "name": "阴罗",
+      "aliases": [
+        "尸魔宗大长老",
+        "主管内务",
+        "夺魂炼尸",
+        "抽取神魂注尸身",
+        "炼制魂尸"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：阴罗长老",
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "阴罗:\n  基本信息:\n    姓名: 阴罗\n    灵根品级: 地品\n    灵根属性: 五行土、火双属性灵根\n    代号/别名: 尸魔宗内务大长老、阴罗老祖\n    身份: 尸魔宗元老，执掌宗内万骸谷、刑堂及资源分配。属于宗内本土保守势力首脑，与宗主幽悦明争暗斗，意图掌控宗门大权以夺取天道气运。\n    境界/实力: 合体后期。元神强度极高，堪比大乘初期；短板在于肉身干瘪衰败，难以承受纯阳清心法宝正面轰击。\n  外貌:\n面容枯槁皱缩，老态深重，灰白发丝束成发髻，几缕乱发垂落。狭长浑浊的眼透着阴诡，嘴角挂着狡诈浅笑，灰白长须垂于胸前。\n 旧暗破损的玄色道袍，衣边泛旧鎏金纹饰，布料陈旧磨损。指尖枯瘦如爪，一身阴戾死气，是城府深沉的尸魔宗长老。\n  核心能力:\n    血脉/天赋:\n      名称: 万骸听令\n      效果: 天生对死气、残魂具有极强亲和力，能无视低阶尸骸的元神抗性直接建立神魂烙印。\n      副作用: 神魂长年受死气侵蚀，性格日渐冷酷自私，且每百年必须经历一次元神尸火反噬。\n    神通/招式:\n      - 名称: 夺魂炼尸\n        分类: 本命神通\n        触发条件: 目标处于濒死状态，或元神强度低于自身三成。\n        效果: 强行抽取目标神魂，将其连同肉身炼制成保留生前五成神通的精炼魂尸。\n        消耗: 自身一成元神本源。\n        代价: 每次使用会沾染目标生前的一丝因果业力，加重下一次天劫的威力。\n      - 名称: 腐神怨瘴\n        分类: 攻击神通\n        触发条件: 调动周身尸气与怨力。\n        效果: 释放方圆百丈的灰色瘴雾，侵蚀敌人肉身，并扰乱其识海，引诱心魔。\n        消耗: 海量尸气。\n        代价: 施展后自身肉身衰败速度加快，需补充生灵精血。\n      - 名称: 蚀神咒钉\n        分类: 暗算秘术\n        触发条件: 获得目标的一缕气息或精血。\n        效果: 以元神之力凝聚无形咒钉，潜伏于目标识海，每日缓慢蚕食其元神。\n        消耗: 持续消耗神识。\n        代价: 若被对方高阶修士察觉并强行拔除，自身元神将遭受反噬，境界不稳。\n      - 名称: 魂狱封灵\n        分类: 底牌神通\n        触发条件: 自身元神完全显化。\n        效果: 构筑方圆千丈的神魂囚笼，断绝天地灵气，直接禁锢囚笼内所有修士的元神。\n        消耗: 五成元神力量。\n        代价: 施展后元神陷入虚弱期，百年内无法全力出手。\n    器物:\n      - 名称: 白骨封魂戒\n        等级: 先天灵宝\n        类型: 辅助/储存类\n        具体效果: 内部自成一片极阴空间，可容纳、温养上万具高阶尸骸与残魂，并能增幅尸魔类神通三成威力。\n  性格与行为习惯:\n    核心性格矛盾: 对外展现出绝对的冷酷与对宗门规矩的漠视，视低阶弟子为草芥；内里自私且多疑，任何决定皆以自身渡劫、延寿为唯一考量。扶植“鬼公子”并非出于祖孙温情，而是觊觎其“九阴魂体”，欲将其培养至合体期后，作为自己突破大乘期、抵挡九天神雷的“替劫傀儡”。\n  过往&动机:\n    过往经历: 曾是尸魔宗上一代惊才绝艳的天骄，因在一次探索上古仙人遗迹中，被正道修士用纯阳至宝重创肉身根基，导致此后数千年只能转修神魂炼尸之法，从此对正道及纯阳功法怀有极深怨恨。在宗门内潜伏数千年，一步步爬上大长老之位，暗中培植势力。\n    核心目标: 夺取宗门掌控权，开启“万骸大阵”吞噬宗门积攒万年的阴魂气运，强行突破至大乘期，重塑肉身。\n    次要目标: 压制圣女凌月，防止其背后的纯阳血脉（或克制魔功的特质）觉醒，干扰自己的突破大计。\n    心理伤疤&软肋: 提及当年遗迹之战，以及自身肉身无法修复的缺陷，会使其道心产生瞬间的暴虐波动。\n  当前处境&立场:\n    阵营态度: 对宗主幽悦处于貌合神离的敌对状态；对圣女凌月采取暗中试探与打压的态度；对大周等外部势力持利用与防范态度。底线是绝不容许他人插手尸魔宗。\n    日常状态: 常年坐镇万骸谷深处，一边闭关调理肉身，一边听取麾下党羽汇报宗内事务，暗中指使部下针对凌月设局。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.2d0398374e.webp",
+          "width": 1149,
+          "height": 1369,
+          "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAQCdASoIAAoAAkA4JZwAAxZhSxRaSAQA/vxxWMV09mFMzq+GJl+eMjnkfiNtF91gAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.4ed96a03c8.jpg",
+            "width": 512,
+            "height": 610
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.b1dd52b1d3.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JQBdgB58KCGQoAD++f0Z843eqxEW3+GFS5ethC8F6NL9hzP7uQem+gjtLdvfQaTPiplfdutpfngA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.5b5fb37084.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.fe5061dca0.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAwAgCdASoHAAoAAkA4JQBOgMV9yZx6fXPbAAD+5vp5P11z7K673Jkx9Fsex/xU9fJ3e2QEVnMN3hJLvNmNoDR4lVg6QmnXoiYAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.0cbb97c22f.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

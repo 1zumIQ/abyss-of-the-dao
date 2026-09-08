@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 94,
+      "name": "敖凌霜",
+      "aliases": [
+        "蛟龙"
+      ],
+      "enabled": true,
+      "sourceComment": "妖族人物：敖凌霜",
+      "affiliation": "蛟龙一族",
+      "affiliations": [
+        "蛟龙一族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "八阶大圆满妖帝",
+      "realmTier": "大乘期",
+      "rawText": "敖凌霜:\n  基本信息:\n    姓名: 敖凌霜\n    代号/别名: 冰夷女王、黑渊主宰\n    身份: 北冥雪原顶尖妖族“蛟龙一族”女王，北冥黑渊绝对主宰，负有上古冰夷血脉。\n    境界/实力: 八阶大圆满妖帝（等同人族大乘期大圆满）；擅长水系与极寒法则，能瞬间冻结万里海域；短板为尚未蜕变为九天真龙，血脉存在天然界限，且对纯阳至刚的法则存在属性克制。\n\n  外貌体态:\n    外貌描述:\n      身高一米七七，头颅银白长发肆意垂落，头顶生有晶莹龙角冠饰，额间凝着冰蓝灵纹，面庞冷艳绝俗，眼眸寒冽漠然，身姿高挑傲然，神色矜傲淡漠，兼具龙族王族的尊贵孤傲与妖帝睥睨四海的凛凛威压气度。\n 身着冰白鎏金鲛纱华袍，衣料泛着寒霜莹光，龙纹鳞饰缀满身躯，冰玉珠链环绕颈腕，宛若统御蛟族、威镇八荒的妖帝女王。\n\n  生理&本能特征:\n    种族本能:\n      - 龙威与寒气无意识外泄。戒备或愤怒时，冰蓝色竖瞳会瞬间收缩成针状，眉心龙鳞印记泛起幽蓝寒光，周身温度骤降，虚空直接凝结出冰霜。\n      - 蛟龙王族血脉对低阶妖族有本能的血脉压制。不需主动释放灵压，方圆百里内的低阶妖兽便会伏地战栗，无法动弹。\n    感官偏好:\n      - 偏爱在玄冥重水与万年冰髓中浸润身体以滋养血脉。\n\n  核心能力:\n    血脉/天赋:\n      名称: 上古冰夷蛟龙血脉\n      效果: 继承水神冰夷之力，天生掌控万水与极寒，修炼冰系功法速度提升十倍。\n      本能副作用: 对化龙有着近乎偏执的执念，极易因化龙线索产生情绪波动，且对人族修士天然带有居高临下的审视。\n\n    神通/招式:\n      - 神通名称: 万龙囚海\n        类型: 领域神通\n        效果: 召唤无尽玄冰癸水，化作绝对零度冰海，将领域内一切生灵冻结镇杀。\n        触发条件: 方圆百里内存在水汽或冰雪。\n        消耗与代价: 消耗妖元，维持此境会持续抽取体力。\n      - 神通名称: 冰夷封界\n        类型: 空间封锁神通\n        效果: 凝聚上古寒域，将空间与灵力一同冻结，使敌人无法施展遁术与空间神通。\n        触发条件: 锁定目标空间区域。\n        消耗与代价: 对掌握空间法则的炼虚及以上修士效果减弱，施展后十个呼吸内无法再次调动空间灵力。\n      - 神通名称: 龙吟葬潮\n        类型: 神魂与物理双重攻击\n        效果: 发出冰夷龙吟，引动万海寒潮，震碎敌人神魂并冻结肉身。\n        触发条件: 昂首发出龙鸣。\n        消耗与代价: 消耗精血，使用后神识会出现短暂的空白期。\n      - 神通名称: 霜华逆鳞\n        类型: 防御与反弹\n        效果: 激活逆鳞之力，短暂提升防御与血脉威压，反弹部分物理与法术攻击。\n        触发条件: 逆鳞处受到直接攻击。\n        消耗与代价: 事后逆鳞处会持续剧痛，防御力在半日内短暂下降。\n      - 神通名称: 寒渊化龙\n        类型: 爆发神通\n        效果: 燃烧蛟龙精血，短时间显化冰夷真身，大幅提升力量、速度与法则感悟。\n        触发条件: 主动燃烧体内的冰夷精血。\n        消耗与代价: 持续时间仅限百息，事后精血大损，需闭关百年方可恢复。\n      - 神通名称: 玄冥锁魂\n        类型: 禁锢神通\n        效果: 以玄冥寒气侵蚀神魂，将敌人的意识逐渐冻结，封入冰魄之中。\n        触发条件: 目标已被重创且无法有效调动真元。\n        消耗与代价: 需要持续输出神识进行压制，期间自身无法移动。\n\n    器物:\n      名称: 玄冥龙渊珠\n      等级: 伪仙器\n      类型: 攻防/镇压/辅助\n      具体效果: 蕴含无尽玄冥寒气，可镇压海脉、操控冰潮，亦可增强龙族血脉之力，持有者在北冥海域内灵力恢复速度加倍。\n\n  性格与行为习惯:\n    核心性格矛盾:\n      - 对外展现出铁血、霸道、不容置疑的黑渊主宰姿态，视万族为博弈棋子，不容许任何忤逆。\n      - 内心深处则因血脉无法跨越“蛟”与“龙”的界限而深感焦灼与孤独，将所有无法化龙的焦虑转化为对族群更严苛的掌控，在部下面前绝不展露一丝疲态。\n\n  过往&动机:\n    过往经历:\n      - 曾亲眼目睹上古冰夷一族的凋零，深知血脉不纯的悲哀，自此将化龙视为毕生唯一目标。\n      - 为保全蛟龙一族，曾以一己之力杀退北冥海域三大妖族联军，奠定绝对霸主地位。\n      - 曾因人族修士盗取其用以化龙的万年灵药而震怒，亲自出手冰封万里，令十万凡人与修士化为冰雕。\n    核心目标:\n      - 寻得化龙秘材，蜕变为九天真龙，突破准真灵级。\n      - 带领蛟龙一族飞升仙界，重振冰夷荣光。\n    心理伤疤&软肋:\n      - 无法跨越的“蛟”与“龙”之界限，每次化龙尝试失败都会在心神留下暗伤。\n      - 对陨落先祖的愧疚，认为自己没能守护好纯净的冰夷血脉。\n\n  当前处境&立场:\n    阵营态度:\n      - 对大周仙朝、万宝楼等人类势力敌视与轻蔑，视其为掠夺资源的强盗。\n      - 与北冥雪原另一霸主广寒宫处于长期对峙摩擦状态，经常袭击其矿脉。\n      - 对东极青木域的神猿族等妖族势力持不屑态度。\n    日常状态:\n      - 长期在北冥黑渊水晶龙宫深处闭关提纯血脉，或派遣麾下妖族在北冥雪原搜寻化龙材料，极少离开黑渊。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.85e34d02d1.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwCdADzgwjoAAD+rQPt7nmyZglveVt0gnDdY1zctS/PQaw5yZBYT5J20/pt4u7DGrp2PSHKYAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.ad77324908.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.6140c578a0.webp",
+          "width": 1200,
+          "height": 1310,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoJAAoAAkA4JZwCdAELMi3F5twA/vfcLCtPpLb9Mm1bUNK5HYZWrVWS6+1cMymiDrCC4LmnfWLgqiQE2wAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.bc63af7e7b.jpg",
+            "width": 512,
+            "height": 559
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.1aa156c361.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZQCdADz24akrgAA/vNmGJgMX9Z/l+lg7WZ/IoUU95XXX/j2MmvDBgj5SzIJ/o3kco1SJu02fFADZ8kAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.69dcdc2724.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

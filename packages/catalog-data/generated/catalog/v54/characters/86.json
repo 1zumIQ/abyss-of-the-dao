@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 86,
+      "name": "萧衍",
+      "aliases": [
+        "南梁王"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：萧衍 (梁王)",
+      "affiliation": "南梁古国",
+      "affiliations": [
+        "南梁古国"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "凡人",
+      "realmTier": "凡人",
+      "rawText": "萧衍:\n  基本信息:\n    姓名: 萧衍\n    灵根品级: 废品\n    灵根属性: 无灵根\n    代号/别名: 梁王、菩萨皇帝、三宝奴\n    身份: 南梁国主。表面上是尊崇佛法、不问政事的傀儡君王，实则是各大宗门（合欢宗、湮丹宗）在南梁凡俗界的“高级管家”。在多方宗门博弈与朝堂争斗中，利用凡俗权术为萧氏皇族谋求一线生机。\n    境界/实力: 凡人。无任何修仙境界，肉体凡胎。因长期服用修仙界流出的残次品驻颜丹药与延寿药散，体内淤积大量重金属丹毒，经脉萎缩，体质虚弱。\n  外貌:\n    身高178cm，头颅黑发束起，高冠古朴肃穆，面庞轮廓清峻冷峭，眉眼沉郁落寞，身形清瘦挺拔，神色悲悯怅然，裹挟帝王的沉重沧桑，兼具权主的隐忍与礼佛求渡的悲悯哀寂气度。\n 身着素白镶金纹宽袖儒衫，衣襟素雅沉静，粗实木珠长串握于手中，衣料清简无繁饰，宛若身居帝位。\n\n  核心能力:\n    血脉/天赋: 无（凡人资质，无法感应天地灵气）。\n    凡俗技能/手段:\n      - 【凡俗权术】: 凡俗顶尖的制衡与权谋手段。能精准洞察朝堂凡人官员与各方外门驻守弟子的利益诉求，在不触怒宗门的前提下，通过微调税收、人事安排来达成自身目的。\n      - 【哀怨词风】: 拥有极高的文学造诣，被称为“词帝”。其词作多用白描手法记录自身作为傀儡的悲凉，能引起凡人与低阶散修的情感共鸣。\n    特殊资源:\n      - 名称: 皇室密库\n        等级: 凡俗宝库\n        类型: 资源/储备\n        具体效果: 藏有南梁历代收集的凡俗奇珍（如百年人参、深海东珠）以及少量宗门漏掉的低阶灵物。包含：一阶下品恢复类丹药三枚、一阶防御符箓两张、以及能够隐匿凡人生机的凡器斗篷一件。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为佞佛、荒唐愚昧，甚至数次“舍身出家”以示虔诚；内心深处清醒且绝望，深知“佛陀”无法拯救南梁，所有的荒唐举动皆是为了掩盖自己对宗门力量的恐惧，并借此向宗门示弱以降低其戒心。溺爱女儿萧婉儿，为了保护其不被合欢宗强行掳走充当炉鼎，不惜背着宗门暗中与零散魔修或黑市做交易。\n  过往&动机:\n    过往经历: 青年登基时曾试图励精图治，但亲眼目睹一位筑基期宗门使者因一言不合，在金銮殿上当众将他的授业恩师（当朝首辅）一剑枭首，而他作为皇帝只能在龙椅上陪笑称赞。此后道心（凡俗心志）崩溃，开始走向佞佛与荒唐的伪装之路。\n    核心目标: 护住女儿萧婉儿的性命与清白，使其免受合欢宗采补。\n    次要目标: 在合欢宗与湮丹宗的夹缝中维持南梁萧氏皇族的血脉延续，不被宗门废黜。\n    心理伤疤&软肋: 无法面对金銮殿上那根曾染了恩师鲜血的盘龙柱；害怕衰老与死亡，对每一个上元节登摘星楼向宗门方向下跪祈福的自己感到无比恶心。\n  当前处境&立场:\n    阵营态度: 对合欢宗与湮丹宗表面顺从，内心恨之入骨；对“斩仙盟”等凡人反抗组织暗中保持冷眼旁观，不资助也不主动告发；底线：绝不容许任何人将手伸向长乐殿。\n    日常状态: 白天在朝堂上扮演佞佛的昏君，配合宗门驻守弟子下达各种搜刮凡俗资源的圣旨；深夜在佛堂内敲木鱼，暗中通过亲信太监调度【皇室密库】的资源，为萧婉儿搜寻能够压制纯阴寒气的温热灵药。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.image.88021aba6a.webp",
+          "width": 1199,
+          "height": 1312,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoJAAoAAkA4JZwAAlxS+O2HAAD++d1Ecam1e9xO8vk9LsnmNu6H6ZWnDu5hDDe/JulPoDyVmf1Q6/84ovXG5KPhQAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.og.4786b40505.jpg",
+            "width": 512,
+            "height": 560
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.image.332dc6350f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZQCdADzfJxwAAD++f0sXGlllcuKoY1UIHuPmO09Qr7IuMckGMFhP1BtmJf9/eQXxA4Rn1QeAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.og.05b6ed7f74.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.image.09e2120486.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoHAAoAAkA4JZwCdADyVagAAP71/px8tgeAJpndUdkhXo4GlEAZDc0vjyST53AmAMroj5NjrfYN4JoNsS9GRr5UwAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.og.0ff6433288.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

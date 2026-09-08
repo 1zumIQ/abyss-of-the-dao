@@ -198,7 +198,7 @@ describe('parseCharacterEntry', () => {
     expect(character.rawText).toContain('## 角色外观');
   });
 
-  it('maps compound identity and realm labels', () => {
+  it('reads compound labels without treating a title as a faction', () => {
     const character = parseCharacterEntry(
       {
         id: 314,
@@ -210,9 +210,25 @@ describe('parseCharacterEntry', () => {
     );
 
     expect(character.name).toBe('辟易川');
-    expect(character.affiliation).toBe('北境妖王');
+    expect(character.affiliations).toEqual([]);
     expect(character.realm).toBe('金丹后期');
     expect(character).not.toHaveProperty('image');
+  });
+
+  it('extracts the realm from a combined realm and combat-analysis field', () => {
+    const character = parseCharacterEntry({
+      id: 38,
+      comment: '人物详情：凌月',
+      content: [
+        '姓名：凌月',
+        '境界/实力：化神期大圆满（DC 106）；擅长阵法与傀儡操控。',
+        '外貌：银发。',
+      ].join('\n'),
+    });
+
+    expect(character.realm).toBe('化神期大圆满');
+    expect(character.realmTier).toBe('化神期');
+    expect(character.rawText).toContain('擅长阵法与傀儡操控');
   });
 
   it('combines raw and mapped affiliations into a stable multi-affiliation list', () => {
@@ -247,6 +263,46 @@ describe('parseCharacterEntry', () => {
 
     expect(character.affiliations).toEqual(['极乐宗']);
     expect(character.affiliation).toBe('极乐宗');
+  });
+
+  it.each([
+    ['蜀山剑门掌门。与大雷音寺共同抵御大周仙朝。', '蜀山剑门'],
+    ['昆仑道门掌教；游离于大周仙朝与尸魔宗的争斗之外。', '昆仑道门'],
+    ['太阳神宫继承人。被培养为抗衡广寒宫的底牌。', '太阳神宫'],
+    ['血神宫宫主，应对太阳神宫、大雷音寺的围剿。', '血神宫'],
+    ['昆仑道门长老，与大周仙朝谈判。', '昆仑道门'],
+    ['曾为合欢宗弟子，现为散修。', '散修'],
+  ])('extracts membership without narrative relations: %s', (identity, expected) => {
+    const character = parseCharacterEntry({
+      id: 1,
+      comment: '人物详情：测试人物',
+      content: `姓名：测试人物\n身份：${identity}`,
+    }, {}, [
+      '蜀山剑门', '大雷音寺', '大周仙朝', '昆仑道门', '尸魔宗',
+      '太阳神宫', '广寒宫', '血神宫', '合欢宗', '散修',
+    ]);
+
+    expect(character.affiliations).toEqual([expected]);
+  });
+
+  it('prefers explicit affiliations over preceding identity prose', () => {
+    const character = parseCharacterEntry({
+      id: 1,
+      comment: '人物详情：测试人物',
+      content: '姓名：测试人物\n身份：云游医者\n所属势力：斩仙盟、南梁古国',
+    }, {}, ['斩仙盟', '南梁古国']);
+
+    expect(character.affiliations).toEqual(['斩仙盟', '南梁古国']);
+  });
+
+  it('does not invent a faction by truncating an unrecognized profession', () => {
+    const character = parseCharacterEntry({
+      id: 1,
+      comment: '人物详情：测试人物',
+      content: '姓名：测试人物\n• 职业：伴生混沌法宝器灵\n• 身份：同行者的共生体',
+    });
+
+    expect(character.affiliations).toEqual([]);
   });
 
   it('uses adjacent label-like sections as boundaries', () => {

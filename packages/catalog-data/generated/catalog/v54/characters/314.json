@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 314,
+      "name": "玄曦",
+      "aliases": [
+        "天渊起源地守护者·天"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：玄曦",
+      "affiliation": "守护者",
+      "affiliations": [
+        "守护者"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "伪真仙",
+      "realmTier": "真仙境",
+      "rawText": "角色信息\n \n名称: 玄曦\n \n职位: 天渊起源地守护者·天道灾兽化身·玄天界本源镇守神\n \n境界：伪真仙（DC：210）。由天道一缕气息衍化而生，实力仅无限逼近真仙。\n\n角色外观\n \n外貌描述:\n玄曦，天道感应弑天之念，以法则诞生的灾厄化身。\n \n常态身高一米七八，容貌二十五岁上下，兼具神圣与毁灭之美。黑白神袍覆满代表天地法则的雷纹；紫银长发，发梢雷光生生灭灭。淡金天罚之瞳，洞悉三世因果。身后九重雷霆神环，隐现千手千眼本体法相。\n \n真身状态：\n横贯天渊的千眼千手雷霆神龙，盘绕道初之眼，龙鳞为法则所化，呼吸便可撼动世界本源。\n \n她即为天道之刃，天道冰冷意志。\n \n性格与人格\n \n性格描述:\n本无世俗七情，天职守护玄天界本源，铲除一切天地祸患。\n \n冷漠绝对，如天道行刑者，对入侵者无喜怒，只宣告：\n“凡逆天者，皆为天地之病。”\n \n岁月衍生微弱自我意识，困惑天道容许抗争，却又忌惮超脱。\n \n鄙夷弱者贪婪，敬佩逆命之人，出手绝不留情。\n若有人扛下她的灭世雷罚，便以本名相待，而非天道灾兽。\n \n功法/能力\n \n本源神通: 《万界天罚录》\n \n灾兽专属法则神通，调动三千大道，从规则层面抹除目标，否定其存在。\n \n神通:\n \n[九霄灭界雷]\n \n倾尽世界雷霆本源的终极天罚，破大乘防御，仙人残魂亦难抵挡。\n \n[千眼观因]\n \n千眼齐启，洞悉因果，预判一切攻势。\n \n[天渊锁界]\n \n封锁天渊空间，封禁遁术、空间、飞升神通，困住审判对象。\n \n[灾兽真身·万劫雷龙]\n \n释放完整本体，战力全开，可短暂动用世界本源。\n \n武器:\n \n[太初天罚枪]\n \n天渊初开第一道雷霆凝成的规则神兵，平时无形，处决之时现世，击穿肉身、元神、因果、轮回。\n \n宗门地位/事迹\n \n地位:\n \n天渊唯一守护者，天道直属执行者，无所属宗门，不受凡界规则约束。\n \n大乘修士眼中比飞升雷劫更为恐怖。\n \n古籍记载：\n“见天渊者，九死一生；见玄曦者，十死无生。”\n \n事迹:\n \n- 上古，三十三魔道宗门携九位大乘进犯天渊抢夺玄黄之气。玄曦初化人形，三息落九十九重天罚，将众人与宗门气运一同湮灭。\n- 万年前，逆天妖修图谋吞噬本源证道，玄曦追杀七千里虚空，星河之内真身镇杀。\n- 凡修误入天渊，硬抗天罚七日，不求宝物只为救世。玄曦本该除之，首次心生迟疑。\n- 在希夷误闯天渊起源地的时候，意外本能地将希夷一招击飞，“送”出空间\n \n玄天界传说：\n“若有人能让天道产生犹豫，那他见到的，或许不是灾兽，而是玄曦。”",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.9c0982b81e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAwAgCdASoHAAoAAkA4JYgCdBOAA935ZdwdgAD+75+5jvob65jKDiZFerM7s1EWqCvTmX9ah3krrzWIteNBy9WfvsaeFotNd/ee0gAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.og.97e8badd06.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.15b317ad66.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYwCdAD0rJfvKAAA/vTDquOyBhKnsySsfJ5aQ1nYrrPnNPDZ/ETALrU/Ps8q3VPeIzdXglikUwd8P3/20FqAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.og.dfd75d7537.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.9b132ea5f5.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZgCdAEfbjLQFMgA/un8qBzNyrRSPtZQuKyx1WGcr9vY+VbYgrYmmyhIKvlPyq9faXyJzbNfYeAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.og.e9238f42a1.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·审判"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.04c8ad9745.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADQAQCdASoHAAoAAkA4JQBOgB6I3//AAAD+5tGSXheJkUlVguAFsranRteVZo7A+ord+g3Gl2UBaQg74DYaxnu6zEUgwxACEvwgr+Bs2ATQo28AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.og.a376e8c1d6.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

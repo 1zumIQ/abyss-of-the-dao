@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 49,
+      "name": "绯月",
+      "aliases": [
+        "血神宫现任宫主",
+        "血神"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：血神·绯月",
+      "affiliation": "血神宫",
+      "affiliations": [
+        "血神宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘中期",
+      "realmTier": "大乘期",
+      "rawText": "绯月:\n    基本信息:\n      姓名: 绯月\n      灵根品级: 天品\n      灵根属性: 五行水、火双属性灵根\n      代号/别名: 血神\n      身份: 南离火洲顶尖魔道宗门血神宫宫主。游离于正魔两道博弈核心，依靠武力统御四大血魔，需在五百万里血海疆域内应对太阳神宫、大雷音寺与蜀山剑修的围剿。\n      境界/实力: 大乘中期。强项在于掌控空间法则与大范围血道领域压制，神魂不朽，肉身重铸；短板在于缺乏仙元，强行驱使伪仙器会损耗寿元，且功法受至阳雷法与佛门梵音克制。\n    外貌:\n    身高170cm，乌黑浓艳长发肆意铺散，鬓间衬着繁复金红冠冕，冷白莹润肌肤，容貌瑰艳慑人。眼瞳潋滟魅惑，眼尾染开绯色红晕，额间嵌赤红宝石花钿，鼻梁妖冶挺翘，唇似淬血殷红，神态慵懒邪魅，带着睥睨众生的威压。\n 身着艳红鎏金镂花露肩华裙，猩红薄纱衣袖垂落漫曳，周身遍缀金链赤玉配饰。莹白裸足，趾甲染得艳红，足踝、脚背缠绕细碎镶红宝石的鎏金链饰，链环顺着腿侧蜿蜒。衣料流淌血色流光，端坐于妖异王座之上，宛若执掌血煞权柄的妖异血神宫主。\n    核心能力:\n      血脉/天赋: 【万血归源】，在战场中能无视距离抽取附近陨落生灵的残留精血。本能副作用：过度吞噬会令识海涌入大量死者怨念，需定期闭关以大乘神识强行磨灭。\n      神通/招式:\n        - 【血海无量】: 领域神通。以本源精血为引，将方圆万里化为沸腾血海，持续抽取领域内生灵生机。触发条件：耗费自身一成精血。消耗：海量灵力与精血。代价：施展后需闭关三月平复气血。\n        - 【血魂蚀骨】: 释放血毒侵蚀目标。触发条件：目标身上存在流血伤口。效果：神魂与肉身逐渐失去掌控，沦为听从指令的傀儡。\n        - 【绯月血咒】: 以一滴本源精血立下血契。触发条件：对方主动敞开识海接纳。效果：一旦违背誓言，精血逆流，爆体而亡。\n        - 【血光斩寂】: 凝聚极致血芒专攻要害。消耗：少量灵力。效果：穿透常规御法长袍与防御屏障。\n      器物:\n        器物名称: 血神珠\n        器物等级: 伪仙器\n        器物类型: 攻防一体\n        具体效果: 引动万里天地元气共鸣，化作血幕抵挡伤害，或凝聚大乘期血神虚影重创强敌。\n    性格与行为习惯:\n      核心性格矛盾: 对外行事狠辣绝情，为夺资源不择手段；对内则对弟子秦心怀有偏执的纵容，将其视为冰冷修仙界中唯一的道心牵挂（第六法则），容许其一切出格行为。\n    过往&动机:\n      过往经历: 曾在地位低微时被上代血神收为弟子，期间见证了魔道最残酷的弱肉强食。在百年前的继任大典上，为了不被师尊当成破境的采补工具，她先发制人，当众施展禁术吞噬了上代血神。此后，她以铁血手腕清洗宫内异己，整合了林立的派系。在秦心身上，她看到了曾经挣扎求生的自己，因而将其收为弟子，百般宠溺。\n      核心目标: 寻找完整仙器或陨仙遗留的仙器核心，以此作为渡劫的底牌，顺利渡过天劫飞升。\n      次要目标: 庇护弟子秦心，确保其在残酷的魔道中绝对安全。\n      心理伤疤&软肋: 曾经险些被师尊采补的经历导致其对“信任”排斥，除了秦心，她不信任任何人；一旦秦心受到生命威胁，其冷静的城府会瞬间崩塌，陷入不计代价的疯狂报复状态。\n    当前处境&立场:\n      阵营态度: 魔道绝对领袖之一。敌视所有正道宗门（如太阳神宫、大雷音寺、蜀山）；对其他魔道宗门（尸魔宗、万魂殿）保持高度警惕与利益博弈。底线：绝不容许任何人染指血神宫核心利益，更不容许任何人伤害秦心。\n      日常状态: 在血神宫深处的白骨浮岛上闭关修行，参悟空间法则与渡劫之法；定期听取四大血魔的汇报，偶尔亲自指点秦心修行。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.7d79d6419e.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZgCdAD0jPcZOAD++gx8IWf0I7gNBFg2JlKtkpFu3eGohaSq9DQ7oxMqfb9siz3804knxhJwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.a5fef4edee.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.3789dd807e.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZgCdAEPA8uu4GAA/voOFWZFnH2iGCxy5Iprt8UK5vm7Rp9AfOoPRD9qpn8tXI6IxqAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.366e489c81.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "wedding",
+          "tags": [],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.c456f2c771.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAAAQAgCdASoHAAoAAkA4JZACdAD0l/9nBveAAP72/MK1+fqHHNBFwZts0JOJsr77v12SOdnFAEdEkKfg8pXwo0YwKyadFU+M14cNRe7px/hbQqa+cHI/6nG56+WQAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.b88ff6cf92.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.d56bbbf2d5.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JYwCdAD0r+fiTwKAAP77oFJNOg2l/Gef/Q7KypDXbq7xO+B36y6J0zDWjl0GsCy1V25/0F1AyRFAIlBQvveF9wQX7nIAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.0f7e59996b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.1c8e8dbbbe.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JQBOgCPtYFhZPAD++WNtdlUvOho9zhhvZuBP/D3LuE5ZX1araGqN5JVeHPLx9HO7eqhlkO4YAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.20ae928903.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
+        }
+      ]
+    }
+  }
+}

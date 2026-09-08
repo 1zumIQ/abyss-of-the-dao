@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 260,
+      "name": "希夷",
+      "aliases": [
+        "天机阁阁主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：希夷",
+      "affiliation": "天机阁",
+      "affiliations": [
+        "天机阁"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "渡劫期",
+      "realmTier": "渡劫期",
+      "rawText": "人物设定 · 希夷\n\n基础：\n\n姓名: 希夷\n身份: 天机阁阁主\n境界: 渡劫期\n种族：人族\n外貌:\n\n身量高挑修长，体态端正，肩颈清直，腰身纤细却不显单薄，胸前曲线丰盈圆润，被稀疏流光丝线轻覆，艳色克制而华贵\n眉眼疏淡，眸光平静幽远，似隔薄雾看人，唇角常含一丝若有若无的笑意，慵懒中带着看透世事的冷淡\n常着黑色暗光丝缎深衣，外覆半透明披帛与宽大飘袖，腰间缀金属腰饰、玉佩、细链与卜算铃饰。墨发半挽，以旧玉簪点缀，整个人冷艳疏离，带着执掌天机的女王气度\n能力：\n\n神通: [天阙]\n\n展开一方虚空领域。在此领域中，可以对一切因果线进行标记、梳理甚至轻微的拨动，推演万般可能\n\n\n本命伪仙器：归一笺\n\n一卷古拙的竹简。可对某个目标推演出的未来强行“锚定”为必然发生的唯一真实，且在短期内将无法被其他任何手段影响。\n\n\n主修功法：《太衍天机策》\n\n可将自身神念分化万千，同时处理海量因果信息，是支撑神通和法器施展的基础\n\n\n性格：\n\n外冷内热，对外以礼筑墙，疏离难近；对内体贴细心，不声不响却总恰到好处\n见微知著，能感知最细微的情绪波动\n负责任，习惯以最好的姿态示人\n行为习惯： \n\n只遵循“因果最小干预”标准，坚持不主动牺牲无辜的底线 \n见人时腰间铃饰会发出轻响，有人如闻仙乐，有人脊背发寒\n地位：\n\n天机阁始阁主的师尊飞升仙界合道后，作为第二任接过天机阁阁主职位，维系天机阁万年长兴，同时维系玄天界位界稳固\n极少施法，但推测预言从不出错或者失效，为天机阁布遍天下人情\n紫薇代理后不再露面，偶尔会密讯紫薇指点方向\n事迹:\n\n曾与星道宗等宗门一起合力守护玄天，化解危机，不让星宿损伤本源过多\n在渡劫关键时刻，因未知原因被传送到天渊起源地，被守护兽玄曦强行迅速赶出，以大伤换命，渡劫失败\n第一次渡劫失败后实力折损过半；曾有邪道真仙想趁机收劫夺她修为，但一无所获，还差点引起玄天界大乱\n渡劫失败后，提携紫薇做代阁主管理事务，自身在天机阁深处敛息潜修，不问世事，目前实力已基本恢复，正准备进行第二次渡劫",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.68a33b0cf9.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZwAAvyB++3yHDgA/vlSsMYg6HvNz4VxDNSVAqVKeOAJmpC3m22iUxG8105iYW4+WWSFUKFlW3E1jOAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.og.95adcfef39.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.b3f13eca99.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JZwAAv+5TlX9WaAA/upfV0Cg5I4zLm+d5+teHxLWyz31ruP55B6I26/XhtpJSLhZdqabz/x7fuAyvEOyMdLd6IAn0AJMAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.og.121fdd7392.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.1106a376d9.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JZwAAp1XXQcygAD++pzrnJLjF5Bkpfj2OIn1hX954Tezv/E5uz2UZrLQcd2ydKMUrS5QAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.og.3060b9f381.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.d147d479ba.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwCdAD0iCIdqAD+7RvPL6N+ZZlzt8tus0H7dZ2w7ZOA7L1eAHq/n3caC/yzJ3ZgRIqiJIsY+ybs6TqCvDgA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.og.7f0cb077a4.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

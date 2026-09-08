@@ -36,6 +36,12 @@ export const CATALOG_VERSION_REGISTRY = [
     coreVersion: '5.3.0',
     sourceFile: 'source.json',
   },
+  {
+    key: 'v54',
+    label: '5.4',
+    coreVersion: '5.4.0',
+    sourceFile: 'source.json',
+  },
 ] as const satisfies readonly CatalogVersionRegistration[];
 
 export type RegisteredVersionKey = (typeof CATALOG_VERSION_REGISTRY)[number]['key'];

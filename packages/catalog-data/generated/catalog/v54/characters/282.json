@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 282,
+      "name": "海伊",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：海伊",
+      "description": "穿越者，冰灵根散修，擅使玄冰傀儡。",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "元婴中期",
+      "realmTier": "元婴期",
+      "rawText": "人物设定:\n基本信息:\n姓名: 海伊\n身份: 散修\n境界: 元婴中期（坊市伪装筑基中期）\n灵根: 天品冰灵根\n外貌:\n- 身高约150cm。胸部丰满，臀部挺翘。\n- 冰蓝色微卷长发，白玉兔发簪，走动发间落细雪。\n- 皮肤半透明，皮下可见淡青色灵脉。\n- 浅蓝瞳孔，瞳心霜白。\n- 腰间挂冰蓝兔傀儡「小雪」。\n核心能力:\n- 玄冰傀儡决：灵力制造寒冰傀儡，靠灵力与物理冲击作战。\n- 半生灵偶小雪：寄宿一缕神识，傀儡灵力中继，自主活动，爱吃灵果，修炼时趴在她膝头休眠。\n行为记录:\n- 伪装筑基中期逛坊市，不对低阶释放威压\n- 幼时救过蓝星穿越者，把去往蓝星当作修行终极目标\n- 到处搜集蓝星相关情报物件\n- 伪装苏灿灿追随者，换取苏辰抄写的小说更新\n- 手握多宗门临时令牌，缺灵石就接宗门任务赚钱\n\n- 海伊**不是穿越者，并非来自蓝星**，本土修士。只听过穿越者口述蓝星，无蓝星记忆，不会现代梗，对蓝星认知片面。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.849a4eec7b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JZQCdAEOZttRYAD+9VhkWGLZHoGKDMo+N1TZ8WeRzxgzjkXBaMMcayd902RX7He13M6gAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.46c71896dc.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.ecdaab41b9.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAwAgCdASoHAAoAAkA4JQBOgMV47YRqX73iAAD+9MQm1vB/sPQhBX2Z2Uwn+TatKwCknZdMwevOHRQksM9cL7rMK3O1a/ExWsk34AAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.597170f329.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.ab53cff12b.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYgCdAD0Tu03aAD+q+VVvd/W+Ojz548tA6vFW8X8ewgnpMdKW9SNJCvvY0oMm+aei4xPr7SlDketsuhoAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.90383fd02b.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·星星"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.2811f34e40.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAADQAQCdASoHAAoAAkA4JQBOgB5waxVy4AD+rdeYQnlL6pPHqSBqptCTwEO5RFk7jfA1T4qgMN2GukssRff89Wu5k38in75jYsryo8DkPJ8U8/Uu9vl0gj6YdYZCd7oAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.9a0479b96d.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.4f6cc4461a.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZQCdAEWUHv7H5AAAP7qXMVPYxdqs/WhWvrP3QtFYfoH4XRPhw0OoVn/GogzO7Sx6RKuufmobYAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.6a26ab0958.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.70f5b6bd89.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYwC7AD5h1zHAYAA/vmsg+ov1aFfwpOTy2kouud9Y8mCReLGx1uTSzzwfPjCn8zuqv28wUAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.76c165c284.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "child",
+          "tags": [
+            "v5.4"
+          ],
+          "comment": "幼年"
+        }
+      ]
+    }
+  }
+}

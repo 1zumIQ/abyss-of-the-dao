@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import type { ConcreteVersionKey as VersionKey } from '@daoyuan/catalog/versioning';
+import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey as VersionKey } from '@daoyuan/catalog/versioning';
 import {
   datasetCharacterCodec,
   datasetIndexCodec,
@@ -236,7 +236,7 @@ function sampleTermSummaryFile(): TermSummaryFile {
 describe('parseGenerateTermSummaryArgs', () => {
   it('defaults --no-llm to all concrete versions', () => {
     expect(parseGenerateTermSummaryArgs(['--no-llm']).versions)
-      .toEqual(['v49', 'v50', 'v51', 'v52', 'v53']);
+      .toEqual(REGISTERED_VERSION_KEYS);
   });
 
   it('requires an explicit target for LLM generation', () => {

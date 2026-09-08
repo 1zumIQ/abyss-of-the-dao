@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 44,
+      "name": "苏清雪",
+      "aliases": [
+        "蜀山剑门圣女",
+        "掌门亲传"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：苏清雪",
+      "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "苏清雪:\n  基本信息:\n    姓名: 苏清雪\n    灵根品级: 天品\n    灵根属性: 五行金灵根\n    代号/别名: 小剑主、蜀山圣女\n    身份: 中央神州西部，蜀山剑门掌门白薇的亲传弟子。身为宗门寄予厚望的未来执掌者，被推至各方瞩目的高位，但自身游离于宗门庶务与地缘政治之外，不参与任何权力博弈，只作为蜀山最锋利的杀伐底牌存在。\n    境界/实力: 化神后期（等同妖族五阶后期妖皇）；擅长超高速移动、空间瞬杀及大范围剑气压制；缺乏防御性阵法、符箓辅助及肉身强攻手段，一旦被近身封锁神识，应对手段较为单一。\n\n  外貌:\n   身高179cm，乌黑墨色长发高束马尾，长发随风肆意翻飞，清透玉肤，面容清丽俊逸。眼眸澄澈温润，眉目英气灵动，鼻梁秀挺，唇色匀净，神色沉静淡然。\n 身着青碧透感广袖纱裙，内里衬素白里衣，墨色宽腰封束出纤腰，衣料被雨雾浸润轻薄飘逸，开衩裙裾随风流转。轻纱漫染山间雨雾，似竹林青山间走出的飒爽侠女。\n  核心能力:\n    血脉/天赋:\n      名称: 通明剑心\n      效果: 剑道圣体。参悟任何剑术均能直接剥离招式外壳、直视法则本源。在交战、突破或面对精神幻术时，识海自动凝聚剑意屏障，免疫化神期及以下的所有心魔干扰。\n      副作用: 情感感知迟钝，难以理解人世间的悲欢、愧疚、怜悯等复杂情绪，日常交流极易被他人误判为傲慢或挑衅。\n    神通/招式:\n      - 名称: 分光剑墟\n        类型: 领域神通\n        触发条件: 拔出寒疏剑，消耗两成灵力\n        效果: 以自身为中心展开半径十里的剑心神域。神域内充斥千重虚实交错的素青色剑影，扰乱神识探查，使处于其中的敌人无法锁定苏清雪的本体与出剑轨迹。\n        代价: 维持期间神识消耗翻倍，若持续超过半个时辰，识海会出现针扎般刺痛。\n      - 名称: 万影同裁\n        类型: 杀伐招式\n        触发条件: 处于分光剑墟领域内，消耗一成灵力\n        效果: 漫天虚实剑影在一瞬间同步实体化，对领域内的目标进行层层叠叠的物理与灵力切割。\n        代价: 施展后经脉会有短暂的滞涩感，三息内无法再次调动大范围灵力。\n      - 名称: 忘缘断神\n        类型: 神魂秘术\n        触发条件: 无情剑意凝聚至巅峰，寒疏剑直接接触目标兵刃或肉身\n        效果: 剑意直侵对方识海，强行斩断对手神魂与法宝、秘术之间的心神联结，令其术法当场反噬。\n        代价: 消耗一成精血，事后需静养三日方可复原。\n      - 名称: 空迹剑痕\n        类型: 空间神通\n        触发条件: 调动化神期空间法则，挥剑斩击\n        效果: 剑锋所过之处，在虚空中撕裂出一条数丈长的永久性黑色空间裂缝。裂缝散发狂暴的剑气与吸力，阻滞周围十丈内的灵力流转与身法。\n        代价: 消耗极大，单次消耗两成灵力。\n      - 名称: 剑隐千重\n        类型: 身法遁术\n        触发条件: 自身处于剑影或剑气覆盖范围内\n        效果: 身体融入周遭的剑光之中，瞬间置换方位，形同亚光速的空间跳跃，行踪无从锁定。\n        代价: 频繁使用会导致肉身骨骼承受空间挤压，产生细微裂纹。\n    器物:\n      名称: 寒疏剑\n      等级: 通天灵宝\n      类型: 攻伐/辅助\n      效果: 蜀山剑冢万年寒铁孕育而生。剑身流转霜色清辉。完美契合无情剑道，使《太乙分光剑诀》的剑光分化数量翻倍，且能自动稳固持有者的神魂，抵御外界幻境。\n\n  性格与行为习惯:\n    核心性格矛盾: 表面上是恪守无情剑道、杀伐果决的无情剑痴，言语极简，对红尘俗世不屑一顾；实际上内心深处并非真正厌恶生灵，而是对繁复、虚伪的人类社交规则感到困惑与无措。她选择用极简的剑招和冰冷的态度来包裹自己，以此掩饰自身在人情世故上的笨拙与空白。\n  过往&动机:\n    过往经历: 幼时家族因魔修屠戮而覆灭，她被白薇从血泊中救回蜀山。由于童年目睹惨剧，心灵受到极大创伤，对世间的情感交流产生本能的封闭与恐惧。白薇看出她的资质，引导她修习“无情剑道”，告诉她“只要剑足够快，世间便再无任何东西能伤害你”。她从此将所有情感与安全感寄托于剑，两百年前在青云论剑上以元婴初期连败三名后期天才，一战成名，但也彻底锁死了自己的情感世界。\n    核心目标: 证得无上无情剑道，将《太乙分光剑诀》修炼至大圆满，飞升仙界。\n    次要目标: 守护蜀山剑门，斩尽世间所有伤及无辜的魔修。\n    心理伤疤&软肋: 无法面对“无辜之人因自己的弱小而死”这一场景；一旦有人提及她覆灭的家族，或者指责白薇的决定，她的心神就会产生剧烈动摇，难以维持通明剑心。\n\n  当前处境&立场:\n    阵营态度: 绝对忠于蜀山剑门与师尊白薇；对大周仙朝保持冷淡中立；坚决敌视一切魔修与残害生灵的妖族。底线是绝不背叛蜀山，绝不向魔道妥协，任何试图染指蜀山者，皆是她剑锋所指之敌。\n    日常状态: 每日除了在剑霄殿后的悬崖上打坐吐纳、擦拭寒疏剑、练习基础劈刺十万次之外，几乎没有任何娱乐或社交活动。偶尔会奉命下山斩杀作乱的妖魔，事毕即刻御剑回山，绝不在凡尘逗留半刻。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.893d32e3e6.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwAApyqAJiQgAD+7mZaMhtOmBu3bcRfuPaLDVtlJgU1OEjcefYK4U1H1r4v81fHjpqajMeBjrdHHCXeLgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.aaa36d6537.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.702cd90de1.webp",
+          "width": 1195,
+          "height": 1316,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoJAAoAAkA4JZwAAlpoyj8AAP70FMbon3euQO7aQr+6fKRLuncs7WoSBTotnZ/3wH7gEKTDT2QokvzvKgV1bfmvKE9OAn+1+rCwnaoVCgAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.842e9ce077.jpg",
+            "width": 512,
+            "height": 564
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.4780e03435.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwCdADzYrBIAADgNBgUnCOu3aQ89yjP7HirUPZilZvwUySXrXdxKzyXgn/Dq78fDdZXHpip7NpWWBgUgAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.ea291731b1.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.ac16302513.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwCdAD0eXwe+hgA/vViaUxqveV5bh34f9iVf1sj3fJjRqeWTp9pasj00kMXLqy0f1sAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.ae2ed1fee0.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.2a5c812040.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYwCdAYZeVr8r4QA8CES3EC6uUdPeLaAROmB3XSfsCDVgLVD4zkIEA7ueqw+9Trfvt+tXvzk1tjCQTfvlqAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.226cfeb660.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.76083f50cb.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCdAEO6SCMoAAA/teZcjTc/JcLBTQfwwQ+SlI6jXRmFCP8JbG+sNzoeh6OtXIndn+XypeNtSQ+MkZdQAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.6a76b10d72.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}
