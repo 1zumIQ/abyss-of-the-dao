@@ -4,10 +4,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
-  CARD_MANIFEST_CATALOG_VERSIONS,
+  CARD_MANIFEST_CORE_VERSIONS,
   createCardManifestExactNameIndex,
   WORKSHOP_CHARACTER_POOL_SLOTS,
-  type CardManifestCatalogVersion,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  type CardManifestCoreVersion,
   type CardManifestEnvelopeV1,
   type CardManifestExactNameIndex,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -27,38 +28,38 @@ const CHARACTER_POOLS_OUTPUT_PATH = fileURLToPath(
   new URL('../character-pools.ts', import.meta.url),
 );
 
-function sourcePath(catalogVersion: CardManifestCatalogVersion): string {
-  return catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`);
+function sourcePath(coreVersion: CardManifestCoreVersion): string {
+  return catalogDataPath(`data/cards/${coreVersion}/source.json`);
 }
 
-function manifestOutputPath(catalogVersion: CardManifestCatalogVersion): string {
-  return path.join(OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
+function manifestOutputPath(coreVersion: CardManifestCoreVersion): string {
+  return path.join(OUTPUT_DIRECTORY, `${coreVersion}.ts`);
 }
 
-function readSource(catalogVersion: CardManifestCatalogVersion): unknown {
-  return JSON.parse(fs.readFileSync(sourcePath(catalogVersion), 'utf8')) as unknown;
+function readSource(coreVersion: CardManifestCoreVersion): unknown {
+  return JSON.parse(fs.readFileSync(sourcePath(coreVersion), 'utf8')) as unknown;
 }
 
 export function buildReviewedCardManifestEnvelope(
-  catalogVersion: CardManifestCatalogVersion,
+  coreVersion: CardManifestCoreVersion,
 ): CardManifestEnvelopeV1 {
-  const source = readSource(catalogVersion);
-  const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
+  const source = readSource(coreVersion);
+  const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
   return buildCardManifestFromSource(source, plan);
 }
 
 export function buildReviewedCardManifestExactNameIndex(): CardManifestExactNameIndex {
   return createCardManifestExactNameIndex(
-    CARD_MANIFEST_CATALOG_VERSIONS.map(
-      (catalogVersion) => buildReviewedCardManifestEnvelope(catalogVersion).data,
+    CARD_MANIFEST_CORE_VERSIONS.map(
+      (coreVersion) => buildReviewedCardManifestEnvelope(coreVersion).data,
     ),
   );
 }
 
 export function renderPublishedCardManifestModule(
-  catalogVersion: CardManifestCatalogVersion,
+  coreVersion: CardManifestCoreVersion,
 ): string {
-  const envelope = buildReviewedCardManifestEnvelope(catalogVersion);
+  const envelope = buildReviewedCardManifestEnvelope(coreVersion);
   return [
     '/* This file is generated from reviewed built-in identity facts and source.json. */',
     '/* Run the catalog-data CardManifest generator; do not edit this projection. */',
@@ -71,9 +72,9 @@ export function renderPublishedCardManifestModule(
 
 export function renderPublishedWorkshopCharacterPoolsModule(): string {
   const pools = Object.fromEntries(
-    (['v52', 'v53', 'v54'] as const).map((catalogVersion) => {
-      const source = readSource(catalogVersion);
-      const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map((coreVersion) => {
+      const source = readSource(coreVersion);
+      const plan = createReviewedCardManifestSourcePlan(source, coreVersion);
       const sourceRegexEntries = plan.entries.filter((entry): entry is Extract<
         typeof entry,
         { kind: 'regex'; provenance: 'source-backed' }
@@ -109,9 +110,9 @@ export function renderPublishedWorkshopCharacterPoolsModule(): string {
     '}',
     '',
     'export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({',
-    "  '5.2.0': freezePools(RAW_POOLS['5.2.0']),",
-    "  '5.3.0': freezePools(RAW_POOLS['5.3.0']),",
-    "  '5.4.0': freezePools(RAW_POOLS['5.4.0']),",
+    ...WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map(
+      (coreVersion) => `  '${coreVersion}': freezePools(RAW_POOLS['${coreVersion}']),`,
+    ),
     '});',
     '',
     'export function getWorkshopLegacyCharacterPools(',
@@ -136,10 +137,10 @@ export function writePublishedCardManifestModules(): void {
     renderPublishedWorkshopCharacterPoolsModule(),
     'utf8',
   );
-  for (const catalogVersion of CARD_MANIFEST_CATALOG_VERSIONS) {
+  for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
     fs.writeFileSync(
-      manifestOutputPath(catalogVersion),
-      renderPublishedCardManifestModule(catalogVersion),
+      manifestOutputPath(coreVersion),
+      renderPublishedCardManifestModule(coreVersion),
       'utf8',
     );
   }
@@ -153,12 +154,12 @@ export function assertPublishedCardManifestModulesCurrent(): void {
         === renderPublishedWorkshopCharacterPoolsModule()
       ? []
       : ['character-pools']),
-    ...CARD_MANIFEST_CATALOG_VERSIONS.flatMap((catalogVersion) => {
+    ...CARD_MANIFEST_CORE_VERSIONS.flatMap((coreVersion) => {
       const expectedArtifacts = [
         [
-          `manifest:${catalogVersion}`,
-          manifestOutputPath(catalogVersion),
-          renderPublishedCardManifestModule(catalogVersion),
+          `manifest:${coreVersion}`,
+          manifestOutputPath(coreVersion),
+          renderPublishedCardManifestModule(coreVersion),
         ],
       ] as const;
       return expectedArtifacts

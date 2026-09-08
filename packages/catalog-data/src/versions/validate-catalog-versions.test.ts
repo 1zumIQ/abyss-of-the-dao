@@ -14,8 +14,8 @@ import {
 
 const roots: string[] = [];
 const registry: CatalogVersionRegistryEntry[] = [
-  { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'source.json' },
-  { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'source.json' },
+  { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'data/cards/4.9.0/source.json' },
+  { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'data/cards/5.0.0/source.json' },
 ];
 const policy: CatalogVersionPolicyInput = {
   published: ['v49', 'v50'],
@@ -33,7 +33,9 @@ function createProject(): string {
   for (const { key, coreVersion, sourceFile } of registry) {
     const versionRoot = path.join(root, 'data', 'catalog', 'versions', key);
     fs.mkdirSync(versionRoot, { recursive: true });
-    fs.writeFileSync(path.join(versionRoot, sourceFile), `${JSON.stringify({
+    const sourcePath = path.join(root, sourceFile);
+    fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+    fs.writeFileSync(sourcePath, `${JSON.stringify({
       data: { name: `《道渊》v${coreVersion}` },
     })}\n`);
     fs.writeFileSync(path.join(versionRoot, 'term-summaries.json'), '{}\n');
@@ -83,7 +85,7 @@ describe('Catalog version validator', () => {
         key: 'v50',
         label: '5.0',
         coreVersion: '5.0.0',
-        sourceFile: '../v50/source.json',
+        sourceFile: 'data/cards/4.9.0/../5.0.0/source.json',
       },
     ];
     const errors = validateRegistryAndPolicy(root, invalid, policy);
@@ -129,11 +131,11 @@ describe('Catalog version validator', () => {
   it('requires source data.name to identify the registered core version', () => {
     const root = createProject();
     fs.writeFileSync(
-      path.join(root, 'data/catalog/versions/v49/source.json'),
+      path.join(root, 'data/cards/4.9.0/source.json'),
       `${JSON.stringify({ data: { name: '《道渊》4.9版本' } })}\n`,
     );
     fs.writeFileSync(
-      path.join(root, 'data/catalog/versions/v50/source.json'),
+      path.join(root, 'data/cards/5.0.0/source.json'),
       `${JSON.stringify({ data: { name: '《道渊》v5.1' } })}\n`,
     );
 
@@ -150,7 +152,7 @@ describe('Catalog version validator', () => {
       '《道渊》v4.9.0+build.1',
     ]) {
       fs.writeFileSync(
-        path.join(root, 'data/catalog/versions/v49/source.json'),
+        path.join(root, 'data/cards/4.9.0/source.json'),
         `${JSON.stringify({ data: { name } })}\n`,
       );
       expect(validateRegistryAndPolicy(root, registry, policy)).toContain(
@@ -159,18 +161,29 @@ describe('Catalog version validator', () => {
     }
   });
 
-  it('rejects invalid keys and source files outside their version directory', () => {
+  it('rejects invalid keys', () => {
     const root = createProject();
-    fs.writeFileSync(path.join(root, 'data', 'catalog', 'outside.json'), '{}\n');
-    const errors = validateRegistryAndPolicy(root, [
-      { ...registry[0]!, sourceFile: '../../outside.json' },
+    expect(validateRegistryAndPolicy(root, [
+      registry[0]!,
       { ...registry[1]!, key: '../v50' },
-    ], policy);
+    ], policy)).toContain('Registry key is invalid: ../v50');
+  });
 
-    expect(errors).toEqual(expect.arrayContaining([
-      expect.stringContaining('source file escapes its version directory'),
-      expect.stringContaining('Registry key is invalid: ../v50'),
-    ]));
+  it('rejects source files outside the fixed cards root and absolute paths', () => {
+    const root = createProject();
+    for (const sourceFile of [
+      'data/cards/../catalog/outside.json',
+      'data/cards-other/source.json',
+      '../outside.json',
+      path.join(root, 'data/cards/4.9.0/source.json'),
+    ]) {
+      expect(validateRegistryAndPolicy(root, [
+        { ...registry[0]!, sourceFile },
+        registry[1]!,
+      ], policy)).toEqual(expect.arrayContaining([
+        expect.stringContaining('source file must be package-relative within data/cards'),
+      ]));
+    }
   });
 
   it('rejects policy keys that are unknown, out of order, or not published', () => {
@@ -197,7 +210,7 @@ describe('Catalog version validator', () => {
 
   it('requires source and term summaries', () => {
     const root = createProject();
-    fs.rmSync(path.join(root, 'data/catalog/versions/v49/source.json'));
+    fs.rmSync(path.join(root, 'data/cards/4.9.0/source.json'));
     fs.rmSync(path.join(root, 'data/catalog/versions/v50/term-summaries.json'));
     expect(validateRegistryAndPolicy(root, registry, policy)).toEqual(expect.arrayContaining([
       expect.stringContaining('Missing Catalog source'),

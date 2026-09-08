@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { RegisteredVersionKey } from '@daoyuan/catalog/versioning';
 
 import {
-  CARD_MANIFEST_CATALOG_VERSIONS,
   CARD_MANIFEST_CORE_VERSIONS,
   isPublishedCardCoreVersion,
   loadPublishedCardManifestSnapshot,
@@ -73,8 +73,17 @@ const EXPECTED_PUBLICATIONS = {
     cardManifestHash: 'sha256:a575e760c146aafc50c06504e1d9dd40a4aa40664e0c1d910b284b13186a0a1f',
     sourceContentHash: 'sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d',
   },
+  '5.4.2': {
+    catalogVersion: 'v54',
+    formalName: '《道渊》v5.4.2',
+    aliases: [],
+    componentCount: 15,
+    entryCount: 385,
+    cardManifestHash: 'sha256:fb1561a63ef483da207779a08130be49f499187ed022d17bea40315ba4dbb8ab',
+    sourceContentHash: 'sha256:09cd4f80e75a6c2bd9ae45fba8df8cf8e5b0395528a09aa752798e866194d1fd',
+  },
 } as const satisfies Record<CardManifestCoreVersion, Readonly<{
-  catalogVersion: (typeof CARD_MANIFEST_CATALOG_VERSIONS)[number];
+  catalogVersion: RegisteredVersionKey;
   formalName: string;
   aliases: readonly string[];
   componentCount: number;
@@ -133,10 +142,9 @@ describe('published built-in CardManifests', () => {
     for (const coreVersion of publishedCardCoreVersions) {
       expect(isPublishedCardCoreVersion(coreVersion)).toBe(true);
     }
-    const latestCatalogVersion = CARD_MANIFEST_CATALOG_VERSIONS.at(-1);
     const latestCoreVersion = CARD_MANIFEST_CORE_VERSIONS.at(-1);
-    expect(isPublishedCardCoreVersion(latestCatalogVersion)).toBe(false);
-    expect(isPublishedCardCoreVersion(latestCoreVersion?.replace(/\.0$/u, ''))).toBe(false);
+    expect(isPublishedCardCoreVersion('v54')).toBe(false);
+    expect(isPublishedCardCoreVersion(latestCoreVersion?.split('.').slice(0, 2).join('.'))).toBe(false);
     expect(isPublishedCardCoreVersion('999.0.0')).toBe(false);
   });
 
@@ -172,7 +180,7 @@ describe('published built-in CardManifests', () => {
     'loads immutable, full-coverage core %s with a locked manifest hash',
     async (coreVersion, expected) => {
       const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
-      const rebuilt = buildReviewedCardManifestEnvelope(expected.catalogVersion);
+      const rebuilt = buildReviewedCardManifestEnvelope(coreVersion as CardManifestCoreVersion);
       const sourceBackedEntries = snapshot.manifest.entries.filter(
         (entry) => entry.provenance === 'source-backed',
       );
@@ -197,7 +205,7 @@ describe('published built-in CardManifests', () => {
     },
   );
 
-  it.each(['5.2.0', '5.3.0'] as const)(
+  it.each(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions)(
     'executes the eight generated Prompt Template replacements for core %s as one seeded tuple',
     async (coreVersion) => {
       const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);

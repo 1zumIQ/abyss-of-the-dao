@@ -83,7 +83,7 @@ function stageRegistry(source: string): string {
     "    key: 'v55',",
     "    label: '5.5',",
     "    coreVersion: '5.5.0',",
-    "    sourceFile: 'source.json',",
+    "    sourceFile: 'data/cards/5.5.0/source.json',",
     '  },',
     marker,
   ].join('\n'));

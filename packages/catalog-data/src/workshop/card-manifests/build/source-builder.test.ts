@@ -372,7 +372,7 @@ describe('CardManifest source builder', () => {
 
   it('reports the exact current v52 mapping gap and refuses to publish it', () => {
     const source = JSON.parse(fs.readFileSync(
-      catalogDataPath('data/catalog/versions/v52/source.json'),
+      catalogDataPath('data/cards/5.2.0/source.json'),
       'utf8',
     )) as unknown;
     const coverage = inspectCardManifestSourceCoverage(
@@ -396,7 +396,7 @@ describe('CardManifest source builder', () => {
 
   it('matches the three documented v52 locators and checked-in content hashes', () => {
     const source = JSON.parse(fs.readFileSync(
-      catalogDataPath('data/catalog/versions/v52/source.json'),
+      catalogDataPath('data/cards/5.2.0/source.json'),
       'utf8',
     )) as unknown;
     const partialSource = source as {
@@ -443,7 +443,7 @@ describe('CardManifest source builder', () => {
 
   it('preserves real v52 probability and dual Regex destinations in observable identity', () => {
     const source = JSON.parse(fs.readFileSync(
-      catalogDataPath('data/catalog/versions/v52/source.json'),
+      catalogDataPath('data/cards/5.2.0/source.json'),
       'utf8',
     )) as {
       data: {

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 
 import {
   REGISTERED_VERSION_KEYS,
-  getCatalogVersionRegistration,
 } from '@daoyuan/catalog/versioning';
 import {
   projectWorkshopDymodRegexToTavernV1,
@@ -18,6 +17,7 @@ import {
 import { z } from 'zod';
 
 import {
+  getCardManifestRegistration,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
   cardCoreVersionSchema,
@@ -118,11 +118,9 @@ const WORKSHOP_CHARACTER_POOL_SOURCE_ENTRY_ID_SET = new Set<string>(
   ),
 );
 
-const SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = new Set([
-  '5.2.0',
-  '5.3.0',
-  '5.4.0',
-]);
+const SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = new Set<string>(
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions,
+);
 
 type SourceBackedRegexPlanEntry = Extract<
   z.infer<typeof cardManifestSourceMappingSchema>,
@@ -397,10 +395,8 @@ function resolveSourcePlan(
 }> {
   const source = cardSourceJsonSchema.parse(sourceInput);
   const plan = cardManifestSourcePlanSchema.parse(planInput);
-  const registeredCoreVersion = getCatalogVersionRegistration(
-    plan.source.catalogVersion,
-  ).coreVersion;
-  if (registeredCoreVersion !== plan.coreVersion) {
+  const registration = getCardManifestRegistration(plan.coreVersion);
+  if (registration?.catalogVersion !== plan.source.catalogVersion) {
     throw new CardManifestSourceMappingError(
       `Catalog ${plan.source.catalogVersion} does not publish core ${plan.coreVersion}`,
     );

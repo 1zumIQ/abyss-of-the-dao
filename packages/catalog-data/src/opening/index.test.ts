@@ -20,9 +20,9 @@ describe('original card data fidelity', () => {
     expect(getOpeningCardIdentity('《道渊》v5.31')).toEqual(getOpeningCardIdentity('《道渊》v5.3'));
     for (const name of ['《道渊》v5.1', ' 《道渊》v5.3', '《道渊》v5.30', '其它角色', null]) expect(getOpeningCardIdentity(name)).toBeNull();
   });
-  it.each([['v52', '5.2.0'], ['v53', '5.3.0']])('reconstructs all keyed literal data from %s without evaluating the source', (directory, version) => {
-    const raw: unknown = JSON.parse(readFileSync(new URL(`../../data/catalog/versions/${directory}/source.json`, import.meta.url), 'utf8'));
-    expect(getOpeningBuiltinData(version!)).toEqual(extractOpeningSourceData(raw));
+  it.each(['5.2.0', '5.3.0'])('reconstructs all keyed literal data from %s without evaluating the source', (version) => {
+    const raw: unknown = JSON.parse(readFileSync(new URL(`../../data/cards/${version}/source.json`, import.meta.url), 'utf8'));
+    expect(getOpeningBuiltinData(version)).toEqual(extractOpeningSourceData(raw));
   });
   it('preserves exactly the three shipped description differences', () => {
     const old = getOpeningBuiltinData('5.2.0');

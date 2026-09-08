@@ -5,7 +5,6 @@ import {
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import {
   REGISTERED_VERSION_KEYS,
-  getCatalogVersionRegistration,
 } from '@daoyuan/catalog/versioning';
 import { workshopTavernRegexSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import semver from 'semver';
@@ -16,6 +15,7 @@ import {
   findDependencyCycle,
 } from './dependency-graph';
 import { compareCardSourceNamesBinary } from './binary-text';
+import { getCardManifestRegistration } from './version-policy';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
@@ -303,14 +303,12 @@ function addCardManifestDataIssues(
   manifest: CardManifestDataForValidation,
   context: z.RefinementCtx,
 ): void {
-    const registeredCoreVersion = getCatalogVersionRegistration(
-      manifest.source.catalogVersion,
-    ).coreVersion;
-    if (registeredCoreVersion !== manifest.coreVersion) {
+    const registration = getCardManifestRegistration(manifest.coreVersion);
+    if (registration?.catalogVersion !== manifest.source.catalogVersion) {
       context.addIssue({
         code: 'custom',
         path: ['source', 'catalogVersion'],
-        message: `Catalog version does not publish core ${manifest.coreVersion}`,
+        message: `CardManifest series does not register core ${manifest.coreVersion}`,
       });
     }
 

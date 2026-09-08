@@ -168,9 +168,7 @@ export function validateRegistryAndPolicy(
   const keys = registry.map(({ key }) => key);
   const labels = registry.map(({ label }) => label);
   const coreVersions = registry.map(({ coreVersion }) => coreVersion);
-  const sourcePaths = registry.map(({ key, sourceFile }) => (
-    path.resolve(projectRoot, 'data', 'catalog', 'versions', key, sourceFile)
-  ));
+  const sourcePaths = registry.map(({ sourceFile }) => path.resolve(projectRoot, sourceFile));
 
   collectDuplicates(keys).forEach((key) => errors.push(`Registry key is duplicated: ${key}`));
   collectDuplicates(labels).forEach((label) => errors.push(`Registry label is duplicated: ${label}`));
@@ -181,20 +179,13 @@ export function validateRegistryAndPolicy(
     errors.push(`Registry source path is duplicated: ${sourcePath}`)
   ));
 
-  const versionsRoot = path.resolve(projectRoot, 'data', 'catalog', 'versions');
+  const cardsRoot = path.resolve(projectRoot, 'data', 'cards');
   for (const registration of registry) {
     if (!/^v\d+$/u.test(registration.key)) {
       errors.push(`Registry key is invalid: ${registration.key}`);
     }
     if (!isCanonicalCoreVersion(registration.coreVersion)) {
       errors.push(`Registry core version is invalid: ${registration.coreVersion}`);
-    }
-    const versionRoot = path.resolve(versionsRoot, registration.key);
-    const sourcePath = path.resolve(versionRoot, registration.sourceFile);
-    if (!isPathInside(versionRoot, sourcePath)) {
-      errors.push(
-        `Registry source file escapes its version directory: ${registration.key} ${registration.sourceFile}`,
-      );
     }
   }
 
@@ -236,15 +227,12 @@ export function validateRegistryAndPolicy(
   }
 
   for (const registration of registry) {
-    const sourcePath = path.resolve(
-      projectRoot,
-      'data',
-      'catalog',
-      'versions',
-      registration.key,
-      registration.sourceFile,
-    );
-    if (!isFile(sourcePath)) {
+    const sourcePath = path.resolve(projectRoot, registration.sourceFile);
+    if (path.isAbsolute(registration.sourceFile) || !isPathInside(cardsRoot, sourcePath)) {
+      errors.push(
+        `Registry source file must be package-relative within data/cards: ${registration.key} ${registration.sourceFile}`,
+      );
+    } else if (!isFile(sourcePath)) {
       errors.push(`Missing Catalog source: ${slash(sourcePath)}`);
     } else {
       errors.push(...validateCatalogSourceCoreVersion(

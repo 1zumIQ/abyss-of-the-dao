@@ -104,8 +104,7 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
   await writeFile(path.join(user, 'worlds', `${fixture.sharedWorldbook}.json`), JSON.stringify(shared));
   await writeFile(path.join(fixture.root, 'shared-baseline.json'), JSON.stringify(shared));
   for (const descriptor of fixture.cards) {
-    const version = descriptor.version === '5.2.0' ? 'v52' : 'v53';
-    const card = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/catalog-data/data/catalog/versions/${version}/source.json`), 'utf8')));
+    const card = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/catalog-data/data/cards/${descriptor.version}/source.json`), 'utf8')));
     const data = object.parse(card.data); const extensions = object.parse(data.extensions);
     const regexes = z.array(object).parse(extensions.regex_scripts);
     const creator = regexes.filter((entry) => entry.scriptName === '开局创造人物2');
