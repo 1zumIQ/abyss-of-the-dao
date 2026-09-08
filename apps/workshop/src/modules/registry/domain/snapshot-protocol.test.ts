@@ -270,7 +270,7 @@ async function createCanonicalHashChain() {
   if (currentPackage.availability !== 'available') {
     throw new TypeError('Expected an available Registry fixture');
   }
-  const indexIdentity = await identifyRegistryIndex(currentLinkedIndex);
+  const indexIdentity = await identifyRegistryIndex(linkedIndex);
   const linkedDescriptor = {
     ...descriptor,
     indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
@@ -287,19 +287,20 @@ async function createCanonicalHashChain() {
 }
 
 describe('Workshop RegistrySnapshot protocol v1', () => {
-  it('decodes only the current v1 wires', () => {
+  it('normalizes historical V1 wires after their original schema accepts them', () => {
     const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptor);
     const indexWire = decodeRegistryIndexWire(index);
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(indexWire).toEqual(registryIndexWireSchemaV1.parse(index));
-    expect(indexWire.schemaVersion).toBe(1);
+    expect(indexWire).toMatchObject({ schemaVersion: 2, openingDirectory: null });
+    expect(indexWire.packages[0].releases[0]).toMatchObject({counts: {openingPresets: 0}});
+    expect(indexWire.schemaVersion).toBe(2);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(releaseDocumentWire).toEqual(releaseDocument);
+    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 2, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: []}});
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
-      schemaVersion: 2,
+      schemaVersion: 3,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
   });
 
@@ -333,7 +334,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 1 },
+      current: { schemaVersion: 2, openingDirectory: null },
       identity: {
         canonicalJson: encoded.canonicalJson,
         byteLength: encoded.byteLength,
@@ -1376,7 +1377,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   });
 
   it('produces stable RFC 8785 canonical identities independent of object insertion order', async () => {
-    const currentIndex = decodeRegistryIndexWire(index);
+    const currentIndex = index;
     const reorderedIndex = {
       packages: currentIndex.packages,
       cardManifests: currentIndex.cardManifests,

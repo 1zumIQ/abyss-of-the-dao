@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
+import type { AuthoringDraftDataV2 } from '@/modules/content/domain';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
@@ -14,7 +14,7 @@ export type WorkshopAuthoringCurrentDraftSource = Readonly<{
   packageType: 'dlc' | 'mod';
   ownerProfileId: string | null;
   baseReleaseId: string | null;
-  draft: AuthoringDraftDataV1;
+  draft: AuthoringDraftDataV2;
 }>;
 
 export interface WorkshopAuthoringCurrentDraftSourcePersistence<Transaction> {

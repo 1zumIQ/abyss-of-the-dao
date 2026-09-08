@@ -2,18 +2,18 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
 } from '@/modules/content/domain';
 import {
   projectAuthoringDraftToSubmissionContent,
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
 
 import {
-  packageReleaseAuthoringSnapshotDataSchemaV1,
-  type PackageReleaseAuthoringSnapshotDataV1,
+  packageReleaseAuthoringSnapshotDataSchemaV2,
+  type PackageReleaseAuthoringSnapshotDataV2,
   type PublicationSourceLineageV1,
 } from '@/modules/publication/domain';
 
@@ -35,9 +35,9 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
   sourceLineage: PublicationSourceLineageV1;
   environment: 'preview' | 'production';
-  submissionContent: SubmissionContentDataV1;
+  submissionContent: SubmissionContentDataV2;
   releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
-}>): PackageReleaseAuthoringSnapshotDataV1 {
+}>): PackageReleaseAuthoringSnapshotDataV2 {
   const {
     releaseId,
     sourceLineage,
@@ -54,7 +54,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   ) {
     throw new PublicationAuthoringSnapshotError();
   }
-  const draft = authoringDraftDataSchemaV1.parse({
+  const draft = authoringDraftDataSchemaV2.parse({
     version: submissionContent.package.version,
     displayName: submissionContent.package.displayName,
     summary: submissionContent.summary,
@@ -62,10 +62,12 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
     dependencies: { ...submissionContent.dependencies },
     conflicts: { ...submissionContent.conflicts },
     entries: { ...submissionContent.entries },
+    openingPresets: submissionContent.openingPresets,
     ordering: {
       worldbookOrder: [...submissionContent.ordering.worldbookOrder],
       regexOrder: [...submissionContent.ordering.regexOrder],
       styleOrder: [...submissionContent.ordering.styleOrder],
+      openingPresetOrder: [...submissionContent.ordering.openingPresetOrder],
     },
     readme: submissionContent.readme,
     styles: { ...submissionContent.styles },
@@ -111,7 +113,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   if (!projectedContent.success) {
     throw new PublicationAuthoringSnapshotError();
   }
-  return packageReleaseAuthoringSnapshotDataSchemaV1.parse({
+  return packageReleaseAuthoringSnapshotDataSchemaV2.parse({
     releaseId,
     packageRecordId: sourceLineage.packageRecordId,
     packageId: sourceLineage.packageId,

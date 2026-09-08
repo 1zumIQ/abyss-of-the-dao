@@ -21,8 +21,9 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   validateManifestSemanticsV1,
-  type DymodManifestV1,
-  type ManifestPayloadV1,
+  type ManifestPayloadV2,
+  type DymodManifestWire,
+  manifestPayloadSchemaV2,
 } from '@/modules/content/domain';
 import {
   inspectCssResourceReferences,
@@ -161,7 +162,7 @@ function assertTextContent(path: string, bytes: Uint8Array): string {
 }
 
 function assertResourceClosure(
-  manifest: DymodManifestV1,
+  manifest: DymodManifestWire,
   entryDocuments: DymodEntryDocumentsV1,
   textFiles: ReadonlyMap<string, string>,
   context: DymodArchiveVerificationContextV1,
@@ -335,7 +336,7 @@ function assertResourceClosure(
 }
 
 function assertDependencyClosure(
-  manifest: DymodManifestV1,
+  manifest: DymodManifestWire,
   context: DymodArchiveVerificationContextV1,
 ): void {
   const knownTargets = new Set<string>([
@@ -365,6 +366,7 @@ function assertDependencyClosure(
       kind: entry.type,
       defaultEnabled: entry.defaultEnabled,
     }));
+  if (entries.length === 0) return;
   let resolution;
   try {
     resolution = resolvePrePublicationCandidate({
@@ -415,14 +417,14 @@ function parseVerificationContext(
 }
 
 export function assertDymodArchiveClosure(
-  manifestInput: DymodManifestV1,
+  manifestInput: DymodManifestWire,
   filesInput: readonly DymodArchiveContentFile[],
   verificationContextInput: DymodArchiveVerificationContextV1,
-): DymodManifestV1 {
+): DymodManifestWire {
   const verificationContext = parseVerificationContext(verificationContextInput);
-  let manifest: DymodManifestV1;
+  let manifest: DymodManifestWire;
   try {
-    manifest = dymodManifestCodec.encode(manifestInput);
+    manifest = dymodManifestCodec.decodeWire(manifestInput);
   } catch (error) {
     throw new DymodArchiveError('MANIFEST_INVALID', 'Manifest does not match a supported schema', {
       cause: error,
@@ -544,10 +546,10 @@ export function assertDymodArchiveClosure(
 
 /** Executes the complete V1 closure before any platform signing key is used. */
 export function assertUnsignedDymodPayloadClosureV1(
-  payload: ManifestPayloadV1,
+  payload: ManifestPayloadV2,
   files: readonly DymodArchiveContentFile[],
   verificationContext: DymodArchiveVerificationContextV1,
-): ManifestPayloadV1 {
+): ManifestPayloadV2 {
   const manifest = dymodManifestCodec.encode({
     schemaVersion: DymodManifestSchemaVersion,
     payload,
@@ -557,5 +559,6 @@ export function assertUnsignedDymodPayloadClosureV1(
       value: 'A'.repeat(86),
     },
   });
-  return assertDymodArchiveClosure(manifest, files, verificationContext).payload;
+  const verified = assertDymodArchiveClosure(manifest, files, verificationContext);
+  return manifestPayloadSchemaV2.parse(verified.payload);
 }

@@ -2,10 +2,16 @@
 
 import {
   agentKnowledgeSearchInputSchema,
+  agentKnowledgeSearchPageInputSchema,
+  decodeAgentKnowledgeSearchCursor,
+  encodeAgentKnowledgeSearchCursor,
 } from '@daoyuan/catalog/agent-knowledge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { searchWikiAgentCatalogKnowledge } from './search';
+import { getVersionDataset } from '@/modules/catalog/character/query';
+import { getServerWikiCatalogSearchProvider } from '@/modules/catalog/search/server/provider';
+
+import { searchWikiAgentCatalogKnowledge, searchWikiAgentCatalogKnowledgePage } from './search';
 
 describe('Wiki Agent Catalog knowledge search', () => {
   afterEach(() => {
@@ -93,5 +99,99 @@ describe('Wiki Agent Catalog knowledge search', () => {
     expect(response.data.results[0]?.canonicalPath).toMatch(
       /^\/v53\/(?:characters|lore)\//u,
     );
+  });
+
+  it('traverses every real match once across bounded pages with a repeatable final page', async () => {
+    const input = agentKnowledgeSearchPageInputSchema.parse({
+      query: '宗门', scope: 'characters', limit: 10,
+    });
+    const dataset = await getVersionDataset(input.version);
+    const provider = getServerWikiCatalogSearchProvider({
+      sourceVersion: input.version,
+      generatedAt: dataset.generatedAt,
+      scope: 'characters',
+    }, dataset.characters.map(({ id }) => `character:${id}`));
+    const expected = await provider.search(input.query, new AbortController().signal);
+    expect(expected.status).toBe('success');
+    if (expected.status !== 'success') throw new Error('Fixture search unavailable');
+    expect(expected.hits.length).toBeGreaterThan(10);
+    const expectedKeys = new Set(expected.hits.map(({ key }) => key));
+    const expectedTitles = dataset.characters
+      .filter(({ id }) => expectedKeys.has(`character:${id}`))
+      .map(({ name }) => name);
+    const paths: string[] = [];
+    const titles: string[] = [];
+    let cursor: string | undefined;
+    let lastInput = input;
+    let response;
+    do {
+      lastInput = { ...input, ...(cursor ? { cursor } : {}) };
+      response = await searchWikiAgentCatalogKnowledgePage(lastInput);
+      expect(response.schemaVersion).toBe(2);
+      expect(response.data.total).toBe(expectedKeys.size);
+      expect(response.data.results.length).toBeGreaterThan(0);
+      expect(response.data.results.length).toBeLessThanOrEqual(input.limit);
+      paths.push(...response.data.results.map(({ canonicalPath }) => canonicalPath));
+      titles.push(...response.data.results.map(({ title }) => title));
+      cursor = response.data.nextCursor ?? undefined;
+      expect(paths.length).toBeLessThanOrEqual(expectedKeys.size);
+    } while (cursor);
+    expect(new Set(paths).size).toBe(expectedKeys.size);
+    expect([...titles].sort()).toEqual([...expectedTitles].sort());
+    await expect(searchWikiAgentCatalogKnowledgePage(lastInput)).resolves.toEqual(response);
+
+    const legacy = await searchWikiAgentCatalogKnowledge(input);
+    const firstPage = await searchWikiAgentCatalogKnowledgePage(input);
+    expect(legacy.data.results).toEqual(firstPage.data.results);
+  });
+
+  it('returns a complete empty page only for a successful search without matches', async () => {
+    await expect(searchWikiAgentCatalogKnowledgePage(
+      agentKnowledgeSearchPageInputSchema.parse({ query: 'no-such-knowledge-98a712' }),
+    )).resolves.toMatchObject({
+      schemaVersion: 2,
+      data: { results: [], total: 0, nextCursor: null },
+    });
+  });
+
+  it('rejects malformed, query-mismatched, and out-of-range continuations', async () => {
+    const input = agentKnowledgeSearchPageInputSchema.parse({
+      query: '青木域', scope: 'characters', limit: 2,
+    });
+    const first = await searchWikiAgentCatalogKnowledgePage(input);
+    const cursor = first.data.nextCursor!;
+    for (const continuation of [
+      { ...input, cursor: 'bad-cursor' },
+      { ...input, query: '玉灵宫', cursor },
+      { ...input, scope: 'all' as const, cursor },
+      { ...input, version: 'v52' as const, cursor },
+      { ...input, limit: 3, cursor },
+      { ...input, cursor: encodeAgentKnowledgeSearchCursor({
+        ...decodeAgentKnowledgeSearchCursor(cursor),
+        offset: (first.data.total + 1) * input.limit,
+      }) },
+    ]) {
+      await expect(searchWikiAgentCatalogKnowledgePage(continuation))
+        .rejects.toMatchObject({ name: 'WikiAgentKnowledgeSearchInvalidCursorError' });
+    }
+  });
+
+  it('rejects continuation when dataset or search provider identity changes', async () => {
+    const input = agentKnowledgeSearchPageInputSchema.parse({
+      query: '青木域', scope: 'characters', limit: 2,
+    });
+    const first = await searchWikiAgentCatalogKnowledgePage(input);
+    const continuation = decodeAgentKnowledgeSearchCursor(first.data.nextCursor!);
+    const resource = continuation.resources[0]!;
+    for (const changed of [
+      { ...continuation, searchRevision: `sha256:${'0'.repeat(64)}` },
+      { ...continuation, resources: [{ ...resource, generatedAt: '2000-01-01T00:00:00.000Z' }] },
+      { ...continuation, resources: [{ ...resource, provider: resource.provider === 'orama'
+        ? 'substring' as const : 'orama' as const }] },
+    ]) {
+      await expect(searchWikiAgentCatalogKnowledgePage({
+        ...input, cursor: encodeAgentKnowledgeSearchCursor(changed),
+      })).rejects.toMatchObject({ reason: 'stale-resource' });
+    }
   });
 });

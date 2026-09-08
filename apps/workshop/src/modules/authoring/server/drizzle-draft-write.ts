@@ -7,13 +7,13 @@ import {
   entryIdSchema,
 } from '@/modules/content/domain/primitives';
 import {
-  authoringDraftSliceAddressSchemaV1,
+  authoringDraftSliceAddressSchemaV2,
   readAuthoringDraftSlice,
-  type AuthoringDraftSliceAddressV1,
+  type AuthoringDraftSliceAddressV2,
 } from '@/modules/content/domain/draft-slices';
 import type {
-  AuthoringDraftDataV1,
-  ReadonlyAuthoringDraftDataV1,
+  AuthoringDraftDataV2,
+  ReadonlyAuthoringDraftDataV2,
 } from '@/modules/content/domain/draft';
 import {
   encodeAuthoringDraftSliceForStorage,
@@ -92,7 +92,7 @@ export type LockedEditableDraft = Readonly<{
   packageType: 'dlc' | 'mod';
   revision: number;
   updatedAt: Date;
-  draft: ReadonlyAuthoringDraftDataV1;
+  draft: ReadonlyAuthoringDraftDataV2;
   contentHash: string;
   payloadBytes: number;
   allocationContentBytes: number;
@@ -110,15 +110,15 @@ export type DraftProposalContext = Readonly<{
 export type DraftAfterWriteContext = Readonly<{
   transaction: WorkshopDatabaseTransaction;
   lockedDraft: LockedEditableDraft;
-  proposedDraft: ReadonlyAuthoringDraftDataV1;
+  proposedDraft: ReadonlyAuthoringDraftDataV2;
   savedDraft: SavedAuthoringDraft;
 }>;
 
 type Awaitable<Value> = Value | Promise<Value>;
 
 export type DraftUpdateProposal<Result> = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV1;
-  changedSlices: readonly AuthoringDraftSliceAddressV1[];
+  draft: ReadonlyAuthoringDraftDataV2;
+  changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
   /**
@@ -173,8 +173,8 @@ function changedRecordIds(
 }
 
 function requireExactIdentityDelta(
-  current: ReadonlyAuthoringDraftDataV1,
-  proposed: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
+  proposed: ReadonlyAuthoringDraftDataV2,
   declared: AuthoringDraftIdentityDelta,
 ): ExactIdentityDelta {
   const entries = changedRecordIds(current.entries, proposed.entries);
@@ -208,12 +208,12 @@ function requireExactIdentityDelta(
 }
 
 function requireChangedSlices(
-  rawAddresses: readonly AuthoringDraftSliceAddressV1[],
-): readonly AuthoringDraftSliceAddressV1[] {
-  const addresses: AuthoringDraftSliceAddressV1[] = [];
+  rawAddresses: readonly AuthoringDraftSliceAddressV2[],
+): readonly AuthoringDraftSliceAddressV2[] {
+  const addresses: AuthoringDraftSliceAddressV2[] = [];
   const identities = new Set<string>();
   for (const rawAddress of rawAddresses) {
-    const address = authoringDraftSliceAddressSchemaV1.parse(rawAddress);
+    const address = authoringDraftSliceAddressSchemaV2.parse(rawAddress);
     const identity = `${address.kind}\0${address.itemKey}`;
     if (identities.has(identity)) {
       throw new Error('Trusted Draft mutation declared a duplicate slice address');
@@ -225,8 +225,8 @@ function requireChangedSlices(
 }
 
 function encodeChangedSlices(
-  proposedDraft: AuthoringDraftDataV1,
-  changedSlices: readonly AuthoringDraftSliceAddressV1[],
+  proposedDraft: AuthoringDraftDataV2,
+  changedSlices: readonly AuthoringDraftSliceAddressV2[],
 ): readonly AuthoringDraftSliceWrite[] {
   return Object.freeze(changedSlices.map((address) => Object.freeze({
     address,

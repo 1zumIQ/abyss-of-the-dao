@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { postTavern, postTavernJson } from '../shared/persistence-http';
 
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
@@ -450,10 +451,11 @@ function subscribeTavernEvent(
 
 function createPersistedWorldbookStore(
   sourceWindow: Window,
+  readSettings = () => readPersistedTavernSettings(sourceWindow),
 ): PersistedWorldbookStore {
   return Object.freeze({
     listNames: async () => (
-      await readPersistedTavernSettings(sourceWindow)
+      await readSettings()
     ).worldbookNames,
     read: (worldbookName: string) => postTavernJson(
       sourceWindow,
@@ -499,6 +501,65 @@ async function readWorkshopWorldbookSnapshot(
     raw: cloneHostValue(sourceWindow, state.raw),
     entries: projectPersistedWorldbookEntries(sourceWindow, state.raw),
   });
+}
+
+/** Read-only capabilities share decoding with the fresh legacy bridge. */
+function createWorkshopReadBridge(
+  sourceWindow: Window,
+  store: PersistedWorldbookStore,
+  readCharacter = readPersistedCharacter,
+  readSettings = () => readPersistedTavernSettings(sourceWindow),
+) {
+  return Object.freeze({
+    getCharWorldbookNames: (character: unknown) => {
+      if (character !== 'current') {
+        throw new TypeError('Workshop character binding target is invalid');
+      }
+      return captureWorkshopCharacterBindings(sourceWindow, readCharacter, readSettings);
+    },
+    getWorldbookNames: () => store.listNames(),
+    getWorldbook: async (name: unknown) => {
+      const snapshot = await readWorkshopWorldbookSnapshot(sourceWindow, store, name);
+      if (snapshot.status !== 'present') {
+        throw new TypeError('SillyTavern Worldbook data is unavailable');
+      }
+      return snapshot.entries;
+    },
+    readWorkshopWorldbookSnapshot: (name: unknown) => (
+      readWorkshopWorldbookSnapshot(sourceWindow, store, name)
+    ),
+    captureWorkshopCharacterRegexes: () => (
+      captureWorkshopCharacterRegexes(sourceWindow, readCharacter)
+    ),
+  });
+}
+
+/** Each capture owns these promises; mutations never receive this store. */
+function createWorkshopReadScope(sourceWindow: Window) {
+  let settings: ReturnType<typeof readPersistedTavernSettings> | undefined;
+  const readSettings = () => settings ??= readPersistedTavernSettings(sourceWindow);
+  let character: Readonly<{ avatar: string; response: Promise<unknown> }> | undefined;
+  const readCharacter: typeof readPersistedCharacter = (source, context, avatar) => {
+    if (character !== undefined && character.avatar !== avatar) {
+      return Promise.reject(new TypeError('SillyTavern character changed while reading'));
+    }
+    character ??= { avatar, response: readPersistedCharacter(source, context, avatar) };
+    return character.response;
+  };
+  const freshStore = createPersistedWorldbookStore(sourceWindow, readSettings);
+  const worldbooks = new Map<string, Promise<unknown>>();
+  const store: PersistedWorldbookStore = {
+    listNames: freshStore.listNames,
+    read: (name) => {
+      let response = worldbooks.get(name);
+      if (response === undefined) {
+        response = freshStore.read(name);
+        worldbooks.set(name, response);
+      }
+      return response;
+    },
+  };
+  return createWorkshopReadBridge(sourceWindow, store, readCharacter, readSettings);
 }
 
 function projectPersistedWorldbookEntry(
@@ -740,15 +801,16 @@ function durableWorldbookWriter(
 
 async function captureWorkshopCharacterRegexes(
   sourceWindow: Window,
+  readCharacter = readPersistedCharacter,
 ): Promise<CharacterRegexCapture> {
   const initial = getCurrentCharacterRegexState(
     sourceWindow,
   );
-  const persistedRegexes = await readPersistedCharacterRegexes(
+  const persistedRegexes = readCharacterRegexesFromPayload(await readCharacter(
     sourceWindow,
     initial.context,
     initial.avatar,
-  );
+  ));
   const final = getCurrentCharacterRegexState(sourceWindow);
   if (
     final.characterId !== initial.characterId
@@ -1081,65 +1143,6 @@ function confirmCurrentCharacterRegexState(
   }
 }
 
-async function postTavernJson(
-  sourceWindow: Window,
-  context: SillyTavernContext,
-  pathname: string,
-  body: Readonly<Record<string, unknown>>,
-): Promise<unknown> {
-  const response = await postTavern(
-    sourceWindow,
-    context,
-    pathname,
-    body,
-  );
-  if (typeof response.json !== 'function') {
-    throw new TypeError('SillyTavern persistence was not confirmed');
-  }
-  return response.json.call(response);
-}
-
-async function postTavern(
-  sourceWindow: Window,
-  context: SillyTavernContext,
-  pathname: string,
-  body: Readonly<Record<string, unknown>>,
-): Promise<Record<string, unknown>> {
-  const fetch = (sourceWindow as Window & Record<string, unknown>).fetch;
-  const getRequestHeaders = context.getRequestHeaders;
-  if (typeof fetch !== 'function' || typeof getRequestHeaders !== 'function') {
-    throw new TypeError('SillyTavern persistence reader is unavailable');
-  }
-  const rawHeaders: unknown = getRequestHeaders.call(context);
-  if (
-    !isRecord(rawHeaders)
-    || Object.values(rawHeaders).some((value) => typeof value !== 'string')
-  ) {
-    throw new TypeError('SillyTavern persistence reader is unavailable');
-  }
-  const headers = Object.fromEntries(Object.entries(rawHeaders)) as Record<
-    string,
-    string
-  >;
-  const response: unknown = await fetch.call(
-    sourceWindow,
-    pathname,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      cache: 'no-cache',
-    },
-  );
-  if (
-    !isRecord(response)
-    || response.ok !== true
-  ) {
-    throw new TypeError('SillyTavern persistence was not confirmed');
-  }
-  return response;
-}
-
 function decodePersistedTavernSettings(input: unknown): Readonly<{
   charLore: readonly Readonly<{
     name: string;
@@ -1225,16 +1228,18 @@ function readCurrentCharacterBindings(
 
 async function captureWorkshopCharacterBindings(
   sourceWindow: Window,
+  readCharacter = readPersistedCharacter,
+  readSettings = () => readPersistedTavernSettings(sourceWindow),
 ): Promise<CharacterWorldbookBindings> {
   const initialCharacter = getCurrentCharacterRegexState(sourceWindow);
   const initialBindings = readCurrentCharacterBindings(sourceWindow);
-  const [persistedCharacter, persistedAdditional] = await Promise.all([
-    readPersistedCharacter(
+  const [persistedCharacter, persistedSettings] = await Promise.all([
+    readCharacter(
       sourceWindow,
       initialCharacter.context,
       initialCharacter.avatar,
     ),
-    readPersistedAdditionalBindings(sourceWindow, initialCharacter.avatar),
+    readSettings(),
   ]);
   const finalCharacter = getCurrentCharacterRegexState(sourceWindow);
   const finalBindings = readCurrentCharacterBindings(sourceWindow);
@@ -1249,7 +1254,10 @@ async function captureWorkshopCharacterBindings(
     primary: readCharacterPrimaryWorldbookFromPayload(persistedCharacter),
     additional: Object.freeze(cloneHostValue(
       sourceWindow,
-      persistedAdditional,
+      projectPersistedAdditionalBindings(
+        persistedSettings.charLore,
+        initialCharacter.avatar,
+      ),
     )),
   });
   if (!sameHostValue(persistedBindings, finalBindings)) {
@@ -1661,36 +1669,14 @@ export function createWorkshopTavernOwnerBridge(
   }
   const saveSettings = builtin.saveSettings.bind(builtin) as TavernSettingsWriter;
   const persistedWorldbooks = createPersistedWorldbookStore(sourceWindow);
-  bridge.getCharWorldbookNames = (character: unknown) => {
-    if (character !== 'current') {
-      throw new TypeError('Workshop character binding target is invalid');
-    }
-    return captureWorkshopCharacterBindings(sourceWindow);
-  };
-  bridge.getWorldbookNames = () => persistedWorldbooks.listNames();
-  bridge.getWorldbook = async (name: unknown) => {
-    const snapshot = await readWorkshopWorldbookSnapshot(
-      sourceWindow,
-      persistedWorldbooks,
-      name,
-    );
-    if (snapshot.status !== 'present') {
-      throw new TypeError('SillyTavern Worldbook data is unavailable');
-    }
-    return snapshot.entries;
-  };
-  bridge.readWorkshopWorldbookSnapshot = (name: unknown) => (
-    readWorkshopWorldbookSnapshot(sourceWindow, persistedWorldbooks, name)
-  );
+  Object.assign(bridge, createWorkshopReadBridge(sourceWindow, persistedWorldbooks));
+  bridge.createWorkshopReadScope = () => createWorkshopReadScope(sourceWindow);
   bridge.createOrReplaceWorldbook = durableWorldbookWriter(
     sourceWindow,
     eventOn,
     eventRemoveListener,
     createOrReplaceWorldbook,
     persistedWorldbooks,
-  );
-  bridge.captureWorkshopCharacterRegexes = () => (
-    captureWorkshopCharacterRegexes(sourceWindow)
   );
   bridge.captureWorkshopRegexExecution = () => (
     captureWorkshopRegexExecution(sourceWindow)

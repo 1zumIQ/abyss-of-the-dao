@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkshopCryptoError, digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+
 import {
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
@@ -143,10 +145,9 @@ async function sha256(
   bytes: Uint8Array,
   signal: AbortSignal,
 ): Promise<string> {
-  const owned = Uint8Array.from(bytes);
   return bytesToHex(new Uint8Array(
     await settleBeforeAbort(
-      globalThis.crypto.subtle.digest('SHA-256', owned.buffer),
+      digestWorkshopSha256(bytes),
       signal,
     ),
   ));
@@ -459,7 +460,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           artifactBytes,
         });
       } catch (error) {
-        if (error instanceof WorkshopPrivateArtifactReadError) throw error;
+        if (error instanceof WorkshopPrivateArtifactReadError || error instanceof WorkshopCryptoError) throw error;
         throw new WorkshopPrivateArtifactReadError();
       } finally {
         clearTimeout(deadline);

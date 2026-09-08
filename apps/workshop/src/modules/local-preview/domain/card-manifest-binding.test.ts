@@ -162,7 +162,7 @@ async function bind(
 async function prepareCatalog(
   manifests: readonly unknown[] = [createManifest()],
 ) {
-  const wire = decodeRegistryIndexWire({
+  const wire = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: manifests,
     packages: [],
@@ -292,7 +292,7 @@ async function bindTavernSnapshotFixture(
       },
     }))),
   };
-  const wire = decodeRegistryIndexWire({
+  const wire = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: [manifestWithObservableHashes],
     packages: [],
@@ -545,7 +545,7 @@ async function bindImplementationGroup(
     },
     diagnostics: [],
   });
-  const wire = decodeRegistryIndexWire({
+  const wire = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: [manifest],
     packages: [],
@@ -837,7 +837,7 @@ describe('V1 exact local CardManifest binding', () => {
 
   it('does not misreport old Registry entries without Tavern hashes as modified', async () => {
     const { snapshot } = createTavernSnapshotFixture();
-    const wire = decodeRegistryIndexWire({
+    const wire = registryIndexWireSchemaV1.parse({
       schemaVersion: 1,
       cardManifests: [createManifest()],
       packages: [],

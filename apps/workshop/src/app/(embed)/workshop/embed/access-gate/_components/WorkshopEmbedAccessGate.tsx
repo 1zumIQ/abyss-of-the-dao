@@ -1,5 +1,7 @@
 'use client';
 
+import { OpeningDirectoryBridge } from '@/modules/registry/ui/client/OpeningDirectoryBridge';
+
 import {
   WorkshopAccessGateRefreshBridge,
 } from '@/modules/access/ui';
@@ -28,9 +30,10 @@ export function WorkshopEmbedAccessGate({
     safeReturnTo,
     'https://workshop.daoyuan.invalid',
   ).pathname;
+  const openingDirectory = canonicalPath === '/workshop/embed/opening-presets';
   const content = state === 'unauthenticated'
     ? {
-        title: '登录后继续查看 Workshop 词条',
+        title: openingDirectory ? '登录后继续浏览开局预设' : '登录后继续查看 Workshop 词条',
         description: '这个嵌入窗口还没有当前宿主分区的 Workshop 登录会话。',
         loginLabel: '使用 Discord 登录',
       }
@@ -49,6 +52,7 @@ export function WorkshopEmbedAccessGate({
   return (
     <WorkshopBrowserAuthProvider>
       <WorkshopAccessGateRefreshBridge />
+      {openingDirectory && <OpeningDirectoryBridge accessError={state === 'denied' ? 'forbidden' : state} />}
       <WorkshopEmbedStatus
         canonicalPath={canonicalPath}
         title={content.title}

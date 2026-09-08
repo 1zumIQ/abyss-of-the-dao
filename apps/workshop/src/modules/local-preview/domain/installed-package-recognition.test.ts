@@ -1,16 +1,21 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import type { WorkshopTavernSnapshotV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   encodeRegistryCanonicalJson,
-  decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { decodeLocalSnapshotBytes, type LocalSnapshotV1 } from './local-snapshot';
-import { recognizeInstalledPackageReleases } from './installed-package-recognition';
+import {
+  isWorkshopTavernLedgerPackageInventoryExactV1,
+  isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
+  recognizeInstalledPackageReleases,
+} from './installed-package-recognition';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const encoder = new TextEncoder();
 
@@ -85,7 +90,7 @@ function createAvailableRelease(input: Readonly<{
 }
 
 async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryIndexV1> {
-  const index = decodeRegistryIndexWire({
+  const index = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{
@@ -219,7 +224,245 @@ function regex(scriptName: unknown): unknown {
   };
 }
 
+function tavernSnapshot(): WorkshopTavernSnapshotV1 {
+  const entries = [
+    { entryId: ENTRY_A, kind: 'worldbook' as const },
+    { entryId: ENTRY_B, kind: 'character' as const },
+  ];
+  return {
+    snapshotId: 'snapshot_recognition_0123456789',
+    cardName: 'Private local card',
+    installation: {
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'f'.repeat(64),
+      },
+      planHash: 'e'.repeat(64),
+      packages: [{
+        packageId: AVAILABLE_PACKAGE_ID,
+        displayName: '可读包名',
+        installationOwnership: 'manual',
+        version: '2.0.0',
+        artifactSha256: AVAILABLE_SHA,
+        releaseDocumentSha256: 'd'.repeat(64),
+        entries: entries.map((entry) => ({
+          ...entry,
+          displayName: '同名条目',
+          images: [],
+        })),
+      }],
+    },
+    componentSelection: null,
+    worldbookEntries: entries.map((identity, index) => ({
+      sourceId: `source_recognition_${index}`,
+      source: 'managed-additional',
+      managed: {
+        packageId: AVAILABLE_PACKAGE_ID,
+        version: '2.0.0',
+        artifactSha256: AVAILABLE_SHA,
+        ...identity,
+      },
+      entry: {
+        uid: index + 1,
+        name: '[DLC][可读包名][2.0.0][同名条目]',
+        enabled: true,
+        strategy: {
+          type: 'constant',
+          keys: [],
+          keysSecondary: { logic: 'and_any', keys: [] },
+          scanDepth: 'same_as_global',
+        },
+        position: { type: 'at_depth', role: 'system', depth: 4, order: 100 },
+        content: 'PRIVATE_WORLDBOOK_BODY',
+        probability: 100,
+        recursion: {
+          preventIncoming: false,
+          preventOutgoing: false,
+          delayUntil: null,
+        },
+        effect: { sticky: null, cooldown: null, delay: null },
+      },
+    })),
+    regexes: [],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+      regexExecution: true,
+    },
+    environment: {
+      runtime: { sillyTavernVersion: '1.18.0', tavernHelperVersion: '4.8.19' },
+      extensions: [],
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      },
+    },
+    diagnostics: [],
+  };
+}
+
 describe('installed PackageRelease recognition', () => {
+  it('recognizes managed Worldbook and character identities despite identical readable names', () => {
+    const snapshot = createLocalSnapshotFromWorkshopTavern(tavernSnapshot());
+    const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
+
+    expect(recognition).toMatchObject({
+      markerCount: 2,
+      releases: [{
+        packageId: AVAILABLE_PACKAGE_ID,
+        version: '2.0.0',
+        artifactSha256: AVAILABLE_SHA,
+        status: 'available',
+        entryVerification: 'release-document-required',
+        entries: [{ entryId: ENTRY_A }, { entryId: ENTRY_B }],
+        diagnostics: [],
+      }],
+    });
+    expect(isWorkshopTavernLedgerPackageInventoryExactV1(
+      snapshot,
+      snapshot.tavern!.installation!.packages[0]!,
+      recognition,
+    )).toBe(true);
+    expect(isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(snapshot, recognition))
+      .toBe(true);
+  });
+
+  it('ignores readable names without managed identities in Tavern and raw JSON', () => {
+    const input = tavernSnapshot();
+    input.worldbookEntries.forEach((entry) => { entry.managed = null; });
+    const tavern = createLocalSnapshotFromWorkshopTavern(input);
+    const raw = createSnapshot({
+      worldbooks: input.worldbookEntries.map(({ entry }) => worldbook(entry.name)),
+    });
+
+    for (const snapshot of [tavern, raw]) {
+      expect(recognizeInstalledPackageReleases(snapshot, registryIndex))
+        .toEqual({ markerCount: 0, releases: [] });
+    }
+    expect(isWorkshopTavernLedgerPackageInventoryExactV1(
+      tavern,
+      tavern.tavern!.installation!.packages[0]!,
+      recognizeInstalledPackageReleases(tavern, registryIndex),
+    )).toBe(false);
+  });
+
+  it('retains shipped marker recognition when Tavern has no managed identity', () => {
+    const input = tavernSnapshot();
+    input.worldbookEntries.forEach((entry, index) => {
+      entry.entry.name = marker({ entryId: index === 0 ? ENTRY_A : ENTRY_B });
+      entry.managed = null;
+    });
+    const snapshot = createLocalSnapshotFromWorkshopTavern(input);
+    const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
+
+    expect(recognition.releases[0]).toMatchObject({
+      status: 'available', diagnostics: [],
+    });
+    expect(isWorkshopTavernLedgerPackageInventoryExactV1(
+      snapshot,
+      snapshot.tavern!.installation!.packages[0]!,
+      recognition,
+    )).toBe(true);
+  });
+
+  it('uses managed identity even when the display name resembles another valid legacy marker', () => {
+    const input = tavernSnapshot();
+    input.worldbookEntries[0]!.entry.name = marker({
+      packageId: MOD_PACKAGE_ID,
+      version: '1.2.3',
+      artifactSha256Prefix: MOD_SHA.slice(0, 16),
+    });
+    const result = recognizeInstalledPackageReleases(
+      createLocalSnapshotFromWorkshopTavern(input),
+      registryIndex,
+    );
+
+    expect(result.releases).toHaveLength(1);
+    expect(result.releases[0]).toMatchObject({
+      packageId: AVAILABLE_PACKAGE_ID, diagnostics: [],
+    });
+  });
+
+  it('compares all managed artifact hash bytes with the pinned Index', () => {
+    const input = tavernSnapshot();
+    const contradictoryHash = `${AVAILABLE_SHA.slice(0, 16)}${'f'.repeat(48)}`;
+    input.installation!.packages[0]!.artifactSha256 = contradictoryHash;
+    input.worldbookEntries.forEach((entry) => {
+      entry.managed!.artifactSha256 = contradictoryHash;
+    });
+    const snapshot = createLocalSnapshotFromWorkshopTavern(input);
+    const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
+
+    expect(recognition.releases[0]).toMatchObject({
+      status: 'artifact-mismatch',
+      artifactSha256: null,
+      diagnostics: [{ code: 'PACKAGE_RELEASE_ARTIFACT_MISMATCH', effect: 'blocking' }],
+    });
+    expect(isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(snapshot, recognition))
+      .toBe(false);
+  });
+
+  it.each([
+    ['missing ledger', 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION'],
+    ['package', 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION'],
+    ['version', 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION'],
+    ['hash', 'PACKAGE_RELEASE_ARTIFACT_MISMATCH'],
+    ['entry', 'PACKAGE_RELEASE_ENTRY_CONTRADICTION'],
+    ['kind', 'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION'],
+    ['regex kind', 'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION'],
+    ['source', 'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION'],
+  ] as const)('blocks managed %s contradictions without falling back to a valid marker', (field, code) => {
+    const input = tavernSnapshot();
+    const source = input.worldbookEntries[0]!;
+    source.entry.name = marker();
+    const managed = source.managed!;
+    if (field === 'missing ledger') input.installation = null;
+    if (field === 'package') managed.packageId = 'dlc:daoyuan.unowned_pack';
+    if (field === 'version') managed.version = '9.0.0';
+    if (field === 'hash') managed.artifactSha256 = `${AVAILABLE_SHA.slice(0, 16)}${'f'.repeat(48)}`;
+    if (field === 'entry') managed.entryId = ENTRY_C;
+    if (field === 'kind') managed.kind = 'character';
+    if (field === 'regex kind') managed.kind = 'regex';
+    if (field === 'source') source.source = 'primary';
+    const snapshot = createLocalSnapshotFromWorkshopTavern(input);
+    const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
+
+    expect(recognition.releases.flatMap(({ diagnostics }) => diagnostics))
+      .toContainEqual({ code, effect: 'blocking' });
+    expect(isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(snapshot, recognition))
+      .toBe(false);
+  });
+
+  it('blocks duplicate managed identities with distinct physical UIDs', () => {
+    const input = tavernSnapshot();
+    input.worldbookEntries[1]!.managed = { ...input.worldbookEntries[0]!.managed! };
+    const result = recognizeInstalledPackageReleases(
+      createLocalSnapshotFromWorkshopTavern(input), registryIndex,
+    );
+
+    expect(result.releases[0]?.diagnostics).toContainEqual({
+      code: 'PACKAGE_RELEASE_ENTRY_DUPLICATE', effect: 'blocking',
+    });
+  });
+
+  it('rejects malformed managed identity at the snapshot boundary before marker fallback', () => {
+    const input = tavernSnapshot();
+    input.worldbookEntries[0]!.entry.name = marker();
+    input.worldbookEntries[0]!.managed!.artifactSha256 = AVAILABLE_SHA.slice(0, 16);
+
+    expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrow();
+  });
+
   it('rejects a merely decoded Index as the marker identity authority', () => {
     expect(() => recognizeInstalledPackageReleases(
       createSnapshot(),

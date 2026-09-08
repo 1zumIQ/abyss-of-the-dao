@@ -27,10 +27,10 @@ import {
   compareBinaryText,
 } from '@/modules/resolution/domain';
 import {
-  packageReleasePrivateDataSchemaV1,
+  packageReleasePrivateDataSchemaV2,
   publicationFailureCodec,
-  type PackageReleasePrivateDataV1,
-  type PublicationBuildDataV1,
+  type PackageReleasePrivateDataV2,
+  type PublicationBuildDataV2,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -104,7 +104,7 @@ type LockedPublicationPackageFacts = Readonly<{
 }>;
 
 function publicationRelationTargetIds(
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>,
 ): readonly string[] {
   const manifest = build.data.signedManifest.manifest.payload;
   return [...new Set([
@@ -121,7 +121,7 @@ function publicationRelationTargetIds(
  */
 async function lockPublicationPackageFacts(
   transaction: WorkshopDatabaseTransaction,
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>,
   enforceCurrentEligibility: boolean,
 ): Promise<PublicationPersistenceResult<LockedPublicationPackageFacts>> {
   const lineage = build.data.buildPlan.data.sourceLineage;
@@ -245,7 +245,7 @@ function exactExistingReleaseLineage(
     | 'packageId'
     | 'version'
   >,
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>,
 ): boolean {
   const lineage = build.data.buildPlan.data.sourceLineage;
   return row.releaseId === build.data.buildPlan.data.plannedReleaseId
@@ -381,7 +381,7 @@ export async function readFinalization(
     fence.releasePublicationId,
   ));
   if (!unlockedBuildRow) return failure('data_integrity');
-  let unlockedBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  let unlockedBuild: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
   try {
     unlockedBuild = decodeBuildEnvelope(unlockedBuildRow);
   } catch {
@@ -488,8 +488,8 @@ export async function readFinalization(
 
 function sameReleaseReplay(
   row: typeof workshopPackageReleaseLineage.$inferSelect,
-  release: PackageReleasePrivateDataV1,
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  release: PackageReleasePrivateDataV2,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>,
   publication: PublicationRow,
 ): boolean {
   const content = release.authoringSnapshot.data.content.data;
@@ -554,8 +554,8 @@ function sameReleaseReplay(
 async function sameReleaseProjectionReplay(
   transaction: WorkshopDatabaseTransaction,
   row: typeof workshopPackageReleaseLineage.$inferSelect,
-  release: PackageReleasePrivateDataV1,
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  release: PackageReleasePrivateDataV2,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>,
   publication: PublicationRow,
 ): Promise<boolean> {
   if (!sameReleaseReplay(row, release, build, publication)) return false;
@@ -671,7 +671,7 @@ async function sameReleaseProjectionReplay(
 }
 
 function sameVerifiedReleaseObjectInventory(
-  release: PackageReleasePrivateDataV1,
+  release: PackageReleasePrivateDataV2,
   rows: readonly ObjectRow[],
 ): boolean {
   try {
@@ -773,13 +773,13 @@ export async function lockFinalization(
 }
 
 type ReleaseFinalizationContext = Readonly<{
-  release: PackageReleasePrivateDataV1;
+  release: PackageReleasePrivateDataV2;
   packages: readonly (typeof workshopPackages.$inferSelect)[];
   publication: PublicationRow;
   attempt: AttemptRow;
   objects: readonly ObjectRow[];
   existingRelease: typeof workshopPackageReleaseLineage.$inferSelect | null;
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
 }>;
 
 type SubmissionPrivateImageReleasePlan = readonly Readonly<{
@@ -788,7 +788,7 @@ type SubmissionPrivateImageReleasePlan = readonly Readonly<{
 
 async function lockSubmissionPrivateImageReleasePlan(
   transaction: WorkshopDatabaseTransaction,
-  release: PackageReleasePrivateDataV1,
+  release: PackageReleasePrivateDataV2,
 ): Promise<SubmissionPrivateImageReleasePlan | null> {
   const [submission] = await transaction.select({
     contentEnvelope: workshopSubmissionLineage.contentEnvelope,
@@ -970,9 +970,9 @@ async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
   record: MaterializeReleaseRecord,
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
-  let release: PackageReleasePrivateDataV1;
+  let release: PackageReleasePrivateDataV2;
   try {
-    release = packageReleasePrivateDataSchemaV1.parse(record.release);
+    release = packageReleasePrivateDataSchemaV2.parse(record.release);
     if (canonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
@@ -1043,7 +1043,7 @@ async function lockReleaseFinalizationContext(
     workshopPublicationBuilds.releasePublicationId,
     record.fence.releasePublicationId,
   )).for('update');
-  let build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  let build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
   try {
     if (!persistedBuildRow) return failure('data_integrity');
     build = decodeBuildEnvelope(persistedBuildRow);

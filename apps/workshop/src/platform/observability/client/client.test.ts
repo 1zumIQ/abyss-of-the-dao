@@ -17,8 +17,41 @@ vi.mock('@sentry/nextjs', () => ({
 }));
 
 import { reportWorkshopClientFailure } from './index';
+import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { sanitizeWorkshopSentryEvent } from '../sentry-privacy';
 
 describe('Workshop client failure capture', () => {
+  it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
+    'preserves %s through the outgoing privacy filter without crypto', (reason) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const error = new WorkshopCryptoError(reason, 'SHA-256', 'digest', { cause: new Error('private verifier material') });
+      vi.stubGlobal('crypto', undefined);
+      try {
+        reportWorkshopClientFailure(error, {
+          subsystem: 'registry', operation: 'artifact_download',
+          errorProjection: { kind: error.name, code: error.code, reason: error.reason },
+        });
+        const failure = sentry.scope.setContext.mock.calls[0]?.[1];
+        const event = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: failure } }, { originalException: error });
+        expect(event?.fingerprint).toEqual(['workshop', 'registry', 'artifact_download', reason]);
+        expect(JSON.stringify(event)).not.toContain('private verifier material');
+        expect(failure.failureId).toBe('00000000-0000-4000-8000-000000000000');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it('keeps failure handling usable when both console and Sentry throw', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => { throw new Error('console unavailable'); });
+    sentry.captureException.mockImplementationOnce(() => { throw new Error('Sentry unavailable'); });
+    const error = new WorkshopCryptoError('CRYPTO_OPERATION_FAILED', 'Ed25519', 'verify');
+    expect(() => reportWorkshopClientFailure(error, {
+      subsystem: 'registry', operation: 'artifact_download', errorProjection: { kind: error.name, code: error.code, reason: error.reason },
+    })).not.toThrow();
+    expect(error.reason).toBe('CRYPTO_OPERATION_FAILED');
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });

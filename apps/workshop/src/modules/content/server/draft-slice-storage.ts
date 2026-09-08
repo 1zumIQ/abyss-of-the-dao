@@ -3,12 +3,13 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
+  authoringDraftEnvelopeSchemaV1,
   applyAuthoringDraftSlice,
-  authoringDraftSliceAddressSchemaV1,
+  authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   parseAuthoringDraftSlice,
-  type AuthoringDraftDataV1,
-  type AuthoringDraftSliceAddressV1,
+  type AuthoringDraftDataV2,
+  type AuthoringDraftSliceAddressV2,
   type AuthoringDraftSliceDataV1,
   type ParsedAuthoringDraftSliceV1,
 } from '@/modules/content/domain';
@@ -23,7 +24,7 @@ import {
 
 export type PersistedAuthoringDraftSlice = Readonly<{
   draftRevision: number;
-  kind: AuthoringDraftSliceAddressV1['kind'];
+  kind: AuthoringDraftSliceAddressV2['kind'];
   itemKey: string;
   valueEnvelope: unknown;
   valueHash: string;
@@ -41,7 +42,7 @@ export type MaterializedAuthoringDraftStorage = Readonly<{
 }>;
 
 export type MaterializedAuthoringDraft = DecodedAuthoringDraft & Readonly<{
-  baseData: AuthoringDraftDataV1;
+  baseData: AuthoringDraftDataV2;
 }>;
 
 export type EncodedAuthoringDraftSlice = Readonly<{
@@ -51,7 +52,7 @@ export type EncodedAuthoringDraftSlice = Readonly<{
 }>;
 
 export type AuthoringDraftSliceWrite = Readonly<{
-  address: AuthoringDraftSliceAddressV1;
+  address: AuthoringDraftSliceAddressV2;
   encoded: EncodedAuthoringDraftSlice;
 }>;
 
@@ -73,7 +74,7 @@ function sha256(value: Uint8Array): string {
 }
 
 function addressIdentity(
-  address: Pick<AuthoringDraftSliceAddressV1, 'kind' | 'itemKey'>,
+  address: Pick<AuthoringDraftSliceAddressV2, 'kind' | 'itemKey'>,
 ): string {
   return `${address.kind}\0${address.itemKey}`;
 }
@@ -87,7 +88,7 @@ function parsedSliceData(
 }
 
 export function encodeAuthoringDraftSliceForStorage(
-  address: AuthoringDraftSliceAddressV1,
+  address: AuthoringDraftSliceAddressV2,
   rawData: AuthoringDraftSliceDataV1,
 ): EncodedAuthoringDraftSlice {
   const slice = parseAuthoringDraftSlice(address, rawData);
@@ -106,7 +107,7 @@ export function decodeAuthoringDraftSliceFromStorage(
   value: unknown,
   expected: Readonly<{ contentHash: string; payloadBytes: number }>,
 ): ParsedAuthoringDraftSliceV1 {
-  const address = authoringDraftSliceAddressSchemaV1.parse(rawAddress);
+  const address = authoringDraftSliceAddressSchemaV2.parse(rawAddress);
   const canonicalJson = requireCanonicalJson(value);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   if (sha256(bytes) !== expected.contentHash) {
@@ -115,7 +116,11 @@ export function decodeAuthoringDraftSliceFromStorage(
   if (bytes.byteLength !== expected.payloadBytes) {
     throw new AuthoringDraftSliceIntegrityError('SLICE_PAYLOAD_BYTES_MISMATCH');
   }
-  const decoded = authoringDraftSliceCodec.decode(value);
+  const wire = authoringDraftSliceCodec.persistedSchema.parse(value);
+  if (wire.schemaVersion === 1 && address.kind === 'opening_presets') {
+    throw new TypeError('Opening preset slices require schema version 2');
+  }
+  const decoded = authoringDraftSliceCodec.decode(wire);
   return parseAuthoringDraftSlice(address, decoded.data);
 }
 
@@ -162,10 +167,25 @@ export function materializeAuthoringDraftFromStorage(
     data = parseAuthoringDraftForStorage(data);
     const encoded = encodeValidatedAuthoringDraftForStorage(data);
     envelope = encoded.envelope;
-    if (encoded.contentHash !== row.contentHash) {
+    // Historical materialized hashes belong to V1 bytes, even though the
+    // application receives normalized V2 data. Any V2 slice switches the
+    // aggregate writer to V2; legacy reconstruction is then forbidden.
+    let materializedIdentity = encoded;
+    const legacyBase = authoringDraftEnvelopeSchemaV1.safeParse(row.contentEnvelope);
+    const legacySlices = slices.every((slice) => typeof slice.valueEnvelope === 'object' && slice.valueEnvelope !== null && 'schemaVersion' in slice.valueEnvelope && slice.valueEnvelope.schemaVersion === 1);
+    if (legacyBase.success && legacySlices) {
+      const { openingPresets: ignoredPresets, ordering, ...legacyData } = data;
+      const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
+      void ignoredPresets;
+      void ignoredOrder;
+      const legacyEnvelope = authoringDraftEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } });
+      const legacyBytes = Buffer.from(requireCanonicalJson(legacyEnvelope), 'utf8');
+      materializedIdentity = { ...encoded, contentHash: sha256(legacyBytes), payloadBytes: legacyBytes.byteLength };
+    }
+    if (materializedIdentity.contentHash !== row.contentHash) {
       throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_CONTENT_HASH_MISMATCH');
     }
-    if (encoded.payloadBytes !== row.payloadBytes) {
+    if (materializedIdentity.payloadBytes !== row.payloadBytes) {
       throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_PAYLOAD_BYTES_MISMATCH');
     }
   }

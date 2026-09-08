@@ -30,8 +30,8 @@ import {
   type SelectedResolutionNode,
 } from '@/modules/resolution/domain';
 import type {
-  RegistryAvailablePackageReleaseV1,
-  RegistryAvailablePackageV1,
+  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageV2,
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@/modules/registry/domain';
@@ -56,7 +56,7 @@ const DEFAULT_MAX_SOLVER_ITERATIONS = 2_000_000;
 const DEFAULT_MAX_DURATION_MS = 5_000;
 
 type AvailableRelease = Extract<
-  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageReleaseV2,
   { availability: 'available' }
 >;
 
@@ -72,7 +72,7 @@ type CatalogNode = Readonly<{
   nodeId: string;
   kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV1 | null;
+  packageRecord: RegistryAvailablePackageV2 | null;
 }>;
 
 type CompiledManifest = Readonly<{
@@ -219,7 +219,8 @@ function createPackageCatalogNode(
     });
   }
   const releases = pkg.releases
-    .filter((release): release is AvailableRelease => release.availability === 'available')
+    .filter((release): release is AvailableRelease => release.availability === 'available'
+      && release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries > 0)
     .sort((left, right) => semver.compare(left.version, right.version));
   return Object.freeze({
     nodeId: pkg.packageId,

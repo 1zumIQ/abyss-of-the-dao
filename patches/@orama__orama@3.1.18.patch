@@ -1,0 +1,112 @@
+diff --git a/dist/browser/components/index.js b/dist/browser/components/index.js
+index ac364bc5c2fcc033abc886e1b8a677ea384f9c70..4ef06fc3a7b75f22f7cbd5ae8431abc265df3599 100644
+--- a/dist/browser/components/index.js
++++ b/dist/browser/components/index.js
+@@ -273,12 +273,22 @@ export function search(index, term, tokenizer, language, propertiesToSearch, exa
+             if (termsFound.length > 0) {
+                 tokenFoundMap.set(token, true);
+             }
++            // Expanded dictionary words contribute to scores, but each query token
++            // counts only once per document and property for threshold matching.
++            const tokenMatchesMap = new Map();
+             // Process each matching term
+             const termsFoundLength = termsFound.length;
+             for (let j = 0; j < termsFoundLength; j++) {
+                 const word = termsFound[j];
+                 const ids = searchResult[word];
+-                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, keywordMatchesMap);
++                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, tokenMatchesMap);
++            }
++            for (const id of tokenMatchesMap.keys()) {
++                if (!keywordMatchesMap.has(id)) {
++                    keywordMatchesMap.set(id, new Map());
++                }
++                const propertyMatches = keywordMatchesMap.get(id);
++                propertyMatches.set(prop, (propertyMatches.get(prop) || 0) + 1);
+             }
+         }
+     }
+diff --git a/dist/commonjs/components/index.js b/dist/commonjs/components/index.js
+index a570c1df5d4bffbeb3af9f2e1604e58f1079fef6..b7b0203d76093d704fe9e77f824a707f41674555 100644
+--- a/dist/commonjs/components/index.js
++++ b/dist/commonjs/components/index.js
+@@ -292,12 +292,22 @@ function search(index, term, tokenizer, language, propertiesToSearch, exact, tol
+             if (termsFound.length > 0) {
+                 tokenFoundMap.set(token, true);
+             }
++            // Expanded dictionary words contribute to scores, but each query token
++            // counts only once per document and property for threshold matching.
++            const tokenMatchesMap = new Map();
+             // Process each matching term
+             const termsFoundLength = termsFound.length;
+             for (let j = 0; j < termsFoundLength; j++) {
+                 const word = termsFound[j];
+                 const ids = searchResult[word];
+-                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, keywordMatchesMap);
++                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, tokenMatchesMap);
++            }
++            for (const id of tokenMatchesMap.keys()) {
++                if (!keywordMatchesMap.has(id)) {
++                    keywordMatchesMap.set(id, new Map());
++                }
++                const propertyMatches = keywordMatchesMap.get(id);
++                propertyMatches.set(prop, (propertyMatches.get(prop) || 0) + 1);
+             }
+         }
+     }
+diff --git a/dist/deno/components/index.js b/dist/deno/components/index.js
+index ac364bc5c2fcc033abc886e1b8a677ea384f9c70..4ef06fc3a7b75f22f7cbd5ae8431abc265df3599 100644
+--- a/dist/deno/components/index.js
++++ b/dist/deno/components/index.js
+@@ -273,12 +273,22 @@ export function search(index, term, tokenizer, language, propertiesToSearch, exa
+             if (termsFound.length > 0) {
+                 tokenFoundMap.set(token, true);
+             }
++            // Expanded dictionary words contribute to scores, but each query token
++            // counts only once per document and property for threshold matching.
++            const tokenMatchesMap = new Map();
+             // Process each matching term
+             const termsFoundLength = termsFound.length;
+             for (let j = 0; j < termsFoundLength; j++) {
+                 const word = termsFound[j];
+                 const ids = searchResult[word];
+-                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, keywordMatchesMap);
++                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, tokenMatchesMap);
++            }
++            for (const id of tokenMatchesMap.keys()) {
++                if (!keywordMatchesMap.has(id)) {
++                    keywordMatchesMap.set(id, new Map());
++                }
++                const propertyMatches = keywordMatchesMap.get(id);
++                propertyMatches.set(prop, (propertyMatches.get(prop) || 0) + 1);
+             }
+         }
+     }
+diff --git a/dist/esm/components/index.js b/dist/esm/components/index.js
+index ac364bc5c2fcc033abc886e1b8a677ea384f9c70..4ef06fc3a7b75f22f7cbd5ae8431abc265df3599 100644
+--- a/dist/esm/components/index.js
++++ b/dist/esm/components/index.js
+@@ -273,12 +273,22 @@ export function search(index, term, tokenizer, language, propertiesToSearch, exa
+             if (termsFound.length > 0) {
+                 tokenFoundMap.set(token, true);
+             }
++            // Expanded dictionary words contribute to scores, but each query token
++            // counts only once per document and property for threshold matching.
++            const tokenMatchesMap = new Map();
+             // Process each matching term
+             const termsFoundLength = termsFound.length;
+             for (let j = 0; j < termsFoundLength; j++) {
+                 const word = termsFound[j];
+                 const ids = searchResult[word];
+-                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, keywordMatchesMap);
++                calculateResultScores(index, prop, word, ids, docsCount, relevance, resultsMap, boostPerProperty, whereFiltersIDs, tokenMatchesMap);
++            }
++            for (const id of tokenMatchesMap.keys()) {
++                if (!keywordMatchesMap.has(id)) {
++                    keywordMatchesMap.set(id, new Map());
++                }
++                const propertyMatches = keywordMatchesMap.get(id);
++                propertyMatches.set(prop, (propertyMatches.get(prop) || 0) + 1);
+             }
+         }
+     }

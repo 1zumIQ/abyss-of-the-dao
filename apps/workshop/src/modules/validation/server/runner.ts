@@ -22,7 +22,7 @@ import {
   validationRuleFindingSchemaV1,
   type ValidationExecutionReportDataV1,
   type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { deepFreeze } from './deep-freeze';
@@ -108,9 +108,9 @@ async function evaluateWithRuleDeadline<Value>(
 export type RunValidationRulesetInput = Readonly<{
   validationRunId: string;
   snapshotId: string;
-  snapshot: ValidationSnapshotDataV1;
+  snapshot: ValidationSnapshotDataV2;
   snapshotHash: string;
-  registry: Ruleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>;
+  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
 }>;
 
 function compareRuleFindings(
@@ -130,7 +130,7 @@ function compareRuleFindings(
 
 function reportBase(
   input: RunValidationRulesetInput,
-  snapshot: ValidationSnapshotDataV1,
+  snapshot: ValidationSnapshotDataV2,
 ) {
   return {
     validationRunId: input.validationRunId,
@@ -146,7 +146,7 @@ function reportBase(
 
 function failedReport(
   input: RunValidationRulesetInput,
-  snapshot: ValidationSnapshotDataV1,
+  snapshot: ValidationSnapshotDataV2,
   failure: Readonly<{
     code:
       | 'runner_input_invalid'

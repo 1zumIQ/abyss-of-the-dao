@@ -68,7 +68,7 @@ function succeeded(
   kind: 'card_manifests_changed' | 'snapshot_renewal' = 'card_manifests_changed',
   recovery: 'committed' | 'recovered' = 'committed',
   hasMore = false,
-): RegistryMetadataQueueDrainResult {
+): Extract<RegistryMetadataQueueDrainResult, { status: 'succeeded' }> {
   return Object.freeze({
     status: 'succeeded',
     requestId: IDS.request,
@@ -268,7 +268,7 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
-  it('accepts a canonical current v1 Index without migration', async () => {
+  it('preserves historical V1 Index identity while normalizing its in-memory projection', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
@@ -283,7 +283,7 @@ describe('Workshop Registry maintenance', () => {
 
     expect(verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 1 },
+      current: { schemaVersion: 2, openingDirectory: null },
       identity: { canonicalJson: historical.canonicalJson },
     });
     await expect(createWorkshopRegistryMaintenanceService({
@@ -294,6 +294,39 @@ describe('Workshop Registry maintenance', () => {
       action: { kind: 'none', reason: 'descriptor_fresh' },
     });
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { kind: 'card_manifests_changed', recovery: 'committed', content: true },
+    { kind: 'card_manifests_changed', recovery: 'recovered', content: true },
+    { kind: 'snapshot_renewal', recovery: 'committed', content: false },
+    { kind: 'snapshot_renewal', recovery: 'recovered', content: false },
+  ] as const)('reports content changes for $recovery $kind without confusing renewal with content', async ({
+    kind, recovery, content,
+  }) => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51], packages: [],
+    });
+    const port = createPort({
+      base: await currentBase(index.verifiedIndex, NOW),
+      drainResults: [{
+        ...succeeded(kind, recovery),
+        // A recovered commit can have changed=false but still owe invalidation.
+        changed: recovery === 'committed',
+      }],
+    });
+
+    const execution = await createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runScheduledMaintenance();
+
+    expect(execution).toMatchObject({
+      initialDrain: { hasContentChanges: content },
+      action: { kind: 'none', reason: 'descriptor_fresh' },
+    });
   });
 
   it('renews inside 24 hours while binding the exact current Index identity', async () => {
@@ -316,6 +349,7 @@ describe('Workshop Registry maintenance', () => {
       loadCardManifests: async () => [v51],
       now: () => NOW,
     }).runScheduledMaintenance()).resolves.toMatchObject({
+      initialDrain: { hasContentChanges: false },
       action: { kind: 'snapshot_renewal', generation: '2' },
     });
     const preparation = port.prepareMaintenanceRequest.mock.calls[0]![0];

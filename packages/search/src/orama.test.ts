@@ -37,25 +37,25 @@ const documents = [
   },
 ] as const satisfies readonly OramaSearchDocument<string>[];
 
-async function restored() {
-  const snapshot = await buildOramaSnapshot(documents);
+async function restored(input: readonly OramaSearchDocument<string>[] = documents) {
+  const snapshot = await buildOramaSnapshot(input);
   return restoreOramaSnapshot({
     snapshot: JSON.parse(snapshot) as unknown,
-    documentCount: documents.length,
+    documentCount: input.length,
     decodeDocument(value) {
       return value as OramaSearchDocument<string>;
     },
     validateDocuments(value) {
-      expect(value).toHaveLength(documents.length);
+      expect(value).toHaveLength(input.length);
     },
   });
 }
 
-function searchProvider() {
+function searchProvider(input: readonly OramaSearchDocument<string>[] = documents) {
   return createOramaSearchProvider({
     provider: 'orama',
-    documentCount: documents.length,
-    loadIndex: restored,
+    documentCount: input.length,
+    loadIndex: () => restored(input),
     tiers: {
       titleExact: 0,
       important: 1,
@@ -67,6 +67,39 @@ function searchProvider() {
 }
 
 describe('Orama search adapter', () => {
+  it('does not expand raw text tokens into unrelated Chinese prefixes', async () => {
+    const provider = searchProvider([
+      { ...documents[0], content: '双目失明，修为高深' },
+    ]);
+
+    await expect(provider.search('双修', new AbortController().signal))
+      .resolves.toMatchObject({ status: 'success', hits: [] });
+  });
+
+  it('searches complete tokens in array fields while preserving pinyin prefixes', async () => {
+    const provider = searchProvider();
+    const signal = new AbortController().signal;
+
+    await expect(provider.search('玉灵宫', signal)).resolves.toMatchObject({
+      status: 'success',
+      hits: [expect.objectContaining({ key: 'character:1', matchTier: 1 })],
+    });
+    await expect(provider.search('linru', signal)).resolves.toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([
+        expect.objectContaining({ key: 'character:1', matchTier: 2 }),
+        expect.objectContaining({ key: 'character:2', matchTier: 2 }),
+      ]),
+    });
+    await expect(provider.search('lr', signal)).resolves.toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([
+        expect.objectContaining({ key: 'character:1', matchTier: 4 }),
+        expect.objectContaining({ key: 'character:2', matchTier: 4 }),
+      ]),
+    });
+  });
+
   it('restores and validates every document through public search results', async () => {
     const index = await restored();
     expect(index.documents.map(({ key }) => key).sort()).toEqual([

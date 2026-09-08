@@ -1,0 +1,207 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/catalog/opening/bridge';
+import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
+
+import { createOpeningDirectoryClient, type OpeningDirectoryClient } from './client';
+
+const workshopOrigin = 'https://workshop.example';
+const clients: OpeningDirectoryClient[] = [];
+
+function directory(displayName = '青丘来客'): OpeningDirectoryV1 {
+  return { schemaVersion: 1, data: {
+    sources: [{ packageId: `mod:pub_v1_${'a'.repeat(32)}.openings`, version: '1.0.0', displayName: '仙缘合集' }],
+    presets: [{ entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789ac0', displayName, source: 0, scope: 'partial', values: { protagonist: { race: '狐族' } } }],
+    atoms: { protagonist: [0], 'protagonist.race': [0] },
+  } };
+}
+
+function createHarness() {
+  const container = document.createElement('section');
+  document.body.append(container);
+  const client = createOpeningDirectoryClient({ workshopOrigin, frameWindow: window });
+  clients.push(client);
+  const unmount = client.mountAccess(container);
+  const iframe = container.querySelector('iframe')!;
+  const sent: Array<{ message: OpeningDirectoryBridgeMessageV1; origin: string }> = [];
+  const observed = new WeakSet<Window>();
+
+  function observe() {
+    const target = iframe.contentWindow!;
+    if (observed.has(target)) return;
+    observed.add(target);
+    vi.spyOn(target, 'postMessage').mockImplementation((message, origin) => {
+      sent.push({ message: message as OpeningDirectoryBridgeMessageV1, origin: String(origin) });
+    });
+  }
+
+  function message(data: OpeningDirectoryBridgeMessageV1['data'], origin = workshopOrigin, source: MessageEventSource | null = iframe.contentWindow) {
+    window.dispatchEvent(new MessageEvent('message', { data: encodeOpeningDirectoryBridgeMessage(data), origin, source }));
+  }
+
+  function ready() { observe(); message({ type: 'ready' }); }
+  function latestLoad() {
+    const data = sent.at(-1)?.message.data;
+    if (!data || data.type !== 'load') throw new Error('Expected a load request');
+    return data;
+  }
+  function result(value: OpeningDirectoryV1, correlation = latestLoad()) {
+    message({ type: 'result', nonce: correlation.nonce, requestId: correlation.requestId, directoryBytes: JSON.stringify(value) });
+  }
+
+  return { client, iframe, container, unmount, sent, message, ready, latestLoad, result };
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => {
+  for (const client of clients.splice(0)) client.dispose();
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('Opening directory client', () => {
+  it('keeps one mounted bridge, merges concurrent loads and reuses an already loaded directory', async () => {
+    const harness = createHarness();
+    const first = harness.client.load();
+    const second = harness.client.load();
+    const refreshWhileLoading = harness.client.refresh();
+    expect(harness.sent).toHaveLength(0);
+    expect(harness.iframe.title).toBe('工坊预设访问');
+    expect(harness.iframe.hidden).toBe(true);
+    harness.ready();
+    expect(harness.sent).toHaveLength(1);
+    expect(harness.sent[0]?.origin).toBe(workshopOrigin);
+    harness.result(directory());
+    await expect(first).resolves.toEqual(directory());
+    await expect(second).resolves.toEqual(directory());
+    await expect(refreshWhileLoading).resolves.toEqual(directory());
+    await expect(harness.client.load()).resolves.toEqual(directory());
+    expect(harness.sent).toHaveLength(1);
+    expect(harness.container.querySelectorAll('iframe')).toHaveLength(1);
+    expect(harness.client.getSnapshot().status).toBe('ready');
+  });
+
+  it('rejects forged origin, source, nonce and request identity without settling the live request', async () => {
+    const harness = createHarness();
+    const pending = harness.client.load();
+    harness.ready();
+    const request = harness.latestLoad();
+    const response = { type: 'result' as const, nonce: request.nonce, requestId: request.requestId, directoryBytes: JSON.stringify(directory('伪造目录')) };
+    const otherFrame = document.createElement('iframe');
+    document.body.append(otherFrame);
+    harness.message(response, 'https://elsewhere.example');
+    harness.message(response, workshopOrigin, otherFrame.contentWindow);
+    harness.message({ ...response, nonce: crypto.randomUUID() });
+    harness.message({ ...response, requestId: crypto.randomUUID() });
+    window.dispatchEvent(new MessageEvent('message', { data: { schemaVersion: 2, data: response }, origin: workshopOrigin, source: harness.iframe.contentWindow }));
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'loading', directory: null });
+    harness.result(directory());
+    await expect(pending).resolves.toEqual(directory());
+    harness.message(response);
+    expect(harness.client.getSnapshot().directory).toEqual(directory());
+  });
+
+  it.each(['json', 'reference'] as const)('retains the loaded directory when refreshed %s data fails verification', async (kind) => {
+    const harness = createHarness();
+    const initial = harness.client.load();
+    harness.ready(); harness.result(directory()); await initial;
+    const refresh = harness.client.refresh();
+    const rejection = expect(refresh).rejects.toThrow(/校验未通过/u);
+    const request = harness.latestLoad();
+    const invalid = directory('损坏目录');
+    invalid.data.atoms.protagonist = [99];
+    harness.message({ type: 'result', nonce: request.nonce, requestId: request.requestId, directoryBytes: kind === 'json' ? '{broken' : JSON.stringify(invalid) });
+    await rejection;
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', directory: directory(), error: { code: 'invalid-directory' } });
+    await expect(harness.client.load()).resolves.toEqual(directory());
+    expect(harness.sent).toHaveLength(2);
+  });
+
+  it('uses explicit refresh to replace the directory and preserves it after a later read failure', async () => {
+    const harness = createHarness();
+    const initial = harness.client.load();
+    harness.ready(); harness.result(directory()); await initial;
+    const refreshed = harness.client.refresh();
+    expect(harness.sent).toHaveLength(2);
+    harness.result(directory('更新后的开局'));
+    await expect(refreshed).resolves.toEqual(directory('更新后的开局'));
+    const failed = harness.client.refresh();
+    const rejection = expect(failed).rejects.toThrow(/暂时无法读取/u);
+    harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable' });
+    await rejection;
+    expect(harness.client.getSnapshot().directory).toEqual(directory('更新后的开局'));
+    expect(harness.sent).toHaveLength(3);
+  });
+
+  it('reveals the existing gate frame and resumes with a new nonce after login readiness', async () => {
+    const harness = createHarness();
+    const initial = harness.client.load();
+    const rejected = expect(initial).rejects.toThrow(/登录工坊/u);
+    harness.ready();
+    const beforeLogin = harness.latestLoad();
+    harness.message({ ...beforeLogin, type: 'error', code: 'unauthenticated' });
+    await rejected;
+    expect(harness.client.getSnapshot().status).toBe('access-required');
+    expect(harness.iframe.hidden).toBe(false);
+    expect(harness.iframe).toBe(harness.container.querySelector('iframe'));
+    harness.ready();
+    const afterLogin = harness.latestLoad();
+    expect(afterLogin.nonce).not.toBe(beforeLogin.nonce);
+    expect(afterLogin.requestId).not.toBe(beforeLogin.requestId);
+    harness.result(directory('旧响应'), beforeLogin);
+    expect(harness.client.getSnapshot().status).toBe('loading');
+    harness.result(directory());
+    await Promise.resolve();
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'ready', directory: directory() });
+    expect(harness.iframe.hidden).toBe(true);
+  });
+
+  it('navigates the gate again on explicit refresh after an unavailable response', async () => {
+    const harness = createHarness();
+    const initial = harness.client.load();
+    const rejected = expect(initial).rejects.toThrow();
+    harness.ready();
+    harness.message({ ...harness.latestLoad(), type: 'error', code: 'unavailable' });
+    await rejected;
+    const navigate = vi.spyOn(harness.iframe, 'src', 'set');
+    const refreshed = harness.client.refresh();
+    expect(navigate).toHaveBeenCalledWith(`${workshopOrigin}/workshop/embed/opening-presets`);
+    expect(harness.sent).toHaveLength(1);
+    harness.ready(); harness.result(directory());
+    await expect(refreshed).resolves.toEqual(directory());
+    expect(harness.sent).toHaveLength(2);
+  });
+
+  it('times out an unanswered request and releases its timer', async () => {
+    const harness = createHarness();
+    const request = harness.client.load();
+    const rejected = expect(request).rejects.toThrow(/暂时无法读取/u);
+    await vi.advanceTimersByTimeAsync(45_000);
+    await rejected;
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'unavailable' } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('unmounts and disposes without accepting later messages or leaving pending work', async () => {
+    const harness = createHarness();
+    const updates = vi.fn();
+    const unsubscribe = harness.client.subscribe(updates);
+    const request = harness.client.load();
+    const rejected = expect(request).rejects.toThrow(/读取已关闭/u);
+    harness.ready();
+    const correlation = harness.latestLoad();
+    const source = harness.iframe.contentWindow;
+    unsubscribe();
+    harness.unmount();
+    harness.client.dispose();
+    await rejected;
+    expect(harness.container.querySelector('iframe')).toBeNull();
+    const count = updates.mock.calls.length;
+    harness.message({ ...correlation, type: 'result', directoryBytes: JSON.stringify(directory()) }, workshopOrigin, source);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(updates.mock.calls).toHaveLength(count);
+    expect(harness.client.getSnapshot().directory).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    await expect(harness.client.load()).rejects.toThrow(/读取已关闭/u);
+  });
+});

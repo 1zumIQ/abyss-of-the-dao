@@ -4,7 +4,7 @@ import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type {
   ReviewDecisionTransportV1,
-  ReviewSubmissionSectionTransportV1,
+  ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
 import {
   ReviewSectionLink,
@@ -17,7 +17,7 @@ import { LocatorLink } from './LocatorLink';
 export interface ReviewDecisionProps {
   decision: ReviewDecisionTransportV1;
   feedback?: Extract<
-    ReviewSubmissionSectionTransportV1,
+    ReviewSubmissionSectionTransportV2,
     { kind: 'feedback' }
   > | null;
   submissionId: string;

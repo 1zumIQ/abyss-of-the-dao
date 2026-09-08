@@ -44,6 +44,7 @@ export type UseModalRouteSessionInput = {
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
   completeOpeningWhenMounted?: boolean;
+  syncDisplayPath?: boolean;
 };
 
 export type UseModalRouteSessionResult = {
@@ -103,6 +104,7 @@ export function useModalRouteSession({
   onBeforeClose,
   onBeforeReplace,
   completeOpeningWhenMounted = true,
+  syncDisplayPath = true,
 }: UseModalRouteSessionInput): UseModalRouteSessionResult {
   const router = useRouter();
   const routerRef = useRef(router);
@@ -172,9 +174,9 @@ export function useModalRouteSession({
   ]);
 
   useEffect(() => {
-    if (isOpeningCancelled) return;
+    if (isOpeningCancelled || !syncDisplayPath) return;
     if (modalInteraction.suppressDisplayPathSync) return;
-    scheduleModalDisplayPath(
+    return scheduleModalDisplayPath(
       resolveCommittedModalDisplayPath(
         modalRouteTarget,
         canonicalPath,
@@ -182,7 +184,7 @@ export function useModalRouteSession({
       ),
       modalRouteTarget.href,
     );
-  }, [canonicalPath, isOpeningCancelled, modalInteraction.suppressDisplayPathSync, modalRouteTarget, resolveNavigationTarget]);
+  }, [canonicalPath, isOpeningCancelled, modalInteraction.suppressDisplayPathSync, modalRouteTarget, resolveNavigationTarget, syncDisplayPath]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;

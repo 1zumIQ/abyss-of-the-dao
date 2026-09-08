@@ -3,8 +3,8 @@
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type {
-  ReviewSubmissionDetailTransportV1,
-  ReviewSubmissionSectionTransportV1,
+  ReviewSubmissionDetailTransportV2,
+  ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
 import {
   ReviewSectionLink,
@@ -15,9 +15,9 @@ import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
 
 export interface ValidationReportProps {
-  validation: ReviewSubmissionDetailTransportV1['validation'];
+  validation: ReviewSubmissionDetailTransportV2['validation'];
   findings?: Extract<
-    ReviewSubmissionSectionTransportV1,
+    ReviewSubmissionSectionTransportV2,
     { kind: 'validation' }
   > | null;
   submissionId: string;
@@ -143,7 +143,7 @@ export function ValidationReport({
 
 function reviewLocatorKey(
   locator: Extract<
-    ReviewSubmissionSectionTransportV1,
+    ReviewSubmissionSectionTransportV2,
     { kind: 'validation' }
   >['items'][number]['locator'],
 ): string {

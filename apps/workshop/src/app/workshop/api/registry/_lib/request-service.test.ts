@@ -37,7 +37,13 @@ const exactRelease = {
   displayName: releaseSummary.displayName,
   summary: releaseSummary.summary,
   tags: releaseSummary.tags,
-  contentCounts: { worldbook: 1, character: 0, regex: 0, assets: 0 },
+  contentCounts: {
+    worldbook: 1,
+    character: 0,
+    regex: 0,
+    assets: 0,
+    openingPresets: 0,
+  },
   relationCounts: { dependencies: 1, conflicts: 0 },
   hasReadme: true,
   artifact: {

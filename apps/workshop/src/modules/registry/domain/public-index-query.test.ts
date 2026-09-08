@@ -59,6 +59,7 @@ function release(
     tags: input.tags ?? ['story'],
     publishedAt: input.publishedAt ?? '2026-07-20T00:00:00.000000Z',
     counts: {
+      openingPresets: 0,
       dependencies: dependencyCount,
       conflicts: 0,
       worldbookEntries: 1,
@@ -116,7 +117,8 @@ function indexFixture() {
     };
   });
   return decodeRegistryIndexWire({
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingDirectory: {pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`, sha256: 'a'.repeat(64), byteLength: 65},
     cardManifests: [],
     packages: [
       ...directoryPackages,
@@ -173,7 +175,7 @@ describe('consumer Registry Index projections', () => {
       `packages/${recordId(1)}/releases/4.0.0/assets/${sha('c')}.webp`;
     const index = decodeRegistryIndexWire({
       ...base,
-      schemaVersion: 1,
+      schemaVersion: 2,
       packages: base.packages.map((pkg) => (
         pkg.packageId !== featuredPackageId || pkg.availability !== 'available'
           ? pkg

@@ -16,7 +16,8 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV1,
+  identifyOpeningDirectory,
+  type RegistrySnapshotPublicationSourceDataV2,
 } from '@/modules/registry/domain';
 import type {
   PutWorkshopBlobInput,
@@ -120,7 +121,7 @@ function unsupported(): Promise<never> {
 }
 
 async function createHarness(options: Readonly<{
-  source?: RegistrySnapshotPublicationSourceDataV1;
+  source?: RegistrySnapshotPublicationSourceDataV2;
   pointerMode?: PointerMode;
   expiredRunningLease?: boolean;
 }> = {}) {
@@ -132,6 +133,9 @@ async function createHarness(options: Readonly<{
     cardManifests: [v51],
     packages: [],
   });
+  const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
+  const directoryObjectId = '018f1000-0000-7000-8000-000000000098';
+  const directoryPath = `workshop-static/registry/v1/opening-directories/${directory.identity.sha256}.json` as ServerOwnedBlobPathname;
   const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(
     options.source ?? {
       kind: 'card_manifests_changed',
@@ -215,6 +219,7 @@ async function createHarness(options: Readonly<{
     generation: '1',
     sourceHash: 'a'.repeat(64),
     indexObjectId: IDS.previousIndex,
+    openingDirectoryObjectId: directoryObjectId,
     indexPathname: previousDescriptor.descriptor.indexPath,
     indexSha256: previousDescriptor.descriptor.indexSha256,
     indexByteLength: previousDescriptor.descriptor.indexByteLength,
@@ -269,6 +274,7 @@ async function createHarness(options: Readonly<{
     updatedAt: NOW,
   };
   objects.set(previousObject.objectId, previousObject);
+  objects.set(directoryObjectId, {...previousObject, objectId: directoryObjectId, kind: 'opening_directory', pathname: directoryPath, canonicalSha256: directory.identity.sha256, canonicalByteLength: directory.identity.byteLength, representationSha256: directory.identity.sha256, representationByteLength: directory.identity.byteLength, url: `https://workshop-public.example/${directoryPath}`});
 
   let transactionId = 0;
   const runTransaction = async <Result>(
@@ -348,6 +354,7 @@ async function createHarness(options: Readonly<{
           request,
           head,
           indexObject: objects.get(snapshot.indexObjectId)!,
+          openingDirectoryObject: snapshot.openingDirectoryObjectId === null ? null : objects.get(snapshot.openingDirectoryObjectId)!,
           snapshot,
         };
       }
@@ -373,6 +380,14 @@ async function createHarness(options: Readonly<{
         verifiedAt: null,
       };
       objects.set(indexObject.objectId, indexObject);
+      let openingDirectoryObject: RegistryPublicationObjectRead | null = null;
+      if (input.openingDirectory) {
+        const locator = input.openingDirectory;
+        openingDirectoryObject = [...objects.values()].find(object => object.kind === 'opening_directory' && object.canonicalSha256 === locator.sha256) ?? {
+          ...previousObject, objectId: locator.objectId, kind: 'opening_directory', pathname: locator.pathname, canonicalSha256: locator.sha256, canonicalByteLength: locator.byteLength, representationSha256: locator.sha256, representationByteLength: locator.byteLength, status: 'planned', url: null, etag: null, writtenAt: null, verifiedAt: null,
+        };
+        objects.set(openingDirectoryObject.objectId, openingDirectoryObject);
+      }
       const plannedSnapshot: RegistryPublicationSnapshotRead = {
         ...previousSnapshot,
         snapshotId: input.snapshotId,
@@ -381,6 +396,7 @@ async function createHarness(options: Readonly<{
         generation: request.allocatedGeneration!,
         sourceHash: request.sourceHash,
         indexObjectId: indexObject.objectId,
+        openingDirectoryObjectId: openingDirectoryObject?.objectId ?? null,
         indexPathname: pathname,
         indexSha256: input.indexSha256,
         indexByteLength: input.indexByteLength,
@@ -396,7 +412,7 @@ async function createHarness(options: Readonly<{
         failure: null,
       };
       snapshot = plannedSnapshot;
-      return { changed: true, request, head, indexObject, snapshot: plannedSnapshot };
+      return { changed: true, request, head, indexObject, openingDirectoryObject, snapshot: plannedSnapshot };
     },
     recordObjectWritten: async (_transaction, input) => {
       const object = objects.get(input.objectId);
@@ -500,6 +516,7 @@ async function createHarness(options: Readonly<{
     bytes: Uint8Array.from(base.verifiedIndex.identity.bytes),
     metadata: publicMetadata(previousPath, base.verifiedIndex.identity.bytes),
   });
+  publicObjects.set(directoryPath, {bytes: directory.identity.bytes, metadata: publicMetadata(directoryPath, directory.identity.bytes)});
   const put = vi.fn<WorkshopBlobStorePort<'public'>['put']>(async (input) => {
     const bytes = bytesFromBody(input.body);
     const metadata = publicMetadata(input.pathname, bytes);
@@ -622,7 +639,7 @@ describe('Workshop Registry metadata queue drainer', () => {
     expect(harness.getRequest().status).toBe('succeeded');
     expect(harness.getSnapshot()?.status).toBe('published');
     expect(harness.getPreviousSnapshot().status).toBe('published');
-    expect(harness.put).toHaveBeenCalledTimes(1);
+    expect(harness.put).toHaveBeenCalledTimes(2);
   });
 
   it('recovers a committed pointer when the CAS response is lost', async () => {

@@ -8,7 +8,7 @@ const manifest: unknown = {
       "catalogVersion": "v54",
       "formalName": "《道渊》v5.4",
       "aliases": [],
-      "contentHash": "sha256:d120349d72c7fec42aaf12effbf0faed07b26e170dd9c4a9b1ba29903ec4ca35"
+      "contentHash": "sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d"
     },
     "components": [
       {

@@ -10,6 +10,8 @@ import {
 import {
   assetIdSchema,
   authoringDraftEnvelopeSchemaV1,
+  authoringDraftEnvelopeSchemaV2,
+  authoringDraftCodec,
   dlcPackageSchemaV1,
   labelSchema,
   modPackageSchemaV1,
@@ -23,7 +25,7 @@ import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@/modules/resolution/domain';
 
-export const ValidationSnapshotSchemaVersion = 1 as const;
+export const ValidationSnapshotSchemaVersion = 2 as const;
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
 export const validationRunIdSchema = z.uuidv7();
@@ -86,7 +88,7 @@ const packageIdSchemaV1 = z.union([
   modPackageSchemaV1.shape.id,
 ]);
 
-export const validationSnapshotDataSchemaV1 = z.object({
+const validationSnapshotDataSchemaV1Base = z.object({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
@@ -102,7 +104,9 @@ export const validationSnapshotDataSchemaV1 = z.object({
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
   catalogHash: sha256Schema,
   trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
-}).superRefine((snapshot, context) => {
+});
+const validationSnapshotDataSchemaV2Base = z.object({ ...validationSnapshotDataSchemaV1Base.shape, draft: authoringDraftEnvelopeSchemaV2 });
+function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base>, context: z.RefinementCtx): void {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({
       code: 'custom',
@@ -175,18 +179,22 @@ export const validationSnapshotDataSchemaV1 = z.object({
       });
     }
   }
-});
+}
+export const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
+export const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
 
 export const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  ValidationSnapshotSchemaVersion,
+  1,
   validationSnapshotDataSchemaV1,
 );
 
+export const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSnapshotDataSchemaV2);
+
 export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,
-  dataSchema: validationSnapshotDataSchemaV1,
-  persistedSchema: validationSnapshotEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  dataSchema: validationSnapshotDataSchemaV2,
+  persistedSchema: z.union([validationSnapshotEnvelopeSchemaV1, validationSnapshotEnvelopeSchemaV2]),
+  migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
 });
 
 export const validationRuleFindingSchemaV1 = z.strictObject({
@@ -570,3 +578,5 @@ export type SubmitDraftOutcomeV1 = z.infer<typeof submitDraftOutcomeSchemaV1>;
 export type WorkshopValidationErrorCode = z.infer<
   typeof workshopValidationErrorCodeSchema
 >;
+
+export type ValidationSnapshotDataV2 = z.infer<typeof validationSnapshotDataSchemaV2>;

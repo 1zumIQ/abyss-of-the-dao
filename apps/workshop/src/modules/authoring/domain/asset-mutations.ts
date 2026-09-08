@@ -5,7 +5,7 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import {
   assetIdSchema,
   assetPathSchemaV1,
-  type ReadonlyAuthoringDraftDataV1,
+  type ReadonlyAuthoringDraftDataV2,
 } from '@/modules/content/domain';
 
 import {
@@ -87,9 +87,9 @@ export type RewrittenDraftAssetReferences = Readonly<{
 }>;
 
 function withRewrittenReferences(
-  draft: ReadonlyAuthoringDraftDataV1,
+  draft: ReadonlyAuthoringDraftDataV2,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   const entityEntries = Object.entries(draft.entries)
     .filter(([, entry]) => entry.type !== 'regex');
   if (
@@ -123,11 +123,11 @@ function withRewrittenReferences(
 }
 
 export function renameDraftAsset(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   assetId: string,
   path: string,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -162,27 +162,27 @@ export function renameDraftAsset(
 }
 
 export function deleteDraftAsset(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   return deleteDraftAssetWithScope(current, assetId, references, false);
 }
 
 export function deleteDraftCover(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   return deleteDraftAssetWithScope(current, assetId, references, true);
 }
 
 function deleteDraftAssetWithScope(
-  current: ReadonlyAuthoringDraftDataV1,
+  current: ReadonlyAuthoringDraftDataV2,
   assetId: string,
   references: RewrittenDraftAssetReferences,
   coverMutation: boolean,
-): ReadonlyAuthoringDraftDataV1 {
+): ReadonlyAuthoringDraftDataV2 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');

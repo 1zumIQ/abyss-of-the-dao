@@ -6,9 +6,9 @@ import {
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
   draftSourceImageSchemaV1,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftDataV2,
 } from './draft';
 import type { WorldbookEntryV1 } from './entries';
 import { validateManifestSemanticsV1 } from './manifest-semantic-validation';
@@ -80,7 +80,7 @@ function createWorldbookEntry(): WorldbookEntryV1 {
   };
 }
 
-function createDraft(): AuthoringDraftDataV1 {
+function createDraft(): AuthoringDraftDataV2 {
   return {
     version: '',
     displayName: '',
@@ -88,6 +88,7 @@ function createDraft(): AuthoringDraftDataV1 {
     tags: [],
     dependencies: { 'daoyuan.core': '' },
     conflicts: {},
+    openingPresets: {},
     entries: {
       [entryId]: {
         type: 'worldbook',
@@ -99,6 +100,7 @@ function createDraft(): AuthoringDraftDataV1 {
       },
     },
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [entryId],
       regexOrder: [],
       styleOrder: [],
@@ -156,15 +158,15 @@ function createManifest(): DymodManifestV1 {
 describe('authoring draft codec', () => {
   it('keeps incomplete author input inside a versioned structure', () => {
     const draft = createDraft();
-    expect(authoringDraftCodec.encode(draft)).toEqual({ schemaVersion: 1, data: draft });
+    expect(authoringDraftCodec.encode(draft)).toEqual({ schemaVersion: 2, data: draft });
     expect(authoringDraftCodec.decodeJson(authoringDraftCodec.encodeJson(draft))).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: draft,
     });
   });
 
   it('strips same-version additions and rejects unknown future versions', () => {
-    expect(authoringDraftDataSchemaV1.parse({
+    expect(authoringDraftDataSchemaV2.parse({
       ...createDraft(),
       arbitrary: true,
     })).toEqual(createDraft());
@@ -176,17 +178,17 @@ describe('authoring draft codec', () => {
         additiveDataField: true,
       },
     })).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: createDraft(),
     });
     expect(authoringDraftCodec.safeDecode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: createDraft(),
     }).success).toBe(false);
   });
 
   it('rejects unknown fields throughout nested draft objects', () => {
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...createDraft(),
       ordering: {
         ...createDraft().ordering,
@@ -195,7 +197,7 @@ describe('authoring draft codec', () => {
     }).success).toBe(false);
 
     const worldbook = createWorldbookEntry();
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...createDraft(),
       entries: {
         [entryId]: {
@@ -217,7 +219,7 @@ describe('authoring draft codec', () => {
 
     const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
     const blobId = `sha256:${'d'.repeat(64)}`;
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...createDraft(),
       assets: {
         [assetId]: {
@@ -263,7 +265,7 @@ describe('authoring draft codec', () => {
         },
       },
     };
-    expect(authoringDraftDataSchemaV1.safeParse(draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV2.safeParse(draft).success).toBe(true);
   });
 
   it('keeps only explicit empty image inputs beyond the upstream metadata contract', () => {
@@ -305,7 +307,7 @@ describe('authoring draft codec', () => {
       throw new TypeError('Expected an entity entry fixture');
     }
     boundaryEntry.content.displayName = '名'.repeat(IMAGE_NAME_MAX_LENGTH);
-    expect(authoringDraftDataSchemaV1.safeParse(boundary).success).toBe(true);
+    expect(authoringDraftDataSchemaV2.safeParse(boundary).success).toBe(true);
 
     for (const displayName of [
       '名'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
@@ -318,7 +320,7 @@ describe('authoring draft codec', () => {
         throw new TypeError('Expected an entity entry fixture');
       }
       invalidEntry.content.displayName = displayName;
-      expect(authoringDraftDataSchemaV1.safeParse(invalid).success).toBe(false);
+      expect(authoringDraftDataSchemaV2.safeParse(invalid).success).toBe(false);
     }
   });
 
@@ -342,22 +344,22 @@ describe('authoring draft codec', () => {
       },
       additiveDataField: true,
     };
-    const parsed = authoringDraftDataSchemaV1.parse(boundary);
+    const parsed = authoringDraftDataSchemaV2.parse(boundary);
     expect(parsed).not.toHaveProperty('additiveDataField');
     expect(parsed).toMatchObject({
       displayName: boundary.displayName,
       summary: boundary.summary,
       entries: boundary.entries,
     });
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...boundary,
       displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
     }).success).toBe(false);
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...boundary,
       summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
     }).success).toBe(false);
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...boundary,
       entries: {
         [entryId]: {
@@ -375,11 +377,11 @@ describe('authoring draft codec', () => {
   });
 
   it('requires exact content ordering and resolvable stable references', () => {
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...createDraft(),
       ordering: { ...createDraft().ordering, worldbookOrder: [] },
     }).success).toBe(false);
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...createDraft(),
       ordering: { ...createDraft().ordering, worldbookOrder: [entryId, entryId] },
     }).success).toBe(false);
@@ -392,7 +394,7 @@ describe('authoring draft codec', () => {
       blobId,
       source: { kind: 'draft_private' as const, privateObjectId: runId, blobId },
     };
-    expect(authoringDraftDataSchemaV1.safeParse({
+    expect(authoringDraftDataSchemaV2.safeParse({
       ...createDraft(),
       assets: {
         [assetId]: asset,

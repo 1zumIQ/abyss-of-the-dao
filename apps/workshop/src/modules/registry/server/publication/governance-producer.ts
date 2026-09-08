@@ -5,12 +5,12 @@ import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {
-  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageReleaseV2,
 } from '@/modules/registry/domain/snapshot-index';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryPackageRestoredMutationV1,
-  type RegistryPackageWithdrawnMutationV1,
+  type RegistryPackageRestoredMutationV2,
+  type RegistryPackageWithdrawnMutationV2,
   type RegistryPublisherProfileChangedMutationV1,
   type RegistryReleasePublishedPackageV1,
   type RegistryReleaseRestoredMutationV1,
@@ -27,7 +27,7 @@ import type {
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPackageWithdrawnMutationV1 | RegistryPackageRestoredMutationV1;
+  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV2;
 }>;
 
 export type RegistryReleaseAvailabilityTarget = Readonly<{
@@ -43,7 +43,7 @@ export type RegistryPublisherProfileTarget = Readonly<{
 
 export type RegistryReleasePackageAuthorityBase = Readonly<{
   package: RegistryReleasePublishedPackageV1;
-  releases: readonly RegistryAvailablePackageReleaseV1[];
+  releases: readonly RegistryAvailablePackageReleaseV2[];
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;

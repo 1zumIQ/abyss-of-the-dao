@@ -1,3 +1,4 @@
+import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
 import {
   workshopDymodCharacterEntrySchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
@@ -167,12 +168,13 @@ function addReleaseDocumentIssues(
     }>>>;
   }>,
   context: z.RefinementCtx,
+  current = false,
 ): void {
   addRegistryRelationIssues({
     packageId: document.package.id,
     dependencies: document.dependencies,
     conflicts: document.conflicts,
-  }, context);
+  }, context, [], !current || Object.keys(document.entries).length > 0);
 
   const worldbookEntryIds: string[] = [];
   const regexEntryIds: string[] = [];
@@ -249,7 +251,7 @@ export const releaseDocumentAssetSchemaV1 = z.strictObject({
 
 const releaseDocumentObjectSchemaV1 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
-  schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
+  schemaVersion: z.literal(1),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
 }).superRefine((document, context) => {
   addReleaseDocumentIssues(document, context);
@@ -261,14 +263,34 @@ export const releaseDocumentWireSchemaV1 =
     { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
   );
 
-const releaseDocumentPersistedWireSchema = releaseDocumentWireSchemaV1;
+const releaseDocumentObjectSchemaV2 = z.strictObject({
+  ...releaseDocumentObjectBaseShape,
+  schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
+  entries: z.record(entryIdSchema, releaseDocumentEntrySchema).refine(entries => Object.keys(entries).length <= REGISTRY_PREVIEW_MAX_ENTRIES),
+  openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
+  ordering: releaseDocumentObjectBaseShape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
+  assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
+}).superRefine((document, context) => {
+  addReleaseDocumentIssues(document, context, true);
+  if (Object.keys(document.entries).length + Object.keys(document.openingPresets).length === 0) {
+    context.addIssue({ code: 'custom', path: ['entries'], message: 'ReleaseDocument must contain runtime entries or opening presets' });
+  }
+  addExactPermutationIssues(document.ordering.openingPresetOrder, Object.keys(document.openingPresets), ['ordering', 'openingPresetOrder'], context);
+});
+export const releaseDocumentWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
+  releaseDocumentObjectSchemaV2, { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
+);
+export type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
+export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2;
+
+export const releaseDocumentPersistedWireSchema = z.union([releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2]);
 
 export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchema>;
 export type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
 export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
 export type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
-export type ReleaseDocument = ReleaseDocumentWireV1;
-export type ReleaseDocumentWireSchemaVersion = ReleaseDocument['schemaVersion'];
+export type ReleaseDocument = ReleaseDocumentWireV2;
+export type ReleaseDocumentWireSchemaVersion = 1 | 2;
 
 export { WORKSHOP_COVER_ASSET_PATH };
 
@@ -279,7 +301,7 @@ export function releaseDocumentAssetEntries(
   return Object.entries(assets);
 }
 
-export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
+function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentWireV1 | ReleaseDocumentWireV2 {
   const parsed = releaseDocumentPersistedWireSchema.safeParse(input);
   if (parsed.success) return parsed.data;
   const schemaVersion = z.object({
@@ -287,6 +309,7 @@ export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
   }).safeParse(input);
   if (
     schemaVersion.success
+    && schemaVersion.data.schemaVersion !== 1
     && schemaVersion.data.schemaVersion !== ReleaseDocumentSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
@@ -303,15 +326,40 @@ export function decodeReleaseDocumentVersionedWire(
   sourceSchemaVersion: ReleaseDocumentWireSchemaVersion;
   current: ReleaseDocument;
 }> {
-  const document = decodeReleaseDocumentWire(input);
+  const document = decodePersistedReleaseDocument(input);
   return Object.freeze({
     sourceSchemaVersion: document.schemaVersion,
-    current: document,
+    current: document.schemaVersion === 1 ? { ...document, schemaVersion: 2 as const, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } } : document,
   });
+}
+
+export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
+  return decodeReleaseDocumentVersionedWire(input).current;
 }
 
 export function identifyReleaseDocument(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  return identifyRegistryCanonicalJson(releaseDocumentWireSchemaV1, input);
+  return identifyRegistryCanonicalJson(releaseDocumentPersistedWireSchema, input);
+}
+
+export function releaseDocumentCounts(document: ReleaseDocument) {
+  let worldbookEntries = 0;
+  let characterEntries = 0;
+  let regexEntries = 0;
+  for (const entry of Object.values(document.entries)) {
+    if (entry.type === 'worldbook') worldbookEntries += 1;
+    else if (entry.type === 'character') characterEntries += 1;
+    else regexEntries += 1;
+  }
+  return {
+    dependencies: Object.keys(document.dependencies).length,
+    conflicts: Object.keys(document.conflicts).length,
+    worldbookEntries,
+    characterEntries,
+    regexEntries,
+    openingPresets: Object.keys(document.openingPresets).length,
+    styles: Object.keys(document.styles).length,
+    assets: Object.keys(document.assets).length,
+  } as const;
 }

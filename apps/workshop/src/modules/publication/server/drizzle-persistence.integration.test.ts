@@ -12,7 +12,7 @@ import sharp from 'sharp';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
 } from '@/modules/content/domain';
 import {
   createEd25519DymodManifestSigner,
@@ -48,7 +48,7 @@ import {
   submissionContentCodec,
   validationExecutionReportCodec,
   validationSnapshotCodec,
-  validationSnapshotDataSchemaV1,
+  validationSnapshotDataSchemaV2,
 } from '@/modules/validation/domain';
 import {
   buildPrivateImageBlobPathname,
@@ -181,7 +181,8 @@ function worldbook() {
   };
 }
 
-const draft = authoringDraftDataSchemaV1.parse({
+const draft = authoringDraftDataSchemaV2.parse({
+  openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'A publication integration fixture.',
@@ -194,7 +195,7 @@ const draft = authoringDraftDataSchemaV1.parse({
       content: { displayName: 'Snow', worldbook: worldbook(), images: [] },
     },
   },
-  ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+  ordering: { openingPresetOrder: [], worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
   readme: null,
   styles: {},
   assets: {},
@@ -236,7 +237,7 @@ const approvalCatalogEnvelope = {
     additiveData: { capability: 'future-catalog-reader' },
   },
 };
-const snapshotData = validationSnapshotDataSchemaV1.parse({
+const snapshotData = validationSnapshotDataSchemaV2.parse({
   packageRecordId: ids.packageRecord,
   packageId,
   packageType: 'mod',
@@ -367,7 +368,7 @@ async function publicationAssetFacts() {
     byteLength: metadata.byteLength,
     blurDataURL: metadata.blurDataURL,
   };
-  const assetDraft = authoringDraftDataSchemaV1.parse({
+  const assetDraft = authoringDraftDataSchemaV2.parse({
     ...draft,
     readme: '![Snow](./assets/snow.webp)',
     assets: {
@@ -384,7 +385,7 @@ async function publicationAssetFacts() {
     },
   });
   const assetDraftEnvelope = authoringDraftCodec.encode(assetDraft);
-  const assetSnapshotData = validationSnapshotDataSchemaV1.parse({
+  const assetSnapshotData = validationSnapshotDataSchemaV2.parse({
     ...snapshotData,
     sourceDraftHash: canonicalHash(assetDraftEnvelope),
     draft: assetDraftEnvelope,
@@ -452,7 +453,7 @@ async function publicationAssetFacts() {
 }
 
 function packageRelationPublicationFacts() {
-  const relationDraft = authoringDraftDataSchemaV1.parse({
+  const relationDraft = authoringDraftDataSchemaV2.parse({
     ...draft,
     dependencies: { [relationTargetPackageId]: '^1.0.0' },
   });
@@ -484,7 +485,7 @@ function packageRelationPublicationFacts() {
     schemaVersion: 1 as const,
     data: withTarget(`sha256:${'d'.repeat(64)}`),
   };
-  const relationSnapshotData = validationSnapshotDataSchemaV1.parse({
+  const relationSnapshotData = validationSnapshotDataSchemaV2.parse({
     ...snapshotData,
     sourceDraftHash: canonicalHash(relationDraftEnvelope),
     draft: relationDraftEnvelope,
@@ -1292,6 +1293,7 @@ function registryReleaseSource() {
     tags: draft.tags,
     publishedAt: '2026-07-19T01:00:00.000Z',
     counts: {
+      openingPresets: 0,
       dependencies: 1,
       conflicts: 0,
       worldbookEntries: 1,

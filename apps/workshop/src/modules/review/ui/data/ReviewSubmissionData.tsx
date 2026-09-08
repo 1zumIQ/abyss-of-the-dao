@@ -4,7 +4,7 @@ import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
 import type {
-  ReviewSubmissionSectionQueryV1,
+  ReviewSubmissionSectionQueryV2,
 } from '@/modules/review/domain';
 import { PublicationStatus } from '@/modules/review/ui/display/PublicationStatus';
 import { ResolutionEvidence } from '@/modules/review/ui/display/ResolutionEvidence';
@@ -48,7 +48,7 @@ export function ReviewSubmissionData({
   initialSectionQuery,
   submissionId,
 }: Readonly<{
-  initialSectionQuery: ReviewSubmissionSectionQueryV1 | null;
+  initialSectionQuery: ReviewSubmissionSectionQueryV2 | null;
   submissionId: string;
 }>) {
   const [sectionQuery, selectSection] = useReviewSectionSelection(
@@ -205,7 +205,7 @@ function ReviewSubmissionSections({
   publicationRetry: () => void;
   section: ReturnType<typeof useReviewSubmissionSection>['data'] | null;
   sectionError: unknown;
-  sectionQuery: ReviewSubmissionSectionQueryV1 | null;
+  sectionQuery: ReviewSubmissionSectionQueryV2 | null;
   sectionRetry: () => void;
 }>) {
   const { submission, decision } = detail;

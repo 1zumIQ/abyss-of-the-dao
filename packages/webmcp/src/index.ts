@@ -2,6 +2,31 @@ import { z } from 'zod';
 
 const jsonValueSchema = z.json();
 
+function isAbortSignal(value: unknown): value is AbortSignal {
+  try {
+    // The platform getter checks the signal's brand across window realms.
+    const getAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')?.get;
+    return typeof getAborted?.call(value) === 'boolean';
+  } catch {
+    return false;
+  }
+}
+
+const executionOptionsSchema = z.object({
+  signal: z.custom<AbortSignal>(isAbortSignal).optional(),
+}).prefault({});
+
+function normalizeExecutionOptions(value: unknown): WebMcpExecutionOptions {
+  const decoded = executionOptionsSchema.safeParse(value);
+  if (!decoded.success) {
+    throw new TypeError('Invalid WebMCP execution context: expected options with an AbortSignal.');
+  }
+  return {
+    // Some hosts omit cancellation; a local signal cannot observe host cancellation.
+    signal: decoded.data.signal ?? new AbortController().signal,
+  };
+}
+
 export type JsonValue = z.infer<typeof jsonValueSchema>;
 export type WebMcpInputSchema = Readonly<Record<string, unknown>>;
 
@@ -22,7 +47,7 @@ export interface WebMcpTool {
   readonly annotations?: WebMcpToolAnnotations;
   readonly execute: (
     input: unknown,
-    options: WebMcpExecutionOptions,
+    options?: unknown,
   ) => Promise<JsonValue>;
 }
 
@@ -79,8 +104,9 @@ export function createWebMcpTool<
     ...descriptor,
     inputSchema: z.toJSONSchema(inputDecoder, { io: 'input' }),
     async execute(input, executionOptions) {
+      const invocation = normalizeExecutionOptions(executionOptions);
       const decodedInput = await inputDecoder.parseAsync(input);
-      const result = await execute(decodedInput, executionOptions);
+      const result = await execute(decodedInput, invocation);
       return jsonValueSchema.parse(result);
     },
   };

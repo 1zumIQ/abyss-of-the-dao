@@ -2,6 +2,7 @@ import type { NodeProps } from '@xyflow/react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import {
+  ArrowUpCircle,
   ArrowUpDown,
   Minus,
   Package,
@@ -91,6 +92,17 @@ export function DependencyGraphNode({
             <span className={styles.dependencyGraphNode__unresolved}>
               <Unlink aria-hidden size={10} />
               {unresolvedCount}
+            </span>
+          ) : null}
+          {viewModel.availableUpdateVersion ? (
+            <span
+              aria-label={`可更新至 v${viewModel.availableUpdateVersion}`}
+              className={styles.dependencyGraphNode__update}
+              role="img"
+              title={`可更新至 v${viewModel.availableUpdateVersion}`}
+            >
+              <ArrowUpCircle aria-hidden size={10} />
+              可更新
             </span>
           ) : null}
         </span>

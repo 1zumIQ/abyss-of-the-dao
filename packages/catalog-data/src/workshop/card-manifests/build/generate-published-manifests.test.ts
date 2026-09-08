@@ -70,8 +70,8 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:aa68520e1c7811adab1ac0b196d3545fe818178617a6df2c17743b28114f2c5e',
-    sourceContentHash: 'sha256:d120349d72c7fec42aaf12effbf0faed07b26e170dd9c4a9b1ba29903ec4ca35',
+    cardManifestHash: 'sha256:a575e760c146aafc50c06504e1d9dd40a4aa40664e0c1d910b284b13186a0a1f',
+    sourceContentHash: 'sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d',
   },
 } as const satisfies Record<CardManifestCoreVersion, Readonly<{
   catalogVersion: (typeof CARD_MANIFEST_CATALOG_VERSIONS)[number];

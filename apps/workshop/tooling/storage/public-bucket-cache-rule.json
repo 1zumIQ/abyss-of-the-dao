@@ -1,0 +1,16 @@
+{
+  "action": "set_cache_settings",
+  "action_parameters": {
+    "cache": true,
+    "edge_ttl": {
+      "mode": "respect_origin"
+    },
+    "browser_ttl": {
+      "mode": "respect_origin"
+    }
+  },
+  "description": "Respect origin cache policy for immutable Workshop Registry JSON",
+  "enabled": true,
+  "expression": "(http.host in {\"workshop-objects.preview.example.com\" \"workshop-objects.daoyuan.mayuworld.com\"} and http.request.method in {\"GET\" \"HEAD\"} and (http.request.uri.path strict wildcard \"/workshop-static/registry/v1/indexes/*.json\" or http.request.uri.path strict wildcard \"/workshop-static/registry/v1/opening-directories/*.json\" or http.request.uri.path strict wildcard \"/packages/*/releases/*/release-document.json\"))",
+  "ref": "daoyuan_workshop_immutable_json_respect_origin"
+}

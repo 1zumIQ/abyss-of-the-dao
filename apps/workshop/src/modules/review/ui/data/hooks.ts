@@ -9,7 +9,7 @@ import {
 } from '@/modules/client-data';
 import {
   type ListReviewQueueQueryV1,
-  type ReviewSubmissionSectionQueryV1,
+  type ReviewSubmissionSectionQueryV2,
 } from '@/modules/review/domain';
 import type {
   WorkshopPublicationOperationsQuery,
@@ -89,7 +89,7 @@ export function useReviewSubmissionDiff(
 
 export function useReviewSubmissionSection(
   submissionId: string,
-  section: ReviewSubmissionSectionQueryV1 | null,
+  section: ReviewSubmissionSectionQueryV2 | null,
 ) {
   return useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionSection>>,

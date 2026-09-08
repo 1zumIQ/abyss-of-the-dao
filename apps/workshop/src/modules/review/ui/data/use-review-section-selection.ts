@@ -2,10 +2,10 @@
 
 import { useCallback, useState } from 'react';
 
-import type { ReviewSubmissionSectionQueryV1 } from '@/modules/review/domain';
+import type { ReviewSubmissionSectionQueryV2 } from '@/modules/review/domain';
 import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
-export type ReviewSectionSelection = ReviewSubmissionSectionQueryV1 | null;
+export type ReviewSectionSelection = ReviewSubmissionSectionQueryV2 | null;
 
 function selectionPath(
   submissionId: string,

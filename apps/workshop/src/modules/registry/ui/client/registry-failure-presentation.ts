@@ -1,5 +1,7 @@
 'use client';
 
+import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
+
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
@@ -14,6 +16,14 @@ export type WorkshopRegistryFailurePresentation = Readonly<{
 }>;
 
 const PRESENTATIONS = Object.freeze({
+  compatibility: Object.freeze({
+    category: 'compatibility',
+    ...presentWorkshopCryptoFailure('CRYPTO_ALGORITHM_UNSUPPORTED'),
+  }),
+  runtime: Object.freeze({
+    category: 'runtime',
+    ...presentWorkshopCryptoFailure('CRYPTO_OPERATION_FAILED'),
+  }),
   connectivity: Object.freeze({
     category: 'connectivity',
     title: '暂时无法连接公开目录',
@@ -48,6 +58,11 @@ export function presentWorkshopRegistryFailure(
   reason: WorkshopRegistrySnapshotFailureReason | null,
 ): WorkshopRegistryFailurePresentation {
   switch (reason) {
+    case 'CRYPTO_UNAVAILABLE':
+    case 'CRYPTO_ALGORITHM_UNSUPPORTED':
+      return PRESENTATIONS.compatibility;
+    case 'CRYPTO_OPERATION_FAILED':
+      return PRESENTATIONS.runtime;
     case 'DESCRIPTOR_SOURCE_UNAVAILABLE':
     case 'INDEX_SOURCE_UNAVAILABLE':
       return PRESENTATIONS.connectivity;

@@ -3,10 +3,21 @@
    ========================================================================== */
 
 .nodeInspector {
+  container: node-inspector / inline-size;
   display: grid;
   align-content: start;
   gap: var(--space-4);
   padding-block-end: var(--node-inspector-pad-bottom, 0rem);
+}
+
+@container node-inspector (max-width: 32rem) {
+  .nodeInspector__head {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "actions"
+      "meta";
+  }
 }
 
 /* 内容差异面板展开期:固定高列(桌面)允许面板内滚动,避免裁剪。 */

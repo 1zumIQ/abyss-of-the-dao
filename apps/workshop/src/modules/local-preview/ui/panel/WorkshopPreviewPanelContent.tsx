@@ -2,7 +2,8 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { useId } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { type ReactNode, useId } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
@@ -17,12 +18,14 @@ import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelContentProps {
+  applyAction?: ReactNode;
   expanded: boolean;
   onExpandedChange(expanded: boolean): void;
   preview: WorkshopPreviewContextValue;
 }
 
 export function WorkshopPreviewPanelContent({
+  applyAction,
   expanded,
   onExpandedChange,
   preview,
@@ -43,19 +46,23 @@ export function WorkshopPreviewPanelContent({
         actions={
           <>
             <WorkshopPreviewActions
+              applyAction={applyAction}
               bare
               onRepairFeedback={repairFeedback.report}
               preview={preview}
             />
             <WorkshopPreviewFullPreviewLink />
             <Button
+              aria-label={expanded ? '收起预览' : '展开预览'}
+              title={expanded ? '收起预览' : '展开预览'}
+              size="icon"
               aria-controls={contentId}
               aria-expanded={expanded}
               onClick={() => onExpandedChange(!expanded)}
               type="button"
               variant="outline"
             >
-              {expanded ? '收起预览' : '展开预览'}
+              {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
             </Button>
           </>
         }
@@ -73,12 +80,7 @@ export function WorkshopPreviewPanelContent({
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
-          <WorkshopPreviewPanelDetailsLazy
-            onRepairFeedback={repairFeedback.report}
-            preview={preview}
-            showFullPreviewAction={false}
-            showPreviewActions={false}
-          />
+          <WorkshopPreviewPanelDetailsLazy preview={preview} />
         ) : null}
       </div>
     </section>

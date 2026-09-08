@@ -1,0 +1,243 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp, nextTick, type Component } from 'vue';
+import { fireEvent, within } from '@testing-library/react';
+import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
+import PresetGallery from './PresetGallery.vue';
+import AtomicPicker from './AtomicPicker.vue';
+import NamedItemEditor from './NamedItemEditor.vue';
+import ConflictDialog from './ConflictDialog.vue';
+import CharacterCreatorApp from './CharacterCreatorApp.vue';
+import type { CharacterCreatorHost } from '../host/character-creator-host';
+import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+
+const cleanup: (() => void)[] = [];
+afterEach(() => cleanup.splice(0).reverse().forEach((dispose) => dispose()));
+function render(component: Component, props: Record<string, unknown>) {
+  const container = document.createElement('div'); document.body.append(container);
+  const app = createApp(component, props); app.mount(container);
+  cleanup.push(() => { app.unmount(); container.remove(); });
+  return within(container);
+}
+function enableDialogs() {
+    const originalShow = HTMLDialogElement.prototype.showModal;
+    const originalClose = HTMLDialogElement.prototype.close;
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    cleanup.push(() => { HTMLDialogElement.prototype.showModal = originalShow; HTMLDialogElement.prototype.close = originalClose; });
+}
+const directory: OpeningDirectoryV1 = {
+  schemaVersion: 1,
+  data: {
+    sources: [
+      { packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '青丘开局合集' },
+      { packageId: 'mod:pub_v1_00000000000000000000000000000000.sea', version: '2.0.0', displayName: '海潮集' },
+    ],
+    presets: [
+      { source: 0, entryId: 'entry_00000000-0000-7000-8000-000000000001', displayName: '青丘来客', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青', race: '狐族' } } },
+      { source: 1, entryId: 'entry_00000000-0000-7000-8000-000000000002', displayName: '海上灵根', scope: 'partial', values: { protagonist: { spiritRoot: '水灵根' } } },
+    ],
+    atoms: { protagonist: [0, 1], 'protagonist.name': [0], 'protagonist.race': [0], 'protagonist.spiritRoot': [1] },
+  },
+};
+const sourceUrl = (packageId: string, version: string) => `https://workshop.example/workshop/packages/${encodeURIComponent(packageId)}/releases/${version}`;
+
+describe('character creator accessible controls', () => {
+  it('searches the full gallery locally and selects a source-free preset body', async () => {
+    const select = vi.fn();
+    const view = render(PresetGallery, { state: { status: 'ready', directory, error: null }, disabled: false, sourceUrl, onSelect: select });
+    expect(view.getByText(/共 2 份/)).toBeTruthy();
+    fireEvent.input(view.getByRole('searchbox', { name: '搜索预设' }), { target: { value: '林青' } }); await nextTick();
+    expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy();
+    expect(view.getByRole('link', { name: '查看来源' }).getAttribute('href')).toBe(sourceUrl(directory.data.sources[0]!.packageId, '1.0.0'));
+    fireEvent.click(view.getByRole('button', { name: '载入开局' }));
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ displayName: '青丘来客', scope: 'complete' }));
+    expect(select.mock.calls[0]![0]).not.toHaveProperty('source');
+    fireEvent.click(view.getByRole('button', { name: '局部组合' }));
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: '海潮' } }); await nextTick();
+    expect(view.getByRole('heading', { name: '海上灵根' })).toBeTruthy();
+    expect(view.getByRole('button', { name: '应用组合' })).toBeTruthy();
+  });
+
+  it('keeps restricted atomic candidates visible and emits the real resolved value', () => {
+    const select = vi.fn();
+    const view = render(AtomicPicker, { state: { status: 'ready', directory, error: null }, step: 0, mode: 'normal', field: 'protagonist.spiritRoot', disabled: false, sourceUrl, onSelect: select });
+    expect(view.getByText(/灵根须随机抽取/)).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: /选用水灵根，来自海潮集/ }));
+    expect(select).toHaveBeenCalledWith('protagonist.spiritRoot', '水灵根');
+  });
+
+  it('validates a named business item before adding and retains zero proficiency', async () => {
+    const save = vi.fn();
+    const view = render(NamedItemEditor, { kind: 'technique', onSave: save });
+    fireEvent.click(view.getByRole('button', { name: '添加' })); await nextTick();
+    expect(view.getByRole('alert').textContent).toContain('填写名称'); expect(save).not.toHaveBeenCalled();
+    fireEvent.input(view.getByLabelText(/功法名称/), { target: { value: '归元诀' } });
+    fireEvent.input(view.getByLabelText('功法说明'), { target: { value: '凝气归元。' } });
+    fireEvent.input(view.getByLabelText('熟练度（%）'), { target: { value: '0' } });
+    fireEvent.click(view.getByRole('button', { name: '添加' })); await nextTick();
+    expect(save).toHaveBeenCalledWith({ name: '归元诀', description: '凝气归元。', proficiency: 0 });
+  });
+
+  it('defaults every conflict to keeping current and commits explicit replacements together', async () => {
+    enableDialogs();
+    const confirm = vi.fn();
+    const view = render(ConflictDialog, { conflicts: [
+      { id: 'fortune:剑骨', field: 'protagonist.fortunes', name: '剑骨', existing: { name: '剑骨', description: '原效果' }, incoming: { name: '剑骨', description: '新效果' } },
+      { id: 'companion:青枝', field: 'companions', name: '青枝', existing: { name: '青枝' }, incoming: { name: '青枝', race: '狐族' } },
+    ], onConfirm: confirm });
+    const keeps = view.getAllByRole('radio', { name: '保留当前' });
+    expect(keeps.every((input) => (input as HTMLInputElement).checked)).toBe(true);
+    fireEvent.click(view.getAllByRole('radio', { name: '整项替换' })[1]!); await nextTick();
+    fireEvent.click(view.getByRole('button', { name: '应用' }));
+    expect(confirm).toHaveBeenCalledWith({ 'fortune:剑骨': 'keep', 'companion:青枝': 'replace' });
+  });
+});
+
+function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides: Partial<CharacterCreatorHost> = {}) {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  const scrollTo = window.scrollTo;
+  Element.prototype.scrollIntoView = () => undefined;
+  window.scrollTo = () => undefined;
+  cleanup.push(() => { Element.prototype.scrollIntoView = scrollIntoView; window.scrollTo = scrollTo; });
+  return render(CharacterCreatorApp, { options: {
+    workshopOrigin: 'https://workshop.example',
+    host: {
+      target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null,
+      pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+      ...hostOverrides,
+    },
+    directoryClient: {
+      getSnapshot: () => ({ status: 'ready', directory: presets, error: null }),
+      subscribe: () => () => undefined, mountAccess: () => () => undefined,
+      load: async () => presets,
+    },
+  } });
+}
+
+async function clickAndRender(element: HTMLElement) {
+  element.focus();
+  fireEvent.click(element);
+  await nextTick();
+}
+
+describe('character creator secondary preset pages', () => {
+  it('mounts the directory bridge once so preset pages can load the directory', () => {
+    const mountAccess = vi.fn((_container: HTMLElement) => () => undefined);
+    const container = document.createElement('div'); document.body.append(container);
+    const app = createApp(CharacterCreatorApp, { options: {
+      workshopOrigin: 'https://workshop.example',
+      host: {
+        target: null, initialDraft: null, initialError: null,
+        pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+      },
+      directoryClient: {
+        getSnapshot: () => ({ status: 'idle' as const, directory: null, error: null }),
+        subscribe: () => () => undefined, mountAccess,
+        load: async () => directory,
+      },
+    } });
+    app.mount(container);
+    cleanup.push(() => { app.unmount(); container.remove(); });
+    expect(mountAccess).toHaveBeenCalledTimes(1);
+    expect(mountAccess.mock.calls[0]![0]).toBeInstanceOf(HTMLElement);
+  });
+
+  it('starts at the form, opens a field directory and returns without losing input or focus', async () => {
+    const view = renderCreator();
+    expect(view.getByRole('heading', { name: '人物与模式' })).toBeTruthy();
+    expect(view.queryByRole('searchbox')).toBeNull();
+    fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '青禾' } });
+    const trigger = view.getByRole('button', { name: '选择种族预设' });
+    await clickAndRender(trigger);
+    expect(view.getByRole('heading', { name: '种族预设' })).toBe(document.activeElement);
+    expect(view.queryByRole('navigation', { name: '开局创建步骤' })).toBeNull();
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: '不存在' } });
+    await nextTick();
+    expect(view.getByText(/没有匹配的选项/)).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '返回编辑' }));
+    expect(document.activeElement).toBe(trigger);
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('青禾');
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /选用狐族/ }));
+    expect(document.activeElement).toBe(trigger);
+    expect((view.getByLabelText('种族') as HTMLInputElement).value).toBe('狐族');
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('青禾');
+  });
+
+  it('preserves a companion edit across directory and save navigation without changing the selected companion', async () => {
+    enableDialogs();
+    const draft = createOpeningDraft();
+    draft.companions = [{ name: '旧同行', race: '旧族' }];
+    const view = renderCreator(draft);
+    await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
+    await clickAndRender(view.getByRole('button', { name: '添加道侣' }));
+    fireEvent.input(view.getByRole('textbox', { name: '姓名' }), { target: { value: '新同行' } });
+    const trigger = view.getByRole('button', { name: '选择种族预设' });
+    await clickAndRender(trigger);
+    expect(view.getByText(/填入到：/)).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '保存与导入' }));
+    await nextTick();
+    expect(view.getByRole('dialog', { name: '保存与导入' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '关闭' }));
+    expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /选用狐族/ }));
+    expect(document.activeElement).toBe(trigger);
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('新同行');
+    expect((view.getByLabelText('种族') as HTMLInputElement).value).toBe('狐族');
+    await clickAndRender(view.getByRole('button', { name: '添加' }));
+    expect(view.getByRole('button', { name: '新同行' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '旧同行' }));
+    expect(view.getByText('旧同行 · 旧族')).toBeTruthy();
+  });
+  it('keeps the directory after cancelling a conflict, then applies one explicit replacement and returns', async () => {
+    enableDialogs();
+    const draft = createOpeningDraft();
+    draft.protagonist.fortunes = [{ name: '剑骨', description: '原效果' }];
+    const presets = structuredClone(directory);
+    presets.data.presets[1] = {
+      ...presets.data.presets[1]!, scope: 'partial',
+      values: { protagonist: { fortunes: [{ name: '剑骨', description: '新效果' }] } },
+    };
+    presets.data.atoms['protagonist.fortunes'] = [{ presetIndex: 1, itemIndex: 0 }];
+    const view = renderCreator(draft, presets);
+    await clickAndRender(within(view.getByRole('navigation', { name: '开局创建步骤' })).getByRole('button', { name: /修行与气运/ }));
+    const trigger = view.getByRole('button', { name: '气运预设' });
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
+    await clickAndRender(view.getByRole('button', { name: '取消' }));
+    expect(view.getByRole('heading', { name: '气运预设' })).toBeTruthy();
+    await clickAndRender(view.getByRole('button', { name: '返回编辑' }));
+    expect(view.getByText('原效果')).toBeTruthy();
+    await clickAndRender(trigger);
+    await clickAndRender(view.getByRole('button', { name: /添加剑骨/ }));
+    await clickAndRender(view.getByRole('radio', { name: '整项替换' }));
+    await clickAndRender(view.getByRole('button', { name: '应用' }));
+    expect(document.activeElement).toBe(trigger);
+    expect(view.getByText('新效果')).toBeTruthy();
+    expect(view.queryByText('原效果')).toBeNull();
+  });
+
+  it('closes a field directory before reloading an externally changed draft', async () => {
+    const draft = createOpeningDraft();
+    draft.companions = [{ name: '旧同行' }];
+    let notify: Parameters<CharacterCreatorHost['subscribe']>[0] = () => undefined;
+    const replacement = createOpeningDraft('normal');
+    replacement.protagonist.name = '重新载入的人物';
+    const view = renderCreator(draft, directory, {
+      subscribe: (listener) => { notify = listener; return () => undefined; },
+      reloadDraft: () => ({ values: replacement, step: 0, pending: null }),
+    });
+    await clickAndRender(view.getByRole('button', { name: /03\s*道侣/u }));
+    await clickAndRender(view.getByRole('button', { name: '编辑旧同行' }));
+    await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
+    notify({ type: 'storage-conflict', message: '另一窗口修改了草稿。' });
+    await nextTick();
+    await clickAndRender(view.getByRole('button', { name: '重新载入草稿' }));
+    expect(view.queryByRole('heading', { name: '种族预设' })).toBeNull();
+    expect(view.getByRole('heading', { name: '人物与模式' })).toBe(document.activeElement);
+    expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
+  });
+
+});

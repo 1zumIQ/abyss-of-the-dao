@@ -99,7 +99,7 @@ export class DraftMutationObservationError extends Error {
       ? '当前编辑分区已经变化，请重新读取后再试。'
       : code === 'DRAFT_REVISION_CHANGED'
         ? '草稿版本已经变化，请重新读取后再试。'
-        : '先前的 Agent 修改尚未保存，请重新读取当前分区并明确重试保存。');
+        : '上次更新尚未保存，请重新读取当前分区后再保存。');
     this.name = 'DraftMutationObservationError';
   }
 }
@@ -142,7 +142,7 @@ function defaultEqual(left: unknown, right: unknown): boolean {
 
 export function presentDraftMutationFailure(
   error: unknown,
-  fallback = '草稿操作未完成，请重新读取后再试。',
+  fallback = '草稿操作未完成。',
 ): string {
   if (error instanceof DraftMutationObservationError) return error.message;
   if (error instanceof DraftStructuralReloadError) return error.message;
@@ -570,7 +570,8 @@ export class DraftMutationCoordinator {
             ? 'clean'
             : 'dirty';
         } catch (reloadError) {
-          if (reloadError instanceof DraftRevisionConflictError) throw reloadError;
+          // The mutation revision has already been accepted. Even an invalid
+          // refresh revision cannot undo that acknowledgement.
           this.#block(
             reloadId,
             `操作已经完成，但无法刷新本地内容：${errorMessage(reloadError)}`,

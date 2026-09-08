@@ -1,3 +1,6 @@
+import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
+
 import type {
   WorkshopPreviewWorkerFailure,
 } from '@/modules/local-preview/worker/protocol';
@@ -28,6 +31,7 @@ export type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];
 
 export type WorkshopPreviewUiErrorCode =
+  | 'preset-only-package'
   | 'card-invalid'
   | 'registry-unavailable'
   | 'snapshot-expired'
@@ -38,6 +42,7 @@ export type WorkshopPreviewUiErrorCode =
   | 'artifact-authorization-required'
   | 'artifact-unavailable'
   | 'artifact-invalid'
+  | 'verification-unavailable'
   | 'tavern-plan-invalid'
   | 'tavern-baseline-refresh-required';
 
@@ -84,6 +89,13 @@ const CHECK_INCOMPLETE_PRESENTATION =
 const UNKNOWN_REGISTRY_PRESENTATION = presentWorkshopRegistryFailure(null);
 
 export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
+  presetOnlyPackage: Object.freeze({
+    code: 'preset-only-package',
+    category: 'action',
+    message: '仅含预设，无可安装内容；请在开局界面选用。',
+    retryable: false,
+    stage: null,
+  }),
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     category: 'input',
@@ -220,6 +232,13 @@ function presentationForWorkerFailure(
   failure: WorkshopPreviewWorkerFailure,
   registryFailureReason: WorkshopRegistrySnapshotFailureReason | null = null,
 ): WorkshopPreviewUiError {
+  if (
+    failure.category === 'action'
+    && failure.code === 'PACKAGE_SELECTION_INVALID'
+    && failure.reason === 'preset-only-package'
+  ) {
+    return WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
+  }
   if (failure.category === 'input') {
     return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
   }
@@ -297,6 +316,16 @@ function dispositionForWorkerFailure(
 export function classifyWorkshopPreviewFailure(
   error: unknown,
 ): WorkshopPreviewFailureDisposition {
+  if (error instanceof WorkshopCryptoError) {
+    const presentation = presentWorkshopCryptoFailure(error.reason);
+    return reportableDisposition(error, {
+      code: 'verification-unavailable',
+      category: 'action',
+      message: `${presentation.title}。${presentation.description}`,
+      retryable: presentation.retryable,
+      stage: null,
+    }, error.code, { reason: error.reason });
+  }
   if (error instanceof WorkshopPreviewActionSupersededError) {
     return Object.freeze({ ui: null, report: null });
   }

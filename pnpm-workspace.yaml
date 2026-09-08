@@ -37,12 +37,15 @@ catalog:
   '@testing-library/react': ^16.1.0
   '@testing-library/user-event': ^14.5.2
   '@vitejs/plugin-react': ^6.0.3
-  '@vitejs/plugin-rsc': 0.5.32
+  '@vitejs/plugin-vue': 6.0.8
+  '@vue/compiler-sfc': 3.5.42
+  '@vitejs/plugin-rsc': 0.5.34
   '@workflow/vitest': 4.0.12
   '@xyflow/react': ^12.11.2
   '@types/cli-progress': ^3.11.6
   '@types/mdast': ^4.0.4
   '@types/node': ^22.10.2
+  '@types/jsdom': 30.0.0
   '@types/pg': ^8.21.0
   '@types/react': ^19.0.1
   '@types/react-dom': ^19.0.2
@@ -58,7 +61,7 @@ catalog:
   '@vercel/blob': ^2.6.1
   '@vercel/functions': ^3.7.5
   '@vercel/speed-insights': ^2.0.0
-  '@vinext/cloudflare': 1.0.0-beta.5
+  '@vinext/cloudflare': 1.0.0-beta.7
   '@zip.js/zip.js': 2.8.31
   aws4fetch: 1.0.20
   badge-maker: ^6.0.0
@@ -78,6 +81,7 @@ catalog:
   fake-indexeddb: ^6.2.5
   eslint: ^9.39.5
   eslint-config-next: 16.2.12
+  eslint-plugin-vue: 10.10.0
   husky: ^9.1.7
   image-size: ^2.0.2
   ipaddr.js: ^2.4.0
@@ -129,8 +133,10 @@ catalog:
   validator: 13.15.35
   vercel: ^56.2.1
   vite: ^8.0.0
-  vinext: 1.0.0-beta.5
+  vinext: 1.0.0-beta.9
   vitest: ^4.1.10
+  vue: 3.5.42
+  vue-tsc: 3.3.11
   wrangler: 4.116.0
   yaml: ^2.9.0
   uuid: ^14.0.1
@@ -186,15 +192,17 @@ minimumReleaseAgeExclude:
   - miniflare@4.20260730.0
   - wrangler@4.116.0
   - nanoid@3.3.18
-  - '@vinext/cloudflare@1.0.0-beta.5'
-  - vinext@1.0.0-beta.5
+  - '@vinext/cloudflare@1.0.0-beta.7'
+  - vinext@1.0.0-beta.9
   - '@types/pg@8.21.0'
 
 patchedDependencies:
+  '@orama/orama@3.1.18': patches/@orama__orama@3.1.18.patch
+  '@vinext/cloudflare@1.0.0-beta.7': patches/@vinext__cloudflare@1.0.0-beta.7.patch
   '@xyflow/react@12.11.2': patches/@xyflow__react@12.11.2.patch
   '@xyflow/system@0.0.79': patches/@xyflow__system@0.0.79.patch
   decode-named-character-reference@1.3.0: patches/decode-named-character-reference@1.3.0.patch
-  vinext@1.0.0-beta.5: patches/vinext@1.0.0-beta.5.patch
+  vinext@1.0.0-beta.9: patches/vinext@1.0.0-beta.9.patch
 
 auditConfig:
   # No compatible brace-expansion fix exists yet for the minimatch 3/5/9

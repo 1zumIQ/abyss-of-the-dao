@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { webcrypto } from 'node:crypto';
-import { loadDatasetIndex } from '@daoyuan/catalog-data/server';
+import { loadDatasetIndex, loadFortuneIndex, loadLoreIndex } from '@daoyuan/catalog-data/server';
 import {
   afterEach,
   beforeAll,
@@ -48,6 +48,61 @@ async function routeResponse(input: RequestInfo | URL): Promise<Response> {
 }
 
 describe('Wiki Catalog browser search provider', () => {
+  it.each([
+    ['lore', '态生成机', 'lore:0'],
+    ['fortunes', '命之子机', 'fortune:1'],
+  ] as const)('supplements complete content fragments in %s', async (scope, query, key) => {
+    const dataset = scope === 'lore'
+      ? await loadLoreIndex('v53')
+      : await loadFortuneIndex('v53');
+    const keys = 'entries' in dataset
+      ? dataset.entries.map(({ id }) => `lore:${id}`)
+      : dataset.fortunes.map(({ id }) => `fortune:${id}`);
+    const scopeIdentity = { ...identity, generatedAt: dataset.generatedAt, scope };
+    const fetchMock = vi.fn(routeResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const result = await getWikiCatalogSearchProvider(scopeIdentity, keys)
+        .search(query, new AbortController().signal);
+      expect(result).toMatchObject({
+        status: 'success',
+        provider: 'orama',
+        hits: expect.arrayContaining([expect.objectContaining({ key, matchTier: 3 })]),
+      });
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('.legacy.'))).toBe(false);
+    } finally {
+      resetWikiCatalogSearchProvider(scopeIdentity);
+    }
+  });
+
+  it('includes complete legacy matches without Chinese prefix false positives or another download', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+      String(input).includes('characters.orama.')
+        ? Response.json({ invalid: true })
+        : routeResponse(input)
+    )));
+    const signal = new AbortController().signal;
+    const legacy = await getWikiCatalogSearchProvider(identity, expectedKeys)
+      .search('双修', signal);
+    expect(legacy.status).toBe('success');
+    if (legacy.status !== 'success') return;
+    expect(legacy.hits.length).toBeGreaterThan(0);
+
+    resetWikiCatalogSearchProvider(identity);
+    const fetchMock = vi.fn(routeResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await getWikiCatalogSearchProvider(identity, expectedKeys)
+      .search('双修', signal);
+
+    expect(result.status).toBe('success');
+    if (result.status !== 'success') return;
+    const keys = result.hits.map(({ key }) => key);
+    expect(keys).toEqual(expect.arrayContaining(legacy.hits.map(({ key }) => key)));
+    expect(keys).not.toContain('character:61'); // 大衍: 双目、双眼 do not mean 双修.
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('.legacy.'))).toBe(false);
+  });
+
   it('loads and validates the native snapshot before searching', async () => {
     const fetchMock = vi.fn(routeResponse);
     vi.stubGlobal('fetch', fetchMock);

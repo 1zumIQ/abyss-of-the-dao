@@ -159,6 +159,7 @@ function createRelease(
   replaceString = 'snowfall',
 ): SeededRelease {
   const content = submissionContentCodec.encode({
+    openingPresets: {},
     package: {
       type: 'mod',
       id: packageId,
@@ -178,6 +179,7 @@ function createRelease(
       },
     },
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [],
       regexOrder: [entryId],
       styleOrder: includeAsset ? ['assets/theme.css'] : [],

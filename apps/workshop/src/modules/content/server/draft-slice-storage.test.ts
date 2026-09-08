@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   authoringDraftSliceCodec,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
@@ -15,7 +15,7 @@ import {
 } from './draft-slice-storage';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 
-const baseDraft: AuthoringDraftDataV1 = {
+const baseDraft: AuthoringDraftDataV2 = {
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'before',
@@ -23,7 +23,8 @@ const baseDraft: AuthoringDraftDataV1 = {
   dependencies: {},
   conflicts: {},
   entries: {},
-  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
+  openingPresets: {},
+  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
   readme: 'large immutable base',
   styles: {},
   assets: {},
@@ -98,7 +99,7 @@ describe('authoring Draft slice storage', () => {
 
     expect(write.payloadBytes).toEqual(expect.any(Number));
     expect(reverting.envelope).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         present: true,
         value: {
@@ -188,12 +189,31 @@ describe('authoring Draft slice storage', () => {
           tags: ['story'],
         },
       }),
-      schemaVersion: 2,
+      schemaVersion: 3,
     };
     expect(() => decodeAuthoringDraftSliceFromStorage(
       basicAddress,
       future,
       persistedIntegrity(future),
     )).toThrow();
+  });
+});
+
+
+describe('historical V1 slice materialization', () => {
+  it('verifies the old materialized bytes and preserves presets after a new write', () => {
+    const { openingPresets: ignored, ordering, ...legacyData } = baseDraft;
+    const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
+    void ignored; void ignoredOrder;
+    const base = { schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } };
+    const after = { schemaVersion: 1, data: { ...base.data, summary: 'historical update' } };
+    const valueEnvelope = { schemaVersion: 1, data: { present: true, value: { version: baseDraft.version, displayName: baseDraft.displayName, summary: after.data.summary, tags: baseDraft.tags } } };
+    const baseIdentity = persistedIntegrity(base);
+    const afterIdentity = persistedIntegrity(after);
+    const sliceIdentity = persistedIntegrity(valueEnvelope);
+    const materialized = materializeAuthoringDraftFromStorage({ draftId: '01890d57-02d8-7cc1-98a1-123456789ab1', revision: 1, contentEnvelope: base, baseContentHash: baseIdentity.contentHash, basePayloadBytes: baseIdentity.payloadBytes, ...afterIdentity }, [{ draftRevision: 1, kind: 'basic', itemKey: '', valueEnvelope, valueHash: sliceIdentity.contentHash, valueBytes: sliceIdentity.payloadBytes }]);
+    expect(materialized.envelope.schemaVersion).toBe(2);
+    expect(materialized.data.summary).toBe('historical update');
+    expect(materialized.data.openingPresets).toEqual({});
   });
 });

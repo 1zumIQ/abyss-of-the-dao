@@ -18,6 +18,7 @@ const fallbackExtensions = [
   '.mjs',
   '.cjs',
   '.json',
+  '.vue',
 ] as const;
 
 export function createProjectModuleResolver(
@@ -70,6 +71,12 @@ export function createProjectModuleResolver(
         const packageImport = resolvePackageImport(packageRoot, packageImports, specifier);
         if (packageImport !== undefined) return packageImport;
       }
+      // Resolve the actual SFC before TypeScript can substitute a declaration shim.
+      if (specifier.endsWith('.vue')) {
+        const component = fallbackResolve(absoluteRoot, containingFile, specifier)
+          ?? resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
+        if (component) return component;
+      }
       const resolved = ts.resolveModuleName(
         specifier,
         containingFile,
@@ -79,7 +86,13 @@ export function createProjectModuleResolver(
       ).resolvedModule?.resolvedFileName;
 
       const localResolved = resolved && normalizeLocalPath(absoluteRoot, resolved);
-      if (localResolved) return localResolved;
+      if (localResolved) {
+        if (localResolved.endsWith('.d.vue.ts') || localResolved.endsWith('.vue.d.ts')) {
+          const component = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
+          if (component?.endsWith('.vue')) return component;
+        }
+        return localResolved;
+      }
 
       const workspaceResolved = resolveWorkspacePackage(
         absoluteRoot,

@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import {
   DymodManifestSchemaVersion,
-  dymodManifestSchemaV1,
+  dymodManifestSchemaV2,
   dymodManifestWireSchema,
-  type DymodManifestV1,
+  type DymodManifestV2,
   type DymodManifestWire,
 } from './contracts';
 
@@ -33,16 +33,17 @@ function decodeJson(raw: string): DymodManifestWire {
  */
 export function migrateVerifiedDymodManifest(
   manifest: DymodManifestWire,
-): DymodManifestV1 {
+): DymodManifestWire {
   switch (manifest.schemaVersion) {
     case 1:
-      return dymodManifestSchemaV1.parse(manifest);
+    case 2:
+      return manifest;
   }
 }
 
 export const dymodManifestCodec = Object.freeze({
   schemaVersion: DymodManifestSchemaVersion,
-  currentSchema: dymodManifestSchemaV1,
+  currentSchema: dymodManifestSchemaV2,
   persistedSchema: dymodManifestWireSchema,
 
   decodeWire(value: unknown): DymodManifestWire {
@@ -76,11 +77,11 @@ export const dymodManifestCodec = Object.freeze({
     return manifest;
   },
 
-  encode(manifest: DymodManifestV1): DymodManifestV1 {
-    return dymodManifestSchemaV1.parse(manifest);
+  encode(manifest: DymodManifestV2): DymodManifestV2 {
+    return dymodManifestSchemaV2.parse(manifest);
   },
 
-  encodeCanonicalJson(manifest: DymodManifestV1): string {
-    return requireCanonicalJson(dymodManifestSchemaV1.parse(manifest));
+  encodeCanonicalJson(manifest: DymodManifestV2): string {
+    return requireCanonicalJson(dymodManifestSchemaV2.parse(manifest));
   },
 });

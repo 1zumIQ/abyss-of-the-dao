@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 
 import {
   LocalPreviewSelectedNodeInspector,
@@ -12,18 +11,14 @@ import { workshopPreviewHeaderStats } from './presentation';
 import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
 
 export interface WorkshopPreviewGraphExplorerProps {
-  afterGraph?: ReactNode;
   preview: WorkshopPreviewContextValue;
-  graphClassName?: string;
   busy?: boolean;
   compact?: boolean;
 }
 
 /** Shared graph/detail controller for compact preview containers. */
 export function WorkshopPreviewGraphExplorer({
-  afterGraph,
   preview,
-  graphClassName,
   busy = false,
   compact = false,
 }: WorkshopPreviewGraphExplorerProps) {
@@ -33,7 +28,6 @@ export function WorkshopPreviewGraphExplorer({
     <>
       <WorkshopPreviewGraphSurface
         active
-        className={graphClassName}
         compact={compact}
         conflictActions={preview.actions}
         headerStats={workshopPreviewHeaderStats(preview.state)}
@@ -41,7 +35,6 @@ export function WorkshopPreviewGraphExplorer({
         onSelectedNodeIdChange={setSelectedNodeId}
         projection={preview.state.projection}
       />
-      {afterGraph}
       {!compact || selectedNodeId !== null ? (
         <LocalPreviewSelectedNodeInspector
           applyPackageContentAction={preview.actions.applyPackageContent}

@@ -21,7 +21,7 @@ const publicationBuildPlanIdentityWireSchema = z.object({
 });
 
 const publicationBuildIdentityWireSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   data: z.object({
     buildPlan: z.unknown(),
     buildPlanHash: z.string(),

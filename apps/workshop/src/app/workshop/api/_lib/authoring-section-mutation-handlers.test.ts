@@ -4,7 +4,10 @@ import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain/contracts';
-import { parseTavernJsonImport } from '@/modules/authoring/domain/tavern-json-import';
+import {
+  parseTavernJsonImport,
+  WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
+} from '@/modules/authoring/domain/tavern-json-import';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
@@ -27,6 +30,10 @@ const actor: WorkshopActor = {
   roles: [],
 };
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
+const entryIds = [
+  'entry_01890d57-02d8-7cc1-98a1-123456789ac0',
+  'entry_01890d57-02d8-7cc1-98a1-123456789ac1',
+];
 const saved: SavedAuthoringDraft = {
   draftId,
   revision: 4,
@@ -217,5 +224,76 @@ describe('Workshop section-mutation HTTP handlers', () => {
 
     expect(response.status).toBe(404);
     expect(identity.mutationCalls()).toBe(0);
+  });
+
+  it('accepts one collection deletion for a full import and returns the saved Draft', async () => {
+    const identity = requestIdentity();
+    const handlers = createWorkshopSectionMutationHttpHandlers({
+      requestIdentity: identity,
+      environment,
+    });
+    const importedEntryIds = Array.from({ length: WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES },
+      (_, index) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`);
+
+    const response = await handlers.deleteEntries(
+      requestWith('DELETE', `/workshop/api/drafts/${draftId}/entries`, {
+        schemaVersion: 1,
+        data: { expectedRevision: 3, entryIds: importedEntryIds, optionalUnknown: 'ignored' },
+      }),
+      parameters({ draftId }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(identity.mutationCalls()).toBe(1);
+  });
+
+  it.each([
+    ['empty selection', { schemaVersion: 1, data: { expectedRevision: 3, entryIds: [] } }],
+    ['duplicate identities', {
+      schemaVersion: 1, data: { expectedRevision: 3, entryIds: [entryIds[0], entryIds[0]] },
+    }],
+    ['invalid identity', {
+      schemaVersion: 1, data: { expectedRevision: 3, entryIds: ['not-an-entry'] },
+    }],
+    ['missing selection', { schemaVersion: 1, data: { expectedRevision: 3 } }],
+    ['invalid revision', { schemaVersion: 1, data: { expectedRevision: -1, entryIds } }],
+    ['future version', { schemaVersion: 2, data: { expectedRevision: 3, entryIds } }],
+    ['unversioned body', { expectedRevision: 3, entryIds }],
+  ])('rejects a collection deletion with %s before identity mutation', async (_label, body) => {
+    const identity = requestIdentity();
+    const handlers = createWorkshopSectionMutationHttpHandlers({
+      requestIdentity: identity,
+      environment,
+    });
+
+    const response = await handlers.deleteEntries(
+      requestWith('DELETE', `/workshop/api/drafts/${draftId}/entries`, body),
+      parameters({ draftId }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(identity.mutationCalls()).toBe(0);
+  });
+
+  it('maps a stale collection deletion to the existing revision conflict response', async () => {
+    const handlers = createWorkshopSectionMutationHttpHandlers({
+      requestIdentity: requestIdentity(
+        saved,
+        new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail'),
+      ),
+      environment,
+    });
+
+    const response = await handlers.deleteEntries(
+      requestWith('DELETE', `/workshop/api/drafts/${draftId}/entries`, {
+        schemaVersion: 1, data: { expectedRevision: 3, entryIds },
+      }),
+      parameters({ draftId }),
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.text()).resolves.not.toContain('private DB detail');
   });
 });

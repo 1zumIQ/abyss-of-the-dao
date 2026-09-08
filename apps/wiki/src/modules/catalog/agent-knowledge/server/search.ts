@@ -2,12 +2,20 @@ import 'server-only';
 
 import {
   agentKnowledgeSearchResponseCodec,
+  agentKnowledgeSearchPageResponseCodec,
+  decodeAgentKnowledgeSearchCursor,
+  encodeAgentKnowledgeSearchCursor,
+  matchesAgentKnowledgeSearchCursor,
   type AgentKnowledgeResult,
+  type AgentKnowledgeSearchCursor,
   type AgentKnowledgeSearchInput,
+  type AgentKnowledgeSearchPageInput,
+  type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
 } from '@daoyuan/catalog/agent-knowledge';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
+import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
 import { getVersionDataset } from '@/modules/catalog/character/query';
@@ -27,9 +35,11 @@ type SearchCandidate = Readonly<{
 
 type ScopeSearchResult = Readonly<{
   candidates: readonly SearchCandidate[];
+  resource: Readonly<{ scope: 'characters' | 'lore'; generatedAt: string }>;
   outcome:
     | Readonly<{
         status: 'success';
+        provider: 'orama' | 'substring';
         hits: readonly SearchHit<string, 'orama' | 'substring'>[];
       }>
     | Readonly<{
@@ -37,6 +47,13 @@ type ScopeSearchResult = Readonly<{
         reason: 'stale-resource' | 'provider-failed';
       }>;
 }>;
+
+export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
+  constructor() {
+    super('Invalid Wiki knowledge search continuation');
+    this.name = 'WikiAgentKnowledgeSearchInvalidCursorError';
+  }
+}
 
 export class WikiAgentKnowledgeSearchUnavailableError extends Error {
   readonly reason: 'stale-resource' | 'provider-failed';
@@ -103,6 +120,7 @@ async function searchCharacters(
   }, candidates.map(({ key }) => key), request);
   return {
     candidates,
+    resource: { scope: 'characters', generatedAt: dataset.generatedAt },
     outcome: await provider.search(
       input.query,
       request?.signal ?? new AbortController().signal,
@@ -133,6 +151,7 @@ async function searchLore(
   }, candidates.map(({ key }) => key), request);
   return {
     candidates,
+    resource: { scope: 'lore', generatedAt: index.generatedAt },
     outcome: await provider.search(
       input.query,
       request?.signal ?? new AbortController().signal,
@@ -140,10 +159,13 @@ async function searchLore(
   };
 }
 
-export async function searchWikiAgentCatalogKnowledge(
+async function searchCatalogKnowledge(
   input: AgentKnowledgeSearchInput,
   request?: Request,
-): Promise<AgentKnowledgeSearchResponse> {
+): Promise<Readonly<{
+  results: AgentKnowledgeResult[];
+  resources: AgentKnowledgeSearchCursor['resources'];
+}>> {
   const searches: Promise<ScopeSearchResult>[] = [];
   if (input.scope === 'characters' || input.scope === 'all') {
     searches.push(searchCharacters(input, request));
@@ -170,12 +192,74 @@ export async function searchWikiAgentCatalogKnowledge(
     candidates,
     hits,
     ({ key }) => key,
-  ).slice(0, input.limit).map(({ result }) => result);
+  ).map(({ result }) => result);
+
+  return {
+    results,
+    resources: scopeResults.flatMap(({ resource, outcome }) => (
+      outcome.status === 'success' ? [{ ...resource, provider: outcome.provider }] : []
+    )),
+  };
+}
+
+export async function searchWikiAgentCatalogKnowledge(
+  input: AgentKnowledgeSearchInput,
+  request?: Request,
+): Promise<AgentKnowledgeSearchResponse> {
+  const { results } = await searchCatalogKnowledge(input, request);
 
   return agentKnowledgeSearchResponseCodec.encode({
     query: input.query,
     scope: input.scope,
     version: input.version,
-    results,
+    results: results.slice(0, input.limit),
+  });
+}
+
+export async function searchWikiAgentCatalogKnowledgePage(
+  input: AgentKnowledgeSearchPageInput,
+  request?: Request,
+): Promise<AgentKnowledgeSearchPageResponse> {
+  let cursor: AgentKnowledgeSearchCursor | undefined;
+  if (input.cursor !== undefined) {
+    try {
+      cursor = decodeAgentKnowledgeSearchCursor(input.cursor);
+    } catch {
+      throw new WikiAgentKnowledgeSearchInvalidCursorError();
+    }
+    if (!matchesAgentKnowledgeSearchCursor(cursor, input)) {
+      throw new WikiAgentKnowledgeSearchInvalidCursorError();
+    }
+  }
+  const { results, resources } = await searchCatalogKnowledge(input, request);
+  const searchRevision = catalogSearchRevisions[input.version];
+  if (cursor && (
+    cursor.searchRevision !== searchRevision
+    || JSON.stringify(cursor.resources) !== JSON.stringify(resources)
+  )) {
+    throw new WikiAgentKnowledgeSearchUnavailableError('stale-resource');
+  }
+  const offset = cursor?.offset ?? 0;
+  if (cursor && offset >= results.length) {
+    throw new WikiAgentKnowledgeSearchInvalidCursorError();
+  }
+  const nextOffset = offset + input.limit;
+  return agentKnowledgeSearchPageResponseCodec.encode({
+    query: input.query,
+    scope: input.scope,
+    version: input.version,
+    results: results.slice(offset, nextOffset),
+    total: results.length,
+    nextCursor: nextOffset < results.length
+      ? encodeAgentKnowledgeSearchCursor({
+          query: input.query,
+          scope: input.scope,
+          version: input.version,
+          limit: input.limit,
+          offset: nextOffset,
+          searchRevision,
+          resources,
+        })
+      : null,
   });
 }

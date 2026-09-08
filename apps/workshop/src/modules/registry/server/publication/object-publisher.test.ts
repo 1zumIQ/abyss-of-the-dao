@@ -8,15 +8,16 @@ import { getDownloadUrl } from '@vercel/blob';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  ReleaseDocumentSchemaVersion,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   releaseDocumentWireSchemaV1,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexCanonicalBytes,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV2,
   type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
@@ -33,6 +34,7 @@ import {
   REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
   RegistryImmutableObjectPublicationError,
   publishRegistryIndexObjectV1,
+  publishOpeningDirectoryObjectV1,
   publishReleaseDocumentObjectV1,
 } from './object-publisher';
 
@@ -114,7 +116,7 @@ const releaseDocument = {
 
 type ReleaseFixture = Readonly<{
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV1;
+  indexPackage: RegistryAvailablePackageV2;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
@@ -124,7 +126,7 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
   ).bytes;
   const verifiedDocument = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',
-    currentSchemaVersion: ReleaseDocumentSchemaVersion,
+    currentSchemaVersion: 1,
     schema: releaseDocumentWireSchemaV1,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -303,6 +305,18 @@ function indexPathname(
 }
 
 describe('Registry immutable canonical object publisher', () => {
+  it('reuses an exact opening directory and rejects corrupt immutable bytes', async () => {
+    const verifiedDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
+    const pathname = asPath(openingDirectoryLocator(verifiedDirectory).pathname);
+    const harness = createPublicStore();
+    const input = {store: harness.store, pathname, verifiedDirectory};
+    expect((await publishOpeningDirectoryObjectV1(input)).disposition).toBe('created');
+    expect((await publishOpeningDirectoryObjectV1(input)).disposition).toBe('replayed');
+    const bytes = Uint8Array.from(verifiedDirectory.identity.bytes); bytes[0] = 0x20;
+    storeObject(harness.objects, pathname, bytes);
+    await expect(publishOpeningDirectoryObjectV1(input)).rejects.toMatchObject({reason: 'readback-content-invalid'});
+  });
+
   it('writes the uncompressed canonical Index once and verifies its readback', async () => {
     const verified = await verifiedIndex();
     const pathname = indexPathname(verified);
@@ -359,7 +373,7 @@ describe('Registry immutable canonical object publisher', () => {
     });
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 1 },
+      current: { schemaVersion: 2, openingDirectory: null },
     });
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(canonical.bytes);
   });
@@ -574,7 +588,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV1;
+    } as RegistryAvailablePackageV2;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

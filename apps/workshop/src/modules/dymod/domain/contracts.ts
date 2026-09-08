@@ -10,6 +10,9 @@ import {
   DymodManifestSchemaVersion,
   dymodKeyIdSchema,
   dymodManifestSchemaV1 as contentDymodManifestSchemaV1,
+  dymodManifestSchemaV2 as contentDymodManifestSchemaV2,
+  manifestPayloadSchemaV2,
+  type DymodManifestV2,
   dymodSignatureAlgorithmSchema,
   dymodSignatureSchemaV1,
   dymodSignatureValueSchema,
@@ -68,7 +71,10 @@ export function withDymodCryptographicJsonPrecondition<Output>(
 export const dymodManifestSchemaV1 = withDymodCryptographicJsonPrecondition(
   contentDymodManifestSchemaV1,
 );
-export const dymodManifestWireSchema = dymodManifestSchemaV1;
+export const dymodManifestSchemaV2 = withDymodCryptographicJsonPrecondition(contentDymodManifestSchemaV2);
+export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2]);
+export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(manifestPayloadSchemaV2);
+export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ ...manifestPayloadSchemaV2.shape, files: z.never().optional() }).omit({ files: true }));
 
 export const dymodManifestPayloadSchemaV1 = withDymodCryptographicJsonPrecondition(
   manifestPayloadSchemaV1,
@@ -97,7 +103,7 @@ export const dymodEntryDocumentSchemasV1 = Object.freeze({
 export const dymodProtectedSignatureSchemaV1 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     context: z.literal(DYMOD_SIGNATURE_CONTEXT),
-    schemaVersion: z.literal(DymodManifestSchemaVersion),
+    schemaVersion: z.literal(1),
     algorithm: dymodSignatureAlgorithmSchema,
     keyId: dymodKeyIdSchema,
     payload: dymodManifestPayloadSchemaV1,
@@ -138,3 +144,9 @@ export type DymodProtectedSignatureV1 = z.infer<
   typeof dymodProtectedSignatureSchemaV1
 >;
 export type { DymodManifestV1 };
+
+export const dymodProtectedSignatureSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ context: z.literal(DYMOD_SIGNATURE_CONTEXT), schemaVersion: z.literal(2), algorithm: dymodSignatureAlgorithmSchema, keyId: dymodKeyIdSchema, payload: dymodManifestPayloadSchemaV2 }));
+export type DymodManifestPayloadV2 = z.infer<typeof dymodManifestPayloadSchemaV2>;
+export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
+export { manifestPayloadSchemaV2 };
+export type { DymodManifestV2 };

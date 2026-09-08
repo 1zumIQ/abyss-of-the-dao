@@ -1,3 +1,4 @@
+import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
 import {
   assetIdSchema,
   displayTextSchema,
@@ -365,3 +366,11 @@ export type WorkshopAuthoringStyleReadModelV1 = z.infer<
 export type WorkshopAuthoringAssetsReadModelV1 = z.infer<
   typeof workshopAuthoringAssetsReadModelSchemaV1
 >;
+
+export const workshopAuthoringOpeningPresetsReadModelSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  openingPresets: openingPresetContentMapSchema,
+  openingPresetOrder: z.array(entryIdSchema),
+});
+export type WorkshopAuthoringOpeningPresetsReadModelV1 = z.infer<typeof workshopAuthoringOpeningPresetsReadModelSchemaV1>;

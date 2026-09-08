@@ -7,6 +7,7 @@ import {
   imageNameSchema,
 } from '@daoyuan/catalog/images';
 import { z } from 'zod';
+import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
 
 import {
   regexEntrySchemaV1,
@@ -28,7 +29,7 @@ import {
 } from './primitives';
 import { workshopPackageTagsSchema } from './package-tags';
 
-export const AuthoringDraftSchemaVersion = 1 as const;
+export const AuthoringDraftSchemaVersion = 2 as const;
 
 export const draftRegexEntrySchemaV1 = z.strictObject({
   ...regexEntrySchemaV1.shape,
@@ -298,21 +299,32 @@ export const authoringDraftDataSchemaV1 = z.object({
 });
 
 export const authoringDraftEnvelopeSchemaV1 = createEnvelopeSchema(
-  AuthoringDraftSchemaVersion,
+  1,
   authoringDraftDataSchemaV1,
 );
 
-/**
- * V1 has no historic Workshop data to invent a migration for. The persisted
- * union intentionally contains only V1; future versions add their decoder and
- * pure migration here while current encoding stays single-version.
- */
+export const authoringDraftDataSchemaV2 = authoringDraftDataSchemaV1.safeExtend({
+  openingPresets: openingPresetContentMapSchema,
+  ordering: authoringDraftDataSchemaV1.shape.ordering.extend({
+    openingPresetOrder: z.array(entryIdSchema),
+  }),
+}).superRefine((draft, context) => {
+  addExactOrderingIssues(draft.ordering.openingPresetOrder,
+    Object.keys(draft.openingPresets), ['ordering', 'openingPresetOrder'], context);
+});
+
+export const authoringDraftEnvelopeSchemaV2 = createEnvelopeSchema(2, authoringDraftDataSchemaV2);
+export function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftDataV2 {
+  return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
+}
 export const authoringDraftCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSchemaVersion,
-  dataSchema: authoringDraftDataSchemaV1,
-  persistedSchema: authoringDraftEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  dataSchema: authoringDraftDataSchemaV2,
+  persistedSchema: z.union([authoringDraftEnvelopeSchemaV1, authoringDraftEnvelopeSchemaV2]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? migrateAuthoringDraftV1(persisted.data) : persisted.data,
 });
+export type AuthoringDraftDataV2 = z.infer<typeof authoringDraftDataSchemaV2>;
 
 export type DraftEntryV1 = z.infer<typeof draftEntrySchemaV1>;
 export type DraftAssetSourceV1 = z.infer<typeof draftAssetSourceSchemaV1>;
@@ -320,3 +332,5 @@ export type DraftAssetV1 = z.infer<typeof draftAssetSchemaV1>;
 export type AuthoringDraftDataV1 = z.infer<typeof authoringDraftDataSchemaV1>;
 
 export type ReadonlyAuthoringDraftDataV1 = Readonly<AuthoringDraftDataV1>;
+
+export type ReadonlyAuthoringDraftDataV2 = Readonly<AuthoringDraftDataV2>;

@@ -1,3 +1,5 @@
+import { CloudflareCdnCacheAdapter } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -30,7 +32,7 @@ import type {
 const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
 const previewQueue = 'daoyuan-workshop-preview-registry-metadata';
 
-function queueMessage(body: unknown): WorkshopCloudflareQueueMessage & {
+function queueMessage(body: unknown, attempts = 1): WorkshopCloudflareQueueMessage & {
   ack: ReturnType<typeof vi.fn<() => void>>;
   retry: ReturnType<typeof vi.fn<(
     options?: Readonly<{ delaySeconds?: number }>,
@@ -38,6 +40,7 @@ function queueMessage(body: unknown): WorkshopCloudflareQueueMessage & {
 } {
   return {
     body,
+    attempts,
     ack: vi.fn<() => void>(),
     retry: vi.fn<(
       options?: Readonly<{ delaySeconds?: number }>,
@@ -53,6 +56,7 @@ function batch(
 }
 
 function dependencies() {
+  const cachedPages = new Map([['/workshop', 'Cached public directory']]);
   const drainer = {
     drainNextMetadataRequest: vi.fn<
       () => Promise<RegistryMetadataQueueDrainResult>
@@ -62,23 +66,24 @@ function dependencies() {
     runCardManifestReconciliation: vi.fn<
       () => Promise<RegistryMaintenanceExecutionV1>
     >(async () => ({
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
       action: { kind: 'none' as const, reason: 'current' as const },
     })),
     runScheduledMaintenance: vi.fn<
       () => Promise<RegistryMaintenanceExecutionV1>
     >(async () => ({
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
       action: { kind: 'none' as const, reason: 'descriptor_fresh' as const },
     })),
   };
   return {
+    cachedPages,
     drainer,
     maintenance,
     values: {
       getDrainer: vi.fn(() => drainer),
       getMaintenanceService: vi.fn(() => maintenance),
-      refreshConsumerPages: vi.fn(async () => undefined),
+      refreshConsumerPages: vi.fn(async () => { cachedPages.clear(); }),
       sendQueueMessage: vi.fn(async () => undefined),
       now: () => Date.parse('2026-08-27T00:00:00.000Z'),
     },
@@ -88,6 +93,130 @@ function dependencies() {
 describe('Workshop Registry metadata Queue consumer', () => {
   beforeEach(() => {
     mocks.report.mockReset();
+  });
+
+  it.each<RegistryMaintenanceExecutionV1['action']>([
+    { kind: 'none', reason: 'descriptor_fresh' },
+    { kind: 'none', reason: 'registry_empty' },
+    { kind: 'snapshot_renewal', requestId, generation: '2', recovery: 'committed' },
+  ])('retains cached pages after an unchanged scheduled check: %j', async (action) => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'scheduled_reconciliation',
+    }));
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
+      initialDrain: {
+        succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false,
+      },
+      action,
+    });
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.cachedPages.get('/workshop')).toBe('Cached public directory');
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+  });
+
+  it('retains cached pages when a scheduled check only drains an existing renewal', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'scheduled_reconciliation',
+    }));
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
+      initialDrain: {
+        succeededCount: 1, recoveredCount: 1, hasMore: false, hasContentChanges: false,
+      },
+      action: { kind: 'none', reason: 'descriptor_fresh' },
+    });
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.cachedPages.has('/workshop')).toBe(true);
+    expect(message.ack).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed scheduled refresh even when the committed content is current on redelivery', async () => {
+    const body = registryMetadataQueueMessageCodec.encode({
+      kind: 'scheduled_reconciliation',
+    });
+    const firstDelivery = queueMessage(body);
+    const redelivery = queueMessage(body, 2);
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockResolvedValueOnce({
+      initialDrain: {
+        succeededCount: 1, recoveredCount: 0, hasMore: false, hasContentChanges: true,
+      },
+      action: { kind: 'none', reason: 'descriptor_fresh' },
+    });
+    const purge = vi.fn<() => Promise<unknown>>(async () => {
+      fixture.cachedPages.clear();
+      return { success: true, errors: [] };
+    }).mockResolvedValueOnce({
+      success: false,
+      errors: [{ code: 10001, message: 'Purge temporarily unavailable' }],
+    });
+    fixture.values.refreshConsumerPages.mockImplementation(() => runWithExecutionContext(
+      { cache: { purge }, waitUntil() {} },
+      () => new CloudflareCdnCacheAdapter().revalidateTag('workshop-consumer'),
+    ));
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(firstDelivery), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+    expect(fixture.cachedPages.has('/workshop')).toBe(true);
+    expect(firstDelivery.ack).not.toHaveBeenCalled();
+    expect(firstDelivery.retry).toHaveBeenCalledOnce();
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(redelivery), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+    expect(fixture.cachedPages.has('/workshop')).toBe(false);
+    expect(redelivery.ack).toHaveBeenCalledOnce();
+    expect(redelivery.retry).not.toHaveBeenCalled();
+  });
+
+  it('refreshes on redelivery after maintenance committed content but failed before returning its summary', async () => {
+    const body = registryMetadataQueueMessageCodec.encode({
+      kind: 'scheduled_reconciliation',
+    });
+    const firstDelivery = queueMessage(body);
+    const redelivery = queueMessage(body, 2);
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockRejectedValueOnce(
+      new Error('Later drain failed after an earlier content request committed'),
+    );
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(firstDelivery), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+    expect(fixture.cachedPages.has('/workshop')).toBe(true);
+    expect(firstDelivery.ack).not.toHaveBeenCalled();
+    expect(firstDelivery.retry).toHaveBeenCalledOnce();
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(redelivery), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+    expect(fixture.cachedPages.has('/workshop')).toBe(false);
+    expect(redelivery.ack).toHaveBeenCalledOnce();
+  });
+
+  it('keeps explicit reconciliation able to invalidate already-current pages', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'card_manifest_reconciliation',
+    }));
+    const fixture = dependencies();
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.cachedPages.has('/workshop')).toBe(false);
+    expect(message.ack).toHaveBeenCalledOnce();
   });
 
   it('leaves unrelated Queue batches untouched without loading Registry runtime', async () => {
@@ -143,7 +272,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
       requestId,
     });
     const firstDelivery = queueMessage(body);
-    const redelivery = queueMessage(body);
+    const redelivery = queueMessage(body, 2);
     const fixture = dependencies();
     const maintenanceFailure = await refreshWorkshopConsumerPages(
       async () => {
@@ -268,7 +397,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     }));
     const fixture = dependencies();
     fixture.maintenance.runCardManifestReconciliation.mockResolvedValue({
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
       action: {
         kind: 'card_manifests_changed',
         requestId,
@@ -296,11 +425,11 @@ describe('Workshop Registry metadata Queue consumer', () => {
       kind: 'card_manifest_reconciliation',
     });
     const firstDelivery = queueMessage(body);
-    const redelivery = queueMessage(body);
+    const redelivery = queueMessage(body, 2);
     const fixture = dependencies();
     fixture.maintenance.runCardManifestReconciliation
       .mockResolvedValueOnce({
-        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
+        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
         action: {
           kind: 'card_manifests_changed',
           requestId,
@@ -309,7 +438,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
         },
       })
       .mockResolvedValueOnce({
-        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
+        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
         action: { kind: 'none', reason: 'current' },
       });
     fixture.values.refreshConsumerPages
@@ -345,8 +474,12 @@ describe('Workshop Registry metadata Queue consumer', () => {
     }));
     const fixture = dependencies();
     fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
-      initialDrain: { succeededCount: 4, recoveredCount: 1, hasMore: true },
+      initialDrain: { succeededCount: 4, recoveredCount: 1, hasMore: true, hasContentChanges: true },
       action: { kind: 'none', reason: 'backlog_remaining' },
+    });
+    fixture.values.sendQueueMessage.mockImplementationOnce(async () => {
+      expect(fixture.cachedPages.has('/workshop')).toBe(false);
+      expect(message.ack).not.toHaveBeenCalled();
     });
 
     await routeWorkshopRegistryMetadataQueueBatch(

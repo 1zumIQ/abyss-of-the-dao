@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
+import { ConsumerReleaseEntryButton } from './ConsumerReleaseEntryButton';
 
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
@@ -61,16 +61,11 @@ export function ConsumerReleaseEntriesSection({
             <ol className="c-pub-entry-list" aria-busy={pendingDetail}>
               {group.items.map((entry) => (
                 <li className="c-pub-entry" key={entry.entryId}>
-                  <button
-                    className="c-pub-entry__trigger"
-                    type="button"
-                    aria-haspopup="dialog"
-                    aria-disabled={pendingDetail || undefined}
-                    onClick={() => {
-                      if (!pendingDetail) onDetailShow(entry.entryId);
-                    }}
+                  <ConsumerReleaseEntryButton
+                    label={entry.label}
+                    pending={pendingDetail}
+                    onShow={() => onDetailShow(entry.entryId)}
                   >
-                    <span className="c-pub-entry__label">{entry.label}</span>
                     <span
                       className="c-pub-entry__state"
                       data-enabled={entry.defaultEnabled || undefined}
@@ -78,11 +73,7 @@ export function ConsumerReleaseEntriesSection({
                       <span aria-hidden="true" />
                       {entry.defaultEnabled ? '默认开启' : '默认关闭'}
                     </span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="c-pub-entry__chevron"
-                    />
-                  </button>
+                  </ConsumerReleaseEntryButton>
                 </li>
               ))}
             </ol>

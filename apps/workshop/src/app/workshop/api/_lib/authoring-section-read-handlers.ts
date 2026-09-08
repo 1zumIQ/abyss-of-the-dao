@@ -8,6 +8,7 @@ import {
   workshopAuthoringEntryListSchemaV1,
   workshopAuthoringEntryReadModelSchemaV1,
   workshopAuthoringReadmeReadModelSchemaV1,
+  workshopAuthoringOpeningPresetsReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
 } from '@/modules/authoring/domain/editor-read-model';
@@ -18,6 +19,7 @@ import {
   readAuthoringEntry,
   readAuthoringEntryList,
   readAuthoringReadme,
+  readAuthoringOpeningPresets,
   readAuthoringStyle,
   readAuthoringStyleList,
 } from '@/modules/authoring/server/section-read-query';
@@ -149,6 +151,20 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
       responseSchema: workshopAuthoringReadmeReadModelSchemaV1,
       operation: 'get_readme',
       read: (transaction, actor, { draftId }) => readAuthoringReadme(
+        transaction,
+        actor,
+        draftId,
+      ),
+    },
+  ),
+  getOpeningPresets: (request: Request, params: Promise<DynamicParameters>) => readSection(
+    request,
+    params,
+    {
+      parametersSchema: draftParametersSchema,
+      responseSchema: workshopAuthoringOpeningPresetsReadModelSchemaV1,
+      operation: 'get_opening_presets',
+      read: (transaction, actor, { draftId }) => readAuthoringOpeningPresets(
         transaction,
         actor,
         draftId,

@@ -21,6 +21,10 @@ import {
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
 } from '../testing/database-catalog';
+import {
+  readWorkshopConsolidationReference,
+} from '../testing/database-consolidation-reference';
+import { readWorkshopMigrationPlan } from './migration-contract';
 
 const temporaryDirectories: string[] = [];
 
@@ -35,6 +39,28 @@ afterEach(async () => {
 });
 
 describe('Workshop current migration lineage verifier', () => {
+  it('reproduces the immutable baseline journal and catalog after forward migrations', async () => {
+    const reference = await readWorkshopConsolidationReference();
+    const directory = await mkdtemp(
+      join(tmpdir(), 'workshop-baseline-prefix-test-'),
+    );
+    temporaryDirectories.push(directory);
+
+    const lineage = await freezeWorkshopMigrationLineage(
+      directory,
+      reference.target.migrations.length,
+    );
+    const { evidence } = await verifyPGliteCurrentLineage(lineage);
+
+    expect(readWorkshopMigrationPlan().length).toBeGreaterThan(lineage.plan.length);
+    expect(lineage.plan.map(({ tag, hash }) => ({ tag, sha256: hash })))
+      .toEqual(reference.target.migrations);
+    expect(lineage.journalSha256).toBe(reference.target.journalSha256);
+    expect(evidence.catalogManifestSha256)
+      .toBe(reference.target.catalogManifestSha256);
+    expect(evidence.catalogSummary).toEqual(reference.target.catalogSummary);
+  });
+
   it('fresh-applies the complete dynamic journal and keeps second apply a no-op', async () => {
     const directory = await mkdtemp(
       join(tmpdir(), 'workshop-current-lineage-test-'),

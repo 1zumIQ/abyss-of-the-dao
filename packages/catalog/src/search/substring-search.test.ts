@@ -41,4 +41,12 @@ describe('Catalog substring fallback', () => {
   it('does not add pinyin recall to the substring fallback', () => {
     expect(matchCatalogSearchDocumentsSubstring(documents, 'lry')).toEqual([]);
   });
+
+  it('normalizes compatibility characters in complete queries', () => {
+    expect(matchCatalogSearchDocumentsSubstring([
+      { ...documents[0], title: 'abc秘籍' },
+    ], ' ＡＢＣ ')).toEqual([
+      { key: 'character:1', matchTier: 1, score: 2 },
+    ]);
+  });
 });

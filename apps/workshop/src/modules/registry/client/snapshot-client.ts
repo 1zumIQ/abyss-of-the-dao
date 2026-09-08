@@ -212,10 +212,8 @@ async function verifyDescriptorBytes(
     verified = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
       descriptorBytes,
     );
-  } catch {
-    throw new WorkshopRegistrySnapshotUnavailableError(
-      'DESCRIPTOR_RESPONSE_INVALID',
-    );
+  } catch (error) {
+    throw asWorkshopRegistrySnapshotUnavailableError(error, 'DESCRIPTOR_RESPONSE_INVALID');
   }
   const wire = verified.wire;
   if (
@@ -239,10 +237,8 @@ async function verifyDescriptorBytes(
       keyId: wire.signature.keyId,
       rawPublicKey,
     });
-  } catch {
-    throw new WorkshopRegistrySnapshotUnavailableError(
-      'DESCRIPTOR_SIGNATURE_INVALID',
-    );
+  } catch (error) {
+    throw asWorkshopRegistrySnapshotUnavailableError(error, 'DESCRIPTOR_SIGNATURE_INVALID');
   }
   assertRegistrySnapshotDescriptorFreshAtV1(wire, observedAt);
   const descriptor = deepFreeze(
@@ -287,10 +283,8 @@ async function verifyCompleteSnapshotBytes(
       verifiedDescriptor.descriptor,
       indexBytes,
     );
-  } catch {
-    throw new WorkshopRegistrySnapshotUnavailableError(
-      'INDEX_INTEGRITY_INVALID',
-    );
+  } catch (error) {
+    throw asWorkshopRegistrySnapshotUnavailableError(error, 'INDEX_INTEGRITY_INVALID');
   }
   const index = deepFreeze(verifiedIndex.current);
   return Object.freeze({
@@ -639,8 +633,8 @@ export function createWorkshopRegistrySnapshotClient(
     trustRoot = snapshotWorkshopRegistryBuildTrustRoot(
       getWorkshopRegistryBuildTrustRoot(),
     );
-  } catch {
-    throw new WorkshopRegistrySnapshotUnavailableError('BUILD_TRUST_INVALID');
+  } catch (error) {
+    throw asWorkshopRegistrySnapshotUnavailableError(error, 'BUILD_TRUST_INVALID');
   }
   const fetchRegistry = resolveFetch(options.fetch);
   const now = options.now ?? Date.now;

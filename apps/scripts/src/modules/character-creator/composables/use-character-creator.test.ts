@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h } from 'vue';
+import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
+import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
+import type { CharacterCreatorHost } from '../host/character-creator-host';
+import type { OpeningChatDraft } from '../persistence/contracts';
+import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
+
+const mounted: (() => void)[] = [];
+afterEach(() => { mounted.splice(0).forEach((dispose) => dispose()); vi.useRealTimers(); });
+function setup(initialDraft: OpeningChatDraft | null = null, initialError: string | null = null) {
+  let listener: Parameters<CharacterCreatorHost['subscribe']>[0] | undefined;
+  const host: CharacterCreatorHost = {
+    target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', cardManifestHash: `sha256:${'0'.repeat(64)}`, messageId: 0, swipeId: 0 },
+    initialDraft, initialError,
+    saveDraft: vi.fn(), start: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), retryWithNewWorldbook: vi.fn(async () => undefined),
+    pending: () => null, rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
+    reloadDraft: vi.fn(() => initialDraft), legacyPresets: () => ({ presets: [], warning: null }),
+    subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
+  };
+  const directory: OpeningDirectoryV1 = { schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } };
+  const options: CharacterCreatorOptions = {
+    host, workshopOrigin: 'https://example.test',
+    directoryClient: {
+      getSnapshot: () => ({ status: 'ready', directory, error: null }), subscribe: () => () => undefined,
+      mountAccess: () => () => undefined, load: async () => directory, refresh: async () => directory, dispose: () => undefined,
+    },
+  };
+  let state!: ReturnType<typeof useCharacterCreator>;
+  const element = document.createElement('div'); document.body.append(element);
+  const app = createApp({ setup() { state = useCharacterCreator(options); return () => h('div'); } });
+  app.mount(element); mounted.push(() => { app.unmount(); element.remove(); });
+  return { host, state, notify: (event: Parameters<NonNullable<typeof listener>>[0]) => listener?.(event) };
+}
+function preset(values: OpeningPresetData['values'], scope: 'complete' | 'partial' = 'partial'): OpeningPresetData {
+  const identity = { entryId: 'entry_00000000-0000-7000-8000-000000000000', displayName: '青丘来客' };
+  if (scope === 'complete') return { ...identity, scope, values: { ...values, mode: 'simple', protagonist: { ...values.protagonist, name: '新主角' } } };
+  return { ...identity, scope, values };
+}
+
+describe('character creator draft actions', () => {
+  it('debounces typing and reports saved only after the host accepts the current draft', () => {
+    vi.useFakeTimers();
+    const { state, host } = setup();
+    state.edit((draft) => { draft.protagonist.name = '林青'; });
+    state.edit((draft) => { draft.protagonist.race = '狐族'; });
+    expect(state.saved.value).toBe(false);
+    vi.advanceTimersByTime(399); expect(host.saveDraft).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(host.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ protagonist: expect.objectContaining({ name: '林青', race: '狐族' }) }), 0);
+    expect(state.saved.value).toBe(true);
+    vi.mocked(host.saveDraft).mockImplementationOnce(() => { throw new Error('存储空间不足'); });
+    state.edit((draft) => { draft.protagonist.name = '林玄'; });
+    vi.advanceTimersByTime(400); expect(state.saved.value).toBe(false); expect(state.saveError.value).toContain('存储空间');
+  });
+
+  it('keeps the entire proposal untouched until all name conflicts are resolved', () => {
+    const { state } = setup();
+    state.edit((draft) => { draft.protagonist.fortunes = [{ name: '剑骨', description: '当前效果' }]; draft.protagonist.name = '林青'; });
+    state.applyPreset(preset({ protagonist: { race: '狐族', fortunes: [{ name: '剑骨', description: '新效果' }] } }));
+    expect(state.draft.value.protagonist.race).toBe('人族');
+    expect(state.conflict.value?.result.conflicts).toHaveLength(1);
+    state.conflict.value = null;
+    expect(state.draft.value.protagonist.fortunes[0]?.description).toBe('当前效果');
+    state.applyPreset(preset({ protagonist: { race: '狐族', fortunes: [{ name: '剑骨', description: '新效果' }] } }));
+    const id = state.conflict.value!.result.conflicts[0]!.id;
+    state.resolveConflicts({ [id]: 'replace' });
+    expect(state.draft.value.protagonist.race).toBe('狐族');
+    expect(state.draft.value.protagonist.fortunes[0]?.description).toBe('新效果');
+    state.undo(); expect(state.draft.value.protagonist.race).toBe('人族');
+  });
+
+  it('replaces complete configurations and restores all prior values with one undo', () => {
+    const initial = createOpeningDraft(); initial.protagonist.name = '旧主角'; initial.companions = [{ name: '故人' }];
+    const { state } = setup({ values: initial, step: 2, pending: null });
+    state.applyPreset(preset({ protagonist: { name: '新主角' } }, 'complete'));
+    expect(state.draft.value.companions).toEqual([]);
+    expect(state.draft.value.protagonist.name).toBe('新主角');
+    state.undo(); expect(state.draft.value).toEqual(initial);
+  });
+
+  it('preserves unsaved edits on external storage change and only reloads on explicit action', () => {
+    vi.useFakeTimers();
+    const original = createOpeningDraft(); original.protagonist.name = '已保存的人物';
+    const { state, host, notify } = setup({ values: original, step: 1, pending: null });
+    state.edit((draft) => { draft.protagonist.name = '本页编辑'; });
+    notify({ type: 'storage-conflict', message: '另一窗口有更新' });
+    vi.advanceTimersByTime(500); expect(host.saveDraft).not.toHaveBeenCalled();
+    expect(state.draft.value.protagonist.name).toBe('本页编辑');
+    state.reload(); expect(state.draft.value.protagonist.name).toBe('已保存的人物');
+    expect(state.externalChange.value).toBe(false);
+  });
+
+  it('does not overwrite unreadable persisted bytes and prevents an invalid start', async () => {
+    vi.useFakeTimers();
+    const { state, host } = setup(null, '草稿来自较新版本');
+    state.edit((draft) => { draft.protagonist.name = '可导出的编辑'; });
+    vi.advanceTimersByTime(500); await state.run('start');
+    expect(host.saveDraft).not.toHaveBeenCalled(); expect(host.start).not.toHaveBeenCalled();
+    const clean = setup(); await clean.state.run('start'); expect(clean.host.start).not.toHaveBeenCalled();
+    expect(clean.state.step.value).toBe(4); expect(clean.state.issues.value.some((issue) => issue.field === 'protagonist.name')).toBe(true);
+  });
+
+  it('freezes editing while the real host start is pending and submits only once', async () => {
+    const { state, host } = setup();
+    state.edit((draft) => { draft.protagonist.name = '林青'; draft.opening = { kind: 'fixed', text: '山门在望。' }; });
+    let complete!: () => void;
+    vi.mocked(host.start).mockImplementation(() => new Promise<void>((resolve) => { complete = resolve; }));
+    const running = state.run('start');
+    expect(state.canEdit.value).toBe(false);
+    state.edit((draft: OpeningDraft) => { draft.protagonist.name = '不应改变'; });
+    await state.run('start'); expect(host.start).toHaveBeenCalledTimes(1);
+    expect(state.draft.value.protagonist.name).toBe('林青');
+    complete(); await running;
+  });
+});

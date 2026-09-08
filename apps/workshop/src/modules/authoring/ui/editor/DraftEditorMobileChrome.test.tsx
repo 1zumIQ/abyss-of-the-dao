@@ -106,6 +106,7 @@ describe('DraftEditorMobileChrome', () => {
         '返回创作中心',
         '基本信息',
         '内容条目',
+        '开局预设',
         'README',
         '图片与样式',
         '依赖与冲突',

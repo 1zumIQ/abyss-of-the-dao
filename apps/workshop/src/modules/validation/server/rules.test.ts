@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
-import { authoringDraftDataSchemaV1 } from '@/modules/content/domain';
+import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
 
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import {
@@ -38,7 +39,7 @@ function draftWithAssets(
   references: string,
 ) {
   const draft = createValidValidationDraft();
-  return authoringDraftDataSchemaV1.parse({
+  return authoringDraftDataSchemaV2.parse({
     ...draft,
     styles: { 'assets/theme.css': references },
     ordering: { ...draft.ordering, styleOrder: ['assets/theme.css'] },
@@ -75,6 +76,22 @@ function assetSourcesForDraft(
 }
 
 describe('active Workshop validation rules', () => {
+  it('reports a readable historical preset that exceeds the directory budget at its own locator', async () => {
+    const preset = { displayName: '旧边界预设', scope: 'partial' as const, values: {
+      protagonist: { appearance: '界'.repeat(8192), identity: '界'.repeat(8192) },
+      opening: { kind: 'generated' as const, scene: '' },
+    } };
+    preset.values.opening.scene = 'x'.repeat(OPENING_PRESET_MAX_BYTES - Buffer.byteLength(JSON.stringify(preset), 'utf8'));
+    const draft = createValidValidationDraft();
+    const id = validationTestIds.entryId;
+    draft.openingPresets = { [id]: openingPresetContentSchema.parse(preset) };
+    draft.ordering.openingPresetOrder = [id];
+    const snapshot = createValidValidationSnapshot({ draft });
+    expect(await submissionSchemaRule.evaluate(snapshot)).toEqual([
+      expect.objectContaining({ locator: { area: 'package', target: { kind: 'package' }, pointer: `/openingPresets/${id}` } }),
+    ]);
+  });
+
   it('normalizes and reports multiple strict submission schema issues', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
@@ -125,7 +142,7 @@ describe('active Workshop validation rules', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
-    const groupedDraft = authoringDraftDataSchemaV1.parse({
+    const groupedDraft = authoringDraftDataSchemaV2.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -154,7 +171,7 @@ describe('active Workshop validation rules', () => {
     )).toEqual([]);
 
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
-    const incompatibleDraft = authoringDraftDataSchemaV1.parse({
+    const incompatibleDraft = authoringDraftDataSchemaV2.parse({
       ...groupedDraft,
       entries: {
         ...groupedDraft.entries,
@@ -288,7 +305,7 @@ describe('active Workshop validation rules', () => {
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
     const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
-      draft: authoringDraftDataSchemaV1.parse({
+      draft: authoringDraftDataSchemaV2.parse({
         ...draft,
         readme: '[Docs](https://example.com?q=safe)\n',
         entries: {
@@ -491,7 +508,7 @@ describe('active Workshop validation rules', () => {
     );
     const ids = Object.keys(draft.assets);
     const duplicateHash = 'e'.repeat(64);
-    const duplicatedDraft = authoringDraftDataSchemaV1.parse({
+    const duplicatedDraft = authoringDraftDataSchemaV2.parse({
       ...draft,
       assets: Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => [id, {
         ...asset,
@@ -514,5 +531,18 @@ describe('active Workshop validation rules', () => {
     expect(await archiveClosureRule.evaluate(snapshot)).toEqual([
       expect.objectContaining({ code: 'asset_blob_duplicate' }),
     ]);
+  });
+});
+
+
+describe('opening preset submission rules', () => {
+  it('accepts a pure data submission without inventing dependency or runtime entries', async () => {
+    const base = createValidValidationDraft();
+    const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
+    const draft = { ...base, dependencies: {}, entries: {}, openingPresets: { [presetId]: { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } }, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [presetId] } };
+    const snapshot = createValidValidationSnapshot({ draft });
+    expect(await relationsGraphRule.evaluate(snapshot)).toEqual([]);
+    expect(await submissionSchemaRule.evaluate(snapshot)).toEqual([]);
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([]);
   });
 });

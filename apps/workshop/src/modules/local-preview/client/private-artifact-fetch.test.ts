@@ -132,6 +132,31 @@ async function fixture() {
 }
 
 describe('Workshop private artifact client', () => {
+  it.each(['document', 'artifact'] as const)('preserves crypto execution failure while hashing the %s', async (stage) => {
+    const data = await fixture();
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const cause = new DOMException('private engine detail', 'OperationError');
+    const target = stage === 'artifact' ? data.artifactBytes : data.releaseDocumentBytes;
+    const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, bytes) => {
+      if (bytes instanceof ArrayBuffer && Buffer.from(bytes).equals(Buffer.from(target))) {
+        return Promise.reject(cause);
+      }
+      return digest(algorithm, bytes);
+    });
+    try {
+      await expect(client.download({ release: data.release, releaseDocumentBytes: data.releaseDocumentBytes }))
+        .rejects.toMatchObject({ reason: 'CRYPTO_OPERATION_FAILED', cause });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('uses the shared capability fetch for the first hop and no credentials for Blob', async () => {
     const data = await fixture();
     const capabilityRequests: Request[] = [];

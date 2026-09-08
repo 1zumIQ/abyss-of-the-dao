@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { parse as parseVueSfc } from '@vue/compiler-sfc';
 import { createProjectModuleResolver } from './resolver';
 
 export type ImportEdge = {
@@ -40,6 +41,7 @@ const sourceExtensions = new Set([
   '.jsx',
   '.mjs',
   '.cjs',
+  '.vue',
 ]);
 
 const moduleResourceExtensions = new Set([
@@ -78,25 +80,17 @@ export function buildImportGraph({
       continue;
     }
     const sourceText = fs.readFileSync(file, 'utf8');
-    const sourceFile = ts.createSourceFile(
-      file,
-      sourceText,
-      ts.ScriptTarget.Latest,
-      true,
-      scriptKindFor(file),
-    );
-    const references = collectModuleReferences(sourceFile);
-    const environment = collectEnvironmentAccesses(sourceFile);
+    const parsedSource = parseGraphSource(file, sourceText);
     nodes.set(file, {
       file,
-      directives: collectDirectives(sourceFile),
-      imports: references.map((reference) => ({
+      directives: parsedSource.directives,
+      imports: parsedSource.references.map((reference) => ({
         from: file,
         to: resolver.resolveLocalModule(file, reference.specifier),
         ...reference,
       })),
-      environmentVariables: environment.names,
-      hasDynamicEnvironmentAccess: environment.dynamic,
+      environmentVariables: parsedSource.environmentVariables,
+      hasDynamicEnvironmentAccess: parsedSource.hasDynamicEnvironmentAccess,
     });
   }
 
@@ -131,10 +125,47 @@ function isProductionSource(file: string): boolean {
   const extension = path.extname(file);
   if (!sourceExtensions.has(extension) && !moduleResourceExtensions.has(extension)) return false;
   if (/\.d\.[cm]?ts$/u.test(file)) return false;
-  return !/\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file);
+  return !/\.(?:test|spec)\.(?:[cm]?[jt]sx?|vue)$/u.test(file);
 }
 
 type ParsedModuleReference = Omit<ImportEdge, 'from' | 'to'>;
+
+function parseGraphSource(file: string, text: string) {
+  const references: ParsedModuleReference[] = [];
+  const directives = new Set<string>();
+  const environmentVariables = new Set<string>();
+  let hasDynamicEnvironmentAccess = false;
+  const addScript = (content: string, kind: ts.ScriptKind, lineOffset = 0) => {
+    const script = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, kind);
+    references.push(...collectModuleReferences(script).map((reference) => ({
+      ...reference, line: reference.line + lineOffset,
+    })));
+    for (const directive of collectDirectives(script)) directives.add(directive);
+    const environment = collectEnvironmentAccesses(script);
+    for (const name of environment.names) environmentVariables.add(name);
+    hasDynamicEnvironmentAccess ||= environment.dynamic;
+  };
+
+  if (path.extname(file) === '.vue') {
+    const { descriptor, errors } = parseVueSfc(text, { filename: file });
+    if (errors.length) {
+      throw new Error(`Cannot analyze Vue component ${file}: ${errors.map((error) => typeof error === 'string' ? error : error.message).join('; ')}`);
+    }
+    for (const block of [descriptor.script, descriptor.scriptSetup]) {
+      if (!block) continue;
+      if (block.src) references.push({ specifier: block.src, typeOnly: false, dynamic: false, line: block.loc.start.line });
+      if (block.lang && !['js', 'jsx', 'ts', 'tsx'].includes(block.lang)) {
+        throw new Error(`Cannot analyze Vue script language ${block.lang} in ${file}`);
+      }
+      addScript(block.content, scriptKindFor(`script.${block.lang ?? 'js'}`), block.loc.start.line - 1);
+    }
+    // These blocks also produce static file imports in the Vue compiler.
+    for (const block of [descriptor.template, ...descriptor.styles]) {
+      if (block?.src) references.push({ specifier: block.src, typeOnly: false, dynamic: false, line: block.loc.start.line });
+    }
+  } else addScript(text, scriptKindFor(file));
+  return { references, directives, environmentVariables, hasDynamicEnvironmentAccess };
+}
 
 function collectModuleReferences(sourceFile: ts.SourceFile): ParsedModuleReference[] {
   const imports: ParsedModuleReference[] = [];

@@ -5,10 +5,10 @@
       "engineVersion": "3.1.18",
       "oramaSchemaFingerprint": "orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials",
       "persistenceFormatVersion": 1,
-      "rankingFingerprint": "catalog-ranking:v2:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:bm25",
+      "rankingFingerprint": "catalog-ranking:v3:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-09-08T12:00:08.000Z",
+    "generatedAt": "2026-09-08T12:00:09.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
@@ -47,7 +47,7 @@
         "documentSetHash": "sha256:755102750ba472135a108fb45f4a3f0f51d2dbc650d6b3333aadbb6d1ca93c7d"
       }
     },
-    "searchRevision": "sha256:f09d8bb916186a62d574503f91ad69785687c31433a344e96517a07f4332afe2",
+    "searchRevision": "sha256:6aa84233013b43ccc7b41b99a9de315a85b0e904bfaf9739b90e9065af91778d",
     "sourceVersion": "v51"
   },
   "schemaVersion": 1

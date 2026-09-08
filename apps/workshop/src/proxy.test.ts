@@ -8,6 +8,7 @@ import {
   unstable_doesMiddlewareMatch,
 } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
+import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -71,10 +72,12 @@ describe('Workshop access Proxy coverage', () => {
   it.each([
     ['/workshop', true],
     ['/workshop/create', true],
-    ['/workshop/api/registry/packages', true],
+    ['/workshop/authoring-guide.md', true],
+    ['/workshop/mvu-fields.md', true],
+    ['/workshop/api/registry/packages', false],
     [WORKSHOP_HEALTHZ_PATH, true],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, true],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, false],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
     ['/.well-known/workflow/v1/step', true],
@@ -89,6 +92,8 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     ['/workshop', 'GET', 'user'],
+    ['/workshop/authoring-guide.md', 'GET', 'user'],
+    ['/workshop/mvu-fields.md', 'GET', 'user'],
     ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],
@@ -106,7 +111,7 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET', 'registry-public-read'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD', 'registry-public-read'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'POST', 'user'],
-    [`${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`, 'GET', 'user'],
+    [`${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`, 'GET', 'registry-public-read'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
@@ -343,12 +348,12 @@ describe('Workshop access Proxy coverage', () => {
     const gate = accessProxy({ kind: 'denied' });
 
     const wiki = await gate.proxy(workshopRequest(
-      `${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`,
+      '/workshop/api/registry/opening-directory',
       {},
       'daoyuan.example',
     ));
     const direct = await gate.proxy(workshopRequest(
-      `${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`,
+      '/workshop/api/registry/opening-directory',
       {},
       'workshop.example',
     ));
@@ -390,5 +395,35 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.status).toBe(401);
     expect(readSession).toHaveBeenCalledOnce();
     expect(evaluateFlag).not.toHaveBeenCalled();
+  });
+});
+
+describe('anonymous published Registry reads', () => {
+  const packagePath = '/workshop/api/registry/packages/dlc%3Adaoyuan.winter';
+  const releasePath = `${packagePath}/releases/1.2.0`;
+  const publisherPath = `/workshop/api/registry/publishers/pub_v1_${'a'.repeat(32)}`;
+  const publicPaths = [
+    WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, packagePath, `${packagePath}/releases`, releasePath,
+    ...['readme', 'readme/raw', 'entries', 'assets', 'relations'].map((part) => `${releasePath}/${part}`),
+    publisherPath, `${publisherPath}/packages`, '/workshop/api/registry/targets',
+    '/workshop/api/registry/downloads/rankings', '/workshop/api/registry/downloads/counts', `${packagePath}/downloads`,
+  ];
+  it.each(publicPaths)('allows %s to reach its public handler without middleware cache veto', (pathname) => {
+    for (const method of ['GET', 'HEAD']) {
+      expect(classifyWorkshopAccessRequest(pathname, method)).toBe('registry-public-read');
+    }
+    expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(false);
+    expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(false);
+  });
+  it.each([
+    `${releasePath}/artifact`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
+    `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
+    '/workshop/api/registry/opening-directory', '/workshop/api/registry/dymod-keys',
+    '/workshop/api/registry', '/workshop/api/registry/downloads', '/workshop/api/registry/publishers',
+    '/workshop/api/registry/private', '/workshop/api/drafts', '/workshop/api/admin/packages',
+  ])('keeps unknown and protected %s under the access gate', (pathname) => {
+    expect(classifyWorkshopAccessRequest(pathname, 'GET')).toBe('user');
+    expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
+    expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(true);
   });
 });

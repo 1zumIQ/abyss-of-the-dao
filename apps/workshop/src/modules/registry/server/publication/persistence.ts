@@ -7,7 +7,7 @@ import {
 import { z } from 'zod';
 
 import type {
-  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageReleaseV2,
   RegistrySnapshotDescriptorWireV1,
   RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
@@ -65,7 +65,7 @@ export type RegistryPublicationRequestStatus =
   | 'running'
   | 'failed'
   | 'succeeded';
-export type RegistryPublicationObjectKind = 'index' | 'release_document';
+export type RegistryPublicationObjectKind = 'index' | 'release_document' | 'opening_directory';
 export type RegistryPublicationObjectStatus = 'planned' | 'written' | 'verified';
 export type RegistryPublicationSnapshotStatus =
   | 'building'
@@ -165,6 +165,7 @@ export type RegistryPublicationSnapshotRead = Readonly<{
   generation: string;
   sourceHash: string;
   indexObjectId: string;
+  openingDirectoryObjectId: string | null;
   indexPathname: string;
   indexSha256: string;
   indexByteLength: number;
@@ -326,6 +327,7 @@ export type PlanRegistryIndexSnapshotInput = Readonly<{
   snapshotId: string;
   indexSha256: string;
   indexByteLength: number;
+  openingDirectory?: Readonly<{ objectId: string; pathname: string; sha256: string; byteLength: number }> | null;
 }>;
 
 export type PlanRegistryIndexSnapshotResult = Readonly<{
@@ -333,6 +335,7 @@ export type PlanRegistryIndexSnapshotResult = Readonly<{
   request: RegistryPublicationRequestRead;
   head: RegistryPublicationHeadRead | null;
   indexObject: RegistryPublicationObjectRead;
+  openingDirectoryObject: RegistryPublicationObjectRead | null;
   snapshot: RegistryPublicationSnapshotRead;
 }>;
 
@@ -376,7 +379,7 @@ export type RegistryReleasePackageProjectionRead =
     packageId: string;
     type: 'dlc';
     publisher: null;
-    releases: readonly RegistryAvailablePackageReleaseV1[];
+    releases: readonly RegistryAvailablePackageReleaseV2[];
     availability: 'available' | 'withdrawn';
     availabilityRevision: number;
     availabilityUpdatedAt: string;
@@ -392,7 +395,7 @@ export type RegistryReleasePackageProjectionRead =
       /** V1 has no Workshop-owned public avatar object. */
       currentAvatarUrl: null;
     }>;
-    releases: readonly RegistryAvailablePackageReleaseV1[];
+    releases: readonly RegistryAvailablePackageReleaseV2[];
     availability: 'available' | 'withdrawn';
     availabilityRevision: number;
     availabilityUpdatedAt: string;

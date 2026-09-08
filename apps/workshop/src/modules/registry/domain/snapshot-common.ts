@@ -43,8 +43,8 @@ export {
   registryTrustDomainSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 
-export const RegistryIndexSchemaVersion = 1 as const;
-export const ReleaseDocumentSchemaVersion = 1 as const;
+export const RegistryIndexSchemaVersion = 2 as const;
+export const ReleaseDocumentSchemaVersion = 2 as const;
 
 export const REGISTRY_INDEX_MAX_BROTLI_BYTES = 4 * 1_024 * 1_024;
 export const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
@@ -190,8 +190,9 @@ export function addRegistryRelationIssues(
   }>,
   context: z.RefinementCtx,
   pathPrefix: readonly PropertyKey[] = [],
+  requireRuntimeDependency = true,
 ): void {
-  if (Object.keys(value.dependencies).length === 0) {
+  if (requireRuntimeDependency && Object.keys(value.dependencies).length === 0) {
     context.addIssue({
       code: 'custom',
       path: [...pathPrefix, 'dependencies'],
@@ -233,3 +234,18 @@ export type RegistryReleaseDocumentLocatorV1 = z.infer<
 export type RegistryReleaseThumbnailLocatorV1 = z.infer<
   typeof registryReleaseThumbnailLocatorSchemaV1
 >;
+
+export const OPENING_DIRECTORY_MAX_CANONICAL_BYTES = 8 * 1_024 * 1_024;
+export const registryOpeningDirectoryPathnameSchemaV1 = z.string().regex(
+  /^workshop-static\/registry\/v1\/opening-directories\/[0-9a-f]{64}\.json$/u,
+);
+export const registryOpeningDirectoryLocatorSchemaV1 = z.strictObject({
+  pathname: registryOpeningDirectoryPathnameSchemaV1,
+  sha256: registrySha256Schema,
+  byteLength: registryByteLengthSchema.max(OPENING_DIRECTORY_MAX_CANONICAL_BYTES),
+}).superRefine((value, context) => {
+  if (value.pathname !== `workshop-static/registry/v1/opening-directories/${value.sha256}.json`) {
+    context.addIssue({ code: 'custom', path: ['pathname'], message: 'Opening directory pathname must contain its SHA-256' });
+  }
+});
+export type RegistryOpeningDirectoryLocatorV1 = z.infer<typeof registryOpeningDirectoryLocatorSchemaV1>;

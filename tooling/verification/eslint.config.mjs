@@ -1,4 +1,6 @@
 import { fileURLToPath } from "node:url";
+import vue from "eslint-plugin-vue";
+import tseslint from "typescript-eslint";
 
 import { createNextEslintConfig } from "@daoyuan/config/eslint/next";
 import { moduleBoundaryConfig } from "@daoyuan/verification/module-boundaries/config";
@@ -57,5 +59,17 @@ export default createNextEslintConfig(
     settings: {
       react: { version: "19.2" },
     },
+  },
+  ...vue.configs['flat/recommended'].map((configuration) => ({
+    ...configuration,
+    files: ['apps/scripts/src/modules/character-creator/**/*.vue'],
+  })),
+  {
+    files: ['apps/scripts/src/modules/character-creator/**/*.vue'],
+    languageOptions: { parserOptions: { parser: tseslint.parser, extraFileExtensions: ['.vue'] } },
+  },
+  {
+    files: ['apps/scripts/src/modules/character-creator/**/*.{ts,vue}'],
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
   },
 );

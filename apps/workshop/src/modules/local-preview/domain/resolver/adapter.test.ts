@@ -42,6 +42,7 @@ type ReleaseFixture = Readonly<{
   dependencies?: Readonly<Record<string, string>>;
   conflicts?: Readonly<Record<string, string>>;
   availability?: 'available' | 'yanked';
+  runtimeEntries?: number;
 }>;
 
 type PackageFixture = Readonly<{
@@ -107,6 +108,7 @@ function pinnedIndex(
           releases: pkg.releases.map((release) => ({
             version: release.version,
             availability: release.availability ?? 'available',
+            counts: {worldbookEntries: release.runtimeEntries ?? 1, characterEntries: 0, regexEntries: 0, openingPresets: release.runtimeEntries === 0 ? 1 : 0},
             artifact: { sha256: HASHES[pkg.packageId as keyof typeof HASHES] },
             dependencies: release.dependencies ?? {},
             conflicts: release.conflicts ?? {},
@@ -220,6 +222,7 @@ async function v53Resolver(packageRelations?: Readonly<{
         releases: [{
           version: '1.0.0',
           availability: 'available',
+          counts: {worldbookEntries: 1, characterEntries: 0, regexEntries: 0, openingPresets: 0},
           artifact: { sha256: 'b'.repeat(64) },
           dependencies: packageRelations.dependencies ?? {},
           conflicts: packageRelations.conflicts ?? {},
@@ -297,6 +300,19 @@ function fakeSolverMetrics(solverIterations: number, elapsedMs: number) {
 }
 
 describe('local PubGrub resolver adapter', () => {
+  it('excludes pure preset versions from roots and transitive runtime dependency candidates', async () => {
+    const registryIndex = pinnedIndex([
+      {packageId: A_ID, releases: [{version: '1.0.0', dependencies: {[B_ID]: '^1.0.0', [CORE_ID]: '^5.2.0'}}]},
+      {packageId: B_ID, releases: [{version: '1.0.0', runtimeEntries: 0}]},
+    ]);
+    const subject = createLocalPreviewResolverV1({registryIndex, kernel: kernel()});
+    for (const packageId of [A_ID, B_ID]) {
+      const result = await subject.resolve(request({packages: [{packageId}]}));
+      expect(result.status).not.toBe('resolved');
+      expect(result.packages).toEqual([]);
+    }
+  });
+
   it('keeps the preferred Legacy implementation without requiring Manifest-wide intent', async () => {
     const { manifest, subject } = await v53Resolver();
 

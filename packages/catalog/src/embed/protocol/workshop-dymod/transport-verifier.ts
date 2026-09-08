@@ -5,6 +5,8 @@ import {
 } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
+import { WorkshopCryptoError } from '../workshop-crypto';
+
 import {
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
@@ -15,6 +17,7 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '../workshop-registry-aut
 import {
   workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
   workshopReleaseDocumentPersistedSchema,
+  normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
 } from './contracts';
 import {
@@ -67,6 +70,17 @@ export type {
   WorkshopDymodVerifiedTransport,
 } from './transport-rules-support';
 
+/** Local failure context; never serialized into a Tavern message. */
+export class WorkshopDymodCryptoError extends WorkshopCryptoError {
+  constructor(
+    readonly stage: WorkshopDymodVerificationStage,
+    cause: WorkshopCryptoError,
+  ) {
+    super(cause.reason, cause.algorithm, cause.operation, { cause });
+    this.name = 'WorkshopDymodCryptoError';
+  }
+}
+
 async function requireRules<Input>(
   ruleset: Ruleset<Input, TransportFinding>,
   input: Input,
@@ -85,10 +99,10 @@ async function verifyArtifact(
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
 ): Promise<WorkshopDymodVerifiedReleaseMaterial> {
   await requireRules(releaseBytesRuleset, { membership, transfer });
-  const document = decodeCanonicalJson(
+  const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
     transfer.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
-  );
+  ));
   await requireRules(releaseIdentityRuleset, { document, membership });
 
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
@@ -192,6 +206,9 @@ export function createWorkshopDymodTransportVerifier(
         });
       } catch (error) {
         const cause = error instanceof RuleExecutionError ? error.cause : error;
+        if (cause instanceof WorkshopCryptoError) {
+          throw new WorkshopDymodCryptoError(stage, cause);
+        }
         if (cause instanceof WorkshopDymodVerificationError) throw cause;
         throw workshopDymodVerificationFailure(error, stage);
       }

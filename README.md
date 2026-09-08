@@ -90,6 +90,25 @@ Variables）或未跟踪的 `.env.local`。
 
 ## Build、配置与验证
 
+### 重塑仙缘开局创建器
+
+在仓库根目录显式指定工坊地址构建：
+
+```bash
+pnpm build:character-creator --workshop-origin https://preview.example.com
+```
+
+产物默认写入仓库内固定目录 `artifacts/character-creator/`，已加入 Git 忽略规则。
+目录包含用于导入的 `character-creator.regex.json`、编译后的 JS/CSS、`debug.html`、
+演示用 Vue runtime 和 `authoring-notes.md`。重复构建会覆盖同名产物；工坊地址在构建时
+写入 Regex，Production 构建须显式改用 `https://daoyuan.mayuworld.com`。
+
+可用 `--out-dir` 指定其他目录，或用 `--skip-debug` 跳过演示文件生成。默认目录位于
+公开资源目录之外，不需要开启 Scripts zone；显式输出到原公开创建器目录时仍需开启该 zone。
+此命令只生成本地产物，后续通过 Workshop 导入、发布与安装流程更新创建器。
+
+### 站点构建与验证
+
 `pnpm build` 与 `pnpm build:cloudflare` 构建完整 Cloudflare 目标；Vercel 对等构建使用
 `pnpm build:vercel`。三者都不会连接 Redis、写 R2 或发布 CDN。Vercel Wiki 构建必须
 显式提供 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`，Preview/Production Project 也必须分别配置

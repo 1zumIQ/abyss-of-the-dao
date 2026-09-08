@@ -10,11 +10,13 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_TAVERN_COMPONENT_SELECTION_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_BINDING_ENTRY_NAME =
   'DaoYuan Workshop · Character Binding' as const;
@@ -61,9 +63,14 @@ export const workshopTavernCharacterBindingCodec =
   });
 
 export const workshopTavernInstallationLedgerCodec =
-  createCurrentVersionedEnvelopeCodec({
+  createVersionedEnvelopeCodec({
     schemaVersion: WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
     dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
+    persistedSchema: z.discriminatedUnion('schemaVersion', [
+      createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
+      createEnvelopeSchema(2, workshopTavernInstallationLedgerDataSchemaV1),
+    ]),
+    migrate: (persisted) => persisted.data,
   });
 
 export const workshopTavernComponentSelectionCodec =

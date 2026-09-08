@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
@@ -10,6 +11,7 @@ import {
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
   toWorkshopTavernInstallationSummary,
+  workshopTavernInstallationLedgerDataSchemaV1,
 } from './durable-state';
 
 const installationId = '123e4567-e89b-42d3-a456-426614174000';
@@ -58,7 +60,7 @@ function ledgerEntryWithEnvelope(envelope: unknown) {
 }
 
 describe('Workshop Tavern durable state', () => {
-  it('stores current component selection beside the unchanged package ledger', () => {
+  it('stores current component selection beside the package ledger', () => {
     const ledger = exactLedger();
     const selection = {
       kind: 'component-selection' as const,
@@ -77,7 +79,7 @@ describe('Workshop Tavern durable state', () => {
     );
 
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: ledger,
     });
     expect(entry.extra?.[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY])
@@ -181,11 +183,11 @@ describe('Workshop Tavern durable state', () => {
     })).toBeNull();
   });
 
-  it('round-trips only the current exact-image ledger v1', () => {
+  it('writes ledger v2, reads shipped v1, and excludes old Scripts writers', () => {
     const ledger = exactLedger();
     const current = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: ledger,
     });
     expect(decodeWorkshopTavernLedgerEntry(current)).toEqual(ledger);
@@ -197,9 +199,15 @@ describe('Workshop Tavern durable state', () => {
       packages: ledger.packages,
     });
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: ledger,
-    }))).toBeNull();
+    }))).toEqual(ledger);
+    const shippedReader = createCurrentVersionedEnvelopeCodec({
+      schemaVersion: 1,
+      dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
+    });
+    expect(shippedReader.safeDecode(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).success)
+      .toBe(false);
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
       schemaVersion: 99,
       data: ledger,

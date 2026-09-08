@@ -4,7 +4,7 @@ import { defineRule } from '@daoyuan/rule-engine/engine';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import type {
   ValidationRuleFindingV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import {
@@ -21,9 +21,9 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
-export const archiveClosureRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+export const archiveClosureRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'archive',
   evaluate(snapshot) {
     const findings: ValidationRuleFindingV1[] = [];
@@ -72,10 +72,10 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV1, Validatio
       ));
     }
     const canonicalInventory = [...archivePaths].sort(compareBinaryText);
-    if (canonicalInventory.length === 0) {
+    if (canonicalInventory.length === 0 && Object.keys(draft.openingPresets).length === 0) {
       findings.push(ruleFinding(
         'archive_empty',
-        'A submission archive must contain at least one entry document',
+        'A submission archive must contain runtime content or an opening preset',
         packageLocator('/entries'),
       ));
     }

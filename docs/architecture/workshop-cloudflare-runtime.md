@@ -217,6 +217,15 @@ public endpoint。public bucket CORS 仅允许同环境 canonical Workshop origi
 `http://127.0.0.1:3001` 与 `http://localhost:3001`，
 production bucket 保持仅 canonical origin。
 
+公开不可变 JSON 使用现有 zone 的 `http_request_cache_settings` ruleset。规则请求体
+保存在 [`public-bucket-cache-rule.json`](../../apps/workshop/tooling/storage/public-bucket-cache-rule.json)，
+以 `daoyuan_workshop_immutable_json_respect_origin` 为稳定 ref；通过现有 Cloudflare
+Rulesets API 做 dry-run、按 ref 查重、添加或更新单条规则，并回读核对，不替换其它规则。
+规则同时覆盖 Preview/Production 对象域名的 `GET`/`HEAD`，仅匹配 Index、Opening
+Directory 和已发布 ReleaseDocument 的不可变 JSON 路径。它显式启用 cache eligibility，
+Edge TTL 与 Browser TTL 均设为 `respect_origin`，沿用对象自身的一年缓存响应头。
+不能将该规则扩展到可变 `current.json`、Workshop API 或私有对象。
+
 Registry `current.json` 的稳定公开 path 继续由 Workshop Route Handler 拥有；它读取
 private pointer、验证 descriptor，再返回受控 cache headers。不能直接把 private
 pointer bucket 暴露为 public origin。该响应的 strong ETag 是 canonical bytes identity，
@@ -439,11 +448,54 @@ Neon、R2 与 Cloudflare Workflows 不组成分布式事务。正确性继续来
 
 ## 8. Cache 与 background plane
 
+vinext beta9 与现有 `cdnAdapter()` 在生产构建中使用 canonical RSC 和完整响应后的
+CDN 准入；普通完整导航不携带来源 router state/client reuse，上下文变体保持独立身份。
+动态读取、显式 private/no-store、`Set-Cookie` 或流失败不能获得共享缓存。公开目录、作品／版本
+详情与作者页的 GET/HEAD 向所有访问者提供相同的已发布 Registry 投影，Proxy 在 zone enable
+检查后匿名放行，并显式声明 `Cache-Control: public, max-age=0, must-revalidate`。
+beta9 的本地补丁仅对这一类明确 public、无 URL rewrite、无请求头 override、无 Set-Cookie 的
+middleware 直通响应跳过 pathname-eligible 强制动态判定；实际渲染和最终响应的全部 CDN 禁令
+仍有效。公开页面继续按既有一年 revalidate 和 consumer layout tags 缓存、失效，原
+`workshop:smoke:revalidation:*` 以真实 `HIT → MISS/EXPIRED → HIT` 验收。配置预览、创作、审核、
+embed 和受控 API 继续使用原门禁及 no-store，不因 public documents 的修复而进入共享缓存。
+存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
+与 strong ETag 身份。
+公开的 `/workshop-static/registry/v1/current.json` 不进入 access Proxy matcher：该端点
+本来不检查用户身份，zone 开关与错误响应由 Route Handler 自行处理。保留 `force-dynamic`
+以逐请求读取当前指针、处理 GET/HEAD/If-None-Match，同时沿用既有的浏览器重验证
+和 CDN 60 秒策略。beta9 的 middleware 准入否决不能覆盖这项显式公开策略；
+`src/app/workshop-static/registry/v1/current.json/_lib/cache-admission.test.ts` 通过实际 matcher、动态处理器和最终
+Cloudflare CDN adapter 验证完整响应，不能只检查处理器返回前的缓存头。
+该策略不改变浏览器对已完成预取的复用，也不改变 runtime enable flag、访问控制或 URL。
+现有 Wrangler 发布流程采用无分类 manifest 的运行时准入，不接入两阶段探测、预热或切流；
+完整准入规则见 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane)。
+
 download rankings 等派生 cache 通过 provider-neutral port 使用
 `caches.default`。adapter 以 canonical synthetic `Request` 为 key，以 versioned
 JSON `Response` 保存 value，并保留现有短 TTL 与 `Cache-Tag`。Cache API 是 per-colo
 disposable cache，不是 authority；miss/error 时回源 Upstash/Registry，不能跨环境、
 principal 或 revision 污染。
+
+Registry HTTP 缓存按数据用途区分，完整契约见
+[Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)：
+
+- 已发布元数据的目录、详情、历史、README、条目、资源、关系、发布者与 targets 为匿名 GET/HEAD，
+  CDN TTL 一年，浏览器每次重验证；所有查询和分页共用环境隔离的
+  `workshop-registry-public:v1:<preview|production>` 标签。精确版本 API 仍受当前可见性控制，
+  不能等同于永久可见的不可变对象。
+- 现有 consumer cache 维护操作同时失效页面和该 API 标签，发布、撤回、恢复、资料与候选内容
+  变更复用既有 Workflow/Queue 重试。纯续期和无内容变化保留缓存；任一必要 purge 失败不能返回
+  成功或 ack。Cloudflare 调用已配置的 vinext CDN adapter，沿用默认 Worker entrypoint 和明确
+  `success: true` 检查；历史 Vercel provider 用 Functions SDK 删除 CDN tag。
+- Queue 和 Publication Workflow 都通过 `ctx.exports.default.fetch()` 进入默认入口的维护请求，
+  由接收 fetch invocation 提供缓存上下文；不在 Queue 事件中直接调用框架 fetch handler，
+  不新增具名缓存入口或公网回环。维护请求仍严格鉴权并使用 `no-store` 响应。
+- 下载排行、批量和单包下载量同为匿名读取，但保留 authority `asOf` 和最长 11 秒的剩余缓存预算。
+  不将统计放进一年缓存，也不因每次下载 purge 元数据。
+- 所有 API 的非法、关闭、未找到、拒绝与失败响应不缓存。`opening-directory` 和 artifact 下载
+  保持独立鉴权及私有 `no-store`；`dymod-keys` GET/HEAD 保持 provider no-store，OPTIONS 一天
+  时长主要服务浏览器 CORS preflight。
+- public R2 的不可变 Index、OpeningDirectory、ReleaseDocument 保持原有一年对象缓存。
 
 现有 rankings best-effort cache write 通过显式 adapter 调用
 `cloudflare:workers#waitUntil()`，并保留 deadline 与 structured failure event。

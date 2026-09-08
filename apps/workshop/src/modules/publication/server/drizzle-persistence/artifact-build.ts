@@ -6,7 +6,7 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
   privateStoreIdentityForEnvironment,
   publicationObjectPathnameSchema,
-  type PublicationBuildDataV1,
+  type PublicationBuildDataV2,
   type PublicationObjectLedger,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -77,7 +77,7 @@ export async function readSealedBuild(
 
 export function decodeBuildEnvelope(
   row: typeof workshopPublicationBuilds.$inferSelect,
-): VerifiedPublicationEnvelope<PublicationBuildDataV1> {
+): VerifiedPublicationEnvelope<PublicationBuildDataV2> {
   const build = decodePersistedPublicationBuild(row.buildEnvelope, row.buildHash).data;
   if (
     build.buildId !== row.buildId
@@ -113,7 +113,7 @@ type PublicationSealIdentity = Readonly<{
 
 function sealedResult(
   publication: PublicationSealIdentity,
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>,
   objects: readonly PublicationObjectLedger[],
 ): SealedPublicationBuildResult | null {
   const artifact = objects.find((object) => object.object.kind === 'artifact');
@@ -161,7 +161,7 @@ export async function sealBuild(
   ) return failure('fence_lost');
 
   let plan;
-  let candidateBuild: PublicationBuildDataV1;
+  let candidateBuild: PublicationBuildDataV2;
   try {
     plan = decodePlan(publication);
     candidateBuild = decodePersistedPublicationBuild(
