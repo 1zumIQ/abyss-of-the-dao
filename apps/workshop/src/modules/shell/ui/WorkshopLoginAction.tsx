@@ -20,6 +20,7 @@ import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
 } from './useWorkshopBrowserAuth';
+import { WorkshopTopLevelRecovery } from './WorkshopTopLevelRecovery';
 
 export type WorkshopLoginActionProps = Readonly<{
   children?: ReactNode;
@@ -94,14 +95,10 @@ export function WorkshopLoginAction({
         </p>
       ) : null}
       {presentation?.actions.includes('open-top-level-workshop') ? (
-        <a
+        <WorkshopTopLevelRecovery
           className={className}
-          href={safeReturnTo}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          在顶层打开当前 Workshop 页面
-        </a>
+          returnTo={safeReturnTo}
+        />
       ) : null}
     </>
   );

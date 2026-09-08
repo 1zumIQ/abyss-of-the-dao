@@ -84,6 +84,7 @@ function createFacade(
     startConsumerLogin: vi.fn(),
     fetchConsumer: vi.fn(async () => new Response(null, { status: 401 })),
     cancelLogin: vi.fn(),
+    openTopLevelWorkshop: vi.fn(() => false),
     expireSession: vi.fn(),
     logout: vi.fn(async () => ({ kind: 'success' })),
   } as BrowserAuthFacade;

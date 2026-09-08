@@ -4,6 +4,7 @@ import {
   EXTERNAL_AUTH_FRAME_SOURCE,
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
+  workshopAuthRecoveryCodec,
 } from '@daoyuan/auth/contracts';
 import {
   createExternalAuthHostBridge,
@@ -59,6 +60,55 @@ afterEach(() => {
 });
 
 describe('external Auth host bridge', () => {
+  it('opens a Workshop recovery URL through the host and revokes it on disposal', () => {
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })!;
+    bridge.announce();
+    const capability = vi.mocked(frameWindow.postMessage).mock.calls
+      .map(([message]) => workshopAuthRecoveryCodec.safeDecode(message))
+      .find((decoded) => decoded.success);
+    if (!capability?.success) throw new Error('Expected recovery capability');
+    const request = workshopAuthRecoveryCodec.encode({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-workshop',
+      bridgeId: capability.data.data.bridgeId,
+      returnTo: '/workshop/configurations?tab=mine#current',
+    });
+
+    dispatchFrameMessage(frameWindow, request);
+    expect(open).toHaveBeenCalledWith(
+      `${APP_ORIGIN}/workshop/configurations?tab=mine#current`, '_blank',
+    );
+    expect(open.mock.calls[0]).toHaveLength(2);
+
+    open.mockClear();
+    dispatchFrameMessage({} as Window, request);
+    dispatchFrameMessage(frameWindow, request, 'https://untrusted.example');
+    dispatchFrameMessage(frameWindow, {
+      ...request, data: { ...request.data, bridgeId: 'z'.repeat(32) },
+    });
+    for (const returnTo of [
+      '//untrusted.example/workshop', '/workshop/../../api/auth/logout',
+      '/workshops', '/workshop/api/auth/session', '/embed/applause',
+      '/workshop/%61pi/auth/session', '/workshop/foo%2f..%2fapi/auth/session',
+      'https://untrusted.example/workshop',
+    ]) {
+      dispatchFrameMessage(frameWindow, {
+        ...request, data: { ...request.data, returnTo },
+      });
+    }
+    dispatchFrameMessage(frameWindow, { ...request, schemaVersion: 2 });
+    bridge.dispose();
+    dispatchFrameMessage(frameWindow, request);
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('advertises only through the stable TauriTavern host ABI', () => {
     const frameWindow = { postMessage: vi.fn() } as unknown as Window;
     expect(isTauriTavernHost(window)).toBe(false);

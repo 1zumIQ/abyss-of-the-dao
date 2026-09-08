@@ -177,6 +177,7 @@ export type ExternalAuthBridge = Readonly<{
 export type AuthExternalBrowserPort = Readonly<{
   currentCapability(): ExternalAuthBridge | null;
   open(bridge: ExternalAuthBridge, href: string): boolean;
+  openWorkshop(returnTo: string): boolean;
   subscribeCapability(listener: (bridge: ExternalAuthBridge) => void): () => void;
 }>;
 
