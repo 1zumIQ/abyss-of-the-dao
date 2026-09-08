@@ -80,10 +80,9 @@ export {
   publishedCardCoreVersions,
 } from './published';
 export {
-  CARD_MANIFEST_CATALOG_VERSIONS,
   CARD_MANIFEST_CORE_VERSIONS,
-  CARD_MANIFEST_VERSION_CAPABILITIES,
-  getCardManifestCatalogVersionLineage,
-  type CardManifestCatalogVersion,
+  CARD_MANIFEST_REGISTRY,
+  getCardManifestRegistration,
+  getCardManifestCoreVersionLineage,
   type CardManifestCoreVersion,
 } from './version-policy';

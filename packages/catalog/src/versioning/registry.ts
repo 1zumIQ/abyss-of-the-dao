@@ -2,6 +2,7 @@ export type CatalogVersionRegistration = {
   key: string;
   label: string;
   coreVersion: string;
+  /** Path relative to the Catalog Data package, within data/cards. */
   sourceFile: string;
 };
 
@@ -10,37 +11,37 @@ export const CATALOG_VERSION_REGISTRY = [
     key: 'v49',
     label: '4.9',
     coreVersion: '4.9.0',
-    sourceFile: 'source.json',
+    sourceFile: 'data/cards/4.9.0/source.json',
   },
   {
     key: 'v50',
     label: '5.0',
     coreVersion: '5.0.0',
-    sourceFile: 'source.json',
+    sourceFile: 'data/cards/5.0.0/source.json',
   },
   {
     key: 'v51',
     label: '5.1',
     coreVersion: '5.1.0',
-    sourceFile: 'source.json',
+    sourceFile: 'data/cards/5.1.0/source.json',
   },
   {
     key: 'v52',
     label: '5.2',
     coreVersion: '5.2.0',
-    sourceFile: 'source.json',
+    sourceFile: 'data/cards/5.2.0/source.json',
   },
   {
     key: 'v53',
     label: '5.3',
     coreVersion: '5.3.0',
-    sourceFile: 'source.json',
+    sourceFile: 'data/cards/5.3.0/source.json',
   },
   {
     key: 'v54',
     label: '5.4',
-    coreVersion: '5.4.0',
-    sourceFile: 'source.json',
+    coreVersion: '5.4.2',
+    sourceFile: 'data/cards/5.4.2/source.json',
   },
 ] as const satisfies readonly CatalogVersionRegistration[];
 

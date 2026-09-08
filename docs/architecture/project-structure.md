@@ -709,6 +709,13 @@ Catalog Data 生成物。普通 build 不访问网络，不读取部署 secret�
 
 `workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。它不再生成或导出无人消费的 CardManifest Presentation 投影。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
 
+角色卡原始输入按精确版本存于 `data/cards/<coreVersion>/source.json`。Wiki 的
+`v54` 等系列登记只选择该系列最新输入，`sourceFile` 是 Catalog Data package 相对路径；
+图片、摘要与 Catalog 生成物仍按系列保存。Workshop 的 `CARD_MANIFEST_REGISTRY`
+独立登记精确 coreVersion、所属系列、正式名、别名与身份继承；内建身份绑定也使用精确
+coreVersion。两者消费同一份固定输入，Wiki 推进最新版本不能覆盖旧卡源或改变旧 Manifest
+哈希。`source.catalogVersion` 保留系列注记，不能用于反推 Manifest 的精确版本。
+
 ### 6.7 `@daoyuan/monitoring`
 
 公开入口：

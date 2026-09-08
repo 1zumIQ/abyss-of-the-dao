@@ -13,7 +13,8 @@
 
 Catalog 的关键路径：
 
-- 版本输入：`packages/catalog-data/data/catalog/versions/<version>/{source.json,term-summaries.json,cover.png}`。
+- 精确角色卡输入：`packages/catalog-data/data/cards/<coreVersion>/source.json`，来源与维护规则见 [cards/README.md](./packages/catalog-data/data/cards/README.md)。
+- Wiki 系列输入：`packages/catalog-data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`。
 - Catalog 共享输入：`packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`。
 - 永久掌声人物身份：`packages/catalog/src/applause/domain/character-registry.json`。
 - 站点运行时生成物：`packages/catalog-data/generated/catalog/<version>`。
@@ -165,12 +166,12 @@ pnpm peers check
 
 ## 新版本接入流程
 
-下面统一用 `5.3` / `v53` 举例。Registry 与发布 Policy 是两个生命周期：先注册可构建版本，确认发布时再修改 Policy。
+下面统一用 `5.3.0` / `v53` 举例。Wiki Registry 选择各系列的最新输入，发布 Policy 控制公开系列；Workshop CardManifest 独立登记精确角色卡版本。
 
-1. 建立版本输入目录。
+1. 保存精确角色卡输入，并建立 Wiki 系列输入目录。
 
    ```text
-   packages/catalog-data/data/catalog/versions/v53/source.json
+   packages/catalog-data/data/cards/5.3.0/source.json
    packages/catalog-data/data/catalog/versions/v53/term-summaries.json
    packages/catalog-data/data/catalog/versions/v53/images.json
    packages/catalog-data/data/catalog/versions/v53/cover.png
@@ -189,7 +190,9 @@ pnpm peers check
 
 2. 在 `packages/catalog/src/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
 
-   Registry 固定按旧到新排列。每项显式声明 `key`、`label`、`sourceFile` 与 capabilities；不要在生成器中用版本号比较推断能力。此时不要修改 `CATALOG_VERSION_POLICY`。
+   Registry 固定按旧到新排列。每项显式声明系列 `key`、`label`、当前精确 `coreVersion` 和相对 Catalog Data package 的 `sourceFile`（例如 `data/cards/5.3.0/source.json`）；路径必须位于固定的 `data/cards` 目录内。能力由既有策略所有者维护，不要在生成器中用版本号比较推断能力。此时不要修改 `CATALOG_VERSION_POLICY`。
+
+   同系列补丁只追加新的精确输入并推进已有系列的 `coreVersion` / `sourceFile`。例如 `v54` 当前选择 `5.4.2`，仍使用 `5.4` 标签、`/v54` 路径与既有发布策略，不增加 Wiki 小版本入口。旧的精确输入保持不变；Workshop 的正式名称、别名、所属系列与身份继承在独立 CardManifest 登记中维护，不能由 Wiki 当前选择反推旧卡身份。
 
 3. 生成 Catalog 数据并校验。
 

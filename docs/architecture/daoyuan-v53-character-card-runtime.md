@@ -2,7 +2,7 @@
 
 > 文档性质：角色卡本体的静态架构与运行机制说明
 >
-> 分析对象：[`packages/catalog-data/data/catalog/versions/v53/source.json`](../../packages/catalog-data/data/catalog/versions/v53/source.json)
+> 分析对象：[`packages/catalog-data/data/cards/5.3.0/source.json`](../../packages/catalog-data/data/cards/5.3.0/source.json)
 >
 > 分析日期：2026-08-23
 

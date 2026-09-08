@@ -58,6 +58,19 @@ describe('Catalog Versioning', () => {
     expect(versionPath('v49')).toBe('/v49');
   });
 
+  it('keeps the published Wiki series stable while v54 selects its latest exact source', () => {
+    expect(PUBLISHED_VERSION_KEYS).toEqual(['v49', 'v50', 'v51', 'v52', 'v53', 'v54']);
+    expect(CATALOG_VERSION_REGISTRY.find(({ key }) => key === 'v54')).toEqual({
+      key: 'v54',
+      label: '5.4',
+      coreVersion: '5.4.2',
+      sourceFile: 'data/cards/5.4.2/source.json',
+    });
+    expect(getPublishedVersionKeyByCoreVersion('5.4.2')).toBe('v54');
+    expect(getRegisteredVersionKeyByCoreVersion('5.4.0')).toBeUndefined();
+    expect(versionPath('v54')).toBe('/v54');
+  });
+
   it('looks up only exact published core versions without a default fallback', () => {
     expect(getPublishedVersionKeyByCoreVersion('5.2.0')).toBe('v52');
     expect(getPublishedVersionKeyByCoreVersion('5.2')).toBeUndefined();
@@ -82,7 +95,7 @@ describe('Catalog Versioning', () => {
         key: 'staged',
         label: 'staged',
         coreVersion: '5.5.0',
-        sourceFile: 'source.json',
+        sourceFile: 'data/cards/5.5.0/source.json',
       },
     ];
 

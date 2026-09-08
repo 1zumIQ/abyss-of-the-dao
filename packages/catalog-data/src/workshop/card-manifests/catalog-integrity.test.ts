@@ -15,7 +15,7 @@ import {
   cardManifestCodec,
   type CardManifestDataV1,
 } from './contracts';
-import publishedV52Manifest from './published-manifests/v52';
+import publishedV52Manifest from './published-manifests/5.2.0';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 const bridgeNode = {

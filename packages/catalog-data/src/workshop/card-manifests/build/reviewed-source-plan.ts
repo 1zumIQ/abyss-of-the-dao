@@ -1,13 +1,11 @@
 import {
-  getCatalogVersionRegistration,
-} from '@daoyuan/catalog/versioning';
-import {
-  CARD_MANIFEST_CATALOG_VERSIONS,
+  CARD_MANIFEST_CORE_VERSIONS,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   cardComponentSchemaV1,
-  getCardManifestCatalogVersionLineage,
-  type CardManifestCatalogVersion,
+  getCardManifestCoreVersionLineage,
+  getCardManifestRegistration,
+  type CardManifestCoreVersion,
   type CardComponentV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
@@ -18,7 +16,7 @@ import {
   cardSourceJsonSchema,
 } from './source-builder';
 import {
-  getReviewedBuiltinEntriesForCatalogVersion,
+  getReviewedBuiltinEntriesForCoreVersion,
   type V1CardComponentId,
 } from './builtin-entry-registry';
 
@@ -171,26 +169,16 @@ const BASE_COMPONENT_IDS = [
   'daoyuan.regex.core.mvu.statusbar',
 ] as const satisfies readonly V1CardComponentId[];
 
-const COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION:
-Partial<Record<CardManifestCatalogVersion, readonly V1CardComponentId[]>> = {
-  v50: ['daoyuan.聚宝乾坤'],
-  v52: [
+const COMPONENT_IDS_INTRODUCED_BY_CORE_VERSION:
+Partial<Record<CardManifestCoreVersion, readonly V1CardComponentId[]>> = {
+  '5.0.0': ['daoyuan.聚宝乾坤'],
+  '5.2.0': [
     'daoyuan.桃花灼灼',
     'daoyuan.encounter.xuantian',
     'daoyuan.encounter.immortal',
     WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
     WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
   ],
-};
-
-const REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES:
-Partial<Record<CardManifestCatalogVersion, string>> = {
-  v49: '《道渊》4.9版本',
-};
-
-const REVIEWED_SOURCE_ALIASES:
-Partial<Record<CardManifestCatalogVersion, readonly string[]>> = {
-  v53: ['《道渊》v5.31'],
 };
 
 export class ReviewedBuiltinEntrySourceError extends Error {
@@ -210,30 +198,32 @@ function sourceLocatorKey(
   return `${sourceType}:${sourceId}:${sourceName}`;
 }
 
-function componentIdsForCatalogVersion(
-  catalogVersion: CardManifestCatalogVersion,
+function componentIdsForCoreVersion(
+  coreVersion: CardManifestCoreVersion,
 ): readonly V1CardComponentId[] {
-  const versionIndex = CARD_MANIFEST_CATALOG_VERSIONS.indexOf(catalogVersion);
+  const versionIndex = CARD_MANIFEST_CORE_VERSIONS.indexOf(coreVersion);
   if (versionIndex < 0) {
     throw new ReviewedBuiltinEntrySourceError(
-      `Unsupported CardManifest Catalog version: ${catalogVersion}`,
+      `Unsupported CardManifest core version: ${coreVersion}`,
     );
   }
   return [
     ...BASE_COMPONENT_IDS,
-    ...CARD_MANIFEST_CATALOG_VERSIONS
+    ...CARD_MANIFEST_CORE_VERSIONS
       .slice(0, versionIndex + 1)
-      .flatMap((version) => COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION[version] ?? []),
+      .flatMap((version) => COMPONENT_IDS_INTRODUCED_BY_CORE_VERSION[version] ?? []),
   ];
 }
 
-function reviewedCardSource(catalogVersion: CardManifestCatalogVersion) {
-  const registration = getCatalogVersionRegistration(catalogVersion);
+function reviewedCardSource(coreVersion: CardManifestCoreVersion) {
+  const registration = getCardManifestRegistration(coreVersion);
+  if (!registration) {
+    throw new ReviewedBuiltinEntrySourceError(`Unsupported CardManifest core version: ${coreVersion}`);
+  }
   return {
-    catalogVersion,
-    formalName: REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES[catalogVersion]
-      ?? `《道渊》v${registration.label}`,
-    aliases: [...(REVIEWED_SOURCE_ALIASES[catalogVersion] ?? [])],
+    catalogVersion: registration.catalogVersion,
+    formalName: registration.formalName,
+    aliases: [...registration.aliases],
   };
 }
 
@@ -244,7 +234,7 @@ function reviewedCardSource(catalogVersion: CardManifestCatalogVersion) {
  */
 export function createReviewedCardManifestSourcePlan(
   sourceInput: unknown,
-  catalogVersion: CardManifestCatalogVersion,
+  coreVersion: CardManifestCoreVersion,
 ): CardManifestSourcePlan {
   const source = cardSourceJsonSchema.parse(sourceInput);
   const sourcePositions = new Map<string, Readonly<{
@@ -269,7 +259,7 @@ export function createReviewedCardManifestSourcePlan(
   });
 
   type ReviewedEntry = ReturnType<
-    typeof getReviewedBuiltinEntriesForCatalogVersion
+    typeof getReviewedBuiltinEntriesForCoreVersion
   >[number];
   const mappingsBySourceLocator = new Map<string, Readonly<{
     entry: ReviewedEntry;
@@ -280,9 +270,9 @@ export function createReviewedCardManifestSourcePlan(
     }>;
   }>>();
 
-  for (const lineageVersion of getCardManifestCatalogVersionLineage(catalogVersion)) {
-    const requiresExactMatch = lineageVersion === catalogVersion;
-    for (const entry of getReviewedBuiltinEntriesForCatalogVersion(lineageVersion)) {
+  for (const lineageVersion of getCardManifestCoreVersionLineage(coreVersion)) {
+    const requiresExactMatch = lineageVersion === coreVersion;
+    for (const entry of getReviewedBuiltinEntriesForCoreVersion(lineageVersion)) {
       const locatorKey = sourceLocatorKey(
         entry.sourceLocator.sourceType,
         entry.sourceLocator.sourceId,
@@ -292,7 +282,7 @@ export function createReviewedCardManifestSourcePlan(
       if (!position) {
         if (requiresExactMatch) {
           throw new ReviewedBuiltinEntrySourceError(
-            `Reviewed locator does not exactly match ${catalogVersion}: ${entry.entryId}`,
+            `Reviewed locator does not exactly match ${coreVersion}: ${entry.entryId}`,
           );
         }
         continue;
@@ -308,7 +298,7 @@ export function createReviewedCardManifestSourcePlan(
     const existingLocator = locatorByEntryId.get(entry.entryId);
     if (existingLocator && existingLocator !== locatorKey) {
       throw new ReviewedBuiltinEntrySourceError(
-        `${entry.entryId} resolves to more than one source locator in ${catalogVersion}`,
+        `${entry.entryId} resolves to more than one source locator in ${coreVersion}`,
       );
     }
     locatorByEntryId.set(entry.entryId, locatorKey);
@@ -321,7 +311,7 @@ export function createReviewedCardManifestSourcePlan(
     return left.position.sourceIndex - right.position.sourceIndex;
   });
 
-  const componentIds = componentIdsForCatalogVersion(catalogVersion);
+  const componentIds = componentIdsForCoreVersion(coreVersion);
   const activeComponentIds = new Set<V1CardComponentId>(componentIds);
   const membersByComponent = new Map<V1CardComponentId, string[]>(
     componentIds.map((componentId) => [componentId, []]),
@@ -330,13 +320,12 @@ export function createReviewedCardManifestSourcePlan(
   for (const { entry } of orderedMappings) {
     if (!activeComponentIds.has(entry.componentId)) {
       throw new ReviewedBuiltinEntrySourceError(
-        `${entry.entryId} belongs to unavailable ${entry.componentId} in ${catalogVersion}`,
+        `${entry.entryId} belongs to unavailable ${entry.componentId} in ${coreVersion}`,
       );
     }
     membersByComponent.get(entry.componentId)?.push(entry.entryId);
   }
 
-  const coreVersion = getCatalogVersionRegistration(catalogVersion).coreVersion;
   const sourceRegexMappings = orderedMappings
     .map(({ entry }) => ({
       entryId: entry.entryId,
@@ -348,7 +337,9 @@ export function createReviewedCardManifestSourcePlan(
       CardManifestSourcePlan['entries'][number],
       { kind: 'regex'; provenance: 'source-backed' }
     > => entry.kind === 'regex');
-  const characterPoolArtifacts = catalogVersion === 'v52' || catalogVersion === 'v53' || catalogVersion === 'v54'
+  const characterPoolArtifacts = (
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions as readonly string[]
+  ).includes(coreVersion)
     ? buildWorkshopCharacterPoolArtifacts(source, coreVersion, sourceRegexMappings)
     : null;
   if (characterPoolArtifacts) {
@@ -367,7 +358,7 @@ export function createReviewedCardManifestSourcePlan(
 
   return cardManifestSourcePlanSchema.parse({
     coreVersion,
-    source: reviewedCardSource(catalogVersion),
+    source: reviewedCardSource(coreVersion),
     components,
     entries: [
       ...orderedMappings.map(({ entry }) => ({
