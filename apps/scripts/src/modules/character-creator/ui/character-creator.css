@@ -198,7 +198,8 @@
 .cc-fortune-tooltip__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; margin-block-end: .35rem; }
 .cc-fortune-tooltip__kind { color: var(--fortune-color); font-size: .8rem; }
 @supports (position-area: top) {
-  .cc-fortune-tooltip { inset: auto; position-area: top; position-try-fallbacks: flip-block; margin: .4rem; }
+  /* Keep the hover path continuous when the popover is above or below its button. */
+  .cc-fortune-tooltip { inset: auto; position-area: top; position-try-fallbacks: flip-block; margin: 0; }
 }
 .cc-note, .cc-validation, .cc-global-note, .cc-pending { background: var(--accent); border-inline-start: 2px solid var(--primary); padding: 1rem 1.25rem; color: var(--foreground); border-radius: .4rem; }
 .cc-note { margin-block: 1rem; font-size: .9rem; }
