@@ -1,14 +1,44 @@
 ---
 feature: card-manifest-patch-sources
-status: in-progress
+status: delivered
 updated: 2026-09-09
 branch: codex/card-manifest-patch-sources
-commits: ""
+commits: e556805a74e2c75bc46b56c29264f8c488368f41..b0282ffc7a8805c9e60773cc6e12633a68e08d93
 ---
 
 # 精确角色卡来源与 Wiki 系列版本
 
 ## Report
+
+**What was built** — Workshop 独立发布登记 `5.4.2`，精确正式名为 `《道渊》v5.4.2`，与 `5.4.0` 同属 `v54`，但保持不同的来源和 Manifest 哈希。新清单包含 15 个组件、356 条 Worldbook 来源（其中 9 条按 character 管理）、21 条源 Regex 和 8 条 Workshop 派生 Regex，共 385 条；新 Manifest 哈希为 `sha256:fb1561a63ef483da207779a08130be49f499187ed022d17bea40315ba4dbb8ab`。六份历史输入和六份历史 Manifest 原样移动，全部字节及锁定哈希保持不变。
+
+原始角色卡集中于 `data/cards/<coreVersion>/source.json`。Wiki 继续按系列登记，`v54` 使用 5.4.2 最新内容，原标签、URL、默认版本和发布策略保持不变。24 个人物正文和 1 个境界字段及对应搜索、changelog、摘要来源指纹、弹窗内容哈希已重建。独立审查确认 v49–v53 内容保持不变，仅统一构建时间元数据更新。手写改动复用已有生成器、身份映射、严格校验和角色池协议，未建立新的业务框架。
+
+**Verification** — 以下命令均已等待最终退出并核对输出；新增输入首次提交前的离线构建使用仓库既有 `SOURCE_DATE_EPOCH` 后备值。
+
+| 检查 | 观察结果 |
+| --- | --- |
+| `pnpm --filter @daoyuan/catalog-data generate:workshop-card-manifests` | PASS；生成独立 5.4.2 清单与角色池 |
+| `pnpm --filter @daoyuan/catalog-data exec vitest run src/workshop/card-manifests` | PASS，90 项；后续新增的继承改名反例由根检查覆盖，最终该目录 91 项 |
+| `pnpm --filter @daoyuan/catalog-data exec vitest run src/build/build-data.integration.test.ts` | PASS，2 项；真实离线产物与陈旧文件清理 |
+| `pnpm validate:catalog-versions` | PASS |
+| `SOURCE_DATE_EPOCH=1788892272 pnpm build:data` | PASS；包含 Manifest 生成一致性校验和 Wiki 数据重建 |
+| `pnpm check --concurrency=2` | PASS，56/56 tasks；Catalog Data 349 passed / 1 skipped，Wiki 1,674 passed / 34 skipped，Scripts 680 passed，Workshop 4,535 passed，本地 Workflow 9 passed；包含 typecheck、lint、模块边界与其它已缓存运行时门禁 |
+| `SOURCE_DATE_EPOCH=1788892272 pnpm build:cloudflare --concurrency=2` | PASS，5/5 tasks |
+| `SOURCE_DATE_EPOCH=1788892272 pnpm build:vercel --concurrency=2` | PASS，5/5 tasks |
+| 实现提交的 `pnpm check:affected` | PASS，42/42 tasks；包含构建生成最新 modal asset 索引后的 Wiki 1,674 项测试 |
+| 输入与生成物直接核对 | PASS：PNG 全部 chunk CRC；chara = ccv3 = 保存 JSON 的字节；六份历史源卡和 Manifest 与基线逐字节一致；身份登记仅迁移 schemaVersion/绑定版本键，entry ID、locator、组件归属不变 |
+| 独立审查 | PASS；冻结范围 `e556805a7..b0282ffc7` 的规格、正确性/数据完整性、代码库一致性、复杂度均无 critical finding 或待修复缺陷 |
+
+未运行浏览器 E2E、真实 Tavern 宿主或外部 provider 验证；没有执行 push、部署、Registry 写入或 Scripts CDN 发布。远端与已安装 Scripts 的生效仍取决于现有显式发布流程。
+
+**Journey log**
+
+1. 先通过回归测试确认旧实现拒绝 `5.4.2`；随后把精确版本登记和身份绑定一起迁移，避免只增加路径分支后仍由 Wiki 最新版本校验历史 Manifest。
+2. 原始卡源与已发布 Manifest 原样保留；build-only 身份配置迁至 v2，shipped CardManifest 继续 v1，两者没有共用历史 reader 语义。
+3. 5.4.2 主要清理人物 DC 数值和器物门槛；逐条核对后保留适用的摘要正文，使用现有函数更新来源哈希并记录人工复核。
+4. 新路径在首次提交前没有 Git 时间戳，产物集成测试显式提供已有时间戳后备值；生产构建策略不变。
+5. 首次高并发根检查中既有 Scripts IIFE 测试出现 5 秒超时；单独运行 5/5 通过，降低根并发后全部通过，未放宽测试时限。独立审查确认主要差异体积来自数据与生成投影，未增加重复框架。
 
 ## [S1] Problem
 
@@ -29,7 +59,7 @@ Wiki 的 `v54` 表示持续更新的 5.4 系列；Workshop 的 CardManifest 必�
 
 ## Tasks
 
-- [ ] T1: 分离固定角色卡输入与 Wiki 系列选择 — acceptance: 六份历史输入内容不变，附件完整保存；Wiki v54 读取 5.4.2，版本键/标签/路由保持原样，路径越界被拒绝 (covers: S2)
-- [ ] T2: 将 CardManifest 登记与身份继承迁至精确版本 — acceptance: 5.4.0/5.4.2 精确名称分别匹配；5.4.2 全覆盖 356 Worldbook、21 源 Regex、8 派生 Regex；历史 Manifest 哈希全部不变，未知版本与错误系列配对失败 (covers: S2; depends: T1)
-- [ ] T3: 完成派生数据、角色池和文档验证 — acceptance: 5.4.2 八槽替换传递精确版本；生成检查、定向测试、根 pnpm check、模块边界与双平台 build 有最终结果，非代码阻塞精确记录 (covers: S2; depends: T2)
-- [ ] T4: 独立审查与交付 — acceptance: reviewer 对规格、正确性、一致性和复杂度均无 critical finding，完成文档与本地提交 (covers: S2; depends: T3)
+- [x] T1: 分离固定角色卡输入与 Wiki 系列选择 — acceptance: 六份历史输入内容不变，附件完整保存；Wiki v54 读取 5.4.2，版本键/标签/路由保持原样，路径越界被拒绝 (covers: S2)
+- [x] T2: 将 CardManifest 登记与身份继承迁至精确版本 — acceptance: 5.4.0/5.4.2 精确名称分别匹配；5.4.2 全覆盖 356 Worldbook、21 源 Regex、8 派生 Regex；历史 Manifest 哈希全部不变，未知版本与错误系列配对失败 (covers: S2; depends: T1)
+- [x] T3: 完成派生数据、角色池和文档验证 — acceptance: 5.4.2 八槽替换传递精确版本；生成检查、定向测试、根 pnpm check、模块边界与双平台 build 有最终结果，非代码阻塞精确记录 (covers: S2; depends: T2)
+- [x] T4: 独立审查与交付 — acceptance: reviewer 对规格、正确性、一致性和复杂度均无 critical finding，完成文档与本地提交 (covers: S2; depends: T3)
