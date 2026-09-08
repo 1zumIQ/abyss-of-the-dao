@@ -83,7 +83,7 @@
 .cc-field > span { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
 .cc-field__heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .cc-field__heading > :is(label, span) { min-inline-size: 0; }
-.cc-root .cc-preset-trigger { display: inline-flex; align-items: center; gap: .35rem; flex: 0 0 auto; min-block-size: 2.75rem; padding: .4rem .15rem; border: 0; color: var(--primary); font-size: .85rem; }
+.cc-root .cc-preset-trigger { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; flex: 0 0 auto; min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: .4rem .5rem; border: 0; color: var(--primary); font-size: .85rem; }
 .cc-root .cc-preset-trigger:hover:enabled { color: var(--gold-bright); }
 /* Help panels use the containing row, so either alignment stays within its bounds. */
 .cc-mode, .cc-opening-kind, .cc-section-heading, .cc-note--inline { position: relative; }

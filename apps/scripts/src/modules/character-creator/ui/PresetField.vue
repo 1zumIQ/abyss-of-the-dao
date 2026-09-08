@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue';
-import CcIcon from './CcIcon.vue';
+import PresetButton from './PresetButton.vue';
 defineProps<{ label: string; inputId?: string; required?: boolean; disabled?: boolean }>();
 const emit = defineEmits<{ preset: [] }>();
 const generatedId = useId();
@@ -16,15 +16,12 @@ const generatedId = useId();
           aria-hidden="true"
         >必填</span>
       </label>
-      <button
-        type="button"
-        class="cc-preset-trigger"
-        :aria-label="`选择${label}预设`"
+      <PresetButton
+        :label="`选择${label}预设`"
+        icon-only
         :disabled="disabled"
         @click="emit('preset')"
-      >
-        <CcIcon name="library" />选预设
-      </button>
+      />
     </div>
     <slot :id="inputId ?? generatedId" />
   </div>

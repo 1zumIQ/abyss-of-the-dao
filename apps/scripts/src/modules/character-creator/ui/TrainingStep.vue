@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
+import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import RandomTools from './RandomTools.vue';
@@ -37,22 +38,20 @@ function open(kind: 'techniques' | 'fortunes', index?: number) { editor.value = 
         </HelpHint>
       </h2>
       <div class="cc-item-actions">
-        <button
-          type="button"
-          class="cc-text-button"
+        <PresetButton
           :disabled="disabled"
+          :label="`${kind === 'techniques' ? '功法' : '气运'}预设`"
           @click="emit('field', `protagonist.${kind}`)"
-        >
-          <CcIcon name="library" />{{ kind === 'techniques' ? '功法' : '气运' }}预设
-        </button>
+        />
         <button
           v-if="kind === 'techniques' || draft.mode === 'simple'"
           type="button"
           class="cc-text-button"
           :disabled="disabled"
+          :aria-label="`添加${kind === 'techniques' ? '功法' : '气运'}`"
           @click="open(kind)"
         >
-          <CcIcon name="plus" />添加{{ kind === 'techniques' ? '功法' : '气运' }}
+          <CcIcon name="plus" />添加
         </button>
       </div>
     </div>

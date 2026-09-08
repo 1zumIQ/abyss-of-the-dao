@@ -6,6 +6,7 @@ import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { useCharacterCreator, type CharacterCreatorOptions } from '../composables/use-character-creator';
 import AtomicPicker from './AtomicPicker.vue';
 import CcIcon from './CcIcon.vue';
+import PresetButton from './PresetButton.vue';
 import CompanionsStep from './CompanionsStep.vue';
 import ConflictDialog from './ConflictDialog.vue';
 import HelpHint from './HelpHint.vue';
@@ -145,20 +146,19 @@ function switchOpening(kind: 'fixed' | 'generated') {
       >重塑仙缘</a>
       <div class="cc-header__actions">
         <span class="cc-header__status">v{{ version === '5.2.0' ? '5.2' : '5.3' }} · {{ saved ? '已保存' : host.target ? '草稿' : '自由编辑' }}</span>
-        <button
+        <PresetButton
           v-show="!presetPage"
-          type="button"
-          class="cc-text-button"
+          label="工坊预设"
           @click="openPresets({ kind: 'gallery' })"
-        >
-          <CcIcon name="library" />工坊预设
-        </button>
+        />
         <button
           type="button"
           class="cc-text-button"
+          aria-label="保存与导入"
+          title="保存与导入"
           @click="openSaveDialog"
         >
-          <CcIcon name="save" />保存与导入
+          <CcIcon name="save" />保存
         </button>
       </div>
     </header>
@@ -202,9 +202,11 @@ function switchOpening(kind: 'fixed' | 'generated') {
         <button
           type="button"
           class="cc-text-button"
+          aria-label="保存与导入"
+          title="保存与导入"
           @click="openSaveDialog"
         >
-          打开保存与导入
+          保存与导入
         </button>
       </div>
       <section
@@ -324,15 +326,12 @@ function switchOpening(kind: 'fixed' | 'generated') {
               >
                 {{ steps[step]!.title }}
               </h1>
-              <button
+              <PresetButton
                 v-if="step === 0"
-                type="button"
-                class="cc-text-button"
                 :disabled="!canEdit"
+                label="人物资料预设"
                 @click="openField('protagonist')"
-              >
-                <CcIcon name="library" />人物资料预设
-              </button>
+              />
             </div>
           </div>
           <ProtagonistForm

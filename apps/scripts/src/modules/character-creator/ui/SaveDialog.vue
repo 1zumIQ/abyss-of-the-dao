@@ -62,7 +62,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
     <section class="cc-dialog-section">
       <h3>导出与保存</h3>
       <p class="cc-muted">
-        导出为 JSON 文件，可在其他聊天中导入或分享；文件不包含聊天身份与抽取次数。
+        保存草稿到当前聊天，或导出 JSON 文件用于导入、分享。导出文件不包含聊天身份与抽取次数。
       </p>
       <p
         v-if="draft.mode !== 'simple'"
@@ -81,17 +81,19 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <button
           type="button"
           class="cc-button cc-button--primary"
+          aria-label="导出当前配置"
           @click="exportDraft"
         >
-          导出当前配置
+          导出
         </button>
         <button
           type="button"
           class="cc-button cc-button--quiet"
           :disabled="disabled || hasError || !host.target"
+          aria-label="保存到当前聊天"
           @click="emit('save')"
         >
-          保存到当前聊天
+          保存
         </button>
       </div>
     </section>
@@ -135,7 +137,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         class="cc-text-button"
         @click="exportCollection"
       >
-        导出这些预设
+        导出合集
       </button>
     </section>
     <section class="cc-dialog-section">
@@ -171,9 +173,10 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         v-if="legacy.warning"
         type="button"
         class="cc-text-button"
+        aria-label="导出备份：旧存档"
         @click="backup('legacy')"
       >
-        导出旧存档原文
+        导出备份
       </button>
     </section>
     <section
@@ -188,16 +191,17 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <button
           type="button"
           class="cc-button"
+          aria-label="导出备份：草稿"
           @click="backup('draft')"
         >
-          导出草稿原文
+          导出备份
         </button>
         <button
           type="button"
           class="cc-button cc-button--quiet"
           @click="resetRequested = true"
         >
-          重置草稿…
+          重置草稿
         </button>
       </div>
       <div
@@ -210,7 +214,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
           class="cc-button"
           @click="emit('reset'); resetRequested = false; emit('close')"
         >
-          确认重置草稿
+          确认重置
         </button>
       </div>
     </section>
