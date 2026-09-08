@@ -564,6 +564,15 @@ availability；不能把其中一层当作其它层的长期 authority。
 
 ## 11. Build and deploy
 
+Workshop 的 `limits.cpu_ms` 显式设为 60,000，Preview 与 Production 继承同一执行预算。
+Registry metadata Queue 需要在一次 invocation 中校验、发布并切换完整快照；2026-09-09
+生产七份 CardManifest、17 个 package、41 个 release 的协调两次触及默认 30 秒 CPU 上限，
+留下已校验但尚未切换的第 61 代快照。离线校验与求解未发现兼容错误或异常计算增长，
+因此为既有有界发布流程提供 60 秒预算，不改变快照身份、事务、CAS、租约或重试机制。
+这个预算也适用于该 Worker 的其它 invocation，后续以实际 Queue CPU 指标判断余量；
+重试须等待原租约过期，不手工清除持久发布状态。
+配置依据：[Cloudflare Queue Consumer CPU limits](https://developers.cloudflare.com/queues/platform/limits/#increasing-queue-consumer-worker-cpu-limits)。
+
 目标本地命令保持用户意图：
 
 ```text
