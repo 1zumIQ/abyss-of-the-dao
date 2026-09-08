@@ -38,6 +38,7 @@ import {
   encodePendingAuthRedirect,
   normalizeAuthReturnToLocation,
   resolveAuthResultMessage,
+  workshopAuthRecoveryCodec,
   type AuthSessionResponse,
   type ExternalAuthAttemptCreateResponse,
   type ExternalAuthAttemptResultResponse,
@@ -715,23 +716,52 @@ function createStorageAccessPort(): AuthStorageAccessPort {
 
 function createExternalBrowserPort(): AuthExternalBrowserPort {
   let activeBridge: ExternalAuthBridge | null = null;
+  let recoveryEnabled = false;
   const listeners = new Set<(bridge: ExternalAuthBridge) => void>();
   let listening = false;
   const parent = (): Window => window.parent;
   const onMessage = (event: MessageEvent<unknown>) => {
-    if (event.source !== parent()) return;
+    if (event.source !== parent() || event.origin.length === 0) return;
+    const targetOrigin = event.origin === 'null' ? '*' : event.origin;
+    const fromActiveParent = activeBridge?.parent === event.source
+      && activeBridge?.targetOrigin === targetOrigin;
+    const recovery = workshopAuthRecoveryCodec.safeDecode(event.data);
+    if (recovery.success && recovery.data.data.type === 'workshop-recovery-capability') {
+      if (fromActiveParent && activeBridge?.bridgeId === recovery.data.data.bridgeId) {
+        recoveryEnabled = true;
+      }
+      return;
+    }
     const capability = decodeExternalAuthHostCapability(event.data);
-    if (!capability || event.origin.length === 0) return;
+    if (!capability) return;
+    if (!fromActiveParent || activeBridge?.bridgeId !== capability.bridgeId) {
+      recoveryEnabled = false;
+    }
     const bridge: ExternalAuthBridge = Object.freeze({
       bridgeId: capability.bridgeId,
       parent: event.source as object,
-      targetOrigin: event.origin === 'null' ? '*' : event.origin,
+      targetOrigin,
     });
     activeBridge = bridge;
     for (const listener of listeners) listener(bridge);
   };
   return Object.freeze({
     currentCapability: () => activeBridge,
+    openWorkshop(returnTo) {
+      const bridge = activeBridge;
+      if (!recoveryEnabled || !bridge || parent() !== bridge.parent) return false;
+      try {
+        parent().postMessage(workshopAuthRecoveryCodec.encode({
+          source: EXTERNAL_AUTH_FRAME_SOURCE,
+          type: 'open-workshop',
+          bridgeId: bridge.bridgeId,
+          returnTo,
+        }), bridge.targetOrigin);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     open(bridge, href) {
       if (parent() !== bridge.parent) return false;
       try {
@@ -758,6 +788,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
           listening = false;
           window.removeEventListener('message', onMessage);
           activeBridge = null;
+          recoveryEnabled = false;
         }
       };
     },

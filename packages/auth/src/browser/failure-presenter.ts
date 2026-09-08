@@ -100,7 +100,7 @@ export function presentAuthFailure(
     return failure.reason === 'cookie-roundtrip-missed'
       ? {
           severity: 'error',
-          message: '当前嵌入环境没有回传 Workshop 登录信息，请在顶层 Workshop 打开此页面。',
+          message: '当前酒馆环境无法保存 Workshop 登录状态，请在浏览器中继续使用 Workshop。',
           actions: ['open-top-level-workshop'],
         }
       : {

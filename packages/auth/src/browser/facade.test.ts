@@ -348,6 +348,7 @@ function createHarness() {
       request: storageAccessRequest,
     },
     externalBrowser: {
+      openWorkshop: vi.fn(() => false),
       currentCapability: () => externalBridge,
       open: openExternal,
       subscribeCapability: () => () => undefined,

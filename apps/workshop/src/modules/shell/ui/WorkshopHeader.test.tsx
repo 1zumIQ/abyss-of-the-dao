@@ -15,6 +15,8 @@ import {
   encodeAuthSessionBroadcast,
   encodeDiscordAuthStartResponse,
   encodeEmbedCookieProbeResponse,
+  encodeExternalAuthHostCapability,
+  workshopAuthRecoveryCodec,
 } from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -696,14 +698,17 @@ describe('WorkshopHeader', () => {
     fireEvent.click(login);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      '当前嵌入环境没有回传 Workshop 登录信息，请在顶层 Workshop 打开此页面。',
+      '当前酒馆环境无法保存 Workshop 登录状态',
     );
     const recovery = screen.getByRole('link', {
-      name: '在顶层打开当前 Workshop 页面',
+      name: '在浏览器中继续使用 Workshop',
     });
     expect(recovery).toHaveAttribute('href', '/workshop/configurations');
     expect(recovery).toHaveAttribute('target', '_blank');
     expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByRole('textbox', { name: 'Workshop 页面地址' })).toHaveValue(
+      `${window.location.origin}/workshop/configurations`,
+    );
     expect(popups[0]?.location.replace).not.toHaveBeenCalled();
 
     acceptLegalConsent();
@@ -713,6 +718,38 @@ describe('WorkshopHeader', () => {
       ([input]) => String(input) === '/api/auth/embed/cookie-probe',
     )).toHaveLength(4));
     expect(popups[1]?.location.replace).not.toHaveBeenCalled();
+
+    // A current Tauri host advertises recovery independently of the unchanged
+    // OAuth capability. The click must reach that host, not the iframe opener.
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        source: window.parent,
+        origin: 'null',
+        data: encodeExternalAuthHostCapability({
+          source: 'daoyuan-auth-host',
+          type: 'external-auth-capability',
+          bridgeId: 'b'.repeat(32),
+        }),
+      }));
+      window.dispatchEvent(new MessageEvent('message', {
+        source: window.parent,
+        origin: 'null',
+        data: workshopAuthRecoveryCodec.encode({
+          source: 'daoyuan-auth-host',
+          type: 'workshop-recovery-capability',
+          bridgeId: 'b'.repeat(32),
+        }),
+      }));
+    });
+    expect(fireEvent.click(screen.getByRole('link', {
+      name: '在浏览器中继续使用 Workshop',
+    }))).toBe(false);
+    const [message, targetOrigin] = vi.mocked(window.parent.postMessage).mock.calls.at(-1)!;
+    expect(workshopAuthRecoveryCodec.decode(message).data).toMatchObject({
+      type: 'open-workshop',
+      returnTo: '/workshop/configurations',
+    });
+    expect(targetOrigin).toBe('*');
   });
 
   it('keeps the Tavern badge next to the brand and projects close to the right-side navigation', () => {
