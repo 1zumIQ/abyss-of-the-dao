@@ -1,7 +1,7 @@
 ---
 feature: cloudflare-cache-purge
 status: in-progress
-updated: 2026-09-08
+updated: 2026-09-09
 branch: codex/workshop-cache-purge-context
 ---
 
