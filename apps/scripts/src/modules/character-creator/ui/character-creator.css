@@ -37,7 +37,11 @@
 .cc-root :is(input[type="checkbox"], input[type="radio"]) { appearance: auto; inline-size: 1.15rem; block-size: 1.15rem; margin: 0 .6rem 0 0; flex: 0 0 auto; }
 .cc-root summary { cursor: pointer; min-block-size: 2.75rem; padding-block: .45rem; }
 .cc-icon { display: inline-block; inline-size: 1.1em; block-size: 1.1em; flex: 0 0 auto; vertical-align: -0.15em; }
-.cc-header { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: .5rem 1.25rem; border-block-end: 1px solid var(--line-strong); }
+.cc-header { position: relative; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: .5rem 1.25rem; border-block-end: 1px solid var(--line-strong); }
+.cc-root .cc-header--preset { flex-wrap: nowrap; }
+.cc-header__page { display: flex; align-items: center; gap: .5rem; flex: 1; min-inline-size: 0; }
+.cc-header__page > button { flex: 0 0 auto; }
+.cc-root .cc-header__title { min-inline-size: 0; font-size: clamp(1rem, 2.5cqi, 1.5rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-root .cc-brand { display: inline-flex; align-items: center; min-block-size: 2.75rem; font: 600 1.5rem/1.4 var(--cc-serif); letter-spacing: .14em; color: var(--gold-bright); text-decoration: none; flex-shrink: 0; }
 .cc-header__actions { display: flex; align-items: center; gap: .75rem; }
 .cc-header__status { color: var(--muted-foreground); font-size: .95rem; }
@@ -92,11 +96,7 @@
 .cc-root .cc-help__trigger:hover:enabled, .cc-root .cc-help__trigger[aria-expanded="true"] { color: var(--jade); background: var(--accent); }
 .cc-help__panel { position: absolute; inset-block-start: calc(100% + .35rem); inset-inline-start: 0; z-index: 30; inline-size: max-content; max-inline-size: min(22rem, 100%); padding: .8rem 1rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--card); color: var(--muted-foreground); font-size: .9rem; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: normal; line-height: 1.7; text-align: start; box-shadow: var(--shadow); }
 .cc-help__panel--end { inset-inline-start: auto; inset-inline-end: 0; }
-.cc-preset-page { inline-size: 100%; max-inline-size: 76rem; margin-inline: auto; padding: 0 1.25rem 1rem; }
-.cc-preset-page__bar { position: sticky; inset-block-start: 0; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .65rem .85rem; margin-block-end: .75rem; background: var(--background); border-block-end: 1px solid var(--border); }
-.cc-preset-page__bar h1 { font-size: clamp(1.4rem, 3cqi, 2.1rem); min-inline-size: 0; }
-.cc-root .cc-page-back { display: inline-flex; align-items: center; gap: .45rem; flex: 0 0 auto; min-block-size: 2.75rem; padding: .4rem .15rem; color: var(--primary); }
-.cc-root .cc-page-back:hover:enabled { color: var(--gold-bright); }
+.cc-preset-page { inline-size: 100%; max-inline-size: 76rem; margin-inline: auto; padding: 1rem 1.25rem; }
 .cc-field--full { grid-column: 1 / -1; }
 .cc-field > small { align-self: flex-end; color: var(--muted-foreground); font-size: .8rem; }
 .cc-root .cc-required { font-size: .75rem; color: var(--muted-foreground); font-weight: 400; letter-spacing: .04em; margin-inline-start: .4rem; }
@@ -120,7 +120,7 @@
 .cc-candidate__source { margin-block-start: .15rem; text-align: start; }
 .cc-candidate__source .cc-meta { justify-content: flex-start; gap: .2rem .35rem; font-size: .75rem; }
 .cc-value-fields { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-block-start: .5rem !important; }
-.cc-value-field { display: flex; align-items: baseline; gap: .35rem; min-inline-size: 0; max-inline-size: 100%; }
+.cc-value-field { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; min-inline-size: 0; max-inline-size: 100%; }
 .cc-value-field--wide { display: block; flex-basis: 100%; margin-block-start: .2rem; }
 .cc-value-field dt { flex: 0 0 auto; color: var(--muted-foreground); font-size: .8rem; }
 .cc-value-field--wide dt { margin-block-end: .15rem; }

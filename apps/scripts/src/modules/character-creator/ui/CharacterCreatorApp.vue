@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import type { Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
@@ -12,7 +12,6 @@ import ConflictDialog from './ConflictDialog.vue';
 import HelpHint from './HelpHint.vue';
 import OpeningOverview from './OpeningOverview.vue';
 import PresetGallery from './PresetGallery.vue';
-import PresetPageShell from './PresetPageShell.vue';
 import ProtagonistForm from './ProtagonistForm.vue';
 import SaveDialog from './SaveDialog.vue';
 import TrainingStep from './TrainingStep.vue';
@@ -28,7 +27,8 @@ const {
 } = useCharacterCreator(props.options);
 type PresetPage = { kind: 'gallery' } | { kind: 'atomic'; field: AtomicField; apply?: (value: unknown) => void };
 const presetPage = shallowRef<PresetPage | null>(null);
-const presetShell = ref<InstanceType<typeof PresetPageShell>>();
+const presetHeading = ref<HTMLElement>();
+const presetTitleId = useId();
 const presetTitle = computed(() => presetPage.value?.kind === 'atomic' ? `${atomicLabels[presetPage.value.field] ?? '字段'}预设` : '工坊预设');
 let returnFocus: HTMLElement | null = null;
 let returnScroll = 0;
@@ -65,7 +65,7 @@ async function openPresets(page: PresetPage) {
   presetPage.value = page;
   void directoryClient.load().catch(() => undefined);
   await nextTick();
-  presetShell.value?.focus();
+  presetHeading.value?.focus({ preventScroll: true });
   if (content.value) content.value.scrollTop = 0;
 }
 function openField(field: AtomicField, apply?: (value: unknown) => void) {
@@ -137,15 +137,52 @@ function switchOpening(kind: 'fixed' | 'generated') {
     class="cc-root"
     @keydown.esc="escapePresets"
   >
-    <header class="cc-header">
+    <header
+      class="cc-header"
+      :class="{ 'cc-header--preset': presetPage }"
+    >
+      <div
+        v-if="presetPage"
+        class="cc-header__page"
+      >
+        <button
+          type="button"
+          class="cc-icon-button"
+          aria-label="返回编辑"
+          title="返回编辑"
+          @click="closePresets"
+        >
+          <CcIcon name="back" />
+        </button>
+        <h1
+          :id="presetTitleId"
+          ref="presetHeading"
+          class="cc-header__title"
+          :title="presetTitle"
+          tabindex="-1"
+        >
+          {{ presetTitle }}
+        </h1>
+      </div>
       <a
+        v-else
         class="cc-brand"
         href="#"
         aria-label="重塑仙缘，返回人物与模式"
         @click.prevent="goToStep(0)"
       >重塑仙缘</a>
       <div class="cc-header__actions">
-        <span class="cc-header__status">v{{ version === '5.2.0' ? '5.2' : '5.3' }} · {{ saved ? '已保存' : host.target ? '草稿' : '自由编辑' }}</span>
+        <HelpHint
+          v-if="presetPage"
+          :label="presetTitle"
+          align="end"
+        >
+          {{ presetPage.kind === 'gallery' ? '完整开局会替换当前全部设置；局部组合只应用它包含的字段。应用后立即生效，可撤销。' : '「选用」会直接写入对应字段；功法、气运与道侣会「添加」到列表。应用后立即生效，可撤销。' }}
+        </HelpHint>
+        <span
+          v-else
+          class="cc-header__status"
+        >v{{ version === '5.2.0' ? '5.2' : '5.3' }} · {{ saved ? '已保存' : host.target ? '草稿' : '自由编辑' }}</span>
         <PresetButton
           v-show="!presetPage"
           label="工坊预设"
@@ -153,12 +190,12 @@ function switchOpening(kind: 'fixed' | 'generated') {
         />
         <button
           type="button"
-          class="cc-text-button"
+          :class="presetPage ? 'cc-icon-button' : 'cc-text-button'"
           aria-label="保存与导入"
           title="保存与导入"
           @click="openSaveDialog"
         >
-          <CcIcon name="save" />保存
+          <CcIcon name="save" /><span v-if="!presetPage">保存</span>
         </button>
       </div>
     </header>
@@ -240,17 +277,11 @@ function switchOpening(kind: 'fixed' | 'generated') {
           </button>
         </div>
       </section>
-      <PresetPageShell
+      <main
         v-show="presetPage"
-        ref="presetShell"
-        :title="presetTitle"
-        @back="closePresets"
+        class="cc-preset-page"
+        :aria-labelledby="presetTitleId"
       >
-        <template #hint>
-          <HelpHint :label="presetTitle">
-            {{ presetPage?.kind === 'gallery' ? '完整开局会替换当前全部设置；局部组合只应用它包含的字段。应用后立即生效，可撤销。' : '「选用」会直接写入对应字段；功法、气运与道侣会「添加」到列表。应用后立即生效，可撤销。' }}
-          </HelpHint>
-        </template>
         <div
           v-show="accessExpanded && directory.status === 'access-required'"
           class="cc-access"
@@ -293,7 +324,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
           @refresh="refreshDirectory"
           @access="showAccess"
         />
-      </PresetPageShell>
+      </main>
       <div
         v-show="!presetPage"
         class="cc-workspace"
@@ -492,14 +523,6 @@ function switchOpening(kind: 'fixed' | 'generated') {
           {{ busy ? '正在开启故事…' : '开始游戏' }} <CcIcon name="forward" />
         </button>
       </div>
-      <button
-        v-else
-        type="button"
-        class="cc-button cc-button--primary"
-        @click="closePresets"
-      >
-        <CcIcon name="back" />返回编辑
-      </button>
     </footer>
     <ConflictDialog
       v-if="conflict"

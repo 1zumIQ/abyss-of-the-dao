@@ -77,7 +77,18 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   const raceTrigger = page.getByRole('button', { name: '选择种族预设', exact: true });
   await raceTrigger.click();
-  await expect(page.getByRole('heading', { name: '种族预设', level: 1 })).toBeFocused();
+  const presetHeading = page.getByRole('heading', { name: '种族预设', level: 1 });
+  const back = page.getByRole('button', { name: '返回编辑', exact: true });
+  await expect(presetHeading).toBeFocused();
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('main', { name: '种族预设', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '重塑仙缘，返回人物与模式' })).not.toBeVisible();
+  const titleBounds = await presetHeading.boundingBox();
+  const backBounds = await back.boundingBox();
+  const mainBounds = await page.getByRole('main', { name: '种族预设', exact: true }).boundingBox();
+  if (!titleBounds || !backBounds || !mainBounds) throw new Error('Preset navigation is not visible');
+  expect(backBounds.x + backBounds.width).toBeLessThanOrEqual(titleBounds.x);
+  expect(titleBounds.y + titleBounds.height).toBeLessThanOrEqual(mainBounds.y);
   await expect(page.getByRole('navigation', { name: '开局创建步骤' })).not.toBeVisible();
   await expect(profile.getByLabel('姓名', { exact: true })).not.toBeVisible();
   await page.getByRole('searchbox', { name: '搜索种族', exact: true }).fill('人族');
@@ -86,6 +97,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
   await page.getByRole('button', { name: /^选用人族，来自/u }).click();
   await expect(profile.getByLabel('种族', { exact: true })).toHaveValue('人族');
   await expect(raceTrigger).toBeFocused();
+  await expect(page.getByRole('link', { name: '重塑仙缘，返回人物与模式' })).toBeVisible();
   await expect(raceTrigger).toBeInViewport({ ratio: 1 });
   await expect(profile.getByRole('textbox', { name: /^姓名/u })).toHaveValue('青禾');
   await expect(profile.getByLabel('身份', { exact: true })).toHaveValue('山门前的游方散修');
