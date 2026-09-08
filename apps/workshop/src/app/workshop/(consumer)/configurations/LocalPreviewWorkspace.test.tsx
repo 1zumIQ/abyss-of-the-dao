@@ -13,7 +13,6 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
@@ -54,7 +53,7 @@ const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
 });
 
 async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
-  const index = decodeRegistryIndexWire({
+  const index = registryIndexWireSchemaV1.parse({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{
@@ -412,6 +411,36 @@ describe('LocalPreviewWorkspace', () => {
       expect(screen.queryByText('尚未选择文件')).not.toBeInTheDocument();
       expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
         .not.toBeInTheDocument();
+    } finally {
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
+
+  it('uses the shared dismissible Tavern feedback without a duplicate page notice', () => {
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview();
+      render(<LocalPreviewWorkspaceView preview={{
+        ...preview.value,
+        tavern: {
+          ...preview.value.tavern,
+          operation: { status: 'failed', action: 'prepare', message: '安装内容暂时无法读取，请重试。' },
+        },
+      }} />);
+
+      expect(screen.getByRole('alert', { name: 'SillyTavern 应用状态' }))
+        .toHaveTextContent('安装内容暂时无法读取');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     } finally {
       if (originalParent) {
         Object.defineProperty(window, 'parent', originalParent);

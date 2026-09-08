@@ -8,8 +8,8 @@ import {
   type WorldbookEntryV1,
 } from './entries';
 import {
-  dymodManifestSchemaV1,
-  type DymodManifestV1,
+  dymodManifestWireSchema,
+  type DymodManifestWire,
 } from './manifest';
 import {
   assetIdSchema,
@@ -41,7 +41,7 @@ export type ManifestSemanticIssueCode =
   | 'semver_prerelease_range';
 
 export type ManifestSemanticValidationResult =
-  | Readonly<{ success: true; manifest: DymodManifestV1 }>
+  | Readonly<{ success: true; manifest: DymodManifestWire }>
   | Readonly<{ success: false; findings: readonly ValidationFindingV1[] }>;
 
 const archiveEntryPath = /^(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/;
@@ -131,7 +131,7 @@ export function validateManifestSemanticsV1(
   manifestValue: unknown,
   entryDocuments: Readonly<Record<string, unknown>>,
 ): ManifestSemanticValidationResult {
-  const parsedManifest = dymodManifestSchemaV1.safeParse(manifestValue);
+  const parsedManifest = dymodManifestWireSchema.safeParse(manifestValue);
   if (!parsedManifest.success) {
     return {
       success: false,

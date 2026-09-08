@@ -6,6 +6,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 
 describe('ConsumerMissingContent', () => {
+  it('offers browser guidance for unsupported verification without blaming the directory', () => {
+    render(<ConsumerMissingContent unavailable failureReason="CRYPTO_ALGORITHM_UNSUPPORTED" onRetry={vi.fn()} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('更新浏览器');
+    expect(alert).toHaveTextContent('独立浏览器');
+    expect(alert).not.toHaveTextContent('信任配置不一致');
+    expect(alert).not.toHaveTextContent('等待站点更新');
+  });
+
   it('renders checking as a busy live loading status instead of a not-found state', () => {
     render(<ConsumerMissingContent checking />);
 

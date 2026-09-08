@@ -82,7 +82,7 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
 export function projectTrustedPackage(input: Readonly<{
   packageRecord: WorkshopCatalogPackageRecord;
   releases: readonly WorkshopCatalogReleaseRecord[];
-}>): TrustedPackageV1 {
+}>): TrustedPackageV1 | null {
   const { packageRecord, releases } = input;
   const sortedReleases = [...releases].sort((left, right) => (
     left.publishedAt.getTime() - right.publishedAt.getTime()
@@ -104,7 +104,11 @@ export function projectTrustedPackage(input: Readonly<{
     throw new WorkshopTrustedPackageCatalogIntegrityError();
   }
 
-  const projectedReleases = sortedReleases.map(projectRelease);
+  const projectedReleases = sortedReleases
+    .filter(release => release.entries.length > 0)
+    .map(projectRelease);
+  // Opening-only releases are published data, not resolver installation candidates.
+  if (hasPublishedMarker && projectedReleases.length === 0) return null;
   if (packageRecord.deletedAt !== null) {
     return trustedPackageSchemaV1.parse({
       availability: 'unavailable',

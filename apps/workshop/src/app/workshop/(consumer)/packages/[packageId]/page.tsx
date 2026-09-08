@@ -23,7 +23,7 @@ interface PackagePageProps {
   params: Promise<{ packageId: string }>;
 }
 
-export const revalidate = 300;
+export const revalidate = 31_536_000;
 
 async function packagePageData(packageId: string) {
   try {

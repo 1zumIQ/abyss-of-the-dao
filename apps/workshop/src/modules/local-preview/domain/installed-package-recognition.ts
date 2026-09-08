@@ -99,14 +99,22 @@ type CapturedInstalledPackageV1 = NonNullable<
 
 type MarkerSourceKind = InstalledPackageMarkerSourceV1['kind'];
 
+type ObservedPackageReleaseIdentity = Pick<
+  PackageReleaseMarkerIdentity,
+  'packageId' | 'version' | 'artifactSha256Prefix'
+>;
+
 type MarkerObservation = Readonly<{
-  identity: PackageReleaseMarkerIdentity;
+  identity: ObservedPackageReleaseIdentity;
+  artifactSha256: string | null;
   entryId: string;
   source: InstalledPackageMarkerSourceV1;
+  diagnosticCodes: readonly InstalledPackageReleaseRecognitionDiagnosticCode[];
 }>;
 
 type MutableRecognitionGroup = {
-  identity: PackageReleaseMarkerIdentity;
+  identity: ObservedPackageReleaseIdentity;
+  artifactSha256s: Set<string>;
   entries: Map<string, InstalledPackageMarkerSourceV1[]>;
   diagnosticCodes: Set<InstalledPackageReleaseRecognitionDiagnosticCode>;
 };
@@ -170,6 +178,49 @@ function readMarkerText(
   return typeof value[field] === 'string' ? value[field] : null;
 }
 
+function readManagedWorldbookObservation(
+  snapshot: LocalSnapshotV1,
+  sourceIndex: number,
+): MarkerObservation | null {
+  const source = snapshot.tavern?.worldbookSources[sourceIndex];
+  if (source === undefined || source.managed === null) return null;
+  const managed = source.managed;
+
+  const diagnosticCodes: InstalledPackageReleaseRecognitionDiagnosticCode[] = [];
+  if (source.source !== 'managed-additional' || managed.kind === 'regex') {
+    diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
+  }
+  const installedPackages = snapshot.tavern?.installation?.packages.filter(
+    ({ packageId }) => packageId === managed.packageId,
+  ) ?? [];
+  const installed = installedPackages[0];
+  if (installedPackages.length !== 1 || installed?.version !== managed.version) {
+    diagnosticCodes.push('PACKAGE_RELEASE_PACKAGE_CONTRADICTION');
+  }
+  if (installed !== undefined) {
+    if (installed.artifactSha256 !== managed.artifactSha256) {
+      diagnosticCodes.push('PACKAGE_RELEASE_ARTIFACT_MISMATCH');
+    }
+    const entries = installed.entries.filter(({ entryId }) => entryId === managed.entryId);
+    if (entries.length !== 1) {
+      diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_CONTRADICTION');
+    } else if (entries[0]!.kind !== managed.kind) {
+      diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
+    }
+  }
+  return Object.freeze({
+    identity: Object.freeze({
+      packageId: managed.packageId,
+      version: managed.version,
+      artifactSha256Prefix: managed.artifactSha256.slice(0, 16),
+    }),
+    artifactSha256: managed.artifactSha256,
+    entryId: managed.entryId,
+    source: Object.freeze({ kind: 'worldbook', sourceIndex }),
+    diagnosticCodes: Object.freeze(diagnosticCodes),
+  });
+}
+
 function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerObservation[] {
   const rawEntries = readLocalSourceArrays(snapshot);
   const observations: MarkerObservation[] = [];
@@ -181,14 +232,23 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
     field: 'comment' | 'scriptName',
   ): void => {
     for (const projection of projections) {
+      if (kind === 'worldbook') {
+        const managed = readManagedWorldbookObservation(snapshot, projection.sourceIndex);
+        if (managed !== null) {
+          observations.push(managed);
+          continue;
+        }
+      }
       const markerText = readMarkerText(entries[projection.sourceIndex], field);
       if (markerText === null) continue;
       const marker = safeParsePackageReleaseMarker(markerText);
       if (!marker.success) continue;
       observations.push(Object.freeze({
         identity: marker.data.identity,
+        artifactSha256: null,
         entryId: marker.data.entryId,
         source: Object.freeze({ kind, sourceIndex: projection.sourceIndex }),
+        diagnosticCodes: Object.freeze([]),
       }));
     }
   };
@@ -208,7 +268,7 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
   return Object.freeze(observations);
 }
 
-function createObservationKey(identity: PackageReleaseMarkerIdentity): string {
+function createObservationKey(identity: ObservedPackageReleaseIdentity): string {
   return [
     identity.packageId,
     identity.version,
@@ -279,7 +339,8 @@ function createRegistryReleaseLookup(
 }
 
 function classifyRecognitionState(
-  identity: PackageReleaseMarkerIdentity,
+  identity: ObservedPackageReleaseIdentity,
+  observedArtifactSha256s: ReadonlySet<string>,
   registryReleaseLookup: ReadonlyMap<string, RegistryReleaseRecognitionFact>,
 ): RecognitionState {
   const registryRelease = registryReleaseLookup.get(createRegistryReleaseKey(
@@ -296,7 +357,10 @@ function classifyRecognitionState(
   }
 
   const { artifactSha256 } = registryRelease;
-  if (!artifactSha256.startsWith(identity.artifactSha256Prefix)) {
+  if (
+    !artifactSha256.startsWith(identity.artifactSha256Prefix)
+    || [...observedArtifactSha256s].some((observed) => observed !== artifactSha256)
+  ) {
     return Object.freeze({
       status: 'artifact-mismatch',
       artifactSha256: null,
@@ -436,7 +500,7 @@ function isRecognizedReleaseCoveredByLedgerPackage(
 }
 
 /**
- * Proves that one Ledger package still has the same complete physical marker
+ * Proves that one Ledger package still has the same complete physical identity
  * inventory. This is stricter than release recognition: missing markers or a
  * sibling physical release must not silently turn a Ledger-owned package into
  * a partial apply source.
@@ -462,7 +526,7 @@ export function isWorkshopTavernLedgerPackageInventoryExactV1(
 /**
  * Proves that every recognized physical release and entry is covered by one
  * exact current Ledger package identity. Ledger packages with no physical
- * marker are intentionally allowed so verified recovery can restore them.
+ * identity are intentionally allowed so verified recovery can restore them.
  */
 export function isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
   snapshot: LocalSnapshotV1,
@@ -490,7 +554,9 @@ export function isWorkshopTavernRecognizedInventoryCoveredByLedgerV1(
 /**
  * Recovers exact installed PackageRelease identities from a bounded local
  * snapshot against one already verified and session-fixed Registry Index.
- * Human titles and malformed marker-like strings are deliberately ignored.
+ * Tavern managed identities are checked against their captured Ledger before
+ * grouping. Unmanaged entries and raw JSON keep the shipped marker reader;
+ * human titles and malformed marker-like strings are deliberately ignored.
  */
 export function recognizeInstalledPackageReleases(
   snapshot: LocalSnapshotV1,
@@ -507,11 +573,16 @@ export function recognizeInstalledPackageReleases(
     if (!group) {
       group = {
         identity: observation.identity,
+        artifactSha256s: new Set(),
         entries: new Map(),
         diagnosticCodes: new Set(),
       };
       groupsByKey.set(key, group);
     }
+    if (observation.artifactSha256 !== null) {
+      group.artifactSha256s.add(observation.artifactSha256);
+    }
+    for (const code of observation.diagnosticCodes) group.diagnosticCodes.add(code);
     const sources = group.entries.get(observation.entryId) ?? [];
     sources.push(observation.source);
     group.entries.set(observation.entryId, sources);
@@ -526,7 +597,11 @@ export function recognizeInstalledPackageReleases(
   );
 
   const releases = groups.map((group): InstalledPackageReleaseRecognitionV1 => {
-    const state = classifyRecognitionState(group.identity, registryReleaseLookup);
+    const state = classifyRecognitionState(
+      group.identity,
+      group.artifactSha256s,
+      registryReleaseLookup,
+    );
     if (state.status === 'not-in-snapshot') {
       group.diagnosticCodes.add('PACKAGE_RELEASE_NOT_IN_SNAPSHOT');
     } else if (state.status === 'artifact-mismatch') {

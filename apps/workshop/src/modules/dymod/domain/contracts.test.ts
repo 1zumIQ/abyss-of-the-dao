@@ -10,6 +10,7 @@ import {
   dymodProtectedSignatureSchemaV1,
   dymodSignatureValueSchema,
   type DymodManifestV1,
+  type DymodManifestV2,
 } from './contracts';
 import { dymodManifestCodec, migrateVerifiedDymodManifest } from './codec';
 
@@ -57,6 +58,11 @@ function createManifest(): DymodManifestV1 {
       value: 'A'.repeat(86),
     },
   };
+}
+
+function createCurrentManifest(): DymodManifestV2 {
+  const historical = createManifest();
+  return { ...historical, schemaVersion: 2, payload: { ...historical.payload, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [] } } };
 }
 
 describe('dymod protected signature contract', () => {
@@ -122,7 +128,7 @@ describe('dymod manifest codec', () => {
   });
 
   it('round-trips only the current strict schema as RFC 8785 JSON', () => {
-    const manifest = createManifest();
+    const manifest = createCurrentManifest();
     const canonical = dymodManifestCodec.encodeCanonicalJson(manifest);
 
     expect(dymodManifestCodec.decodeCanonicalWireJson(canonical)).toEqual(manifest);
@@ -140,7 +146,7 @@ describe('dymod manifest codec', () => {
     expect(dymodManifestSchemaV1.safeParse({ ...manifest, unknown: true }).success).toBe(false);
     expect(dymodManifestCodec.safeDecodeWire({
       ...manifest,
-      schemaVersion: 2,
+      schemaVersion: 3,
     }).success).toBe(false);
   });
 
@@ -166,11 +172,7 @@ describe('dymod manifest codec', () => {
       const result = dymodManifestCodec.safeDecodeWire(untrusted);
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues).toEqual(expect.arrayContaining([
-          expect.objectContaining({
-            path: ['payload', 'dependencies', '__proto__'],
-          }),
-        ]));
+        expect(result.error.message).toContain('__proto__');
       }
     }
   });

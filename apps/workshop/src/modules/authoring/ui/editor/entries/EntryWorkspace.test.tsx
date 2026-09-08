@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,6 +11,7 @@ import {
   createDraftEntry,
   type WorkshopAuthoringEntryListV1,
   type WorkshopAuthoringEntryReadModelV1,
+  type WorkshopAuthoringEditorRelationsV1,
 } from '@/modules/authoring/domain';
 
 import {
@@ -33,6 +36,7 @@ const api = vi.hoisted(() => ({
   convertEntry: vi.fn(),
   createEntry: vi.fn(),
   deleteEntry: vi.fn(),
+  deleteEntries: vi.fn(),
   draftAssetPreviewPath: vi.fn((target: {
     draftId: string;
     assetId: string;
@@ -43,6 +47,7 @@ const api = vi.hoisted(() => ({
   getAssets: vi.fn(),
   getEntry: vi.fn(),
   getEntryList: vi.fn(),
+  getRelationsSection: vi.fn(),
   importEntries: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
@@ -50,6 +55,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../api/entries', () => api);
+vi.mock('../../api/relations', () => ({ getRelationsSection: api.getRelationsSection }));
 vi.mock('../../api/assets', () => ({
   getAssets: api.getAssets,
 }));
@@ -215,27 +221,30 @@ function CoordinatorProbe() {
 }
 
 function renderWorkspace(options: Readonly<{
+  editable?: boolean;
   initialEntry?: WorkshopAuthoringEntryReadModelV1 | null;
   initialList?: WorkshopAuthoringEntryListV1;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
 }> = {}) {
   const initialList = options.initialList ?? entryList();
   return render(
-    <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
-      <EntryWorkspace
-        assets={{ draftId, revision: initialList.revision, assets: [] }}
-        editable
-        initialEntry={options.initialEntry ?? null}
-        initialList={initialList}
-      />
-      <CoordinatorProbe />
-      <AutosaveStatus compact />
-      {options.onNavigate ? (
-        <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
-          基本信息
-        </a>
-      ) : null}
-    </DraftEditorProvider>,
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
+        <EntryWorkspace
+          assets={{ draftId, revision: initialList.revision, assets: [] }}
+          editable={options.editable ?? true}
+          initialEntry={options.initialEntry ?? null}
+          initialList={initialList}
+        />
+        <CoordinatorProbe />
+        <AutosaveStatus compact />
+        {options.onNavigate ? (
+          <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
+            基本信息
+          </a>
+        ) : null}
+      </DraftEditorProvider>
+    </SWRConfig>,
   );
 }
 
@@ -257,6 +266,7 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 
 beforeEach(() => {
   api.authoringIssues = [];
+  api.getRelationsSection.mockResolvedValue({ draftId, revision: 1, dependencies: {}, conflicts: {} });
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
   api.importEntries.mockResolvedValue({ revision: 2, changed: true });
@@ -270,12 +280,177 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('EntryWorkspace ordering coordination', () => {
-  it('guides enabled characters to their dependency settings', async () => {
+describe('EntryWorkspace bulk deletion', () => {
+  it('selects only visible entries and clears selection when filters change', async () => {
     const user = userEvent.setup();
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    const selectAll = screen.getByRole('checkbox', { name: '全选当前结果' });
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    expect(selectAll).toBePartiallyChecked();
+    await user.click(selectAll);
+    expect(screen.getByRole('button', { name: '删除所选（5）' })).toBeEnabled();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '条目类型筛选' }), 'regex');
+    expect(screen.getByRole('button', { name: '删除所选（0）' })).toBeDisabled();
+    await user.click(selectAll);
+    expect(screen.getByRole('button', { name: '删除所选（2）' })).toBeEnabled();
+    await user.type(screen.getByRole('textbox', { name: '搜索条目' }), 'Regex A');
+    expect(screen.getByRole('button', { name: '删除所选（0）' })).toBeDisabled();
+    await user.click(selectAll);
+    expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeEnabled();
+    await user.clear(screen.getByRole('textbox', { name: '搜索条目' }));
+    expect(selectAll).not.toBeChecked();
+  });
+
+  it('keeps selection on cancelled confirmation and restores focus on exit', async () => {
+    const user = userEvent.setup();
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    const remove = screen.getByRole('button', { name: '删除所选（1）' });
+    await user.click(remove);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(screen.getByRole('checkbox', { name: '选择 A' })).toBeChecked();
+    expect(api.deleteEntries).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '退出批量选择' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '批量选择' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: '下移 A' })).toBeEnabled();
+  });
+
+  it('saves the current entry and ordering before deleting multiple entries once', async () => {
+    const user = userEvent.setup();
+    const remaining = initialEntries.filter(({ entryId }) => entryId !== entryA && entryId !== regexA);
+    api.getEntryList.mockResolvedValue(entryList(4, remaining));
+    api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
+    api.reorderEntries.mockResolvedValue({ revision: 3, changed: true });
+    api.deleteEntries.mockResolvedValue({ revision: 4, changed: true });
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    fireEvent.change(screen.getByRole('textbox', { name: '世界书名称' }), { target: { value: 'Changed A' } });
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    expect(screen.queryByRole('textbox', { name: '世界书名称' })).not.toBeInTheDocument();
+    expect(new URL(window.location.href).searchParams.has('entry')).toBe(false);
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 Regex A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（2）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 2 个条目' }));
+
+    await waitFor(() => expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('已删除 2 个条目'));
+    expect(api.deleteEntries).toHaveBeenCalledExactlyOnceWith({ draftId, expectedRevision: 3, entryIds: [entryA, regexA] });
+    expect(screen.queryByRole('button', { name: /^世界书A$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /世界书C/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '批量选择' })).toHaveFocus());
+  });
+
+  it('locks collection controls until the mutation and reload finish', async () => {
+    const user = userEvent.setup();
+    const response = deferred<{ revision: number; changed: boolean }>();
+    api.deleteEntries.mockReturnValue(response.promise);
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '删除 1 个条目' }));
+    expect(within(dialog).getByRole('button', { name: '删除 1 个条目' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '搜索条目', hidden: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '退出批量选择', hidden: true })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await act(async () => response.resolve({ revision: 2, changed: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('retains selection and displays a failed deletion before allowing retry', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockRejectedValueOnce(new Error('删除服务暂时不可用'));
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('无法删除所选条目'))).toBe(true);
+    expect(screen.getByRole('checkbox', { name: '选择 A' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeEnabled();
+  });
+
+  it.each(['unavailable', 'stale revision'])('reports a committed deletion with a %s reload and blocks further writes', async (failure) => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
+    if (failure === 'stale revision') api.getEntryList.mockResolvedValue(entryList(1));
+    else api.getEntryList.mockRejectedValue(new Error('列表不可用'));
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
+    await waitFor(() => expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('删除已完成'));
+    expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('重新载入');
+    expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '新条目名称' })).toBeDisabled();
+    expect(api.deleteEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer deletion for read-only drafts', () => {
+    renderWorkspace({ editable: false });
+    expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
+  });
+
+  it('keeps the current editor open if its pending changes cannot be saved', async () => {
+    const user = userEvent.setup();
+    api.updateEntry.mockRejectedValue(new Error('Save unavailable'));
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    fireEvent.change(screen.getByRole('textbox', { name: '世界书名称' }), { target: { value: '未保存内容' } });
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    expect(screen.getByRole('textbox', { name: '世界书名称' })).toHaveValue('未保存内容');
+    expect(screen.queryByRole('checkbox', { name: '全选当前结果' })).not.toBeInTheDocument();
+    expect(api.deleteEntries).not.toHaveBeenCalled();
+  });
+
+  it('requires a reload after a revision conflict without retrying the deletion', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockRejectedValue(new DraftRevisionConflictError());
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: '选择 A' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '删除所选（1）' })).toBeDisabled();
+    expect(api.deleteEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to an accessible empty list after deleting the final entries', async () => {
+    const user = userEvent.setup();
+    api.deleteEntries.mockResolvedValue({ revision: 2, changed: true });
+    api.getEntryList.mockResolvedValue(entryList(2, []));
+    renderWorkspace();
+    await user.click(screen.getByRole('button', { name: '批量选择' }));
+    await user.click(screen.getByRole('checkbox', { name: '全选当前结果' }));
+    await user.click(screen.getByRole('button', { name: '删除所选（5）' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 5 个条目' }));
+    await screen.findByText('没有匹配的条目。');
+    expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('complementary')).toHaveFocus());
+    expect(screen.getByRole('textbox', { name: '新条目名称' })).toBeEnabled();
+  });
+});
+
+describe('EntryWorkspace ordering coordination', () => {
+  it('guides enabled characters only after confirming the missing dependency', async () => {
+    const user = userEvent.setup();
+    const response = deferred<WorkshopAuthoringEditorRelationsV1>();
+    api.getRelationsSection.mockReturnValue(response.promise);
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
 
-    expect(screen.getByRole('link', { name: '设置角色池依赖' })).toHaveAttribute(
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    await act(async () => response.resolve({ draftId, revision: 1, dependencies: {}, conflicts: {} }));
+    expect(await screen.findByRole('link', { name: '设置角色池依赖' })).toHaveAttribute(
       'href',
       `/workshop/drafts/${draftId}/relations`,
     );
@@ -283,6 +458,43 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.click(screen.getByRole('checkbox', { name: '启用条目' }));
 
     expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+  });
+
+  it('does not show a missing-dependency notice after the component was added', async () => {
+    const response = deferred<WorkshopAuthoringEditorRelationsV1>();
+    api.getRelationsSection.mockReturnValue(response.promise);
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+
+    await act(async () => response.resolve({
+      draftId,
+      revision: 1,
+      dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^5.3.0' },
+      conflicts: {},
+    }));
+
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/启用的角色条目需要/u)).not.toBeInTheDocument();
+  });
+
+  it('does not apply editable-draft dependency advice to a read-only character', () => {
+    renderWorkspace({ editable: false, initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    expect(screen.queryByRole('link', { name: '设置角色池依赖' })).not.toBeInTheDocument();
+  });
+
+  it('keeps character naming guidance inside the accessible help hint', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
+    expect(screen.queryByText(/请直接填写角色姓名/u)).not.toBeInTheDocument();
+
+    const help = screen.getByRole('button', { name: '查看角色名称说明' });
+    await user.click(help);
+    const guidance = screen.getByRole('dialog', { name: '角色名称说明' });
+    expect(guidance).toHaveTextContent('英文下划线');
+    expect(guidance).toHaveTextContent('扩展角色：');
+    expect(guidance).toHaveTextContent('·');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '角色名称说明' })).not.toBeInTheDocument();
+    await waitFor(() => expect(help).toHaveFocus());
   });
 
   it('returns from content preview and focuses source when its issue is selected', async () => {
@@ -321,17 +533,14 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.tab();
 
     expect(within(editor).getByRole('status')).toBeInTheDocument();
+    expect(within(editor).getByRole('status')).toHaveTextContent('点击问题');
+    expect(within(editor).getByRole('status')).toHaveTextContent('版本与提交');
   });
 
   it.each(['扩展角色:雪', '角色详情：雪', '雪_夜'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
     const displayName = screen.getByRole('textbox', { name: '角色名称' });
-
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('扩展角色：'));
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('角色详情：'));
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('英文下划线'));
-    expect(displayName).toHaveAccessibleDescription(expect.stringContaining('·'));
 
     await user.clear(displayName);
     await user.type(displayName, invalidName);

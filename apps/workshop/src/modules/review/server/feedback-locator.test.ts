@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
   validationLocatorSchemaV1,
 } from '@/modules/content/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 
 import { resolveReviewFeedbackLocator } from './feedback-locator';
@@ -17,9 +17,9 @@ import {
   reviewTestIds,
 } from './test-fixtures';
 
-function contentFixture(): SubmissionContentDataV1 {
+function contentFixture(): SubmissionContentDataV2 {
   const assetSource = reviewPrivateAssetSource();
-  const draft = authoringDraftDataSchemaV1.parse({
+  const draft = authoringDraftDataSchemaV2.parse({
     ...createReviewTestDraft(),
     conflicts: { 'dlc:daoyuan.rain': '^1.0.0' },
     readme: 'Snow\nfield',

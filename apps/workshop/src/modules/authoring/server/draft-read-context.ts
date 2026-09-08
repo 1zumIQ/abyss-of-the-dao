@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain/draft';
+import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
@@ -81,7 +81,7 @@ export type AuthoringDraftContextRow = Readonly<{
 export type LoadedAuthoringDraftContext = Readonly<{
   actor: WorkshopActor;
   row: AuthoringDraftContextRow;
-  draft: AuthoringDraftDataV1;
+  draft: AuthoringDraftDataV2;
 }>;
 
 export function authoringReadIntegrityFailure(message: string): never {
@@ -137,7 +137,7 @@ async function decodeDraft(
     baseContentHash: string;
     basePayloadBytes: number;
   }>,
-): Promise<AuthoringDraftDataV1> {
+): Promise<AuthoringDraftDataV2> {
   try {
     return (await readMaterializedAuthoringDraft(transaction, row)).data;
   } catch {

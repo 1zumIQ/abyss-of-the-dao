@@ -1,3 +1,4 @@
+import { verifyWorkshopEd25519Signature } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import {
   RegistrySnapshotDescriptorSchemaVersion,
   createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1 as createSharedRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
@@ -168,26 +169,12 @@ export async function verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
     throw new RegistrySnapshotSignatureVerificationError();
   }
 
-  try {
-    const publicKey = await globalThis.crypto.subtle.importKey(
-      'raw',
-      Uint8Array.from(verificationKey.rawPublicKey).buffer,
-      { name: 'Ed25519' },
-      false,
-      ['verify'],
-    );
-    const protectedBytes = createRegistrySnapshotProtectedSignatureBytesV1(descriptor).bytes;
-    const valid = await globalThis.crypto.subtle.verify(
-      { name: 'Ed25519' },
-      publicKey,
-      Uint8Array.from(signature).buffer,
-      Uint8Array.from(protectedBytes).buffer,
-    );
-    if (!valid) throw new RegistrySnapshotSignatureVerificationError();
-  } catch (error) {
-    if (error instanceof RegistrySnapshotSignatureVerificationError) throw error;
-    throw new RegistrySnapshotSignatureVerificationError();
-  }
+  const valid = await verifyWorkshopEd25519Signature({
+    publicKeyBytes: verificationKey.rawPublicKey,
+    signatureBytes: signature,
+    protectedBytes: createRegistrySnapshotProtectedSignatureBytesV1(descriptor).bytes,
+  });
+  if (!valid) throw new RegistrySnapshotSignatureVerificationError();
 
   return descriptor;
 }

@@ -1,12 +1,12 @@
 import {
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  authoringDraftDataSchemaV2,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 
 export const WORKSHOP_INITIAL_RELEASE_VERSION = '1.0.0' as const;
 
-export function createBlankAuthoringDraft(displayName: string): AuthoringDraftDataV1 {
-  return authoringDraftDataSchemaV1.parse({
+export function createBlankAuthoringDraft(displayName: string): AuthoringDraftDataV2 {
+  return authoringDraftDataSchemaV2.parse({
     version: WORKSHOP_INITIAL_RELEASE_VERSION,
     displayName,
     summary: '',
@@ -14,10 +14,12 @@ export function createBlankAuthoringDraft(displayName: string): AuthoringDraftDa
     dependencies: {},
     conflicts: {},
     entries: {},
+    openingPresets: {},
     ordering: {
       worldbookOrder: [],
       regexOrder: [],
       styleOrder: [],
+      openingPresetOrder: [],
     },
     readme: null,
     styles: {},

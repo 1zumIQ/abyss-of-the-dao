@@ -3,13 +3,14 @@
 import { ReviewBadge as Badge } from './ReviewBadge';
 import { reviewEntryTypeLabels } from './ReviewEntryView';
 import { ReviewIdentifier } from './ReviewIdentifier';
+import { StructuredData } from './StructuredData';
 
 import type { ReactNode } from 'react';
 
 import type {
-  ReviewSubmissionDetailTransportV1,
-  ReviewSubmissionSectionQueryV1,
-  ReviewSubmissionSectionTransportV1,
+  ReviewSubmissionDetailTransportV2,
+  ReviewSubmissionSectionQueryV2,
+  ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
 import { workshopPackageTagLabel } from '@/modules/content/domain/package-tags';
 import {
@@ -19,11 +20,11 @@ import {
 
 export interface SubmissionContentProps {
   submissionId: string;
-  summary: ReviewSubmissionDetailTransportV1['contentSummary'];
-  section?: ReviewSubmissionSectionTransportV1 | null;
+  summary: ReviewSubmissionDetailTransportV2['contentSummary'];
+  section?: ReviewSubmissionSectionTransportV2 | null;
   onSelectSection: ReviewSectionSelect;
   renderEntry: (
-    section: Extract<ReviewSubmissionSectionTransportV1, { kind: 'entry' }>,
+    section: Extract<ReviewSubmissionSectionTransportV2, { kind: 'entry' }>,
   ) => ReactNode;
 }
 
@@ -35,7 +36,7 @@ function Pagination({
   onSelectSection: ReviewSectionSelect;
   submissionId: string;
   section: Extract<
-    ReviewSubmissionSectionTransportV1,
+    ReviewSubmissionSectionTransportV2,
     { nextOffset: number | null }
   >;
 }>) {
@@ -62,9 +63,39 @@ function SelectedSection({
   onSelectSection: ReviewSectionSelect;
   renderEntry: SubmissionContentProps['renderEntry'];
   submissionId: string;
-  section: ReviewSubmissionSectionTransportV1;
+  section: ReviewSubmissionSectionTransportV2;
 }>) {
   switch (section.kind) {
+    case 'opening-presets':
+      return (
+        <div className="c-review-subsection">
+          <h3>开局预设</h3>
+          {section.items.length === 0 ? <p className="c-review-empty">本次提交没有开局预设。</p> : (
+            <ul className="c-review-list">
+              {section.items.map((preset) => (
+                <li className="c-review-list__row" key={preset.entryId}>
+                  <ReviewSectionLink onSelectSection={onSelectSection} submissionId={submissionId} query={{ kind: 'opening-preset', entryId: preset.entryId }}>
+                    {preset.displayName}
+                  </ReviewSectionLink>
+                  <Badge variant="outline">{preset.scope === 'complete' ? '完整开局' : '局部组合'}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    case 'opening-preset':
+      return (
+        <article className="c-review-card" id={`review-opening-${section.entryId}`}>
+          <header className="c-review-card__head">
+            <h3>{section.preset.displayName}</h3>
+            <Badge variant="outline">{section.preset.scope === 'complete' ? '完整开局' : '局部组合'}</Badge>
+          </header>
+          {section.preset.scope === 'complete' ? <p>模式：{({ simple: '简单', normal: '普通', hard: '困难' })[section.preset.values.mode]}</p> : null}
+          <p className="c-review-note">以下为本次提交的完整预设字段，包含人物、修行与开场设置。</p>
+          <StructuredData value={section.preset.values} label={`${section.preset.displayName}完整预设正文`} />
+        </article>
+      );
     case 'package':
       return (
         <dl className="c-facts" id="review-package">
@@ -277,7 +308,7 @@ export function SubmissionContent({
 }: SubmissionContentProps) {
   const chips: readonly Readonly<{
     label: string;
-    query: ReviewSubmissionSectionQueryV1;
+    query: ReviewSubmissionSectionQueryV2;
     count?: number;
   }>[] = [
     { label: '作品信息', query: { kind: 'package' } },
@@ -287,6 +318,7 @@ export function SubmissionContent({
       count: summary.dependencyCount + summary.conflictCount,
     },
     { label: '条目', query: { kind: 'entries', offset: 0 }, count: summary.entryCount },
+    ...(summary.openingPresetCount > 0 ? [{ label: '开局预设', query: { kind: 'opening-presets', offset: 0 } as const, count: summary.openingPresetCount }] : []),
     ...(summary.hasReadme
       ? [{ label: 'README', query: { kind: 'readme' } as const }]
       : []),
@@ -307,6 +339,8 @@ export function SubmissionContent({
   ];
   const activeKind = section?.kind === 'entry'
     ? 'entries'
+    : section?.kind === 'opening-preset'
+      ? 'opening-presets'
     : section?.kind === 'style'
       ? 'styles'
       : (section?.kind ?? null);

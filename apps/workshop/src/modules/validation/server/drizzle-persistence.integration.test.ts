@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
+  authoringDraftDataSchemaV2,
 } from '@/modules/content/domain';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -123,12 +123,13 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
     { length: 16 },
     (_, index) => `assets/quota${index}.css`,
   );
-  const baseDraft = authoringDraftDataSchemaV1.parse({
+  const baseDraft = authoringDraftDataSchemaV2.parse({
     ...createValidValidationDraft(),
     displayName: 'Quota filler',
     summary: 'Consumes the remaining unpublished-content quota in this fixture.',
     entries: {},
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [],
       regexOrder: [],
       styleOrder: stylePaths,
@@ -151,7 +152,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
     remainingBytes -= byteLength;
     return [path, 'x'.repeat(byteLength)];
   }));
-  const draft = authoringDraftDataSchemaV1.parse({ ...baseDraft, styles });
+  const draft = authoringDraftDataSchemaV2.parse({ ...baseDraft, styles });
   const envelope = authoringDraftCodec.encode(draft);
   const encoded = sha256CanonicalJson(envelope);
   const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
@@ -1782,7 +1783,7 @@ describe('Drizzle Workshop validation persistence', () => {
     });
     const usedAssetKey = `asset_${usedAssetId}`;
     const unusedAssetKey = `asset_${unusedAssetId}`;
-    const draft = authoringDraftDataSchemaV1.parse({
+    const draft = authoringDraftDataSchemaV2.parse({
       ...createValidValidationDraft(),
       readme: '![Snow](assets/snow.webp)',
       assets: {

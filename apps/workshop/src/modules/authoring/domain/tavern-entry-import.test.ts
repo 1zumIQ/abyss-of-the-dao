@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV1 } from '@/modules/content/domain';
+import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
@@ -54,7 +54,7 @@ function currentDraft() {
     { type: 'regex', label: 'Existing regex' },
     identities([existingRegexEntryId], [existingRegexId]),
   );
-  return authoringDraftDataSchemaV1.parse({
+  return authoringDraftDataSchemaV2.parse({
     ...regex.draft,
     readme: '# Keep me',
     styles: { 'assets/winter.css': '.snow {}' },
@@ -166,7 +166,7 @@ describe('Tavern entry import mutation', () => {
         worldbook: { comment: '人物详情: 楚瑶 ' },
       },
     });
-    expect(authoringDraftDataSchemaV1.safeParse(imported.draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV2.safeParse(imported.draft).success).toBe(true);
   });
 
   it('replaces only entries and ordering while resolving duplicate Regex IDs', () => {
@@ -198,6 +198,7 @@ describe('Tavern entry import mutation', () => {
     ]);
     expect(imported.createdEntryIds).toEqual([importedEntryA, importedEntryB]);
     expect(imported.draft.ordering).toEqual({
+      openingPresetOrder: [],
       worldbookOrder: [],
       regexOrder: [importedEntryA, importedEntryB],
       styleOrder: ['assets/winter.css'],

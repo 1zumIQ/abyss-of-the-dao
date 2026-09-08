@@ -1,6 +1,7 @@
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import semver from 'semver';
 import { z } from 'zod';
+import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
 
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopPackageTagsSchema } from '../workshop-package-tags';
@@ -29,7 +30,7 @@ export const workshopDymodAssetIdSchemaV1 = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
 );
 
-export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_DYMOD_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_SIGNATURE_CONTEXT =
   'daoyuan.workshop.dymod' as const;
@@ -203,7 +204,10 @@ export const workshopDymodManifestPayloadSchemaV1 = z.strictObject({
     ),
   blobs: z.array(manifestBlobSchema)
     .max(WORKSHOP_DYMOD_LIMITS.imageCount),
-}).superRefine((payload, context) => {
+}).superRefine(validateManifestRelations);
+
+type ManifestRelations = { package: { id: string }; dependencies: Record<string, string>; conflicts: Record<string, string> };
+function validateManifestRelations(payload: ManifestRelations, context: z.RefinementCtx): void {
   if (
     Object.hasOwn(payload.dependencies, payload.package.id)
     || Object.hasOwn(payload.conflicts, payload.package.id)
@@ -223,10 +227,11 @@ export const workshopDymodManifestPayloadSchemaV1 = z.strictObject({
       });
     }
   }
-});
+}
+
 
 export const workshopDymodManifestSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(WORKSHOP_DYMOD_SCHEMA_VERSION),
+  schemaVersion: z.literal(1),
   payload: workshopDymodManifestPayloadSchemaV1,
   signature: z.strictObject({
     algorithm: z.literal('Ed25519'),
@@ -237,7 +242,7 @@ export const workshopDymodManifestSchemaV1 = z.strictObject({
 
 export const workshopDymodProtectedSignatureSchemaV1 = z.strictObject({
   context: z.literal(WORKSHOP_DYMOD_SIGNATURE_CONTEXT),
-  schemaVersion: z.literal(WORKSHOP_DYMOD_SCHEMA_VERSION),
+  schemaVersion: z.literal(1),
   algorithm: z.literal('Ed25519'),
   keyId: keyIdSchema,
   payload: workshopDymodManifestPayloadSchemaV1,
@@ -306,7 +311,7 @@ const releaseAssetSchema = z.strictObject({
   }
 });
 
-export const workshopReleaseDocumentSchemaV1 = z.strictObject({
+const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
   package: workshopDymodPackageIdentitySchemaV1,
   summary: packageSummarySchema,
@@ -333,8 +338,11 @@ export const workshopReleaseDocumentSchemaV1 = z.strictObject({
     .refine(
       (assets) => Object.keys(assets).length <= WORKSHOP_DYMOD_LIMITS.imageCount,
     ),
-}).superRefine((document, context) => {
-  if (Object.keys(document.dependencies).length === 0) {
+});
+
+type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumentBaseSchemaV1>, 'schemaVersion'> & { openingPresets?: Record<string, unknown>; ordering: z.infer<typeof workshopReleaseDocumentBaseSchemaV1>['ordering'] & { openingPresetOrder?: string[] } };
+function validateReleaseDocumentRefinementInput(document: ReleaseDocumentRefinementInput, context: z.RefinementCtx): void {
+  if (Object.keys(document.dependencies).length === 0 && Object.keys(document.entries).length > 0) {
     context.addIssue({
       code: 'custom',
       path: ['dependencies'],
@@ -404,10 +412,44 @@ export const workshopReleaseDocumentSchemaV1 = z.strictObject({
       message: 'Release asset paths must be unique',
     });
   }
-});
+}
 
-export const workshopReleaseDocumentPersistedSchema =
-  workshopReleaseDocumentSchemaV1;
+export const workshopReleaseDocumentSchemaV1 = workshopReleaseDocumentBaseSchemaV1.superRefine(validateReleaseDocumentRefinementInput);
+
+export const workshopDymodManifestPayloadSchemaV2 = z.strictObject({
+  ...workshopDymodManifestPayloadSchemaV1.shape,
+  dependencies: relationMapSchema,
+  entries: z.record(workshopDymodEntryIdSchemaV1, manifestEntrySchema),
+  openingPresets: openingPresetContentMapSchema,
+  ordering: workshopDymodManifestPayloadSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(workshopDymodEntryIdSchemaV1) }),
+}).superRefine(validateManifestRelations).superRefine(validateOpeningContent);
+
+function validateOpeningContent(value: { entries: Record<string, unknown>; dependencies: Record<string, string>; openingPresets: Record<string, unknown>; ordering: { openingPresetOrder: string[] } }, context: z.RefinementCtx): void {
+  const presets = Object.keys(value.openingPresets);
+  const entries = Object.keys(value.entries);
+  if (entries.length + presets.length === 0) context.addIssue({ code: 'custom', path: ['openingPresets'], message: 'A package must contain runtime content or an opening preset' });
+  if (entries.length > 0 && Object.keys(value.dependencies).length === 0) context.addIssue({ code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
+  const order = value.ordering.openingPresetOrder;
+  if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(value.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
+}
+export const workshopDymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2, signature: workshopDymodManifestSchemaV1.shape.signature });
+export const workshopDymodManifestWireSchema = z.union([workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2]);
+export const workshopDymodProtectedSignatureSchemaV2 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 });
+export const workshopReleaseDocumentSchemaV2 = z.strictObject({
+  ...workshopReleaseDocumentBaseSchemaV1.shape,
+  schemaVersion: z.literal(2),
+  entries: z.record(workshopDymodEntryIdSchemaV1, releaseEntrySchema).refine((entries) => Object.keys(entries).length <= 4_096),
+  openingPresets: openingPresetContentMapSchema,
+  ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(workshopDymodEntryIdSchemaV1) }),
+}).superRefine(validateReleaseDocumentRefinementInput).superRefine(validateOpeningContent);
+export const workshopReleaseDocumentPersistedSchema = z.union([workshopReleaseDocumentSchemaV1, workshopReleaseDocumentSchemaV2]);
+export type WorkshopDymodManifestV2 = z.infer<typeof workshopDymodManifestSchemaV2>;
+export type WorkshopDymodManifestWire = z.infer<typeof workshopDymodManifestWireSchema>;
+export type WorkshopReleaseDocumentV2 = z.infer<typeof workshopReleaseDocumentSchemaV2>;
+export function normalizeWorkshopReleaseDocument(document: z.infer<typeof workshopReleaseDocumentPersistedSchema>): WorkshopReleaseDocumentV2 {
+  return document.schemaVersion === 2 ? document : { ...document, schemaVersion: 2, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } };
+}
+
 
 const rawPublicKeySchema = z.string().regex(
   /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u,
@@ -452,7 +494,7 @@ export type WorkshopDymodRegexEntryV1 = z.infer<
 export type WorkshopReleaseDocumentV1 = z.infer<
   typeof workshopReleaseDocumentSchemaV1
 >;
-export type WorkshopReleaseDocument = WorkshopReleaseDocumentV1;
+export type WorkshopReleaseDocument = WorkshopReleaseDocumentV2;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;

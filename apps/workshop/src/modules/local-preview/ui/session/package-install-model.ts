@@ -8,13 +8,16 @@ import type {
 import type {
   WorkshopPreviewPackageSelection,
 } from './package-selection';
+import {
+  availablePackageUpdateVersion,
+} from '@/modules/local-preview/ui/view-model/package-update';
 
 export type ConsumerPackageSelection = Omit<
   WorkshopPreviewPackageSelection,
   'unsupportedCard'
 >;
 
-export type PackageInstallActionIcon = 'pin' | 'pin-off';
+export type PackageInstallActionIcon = 'pin' | 'pin-off' | 'update';
 
 export type PackageInstallPrimaryAction = Readonly<{
   label: string;
@@ -147,8 +150,17 @@ export function retryAlternates(
 
 export function presentDirectoryPackageInstall(
   selection: ConsumerPackageSelection,
+  latestAvailableVersion: string | null = null,
 ): PackageInstallViewModel {
-  const statusText = describePackageInstallState(selection);
+  const updateVersion = availablePackageUpdateVersion({
+    actualVersion: selection.actualVersion,
+    proposedVersion: selection.proposedVersion,
+    latestAvailableVersion,
+  });
+  const statusText = [
+    describePackageInstallState(selection),
+    ...(updateVersion ? [`可更新至 v${updateVersion}`] : []),
+  ].join('，');
   const removed = selection.actual && !selection.proposed;
   let primary: PackageInstallPrimaryAction;
   if (removed) {
@@ -156,6 +168,13 @@ export function presentDirectoryPackageInstall(
       label: '撤销卸载',
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
+      disabled: false,
+    };
+  } else if (updateVersion !== null) {
+    primary = {
+      label: `更新至 v${updateVersion}`,
+      icon: 'update',
+      intent: Object.freeze({ operation: 'pin' as const, version: updateVersion }),
       disabled: false,
     };
   } else if (selection.hardPinned) {
@@ -188,6 +207,14 @@ export function presentDirectoryPackageInstall(
   }
 
   const secondary: PackageInstallSecondaryAction[] = [];
+  if (updateVersion !== null && selection.hardPinned) {
+    secondary.push({
+      label: '取消固定',
+      icon: 'pin-off',
+      intent: Object.freeze({ operation: 'clear' as const }),
+      tone: 'ghost',
+    });
+  }
   if (
     !selection.actual
     && (

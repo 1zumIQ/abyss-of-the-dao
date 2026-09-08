@@ -19,3 +19,7 @@ export function GET(request: Request, context: DraftEntriesRouteContext): Promis
 export function POST(request: Request, context: DraftEntriesRouteContext): Promise<Response> {
   return workshopAuthoringSectionMutationHandlers.createEntry(request, context.params);
 }
+
+export function DELETE(request: Request, context: DraftEntriesRouteContext): Promise<Response> {
+  return workshopAuthoringSectionMutationHandlers.deleteEntries(request, context.params);
+}

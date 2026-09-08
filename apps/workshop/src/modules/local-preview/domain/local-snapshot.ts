@@ -163,6 +163,7 @@ export type LocalSnapshotV1 = Readonly<{
     worldbookSources: readonly Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';
+      managed: WorkshopTavernSnapshotV1['worldbookEntries'][number]['managed'];
     }>[];
     regexSources: readonly Readonly<{
       sourceId: string;

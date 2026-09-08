@@ -13,7 +13,8 @@ import {
   WORKSHOP_DYMOD_LIMITS,
   WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
   workshopDymodProtectedSignatureSchemaV1,
-  type WorkshopDymodManifestV1,
+  workshopDymodProtectedSignatureSchemaV2,
+  type WorkshopDymodManifestWire,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from './contracts';
@@ -264,7 +265,7 @@ export const releaseIdentityRuleset = defineRuleset({
 });
 
 const manifestSignatureRule = defineRule<Readonly<{
-  manifest: WorkshopDymodManifestV1;
+  manifest: WorkshopDymodManifestWire;
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1;
 }>, TransportFinding>({
   ruleId: 'installation.archive.manifest-signature',
@@ -273,7 +274,7 @@ const manifestSignatureRule = defineRule<Readonly<{
   async evaluate({ manifest, registry }) {
     const trusted = registry.data.keys[manifest.signature.keyId];
     if (!trusted) return rejected;
-    const protectedValue = workshopDymodProtectedSignatureSchemaV1.parse({
+    const protectedValue = (manifest.schemaVersion === 1 ? workshopDymodProtectedSignatureSchemaV1 : workshopDymodProtectedSignatureSchemaV2).parse({
       context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
       schemaVersion: manifest.schemaVersion,
       algorithm: manifest.signature.algorithm,
@@ -295,7 +296,7 @@ export const manifestSignatureRuleset = defineRuleset({
 
 type ArchiveFilesInput = Readonly<{
   document: WorkshopReleaseDocument;
-  manifest: WorkshopDymodManifestV1;
+  manifest: WorkshopDymodManifestWire;
   files: ReadonlyMap<string, Uint8Array>;
 }>;
 
@@ -359,7 +360,7 @@ export const archiveFilesRuleset = defineRuleset({
 
 type SignedContentsInput = Readonly<{
   document: WorkshopReleaseDocument;
-  manifest: WorkshopDymodManifestV1;
+  manifest: WorkshopDymodManifestWire;
   entryDocuments: ReadonlyMap<string, unknown>;
   textDocuments: ReadonlyMap<string, string>;
 }>;
@@ -405,7 +406,8 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
     if (
       !sameJson(document.dependencies, manifest.payload.dependencies)
       || !sameJson(document.conflicts, manifest.payload.conflicts)
-      || !sameJson(document.ordering, manifest.payload.ordering)
+      || !sameJson(document.ordering, { ...manifest.payload.ordering, openingPresetOrder: manifest.schemaVersion === 2 ? manifest.payload.ordering.openingPresetOrder : [] })
+      || !sameJson(document.openingPresets, manifest.schemaVersion === 2 ? manifest.payload.openingPresets : {})
       || Object.keys(document.entries).length
         !== Object.keys(manifest.payload.entries).length
     ) {

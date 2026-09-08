@@ -21,7 +21,7 @@ import {
 } from '@/modules/dymod/server';
 import {
   dymodManifestCodec,
-  type DymodManifestV1,
+  type DymodManifestV2,
 } from '@/modules/dymod/domain';
 import {
   trustedCatalogSnapshotCodec,
@@ -30,7 +30,7 @@ import {
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 
 import {
@@ -64,7 +64,7 @@ export type PlannedPublicationAsset = z.infer<
 
 export type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV1>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
@@ -76,7 +76,7 @@ export type BuildPublicationArtifactInput = Readonly<{
 export type BuiltPublicationArtifact = Readonly<{
   artifactSha256: string;
   artifactByteLength: number;
-  manifest: DymodManifestV1;
+  manifest: DymodManifestV2;
   manifestSha256: string;
   manifestByteLength: number;
   get artifactBytes(): Uint8Array;
@@ -95,7 +95,7 @@ function sameHash(left: string, right: string): boolean {
 }
 
 function matchesSourceMetadata(
-  content: SubmissionContentDataV1,
+  content: SubmissionContentDataV2,
   assetId: string,
   metadata: NormalizedPrivateImageMetadataV1,
 ): boolean {
@@ -106,7 +106,7 @@ function matchesSourceMetadata(
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlanV1;
-  submissionContent: SubmissionContentDataV1;
+  submissionContent: SubmissionContentDataV2;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;

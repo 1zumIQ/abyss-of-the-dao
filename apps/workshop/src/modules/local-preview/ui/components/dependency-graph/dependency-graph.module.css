@@ -345,6 +345,15 @@
   padding: 0.3rem 0.55rem;
 }
 
+.dependencyGraphNode__update {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
 .dependencyGraphNode__action {
   width: 100%;
   height: 100%;

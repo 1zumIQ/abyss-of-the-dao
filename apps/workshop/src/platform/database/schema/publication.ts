@@ -646,7 +646,7 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
       and ${sha256Check(table.objectInventoryHash)}
       and ${sha256Check(table.buildHash)}
       and ${versionedObjectEnvelopeCheck(table.buildEnvelope)}
-      and ${table.buildEnvelope} ->> 'schemaVersion' = '1'
+      and ${table.buildEnvelope} ->> 'schemaVersion' in ('1', '2')
       and ${table.builtAt} >= ${table.createdAt}`,
   ),
   foreignKey({
@@ -858,7 +858,7 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
       'workshop_package_release_authoring_snapshots_envelope',
       sql`(
         ${versionedObjectEnvelopeCheck(table.snapshotEnvelope)}
-        and ${table.snapshotEnvelope} ->> 'schemaVersion' = '1'
+        and ${table.snapshotEnvelope} ->> 'schemaVersion' in ('1', '2')
       ) is true`,
     ),
     foreignKey({

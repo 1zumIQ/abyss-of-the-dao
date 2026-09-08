@@ -19,9 +19,9 @@ import type {
   WorkshopReviewErrorCode,
 } from '@/modules/review/domain';
 import type {
-  SubmissionContentDataV1,
+  SubmissionContentDataV2,
   ValidationExecutionReportDataV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 import type { FrozenPublicationPlanV1 } from '@/modules/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
@@ -44,9 +44,9 @@ export type ReviewSubmissionRead = Readonly<{
   queueItem: ReviewQueueItemV1;
   baseReleaseId: string | null;
   workflowStatus: string;
-  contentEnvelope: Readonly<{ schemaVersion: 1; data: SubmissionContentDataV1 }>;
-  content: SubmissionContentDataV1;
-  validationSnapshot: ValidationSnapshotDataV1;
+  contentEnvelope: Readonly<{ schemaVersion: 2; data: SubmissionContentDataV2 }>;
+  content: SubmissionContentDataV2;
+  validationSnapshot: ValidationSnapshotDataV2;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;
     data: ValidationExecutionReportDataV1 & Readonly<{

@@ -15,6 +15,21 @@ afterEach(() => {
 });
 
 describe('Workshop client data HTTP policy', () => {
+  it('keeps private reads uncached and authenticated by default', async () => {
+    const fetch = vi.fn(async () => Response.json({ value: 4 }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(requestWorkshopData(
+      '/workshop/api/test',
+      z.object({ value: z.number() }),
+    )).resolves.toEqual({ value: 4 });
+    expect(fetch).toHaveBeenCalledWith('/workshop/api/test', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+  });
+
   it('classifies expected failures without using server messages as presentation', () => {
     expect(workshopDataFailureKind(
       new WorkshopDataError('http', 'private server detail', 401),

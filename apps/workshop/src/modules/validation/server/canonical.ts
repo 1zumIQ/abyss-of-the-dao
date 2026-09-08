@@ -7,13 +7,14 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   ValidationSnapshotSchemaVersion,
+  validationSnapshotCodec,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
   validationExecutionReportCodec,
-  validationSnapshotEnvelopeSchemaV1,
-  type SubmissionContentDataV1,
+  validationSnapshotEnvelopeSchemaV2,
+  type SubmissionContentDataV2,
   type ValidationExecutionReportDataV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { cloneAndDeepFreeze } from './deep-freeze';
@@ -57,14 +58,14 @@ function equalHash(actual: string, expected: string): boolean {
 }
 
 export type EncodedValidationSnapshot = Readonly<{
-  envelope: typeof validationSnapshotEnvelopeSchemaV1['_output'];
+  envelope: typeof validationSnapshotEnvelopeSchemaV2['_output'];
   canonicalJson: string;
   snapshotHash: string;
   payloadBytes: number;
 }>;
 
 function assertValidationSnapshotCatalogIdentity(
-  envelope: typeof validationSnapshotEnvelopeSchemaV1['_output'],
+  envelope: typeof validationSnapshotEnvelopeSchemaV2['_output'],
 ): void {
   const catalogHash = sha256CanonicalJson(envelope.data.trustedCatalog).sha256;
   if (!equalHash(catalogHash, envelope.data.catalogHash)) {
@@ -73,9 +74,9 @@ function assertValidationSnapshotCatalogIdentity(
 }
 
 export function encodeValidationSnapshot(
-  snapshot: ValidationSnapshotDataV1,
+  snapshot: ValidationSnapshotDataV2,
 ): EncodedValidationSnapshot {
-  const envelope = validationSnapshotEnvelopeSchemaV1.parse({
+  const envelope = validationSnapshotEnvelopeSchemaV2.parse({
     schemaVersion: ValidationSnapshotSchemaVersion,
     data: snapshot,
   });
@@ -107,7 +108,7 @@ export function decodeValidationSnapshot(
   if (payloadBytes !== expected.payloadBytes) {
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
-  const envelope = validationSnapshotEnvelopeSchemaV1.parse(persisted);
+  const envelope = validationSnapshotCodec.decode(persisted);
   assertValidationSnapshotCatalogIdentity(envelope);
   return {
     envelope,
@@ -168,7 +169,7 @@ export function decodeValidationExecutionReport(
   );
 }
 
-export function encodeSubmissionContent(content: SubmissionContentDataV1) {
+export function encodeSubmissionContent(content: SubmissionContentDataV2) {
   const envelope = cloneAndDeepFreeze(submissionContentCodec.encode(content));
   const encoded = sha256CanonicalJson(envelope);
   return Object.freeze({
@@ -180,7 +181,7 @@ export function encodeSubmissionContent(content: SubmissionContentDataV1) {
 }
 
 export function encodeSubmissionReviewQueueSummary(
-  content: SubmissionContentDataV1,
+  content: SubmissionContentDataV2,
 ) {
   const envelope = cloneAndDeepFreeze(submissionReviewQueueSummaryCodec.encode({
     packageId: content.package.id,

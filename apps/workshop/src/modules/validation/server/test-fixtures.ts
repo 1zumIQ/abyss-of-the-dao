@@ -4,8 +4,8 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  authoringDraftDataSchemaV2,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import {
   trustedCatalogSnapshotCodec,
@@ -13,9 +13,9 @@ import {
   type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 import {
-  validationSnapshotDataSchemaV1,
+  validationSnapshotDataSchemaV2,
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { sha256CanonicalJson } from './canonical';
@@ -81,8 +81,8 @@ function validWorldbook() {
   };
 }
 
-export function createValidValidationDraft(): AuthoringDraftDataV1 {
-  return authoringDraftDataSchemaV1.parse({
+export function createValidValidationDraft(): AuthoringDraftDataV2 {
+  return authoringDraftDataSchemaV2.parse({
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -99,7 +99,9 @@ export function createValidValidationDraft(): AuthoringDraftDataV1 {
         },
       },
     },
+    openingPresets: {},
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [validationTestIds.entryId],
       regexOrder: [],
       styleOrder: [],
@@ -159,17 +161,17 @@ export function privateAssetSource(
 }
 
 export function createValidValidationSnapshot(options: Readonly<{
-  draft?: AuthoringDraftDataV1;
+  draft?: AuthoringDraftDataV2;
   catalog?: TrustedCatalogSnapshotDataV1;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
-  baseRelease?: ValidationSnapshotDataV1['baseRelease'];
-}> = {}): ValidationSnapshotDataV1 {
-  const draft = authoringDraftDataSchemaV1.parse(options.draft ?? createValidValidationDraft());
+  baseRelease?: ValidationSnapshotDataV2['baseRelease'];
+}> = {}): ValidationSnapshotDataV2 {
+  const draft = authoringDraftDataSchemaV2.parse(options.draft ?? createValidValidationDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createValidTrustedCatalog(),
   );
-  return validationSnapshotDataSchemaV1.parse({
+  return validationSnapshotDataSchemaV2.parse({
     packageRecordId: validationTestIds.packageRecordId,
     packageId: validationTestIds.packageId,
     packageType: 'mod',

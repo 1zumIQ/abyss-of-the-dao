@@ -34,13 +34,16 @@ import {
   DymodContentCompilerProfileSchemaVersion,
   dymodContentCompilerProfileSchemaV1,
   manifestPayloadSchemaV1,
+  manifestPayloadSchemaV2,
   type DymodContentCompilerProfileV1,
   type DymodEntryDocumentV1,
 } from '@/modules/dymod/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
   submissionContentDataSchemaV1,
-  type SubmissionContentDataV1,
+  submissionContentDataSchemaV2,
+  submissionContentCodec,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 
 const README_PATH = 'README.md';
@@ -49,7 +52,7 @@ const UTF8_ENCODER = new TextEncoder();
 const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
 
 export const compileDymodContentInputSchema = z.strictObject({
-  submissionContent: submissionContentDataSchemaV1,
+  submissionContent: z.union([submissionContentDataSchemaV2, submissionContentDataSchemaV1.transform((data) => submissionContentCodec.decode({ schemaVersion: 1, data }).data)]),
   verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
 });
 
@@ -63,7 +66,7 @@ export type CompileDymodContentOptions = Readonly<{
 }>;
 
 export type DymodManifestPayloadSourceV1 = Omit<
-  z.infer<typeof manifestPayloadSchemaV1>,
+  z.infer<typeof manifestPayloadSchemaV2>,
   'files'
 >;
 
@@ -73,7 +76,7 @@ export type CompiledDymodContentFile = Readonly<{
 }>;
 
 export type CompiledDymodPublishedEntry = Readonly<{
-  type: SubmissionContentDataV1['entries'][string]['type'];
+  type: SubmissionContentDataV2['entries'][string]['type'];
   defaultEnabled: boolean;
   content: DymodEntryDocumentV1;
 }>;
@@ -148,7 +151,7 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
-function assertOrdering(content: SubmissionContentDataV1): void {
+function assertOrdering(content: SubmissionContentDataV2): void {
   const worldbookEntryIds = sortedEntries(content.entries)
     .filter(([, entry]) => entry.type !== 'regex')
     .map(([entryId]) => entryId);
@@ -159,13 +162,14 @@ function assertOrdering(content: SubmissionContentDataV1): void {
     !sameExactMembers(content.ordering.worldbookOrder, worldbookEntryIds)
     || !sameExactMembers(content.ordering.regexOrder, regexEntryIds)
     || !sameExactMembers(content.ordering.styleOrder, Object.keys(content.styles))
+    || !sameExactMembers(content.ordering.openingPresetOrder, Object.keys(content.openingPresets))
   ) {
     throw new DymodContentCompilerError('ORDERING_INVALID');
   }
 }
 
 function samePublicMetadata(
-  asset: SubmissionContentDataV1['assets'][string],
+  asset: SubmissionContentDataV2['assets'][string],
   blob: VerifiedPublicBlob,
 ): boolean {
   return asset.blobId === blob.blobId
@@ -178,7 +182,7 @@ function samePublicMetadata(
 }
 
 function buildAssetClosure(
-  content: SubmissionContentDataV1,
+  content: SubmissionContentDataV2,
   publicBlobs: readonly VerifiedPublicBlob[],
 ): Readonly<{
   assetsById: ReadonlyMap<string, ResolvedAsset>;
@@ -345,19 +349,19 @@ function compileCss(
   }
 }
 
-function entryPath(type: SubmissionContentDataV1['entries'][string]['type'], entryId: string): string {
+function entryPath(type: SubmissionContentDataV2['entries'][string]['type'], entryId: string): string {
   if (type === 'worldbook') return `worldbooks/${entryId}.json`;
   if (type === 'character') return `characters/${entryId}.json`;
   return `regex/${entryId}.json`;
 }
 
-function defaultEnabled(entry: SubmissionContentDataV1['entries'][string]): boolean {
+function defaultEnabled(entry: SubmissionContentDataV2['entries'][string]): boolean {
   if (entry.type === 'regex') return !entry.content.disabled;
   return entry.content.worldbook.enabled;
 }
 
 function compileEntryContent(
-  entry: SubmissionContentDataV1['entries'][string],
+  entry: SubmissionContentDataV2['entries'][string],
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
@@ -453,7 +457,7 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   const files: CompiledDymodContentFile[] = [];
   const entries: Record<string, CompiledDymodPublishedEntry> = {};
   const styles: Record<string, string> = {};
-  const entryIndexes: z.infer<typeof manifestPayloadSchemaV1>['entries'] = {};
+  const entryIndexes: z.infer<typeof manifestPayloadSchemaV2>['entries'] = {};
 
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = entryPath(entry.type, entryId);
@@ -512,15 +516,17 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   files.sort((left, right) => compareBinaryText(left.path, right.path));
   assertFileLimits(files);
 
-  const payload = manifestPayloadSchemaV1.parse({
+  const payload = manifestPayloadSchemaV2.parse({
     package: content.package,
     dependencies: sortedRecord(content.dependencies),
     conflicts: sortedRecord(content.conflicts),
     entries: entryIndexes,
+    openingPresets: sortedRecord(content.openingPresets),
     ordering: {
       worldbookOrder: [...content.ordering.worldbookOrder],
       regexOrder: [...content.ordering.regexOrder],
       styleOrder: [...content.ordering.styleOrder],
+      openingPresetOrder: [...content.ordering.openingPresetOrder],
     },
     files: [],
     assets: Object.fromEntries(sortedEntries(content.assets).map(([assetId, asset]) => [

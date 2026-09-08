@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { DraftAssetV1 } from '@/modules/content/domain';
 import type {
-  SubmissionContentDataV1,
+  SubmissionContentDataV2,
   ValidationAssetSourceV1,
 } from '@/modules/validation/domain';
 
@@ -59,8 +59,8 @@ export type ValidationReleaseAuthoringSnapshot = Readonly<{
   sourceContentHash: string;
   environment: 'preview' | 'production';
   content: Readonly<{
-    schemaVersion: 1;
-    data: SubmissionContentDataV1;
+    schemaVersion: 2;
+    data: SubmissionContentDataV2;
   }>;
 }>;
 
@@ -75,7 +75,7 @@ export interface ValidationReleaseAuthoringSnapshotDecoder {
 function sameReleasedAsset(
   assetId: string,
   release: ValidationBaseReleaseRow,
-  snapshotAsset: SubmissionContentDataV1['assets'][string],
+  snapshotAsset: SubmissionContentDataV2['assets'][string],
   row: ValidationBaseReleaseAssetRow,
 ): boolean {
   const source = snapshotAsset.source;

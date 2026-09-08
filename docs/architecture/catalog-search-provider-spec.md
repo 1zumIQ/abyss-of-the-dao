@@ -11,6 +11,14 @@
 > 关联决策：
 > [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
 
+> 搜索修订（2026-09-06）：下文首版的 Orama-only 正常召回与文本前缀策略由
+> [Catalog 搜索融合规格](../compose/spec/catalog-search-fusion.md) 的 S2 取代。
+> 正常路径在同一已验证文档集上合并既有 legacy 完整匹配与 Orama 全文/拼音结果；
+> 文本使用精确 token，拼音保留前缀，查询计数按不同 query token 覆盖计算。
+> 同一 key 保留最佳 tier，同 tier 保留已有 Orama 分数，legacy-only 非标题命中
+> 使用零分。原资源、取消、sticky fallback 与 stale-resource 契约保持有效。
+> 此次只修订查询行为与 ranking fingerprint，不改变文档或索引持久化格式。
+
 ## 1. 背景
 
 Wiki 当前有三种目录内搜索：

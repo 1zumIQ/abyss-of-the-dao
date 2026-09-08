@@ -16,7 +16,13 @@ export function createWorkshopRegistryHeadHandler<
 ): WorkshopRegistryGetHandler<Arguments> {
   return async (request, ...arguments_) => {
     const getResponse = await get(
-      new Request(request, { method: 'GET' }),
+      // Frameworks may wrap incoming Requests in a tracking Proxy. Construct
+      // from public HTTP fields so native Request brand checks cannot reject it.
+      new Request(request.url, {
+        method: 'GET',
+        headers: request.headers,
+        signal: request.signal,
+      }),
       ...arguments_,
     );
 

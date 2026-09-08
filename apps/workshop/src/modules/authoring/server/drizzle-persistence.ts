@@ -11,8 +11,8 @@ import {
 import { transitionDisposablePrivateImageToPendingDelete } from '@/modules/assets/server/private-image-gc-transition';
 import {
   packageVersionSchema,
-  type AuthoringDraftSliceAddressV1,
-  type ReadonlyAuthoringDraftDataV1,
+  type AuthoringDraftSliceAddressV2,
+  type ReadonlyAuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import {
   encodeAuthoringDraftForStorage,
@@ -82,10 +82,10 @@ import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
 function assetMutationChangedSlices(
-  current: ReadonlyAuthoringDraftDataV1,
-  proposed: ReadonlyAuthoringDraftDataV1,
-): readonly AuthoringDraftSliceAddressV1[] {
-  const addresses: AuthoringDraftSliceAddressV1[] = [
+  current: ReadonlyAuthoringDraftDataV2,
+  proposed: ReadonlyAuthoringDraftDataV2,
+): readonly AuthoringDraftSliceAddressV2[] {
+  const addresses: AuthoringDraftSliceAddressV2[] = [
     { kind: 'assets', itemKey: '' },
   ];
   if (current.readme !== proposed.readme) {

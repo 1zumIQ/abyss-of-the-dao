@@ -39,7 +39,7 @@ describe('deterministic Dymod archive builder', () => {
     expect(second.artifactBytes).toEqual(first.artifactBytes);
     expect(second.artifactSha256).toBe(first.artifactSha256);
     expect(first.artifactSha256).toBe(
-      '3ed0aee9c8063f66e119b56164282a62d627f92fe273edb5a2d032b40db45950',
+      '38549d4c84d8ce3fdf63d4c4ac9590343d4489c5a68fbb22b46a0572a7ac9e00',
     );
     expect(inspectDymodRawZipProfile(first.artifactBytes).entries.map(({ path }) => path)).toEqual([
       'manifest.json',
@@ -414,12 +414,12 @@ describe('deterministic Dymod archive builder', () => {
       })(),
     ];
 
-    for (const fixture of cases) {
+    for (const [index, fixture] of cases.entries()) {
       const sign = vi.fn(fixture.options.manifestSigner.sign);
       await expect(buildDymodArchive(fixture.input, {
         ...fixture.options,
         manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
-      })).rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+      })).rejects.toMatchObject({ code: index === 3 ? 'RESOURCE_CLOSURE_INVALID' : 'MANIFEST_INVALID' });
       expect(sign).not.toHaveBeenCalled();
     }
   });

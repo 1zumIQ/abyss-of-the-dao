@@ -1,11 +1,11 @@
 import {
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  authoringDraftDataSchemaV2,
+  type AuthoringDraftDataV2,
   type DraftAssetSourceV1,
 } from '@/modules/content/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV2,
   type ValidationAssetSourceV1,
 } from '@/modules/validation/domain';
 
@@ -38,8 +38,8 @@ function projectAssetSource(
  * unknown version or additive field fails closed before any Draft is emitted.
  */
 export function projectSubmissionContentDataToAuthoringDraft(
-  submission: SubmissionContentDataV1,
-): AuthoringDraftDataV1 {
+  submission: SubmissionContentDataV2,
+): AuthoringDraftDataV2 {
   const candidate = {
     version: submission.package.version,
     displayName: submission.package.displayName,
@@ -48,10 +48,12 @@ export function projectSubmissionContentDataToAuthoringDraft(
     dependencies: { ...submission.dependencies },
     conflicts: { ...submission.conflicts },
     entries: { ...submission.entries },
+    openingPresets: submission.openingPresets,
     ordering: {
       worldbookOrder: [...submission.ordering.worldbookOrder],
       regexOrder: [...submission.ordering.regexOrder],
       styleOrder: [...submission.ordering.styleOrder],
+      openingPresetOrder: [...submission.ordering.openingPresetOrder],
     },
     readme: submission.readme,
     styles: { ...submission.styles },
@@ -68,12 +70,12 @@ export function projectSubmissionContentDataToAuthoringDraft(
     ),
   };
 
-  return authoringDraftDataSchemaV1.parse(candidate);
+  return authoringDraftDataSchemaV2.parse(candidate);
 }
 
 export function projectSubmissionContentToAuthoringDraft(
   submissionEnvelope: unknown,
-): AuthoringDraftDataV1 {
+): AuthoringDraftDataV2 {
   return projectSubmissionContentDataToAuthoringDraft(
     submissionContentCodec.decode(submissionEnvelope).data,
   );
@@ -82,6 +84,6 @@ export function projectSubmissionContentToAuthoringDraft(
 /** Rejected revisions intentionally share the same immutable-content projection as next versions. */
 export function projectRejectedSubmissionToAuthoringDraft(
   submissionEnvelope: unknown,
-): AuthoringDraftDataV1 {
+): AuthoringDraftDataV2 {
   return projectSubmissionContentToAuthoringDraft(submissionEnvelope);
 }

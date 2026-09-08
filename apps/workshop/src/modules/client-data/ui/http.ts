@@ -69,12 +69,13 @@ async function readUnknownJson(response: Response): Promise<unknown> {
 export async function requestWorkshopData<Value>(
   pathname: string,
   schema: z.ZodType<Value>,
+  options?: Pick<RequestInit, 'cache' | 'credentials'>,
 ): Promise<Value> {
   let response: Response;
   try {
     response = await fetch(pathname, {
-      cache: 'no-store',
-      credentials: 'same-origin',
+      cache: options?.cache ?? 'no-store',
+      credentials: options?.credentials ?? 'same-origin',
       headers: { Accept: 'application/json' },
     });
   } catch {

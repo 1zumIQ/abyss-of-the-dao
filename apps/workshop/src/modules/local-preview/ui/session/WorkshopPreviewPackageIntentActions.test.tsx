@@ -122,6 +122,59 @@ describe('consumer package intent actions', () => {
     };
   });
 
+  it.each([false, true])('offers an explicit update for an older installed version (pinned: %s)', async (hardPinned) => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: packageSelection({
+        actual: '1.0.0',
+        proposed: '1.0.0',
+        hardPinned,
+        intent: hardPinned ? { operation: 'pin', version: '1.0.0' } : null,
+      }),
+    };
+    render(<DirectoryCard interactive />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('已安装 v1.0.0');
+    const update = screen.getByRole('button', { name: '更新至 v3.0.0' });
+    expect(update).toBeEnabled();
+    expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
+    if (hardPinned) expect(screen.getByRole('button', { name: '取消固定' })).toBeEnabled();
+    fireEvent.click(update);
+    await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+      packageId,
+      { operation: 'pin', version: '3.0.0' },
+    ));
+  });
+
+  it.each([
+    { actual: '3.0.0', proposed: '3.0.0' },
+    { actual: '10.0.0', proposed: '10.0.0' },
+    { actual: '1.0.0', proposed: '2.0.0' },
+    { actual: '1.0.0', proposedMember: false },
+    { actualMember: true, proposedMember: true },
+    { proposed: '1.0.0' },
+  ])('does not offer an update for a non-upgradable selection: %j', (selection) => {
+    mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
+    render(<DirectoryCard interactive />);
+    expect(screen.queryByRole('button', { name: /更新至/ })).not.toBeInTheDocument();
+  });
+
+  it.each(['pending', 'unsupported', 'read-only'])('disables updates while %s', (gate) => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      commandState: {
+        lastIntent: null,
+        status: gate === 'pending' ? 'pending' : 'idle',
+        successToken: 0,
+      },
+      selection: packageSelection({
+        actual: '1.0.0', proposed: '1.0.0', unsupportedCard: gate === 'unsupported',
+      }),
+    };
+    render(<DirectoryCard interactive={gate !== 'read-only'} />);
+    expect(screen.getByRole('button', { name: '更新至 v3.0.0' })).toBeDisabled();
+  });
+
   it('keeps directory + unlocked and exact pin paths separate', async () => {
     const view = render(<DirectoryCard interactive />);
 

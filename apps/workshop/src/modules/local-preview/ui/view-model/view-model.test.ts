@@ -28,6 +28,7 @@ import {
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 import {
   localPreviewDiagnosticOverlayViewModelSchemaV1,
+  localPreviewGraphViewModelSchemaV1,
   localPreviewProjectionSchemaV1,
 } from './contracts';
 
@@ -542,6 +543,64 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
+  it.each([
+    ['1.0.1', 'available', 'available', '1.0.1'],
+    ['1.0.0', 'available', 'available', null],
+    ['0.9.0', 'available', 'available', null],
+    ['1.0.1', 'yanked', 'available', null],
+    ['1.0.1', 'available', 'withdrawn', null],
+    ['1.0.1', 'available', 'available', null, true],
+  ] as const)('projects available updates from the verified Registry: %s / %s / %s', (
+    latestVersion, releaseAvailability, packageAvailability, expectedUpdate, unsupportedCard: boolean = false,
+  ) => {
+    const actual = state().actual!;
+    const baseline = createLocalPreviewProposalStateV1(unsupportedCard
+      ? { ...actual, cardContext: 'unsupported-card' }
+      : actual);
+    const originalIndex = verifiedIndex();
+    const registryIndex = pinIndexFixture({
+      ...originalIndex.current,
+      packages: originalIndex.current.packages.map((pkg) => pkg.packageId === CHANGED_ID
+        ? {
+          ...pkg,
+          availability: packageAvailability,
+          releases: [{
+            ...release(latestVersion, { [CORE_ID]: '^5.2.0' }),
+            availability: releaseAvailability,
+          }],
+        }
+        : pkg),
+    });
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: baseline,
+      diff: createLocalPreviewDiffV1(baseline),
+      verdict,
+      readOnly: false,
+      registryIndex,
+    });
+    const updatedNode = graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)!;
+    expect(updatedNode.availableUpdateVersion).toBe(expectedUpdate);
+    expect(updatedNode.change).toBe('preserved');
+    if (expectedUpdate !== null) {
+      expect(updatedNode.accessibleText).toContain('可更新至 v1.0.1');
+      for (const invalidUpdate of ['1.0.0', '9007199254740992.0.0']) {
+        expect(localPreviewGraphViewModelSchemaV1.safeParse({
+          ...graph,
+          nodes: graph.nodes.map((item) => item.ownerId === CHANGED_ID
+            ? { ...item, availableUpdateVersion: invalidUpdate }
+            : item),
+        }).success).toBe(false);
+      }
+      const historical = {
+        ...graph,
+        nodes: graph.nodes.map(({ availableUpdateVersion: _update, ...rest }) => rest),
+      };
+      expect(localPreviewGraphViewModelSchemaV1.parse(historical).nodes.every(
+        (item) => item.availableUpdateVersion === null,
+      )).toBe(true);
+    }
+  });
+
   it('distinguishes component deactivation from package uninstall and restores activation choices', () => {
     const baseline = state();
     const proposal = deepFreezeLocalPreviewValue({

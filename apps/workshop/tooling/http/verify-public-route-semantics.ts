@@ -31,6 +31,7 @@ const CONFIGURATIONS_META = fileURLToPath(
 const HOST = '127.0.0.1';
 const REQUEST_DEADLINE_MILLISECONDS = 5_000;
 const CONFIGURATIONS_PATH = '/workshop/configurations';
+const AUTHORING_DOCUMENTS = ['authoring-guide.md', 'mvu-fields.md'] as const;
 // 目录筛选/搜索在客户端 URL 状态(nuqs)中解析,路由不再读取 searchParams:
 // 超长 query 被页面忽略并渲染默认目录投影(200),不再按无效参数 404。
 const OVERSIZED_QUERY_PATH = `/workshop?query=${'x'.repeat(257)}`;
@@ -269,6 +270,14 @@ async function verifyDisabledWorkshopGate(
       response.headers.get('location') === null,
       'Disabled Workshop gate unexpectedly redirected',
     );
+    for (const filename of AUTHORING_DOCUMENTS) {
+      const document = await fetch(new URL(`/workshop/${filename}`, server.origin), {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+      });
+      assertHttp(document.status === 404, `Disabled Workshop exposed ${filename}`);
+      assertHttp((await document.text()) === '', `Disabled Workshop returned ${filename} content`);
+    }
     const after = fixture.metrics();
     assertHttp(
       after.currentReads === before.currentReads
@@ -301,6 +310,25 @@ async function main(): Promise<void> {
       let result: ProbeResult;
       try {
         result = await verifyWorkshopPublicRouteSemantics(server.origin);
+        for (const filename of AUTHORING_DOCUMENTS) {
+          const document = await fetch(new URL(`/workshop/${filename}`, server.origin), {
+            redirect: 'manual',
+            signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+          });
+          assertHttp(document.status === 200, `Cannot read ${filename}`);
+          assertHttp(
+            document.headers.get('content-type')?.startsWith('text/markdown') === true
+              && document.headers.get('cache-control')?.includes('no-store') === true,
+            `${filename} lost Markdown or no-store headers`,
+          );
+          assertHttp(
+            await document.text() === await readFile(
+              new URL(`../../public/workshop/${filename}`, import.meta.url),
+              'utf8',
+            ),
+            `${filename} differs from its published source`,
+          );
+        }
       } catch (error) {
         const failedMetrics = fixture.metrics();
         const message = error instanceof Error
@@ -330,6 +358,7 @@ async function main(): Promise<void> {
       );
       process.stdout.write(
         'Workshop public HTTP semantics verified: '
+        + `authoring-documents=${AUTHORING_DOCUMENTS.length}, `
         + `disabled=${disabledGateStatus}, `
         + `configurations=${result.controlStatuses.configurations}, `
         + `registry-history=${result.controlStatuses.fixtureReleaseHistory}, `

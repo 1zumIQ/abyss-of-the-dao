@@ -18,26 +18,33 @@ import {
   REGISTRY_INDEX_MAX_RELEASES,
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RegistryIndexSchemaVersion,
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
+  type VerifiedOpeningDirectoryV1,
   RegistryProtocolBudgetExceededError,
-  decodeRegistryIndexWire,
   inspectRegistryIndexBudgetsV1,
   parseRegistryReleaseLocatorPathnameV1,
-  registryAvailablePackageSchemaV1,
+  registryAvailablePackageSchemaV2,
   registryCardManifestSchemaV1,
+  registryIndexWireSchemaV2,
   registryIndexWireSchemaV1,
+  registryPackageSchemaV2,
   registryPackageSchemaV1,
+  normalizeRegistryPackageV1,
   projectRegistryWithdrawnPackageV1,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexCanonicalBytes,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV2,
   type RegistryCardManifestV1,
   type RegistryIndexBudgetUsageV1,
   type RegistryIndex,
-  type RegistryPackageRestoredMutationV1,
-  type RegistryPackageWithdrawnMutationV1,
-  type RegistryPackageV1,
+  type RegistryIndexWireV1,
+  type RegistryCanonicalIdentity,
+  type RegistryPackageRestoredMutationV2,
+  type RegistryPackageWithdrawnMutationV2,
+  type RegistryPackageV2,
   type RegistryPublisherProfileChangedMutationV1,
-  type RegistryReleasePublishedMutationV1,
+  type RegistryReleasePublishedMutationV2,
   type RegistrySnapshotPublicationSourceReadData,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -80,6 +87,9 @@ export type RegistryIndexCompositionInputV1 = Readonly<{
   base: RegistryIndexCompositionBaseV1;
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
+  resolveOpeningDirectory?: (index: RegistryIndex) => Promise<VerifiedOpeningDirectoryV1>;
+  /** Recovery only: an existing V1 building plan, never a new writer choice. */
+  frozenV1IndexIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>;
 }>;
 
 type MaterializedRegistryIndexMutationKind = Exclude<
@@ -89,6 +99,7 @@ type MaterializedRegistryIndexMutationKind = Exclude<
 
 export type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
+  openingDirectory: VerifiedOpeningDirectoryV1 | null;
   verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
   budgetUsage: RegistryIndexBudgetUsageV1;
@@ -153,9 +164,9 @@ function parseBootstrapCardManifests(
 
 function parseBootstrapPackages(
   inputs: readonly unknown[],
-): readonly RegistryPackageV1[] {
+): readonly RegistryPackageV2[] {
   return Object.freeze(inputs
-    .map((input) => registryPackageSchemaV1.parse(input))
+    .map((input) => { const current = registryPackageSchemaV2.safeParse(input); return current.success ? current.data : normalizeRegistryPackageV1(registryPackageSchemaV1.parse(input)); })
     .sort((left, right) => compareBinaryText(left.packageId, right.packageId)));
 }
 
@@ -168,11 +179,7 @@ function createBootstrapIndex(
       fail('bootstrap-catalog-invalid');
     }
     const packages = parseBootstrapPackages(input.packages);
-    return decodeRegistryIndexWire({
-      schemaVersion: RegistryIndexSchemaVersion,
-      cardManifests,
-      packages,
-    });
+    return { schemaVersion: RegistryIndexSchemaVersion, cardManifests: [...cardManifests], packages: [...packages], openingDirectory: null };
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
     fail('bootstrap-catalog-invalid', { cause: error });
@@ -186,7 +193,7 @@ function requirePreviousIndex(
   return base.verifiedIndex.current;
 }
 
-function parsePackageRecordId(release: RegistryAvailablePackageV1['releases'][number]): string {
+function parsePackageRecordId(release: RegistryAvailablePackageV2['releases'][number]): string {
   const locator = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
   );
@@ -195,7 +202,7 @@ function parsePackageRecordId(release: RegistryAvailablePackageV1['releases'][nu
 }
 
 function assertPackageRecord(
-  pkg: RegistryAvailablePackageV1,
+  pkg: RegistryAvailablePackageV2,
   packageRecordId: string,
 ): void {
   for (const release of pkg.releases) {
@@ -222,13 +229,13 @@ function assertPackageRecordNotOwnedByAnotherPackage(
 
 function convergePublisherProjection(
   index: RegistryIndex,
-  mutation: RegistryReleasePublishedMutationV1,
+  mutation: RegistryReleasePublishedMutationV2,
 ): RegistryIndex {
   const incoming = mutation.package.publisher;
   if (incoming === null) return index;
   return {
     ...index,
-    packages: index.packages.map((pkg): RegistryPackageV1 => (
+    packages: index.packages.map((pkg): RegistryPackageV2 => (
       pkg.availability === 'available'
       && pkg.type === 'mod'
       && pkg.publisher.publisherId === incoming.publisherId
@@ -240,9 +247,9 @@ function convergePublisherProjection(
 
 
 function targetHistoryWithoutNewRelease(
-  mutation: RegistryReleasePublishedMutationV1,
-): Extract<RegistryPackageV1, { availability: 'withdrawn' }> | null {
-  const targetPackage = registryAvailablePackageSchemaV1.parse(mutation.targetPackage);
+  mutation: RegistryReleasePublishedMutationV2,
+): Extract<RegistryPackageV2, { availability: 'withdrawn' }> | null {
+  const targetPackage = registryAvailablePackageSchemaV2.parse(mutation.targetPackage);
   const releases = targetPackage.releases.filter(
     ({ version }) => version !== mutation.release.version,
   );
@@ -255,10 +262,10 @@ function targetHistoryWithoutNewRelease(
 
 function overlayReleasePublished(
   previous: RegistryIndex,
-  mutation: RegistryReleasePublishedMutationV1,
+  mutation: RegistryReleasePublishedMutationV2,
 ): RegistryIndex {
   const converged = convergePublisherProjection(previous, mutation);
-  const targetPackage = registryAvailablePackageSchemaV1.parse(mutation.targetPackage);
+  const targetPackage = registryAvailablePackageSchemaV2.parse(mutation.targetPackage);
   const packages = [...converged.packages];
   const packageIndex = packages.findIndex(
     (pkg) => pkg.packageId === mutation.package.packageId,
@@ -394,18 +401,18 @@ function overlayReleaseAvailability(
 }
 
 function exactPackageProjection(
-  left: RegistryPackageV1,
-  right: RegistryPackageV1,
+  left: RegistryPackageV2,
+  right: RegistryPackageV2,
 ): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
 }
 
 function overlayPackageTargetState(
   previous: RegistryIndex,
-  mutation: RegistryPackageWithdrawnMutationV1 | RegistryPackageRestoredMutationV1,
+  mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV2,
 ): RegistryIndex {
   const targetPackage = mutation.package.availability === 'available'
-    ? registryAvailablePackageSchemaV1.parse(mutation.package)
+    ? registryAvailablePackageSchemaV2.parse(mutation.package)
     : mutation.package;
   const packageIndex = previous.packages.findIndex(
     (pkg) => pkg.packageId === targetPackage.packageId,
@@ -458,7 +465,7 @@ function overlayPublisherProfile(
   previous: RegistryIndex,
   mutation: RegistryPublisherProfileChangedMutationV1,
 ): RegistryIndex {
-  const packages = previous.packages.map((pkg): RegistryPackageV1 => {
+  const packages = previous.packages.map((pkg): RegistryPackageV2 => {
     if (
       pkg.availability !== 'available'
       || pkg.type !== 'mod'
@@ -511,7 +518,7 @@ function overlayMutation(
   }
 }
 
-function assertPrecompressionBudgets(index: RegistryIndex): Uint8Array {
+function assertPrecompressionBudgets(index: RegistryIndex | RegistryIndexWireV1): Uint8Array {
   const releaseCount = index.packages.reduce(
     (count, pkg) => count + pkg.releases.length,
     0,
@@ -548,13 +555,15 @@ function assertPrecompressionBudgets(index: RegistryIndex): Uint8Array {
 async function verifyComposedIndex(
   input: RegistryIndex,
   kind: MaterializedRegistryIndexMutationKind,
+  openingDirectory: VerifiedOpeningDirectoryV1,
 ): Promise<RegistryIndexComposedPublicationV1> {
-  const materialized = await materializeRegistryIndex(input);
-  return Object.freeze({ kind, ...materialized });
+  const materialized = await materializeRegistryIndex({...input, openingDirectory: openingDirectoryLocator(openingDirectory)});
+  return Object.freeze({ kind, openingDirectory, ...materialized });
 }
 
 async function materializeRegistryIndex(
-  input: RegistryIndex,
+  input: RegistryIndex | RegistryIndexWireV1,
+  expectedIdentity?: Pick<RegistryCanonicalIdentity, 'sha256' | 'byteLength'>,
 ): Promise<Readonly<{
   verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
@@ -562,8 +571,11 @@ async function materializeRegistryIndex(
 }>> {
   try {
     const canonical = assertPrecompressionBudgets(input);
-    const encoded = registryIndexWireSchemaV1.parse(input);
+    const encoded = input.schemaVersion === 1
+      ? registryIndexWireSchemaV1.parse(input)
+      : registryIndexWireSchemaV2.parse(input);
     inspectRegistryIndexBudgetsV1(encoded, 0);
+    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity);
     const brotliBytes = Uint8Array.from(brotliCompressSync(canonical, {
       params: {
         [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
@@ -575,7 +587,6 @@ async function materializeRegistryIndex(
       encoded,
       brotliBytes.byteLength,
     );
-    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical);
     return Object.freeze({ verifiedIndex, brotliBytes, budgetUsage });
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
@@ -593,7 +604,9 @@ async function materializeRegistryIndex(
 export async function composeRegistryBootstrapBaseV1(
   input: RegistryIndexBootstrapInputV1,
 ): Promise<RegistryIndexBootstrapBaseV1> {
-  const materialized = await materializeRegistryIndex(createBootstrapIndex(input));
+  const bootstrapIndex = createBootstrapIndex(input);
+  const directory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
+  const materialized = await materializeRegistryIndex({...bootstrapIndex, openingDirectory: openingDirectoryLocator(directory)});
   return Object.freeze({ kind: 'bootstrap', ...materialized });
 }
 
@@ -616,7 +629,7 @@ async function renewVerifiedIndex(
       identity.bytes,
       source.indexIdentity,
     );
-    inspectRegistryIndexBudgetsV1(verifiedIndex.current, 0);
+    inspectRegistryIndexBudgetsV1(JSON.parse(verifiedIndex.identity.canonicalJson), 0);
     return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex });
   } catch (error) {
     fail('renewal-index-invalid', { cause: error });
@@ -651,5 +664,31 @@ export async function composeRegistryIndexPublicationV1(
   )
     ? input.base.verifiedIndex.current
     : requirePreviousIndex(input.base);
-  return verifyComposedIndex(overlayMutation(previous, source), source.kind);
+  const target = overlayMutation(previous, source);
+  if (input.frozenV1IndexIdentity !== undefined) {
+    if (!z.object({ schemaVersion: z.literal(1) }).safeParse(input.sourceEnvelope).success) {
+      fail('invalid-source-envelope');
+    }
+    // Reuse the same mutation rules, then recover only the exact bytes already
+    // committed to the plan. No preset content can be discarded to fit V1.
+    const packages = target.packages.map((pkg) => pkg.availability === 'withdrawn' ? pkg : {
+      ...pkg,
+      releases: pkg.releases.map((release) => {
+        const { openingPresets, ...counts } = release.counts;
+        if (openingPresets !== 0) fail('composed-index-invalid');
+        return { ...release, counts };
+      }),
+    });
+    const materialized = await materializeRegistryIndex({
+      schemaVersion: 1,
+      cardManifests: target.cardManifests,
+      packages,
+    }, input.frozenV1IndexIdentity);
+    return Object.freeze({ kind: source.kind, openingDirectory: null, ...materialized });
+  }
+  const openingDirectory = input.resolveOpeningDirectory
+    ? await input.resolveOpeningDirectory(target)
+    : await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
+  if (!input.resolveOpeningDirectory && target.packages.some(pkg => pkg.availability === 'available' && pkg.releases.some(release => release.counts.openingPresets > 0))) fail('composed-index-invalid');
+  return verifyComposedIndex(target, source.kind, openingDirectory);
 }

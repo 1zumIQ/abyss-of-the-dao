@@ -40,6 +40,13 @@ describe('validationLocatorPath', () => {
     })).toBe(`/workshop/drafts/${draftId}/assets?asset=asset_019f7920-0000-7000-8000-000000000003&focus=%2Fpath`);
   });
 
+  it('selects an exact opening preset and preserves its field pointer', () => {
+    const entryId = 'entry_019f7920-0000-7000-8000-000000000004';
+    const pointer = `/openingPresets/${entryId}/values/protagonist/name`;
+    expect(validationLocatorPath(draftId, { area: 'package', target: { kind: 'package' }, pointer }))
+      .toBe(`/workshop/drafts/${draftId}/opening-presets?preset=${entryId}&focus=${encodeURIComponent(pointer)}`);
+  });
+
   it('preserves README one-based line and column coordinates', () => {
     expect(validationLocatorPath(draftId, {
       area: 'readme',
@@ -66,6 +73,8 @@ describe('validationLocatorPath', () => {
     ['/ordering/worldbookOrder', 'entries'],
     ['/ordering/regexOrder', 'entries'],
     ['/ordering/styleOrder', 'assets'],
+    ['/openingPresets', 'opening-presets'],
+    ['/ordering/openingPresetOrder', 'opening-presets'],
   ] as const)('routes package pointer %s to its owning editor section', (pointer, section) => {
     expect(validationLocatorPath(draftId, {
       area: 'package',

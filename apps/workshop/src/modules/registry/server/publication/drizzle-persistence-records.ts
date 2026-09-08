@@ -1,3 +1,4 @@
+import { registryOpeningDirectoryLocatorSchemaV1 } from '@/modules/registry/domain/snapshot-common';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
@@ -18,8 +19,8 @@ import {
 } from '@/modules/registry/domain/snapshot-descriptor';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV1,
-  type RegistrySnapshotPublicationSourceEnvelopeV1,
+  type RegistrySnapshotPublicationSourceDataV2,
+  type RegistrySnapshotPublicationSourceEnvelopeV2,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
 import {
@@ -149,6 +150,7 @@ export const planInputSchema = z.strictObject({
   snapshotId: uuidV7Schema,
   indexSha256: sha256Schema,
   indexByteLength: registryByteLengthSchema,
+  openingDirectory: registryOpeningDirectoryLocatorSchemaV1.safeExtend({objectId: uuidV7Schema}).nullable().optional().default(null),
 });
 
 export const writtenInputSchema = z.strictObject({
@@ -281,8 +283,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV1;
-  source: RegistrySnapshotPublicationSourceDataV1;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV2;
+  source: RegistrySnapshotPublicationSourceDataV2;
   hash: string;
 }> {
   try {
@@ -606,6 +608,7 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
       generation: registryGenerationSchema.parse(row.generation.toString()),
       sourceHash: sha256Schema.parse(row.sourceHash),
       indexObjectId: uuidV7Schema.parse(row.indexObjectId),
+      openingDirectoryObjectId: row.openingDirectoryObjectId ?? null,
       indexPathname: registryIndexPathnameSchemaV1.parse(row.indexPathname),
       indexSha256: sha256Schema.parse(row.indexSha256),
       indexByteLength: registryByteLengthSchema.parse(row.indexByteLength),
@@ -919,7 +922,7 @@ export function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV1;
+    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV2;
     sourceHash: string;
     lineage: ReturnType<typeof sourceLineage>;
   }>,

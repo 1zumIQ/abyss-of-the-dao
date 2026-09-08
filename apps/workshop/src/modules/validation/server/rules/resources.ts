@@ -7,13 +7,13 @@ import {
 } from '@/modules/assets/domain';
 import type {
   ValidationRuleFindingV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import { assetLocator, packageLocator, ruleFinding } from './helpers';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 
-export const resourceReferencesRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+export const resourceReferencesRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'resources.references',
   ruleVersion: '1',
   target: 'resources',
@@ -48,7 +48,7 @@ export const resourceReferencesRule = defineRule<ValidationSnapshotDataV1, Valid
   },
 });
 
-export const unusedAssetsRule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+export const unusedAssetsRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'resources.unused-assets',
   ruleVersion: '1',
   target: 'resources',

@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  authoringDraftDataSchemaV2,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import {
-  reviewSubmissionDetailReadModelSchemaV1,
+  reviewSubmissionDetailReadModelSchemaV2,
+  projectReviewDiffDataTransport,
 } from '@/modules/review/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-  submissionContentDataSchemaV1,
-  type SubmissionContentDataV1,
+  submissionContentDataSchemaV2,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 import {
   createReviewTestDraft,
@@ -29,7 +30,7 @@ const secondAssetHash = 'e'.repeat(64);
 function withReviewContent(options: Readonly<{
   version?: string;
   summary?: string;
-  tags?: AuthoringDraftDataV1['tags'];
+  tags?: AuthoringDraftDataV2['tags'];
   readme?: string | null;
   style?: string;
   styleOrder?: readonly string[];
@@ -41,7 +42,7 @@ function withReviewContent(options: Readonly<{
   assetLabel?: string;
   dependencies?: Readonly<Record<string, string>>;
   conflicts?: Readonly<Record<string, string>>;
-}> = {}): SubmissionContentDataV1 {
+}> = {}): SubmissionContentDataV2 {
   const base = createReviewTestDraft();
   const firstEntry = base.entries[reviewTestIds.entryId];
   if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
@@ -62,7 +63,7 @@ function withReviewContent(options: Readonly<{
   const assetHash = options.assetHash ?? 'd'.repeat(64);
   const assetBlobId = `sha256:${assetHash}`;
   const styleOrder = [...(options.styleOrder ?? ['assets/theme.css'])];
-  const draft = authoringDraftDataSchemaV1.parse({
+  const draft = authoringDraftDataSchemaV2.parse({
     ...base,
     version: options.version ?? '1.0.0',
     summary: options.summary ?? base.summary,
@@ -98,7 +99,9 @@ function withReviewContent(options: Readonly<{
       },
       ...(includeSecondEntry ? { [secondEntryId]: secondEntry } : {}),
     },
+    openingPresets: {},
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [...(options.entryOrder ?? (
         includeSecondEntry
           ? [reviewTestIds.entryId, secondEntryId]
@@ -107,7 +110,7 @@ function withReviewContent(options: Readonly<{
       regexOrder: [],
       styleOrder,
     },
-  } satisfies AuthoringDraftDataV1);
+  } satisfies AuthoringDraftDataV2);
   const projection = projectValidationSnapshotToSubmissionContent(
     createReviewTestSnapshot({
       draft,
@@ -121,6 +124,44 @@ function withReviewContent(options: Readonly<{
 }
 
 describe('Workshop review diff projection', () => {
+  it('includes preset fields and explicit preset ordering without turning them into runtime entries', () => {
+    const baseline = withReviewContent();
+    const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
+    const current = structuredClone(baseline);
+    current.openingPresets[presetId] = { displayName: '青丘', scope: 'partial', values: { protagonist: { race: '狐族' } } };
+    current.ordering.openingPresetOrder = [presetId];
+    const diff = createReviewDiff({ baseline, current });
+    expect(diff.entryChanges).toEqual([]);
+    expect(diff.packageChanges.some((change) => change.pointer === `/openingPresets/${presetId}/displayName`)).toBe(true);
+    expect(projectReviewDiffDataTransport(diff).packageChanges).toContainEqual({ kind: 'added', pointer: `/openingPresets/${presetId}/values/protagonist/race`, after: '狐族' });
+    expect(diff.packageChanges.some((change) => change.pointer.startsWith('/ordering/openingPresetOrder'))).toBe(true);
+    expect(baseline.openingPresets).toEqual({});
+    const changed = structuredClone(current);
+    changed.openingPresets[presetId] = { displayName: '青丘', scope: 'partial', values: { protagonist: { race: '人族' } } };
+    expect(createReviewDiff({ baseline: current, current: changed }).packageChanges).toContainEqual({ kind: 'changed', pointer: `/openingPresets/${presetId}/values/protagonist/race`, before: '狐族', after: '人族' });
+    expect(createReviewDiff({ baseline: current, current: baseline }).packageChanges.some((change) => change.kind === 'removed' && change.pointer === `/openingPresets/${presetId}/displayName`)).toBe(true);
+    const secondPresetId = 'entry_01890d57-02d8-7cc1-98a1-123456789af2';
+    current.openingPresets[secondPresetId] = { displayName: '另一套', scope: 'partial', values: { protagonist: { gender: '女' } } };
+    current.ordering.openingPresetOrder = [presetId, secondPresetId];
+    const reordered = structuredClone(current);
+    reordered.ordering.openingPresetOrder.reverse();
+    const orderOnly = createReviewDiff({ baseline: current, current: reordered });
+    expect(orderOnly.packageChanges.length).toBeGreaterThan(0);
+    expect(orderOnly.packageChanges.every((change) => change.pointer.startsWith('/ordering/openingPresetOrder'))).toBe(true);
+  });
+  it('supports a pure-preset first release with no runtime entries or runtime dependencies', () => {
+    const current = withReviewContent();
+    const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
+    current.entries = {};
+    current.dependencies = {};
+    current.ordering.worldbookOrder = [];
+    current.ordering.regexOrder = [];
+    current.openingPresets = { [presetId]: { displayName: '衣着', scope: 'partial', values: { companion: { clothing: '青衫' } } } };
+    current.ordering.openingPresetOrder = [presetId];
+    const diff = createReviewDiff({ baseline: null, current });
+    expect(diff.entryChanges).toEqual([]);
+    expect(diff.packageChanges.some((change) => change.pointer.startsWith('/openingPresets/'))).toBe(true);
+  });
   it('sorts identity collections without mutating the immutable submission', () => {
     const submission = withReviewContent();
     const before = structuredClone(submission);
@@ -263,12 +304,12 @@ describe('Workshop deterministic review diff', () => {
       styleOrder: ['assets/theme.css'],
     });
     const secondStyle = 'assets/empty.css';
-    const baseline = submissionContentDataSchemaV1.parse({
+    const baseline = submissionContentDataSchemaV2.parse({
       ...base,
       styles: { ...base.styles, [secondStyle]: '' },
       ordering: { ...base.ordering, styleOrder: ['assets/theme.css', secondStyle] },
     });
-    const current = submissionContentDataSchemaV1.parse({
+    const current = submissionContentDataSchemaV2.parse({
       ...baseline,
       readme: '',
       ordering: { ...baseline.ordering, styleOrder: [secondStyle, 'assets/theme.css'] },
@@ -295,7 +336,7 @@ describe('Workshop deterministic review diff', () => {
 
   it('accepts an ownerless DLC in the shared queue detail model', () => {
     const source = withReviewContent();
-    const content = submissionContentDataSchemaV1.parse({
+    const content = submissionContentDataSchemaV2.parse({
       ...source,
       package: {
         type: 'dlc',
@@ -335,7 +376,7 @@ describe('Workshop deterministic review diff', () => {
       },
     };
 
-    const detail = reviewSubmissionDetailReadModelSchemaV1.parse({
+    const detail = reviewSubmissionDetailReadModelSchemaV2.parse({
       submission: {
         ...lineage,
         packageType: 'dlc',

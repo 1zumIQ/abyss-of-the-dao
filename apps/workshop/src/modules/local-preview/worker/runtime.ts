@@ -989,6 +989,11 @@ export class WorkshopPreviewWorkerRuntime {
       (candidate) => candidate.packageId === request.packageId,
     );
     if (!pkg) throw new PackageSelectionError();
+    if (pkg.availability === 'available' && (request.intent.operation === 'add-unlocked' || request.intent.operation === 'pin')) {
+      const requestedVersion = request.intent.operation === 'pin' ? request.intent.version : null;
+      const candidates = pkg.releases.filter(release => release.availability === 'available' && (requestedVersion === null || release.version === requestedVersion));
+      if (candidates.length > 0 && candidates.every(release => release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries === 0)) throw new PresetOnlyPackageSelectionError();
+    }
     const packageType = request.packageId.startsWith('dlc:') ? 'dlc' : 'mod';
     if (
       request.intent.operation === 'add-unlocked'
@@ -1900,6 +1905,14 @@ export class WorkshopPreviewWorkerRuntime {
         stage: null,
       };
     }
+    if (error instanceof PresetOnlyPackageSelectionError) {
+      return {
+        category: 'action',
+        code: 'PACKAGE_SELECTION_INVALID',
+        stage: null,
+        reason: 'preset-only-package',
+      };
+    }
     if (error instanceof PackageSelectionError) {
       return {
         category: 'action',
@@ -1994,6 +2007,7 @@ class RegistryAcceptanceError extends Error {}
 class SnapshotReadOnlyError extends Error {}
 class CardAnalysisError extends Error {}
 class PackageSelectionError extends Error {}
+class PresetOnlyPackageSelectionError extends PackageSelectionError {}
 class UndoUnavailableError extends Error {}
 class StaleActionCommitError extends Error {}
 

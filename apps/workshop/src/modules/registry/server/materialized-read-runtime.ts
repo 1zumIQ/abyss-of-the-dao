@@ -8,6 +8,8 @@ import {
   readDymodPublicKeyRegistry,
 } from '@/modules/dymod/server/public-key-registry';
 import {
+  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  registryOpeningDirectoryPathnameSchemaV1,
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -45,6 +47,8 @@ import {
   type MaterializedRegistrySnapshot,
 } from './materialized-registry-reader';
 
+import type { MaterializedOpeningDirectoryByteFetcher } from './materialized-opening-directory';
+
 const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
 const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
 
@@ -73,6 +77,7 @@ export type WorkshopMaterializedRegistryFetch = WorkshopRegistryFetch;
 export type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
+  fetchOpeningDirectoryBytes: MaterializedOpeningDirectoryByteFetcher;
 }>;
 
 export type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
@@ -340,6 +345,25 @@ function createReleaseDocumentByteFetcher(
   };
 }
 
+function createOpeningDirectoryByteFetcher(
+  fetchImplementation: WorkshopMaterializedRegistryFetch,
+  contentBaseUrl: string,
+  timeoutMilliseconds: number,
+): MaterializedOpeningDirectoryByteFetcher {
+  return async (url, options) => {
+    const pathname = url.startsWith(contentBaseUrl) ? url.slice(contentBaseUrl.length) : null;
+    if (pathname === null || !registryOpeningDirectoryPathnameSchemaV1.safeParse(pathname).success
+      || url !== `${contentBaseUrl}${pathname}`
+      || !Number.isSafeInteger(options.expectedByteLength)
+      || options.expectedByteLength <= 0
+      || options.expectedByteLength > OPENING_DIRECTORY_MAX_CANONICAL_BYTES) {
+      throw new TypeError('Opening directory URL is invalid');
+    }
+    return fetchBoundedRegistryObject(fetchImplementation, url, options.cache,
+      options.expectedByteLength, timeoutMilliseconds, options.expectedByteLength);
+  };
+}
+
 /**
  * Composes the public SSR reader without a database or legacy Registry service.
  * The mutable pointer is read through its narrow private Blob capability;
@@ -386,6 +410,9 @@ export function createWorkshopMaterializedRegistryRuntime(
   });
   return Object.freeze({
     loadSnapshot,
+    fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(
+      fetchImplementation, contentBaseUrl, immutableObjectTimeoutMilliseconds,
+    ),
     fetchReleaseDocumentBytes: createReleaseDocumentByteFetcher(
       fetchImplementation,
       contentBaseUrl,

@@ -107,6 +107,14 @@ const nextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
         ],
       },
+      ...['/workshop/authoring-guide.md', '/workshop/mvu-fields.md'].map((source) => ({
+        source,
+        headers: [
+          { key: 'Content-Type', value: 'text/markdown; charset=utf-8' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+          { key: 'CDN-Cache-Control', value: 'no-store' },
+        ],
+      })),
       {
         source: '/workshop/admin/:path*',
         headers: [

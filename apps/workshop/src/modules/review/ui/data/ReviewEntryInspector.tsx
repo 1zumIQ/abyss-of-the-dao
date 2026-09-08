@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  ReviewSubmissionSectionTransportV1,
+  ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
 import {
   RefreshActionButton,
@@ -14,7 +14,7 @@ import {
 import { useReviewSubmissionEntry } from './hooks';
 
 type ReviewEntrySection = Extract<
-  ReviewSubmissionSectionTransportV1,
+  ReviewSubmissionSectionTransportV2,
   { kind: 'entry' }
 >;
 

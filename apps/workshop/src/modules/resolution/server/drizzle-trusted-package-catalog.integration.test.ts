@@ -16,7 +16,7 @@ import {
   publicationBuildPlanCodec,
   releaseArtifactPathname,
   type FrozenPublicationPlanV1,
-  type PackageReleasePrivateDataV1,
+  type PackageReleasePrivateDataV2,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
@@ -110,7 +110,7 @@ function createRelease(input: Readonly<{
   packageRecordId: string;
   slug: string;
   version: string;
-}>): PackageReleasePrivateDataV1 {
+}>): PackageReleasePrivateDataV2 {
   const id = (offset: number) => uuid(input.sequence * 32 + offset);
   const resolvedPackageId = packageId(input.slug);
   const entryUuid = id(11);
@@ -137,7 +137,8 @@ function createRelease(input: Readonly<{
         content: { displayName: input.slug, worldbook: worldbook(), images: [] },
       },
     },
-    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+    openingPresets: {},
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
     readme: `# ${input.slug}\n`,
     styles: {},
     assets: {},
@@ -187,7 +188,7 @@ function createRelease(input: Readonly<{
     input.version,
   );
   const manifest = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     payload: {
       package: packageIdentity,
       dependencies,
@@ -199,7 +200,8 @@ function createRelease(input: Readonly<{
           defaultEnabled: true,
         },
       },
-      ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+      openingPresets: {},
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
       files: [{
         path: 'README.md',
         sha256: '5'.repeat(64),
@@ -295,10 +297,10 @@ function createRelease(input: Readonly<{
 }
 
 let testDatabase: WorkshopPGliteTestDatabase;
-let availableRelease: PackageReleasePrivateDataV1;
-let deletedRelease: PackageReleasePrivateDataV1;
+let availableRelease: PackageReleasePrivateDataV2;
+let deletedRelease: PackageReleasePrivateDataV2;
 
-async function insertRelease(release: PackageReleasePrivateDataV1): Promise<void> {
+async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void> {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const manifest = build.signedManifest;

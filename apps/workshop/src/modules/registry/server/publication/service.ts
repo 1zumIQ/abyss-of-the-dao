@@ -12,7 +12,7 @@ import type {
 } from '@/modules/dymod/server';
 import type {
   ClassifiedPublicationWorkflowFailure,
-  PackageReleasePrivateDataV1,
+  PackageReleasePrivateDataV2,
   PublicationExecutionFenceV1,
   PublicationFailureV1,
   PublicationWorkflowFailureRecordV1,
@@ -27,29 +27,33 @@ import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from '@/modules/publication/server/persistence';
+import { releaseDocumentCounts } from '@/modules/registry/domain/release-document';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  openingDirectoryLocator,
+  verifyOpeningDirectoryCanonicalBytes,
+  type VerifiedOpeningDirectoryV1,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  ReleaseDocumentSchemaVersion,
   WORKSHOP_COVER_ASSET_PATH,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   encodeRegistryCanonicalJson,
-  registryAvailablePackageReleaseSchemaV1,
-  releaseDocumentWireSchemaV1,
+  registryAvailablePackageReleaseSchemaV2,
+  releaseDocumentPersistedWireSchema,
+  decodeReleaseDocumentWire,
   registryContentBaseUrlSchema,
-  registryAvailablePackageSchemaV1,
+  registryAvailablePackageSchemaV2,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV2,
   type RegistryIndex,
-  type RegistryReleasePublishedMutationV1,
+  type RegistryReleasePublishedMutationV2,
   type RegistrySnapshotPublicationSourceReadData,
   type RegistrySnapshotDescriptorWireV1,
-  type ReleaseDocumentWireV1,
+  type ReleaseDocumentPersistedWire,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -82,8 +86,10 @@ import type {
 import {
   RegistryImmutableObjectPublicationError,
   publishRegistryIndexObjectV1,
+  publishOpeningDirectoryObjectV1,
   publishReleaseDocumentObjectV1,
 } from './object-publisher';
+import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 import {
   RegistryPublicationPersistenceError,
   registryPublicationFailureCodec,
@@ -130,7 +136,7 @@ RegistryReleaseDocumentPublicationPort & Readonly<{
   projectPackageRelease(
     read: PublicationFinalizationRead,
     publishedAt: string,
-  ): PackageReleasePrivateDataV1;
+  ): PackageReleasePrivateDataV2;
 }>;
 
 export type WorkshopRegistryPublicationService =
@@ -321,10 +327,10 @@ type CurrentPointerObservation = Readonly<{
 
 type ReleasePublicationProjection = Readonly<{
   finalization: PublicationFinalizationRead;
-  source: RegistryReleasePublishedMutationV1;
+  source: RegistryReleasePublishedMutationV2;
   sourceEnvelope: unknown;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<
-    ReleaseDocumentWireV1
+    ReleaseDocumentPersistedWire
   >;
 }>;
 
@@ -332,8 +338,8 @@ type LockedReleasePublicationProjectionFacts = Readonly<{
   finalization: PublicationFinalizationRead;
   defaultPublishedAt: string;
   packageProjection: RegistryReleasePackageProjectionRead;
-  document: ReleaseDocumentWireV1;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  document: ReleaseDocumentPersistedWire;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
 }>;
 
 type ClaimedRegistryRequest = Readonly<{
@@ -355,24 +361,9 @@ type RegistryExecutionPhase =
   | 'switch_pointer'
   | 'reconcile';
 
-function countReleaseDocumentEntries(
-  document: ReleaseDocumentWireV1,
-) {
-  const entries = Object.values(document.entries);
-  return Object.freeze({
-    dependencies: Object.keys(document.dependencies).length,
-    conflicts: Object.keys(document.conflicts).length,
-    worldbookEntries: entries.filter(({ type }) => type === 'worldbook').length,
-    characterEntries: entries.filter(({ type }) => type === 'character').length,
-    regexEntries: entries.filter(({ type }) => type === 'regex').length,
-    styles: Object.keys(document.styles).length,
-    assets: Object.keys(document.assets).length,
-  });
-}
-
 export function projectReleaseThumbnail(
-  assets: ReleaseDocumentWireV1['assets'],
-): RegistryReleasePublishedMutationV1['release']['thumbnail'] {
+  assets: ReleaseDocumentPersistedWire['assets'],
+): RegistryReleasePublishedMutationV2['release']['thumbnail'] {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
@@ -658,14 +649,14 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }>,
   ): void {
     const source = request.source;
-    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV1 => (
+    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV2 => (
       candidate.availability === 'available'
       && candidate.packageId === source.package.packageId
     ));
     const release = pkg?.releases.find(({ version }) => (
       version === source.release.version
     ));
-    const expectedRelease = registryAvailablePackageReleaseSchemaV1.parse(
+    const expectedRelease = registryAvailablePackageReleaseSchemaV2.parse(
       source.release,
     );
     if (
@@ -768,13 +759,13 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       publicationBusiness,
     );
     const documentBytes = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentPersistedWireSchema,
       document,
     );
     const verifiedDocument = await verifyRegistryCanonicalWireBytes({
       lineage: 'release-document',
-      currentSchemaVersion: ReleaseDocumentSchemaVersion,
-      schema: releaseDocumentWireSchemaV1,
+      currentSchemaVersion: document.schemaVersion,
+      schema: releaseDocumentPersistedWireSchema,
       bytes: documentBytes.bytes,
       maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     });
@@ -809,7 +800,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       summary: document.summary,
       tags: document.tags,
       publishedAt: frozenPublishedAt,
-      counts: countReleaseDocumentEntries(document),
+      counts: releaseDocumentCounts(decodeReleaseDocumentWire(document)),
       dependencies: document.dependencies,
       conflicts: document.conflicts,
       thumbnail: projectReleaseThumbnail(document.assets),
@@ -825,7 +816,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         mediaType: document.artifact.mediaType,
       },
     };
-    const targetPackage = registryAvailablePackageSchemaV1.parse({
+    const targetPackage = registryAvailablePackageSchemaV2.parse({
       packageId: packageProjection.packageId,
       type: packageProjection.type,
       availability: 'available',
@@ -856,7 +847,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     });
     return Object.freeze({
       finalization,
-      source: source.data as RegistryReleasePublishedMutationV1,
+      source: source.data as RegistryReleasePublishedMutationV2,
       sourceEnvelope: source,
       verifiedDocument,
     });
@@ -870,7 +861,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       request.kind !== 'release_published'
       || request.source.kind !== 'release_published'
     ) return false;
-    return exactCanonical(request.sourceEnvelope, projection.sourceEnvelope);
+    // Persistence already verifies the original source hash before normalizing.
+    // Compare frozen facts across versions without rewriting the stored wire.
+    return exactCanonical(request.source, projection.source);
   }
 
   async function projectReleasePublicationInTransaction(
@@ -1315,6 +1308,23 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         && plan.snapshot.expectedHeadRevision === plan.head.revision;
   }
 
+  async function projectOpeningDirectory(
+    index: RegistryIndex,
+    claimed: ClaimedRegistryRequest,
+    incoming?: ReleasePublicationProjection,
+  ): Promise<VerifiedOpeningDirectoryV1> {
+    return composeRegistryOpeningDirectory({
+      index,
+      incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, bytes: incoming.verifiedDocument.identity.bytes},
+      readReleaseDocument: async pathname => {
+        await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
+        const object = await blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
+        if (object === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable');
+        return readWorkshopBlobWithinLimit(object, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES);
+      },
+    });
+  }
+
   async function planAndSealRegistrySnapshot(input: Readonly<{
     claimed: ClaimedRegistryRequest;
     compositionBase: Awaited<ReturnType<typeof loadCompositionBase>>;
@@ -1340,6 +1350,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         snapshotId: generateId(),
         indexSha256: composition.verifiedIndex.identity.sha256,
         indexByteLength: composition.verifiedIndex.identity.byteLength,
+        openingDirectory: composition.verifiedIndex.current.openingDirectory === null ? null : { ...composition.verifiedIndex.current.openingDirectory, objectId: generateId() },
       })
     ));
     if (!planMatchesCompositionBase(plan, compositionBase.expectedPointer)) {
@@ -1353,6 +1364,24 @@ export function createWorkshopRegistryPublicationService<Transaction>(
 
     onPhase?.('publish_objects');
     await beforeIndexPublication?.(plan);
+    if (plan.openingDirectoryObject !== null) {
+      const directoryObject = plan.openingDirectoryObject;
+      if (composition.kind !== 'snapshot_renewal' || directoryObject.status !== 'verified') {
+        await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
+        let directory: VerifiedOpeningDirectoryV1;
+        if (composition.kind === 'snapshot_renewal') {
+          const object = await blobPlatform.publicStore.get(directoryObject.pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
+          if (!object) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable');
+          directory = await verifyOpeningDirectoryCanonicalBytes(await readWorkshopBlobWithinLimit(object, directoryObject.canonicalByteLength), {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength});
+        } else {
+          if (composition.openingDirectory === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition');
+          directory = composition.openingDirectory;
+        }
+        if (openingDirectoryLocator(directory).pathname !== directoryObject.pathname) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory identity diverged');
+        const publishedDirectory = await publishOpeningDirectoryObjectV1({store: blobPlatform.publicStore, pathname: directoryObject.pathname as ServerOwnedBlobPathname, verifiedDirectory: directory});
+        await recordPublishedObject(claimed.fence, directoryObject.objectId, publishedDirectory.destination);
+      }
+    }
 
     // Renewal already verified these exact bytes while loading the durable
     // current head. Reuse the content-addressed object and only mint a fresh
@@ -1843,6 +1872,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const composition = await composeRegistryIndexPublicationV1({
       base: compositionBase.base,
       sourceEnvelope: claimed.request.sourceEnvelope,
+      resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed, projection),
+      frozenV1IndexIdentity: existingSnapshot?.status === 'building' && existingSnapshot.openingDirectoryObjectId === null
+        ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
+        : undefined,
       expectedReleaseExecutionIdentity: {
         releasePublicationId: projection.source.releasePublicationId,
         plannedReleaseId: projection.source.plannedReleaseId,
@@ -1860,7 +1893,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
 
     const indexPackage = composition.verifiedIndex.current.packages.find(
-      (pkg): pkg is RegistryAvailablePackageV1 => (
+      (pkg): pkg is RegistryAvailablePackageV2 => (
         pkg.availability === 'available'
         && pkg.packageId === projection.source.package.packageId
       ),
@@ -2011,6 +2044,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         base: compositionBase.base,
         sourceEnvelope: claimed.request.sourceEnvelope,
         expectedReleaseExecutionIdentity: null,
+        resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed),
+        frozenV1IndexIdentity: existingSnapshot?.status === 'building' && existingSnapshot.openingDirectoryObjectId === null
+          ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
+          : undefined,
       });
       if (composition.kind === 'release_published') {
         throw serviceError(

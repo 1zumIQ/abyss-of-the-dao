@@ -7,6 +7,10 @@ import {
 } from '@zip.js/zip.js';
 import { z } from 'zod';
 
+import { digestWorkshopSha256 } from '../workshop-crypto';
+
+export { verifyWorkshopEd25519Signature as verifyEd25519Signature } from '../workshop-crypto';
+
 import {
   workshopTavernArtifactTransferSchemaV1,
   type WorkshopTavernApplyPlanV1,
@@ -21,8 +25,8 @@ import {
 } from '../workshop-registry-authority';
 import {
   workshopDymodEntrySchema,
-  workshopDymodManifestSchemaV1,
-  type WorkshopDymodManifestV1,
+  workshopDymodManifestWireSchema,
+  type WorkshopDymodManifestWire,
   type WorkshopReleaseDocument,
 } from './contracts';
 import {
@@ -147,6 +151,13 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
     .max(REGISTRY_INDEX_MAX_PACKAGES),
 });
 
+// Installation authenticates the complete Index bytes. The opening locator
+// is retained losslessly but is not interpreted by the runtime entry projector.
+const registryIndexSelectedMembershipWireSchema = z.union([
+  registryIndexSelectedMembershipProjectionSchema,
+  registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.literal(2), openingDirectory: z.unknown() }),
+]);
+
 export type RegistryReleaseMembership = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
   releaseDocument: z.infer<
@@ -174,10 +185,7 @@ function bytesToHex(bytes: Uint8Array): string {
 }
 
 export async function sha256(bytes: Uint8Array): Promise<string> {
-  return bytesToHex(new Uint8Array(await crypto.subtle.digest(
-    'SHA-256',
-    Uint8Array.from(bytes).buffer,
-  )));
+  return bytesToHex(new Uint8Array(await digestWorkshopSha256(bytes)));
 }
 
 export function sameJson(left: unknown, right: unknown): boolean {
@@ -258,29 +266,6 @@ export function base64url(
   }
 }
 
-export async function verifyEd25519Signature(input: Readonly<{
-  publicKeyBytes: Uint8Array;
-  signatureBytes: Uint8Array;
-  protectedBytes: Uint8Array;
-}>): Promise<boolean> {
-  if (
-    input.publicKeyBytes.byteLength !== 32
-    || input.signatureBytes.byteLength !== 64
-  ) return false;
-  const key = await crypto.subtle.importKey(
-    'raw',
-    Uint8Array.from(input.publicKeyBytes).buffer,
-    { name: 'Ed25519' },
-    false,
-    ['verify'],
-  );
-  return crypto.subtle.verify(
-    { name: 'Ed25519' },
-    key,
-    Uint8Array.from(input.signatureBytes).buffer,
-    Uint8Array.from(input.protectedBytes).buffer,
-  );
-}
 
 export type RegistryDescriptor = z.infer<
   typeof registrySnapshotDescriptorWireSchemaV1
@@ -297,7 +282,7 @@ export type RegistryIndexPackage = Readonly<{
 export function decodeRegistryIndex(bytes: Uint8Array) {
   return decodeCanonicalJson(
     bytes,
-    registryIndexSelectedMembershipProjectionSchema,
+    registryIndexSelectedMembershipWireSchema,
     'registry-snapshot',
   );
 }
@@ -461,7 +446,7 @@ async function extract(
 }
 
 export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
-  manifest: WorkshopDymodManifestV1;
+  manifest: WorkshopDymodManifestWire;
   files: ReadonlyMap<string, Uint8Array>;
 }>> {
   const snapshot = Uint8Array.from(artifactBytes);
@@ -491,7 +476,7 @@ export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
     });
     const manifest = decodeCanonicalJson(
       await extract(entries[0]!, raw.entries[0]!),
-      workshopDymodManifestSchemaV1,
+      workshopDymodManifestWireSchema,
     );
     const files = new Map<string, Uint8Array>();
     for (let index = 1; index < entries.length; index += 1) {
@@ -508,7 +493,7 @@ export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
 }
 
 export function decodeArchiveContents(
-  manifest: WorkshopDymodManifestV1,
+  manifest: WorkshopDymodManifestWire,
   files: ReadonlyMap<string, Uint8Array>,
 ): Readonly<{
   entryDocuments: ReadonlyMap<string, unknown>;

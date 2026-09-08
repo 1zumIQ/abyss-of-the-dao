@@ -23,6 +23,7 @@ function draftWithAsset() {
     readme: '![Snow](./assets/snow.webp)\n',
     styles: { 'assets/theme.css': 'body { background: url("./snow.webp") }\n' },
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [],
       regexOrder: [],
       styleOrder: ['assets/theme.css'],

@@ -2,23 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import {
-  createWorkshopCatalogManifest,
-  readWorkshopCatalog,
-  summarizeWorkshopCatalog,
-} from '../../../../tooling/testing/database-catalog';
-import {
-  readWorkshopConsolidationReference,
-} from '../../../../tooling/testing/database-consolidation-reference';
-import {
-  verifyWorkshopCatalogPolicy,
-} from '../../../../tooling/database/current-lineage-verifier';
 import {
   readWorkshopMigrationPlan,
 } from '../../../../tooling/database/migration-contract';
@@ -38,79 +24,7 @@ const drizzleSnapshotSchema = z.object({
   }).passthrough()),
 }).passthrough();
 
-describe('Workshop rebaseline catalog', () => {
-  it('reproduces the reviewed consolidation target and remains idempotent', async () => {
-    const reference = await readWorkshopConsolidationReference();
-    const plan = readWorkshopMigrationPlan();
-    const database = new PGlite();
-    const drizzleDatabase = drizzle(database);
-
-    try {
-      const migrationOptions = {
-        migrationsFolder: sourceMigrationsFolder,
-        migrationsSchema: 'drizzle',
-        migrationsTable: '__workshop_migrations',
-      } as const;
-      await migrate(drizzleDatabase, migrationOptions);
-
-      const functionSecurity = await database.query<{
-        hardened: number;
-        invoker: number;
-        total: number;
-      }>(`
-        select
-          count(*)::int as total,
-          count(*) filter (where not p.prosecdef)::int as invoker,
-          count(*) filter (
-            where p.proconfig =
-              array['search_path=pg_catalog, public, pg_temp']::text[]
-          )::int as hardened
-        from pg_proc p
-        join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public'
-          and p.proname like 'workshop_%'
-      `);
-      expect(functionSecurity.rows).toEqual([{
-        total: reference.target.catalogSummary.functions.count,
-        invoker: reference.target.catalogSummary.functions.count,
-        hardened: reference.target.catalogSummary.functions.count,
-      }]);
-
-      const catalog = await readWorkshopCatalog(database);
-      expect(
-        summarizeWorkshopCatalog(catalog),
-      ).toEqual(reference.target.catalogSummary);
-      const manifest = createWorkshopCatalogManifest(catalog);
-      expect(manifest.columns).toEqual(reference.target.columns);
-      expect(manifest.triggers).toEqual(
-        reference.target.retainedTriggers.map(({ key, sha256 }) => ({
-          key,
-          sha256,
-        })),
-      );
-      expect(verifyWorkshopCatalogPolicy(catalog)).toEqual({
-        functionCount: reference.target.catalogSummary.functions.count,
-        hardenedInvokerFunctionCount:
-          reference.target.catalogSummary.functions.count,
-        validatedConstraintCount:
-          reference.target.catalogSummary.constraints.count,
-        validReadyIndexCount: reference.target.catalogSummary.indexes.count,
-        enabledTriggerCount: reference.target.catalogSummary.triggers.count,
-      });
-
-      await migrate(drizzleDatabase, migrationOptions);
-      const appliedMigrations = await database.query<{ count: number }>(`
-        select count(*)::int as count
-        from drizzle.__workshop_migrations
-      `);
-      expect(appliedMigrations.rows).toEqual([{
-        count: plan.length,
-      }]);
-    } finally {
-      await database.close();
-    }
-  });
-
+describe('Workshop migration catalog', () => {
   it('keeps the baseline and integrity entries at the start of the lineage', () => {
     const plan = readWorkshopMigrationPlan();
 

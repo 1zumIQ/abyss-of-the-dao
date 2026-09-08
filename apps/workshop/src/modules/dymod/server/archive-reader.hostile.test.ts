@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from './signing';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -22,7 +23,7 @@ import {
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
   createDymodZipEpochLocalDate,
-  type DymodManifestV1,
+  type DymodManifestV2,
 } from '@/modules/dymod/domain';
 
 import {
@@ -81,13 +82,13 @@ async function writeRawZip(
   return Uint8Array.from(await writer.close(archiveComment, closeOptions));
 }
 
-function canonicalManifestBytes(manifest: DymodManifestV1): Uint8Array {
+function canonicalManifestBytes(manifest: DymodManifestV2): Uint8Array {
   return encoder.encode(requireCanonicalJson(manifest));
 }
 
 function rawEntriesFromBuilt(
   built: BuiltDymodArchive,
-  manifest: DymodManifestV1 = built.manifest,
+  manifest: DymodManifestV2 = built.manifest,
   replacements: ReadonlyMap<string, Uint8Array> = new Map(),
 ): RawEntry[] {
   const sourceFiles = new Map(built.files.map((file) => [file.path, file.bytes]));
@@ -101,10 +102,10 @@ function rawEntriesFromBuilt(
 }
 
 function withFileBytes(
-  manifest: DymodManifestV1,
+  manifest: DymodManifestV2,
   path: string,
   bytes: Uint8Array,
-): DymodManifestV1 {
+): DymodManifestV2 {
   const next = structuredClone(manifest);
   const file = next.payload.files.find((candidate) => candidate.path === path);
   if (file === undefined) throw new TypeError(`Missing ${path}`);
@@ -350,8 +351,8 @@ describe('hostile Dymod bytes and closure', () => {
     const hostileManifestBytes = [
       encoder.encode(JSON.stringify(built.manifest, null, 2)),
       Uint8Array.from([0xef, 0xbb, 0xbf, ...encoder.encode(canonical)]),
-      encoder.encode(canonical.replace('"schemaVersion":1', '"schemaVersion":1,"schemaVersion":1')),
-      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 2 })),
+      encoder.encode(canonical.replace('"schemaVersion":2', '"schemaVersion":2,"schemaVersion":2')),
+      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 3 })),
     ];
     for (const manifestBytes of hostileManifestBytes) {
       const bytes = await writeRawZip([
@@ -464,7 +465,7 @@ describe('hostile Dymod bytes and closure', () => {
     oversized.payload.blobs[0].width = WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1;
     const bytes = await writeRawZip(rawEntriesFromBuilt(assetBuilt, oversized));
     await expect(readDymodArchive(bytes, acceptingReadOptions(assetFixture)))
-      .rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
+      .rejects.toMatchObject({ code: 'MANIFEST_INVALID' });
   });
 
   it('rejects invalid strict context and dependency closure', async () => {
@@ -481,5 +482,28 @@ describe('hostile Dymod bytes and closure', () => {
     const bytes = await writeRawZip(rawEntriesFromBuilt(built, dependencyDrift));
     await expect(readDymodArchive(bytes, acceptingReadOptions(fixture)))
       .rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
+  });
+});
+
+
+describe('historical V1 archive reachability', () => {
+  it('reads a historical signed V1 archive without changing the manifest bytes', async () => {
+    const fixture = createDymodTestBuild();
+    const built = await buildDymodArchive(fixture.input, fixture.options);
+    const { openingPresets: ignored, ordering, ...payload } = built.manifest.payload;
+    const { openingPresetOrder: ignoredOrder, ...oldOrdering } = ordering;
+    void ignored; void ignoredOrder;
+    const input = { schemaVersion: 1 as const, payload: { ...payload, ordering: oldOrdering } };
+    const pair = generateKeyPairSync('ed25519');
+    const keyId = 'historical-v1';
+    const signature = sign(null, createDymodProtectedSignatureBytesV1(input, keyId), pair.privateKey).toString('base64url');
+    const manifest = { ...input, signature: { algorithm: 'Ed25519' as const, keyId, value: signature } };
+    const manifestBytes = encoder.encode(requireCanonicalJson(manifest));
+    const archiveBytes = await writeRawZip([{ path: 'manifest.json', bytes: manifestBytes }, ...built.files.map(({ path, bytes }) => ({ path, bytes }))]);
+    const signatureVerifier = createEd25519DymodManifestVerifier({ trustDomain: 'preview', keyIds: [keyId], getPublicKey: () => pair.publicKey });
+    const verified = await readDymodArchive(archiveBytes, { ...fixture.options, expectedSigningKeyId: keyId, signatureVerifier });
+    expect(verified.manifest.schemaVersion).toBe(1);
+    expect(encoder.encode(requireCanonicalJson(verified.manifest))).toEqual(manifestBytes);
+    expect(verified.files.map(({ path }) => path)).toEqual(built.files.map(({ path }) => path));
   });
 });

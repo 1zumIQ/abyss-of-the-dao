@@ -4,7 +4,7 @@ import { defineRuleset } from '@daoyuan/rule-engine/engine';
 
 import type {
   ValidationRuleFindingV1,
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import {
@@ -22,7 +22,7 @@ import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
 
 /** Code review and deployment own activation of the author validation ruleset. */
 export const activeWorkshopValidationRuleset = defineRuleset<
-  ValidationSnapshotDataV1,
+  ValidationSnapshotDataV2,
   ValidationRuleFindingV1
 >({
   rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,

@@ -1,0 +1,16 @@
+[
+  {
+    "coreVersion": "5.2.0",
+    "cardManifestHash": "sha256:99676ef39ef004c2ce69e3a24387d7935997ee926e09728fc9ba5d20ad3ad903",
+    "formalName": "《道渊》v5.2",
+    "aliases": []
+  },
+  {
+    "coreVersion": "5.3.0",
+    "cardManifestHash": "sha256:b0e572247d3465f25805ef16b275fc2fe7f027965645d522162f37a1eaeba9cd",
+    "formalName": "《道渊》v5.3",
+    "aliases": [
+      "《道渊》v5.31"
+    ]
+  }
+]

@@ -9,7 +9,7 @@ import {
   validationExecutionReportDataSchemaV1,
   validationRunReadModelSchemaV1,
   validationRunResponseSchemaV1,
-  validationSnapshotDataSchemaV1,
+  validationSnapshotDataSchemaV2,
 } from '@/modules/validation/domain';
 
 import { encodeValidationSnapshot } from './canonical';
@@ -18,20 +18,20 @@ import { createValidValidationSnapshot, validationTestIds } from './test-fixture
 describe('validation domain contracts', () => {
   it('freezes validated Draft, catalog, lineage, and source facts', () => {
     const snapshot = createValidValidationSnapshot();
-    expect(validationSnapshotDataSchemaV1.parse(snapshot)).toEqual(snapshot);
-    expect(validationSnapshotDataSchemaV1.parse({
+    expect(validationSnapshotDataSchemaV2.parse(snapshot)).toEqual(snapshot);
+    expect(validationSnapshotDataSchemaV2.parse({
       ...snapshot,
       pathname: '/private',
     })).toEqual(snapshot);
-    expect(validationSnapshotDataSchemaV1.safeParse({
+    expect(validationSnapshotDataSchemaV2.safeParse({
       ...snapshot,
-      draft: { ...snapshot.draft, schemaVersion: 2 },
+      draft: { ...snapshot.draft, schemaVersion: 3 },
     }).success).toBe(false);
-    expect(validationSnapshotDataSchemaV1.safeParse({
+    expect(validationSnapshotDataSchemaV2.safeParse({
       ...snapshot,
       trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 2 },
     }).success).toBe(false);
-    expect(validationSnapshotDataSchemaV1.safeParse({
+    expect(validationSnapshotDataSchemaV2.safeParse({
       ...snapshot,
       trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 99 },
     }).success).toBe(false);
@@ -54,7 +54,7 @@ describe('validation domain contracts', () => {
         },
       },
     };
-    expect(validationSnapshotDataSchemaV1.safeParse({ ...snapshot, draft }).success).toBe(false);
+    expect(validationSnapshotDataSchemaV2.safeParse({ ...snapshot, draft }).success).toBe(false);
   });
 
   it('normalizes same-version validate and submit command envelopes', () => {

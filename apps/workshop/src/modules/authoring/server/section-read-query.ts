@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  workshopAuthoringOpeningPresetsReadModelSchemaV1,
   WORKSHOP_EDITOR_BASIC_MAX_BYTES,
   WORKSHOP_EDITOR_ENTRY_MAX_BYTES,
   WORKSHOP_EDITOR_README_MAX_BYTES,
@@ -18,12 +19,13 @@ import {
 } from '@/modules/authoring/domain/editor-read-model';
 import { workshopDraftAssetContentVersion } from '@/modules/authoring/domain/contracts';
 import {
+  requireWorkshopAuthoringOpeningPresetsSize,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
 } from '@/modules/authoring/domain/section-size';
 import {
   draftStylePathSchemaV1,
-  type AuthoringDraftDataV1,
+  type AuthoringDraftDataV2,
   type DraftEntryV1,
 } from '@/modules/content/domain/draft';
 import { projectDraftEntryPlatformIdentity } from '@/modules/content/domain/draft-entry-identity';
@@ -72,7 +74,7 @@ function entryLabel(entry: DraftEntryV1): string {
   return Array.from(label).slice(0, 120).join('');
 }
 
-function orderedEntries(draft: AuthoringDraftDataV1) {
+function orderedEntries(draft: AuthoringDraftDataV2) {
   return [
     ...draft.ordering.worldbookOrder,
     ...draft.ordering.regexOrder,
@@ -487,3 +489,14 @@ export async function readAuthoringAssets(
   const context = await loadAuthoringDraftContext(transaction, actor, draftId);
   return context ? projectAuthoringAssets(transaction, context) : null;
 }
+
+export function projectAuthoringOpeningPresets(context: LoadedAuthoringDraftContext) {
+  const value = { openingPresets: context.draft.openingPresets, openingPresetOrder: context.draft.ordering.openingPresetOrder };
+  requireWorkshopAuthoringOpeningPresetsSize(value);
+  return boundedAuthoringResponse('opening presets', workshopAuthoringOpeningPresetsReadModelSchemaV1.parse({ draftId: context.row.draftId, revision: context.row.revision, ...value }));
+}
+export async function loadAuthoringOpeningPresets(actor: WorkshopActor, transaction: WorkshopDatabaseTransaction, draftId: string) {
+  return withDraftContext(transaction, actor, draftId, projectAuthoringOpeningPresets);
+}
+
+export const readAuthoringOpeningPresets = (transaction: WorkshopDatabaseTransaction, actor: WorkshopActor, draftId: string) => withDraftContext(transaction, actor, draftId, projectAuthoringOpeningPresets);

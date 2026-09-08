@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { Pin, Trash2, Undo2, Unlink, X } from 'lucide-react';
+import { ArrowUpCircle, Pin, Trash2, Undo2, Unlink, X } from 'lucide-react';
 
 import type {
   LocalPreviewInteractionNodeV1,
@@ -19,11 +19,13 @@ type RunPackageMutation = (
 ) => Promise<void>;
 
 export function LocalPreviewPackageIntentActions({
+  availableUpdateVersion = null,
   disabled,
   node,
   runMutation,
   setPackageIntent,
 }: Readonly<{
+  availableUpdateVersion?: string | null;
   disabled: boolean;
   node: LocalPreviewInteractionNodeV1;
   runMutation: RunPackageMutation;
@@ -41,6 +43,25 @@ export function LocalPreviewPackageIntentActions({
 
   return (
     <>
+      {availableUpdateVersion !== null ? (
+        <Button
+          disabled={disabled || !node.canChangeMembership}
+          onClick={() => {
+            void runMutation(
+              `update-node:${node.nodeId}`,
+              () => setPackageIntent(node.ownerId, {
+                operation: 'pin', version: availableUpdateVersion,
+              }),
+              `已准备更新至 v${availableUpdateVersion}。`,
+            );
+          }}
+          size="sm"
+          type="button"
+        >
+          <ArrowUpCircle aria-hidden="true" data-icon="inline-start" />
+          更新至 v{availableUpdateVersion}
+        </Button>
+      ) : null}
       {canChangePin ? (
         <Button
           aria-label={node.hardPinned

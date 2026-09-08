@@ -14,8 +14,8 @@ import {
   registryContentBaseUrlSchema,
 } from '@/modules/registry/domain/snapshot-common';
 import type {
-  RegistryAvailablePackageReleaseV1,
-  RegistryAvailablePackageV1,
+  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageV2,
 } from '@/modules/registry/domain/snapshot-index';
 import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
@@ -61,8 +61,8 @@ export type MaterializedReleaseDocumentByteFetcher = (
 ) => Promise<Uint8Array>;
 
 export type VerifiedMaterializedReleaseDocumentV1 = Readonly<{
-  workshopPackage: RegistryAvailablePackageV1;
-  release: RegistryAvailablePackageReleaseV1;
+  workshopPackage: RegistryAvailablePackageV2;
+  release: RegistryAvailablePackageReleaseV2;
   document: ReleaseDocument;
 }>;
 
@@ -84,7 +84,7 @@ function registryNotFound(
 function requireVisiblePackage(
   snapshot: MaterializedRegistrySnapshot,
   rawPackageId: string,
-): RegistryAvailablePackageV1 {
+): RegistryAvailablePackageV2 {
   const packageId = packageIdSchemaV1.safeParse(rawPackageId);
   if (!packageId.success) throw registryNotFound('PACKAGE_NOT_FOUND');
   const workshopPackage = snapshot.index.packages.find((candidate) => (
@@ -97,9 +97,9 @@ function requireVisiblePackage(
 }
 
 function requireRelease(
-  workshopPackage: RegistryAvailablePackageV1,
+  workshopPackage: RegistryAvailablePackageV2,
   rawVersion: string,
-): RegistryAvailablePackageReleaseV1 {
+): RegistryAvailablePackageReleaseV2 {
   const version = packageVersionSchema.safeParse(rawVersion);
   if (!version.success) throw registryNotFound('RELEASE_NOT_FOUND');
   const release = workshopPackage.releases.find((candidate) => (

@@ -6,7 +6,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-08-29
+> 最近更新：2026-09-05
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -473,6 +473,16 @@ adapter 创建后保留，不承担任何 identity。副世界书物理名称由
 空书保留由 D-003d 确定，Envelope 与 prompt 隔离要求由 D-004 确定。
 
 ### 8.6 D-004：durable 安装登记
+
+> 2026-09-05 演进：下文五段名称标记和 ledger Envelope v1 是已发布历史。
+> 世界书/人物当前名称为 `[MOD|DLC][包名][版本][真实条目名]`，身份写在各条目的
+> `extra.daoyuanWorkshopEntry` Envelope v1，完整身份仍与安装库存交叉验证。
+> ledger 当前写 Envelope v2、读 v1/v2；其 data 形状不变，v2 阻止旧 Scripts
+> 管理已迁移安装。读取不改名，下一次正常 apply 原位迁移，保留 UID 和当前正文。
+> Regex 保持五段名称。host/snapshot 当前写 Envelope v3，reader 保留历史版本；
+> 先扩展 Workshop reader 再发布 Scripts，旧页面/Worker 明确拒绝 v3。
+> 具体生命周期与迁移验收见
+> [可读安装名称规格](../compose/spec/workshop-readable-installed-entry-names.md)。
 
 V1 的成功方案只在当前标签页内存中形成临时 lock，包含精确
 `packageId + version + artifactSha256 + releaseDocumentSha256` 与确定性加载

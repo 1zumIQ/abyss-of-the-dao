@@ -13,6 +13,7 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV2,
+  encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
@@ -204,10 +205,30 @@ describe('Workshop Tavern protocol codecs', () => {
     });
     expect(decodeWorkshopTavernSnapshotBytes(v2Bytes).worldbookEntries[0]?.entry)
       .toEqual(v2Entry);
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(2);
+    const currentSnapshot = decodeWorkshopTavernSnapshotBytes(v2Bytes);
+    currentSnapshot.worldbookEntries[0]!.entry.name = '[MOD][包名][1.0.0][条目名]';
+    currentSnapshot.worldbookEntries[0]!.managed = {
+      packageId: 'mod:pub_v1_11111111111111111111111111111111.package',
+      version: '1.0.0',
+      artifactSha256: 'a'.repeat(64),
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+      kind: 'worldbook',
+    };
+    const v3Bytes = encodeWorkshopTavernSnapshotBytesV3(currentSnapshot);
+    expect(JSON.parse(new TextDecoder().decode(v3Bytes))).toMatchObject({
+      schemaVersion: 3,
+    });
+    expect(decodeWorkshopTavernSnapshotBytes(v3Bytes)).toEqual(currentSnapshot);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(3);
+    expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+      JSON.stringify({ schemaVersion: 4, data: currentSnapshot }),
+    ))).toThrow();
+    expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+      ` ${new TextDecoder().decode(v3Bytes)}`,
+    ))).toThrow('not canonical');
   });
 
-  it('writes host messages as V2 while reading the shipped V1 envelope', () => {
+  it('writes host messages as V3 while reading the shipped V1 and V2 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -218,14 +239,16 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(2);
-    expect(current.schemaVersion).toBe(2);
-    expect(workshopTavernHostMessageCodec.decode({
-      schemaVersion: 1,
-      data,
-    }).data).toEqual(data);
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(3);
+    expect(current.schemaVersion).toBe(3);
+    for (const schemaVersion of [1, 2, 3]) {
+      expect(workshopTavernHostMessageCodec.decode({
+        schemaVersion,
+        data,
+      }).data).toEqual(data);
+    }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data,
     }).success).toBe(false);
   });

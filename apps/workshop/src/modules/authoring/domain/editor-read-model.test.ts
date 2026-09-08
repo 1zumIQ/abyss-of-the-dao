@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV1 } from '@/modules/content/domain';
+import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
 
 import { createDraftEntry } from './entry-mutations';
 import {
@@ -22,7 +22,8 @@ const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const timestamp = '2030-01-01T00:00:00.000Z';
 
-const emptyDraft = authoringDraftDataSchemaV1.parse({
+const emptyDraft = authoringDraftDataSchemaV2.parse({
+  openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
   summary: '',
@@ -30,7 +31,7 @@ const emptyDraft = authoringDraftDataSchemaV1.parse({
   dependencies: {},
   conflicts: {},
   entries: {},
-  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
+  ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [] },
   readme: null,
   styles: {},
   assets: {},

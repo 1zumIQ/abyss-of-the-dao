@@ -394,7 +394,7 @@ describe('dymod content compiler', () => {
     const input = createInput();
     const compiled = compileDymodContent(input);
     const manifest = {
-      schemaVersion: 1 as const,
+      schemaVersion: 2 as const,
       payload: {
         ...compiled.manifestPayloadSource,
         files: compiled.files.map((file) => ({

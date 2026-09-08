@@ -13,7 +13,7 @@ import {
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
 } from '@/modules/content-diff/domain';
-import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 
 import {
   projectSubmissionForReviewDiff,
@@ -128,6 +128,20 @@ function mapStructuredDelta(
       afterRecord[key],
       appendPointer(pointer, key),
     ));
+}
+
+/** Opening bodies are field data, so expose scalar paths to the existing bounded
+ * metadata diff rather than hiding an added preset as one oversized object. */
+function openingDiffFields(projection: ReviewDiffProjectionV1 | null): Record<string, unknown> {
+  const fields: [string, unknown][] = [];
+  const visit = (value: unknown, pointer: string): void => {
+    if (value !== null && typeof value === 'object') {
+      for (const [key, child] of Object.entries(value)) visit(child, appendPointer(pointer, key));
+    } else fields.push([pointer, value]);
+  };
+  visit(projection?.openingPresets ?? {}, '/openingPresets');
+  visit(projection?.openingPresetOrder ?? [], '/ordering/openingPresetOrder');
+  return Object.fromEntries(fields);
 }
 
 function publicEntry(entry: ReviewDiffEntryProjectionV1) {
@@ -388,8 +402,8 @@ function styleChanges(
  * surfaces. The nullable baseline is the explicit first-release contract.
  */
 export function createReviewDiff(input: Readonly<{
-  baseline: SubmissionContentDataV1 | null;
-  current: SubmissionContentDataV1;
+  baseline: SubmissionContentDataV2 | null;
+  current: SubmissionContentDataV2;
 }>): ReviewDiffDataV1 {
   return createReviewDiffFromProjections({
     baseline: input.baseline === null
@@ -441,6 +455,15 @@ export function createReviewDiffFromProjections(input: Readonly<{
     ? []
     : mapStructuredDelta(packageDelta, baseline?.package ?? {}, current.package)
       .sort((left, right) => compareBinaryText(left.pointer, right.pointer));
+  const beforeOpening = openingDiffFields(baseline);
+  const afterOpening = openingDiffFields(current);
+  const openingDelta = structuredDiffer.diff(beforeOpening, afterOpening);
+  if (openingDelta !== undefined) {
+    packageChanges.push(...mapStructuredDelta(openingDelta, beforeOpening, afterOpening).map((change) => ({
+      ...change, pointer: change.pointer.slice(1).replaceAll('~1', '/').replaceAll('~0', '~'),
+    })));
+    packageChanges.sort((left, right) => compareBinaryText(left.pointer, right.pointer));
+  }
   const relations = relationChanges(baseline, current);
   const entries = entryChanges(baseline, current);
   const assets = assetChanges(baseline, current);

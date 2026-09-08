@@ -9,7 +9,7 @@ import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import { PUBLICATION_BUILD_PROFILE_V1 } from '@/modules/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
-  validationSnapshotDataSchemaV1,
+  validationSnapshotDataSchemaV2,
 } from '@/modules/validation/domain';
 import {
   encodeSubmissionContent,
@@ -106,7 +106,7 @@ const reviewer: WorkshopActor = {
   roles: ['moderator'],
 };
 
-const snapshot = validationSnapshotDataSchemaV1.parse({
+const snapshot = validationSnapshotDataSchemaV2.parse({
   ...createValidValidationSnapshot(),
   packageRecordId: ids.packageRecord,
   packageId,
@@ -418,7 +418,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     byteLength: 4_096,
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
-  const inheritedSnapshot = validationSnapshotDataSchemaV1.parse({
+  const inheritedSnapshot = validationSnapshotDataSchemaV2.parse({
     ...snapshot,
     sourceDraftHash,
     baseRelease: {

@@ -40,6 +40,7 @@ import styles from './local-preview-inspector.module.css';
 export interface LocalPreviewNodeInspectorProps {
   node: LocalPreviewInteractionNodeV1 | null;
   componentRole?: LocalPreviewGraphNodeViewModelV1['componentRole'];
+  availableUpdateVersion?: string | null;
   checking?: boolean;
   applySwitchAction(
     action: LocalPreviewInteractionSwitchActionV1,
@@ -220,6 +221,7 @@ function useEntryPageSize(
 export function LocalPreviewNodeInspector({
   node,
   componentRole = node?.kind === 'component' ? 'ordinary' : null,
+  availableUpdateVersion = null,
   checking = false,
   applySwitchAction,
   applyPackageContentAction,
@@ -336,6 +338,7 @@ export function LocalPreviewNodeInspector({
       ref={sectionRef}
     >
       <WorkshopSectionHead
+        className={styles.nodeInspector__head}
         actions={
           <>
             {componentMembershipActionAvailable ? (
@@ -414,6 +417,7 @@ export function LocalPreviewNodeInspector({
             {node.kind === 'package' ? (
               <>
                 <LocalPreviewPackageIntentActions
+                  availableUpdateVersion={availableUpdateVersion}
                   disabled={mutationDisabled}
                   node={node}
                   runMutation={runMutation}

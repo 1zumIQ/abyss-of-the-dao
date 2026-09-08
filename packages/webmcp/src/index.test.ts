@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -33,6 +33,89 @@ describe('getWebMcpModelContext', () => {
 });
 
 describe('createWebMcpTool', () => {
+  it.each([
+    { host: 'omitted options', options: undefined },
+    { host: 'empty options', options: {} },
+    { host: 'interaction-only shim', options: { requestUserInteraction: async () => undefined } },
+  ])('executes with a usable signal for $host', async ({ options }) => {
+    const signals: AbortSignal[] = [];
+    const tool = createWebMcpTool({
+      name: 'read',
+      description: 'Read with optional host cancellation',
+      inputSchema: z.object({}),
+      execute: (_input, { signal }) => {
+        signal.throwIfAborted();
+        signals.push(signal);
+        return { aborted: signal.aborted };
+      },
+    });
+
+    for (let call = 0; call < 2; call += 1) {
+      await expect(tool.execute({}, options))
+        .resolves.toEqual({ aborted: false });
+    }
+    expect(signals[0]).not.toBe(signals[1]);
+  });
+
+  it.each([
+    null,
+    false,
+    { signal: null },
+    { signal: {} },
+    { signal: Object.create(AbortSignal.prototype) },
+    { signal: { aborted: false, addEventListener() {}, removeEventListener() {} } },
+  ])('rejects invalid execution options before business effects: %j', async (options) => {
+    const execute = vi.fn(() => ({ saved: true }));
+    const tool = createWebMcpTool({
+      name: 'write',
+      description: 'Write after validating the invocation',
+      inputSchema: z.object({}),
+      execute,
+    });
+
+    await expect(tool.execute({}, options))
+      .rejects.toThrow(TypeError);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('preserves the reason from a signal cancelled before invocation', async () => {
+    const controller = new AbortController();
+    const reason = new DOMException('Cancelled by the host', 'AbortError');
+    controller.abort(reason);
+    const tool = createWebMcpTool({
+      name: 'read',
+      description: 'Read unless cancelled',
+      inputSchema: z.object({}),
+      execute: (_input, { signal }) => {
+        signal.throwIfAborted();
+        return { read: true };
+      },
+    });
+
+    await expect(tool.execute({}, { signal: controller.signal })).rejects.toBe(reason);
+  });
+
+  it('delivers host cancellation while a tool is running', async () => {
+    const controller = new AbortController();
+    const reason = new DOMException('Cancelled by the host', 'AbortError');
+    let markStarted = () => {};
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const tool = createWebMcpTool({
+      name: 'read',
+      description: 'Read until cancelled',
+      inputSchema: z.object({}),
+      execute: (_input, { signal }) => new Promise<never>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        markStarted();
+      }),
+    });
+    const invocation = tool.execute({}, { signal: controller.signal });
+    const result = expect(invocation).rejects.toBe(reason);
+    await started;
+    controller.abort(reason);
+    await result;
+  });
+
   it('projects JSON Schema and decodes unknown input before execution', async () => {
     const invocationController = new AbortController();
     const tool = createWebMcpTool({

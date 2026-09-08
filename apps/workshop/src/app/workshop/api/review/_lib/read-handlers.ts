@@ -11,11 +11,13 @@ import {
   getReviewSubmissionCommandSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportResponseSchemaV1,
+  reviewSubmissionDetailTransportResponseSchemaV2,
+  reviewSubmissionDetailTransportCodec,
+  reviewSubmissionSectionTransportCodec,
   reviewSubmissionEntryRawTransportResponseSchemaV1,
-  reviewSubmissionSectionQuerySchemaV1,
-  reviewSubmissionSectionTransportResponseSchemaV1,
-  type ReviewSubmissionSectionQueryV1,
+  reviewSubmissionSectionQuerySchemaV2,
+  reviewSubmissionSectionTransportResponseSchemaV2,
+  type ReviewSubmissionSectionQueryV2,
 } from '@/modules/review/domain';
 import {
   workshopReviewReadOperations,
@@ -81,7 +83,7 @@ async function readParameters<Parameters>(
 
 function parseSubmissionSectionQuery(
   request: Request,
-): ReviewSubmissionSectionQueryV1 | null {
+): ReviewSubmissionSectionQueryV2 | null {
   const search = new URL(request.url).searchParams;
   const values = new Map<string, string>();
   for (const [key, value] of search) {
@@ -96,6 +98,8 @@ function parseSubmissionSectionQuery(
     package: new Set(['section']),
     relations: new Set(['section', 'offset']),
     entries: new Set(['section', 'offset']),
+    'opening-presets': new Set(['section', 'offset']),
+    'opening-preset': new Set(['section', 'entryId']),
     entry: new Set(['section', 'entryId']),
     readme: new Set(['section']),
     styles: new Set(['section', 'offset']),
@@ -110,7 +114,7 @@ function parseSubmissionSectionQuery(
   }
   const offset = values.get('offset');
   if (offset !== undefined && !/^(?:0|[1-9]\d*)$/u.test(offset)) return null;
-  const parsed = reviewSubmissionSectionQuerySchemaV1.safeParse({
+  const parsed = reviewSubmissionSectionQuerySchemaV2.safeParse({
     kind,
     ...(offset === undefined ? {} : { offset: Number(offset) }),
     ...(values.has('entryId') ? { entryId: values.get('entryId') } : {}),
@@ -211,10 +215,7 @@ const environment: WorkshopEnvironment = process.env;
         ),
         environment,
       );
-      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV1, {
-        schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
-        data: detail,
-      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV2, reviewSubmissionDetailTransportCodec.encode(detail), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
@@ -248,8 +249,8 @@ const environment: WorkshopEnvironment = process.env;
         environment,
       );
       return workshopBrowserJsonResponse(
-        reviewSubmissionSectionTransportResponseSchemaV1,
-        { schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION, data: section },
+        reviewSubmissionSectionTransportResponseSchemaV2,
+        reviewSubmissionSectionTransportCodec.encode(section),
         { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS },
       );
     } catch (error) {

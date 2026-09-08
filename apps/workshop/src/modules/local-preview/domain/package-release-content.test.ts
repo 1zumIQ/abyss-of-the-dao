@@ -11,8 +11,8 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
 import {
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  decodeReleaseDocumentWire,
+  type ReleaseDocument,
 } from '@/modules/registry/domain';
 
 import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
@@ -112,8 +112,8 @@ function regexSource(overrides: Readonly<Record<string, unknown>> = {}) {
   };
 }
 
-function releaseDocument(): ReleaseDocumentWireV1 {
-  return releaseDocumentWireSchemaV1.parse({
+function releaseDocument(): ReleaseDocument {
+  return decodeReleaseDocumentWire({
     schemaVersion: 1,
     package: {
       type: 'dlc',

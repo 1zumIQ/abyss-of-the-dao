@@ -18,12 +18,12 @@ import {
   reviewQueueItemTransportSchemaV1,
   reviewQueueReadModelSchemaV1,
   reviewQueueTransportSchemaV1,
-  reviewSubmissionDetailReadModelSchemaV1,
-  reviewSubmissionDetailTransportSchemaV1,
+  reviewSubmissionDetailReadModelSchemaV2,
+  reviewSubmissionDetailTransportSchemaV2,
   reviewResolutionSummaryTransportSchemaV1,
   reviewSubmissionMutationTokenSchemaV1,
-  reviewSubmissionSectionQuerySchemaV1,
-  reviewSubmissionSectionTransportSchemaV1,
+  reviewSubmissionSectionQuerySchemaV2,
+  reviewSubmissionSectionTransportSchemaV2,
   WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS,
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
@@ -40,11 +40,11 @@ import {
   type ReviewQueueItemV1,
   type ReviewQueueReadModelV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailReadModelV1,
-  type ReviewSubmissionDetailTransportV1,
+  type ReviewSubmissionDetailReadModelV2,
+  type ReviewSubmissionDetailTransportV2,
   type ReviewResolutionSummaryTransportV1,
-  type ReviewSubmissionSectionQueryV1,
-  type ReviewSubmissionSectionTransportV1,
+  type ReviewSubmissionSectionQueryV2,
+  type ReviewSubmissionSectionTransportV2,
   type ReviewSubmissionOwnerTransportV1,
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
@@ -201,7 +201,7 @@ export function projectReviewDiffTransport(
   return projectReviewDiffDataTransport(diff);
 }
 
-function projectAsset(asset: ReviewSubmissionDetailReadModelV1['content']['data']['assets'][string]) {
+function projectAsset(asset: ReviewSubmissionDetailReadModelV2['content']['data']['assets'][string]) {
   return {
     label: asset.label,
     path: asset.path,
@@ -216,7 +216,7 @@ function projectAsset(asset: ReviewSubmissionDetailReadModelV1['content']['data'
 }
 
 export function projectReviewResolutionSummaryTransport(
-  evidence: ReviewSubmissionDetailReadModelV1['resolutionEvidence'],
+  evidence: ReviewSubmissionDetailReadModelV2['resolutionEvidence'],
 ): ReviewResolutionSummaryTransportV1 {
   return reviewResolutionSummaryTransportSchemaV1.parse({
     resolverVersion: ResolverVersion,
@@ -227,7 +227,7 @@ export function projectReviewResolutionSummaryTransport(
   });
 }
 
-function locatorOptions(detail: ReviewSubmissionDetailReadModelV1) {
+function locatorOptions(detail: ReviewSubmissionDetailReadModelV2) {
   const content = detail.content.data;
   const limit = WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS;
   const orderedEntryIds = [
@@ -272,17 +272,18 @@ function locatorOptions(detail: ReviewSubmissionDetailReadModelV1) {
 }
 
 export function projectReviewSubmissionDetailTransport(
-  rawDetail: ReviewSubmissionDetailReadModelV1,
-): ReviewSubmissionDetailTransportV1 {
-  const detail = reviewSubmissionDetailReadModelSchemaV1.parse(rawDetail);
+  rawDetail: ReviewSubmissionDetailReadModelV2,
+): ReviewSubmissionDetailTransportV2 {
+  const detail = reviewSubmissionDetailReadModelSchemaV2.parse(rawDetail);
   const content = detail.content.data;
-  const projected = reviewSubmissionDetailTransportSchemaV1.parse({
+  const projected = reviewSubmissionDetailTransportSchemaV2.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
     mutationToken: projectReviewMutationToken(detail.submission),
     contentSummary: {
       dependencyCount: Object.keys(content.dependencies).length,
       conflictCount: Object.keys(content.conflicts).length,
       entryCount: Object.keys(content.entries).length,
+      openingPresetCount: Object.keys(content.openingPresets).length,
       styleCount: Object.keys(content.styles).length,
       assetCount: Object.keys(content.assets).length,
       hasReadme: content.readme !== null,
@@ -359,16 +360,28 @@ export function projectReviewSourcePreview(source: string) {
 
 export function projectReviewSubmissionSectionTransport(
   detail: Pick<
-    ReviewSubmissionDetailReadModelV1,
+    ReviewSubmissionDetailReadModelV2,
     'content' | 'validationReport' | 'decision'
   >,
-  rawQuery: ReviewSubmissionSectionQueryV1,
-): ReviewSubmissionSectionTransportV1 {
-  const query = reviewSubmissionSectionQuerySchemaV1.parse(rawQuery);
+  rawQuery: ReviewSubmissionSectionQueryV2,
+): ReviewSubmissionSectionTransportV2 {
+  const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
   const content = detail.content.data;
   let projected: unknown;
 
   switch (query.kind) {
+    case 'opening-presets':
+      projected = { kind: query.kind, ...paginate(content.ordering.openingPresetOrder.map((entryId, position) => ({
+        entryId, displayName: content.openingPresets[entryId]!.displayName,
+        scope: content.openingPresets[entryId]!.scope, position,
+      })), query.offset) };
+      break;
+    case 'opening-preset': {
+      const preset = content.openingPresets[query.entryId];
+      if (!preset) throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review opening preset not found');
+      projected = { kind: query.kind, entryId: query.entryId, preset };
+      break;
+    }
     case 'package':
       projected = {
         kind: query.kind,
@@ -465,5 +478,5 @@ export function projectReviewSubmissionSectionTransport(
     }
   }
 
-  return reviewSubmissionSectionTransportSchemaV1.parse(projected);
+  return reviewSubmissionSectionTransportSchemaV2.parse(projected);
 }

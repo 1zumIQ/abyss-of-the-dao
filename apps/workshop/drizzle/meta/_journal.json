@@ -15,6 +15,27 @@
       "when": 1786640569118,
       "tag": "20260813170249_workshop_database_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788686137600,
+      "tag": "20260906091537_expand_opening_presets",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788686317780,
+      "tag": "20260906091837_validate_opening_presets",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1788686318251,
+      "tag": "20260906091838_contract_opening_presets",
+      "breakpoints": true
     }
   ]
 }

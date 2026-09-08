@@ -2,7 +2,7 @@
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { Pin, PinOff } from 'lucide-react';
+import { ArrowUpCircle, Pin, PinOff } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -35,6 +35,7 @@ export type { ConsumerPackageSelection };
 const ACTION_GLYPHS = {
   pin: Pin,
   'pin-off': PinOff,
+  update: ArrowUpCircle,
 } as const;
 
 function ActionGlyph({ icon }: Readonly<{ icon: PackageInstallActionIcon | null }>) {
@@ -102,7 +103,7 @@ export function DirectoryPackageIntentStatus({
   item: ConsumerDirectoryItemV1;
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
-  const model = presentDirectoryPackageInstall(selection);
+  const model = presentDirectoryPackageInstall(selection, item.latestRelease.version);
   if (command.state.status === 'idle' && !selection.unsupportedCard) {
     // 复合方案(将切换/将卸载)不被主按钮完整表达,始终保留状态行。
     const simple = !model.statusText.includes('，');
@@ -171,7 +172,7 @@ export function DirectoryPackageIntentAction({
   interactive: boolean;
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
-  const model = presentDirectoryPackageInstall(selection);
+  const model = presentDirectoryPackageInstall(selection, item.latestRelease.version);
   const pending = command.state.status === 'pending';
   const disabled = !interactive || pending;
   const candidateDisabled = disabled || selection.unsupportedCard;

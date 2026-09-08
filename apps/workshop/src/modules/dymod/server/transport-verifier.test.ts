@@ -13,11 +13,12 @@ import {
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
 import {
   workshopReleaseDocumentPersistedSchema,
+  normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { buildDymodArchive } from './archive-builder';
 import {
@@ -30,9 +31,12 @@ import {
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
+
+import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
 
 const rawPublicKey =
   '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
@@ -122,6 +126,7 @@ async function createRegistrySnapshot(
     tags: releaseDocument.tags,
     publishedAt: '2026-08-23T00:00:00.000Z',
     counts: {
+      openingPresets: Object.keys(releaseDocument.openingPresets).length,
       dependencies: Object.keys(releaseDocument.dependencies).length,
       conflicts: Object.keys(releaseDocument.conflicts).length,
       ...entryCounts,
@@ -140,8 +145,16 @@ async function createRegistrySnapshot(
     },
     thumbnail: null,
   };
+  const directory = await identifyOpeningDirectory(buildOpeningDirectory([{
+    packageId: packageIdentity.id,
+    version: packageIdentity.version,
+    displayName: packageIdentity.displayName,
+    openingPresets: releaseDocument.openingPresets,
+    openingPresetOrder: releaseDocument.ordering.openingPresetOrder,
+  }]));
   const indexInput = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingDirectory: openingDirectoryLocator(directory),
     cardManifests: [],
     packages: [{
       packageId: packageIdentity.id,
@@ -157,7 +170,7 @@ async function createRegistrySnapshot(
       releases: [releaseProjection],
     }],
   };
-  const index = registryIndexWireSchemaV1.parse(indexInput);
+  const index = registryIndexWireSchemaV2.parse(indexInput);
   const indexBytes = canonicalBytes(index);
   const indexSha256 = sha256(indexBytes);
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
@@ -408,7 +421,8 @@ async function createVerifierFixture(
   }));
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
   const releaseDocument: WorkshopReleaseDocument = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingPresets: buildInput.manifestPayloadSource.openingPresets,
     package: source.packageIdentity,
     summary: 'Snow',
     tags: ['story'],
@@ -504,7 +518,7 @@ async function withReleaseDocument(
   const releaseDocumentSha256 = sha256(releaseDocumentBytes);
   const parsed = workshopReleaseDocumentPersistedSchema.safeParse(value);
   const registryAuthority = await createRegistrySnapshot(
-    parsed.success ? parsed.data : fixture.releaseDocument,
+    parsed.success ? normalizeWorkshopReleaseDocument(parsed.data) : fixture.releaseDocument,
     releaseDocumentBytes,
   );
   return {
@@ -573,6 +587,41 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       createVerifierFixture(0, 'worldbook', 'content', true),
     ]);
   });
+
+  it.each(['registry-snapshot', 'artifacts'] as const)(
+    'preserves unsupported crypto and its cause at %s',
+    async (stage) => {
+      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const unsupported = new DOMException('private browser detail', 'NotSupportedError');
+      const unavailableKey = stage === 'registry-snapshot'
+        ? registrySnapshotPublicKeyValue
+        : rawPublicKey;
+      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+        if (
+          args[1] instanceof ArrayBuffer
+          && base64url(new Uint8Array(args[1])) === unavailableKey
+        ) {
+          return Promise.reject(unsupported);
+        }
+        return original(...args);
+      });
+      try {
+        await expect(transportVerifier().verify({
+          plan: fixture.plan,
+          registrySnapshot: fixture.registrySnapshot,
+          artifacts: [fixture.transfer],
+        })).rejects.toMatchObject({
+          reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',
+          algorithm: 'Ed25519',
+          operation: 'import-key',
+          stage,
+          cause: { cause: unsupported },
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
 
   it('returns exact ordered material derived only from the signed release', async () => {
     const verifier = transportVerifier();
@@ -1037,7 +1086,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const future = await withReleaseDocument(fixture, {
       ...fixture.releaseDocument,
-      schemaVersion: 2,
+      schemaVersion: 3,
     });
     const verifier = transportVerifier();
 

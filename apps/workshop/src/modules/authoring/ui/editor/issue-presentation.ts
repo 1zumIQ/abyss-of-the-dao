@@ -27,6 +27,7 @@ export function locatorLinkLabel(locator: ValidationLocatorV1): string {
   }
   if (locator.area === 'version') return '基本信息 · 版本号';
   const [root, targetId] = pointerSegments(locatorPointer(locator));
+  if (root === 'openingPresets') return targetId ? `开局预设 · ${targetId}` : '开局预设';
   if (root === 'dependencies' || root === 'conflicts') {
     const relationLabel = root === 'dependencies' ? '依赖' : '冲突';
     return targetId ? `${relationLabel} · ${targetId}` : `依赖与冲突 · ${relationLabel}`;
@@ -48,6 +49,7 @@ export function validationFindingMessage(finding: ValidationFindingV1): string {
     if (field === 'displayName') return '请填写作品名称，并确认长度符合要求。';
     if (field === 'summary') return '请填写作品简介，并确认长度符合要求。';
     if (field === 'slug') return 'ID格式不正确，请使用小写字母、数字和下划线。';
+    if (field === 'openingPresets') return '开局预设不完整，请检查必填字段、重复名称和内容长度。';
     return '基本信息不完整，请检查必填项和格式。';
   }
   if (finding.locator.area === 'version') {
@@ -90,6 +92,7 @@ export function countIssuesBySection(
 const SECTION_DRAFT_ID_MATCHERS: Readonly<Record<DraftEditorSection, readonly string[]>> = {
   basic: ['basic'],
   entries: ['entries', 'entry:'],
+  'opening-presets': ['opening-presets'],
   assets: ['assets', 'style-list', 'style:'],
   readme: ['readme'],
   relations: ['relations'],

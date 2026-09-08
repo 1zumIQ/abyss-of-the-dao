@@ -17,11 +17,12 @@ type ReviewPublicationOperationsIdentity = Readonly<{
 
 type ReviewSectionIdentity =
   | Readonly<{
-      kind: 'relations' | 'entries' | 'styles' | 'assets' | 'validation' | 'feedback';
+      kind: 'relations' | 'entries' | 'styles' | 'assets' | 'validation' | 'feedback' | 'opening-presets';
       offset: number;
     }>
   | Readonly<{ kind: 'package' }>
   | Readonly<{ kind: 'entry'; entryId: string }>
+  | Readonly<{ kind: 'opening-preset'; entryId: string }>
   | Readonly<{ kind: 'readme' }>
   | Readonly<{ kind: 'style'; path: string }>;
 
@@ -268,6 +269,9 @@ export const workshopDataKeys = Object.freeze({
   ),
   draftDiff: (draftId: string, revision: number) => (
     ['workshop-data', 'authoring', 'draft-diff', draftId, revision] as const
+  ),
+  draftRelations: (draftId: string, revision: number) => (
+    ['workshop-data', 'authoring', 'draft-relations', draftId, revision] as const
   ),
   draftResolutionPreview: (draftId: string, revision: number) => (
     [

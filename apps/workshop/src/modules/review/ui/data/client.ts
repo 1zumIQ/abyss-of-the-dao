@@ -3,16 +3,16 @@
 import {
   reviewQueueTransportResponseSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportResponseSchemaV1,
+  reviewSubmissionDetailTransportCodec,
   reviewSubmissionEntryRawTransportResponseSchemaV1,
-  reviewSubmissionSectionTransportResponseSchemaV1,
+  reviewSubmissionSectionTransportCodec,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
   type ReviewDiffDataTransportV1,
-  type ReviewSubmissionDetailTransportV1,
+  type ReviewSubmissionDetailTransportV2,
   type ReviewSubmissionEntryRawTransportV1,
-  type ReviewSubmissionSectionQueryV1,
-  type ReviewSubmissionSectionTransportV1,
+  type ReviewSubmissionSectionQueryV2,
+  type ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
 import {
   requestWorkshopData,
@@ -47,10 +47,10 @@ export async function getReviewQueue(
 
 export async function getReviewSubmission(
   submissionId: string,
-): Promise<ReviewSubmissionDetailTransportV1> {
+): Promise<ReviewSubmissionDetailTransportV2> {
   return (await requestWorkshopData(
     reviewSubmissionApiPath(submissionId),
-    reviewSubmissionDetailTransportResponseSchemaV1,
+    reviewSubmissionDetailTransportCodec.decodedSchema,
   )).data;
 }
 
@@ -65,11 +65,11 @@ export async function getReviewSubmissionDiff(
 
 export async function getReviewSubmissionSection(
   submissionId: string,
-  section: ReviewSubmissionSectionQueryV1,
-): Promise<ReviewSubmissionSectionTransportV1> {
+  section: ReviewSubmissionSectionQueryV2,
+): Promise<ReviewSubmissionSectionTransportV2> {
   return (await requestWorkshopData(
     reviewSubmissionSectionApiPath(submissionId, section),
-    reviewSubmissionSectionTransportResponseSchemaV1,
+    reviewSubmissionSectionTransportCodec.decodedSchema,
   )).data;
 }
 

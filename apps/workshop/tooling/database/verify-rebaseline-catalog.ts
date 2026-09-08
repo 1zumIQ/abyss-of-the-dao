@@ -190,7 +190,7 @@ async function main(): Promise<void> {
     const targetLineage = await freezeWorkshopMigrationLineage(resolve(
       temporaryDirectory,
       'target-lineage',
-    ));
+    ), reference.target.migrations.length);
     if (targetLineage.journalSha256 !== reference.target.journalSha256) {
       throw new Error('Target migration journal differs from its reference');
     }

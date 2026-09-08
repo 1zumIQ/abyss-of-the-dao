@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
 
 import {
   assetIdSchema,
@@ -15,8 +16,8 @@ import {
   semverRangeSchema,
 } from '@/modules/content/domain';
 import {
-  submissionContentDataSchemaV1,
-  type SubmissionContentDataV1,
+  submissionContentDataSchemaV2,
+  type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
 
 function compareBinaryText(left: string, right: string): number {
@@ -56,12 +57,12 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
     z.strictObject({
       ...dlcPackageSchemaV1.shape,
       summary: labelSchema,
-      tags: submissionContentDataSchemaV1.shape.tags,
+      tags: submissionContentDataSchemaV2.shape.tags,
     }),
     z.strictObject({
       ...modPackageSchemaV1.shape,
       summary: labelSchema,
-      tags: submissionContentDataSchemaV1.shape.tags,
+      tags: submissionContentDataSchemaV2.shape.tags,
     }),
   ]),
   relations: z.array(reviewDiffRelationProjectionSchemaV1),
@@ -69,10 +70,12 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
   assets: z.array(reviewDiffAssetProjectionSchemaV1),
   readme: normalizedTextSchema.nullable(),
   styles: z.array(reviewDiffStyleProjectionSchemaV1),
+  openingPresets: openingPresetContentMapSchema.default({}),
+  openingPresetOrder: z.array(entryIdSchema).default([]),
 });
 
 function projectRelations(
-  relations: SubmissionContentDataV1['dependencies'],
+  relations: SubmissionContentDataV2['dependencies'],
   relation: 'dependency' | 'conflict',
 ) {
   return Object.entries(relations)
@@ -90,9 +93,9 @@ function projectRelations(
  * diff views. Zod parsing clones the immutable source before any sorting.
  */
 export function projectSubmissionForReviewDiff(
-  input: SubmissionContentDataV1,
+  input: SubmissionContentDataV2,
 ): ReviewDiffProjectionV1 {
-  const submission = submissionContentDataSchemaV1.parse(input);
+  const submission = submissionContentDataSchemaV2.parse(input);
   const orderedEntryIds = [
     ...submission.ordering.worldbookOrder,
     ...submission.ordering.regexOrder,
@@ -138,6 +141,8 @@ export function projectSubmissionForReviewDiff(
       }
       return { path, content, order };
     }),
+    openingPresets: submission.openingPresets,
+    openingPresetOrder: submission.ordering.openingPresetOrder,
   });
 }
 

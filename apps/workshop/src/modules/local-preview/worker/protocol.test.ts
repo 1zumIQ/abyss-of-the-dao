@@ -97,6 +97,34 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
+  it('preserves shipped action codes with an optional bounded preset-only reason', () => {
+    const historical = {
+      schemaVersion: 1,
+      data: {
+        kind: 'error',
+        sessionRevision: 7,
+        actionId: 'package_selection_failure',
+        failure: { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
+      },
+    } as const;
+    expect(decodeWorkshopPreviewWorkerResponse(historical)).toEqual(historical.data);
+    const current = encodeWorkshopPreviewWorkerResponse({
+      ...historical.data,
+      failure: { ...historical.data.failure, reason: 'preset-only-package' },
+    });
+    expect(current.schemaVersion).toBe(1);
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+    for (const failure of [
+      { ...historical.data.failure, code: 'PACKAGE_PRESETS_ONLY' },
+      { ...historical.data.failure, reason: 'unknown-reason' },
+    ]) {
+      expect(() => decodeWorkshopPreviewWorkerResponse({
+        ...historical,
+        data: { ...historical.data, failure },
+      })).toThrow();
+    }
+  });
+
   it('preserves structured resolver failures', () => {
     const current = encodeWorkshopPreviewWorkerResponse({
       kind: 'error',

@@ -106,6 +106,8 @@ import {
 import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
+import { WorkshopPrivateArtifactReadError } from '@/modules/local-preview/client/workshop-preview-errors';
+import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
@@ -477,6 +479,11 @@ function TavernApplyProbe() {
           ? preview.tavern.operation.message
           : 'none'}
       </output>
+      {preview.tavern.operation.status === 'failed' ? (
+        <WorkshopTavernSnapshotPicker preview={preview}>
+          {() => null}
+        </WorkshopTavernSnapshotPicker>
+      ) : null}
       {preview.actionError ? (
         <p role="alert">{preview.actionError.message}</p>
       ) : null}
@@ -1836,7 +1843,7 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.getByTestId('tavern-failure')).not.toHaveTextContent(
       privateDetail,
     );
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(consoleError).toHaveBeenCalledOnce();
   });
 
@@ -1908,7 +1915,65 @@ describe('Workshop preview React session boundary', () => {
       );
     });
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it.each([
+    ['temporarily-unavailable', '安装内容暂时无法读取'],
+    ['authorization-required', '请重新登录'],
+    ['verification-failed', '安装内容校验未通过'],
+  ] as const)('shows a dismissible %s artifact failure again after retry', async (reason, message) => {
+    resetTavernBridgeTestClient();
+    privateArtifacts.download.mockReset();
+    privateArtifacts.download.mockRejectedValue(new WorkshopPrivateArtifactReadError(reason));
+    render(
+      <WorkshopPreviewSessionBoundary
+        artifactAuthorization={{
+          require: vi.fn(async () => true),
+          fetchCapability: vi.fn(async () => new Response(null)),
+        }}
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernArtifactApplyDraft(),
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+      const alert = await screen.findByRole('alert', { name: 'SillyTavern 应用状态' });
+      expect(alert).toHaveTextContent(message);
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('prepare-failed');
+      expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
+      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }
+    expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
+  });
+
+  it('projects local plan validation into the same Tavern feedback', async () => {
+    resetTavernBridgeTestClient();
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => {
+            throw new WorkshopPreviewWorkerActionError({
+              category: 'action', code: 'CARD_ANALYSIS_INCOMPLETE', stage: null,
+            });
+          },
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    expect(await screen.findByRole('alert', { name: 'SillyTavern 应用状态' }))
+      .toHaveTextContent('检查没有完成');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
   });
 
   it('bounds the complete sequential artifact preparation deadline', async () => {
@@ -2046,7 +2111,7 @@ describe('Workshop preview React session boundary', () => {
     expect(importTavernSnapshot).toHaveBeenCalledOnce();
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(consoleError).toHaveBeenCalledOnce();
   });
 
@@ -2125,7 +2190,7 @@ describe('Workshop preview React session boundary', () => {
     });
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(consoleError).toHaveBeenCalledOnce();
   });
 

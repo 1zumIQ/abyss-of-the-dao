@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
   type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 import type {
   DraftEntryV1,
@@ -201,7 +201,7 @@ describe('validation ruleset runner', () => {
   it('keeps later rules and the submission candidate isolated from attempted mutation', async () => {
     const snapshot = createValidValidationSnapshot();
     const originalDisplayName = snapshot.draft.data.displayName;
-    const malicious = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const malicious = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.mutates-input',
       ruleVersion: '1',
       target: 'snapshot',
@@ -214,7 +214,7 @@ describe('validation ruleset runner', () => {
         return [];
       },
     });
-    const observer = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const observer = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.observes-input',
       ruleVersion: '1',
       target: 'snapshot',
@@ -227,7 +227,7 @@ describe('validation ruleset runner', () => {
             relatedLocators: [],
           }],
     });
-    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
       rules: [
         { definition: malicious, severity: 'error' },
@@ -254,13 +254,13 @@ describe('validation ruleset runner', () => {
   });
 
   it('turns thrown exceptions into infrastructure failure without findings', async () => {
-    const broken = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const broken = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.throws',
       ruleVersion: '1',
       target: 'snapshot',
       evaluate: () => { throw new Error('secret internal details'); },
     });
-    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
       rules: [{ definition: broken, severity: 'error' }],
     });
@@ -280,13 +280,13 @@ describe('validation ruleset runner', () => {
   });
 
   it('bounds a never-resolving async rule with a retryable infrastructure timeout', async () => {
-    const stalled = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const stalled = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.stalls',
       ruleVersion: '1',
       target: 'snapshot',
       evaluate: () => new Promise(() => {}),
     });
-    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
       rules: [{ definition: stalled, severity: 'error' }],
     });
@@ -314,7 +314,7 @@ describe('validation ruleset runner', () => {
         }),
       });
       const binding = scopeRule(entryRule, {
-        select: (snapshot: ValidationSnapshotDataV1) => {
+        select: (snapshot: ValidationSnapshotDataV2) => {
           const entry = snapshot.draft.data.entries[validationTestIds.entryId];
           return [0, 1].map((scope) => ({ input: entry, scope }));
         },
@@ -354,7 +354,7 @@ describe('validation ruleset runner', () => {
       evaluate: () => [],
     });
     const binding = scopeRule(entryRule, {
-      select: (snapshot: ValidationSnapshotDataV1) => {
+      select: (snapshot: ValidationSnapshotDataV2) => {
         const entry = snapshot.draft.data.entries[validationTestIds.entryId];
         return [0, 1].map((scope) => ({ input: entry, scope }));
       },
@@ -390,7 +390,7 @@ describe('validation ruleset runner', () => {
   ])('preserves failure classification for invalid rule results ($code)', async ({
     code, count, message, findingMessage,
   }) => {
-    const rule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const rule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.invalid-result',
       ruleVersion: '1',
       target: 'snapshot',
@@ -427,13 +427,13 @@ describe('validation ruleset runner', () => {
 
   it('fails closed before rule work when the aggregate execution deadline expired', async () => {
     const evaluate = vi.fn(() => []);
-    const rule = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const rule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.aggregate-deadline',
       ruleVersion: '1',
       target: 'snapshot',
       evaluate,
     });
-    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
       rules: [{ definition: rule, severity: 'error' }],
     });
@@ -452,7 +452,7 @@ describe('validation ruleset runner', () => {
   });
 
   it('rejects synchronous CPU work that returns after the wall-clock budget', async () => {
-    const blocking = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const blocking = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.blocks-event-loop',
       ruleVersion: '1',
       target: 'snapshot',
@@ -464,7 +464,7 @@ describe('validation ruleset runner', () => {
         return [];
       },
     });
-    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
       rules: [{ definition: blocking, severity: 'error' }],
     });
@@ -481,7 +481,7 @@ describe('validation ruleset runner', () => {
   });
 
   it('sorts findings by ruleset ordinal then canonical locator and code', async () => {
-    const first = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const first = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.first',
       ruleVersion: '1',
       target: 'snapshot',
@@ -497,7 +497,7 @@ describe('validation ruleset runner', () => {
         relatedLocators: [],
       }],
     });
-    const second = defineRule<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const second = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.second',
       ruleVersion: '1',
       target: 'snapshot',
@@ -508,7 +508,7 @@ describe('validation ruleset runner', () => {
         relatedLocators: [],
       }],
     });
-    const registry = defineRuleset<ValidationSnapshotDataV1, ValidationRuleFindingV1>({
+    const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
       rules: [
         { definition: first, severity: 'warning' },

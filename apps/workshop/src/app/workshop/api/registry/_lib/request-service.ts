@@ -2,11 +2,11 @@ import 'server-only';
 
 import {
   packageListResponseDataSchemaV1,
-  publicExactReleaseDetailSchemaV1,
-  publicPackageDetailSchemaV1,
+  publicExactReleaseDetailSchemaV2,
+  publicPackageDetailSchemaV2,
   publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
-  publicReleaseEntriesProjectionSchemaV1,
+  publicReleaseEntriesProjectionSchemaV2,
   publicReleaseHistorySchemaV1,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
@@ -52,7 +52,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async getLatestPackage(_request, input) {
-      return publicPackageDetailSchemaV1.parse(
+      return publicPackageDetailSchemaV2.parse(
         await registry.getLatestPackage(input),
       );
     },
@@ -62,7 +62,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async getExactRelease(_request, input) {
-      return publicExactReleaseDetailSchemaV1.parse(
+      return publicExactReleaseDetailSchemaV2.parse(
         await registry.getExactRelease(input),
       );
     },
@@ -77,7 +77,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async getReleaseEntries(_request, input) {
-      return publicReleaseEntriesProjectionSchemaV1.parse(
+      return publicReleaseEntriesProjectionSchemaV2.parse(
         await registry.getReleaseEntries(input),
       );
     },

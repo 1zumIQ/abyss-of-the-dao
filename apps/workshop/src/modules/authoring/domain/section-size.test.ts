@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { encodeOpeningPreset, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
+import { getOpeningDirectoryPreset } from '@daoyuan/catalog/opening/directory';
+import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
 import {
   requireWorkshopAuthoringEntrySize,
+  requireWorkshopAuthoringChangedSliceSizes,
+  requireWorkshopAuthoringDraftSectionSizes,
+  requireWorkshopAuthoringOpeningPresetsSize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -37,6 +43,43 @@ function createWorldbookEntry() {
 }
 
 describe('Workshop authoring section size limits', () => {
+  it.each(['complete', 'partial'] as const)('admits %s presets at the directory/export limit and rejects one extra byte before saving', (scope) => {
+    const values = {
+      protagonist: { name: '林青', appearance: '界'.repeat(8192), identity: '界'.repeat(8192) },
+      opening: { kind: 'generated' as const, scene: '"\n\\' },
+    };
+    const preset = scope === 'complete'
+      ? { displayName: '边界预设', scope, values: { ...values, mode: 'simple' as const } }
+      : { displayName: '边界预设', scope, values };
+    preset.values.opening.scene += 'x'.repeat(OPENING_PRESET_MAX_BYTES - workshopAuthoringCanonicalDocumentByteLength({ ...preset, entryId }));
+    const content = openingPresetContentSchema.parse(preset);
+    const draft = {
+      ...createBlankAuthoringDraft('预设集'),
+      openingPresets: { [entryId]: content },
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId] },
+    };
+    expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).not.toThrow();
+    const directory = buildOpeningDirectory([{
+      packageId: 'mod:pub_v1_00000000000000000000000000000000.openings',
+      version: '1.0.0', displayName: '预设集',
+      openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder,
+    }]);
+    const exported = encodeOpeningPreset(getOpeningDirectoryPreset(directory, 0));
+    expect(exported.data).toEqual({ ...content, entryId });
+    expect(workshopAuthoringCanonicalDocumentByteLength(exported.data)).toBe(OPENING_PRESET_MAX_BYTES);
+
+    preset.values.opening.scene += 'x';
+    // Existing inline bytes remain readable; only new authoring writes are restricted.
+    draft.openingPresets[entryId] = openingPresetContentSchema.parse(preset);
+    expect(() => requireWorkshopAuthoringDraftSectionSizes(draft)).not.toThrow();
+    expect(() => requireWorkshopAuthoringOpeningPresetsSize({
+      openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder,
+    })).not.toThrow();
+    expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).toThrow(
+      expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
+    );
+  });
+
   it('accepts the exact README UTF-8 limit and rejects one additional ASCII byte', () => {
     const exact = 'x'.repeat(WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES);
 
@@ -102,4 +145,14 @@ describe('Workshop authoring section size limits', () => {
       },
     })).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
   });
+});
+
+
+it('rejects an oversized inline preset collection at the authoritative slice write guard', () => {
+  const openingPresets = Object.fromEntries(Array.from({ length: 64 }, (_, index) => {
+    const id = `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`;
+    return [id, { displayName: `预设${index}`, scope: 'partial' as const, values: { opening: { kind: 'fixed' as const, text: '界'.repeat(16_000) } } }];
+  }));
+  const draft = { ...createBlankAuthoringDraft('预设集'), openingPresets, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: Object.keys(openingPresets) } };
+  expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
 });

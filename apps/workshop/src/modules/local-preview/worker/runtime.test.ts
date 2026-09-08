@@ -2,6 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import semver from 'semver';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
@@ -32,6 +33,9 @@ import {
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistryIndex,
@@ -366,8 +370,12 @@ async function installedPackageTavernSnapshotBytes(
         packageIndex
       ];
       if (!releaseDocumentBytes) throw new TypeError('Missing package fixture');
+      const releaseDocument = releaseDocumentWireSchemaV1.parse(
+        JSON.parse(new TextDecoder().decode(releaseDocumentBytes)),
+      );
       const installedPackageId = fixturePackageId(packageIndex);
-      const installedArtifactSha256 = fixtureArtifactSha256(packageIndex);
+      const installedVersion = releaseDocument.package.version;
+      const installedArtifactSha256 = releaseDocument.artifact.sha256;
       const installedEntryId = fixtureEntryId(packageIndex);
       const regexId = `00000000-0000-4000-8000-${(packageIndex + 1)
         .toString().padStart(12, '0')}`;
@@ -384,7 +392,7 @@ async function installedPackageTavernSnapshotBytes(
         title,
         packageType: 'dlc',
         packageId: installedPackageId,
-        version,
+        version: installedVersion,
         artifactSha256Prefix: installedArtifactSha256.slice(0, 16),
         entryId: installedEntryId,
       });
@@ -393,7 +401,7 @@ async function installedPackageTavernSnapshotBytes(
         ledger: {
           packageId: installedPackageId,
           displayName: title,
-          version,
+          version: installedVersion,
           artifactSha256: installedArtifactSha256,
           releaseDocumentSha256: await sha256(releaseDocumentBytes),
           installationOwnership: 'manual' as const,
@@ -414,7 +422,7 @@ async function installedPackageTavernSnapshotBytes(
           managed: ledgerPackageIndexes.has(packageIndex)
             ? {
                 packageId: installedPackageId,
-                version,
+                version: installedVersion,
                 artifactSha256: installedArtifactSha256,
                 entryId: installedEntryId,
                 kind: 'regex' as const,
@@ -542,6 +550,14 @@ async function createSignedFixture(
   cardManifest: CardManifestDataV1 | null = null,
   options: Readonly<{
     withdrawnPackageIndexes?: readonly number[];
+    presetOnly?: boolean;
+    releases?: readonly Readonly<{
+      packageIndex: number;
+      version: string;
+      artifactSha256?: string;
+      dependencies?: Readonly<Record<string, string>>;
+      conflicts?: Readonly<Record<string, string>>;
+    }>[];
   }> = {},
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -549,11 +565,19 @@ async function createSignedFixture(
   indexBytes: Uint8Array<ArrayBuffer>;
   releaseDocumentBytes: Uint8Array<ArrayBuffer>;
   releaseDocumentBytesByPackage: readonly Uint8Array<ArrayBuffer>[];
+  releaseDocumentResources: readonly Readonly<{
+    url: string;
+    bytes: Uint8Array<ArrayBuffer>;
+  }>[];
   rawPublicKey: Uint8Array;
 }>> {
-  const releaseDocuments = await Promise.all(Array.from(
+  const releases: NonNullable<typeof options.releases> = options.releases ?? Array.from(
     { length: packageCount },
-    async (_, packageIndex) => {
+    (_, packageIndex) => ({ packageIndex, version }),
+  );
+  const releaseDocuments = await Promise.all(releases.map(
+    async (release) => {
+      const { packageIndex, version: releaseVersion } = release;
       const indexedPackageId = fixturePackageId(packageIndex);
       const indexedEntryId = fixtureEntryId(packageIndex);
       const releaseDocumentInput = {
@@ -562,7 +586,7 @@ async function createSignedFixture(
           type: 'dlc',
           id: indexedPackageId,
           name: indexedPackageId.slice('dlc:'.length),
-          version,
+          version: releaseVersion,
           displayName: packageIndex === 0
             ? 'Worker fixture release'
             : `Worker fixture release ${packageIndex}`,
@@ -570,12 +594,12 @@ async function createSignedFixture(
         summary: 'A strict Worker fixture release',
         tags: ['utility'] as ['utility'],
         artifact: {
-          sha256: fixtureArtifactSha256(packageIndex),
+          sha256: release.artifactSha256 ?? fixtureArtifactSha256(packageIndex),
           byteLength: 2_048,
           mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
         },
-        dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-        conflicts: {},
+        dependencies: release.dependencies ?? { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+        conflicts: release.conflicts ?? {},
         entries: {
           [indexedEntryId]: {
             type: 'regex',
@@ -613,12 +637,15 @@ async function createSignedFixture(
         styles: { [stylePath]: 'PRIVATE_STYLE_BODY' },
         assets: {},
       } as const;
-      const encoded = encodeRegistryCanonicalJson(
-        releaseDocumentWireSchemaV1,
-        releaseDocumentInput,
-      );
+      const content = options.presetOnly ? {...releaseDocumentInput, schemaVersion: 2, dependencies: {}, entries: {}, openingPresets: {[indexedEntryId]: {displayName: '开局姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [indexedEntryId]}, styles: {}} : releaseDocumentInput;
+      const encoded = options.presetOnly
+        ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, content)
+        : encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, content);
       return Object.freeze({
-        input: releaseDocumentInput,
+        packageIndex,
+        pathname: `packages/${fixturePackageRecordId(packageIndex)}`
+          + `/releases/${releaseVersion}/release-document.json`,
+        input: content,
         encoded,
         sha256: await sha256(encoded.bytes),
       });
@@ -629,57 +656,66 @@ async function createSignedFixture(
   const withdrawnPackageIndexes = new Set(
     options.withdrawnPackageIndexes ?? [],
   );
-  const packages = releaseDocuments.map((releaseDocument, packageIndex) => (
+  const releasesByPackage = Array.from({ length: packageCount }, (_, packageIndex) => (
+    releaseDocuments.filter((release) => release.packageIndex === packageIndex)
+  ));
+  const packages = releasesByPackage.map((packageReleases) => (
+    [...packageReleases].sort((left, right) => (
+      semver.rcompare(left.input.package.version, right.input.package.version)
+    ))
+  )).map((packageReleases, packageIndex) => (
     withdrawnPackageIndexes.has(packageIndex)
       ? {
-          packageId: releaseDocument.input.package.id,
+          packageId: fixturePackageId(packageIndex),
           availability: 'withdrawn' as const,
-          releases: [{
-            version,
+          releases: packageReleases.map((releaseDocument) => ({
+            version: releaseDocument.input.package.version,
             artifact: {
               sha256: releaseDocument.input.artifact.sha256,
             },
             dependencies: releaseDocument.input.dependencies,
-            conflicts: {},
-          }],
+            conflicts: releaseDocument.input.conflicts,
+          })),
         }
       : {
-          packageId: releaseDocument.input.package.id,
+          packageId: fixturePackageId(packageIndex),
           type: 'dlc' as const,
           availability: 'available' as const,
           publisher: null,
-          releases: [{
-            version,
+          releases: packageReleases.map((releaseDocument) => ({
+            version: releaseDocument.input.package.version,
             availability: 'available' as const,
             displayName: releaseDocument.input.package.displayName,
             summary: releaseDocument.input.summary,
             tags: releaseDocument.input.tags,
             publishedAt: createdAt,
             counts: {
-              dependencies: 1,
-              conflicts: 0,
+              dependencies: Object.keys(releaseDocument.input.dependencies).length,
+              conflicts: Object.keys(releaseDocument.input.conflicts).length,
               worldbookEntries: 0,
               characterEntries: 0,
-              regexEntries: 1,
-              styles: 1,
+              regexEntries: options.presetOnly ? 0 : 1,
+              openingPresets: options.presetOnly ? 1 : 0,
+              styles: options.presetOnly ? 0 : 1,
               assets: 0,
             },
             dependencies: releaseDocument.input.dependencies,
-            conflicts: {},
+            conflicts: releaseDocument.input.conflicts,
             thumbnail: null,
             artifact: releaseDocument.input.artifact,
             releaseDocument: {
-              pathname: `packages/${fixturePackageRecordId(packageIndex)}`
-                + `/releases/${version}/release-document.json`,
+              pathname: releaseDocument.pathname,
               sha256: releaseDocument.sha256,
               byteLength: releaseDocument.encoded.byteLength,
               mediaType: 'application/json' as const,
             },
-          }],
+          })),
         }
   )) satisfies RegistryIndex['packages'];
+  const emptyDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const index = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    openingDirectory: openingDirectoryLocator(emptyDirectory),
     cardManifests: cardManifest === null
       ? includeCardManifest ? [{
       coreVersion: '5.2.0',
@@ -759,8 +795,18 @@ async function createSignedFixture(
     ).bytes),
     indexBytes: Uint8Array.from(indexIdentity.bytes),
     releaseDocumentBytes: Uint8Array.from(primaryReleaseDocument.encoded.bytes),
-    releaseDocumentBytesByPackage: Object.freeze(releaseDocuments.map(
-      ({ encoded }) => Uint8Array.from(encoded.bytes),
+    releaseDocumentBytesByPackage: Object.freeze(releasesByPackage.map(
+      (packageReleases) => {
+        const release = packageReleases[0];
+        if (!release) throw new TypeError('Missing package release fixture');
+        return Uint8Array.from(release.encoded.bytes);
+      },
+    )),
+    releaseDocumentResources: Object.freeze(releaseDocuments.map(
+      ({ pathname, encoded }) => ({
+        url: new URL(pathname, contentBaseUrl).toString(),
+        bytes: Uint8Array.from(encoded.bytes),
+      }),
     )),
     rawPublicKey: new Uint8Array(await globalThis.crypto.subtle.exportKey(
       'raw',
@@ -988,6 +1034,86 @@ function installedPackageSelections(state: WorkerViewState) {
   return state.projection.packages.filter(({ actual }) => actual);
 }
 
+function releaseDocumentFetchPlan(
+  responses: readonly WorkshopPreviewWorkerResponse[],
+) {
+  const plan = responses.find(({ kind }) => kind === 'release-document-fetch-plan');
+  if (!plan || plan.kind !== 'release-document-fetch-plan') {
+    throw new TypeError('Expected ReleaseDocument hydration plan');
+  }
+  return plan;
+}
+
+function fixtureDocumentsForPlan(
+  fixture: SignedFixture,
+  plan: ReturnType<typeof releaseDocumentFetchPlan>,
+) {
+  return plan.resources.map(({ url }) => {
+    const document = fixture.releaseDocumentResources.find((resource) => (
+      resource.url === url
+    ));
+    if (!document) throw new TypeError('Missing ReleaseDocument resource fixture');
+    return { bytes: document.bytes };
+  });
+}
+
+async function prepareInstalledPackageUpdate(
+  snapshotId: string,
+  withInstalledConflict = false,
+) {
+  const card = await customRegexCardFixture();
+  const coreDependency = { 'daoyuan.core': '>=5.2.0 <6.0.0' };
+  const fixture = await createSignedFixture(4, '', false, card.manifest, {
+    releases: [{
+      packageIndex: 0,
+      version: '1.0.0',
+    }, {
+      packageIndex: 0,
+      version: '1.0.1',
+      artifactSha256: '7'.repeat(64),
+      dependencies: { ...coreDependency, [fixturePackageId(1)]: '^1.0.0' },
+    }, {
+      packageIndex: 1,
+      version: '1.0.0',
+      dependencies: { ...coreDependency, [fixturePackageId(2)]: '^1.0.0' },
+    }, {
+      packageIndex: 2,
+      version: '1.0.0',
+    }, {
+      packageIndex: 3,
+      version: '1.0.0',
+      conflicts: { [fixturePackageId(2)]: '^1.0.0' },
+    }],
+  });
+  const harness = createHarness({ fixture, resolverKernel });
+  await harness.send({
+    kind: 'bootstrap-registry',
+    descriptorBytes: fixture.descriptorBytes,
+    indexBytes: fixture.indexBytes,
+  });
+  await harness.send({
+    kind: 'import-tavern-snapshot',
+    snapshotId,
+    snapshotBytes: await installedPackageTavernSnapshotBytes(
+      card,
+      fixture,
+      snapshotId,
+      card.manifest.source.formalName,
+      true,
+      withInstalledConflict ? [0, 3] : [0],
+    ),
+  });
+  const actualPlan = releaseDocumentFetchPlan(await harness.send({
+    kind: 'prepare-actual-release-documents',
+  }));
+  const initialState = finalState(await harness.send({
+    kind: 'complete-actual-release-documents',
+    requestId: actualPlan.requestId,
+    documents: fixtureDocumentsForPlan(fixture, actualPlan),
+  }));
+  return { fixture, harness, initialState };
+}
+
 async function prepareWithdrawnPackageRemoval(
   snapshotId: string,
   options: Readonly<{
@@ -1082,6 +1208,23 @@ async function prepareWithdrawnPackageRemoval(
 }
 
 describe('Workshop preview Worker runtime', () => {
+  it('rejects direct installation and pinning of a pure preset without creating an installation proposal', async () => {
+    const fixture = await createSignedFixture(1, '', false, null, {presetOnly: true});
+    const harness = createHarness({fixture});
+    await harness.send({kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes});
+    for (const intent of [{operation: 'add-unlocked'} as const, {operation: 'pin', version} as const]) {
+      const responses = await harness.send({kind: 'set-package-intent', packageId, intent});
+      expect(responses).toContainEqual(expect.objectContaining({
+        kind: 'error',
+        failure: {
+          category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null,
+          reason: 'preset-only-package',
+        },
+      }));
+      expect(responses.some(response => response.kind === 'release-document-fetch-plan')).toBe(false);
+    }
+  });
+
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();
@@ -1350,6 +1493,234 @@ describe('Workshop preview Worker runtime', () => {
         versions: { actual: version, proposed: version },
       }),
     ]));
+  });
+
+  it('updates an installed package and its full transitive closure only after real WASM hydration', async () => {
+    const snapshotId = 'snapshot_package_update';
+    const { fixture, harness, initialState } = await prepareInstalledPackageUpdate(
+      snapshotId,
+    );
+    expect(installedPackageSelections(initialState)).toEqual([
+      expect.objectContaining({ packageId, actualVersion: '1.0.0' }),
+    ]);
+    expect(initialState.projection.graph.nodes.find(({ ownerId }) => ownerId === packageId))
+      .toMatchObject({ availableUpdateVersion: '1.0.1' });
+
+    const resolving = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version: '1.0.1' },
+    });
+    const plan = releaseDocumentFetchPlan(resolving);
+    expect(new Set(plan.resources.map(({ url }) => url))).toEqual(new Set([
+      `${contentBaseUrl}packages/${fixturePackageRecordId(0)}`
+        + '/releases/1.0.1/release-document.json',
+      `${contentBaseUrl}packages/${fixturePackageRecordId(1)}`
+        + '/releases/1.0.0/release-document.json',
+      `${contentBaseUrl}packages/${fixturePackageRecordId(2)}`
+        + '/releases/1.0.0/release-document.json',
+    ]));
+    expect(resolving.some(({ kind }) => kind === 'state')).toBe(false);
+    for (const response of resolving) {
+      if (response.kind === 'progress') {
+        expect(response.state.projection).toEqual(initialState.projection);
+      }
+    }
+
+    const completion = await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, plan),
+    });
+    const committed = finalState(completion);
+    expect(committed.projection.graph.nodes.find(({ ownerId }) => ownerId === packageId))
+      .toMatchObject({ availableUpdateVersion: null });
+    for (const response of completion) {
+      if (response.kind === 'progress') {
+        expect(response.state.projection).toEqual(initialState.projection);
+      }
+    }
+    expect(committed.projection).toMatchObject({
+      kind: 'resolved',
+      capabilities: { tavernApply: { mode: 'source-target' } },
+      packages: [{
+        packageId,
+        actual: true,
+        proposed: true,
+        actualVersion: '1.0.0',
+        proposedVersion: '1.0.1',
+        hardPinned: true,
+        intent: { operation: 'pin', version: '1.0.1' },
+      }, ...[1, 2].map((packageIndex) => ({
+        packageId: fixturePackageId(packageIndex),
+        actual: false,
+        proposed: true,
+        actualVersion: null,
+        proposedVersion: '1.0.0',
+        hardPinned: false,
+        intent: null,
+      }))],
+    });
+
+    const applyResponses = await harness.createTavernApplyPlan(snapshotId);
+    const applyPlan = applyResponses.find(({ type }) => type === 'apply-plan');
+    if (!applyPlan || applyPlan.type !== 'apply-plan') {
+      throw new TypeError('Expected complete package update apply plan');
+    }
+    expect(applyPlan.plan.source.packages).toEqual([
+      expect.objectContaining({
+        release: expect.objectContaining({ packageId, version: '1.0.0' }),
+      }),
+    ]);
+    expect(new Set(applyPlan.plan.target.packages.map(({ release }) => ({
+      packageId: release.packageId,
+      version: release.version,
+    })))).toEqual(new Set([
+      { packageId, version: '1.0.1' },
+      { packageId: fixturePackageId(1), version: '1.0.0' },
+      { packageId: fixturePackageId(2), version: '1.0.0' },
+    ]));
+    expect(applyPlan.releaseDocuments).toHaveLength(3);
+
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.undoDepth).toBe(0);
+    expect(undone.projection).toEqual(initialState.projection);
+  });
+
+  it('retains an unsatisfiable update intent without a partial solver closure or an apply plan', async () => {
+    const snapshotId = 'snapshot_package_update_unsatisfiable';
+    const { harness, initialState } = await prepareInstalledPackageUpdate(
+      snapshotId,
+      true,
+    );
+    const responses = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version: '1.0.1' },
+    });
+    expect(responses.some(({ kind }) => kind === 'release-document-fetch-plan'))
+      .toBe(false);
+    const unsatisfiable = finalState(responses);
+    expect(unsatisfiable.projection).toMatchObject({
+      kind: 'resolved',
+      capabilities: { tavernApply: null },
+      graph: {
+        verdict: {
+          status: 'verdict',
+          verdict: 'invalid',
+          diagnosticCodes: expect.arrayContaining(['DEPENDENCY_UNSATISFIABLE']),
+        },
+      },
+      packages: [{
+        packageId,
+        actual: true,
+        proposed: true,
+        actualVersion: '1.0.0',
+        proposedVersion: '1.0.1',
+        hardPinned: true,
+        intent: { operation: 'pin', version: '1.0.1' },
+      }, {
+        packageId: fixturePackageId(3),
+        actual: true,
+        proposed: true,
+        actualVersion: '1.0.0',
+        proposedVersion: '1.0.0',
+        hardPinned: false,
+        intent: null,
+      }],
+    });
+    expect(await harness.createTavernApplyPlan(snapshotId)).toEqual([
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    ]);
+
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.projection).toEqual(initialState.projection);
+  });
+
+  it.each([
+    ['missing', 'PACKAGE_SELECTION_INVALID'],
+    ['tampered', 'RELEASE_DOCUMENT_CLOSURE_INVALID'],
+  ] as const)('restores an update checkpoint when a transitive ReleaseDocument is %s', async (
+    failure,
+    expectedCode,
+  ) => {
+    const snapshotId = `snapshot_package_update_${failure}`;
+    const { fixture, harness, initialState } = await prepareInstalledPackageUpdate(
+      snapshotId,
+    );
+    const plan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version: '1.0.1' },
+    }));
+    const documents = fixtureDocumentsForPlan(fixture, plan);
+    const transitiveDocumentIndex = plan.resources.findIndex(({ url }) => (
+      url === `${contentBaseUrl}packages/${fixturePackageRecordId(2)}`
+        + '/releases/1.0.0/release-document.json'
+    ));
+    if (transitiveDocumentIndex < 0) {
+      throw new TypeError('Expected transitive dependency ReleaseDocument');
+    }
+    if (failure === 'missing') {
+      documents.splice(transitiveDocumentIndex, 1);
+    } else {
+      const transitiveDocument = documents[transitiveDocumentIndex]!;
+      const tamperedBytes = Uint8Array.from(transitiveDocument.bytes);
+      tamperedBytes[tamperedBytes.length - 1] = 0;
+      documents[transitiveDocumentIndex] = { bytes: tamperedBytes };
+    }
+    const rejected = await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents,
+    });
+    expect(rejected.at(-1)).toMatchObject({
+      kind: 'error',
+      failure: { code: expectedCode },
+    });
+    expect(rejected.some(({ kind }) => kind === 'state')).toBe(false);
+
+    // The next public progress state observes the restored checkpoint before
+    // the no-op undo runs, so undo cannot conceal a partial commit.
+    const afterFailure = await harness.send({ kind: 'undo' });
+    for (const response of afterFailure) {
+      if (response.kind === 'progress' || response.kind === 'state') {
+        expect(response.state.undoDepth).toBe(0);
+        expect(response.state.projection).toEqual(initialState.projection);
+      }
+    }
+    expect(await harness.createTavernApplyPlan(snapshotId)).toEqual([
+      expect.objectContaining({
+        type: 'apply-plan',
+        plan: expect.objectContaining({
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId, version: '1.0.0' }),
+            })],
+          }),
+        }),
+        releaseDocuments: [],
+      }),
+    ]);
+
+    const retryPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version: '1.0.1' },
+    }));
+    const retried = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: retryPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, retryPlan),
+    }));
+    expect(retried.projection.packages.map(({ packageId }) => packageId)).toEqual([
+      packageId,
+      fixturePackageId(1),
+      fixturePackageId(2),
+    ]);
+    expect(installedPackageSelections(retried)).toEqual([
+      expect.objectContaining({ packageId, actualVersion: '1.0.0' }),
+    ]);
   });
 
   it('does not record an undo frame for a repair that re-solves to the same closure', async () => {

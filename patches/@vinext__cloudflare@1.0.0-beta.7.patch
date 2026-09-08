@@ -1,0 +1,22 @@
+diff --git a/dist/cache/cdn-adapter.runtime.js b/dist/cache/cdn-adapter.runtime.js
+--- a/dist/cache/cdn-adapter.runtime.js
++++ b/dist/cache/cdn-adapter.runtime.js
+@@ -181,7 +181,17 @@
+ 		if (!cache) return;
+ 		const tagList = (Array.isArray(tags) ? tags : [tags]).filter((t) => typeof t === "string" && t.length > 0);
+ 		if (tagList.length === 0) return;
+-		await cache.purge({ tags: tagList });
++		const result = await cache.purge({ tags: tagList });
++		// A fulfilled purge can still be rejected (including rate limiting).
++		// Leave retries to the caller and never log provider messages or tags.
++		if (result?.success !== true) {
++			const codes = Array.isArray(result?.errors)
++				? result.errors.slice(0, 16).map((error) => error?.code).filter(Number.isSafeInteger)
++				: [];
++			const error = new Error(`Cloudflare cache purge failed${codes.length ? ` (codes: ${codes.join(", ")})` : ""}`);
++			error.name = "CloudflareCachePurgeError";
++			throw error;
++		}
+ 	}
+ };
+ const createCloudflareCdnCacheAdapter = ({ env, options } = {}) => {

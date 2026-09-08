@@ -1,0 +1,10 @@
+.c-opening-values { display: grid; gap: var(--space-6); min-width: 0; }
+.c-opening-values section { display: grid; gap: var(--space-3); min-width: 0; }
+.c-opening-values h2, .c-opening-values h3 { margin: 0; }
+.c-opening-values h2 { font-size: var(--text-lg); }
+.c-opening-values h3 { font-size: var(--text-base); }
+.c-opening-values__text, .c-opening-values__fields { margin: 0; font-size: var(--text-sm); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.c-opening-values__fields { display: grid; gap: var(--space-2); }
+.c-opening-values__fields > div { display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: var(--space-2); }
+.c-opening-values__fields dt { color: var(--text-muted); }
+.c-opening-values__fields dd { margin: 0; }

@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 
 import {
-  authoringDraftDataSchemaV1,
-  type AuthoringDraftDataV1,
+  authoringDraftDataSchemaV2,
+  type AuthoringDraftDataV2,
 } from '@/modules/content/domain';
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -18,7 +18,7 @@ import {
 } from '@/modules/identity/server';
 import {
   projectAuthoringDraftToSubmissionContent,
-  validationSnapshotDataSchemaV1,
+  validationSnapshotDataSchemaV2,
 } from '@/modules/validation/domain';
 import {
   encodeSubmissionContent,
@@ -134,7 +134,8 @@ const reviewQueueSummaryEnvelope = {
 } as const;
 
 function createValidationFixtureDraft() {
-  return authoringDraftDataSchemaV1.parse({
+  return authoringDraftDataSchemaV2.parse({
+    openingPresets: {},
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -197,6 +198,7 @@ function createValidationFixtureDraft() {
       },
     },
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [entryId],
       regexOrder: [],
       styleOrder: [],
@@ -310,7 +312,7 @@ async function insertDraft(
     ...createValidationFixtureDraft(),
     displayName,
     entries: {},
-    ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
+    ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [] },
   });
   await database.query(`
     insert into workshop_authoring_drafts (
@@ -345,9 +347,9 @@ function privateDraftAsset(
 }
 
 async function replaceActiveDraftAssets(
-  assets: AuthoringDraftDataV1['assets'],
+  assets: AuthoringDraftDataV2['assets'],
 ): Promise<void> {
-  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV1.parse({
+  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV2.parse({
     ...createValidationFixtureDraft(),
     displayName: 'Active',
     assets,
@@ -373,7 +375,7 @@ async function replaceActiveDraftAssets(
 async function submitActiveWorkflowWithCover(): Promise<void> {
   const coverSha256 = '9'.repeat(64);
   const coverBlobId = `sha256:${coverSha256}` as const;
-  const submittedDraft = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV1.parse({
+  const submittedDraft = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV2.parse({
     ...createValidationFixtureDraft(),
     displayName: 'Submitted Snow',
     assets: {
@@ -1023,12 +1025,13 @@ describe('Workshop authoring private read models', () => {
       locator: { area: 'package' as const, target: { kind: 'package' as const } },
       relatedLocators: [],
     };
-    const draft = authoringDraftDataSchemaV1.parse({
+    const draft = authoringDraftDataSchemaV2.parse({
       ...createValidationFixtureDraft(),
       entries: {
         [entryId]: createValidationFixtureDraft().entries[entryId],
       },
       ordering: {
+        openingPresetOrder: [],
         worldbookOrder: [entryId],
         regexOrder: [],
         styleOrder: ['assets/theme.css'],
@@ -1050,7 +1053,7 @@ describe('Workshop authoring private read models', () => {
     });
     const encoded = encodeAuthoringDraftForStorage(draft);
     const trustedCatalog = trustedCatalogSnapshotCodec.encode(createTrustedCatalogFixture());
-    const snapshot = validationSnapshotDataSchemaV1.parse({
+    const snapshot = validationSnapshotDataSchemaV2.parse({
       packageRecordId: ids.package,
       packageId: `mod:${ownerPublisherId}.snow`,
       packageType: 'mod',
@@ -1688,10 +1691,10 @@ describe('Workshop authoring private read models', () => {
   });
 
   it('bounds the final serialized section response after JSON escaping', async () => {
-    const escapedDraft = authoringDraftDataSchemaV1.parse({
+    const escapedDraft = authoringDraftDataSchemaV2.parse({
       ...createValidationFixtureDraft(),
       entries: {},
-      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
+      ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [] },
       readme: '"'.repeat(2 * 1024 * 1024),
     });
     const encoded = encodeAuthoringDraftForStorage(escapedDraft);

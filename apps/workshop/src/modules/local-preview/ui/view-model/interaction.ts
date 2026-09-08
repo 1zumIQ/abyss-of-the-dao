@@ -479,7 +479,14 @@ export function createLocalPreviewInteractionProjectionV1(
         content.canRestoreOriginal
       )),
       contentStatus: nodeContentStatus(entries),
-      notice: automaticOrphanNotice(input, graphNode),
+      notice: [automaticOrphanNotice(input, graphNode), (() => {
+        if (graphNode.kind !== 'package') return null;
+        const pkg = input.registryIndex?.current.packages.find(pkg => pkg.packageId === graphNode.ownerId);
+        if (pkg?.availability !== 'available') return null;
+        const version = graphNode.versions.proposed ?? graphNode.versions.actual;
+        const count = pkg.releases.find(release => release.version === version)?.counts.openingPresets ?? 0;
+        return count > 0 ? `含 ${count} 份开局预设，可在开局界面选用` : null;
+      })()].filter(Boolean).join('；') || null,
       entries,
     };
   });

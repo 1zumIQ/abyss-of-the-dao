@@ -196,10 +196,13 @@ WorkshopTrustedPackageCatalogReadPort<WorkshopDatabaseTransaction> {
           else releasesByPackage.set(release.packageRecordId, [projected]);
         }
 
-        return Object.freeze(packages.map((packageRecord) => projectTrustedPackage({
+        return Object.freeze(packages.flatMap((packageRecord) => {
+          const projected = projectTrustedPackage({
           packageRecord,
           releases: releasesByPackage.get(packageRecord.packageRecordId) ?? [],
-        })));
+        });
+          return projected === null ? [] : [projected];
+        }));
       } catch (error) {
         if (error instanceof WorkshopTrustedPackageCatalogIntegrityError) throw error;
         throw new WorkshopTrustedPackageCatalogIntegrityError({ cause: error });

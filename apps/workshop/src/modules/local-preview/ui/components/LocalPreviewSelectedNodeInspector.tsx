@@ -156,6 +156,7 @@ export function LocalPreviewSelectedNodeInspector({
       applySwitchAction={applySwitchAction}
       checking={checking || detailRefreshing}
       componentRole={selectedGraphNode?.componentRole ?? null}
+      availableUpdateVersion={selectedGraphNode?.availableUpdateVersion ?? null}
       loadEntryContentDetail={loadEntryContentDetail}
       node={visibleState.node}
       setPackageIntent={setPackageIntent}

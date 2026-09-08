@@ -22,6 +22,7 @@ export type DraftEditorSectionDescriptor = Readonly<{
 export const EDITOR_SECTIONS: readonly DraftEditorSectionDescriptor[] = [
   { id: 'basic', label: '基本信息', group: '内容' },
   { id: 'entries', label: '内容条目', group: '内容' },
+  { id: 'opening-presets', label: '开局预设', group: '内容' },
   { id: 'readme', label: 'README', group: '内容' },
   { id: 'assets', label: '图片与样式', group: '资源' },
   { id: 'relations', label: '依赖与冲突', group: '发布' },
@@ -61,6 +62,9 @@ function locatorSection(locator: ValidationLocatorV1): DraftEditorSection {
   if (root === 'assets' || (root === 'ordering' && orderedCollection === 'styleOrder')) {
     return 'assets';
   }
+  if (root === 'openingPresets' || (root === 'ordering' && orderedCollection === 'openingPresetOrder')) {
+    return 'opening-presets';
+  }
   if (root === 'entries' || root === 'ordering') return 'entries';
   if (root === 'readme') return 'readme';
   return 'basic';
@@ -86,6 +90,7 @@ export function validationLocatorPath(draftId: string, locator: ValidationLocato
       search.set('relation', root === 'dependencies' ? 'dependency' : 'conflict');
       search.set('target', targetId);
     }
+    if (root === 'openingPresets' && targetId) search.set('preset', targetId);
   }
   if (locator.area === 'styles') search.set('style', locator.target.path);
   if ('pointer' in locator && locator.pointer) search.set('focus', locator.pointer);

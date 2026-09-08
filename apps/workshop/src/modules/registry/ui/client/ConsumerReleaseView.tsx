@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  Library,
   Braces,
   Images,
   Paintbrush,
@@ -102,6 +103,9 @@ export function ConsumerReleaseView({
   ))?.version ?? null;
   // 内容索引与 showcase 分区共享同一锚点前缀,点击即可跳转对应分区。
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
+  const openingPresetCount = release.contentCounts.openingPresets ?? 0;
+  const presetOnly = openingPresetCount > 0
+    && release.contentCounts.worldbook + release.contentCounts.character + release.contentCounts.regex === 0;
   const contentIndex = ([
     {
       label: '图片资源',
@@ -132,6 +136,12 @@ export function ConsumerReleaseView({
       count: release.contentCounts.styles,
       anchor: 'styles',
       icon: Paintbrush,
+    },
+    {
+      label: '开局预设',
+      count: openingPresetCount,
+      anchor: 'opening',
+      icon: Library,
     },
   ] as const).filter(({ count }) => count > 0);
 
@@ -170,7 +180,11 @@ export function ConsumerReleaseView({
           ) : null}
           <PackageTags tags={release.tags} />
         </div>
-        <div className="c-pub-hero__actions">{actions}</div>
+        <div className="c-pub-hero__actions">
+          {presetOnly && release.availability === 'available' ? (
+            <a className="c-button c-button--lg" href={`#${regionId}-opening`}>查看使用方式</a>
+          ) : actions}
+        </div>
         <div className="c-pub-hero__meta">
           <PublisherIdentity publisher={release.publisher} variant="compact" />
           <time dateTime={release.publishedAt}>
@@ -211,12 +225,13 @@ export function ConsumerReleaseView({
           <ConsumerReleaseShowcase
             key={`${release.packageId}@${release.version}`}
             packageId={release.packageId}
+            packageName={release.displayName}
+            presetOnly={presetOnly}
             version={release.version}
             availability={release.availability}
             regionId={regionId}
           />
         </div>
-
         <aside className="c-pub-release__sidebar l-stack">
           <ReleaseHistory
             history={history}

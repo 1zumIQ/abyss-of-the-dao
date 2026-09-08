@@ -12,7 +12,7 @@ import {
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
 } from '@/modules/assets/domain/contracts';
-import type { AuthoringDraftDataV1 } from '@/modules/content/domain/draft';
+import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import type { BlobId } from '@/modules/content/domain/primitives';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import {
@@ -314,7 +314,7 @@ function decodeDashboardSubmissionAssets(
 
 function dashboardThumbnailPreview(
   row: DashboardRow,
-  draft: AuthoringDraftDataV1,
+  draft: AuthoringDraftDataV2,
 ) {
   if (!row.draftId) return null;
   const assets = row.frozenAt === null
@@ -335,7 +335,7 @@ function dashboardThumbnailPreview(
 function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
-  draft: AuthoringDraftDataV1 | undefined,
+  draft: AuthoringDraftDataV2 | undefined,
 ): WorkshopAuthoringDashboardPackageV1 {
   if (
     !row.packageId

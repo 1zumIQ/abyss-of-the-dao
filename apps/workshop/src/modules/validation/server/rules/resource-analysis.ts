@@ -18,7 +18,7 @@ import {
 } from '@/modules/content/server';
 import {
   type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV1,
+  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
 import {
@@ -38,7 +38,7 @@ export type SnapshotResourceAnalysis = Readonly<{
 }>;
 
 export function analyzeSnapshotResourceReferences(
-  snapshot: ValidationSnapshotDataV1,
+  snapshot: ValidationSnapshotDataV2,
 ): SnapshotResourceAnalysis {
   const findings: ValidationRuleFindingV1[] = [];
   const referencedAssetIds = new Set<string>();

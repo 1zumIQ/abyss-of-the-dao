@@ -22,6 +22,12 @@ const ids = {
 };
 
 describe('review ui routes', () => {
+  it('round-trips a single opening-preset deep link without changing runtime entry routes', () => {
+    const url = new URL(reviewSubmissionPagePath(ids.submission, { kind: 'opening-preset', entryId: ids.entry }), 'https://daoyuan.example');
+    expect(parseReviewSubmissionSectionSearch(Object.fromEntries(url.searchParams))).toEqual({ kind: 'opening-preset', entryId: ids.entry });
+    expect(parseReviewSubmissionSectionSearch({ section: 'opening-presets', offset: '0' })).toEqual({ kind: 'opening-presets', offset: 0 });
+    expect(parseReviewSubmissionSectionSearch({ section: 'opening-preset', entryId: 'bad' })).toBeUndefined();
+  });
   it('constructs a canonical bounded queue route from the decoded query', () => {
     const query: ListReviewQueueQueryV1 = {
       schemaVersion: WorkshopReviewProtocolSchemaVersion,

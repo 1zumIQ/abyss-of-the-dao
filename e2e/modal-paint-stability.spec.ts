@@ -97,18 +97,18 @@ async function openingGalleryCharacterLink(
   await expect(link).toBeVisible();
 
   if (decodeImages) {
-    await page.locator('img:visible').evaluateAll(async (images) => {
-      await Promise.all(images.map(async (image) => {
-        const element = image as HTMLImageElement;
-        if (!element.complete) {
-          await new Promise<void>((resolve) => {
-            element.addEventListener('load', () => resolve(), { once: true });
-            element.addEventListener('error', () => resolve(), { once: true });
-          });
-        }
-        await element.decode().catch(() => undefined);
-      }));
-    });
+    // Re-read the virtualized viewport instead of retaining nodes that can be
+    // removed before their load event, or waiting for offscreen lazy images.
+    await expect.poll(() => page.locator('img:visible').evaluateAll(async (images) => {
+      const visibleImages = images.filter((image) => {
+        const rect = image.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < window.innerHeight
+          && rect.right > 0 && rect.left < window.innerWidth;
+      }) as HTMLImageElement[];
+      if (visibleImages.some((image) => !image.complete)) return false;
+      await Promise.all(visibleImages.map((image) => image.decode().catch(() => undefined)));
+      return true;
+    })).toBe(true);
   }
 
   return { link, name: OPENING_TARGET_NAME };

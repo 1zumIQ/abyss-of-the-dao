@@ -44,8 +44,11 @@ import {
 import {
   createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
   registrySnapshotDescriptorWireSchemaV1,
+  releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
 } from '@/modules/registry/domain';
 
@@ -253,7 +256,9 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
         },
       },
     },
+    openingPresets: {},
     ordering: {
+      openingPresetOrder: [],
       worldbookOrder: [worldbookEntryId, characterEntryId],
       regexOrder: [regexEntryId],
       styleOrder: ['assets/theme.css'],
@@ -372,7 +377,7 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
 }
 
 const content = contentFixture();
-const submissionEnvelope = Object.freeze({ schemaVersion: 1, data: content });
+const submissionEnvelope = Object.freeze({ schemaVersion: 2, data: content });
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
   schemaVersion: 1,
@@ -463,7 +468,7 @@ function buildFixture() {
     ],
   }, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1 });
   const manifest = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     payload: {
       ...compiled.manifestPayloadSource,
       files: compiled.files.map((file) => ({
@@ -601,8 +606,10 @@ async function signedProjectionFixture() {
     artifact,
     releaseDocumentSha256,
   };
-  const registryIndex = registryIndexWireSchemaV1.parse({
-    schemaVersion: 1,
+  const emptyDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
+  const registryIndex = registryIndexWireSchemaV2.parse({
+    schemaVersion: 2,
+    openingDirectory: openingDirectoryLocator(emptyDirectory),
     cardManifests: [],
     packages: [{
       packageId,
@@ -621,6 +628,7 @@ async function signedProjectionFixture() {
         tags: projected.tags,
         publishedAt: times.built,
         counts: {
+          openingPresets: 0,
           dependencies: Object.keys(projected.dependencies).length,
           conflicts: Object.keys(projected.conflicts).length,
           worldbookEntries: Object.values(projected.entries)
@@ -646,7 +654,7 @@ async function signedProjectionFixture() {
     }],
   });
   const registryIndexCanonical = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV1,
+    registryIndexWireSchemaV2,
     registryIndex,
   );
   const registryIndexSha256 = createHash('sha256')
@@ -840,6 +848,23 @@ describe('ReleaseDocument publication projector', () => {
     });
   });
 
+  it('retains the original V1 ReleaseDocument wire for an already signed historical build', () => {
+    const input = fixture();
+    const current = input.build.data.signedManifest.manifest;
+    if (current.schemaVersion !== 2) throw new Error('Expected current build fixture');
+    const {openingPresets, ordering: currentOrdering, ...payload} = current.payload;
+    expect(Object.keys(openingPresets)).toHaveLength(0);
+    expect(currentOrdering.openingPresetOrder).toHaveLength(0);
+    const manifest = {...current, schemaVersion: 1 as const, payload: {...payload, ordering: {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder}}};
+    const manifestIdentity = canonicalIdentity(manifest);
+    const envelope = publicationBuildCodec.encode({...input.build.data, signedManifest: {...input.build.data.signedManifest, manifest, sha256: manifestIdentity.hash, byteLength: manifestIdentity.bytes}});
+    const historical = projectReleaseDocumentWireV1({...input, build: {envelope, data: envelope.data, hash: canonicalIdentity(envelope).hash}}, workshopRegistryPublicationBusinessPort);
+    expect(historical.schemaVersion).toBe(1);
+    expect(releaseDocumentWireSchemaV1.parse(historical)).toEqual(historical);
+    expect(historical).not.toHaveProperty('openingPresets');
+    expect(historical.ordering).not.toHaveProperty('openingPresetOrder');
+  });
+
   it('projects the complete strict public wire deterministically', () => {
     const input = fixture();
     const projected = projectReleaseDocumentWireV1(
@@ -857,7 +882,8 @@ describe('ReleaseDocument publication projector', () => {
     );
 
     expect(projected).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
+      openingPresets: {},
       package: content.package,
       summary: content.summary,
       tags: content.tags,
@@ -937,15 +963,15 @@ describe('ReleaseDocument publication projector', () => {
         },
       },
     });
-    expect(releaseDocumentWireSchemaV1.parse(projected)).toEqual(projected);
+    expect(releaseDocumentWireSchemaV2.parse(projected)).toEqual(projected);
     expect(encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentWireSchemaV2,
       projectReleaseDocumentWireV1(
         reversedInput,
         workshopRegistryPublicationBusinessPort,
       ),
     ).canonicalJson).toBe(encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentWireSchemaV2,
       projected,
     ).canonicalJson);
   });

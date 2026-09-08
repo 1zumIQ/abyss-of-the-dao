@@ -1,33 +1,25 @@
 'use client';
 
-import { Workflow } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import {
-  WorkshopModal,
-  WorkshopModalContent,
-  WorkshopModalDescription,
-  WorkshopModalTitle,
-  WorkshopOverlayBody,
-  WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+import { useWorkshopEmbedMode } from '@/modules/shell/ui/useWorkshopEmbedMode';
 
-import {
-  isWorkshopConfigurationPath,
-  workshopPreviewSessionStatus,
-} from './presentation';
+import { isWorkshopConfigurationPath } from './presentation';
 import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
-import {
-  WorkshopPreviewPanelDetailsLazy,
-} from './WorkshopPreviewPanelDetailsLazy';
-import { useRepairFeedback } from './useRepairFeedback';
-import styles from './workshop-preview-panel.module.css';
+
+const WorkshopTavernSnapshotPicker = dynamic(
+  () => import('./WorkshopTavernSnapshotPicker').then(
+    (module) => module.WorkshopTavernSnapshotPicker,
+  ),
+  { ssr: false },
+);
 
 type WorkshopPreviewPanelState = Readonly<{
   expanded: boolean;
@@ -37,12 +29,22 @@ type WorkshopPreviewPanelState = Readonly<{
 export function WorkshopPreviewPanel() {
   const pathname = usePathname() ?? '';
   const preview = useWorkshopPreview();
-  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const embedMode = useWorkshopEmbedMode();
+  const isConfiguration = isWorkshopConfigurationPath(pathname);
   const [panelState, setPanelState] = useState<WorkshopPreviewPanelState>(() => ({
     expanded: preview.state.packageIntentDirection === 'install',
     observedPreviewState: preview.state,
   }));
-  const repairFeedback = useRepairFeedback();
+
+  useEffect(() => {
+    // The directory has no file picker to start the session. Never restart a
+    // settled session here: start is a mutation and can cancel a prepared apply.
+    if (
+      embedMode === 'embed'
+      && !isConfiguration
+      && preview.state.analysis.reason === 'initializing'
+    ) void preview.actions.start();
+  }, [embedMode, isConfiguration, preview.actions, preview.state.analysis.reason]);
 
   if (panelState.observedPreviewState !== preview.state) {
     setPanelState({
@@ -53,58 +55,30 @@ export function WorkshopPreviewPanel() {
     });
   }
 
-  if (isWorkshopConfigurationPath(pathname)) return null;
+  if (isConfiguration) return null;
 
-  const status = workshopPreviewSessionStatus(preview.state);
-
-  return (
-    <>
-      <MobileShellTopBarActions>
-        <button
-          type="button"
-          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-          aria-label="打开依赖预览"
-          title="打开依赖预览"
-          onClick={() => {
-            void preview.actions.start();
-            setMobilePreviewOpen(true);
-          }}
-        >
-          <Workflow aria-hidden="true" />
-        </button>
-      </MobileShellTopBarActions>
-
-      <WorkshopModal open={mobilePreviewOpen} onOpenChange={setMobilePreviewOpen}>
-        <WorkshopModalContent
-          className={styles.mobileModal}
-          closeLabel="关闭依赖预览"
-        >
-          <WorkshopOverlayHeader>
-            <WorkshopModalTitle>依赖预览</WorkshopModalTitle>
-            <WorkshopModalDescription>
-              {repairFeedback.message ?? `${status.label} · ${status.detail}`}
-            </WorkshopModalDescription>
-          </WorkshopOverlayHeader>
-          <WorkshopOverlayBody className={styles.mobileModalBody}>
-            <WorkshopPreviewPanelDetailsLazy
-              graphClassName={styles.mobileModalGraph}
-              onRepairFeedback={repairFeedback.report}
-              preview={preview}
-              showFullPreviewAction
-              showPreviewActions
-            />
-          </WorkshopOverlayBody>
-        </WorkshopModalContent>
-      </WorkshopModal>
-
-      <WorkshopPreviewPanelContent
-        expanded={panelState.expanded}
-        onExpandedChange={(expanded) => {
-          if (expanded) void preview.actions.start();
-          setPanelState((current) => ({ ...current, expanded }));
-        }}
-        preview={preview}
-      />
-    </>
+  const renderPanel = (applyAction?: ReactNode) => (
+    <WorkshopPreviewPanelContent
+      applyAction={applyAction}
+      expanded={panelState.expanded}
+      onExpandedChange={(expanded) => {
+        if (expanded && preview.state.analysis.reason === 'initializing') {
+          void preview.actions.start();
+        }
+        setPanelState((current) => ({ ...current, expanded }));
+      }}
+      preview={preview}
+    />
   );
+
+  return embedMode === 'embed' ? (
+    <WorkshopTavernSnapshotPicker preview={preview}>
+      {({ mobileApplyAction, previewAction }) => (
+        <>
+          <MobileShellTopBarActions>{mobileApplyAction}</MobileShellTopBarActions>
+          {renderPanel(previewAction)}
+        </>
+      )}
+    </WorkshopTavernSnapshotPicker>
+  ) : renderPanel();
 }
