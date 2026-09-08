@@ -62,7 +62,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
     <section class="cc-dialog-section">
       <h3>导出与保存</h3>
       <p class="cc-muted">
-        保存草稿到当前聊天，或导出 JSON 文件用于导入、分享。导出文件不包含聊天身份与抽取次数。
+        草稿保存在此浏览器中，按当前聊天分别保存；点击“开始游戏”才会提交到酒馆。也可导出 JSON 文件用于导入、分享，文件不包含聊天身份与抽取次数。
       </p>
       <p
         v-if="draft.mode !== 'simple'"
@@ -90,7 +90,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
           type="button"
           class="cc-button cc-button--quiet"
           :disabled="disabled || hasError || !host.target"
-          aria-label="保存到当前聊天"
+          aria-label="保存本机草稿"
           @click="emit('save')"
         >
           保存

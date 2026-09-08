@@ -39,7 +39,7 @@ const editorHeading = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 const stepNavigation = ref<HTMLElement>();
 const version = host.target?.coreVersion ?? '5.3.0';
-const saveLabel = computed(() => targetChanged.value ? '聊天已切换' : externalChange.value ? '另一窗口有更新' : saveError.value || blockingError.value ? '草稿保存遇到问题' : !host.target ? '仅在本页编辑' : saved.value ? '已保存到当前聊天' : '正在保存…');
+const saveLabel = computed(() => targetChanged.value ? '聊天已切换' : externalChange.value ? '另一窗口有更新' : saveError.value || blockingError.value ? '草稿保存遇到问题' : !host.target ? '仅在本页编辑' : saved.value ? '草稿已存本机' : '正在保存草稿…');
 let unmountAccess: (() => void) | undefined;
 onMounted(() => { if (accessContainer.value) unmountAccess = directoryClient.mountAccess(accessContainer.value); });
 onBeforeUnmount(() => unmountAccess?.());
@@ -182,7 +182,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
         <span
           v-else
           class="cc-header__status"
-        >v{{ version === '5.2.0' ? '5.2' : '5.3' }} · {{ saved ? '已保存' : host.target ? '草稿' : '自由编辑' }}</span>
+        >v{{ version === '5.2.0' ? '5.2' : '5.3' }} · {{ saved ? '草稿已存本机' : host.target ? '草稿' : '自由编辑' }}</span>
         <PresetButton
           v-show="!presetPage"
           label="工坊预设"

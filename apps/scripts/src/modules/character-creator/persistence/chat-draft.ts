@@ -51,7 +51,7 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
         const parsed = z.object({ name: z.string() }).safeParse(error);
         const quota = parsed.success && /quota/i.test(parsed.data.name);
         throw new OpeningStorageError(quota ? 'quota' : 'unavailable', quota
-          ? '浏览器存储空间不足，请导出草稿后重试。' : '草稿未保存到当前聊天，请导出备份后重试。');
+          ? '浏览器存储空间不足，请导出草稿后重试。' : '草稿未保存到此浏览器，请导出备份后重试。');
       }
     },
     reset(): void {

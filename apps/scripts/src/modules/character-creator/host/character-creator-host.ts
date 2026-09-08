@@ -10,7 +10,7 @@ import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
 import { createOpeningSetting, createOpeningStatData, isUnstartedMvu } from './initial-state';
 import {
-  createTavernOpeningAdapter, messageValues, worldbookSchema,
+  canSaveOpeningRenderState, createTavernOpeningAdapter, messageValues, worldbookSchema,
   type OpeningCapture, type OpeningMessage, type OpeningWorldbook, type TavernOpeningAdapter,
 } from './tavern-adapter';
 
@@ -22,7 +22,7 @@ const hash = async (value: unknown): Promise<string> => {
   return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 };
 
-function requireInitial(capture: OpeningCapture): void {
+function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'>): void {
   const message = capture.message;
   if (message.mes !== '[重塑仙缘]' || message.swipes?.[capture.target.swipeId] !== undefined
     && message.swipes[capture.target.swipeId] !== '[重塑仙缘]'
@@ -234,7 +234,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     }
     const write = { pending, message: createCommittedMessage(pending) };
     operationGuard = { kind: 'committing', write };
-    requireInitial({ target: pending.target, message: pending.baseline.message, worldbookName: pending.baseline.worldbookName });
+    requireInitial({ target: pending.target, message: pending.baseline.message });
     if (pending.baseline.worldbook && await hash(pending.baseline.worldbook) !== pending.baseline.worldbookHash) {
       throw new Error('待提交记录中的原世界书快照不一致，请保留原文检查。');
     }
@@ -301,8 +301,14 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         save({ values: frozen, step, pending: null });
         const baseline = adapter.capture(); requireInitial(baseline);
         operationGuard = { kind: 'preparing', baseline };
-        const server = await bounded((signal) => adapter.readChat(baseline.target, signal));
-        if (!jsonEqual(server, baseline)) throw new Error('初始楼层尚未在服务端确认，请保存聊天后重试。');
+        let server = await bounded((signal) => adapter.readChat(baseline.target, signal));
+        if (!jsonEqual(server, baseline) && canSaveOpeningRenderState(server, baseline)) {
+          emit({ type: 'progress', message: '正在同步初始楼层并核对服务端记录。' });
+          try { await bounded(() => adapter.saveChat()); }
+          catch { assertCurrent(); } // A lost save response is resolved by readback.
+          server = await bounded((signal) => adapter.readChat(baseline.target, signal));
+        }
+        if (!jsonEqual(server, baseline)) throw new Error('初始楼层与服务端记录不一致，开局已停止。请检查聊天后重试。');
         const source = baseline.worldbookName ? await bounded((signal) => adapter.readWorldbook(baseline.worldbookName!, signal)) : null;
         if (baseline.worldbookName && !source) throw new Error('原聊天世界书无法读取。');
         const attemptId = crypto.randomUUID();

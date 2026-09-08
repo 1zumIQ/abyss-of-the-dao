@@ -134,7 +134,7 @@ test('main form keeps step edits and selects only the current atomic field', asy
   const dialog = page.getByRole('dialog', { name: '保存与导入' });
   await expect(dialog).toBeVisible();
   await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-  await expect(dialog.getByRole('button', { name: '保存到当前聊天', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '保存本机草稿', exact: true })).toBeDisabled();
   await assertNoHorizontalOverflow(page, 'save dialog');
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();

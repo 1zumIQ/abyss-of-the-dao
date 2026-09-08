@@ -13,7 +13,31 @@ export const worldbookSchema = z.object({
 }).catchall(z.json());
 export type OpeningWorldbook = z.infer<typeof worldbookSchema>;
 export type OpeningMessage = z.infer<typeof openingMessageSchema>;
-export type OpeningCapture = { target: OpeningTarget; message: OpeningMessage; worldbookName: string | null };
+export type OpeningCapture = {
+  target: OpeningTarget; message: OpeningMessage;
+  metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null;
+};
+
+function persistedChatMetadata(value: unknown): z.infer<typeof jsonObjectSchema> {
+  const metadata = jsonObjectSchema.parse(openingMemoryJsonSchema.parse(value));
+  // TauriTavern excludes this display-only cursor from native chat saves.
+  delete metadata.lastInContextMessageId;
+  return metadata;
+}
+
+/** Prompt Template marks the active swipe after rendering. Only that flag may
+ * advance before an explicit native save; every other captured field must match. */
+export function canSaveOpeningRenderState(server: OpeningCapture, memory: OpeningCapture): boolean {
+  const parsed = z.array(z.boolean().nullable()).optional().safeParse(server.message.is_ejs_processed);
+  if (!parsed.success) return false;
+  const flags = [...(parsed.data ?? [])];
+  const swipeId = memory.target.swipeId;
+  if (flags[swipeId] === true) return false;
+  while (flags.length <= swipeId) flags.push(null);
+  flags[swipeId] = true;
+  return canonicalizeJson({ ...server, message: { ...server.message, is_ejs_processed: flags } })
+    === canonicalizeJson(memory);
+}
 
 export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjectSchema> {
   if (Array.isArray(message.variables)) return message.variables[message.swipe_id ?? 0] ?? {};
@@ -72,9 +96,9 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       || message.is_user || message.is_system || message.extra?.type === 'narrator') {
       throw new Error('此聊天已有剧情或不是初始楼层，请保留存档并新建聊天。');
     }
-    const metadata = jsonObjectSchema.parse(openingMemoryJsonSchema.parse(context.chatMetadata));
+    const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
-    return { target, message, worldbookName };
+    return { target, message, metadata, worldbookName };
   };
   const readChat = async (target: OpeningTarget, signal: AbortSignal): Promise<OpeningCapture> => {
     const raw = await postTavernJson(sourceWindow, getContext(), '/api/chats/get', {
@@ -82,9 +106,10 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     }, signal);
     const list = z.array(z.unknown()).length(2).parse(raw);
     const header = chatHeaderSchema.parse(list[0]);
+    const metadata = persistedChatMetadata(header.chat_metadata);
     const message = openingMessageSchema.parse(list[1]);
     if (message.is_user || message.is_system || (message.swipe_id ?? 0) !== target.swipeId) throw new Error('服务端聊天目标已改变。');
-    return { target, message, worldbookName: z.string().min(1).nullable().parse(header.chat_metadata.world_info ?? null) };
+    return { target, message, metadata, worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
   };
   const readWorldbook = async (name: string, signal: AbortSignal): Promise<OpeningWorldbook | null> => {
     const settings = z.object({ world_names: z.array(z.string()).max(4096) }).parse(
