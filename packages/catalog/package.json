@@ -9,6 +9,7 @@
     "./versioning/policy": "./src/versioning/policy.ts",
     "./versioning/normalization": "./src/versioning/normalization.ts",
     "./versioning/core-version": "./src/versioning/core-version.ts",
+    "./versioning/cards": "./src/versioning/cards.ts",
     "./character/domain": "./src/character/domain/index.ts",
     "./character/domain/contracts": "./src/character/domain/contracts.ts",
     "./character/routes": "./src/character/routes/index.ts",

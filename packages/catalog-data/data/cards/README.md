@@ -1,6 +1,6 @@
 # 精确角色卡输入
 
-`<coreVersion>/source.json` 是该精确版本的完整原始角色卡，由 Catalog Data package 独占维护。Wiki Catalog 与 Workshop CardManifest 共同读取这些输入，各自持有独立登记：Wiki 的 `v49`–`v54` 是系列选择，Workshop 的 `4.9.0`–`5.4.2` 是精确角色卡身份。增加同系列补丁时保留旧输入，Wiki 可以推进当前选择，旧 CardManifest 仍从原精确版本重建。
+`<coreVersion>/source.json` 是该精确版本的完整原始角色卡，由 Catalog Data package 独占维护。Wiki Catalog 与 Workshop CardManifest 共同读取这些输入，从同一份游戏版本定义派生各自的选择：Wiki 的 `v49`–`v54` 是系列选择，Workshop 的 `4.9.0`–`5.4.2` 是精确角色卡身份。增加同系列补丁时保留旧输入，Wiki 可以推进当前选择，旧 CardManifest 仍从原精确版本重建。
 
 ## 来源
 
@@ -28,6 +28,6 @@
 
 1. 新版本使用规范的 `major.minor.patch` 目录；完整保存附件 JSON 的全部字段与值，并记录来源、附件与提取结果的 SHA-256。附件内容只作为数据读取；若 `chara` 与 `ccv3` 不一致，先核实来源，不能任取一份。
 2. 已有精确版本输入属于历史重建依据，不能被同系列补丁覆盖、删减字段或就地改名。提取修正由既有 Catalog 覆盖和规则承担。
-3. Wiki 在 `packages/catalog/src/versioning/registry.ts` 选择系列的 `coreVersion` 与 package 相对 `sourceFile`；该路径必须位于固定 `data/cards` 根内。系列图片、词条摘要、封面与提取配置继续由 `data/catalog` 维护。
-4. Workshop 的精确正式名称、别名、所属系列和身份继承由 CardManifest 自己的登记维护；新增精确版本复用既有生成器、身份映射和完整覆盖校验，不从 Wiki 当前选择推导历史输入。
-5. 运行相关版本校验、清单校验与离线数据重建，核对历史 Manifest 字节与哈希不变。普通构建不会发布 Registry 或 Scripts CDN；远程发布继续使用既有显式授权流程。
+3. 只在 `packages/catalog/src/versioning/definitions.ts` 的 `VERSION_DEFINITIONS` 中维护游戏版本。Wiki 的 `catalog` 选择系列当前 `coreVersion`，`catalogPolicy` 保存独立发布策略；package 相对 `sourceFile` 从精确版本按固定路径自动派生。系列图片、词条摘要、封面与提取配置继续由 `data/catalog` 维护。
+4. 同一配置的 `cards` 保存正式名称、别名、所属系列、显式 Manifest profile / 身份继承及角色池/创建器能力。新增已有兼容能力的精确版本只改该配置和必要原始资料，运行 `pnpm generate:versions` 自动生成 Manifest、loader、角色池和开局投影；不修改派生消费者列表，也不从 Wiki 当前选择推导历史输入。
+5. 运行 `pnpm build:data` 与 `pnpm validate:versions`，核对历史 Manifest 字节与哈希不变。普通构建不会发布 Registry 或 Scripts CDN；远程发布继续使用既有显式授权流程。

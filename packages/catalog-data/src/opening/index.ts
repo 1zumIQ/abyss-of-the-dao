@@ -1,14 +1,15 @@
 import { z } from 'zod';
+import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import {
   OPENING_MODE_RULES, openingDraftSchema, openingFortuneCandidateSchema, sameOpeningFortuneCandidate,
   type OpeningDraft, type OpeningFortuneCandidate, type OpeningIssue,
 } from '@daoyuan/catalog/opening/rules';
 import rawSnapshot from './builtin-data.json';
 import rawCardIdentities from './card-identities.json';
-import { openingBuiltinSnapshotSchema, type OpeningSourceData } from './source-contract';
+import { openingBuiltinSnapshotSchema, openingCoreVersionSchema, type OpeningSourceData } from '@daoyuan/catalog-data/opening/contracts';
 
-export const openingCoreVersionSchema = z.enum(['5.2.0', '5.3.0']);
-export type OpeningCoreVersion = z.infer<typeof openingCoreVersionSchema>;
+export { openingCoreVersionSchema } from '@daoyuan/catalog-data/opening/contracts';
+export type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 export type OpeningRng = () => number;
 const snapshot = openingBuiltinSnapshotSchema.parse(rawSnapshot);
 const cardIdentities = z.array(z.object({
@@ -27,12 +28,7 @@ export function getOpeningCardIdentity(name: unknown): { coreVersion: OpeningCor
 /** Extracted source data only. No Workshop candidate can enter these pools. */
 export function getOpeningBuiltinData(coreVersion: string): OpeningSourceData {
   const version = openingCoreVersionSchema.parse(coreVersion);
-  const data = structuredClone(snapshot.base);
-  if (version === '5.3.0') for (const change of snapshot.changes) {
-    if (!data[change.pool][change.index]) throw new Error('内置版本差异下标无效');
-    data[change.pool][change.index] = structuredClone(change.value);
-  }
-  return data;
+  return structuredClone(snapshot[version]);
 }
 function random(rng: OpeningRng): number {
   const value = rng();
@@ -194,4 +190,4 @@ export function validateOpeningRandomState(coreVersion: string, draft: OpeningDr
   return issues;
 }
 
-export { OPENING_POOL_NAMES, openingSourceDataSchema, type OpeningSourceData } from './source-contract';
+export { OPENING_POOL_NAMES, openingSourceDataSchema, type OpeningSourceData } from '@daoyuan/catalog-data/opening/contracts';

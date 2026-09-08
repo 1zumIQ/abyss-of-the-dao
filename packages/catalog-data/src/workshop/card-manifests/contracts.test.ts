@@ -12,7 +12,7 @@ import {
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   worldbookSourceBindingSchemaV1,
-} from './contracts';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 describe('CardManifest v1 contracts', () => {

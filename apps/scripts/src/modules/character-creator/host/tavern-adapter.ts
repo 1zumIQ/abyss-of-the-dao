@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/catalog-data/opening';
+import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-http';
 import { jsonObjectSchema, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
@@ -78,7 +79,10 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       name: z.string(), alternate_greetings: z.array(z.string()),
     }) }).parse(characters[Number(characterId)]);
     const identity = getOpeningCardIdentity(character.data.name);
-    if (!identity || !character.data.alternate_greetings.includes('[重塑仙缘]')) throw new Error('仅支持已核对的道渊 v5.2／v5.3 备用开局，请使用受支持角色卡。');
+    if (!identity || !character.data.alternate_greetings.includes('[重塑仙缘]')) {
+      const supported = OPENING_CORE_VERSIONS.map((version) => `v${formatCardCoreVersionLabel(version)}`).join('／');
+      throw new Error(`仅支持已核对的道渊 ${supported} 备用开局，请使用受支持角色卡。`);
+    }
     const chat = z.array(openingMessageSchema).parse(openingMemoryJsonSchema.parse(context.chat));
     const message = chat[0];
     if (!message) throw new Error('当前聊天尚无初始楼层。');

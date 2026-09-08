@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
+import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/catalog/versioning/cards';
 import type { Mode, OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import {
@@ -32,7 +33,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const skipped = shallowRef<OpeningApplyResult['skipped']>([]);
   const issues = computed(() => [
     ...validateOpeningStart(draft.value),
-    ...validateOpeningRandomState(host.target?.coreVersion ?? '5.3.0', draft.value),
+    ...validateOpeningRandomState(host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION, draft.value),
   ]);
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);
   let timer: ReturnType<typeof setTimeout> | undefined;

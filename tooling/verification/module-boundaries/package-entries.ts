@@ -48,6 +48,7 @@ const catalogDataKinds: Record<string, ModuleRuntimeKind> = {
   './image-normalizer': 'server',
   './paths': 'build',
   './term-summaries': 'build',
+  './opening/build': 'build',
 };
 
 const sources: ExportSource[] = [
