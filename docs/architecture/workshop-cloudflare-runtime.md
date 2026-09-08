@@ -487,6 +487,9 @@ Registry HTTP 缓存按数据用途区分，完整契约见
   变更复用既有 Workflow/Queue 重试。纯续期和无内容变化保留缓存；任一必要 purge 失败不能返回
   成功或 ack。Cloudflare 调用已配置的 vinext CDN adapter，沿用默认 Worker entrypoint 和明确
   `success: true` 检查；历史 Vercel provider 用 Functions SDK 删除 CDN tag。
+- Queue 和 Publication Workflow 都通过 `ctx.exports.default.fetch()` 进入默认入口的维护请求，
+  由接收 fetch invocation 提供缓存上下文；不在 Queue 事件中直接调用框架 fetch handler，
+  不新增具名缓存入口或公网回环。维护请求仍严格鉴权并使用 `no-store` 响应。
 - 下载排行、批量和单包下载量同为匿名读取，但保留 authority `asOf` 和最长 11 秒的剩余缓存预算。
   不将统计放进一年缓存，也不因每次下载 purge 元数据。
 - 所有 API 的非法、关闭、未找到、拒绝与失败响应不缓存。`opening-directory` 和 artifact 下载
