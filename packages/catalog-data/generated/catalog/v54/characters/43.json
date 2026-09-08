@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 43,
+      "name": "白薇",
+      "aliases": [
+        "剑主",
+        "蜀山剑门掌门"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：白薇",
+      "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘后期修士",
+      "realmTier": "大乘期",
+      "rawText": "白薇:\n  基本信息:\n    姓名: 白薇\n    灵根品级: 天品\n    灵根属性: 异种冰、五行金双属性灵根\n    代号/别名: 霜天剑尊、白掌门\n    身份: 中央神州顶尖宗门【蜀山剑门】掌门。立于正道修士顶峰，承载蜀山五千年道统传承，主导神州正道联盟，与昆仑、大雷音寺共同抵御大周仙朝与南离魔修。\n    境界/实力: 大乘后期修士（DC 175）。主修剑道与冰系法则，攻伐战力极强，同阶之间难有敌手。\n  外貌:\n    身高172cm，银白高束长发凛冽飞扬，碎发垂落颊边，冷白冰肤，轮廓锋利明艳。凤眸狭长锐利，眼瞳带着凛然傲气，鼻梁高挺，唇色冷艳，神色冷傲威严。\n 身着银白叠藏青劲气长袍，深V衣型飒爽凌厉，宽版暗纹腰带束紧腰身，臂间嵌银黑金属护饰，衣身绣细碎星纹。衣摆垂坠厚重，锋芒裹挟星屑，宛若立于星夜之下睥睨八方的剑门掌尊。\n  核心能力:\n    血脉/天赋: 【霜天剑骨】，天品变异冰、金双属性灵根。对剑法与冰系法则领悟速度极快。本能副作用：体内灵力天生带有极寒冻气，若不每日以深厚修为温养经脉，寒气会逐渐侵蚀识海，导致神识运转迟滞。\n    神通/招式:\n      - 万剑领域: 领域类神通。引动方圆万里内的金属性天地元气，化作无穷无尽的实质剑气。触发条件：拔出天霜剑并消耗三成灵力；使用边界：领域内自身剑道威力翻倍，但维持该领域每百息需消耗一成灵力。\n      - 霜天横斩: 攻伐招式。凝聚冰寒剑意挥出一道万丈剑芒，裹挟极寒冻气撕裂虚空。触发条件：剑气蓄力一息；代价：消耗大量灵力，且剑气所过之处生机尽灭。\n      - 寒丝锁剑: 禁锢招式。以极寒剑意化作千万道冰晶细丝，缠绕束缚对手肉身与法宝。触发条件：神识锁定目标；边界：对同阶大乘修士仅能阻滞三息，对合体期及以下可直接冻结其灵力运转。\n      - 千峰霜剑葬: 绝杀招式。漫天霜雪剑气自九天倾泻而下，范围覆盖方圆千里。触发条件：自身灵力处于充盈状态；代价：施展后会使方圆千里内百年不长草木，化为死寂冰原。\n      - 剑踪瞬移: 空间遁术（大乘期空间法则应用）。踏剑意穿梭虚空，瞬息可达十五万里。触发条件：心念与剑意合一；限制：若虚空被顶级空间阵法封锁，则无法施展。\n    器物:\n      名称: 天霜\n      等级: 上品伪仙器（可用DC门槛：DC 145）\n      类型: 攻伐剑器\n      具体效果: 蜀山掌门信物，以天外陨铁与万年寒髓精炼而成。挥动时可增幅冰系法术三成威能，剑身自带法则寒气，触碰者神魂与肉身将被同时冻结。\n  性格与行为习惯:\n    核心性格矛盾: 外在是执掌万千剑修、冷酷果决的蜀山掌门，言行不容置疑，代表宗门绝对的威严与规矩；内心护短，重情重义，对门下弟子有着长辈式的关切，宁可损耗自身修为也会护持门人周全。\n  过往&动机:\n    过往经历: 前任掌门在抵御魔道入侵时意外陨落，蜀山群龙无首、外敌伺隙。当时白薇尚处于合体期，面对宗门内外的质疑与挑衅，她以霜天剑诀连败三名同阶挑战者，强行接任掌门之位。执掌宗门三万年间，她带伤历练，励精图治，不仅将自身修为提升至大乘后期，更带领蜀山重回正道巅峰。曾因爱徒被魔道血神宫围攻，她一人一剑杀入南离火洲，连斩三名魔道大乘长老，在血海之中将弟子背回蜀山。\n    核心目标: 护持蜀山剑门道统传承万世不灭；庇护门下弟子平安。\n    次要目标: 压制南离魔道势力，寻找渡劫飞升的契机。\n    心理伤疤&软肋: 前任掌门（其恩师）陨落时死在她的怀中，这是她一生最大的遗憾；任何以蜀山弟子性命相威胁的阴谋，都会瞬间动摇她的冷静，令其剑意暴走。\n  当前处境&立场:\n    阵营态度:\n      - 坚决敌视：南离火洲的血神宫、万魂殿、尸魔宗等魔道宗门。\n      - 警惕合作：大周仙朝，认为其统治手段过于霸道，缺乏向道之心。\n      - 盟友关系：昆仑、大雷音寺，共同维持玄天界正道秩序。\n    底线: 任何敢于踏入蜀山领空、挑衅蜀山尊严、或者残害蜀山弟子的存在，不论背景，虽远必诛。\n    日常状态: 多数时间在蜀山主峰擎天剑霄殿中闭关潜修，感悟空间与冰系法则；每隔百日会出关巡视锁妖塔，并亲自指点真传弟子的剑法。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.a48ff0219e.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoIAAoAAkA4JZQC7AD0lXZLAAD++EBeidH8f4NvmhiLwnxYgapynXwL/I/x39BTWmvYxNNx0YK7PKfT9o0AAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.og.a6d29af31a.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": [
+            "v52"
+          ]
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.739e03b72e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JQBOgCPtl/NNQAD+9+CFrXqUS8cwEAneaVdht1aAFr64H51MzI2F0fJ7ixWqtpg7Prk/RGAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.og.67c07c8d40.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": [
+            "legacy",
+            "v51",
+            "v50",
+            "v49"
+          ]
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.5c248fb303.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JYwCdADzgaBW/QAA+OAJriGDBh6WCnYcGw+mh2VnBycTF6e3iHtykGQlA9kmVEgaf1nw/Affw31mtxPDMy02AWAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.og.70947f611a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": [
+            "v53"
+          ]
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.adc3cdb71b.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoIAAoAAkA4JZQCdAEfA4FqsUAA/Bs187hem8NqbvXmfTbhMfTW1YvdZrk2N1M2eJtPuhUADzT+ygGLy0uAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.og.bf7a8dca78.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "special",
+          "tags": [],
+          "comment": "心动立绘"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.74fe650827.webp",
+          "width": 768,
+          "height": 1024,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoIAAoAAkA4JbACdAD0TAGucAAA/vlmxr03EtzkmwLnYTJLvi7Nb1jjZ/oN1is9IB1cQyTphLVVOpe/yZOr6wAXjQKOUwAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.og.66ac7a4e1b.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "wedding",
+          "tags": [
+            "WIKI-2026-W32"
+          ],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.8caa76dc34.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JQBOgCHXFfbyQAD4M+jn+svzJ5LxB7zHq4wO2Xcy+4at/etsuWzdYGTlaOJR76uOSF7JmbKFhfSMwdwHJ04AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.og.bf7ee8f542.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

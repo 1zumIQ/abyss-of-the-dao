@@ -188,6 +188,7 @@ function validateWorkshopCharacterRegexContract(
     || (
     manifest.source.catalogVersion !== 'v52'
     && manifest.source.catalogVersion !== 'v53'
+    && manifest.source.catalogVersion !== 'v54'
     )
   ) {
     throw new CardManifestCatalogIntegrityError(

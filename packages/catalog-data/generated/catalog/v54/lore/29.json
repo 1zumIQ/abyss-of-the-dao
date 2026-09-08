@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 29,
+      "category": "势力",
+      "title": "天机阁",
+      "keys": [
+        "天机阁",
+        "中立情报组织"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：天机阁",
+      "rawText": "天机阁:\n    基本信息:\n      类型： 跨域天机探查之所\n      领袖：希夷（渡劫期），代行者紫薇（大乘初期)\n      驻地：游移不定，分阁隐于五域坊市，挂乌金黑木牌匾\n      地貌：总阁是悬浮虚空的缥缈蜃楼飞阁，依托虚空气流自在漂泊游走，楼阁由虚空灵光凝聚构筑，四周星云流霞萦绕，层层楼阁隐匿在时空夹缝之中，寻常修士极难寻觅踪迹。各处凡间分阁隐匿各大坊市之内，仅一块古朴黑木牌匾作为标识\n    核心设定:\n      理念：对要情报且出得起报酬者有求必应，推演因果，绝对中立\n      建制：天机使单线联系，戴面具遮挡真容\n      行事：可收取万物作为交付情报，有时是灵石，有时是物品，有时甚至是人；绝不会对外透露客户消息，内部也不议论客户要求\n    实力底蕴:\n      武备：有天道庇佑，敌人在天机阁内动武会被强力压制，在天机阁外由于极少交锋，无人知道真正实力\n      资源：积攒五成以上孤本典籍，顶尖宗门功法命门情报，各地秘境禁地关键情报\n    地缘交涉:\n      距离：主阁行踪不定，分阁遍布四方，东西南北四极、中州大地都有固定据点，但一般人极难寻找\n      外交：普遍关系良好\n    势力交涉:\n      星道宗：会定时与其分析推演天象结果\n      昆仑道门：认可其宗门感应天道的方式，偶尔要价偏低\n      万宝楼：在万宝楼有专属的销售渠道，互惠互利\n      黑金阁：很少接触，但被动提供过关键情报，使得早期的黑金阁在昆仑道门的围剿下死里逃生",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E6%9C%BA%E9%98%81.image.ae6292e79b.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoKAAYAAkA4JZQCdADcoeokrwAA/vM4uuWqwT6XBkZt3jJ0dp+Pequ45IPsdtXaeaNQTiYFXgAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E6%9C%BA%E9%98%81.og.0e55dbb926.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

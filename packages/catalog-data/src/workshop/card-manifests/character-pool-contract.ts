@@ -25,4 +25,4 @@ export type WorkshopLegacyCharacterPools = readonly [
   readonly string[],
 ];
 
-export type WorkshopCharacterPoolCoreVersion = '5.2.0' | '5.3.0';
+export type WorkshopCharacterPoolCoreVersion = '5.2.0' | '5.3.0' | '5.4.0';

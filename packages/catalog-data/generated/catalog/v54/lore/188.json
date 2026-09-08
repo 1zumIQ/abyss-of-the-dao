@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 188,
+      "category": "势力",
+      "title": "昆仑道门",
+      "keys": [
+        "昆仑道门",
+        "昆仑神山"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：昆仑道门",
+      "rawText": "昆仑道门:\n    基本信息:\n      类型: 中央神州顶尖宗门\n      领袖: 玄虚(大乘后期)\n      驻地: 中央神州极西之地昆仑神山\n      地貌: 昆仑神山悬云海，主峰天柱刺穹，三十六道玉瀑垂落三千丈，虹桥横贯群峰，瑶池夜映星河。\n玉虚宫踞绝顶，琉璃檐挑流云，寒玉柱铭刻符箓；传法堂镂空石窟，戒律台淬九色雷火，丹霞洞地火涌赤霞。白鹤衔芝，青猿捧桃，云雾间金阙隐现，凡人难窥其真\n    核心设定:\n      理念: 顺应天道，太上忘情\n      建制: 玉虚宫为首，设传法、戒律、炼丹、庶务堂\n      行事: 封闭山门不入俗世，遇魔劫方遣弟子下山\n    实力底蕴:\n      武备: 两仪微尘阵，精通符箓、丹道与雷法\n      资源: 掌五条极品灵脉，拥一件镇宗仙器\n    地缘交涉:\n      距离: 向西跨一百二十亿里叹息沙海至西漠，向东一千亿里至神都\n      外交: 与蜀山结盟对抗大周，戒律堂下山清剿魔修\n    势力交涉:\n      天机阁：偶尔会找天机阁要特别情报，关系良好\n      星道宗：首领之间关系良好，属下之间互有摩擦，关系微妙\n      万宝楼：私下有接触，找其帮忙处理魔修邪道的遗物\n      黑金阁：长期敌对，曾多次试图剿灭，但因情报不够充足而最终失败",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%86%E4%BB%91%E9%81%93%E9%97%A8.image.24fd0483e7.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoKAAYAAkA4JQBOgCHPEBxEAAD+8bTemKFR+9d6OfWRNcd2+JjcnhDcEYXYbR3LJPAtystnvhrRMyIxutDJ1grNhyX1mAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%86%E4%BB%91%E9%81%93%E9%97%A8.og.5e236522c3.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

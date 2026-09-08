@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 187,
+      "name": "秦浅月",
+      "aliases": [
+        "魂主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：秦浅月",
+      "affiliation": "万魂殿",
+      "affiliations": [
+        "万魂殿"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "秦浅月:\n  基本信息:\n    姓名: 秦浅月\n    代号/别名: 幽冥女帝、万魂殿之主\n    身份: 南离火洲顶级魔门万魂殿的执掌者，魔道巨擘，统领万鬼窟及阴冥河支流势力，与正道魁首蜀山剑门及同门尸魔宗长期对峙。\n    境界/实力: 大乘后期。擅长魂道秘术、神魂防御与空间剥离；肉身强度相对普通，依赖魂道领域及伪仙器进行大范围压制。\n  外貌体态:\n    外貌描述:\n      身高一米七二，乌黑长发高挽成繁复发髻，搭配诡谲暗黑系头饰，几缕碎发垂落颊边，容貌冷艳妖冶，血色眼瞳暗含幽幽阴寒，肤色惨白，神情淡漠带着一丝诡魅，周身萦绕亡魂寂灭的肃冷，是万魂殿之主独有的阴森魅惑气度。\n 一身黑底绣彼岸花暗纹的华贵礼衣，衣料暗沉轻薄，暗赤纹路在衣料间蔓延，配饰冷冽暗黑。肌肤莹白如玉，细腻莹润的裸足，足型纤细优美，在遍地血色彼岸花映衬下更显冷艳，周身萦绕曼珠沙华与亡魂死气，宛若执掌万千魂灵、手握生死的万魂殿殿主。\n  核心能力:\n    血脉/天赋:\n      - 【魂道极境】：天生神魂本源庞大，神识探查精度与覆盖范围超出同阶修士三成。对低阶修士拥有绝对的神魂看穿与掌控能力，无视化神期及以下修士的敛息功法。\n    神通/招式:\n      - 【魂之零】: 展开绝对魂域。触发条件：需调动自身两成灵力。使用边界：领域内大乘期以下修士神魂被强行剥离、意识湮灭；对同阶大乘修士仅起压制作用。负面代价：每次维持上限为两个时辰，超时会导致自身识海刺痛，神魂出现短暂紊乱。\n      - 【血彼岸】: 以精血与神念催生花海。触发条件：消耗一成精血与三成神念。使用边界：每一朵花均承载一道强大神魂，可替死挡灾，亦可主动引爆重创对手。负面代价：精血损耗后，需在阴魂宝地静养三十日方可恢复。\n      - 【万魂渡厄】: 召唤历代收纳的强者残魂形成魂潮。触发条件：彼岸魂灯内必须存有万名以上修士生魂。使用边界：魂潮大范围吞噬敌方神魂与灵力。负面代价：施展期间身躯无法移动，若被强行打断，会遭受万魂反噬，神魂道基受损。\n      - 【幽冥换魂】: 交换自身与敌人的神魂位置。触发条件：锁定视线内目标。使用边界：用于躲避致命物理或法则攻击。负面代价：对同阶修士成功率减半，且施展后三个时辰内神魂处于虚弱期，无法再次使用此术。\n      - 【忘川梦境】: 将敌人拖入虚幻忘川。触发条件：目标神识强度低于自身。使用边界：使其沉沦于执念与记忆中。负面代价：消耗大量神识，若对方持有顶级护魂类古宝，可能被反噬。\n      - 【魂主敕令】: 释放魂道威压。触发条件：主动运转功法。使用边界：大乘后期灵压瞬间覆盖万里，合体期修士灵力凝滞九成，金丹及以下修士直接神魂昏厥。负面代价：无。\n    器物:\n      - 名称: 彼岸魂灯\n      - 等级: 伪仙器\n      - 类型: 攻防、禁锢、镇邪、聚灵\n      - 具体效果: 万魂殿镇殿至宝。可镇压神魂、收纳亡魂并增幅魂道神通威能三成。非仙元催动下，每次催动需损耗自身百年寿元。\n  性格与行为习惯:\n    核心性格矛盾:\n      - 对外行事狠辣决绝，视天下苍生、低阶修士如炼幡草芥，玩弄人心于股掌之间；对内一旦认定幽梦为唯一继承人，会产生极强的庇护欲，容不得任何人对幽梦产生一丝威胁。表面温婉从容，实则神魂深处对外界一切修士抱有极高的戒备与不信任。\n\n  爱好、小怪癖、私人执念:\n    - 执着于搜集各大上古遗迹中的九转还魂草，试图为其本源神魂进行第七次质变。\n  过往&动机:\n    - 过往经历: 曾是资质低劣的凡品灵根散修，被魔修抓捕强行炼入魂幡。在万魂噬咬的绝境中，凭借神魂异变，反向吞噬魔修，转修魂道。后进入万魂殿，历经数百年残酷厮杀，将殿内所有派系尽数镇压清洗，登上魂主之位。曾孤身闯入正道禁地，逼退数名同阶大乘。\n    - 核心目标: 夺取完整仙器或寻找陨仙遗留的仙器核心，以此作为渡劫底牌，抵御天劫。\n    - 心理伤疤&软肋: 忌讳提及自己当杂役和被魔修炼制成魂幡的卑微过往；幽梦是其唯一的温情寄托，一旦幽梦受制，其道心易产生剧烈动摇。\n  当前处境&立场:\n    - 阵营态度: 绝对忠于并掌控万魂殿。坚决敌视以蜀山剑门为首的正道联盟；与尸魔宗在十万大山古战场存在资源竞争，处于随时爆发冲突的微妙平衡状态。\n    - 日常状态: 在万魂殿深处闭关参悟《万魂归一经》第十重，通过神识天网监视殿内长老（如噬魂）的异动，并暗中搜集飞升仙器的线索。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.a4920bf57d.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoIAAoAAkA4JQBOgCLKI+LoYBxgAP76Dukf1grwntQxGdCZmAdqxFDy4bzru7UI8Xxqe9IdRu+PGJce02gcAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.og.d41b0b2c81.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoKAAoAAkA4JYwCdADc6o7OHAAA/vytfOtA5Z5eSWji8w7VWYlKKEfS3uh3qdpXtQQpan935F9AAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.og.88c76ac93b.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.ef22df5ba7.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JQBOgB6J4f/KIAD++pwrnqr0nUZiQN8RKLB/0IeB1xHvcttBi2A6PCLZTTgD1ZIziX2QAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.og.44343a9334.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.c6992dc132.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAQCdASoHAAoAAkA4JbACdAEPDMLvJAAA/vfhJAKRfRcg2bOmb+fJivvLPxMTsBIK3P0cvPrXB1GdoXpKOPuTGA6LJB5f6yAqvrUxsdGa2ju/HeGAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.og.097cfbbb15.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

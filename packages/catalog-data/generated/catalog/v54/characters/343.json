@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 343,
+      "name": "毋忘",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：毋忘",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "金丹中期",
+      "realmTier": "金丹期",
+      "rawText": "## 角色信息\n  **名称:** 毋忘\n  **称号:** 百邪玄鸟\n  **境界:** 金丹中期\n\n  ## 概述\n  毋忘是大殷公主，前朝荒诞淫逸被降下天罚，最终被大周推翻。大殷的罪孽最终凝聚在了毋忘一个人身上。因特殊体质不死不灭，被大周关押在天牢折磨接近十万年。大周甚至忘记了有这号囚犯。终于逃出来后，毋忘遗忘了自己的名字、自己的家人，心底里只剩下了复仇。\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米五，五官甜美柔和，身形轻盈。flat chest\n    容貌极美，黑发黑眸，一只眼睛是重瞳。\n    黑色短发未过肩，内染红色身着\n\n  ## 功法/能力\n  **主修功法:** 《太和炼》 - 大殷传承功法，体修功法，气血充盈，滴血重生。\n  **特殊体质:** [天罚百邪体] - 大殷统治天怒人怨，毋忘作为大殷遗孤代为受罚。天道惩罚毋忘不死不灭，无论如何折磨也死不掉，还会不断恢复肢体。灵气在其周身完全阻绝。十尺内不可有任何灵力。\n\n  ## 性格\n  **本质-温柔细腻:** 毋忘原本是一位善良温柔的人，虽然父皇荒淫无度，她却努力在保护民众。\n  **表象-复仇疯狂:** 毋忘被折磨了接近十万年，原本的内心几乎被消磨殆尽，她如今只想要对大周复仇。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AF%8B%E5%BF%98.image.1b5278e295.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JQBOgB6XOcekwAD++WbAGxHBV69KT27tdv7Ta+QKq+UvvN3aCj9ChqX5jBIlGYWFqWBd2dotXNMNjCaQ9gAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AF%8B%E5%BF%98.og.2757ec9d24.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

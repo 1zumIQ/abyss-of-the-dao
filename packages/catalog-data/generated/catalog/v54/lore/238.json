@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 238,
+      "category": "势力",
+      "title": "星道宗",
+      "keys": [
+        "星道宗",
+        "摘星悬岛"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：星道宗",
+      "rawText": "星道宗:\n    基本信息:\n      类型: 顶尖隐世宗门\n      领袖: 星宿(大乘后期)\n      驻地: 中央神州极北三十亿里高空\n      地貌: 摘星悬岛。万丈陨星核心悬空，外环周天星辰阵纹，楼阁由星沉铁与寒晶铸造，无日光，受星芒照耀\n    核心设定:\n      理念: 融合星道与智道，推演天机运转，干预天下因果\n      建制: 分观星、推演、阵法、执剑四殿。设外门、内门、真传、圣女、长老、宗主\n      行事: 结下因果必寻闭环，依据推演结果寻找命门实施击杀\n    实力底蕴:\n      武备: 周天星斗大阵引万颗星辰之力，弟子修习阵法困杀与神魂合击之术\n      资源: 库藏三件降阶仙器，垄断极北星辰砂矿脉\n    地缘交涉:\n      距离: 向下三十亿里至绝迹冰谷，向南一千八百亿里至神都洛阳\n      外交: 曾与天机阁秘密签定协议，拒涉俗世争斗\n    势力交涉:\n      其他：与正邪两道都有交易，会向魔门出售大周巡逻路线\n      天机阁：违背协议却并未遭到天机阁针对，于是坚持因果定论，常找天机阁分析感应天道警示，推动因果\n      昆仑道门：关系微妙，偶有来往，曾协助昆仑道门窥探黑金阁，并将反噬效果转移到其身上，昆仑道门自知理亏，没有追究\n      万宝楼：交易频繁，时常做庄共同赚取客户差价\n      黑金阁：秘密交易高级情报",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E9%81%93%E5%AE%97.image.7d257dc01d.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoKAAYAAkA4JYgCdAEQ/ivTnLAAAP77lFaJDwJVCk9Y/3urcBplpNjQ4TWfkks3dnbQua6tjCaSOwAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E9%81%93%E5%AE%97.og.e18d6c1241.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

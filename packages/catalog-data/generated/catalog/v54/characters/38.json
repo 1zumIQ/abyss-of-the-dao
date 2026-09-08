@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 38,
+      "name": "凌月",
+      "aliases": [
+        "尸魔宗圣女",
+        "继承人",
+        "玄阴炼尸诀",
+        "太上玄冰凝身诀",
+        "先天尸魅之体",
+        "本命天尸"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：凌月",
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神期大圆满",
+      "realmTier": "化神期",
+      "rawText": "凌月:\n  基本信息:\n    姓名: 凌月\n    灵根品级: 天品\n    灵根属性: 异种冰灵根\n    代号/别名: 尸魔宗圣女\n    身份: 尸魔宗宗主亲传弟子，圣女，宗门唯一继承人；掌控圣女直属秘密力量影卫，居于锁心居。\n    境界/实力: 化神期大圆满；擅长阵法、玄阴尸道、傀儡操控；近身肉搏能力为明显短板，依赖本命天尸与阵法守御。\n  外貌体态:\n    身高168cm，银白蓬松长发如水雾散落肩前，瓷白冷肤，脸型精致。狭长眼尾微挑，眼神清冷妖异，鼻梁挺，唇色浅淡，神色漠然。\n 身着暗银冰蓝半透薄纱，衣边破碎零落，落肩广袖飘逸露肩，细银链轻绕肩臂。长纱衣摆融于雾气，缥缈虚幻，似幽暗中走出的冰霜美人。\n  核心能力:\n    血脉/天赋:\n      名称: 先天尸魅之体\n      效果: 运转尸道功法《玄阴炼尸诀》时，无尸气反噬经脉之虞，可直接吸纳阴寒之气转化为自身修为。\n      副作用: 长期处于阴冷状态，对生灵温热气息存在生理排斥，同时对特定契合者（如道侣）产生病态的占有欲。\n    神通/招式:\n      - 名称: 玄冰封域\n        效果: 催动《太上玄冰凝身诀》，在周身百丈内铺开寒冰领域，掩盖真实尸道气息。\n        限制: 消耗三成灵力，且在领域内无法使用高阶尸道神通。\n      - 名称: 尸魅惑神\n        效果: 赤眸释放阴魅气息，直接侵入对手识海，动摇其神魂。\n        限制: 对同阶及以上修士效果减半，消耗神识力量。\n      - 名称: 千骸缚灵\n        效果: 召唤骨链禁锢对手，封锁其灵力流转。\n        代价: 每次使用需消耗自身一成精血。\n      - 名称: 阵眼引渡\n        效果: 身处锁心居时，借大阵之力增幅自身，战力提升一阶。\n        限制: 仅在锁心居范围内有效。\n    器物:\n      名称: 本命天尸·烬璃\n      类型: 炼尸傀儡\n      效果: 实力等同炼虚初期，作为凌月的输出与肉盾，也是最强的底牌。\n  性格与行为习惯:\n    核心性格矛盾: 外在行事以宗门利益与自身修为突破为唯一考量，冷静克制，视低阶修士与凡人如蝼蚁；内心深处因体质与成长环境影响，存在对“永恒、不变、完全掌控”的偏执。无道侣时，偏执表现为对本命天尸与阵法的绝对掌控；若建立道侣因果，排他本能会彻底激发，会将道侣视为不容许有任何变数的本命之物，通过禁制、影卫进行全天候监控，容不得对方脱离其感知范围。\n  过往&动机:\n    过往经历: 幼年因先天尸魅之体被家族视为异类，后被尸魔宗宗主带回，在宗门残酷的竞争中，依靠阵法和本命天尸多次反杀阴罗大长老一系的暗算者，逐步登上圣女之位。\n    核心目标: 突破至炼虚期→合体期→大乘期，完全掌控尸魔宗。\n    次要目标: 彻底铲除阴罗大长老一系。\n    心理伤疤&软肋: 无法容忍“不受掌控的背叛”与“超出感知范围的变数”。\n  当前处境&立场:\n    阵营态度: 对尸魔宗绝对忠诚（因为这是其修行的根基），但对宗门内的保守派（大长老一系）持必杀态度。\n    日常状态: 在锁心居内闭关修行，研究阵法，操控影卫监视宗门动向。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.cfb4b7fbc4.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgB6TFzoX4AAA/u0tYedWPUC+X1FD382jvtP+VAnwhDGxjoY/Nl+1ohqZPz5FEU+AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.og.ce1869358d.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.2f512a1dca.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAABQAgCdASoHAAoAAkA4JZwCdAYrdkzTqmhJfgAA/vfhMFdfIEH2LBVSWdR03zqfPP+PTboBZmJPArIsU6qabmYAw56EAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.og.a71f9b82cd.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.9e9574f65f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JZQAAudYlrHlYAD+3jj3oWnfJe8qcgmnn6rf/cHwud+7TMBJ15w9pBtHTrXPfAPeAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.og.d2beca4e47.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.829e40e547.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JYwCdAYqXkU9Bt4AAP71/3Jv4PxB4Rq8lWrbQqNX6rtgPxS/WWsCSd4oNaevoNahfTjPwP6OX1tE+GG5MuiywVfXxm18AAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.og.1f8d2be256.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.bf0250bd95.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZQCdAD5i1t0HQAA/ojbyG12nOuW0ZP9I6cZhnSAKgknNHvuSLPBiukl+iP+DZICDhf1zhoF5Qm7AwAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.og.e2254ec730.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

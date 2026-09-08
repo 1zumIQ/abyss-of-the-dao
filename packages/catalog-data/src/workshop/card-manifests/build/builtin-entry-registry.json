@@ -59,6 +59,16 @@
             "sourceId": 2,
             "sourceName": "详细人物:林若悠"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 2,
+            "sourceName": "人物详情：林若悠"
+          }
         }
       ]
     },
@@ -78,6 +88,16 @@
             "sourceType": "worldbook",
             "sourceId": 3,
             "sourceName": "详细人物：宫银叶"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 3,
+            "sourceName": "人物详情：宫银叶"
           }
         }
       ]
@@ -138,6 +158,16 @@
             "sourceType": "worldbook",
             "sourceId": 6,
             "sourceName": "详细人物:慕欣心"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 6,
+            "sourceName": "人物详情：慕欣心"
           }
         }
       ]
@@ -555,6 +585,16 @@
             "sourceType": "worldbook",
             "sourceId": 27,
             "sourceName": "地点详情：中央神州"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 27,
+            "sourceName": "地点：中央神州"
           }
         }
       ]
@@ -1936,6 +1976,16 @@
             "sourceId": 96,
             "sourceName": "妖族势力：孔灵月"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 96,
+            "sourceName": "妖族人物：孔灵月"
+          }
         }
       ]
     },
@@ -2136,6 +2186,16 @@
             "sourceId": 106,
             "sourceName": "苏千媚"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 106,
+            "sourceName": "妖族人物：苏千媚"
+          }
         }
       ]
     },
@@ -2296,6 +2356,16 @@
             "sourceId": 114,
             "sourceName": "地点详情：南离火洲"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 114,
+            "sourceName": "地点：南离火洲"
+          }
         }
       ]
     },
@@ -2315,6 +2385,16 @@
             "sourceType": "worldbook",
             "sourceId": 115,
             "sourceName": "地点详情：北冥雪原"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 115,
+            "sourceName": "地点：北冥雪原"
           }
         }
       ]
@@ -2336,6 +2416,16 @@
             "sourceId": 116,
             "sourceName": "人物详情:苏灿灿"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 116,
+            "sourceName": "人物详情：苏灿灿"
+          }
         }
       ]
     },
@@ -2355,6 +2445,16 @@
             "sourceType": "worldbook",
             "sourceId": 117,
             "sourceName": "人物详情:苏辰"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 117,
+            "sourceName": "人物详情：苏辰"
           }
         }
       ]
@@ -2376,6 +2476,16 @@
             "sourceId": 118,
             "sourceName": "详情人物:慕清弦"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 118,
+            "sourceName": "人物详情：慕清弦"
+          }
         }
       ]
     },
@@ -2396,6 +2506,16 @@
             "sourceId": 119,
             "sourceName": "详情人物:温月清"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 119,
+            "sourceName": "人物详情：温月清"
+          }
         }
       ]
     },
@@ -2415,6 +2535,16 @@
             "sourceType": "worldbook",
             "sourceId": 120,
             "sourceName": "详情人物:温小暖"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 120,
+            "sourceName": "人物详情：温小暖"
           }
         }
       ]
@@ -2796,6 +2926,16 @@
             "sourceId": 139,
             "sourceName": "详细人物:韩立"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 139,
+            "sourceName": "人物详情：韩立"
+          }
         }
       ]
     },
@@ -2815,6 +2955,16 @@
             "sourceType": "worldbook",
             "sourceId": 140,
             "sourceName": "详细人物:南宫婉"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 140,
+            "sourceName": "人物详情：南宫婉"
           }
         }
       ]
@@ -2836,6 +2986,16 @@
             "sourceId": 141,
             "sourceName": "详细人物:银月"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 141,
+            "sourceName": "人物详情：银月"
+          }
         }
       ]
     },
@@ -2855,6 +3015,16 @@
             "sourceType": "worldbook",
             "sourceId": 142,
             "sourceName": "详细物品:小绿瓶"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 142,
+            "sourceName": "物品详情：小绿瓶"
           }
         }
       ]
@@ -2876,6 +3046,16 @@
             "sourceId": 143,
             "sourceName": "详细物品:青竹蜂云剑"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 143,
+            "sourceName": "物品详情：青竹蜂云剑"
+          }
         }
       ]
     },
@@ -2895,6 +3075,16 @@
             "sourceType": "worldbook",
             "sourceId": 144,
             "sourceName": "详细:噬金虫群设定"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 144,
+            "sourceName": "灵兽详情:噬金虫群"
           }
         }
       ]
@@ -2916,6 +3106,16 @@
             "sourceId": 145,
             "sourceName": "详细物品:风雷翅"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 145,
+            "sourceName": "物品详情：风雷翅"
+          }
         }
       ]
     },
@@ -2935,6 +3135,16 @@
             "sourceType": "worldbook",
             "sourceId": 146,
             "sourceName": "详细灵宠:啼魂兽"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 146,
+            "sourceName": "灵宠详情:啼魂兽"
           }
         }
       ]
@@ -2956,6 +3166,16 @@
             "sourceId": 147,
             "sourceName": "详细物品:虚天鼎"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 147,
+            "sourceName": "物品详情：虚天鼎"
+          }
         }
       ]
     },
@@ -2975,6 +3195,16 @@
             "sourceType": "worldbook",
             "sourceId": 148,
             "sourceName": "详细物品:辟邪神雷"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 148,
+            "sourceName": "物品详情：辟邪神雷"
           }
         }
       ]
@@ -2996,6 +3226,16 @@
             "sourceId": 149,
             "sourceName": "详细人物:石昊"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 149,
+            "sourceName": "人物详情：石昊"
+          }
         }
       ]
     },
@@ -3015,6 +3255,16 @@
             "sourceType": "worldbook",
             "sourceId": 150,
             "sourceName": "详细人物:白小纯"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 150,
+            "sourceName": "人物详情：白小纯"
           }
         }
       ]
@@ -3036,6 +3286,16 @@
             "sourceId": 151,
             "sourceName": "详细人物:候小妹"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 151,
+            "sourceName": "人物详情：候小妹"
+          }
         }
       ]
     },
@@ -3056,6 +3316,16 @@
             "sourceId": 152,
             "sourceName": "详细人物:古月方源"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 152,
+            "sourceName": "人物详情：古月方源"
+          }
         }
       ]
     },
@@ -3075,6 +3345,16 @@
             "sourceType": "worldbook",
             "sourceId": 153,
             "sourceName": "详细人物:宋文"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 153,
+            "sourceName": "人物详情：宋文"
           }
         }
       ]
@@ -3105,6 +3385,16 @@
             "sourceType": "worldbook",
             "sourceId": 154,
             "sourceName": "详细人物:商心慈"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 154,
+            "sourceName": "人物详情：商心慈"
           }
         }
       ]
@@ -3146,6 +3436,16 @@
             "sourceId": 156,
             "sourceName": "详细:血海地印"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 156,
+            "sourceName": "详情：血海地印"
+          }
         }
       ]
     },
@@ -3165,6 +3465,16 @@
             "sourceType": "worldbook",
             "sourceId": 157,
             "sourceName": "详细:尸王转生决"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 157,
+            "sourceName": "详情：尸王转生决"
           }
         }
       ]
@@ -3186,6 +3496,16 @@
             "sourceId": 158,
             "sourceName": "详细:九大天雷秘术"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 158,
+            "sourceName": "详情：九大天雷秘术"
+          }
         }
       ]
     },
@@ -3205,6 +3525,16 @@
             "sourceType": "worldbook",
             "sourceId": 159,
             "sourceName": "详细:万毒混元身"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 159,
+            "sourceName": "详情：万毒混元身"
           }
         }
       ]
@@ -3226,6 +3556,16 @@
             "sourceId": 160,
             "sourceName": "详细:疑神刺"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 160,
+            "sourceName": "详情：疑神刺"
+          }
         }
       ]
     },
@@ -3245,6 +3585,16 @@
             "sourceType": "worldbook",
             "sourceId": 161,
             "sourceName": "详细:血遁术"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 161,
+            "sourceName": "详情：血遁术"
           }
         }
       ]
@@ -3266,6 +3616,16 @@
             "sourceId": 162,
             "sourceName": "详细:替死傀儡术"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 162,
+            "sourceName": "详情：替死傀儡术"
+          }
         }
       ]
     },
@@ -3285,6 +3645,16 @@
             "sourceType": "worldbook",
             "sourceId": 163,
             "sourceName": "详细:噬元噬魂诀"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 163,
+            "sourceName": "详情：噬元噬魂诀"
           }
         }
       ]
@@ -3306,6 +3676,16 @@
             "sourceId": 164,
             "sourceName": "详细:血祭术"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 164,
+            "sourceName": "详情：血祭术"
+          }
         }
       ]
     },
@@ -3325,6 +3705,16 @@
             "sourceType": "worldbook",
             "sourceId": 165,
             "sourceName": "详细:幽冥爪"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 165,
+            "sourceName": "详情：幽冥爪"
           }
         }
       ]
@@ -3346,6 +3736,16 @@
             "sourceId": 166,
             "sourceName": "详细人物:嫣雨烟"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 166,
+            "sourceName": "人物详情：嫣雨烟"
+          }
         }
       ]
     },
@@ -3365,6 +3765,16 @@
             "sourceType": "worldbook",
             "sourceId": 167,
             "sourceName": "详细人物:唐弎"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 167,
+            "sourceName": "人物详情：唐弎"
           }
         }
       ]
@@ -3386,6 +3796,16 @@
             "sourceId": 168,
             "sourceName": "详细人物:银黎"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 168,
+            "sourceName": "人物详情：银黎"
+          }
         }
       ]
     },
@@ -3405,6 +3825,16 @@
             "sourceType": "worldbook",
             "sourceId": 169,
             "sourceName": "详细人物:红蝶"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 169,
+            "sourceName": "人物详情：红蝶"
           }
         }
       ]
@@ -3426,6 +3856,16 @@
             "sourceId": 170,
             "sourceName": "详细人物:王林"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 170,
+            "sourceName": "人物详情：王林"
+          }
         }
       ]
     },
@@ -3445,6 +3885,16 @@
             "sourceType": "worldbook",
             "sourceId": 171,
             "sourceName": "详细人物:楚星绾"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 171,
+            "sourceName": "人物详情：楚星绾"
           }
         }
       ]
@@ -3506,6 +3956,16 @@
             "sourceId": 174,
             "sourceName": "详细人物:上官玥"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 174,
+            "sourceName": "人物详情：上官玥"
+          }
         }
       ]
     },
@@ -3566,6 +4026,16 @@
             "sourceId": 177,
             "sourceName": "地点详情：幽林血沼"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 177,
+            "sourceName": "地点：幽林血沼"
+          }
         }
       ]
     },
@@ -3585,6 +4055,16 @@
             "sourceType": "worldbook",
             "sourceId": 178,
             "sourceName": "地点详情：庚金剑冢"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 178,
+            "sourceName": "地点：庚金剑冢"
           }
         }
       ]
@@ -3606,6 +4086,16 @@
             "sourceId": 179,
             "sourceName": "地点详情：琉璃净月宫"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 179,
+            "sourceName": "地点：琉璃净月宫"
+          }
         }
       ]
     },
@@ -3625,6 +4115,16 @@
             "sourceType": "worldbook",
             "sourceId": 180,
             "sourceName": "地点详情：五行碎层"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 180,
+            "sourceName": "地点：五行碎层"
           }
         }
       ]
@@ -3646,6 +4146,16 @@
             "sourceId": 181,
             "sourceName": "地点详情：无垠沙海镜像"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 181,
+            "sourceName": "地点：无垠沙海镜像"
+          }
         }
       ]
     },
@@ -3665,6 +4175,16 @@
             "sourceType": "worldbook",
             "sourceId": 182,
             "sourceName": "地点详情：陨圣乱墟"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 182,
+            "sourceName": "地点：陨圣乱墟"
           }
         }
       ]
@@ -3686,6 +4206,16 @@
             "sourceId": 183,
             "sourceName": "地点详情：黄泉冥河引"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 183,
+            "sourceName": "地点：黄泉冥河引"
+          }
         }
       ]
     },
@@ -3705,6 +4235,16 @@
             "sourceType": "worldbook",
             "sourceId": 184,
             "sourceName": "地点详情：天渊起源地"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 184,
+            "sourceName": "地点：天渊起源地"
           }
         }
       ]
@@ -3766,6 +4306,16 @@
             "sourceId": 187,
             "sourceName": "详细人物:秦浅月"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 187,
+            "sourceName": "人物详情：秦浅月"
+          }
         }
       ]
     },
@@ -3806,6 +4356,16 @@
             "sourceId": 189,
             "sourceName": "详细势力:万法宗"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 189,
+            "sourceName": "势力详情：万法宗"
+          }
         }
       ]
     },
@@ -3825,6 +4385,16 @@
             "sourceType": "worldbook",
             "sourceId": 190,
             "sourceName": "详细人物:许千寻"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 190,
+            "sourceName": "人物详情：许千寻"
           }
         }
       ]
@@ -3846,6 +4416,16 @@
             "sourceId": 191,
             "sourceName": "详细人物:玄清"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 191,
+            "sourceName": "人物详情：玄清"
+          }
         }
       ]
     },
@@ -3865,6 +4445,16 @@
             "sourceType": "worldbook",
             "sourceId": 192,
             "sourceName": "详细人物:柳依依"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 192,
+            "sourceName": "人物详情：柳依依"
           }
         }
       ]
@@ -3886,6 +4476,16 @@
             "sourceId": 193,
             "sourceName": "详细人物:顾长枫"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 193,
+            "sourceName": "人物详情：顾长枫"
+          }
         }
       ]
     },
@@ -3905,6 +4505,16 @@
             "sourceType": "worldbook",
             "sourceId": 194,
             "sourceName": "详细人物:萧玉寒"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 194,
+            "sourceName": "人物详情：萧玉寒"
           }
         }
       ]
@@ -3926,6 +4536,16 @@
             "sourceId": 195,
             "sourceName": "详细人物:苏清禾"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 195,
+            "sourceName": "人物详情：苏清禾"
+          }
         }
       ]
     },
@@ -3945,6 +4565,16 @@
             "sourceType": "worldbook",
             "sourceId": 196,
             "sourceName": "详细人物:云糯糯"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 196,
+            "sourceName": "人物详情：云糯糯"
           }
         }
       ]
@@ -3966,6 +4596,16 @@
             "sourceId": 197,
             "sourceName": "详细人物:苏绾影"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 197,
+            "sourceName": "人物详情：苏绾影"
+          }
         }
       ]
     },
@@ -3985,6 +4625,16 @@
             "sourceType": "worldbook",
             "sourceId": 198,
             "sourceName": "详细人物:凌阮阮"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 198,
+            "sourceName": "人物详情：凌阮阮"
           }
         }
       ]
@@ -4006,6 +4656,16 @@
             "sourceId": 199,
             "sourceName": "详细人物:叶倾心"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 199,
+            "sourceName": "人物详情：叶倾心"
+          }
         }
       ]
     },
@@ -4025,6 +4685,16 @@
             "sourceType": "worldbook",
             "sourceId": 200,
             "sourceName": "详细人物:汐怡"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 200,
+            "sourceName": "人物详情：汐怡"
           }
         }
       ]
@@ -4046,6 +4716,16 @@
             "sourceId": 201,
             "sourceName": "详细人物:桃夭夭"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 201,
+            "sourceName": "人物详情：桃夭夭"
+          }
         }
       ]
     },
@@ -4065,6 +4745,16 @@
             "sourceType": "worldbook",
             "sourceId": 202,
             "sourceName": "详细人物:顾幽梵"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 202,
+            "sourceName": "人物详情：顾幽梵"
           }
         }
       ]
@@ -4086,6 +4776,16 @@
             "sourceId": 203,
             "sourceName": "详细人物:苏珞刹"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 203,
+            "sourceName": "人物详情：苏珞刹"
+          }
         }
       ]
     },
@@ -4105,6 +4805,16 @@
             "sourceType": "worldbook",
             "sourceId": 204,
             "sourceName": "详细人物:霖仙怡"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 204,
+            "sourceName": "人物详情：霖仙怡"
           }
         }
       ]
@@ -4126,6 +4836,16 @@
             "sourceId": 205,
             "sourceName": "详细人物:冥霜儿"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 205,
+            "sourceName": "人物详情：冥霜儿"
+          }
         }
       ]
     },
@@ -4145,6 +4865,16 @@
             "sourceType": "worldbook",
             "sourceId": 206,
             "sourceName": "详细人物:楚玉璃"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 206,
+            "sourceName": "人物详情：楚玉璃"
           }
         }
       ]
@@ -4166,6 +4896,16 @@
             "sourceId": 207,
             "sourceName": "详细人物:白玖璃"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 207,
+            "sourceName": "人物详情：白玖璃"
+          }
         }
       ]
     },
@@ -4185,6 +4925,16 @@
             "sourceType": "worldbook",
             "sourceId": 208,
             "sourceName": "详细人物:青木璇"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 208,
+            "sourceName": "人物详情：青木璇"
           }
         }
       ]
@@ -4206,6 +4956,16 @@
             "sourceId": 209,
             "sourceName": "详细人物:璃杏"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 209,
+            "sourceName": "人物详情：璃杏"
+          }
         }
       ]
     },
@@ -4225,6 +4985,16 @@
             "sourceType": "worldbook",
             "sourceId": 210,
             "sourceName": "详细人物:杜月菲"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 210,
+            "sourceName": "人物详情：杜月菲"
           }
         }
       ]
@@ -4246,6 +5016,16 @@
             "sourceId": 211,
             "sourceName": "详细人物:慕容无尘"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 211,
+            "sourceName": "人物详情：慕容无尘"
+          }
         }
       ]
     },
@@ -4265,6 +5045,16 @@
             "sourceType": "worldbook",
             "sourceId": 212,
             "sourceName": "详细人物:慕容初袖"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 212,
+            "sourceName": "人物详情：慕容初袖"
           }
         }
       ]
@@ -4286,6 +5076,16 @@
             "sourceId": 213,
             "sourceName": "详细人物:慕容落羽"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 213,
+            "sourceName": "人物详情：慕容落羽"
+          }
         }
       ]
     },
@@ -4305,6 +5105,16 @@
             "sourceType": "worldbook",
             "sourceId": 214,
             "sourceName": "详细人物:萌梦"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 214,
+            "sourceName": "人物详情：萌梦"
           }
         }
       ]
@@ -4326,6 +5136,16 @@
             "sourceId": 215,
             "sourceName": "详细人物:钰仙儿"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 215,
+            "sourceName": "人物详情：钰仙儿"
+          }
         }
       ]
     },
@@ -4345,6 +5165,16 @@
             "sourceType": "worldbook",
             "sourceId": 216,
             "sourceName": "详细人物:青渝"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 216,
+            "sourceName": "人物详情：青渝"
           }
         }
       ]
@@ -4366,6 +5196,16 @@
             "sourceId": 217,
             "sourceName": "详细人物:齐天麟"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 217,
+            "sourceName": "人物详情：齐天麟"
+          }
         }
       ]
     },
@@ -4385,6 +5225,16 @@
             "sourceType": "worldbook",
             "sourceId": 218,
             "sourceName": "详细人物:风梧音"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 218,
+            "sourceName": "人物详情：风梧音"
           }
         }
       ]
@@ -4406,6 +5256,16 @@
             "sourceId": 219,
             "sourceName": "详细人物:秦汐雅"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 219,
+            "sourceName": "人物详情：秦汐雅"
+          }
         }
       ]
     },
@@ -4425,6 +5285,16 @@
             "sourceType": "worldbook",
             "sourceId": 220,
             "sourceName": "详细人物:凌天辰"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 220,
+            "sourceName": "人物详情：凌天辰"
           }
         }
       ]
@@ -4446,6 +5316,16 @@
             "sourceId": 221,
             "sourceName": "详细人物:凌紫嫣"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 221,
+            "sourceName": "人物详情：凌紫嫣"
+          }
         }
       ]
     },
@@ -4465,6 +5345,16 @@
             "sourceType": "worldbook",
             "sourceId": 222,
             "sourceName": "详细人物:叶婷"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 222,
+            "sourceName": "人物详情：叶婷"
           }
         }
       ]
@@ -4505,6 +5395,16 @@
             "sourceType": "worldbook",
             "sourceId": 224,
             "sourceName": "详细人物:舞弦琴"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 224,
+            "sourceName": "人物详情：舞弦琴"
           }
         }
       ]
@@ -4666,6 +5566,16 @@
             "sourceId": 232,
             "sourceName": "详细人物：星宿"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 232,
+            "sourceName": "人物详情：星宿"
+          }
         }
       ]
     },
@@ -4685,6 +5595,16 @@
             "sourceType": "worldbook",
             "sourceId": 233,
             "sourceName": "详细人物：红莲"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 233,
+            "sourceName": "人物详情：红莲"
           }
         }
       ]
@@ -4726,6 +5646,16 @@
             "sourceId": 235,
             "sourceName": "详细人物：南可熙"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 235,
+            "sourceName": "人物详情：南可熙"
+          }
         }
       ]
     },
@@ -4745,6 +5675,16 @@
             "sourceType": "worldbook",
             "sourceId": 236,
             "sourceName": "详细人物：凤灵儿"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 236,
+            "sourceName": "人物详情：凤灵儿"
           }
         }
       ]
@@ -4766,6 +5706,16 @@
             "sourceId": 237,
             "sourceName": "详细人物：公孙清"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 237,
+            "sourceName": "人物详情：公孙清"
+          }
         }
       ]
     },
@@ -4785,6 +5735,16 @@
             "sourceType": "worldbook",
             "sourceId": 238,
             "sourceName": "势力详细：星道宗"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 238,
+            "sourceName": "势力详情：星道宗"
           }
         }
       ]
@@ -4884,6 +5844,16 @@
             "sourceId": 243,
             "sourceName": "地点详情:西漠佛国"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 243,
+            "sourceName": "地点：西漠佛国"
+          }
         }
       ]
     },
@@ -4924,6 +5894,16 @@
             "sourceId": 245,
             "sourceName": "势力详情:湮丹宗"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 245,
+            "sourceName": "势力详情：湮丹宗"
+          }
         }
       ]
     },
@@ -4943,6 +5923,16 @@
             "sourceType": "worldbook",
             "sourceId": 246,
             "sourceName": "势力详情:灵墟宗"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 246,
+            "sourceName": "势力详情：灵墟宗"
           }
         }
       ]
@@ -4964,6 +5954,16 @@
             "sourceId": 247,
             "sourceName": "势力详情:青玉宗"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 247,
+            "sourceName": "势力详情：青玉宗"
+          }
         }
       ]
     },
@@ -4984,6 +5984,16 @@
             "sourceId": 248,
             "sourceName": "势力详情:符韵门"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 248,
+            "sourceName": "势力详情：符韵门"
+          }
         }
       ]
     },
@@ -5003,6 +6013,16 @@
             "sourceType": "worldbook",
             "sourceId": 249,
             "sourceName": "势力详情:阵天宗"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 249,
+            "sourceName": "势力详情：阵天宗"
           }
         }
       ]
@@ -5183,6 +6203,16 @@
             "sourceType": "worldbook",
             "sourceId": 258,
             "sourceName": "长孙镜华"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 258,
+            "sourceName": "人物详情：长孙镜华"
           }
         }
       ]
@@ -5472,6 +6502,16 @@
             "sourceId": "1a17b0eb-48a4-43a7-bcd2-0160eb72465f",
             "sourceName": "MVU状态栏"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "b3401833-e93e-4c76-92ff-2220083959d0",
+            "sourceName": "MVU状态栏"
+          }
         }
       ]
     },
@@ -5499,6 +6539,16 @@
           "sourceLocator": {
             "sourceType": "regex",
             "sourceId": "525b64bd-cb0c-4bc4-886d-fdd8d0a1c428",
+            "sourceName": "开局创造人物2"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "86184967-d9de-4918-bee1-da2af0ed860d",
             "sourceName": "开局创造人物2"
           }
         }
@@ -5539,6 +6589,16 @@
           "sourceLocator": {
             "sourceType": "regex",
             "sourceId": "dc051ce0-419e-4a05-a39a-7a47855720b8",
+            "sourceName": "不输出思考"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "72509e49-5633-438f-b31e-9296f9783e3c",
             "sourceName": "不输出思考"
           }
         }
@@ -5716,6 +6776,16 @@
             "sourceId": 273,
             "sourceName": "势力详情:万宝楼"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 273,
+            "sourceName": "势力详情：万宝楼"
+          }
         }
       ]
     },
@@ -5734,6 +6804,16 @@
             "sourceType": "worldbook",
             "sourceId": 274,
             "sourceName": "势力详情:黑金阁"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 274,
+            "sourceName": "势力详情：黑金阁"
           }
         }
       ]
@@ -5773,6 +6853,16 @@
             "sourceId": 276,
             "sourceName": "人物详情:金玉满"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 276,
+            "sourceName": "人物详情：金玉满"
+          }
         }
       ]
     },
@@ -5791,6 +6881,16 @@
             "sourceType": "worldbook",
             "sourceId": 277,
             "sourceName": "人物详情:小翠"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 277,
+            "sourceName": "人物详情：小翠"
           }
         }
       ]
@@ -5811,6 +6911,16 @@
             "sourceId": 278,
             "sourceName": "人物详情:万金柝"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 278,
+            "sourceName": "人物详情：万金柝"
+          }
         }
       ]
     },
@@ -5829,6 +6939,16 @@
             "sourceType": "worldbook",
             "sourceId": 279,
             "sourceName": "人物详情:万璇玑"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 279,
+            "sourceName": "人物详情：万璇玑"
           }
         }
       ]
@@ -5849,6 +6969,16 @@
             "sourceId": 280,
             "sourceName": "人物详情:叶焚渊"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 280,
+            "sourceName": "人物详情：叶焚渊"
+          }
         }
       ]
     },
@@ -5867,6 +6997,16 @@
             "sourceType": "worldbook",
             "sourceId": 281,
             "sourceName": "人物详情:显宝"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 281,
+            "sourceName": "人物详情：显宝"
           }
         }
       ]
@@ -5887,6 +7027,16 @@
             "sourceId": 282,
             "sourceName": "人物详情:海伊"
           }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 282,
+            "sourceName": "人物详情：海伊"
+          }
         }
       ]
     },
@@ -5905,6 +7055,16 @@
             "sourceType": "worldbook",
             "sourceId": 283,
             "sourceName": "人物详情:柳舞蝶"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 283,
+            "sourceName": "人物详情：柳舞蝶"
           }
         }
       ]
@@ -6706,6 +7866,713 @@
             "sourceType": "regex",
             "sourceId": "2748fc32-b42f-47d2-b7a2-193d16ecae1a",
             "sourceName": "【吃鱼】MVU状态栏 V1.9.5"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "bc2fa25b-fbb8-460e-914f-d79c7178ddf2",
+            "sourceName": "道渊状态栏 V1.9.5"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.生成类",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 319,
+            "sourceName": "—— 生成类 ——"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.基础类",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 320,
+            "sourceName": "—— 基础类 ——"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 321,
+            "sourceName": "—— 玄天界人物 ——"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 322,
+            "sourceName": "—— 仙界人物 —— "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.关键人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 323,
+            "sourceName": "—— 关键人物 —— "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.分隔符",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 324,
+            "sourceName": "—— 分隔符 —— "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.境界类",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 325,
+            "sourceName": "—— 境界类 —— "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界信息",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 326,
+            "sourceName": "—— 玄天界信息 ——  "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界信息",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 327,
+            "sourceName": "—— 仙界信息 ——   "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.开关",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 328,
+            "sourceName": "—— 开关 ——"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.物品",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 329,
+            "sourceName": "—— 物品 ——  "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.特别人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 330,
+            "sourceName": "—— 特别人物 ——  "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.mvu",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 331,
+            "sourceName": "—— MVU ——  "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.oc人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 332,
+            "sourceName": "—— OC人物 ——  "
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.世界底层法",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 333,
+            "sourceName": "世界底层法"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族人物_萝敏",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 334,
+            "sourceName": "妖族人物：萝敏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_檀虹羽",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 335,
+            "sourceName": "人物详情：檀虹羽"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.天道战斗审查",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 336,
+            "sourceName": "天道战斗审查"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_尹熙雯",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 337,
+            "sourceName": "人物详情：尹熙雯"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_岚清影",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 338,
+            "sourceName": "人物详情：岚清影"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_岚德",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 339,
+            "sourceName": "人物详情：岚德"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_艾瑟莉雅",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 340,
+            "sourceName": "人物详情：艾瑟莉雅"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.谭茜",
+      "kind": "character",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 341,
+            "sourceName": "人物详情：谭茜"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_残无心",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 342,
+            "sourceName": "人物详情：残无心"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_毋忘",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 343,
+            "sourceName": "人物详情：毋忘"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_祈",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 344,
+            "sourceName": "人物详情：祈"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_龙清宛",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 345,
+            "sourceName": "人物详情：龙清宛"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏半夏",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 346,
+            "sourceName": "人物详情：苏半夏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_洛挽心",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 347,
+            "sourceName": "人物详情：洛挽心"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_叶云娇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 348,
+            "sourceName": "人物详情：叶云娇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_夜魅魇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 349,
+            "sourceName": "人物详情：夜魅魇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_古娜扎",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 350,
+            "sourceName": "人物详情：古娜扎"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏灵素",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 351,
+            "sourceName": "人物详情：苏灵素"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_白玖",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 352,
+            "sourceName": "人物详情：白玖"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族人物_白噗噜",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 353,
+            "sourceName": "妖族人物：白噗噜"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_天铭虚",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 354,
+            "sourceName": "人物详情：天铭虚"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_文十七",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 355,
+            "sourceName": "人物详情：文十七"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.隐藏_天道判定上下文过滤",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "569dfe47-1de6-4959-9fd9-b0ebc05db06d",
+            "sourceName": "[隐藏]天道判定上下文过滤"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.天道战斗判定",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "11a50feb-6291-4928-a0d7-c839ee19c89f",
+            "sourceName": "天道战斗判定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.行动选项_修复版",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "8f6f2e68-74f6-4c1a-b893-67b1747ce977",
+            "sourceName": "行动选项(修复版)"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.行动选项对ai隐藏",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v54"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "93390300-821b-4c24-88aa-dfa4dc6d7c28",
+            "sourceName": "行动选项对AI隐藏"
           }
         }
       ]

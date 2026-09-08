@@ -64,6 +64,15 @@ const EXPECTED_PUBLICATIONS = {
     cardManifestHash: 'sha256:b0e572247d3465f25805ef16b275fc2fe7f027965645d522162f37a1eaeba9cd',
     sourceContentHash: 'sha256:b05ca8ec958705010c1534e82bd42b9c691e717385795584e0e734fc915f2968',
   },
+  '5.4.0': {
+    catalogVersion: 'v54',
+    formalName: '《道渊》v5.4',
+    aliases: [],
+    componentCount: 15,
+    entryCount: 385,
+    cardManifestHash: 'sha256:aa68520e1c7811adab1ac0b196d3545fe818178617a6df2c17743b28114f2c5e',
+    sourceContentHash: 'sha256:d120349d72c7fec42aaf12effbf0faed07b26e170dd9c4a9b1ba29903ec4ca35',
+  },
 } as const satisfies Record<CardManifestCoreVersion, Readonly<{
   catalogVersion: (typeof CARD_MANIFEST_CATALOG_VERSIONS)[number];
   formalName: string;

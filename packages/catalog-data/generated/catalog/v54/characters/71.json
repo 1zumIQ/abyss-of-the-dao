@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 71,
+      "name": "幽梦",
+      "aliases": [
+        "万魂殿圣魂女",
+        "先天通灵之体",
+        "神魂亲和力",
+        "怨魂交响曲",
+        "安抚支配融合怨魂",
+        "怨魂不失理智"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：幽梦",
+      "affiliation": "万魂殿",
+      "affiliations": [
+        "万魂殿"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "幽梦:\n  基本信息:\n    姓名: 幽梦\n    灵根品级: 天品\n    灵根属性: 五行土、水双属性灵根\n    代号/别名: 圣魂女、小梦\n    身份: 南离火洲阴风山脉，顶尖魔道宗门“万魂殿”之圣魂女，魂主秦浅月的亲传弟子与唯一继承人。\n    境界/实力: 化神后期。擅长神魂安抚、怨魂役使与梦境潜入；肉身孱弱，缺乏五行攻伐手段，正面物理抗击能力极差。\n  外貌体态:\n    体态数据: 身高一米三八，身形娇小单薄。\n    容貌五官: 头颅乌黑柔发，发间缀紫缎骷髅饰件，面庞柔美清稚，紫眸氤氲幽雾，眉眼凄寂清冷，神情淡漠孤凉。\n    外在细节: 周身萦绕亡灵阴气，兼具哀婉幽寂与万魂噬身的诡魅肃杀气质。身着暗黑碎纹蕾丝裙装，衣料残破缠绕荆棘锁链，怀抱破败布偶，肌肤泛着幽冷暗调，宛若魂锁幽冥、承载万千亡魂的圣魂女子。\n  核心能力:\n    血脉/天赋:\n      名称: 先天通灵之体\n      效果: 天生能够视及无形神魂，无视多数低阶神魂防御，直接与亡灵进行意志沟通。\n      副作用: 随时会听到死者的残存哀号，若神识过度消耗，容易被怨魂意志反噬，陷入短暂的认知混乱与疯狂。\n    神通/招式:\n      - 名称: 怨魂交响曲\n        类型: 魂道神通\n        效果: 召唤、融合并驱使方圆百里内的强大怨魂进行群体攻击。\n        触发条件: 必须在有死气、古战场或残魂存在的区域。\n        消耗: 大量神识。\n        代价: 施展后神魂会虚弱数日，期间无法动用神识探查。\n      - 名称: 幽冥引魂\n        类型: 魂道神通\n        效果: 沟通虚空，强行开辟幽冥通道，召来游离魂魄。\n        触发条件: 掐诀并引导魂力。\n        消耗: 中量灵力。\n        边界: 若通道被外力强行击碎，自身会遭受虚空法则反噬，经脉受损。\n      - 名称: 万魂守夜\n        类型: 防御神通\n        效果: 释放无数温顺魂灵护卫自身，形成不灭魂阵，可抵挡法宝攻击。\n        消耗: 持续消耗神识与灵力。\n        边界: 面对至阳至刚的辟邪雷法、纯阳真火时，防御效果减半。\n      - 名称: 梦魇侵魂\n        类型: 神魂秘术\n        效果: 以魂力强行侵入敌人梦境，扰乱其神魂与心境。\n        限制: 目标境界不得高于自身。\n        代价: 若对方识海中备有高阶护魂古宝，施法者会遭受神魂反噬，识海开裂。\n      - 名称: 百鬼听令\n        类型: 辅助神通\n        效果: 号令众多低阶鬼魂行动，进行大范围侦查、追踪或骚扰。\n        消耗: 极低。\n        限制: 怨魂一旦离开自身百里范围，控制力会逐步失效。\n      - 名称: 净魂安息\n        类型: 魂道神通\n        效果: 净化狂暴怨魂的暴戾之气，使其恢复神智。\n        消耗: 温和的本源魂力。\n        边界: 对合体期及以上的执念残魂无效。\n    器物:\n      名称: 幽魂布偶\n      等级: 通天灵宝\n      类型: 储物、防御、辅助\n      效果: 内部开辟有“养魂空间”，可寄宿并温养数十万道无害亡魂。持有者可随时调动布偶内的魂力形成神魂护盾，或将承受的物理、法术伤害转移给布偶内的亡魂代为承受。\n  性格与行为习惯:\n    核心性格矛盾:\n      - 外在公开表现为冷淡、孤凉、对生死麻木的魔门圣女，举手投足散发令人神魂冻结的威压。\n      - 内心深处保留着孩童般的天真，对无处可依的游魂有着极深的怜悯，宁可损耗自身魂力也要送其安息。她并非不懂杀戮，而是将死亡视作让亡魂回归安宁的手段。\n  过往&动机:\n    过往经历:\n      - 年幼时流落于十万大山的上古战场，在数万残魂的怨念与哭号中生活。因天生通灵之体，不仅未被怨魂撕碎，反而与它们达成共生。\n      - 后被万魂殿之主秦浅月发现并带回，悉心培养为圣女。这段经历让她习惯了与死者为伴，也让她对活人的世界感到陌生与疏离。\n    核心目标:\n      - 第一优先级: 寻找并安抚世间所有无主的游魂，带给它们真正的安息。\n      - 次要目标: 提升自身境界，不辜负魂主秦浅月的期望。\n    心理伤疤&软肋:\n      - 害怕看到神魂被强行抽离、折磨并炼制成无理智魔器的场景（如万魂殿部分邪修长老的行径），这会让她瞬间联想起童年战场的惨状，甚至导致体内灵力与神魂失控。\n  当前处境&立场:\n    阵营态度:\n      - 对万魂殿大部分冷酷、唯利是图的长老（如噬魂）保持警惕与厌恶。\n      - 依恋和信任魂主秦浅月，视其为唯一的长辈。\n      - 对正道修士抱有戒备，但若对方神魂纯净且无恶意，亦不会主动加害。\n      - 底线: 绝不容许任何人伤害、奴役她认可的魂灵。\n    日常状态:\n      - 常年待在万魂殿最底层的引魂池或阴风山脉深处，安抚残魂，极少参与外界的宗门争斗，除非秦浅月亲自下达指令。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.181b6ee669.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JQAAXOl9dqSGwAD++fob85JmuGRs6dXkkl62xmxOGLH+nfMRV1dE7mbv6tL0ivLMAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.6ffd8fb378.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.3d3f7cf154.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZQCdAD0lj9ZB7AA/vp0L1aG/EzU96sYYcZSeyoJMY+rWK3GH/visi7ewLA+KL7ZwAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.8d1eb3958c.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.673a657ad3.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JZQAAv+wKvmqgAD++WP26UDp2W9Huj1sTePdR5sh4jpPeugtjGq2d7Dh6grntli/sAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.b85e845220.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "swimsuit",
+          "tags": [],
+          "comment": "泳装"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.f5178399ee.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JZQCdAEegm2YxfsoAP4nn/YFn7Z2Jebk8LuLDxuxlL6GY4+gfO+vewzU6U/Uquhx1zW4Y/NsA8JYL9NGlETQ8MVQAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.dc1d19c82f.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

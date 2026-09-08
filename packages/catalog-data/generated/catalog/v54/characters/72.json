@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 72,
+      "name": "噬魂",
+      "aliases": [
+        "噬魂长老",
+        "万魂殿长老",
+        "《噬魂大法》",
+        "聚魂瓶",
+        "万魂殿"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：噬魂长老",
+      "affiliation": "万魂殿",
+      "affiliations": [
+        "万魂殿"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体中期",
+      "realmTier": "合体期",
+      "rawText": "噬魂:\n  基本信息:\n    姓名: 噬魂\n    灵根品级: 地品\n    灵根属性: 五行土、金双属性灵根\n    代号/别名: 魂狱恶鬼\n    身份: 南离火洲顶级魔门“万魂殿”实权长老，专注于魂道采补与魂器炼制的极端邪修。\n    境界/实力: 合体中期。神识强度因长期吞噬生魂而异常庞大，擅长神魂剥离、诅咒与暗中偷袭；由于吞噬魂魄过多且杂，神魂本源存在难以根除的冲突，不擅长长时间的持久消耗战。\n  外貌体态:\n  身高176cm，头颅枯瘦苍老，面皮沟壑纵横褶皱密布，灰白发丝束作高髻，长须灰白稀疏，面容枯槁憔悴，眼瞳泛着幽绿邪光，指爪枯长尖利，神色阴戾诡谲，满是蚀魂摄魄的阴冷邪异气质。\n 身着陈旧晦暗玄色道袍，衣身斑驳侵蚀，手中握持锁链缠绕的魂灵古瓶，黑气萦绕周身，宛若操弄亡魂、执掌噬魂秘术的万魂殿长老。\n  核心能力:\n    血脉/天赋:\n      名称: 邪魂之体（后天炼制）\n      效果: 能够直接将掠夺来的神魂碎片融入自身识海，短时间内暴涨魂力。\n      副作用: 导致自身神魂斑杂不纯，突破大境界时的心魔劫威力翻倍，且极易因神魂冲突而陷入歇斯底里的疯狂。\n    神通/招式:\n      - 名称: 魂噬天地\n        类型: 邪魂神通\n        效果: 强行撕裂并吞噬敌方的神魂，将其转化为自身临时魂力。\n        触发条件: 敌方神识防御被破，或处于重伤昏迷状态。\n        消耗: 自身精血两成。\n        代价: 吞噬后需立刻运转《噬魂大法》炼化，否则会被对方残留的意志冲击识海，导致修为暂时倒退。\n      - 名称: 百魂炼狱\n        类型: 魂道领域\n        效果: 释放聚魂瓶内积攒的万千怨魂，化为方圆数百里的墨绿魂域，持续侵蚀、消磨敌人的护体灵光与神魂。\n        消耗: 持续消耗庞大的合体期灵力。\n        边界: 若怨魂在领域内被佛光或至阳之火大范围净化，自身神魂会同步受损。\n      - 名称: 聚魂锁魄\n        类型: 禁锢神通\n        效果: 以腐朽魂力凝聚出九根墨绿色锁链，直接穿透虚空锁入敌人识海，禁锢其神魂，使其无法动用神识与肉身。\n        限制: 无法禁锢持有高阶护魂天宝的同阶修士。\n      - 名称: 鬼影夺魂\n        类型: 遁行与刺杀神通\n        效果: 肉身短暂虚化，化为数道鬼影融入虚空，突袭至敌人身后，直接以鬼爪抓取对方的神魂本源。\n        消耗: 中量精血。\n        边界: 虚化期间无法使用任何物理或五行防御。\n      - 名称: 万魂归瓶\n        类型: 器物神通\n        效果: 强行催动聚魂瓶，产生庞大的神魂吸力，将范围内无肉身保护的残魂或重伤修士的神魂强行收入瓶中。\n        触发条件: 必须祭出本命精血激活聚魂瓶符文。\n      - 名称: 魂毒蚀心\n        类型: 神魂攻击\n        效果: 释放由万千怨魂绝望执念凝聚而成的灰色魂毒，无视物理阻碍渗入敌人识海，使其产生幻觉并动摇道心。\n        代价: 若对方意志坚定且修有无上佛门心经，魂毒会被反弹，自身识海将陷入混乱。\n    器物:\n      名称: 聚魂瓶\n      等级: 先天灵宝\n      类型: 封禁、炼化、辅助\n      效果: 内部封有一方微型魂狱，可容纳并缓慢消磨、炼化数百万道修士神魂。瓶身散发的阴冷威压可被动削弱周围百里内低阶修士的神识感知。\n  性格与行为习惯:\n    核心性格矛盾:\n      - 外在公开表现为万魂殿阴狠、冷酷、喜怒无常的魔道长老，对低阶修士视如草芥，动辄抽魂炼魄。\n      - 内心深处恐惧死亡与寿元耗尽，对自身的残魂反噬暗自焦虑。他的贪婪并非盲目，而是为了获取足够强大的本源神魂来修补自己千疮百孔的道基，为此可以彻底抛弃尊严与魔门同门之谊。\n  过往&动机:\n    过往经历:\n      - 散修出身，资质平庸，因机缘巧合在一处古修士遗迹中得到了残缺的《噬魂大法》。为了活命与突破，他从残杀同伴开始，一步步抽魂炼魄，最终在尸山血海中突破至合体期，被万魂殿收编为长老。\n      - 漫长的邪道修炼让他的神魂千疮百孔，随时面临崩溃。他曾暗中尝试夺舍数名天骄，均因自身神魂污染太深而失败，如今唯一的希望便是吞噬幽梦的先天通灵本源来重铸神魂。\n    核心目标:\n      - 第一优先级: 暗中谋划并吞噬幽梦的先天通灵本源，彻底解决自身神魂反噬的隐患，谋求突破大乘。\n      - 次要目标: 搜集高阶修士神魂，维持自身的寿元与伤势。\n    心理伤疤&软肋:\n      - 忌惮万魂殿主秦浅月。曾因暗中试探幽梦而被秦浅月以《万魂归一经》强行剥离过三成神魂，那次神魂近乎崩溃的濒死体验是他此生最深沉的恐惧。\n  当前处境&立场:\n    阵营态度:\n      - 对万魂殿毫无忠诚可言，将宗门视为躲避正道追杀与获取资源的庇护所。\n      - 敌视和觊觎幽梦，但碍于秦浅月的威压，只能在暗中蛰伏，等待秦浅月闭关或外出历练的契机。\n    日常状态:\n      - 表面上在万鬼窟深处的阴风殿内闭关炼制魂器，实则通过手下的邪修暗中在南离火洲边缘猎杀落单的低阶修士，以此维持体内的魂力平衡。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AEfbpvbNFgA/verjfkOeF+7d5i7iATrUb11M3frt0ksB7BEeAggIAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.0e3fda2f5e.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.b017dcd1aa.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEPDzqz4AoAAP76nC7l+3O43u/Zs+OKI/lPlPr3H/EkHEvkIbeBkFfV5AAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.59460b6ceb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.2b1b974f9b.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0rAc+9OAA/t36N/D3beEc/8EqurCWsVY/pP5M8JPYpG3NFvoCNve4p7uEM50Lr1JUFDigqm0EYLM+EAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.166e33fa15.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

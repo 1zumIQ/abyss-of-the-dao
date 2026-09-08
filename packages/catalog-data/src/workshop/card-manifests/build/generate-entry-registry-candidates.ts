@@ -8,6 +8,7 @@ import {
   type CardManifestCatalogVersion,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { cardSourceJsonSchema } from './source-builder';
+import { BUILTIN_ENTRY_REGISTRY } from './builtin-entry-registry';
 
 const CHARACTER_ENTRY_IDS = new Map<string, string>([
   ['人物详情:金玉满', 'daoyuan.character.金玉满'],
@@ -192,6 +193,9 @@ function readSource(catalogVersion: CardManifestCatalogVersion) {
 export function generateBuiltinEntryRegistryCandidate(): unknown {
   const identities = new Map<string, CandidateIdentity>();
   const entryIdOwners = new Map<string, string>();
+  const reviewedLocators = new Map(BUILTIN_ENTRY_REGISTRY.entries.flatMap((entry) => (
+    entry.bindings.map((binding) => [locatorKey(binding.sourceLocator), entry] as const)
+  )));
 
   const addOccurrence = (
     catalogVersion: CardManifestCatalogVersion,
@@ -201,14 +205,18 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
       componentId: string;
     }>,
   ): void => {
-    const identityKey = logicalIdentityKey(sourceLocator);
-    const entryId = candidateEntryId(classification.kind, sourceLocator.sourceName);
+    const reviewed = reviewedLocators.get(locatorKey(sourceLocator));
+    const identityKey = reviewed?.entryId ?? logicalIdentityKey(sourceLocator);
+    const entryId = reviewed?.entryId
+      ?? candidateEntryId(classification.kind, sourceLocator.sourceName);
+    const kind = reviewed?.kind ?? classification.kind;
+    const componentId = reviewed?.componentId ?? classification.componentId;
     const existingIdentity = identities.get(identityKey);
     if (existingIdentity) {
       if (
         existingIdentity.entryId !== entryId
-        || existingIdentity.kind !== classification.kind
-        || existingIdentity.componentId !== classification.componentId
+        || existingIdentity.kind !== kind
+        || existingIdentity.componentId !== componentId
       ) {
         throw new Error(`Candidate identity changed across versions: ${identityKey}`);
       }
@@ -225,8 +233,8 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
     entryIdOwners.set(entryId, identityKey);
     identities.set(identityKey, {
       entryId,
-      kind: classification.kind,
-      componentId: classification.componentId,
+      kind,
+      componentId,
       occurrences: [{ catalogVersion, sourceLocator }],
     });
   };

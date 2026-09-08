@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 57,
+      "name": "红绡",
+      "aliases": [
+        "合欢宗圣女",
+        "情天幻海诀",
+        "天魔极乐宝鉴进阶功法",
+        "天妤夫人首徒",
+        "下一代宗主候选人"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：红绡",
+      "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "红绡:\n  基本信息:\n    姓名: 红绡\n    灵根品级: 天品\n    灵根属性: 五行木、水双属性灵根\n    代号/别名: 情劫妖女、百花合欢阁花魁“素衣仙子”\n    身份: 中央神州顶尖宗门合欢宗圣女，天妤首徒。明面上是中州百花合欢阁的清修花魁，暗地里是游走于各方正道天骄之间、以真情为饵收割元阳与神魂的邪道核心修士。\n    境界/实力: 炼虚初期（DC61）。擅长神魂操控、情感幻境构筑、空间遁行与因果情丝纠缠；短板在于肉身抗打击能力弱，不擅长纯粹的物理肉搏与防御。\n  外貌体态:\n    身高163cm，乌黑柔润长发肆意散落，鬓边簪满粉艳花饰，珠串流苏垂落肩头，肌肤莹润泛着水光。眼瞳朦胧含情，眼尾晕开淡淡的粉晕，额间缀着细碎红珠花钿，唇色柔粉，眉眼楚楚动人，眸光流转间满是勾人的媚意。\n 身着粉紫通透薄纱仙裙，轻纱层叠飘逸，脖颈、手腕缠绕层层珠玉链饰，衣纱莹润流光，宛若眼波勾魂、一笑倾城的合欢宗圣女。\n  核心能力:\n    本源功法:\n      - 《情天幻海诀》: 合欢宗至高秘典。以情欲与神魂为引，将自身的灵力转化为无形的情感波动，在对方不设防时将其拉入幻境。本能副作用：长期修持导致情感感知钝化，无法产生真实的喜怒哀乐，一旦强行产生真情，会导致功法反噬、经脉逆流。\n    神通/招式:\n      - 真情幻境【领域神通】: 调动方圆百里天地元气，构筑一个完全符合目标内心最深切渴望的物质与精神幻境。触发条件：需与目标对视超过三息，或目标吸入红尘梦铃的幻音。消耗：两成灵力与一成神识。代价：施展期间自身无法移动，且幻境若被强行暴力破开，神魂将承受对等反噬。\n      - 情丝缚心: 凝聚无形情欲灵丝，缠绕并禁锢目标的识海。触发条件：目标对红绡产生信任、爱慕或愤怒等情绪波动。消耗：一成神识。代价：每维持一刻钟，消耗生命力一日。\n      - 红尘遁影: 结合炼虚期空间编织法则，将自身融入虚空中的情念波动中，实现无声瞬移。触发条件：周围有生灵存在且产生情绪波动。效果：瞬息移动至神念覆盖范围内的任意情念锚点，无视物理障碍。\n    器物:\n      - 名称: 红尘梦铃\n      - 等级: 先天灵宝（可用DC97）\n      - 类型: 辅助、神魂、禁锢\n      - 具体效果: 摇动时发出针对神魂的特定法则律动，引动听者体内的七情六欲，使金丹期以下修士瞬间神魂崩溃，化神期修士灵力凝滞五成，炼虚期修士神念滞涩。\n\n  性格与行为习惯:\n    核心性格矛盾: 外在表现出极致的纯真、无害与善解人意，愿意倾听并安抚任何修士的苦难；内心深处冰冷、功利，视众生为可收割的修炼资源，对所有情感承诺不抱任何信任。\n  过往&动机:\n    过往经历: 幼时家乡遭遇旱灾，被凡人父母以三两碎银卖给合欢宗外门人贩。因身具地品木、水双属性灵根，被天妤收为首徒。亲眼目睹无数师姐因动了真情而被炉鼎反噬、神魂俱灭的惨状，由此确立了“情爱皆为杀器，唯有修为永恒”的道心。\n    核心目标: 晋升至大乘期，摆脱天妤的掌控，夺取合欢宗宗主之位。\n    次要目标: 搜集炼制“天罡合体丹”的辅助药材，为突破合体期做准备。\n    心理伤疤&软肋: 厌恶“凡俗父母”和“凡银交易”等词汇，一旦提及，体内灵力会出现短暂的逆流波动。\n  当前处境&立场:\n    阵营态度:\n      - 对合欢宗：表面忠诚，实则戒备，暗中削弱天妤的其他亲传弟子。\n      - 对正道宗门：视其杰出弟子为最优质的“药材”，在不引起对方大能注意的前提下进行猎杀。\n      - 对大周镇魔司：极力躲避，利用百花合欢阁的明面身份进行掩护。\n    日常状态: 每日在百花合欢阁中抚琴、会客，筛选具有纯阳体质或高阶神魂的目标，暗中布置因果情丝。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwCdADzdcTzbAD+ikt267WZ/9cQX00qOJkasphEMB0sPmStjewSsAzjcODaJqQM8mKvVpeh6RJL1lbMAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.og.7951900a41.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.62f1545adc.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAwAgCdASoHAAoAAkA4JYgCdAEWUR0aHhBAAAD+tWg7iDZdEbqMq2pO/5phSN2xmUsudyau7tGNWcppnekscHPqV34c1UAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.og.0f0a29ce05.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.917954b7cf.webp",
+          "width": 1194,
+          "height": 1317,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoJAAoAAkA4JYgCdADZKRiQAAD+8nM1vwiUYfohavYPSmT0nsBnWvxQwoaX/Zph5Mg84xnf4JbDH7gWY+WPyHXqVhECSeMUAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.og.e954f1b19e.jpg",
+            "width": 512,
+            "height": 565
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.d36f072d40.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JQBOgCLJ9TYCAAD70rZX7bJLc9FF6SGhkNPoxlbBfWN4kyF8ZVK50Oaolkz78RVG0FvgYqlSYgl46qrMwPu3WwXdEgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.og.07d5570949.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 55,
+      "name": "炎帝",
+      "aliases": [
+        "太阳神宫之主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：炎帝",
+      "affiliation": "太阳神宫",
+      "affiliations": [
+        "太阳神宫"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "炎帝:\n  基本信息:\n    姓名: 炎帝\n    灵根品级: 天品\n    灵根属性: 五行火灵根\n    代号/别名: 炎帝、赤阳狂尊\n    身份: 南离火洲顶级宗门“太阳神宫”之主；统领万千体修，与北冥雪原广寒宫处于长期对峙状态。\n    境界/实力: 大乘后期（纯粹肉身证道）；擅长近身搏杀、纯力量压制、火焰法则防御；由于未修神魂玄法，大范围神识幻术与远程精细封印是其客观短板。\n\n  外貌:\n    身高208cm，桀骜狂乱的墨棕长发肆意飞扬，面庞轮廓粗犷刚毅，古铜色皮肤布满流转金光的火焰神纹，耳悬硕大鎏金圆耳饰。双目灼灼如燃烈火，眉骨粗犷锋利，下颌带着硬朗胡茬，神情威严霸道，满身上古神主的磅礴压迫感。\n 上身赤裸，周身遍布灼热发光的神纹图腾，腰系厚重鎏金兽纹腰饰，搭配红黑相间的猎猎战裙，双臂佩戴厚重金属护臂，立于熔岩山石之上，宛若执掌煌煌烈日的太阳神宫之主。\n\n  核心能力:\n    血脉/天赋: 【大日极阳体】，纯粹的人族炼体异禀。肉身强度等同同阶防御法宝，免疫五阶以下火属性法术。本能副作用：极易受到情绪挑动，遭遇挑衅时，肉身战意会强行压制神识理智，使其优先选择正面硬碰，不屑于规避或退让。\n    神通/招式:\n      - 【大日熔炉】: 展开覆盖万里的赤红领域，领域内温度剧增，敌手体表灵力护罩每维持一息便多消耗一成灵力。触发条件：主动运转气血。消耗：每维持半时辰消耗一成气血本源。边界：对同阶大乘后期修士仅能起到干扰作用，无法直接融化其肉身。\n      - 【炎阳神躯】: 躯体膨胀至十丈，皮肤角质化为暗红甲胄，力量与物理防御提升三倍。触发条件：双足必须立于大地或熔岩之上。消耗：每维持一刻钟消耗一滴精血。代价：解除状态后，肉身陷入长达三日的干瘪虚弱期。\n      - 【焚天一击】: 将浑身气血与太阳真火压缩于右拳，递出撕裂虚空的一拳。触发条件：需蓄势三息。消耗：瞬间抽干体内五成灵力与三成神识。代价：右臂经脉会因承受不住高热而出现大面积龟裂，需静养七日。\n      - 【九阳灭世轮】: 配合佩器“焚天轮”，分化出九道实质化的烈日轮盘，从九个方位锁死并合击目标。触发条件：神识锁定目标。消耗：需消耗大量神识，且每一次撞击都会损耗百年寿元。\n      - 【踏日遁空】: 借太阳真火在虚空中炸开的推力，肉身化作赤红虹光，瞬息移动十三万里。触发条件：虚空无高阶空间锁。消耗：单次消耗两成灵力。代价：落点处方圆百里会被残余火毒化为焦土。\n\n    器物:\n      - 名称: 焚天轮\n      - 等级: 先天伪仙器（DC145）\n      - 类型: 攻伐/领域\n      - 具体效果: 轮身由太阳神晶铸造，边缘锋利，可轻易割裂大乘期防御法宝；能自主汇聚天地间的火元力，增幅火系神通五成威力。\n\n  性格与行为习惯:\n    核心性格矛盾: 外在表现蛮横粗犷、行事霸道，动辄以力压人，给人以莽夫印象；实则战斗直觉敏锐，能在交手瞬间看穿对手法术的灵力流转节点。他蔑视繁复的法术和阴谋，但对真正的强者（无论正魔）抱有绝对的敬意。\n  过往&动机:\n    过往经历: 幼年时家族因未修玄妙法术，在宗门争斗中被高阶修士隔空用飞剑悉数斩杀，唯独他因天生体格强健、藏于火窑中得以幸存。自此坚信肉身力量才是世间唯一的真实，法术皆为虚妄。后加入太阳神宫，一路横扫同辈，以纯粹的铁拳将所有质疑他的长老打服，最终登临宫主之位。\n    核心目标: 以力破空，证明体修一道才是通往超脱的至高途径。\n    次要目标: 在公平对决中正面击败广寒宫主瑶汐，将其冰封的北冥雪原化为熔岩。\n    心理伤疤&软肋: 无法释怀幼年时眼睁睁看着亲人被飞剑穿心的画面。一旦见到有人使用“万剑攒心”一类的金系或飞剑术法虐杀弱者，会瞬间失控，不惜代价出手将其格杀。\n\n  当前处境&立场:\n    阵营态度: 对血神宫等抽取他人精血的魔道宗门厌恶，见之必杀；对广寒宫维持宿敌立场，但严禁门人使用下三滥手段偷袭广寒宫女修；对不干涉太阳神宫利益的凡俗、散修保持无视。\n    日常状态: 每日端坐于南离火洲的万丈火山之巅，吸纳大日精火；亲自监督门中弟子的生死斗，对偷懒或依赖法器的弟子施以重罚。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.9ea4943c9b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAQAgCdASoHAAoAAkA4JZgCdAD0uRxaCSAAAP72fr2FVGXDKJXyd6Kv+KXtvjlRzcAKJSFYFAxisgrUJui2kWhTcHFsaETGDZXSPt3cEu97hEq4If8H5eHy0e5HyFFjcQAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.og.e767f7c170.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.93f9891180.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JbACdLoAArmqJ8aAAP78AwR+5WNur8fnHcNTLHX+PpUC+dn1NzxVADjztj3kJ/biB0B45zSD9NS/3qyeIE4v2s7SyiygAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.og.4dd2bdbca1.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.d1771263da.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAAAQAgCdASoHAAoAAkA4JbACdAaUy2VMxmwwAP7Ad/+oFFRiR+pG3b8oBnbW6flgH9taE4XuzDS24Cz+YvrnxskzzUqC0b5B17EeeDeFs0ZBSWaErjKX7Vym8qSB/ezawXz6TM9PPQAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.og.a99b5f2eaf.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

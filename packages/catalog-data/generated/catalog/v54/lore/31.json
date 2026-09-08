@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 31,
+      "category": "势力",
+      "title": "蜀山剑门",
+      "keys": [
+        "蜀山剑门",
+        "顶尖宗门",
+        "正道魁首",
+        "中央神州西部",
+        "西部",
+        "中央神州",
+        "蜀山"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：蜀山剑门",
+      "rawText": "蜀山剑门:\n    基本信息:\n      类型: 中央神州顶尖宗门\n      领袖: 白薇(大乘后期)\n      驻地: 中央神州西部蜀山群峰\n      地貌: 蜀山悬浮于万仞云海之上，群峰玉宇连绵，灵瀑流光，风荡剑鸣不绝。主峰擎天剑霄殿琼楼巍峨，七十二峰玉桥飞跨云涛。巍峨锁妖塔矗立在群峰一隅，塔身黑石混着玄金，刻满镇妖符文，塔链垂落镇压万千妖魂，罡气凛冽。万千仙阁灵亭与肃杀古塔交相映衬，仙气浩荡又带着慑人的威压\n    核心设定:\n      理念: 以心为剑，斩妖除魔\n      建制: 分剑宗与气宗\n      行事: 御剑入世，见魔修即拔剑\n    实力底蕴:\n      武备: 万剑归宗大阵，剑气杀伐\n      资源: 掌剑冢秘境，凡人声望极高\n    地缘交涉:\n      距离: 向西三百亿里为昆仑，向东七百亿里为神都\n      外交: 与昆仑、大雷音寺结盟制衡大周与魔修，入南离火洲斩杀血神宫与尸魔宗门人",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%80%E5%B1%B1%E5%89%91%E9%97%A8.image.c2cdba3038.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoKAAYAAkA4JYwCdAEUnVsz00AA+XcSgCrAASLs8i4GL/N6ZR6HUd37XrVi1CFzplMu6e0Cq/fpVpWYHQg1OcAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%80%E5%B1%B1%E5%89%91%E9%97%A8.og.8b4e663ee7.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

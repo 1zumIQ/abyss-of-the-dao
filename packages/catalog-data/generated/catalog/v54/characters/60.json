@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 60,
+      "name": "云舒窈",
+      "aliases": [
+        "昆仑道门外交长老"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：云舒窈",
+      "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体后期大能",
+      "realmTier": "合体期",
+      "rawText": "云舒窈:\n  基本信息:\n    姓名: 云舒窈\n    灵根品级: 地品\n    灵根属性: 五行木、土双属性灵根\n    代号/别名: 铁算盘、昆仑之舌\n    身份: 中央神州顶尖宗门“昆仑道门”的外交长老。游走于各大顶尖宗门与大周仙朝之间，负责昆仑对外利益博弈、盟友缔结与矿脉割让谈判。\n    境界/实力: 合体后期大能。主修《玲珑心经》，擅长因果推演、言灵契约与领域控制。正面搏杀手段在同阶中并非顶尖，但保命、控场与规避天机能力极强，极难被暗算。\n\n  外貌体态:\n    体态数据: 身高一米七二，身姿挺拔利落。\n    容貌五官: 肌肤温润如玉，眼目狭长沉静，眉间一点雅致红色花钿，唇色浅朱。神态从容自若，透着城府。\n    外在细节: 乌黑青丝梳成繁复华贵高髻，金玉步摇流苏垂落。身着玄色绣金纹阔袖官袍，素色里衣衬于其内，繁复鎏金玉带束紧腰腹，常手持一卷无字白玉书卷。\n\n  核心能力:\n    血脉/天赋: 【玲珑道心】，天生对因果、气机变化敏锐，修炼推演类功法速度极快。本能副作用：对未知的、无法掌控的事物存在病态的排斥与焦虑。\n    功法/招式:\n      - 玲珑棋局【领域神通】: 以天地为棋盘，将方圆千里内的敌我气机化作棋子，提前推演战局并限制对手行动。触发条件：释放自身合体期领域。消耗：中量灵力。代价：维持棋局需神识高度集中，极耗神魂力量。\n      - 一言定契: 以《玲珑心经》凝聚言灵之力，与目标达成约定后，形成天地契约。触发条件：目标必须亲口答应约定。后果：违契者遭受天道因果反噬，轻则修为停滞，重则神魂俱灭。\n      - 洞玄观心: 直接看穿目标的欲望、情绪、破绽及下一步气机流动。触发条件：目标神识低于自身。\n      - 借势移局: 引导天地气运、周遭地脉与周围环境，将敌人的攻击力道或优势转化为自身布局的一部分。\n      - 乾坤换筹: 临时强行交换自身与目标、或两个目标之间的位置、灵力消耗状态。消耗：大量精血与灵力。\n      - 万象归算: 瞬间穷尽神识，推演数万种变化，寻找最优解。代价：使用后神识直接进入枯竭状态，需闭关静养数日。\n    器物:\n      名称: 玲珑天盘\n      等级: 先天灵宝\n      类型: 辅助、推演\n      具体效果: 以万年玄玉与天地灵纹炼制而成，可辅助推演天机、解析因果，遮蔽天道对使用者推演行为的惩罚。\n\n  性格与行为习惯:\n    核心性格矛盾: 对外展现出极致的温和、宽容与从容，仿佛万事皆在掌控；实则内心缺乏安全感，对一切不受控制的“异数”抱有强烈的警惕与抹杀欲，将所有人与物都视作棋盘上的筹码，包括她自己。\n\n  过往&动机:\n    过往经历: 曾是昆仑下辖凡人国度的落魄公主，亲眼目睹整个国家因高阶修士战斗的余波而在瞬间灰飞烟灭，从而深知“弱者命如草芥，唯有算尽一切方能求存”。后因检测出地品灵根被接引至昆仑，凭着《玲珑心经》在勾心斗角的修仙界一步步爬到外交长老之位。\n    核心目标: 维护昆仑道门的超然地位与自身利益；利用宗门资源寻得突破大乘期的契机（需要“虚灵丹”）。\n    心理伤疤&软肋: 厌恶“无力掌控自身命运”的感觉。若提及凡人国度覆灭的旧事，其道心会产生微弱的涟漪。\n\n  当前处境&立场:\n    阵营态度: 绝对忠于昆仑道门；与蜀山剑门保持盟友关系；对大周仙朝采取警惕、合作且提防的态度；对魔修零容忍。\n    日常状态: 往来于中央神州各大势力之间，进行利益分配与地盘划分的谈判；闲暇时在昆仑玉虚宫温养玲珑天盘，推演未来天机。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0Zj8/yAAA/uKc7I/+g8J35C/tdgDnjSkZiCbNUTkQ9IJ+4RuU6GB1ULbu8e18iA8ILsZyD4ytdj2uAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.0489d4d36f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.cbbeb1864f.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADwAQCdASoHAAoAAkA4JQBOgCLKD28V+AAA/tJtRInO/Le7f6xPyD8cboguzx/+exQ8vSdPJ6lXYZoYiTLv8yooCBXVfryOcTf/BquGF+jOMuz2fHd+AAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.9a109f4e1b.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

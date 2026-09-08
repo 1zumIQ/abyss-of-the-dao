@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 28,
+      "category": "势力",
+      "title": "广寒宫",
+      "keys": [
+        "广寒宫",
+        "北冥雪原"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：广寒宫",
+      "rawText": "广寒宫:\n    基本信息:\n      类型: 北冥雪原顶尖宗门\n      领袖: 瑶汐(大乘后期)\n      驻地: 北冥雪原深处\n      地貌: 广寒玉宫扎根北冥雪原无尽万年玄冰层之上，整座殿宇尽数由天然寒玉、千年冰晶雕琢而成。殿前矗立一株高达三千丈的冰玉桂树，常年飘落凝霜冰花。整片区域寒气滔天，月华终年倾洒冰原，凛冽太阴寒气笼罩万里雪原，冰封四方天地\n    核心设定:\n      理念: 修太阴之道，断绝凡尘情爱\n      建制: 门人皆为女修，分外门、内门、真传、长老\n      行事: 闭门清修，周身散发极寒冻气，斗法施展极寒冰封\n    实力底蕴:\n      武备: 太阴封界阵，门人精通冰系术法\n      资源: 传承太阴功法，独占万载玄冰与太阴灵水\n    地缘交涉:\n      距离: 向南一千五百亿里至绝迹冰谷边缘，向下地底一千万里至黑渊\n      外交: 与蛟龙族争夺矿脉，跨界追杀合欢宗门人",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E5%AF%92%E5%AE%AB.image.b2d767a05f.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoKAAYAAkA4JYgCdAEfbKbv4t0AAP7zVZa/d0gYZo4v3ziReSqscEdrK1iRPF3YjI16xiw3aSAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E5%AF%92%E5%AE%AB.og.46c7643922.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 56,
+      "name": "秦心",
+      "aliases": [
+        "血神宫圣女"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：秦心",
+      "affiliation": "血神宫",
+      "affiliations": [
+        "血神宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神大圆满",
+      "realmTier": "化神期",
+      "rawText": "秦心:\n    基本信息:\n      姓名: 秦心\n     灵根品级: 天品\n     灵根属性: 五行水、木双属性灵根\n      代号/别名: 血偶妖女\n      身份: 南离火洲顶尖魔道宗门血神宫圣女，宫主绯月唯一且最宠爱的亲传弟子。由于其特殊体质与继承人身份，处于血神宫内部四大血魔的觊觎与正道联盟的高额悬赏博弈之中。\n      境界/实力: 化神大圆满。强项在于远程神魂咒杀、血道幻境以及利用傀儡替死，能通过一滴精血在数千里外取人性命；短板在于肉身孱弱，一旦被强力体修近身或遭遇至阳雷法、佛门梵音，极易处于劣势。\n    外貌:\n     身高156cm，墨黑凌乱长发散落肩头，鬓边簪着硕大暗红玫瑰，肤色苍白病态，眉眼倦怠凄艳。眼瞳泛着淡淡的绯红光晕，眼尾泛红，唇色浅淡，神情漠然阴郁，裹挟着一股诡谲破碎的邪气。\n 身着暗红碎金露肩长裙，衣袍残破零落，衣身沾染斑驳血渍，猩红纱料肆意垂落。莹白双足赤裸，脚踝缠绕带血的荆棘鎏金链饰，肌肤浸染道道血痕，血色顺着腿脚蔓延而下，周遭环绕诡异人偶，如同被诅咒浸染的血神宫圣女。\n    核心能力:\n      血脉/天赋: 【先天通灵之体】，天生对神魂波动敏锐，能轻易将自身神识分裂并融入傀儡之中。本能副作用：对外界的痛苦和恶意感知加倍，极易导致情绪失控。\n      神通/招式:\n        - 【血偶诛魂】: 秘术神通。以目标精血炼制命偶，操控血偶便可隔空伤及本体，直击神魂。触发条件：必须获取目标一滴新鲜精血，并花费十二个时辰将其融入血偶。消耗：半数神识与三成灵力。代价：若被高阶修士强行破去咒杀，自身神魂将遭受同等烈度的反噬。\n        - 【血海幻梦】: 释放无尽血雾。效果：在方圆百里制造真实幻境，使陷入其中的敌人神识产生混乱，在恐惧中自行崩溃。\n        - 【噬血回生】: 强行抽取并吞噬活体精血。效果：快速修复自身伤势，并在半个时辰内小幅提升气血强度。限制：无法对境界高于自身的修士使用。\n        - 【万偶血祭】: 召唤大量血傀发动血道杀阵。消耗：自身一成精血。效果：产生暴烈的血煞之气，威力足以重创同阶修士。\n        - 【血影遁】: 遁术。化身血光穿梭虚空。速度：瞬息千里。消耗：大量灵力与气血。\n        - 【血神傀儡】: 以敌人精血炼制傀儡，可短暂复制其生前部分修为与神通。\n      器物:\n        器物名称: 血月偶\n        器物等级: 通天灵宝（可用DC门槛：DC73）\n        器物类型: 辅助/神魂防御\n        具体效果: 内部封存数千具精血傀儡之魂，可化为血海傀儡潮围剿敌人；在主人遭受致命神魂攻击时，可主动替死一次。\n    性格与行为习惯:\n      核心性格矛盾: 对外表现为慵懒、对世间万物毫无兴趣的精致人偶；实则内心偏执、疯狂，对“鲜血”和“制作傀儡”有着病态的艺术执念。除了师尊绯月，她不信任任何人，但若是有人能彻底打破其心防（第六法则），她会展现出近乎窒息的、占有欲极强的依恋。\n    过往&动机:\n      过往经历: 幼时曾是凡俗大族的庶女，因天生“先天通灵之体”且灵根变异，被家族视为不祥之物关在阴暗地窖中，每日被抽取少许精血供嫡系子弟炼药。后被绯月屠灭该族时顺手救出，收为亲传。长期的地窖折磨和绯月偏执的宠爱，塑造了她如今冷酷、偏执且依恋绯月的性格。\n      核心目标: 守护绯月，不惜一切代价帮助绯月寻找仙器核心以渡劫飞升。\n      次要目标: 收集天下间最完美的精血，制作出能永远陪伴自己的“完美人偶”。\n      心理伤疤&软肋: 惧怕黑暗、狭窄且密闭的空间（会引发强烈的地窖创伤后遗症，导致灵力紊乱）；无法接受任何可能失去绯月的预兆，一旦有人提及绯月渡劫可能失败，会瞬间陷入暴走状态。\n    当前处境&立场:\n      阵营态度: 血神宫绝对拥护者。视尸魔宗与万魂殿为潜在对手（尤其是觊觎她身体的噬魂长老）；仇视大雷音寺与蜀山剑修。底线：任何人不得伤害绯月，不得抢夺她的血偶。\n      日常状态: 待在血神宫圣女殿中，用收集来的精血制作和保养傀儡；或在血海边缘猎杀试图潜入的正道修士。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.9b1f468bf9.webp",
+          "width": 1199,
+          "height": 1312,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoJAAoAAkA4JZQAAluQg9AA/voH7PrWy9TSGtm3+QXA8mH3r7FRWZiceCxsJO5n5VZ/Wm+uAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.og.34fd244e51.jpg",
+            "width": 512,
+            "height": 560
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.bd84c361e8.webp",
+          "width": 1024,
+          "height": 1535,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACQAQCdASoHAAoAAkA4JQAAU4rlOfAA/voO2l7BZflrhIZnZSvFKwvgTsWTyFWSMHRWV251RC8E/1G/KirkU12OVAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.og.a512a01353.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.fc7db01898.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADwAQCdASoIAAoAAkA4JZACdAEXfoLoRZgA/vC27b59zG9EXxmXn0sq3KzxALAxMQPnteUZpERaO8jwI84AL0DP7uEnlPeQGwiREm2kve0tRfnMdRHgAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.og.f88e01bfe7.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.9d2d16fd71.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JaACdAYr7kd4G5hwAP76DuWsExtC/ofpjwoXwQXH1ueKKQYgCQ6f5H4Q3zG6t7jfrUDT3FEAHkicwVNrLuLfZBWwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.og.57f5dd6e9a.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.b75a3215ee.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JYwC7AEXfmhUqCbgAP7171RAZO8KjUyDwUqVnvwucF67RSgPLSwXkSDUtNNg2UgY7YAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.og.afe77c9067.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "jk",
+          "tags": [
+            "WIKI-2026-W36"
+          ],
+          "comment": "JK"
+        }
+      ]
+    }
+  }
+}

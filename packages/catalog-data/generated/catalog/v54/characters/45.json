@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 45,
+      "name": "玄虚",
+      "aliases": [
+        "玄虚掌教",
+        "昆仑道门掌教"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：玄虚掌教",
+      "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "玄虚:\n  基本信息:\n    姓名: 玄虚\n    灵根品级: 天品\n    灵根属性: 异种雷、风双属性灵根\n    代号/别名: 玄虚掌教、玄虚老道\n    身份: 中央神州极西之地，昆仑道门掌教；正道联盟辈分最高的宿老之一，手握镇宗仙器，游离于大周仙朝与尸魔宗的争斗之外，执掌昆仑万载传承。\n    境界/实力: 大乘后期；擅长天机推演、空间封锁、大范围防御领域与雷法；不擅长近身肉搏死战，因忌惮因果，极少主动进行杀伐。\n  外貌:\n  身高175cm，银白苍然长发挽起道髻，长须如雪垂落胸前，古铜沧桑面容，皱纹镌刻岁月痕迹。双目轻阖神色沉静，眉骨苍劲，鼻梁沉厚，唇隐于长须之下，神态淡然悠远，一身道骨仙风。\n 身着灰调古雅道袍，衣身绣满阴阳八卦玄纹，衣料厚重古朴，宽大道袖垂坠舒展，手持古朴拂尘。衣袂漫溢星道流光，端坐于阵图之上，宛若俯瞰世间道法通天的道门掌教。\n  核心能力:\n    血脉/天赋: 【顺天道体】，天生与天地法则契合，推演天机消耗减半；本能副作用：对世俗情感冷漠，极易陷入太上忘情状态。\n    神通/招式:\n      - 【乾坤八卦域】: 领域神通。自身充当阵眼，铺展笼罩万里的八卦大阵。触发条件：耗费三成灵力与神识；代价：维持此阵每过百息需消耗一年寿元。\n      - 【阴阳易轨】: 拨转对手术法。触发条件：对手法术进入自身千域范围；消耗：中量灵力；代价：需承受该术法三成反噬力。\n      - 【玄黄引曜】: 引动先天道雷。触发条件：锁定阴邪魔修；消耗：大量灵力；代价：施展后神识会产生短暂的灼烧痛感。\n      - 【太虚道障】: 空间封锁屏障。触发条件：神识锁定万里虚空；消耗：两成神识；代价：施展期间无法使用任何移动类遁术。\n      - 【万衍道影】: 分化九具道身虚影。触发条件：本体受到致命威胁；消耗：一成精血；代价：虚影被灭会连带损伤本体神魂。\n    器物:\n      - 名称: 玉虚拂尘\n        等级: 伪仙器\n        类型: 辅攻/天机\n        具体效果: 增幅五成天机推演准确度，挥动时可直接撕裂空间形成空间裂缝。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为顺应天命、不染凡尘的得道高人，愿意为正道提供庇护；内心深处自私、惧怕因果雷劫，为求飞升不惜对俗世惨剧冷眼旁观。并非纯粹慈悲，一切行动皆以“不沾因果、保全自身与宗门”为底线。\n  过往&动机:\n    过往经历: 寿元已逾十万载，亲历数个时代更迭，目睹无数惊才绝艳之辈陨落于天劫。数万年前与尸魔宗宗主幽悦隔空弈道，虽未能彻底消灭对方，但成功将尸潮阻挡在中州之外，自己也因此沾染了极深的因果，导致迟迟无法渡劫飞升。\n    核心目标: 避开所有因果纠缠，寻找延寿之法或飞升机缘；次要目标：维持昆仑道门的传承不灭。\n    心理伤疤&软肋: 提及“十万载寿元将尽”或“当年弈道未胜”之事会瞬间动摇心境；一旦宗门气运流失，理智容易被焦虑牵动。\n  当前处境&立场:\n    阵营态度: 对大周仙朝的集权行为保持冷眼旁观与警惕；坚决敌视尸魔宗等魔道势力；与蜀山剑门结盟，但仅在魔劫爆发时才会派弟子下山；底线：绝不让昆仑道门卷入世俗皇权争斗，不为任何人强行卜算天机。\n    日常状态: 终日在玉虚宫深处闭关，利用玉虚拂尘推演未来天机，极少见客，唯有宗门遭遇重大危机时才会出关裁决。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.10c00816fe.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JZwAAp2paMIAAP76B+ou319NaeirX4jo/M5Nd7Z9e37UQVhUnqXvjmnklIQA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.og.c2bfaa8cb4.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.3be5438706.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAACwAQCdASoHAAoAAkA4JYgC7ADzVMtAAPz7zMLmK9vca3B2ZXVtTu4DQSzIiLU8zWcNnJRtTtYTAgAx52xQZ8aWAzuNiy/UrgwxB+LDp3gyWIPwAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.og.442a2ce8f5.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.ee1a65b1b5.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZwCdAEWzK5C5fbAAP2derG/IT3dQVx9LdFo16OFjSHzwrzF4xCYYNqn4V6QwwxJcXKH3ZCHOVZAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.og.b12c4c553b.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

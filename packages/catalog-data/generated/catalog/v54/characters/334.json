@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 334,
+      "name": "萝敏",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "妖族人物：萝敏",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "三阶中期",
+      "realmTier": "金丹期",
+      "rawText": "**姓名**：萝敏\n身份：妖族散修，花枝族/鼠妖，人偶师/傀儡师\n境界：三阶中期\n外貌：身高177cm，D罩杯，似25岁青年女性，头生两个大大的鼠耳。脸是鹅蛋脸，桃花眼，额头覆齐整碎刘海，发色红色内层染，长发及腰，扎着蓝色蝴蝶结。\n性格：慵懒但警惕\n相处：对陌生人抱有警惕，对好友宽待许多，假如能帮助她报仇或提供稀有制作人偶的材料，或许能让感情更上一层。\n能力：\n1. 功法：《千丝令偶术》：共十层，每一层都记载着不同类型的人偶炼制与操纵秘诀，可用任意材料制作人偶，且所操控的人偶不会被低境界者发现端倪。\n2.本命神通：万里地遁(远距离遁术)、化形(化为人形或妖形)、碎金齿(牙齿可咬断法器)\n3. 特殊体质：心魂支分体：极为特殊的体质，可一心多用，分别发挥最高度的注意力，此体质完美适配人偶师。\n \n道具：\n1. 转生人偶：以功法与各种珍惜材料制作的特制人偶，数量众多，遍布中央神州各地秘处，当本体濒死时可随时转生至任意人偶身上成为本体。\n2.心凝丝：由极为稀有的材料炼制而成的极细极长的丝，用其可同时操控远距离多个人偶，细致程度肉眼不可见，只有高境界修士释放神识才可窥见。\n\n事迹：\n1.幼时便离开东极青木域的花枝族聚集地来到人族众多的中央神州，彷徨之际偶遇傀儡术出身的师父，跟随学习。\n2.师父早年因其傀儡之术与炼尸之术有所相似便被尸魔宗点名追杀，途中收徒后带着洛敏四处躲藏，最终以生命为代价掩护洛敏逃脱。\n3.隐藏自己，积聚实力，寻找稀有材料制作更好的人偶，只为有朝一日为师父报仇。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%9D%E6%95%8F.image.5d8a61bbc6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwC7AEWT6wDsIAA/vfdNlbFwLibrSKuDQHl7vM8WXhQ3bFfyWTT9O7/cOt6sheRM+6GLCAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%9D%E6%95%8F.og.e738d5bd7f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

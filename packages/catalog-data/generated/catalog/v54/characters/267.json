@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 267,
+      "name": "晏青",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：晏青",
+      "affiliation": "湮丹宗",
+      "affiliations": [
+        "湮丹宗"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "金丹初期",
+      "realmTier": "金丹期",
+      "rawText": "## 角色信息\n  姓名: 晏青\n  身份: 湮丹宗宗主亲传\n  境界: 金丹初期\n  性格: 性格跳脱，喜欢看乐子，不是在摸鱼就是在摸鱼的路上\n  外貌: 墨发半束，以玉冠轻挽，余下发丝如瀑垂落，额间一点青纹若隐若现。眉如远山含黛，眼似寒潭浸月，薄唇微抿，肤色冷白。着玄色绣纹广袖长袍，以青碧色镶边缀饰，衣袂间玉饰垂落，骨相清隽，气质疏冷。\n  ## 功法能力\n    特殊体质:长青圣体，寿命绵长，对于草木天生亲和，是难得一遇的炼丹圣体\n    ##地位/事迹\n  - 凡人家庭出身，因体质特殊被湮丹宗宗主收为亲传弟子\n  - 性格跳脱，不爱修行炼丹，只爱玩耍，经常惹得师父恼怒\n  - 炼丹天赋绝世，炼出来的丹药无一不是极品，但奈何实在懒散",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.594c6bea61.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoIAAoAAkA4JZwAAv+5iFJQ+QigAP7inw3fzr2uBrXXXf14Pzihv+tvhfJNxRtSBlCC8BjTzanKtD/fv2xcSP/QyxPGb9Y2gBwEAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.og.84d03e6e45.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.221efdcb28.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZwAAp1aPvSLQAAA/sqpDN4Zk18et34KSX3d7i51eX1QOwn91jGfHnYiGvj+4GR5wmLhnVxJK3PKYAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.og.89e3d2c18f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.1ce60d8e65.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JYwCdAYt9kQgsIAA/cDXPqPDqQnEbYyzPCJXW7LcX834iSG0mOuNFpRM9KuueBu8/cF8N6olIDUcK72v+7aAEHlRTajAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.og.8675e7f2c5.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

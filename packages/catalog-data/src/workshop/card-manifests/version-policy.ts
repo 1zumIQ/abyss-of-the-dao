@@ -21,6 +21,7 @@ export const CARD_MANIFEST_VERSION_CAPABILITIES = [
   { catalogVersion: 'v51' },
   { catalogVersion: 'v52' },
   { catalogVersion: 'v53', inheritsFrom: 'v52' },
+  { catalogVersion: 'v54', inheritsFrom: 'v53' },
 ] as const satisfies readonly CardManifestVersionCapability[];
 
 export type CardManifestCatalogVersion =

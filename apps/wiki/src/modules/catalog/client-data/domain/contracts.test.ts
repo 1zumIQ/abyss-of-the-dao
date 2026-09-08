@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 import {
   FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
@@ -155,7 +156,7 @@ describe('Wiki Catalog detail projection contracts', () => {
 
   it('validates manifest route availability and version asset identities', () => {
     const versions = Object.fromEntries(
-      ['v49', 'v50', 'v51', 'v52', 'v53'].map((version) => {
+      PUBLISHED_VERSION_KEYS.map((version) => {
         const digest = version === 'v53' ? 'b'.repeat(64) : 'a'.repeat(64);
         const reference = {
           pathname: `/_daoyuan/catalog-modal/${version}/links.${digest}.json`,

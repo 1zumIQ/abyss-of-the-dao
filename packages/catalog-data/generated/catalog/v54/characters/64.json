@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 64,
+      "name": "林欣",
+      "aliases": [
+        "林欣长老",
+        "合欢宗长老",
+        "天山童姥",
+        "残杀无数年轻男修"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：林欣",
+      "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体中期",
+      "realmTier": "合体期",
+      "rawText": "林欣:\n  基本信息:\n    姓名: 林欣\n    灵根品级: 地品\n    灵根属性: 五行木灵根\n    代号/别名: 童颜老祖\n    身份: 中央神州明暗双线顶尖宗门“合欢宗”长老。长期负责宗门弟子培养与炉鼎资源布局。\n    境界/实力: 合体中期。掌握天地元气，神识可精确探查两千里，能凝聚实质化灵域。长于神魂控制、幻境伪装与生机掠夺；正面大开大合的刚猛斗法、破除纯粹物理防御为其短板。\n  外貌体态:\n    外貌描述:\n      身高一米四一，乌黑柔润长发装点着盛放粉艳花钿与细碎珠穗流苏，肌肤莹白似凝脂，身形娇小玲珑，是十三四岁少女的稚嫩面庞。眼眸清软澄澈，眼波天真无邪，唇色樱粉甜软，眉眼处处透着不谙世事的娇憨稚气，一副乖巧懵懂的孩童模样，可眼底深处藏着历经万古的淡漠算计。\n      身着柔粉鎏金缠花薄纱裙裳，轻纱轻盈飘逸，繁花玉饰、玲珑珠链缀满衣袂腰肢，看上去宛若不谙凡尘的烂漫少女，实为活过三万载、擅长蛊惑人心的合欢宗童颜老祖。\n  核心能力:\n    血脉/天赋: 【长春神脉】，天生与生机法则亲和，修炼《长春不老功》进境极快。本能副作用：肉身发育永久停滞于十三岁，且每隔三千年需经历一次生机衰退期，期间修为会短暂压制。\n    功法: 《长春不老功》\n      描述: 合欢宗秘传功法，保持容颜不老，掠夺他人元阳元阴转化为自身长春生机。\n    佩器: 长春花笼\n      等级: 先天灵宝\n      类型: 疗伤/禁锢/辅助\n      具体效果: 祭出后封锁方圆百里生机，形成木系法则锁链困住敌人神魂。辅助自身恢复伤势。强用门槛为DC97，合体期可大半掌控。\n    神通/招式:\n      - 名称: 童颜幻境\n        类型: 领域神通\n        触发条件: 与目标对视，且目标神识弱于自身。\n        效果: 虚构纯真无害的幻象领域，削弱敌方战意与戒备。\n        消耗: 中等神识与灵力。\n        代价: 幻境被强行破除时，识海会遭受对等反噬。\n      - 名称: 长春回生\n        类型: 恢复神通\n        触发条件: 自身受创，或掠夺到足够生机。\n        效果: 调动磅礴生机瞬间修复肉身伤势，延缓寿元流失。\n        消耗: 消耗掠夺来的气血或自身精血。\n        代价: 频繁施展会导致体内气血杂乱，需静坐调理。\n      - 名称: 百念牵引\n        类型: 神魂秘术\n        触发条件: 目标处于情绪波动状态。\n        效果: 以神念微调目标情绪，使其做出错误判断。\n        消耗: 微量神识。\n        代价: 若目标配有顶阶护魂法宝，神识会被其锁定。\n      - 名称: 岁月停驻\n        类型: 防御/保命神通\n        触发条件: 遭遇致命伤势或衰老反噬。\n        效果: 短暂冻结自身肉身与神魂状态三息，免疫期间一切伤害。\n        消耗: 扣除5点精血。\n        代价: 施展后陷入十日虚弱期。\n      - 名称: 花影迷踪\n        类型: 身法遁术\n        触发条件: 处于战斗状态。\n        效果: 幻化出漫天粉色花瓣虚影，本体融入天地法则遁走。\n        消耗: 少量灵力。\n        代价: 遁行轨迹会残留淡淡的粉色灵气，易被追踪。\n      - 名称: 返璞归真\n        类型: 敛息秘术\n        触发条件: 主动催动。\n        效果: 彻底收敛合体期威压与灵力，伪装成凡人或炼气期低阶修士。\n        消耗: 持续消耗极微量灵力。\n        代价: 伪装期间无法瞬发合体期神通。\n  性格与行为习惯:\n    核心性格矛盾: 外在展现出娇憨、天真无邪的少女情态，言语甜软；内心深处极为冷漠狠辣，视众生为炉鼎与修行资源。历经三万年岁月，早已丧失常人情感，唯有对长生与修为的极致追求。\n\n  过往&动机:\n    过往经历: 三万年前本为凡俗富家幼女，因身怀特殊体质被合欢宗强行掠夺入门。目睹同批弟子被吸干气血兵解的惨状，道心异变，修行《长春不老功》反杀带其入门的长老。三万年间，踩着无数天骄的尸骨与元阳一步步爬上长老之位，对宗门并无忠诚，仅将其视为获取特殊体质炉鼎的工具。\n    核心目标: 突破合体中期瓶颈，寻找虚灵丹主药，晋升大乘期以延寿。\n    次要目标: 搜罗并培养特殊体质的纯阳/纯阴修士，作为冲击境界的本源炉鼎。\n    心理伤疤&软肋: 恐惧衰老与肉身腐败。一旦寿元将尽或长春不老功运转出现滞涩，便会陷入疯狂掠夺生气的偏执状态。\n  当前处境&立场:\n    阵营态度: 对中州大周仙朝等正道势力持警惕与利用态度；对合欢宗宗主天妤保持表面恭顺，暗中防范其将自己炼为天魔傀儡；对试图反抗合欢宗的低阶修士冷酷抹杀。\n    日常状态: 伪装成低阶女修，周游于中州各大拍卖行与“百花合欢阁”，暗中挑选适合采补的特殊体质修士。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.9671152a39.webp",
+          "width": 1199,
+          "height": 1312,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoJAAoAAkA4JQBOgB6U5t8ZiqoAAPz+B+qtaF03hpk24IYHVf8DIzFOqSmSGCIwPRU2f4qrILPs+YR5v1wdCWh3SfsCuKAgAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.og.7f90036f12.jpg",
+            "width": 512,
+            "height": 560
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.8103f0ef0b.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoIAAoAAkA4JZAAAxUykDSEAAD5agNDLwDhMQFHYFQg+TlxnbM3suKayljxOdOnoBWU0Ccmj/r8/GfyrsAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.og.8836d2eb0c.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.e0f7b709d3.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZAAAvh6IMLhGAAA/ub1Ma+KcToAWuKJzEpCL8cWcFPNcCurJM2SLwx4Wt70/9J2M9//x8fRb1KmSYAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.og.20f5f05a8e.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.e04a2f058b.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAwAgCdASoHAAoAAkA4JQBOgMW033n8MURBAAD+hwf4iJZskQJWwFwnhPraTEP2Zbs3Nuc05LwVU6zQdZV4jHVuyVdhXcMh3id2rc04t76DXwAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.og.26e181e633.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

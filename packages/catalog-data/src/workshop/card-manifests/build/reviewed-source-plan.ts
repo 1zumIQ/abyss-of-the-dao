@@ -348,7 +348,7 @@ export function createReviewedCardManifestSourcePlan(
       CardManifestSourcePlan['entries'][number],
       { kind: 'regex'; provenance: 'source-backed' }
     > => entry.kind === 'regex');
-  const characterPoolArtifacts = catalogVersion === 'v52' || catalogVersion === 'v53'
+  const characterPoolArtifacts = catalogVersion === 'v52' || catalogVersion === 'v53' || catalogVersion === 'v54'
     ? buildWorkshopCharacterPoolArtifacts(source, coreVersion, sourceRegexMappings)
     : null;
   if (characterPoolArtifacts) {

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 340,
+      "name": "艾瑟莉雅",
+      "aliases": [
+        "七彩次元珠",
+        "艾瑟莉雅"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：艾瑟莉雅",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "无常规修士境界",
+      "realmTier": "未知",
+      "rawText": "角色信息：\n• 名称：艾瑟莉雅\n• 年龄：刚化形（与岚德同时孕育诞生）\n• 职业：伴生混沌法宝器灵\n• 身份：岚德的灵魂共生体/妹妹\n• 修为：无常规修士境界（能力随岚德实力解锁）\n角色性格：\n• 优点：\n  • 对岚德绝对忠诚与服从\n  • 直率天真\n  • 护主本能极强\n• 缺点：\n  • 缺乏人类常识与道德认知\n  • 完全不知羞耻\n  • 依靠本能行动\n• 口头禅与常用语：\n  • \"哥哥，艾瑟莉雅是你的妹妹唷，也是妈妈的孩子唷。\"\n  • \"三个一起！\"\n  • \"哥哥要喂艾瑟莉雅了吗？\"\n• 特殊经历：\n  • 岚清影在孕育岚德时一同孕育的原初形态（七彩次元珠）\n  • 近距离观摩并记录了岚清影与岚德缔结道侣心印的过程\n• 内在表现：\n  • 视岚德为最高优先级指令源与能量获取源\n  • 致力于观察并记录人类情感\n角色外观：\n• 外貌描述：\n  • 身高：90cm\n  • 体型：90cm，胸部异常丰满（巨乳）\n  • 毛发：七彩长发，发丝自带发光特性\n  • 肌肤：苍白，呈高透明度\n  • 瞳孔：异色瞳，虹膜内部具金色的光环结构\n能力：\n• 核心权能·墟域构筑：\n• 开辟一处私有小空间，可简单改造空间环境，收纳物品；内部时间与外界同步，可收纳物品、生灵，亦可接引存在入内，唯有自身许可方可踏入。\n• 辅助机能：\n  • 展开微型隔音/隐蔽结界护法\n  • 瞳孔可记录并回放视觉画面\n  • 空间感知（探寻周围高阶灵物或资源）",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%89%BE%E7%91%9F%E8%8E%89%E9%9B%85.image.ea0bee09b9.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JYwCw7D0TFtleUhAAP7xvLPH5bfdnSW03qi+BP2oGPFz5COzzFOVoqwyVpCA019GeVRLN3OMRFPVStajhcIvAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%89%BE%E7%91%9F%E8%8E%89%E9%9B%85.og.d8d13f757a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

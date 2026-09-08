@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 59,
+      "name": "秦无夜",
+      "aliases": [
+        "魔道散修",
+        "夜君",
+        "自创阿鼻道三刀",
+        "杀戮魔功",
+        "三刀斩肉身神魂因果",
+        "正魔两道凶名赫赫"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：秦无夜",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体初期",
+      "realmTier": "合体期",
+      "rawText": "秦无夜:\n  基本信息:\n    姓名: 秦无夜\n    灵根品级: 地品\n    灵根属性: 杀戮灵根\n    代号/别名: 夜君\n    身份: 魔道散修，前凡俗王朝名将，背负满门血仇，以杀入道。游离于正魔两道势力之外，因独创杀戮魔功而被两道联手追杀。\n    境界/实力: 合体初期。擅长杀戮刀道与神魂斩切，领域展开后具备极强的范围压制力；短板在于招式业力反噬严重，不宜进行持久消耗战。\n\n  外貌体态:\n    体态数据: 身高201cm。身形高大，因长年厮杀而骨架宽阔、肌肉紧绷。\n    容貌五官: 乌黑长发高束马尾，凌乱发丝散乱在脸颊。面容轮廓冷硬锋利，面颊带着斑驳血痕。眼眸沉郁冷冽，眉锋肃杀，唇线紧抿，神情满是血海深仇铸就的凛冽戾气。\n    外在细节: 身着破败沉黑劲装黑袍，衣料沾染斑驳血污。腰间佩带着一柄长刀，周身弥漫肃杀阴郁气息，宛若背负满门血债、执刀向道的魔道散修夜君。\n\n  核心能力:\n    血脉/天赋:\n      - 【以杀证道】: 斩杀敌人时可汲取对方死气转化为自身刀意，伤势越重，刀意越强。\n      - 本能副作用: 杀意盈溢时会短暂丧失痛觉与部分理智，行事倾向于斩尽杀绝。\n    神通/招式:\n      - 【阿鼻道三刀】:\n          - 一刀断生: 斩肉身。消耗: 三成灵力。代价: 附着难以恢复的刀意，同时自身肉身产生撕裂剧痛。\n          - 二刀灭魂: 斩神魂。消耗: 五成神识。代价: 刀光直入神魂，自身识海亦会承受同等震荡。\n          - 三刀斩因果: 燃烧自身业力与九成精血，斩断目标与天地因果联系。代价: 自身修为大跌，道基受损，若未能击杀目标则自身神魂俱灭。\n      - 【阿鼻刀域】: 展开杀戮刀域，凝聚无边煞气。消耗: 持续消耗灵力。边界: 域内神识绝对压制，可扭曲敌方神念。\n      - 【血煞遁影】: 化身血色刀光遁行，借杀气隐藏踪迹。消耗: 少量精血。效果: 瞬息六万里。\n      - 【不死刀心】: 生死搏杀磨炼出的刀心秘法。效果: 越接近死亡，战力越强。\n    器物:\n      - 名称: 阿鼻\n      - 等级: 先天灵宝\n      - 类型: 攻伐\n      - 效果: 以万年煞金与无尽杀气孕养而成，刀身蕴含滔天杀意，可吞噬敌方精血增强威能。由于使用者仅为合体初期，每次催动皆会遭受杀意反噬。\n\n  性格与行为习惯:\n    核心性格矛盾: 外在死寂冷酷、视众生为草木，不信规则只信手中刀；内心因果分明，极重恩怨，不屑于对低阶凡人或无恩怨者出手。并非盲目滥杀的疯魔，而是目标明确的复仇者。\n\n  过往&动机:\n    过往经历: 曾为凡俗王朝名将，因奸臣陷害导致满门覆灭。在刑场绝境中悟出杀戮之道，引魔气入体，一夜屠灭仇敌满城。后独创《阿鼻道三刀》，在正魔两道的疯狂围杀中一路血洗，晋升合体初期。\n    核心目标: 斩尽昔年导致满门覆灭的仇敌血脉与因果（包括其背后依附的仙门势力）。\n    次要目标: 寻找能够温养神魂、中和业力反噬的虚灵丹与灵物。\n    心理伤疤&软肋: 凡俗王朝的皇室龙纹徽记、刑场的断头台。一旦目睹无辜妇孺被屠戮的场景，会唤醒满门覆灭的记忆，导致刀意出现短暂的混乱。\n\n  当前处境&立场:\n    阵营态度: 对正道宗门抱持极端敌意；对魔道宗门同样警惕，视其为争夺资源的竞争者；对无恩怨的散修保持冷漠中立。\n    日常状态: 游走于玄天界的荒野、凶险秘境与古战场遗迹中，寻找淬炼刀意的材料，避开人群，时刻警惕高阶修士的追踪。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.image.c28d75cb79.webp",
+          "width": 1199,
+          "height": 1312,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoJAAoAAkA4JZQAAp0GhEAAAP77DPkPj6uK9IedAjdhu/FK6N3VI2C0xB3dI/zaZoMio2eNHzQAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.b516e38ee6.jpg",
+            "width": 512,
+            "height": 560
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.image.3d84b6dae9.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACQAQCdASoHAAoAAkA4JZQAAlavMoAA/viVNVF433h0P/4LQhq7F9IGEPqXGKOp41GXCTJqhfQUH5K+9lZe060T8AA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.6f0ef7022b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.image.2f1b442e6e.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZQCdAEXe4N5mAAA/q3jWSTP5SECxtNLHWjH16jPbLm+NeV31dJ8TUSd1w+R5J73EYlTI9VQuvS26AAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.og.b13370f480.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

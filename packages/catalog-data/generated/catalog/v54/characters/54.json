@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 54,
+      "name": "叶冰",
+      "aliases": [
+        "蜀山剑门传功长老"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：叶冰",
+      "affiliation": "蜀山剑门",
+      "affiliations": [
+        "蜀山剑门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "叶冰:\n  基本信息:\n    姓名: 叶冰\n    灵根品级: 地品\n    灵根属性: 五行金、异种冰双属性灵根\n    代号/别名: 无情白发仙\n    身份: 中央神州顶尖宗门蜀山剑门传功长老，掌管传功殿数百年。身处蜀山高层，负责传承宗门剑道，卷入蜀山与南离火洲魔修（血神宫、尸魔宗）的世代死仇博弈。\n    境界/实力: 合体后期（DC115）。擅长神魂攻伐、大范围剑意领域压制、一击崩碎小型宗门驻地的杀伐手段。短板在于曾受情劫重创，涉及旧伤或弟子因情入魔时，心境易现破绽。\n  外貌:\n    身高177cm，如雪银发盘成端庄高髻，配精致玉质发冠，几缕白发散落颊边，面色清冷苍白。眼眸沉静疏离，眉间刻有玄色剑纹，眉目清冽，唇色偏淡，神情藏着历经情伤后的沧桑与孤高。\n 身着青灰暗纹广袖道袍，素白中衣衬于内里，墨色宽腰带束住腰身，手握古朴长剑，衣袂沉静肃穆，宛若一夜白头、斩断情痴的蜀山剑门传功长老。\n  核心能力:\n    血脉/天赋: 【天品剑骨】，天生与剑道法则契合，领悟剑意速度极快。副作用为易折，心境一旦受损，反噬程度为常人十倍。\n    神通/招式:\n      - 问心剑域【领域神通】: 展开覆盖两千里的剑意领域，映照域内敌手心魔破绽。触发条件：拔出问心剑，消耗三成灵力与两成神识。代价：自身识海亦需同步承受万蚁噬魂般的心魔反噬。\n      - 无情断念斩: 凝聚法则之剑，直击对手神魂，斩断对方执念与幻术。消耗：一成精血。代价：短时间内无法动用肉身力量。\n      - 冰心锁魂: 释放极寒剑意，瞬间冰封对手神魂与灵识运转。触发条件：与对手视线交汇。\n    器物:\n      名称: 问心\n      器物等级: 先天灵宝（可用DC97）\n      器物类型: 攻伐/镇邪/神魂类\n      具体效果: 由上古剑胚与九天寒玉炼成，可映照人心破绽，动摇敌方道心，无视合体期以下物理防御。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为严苛、铁面无私的第一严师，动辄罚弟子面壁百年；内心护短重情，宁可自损合体期修为，也绝不容许门下弟子陨于魔修或心魔之手。\n  过往&动机:\n    过往经历: 曾是名震天下的痴情剑仙，因道侣陨落而渡情劫，一夜白头。在痛苦中枯坐百年，斩断情丝创出《无情心剑》。曾为救门下濒临入魔的亲传弟子，不惜耗费百年修为逆斩弟子心魔。\n    核心目标: 守护蜀山传功殿传承，培养出能独当一面的蜀山剑仙。\n    次要目标: 斩尽南离火洲作乱魔修，寻找突破大乘期所需的虚灵丹材料。\n    心理伤疤&软肋: 道侣陨落地“陨圣乱墟”是其一生禁忌；看重门人弟子的忠诚与心境，一旦发现弟子欺师灭祖，情绪会瞬间失控。\n  当前处境&立场:\n    阵营态度: 对蜀山剑门绝对忠诚；坚决敌视魔修与大周仙朝；对昆仑、大雷音寺等盟友保持礼貌合作。底线是绝不容许任何人染指蜀山锁妖塔与门下弟子。\n    日常状态: 每日在传功殿督导弟子练剑，每隔甲子会前往蜀山冢秘境维护剑阵，其余时间闭关压制神魂旧伤。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.8e41f24ea1.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.fcb4d55b7e.webp",
+          "width": 1024,
+          "height": 1535,
+          "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAqzIRj4kIAD+9fDTpv/yG7Po5ciuNK1pgQYO1XrqnrQSfZjg/PlEAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.99c6da6846.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.5092a70475.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAADwAQCdASoHAAoAAkA4JZACdAD0kHGkiEAA/u+uQX7RJHXQzuyIQgNN6N1a8kcf4d2mx6iCefXzyob1R2XZuqWy9fdF5wHVwE1el9cf2uKw0QMdxBjK1Lmz1Ub79L2SkR1gAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.7ec148d5ac.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.1ffe5dc08a.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdAEDfsJbDMAA/vXvDHPa1v/3ExgljY+qMBy7wobrFC8Xhh7SMcze1SJ6THMjVqUFdOo4QYAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.576142802a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
+        }
+      ]
+    }
+  }
+}

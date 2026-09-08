@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 40,
+      "name": "晚絮",
+      "aliases": [
+        "尸魔宗执法长老",
+        "主管刑罚"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：晚絮长老",
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体中期",
+      "realmTier": "合体期",
+      "rawText": "晚絮:\n  基本信息:\n    姓名: 晚絮\n    灵根品级: 地品\n    灵根属性: 五行金、火双属性灵根\n    代号/别名: 执刑长老、骨罗刹\n    身份: 尸魔宗执法堂首座长老。出身凡俗微末，由宗主幽悦一力提拔。在尸魔宗内部代表宗主意志镇压异己，主管宗门刑罚与叛徒清剿，与阴罗长老等本土保守派系处于权力制衡状态。\n    境界/实力: 合体中期。主修肉身与血煞，近身搏杀极强，肉身自愈力堪比同阶妖兽；短板在于神魂防御相对薄弱，不擅长应对针对元神的远距离玄门秘法。\n  外貌:\n    身高181cm，火红长发肆意飞扬，额间带血色纹路，肤白，眉眼艳丽冷冽，唇色殷红。\n 暗红鎏金露背长裙，金链缠绕身肢，衣袍开衩，肌肤溅满血渍，手握铁链，美艳又杀伐凛冽。\n  核心能力:\n    血脉/天赋: 【无生魔体】，对肉体痛苦完全免疫。副作用：神魂感知迟钝，难以察觉针对元神的细微诅咒或夺舍手段。\n    神通/招式:\n      - 名称: 血肉尸化\n        类型: 本命神通\n        触发条件: 主动运转功法，或肉身遭受致命物理创伤时被动激发。\n        效果: 肉身硬度提升至堪比同阶防御法宝，力量翻倍，强行压制伤势。\n        消耗: 自身大量气血。\n        代价: 尸化结束后，肉身会陷入持续数日的僵死状态，需要消耗大量凡俗或低阶修士血肉补充生机。\n      - 名称: 血煞裂爪\n        类型: 攻击招式\n        触发条件: 近身肉搏。\n        效果: 五指汇聚血煞之气，直接撕裂防御结界，伤口附着难以清除的血煞毒，阻碍灵力运转。\n        消耗: 真元。\n        代价: 十指指甲剥落，需运转气血重新生长。\n      - 名称: 血丝锁骸\n        类型: 缉拿神通\n        触发条件: 目标距离在百丈以内。\n        效果: 从指尖射出本命血丝，穿透目标琵琶骨与经脉，禁锢其灵力流转。\n        消耗: 本命精血。\n        代价: 若血丝被强行扯断，自身气血会逆流，损伤元气。\n      - 名称: 焚血魔涛\n        类型: 范围神通\n        触发条件: 战场存在大量血液。\n        效果: 引爆周身百丈内的血液，化为血浪冲击对手肉身与心神。\n        消耗: 大量神识与气血。\n        代价: 招式施展后，自身肉身防御力在半个时辰内降低三成。\n      - 名称: 碎骨猛冲\n        类型: 身法攻击\n        触发条件: 目标处于直线百丈内。\n        效果: 锁定目标，肉身破空撞击，破坏力霸道。\n        消耗: 肉身负荷。\n        代价: 关节部位会出现细微骨裂，需事后运转功法修复。\n      - 名称: 血骸再生\n        类型: 恢复神通\n        触发条件: 处于尸化形态。\n        效果: 消耗气血，瞬间重组断肢。\n        消耗: 百年寿元或同等境界的修士血肉。\n        代价: 频繁使用会导致神智受到尸毒侵蚀，产生嗜杀幻觉。\n    器物:\n      - 名称: 九幽穿骨钉\n        等级: 先天灵宝\n        类型: 刑具/禁锢法宝\n        具体效果: 钉入修士要穴，可完全禁锢其元神与法力，使其无法自爆。\n  性格与行为习惯:\n    核心性格矛盾: 表面行事暴烈、不计后果，视宗门规矩为绝对铁律；实际心思缜密，对宗主幽悦的效忠并非盲目愚忠，而是基于“幽悦存在，则自身道心与修行资源无忧”的因果权衡。她通过严酷的刑罚维持宗门秩序，以此积累自身修行所需的煞气，并非单纯为了杀戮而杀戮。\n  过往&动机:\n    过往经历: 凡人时期曾被低阶魔修当做炼尸材料投入尸坑，在尸水与怨气中挣扎数年，摸索出《血肉魔躯》的雏形，导致身体半尸化。后被幽悦发现，带回宗门并提供合体期晋升资源。这段经历让她崇拜力量，并将幽悦视为自身大道的唯一护航者。\n    核心目标: 稳固合体期境界，协助幽悦完全掌控尸魔宗，借宗门气运冲击大乘。\n    心理伤疤&软肋: 对“被制成无意识傀儡”有着生理性的抗拒。一旦遭遇能够强行控制其肉身的功法，会不惜自爆肉身以保全神魂。\n  当前处境&立场:\n    阵营态度: 绝对拥护宗主幽悦；对阴罗长老等保守派系采取监控与压制态度，一旦发现其通敌证据，将立刻格杀；对圣女凌月持审视态度，不偏袒，不刻意刁难，仅按规矩考核。\n    日常状态: 每日在执法堂深处巡视刑房，监督叛徒的祭炼过程，或在密室闭关打磨血肉，极少参与无意义的宗门集会。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.74bd5dbaf2.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADwAQCdASoHAAoAAkA4JZwC7AD0kHVmT4AA/vqbWlHU/rbd6dLBwT+8XLwDIKPtAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.og.3267d1e531.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.072e93e530.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACQAQCdASoHAAoAAkA4JZwAApmVuAAA/vinMyfGG7Nw58AU9nAydqfmqq7B7MUSr23JarT6RzYdZAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.og.613aeb5501.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.d34e0a7006.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZQCdAEO8bIYgAD+/AL1wWjPM5L9pKc0TUp3DtTuLcFzSYRr6BXqfkvwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.og.4158732d33.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.78cbb37330.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADQAQCdASoHAAoAAkA4JbACdADzf/ql4AD+9v8TXBE2GxP+ebLRZYixujVANxqtRb1Lw8AFyfwH7rp5LDt+7Fg5irKIjKhdBJAm6WpYEvj8ml4AvzoDwGQ/O0PtswAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.og.c488d3d523.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.6d42b4530e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JQBYdh57bDgHAAD++yUMHtnPD5EnbcP48pE1BiyMlNg66hxpHGtE6tkPDnRVcAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.og.018602dbee.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
+        }
+      ]
+    }
+  }
+}

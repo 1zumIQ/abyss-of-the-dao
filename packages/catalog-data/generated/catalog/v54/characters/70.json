@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 70,
+      "name": "广慧",
+      "aliases": [
+        "大雷音寺戒律院首座",
+        "《不动明王经》",
+        "金刚怒火",
+        "大雷音寺戒刀",
+        "追捕叛僧",
+        "镇压南离火洲魔君",
+        "镇魔塔"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：广慧",
+      "affiliation": "大雷音寺",
+      "affiliations": [
+        "大雷音寺"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "广慧:\n  基本信息:\n    姓名: 广慧\n    灵根品级: 地品\n    灵根属性: 五行金、土双属性灵根\n    代号/别名: 佛门戒刀、金刚护法\n    身份: 西漠佛国大雷音寺戒律院首座。负责统领戒律院武僧，追捕佛门逆徒、镇压南离火洲外溢的妖魔。处于西漠与南离火洲博弈的最前线。\n    境界/实力: 合体后期（等同妖族七阶后期）。擅长近身肉搏、金身防御、大范围法则镇压；短板在于不擅长神魂幻术与精细潜行，身躯因长年对抗魔毒留有旧疾。\n  外貌体态:\n    身高230cm，光头颅顶光洁，面庞轮廓刚硬凌厉，面部布有数道深浅疤痕，浓密虬曲黑髯垂落，身躯魁梧壮硕，目光沉毅肃穆，神色凛然刚毅，兼具慈悲与镇魔的刚正威严气度。\n    身着灰旧粗布僧袍，衣襟半敞，肌肤布满累累伤痕，硕大黝黑佛珠绕颈垂挂，鎏金兽纹束带勒于腰间，宛若雷霆在心、执戒伏魔的大雷音寺戒律院首座。\n  核心能力:\n    血脉/天赋:\n      - 【罗汉怒目】: 斗法时可将自身杀意转化为实质性灵压，直接锁定对手气机。\n      - 本能副作用: 频繁催动会使双目赤红，神智短时间内陷入极端的杀戮执念，需要静坐诵经至少两个时辰方可平息。\n    神通/招式:\n      - 金刚怒火:\n        - 触发条件: 遭遇身负魔气或杀孽深重之人，双掌合十。\n        - 效果: 燃起佛门金色怒焰，附着于降魔戒刀或双拳，对魔道修士护体灵力具有撕裂效果。\n        - 消耗: 每维持半个时辰消耗一成灵力。\n        - 代价: 熄灭后经脉会出现灼烧般的刺痛。\n      - 不动金身:\n        - 触发条件: 遭受同阶或高阶物理、法术攻击。\n        - 效果: 背后凝聚百丈明王法相，皮肤呈现亮金色，免疫合体期以下的所有物理穿透。\n        - 消耗: 瞬间消耗两成灵力。\n        - 代价: 施展期间无法使用高移动速度的遁术。\n      - 明王镇狱:\n        - 触发条件: 锁定千里的空间区域。\n        - 效果: 召唤明王虚影，以合体后期的实质化灵域压制区域内所有生灵的神魂，使敌手灵力运转滞涩。\n        - 消耗: 消耗三成神识。\n        - 代价: 施展后识海会出现持续数日的刺痛。\n      - 戒律天威:\n        - 触发条件: 口诵大雷音寺戒律法咒。\n        - 效果: 形成金轮音波，强行打断低阶修士的术法引导，平息暴戾之气。\n        - 消耗: 少量灵力。\n        - 代价: 无。\n      - 降魔伏世:\n        - 触发条件: 手持降魔戒刀。\n        - 效果: 斩出千丈佛光刀罡，专破邪祟邪法。\n        - 消耗: 消耗两成精血与灵力。\n        - 代价: 消耗的精血需要静养数月方可恢复。\n      - 慈悲渡厄:\n        - 触发条件: 目标处于濒死状态。\n        - 效果: 以纯净佛力驱散其体内的魔气、毒素，强行吊住其一丝生机。\n        - 消耗: 消耗自身一成精血。\n        - 代价: 自身在未来七日内无法发挥巅峰战力。\n    器物:\n      - 名称: 降魔戒刀\n      - 等级: 先天灵宝\n      - 类型: 攻伐、镇邪\n      - 效果: 以历代高僧舍利加持，对魔修、妖兽有天然的斩断压制力，挥舞时可无视绝大多数低阶禁制。\n  性格与行为习惯:\n    核心性格矛盾:\n      - 对外是铁面无私、手段血腥的佛门“戒刀”，对魔修从不留情；内心深处却排斥杀戮，对死于自己手下的每一个生灵都抱有深沉的悲悯。\n      - 每天夜晚都会在静室中用小刀将白日杀死的敌人姓名刻在竹简上，彻夜诵经超度，以此折磨并平衡自己的道心。\n\n  过往&动机:\n    过往经历:\n      - 幼年时所在的凡人村落被血神宫魔修屠杀殆尽，其被大雷音寺云游高僧救起，带回寺中修行。\n      - 八百年后修为大成，只身杀入南离火洲，将当年灭村的魔君头颅斩下，但看着漫天血雨，内心并未得到解脱，反而对“以杀止杀”产生了长期的道心拷问。\n    核心目标:\n      - 守护大雷音寺辖下凡人与修士的安宁，防止南离火洲魔道北上。\n    次要目标:\n      - 寻找能够彻底消弭世间戾气、无需杀戮便可度化妖魔的无上佛法。\n    心理伤疤&软肋:\n      - 无法看到凡人孩童在眼前受到伤害，一旦目睹类似场景，体内的《不动明王经》会不受控制地暴走，极易失去理智进入纯粹的杀戮状态。\n  当前处境&立场:\n    阵营态度:\n      - 对大雷音寺绝对忠诚；对血神宫、万魂殿、尸魔宗等魔道势力抱有绝对的敌意，一经发现绝不姑息；对中立的太阳神宫保持警惕与监视。\n    日常状态:\n      - 长年驻守在大雷音寺与南离火洲交界处的哨所，或在戒律院内静室面壁，每逢魔气异动便带队出征。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JYwCdAEWT0dDrkAAAP71Yko23xhrQ4VxpAPg6Ic2f9Nd768PAeeBbpuRCLlrJLEuMtLaG9TIFbOgvh5uv82Q9gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.d408d5927e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.508d2ee202.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEQE0KbI6wAAP722jRhZcmpJ0mMB51T3lDOyaGtxqNMj9ZySQJJ8Y5No6J9g/AAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.e8bd7c42db.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.02d20bbdad.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYwC7AEWX/SAayAA/cZ4754JObK0N+uXgm5QdnAQTW+jaT4VVegHIfJ2d1DzLeP6LWtQbuN5pZE+5NX49NrCAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.og.01f021453e.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 47,
+      "name": "紫薇",
+      "aliases": [
+        "天机阁主代行者",
+        "《大衍天机算》",
+        "神通星轨",
+        "拨动命运丝线",
+        "承受因果反噬",
+        "知晓天下九成秘密",
+        "价值连城情报",
+        "天机阁世间代言人"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：紫薇",
+      "affiliation": "天机阁",
+      "affiliations": [
+        "天机阁"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘初期",
+      "realmTier": "大乘期",
+      "rawText": "紫薇:\n  基本信息:\n    姓名: 紫薇\n    灵根品级: 天品\n    灵根属性: 天道时空灵根\n    代号/别名: 天机阁主代行者、紫衣使\n    身份: 天机阁现世代行者，代阁主希夷处理日常事务，游走于五域高层之间，手握各大宗门命门情报，处于因果漩涡中心。\n    境界/实力: 大乘初期。擅长天机推演、因果规避、空间遁行；正面破坏性法术非其强项，不擅长与同阶体修、剑修近身搏杀。\n  外貌:\n   身高172cm，乌黑柔润长发高绾云髻，几缕青丝垂落鬓边，肤白莹润如玉，脸型柔美精致。眼波温婉潋滟，眼尾微微上扬，眉间一点赤红花钿，鼻梁玲珑，唇色嫣红，神色柔和娴静。\n \n身着浅冰蓝透纱广袖仙裙，薄纱衣袖轻盈朦胧，颈间佩戴精致银蓝碎玉颈饰，腰间缀冰蓝雕花银饰。纱衣流光朦胧，仙气袅袅，宛若仙府之中温婉传道的道门圣女。\n  核心能力:\n    血脉/天赋: 无特殊血脉。天生对因果波动具有极强感知力。\n    神通/招式:\n      - 星轨: 拨动命运丝线，引导低阶修士的行为偏差。触发条件：目标境界低于自身，且需掌握对方生辰或贴身之物。消耗：百年寿元。代价：自身道基出现微小裂痕，需闭关百年修复。\n      - 天衍窥影: 撕开时光缝隙，观看目标过去三天或未来一天的画面。触发条件：双目直视目标三息。消耗：三成神识。代价：识海产生针刺般持续疼痛。\n      - 谶语封灵: 道出谶言，强行中断敌人术法运转。触发条件：念出目标姓名及所用功法。消耗：半数灵力。代价：自身经脉滞涩十日，期间无法调动灵力。\n      - 幻渺星身: 借星光化形避开致命攻击。触发条件：遭遇致死攻击。消耗：两成精血。代价：境界滑落至大乘初期临界点。\n    器物:\n      - 名称: 衍星璇玑盘\n        等级: 伪仙器\n        类型: 辅助/探察\n        具体效果: 辅助天机演算，稳固卜算道基，削弱五成因果反噬。\n  性格与行为习惯:\n    核心性格矛盾: 外在恪守天机阁绝对中立、不干涉世事的铁律，对任何修士的生死皆视作定数，谈吐公事公办，不带情感；内心因看透太多“注定的悲剧”而产生严重的虚无感，厌恶一成不变的宿命，渴望寻找能够斩断因果线的“命外变数”，并暗中给予这类人规矩允许范围内的协助。\n  过往&动机:\n    - 过往经历: 幼时家族因卷入宗门争斗而覆灭，被大衍从死人堆中抱回。因天生对因果敏感，被立为天机阁代行者。曾亲眼看着对自己有恩的修士一步步走向推演好的死局而无法拯救，从此对“宿命”产生极大的抗拒。\n    - 核心目标: 寻找能打破宿命因果的“变数”，彻底斩断自身与天机阁的因果绑定。\n    - 次要目标: 维持天机阁的日常运转，确保师尊大衍不受外界干扰。\n    - 心理伤疤&软肋: 无法拯救恩人走入死局的往事。一旦有人提及“你也不过是因果线上的傀儡”，道心会产生剧烈波动。\n  当前处境&立场:\n    - 阵营态度: 对五域各大宗门保持绝对中立；不参与正魔两道的争端；底线是绝不泄露天机阁总阁的坐标，不偏袒任何一方。\n    - 日常状态: 驻守在游移不定的天机阁分阁中，接待前来购买情报的高阶修士，暗中通过璇玑盘筛查世间因果异动，寻找“变数”。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JQBOgB6TP4S7tHAA/vb0fpeP8UgrhFe/idzty/9HRM6bO/OWfjvKzL78APkahDzyoU9XC5LlMral1yVc+RyZyAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.1d70bd6d68.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e6279ce842.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JZQCdAEfbXd4s0YAAP78yQU35iYZw0IH0q10aJKU5iyocYD/RwoFRXsmF2Pirde3YAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.63fc7ceac5.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.51d9c4344e.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JYgCdAD0V0ezhXAA/vinii8cLKvMhnw/3caPblE1aB/UpXd+NZpj0e+9eQPE6EbigcxNHAJ+v8iKLPyAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.c47f07f3fe.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.000c7c3b23.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAADQAQCdASoHAAoAAkA4JQBOgB5u2c34AAD+6a5h7r/M95y/Y5GbO/2p3QCBUmz+DGyMxCnYYRTJtE6UsWOul/b7gEtlKThOvQ2uhgbNLKSIbwZoVxIqoCEHBQAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.0f41ee8c5e.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

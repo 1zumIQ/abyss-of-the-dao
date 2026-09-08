@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v54",
+    "entry": {
+      "id": 35,
+      "category": "势力",
+      "title": "尸魔宗",
+      "keys": [
+        "尸魔宗",
+        "南离火洲与北冥雪原的交界",
+        "葬仙坡"
+      ],
+      "enabled": true,
+      "sourceComment": "势力详情：尸魔宗",
+      "rawText": "尸魔宗:\n    基本信息:\n      类型: 顶尖魔道宗门\n      领袖: 幽悦(大乘后期)\n      驻地: 南离火洲葬仙坡\n      地貌: 崇山峻岭间，尸魔山巍然耸立，直入云霄，占地极广，望不到边际。宫阁楼宇鳞次栉比，弟子御剑或乘灵兽往来穿梭。\n远观颇有仙家气象，近看则建筑遍布狰狞鬼面浮雕，山间弥漫沉沉尸煞之气。山腰处一座黑色巨殿坐镇中枢，阴铁铸就，四角悬青铜尸铃。殿前广场尸火浮动，瘴气交织，终年不散。\n    核心设定:\n      理念: 炼化尸身，于腐朽中求存\n      建制: 按尸傀品级定阶层，设晚絮、阴罗二长老，未达标的底层弟子充作炼尸材料\n      行事: 炼尸养尸，搜集上古残骸，同门相食\n    实力底蕴:\n      武备: 门人配本命天尸与养尸棺\n      资源: 囤积上古异兽与大能躯壳\n    地缘交涉:\n      距离: 烬骨荒原南侧边缘，向南二百亿里为血海\n      外交: 遭天下宗门敌视，被大雷音寺克制，与万魂殿争夺十万大山",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%B8%E9%AD%94%E5%AE%97.image.8cd691ce7f.webp",
+          "width": 1672,
+          "height": 941,
+          "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoKAAYAAkA4JaQAAp2xC8eAAOJ7Nf0dveu/3dUd0NqK6Zc2DzluXUqK6wAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%B8%E9%AD%94%E5%AE%97.og.d2a0c4c697.jpg",
+            "width": 512,
+            "height": 288
+          },
+          "theme": "map",
+          "tags": []
+        }
+      ]
+    }
+  }
+}

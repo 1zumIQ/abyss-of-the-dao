@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 53,
+      "name": "苏沐雪",
+      "aliases": [
+        "广寒宫执法长老",
+        "掌宗门刑罚"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：苏沐雪",
+      "affiliation": "广寒宫",
+      "affiliations": [
+        "广寒宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "苏沐雪:\n  基本信息:\n    姓名: 苏沐雪\n    灵根品级: 地品\n    灵根属性: 异种冰灵根\n    代号/别名: 广寒法刃、执法长老\n    身份: 北冥雪原顶尖宗门广寒宫执法长老。掌管门内刑罚，替宫主瑶汐执行宗门法纪，是维持广寒宫秩序的实际执行者。\n    境界/实力: 合体后期。擅长极寒法则、神魂锁拿、虚空遁行；战斗风格重在以规矩禁锢对手，一击必杀。短板为不擅长怀柔与防御，出手极易造成不可逆的毁灭。\n\n  外貌:\n    身高180cm，乌黑长发束入冷冽玄色高冠，银链垂落鬓侧，冷调素白面庞轮廓锋利冷峭。眼瞳沉静淡漠，眉骨冷锐，额间凝着细碎银白钿纹，唇色浅淡，神情肃然冷峻，满是执法者的孤绝威严。\n 身着玄黑镶银纹劲气长袍，银雕束腰勾勒身姿，衣料沉肃凛冽，宽袖垂坠，周身萦绕冰寒戾气，手握冰冷锁链，宛若恪守戒律、心如寒冰的广寒宫执法长老。\n  核心能力:\n    血脉/天赋: 无特殊血脉，凭借天品冰灵根修成《玄冰法典》。本能副作用：由于神魂长期受极寒法则侵蚀，情感表达迟钝，面部肌肉极少产生大幅度表情。\n    神通/招式:\n      - 名称: 冰心审判\n        类型: 领域规则神通\n        触发条件: 目标神识强度低于自身，且处于其绝对零度领域内\n        效果: 强行冻结并碎裂目标神魂\n        消耗: 三成灵力，二成神识\n        边界: 若目标持有天阶护魂法宝或同等法则护持，该神通仅能起到迟滞作用\n        负面代价: 施展后识海会产生短暂的寒毒反噬，需运转功法化解，期间无法连续使用大招\n      - 名称: 链狱囚杀\n        类型: 攻伐锁拿神通\n        触发条件: 目标处于自身冰雾覆盖范围内\n        效果: 幻化出无数玄冰锁链，锁拿目标周身窍穴，封印其灵力流转并逐步绞杀\n        消耗: 两成灵力\n        边界: 无法锁拿领悟了空间法则且境界相同的修士\n        负面代价: 消耗的灵力在十二时辰内无法通过吸纳天地灵气恢复，只能依靠丹药\n      - 名称: 霜眸洞彻\n        类型: 探察类神通\n        触发条件: 主动运转灵力至双目\n        效果: 窥破合体期以下的一切幻象、阵法伪装与神魂变化\n        消耗: 持续消耗神识\n        边界: 无法看破拥有伪仙器或仙器遮掩的气机\n        负面代价: 连续使用超过半时辰，双目会溢出冰血，神识刺痛\n      - 名称: 冰牢永锢\n        类型: 禁锢类神通\n        触发条件: 目标已被锁拿或失去反抗能力\n        效果: 以万年玄冰凝铸牢狱，彻底隔绝天地灵气，囚禁目标肉身与神魂\n        消耗: 四成灵力\n        边界: 需持续消耗自身灵力维持冰牢存在\n        负面代价: 维持期间，自身遁速降低三成\n      - 名称: 寒息渡空\n        类型: 身法遁术\n        触发条件: 主动施展或在受击瞬间触发\n        效果: 化身极寒冰雾，融入天地法则，瞬息穿梭虚空\n        消耗: 少量灵力与神识\n        边界: 在极热或纯阳法阵压制下，遁行距离缩短五成\n        负面代价: 频繁使用会导致肉身经脉产生微细裂纹\n    器物:\n      - 名称: 冰魄戒\n        等级: 先天灵宝\n        类型: 增幅、探察\n        效果: 增幅冰系功法威能三成，自动感应方圆百里内一切违律破戒之气机与灵力波动。\n\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为绝对的冷酷无情、恪守法度，视宗门规矩高于一切；内心深处对宫主瑶汐有着近乎偏执的忠诚与服从。她将冷酷执法视作维护瑶汐治下秩序的唯一手段，并非天生好杀，而是认为唯有铁血法纪才能避免宗门走向毁灭。\n  过往&动机:\n    过往经历: 曾因一时心软放走过一名犯错的同门，导致该同门勾结外界势力，险些给广寒宫带来灭顶之灾。瑶汐亲自出手平定动乱，并免去了苏沐雪的死罪，将其提拔为执法长老。自此，苏沐雪彻底封锁情感，将“冷酷执法”视作赎罪与报恩的唯一方式。曾亲手将自己犯了大错的亲传弟子打入冰牢，永世不得翻身。\n    核心目标: 绝对维护广寒宫的规矩与秩序，确保瑶汐的修行不被任何外界琐事打扰。\n    次要目标: 搜寻并抹杀一切对广寒宫有潜在威胁的隐患。\n    心理伤疤&软肋: 提及“心软”、“宽恕”等字眼，或看到门内弟子勾结外人的行径，会瞬间激发其极端的执法冲动；对瑶汐的安全和声誉敏感。\n\n  当前处境&立场:\n    阵营态度: 对大周仙朝、合欢宗等外界势力持极端排斥与敌视态度；对蛟龙族争夺矿脉的行为采取强硬的武力镇压手段。底线：任何危害广寒宫及瑶汐利益者，必杀之，绝无妥协余地。\n    日常状态: 每日在广寒宫内巡视，处理违规弟子，或者在执法堂闭关修行，神识时刻覆盖方圆百里，监控一切异常。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.91428e496e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZQCdAD0sALFmD4wAP75zVqg3qXnjYyDBfN9DEx9w/qJsKIhQm6fA1EEQuus7tQAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.og.ca37ee1c9b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.436bf1c15d.webp",
+          "width": 864,
+          "height": 1152,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoIAAoAAkA4JQBOgB57bqKYAAD+8nLrteUFWFlvM0m1yhatn+55BKhSlRDpTM1anMjy5qLWqM2SAibZr5uDFpEEAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.og.18f5cfa993.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.9b32a0572a.webp",
+          "width": 1054,
+          "height": 1492,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JZQC7AEOYTKSAP7zY0+US8bwnWzKFE67+4wIvLZTadWx783srTCafMR3AAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.og.018c620b9c.jpg",
+            "width": 512,
+            "height": 725
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.faa6dcfa2d.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADwAQCdASoHAAoAAkA4JQBOgCNXgn9CYAAA/kjDdr++juUCYxpW8Jfbz/O7Pf3Ygv5WzRF0PIme/exCjlHMvLv21DehL7dtlQag0mxfJCTC24sZUQpbgAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.og.908c0aae28.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

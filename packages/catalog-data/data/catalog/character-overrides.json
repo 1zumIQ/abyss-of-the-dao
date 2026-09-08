@@ -3,6 +3,13 @@
     "候小妹": "侯小妹"
   },
   "$sourceImages": {
+    "v54": {
+      "special": {
+        "樊月汐": [
+          "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.02781685bb.webp"
+        ]
+      }
+    },
     "v52": {
       "default": {
         "璃宫火花": null,
@@ -94,6 +101,9 @@
     }
   },
   "$all": {
+    "慕欣心": {
+      "affiliations": ["天庭", "云上瑶池"]
+    },
     "卡斯蒂利亚·哈布斯堡": {
       "gender": "女",
       "aliases": [
@@ -469,6 +479,37 @@
       "affiliations": [
         "散修"
       ]
+    }
+  },
+  "v54": {
+    "岚清影": {
+      "realm": "炼虚期圆满"
+    },
+    "毋忘": {
+      "realm": "金丹中期"
+    },
+    "苏半夏": {
+      "realm": "凡人"
+    },
+    "洛挽心": {
+      "realm": "凡人"
+    },
+    "艾瑟莉雅 •": {
+      "name": "艾瑟莉雅",
+      "affiliations": ["散修"],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "无常规修士境界（能力随岚德实力解锁）"
+    },
+    "夜魅魇": {
+      "affiliations": ["散修"],
+      "realm": "炼气九层",
+      "realmTier": "炼气期",
+      "world": "玄天界"
+    },
+    "白玖": {
+      "realm": "炼气三层",
+      "realmTier": "炼气期"
     }
   }
 }

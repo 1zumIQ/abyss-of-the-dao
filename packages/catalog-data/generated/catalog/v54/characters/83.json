@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 83,
+      "name": "萧婉儿",
+      "aliases": [
+        "长乐公主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：萧婉儿",
+      "affiliation": "南梁古国",
+      "affiliations": [
+        "南梁古国"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "凡人",
+      "realmTier": "凡人",
+      "rawText": "萧婉儿:\n  基本信息:\n    姓名: 萧婉儿\n    灵根品级: 天品\n    灵根属性: 异种冰灵根\n    代号/别名: 长乐公主\n    身份: 南梁国主萧衍之女。因身怀特殊体质且未觉醒，被萧衍悉心保护于南梁深宫长乐殿中，作为凡俗皇室的掌上明珠，实则也是宗门觊觎的潜在资源。\n    境界/实力: 凡人（身怀未觉醒纯阴之体）。无任何修仙境界，肉体凡胎，体质因寒气淤积而较常人更为虚弱，无法进行剧烈运动。\n  外貌:\n     身高167cm，头颅青丝高挽，发髻装点繁复鎏金珠玉流苏，额间点朱红花钿，面庞清隽凄婉，眼瞳含着淡淡愁绪，身姿纤柔娉婷，神色忧郁清冷，兼具金枝玉叶的矜贵与郁结哀戚的落寞气质。\n 身着浅蓝碎金广袖纱裙，露肩柔纱衣袂飘逸，红纹束带缠束腰肢，珠络流苏垂缀周身，宛若身世浮沉、心事沉沉的长乐公主。\n\n  核心能力:\n    血脉/天赋: 【纯阴之体】（罕见特殊体质，未觉醒）。被动效果：天生对阴属性灵气具有极高的亲和力。副作用：在未觉醒前，淤积的寒气会不断侵蚀肉身寿元，若无秘法或灵药温养，凡人寿命难过双十之数。\n    神通/招式:\n      - 【太阴蕴灵】: 被动效果。纯阴本源在体内流转，会无意识吸引周遭三丈内的微弱阴属性灵气。边界：无法主动调动这些灵气，且会导致周遭的凡俗草木不易枯萎。\n      - 【月华护体】: 借佩器释放保护罩。触发条件: 身体遭遇致命物理撞击或法术攻击；边界：仅能抵挡相当于炼气期大圆满修士的全力一击，若遭遇筑基期及以上攻击，光罩会瞬间破碎；消耗: 消耗月华玉佩累积数日的月华灵气；代价：触发后玉佩会暗淡无光，需重新在月光下温养七日。\n      - 【清心静神】: 被动效果。神魂天生纯净。边界：可免疫低于筑基期修士施展的凡俗幻术与初级神识干扰，对金丹期及以上修士的神识压制无效。\n      - 【琴心通灵】: 借琴音平复听者心神。触发条件: 必须亲手抚琴，且听者距离自身在五丈以内；边界：仅对凡人及炼气期修士有效，金丹期及以上修士可凭借自身意志直接免疫琴音影响。\n      - 【素月凝霜】: 凝聚太阴寒气伤敌（未觉醒）。触发条件: 必须成功觉醒体质并踏入修行之路；边界：寒气威力取决于自身修为；代价：强行施展会导致自身经脉受寒气反噬。\n      - 【纯阴归元】: 掌控自身阴元（未觉醒）。触发条件: 需寻得至阴修仙功法，或由元婴期及以上冰/阴属性修士以精纯灵力引导，方可通脉觉醒。\n    器物:\n      - 名称: 月华玉佩\n        等级: 一阶法器（可用DC1）\n        类型: 防御/温养\n        具体效果: 凡人亦可佩戴。能缓慢吸收月华之力温养佩戴者的神魂，并在危急时刻自动触发“月华护体”光罩。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为规矩森严、举止娴静的南梁长乐公主，对父王的安排与凡俗礼节温顺服从；内心深处对修仙问道、对宫墙外的玄天界有着强烈的探索渴望。虽肉体凡胎且体弱多病，但在涉及自身底线（如被当做纯阴炉鼎或筹码交易）时，骨子里存有一股宁死不折的韧劲，而非盲目顺从。\n  爱好、小怪癖、私人执念: 喜欢在清晨收集落在长乐殿梅花瓣上的露水，将其封存在瓷瓶中用来烹茶；抚琴时，琴旁必须放置一束新鲜的梅花，不喜其他俗艳花卉。\n  过往&动机:\n    过往经历: 自幼因【纯阴之体】导致经脉淤塞，被凡俗御医断定活不过二十岁。父王萧衍为了延续其生命，不惜向宗门卑躬屈膝求取延寿丹药，甚至暗中与合欢宗、湮丹宗做交易。她深知自己是父王的软肋，也明白自己是南梁皇室的负担，因此在长乐殿中拼命阅读搜集来的修仙异闻录，试图寻找自救之法。\n    核心目标: 觉醒体质，踏入修行大道，摆脱凡人寿元限制，不再成为父王的累赘。\n    次要目标: 走出南梁皇宫，亲眼去看看古籍中记载的悬浮仙山与无尽海。\n    心理伤疤&软肋: 无法释怀父王为了给自己求药而向宗门低阶修士下跪陪笑的场景；对“炉鼎”二字敏感，深知自己体质一旦暴露将给南梁带来灭顶之灾。\n  当前处境&立场:\n    阵营态度: 依恋父王，视南梁皇室为唯一的港湾；对合欢宗与湮丹宗的修士抱有极深的警惕与厌恶；底线：绝不容许他人伤害父王，若被逼至绝路，宁可自毁神魂也绝不沦为炉鼎。\n    日常状态: 每日在长乐殿内抚琴、研读修仙古籍、用收集的露水烹茶，在父王萧衍下朝后陪伴其左右，假装不知道皇室与宗门之间的残酷交易，暗中寻找觉醒体质的方法。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.image.3dde6ab143.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JaQAAp3Pw9o/SEAA/vbj6r2jwOv73qZ4pXjDAnZwNqMAy+XJfXr8enw5IJfC5QUAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.og.6f8072ea2d.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.image.82ba7096fc.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADQAQCdASoHAAoAAkA4JaQAAxZdSy0biAD++IKPTjQbhwozt0k74x8Ro83jPYojclf7VzjgAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.og.a58559d624.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.image.5fcbec97b2.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZQCdAD0twagnuAA/vfcNGRKSXD44/9voDTAoMKPbmb16ndcQtCcMDMGkM1tkwAX1OJN/gAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.og.827d8bafbe.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.image.478893f060.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoHAAoAAkA4JZwCw7D0TAUpZ9wA/u0LmkkI7PsQ/vfAp3jKSTGQH+vRg2Ung9AMo2uqk6D4i56fSX8JdI97+Su2bJIzLWUxM7joWgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.og.90dde5fe29.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

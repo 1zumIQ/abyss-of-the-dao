@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 84,
+      "name": "姬昊天",
+      "aliases": [
+        "神武大帝",
+        "大周仙朝皇帝",
+        "黑金九龙袍",
+        "平天冠",
+        "十二旒冕",
+        "紫金皇气",
+        "言出法随",
+        "《皇极经世书》",
+        "普天之下",
+        "传国玉玺",
+        "禁武令"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：姬昊天",
+      "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "姬昊天:\n  基本信息:\n    姓名: 姬昊天\n    灵根品级: 天品\n    灵根属性: 五行土、金双属性灵根\n    代号/别名: 神武大帝、人族守护者、大周皇帝\n    身份: 大周仙朝皇帝，人族正道名义上的共主。对内推行集权，削弱宗门；对外抵御妖族与魔道。身负大周国运，是整个人族修仙界权力和力量的顶峰人物之一。\n    境界/实力: 大乘后期。主修帝道法则，在大周疆域内可调动亿万臣民的信仰与国运加持，实力几近无敌。短板在于战力高度绑定大周国运，若离开大周疆域，或大周境内发生大规模叛乱导致气运流失，其实力会产生明显跌落。\n\n  外貌体态:\n    身高303cm，头颅墨发浓盛，头戴垂旒鎏金帝冠，面庞轮廓峻冷锋利，眉眼深邃凛冽，身形高大魁伟，神色沉肃威严，气场磅礴慑人，兼具帝王君临天下与守护人族的雄毅霸烈气度。\n 身着玄黑织金龙纹帝袍，鎏金重铠肩甲覆于双肩，宽幅雕龙金带束于腰腹，衣身遍绣腾云金龙纹样，宛若执掌仙朝、庇护苍生的神武大帝。\n\n  核心能力:\n    血脉/天赋: 【皇道龙气】，天生与大周国运相融，修行速度极快，且在皇朝疆域内具有近乎无限的灵力恢复速度。本能副作用：国运缠身导致其因果极重，突破大境界时遭遇的天劫威力为寻常修士的三倍。\n    神通/招式:\n      - 皇道领域: 消耗三成灵力与一成神识。效果：在大周国境或自身方圆千里内展开帝道领域，强行压制领域内所有非皇室修士两成修为，并锁死一切五行遁术。限制：离开大周国境后，领域范围缩减至百里，且消耗翻倍。\n      - 紫金帝龙: 消耗四成灵力，引动九条紫金帝龙护体。效果：形成绝对的物理与法则免伤屏障，并可主动驱使帝龙镇杀强敌。代价：帝龙若被击碎，大周对应方位的郡县会在三年内天灾不断。\n      - 皇极镇世: 消耗五成灵力，调动万里天地大势。效果：对敌方施加无上重力压制，使合体期及以下修士瞬间失去行动力，肉身崩裂。消耗：消耗地脉灵气，施展后该区域百年内灵气枯竭。\n      - 九龙封天: 消耗四成神识，锁定空间坐标。效果：以九条帝龙之力强行封锁方圆万里的虚空，禁锢一切瞬移与浅层空间跳跃。限制：施展期间自身无法移动，需持续消耗神识维持。\n      - 人皇圣裁: 燃烧自身五点精血。效果：凝聚万民信仰，降下帝道审判，可跨越空间直接抹杀大乘期以下任何强敌。代价：每次施展折损寿元百年。\n    器物:\n      名称: 镇世九龙玺\n      等级: 伪仙器（DC145）\n      类型: 镇压、封禁、攻伐\n      效果: 大周皇朝传承至宝。能与姬昊天的道基深度绑定，催动时引动万里天地元气共鸣。砸下时足以毁灭一方小型界域；并可强行封禁方圆一万里内一切天地灵力的流转，使其化为绝灵之地。\n\n  性格与行为习惯:\n    核心性格矛盾: 外在展现出顺应天道、威严霸道的帝王之姿，行事冷静果决，视众生为棋子，对任何威胁皇权与秩序的存在绝不留情；内心深处则孤独与疲惫，他将自己视为人族唯一的防线，背负着整个种族不被妖魔吞噬的沉重锁链。他允许自己成为暴君，只要能换取人族火种的延续。\n\n  过往&动机:\n    过往经历: 曾是不得宠的皇子，在宗门林立、妖兽环伺的残酷环境下成长。登基之日，遭遇数个顶级宗门暗中扶持的其他皇子叛乱，他以铁血手腕当场斩杀三位干涉皇权更替的合体后期大修士，震慑天下。后推行“禁武令”，以镇魔司和神策军整肃大周境内宗门。曾亲临妖族入侵前线，与神猿族等八阶妖帝死斗，虽将其击退，但也深知人族在天道规则下的渺小与脆弱。\n    核心目标: 汇聚整个人族的气运与信仰，突破大乘期瓶颈，跨越天劫飞升仙界，为人族在更高维度争取生存法则。\n    次要目标: 彻底清剿大周境内的不臣宗门与魔道余孽，将整个中州打造成铁板一块的战争机器。\n\n  当前处境&立场:\n    阵营态度: 视大周仙朝为自身意志的延伸；对昆仑道门与蜀山剑门等听调不听宣的顶级宗门持绝对的压制与提防立场；对东极妖族与魔修持坚决斩杀、绝不妥协的态度。\n    日常状态: 居于神都玉皇殿，每日以神识批阅钦天监与镇魔司的密奏，或者在钦天监推演天地气运的走向，极少踏出神都一步。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoKAAoAAkA4JZQCdAEfUOGHLVAA/vt9v2Oli9ZkWutOsZ+eC99SA7VwbNZPGfg5x2UCq1kJpLA+JZBQeHdDbAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.fe6a9bfc93.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.1ffad33bbd.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEfbS65jTkAAP76d4XCeCrrqRuZ63M5laDcKoeH9Dbh4Pv3DK6kAC2n0rXGAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.de4e538caa.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.db11fa10c9.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZwC7AEWULPFBu84AP7vqRGZQ5d6m+45KgpS3hX927N4LHx20xy0I5JmwH1dzhdMm9oTC3mKWgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.2a21f0cd90.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

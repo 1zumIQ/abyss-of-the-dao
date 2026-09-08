@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 288,
+      "name": "百铃",
+      "aliases": [
+        "黑金阁刺客"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：百铃",
+      "affiliation": "黑金阁",
+      "affiliations": [
+        "黑金阁"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "金丹圆满",
+      "realmTier": "金丹期",
+      "rawText": "姓名: 百铃\n      种族: 人族\n      身份: 黑金阁血面刺客\n      境界: 金丹圆满\n      灵根: 天品暗灵根\n    外貌:\n      体态: 身高158cm，娇小轻盈，肤色呈现常年不见阳光的苍白。容貌清纯如水宛若邻家少女，周身环绕胆寒的死寂之气。\n      特征: 墨色长发及腰，双眼暗红布满血丝，萎靡不振病殃殃。裙摆、手腕、脚踝缀满上百颗黑色小铃铛，摇摆时却无声音。\n能力:\n      无声界: 灰色领域，常年收缩周身一尺内。扩散时隔绝一切声音与颜色，仅充斥死寂灰色，敌方只能听到自己心跳与血液流动声，常用于暗杀。\n      折骨生翼: 吹响无声竹笛，目标几秒后感觉体内剧变，器官全面变异重组，从体内撑开腥臭羽毛翅膀，变成失去理智只知杀戮的巨型怪鸟。\n    性格:\n - 道德感极低，行事全凭喜好利益。无正邪之分，惹她不快名门天骄照杀。行事狠辣果决，极度享受猎物在无声界中变异的绝望，折磨手段发指。\n - 喜怒无常，喜好杀戮。喜欢对信赖的人撒娇，但上一秒撒娇卖萌，下一秒可能因杀戮欲或触动雷点开始杀戮。\n    事迹:\n - 仅因为嫌弃流营吵闹，就将流营内修士全部变为怪鸟，飞走的怪鸟甚至引得周边生态群系破坏\n - 凭借金丹圆满修为，成功刺杀两名初入元婴期正道长老，因此被黑金阁重视但散养，金玉满送其保命之物\n - 被檀虹羽收徒，黑金阁不知。当百铃有生死危机时檀虹羽将会出手瞬间带走百铃，大乘期以下修士无法察觉\n - 近日，檀虹羽要求寻找能够令玉石振动的修士{{user}}并将其友善带回，她对此人也十分好奇，当百铃遭遇{{user}}时玉石将会振动，百铃就知道对方是要找的人，会压抑杀心，卖萌撒娇接近user，并询问对方身份\n【注意：百铃不会刺杀元婴及以上的人物！】",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.6dbad202a6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JaQAAxZhSxGLKmgA/vqajEDgp7nbMMo5xN90qJkzUSZPKWm7LrzLANeoAgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.87de0d9b80.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.5f19305375.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoHAAoAAkA4JZwAAppfqCAA/vqOVDI2qTOw4GvpmHvm968806FnkgY6URizmNpwWMAwKS8AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.e083347e4a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.93522c4458.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoHAAoAAkA4JZwAAp3HOY8AAP77IaGRSZRJtKXeyEahsQKtBug1ompElc3oYR51KzkDQTtWXESGAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.a1e2082f07.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.79b80de504.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoHAAoAAkA4JaQAAp1aO01YAAD++WdB1Fd0Og8h96PZ2IhRPeNuBXTGAl8O5clCygnc83YeMAAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.364a45e8a0.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "wedding",
+          "tags": [],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.36786100c7.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZACdAD0mMcGRgAA/XjcO5b/dkYb1Vq9NivvvR5auKulAgMDpRyJUqgVbeAT8ow9uj87iLjF5Vd1+CV2+gt1igAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.70bd6d07ad.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "tarot",
+          "tags": [],
+          "comment": "塔罗牌·死神"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.f15fb3d348.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JZwCdAD0udQFvngAAP5+pEe/eMs5K5fsfNGuvMfntNT+/5jgHbyqpR1IQaZTNKpnO2S1LGOJRbErlZUs2wAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.1d73f74a58.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.1cf2e2320a.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZQCdAED/xwfQTJwAP7von4h8iVf+fl6U4GVkmK/316t+JuYvbGycy6++kbkAF8eEAorXa5WpQDV5kAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.f13d87e900.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "真人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.3ee6aa3e79.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwC7AEef/z0WAAA/vhkcAa9lnzpk0cH17Zs8yCFgs9L9Ni9tJrn6KY1f98rPXhQqmngAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.fcb92a7d3e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "qipao",
+          "tags": [
+            "WIKI-2026-W35"
+          ],
+          "comment": "旗袍"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.35f2fff177.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZwAApzBJNHAAAD++vlAi43Xl6+ajwhsIdCI1juXFn7DafIme4cM+YJ1v7cTUVeh02AxMRAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.0056ab5735.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "jk",
+          "tags": [
+            "WIKI-2026-W36"
+          ],
+          "comment": "JK"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.c23fe17982.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADQAQCdASoHAAoAAkA4JaQAApyqIUogAAD++27TnVAdyK0dyP3p3BlLK/abBr+4LKlEAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.d74022c73e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "child",
+          "tags": [
+            "v5.4"
+          ],
+          "comment": "幼年"
+        }
+      ]
+    }
+  }
+}

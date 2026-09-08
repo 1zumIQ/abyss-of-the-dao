@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v54",
+    "character": {
+      "id": 85,
+      "name": "李牧",
+      "aliases": [
+        "铁血侯",
+        "神策军大统领",
+        "镇国大将军",
+        "武道体修",
+        "黑玄铁战甲",
+        "巨型战刀",
+        "刀疤脸",
+        "《白虎杀神诀》",
+        "军阵·不动如山",
+        "军魂法相",
+        "人屠",
+        "踏平中型宗门",
+        "宗门草寇论"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：李牧",
+      "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "李牧:\n  基本信息:\n    姓名: 李牧\n    灵根品级: 地品\n    灵根属性: 五行金、异种风双属性灵根\n    代号/别名: 铁血侯、镇国大将军\n    身份: 大周仙朝神策军大统领，姬昊天麾下最锋利的刀。奉旨镇压乱法宗门，扫灭边境妖族，维持仙朝疆域秩序。\n    境界/实力: 合体后期（武道体修）。肉身强横，擅长近身搏杀与大范围军阵厮杀；不擅长远距离玄门法术对轰，神识精细化操控为明显短板。\n  外貌:\n    身高288cm，头颅黑发高束成桀骜乱发高髻，面庞轮廓刚毅粗砺，面部横亘一道狰狞缝合伤疤，眉眼锐利如锋，身躯魁梧悍勇，神色冷厉肃杀，兼具百战沙场的铁血悍烈与浴血死战的凛然悍威气度。\n 身着玄黑兽纹重铠，甲胄布满战损斑驳痕迹，玄色劲袍内衬，厚重黑披风披覆肩头，腰间悬佩杀伐重刃，宛若浴血戍边、身经百战的铁血侯。\n\n  核心能力:\n    血脉/天赋:\n      名称: 白虎煞体\n      效果: 战斗中肉身受创越重，吸纳的战场煞气越盛，肉身防御与力量随之翻倍提升。\n      副作用: 杀意过盛时容易蒙蔽灵智，需靠神策军军规铁律强行约束杀戮本能。\n    神通/招式:\n      - 名称: 军阵·不动如山\n        类型: 军魂神通\n        效果: 连接身侧神策军甲士气机，凝聚千丈军魂法相，可正面硬撼大乘期修士一击。\n        触发条件: 身边有至少一千名神策军甲士结阵。\n        消耗: 自身三成气血与统帅心神。\n        使用边界: 军阵被强行破开时，自身与麾下甲士同受神魂反噬。\n      - 名称: 白虎杀域\n        类型: 领域神通\n        效果: 释放滔天杀气形成百里领域。\n        触发条件: 主动释放。\n        消耗: 灵力与神识。\n        使用边界: 领域内合体期以下修士神魂受创、灵力凝滞；对同阶或高阶大能仅能起到干扰作用。\n      - 名称: 杀神降世\n        类型: 爆发神通\n        效果: 燃烧自身杀意与精血，短时间内战力暴涨三成。\n        触发条件: 陷入死斗。\n        消耗: 消耗10点精血。\n        使用边界: 事后肉身陷入虚弱状态，需闭关调养数月。\n      - 名称: 虎魄裂天\n        类型: 攻伐招式\n        效果: 挥动双刀斩出白虎刀罡，撕裂空间与敌方护体灵力。\n        消耗: 灵力。\n      - 名称: 铁血战魂\n        类型: 被动神通\n        效果: 战场煞气入体，伤势越重，战意与攻速越强。\n      - 名称: 镇军八荒\n        类型: 镇压神通\n        效果: 调动军魂力量封锁空间，压制八方敌军遁术。\n    器物:\n      名称: 双生虎魄刀\n      等级: 先天灵宝（可用DC97）\n      类型: 攻伐/镇邪\n      具体效果: 以白虎煞气淬炼而成。刀出则引动无边杀意，对神魂具有撕裂效果，能直接斩碎合体期以下修士的护体法宝。\n  性格与行为习惯:\n    核心性格矛盾: 外在表现为冷酷无情、恪守军纪的大周鹰犬，凡事以圣旨和秩序为先，执行屠戮任务绝不留情；内心深处对无休止的杀戮怀有冷酷的倦怠，但坚信唯有铁血强权与绝对秩序，才能终结修仙界弱肉强食的混乱，故而甘愿充当恶人。\n\n  爱好、小怪癖、私人执念:\n    - 喜欢在无人的深夜独坐城墙，饮用毫无灵气的凡俗烈酒。\n  过往&动机:\n    过往经历: 少年时家乡遭遇乱法散修斗法波及，全村惨死，仅其一人在废墟中被大周老将救起带入军旅。从此对“无法无天”的宗门修士怀有极深的痛恨，一路以战功晋升为神策军大统领。\n    核心目标: 维持大周仙朝的绝对统治，将境内所有不服管辖的宗门、散修势力尽数镇压。\n    次要目标: 荡平东极妖族，为神策军战死的袍泽复仇。\n    心理伤疤&软肋: 无法目睹凡人因高阶修士斗法而无辜惨死的画面，一旦提及此类旧事，情绪极易失控暴走。\n  当前处境&立场:\n    阵营态度: 对大周仙朝绝对忠诚，誓死效忠姬昊天；视昆仑道门、蜀山剑门为祸乱天下的毒瘤，坚决敌视；对东极妖族采取铁血扫灭立场。\n    日常状态: 巡视神策军营，推演万军战阵，或亲率铁骑清剿大周境内的作乱修士与边境潜入的妖兽。\n    遁术选择: 施展合体期遁术【法则融身】，以武道煞气法则驱动，身形融入虚空，遁行无异象，一念跨越数万里，全力施展时留下煞气残影。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.0402092fb0.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoHAAoAAkA4JaQAApyqLFeU14AA/vqTjKDjBFMTj3AsCrAfOgrFhOIwVU/euEVq5r4CXu6wAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.339d5455b0.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.40092e166f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADwAQCdASoHAAoAAkA4JZwCdAEWURkmiWAA/vb9HKcNvsXjYNjAEgaFoVqb5iSMWl1a4epZAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.eee8cd1bbb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.ccf22f8aa9.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwAAp3PxlryIAAA/vW2NyWoUTfVhcsa/nt4jfcs3qRL2Y+Oya2cYUTbijJpXHsaEsq9680AAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.4b9491398b.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}
