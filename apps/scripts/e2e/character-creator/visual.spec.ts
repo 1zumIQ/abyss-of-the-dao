@@ -296,8 +296,18 @@ test('shared light and dark themes retain edits and compact fortune details supp
   await option.hover();
   await expect(tooltip).toContainText('心性狠辣');
   await expect(tooltip).toBeInViewport({ ratio: 1 });
-  // The pointer can move into the description to read long text without dismissing it.
-  await tooltip.hover();
+  // Traverse the real pointer path; locator.hover() jumps over non-interactive gaps.
+  const descriptionBounds = await tooltip.boundingBox();
+  if (!descriptionBounds) throw new Error('The fortune description is not visible');
+  await page.mouse.move(
+    descriptionBounds.x + descriptionBounds.width / 2,
+    descriptionBounds.y + descriptionBounds.height / 2,
+    { steps: 40 },
+  );
+  await expect(tooltip).toBeVisible();
+  await page.getByRole('heading', { name: '修行与气运', exact: true, level: 1 }).hover();
+  await expect(tooltip).not.toBeVisible();
+  await option.hover();
   await expect(tooltip).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(tooltip).not.toBeVisible();
