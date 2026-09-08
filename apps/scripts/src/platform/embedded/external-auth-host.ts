@@ -5,6 +5,7 @@ import {
   encodeExternalAuthHostCapability,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
+  workshopAuthRecoveryCodec,
   type ExternalAuthNavigator,
 } from '@daoyuan/auth/contracts';
 
@@ -123,8 +124,24 @@ export function createExternalAuthHostBridge({
     type: 'external-auth-capability',
     bridgeId,
   });
+  const recoveryCapability = workshopAuthRecoveryCodec.encode({
+    source: EXTERNAL_AUTH_HOST_SOURCE,
+    type: 'workshop-recovery-capability',
+    bridgeId,
+  });
   const onMessage = (event: MessageEvent<unknown>) => {
     if (event.source !== frameWindow || event.origin !== normalizedOrigin) return;
+    const recovery = workshopAuthRecoveryCodec.safeDecode(event.data);
+    if (recovery.success && recovery.data.data.type === 'open-workshop') {
+      const request = recovery.data.data;
+      if (request.bridgeId !== bridgeId) return;
+      try {
+        navigator.openExternalAuth(new URL(request.returnTo, normalizedOrigin).href);
+      } catch {
+        // The recovery UI also exposes a copyable URL for unavailable openers.
+      }
+      return;
+    }
     const message = decodeExternalAuthOpenRequest(event.data);
     if (
       !message
@@ -145,6 +162,7 @@ export function createExternalAuthHostBridge({
     if (disposed) return;
     try {
       frameWindow.postMessage(capability, normalizedOrigin);
+      frameWindow.postMessage(recoveryCapability, normalizedOrigin);
     } catch {
       // A detached or replaced frame can disappear between ready and announce.
     }

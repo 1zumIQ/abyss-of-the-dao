@@ -25,6 +25,7 @@ export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';
 export * from './legal';
+export { workshopAuthRecoveryCodec } from './workshop-auth-recovery';
 
 export {
   EXTERNAL_AUTH_FRAME_SOURCE,

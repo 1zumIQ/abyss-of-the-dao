@@ -395,6 +395,30 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 4. capability 与后续 `open-external-auth` 都是严格的 current-only external Auth **Envelope v2**，即 `{ schemaVersion: 2, data: ... }`。iframe 只接受 `event.source === window.parent` 且可解码的 capability；父 runtime 只接受精确 frame window、DaoYuan origin、当前 `bridgeId` 与 URL policy 全部匹配的打开请求。
 5. WebKit 如果把父 origin 序列化为 `null`，iframe 可仅对该已验证父 window 使用 `targetOrigin='*'`；父侧仍要求来自 DaoYuan iframe 的精确、非 `null` origin，并执行全部 bridge 与 URL 校验。
 
+Workshop 的“在浏览器中继续使用 Workshop”恢复入口复用同一个宿主 bridge 的注册、来源校验和
+撤销生命周期。它使用独立的 `workshopAuthRecoveryCodec` Envelope v1：宿主发送
+`workshop-recovery-capability`（同一 `bridgeId`），iframe 只在明确点击后发送
+`open-workshop`（`bridgeId` 与 canonical relative `returnTo`）。宿主从已登记的 DaoYuan
+origin 构造绝对地址，仅接纳 `/workshop` 与 `/workshop/**` 页面，拒绝 `/workshop/api/**`、
+外部地址与路径逃逸，然后在宿主调用两参数 `window.open(href, '_blank')`，让 TauriTavern
+移动端 opener 接管。跨域 iframe 内普通 `_blank` 链接不能替代此导航。
+
+这一独立 capability 不改变已发布 external Auth v2 的 writer、reader 或 start URL allowlist。
+Scripts 与 Workshop 独立发布：旧 frame 忽略恢复协议，新 frame 只有收到恢复 capability 才发送
+请求；旧 host 的 OAuth capability 不能被当作支持恢复导航。普通浏览器和旧 host 保留普通链接。
+恢复能力只附着于当前 OAuth bridge：`bridgeId`、parent window 与 origin 都匹配时才启用；
+收到不同身份的 OAuth capability 时立即撤销恢复标记，同一身份的重复公告不清除标记。
+客户端不另存一份恢复 bridge 身份，过期或降级 host 的恢复消息也不能重新启用旧能力。
+恢复界面始终提供可选中复制的页面地址。v1 消息只存在于活动 frame/host 内存；旧 CDN host 和
+缓存 frame 仍可互通其原有 OAuth 协议，未来改变恢复协议时须保留可达的 v1 reader。
+宿主关闭、替换或撤销时同时撤销恢复请求处理。此桥接不提供 native opener 成功 ACK，成功投递
+不等于浏览器已打开，因此保留地址复制出口。
+
+恢复导航不会创建 OAuth attempt、绕过 Cookie probe 或同步 Safari 与 WebView 登录状态；用户
+在新浏览器页面继续登录和使用 Workshop。当前 Tavern Cookie 往返失败时，完整账户登录仍停止
+在授权前。iOS major version 不作为能力证据；Safari 26.2 重新启用 CHIPS 也不能代替目标
+WKWebView 的实际往返检测（[WebKit Safari 26.2 发布说明](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/#web-compatibility)）。
+
 #### 3.5.2 attempt 创建与 OAuth start
 
 1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 current-only external Auth Envelope v2，`data` 只包含规范化的内部 `returnTo` 与精确当前 `legalVersion`。唯一共享 allowlist 为 `/embed/**`、`/workshop` 与 `/workshop/**`；绝对 URL、scheme-relative URL、dot-segment 逃逸、相邻前缀和非规范表示全部拒绝。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
@@ -796,7 +820,7 @@ DPoP consumer fallback 不把 access token 字段追加进 external result v2；
 
 | 客户端分类 | 判定依据 | 用户文案 | 用户可采取的行动 |
 | --- | --- | --- | --- |
-| `cookie-roundtrip-missed` | probe 的 set/check 都成功解码，服务端明确确认随机 Cookie 缺失或不匹配，且 policy 没有其它允许计划 | “当前嵌入环境没有回传 Workshop 登录信息，请在顶层 Workshop 打开此页面。” | 打开精确顶层 Workshop 路径 |
+| `cookie-roundtrip-missed` | probe 的 set/check 都成功解码，服务端明确确认随机 Cookie 缺失或不匹配，且 policy 没有其它允许计划 | “当前酒馆环境无法保存 Workshop 登录状态，请在浏览器中继续使用 Workshop。” | 经宿主打开精确 Workshop 页面，并提供可复制地址 |
 | `verified-host-unsupported` | 经过精确 bridge/source/config 校验的官方宿主明确报告不支持对应 Cookie 能力，且 policy 没有其它允许计划 | “当前宿主不支持嵌入登录，请在顶层 Workshop 打开此页面。” | 打开精确顶层 Workshop 路径，或更新宿主 |
 | `capability-probe/network` | probe `fetch` 在非主动 abort、非 deadline 情况下 reject | “无法连接登录能力检测服务。请检查网络后重试。” | 恢复网络后重试 probe |
 | `capability-probe/deadline-exceeded` | probe 自身的有界 deadline 到达 | “登录能力检测超时。请重试。” | 重新运行 probe |
