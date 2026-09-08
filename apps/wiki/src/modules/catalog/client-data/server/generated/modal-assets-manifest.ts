@@ -13761,10 +13761,10 @@ export const modalAssetsManifest = {
         },
         "叶云娇": {
           "identity": {
-            "revision": "sha256:0a60ec16025740a9b39020f26d5adf7aa6a2b998ec63aaf66bc24bcc1f4d48fc",
+            "revision": "sha256:fa2e1e97ed65329cc39512ac1ee65dc85b034a0bb715ffb1ae67f57c4cce46fd",
             "sourceVersion": "v54"
           },
-          "pathname": "/_daoyuan/catalog-modal/v54/characters/348.0a60ec16025740a9b39020f26d5adf7aa6a2b998ec63aaf66bc24bcc1f4d48fc.json"
+          "pathname": "/_daoyuan/catalog-modal/v54/characters/348.fa2e1e97ed65329cc39512ac1ee65dc85b034a0bb715ffb1ae67f57c4cce46fd.json"
         },
         "叶倾心": {
           "identity": {
