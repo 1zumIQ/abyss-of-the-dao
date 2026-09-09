@@ -94,12 +94,12 @@ describe('published Registry final CDN responses', () => {
     expect(await response.text()).not.toContain('private details');
   });
 
-  it('keeps artifact and opening directory authorization ahead of their handlers', async () => {
-    for (const path of [`${releasePath}/artifact`, '/workshop/api/registry/opening-directory']) {
-      const response = await read(path, async () => { throw new Error('protected handler reached'); });
-      expect(response.status).toBe(401);
-      expect(response.headers.get('cache-control')).toContain('no-store');
-    }
+  it('keeps opening directory authorization ahead of its handler', async () => {
+    const response = await read('/workshop/api/registry/opening-directory', async () => {
+      throw new Error('protected handler reached');
+    });
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toContain('no-store');
   });
 });
 

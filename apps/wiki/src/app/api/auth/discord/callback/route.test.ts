@@ -51,6 +51,13 @@ const DPOP_ATTEMPT = encodeBoundDpopAttempt({
   jkt: 'j'.repeat(43),
   legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
 });
+const DPOP_ATTEMPTS = [
+  DPOP_ATTEMPT,
+  encodeBoundDpopAttempt({
+    ...DPOP_ATTEMPT.data,
+    consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  }),
+];
 
 async function externalCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
@@ -94,7 +101,10 @@ async function homepagePopupCallbackRequest(query: Record<string, string>): Prom
   });
 }
 
-async function dpopCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
+async function dpopCallbackRequest(
+  query: Record<string, string>,
+  attempt = DPOP_ATTEMPT,
+): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
@@ -102,7 +112,7 @@ async function dpopCallbackRequest(query: Record<string, string>): Promise<NextR
     surface: 'embed',
     mode: 'dpop',
     returnTo: '/embed/applause',
-    attempt: DPOP_ATTEMPT,
+    attempt,
   }, config);
   const url = new URL('/api/auth/discord/callback', ORIGIN);
   for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
@@ -251,7 +261,21 @@ describe('/api/auth/discord/callback', () => {
     expect(repository.complete).not.toHaveBeenCalled();
   });
 
-  it('stores only a bound persistent grant and writes no session Cookie', async () => {
+  it.each(DPOP_ATTEMPTS)('returns a generic DPoP failure for $data.consumerPolicyId', async (attempt) => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Discord unavailable'));
+
+    const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }, attempt));
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+
+    expect(dpopRepository.complete).toHaveBeenCalledWith(attempt, { ok: false, error: 'failed' });
+    expect(response.status).toBe(400);
+    expect(page.body.textContent).toContain('授权未能完成');
+    expect(page.body.textContent).toContain('返回原页面重试');
+    expect(page.body.textContent).not.toContain('点赞');
+    expect(response.headers.get('set-cookie')).not.toContain('__Host-daoyuan-session=');
+  });
+
+  it.each(DPOP_ATTEMPTS)('stores only a bound grant for $data.consumerPolicyId without a session Cookie', async (attempt) => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
@@ -265,7 +289,7 @@ describe('/api/auth/discord/callback', () => {
         avatar: null,
       }));
 
-    const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }));
+    const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }, attempt));
     const completion = dpopRepository.complete.mock.calls[0]?.[1];
 
     expect(completion).toMatchObject({
@@ -291,7 +315,10 @@ describe('/api/auth/discord/callback', () => {
     });
     expect(claims.exp).toBe((claims.iat as number) + 30 * 24 * 60 * 60);
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('授权已完成，请返回原页面继续点赞');
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    expect(page.body.textContent).toContain('授权已完成');
+    expect(page.body.textContent).toContain('返回原页面继续');
+    expect(page.body.textContent).not.toContain('点赞');
     const setCookie = response.headers.get('set-cookie') ?? '';
     expect(setCookie).not.toContain('__Host-daoyuan-session=');
     expect(setCookie).toContain('Max-Age=0');

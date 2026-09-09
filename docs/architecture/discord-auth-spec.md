@@ -316,6 +316,12 @@ Workshop 下载动作通过 `startConsumerLogin(workshop.artifact-download.v1)` 
 设置页从 `consumerAuthorizations` 展示下载授权及其移除动作，不伪造 profile 或
 完整账户状态；移除复用 facade logout 与持久凭据 generation CAS。
 
+已登记 artifact GET/HEAD 在 Proxy 的 zone 开关检查后交给原资源 handler，不先要求
+完整 Cookie/访问 flag。此 consumer class 不代表匿名访问；Cookie/DPoP、proof replay、
+限流与 Registry 校验仍由下载 owner 执行。其它用户 API 的 Cookie/flag 门禁不变，
+不因携带 Authorization header 获准。DPoP callback 的成功/失败文案描述通用授权，
+不能把所有 consumer 都称为点赞。
+
 IndexedDB 写入成功只证明当前存储上下文接受了凭据，不保证跨原生进程保留。
 WebKit 的第三方 LocalStorage/IndexedDB 可采用临时存储，应用退出后可能消失
 （[WebKit tracking prevention](https://webkit.org/tracking-prevention/)）。记录缺失
