@@ -1,13 +1,97 @@
 ---
 feature: workshop-dpop-consumer
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: codex/workshop-dpop-access
+commits: 5346f4546bc6cf58273f0f4f34b7523ffe1facd7..0cb35701a5a68abe167c8887d5aad665f25ff0a1
 ---
 
 # Workshop restricted DPoP consumer recovery
 
 ## Report
+
+**What was built** — The earlier browser-policy repair made Workshop's artifact
+consumer eligible for DPoP. Actual Preview testing then exposed the remaining
+Cookie-only ingress gate. Exact artifact GET/HEAD now enter the existing Proxy
+zone check and delegate authentication to the existing private artifact handler.
+Its Cookie/DPoP verifier, canonical shape validation, replay protection, limiter,
+Registry checks and short-lived object capability remain authoritative. Other
+methods and high-risk user paths retain the Cookie/access-flag gate.
+
+DPoP callback success/failure text now describes authorization generically for
+both registered consumers. The production repair adds one route class/branch and
+two text replacements; no new verifier, token format, dependency, native workaround
+or parallel login state machine. Existing crypto fixtures were extracted for
+reuse by a middleware-to-handler integration regression. Independent review passed
+spec compliance, correctness/security, consistency and complexity proportionality.
+
+**Verification** — The regression was first observed failing with the old Proxy:
+valid DPoP GET/HEAD returned 401 before the resource handler. After the repair,
+actual vinext middleware composition and real Cookie/DPoP verification pass,
+including replay, missing/invalid/wrong-policy credentials, method-bound HEAD,
+zone-off rejection and Cookie parity with continued authoring flag denial.
+
+| Command / check | Observed result |
+| --- | --- |
+| Focused Proxy + artifact integration + cache admission + DPoP suites | PASS: 159 tests before the additional Cookie parity case; final full check below includes parity |
+| `pnpm --filter @daoyuan/wiki exec vitest run src/app/api/auth/discord/callback/route.test.ts` | PASS: 9 tests, both consumers' success/failure and no session Cookie |
+| `pnpm validate:module-boundaries` | PASS: 3984 production sources |
+| `pnpm check` | PASS: 56 tasks; Wiki 1715 passed/34 skipped, Workshop 4582 passed/550 files; type/lint and both workflow runtimes included |
+| `pnpm build:cloudflare` | PASS: 5 tasks, exit 0; final cache I/O warning observed, no failed build task; actual cloud builds also succeeded |
+| `pnpm build:vercel` | PASS: 5 tasks, exit 0 |
+| Implementation `check:affected` commit hook | PASS: 35 tasks |
+| `git push origin HEAD:dev-cf` / required `verify:local` hook | PASS: remote advanced 5346f4546 to 0cb35701a; audit/full checks/schema/WASM/both builds and required browser suites completed |
+| Cloudflare exact-commit Preview builds | PASS: Workshop 2026-09-09 18:34:52 UTC, Wiki 18:36:44 UTC, both 0cb35701a |
+| Independent code and subsequent rollout-evidence review | PASS: T4–T6, no unresolved Critical findings |
+
+The actual operator test used the iPhone 17 Pro **simulator**, iOS 26.5 and installed
+TauriTavern 2.2.0. The parent remained `tauri://localhost`, with Preview script
+`20260909171354-8976e43` and `https://preview.example.com` in the original
+Workshop iframe. No script runtime changed in this correction, so that already
+published script was reused. Previous authorization was cleared through the real
+settings action (204), then the download preparation for “示例自定义角色 MOD” v1.0.2
+started fresh real Discord OAuth. The callback showed the new generic completion
+text; no OAuth or resource fixture was used in this run.
+
+| Actual request / state | Result |
+| --- | --- |
+| Original iframe Cookie availability | `navigator.cookieEnabled=false`; probe issue/confirm requests completed without Cookie |
+| DPoP attempt | 201 |
+| Real Discord authorization and Preview callback | Successful; returned to the original TauriTavern iframe |
+| Token exchange, request 0.117248 | 200, DPoP proof present, no Cookie |
+| Artifact capability GET, request 0.117350 | 200; Authorization scheme DPoP and proof present, no Cookie |
+| Private R2 artifact.dymod GET, request 0.118763 | 200; Content-Length 19804; no Cookie, Authorization or DPoP header sent to R2 |
+| Download processing / application preparation | Enabled “确认应用到 SillyTavern”; locked preview reports 2 adjustments / 9 changed entries |
+| Final application | Not clicked; no claim of writing the MOD into the character card |
+
+The actual response times were 18:48:59 UTC for token exchange, 18:49:03 UTC for
+artifact capability and 18:49:04 UTC for R2 download on 2026-09-09 (2026-09-10 local).
+Raw sanitized observations remain in `/tmp/daoyuan-preview-real-auth-network-fixed.jsonl`;
+selected evidence and final UI observation are in
+`/tmp/daoyuan-dpop-access-preview-verification.json`. No Cookie/token/grant/private
+key or signed-URL query was logged. The observer is disconnected and the user's
+TauriTavern is left at application confirmation.
+
+The simulator stopped before the new OAuth run; the same device/app was restarted
+without clearing app data. Appium's default pause-on-start also held initial Worker
+startup during observation: detaching let role reading finish, then the observer
+used `Target.setPauseOnStart=false`. Neither action changed WebKit's Cookie or
+tracking policy. This is not physical-device validation or proof that a newly
+issued grant survives a native cold restart; WebKit's ephemeral third-party IDB
+limitation remains. Production was not deployed.
+
+**Journey log**
+
+1. Wiki-surface tests hid the original Workshop DPoP policy omission; the real
+   Workshop surface is required in consumer-flow coverage.
+2. OAuth/token success does not prove resource access. The first actual iOS run
+   reached token 200 but artifact 401 because middleware ran before the verifier.
+3. Delegate registered resource authentication to its owner; do not duplicate
+   cryptographic verification or trust the presence of an Authorization header.
+4. A real vinext middleware→handler regression caught the missing connection,
+   while preserving the existing cryptographic and high-risk refusal tests.
+5. Native diagnostic tooling can pause Worker startup, and third-party IDB may be
+   ephemeral. Separate observation effects and storage limits from product defects.
 
 ## [S1] Problem
 
@@ -95,6 +179,6 @@ existing crypto and middleware test fixtures and avoid a parallel auth framework
 
 ## Tasks
 
-- [ ] T4: Correct artifact ingress classification and owning access documentation — acceptance: exact GET/HEAD delegate to existing consumer authentication after zone checking; other methods/routes retain the Cookie/flag gate. (covers: S4)
-- [ ] T5: Correct callback copy and compose end-to-end regression coverage — acceptance: both registered consumers receive accurate callback instructions; real DPoP verification through middleware succeeds only for authorized artifact requests, with disabled/invalid/replay cases rejected. (covers: S4; depends: T4)
-- [ ] T6: Verify, independently review, and repeat Preview acceptance — acceptance: relevant checks/builds and complexity review pass; authorized Preview rollout and actual iOS download outcome are recorded without masking a remaining blocker. (covers: S2, S4; depends: T5)
+- [x] T4: Correct artifact ingress classification and owning access documentation — acceptance: exact GET/HEAD delegate to existing consumer authentication after zone checking; other methods/routes retain the Cookie/flag gate. (covers: S4)
+- [x] T5: Correct callback copy and compose end-to-end regression coverage — acceptance: both registered consumers receive accurate callback instructions; real DPoP verification through middleware succeeds only for authorized artifact requests, with disabled/invalid/replay cases rejected. (covers: S4; depends: T4)
+- [x] T6: Verify, independently review, and repeat Preview acceptance — acceptance: relevant checks/builds and complexity review pass; authorized Preview rollout and actual iOS download outcome are recorded without masking a remaining blocker. (covers: S2, S4; depends: T5)
