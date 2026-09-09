@@ -20,7 +20,6 @@ import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
 } from './useWorkshopBrowserAuth';
-import { WorkshopTopLevelRecovery } from './WorkshopTopLevelRecovery';
 
 export type WorkshopLoginActionProps = Readonly<{
   children?: ReactNode;
@@ -93,12 +92,6 @@ export function WorkshopLoginAction({
         <p className="c-settings-account__error" role="alert">
           {presentation.message}
         </p>
-      ) : null}
-      {presentation?.actions.includes('open-top-level-workshop') ? (
-        <WorkshopTopLevelRecovery
-          className={className}
-          returnTo={safeReturnTo}
-        />
       ) : null}
     </>
   );

@@ -297,7 +297,7 @@ Probe 只在现有 credential 验证失败、且用户明确发起新的登录�
 | 普通浏览器 Wiki iframe | 可回传的 embed Cookie；可用时通过 Storage Access 采用 primary 并同步当前上下文 | 同左，不自动使用 DPoP |
 | Tauri Wiki iframe | 可回传的 embed Cookie | 可回传的 embed Cookie；不能回传时可选择已登记 DPoP plan |
 | Workshop 顶层 | primary Cookie only | primary Cookie；顶层不因 Patch 1 主动选择 DPoP |
-| Workshop Tavern iframe | 可回传的 embed Cookie；不能回传时提示错误并要求打开精确顶层 Workshop 路径；管理入口始终打开新的顶层页面 | 可回传的 embed Cookie；Patch 1 目标仅允许 `workshop.artifact-download.v1` 在不能回传时选择 DPoP |
+| Workshop Tavern iframe | 可回传的 embed Cookie；不能回传时显示错误并保留原登录入口，不提供离开 Tavern 的恢复按钮；管理入口始终打开新的顶层页面 | 可回传的 embed Cookie；Patch 1 目标仅允许 `workshop.artifact-download.v1` 在不能回传时选择 DPoP |
 
 公开数据不需要 AuthPlan。Workshop Registry、ReleaseDocument、公开图片、本地
 Registry 验签、LocalSnapshot、预览和求解继续匿名。当前运行时的 `.dymod`
@@ -315,7 +315,7 @@ Cookie 能回传
 Cookie 不能回传
 ├─ 公开内容 → 继续匿名访问
 ├─ 已登记的普通 consumer API → 改走 DPoP
-└─ 创作、审核、发布、管理员 → DPoP 禁止，提示报错并要求用户改用顶层 Workshop
+└─ 创作、审核、发布、管理员 → DPoP 禁止，提示当前环境无法完成登录，保留原登录入口
 ```
 
 `Cookie 能回传` 是 operational capability，不是 CHIPS 安全证明。无论浏览器实际保存的是 Partitioned Cookie 还是忽略该属性后的普通第三方 Cookie，同一 Wiki session JWE 都可以生成完整 Workshop Discord principal；它本身不授予 Workshop 角色，实际权限仍由每次请求的 profile/RBAC 检查决定。
@@ -395,8 +395,13 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 4. capability 与后续 `open-external-auth` 都是严格的 current-only external Auth **Envelope v2**，即 `{ schemaVersion: 2, data: ... }`。iframe 只接受 `event.source === window.parent` 且可解码的 capability；父 runtime 只接受精确 frame window、DaoYuan origin、当前 `bridgeId` 与 URL policy 全部匹配的打开请求。
 5. WebKit 如果把父 origin 序列化为 `null`，iframe 可仅对该已验证父 window 使用 `targetOrigin='*'`；父侧仍要求来自 DaoYuan iframe 的精确、非 `null` origin，并执行全部 bridge 与 URL 校验。
 
-Workshop 的“在浏览器中继续使用 Workshop”恢复入口复用同一个宿主 bridge 的注册、来源校验和
-撤销生命周期。它使用独立的 `workshopAuthRecoveryCodec` Envelope v1：宿主发送
+2026-09-09 起，Workshop 的设置弹窗和页面登录入口移除“在浏览器中继续使用 Workshop”
+按钮及复制地址区域。嵌入登录失败时保留原因提示和原登录入口，不再引导用户离开 Tavern。
+这取代此前将顶层 Workshop 作为嵌入 Cookie 不可用时的 UI 降级出口；Cookie 探测和登录策略不变。
+
+已经发布的旧页面可能继续使用恢复导航，因此本次仅删除当前 UI，不删除其宿主协议处理。
+历史恢复入口复用同一个宿主 bridge 的注册、来源校验和撤销生命周期，使用独立的
+`workshopAuthRecoveryCodec` Envelope v1：宿主发送
 `workshop-recovery-capability`（同一 `bridgeId`），iframe 只在明确点击后发送
 `open-workshop`（`bridgeId` 与 canonical relative `returnTo`）。宿主从已登记的 DaoYuan
 origin 构造绝对地址，仅接纳 `/workshop` 与 `/workshop/**` 页面，拒绝 `/workshop/api/**`、
@@ -820,8 +825,8 @@ DPoP consumer fallback 不把 access token 字段追加进 external result v2；
 
 | 客户端分类 | 判定依据 | 用户文案 | 用户可采取的行动 |
 | --- | --- | --- | --- |
-| `cookie-roundtrip-missed` | probe 的 set/check 都成功解码，服务端明确确认随机 Cookie 缺失或不匹配，且 policy 没有其它允许计划 | “当前酒馆环境无法保存 Workshop 登录状态，请在浏览器中继续使用 Workshop。” | 经宿主打开精确 Workshop 页面，并提供可复制地址 |
-| `verified-host-unsupported` | 经过精确 bridge/source/config 校验的官方宿主明确报告不支持对应 Cookie 能力，且 policy 没有其它允许计划 | “当前宿主不支持嵌入登录，请在顶层 Workshop 打开此页面。” | 打开精确顶层 Workshop 路径，或更新宿主 |
+| `cookie-roundtrip-missed` | probe 的 set/check 都成功解码，服务端明确确认随机 Cookie 缺失或不匹配，且 policy 没有其它允许计划 | “当前酒馆环境无法保存 Workshop 登录状态，暂时无法完成登录。” | Workshop 仅显示错误，保留原登录入口 |
+| `verified-host-unsupported` | 经过精确 bridge/source/config 校验的官方宿主明确报告不支持对应 Cookie 能力，且 policy 没有其它允许计划 | “当前宿主不支持嵌入登录。” | 更新宿主后重试 |
 | `capability-probe/network` | probe `fetch` 在非主动 abort、非 deadline 情况下 reject | “无法连接登录能力检测服务。请检查网络后重试。” | 恢复网络后重试 probe |
 | `capability-probe/deadline-exceeded` | probe 自身的有界 deadline 到达 | “登录能力检测超时。请重试。” | 重新运行 probe |
 | `capability-probe/server-unavailable` | probe 返回 `5xx` | “登录能力检测服务暂时不可用。请稍后重试。” | 稍后重试 probe |

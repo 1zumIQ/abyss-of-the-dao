@@ -1,10 +1,6 @@
 'use client';
 
 import {
-  type AuthRecoveryAction,
-  type BrowserAuthLoginResult,
-} from '@daoyuan/auth/browser';
-import {
   DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -15,13 +11,11 @@ import {
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import {
-  useCallback,
   useEffect,
   useState,
 } from 'react';
 
 import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
-import { WorkshopTopLevelRecovery } from './WorkshopTopLevelRecovery';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -48,46 +42,32 @@ export function WorkshopAccountSettingsDialog({
 }: WorkshopAccountSettingsDialogProps) {
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const [error, setError] = useState<string | undefined>(initialError);
-  const [recoveryActions, setRecoveryActions] = useState<
-    readonly AuthRecoveryAction[]
-  >([]);
   const [logoutPending, setLogoutPending] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
-
-  const applyFailure = useCallback((
-    result: Extract<BrowserAuthLoginResult, { kind: 'failure' }>,
-  ) => {
-    setError(result.presentation.message);
-    setRecoveryActions(result.presentation.actions);
-  }, []);
 
   useEffect(() => {
     return facade.subscribeLoginResults((result) => {
       switch (result.kind) {
         case 'authenticated':
           setError(undefined);
-          setRecoveryActions([]);
           if (consumerPolicyId) onConsumerAuthorized?.();
           return;
         case 'authorized':
           if (result.authorization.consumerPolicyId !== consumerPolicyId) return;
           setError(undefined);
-          setRecoveryActions([]);
           onConsumerAuthorized?.();
           return;
         case 'failure':
-          applyFailure(result);
+          setError(result.presentation.message);
           return;
         case 'user-cancelled':
           setError(result.presentation.message);
-          setRecoveryActions(result.presentation.actions);
           return;
         case 'redirected':
           return;
       }
     });
   }, [
-    applyFailure,
     consumerPolicyId,
     facade,
     onConsumerAuthorized,
@@ -109,7 +89,6 @@ export function WorkshopAccountSettingsDialog({
       }
       if (result.kind === 'failure') {
         setError(result.presentation.message);
-        setRecoveryActions(result.presentation.actions);
       }
     });
     return () => {
@@ -125,17 +104,14 @@ export function WorkshopAccountSettingsDialog({
   async function logout(): Promise<void> {
     setLogoutPending(true);
     setError(undefined);
-    setRecoveryActions([]);
     const result = await facade.logout();
     if (result.kind === 'failure') {
       setError(result.presentation.message);
-      setRecoveryActions(result.presentation.actions);
     }
     setLogoutPending(false);
   }
 
   const session = snapshot.session;
-  const showTopLevelRecovery = recoveryActions.includes('open-top-level-workshop');
 
   return (
     <AccountSettingsDialog
@@ -162,16 +138,9 @@ export function WorkshopAccountSettingsDialog({
         : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
       privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
       error={error}
-      errorAction={showTopLevelRecovery ? (
-        <WorkshopTopLevelRecovery
-          className="c-settings-account__action c-settings-account__action--primary"
-          returnTo={safeReturnTo}
-        />
-      ) : undefined}
       logoutPending={logoutPending}
       onLogin={() => {
         setError(undefined);
-        setRecoveryActions([]);
         if (consumerPolicyId) {
           facade.startConsumerLogin(consumerPolicyId, {
             returnTo: safeReturnTo,
