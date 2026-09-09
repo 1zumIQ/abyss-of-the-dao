@@ -183,6 +183,20 @@ function bootstrapUrl(variant = 'current', query = ''): string {
   return `${origin}/${variant}/daoyuan-workshop.js${query}`;
 }
 
+async function destroyScriptRunners(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelectorAll('iframe[data-js-slash-runner]')
+      .forEach((runner) => runner.remove());
+    // JS-Slash-Runner disposes source-owned subscriptions with its iframe.
+    // All source frames are gone here, so the host adapter drops their callbacks.
+    const fixture = Reflect.get(window, '__workshopTavernFixture') as
+      TavernFixture & { listeners: Map<string, Set<(...args: unknown[]) => void>> };
+    fixture.listeners.clear();
+    delete fixture.slashCommands.dymod;
+  });
+  await expect(page.locator('iframe[data-js-slash-runner]')).toHaveCount(0);
+}
+
 async function expectRecoveryFromBothActions(page: Page): Promise<void> {
   const notice = page.getByRole('alert').filter({ hasText: recoveryFragment });
   await expect(notice).toBeVisible();
@@ -295,6 +309,55 @@ test('conflicting inflight bootstrap cannot replace the first bridge or load a c
       | BrowserRuntime | undefined;
     return runtime?.lifecycle.registration.releaseId;
   })).toBe(currentRelease);
+});
+
+test('destroying the initiating iframe during load gives the next runner bounded recovery', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?delayed=destroyed-runner'));
+  await expect.poll(() => controllerRequests.length).toBe(1);
+  await page.evaluate(() => {
+    Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'));
+  });
+  await destroyScriptRunners(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?replacement-runner=1'), {
+    newRunner: true,
+  });
+  await page.getByRole('button', { name: '运行 /dymod' }).click();
+
+  // Use native browser time: installing a virtual clock before destroying the
+  // first realm could keep its cancelled timers alive and conceal this defect.
+  await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
+    .toBeVisible({ timeout: 22_000 });
+  await expectRecoveryFromBothActions(page);
+  expect(controllerRequests).toHaveLength(1);
+  expect(await page.evaluate(() => Reflect.get(window, '__initialBridge')
+    === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
+  expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
+    .toBe(false);
+  await page.screenshot({ path: testInfo.outputPath('destroyed-runner-recovery.png') });
+
+  // The timed-out HTTP import is not cancelled. Even after its late response,
+  // another runner must retain the uncertain owner and refuse a second load.
+  const lateResponse = page.waitForResponse((response) => (
+    response.url().includes('daoyuan-workshop-controller.js?delayed=destroyed-runner')
+  ));
+  releaseDelayedController?.();
+  await (await lateResponse).finished();
+  await page.getByRole('alert').getByRole('button', { name: '关闭通知' }).click();
+  await destroyScriptRunners(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?replacement-runner=2'), {
+    newRunner: true,
+  });
+  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: recoveryFragment }))
+    .toBeVisible({ timeout: 22_000 });
+  await expectRecoveryFromBothActions(page);
+  expect(controllerRequests).toHaveLength(1);
+  expect(await page.evaluate(() => Reflect.get(window, '__initialBridge')
+    === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
+  expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
+    .toBe(false);
 });
 
 test('a controller bundle with a different release is never published as current', async ({ page }) => {
