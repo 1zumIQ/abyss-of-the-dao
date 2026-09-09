@@ -795,6 +795,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@daoyuan/verification':
+        specifier: workspace:*
+        version: link:../../tooling/verification
       '@eslint/compat':
         specifier: 'catalog:'
         version: 2.1.0(eslint@9.39.5(jiti@2.7.0))

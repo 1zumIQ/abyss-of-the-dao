@@ -136,6 +136,7 @@
     "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/verification": "workspace:*",
     "@eslint/compat": "catalog:",
     "@eslint/eslintrc": "catalog:",
     "@next/env": "catalog:",
