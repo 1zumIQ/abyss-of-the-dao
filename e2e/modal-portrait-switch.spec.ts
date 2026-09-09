@@ -146,6 +146,104 @@ async function tap(page: Page, target: Locator) {
   }
 }
 
+for (const viewport of [MOBILE_VIEWPORT, { width: 1_280, height: 900 }]) {
+  test(`portrait fullscreen preview stays centered across loading and selection at ${viewport.width}px`, async ({ page }) => {
+    const name = '许千寻';
+    const dialog = await openTargetModal(page, viewport, name);
+    const trigger = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+    const preview = page.getByRole('dialog', { name: `${name} 图片预览` });
+    const image = preview.getByRole('img', { name, exact: true });
+    const runtimeErrors: string[] = [];
+    page.on('pageerror', (error) => runtimeErrors.push(error.message));
+
+    async function activatePixels(target: Locator) {
+      if (viewport.width === MOBILE_VIEWPORT.width) {
+        await tap(page, target);
+      } else {
+        const box = await readBox(target, 'preview image');
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      }
+    }
+
+    async function expectCenteredPixels() {
+      await expect.poll(() => preview.locator('img').evaluateAll((images) => {
+        const visible = images.filter((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0
+          && Number(getComputedStyle(img).opacity) > 0);
+        if (!visible.length) return false;
+        return visible.every((img) => {
+          const box = img.getBoundingClientRect();
+          return Math.abs(box.x + box.width / 2 - window.innerWidth / 2) < 2
+            && Math.abs(box.y + box.height / 2 - window.innerHeight / 2) < 2;
+        });
+      })).toBe(true);
+    }
+
+    await trigger.click();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => (
+      img.complete && img.naturalWidth > 0
+    ))).toBe(true);
+    await expectCenteredPixels();
+    await preview.getByRole('button', { name: '关闭预览' }).click();
+    await expect(preview).toBeHidden();
+
+    let releaseOriginals!: () => void;
+    const originalsReleased = new Promise<void>((resolve) => { releaseOriginals = resolve; });
+    await page.route('https://cdn.daoyuan.mayuworld.com/**', async (route) => {
+      await originalsReleased;
+      await route.continue();
+    });
+    try {
+      await dialog.getByRole('button', { name: '第 2 张立绘' }).click();
+      await trigger.click();
+      await expectCenteredPixels();
+      await page.screenshot({ path: `/tmp/modal-preview-pending-${viewport.width}.png` });
+
+      // Activate the visible backing while the original is still pending. Its
+      // interactive original layer must occupy the same visual position.
+      const backing = preview.locator('img').filter({ visible: true }).first();
+      await activatePixels(backing);
+      await expect(preview.getByText(/拖拽移动图片/)).toBeVisible();
+      if (viewport.width !== MOBILE_VIEWPORT.width) {
+        await image.evaluate(async (element) => {
+          await Promise.all(element.getAnimations().map((animation) => animation.finished));
+        });
+        const beforePan = await readBox(image, 'zoomed image');
+        await page.mouse.move(viewport.width / 2, viewport.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(viewport.width / 2 + 40, viewport.height / 2 + 30, { steps: 3 });
+        await page.mouse.up();
+        const afterPan = await readBox(image, 'panned image');
+        expect(afterPan.x).toBeGreaterThan(beforePan.x);
+        expect(afterPan.y).toBeGreaterThan(beforePan.y);
+      }
+      await activatePixels(backing);
+      await expect(preview.getByText(/轻触图片放大/)).toBeVisible();
+      await expectCenteredPixels();
+      releaseOriginals();
+      await expect.poll(() => image.evaluate((img: HTMLImageElement) => (
+        img.complete && img.naturalWidth > 0
+      ))).toBe(true);
+      await expectCenteredPixels();
+      await page.screenshot({ path: `/tmp/modal-preview-loaded-${viewport.width}.png` });
+      await preview.getByRole('button', { name: '关闭预览' }).click();
+      await expect(preview).toBeHidden();
+      await expect(trigger).toBeFocused();
+
+      await dialog.getByRole('switch', { name: /使用.+立绘/ }).click();
+      await trigger.click();
+      await expectCenteredPixels();
+      expect(runtimeErrors).toEqual([]);
+      await preview.getByRole('button', { name: '关闭预览' }).click();
+      await expect(preview).toBeHidden();
+      await trigger.click();
+      await expectCenteredPixels();
+    } finally {
+      releaseOriginals();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}
+
 async function drag(page: Page, start: Locator, target: Locator) {
   const [startBox, targetBox] = await Promise.all([
     readBox(start, 'drag start'),

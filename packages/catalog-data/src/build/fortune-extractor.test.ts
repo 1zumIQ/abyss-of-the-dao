@@ -87,7 +87,7 @@ describe('fortune extractor', () => {
   });
 
   it('extracts the full current v52 fortune library from the source card', () => {
-    const source = JSON.parse(fs.readFileSync('data/catalog/versions/v52/source.json', 'utf8')) as unknown;
+    const source = JSON.parse(fs.readFileSync('data/cards/5.2.0/source.json', 'utf8')) as unknown;
     const data = buildFortuneData(source, new Date('2026-07-03T00:00:00.000Z'), 'v52');
 
     expect(data.stats.fortuneCount).toBe(749);

@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { openingDraftSchema } from '@daoyuan/catalog/opening/rules';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 export const openingTargetSchema = z.object({
   avatar: z.string().min(1).max(1024), chatId: z.string().min(1).max(1024),
-  characterName: z.string().min(1).max(1024), coreVersion: z.enum(['5.2.0', '5.3.0']),
+  characterName: z.string().min(1).max(1024), coreVersion: z.enum(OPENING_CORE_VERSIONS),
   cardManifestHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
   messageId: z.literal(0), swipeId: z.number().int().min(0).max(1000),
 });

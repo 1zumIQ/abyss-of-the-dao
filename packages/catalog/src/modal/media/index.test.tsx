@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
@@ -28,12 +28,11 @@ function renderImage(request: ModalMediaRenderRequest<TestImage>) {
         request.onLoad();
       }}
       onError={request.onError}
-      onMouseDown={request.onMouseDown}
-      onMouseMove={request.onMouseMove}
-      onMouseUp={request.onMouseUp}
-      onTouchStart={request.onTouchStart}
-      onTouchMove={request.onTouchMove}
-      onTouchEnd={request.onTouchEnd}
+      onPointerDown={request.onPointerDown}
+      onPointerMove={request.onPointerMove}
+      onPointerUp={request.onPointerUp}
+      onPointerCancel={request.onPointerCancel}
+      onLostPointerCapture={request.onLostPointerCapture}
     />
   );
 }
@@ -101,6 +100,36 @@ describe('ModalMedia', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
     expect(screen.getByRole('img', { name: '第二张' })).toBeInTheDocument();
+  });
+
+  it.each(['mouse', 'touch'])('handles %s preview gestures once and cancels interrupted gestures', (pointerType) => {
+    renderMedia();
+    fireEvent.click(screen.getByRole('button', { name: '预览 第一张 大图' }));
+    const preview = screen.getByRole('dialog', { name: '第一张 图片预览' });
+    const image = within(preview).getByRole('img', { name: '第一张' });
+    const pointer = { pointerId: 1, pointerType, isPrimary: true, button: 0, clientX: 100, clientY: 100 };
+
+    fireEvent.pointerDown(image, pointer);
+    fireEvent.pointerUp(image, pointer);
+    // Browsers may synthesize compatibility mouse events after touch input.
+    fireEvent.mouseDown(image, pointer);
+    fireEvent.mouseUp(image, pointer);
+    expect(within(preview).getByText(/拖拽移动图片/)).toBeInTheDocument();
+
+    fireEvent.pointerDown(image, pointer);
+    fireEvent.pointerCancel(image, pointer);
+    fireEvent.pointerUp(image, pointer);
+    expect(within(preview).getByText(/拖拽移动图片/)).toBeInTheDocument();
+
+    fireEvent.pointerDown(image, pointer);
+    fireEvent.pointerUp(image, pointer);
+    expect(within(preview).getByText(/轻触图片放大/)).toBeInTheDocument();
+
+    fireEvent.pointerDown(image, pointer);
+    fireEvent.pointerUp(image, { ...pointer, clientX: 20 });
+    expect(screen.getByRole('dialog', {
+      name: `${pointerType === 'touch' ? '第二张' : '第一张'} 图片预览`,
+    })).toBeInTheDocument();
   });
 
   it('keeps the preview open until a close action is requested', () => {

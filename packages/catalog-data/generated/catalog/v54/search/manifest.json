@@ -8,19 +8,19 @@
       "rankingFingerprint": "catalog-ranking:v3:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-09-08T12:00:09.000Z",
+    "generatedAt": "2026-09-08T12:00:12.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:bce6049931a2877228293af8fd8af1d3de954ac880405cba24f238173ada43ad"
+            "sha256": "sha256:34977a18cdc73314b120eb94279f6bddb4e9050bbe6aa628e3a0badb5a58c8fa"
           },
           "orama": {
-            "sha256": "sha256:3a1248fbdfb437831ce33e20e7f915b5a1fa3c22cda7aabd593d2894baaded54"
+            "sha256": "sha256:7008bc49a2692851e3b56c32922e7bc8096fba7f90f41df6181b74e16cb222bd"
           }
         },
         "documentCount": 197,
-        "documentSetHash": "sha256:9b40e4e81f052d9e7e9be21b1b702c2c606ee92b6a4d4ee353d192ee5a047198"
+        "documentSetHash": "sha256:f3d912a28936326a02acdf76c0e0b858cd1c57c2ff5d63507628d555b0ffefdc"
       },
       "fortunes": {
         "artifacts": {
@@ -47,7 +47,7 @@
         "documentSetHash": "sha256:71b0c9423e52312b0d8edb2bb93dfdb1feb2ecaf7261837de758b92b9bc1476e"
       }
     },
-    "searchRevision": "sha256:8f35aa31fc3b424d740da67bdd99d73bc2b52e09d6a38741c2bb766d155e0e73",
+    "searchRevision": "sha256:3414e4dbe5cec48fa646b8c445215839b61612dc3c24f2afea7d37ae24cf0b13",
     "sourceVersion": "v54"
   },
   "schemaVersion": 1

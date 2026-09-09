@@ -381,7 +381,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop OpeningDirectory 桥／HTTP error | 两条新 lineage 均写 Envelope v1；桥仅 `ready / load / result / error`，load/result/error 带 nonce/requestId；HTTP error 只携带有限 code | 当前只读 v1，未知版本／无效响应不进入草稿；桥检查精确 origin/source 和请求关联，错误或超时失败关闭。旧创建器 Regex、已缓存 iframe 与 Workshop 可混用，未来升级须保留仍可达 v1 reader | `@daoyuan/catalog/opening/bridge` / `registry/ui/client/opening-directory-bridge.ts` / `apps/scripts/src/modules/character-creator/directory/client.ts` |
 | Workshop Registry metadata Queue wake-up | shipped Envelope v1；当前 writer 只发 v1；消息只携带 request correlation 或 reconciliation/continuation kind，持久 FIFO 与失败状态仍由 Registry ledger 拥有 | reader 支持 v1；当前无已发布 pre-v1，未知未来版本失败关闭；后续版本须覆盖 Queue 中仍可投递的 v1 | `apps/workshop/src/modules/registry/domain/metadata-queue-message.ts` |
 | Workshop ReleaseDocument | 新签 v2 build 投影 strict canonical v2，新增内联预设与顺序；重放已签 v1 build 时按原 v1 投影保留不可变 document identity | Workshop 与共享安装 reader 读 v1/v2；先验 raw length/hash，v1 补空预设／顺序后再做 Index release cross-check。Index/history、下载材料与独立安装客户端仍可引用 v1，未知未来版本失败关闭 | `registry/domain/release-document.ts` / `registry/server/publication/release-document-projector.ts` / `@daoyuan/catalog/embed/protocol/workshop-dymod/contracts` |
-| Workshop CardManifest | shipped strict v1；当前 writer 只发 v1；开局预设不修改源卡、内置 entry ID 或 CardManifest | reader 支持 v1；当前无已发布 pre-v1；后续版本必须覆盖 Git producer、数据库与仍可达生成物 | `@daoyuan/catalog-data/workshop-card-manifests` / `registry/domain/snapshot-index.ts` |
+| Workshop CardManifest | shipped strict v1；当前 writer 只发 v1；精确 coreVersion 独立于 Wiki 系列最新输入，source.catalogVersion 仍是系列注记 | reader 支持 v1；保留各历史精确版本与哈希；5.4.0/5.4.2 同属 v54，归属由 Manifest 登记校验；旧 reader 可拒绝其未知的新精确版本 | `@daoyuan/catalog-data/workshop-card-manifests` / `registry/domain/snapshot-index.ts` |
 | Workshop RegistrySnapshotPublicationSource | 新冻结 mutation 写 Envelope v2，release/package 分支携带 Index v2 计数；仅 ID 的 mutation 仍保留原 data 形状 | 读 v1/v2；先验数据库原 source hash，再给历史 release／restored package 计数补 `openingPresets: 0`。发布重试与封存前复核比较归一化后的冻结事实；FIFO ledger、失败重放和 reconciliation 保留原 `sourceEnvelope`／`sourceHash`，不覆盖其 frozen bytes | `registry/domain/snapshot-publication.ts` / `registry/server/publication/drizzle-persistence-requests.ts` / `registry/server/publication/service.ts` |
 | Workshop Registry exact release / package detail / release entries HTTP | 三条响应 lineage 写 Envelope v2；detail 提供预设计数与零依赖合法性，entries 允许纯预设包的空运行库存 | 读 v1/v2；v1 仍按原非空运行内容／正依赖约束验证，detail 读后补 `openingPresets: 0`，entries 保留历史成员。旧响应、缓存页面、外部消费者与滚动部署仍可到达新 reader；未知未来版本失败关闭 | `registry/domain/contracts.ts` |
 | Workshop 其余 Registry HTTP / consumer page projections | package list、release history、release relations、README/assets、directory page、publisher page 等继续写各自 shipped Envelope v1 | reader 支持各自 v1；本次演进不改变未受影响的外层版本，后续须覆盖缓存页面、滚动部署与外部消费者 | `registry/domain/contracts.ts` / `registry/domain/public-index-query.ts` |
@@ -415,7 +415,8 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 ReleaseDocument 内联的是以 entry ID 为键的 content map，value 不重复 ID；共享文件与目录数组
 使用带 entry ID 的正文。目录坐标仅服务于本次目录实例，选用后复制配置，不将坐标、目录正文、
 安装状态或来源版本当成聊天草稿的 durable identity。源码内的原版池和卡身份 JSON 由
-`packages/catalog-data/src/opening` 在构建／模块边界校验并嵌入同一 Regex 产物，不形成独立远端
+`packages/catalog-data/src/opening/build` 按统一游戏版本登记、完整卡源和 CardManifest 定义生成，
+经 contracts 在模块边界校验并嵌入同一 Regex 产物，不形成独立远端
 JSON 或目录缓存 lineage。预设不成为 Tavern inventory、apply plan、snapshot 或 Installation Ledger
 的成员；这些运行安装协议不因预设集合新增版本。
 
@@ -439,6 +440,11 @@ Envelope 与字段引用，真实性来自 Workshop HTTPS API 和精确桥绑定
 metadata drainer 复用同一 mutation 规则重建历史 Index，并要求 canonical hash／byte length
 与持久 plan 完全一致；不能丢弃预设内容来匹配旧格式。原 request、snapshot、Index object
 身份及 source hash 保留，新建计划仍只写 v2，不能用删除或重规划旧 plan 绕过身份校验。
+
+游戏版本登记集中不改变开局三条 durable v1 lineage。私有构建输入从 base/差异补丁改为按
+精确版本的完整快照，数据与读取代码仍同一 Regex bundle 交付，不单独发布这些 JSON；
+当前两版开局池、精确名称、Manifest hash、初始化和 pending 内容语义保持等价，
+不增加历史 JSON 输入 reader。未来删除支持版本仍需先证明其 durable pending 已不可达。
 
 Tavern localStorage 草稿、世界书所有权和消息完成标记是三条独立 durable lineage，不能因为
 同用 `extra.daoyuanOpening` 或由同一 Regex 创建就共用迁移语义。pending 保存冻结输入、原消息／

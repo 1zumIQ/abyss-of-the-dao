@@ -1,12 +1,37 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
 import { createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
+import rawPendingV52 from './fixtures/chat-draft-v1-pending-5.2.0.json';
+import rawPendingV53 from './fixtures/chat-draft-v1-pending-5.3.0.json';
 
 const target = { avatar: 'same-name:card.png', chatId: 'chat:one' };
 afterEach(() => localStorage.clear());
 
 describe('chat-scoped drafts and read-only legacy import', () => {
+  it.each([rawPendingV52, rawPendingV53])('reads frozen v1 pending for $data.pending.target.coreVersion without rewriting stored bytes', (fixture) => {
+    const raw = JSON.stringify(fixture);
+    localStorage.setItem(openingDraftKey(target), raw);
+    const restored = createOpeningDraftStore(localStorage, target).load();
+    expect(restored).toEqual(fixture.data);
+    expect(restored?.pending).not.toBeNull();
+    const pending = restored!.pending!;
+    expect(getOpeningCardIdentity(pending.target.characterName)).toEqual({
+      coreVersion: pending.target.coreVersion, cardManifestHash: pending.target.cardManifestHash,
+    });
+    expect(validateOpeningRandomState(pending.target.coreVersion, pending.values)).toEqual([]);
+    expect(localStorage.getItem(openingDraftKey(target))).toBe(raw);
+  });
+  it.each(['5.1.0', '5.4.0', '5.4.2', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
+    const fixture = structuredClone(rawPendingV53);
+    fixture.data.pending.target.coreVersion = coreVersion;
+    const raw = JSON.stringify(fixture);
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    expect(() => store.load()).toThrow('无法读取');
+    expect(store.raw()).toBe(raw);
+  });
   it('roundtrips local random state and isolates encoded card/chat tuples', () => {
     const first = createOpeningDraftStore(localStorage, target);
     expect(first.load()).toBeNull();

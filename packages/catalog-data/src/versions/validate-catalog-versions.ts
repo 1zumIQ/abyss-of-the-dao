@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import semver from 'semver';
 import ts from 'typescript';
 import { z } from 'zod';
 import {
@@ -11,7 +10,8 @@ import {
 } from '@daoyuan/catalog/versioning';
 import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning/core-version';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
-import { decodeImagesJson } from '../images/portrait-sources';
+import { imageIndexSchemaV2 } from '@daoyuan/catalog/images';
+import { collectDuplicates, validateWikiVersionPolicy } from './validate-version-definitions';
 
 export type CatalogVersionRegistryEntry = {
   key: string;
@@ -148,10 +148,10 @@ export function validateImageDiscoveryInputs(
       errors.push(`Catalog images snapshot is not tracked: ${slash(imagesPath)}`);
     }
     try {
-      decodeImagesJson(
-        JSON.parse(fs.readFileSync(imagesPath, 'utf8')) as unknown,
-        slash(path.relative(projectRoot, imagesPath)),
-      );
+      const imageInput: unknown = JSON.parse(fs.readFileSync(imagesPath, 'utf8'));
+      if (!imageIndexSchemaV2.safeParse(imageInput).success) {
+        errors.push(`${slash(path.relative(projectRoot, imagesPath))} must be a valid ImageIndex v2 document`);
+      }
     } catch (error) {
       errors.push(error instanceof Error ? error.message : `Invalid images snapshot: ${key}`);
     }
@@ -164,87 +164,20 @@ export function validateRegistryAndPolicy(
   registry: readonly CatalogVersionRegistryEntry[],
   policy: CatalogVersionPolicyInput,
 ): string[] {
-  const errors: string[] = [];
-  const keys = registry.map(({ key }) => key);
-  const labels = registry.map(({ label }) => label);
-  const coreVersions = registry.map(({ coreVersion }) => coreVersion);
-  const sourcePaths = registry.map(({ key, sourceFile }) => (
-    path.resolve(projectRoot, 'data', 'catalog', 'versions', key, sourceFile)
-  ));
-
-  collectDuplicates(keys).forEach((key) => errors.push(`Registry key is duplicated: ${key}`));
-  collectDuplicates(labels).forEach((label) => errors.push(`Registry label is duplicated: ${label}`));
-  collectDuplicates(coreVersions).forEach((coreVersion) => (
-    errors.push(`Registry core version is duplicated: ${coreVersion}`)
-  ));
+  const errors = validateWikiVersionPolicy(registry, policy);
+  const sourcePaths = registry.map(({ sourceFile }) => path.resolve(projectRoot, sourceFile));
   collectDuplicates(sourcePaths).forEach((sourcePath) => (
     errors.push(`Registry source path is duplicated: ${sourcePath}`)
   ));
+  const cardsRoot = path.resolve(projectRoot, 'data', 'cards');
 
-  const versionsRoot = path.resolve(projectRoot, 'data', 'catalog', 'versions');
   for (const registration of registry) {
-    if (!/^v\d+$/u.test(registration.key)) {
-      errors.push(`Registry key is invalid: ${registration.key}`);
-    }
-    if (!isCanonicalCoreVersion(registration.coreVersion)) {
-      errors.push(`Registry core version is invalid: ${registration.coreVersion}`);
-    }
-    const versionRoot = path.resolve(versionsRoot, registration.key);
-    const sourcePath = path.resolve(versionRoot, registration.sourceFile);
-    if (!isPathInside(versionRoot, sourcePath)) {
+    const sourcePath = path.resolve(projectRoot, registration.sourceFile);
+    if (path.isAbsolute(registration.sourceFile) || !isPathInside(cardsRoot, sourcePath)) {
       errors.push(
-        `Registry source file escapes its version directory: ${registration.key} ${registration.sourceFile}`,
+        `Registry source file must be package-relative within data/cards: ${registration.key} ${registration.sourceFile}`,
       );
-    }
-  }
-
-  for (let index = 1; index < registry.length; index += 1) {
-    const previous = registry[index - 1]!;
-    const current = registry[index]!;
-    if (
-      isCanonicalCoreVersion(previous.coreVersion)
-      && isCanonicalCoreVersion(current.coreVersion)
-      && semver.compare(previous.coreVersion, current.coreVersion) >= 0
-    ) {
-      errors.push(`Registry must be ordered old-to-new: ${previous.key} precedes ${current.key}`);
-    }
-  }
-
-  const registered = new Set(keys);
-  const published = [...policy.published];
-  collectDuplicates(published).forEach((key) => errors.push(`Policy published key is duplicated: ${key}`));
-
-  let previousRegistryIndex = -1;
-  for (const key of published) {
-    const registryIndex = keys.indexOf(key);
-    if (registryIndex < 0) {
-      errors.push(`Policy publishes an unregistered version: ${key}`);
-      continue;
-    }
-    if (registryIndex <= previousRegistryIndex) {
-      errors.push(`Policy published versions must preserve Registry old-to-new order: ${key}`);
-    }
-    previousRegistryIndex = registryIndex;
-  }
-
-  for (const [name, value] of [
-    ['default', policy.default],
-    ['termIndexLatest', policy.termIndexLatest],
-  ] as const) {
-    if (!registered.has(value)) errors.push(`Policy ${name} is not registered: ${value}`);
-    if (!published.includes(value)) errors.push(`Policy ${name} is not published: ${value}`);
-  }
-
-  for (const registration of registry) {
-    const sourcePath = path.resolve(
-      projectRoot,
-      'data',
-      'catalog',
-      'versions',
-      registration.key,
-      registration.sourceFile,
-    );
-    if (!isFile(sourcePath)) {
+    } else if (!isFile(sourcePath)) {
       errors.push(`Missing Catalog source: ${slash(sourcePath)}`);
     } else {
       errors.push(...validateCatalogSourceCoreVersion(
@@ -375,9 +308,6 @@ function readVersionMapPropertyNames(node: ts.Node): string[] {
     .filter((key): key is string => Boolean(key));
 }
 
-function isCanonicalCoreVersion(value: string): boolean {
-  return /^\d+\.\d+\.\d+$/u.test(value) && semver.valid(value) === value;
-}
 
 function validateCatalogSourceCoreVersion(
   sourcePath: string,
@@ -409,15 +339,6 @@ function validateCatalogSourceCoreVersion(
   return [];
 }
 
-function collectDuplicates(values: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const duplicates = new Set<string>();
-  for (const value of values) {
-    if (seen.has(value)) duplicates.add(value);
-    seen.add(value);
-  }
-  return [...duplicates];
-}
 
 function readObjectExportKeys(pathname: string, exportName: string): string[] | undefined {
   const sourceFile = ts.createSourceFile(
@@ -485,8 +406,7 @@ function listProductionSourceFiles(root: string): string[] {
 }
 
 function isVersionFactOwner(relative: string): boolean {
-  return relative === 'packages/catalog/src/versioning/registry.ts'
-    || relative === 'packages/catalog/src/versioning/policy.ts';
+  return relative === 'packages/catalog/src/versioning/definitions.ts';
 }
 
 function isCapabilityDecisionNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CARD_MANIFEST_SCHEMA_VERSION,
   cardManifestCodec,
-} from './contracts';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 describe('CardManifest current envelope', () => {

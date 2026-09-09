@@ -152,7 +152,7 @@ type CatalogArtifactData = CharacterData;
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
   const { sourceFile } = getCatalogVersionRegistration(version);
-  return path.join(packageRoot, 'data', 'catalog', 'versions', version, sourceFile);
+  return path.join(packageRoot, sourceFile);
 }
 
 export function getDatasetManifestOutputPath(): string {

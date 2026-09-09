@@ -44,12 +44,11 @@ export function WikiModalMediaImage<ImageSource extends ManagedImageAsset>({
       onPresentationReady={request.onPresentationReady}
       onLoad={request.onLoad}
       onError={request.onError}
-      onMouseDown={request.onMouseDown}
-      onMouseMove={request.onMouseMove}
-      onMouseUp={request.onMouseUp}
-      onTouchStart={request.onTouchStart}
-      onTouchMove={request.onTouchMove}
-      onTouchEnd={request.onTouchEnd}
+      onPointerDown={request.onPointerDown}
+      onPointerMove={request.onPointerMove}
+      onPointerUp={request.onPointerUp}
+      onPointerCancel={request.onPointerCancel}
+      onLostPointerCapture={request.onLostPointerCapture}
     />
   );
 }

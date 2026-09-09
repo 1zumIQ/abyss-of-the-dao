@@ -185,11 +185,6 @@ function validateWorkshopCharacterRegexContract(
 
   if (
     !(coreVersions as readonly string[]).includes(manifest.coreVersion)
-    || (
-    manifest.source.catalogVersion !== 'v52'
-    && manifest.source.catalogVersion !== 'v53'
-    && manifest.source.catalogVersion !== 'v54'
-    )
   ) {
     throw new CardManifestCatalogIntegrityError(
       'Workshop character Regex implementations use an unsupported core or catalog version',

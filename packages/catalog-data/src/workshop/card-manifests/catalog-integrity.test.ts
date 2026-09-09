@@ -10,12 +10,12 @@ import {
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
   validateCardManifestCatalogTargetIntegrity,
-} from './catalog-integrity';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import {
   cardManifestCodec,
   type CardManifestDataV1,
-} from './contracts';
-import publishedV52Manifest from './published-manifests/v52';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import publishedV52Manifest from './published-manifests/5.2.0';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 const bridgeNode = {

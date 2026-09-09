@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { catalogDataPath } from '@daoyuan/catalog-data/paths';
+import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
 import {
-  CARD_MANIFEST_CATALOG_VERSIONS,
-  type CardManifestCatalogVersion,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+  CARD_MANIFEST_CORE_VERSIONS,
+  type CardManifestCoreVersion,
+} from '@daoyuan/catalog/versioning/cards';
 import { cardSourceJsonSchema } from './source-builder';
 import { BUILTIN_ENTRY_REGISTRY } from './builtin-entry-registry';
 
@@ -97,7 +97,7 @@ type CandidateIdentity = {
   kind: 'worldbook' | 'character' | 'regex';
   componentId: string;
   occurrences: Array<Readonly<{
-    catalogVersion: CardManifestCatalogVersion;
+    coreVersion: CardManifestCoreVersion;
     sourceLocator: SourceLocator;
   }>>;
 };
@@ -182,9 +182,9 @@ function locatorKey(locator: SourceLocator): string {
   return [locator.sourceType, locator.sourceId, locator.sourceName].join(':');
 }
 
-function readSource(catalogVersion: CardManifestCatalogVersion) {
+function readSource(coreVersion: CardManifestCoreVersion) {
   const rawSource: unknown = JSON.parse(fs.readFileSync(
-    catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`),
+    catalogDataCardSourcePath(coreVersion),
     'utf8',
   ));
   return cardSourceJsonSchema.parse(rawSource);
@@ -198,7 +198,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
   )));
 
   const addOccurrence = (
-    catalogVersion: CardManifestCatalogVersion,
+    coreVersion: CardManifestCoreVersion,
     sourceLocator: SourceLocator,
     classification: Readonly<{
       kind: CandidateIdentity['kind'];
@@ -220,7 +220,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
       ) {
         throw new Error(`Candidate identity changed across versions: ${identityKey}`);
       }
-      existingIdentity.occurrences.push({ catalogVersion, sourceLocator });
+      existingIdentity.occurrences.push({ coreVersion, sourceLocator });
       return;
     }
 
@@ -235,19 +235,19 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
       entryId,
       kind,
       componentId,
-      occurrences: [{ catalogVersion, sourceLocator }],
+      occurrences: [{ coreVersion, sourceLocator }],
     });
   };
 
-  for (const catalogVersion of CARD_MANIFEST_CATALOG_VERSIONS) {
-    const source = readSource(catalogVersion);
+  for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
+    const source = readSource(coreVersion);
     for (const entry of source.data.character_book.entries) {
       const sourceLocator = {
         sourceType: 'worldbook' as const,
         sourceId: entry.id,
         sourceName: entry.comment,
       };
-      addOccurrence(catalogVersion, sourceLocator, classifyWorldBook(entry.comment));
+      addOccurrence(coreVersion, sourceLocator, classifyWorldBook(entry.comment));
     }
     for (const entry of source.data.extensions.regex_scripts) {
       const sourceLocator = {
@@ -255,7 +255,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
         sourceId: entry.id,
         sourceName: entry.scriptName,
       };
-      addOccurrence(catalogVersion, sourceLocator, {
+      addOccurrence(coreVersion, sourceLocator, {
         kind: 'regex',
         componentId: classifyRegex(entry.scriptName),
       });
@@ -263,21 +263,21 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
   }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     reviewState: 'candidate',
     entries: [...identities.values()].map((identity) => {
       const bindingsByLocator = new Map<string, {
-        catalogVersions: CardManifestCatalogVersion[];
+        coreVersions: CardManifestCoreVersion[];
         sourceLocator: SourceLocator;
       }>();
       for (const occurrence of identity.occurrences) {
         const key = locatorKey(occurrence.sourceLocator);
         const binding = bindingsByLocator.get(key);
         if (binding) {
-          binding.catalogVersions.push(occurrence.catalogVersion);
+          binding.coreVersions.push(occurrence.coreVersion);
         } else {
           bindingsByLocator.set(key, {
-            catalogVersions: [occurrence.catalogVersion],
+            coreVersions: [occurrence.coreVersion],
             sourceLocator: occurrence.sourceLocator,
           });
         }

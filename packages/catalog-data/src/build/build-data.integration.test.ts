@@ -41,10 +41,10 @@ import { monorepoRoot } from '@daoyuan/catalog-data/paths';
 import { termSummaryFileCodec } from '@daoyuan/catalog-data/term-summaries';
 
 const root = process.cwd();
-const source49JsonPath = path.join(root, 'data/catalog/versions/v49/source.json');
-const source50JsonPath = path.join(root, 'data/catalog/versions/v50/source.json');
-const source51JsonPath = path.join(root, 'data/catalog/versions/v51/source.json');
-const source52JsonPath = path.join(root, 'data/catalog/versions/v52/source.json');
+const source49JsonPath = path.join(root, 'data/cards/4.9.0/source.json');
+const source50JsonPath = path.join(root, 'data/cards/5.0.0/source.json');
+const source51JsonPath = path.join(root, 'data/cards/5.1.0/source.json');
+const source52JsonPath = path.join(root, 'data/cards/5.2.0/source.json');
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
 
@@ -245,6 +245,9 @@ describe('real data build', () => {
     fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
     fs.writeFileSync(staleCharacterPath, '{"stale":true}\n', 'utf8');
 
+    // Newly registered card inputs may not have Git history before their first
+    // commit. Timestamp policy is tested separately; this test proves artifacts.
+    vi.stubEnv('SOURCE_DATE_EPOCH', '0');
     try {
       // Run the build in-process: spawning `pnpm build:data` adds a second
       // module-graph load whose cost multiplies under parallel turbo load.
@@ -461,6 +464,7 @@ describe('real data build', () => {
       expect(changelogEnvelope.schemaVersion).toBe(CATALOG_CHANGELOG_SCHEMA_VERSION);
       expect(changelogEnvelope.data.entries).toHaveLength(REGISTERED_VERSION_KEYS.length);
     } finally {
+      vi.unstubAllEnvs();
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }
   }, 120_000);

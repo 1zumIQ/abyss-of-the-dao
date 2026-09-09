@@ -131,7 +131,7 @@ MVU / ST-Prompt-Template 原生 API 编写可用的角色和世界书。
 | Workshop 已注册 Wiki search/read 和草稿读写、校验工具 | `apps/workshop/src/modules/authoring/ui/webmcp/` | 复用已有查询与编辑流程 |
 | JSON 导入已有字段归一化、兼容提示与阻断诊断 | `apps/workshop/src/modules/authoring/domain/tavern-json-import.ts` | 沿用现有导入规则，不为 EJS 引用另建导入转换 |
 | 安装名称包含真实条目名 | `apps/scripts/src/modules/workshop/tavern/domain/managed-worldbook-entry.ts` | 可直接使用包含名称的原生正则 |
-| 人物记录中的字段是 `好感`；玉简好友中是 `好感度` | `packages/catalog-data/data/catalog/versions/v53/source.json` 中的角色卡脚本 | 字段参考必须给出准确路径 |
+| 人物记录中的字段是 `好感`；玉简好友中是 `好感度` | `packages/catalog-data/data/cards/5.3.0/source.json` 中的角色卡脚本 | 字段参考必须给出准确路径 |
 
 ## 内容设计
 

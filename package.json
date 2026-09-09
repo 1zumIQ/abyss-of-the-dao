@@ -100,7 +100,9 @@
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
     "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm kill 3003 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev apps/check-ip/.next/dev && pnpm dev",
-    "build:character-creator": "pnpm --filter @daoyuan/scripts build:character-creator"
+    "build:character-creator": "pnpm --filter @daoyuan/scripts build:character-creator",
+    "generate:versions": "pnpm --filter @daoyuan/catalog-data generate:versions",
+    "validate:versions": "pnpm --filter @daoyuan/catalog-data validate:version-artifacts && pnpm validate:catalog-versions"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

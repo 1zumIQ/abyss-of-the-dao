@@ -8,7 +8,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type TouchEvent,
 } from 'react';
@@ -43,12 +43,11 @@ export type ModalMediaRenderRequest<Image extends ModalMediaImage> = {
   /** The renderer's full-quality resource has loaded. */
   onLoad(): void;
   onError(): void;
-  onMouseDown?: (event: MouseEvent<HTMLElement>) => void;
-  onMouseMove?: (event: MouseEvent<HTMLElement>) => void;
-  onMouseUp?: (event: MouseEvent<HTMLElement>) => void;
-  onTouchStart?: (event: TouchEvent<HTMLElement>) => void;
-  onTouchMove?: (event: TouchEvent<HTMLElement>) => void;
-  onTouchEnd?: (event: TouchEvent<HTMLElement>) => void;
+  onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
+  onPointerMove?: (event: PointerEvent<HTMLElement>) => void;
+  onPointerUp?: (event: PointerEvent<HTMLElement>) => void;
+  onPointerCancel?: (event: PointerEvent<HTMLElement>) => void;
+  onLostPointerCapture?: (event: PointerEvent<HTMLElement>) => void;
 };
 
 export type ModalMediaSelection<Image extends ModalMediaImage> = {
@@ -93,6 +92,7 @@ type TouchStart = {
 };
 
 type PreviewDrag = {
+  pointerId: number;
   pointerX: number;
   pointerY: number;
   panX: number;
@@ -184,7 +184,6 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const previewOpenRef = useRef(false);
   const touchStartRef = useRef<TouchStart | null>(null);
   const touchGestureClaimedRef = useRef(false);
-  const previewTouchStartRef = useRef<TouchStart | null>(null);
   const previewDragRef = useRef<PreviewDrag | null>(null);
   const previewCloseTimeoutRef = useRef<number | null>(null);
   const wasPreviewOpenRef = useRef(false);
@@ -447,8 +446,12 @@ export function ModalMedia<Image extends ModalMediaImage>({
     );
   };
 
-  const handlePreviewMouseDown = (event: MouseEvent<HTMLElement>) => {
+  const handlePreviewPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
     previewDragRef.current = {
+      pointerId: event.pointerId,
       pointerX: event.clientX,
       pointerY: event.clientY,
       panX: previewPan.x,
@@ -456,19 +459,24 @@ export function ModalMedia<Image extends ModalMediaImage>({
     };
     if (previewZoomed) setPreviewDragging(true);
   };
-  const handlePreviewMouseMove = (event: MouseEvent<HTMLElement>) => {
+  const handlePreviewPointerMove = (event: PointerEvent<HTMLElement>) => {
     const start = previewDragRef.current;
-    if (!previewDragging || !start) return;
+    if (!previewDragging || !start || start.pointerId !== event.pointerId) return;
     setPreviewPan({
       x: start.panX + event.clientX - start.pointerX,
       y: start.panY + event.clientY - start.pointerY,
     });
   };
-  const handlePreviewMouseUp = (event: MouseEvent<HTMLElement>) => {
-    const start = previewDragRef.current;
+  const handlePreviewPointerCancel = (event: PointerEvent<HTMLElement>) => {
+    if (previewDragRef.current?.pointerId !== event.pointerId) return;
     previewDragRef.current = null;
     setPreviewDragging(false);
-    if (!start) return;
+  };
+  const handlePreviewPointerUp = (event: PointerEvent<HTMLElement>) => {
+    const start = previewDragRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    previewDragRef.current = null;
+    setPreviewDragging(false);
     const deltaX = event.clientX - start.pointerX;
     const deltaY = event.clientY - start.pointerY;
     if (Math.hypot(deltaX, deltaY) <= 6) {
@@ -476,47 +484,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
         if (current) setPreviewPan({ x: 0, y: 0 });
         return !current;
       });
-    }
-  };
-  const handlePreviewTouchStart = (event: TouchEvent<HTMLElement>) => {
-    const touch = event.touches[0];
-    if (!touch) return;
-    previewTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
-    previewDragRef.current = {
-      pointerX: touch.clientX,
-      pointerY: touch.clientY,
-      panX: previewPan.x,
-      panY: previewPan.y,
-    };
-    if (previewZoomed) setPreviewDragging(true);
-  };
-  const handlePreviewTouchMove = (event: TouchEvent<HTMLElement>) => {
-    const touch = event.touches[0];
-    const start = previewDragRef.current;
-    if (!previewDragging || !start || !touch) return;
-    event.preventDefault();
-    setPreviewPan({
-      x: start.panX + touch.clientX - start.pointerX,
-      y: start.panY + touch.clientY - start.pointerY,
-    });
-  };
-  const handlePreviewTouchEnd = (event: TouchEvent<HTMLElement>) => {
-    const start = previewTouchStartRef.current;
-    const touch = event.changedTouches[0];
-    previewTouchStartRef.current = null;
-    previewDragRef.current = null;
-    setPreviewDragging(false);
-    if (!start || !touch) return;
-    const deltaX = touch.clientX - start.x;
-    const deltaY = touch.clientY - start.y;
-    if (Math.hypot(deltaX, deltaY) <= 6) {
-      setPreviewZoomed((current) => {
-        if (current) setPreviewPan({ x: 0, y: 0 });
-        return !current;
-      });
-      return;
-    }
-    if (!previewZoomed) {
+    } else if (!previewZoomed && event.pointerType === 'touch') {
       navigateFromSwipe(
         deltaX,
         deltaY,
@@ -711,12 +679,11 @@ export function ModalMedia<Image extends ModalMediaImage>({
                 onPresentationReady: () => undefined,
                 onLoad: () => undefined,
                 onError: () => markFailed(selectedImage.url),
-                onMouseDown: handlePreviewMouseDown,
-                onMouseMove: handlePreviewMouseMove,
-                onMouseUp: handlePreviewMouseUp,
-                onTouchStart: handlePreviewTouchStart,
-                onTouchMove: handlePreviewTouchMove,
-                onTouchEnd: handlePreviewTouchEnd,
+                onPointerDown: handlePreviewPointerDown,
+                onPointerMove: handlePreviewPointerMove,
+                onPointerUp: handlePreviewPointerUp,
+                onPointerCancel: handlePreviewPointerCancel,
+                onLostPointerCapture: handlePreviewPointerCancel,
               })}
             </div>
             <p className="c-modal-media__preview-tip">

@@ -1227,7 +1227,7 @@ function readAssetOrigin(
 
 function sourcePathForVersion(version: ConcreteVersionKey): string {
   const { sourceFile } = getCatalogVersionRegistration(version);
-  return catalogDataPath('data', 'catalog', 'versions', version, sourceFile);
+  return catalogDataPath(sourceFile);
 }
 
 function imagesPathForVersion(version: ConcreteVersionKey): string {

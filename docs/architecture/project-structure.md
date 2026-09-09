@@ -602,6 +602,7 @@ Data、环境变量或任一 app source，也不成为通用 URL fetcher。
 @daoyuan/catalog/versioning/policy
 @daoyuan/catalog/versioning/normalization
 @daoyuan/catalog/versioning/core-version
+@daoyuan/catalog/versioning/cards
 @daoyuan/catalog/character/domain
 @daoyuan/catalog/character/routes
 @daoyuan/catalog/lore/domain
@@ -704,10 +705,30 @@ Catalog Data 生成物。普通 build 不访问网络，不读取部署 secret�
 @daoyuan/catalog-data/paths
 @daoyuan/catalog-data/term-summaries
 @daoyuan/catalog-data/workshop-card-manifests
+@daoyuan/catalog-data/workshop-card-manifests/definition
+@daoyuan/catalog-data/opening
+@daoyuan/catalog-data/opening/contracts
+@daoyuan/catalog-data/opening/build
 @daoyuan/catalog-data/workshop-character-pools
 ```
 
 `workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。它不再生成或导出无人消费的 CardManifest Presentation 投影。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
+
+游戏版本的唯一手写定义是 `packages/catalog/src/versioning/definitions.ts`：Wiki 系列
+选择及发布策略、精确卡身份和显式能力在同一配置中维护，现有 versioning 与 CardManifest
+公开接口从它派生。它只含纯数据，不依赖 Node、codec 或 Catalog Data。角色卡原始输入按
+精确版本存于 `data/cards/<coreVersion>/source.json`，固定路径由同一约定派生；图片、摘要
+与 Catalog 生成物仍按系列保存。Wiki 推进当前系列选择不会修改旧 Manifest 的精确身份。
+
+`pnpm generate:versions` 统一生成 Manifest、字面量 lazy import 表、角色池和已声明支持的
+开局数据/身份；`pnpm validate:versions` 检查配置、生成漂移及 Wiki 版本输入。真实源数据、
+图片与审核过的条目 binding 仍由原所有者维护。CardManifest 的纯 definition 与 published
+loader 分开；Opening 的 contracts/build/runtime 分开，两个生成器均不依赖自己的生成物，
+可从原始输入重建。开局完整快照按精确版本生成，不再维护版本 if 分支或手写差异补丁。
+
+Wiki 与 Workshop 继续消费同一份固定输入并保持独立发布选择；`source.catalogVersion`
+仍为系列注记，不能反推精确卡版本。当前支持集合、历史 Manifest 字节/哈希及所有 shipped
+v1 开局 durable lineage 不因登记集中而变化；新增能力必须显式审核，不由版本大小推断。
 
 ### 6.7 `@daoyuan/monitoring`
 

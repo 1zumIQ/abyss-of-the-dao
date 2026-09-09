@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { decodeSourceRegexScripts } from '@daoyuan/catalog-data/source-json';
-import { OPENING_POOL_NAMES, openingSourceDataSchema, type OpeningSourceData } from '@daoyuan/catalog-data/opening';
+import { OPENING_POOL_NAMES, openingSourceDataSchema, type OpeningSourceData } from '@daoyuan/catalog-data/opening/contracts';
 
 /** Build/test-only literal extraction. Never evaluate source-card JavaScript. */
 function readLiteral(node: ts.Expression): unknown {

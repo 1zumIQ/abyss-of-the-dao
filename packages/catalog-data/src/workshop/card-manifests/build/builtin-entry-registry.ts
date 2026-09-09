@@ -1,4 +1,3 @@
-import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
@@ -6,9 +5,12 @@ import reviewedRegistryJson from './builtin-entry-registry.json';
 import {
   builtinEntryIdSchema,
   cardComponentIdSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import {
+  CARD_MANIFEST_CORE_VERSIONS,
+} from '@daoyuan/catalog/versioning/cards';
 
-export const BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION = 1 as const;
+export const BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION = 2 as const;
 
 export const V1_CARD_COMPONENT_IDS = [
   'daoyuan.core',
@@ -28,7 +30,7 @@ export const V1_CARD_COMPONENT_IDS = [
   'daoyuan.桃花灼灼',
 ] as const;
 
-const catalogVersionSchema = z.enum(REGISTERED_VERSION_KEYS);
+const coreVersionSchema = z.enum(CARD_MANIFEST_CORE_VERSIONS);
 const v1CardComponentIdSchema = z.enum(V1_CARD_COMPONENT_IDS)
   .refine((value) => cardComponentIdSchema.safeParse(value).success);
 const sourceNameSchema = wellFormedUnicodeTextSchema
@@ -53,12 +55,12 @@ const regexSourceLocatorSchema = z.strictObject({
 });
 
 const versionedWorldbookBindingSchema = z.strictObject({
-  catalogVersions: z.array(catalogVersionSchema).min(1),
+  coreVersions: z.array(coreVersionSchema).min(1),
   sourceLocator: worldbookSourceLocatorSchema,
 });
 
 const versionedRegexBindingSchema = z.strictObject({
-  catalogVersions: z.array(catalogVersionSchema).min(1),
+  coreVersions: z.array(coreVersionSchema).min(1),
   sourceLocator: regexSourceLocatorSchema,
 });
 
@@ -212,7 +214,7 @@ function locatorIdentityKey(locator: Readonly<{
   return `${locator.sourceType}:${locator.sourceId}:${locator.sourceName}`;
 }
 
-export const builtinEntryRegistrySchemaV1 = z.strictObject({
+export const builtinEntryRegistrySchemaV2 = z.strictObject({
   schemaVersion: z.literal(BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION),
   reviewState: z.literal('reviewed'),
   entries: z.array(registryEntrySchema).min(1),
@@ -248,7 +250,7 @@ export const builtinEntryRegistrySchemaV1 = z.strictObject({
       });
     }
 
-    const entryCatalogVersions = new Set<string>();
+    const entryCoreVersions = new Set<string>();
     const locatorKeys = new Set<string>();
     entry.bindings.forEach((binding, bindingIndex) => {
       const locatorKey = locatorIdentityKey(binding.sourceLocator);
@@ -263,8 +265,8 @@ export const builtinEntryRegistrySchemaV1 = z.strictObject({
       }
       locatorOwners.set(locatorKey, entry.entryId);
 
-      binding.catalogVersions.forEach((catalogVersion, versionIndex) => {
-        if (entryCatalogVersions.has(catalogVersion)) {
+      binding.coreVersions.forEach((coreVersion, versionIndex) => {
+        if (entryCoreVersions.has(coreVersion)) {
           context.addIssue({
             code: 'custom',
             path: [
@@ -272,16 +274,16 @@ export const builtinEntryRegistrySchemaV1 = z.strictObject({
               entryIndex,
               'bindings',
               bindingIndex,
-              'catalogVersions',
+              'coreVersions',
               versionIndex,
             ],
-            message: `Entry has more than one binding for ${catalogVersion}`,
+            message: `Entry has more than one binding for ${coreVersion}`,
           });
         }
-        entryCatalogVersions.add(catalogVersion);
+        entryCoreVersions.add(coreVersion);
 
         const sourceKey = [
-          catalogVersion,
+          coreVersion,
           binding.sourceLocator.sourceType,
           binding.sourceLocator.sourceId,
         ].join(':');
@@ -310,10 +312,10 @@ export const builtinEntryRegistrySchemaV1 = z.strictObject({
   });
 });
 
-export type CatalogVersionKey = z.infer<typeof catalogVersionSchema>;
+export type CardManifestCoreVersion = z.infer<typeof coreVersionSchema>;
 export type V1CardComponentId = z.infer<typeof v1CardComponentIdSchema>;
-export type BuiltinEntryRegistryV1 = z.infer<typeof builtinEntryRegistrySchemaV1>;
-export type ReviewedBuiltinEntry = BuiltinEntryRegistryV1['entries'][number];
+export type BuiltinEntryRegistryV2 = z.infer<typeof builtinEntryRegistrySchemaV2>;
+export type ReviewedBuiltinEntry = BuiltinEntryRegistryV2['entries'][number];
 export type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][number];
 
 /**
@@ -321,12 +323,12 @@ export type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][numbe
  * code never derives an entryId from a source name, numeric ID, UUID, or array
  * position. Candidate generation lives in a separate build-only script.
  */
-export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchemaV1.parse(
+export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchemaV2.parse(
   reviewedRegistryJson,
 );
 
-export function getReviewedBuiltinEntriesForCatalogVersion(
-  catalogVersion: CatalogVersionKey,
+export function getReviewedBuiltinEntriesForCoreVersion(
+  coreVersion: CardManifestCoreVersion,
 ): ReadonlyArray<Readonly<{
   entryId: string;
   kind: ReviewedBuiltinEntry['kind'];
@@ -334,8 +336,8 @@ export function getReviewedBuiltinEntriesForCatalogVersion(
   sourceLocator: ReviewedBuiltinEntryBinding['sourceLocator'];
 }>> {
   return BUILTIN_ENTRY_REGISTRY.entries.flatMap((entry) => {
-    const binding = entry.bindings.find(({ catalogVersions }) => (
-      catalogVersions.includes(catalogVersion)
+    const binding = entry.bindings.find(({ coreVersions }) => (
+      coreVersions.includes(coreVersion)
     ));
     if (!binding) return [];
     return [{

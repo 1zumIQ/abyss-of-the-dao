@@ -304,6 +304,27 @@
             }
           },
           {
+            "name": "龙傲飞",
+            "settings": [
+              {
+                "field": "境界",
+                "oldValue": "金丹初期",
+                "newValue": "金丹初期，长于肉身搏杀、近身爆发与绝境遁逃"
+              }
+            ],
+            "textUpdatedFields": [],
+            "gender": "男",
+            "realm": "金丹初期，长于肉身搏杀、近身爆发与绝境遁逃",
+            "realmTier": "金丹期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdADzgC+D0AAA/sku9F0GjuSoFXU8mHtkvamKnEhhohdjOkKh73gXZUcL6lNu5Azk+bSIQQmWUAA="
+            }
+          },
+          {
             "name": "云舒窈",
             "settings": [
               {

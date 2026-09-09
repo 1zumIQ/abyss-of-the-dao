@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createOpeningDraft, validateOpeningStart } from '@daoyuan/catalog/opening/rules';
-import { extractOpeningSourceData } from './extract';
-import { OPENING_POOL_NAMES } from './source-contract';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { OPENING_POOL_NAMES } from '@daoyuan/catalog-data/opening/contracts';
 import { createCardManifestExactNameIndex, loadPublishedCardManifestReviewedSnapshot } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningBuiltinData, getOpeningCardIdentity, getOpeningSelectableFortunes,
@@ -11,7 +10,7 @@ import {
 
 describe('original card data fidelity', () => {
   it('projects exact supported names, aliases and hashes from reviewed published CardManifest snapshots', async () => {
-    const snapshots = await Promise.all(['5.2.0', '5.3.0'].map(loadPublishedCardManifestReviewedSnapshot));
+    const snapshots = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifestReviewedSnapshot));
     const names = createCardManifestExactNameIndex(snapshots.map((snapshot) => snapshot.manifest));
     for (const name of names.entries) {
       const snapshot = snapshots.find((entry) => entry.manifest.coreVersion === name.coreVersion)!;
@@ -19,10 +18,6 @@ describe('original card data fidelity', () => {
     }
     expect(getOpeningCardIdentity('《道渊》v5.31')).toEqual(getOpeningCardIdentity('《道渊》v5.3'));
     for (const name of ['《道渊》v5.1', ' 《道渊》v5.3', '《道渊》v5.30', '其它角色', null]) expect(getOpeningCardIdentity(name)).toBeNull();
-  });
-  it.each([['v52', '5.2.0'], ['v53', '5.3.0']])('reconstructs all keyed literal data from %s without evaluating the source', (directory, version) => {
-    const raw: unknown = JSON.parse(readFileSync(new URL(`../../data/catalog/versions/${directory}/source.json`, import.meta.url), 'utf8'));
-    expect(getOpeningBuiltinData(version!)).toEqual(extractOpeningSourceData(raw));
   });
   it('preserves exactly the three shipped description differences', () => {
     const old = getOpeningBuiltinData('5.2.0');

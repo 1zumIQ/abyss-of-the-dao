@@ -1,10 +1,12 @@
+import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+
 /**
  * Reviewed relation between the legacy character-pool Regex entries and the
  * Workshop-generated runtime entries. This module intentionally has no codec
  * dependencies so generated browser projections can reuse the same authority.
  */
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
-  coreVersions: Object.freeze(['5.2.0', '5.3.0', '5.4.0'] as const),
+  coreVersions: WORKSHOP_CHARACTER_POOL_CORE_VERSIONS,
   componentIds: Object.freeze({
     legacy: 'daoyuan.regex.legacy_character_injection',
     workshop: 'daoyuan.regex.workshop_character_injection',

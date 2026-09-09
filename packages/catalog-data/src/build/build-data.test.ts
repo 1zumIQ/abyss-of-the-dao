@@ -196,7 +196,9 @@ describe('deterministic build helpers', () => {
 
   it('derives source, images, and output paths for v53', () => {
     expect(path.relative(process.cwd(), getSourcePathForVersion('v53')).replaceAll(path.sep, '/'))
-      .toBe('data/catalog/versions/v53/source.json');
+      .toBe('data/cards/5.3.0/source.json');
+    expect(path.relative(process.cwd(), getSourcePathForVersion('v54')).replaceAll(path.sep, '/'))
+      .toBe('data/cards/5.4.2/source.json');
     expect(path.relative(process.cwd(), getImagesPathForVersion('v53')).replaceAll(path.sep, '/'))
       .toBe('data/catalog/versions/v53/images.json');
     expect(getApplauseCharacterRegistryOutputPath()).toMatch(/applause-character-registry\.json$/u);
