@@ -94,12 +94,12 @@ describe('Draft entry mutation contracts', () => {
       content: {
         displayName: 'Lore',
         images: [],
-        worldbook: { id: 0, comment: 'Lore' },
+        worldbook: { id: 0, comment: 'Lore', keys: [] },
       },
     });
     expect(character.draft.entries[characterId]).toMatchObject({
       type: 'character',
-      content: { worldbook: { id: 1 }, displayName: 'Xiaoguang', images: [] },
+      content: { worldbook: { id: 1, keys: ['Xiaoguang'] }, displayName: 'Xiaoguang', images: [] },
     });
     expect(regex.draft.entries[regexEntryId]).toMatchObject({
       type: 'regex',
@@ -109,6 +109,62 @@ describe('Draft entry mutation contracts', () => {
       worldbookOrder: [worldbookId, characterId],
       regexOrder: [regexEntryId],
     });
+  });
+
+  it('deduplicates character defaults on conversion without changing other worldbook fields', () => {
+    const created = createDraftEntry(
+      createBlankAuthoringDraft('Snow'),
+      { type: 'worldbook', label: '雪' },
+      identities([worldbookId]),
+    );
+    const entry = created.draft.entries[worldbookId];
+    if (!entry || entry.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    const worldbook = {
+      ...entry.content.worldbook,
+      keys: ['Snow', '雪', 'snow', '雪', 'Snow'],
+      secondary_keys: ['冬季'],
+      content: '角色说明',
+    };
+    const draft = updateDraftEntry(created.draft, worldbookId, {
+      ...entry, content: { ...entry.content, worldbook },
+    });
+
+    const converted = convertDraftEntry(draft, worldbookId, { targetType: 'character' });
+
+    expect(converted.entries[worldbookId]).toEqual({
+      type: 'character',
+      content: {
+        ...entry.content,
+        worldbook: { ...worldbook, keys: ['Snow', '雪', 'snow'] },
+      },
+    });
+    expect(draft.entries[worldbookId]).toMatchObject({ content: { worldbook } });
+    const restored = convertDraftEntry(converted, worldbookId, { targetType: 'worldbook' });
+    expect(convertDraftEntry(restored, worldbookId, { targetType: 'character' }))
+      .toEqual(converted);
+  });
+
+  it('omits empty name defaults and preserves keywords when the list reaches its validation limit', () => {
+    const created = createDraftEntry(
+      createBlankAuthoringDraft('Snow'),
+      { type: 'worldbook', label: '雪' },
+      identities([worldbookId]),
+    );
+    const entry = created.draft.entries[worldbookId];
+    if (!entry || entry.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    const keys = Array.from({ length: 256 }, (_, index) => `关键词${index}`);
+    for (const name of ['', '雪']) {
+      const draft = updateDraftEntry(created.draft, worldbookId, {
+        ...entry,
+        content: {
+          ...entry.content,
+          displayName: name,
+          worldbook: { ...entry.content.worldbook, keys },
+        },
+      });
+      expect(convertDraftEntry(draft, worldbookId, { targetType: 'character' }).entries[worldbookId])
+        .toMatchObject({ content: { worldbook: { keys: name ? [...keys, name] : keys } } });
+    }
   });
 
   it('updates author fields but rejects platform identity changes', () => {
@@ -194,7 +250,7 @@ describe('Draft entry mutation contracts', () => {
       type: 'character',
       content: {
         displayName: 'Lore',
-        worldbook: { id: 0, comment: 'Lore' },
+        worldbook: { id: 0, comment: 'Lore', keys: ['Lore'] },
         images: [],
       },
     });

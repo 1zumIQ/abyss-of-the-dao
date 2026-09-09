@@ -559,6 +559,65 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(displayName).toHaveValue('艾琳·夜风');
   });
 
+  it('defaults only the completed current name into primary keys and saves it once', async () => {
+    const model = characterEntryReadModel(entryB, '雪', 1);
+    if (model.entry.type !== 'character') throw new Error('Expected character fixture');
+    model.entry.content.worldbook.keys = ['雪', '艾', '别名'];
+    model.entry.content.worldbook.secondary_keys = ['冬季'];
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: model });
+    const name = screen.getByRole('textbox', { name: '角色名称' });
+
+    await user.clear(name);
+    await user.type(name, '艾琳');
+    // The intermediate name matches an unrelated key; typing must not remove it.
+    expect(screen.getByRole('button', { name: '删除关键词 艾' })).toBeInTheDocument();
+    await user.tab();
+
+    expect(screen.getByRole('button', { name: '删除关键词 雪' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: '删除关键词 艾琳' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '删除关键词 艾' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '立即保存更改' }));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          displayName: '艾琳',
+          worldbook: expect.objectContaining({ keys: ['雪', '艾', '别名', '艾琳'], secondary_keys: ['冬季'] }),
+        }),
+      }),
+    })));
+
+    // It is a default, not a locked keyword or a new save-time invariant.
+    await user.click(screen.getByRole('button', { name: '删除关键词 艾琳' }));
+    expect(screen.queryByRole('button', { name: '删除关键词 艾琳' })).not.toBeInTheDocument();
+  });
+
+  it('adds a missing name after editing a legacy character without writing on open', async () => {
+    const model = characterEntryReadModel(entryB, '雪', 1);
+    if (model.entry.type !== 'character') throw new Error('Expected character fixture');
+    model.entry.content.worldbook.keys = ['冬季'];
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: model });
+    expect(screen.queryByRole('button', { name: '立即保存更改' })).not.toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: '角色名称' });
+
+    await user.click(name);
+    await user.tab();
+
+    expect(screen.getByRole('button', { name: '删除关键词 雪' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '删除关键词 冬季' })).toBeInTheDocument();
+  });
+
+  it('does not create name keys when renaming a normal worldbook', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    const name = screen.getByRole('textbox', { name: '世界书名称' });
+    await user.clear(name);
+    await user.type(name, '普通世界书');
+    await user.tab();
+    expect(screen.queryByRole('button', { name: /删除关键词/ })).not.toBeInTheDocument();
+  });
+
   it('converts a Character directly because both entity kinds share the complete content shape', async () => {
     api.getEntryList.mockResolvedValue(entryList(2, initialEntries.map((item) => (
       item.type === 'character' ? { ...item, type: 'worldbook' as const } : item

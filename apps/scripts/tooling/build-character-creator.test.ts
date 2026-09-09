@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { fireEvent, within } from '@testing-library/react';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import {
   buildCharacterCreator, characterCreatorRegexSchema, createCharacterCreatorHtml,
   CHARACTER_CREATOR_REGEX_ID, type CharacterCreatorBuildResult,
@@ -37,6 +38,7 @@ describe('self-contained character creator Regex build', () => {
     expect(regex.replaceString.match(/```/gu)).toHaveLength(2);
     expect(regex.replaceString).not.toMatch(/\{\{|\$(?:\d+|<)/u);
     expect(regex.replaceString).not.toContain('<script src=');
+    expect(Buffer.byteLength(JSON.stringify(regex))).toBeLessThanOrEqual(WORKSHOP_DYMOD_LIMITS.entryDocumentBytes);
     const notes = await fs.readFile(artifact.guidancePath, 'utf8');
     expect(notes).toContain('5.2.0 || 5.3.0');
     expect(notes).toContain('daoyuan.character_creator');

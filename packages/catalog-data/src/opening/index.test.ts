@@ -25,7 +25,7 @@ describe('original card data fidelity', () => {
     const changes = OPENING_POOL_NAMES.flatMap((pool) => old[pool].flatMap((fortune, index) => JSON.stringify(fortune) === JSON.stringify(current[pool][index]) ? [] : [{ old: fortune, current: current[pool][index] }]));
     expect(changes.map((change) => change.old.name)).toEqual(['三足金乌', '祖龙血脉', '赘婿战神']);
     expect(changes.every((change) => change.old.name === change.current?.name)).toBe(true);
-    expect(() => getOpeningBuiltinData('5.4.0')).toThrow();
+    expect(() => getOpeningBuiltinData('5.4.1')).toThrow();
   });
   it('returns isolated data rather than exposing a mutable shared pool', () => {
     const data = getOpeningBuiltinData('5.3.0');
