@@ -80,15 +80,24 @@ export function PackageIntentRegistryStatus({
   }
   const loading = status === 'loading';
   return (
-    <WorkshopNotice
-      role="status"
-      title={loading ? '当前目录内容可以浏览' : '目录快照已过期'}
-      tone={loading ? 'info' : 'warning'}
-    >
-      {loading
-        ? '启用 JavaScript 后可检查并调整安装方案。'
-        : '请刷新页面后再调整安装方案。'}
-    </WorkshopNotice>
+    <>
+      <WorkshopNotice
+        role="status"
+        title={loading ? '正在加载公开目录' : '目录快照已过期'}
+        tone={loading ? 'info' : 'warning'}
+      >
+        {loading
+          ? '当前目录内容可以浏览，加载完成后即可检查并调整安装方案。'
+          : '请刷新页面后再调整安装方案。'}
+      </WorkshopNotice>
+      {loading ? (
+        <noscript>
+          <WorkshopNotice title="当前目录内容可以浏览">
+            启用 JavaScript 后可检查并调整安装方案。
+          </WorkshopNotice>
+        </noscript>
+      ) : null}
+    </>
   );
 }
 

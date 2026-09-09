@@ -167,6 +167,28 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
 }
 
 describe('LocalPreviewDiagnosticOverlay', () => {
+  it('separates blockers from preserved changes and shows local evidence without graph nodes', () => {
+    const blocked = conflictOverlay();
+    render(<LocalPreviewDiagnosticOverlay nodes={[]} overlay={{
+      ...blocked,
+      items: [{
+        ...blocked.items[0]!,
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+        title: '条目 ID 与名称不一致',
+        nodeIds: [],
+        details: ['世界设定：预期 ID 7；候选名称「我的设定」，读取位置第 3 项。'],
+        omittedDetailCount: 2,
+      }, warningOverlay().items[0]!],
+    }} />);
+    const blockers = screen.getByRole('region', { name: '需要先处理' });
+    const warnings = screen.getByRole('region', { name: '提醒（不单独阻断）' });
+    expect(within(blockers).getByText('条目 ID 与名称不一致')).toBeInTheDocument();
+    expect(within(blockers).getByText(/候选名称「我的设定」/u)).toBeInTheDocument();
+    expect(within(blockers).getByText(/另有 2 条定位或环境信息未显示/u)).toBeInTheDocument();
+    expect(within(warnings).getByText('扩展内容有本地修改')).toBeInTheDocument();
+    expect(within(warnings).queryByText('条目 ID 与名称不一致')).not.toBeInTheDocument();
+  });
+
   it('shows dependency resolution explanations in the existing diagnostic item', () => {
     const overlay = conflictOverlay();
     render(

@@ -5,7 +5,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
@@ -691,7 +693,7 @@ describe('consumer package intent actions', () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
-  it('keeps the server-rendered loading copy truthful without JavaScript', () => {
+  it('describes ordinary registry loading without asking to enable JavaScript', () => {
     render(
       <PackageIntentRegistryStatus
         failureCategory="unknown"
@@ -702,12 +704,23 @@ describe('consumer package intent actions', () => {
     );
 
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('当前目录内容可以浏览');
-    expect(status).toHaveTextContent(
-      '启用 JavaScript 后可检查并调整安装方案。',
+    expect(status).toHaveTextContent('正在加载');
+    expect(status).not.toHaveTextContent('JavaScript');
+  });
+
+  it('offers JavaScript guidance in the server-rendered noscript fallback', () => {
+    const markup = renderToStaticMarkup(
+      <PackageIntentRegistryStatus
+        failureCategory="unknown"
+        interactive={false}
+        onRetry={vi.fn()}
+        status="loading"
+      />,
     );
-    expect(status).not.toHaveTextContent('正在');
-    expect(status).not.toHaveTextContent('稍后');
+    const document = new DOMParser().parseFromString(markup, 'text/html');
+    const guidance = within(document.body).getByText(/启用 JavaScript/u);
+
+    expect(guidance.closest('noscript')).not.toBeNull();
   });
 
   it('keeps a classified integrity failure and offers the shared retry action', () => {

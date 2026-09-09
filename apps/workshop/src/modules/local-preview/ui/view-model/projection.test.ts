@@ -194,6 +194,48 @@ function characterIndex(
 }
 
 describe('local preview projection historical diagnostics', () => {
+  it.each(['CARD_COMPONENT_SELECTION_INVALID', 'TAVERN_COMPONENT_SELECTION_INVALID'] as const)(
+    '%s offers truthful recovery while apply and repair stay unavailable', (code) => {
+      const actual = { ...characterActual(), diagnostics: [{ code, effect: 'blocking' as const }] };
+      const projection = createLocalPreviewProjectionV1({
+        registryIndex: characterIndex(), actual,
+        proposalState: createLocalPreviewProposalStateV1(actual),
+        closure: null, packageContent: new Map(), packageIntents: new Map(),
+        sessionRevision: 1, checking: false, readOnly: false,
+        tavernInstallationPackageIds: null, tavernSourcePlanReady: true,
+        missingActualReason: 'pending-card-context',
+      });
+      expect(projection.capabilities).toEqual({ repair: false, tavernApply: null });
+      expect(projection.overlay.items.find((item) => item.code === code)?.description)
+        .toContain('完整备份');
+    },
+  );
+
+  it('projects global locator evidence that has no selected graph node', () => {
+    const actual = { ...characterActual(), diagnostics: [{
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const, effect: 'blocking' as const,
+      subjects: [{
+        kind: 'entry-locator' as const, entryId: 'daoyuan.worldbook.optional',
+        sourceType: 'worldbook' as const,
+        expected: { sourceId: 42, sourceName: '未选中的可选设定' },
+        candidates: [{ sourceIndex: 1, sourceId: 42, sourceName: '已改名的设定' }],
+      }],
+    }] };
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(), actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure: null, packageContent: new Map(), packageIntents: new Map(),
+      sessionRevision: 1, checking: false, readOnly: false,
+      tavernInstallationPackageIds: null, tavernSourcePlanReady: true,
+      missingActualReason: 'pending-card-context',
+    });
+    const item = projection.overlay.items.find(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS')!;
+    expect(item.nodeIds).toEqual([]);
+    expect(item.details?.join('\n')).toContain('未选中的可选设定');
+    expect(item.details?.join('\n')).toContain('已改名的设定');
+    expect(projection.capabilities.tavernApply).toBeNull();
+  });
+
   it('projects repair capability for an unchecked invalid baseline', () => {
     const actual = deepFreezeLocalPreviewValue({
       ...characterActual(),

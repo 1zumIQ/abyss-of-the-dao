@@ -172,44 +172,64 @@ export function LocalPreviewDiagnosticOverlay({
       </div>
 
       {expanded && overlay.items.length > 0 ? (
-        <ul className={styles.diagnosticOverlay__items} id={bodyId}>
-          {overlay.items.map((item) => {
-            const presentation = localPreviewDiagnosticPresentationV1[item.code];
-            const subject = diagnosticSubject(item, titleByNodeId);
+        <div id={bodyId}>
+          {(['blocked', 'warning'] as const).map((severity) => {
+            const items = overlay.items.filter((item) => item.severity === severity);
+            if (items.length === 0) return null;
+            const groupTitle = severity === 'blocked' ? '需要先处理' : '提醒（不单独阻断）';
             return (
-              <li
-                data-diagnostic-category={presentation.category}
-                data-diagnostic-code={item.code}
-                key={item.code}
-              >
-                <Badge
-                  variant={item.severity === 'blocked' ? 'destructive' : 'outline'}
-                >
-                  {localPreviewDiagnosticCategoryLabelsV1[presentation.category]}
-                </Badge>
-                <div>
-                  <h4>{item.title}</h4>
-                  {subject ? (
-                    <p className={styles.diagnosticOverlay__subject}>
-                      影响：{subject}
-                    </p>
-                  ) : null}
-                  {item.explanations.length > 0 ? (
-                    <div className={styles.diagnosticOverlay__explanationBlock}>
-                      <p>以下条件无法同时满足：</p>
-                      <ul className={styles.diagnosticOverlay__explanations}>
-                        {item.explanations.map((explanation) => (
-                          <li key={explanation}>{explanation}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  <p>{item.description}</p>
-                </div>
-              </li>
+              <section aria-label={groupTitle} key={severity}>
+                <h4 className={styles.diagnosticOverlay__groupTitle}>{groupTitle}</h4>
+                <ul className={styles.diagnosticOverlay__items}>
+                  {items.map((item) => {
+                    const presentation = localPreviewDiagnosticPresentationV1[item.code];
+                    const subject = diagnosticSubject(item, titleByNodeId);
+                    return (
+                      <li
+                        data-diagnostic-category={presentation.category}
+                        data-diagnostic-code={item.code}
+                        key={item.code}
+                      >
+                        <Badge
+                          variant={item.severity === 'blocked' ? 'destructive' : 'outline'}
+                        >
+                          {localPreviewDiagnosticCategoryLabelsV1[presentation.category]}
+                        </Badge>
+                        <div>
+                          <h5>{item.title}</h5>
+                          {subject ? (
+                            <p className={styles.diagnosticOverlay__subject}>
+                              影响：{subject}
+                            </p>
+                          ) : null}
+                          {item.explanations.length > 0 ? (
+                            <div className={styles.diagnosticOverlay__explanationBlock}>
+                              <p>以下条件无法同时满足：</p>
+                              <ul className={styles.diagnosticOverlay__explanations}>
+                                {item.explanations.map((explanation) => (
+                                  <li key={explanation}>{explanation}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
+                          <p>{item.description}</p>
+                          {(item.details?.length ?? 0) > 0 ? (
+                            <ul className={styles.diagnosticOverlay__explanations} aria-label="定位与环境信息">
+                              {item.details?.map((detail, index) => <li key={index}>{detail}</li>)}
+                            </ul>
+                          ) : null}
+                          {(item.omittedDetailCount ?? 0) > 0 ? (
+                            <p>另有 {item.omittedDetailCount} 条定位或环境信息未显示。</p>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             );
           })}
-        </ul>
+        </div>
       ) : null}
     </section>
   );

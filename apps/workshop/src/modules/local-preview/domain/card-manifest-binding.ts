@@ -58,8 +58,20 @@ export const localCardManifestBindingDiagnosticCodes = [
 export type LocalCardManifestBindingDiagnosticCode =
   typeof localCardManifestBindingDiagnosticCodes[number];
 
+export type LocalCardManifestLocatorEvidenceV1 = Readonly<{
+  entryId: string;
+  sourceType: 'worldbook' | 'regex';
+  expected: Readonly<{ sourceId: string | number; sourceName: string }>;
+  candidates: readonly Readonly<{
+    sourceIndex: number;
+    sourceId: string | number | null;
+    sourceName: string | null;
+  }>[];
+}>;
+
 export type LocalCardManifestBindingDiagnostic = Readonly<{
   code: LocalCardManifestBindingDiagnosticCode;
+  locatorEvidence?: LocalCardManifestLocatorEvidenceV1;
 }>;
 
 export type LocalRegexImplementationContentMatchV1 =
@@ -206,7 +218,11 @@ function isReplacementSourceRegex(
 
 const diagnostic = (
   code: LocalCardManifestBindingDiagnosticCode,
-): LocalCardManifestBindingDiagnostic => Object.freeze({ code });
+  locatorEvidence?: LocalCardManifestLocatorEvidenceV1,
+): LocalCardManifestBindingDiagnostic => Object.freeze({
+  code,
+  ...(locatorEvidence === undefined ? {} : { locatorEvidence }),
+});
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -331,12 +347,12 @@ async function computeLocalIdentityHash(
 function locateCandidate(
   definition: SourceBackedManagedEntryDefinitionV1,
   candidates: LocalSourceCandidateIndex,
-): Readonly<{
+): (Readonly<{
   status: 'located';
   candidate: LocalSourceCandidate;
 }> | Readonly<{
   status: 'ambiguous' | 'unmatched';
-}> {
+}>) & Readonly<{ locatorEvidence: LocalCardManifestLocatorEvidenceV1 }> {
   const binding = definition.sourceBinding;
   const evidenceBySourceIndex = new Map<number, LocalSourceCandidate>();
   for (const candidate of candidates.byId.get(binding.sourceId) ?? []) {
@@ -345,17 +361,26 @@ function locateCandidate(
   for (const candidate of candidates.byName.get(binding.sourceName) ?? []) {
     evidenceBySourceIndex.set(candidate.sourceIndex, candidate);
   }
-  const evidenceCandidates = [...evidenceBySourceIndex.values()];
+  const evidenceCandidates = [...evidenceBySourceIndex.values()]
+    .sort((left, right) => left.sourceIndex - right.sourceIndex);
+  const locatorEvidence: LocalCardManifestLocatorEvidenceV1 = Object.freeze({
+    entryId: definition.entryId,
+    sourceType: binding.sourceType,
+    expected: Object.freeze({ sourceId: binding.sourceId, sourceName: binding.sourceName }),
+    candidates: Object.freeze(evidenceCandidates.map(({ sourceIndex, sourceId, sourceName }) => (
+      Object.freeze({ sourceIndex, sourceId, sourceName })
+    ))),
+  });
   const exactCandidates = evidenceCandidates.filter((candidate) => (
     candidate.sourceId === binding.sourceId
     && candidate.sourceName === binding.sourceName
   ));
 
   if (exactCandidates.length === 1 && evidenceCandidates.length === 1) {
-    return { status: 'located', candidate: exactCandidates[0]! };
+    return { status: 'located', candidate: exactCandidates[0]!, locatorEvidence };
   }
-  if (evidenceCandidates.length > 0) return { status: 'ambiguous' };
-  return { status: 'unmatched' };
+  if (evidenceCandidates.length > 0) return { status: 'ambiguous', locatorEvidence };
+  return { status: 'unmatched', locatorEvidence };
 }
 
 async function bindManagedEntry(
@@ -374,6 +399,7 @@ async function bindManagedEntry(
         located.status === 'ambiguous'
           ? 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
           : 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
+        located.locatorEvidence,
       )]),
     });
   }
@@ -383,10 +409,10 @@ async function bindManagedEntry(
     && definition.sourceBinding.tavernObservableHash === undefined
   ) {
     const diagnostics: LocalCardManifestBindingDiagnostic[] = [
-      diagnostic('CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'),
+      diagnostic('CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING', located.locatorEvidence),
     ];
     if (located.candidate.enabled === null) {
-      diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID'));
+      diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID', located.locatorEvidence));
     }
     return Object.freeze({
       entryId: definition.entryId,
@@ -409,10 +435,10 @@ async function bindManagedEntry(
     : 'modified' as const;
   const diagnostics: LocalCardManifestBindingDiagnostic[] = [];
   if (status === 'modified') {
-    diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'));
+    diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED', located.locatorEvidence));
   }
   if (located.candidate.enabled === null) {
-    diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID'));
+    diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID', located.locatorEvidence));
   }
   return Object.freeze({
     entryId: definition.entryId,
@@ -705,7 +731,7 @@ function bindRegexImplementationGroups(input: Readonly<{
   return Object.freeze({
     entries: Object.freeze([
       ...input.sourceBindings.filter(({ entryId }) => (
-        !implementationEntryIds.has(entryId)
+        observation.kind === 'unavailable' || !implementationEntryIds.has(entryId)
       )),
       ...implementationBindings.values(),
     ].sort((left, right) => left.entryId.localeCompare(right.entryId, 'en'))),

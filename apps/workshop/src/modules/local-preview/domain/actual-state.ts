@@ -9,7 +9,8 @@ import semver from 'semver';
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
 import type {
-  LocalCardManifestBindingDiagnosticCode,
+  LocalCardManifestBindingDiagnostic,
+  LocalCardManifestLocatorEvidenceV1,
   LocalCardManifestBindingV1,
   LocalManagedEntryBindingStatus,
   LocalRegexImplementationGroupBindingV1,
@@ -79,13 +80,28 @@ export type LocalPreviewActualDiagnosticEffect =
   | 'blocking'
   | 'no-verdict';
 
-/**
- * Diagnostics deliberately carry stable codes only. Local names, bodies,
- * locators, source indexes, and hashes never cross this presentation boundary.
- */
+/** Safe local evidence; bodies, hashes, and raw snapshots never enter diagnostics. */
+export type LocalPreviewDiagnosticSubjectV1 =
+  | (Readonly<{ kind: 'entry-locator' }> & LocalCardManifestLocatorEvidenceV1)
+  | Readonly<{
+    kind: 'extension';
+    id: string;
+    version: string | null;
+    versionRange: string;
+  }>
+  | Readonly<{
+    kind: 'regex-conflict';
+    id: string;
+    characterNames: readonly string[];
+    externalName: string;
+    scope: 'global' | 'preset';
+  }>
+  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>;
+
 export type LocalPreviewActualDiagnosticV1 = Readonly<{
   code: LocalPreviewActualDiagnosticCode;
   effect: LocalPreviewActualDiagnosticEffect;
+  subjects?: readonly LocalPreviewDiagnosticSubjectV1[];
 }>;
 
 export type LocalPreviewManagedEntryKindV1 =
@@ -265,27 +281,48 @@ export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value
 
 function diagnostic(
   code: LocalPreviewActualDiagnosticCode,
+  subjects: readonly LocalPreviewDiagnosticSubjectV1[] = [],
 ): LocalPreviewActualDiagnosticV1 {
   return Object.freeze({
     code,
     effect: localPreviewActualDiagnosticEffectsV1[code],
+    ...(subjects.length === 0 ? {} : { subjects: Object.freeze(subjects) }),
   });
 }
 
 function stableDiagnostics(
-  codes: Iterable<LocalPreviewActualDiagnosticCode>,
+  values: Iterable<LocalPreviewActualDiagnosticCode | LocalPreviewActualDiagnosticV1>,
 ): readonly LocalPreviewActualDiagnosticV1[] {
-  return Object.freeze([...new Set(codes)]
-    .sort((left, right) => (
+  const subjectsByCode = new Map<
+    LocalPreviewActualDiagnosticCode,
+    Map<string | LocalPreviewDiagnosticSubjectV1, LocalPreviewDiagnosticSubjectV1>
+  >();
+  for (const value of values) {
+    const code = typeof value === 'string' ? value : value.code;
+    const subjects = subjectsByCode.get(code) ?? new Map<
+      string | LocalPreviewDiagnosticSubjectV1, LocalPreviewDiagnosticSubjectV1
+    >();
+    if (typeof value !== 'string') {
+      for (const subject of value.subjects ?? []) {
+        // One binding owns each entry; component and global views reuse its evidence.
+        subjects.set(subject.kind === 'entry-locator' ? subject.entryId : subject, subject);
+      }
+    }
+    subjectsByCode.set(code, subjects);
+  }
+  return Object.freeze([...subjectsByCode.entries()]
+    .sort(([left], [right]) => (
       actualDiagnosticOrder.get(left)! - actualDiagnosticOrder.get(right)!
     ))
-    .map(diagnostic));
+    .map(([code, subjects]) => diagnostic(code, [...subjects.values()])));
 }
 
-function cardDiagnosticCode(
-  code: LocalCardManifestBindingDiagnosticCode,
-): LocalPreviewActualDiagnosticCode {
-  return code;
+function cardDiagnostic(
+  value: LocalCardManifestBindingDiagnostic,
+): LocalPreviewActualDiagnosticV1 {
+  return diagnostic(value.code, value.locatorEvidence === undefined ? [] : [
+    Object.freeze({ kind: 'entry-locator', ...value.locatorEvidence }),
+  ]);
 }
 
 function recognitionDiagnosticCode(
@@ -392,7 +429,7 @@ function componentCatalogAndStates(
           }
           const localBinding = bindings.get(entryId);
           const entryDiagnostics = stableDiagnostics(
-            localBinding?.diagnostics.map(({ code }) => cardDiagnosticCode(code))
+            localBinding?.diagnostics.map(cardDiagnostic)
               ?? ['CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED'],
           );
           return Object.freeze({
@@ -485,9 +522,7 @@ function componentCatalogAndStates(
         (entry): LocalPreviewActualEntryV1 => Object.freeze({ ...entry }),
       ));
       const diagnostics = stableDiagnostics([
-        ...entries.flatMap(({ diagnostics: entryDiagnostics }) => (
-          entryDiagnostics.map(({ code }) => code)
-        )),
+        ...entries.flatMap(({ diagnostics }) => diagnostics),
         ...(
           implementationProjection === undefined && !candidate.addressable
             ? ['CARD_COMPONENT_SELECTED_UNAVAILABLE' as const]
@@ -888,10 +923,10 @@ function tavernCaptureDiagnosticCodes(
   ));
 }
 
-function tavernEnvironmentDiagnosticCodes(
+function tavernEnvironmentDiagnostics(
   snapshot: LocalSnapshotV1,
-): readonly LocalPreviewActualDiagnosticCode[] {
-  const codes: LocalPreviewActualDiagnosticCode[] = [];
+): readonly LocalPreviewActualDiagnosticV1[] {
+  const diagnostics: LocalPreviewActualDiagnosticV1[] = [];
   if (snapshot.format === 'workshop-tavern-snapshot') {
     const sillyTavernVersion = snapshot.environment.runtime?.sillyTavernVersion;
     if (
@@ -899,27 +934,36 @@ function tavernEnvironmentDiagnosticCodes(
       || sillyTavernVersion === undefined
       || semver.valid(sillyTavernVersion) === null
     ) {
-      codes.push('TAVERN_RUNTIME_VERSION_UNVERIFIED');
+      diagnostics.push(diagnostic('TAVERN_RUNTIME_VERSION_UNVERIFIED'));
     } else if (!semver.satisfies(
       sillyTavernVersion,
       WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
     )) {
-      codes.push('TAVERN_RUNTIME_VERSION_UNSUPPORTED');
+      diagnostics.push(diagnostic('TAVERN_RUNTIME_VERSION_UNSUPPORTED', [{
+        kind: 'runtime',
+        version: sillyTavernVersion,
+        versionRange: WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
+      }]));
     }
   }
 
   if (snapshot.coverage.extensions) {
     for (const extension of snapshot.environment.extensions) {
+      const subject: LocalPreviewDiagnosticSubjectV1 = Object.freeze({
+        kind: 'extension', id: extension.id,
+        version: extension.installed ? extension.version : null,
+        versionRange: extension.versionRange,
+      });
       if (!extension.installed) {
-        codes.push('TAVERN_EXTENSION_MISSING');
+        diagnostics.push(diagnostic('TAVERN_EXTENSION_MISSING', [subject]));
         continue;
       }
-      if (!extension.enabled) codes.push('TAVERN_EXTENSION_DISABLED');
+      if (!extension.enabled) diagnostics.push(diagnostic('TAVERN_EXTENSION_DISABLED', [subject]));
       if (
         semver.valid(extension.version) === null
         || !semver.satisfies(extension.version, extension.versionRange)
       ) {
-        codes.push('TAVERN_EXTENSION_VERSION_UNSUPPORTED');
+        diagnostics.push(diagnostic('TAVERN_EXTENSION_VERSION_UNSUPPORTED', [subject]));
       }
     }
   }
@@ -930,28 +974,31 @@ function tavernEnvironmentDiagnosticCodes(
   );
   if (hasEnabledCharacterRegex && regexExecution !== null) {
     if (!regexExecution.extensionEnabled) {
-      codes.push('TAVERN_REGEX_EXTENSION_DISABLED');
+      diagnostics.push(diagnostic('TAVERN_REGEX_EXTENSION_DISABLED'));
     } else if (!regexExecution.characterAllowed) {
-      codes.push('TAVERN_CHARACTER_REGEX_NOT_ALLOWED');
+      diagnostics.push(diagnostic('TAVERN_CHARACTER_REGEX_NOT_ALLOWED'));
     }
   }
 
-  const characterRegexIds = new Set(snapshot.projection.regexes.flatMap(
-    ({ effectiveEnabled, locator }) => (
-      effectiveEnabled === true && locator !== null ? [locator.sourceId] : []
-    ),
-  ));
-  if (snapshot.externalRegexes.some(({ effectiveEnabled, scope, regex }) => (
-    effectiveEnabled
-    && (
-      (scope === 'global' && snapshot.coverage.globalRegexes)
-      || (scope === 'preset' && snapshot.coverage.presetRegexes)
-    )
-    && characterRegexIds.has(regex.id)
-  ))) {
-    codes.push('TAVERN_EXTERNAL_REGEX_ID_CONFLICT');
+  const characterNamesById = new Map<string, string[]>();
+  for (const { effectiveEnabled, locator } of snapshot.projection.regexes) {
+    if (effectiveEnabled !== true || locator === null) continue;
+    const names = characterNamesById.get(locator.sourceId) ?? [];
+    names.push(locator.sourceName);
+    characterNamesById.set(locator.sourceId, names);
   }
-  return Object.freeze(codes);
+  for (const { effectiveEnabled, scope, regex } of snapshot.externalRegexes) {
+    const characterNames = characterNamesById.get(regex.id);
+    if (
+      !effectiveEnabled || characterNames === undefined
+      || !(scope === 'global' ? snapshot.coverage.globalRegexes : snapshot.coverage.presetRegexes)
+    ) continue;
+    diagnostics.push(diagnostic('TAVERN_EXTERNAL_REGEX_ID_CONFLICT', [{
+      kind: 'regex-conflict', id: regex.id, characterNames: Object.freeze(characterNames),
+      externalName: regex.scriptName, scope,
+    }]));
+  }
+  return Object.freeze(diagnostics);
 }
 
 /**
@@ -973,25 +1020,19 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     input.recognition,
     input.closure,
   );
-  const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [
-    ...input.binding.diagnostics.map(({ code }) => cardDiagnosticCode(code)),
-    ...componentProjection.components.flatMap(({ diagnostics }) => (
-      diagnostics.map(({ code }) => code)
-    )),
-    ...componentProjection.diagnostics.map(({ code }) => code),
-    ...input.binding.entries.flatMap(({ diagnostics }) => (
-      diagnostics.map(({ code }) => cardDiagnosticCode(code))
-    )),
-    ...packageProjection.packages.flatMap(({ diagnostics }) => (
-      diagnostics.map(({ code }) => code)
-    )),
+  const diagnostics = [
+    ...input.binding.diagnostics.map(cardDiagnostic),
+    ...componentProjection.components.flatMap(({ diagnostics }) => diagnostics),
+    ...componentProjection.diagnostics,
+    ...input.binding.entries.flatMap(({ diagnostics }) => diagnostics.map(cardDiagnostic)),
+    ...packageProjection.packages.flatMap(({ diagnostics }) => diagnostics),
     ...(hasWithdrawnSourceInventoryDrift(
       input.snapshot,
       input.recognition,
       input.closure,
     ) ? ['TAVERN_INSTALLATION_DRIFT' as const] : []),
     ...tavernCaptureDiagnosticCodes(input.snapshot),
-    ...tavernEnvironmentDiagnosticCodes(input.snapshot),
+    ...tavernEnvironmentDiagnostics(input.snapshot),
   ];
   const result: LocalPreviewActualStateV1 = {
     coverage: input.snapshot.coverage,
@@ -1007,7 +1048,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     availableComponents: componentProjection.availableComponents,
     components: componentProjection.components,
     packages: packageProjection.packages,
-    diagnostics: stableDiagnostics(diagnosticCodes),
+    diagnostics: stableDiagnostics(diagnostics),
   };
   return deepFreezeLocalPreviewValue(result) as LocalPreviewActualStateV1;
 }

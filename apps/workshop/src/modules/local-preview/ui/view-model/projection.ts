@@ -628,6 +628,7 @@ function assembleProjection(
     overlay: createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
       verdict,
+      actualDiagnostics: state.actual?.diagnostics,
       diagnosticEvidence,
       minimumConflict,
     }),
