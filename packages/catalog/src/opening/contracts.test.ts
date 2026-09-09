@@ -49,10 +49,18 @@ describe('opening preset wire contracts', () => {
     expect(openingPresetContentMapSchema.safeParse(items).success).toBe(true);
     expect(openingPresetContentMapSchema.safeParse({ ...items, 'entry_00000000-0000-7000-8000-000000000999': items[Object.keys(items)[0]!] }).success).toBe(false);
   });
-  it('allows narrative Markdown and rejects all forbidden first-turn forms', () => {
+  it('allows narrative Markdown and retains the fixed-preset text contract', () => {
     expect(validateOpeningFirstText('## 山门前\n\n你握紧了手中的剑。')).toEqual([]);
     for (const text of ['<UpdateVariable>更新</UpdateVariable>', '<div>开场</div>', '```text\n开场\n```', '{{setvar::x::1}}', '[重塑仙缘]', '']) {
       expect(validateOpeningFirstText(text).length).toBeGreaterThan(0);
+    }
+  });
+  it('accepts generated Tavern formatting while rejecting empty, oversized and placeholder replies', () => {
+    for (const text of ['<UpdateVariable>[]</UpdateVariable>', '<div>开场</div>', '```html\n<div>开场</div>\n```', '{{user}}在山门前。']) {
+      expect(validateOpeningFirstText(text, 'generated')).toEqual([]);
+    }
+    for (const text of ['', '  ', '字'.repeat(16385), '[重塑仙缘]']) {
+      expect(validateOpeningFirstText(text, 'generated').length).toBeGreaterThan(0);
     }
   });
 });

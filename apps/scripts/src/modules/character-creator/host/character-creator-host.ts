@@ -238,7 +238,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     if (pending.baseline.worldbook && await hash(pending.baseline.worldbook) !== pending.baseline.worldbookHash) {
       throw new Error('待提交记录中的原世界书快照不一致，请保留原文检查。');
     }
-    const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText)];
+    const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new Error('待提交开局内容无法验证，请保留原文并更新创建器。');
     const desired = await createOwnedWorldbook(pending);
     assertCurrent();
@@ -318,14 +318,14 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         else {
           try {
             firstText = await bounded(() => adapter.generate(attemptId,
-              `根据以下情景撰写开局首轮。只输出普通文字或基础 Markdown；不要输出 HTML、代码围栏或变量控制块。\n${frozen.opening.kind === 'generated' ? frozen.opening.scene : ''}`,
+              `根据当前预设和世界书规则，结合人物设定与以下情景撰写开局首轮。\n${frozen.opening.kind === 'generated' ? frozen.opening.scene : ''}`,
               createOpeningSetting(frozen)), 180000);
           } catch (error) {
             try { adapter.stopGeneration(attemptId); } catch { /* Generation may already have stopped. */ }
             throw error;
           }
         }
-        const textIssues = validateOpeningFirstText(firstText);
+        const textIssues = validateOpeningFirstText(firstText, frozen.opening.kind);
         if (textIssues.length) throw new Error(textIssues.join('；'));
         const pending = openingPendingSchema.parse({ attemptId, target: baseline.target,
           baseline: { message: baseline.message, worldbookName: baseline.worldbookName,
