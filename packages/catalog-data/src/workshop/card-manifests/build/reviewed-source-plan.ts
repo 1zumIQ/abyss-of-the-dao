@@ -1,13 +1,15 @@
 import {
-  CARD_MANIFEST_CORE_VERSIONS,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   cardComponentSchemaV1,
+  type CardComponentV1,
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import {
   getCardManifestCoreVersionLineage,
   getCardManifestRegistration,
+  type CardComponentProfile,
   type CardManifestCoreVersion,
-  type CardComponentV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog/versioning/cards';
 
 import {
   buildWorkshopCharacterPoolArtifacts,
@@ -169,17 +171,19 @@ const BASE_COMPONENT_IDS = [
   'daoyuan.regex.core.mvu.statusbar',
 ] as const satisfies readonly V1CardComponentId[];
 
-const COMPONENT_IDS_INTRODUCED_BY_CORE_VERSION:
-Partial<Record<CardManifestCoreVersion, readonly V1CardComponentId[]>> = {
-  '5.0.0': ['daoyuan.聚宝乾坤'],
-  '5.2.0': [
+const COMPONENT_IDS_BY_PROFILE = {
+  base: BASE_COMPONENT_IDS,
+  treasure: [...BASE_COMPONENT_IDS, 'daoyuan.聚宝乾坤'],
+  expanded: [
+    ...BASE_COMPONENT_IDS,
+    'daoyuan.聚宝乾坤',
     'daoyuan.桃花灼灼',
     'daoyuan.encounter.xuantian',
     'daoyuan.encounter.immortal',
     WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
     WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
   ],
-};
+} as const satisfies Record<CardComponentProfile, readonly V1CardComponentId[]>;
 
 export class ReviewedBuiltinEntrySourceError extends Error {
   readonly code = 'INVALID_REVIEWED_BUILTIN_ENTRY_SOURCE' as const;
@@ -198,22 +202,6 @@ function sourceLocatorKey(
   return `${sourceType}:${sourceId}:${sourceName}`;
 }
 
-function componentIdsForCoreVersion(
-  coreVersion: CardManifestCoreVersion,
-): readonly V1CardComponentId[] {
-  const versionIndex = CARD_MANIFEST_CORE_VERSIONS.indexOf(coreVersion);
-  if (versionIndex < 0) {
-    throw new ReviewedBuiltinEntrySourceError(
-      `Unsupported CardManifest core version: ${coreVersion}`,
-    );
-  }
-  return [
-    ...BASE_COMPONENT_IDS,
-    ...CARD_MANIFEST_CORE_VERSIONS
-      .slice(0, versionIndex + 1)
-      .flatMap((version) => COMPONENT_IDS_INTRODUCED_BY_CORE_VERSION[version] ?? []),
-  ];
-}
 
 function reviewedCardSource(coreVersion: CardManifestCoreVersion) {
   const registration = getCardManifestRegistration(coreVersion);
@@ -311,7 +299,11 @@ export function createReviewedCardManifestSourcePlan(
     return left.position.sourceIndex - right.position.sourceIndex;
   });
 
-  const componentIds = componentIdsForCoreVersion(coreVersion);
+  const registration = getCardManifestRegistration(coreVersion);
+  if (!registration) {
+    throw new ReviewedBuiltinEntrySourceError(`Unsupported CardManifest core version: ${coreVersion}`);
+  }
+  const componentIds = COMPONENT_IDS_BY_PROFILE[registration.componentProfile];
   const activeComponentIds = new Set<V1CardComponentId>(componentIds);
   const membersByComponent = new Map<V1CardComponentId, string[]>(
     componentIds.map((componentId) => [componentId, []]),

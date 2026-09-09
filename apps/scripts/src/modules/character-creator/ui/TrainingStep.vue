@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import CcIcon from './CcIcon.vue';
@@ -7,7 +8,7 @@ import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';
 import NamedItemEditor from './NamedItemEditor.vue';
 import RandomTools from './RandomTools.vue';
-const props = defineProps<{ draft: OpeningDraft; version: '5.2.0' | '5.3.0'; disabled: boolean }>();
+const props = defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ add: [kind: 'techniques' | 'fortunes', item: Technique | Fortune]; replace: [kind: 'techniques' | 'fortunes', index: number, item: Technique | Fortune]; remove: [kind: 'techniques' | 'fortunes', index: number]; field: [field: 'protagonist.techniques' | 'protagonist.fortunes']; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
 const editor = ref<{ kind: 'techniques' | 'fortunes'; index?: number } | null>(null);
 const error = ref('');

@@ -17,7 +17,6 @@ import {
 import { z } from 'zod';
 
 import {
-  getCardManifestRegistration,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
   cardCoreVersionSchema,
@@ -33,7 +32,10 @@ import {
   type ManagedEntryDefinitionV1,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   type WorkshopLegacyCharacterPools,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import {
+  getCardManifestRegistration,
+} from '@daoyuan/catalog/versioning/cards';
 
 const sourceWorldbookEntrySchema = z.looseObject({
   id: z.number().int().nonnegative(),

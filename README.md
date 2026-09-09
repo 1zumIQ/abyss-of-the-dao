@@ -166,7 +166,7 @@ pnpm peers check
 
 ## 新版本接入流程
 
-下面统一用 `5.3.0` / `v53` 举例。Wiki Registry 选择各系列的最新输入，发布 Policy 控制公开系列；Workshop CardManifest 独立登记精确角色卡版本。
+下面统一用 `5.3.0` / `v53` 举例。游戏版本只在 `packages/catalog/src/versioning/definitions.ts` 的 `VERSION_DEFINITIONS` 登记：`catalog` 选择各 Wiki 系列当前输入，`catalogPolicy` 控制公开/default/术语最新系列，`cards` 保存精确身份及各功能能力。它们是同一处配置中的独立选择。
 
 1. 保存精确角色卡输入，并建立 Wiki 系列输入目录。
 
@@ -188,11 +188,19 @@ pnpm peers check
    `character-overrides.json` 的 `$historyImages.<version>.<portraitType>.<character>`；
    当前图保持在前，历史图按配置顺序追加并去重，同时参与图片同步与数据生成。
 
-2. 在 `packages/catalog/src/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
+2. 在 `packages/catalog/src/versioning/definitions.ts` 登记。
 
-   Registry 固定按旧到新排列。每项显式声明系列 `key`、`label`、当前精确 `coreVersion` 和相对 Catalog Data package 的 `sourceFile`（例如 `data/cards/5.3.0/source.json`）；路径必须位于固定的 `data/cards` 目录内。能力由既有策略所有者维护，不要在生成器中用版本号比较推断能力。此时不要修改 `CATALOG_VERSION_POLICY`。
+   `cards` 按精确 SemVer 从旧到新排列。新卡只增加一行身份和明确审核过的能力：正式名、别名、所属系列、Manifest 组件 profile / 身份祖先，以及是否支持角色池、开局创建器。仅声明已有相同能力时不再修改消费者的版本数组、类型、文案或 loader；新协议或真实内容差异仍需对应实现和审查。
 
-   同系列补丁只追加新的精确输入并推进已有系列的 `coreVersion` / `sourceFile`。例如 `v54` 当前选择 `5.4.2`，仍使用 `5.4` 标签、`/v54` 路径与既有发布策略，不增加 Wiki 小版本入口。旧的精确输入保持不变；Workshop 的正式名称、别名、所属系列与身份继承在独立 CardManifest 登记中维护，不能由 Wiki 当前选择反推旧卡身份。
+   同系列补丁保留原系列键。需要推进 Wiki 时，在同一配置的 `catalog` 中更新该系列的 `coreVersion`；例如 `v54` 当前选择 `5.4.2`。`sourceFile` 从精确版本自动派生，不再手写。新系列增加 `catalog` 条目后仍可保持未发布；确认公开时再更新同一文件的 `catalogPolicy`。历史精确输入和 Manifest 身份不得覆盖或删除。
+
+   生成精确版本相关文件：
+
+   ```bash
+   pnpm generate:versions
+   ```
+
+   命令生成 CardManifest、显式 lazy import 表、角色池，以及已声明支持的开局数据与精确身份。生成物没有手写登记职责；创建器能力必须逐版核对，不能从 Wiki 默认版本或相近卡名推断。
 
 3. 生成 Catalog 数据并校验。
 
@@ -239,7 +247,11 @@ pnpm peers check
 
    输出是 `packages/catalog-data/data/catalog/versions/v53/term-summaries.json`。人工确认的条目可标记 `locked: true`。
 
-6. 决定公开发布时，再修改 `packages/catalog/src/versioning/policy.ts`。
+6. 决定公开发布时，再修改 `definitions.ts` 的 `catalogPolicy`；完整核对登记、投影和 Wiki 输入。
+
+   ```bash
+   pnpm validate:versions
+   ```
 
    - 将 `v53` 加入 `published`。
    - 只有产品明确需要时才修改 `default`。

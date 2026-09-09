@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { catalogDataPath } from '@daoyuan/catalog-data/paths';
+import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
 import {
   CARD_MANIFEST_CORE_VERSIONS,
   type CardManifestCoreVersion,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog/versioning/cards';
 import { cardSourceJsonSchema } from './source-builder';
 import { BUILTIN_ENTRY_REGISTRY } from './builtin-entry-registry';
 
@@ -184,7 +184,7 @@ function locatorKey(locator: SourceLocator): string {
 
 function readSource(coreVersion: CardManifestCoreVersion) {
   const rawSource: unknown = JSON.parse(fs.readFileSync(
-    catalogDataPath(`data/cards/${coreVersion}/source.json`),
+    catalogDataCardSourcePath(coreVersion),
     'utf8',
   ));
   return cardSourceJsonSchema.parse(rawSource);

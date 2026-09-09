@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+
+export const openingCoreVersionSchema = z.enum(OPENING_CORE_VERSIONS);
 
 export const OPENING_POOL_NAMES = [
   'trueFortunePresets', 'restrictedFortunePresets', 'femaleEroPresets',
@@ -16,7 +19,5 @@ export const openingSourceDataSchema = z.object({
   }),
 });
 export type OpeningSourceData = z.infer<typeof openingSourceDataSchema>;
-export const openingBuiltinSnapshotSchema = z.object({
-  base: openingSourceDataSchema,
-  changes: z.array(z.object({ pool: z.enum(OPENING_POOL_NAMES), index: z.number().int().nonnegative(), value: sourceFortuneSchema })),
-});
+// Private build-embedded projection: every supported core must have a full snapshot.
+export const openingBuiltinSnapshotSchema = z.record(openingCoreVersionSchema, openingSourceDataSchema);

@@ -1,3 +1,4 @@
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +47,7 @@ async function connectNativeHarness(page: Page, version: string) {
     }, { inputs, version });
 }
 
-for (const version of ['5.2.0', '5.3.0'] as const) {
+for (const version of OPENING_CORE_VERSIONS) {
   test(`${version} native install and original creator restore preserve ordinary MOD`, async ({ page }, info) => {
     expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
     const source = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/catalog-data/data/cards/${version}/source.json`), 'utf8')));

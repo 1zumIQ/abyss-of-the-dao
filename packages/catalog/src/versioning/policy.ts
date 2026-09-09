@@ -3,6 +3,7 @@ import {
   getCatalogVersionRegistration,
   type RegisteredVersionKey,
 } from './registry';
+import { VERSION_DEFINITIONS } from './definitions';
 
 export type CatalogVersionPolicy = {
   published: readonly RegisteredVersionKey[];
@@ -10,11 +11,7 @@ export type CatalogVersionPolicy = {
   termIndexLatest: RegisteredVersionKey;
 };
 
-export const CATALOG_VERSION_POLICY = {
-  published: ['v49', 'v50', 'v51', 'v52', 'v53', 'v54'],
-  default: 'v54',
-  termIndexLatest: 'v54',
-} as const satisfies CatalogVersionPolicy;
+export const CATALOG_VERSION_POLICY = VERSION_DEFINITIONS.catalogPolicy satisfies CatalogVersionPolicy;
 
 export type PublishedVersionKey = (typeof CATALOG_VERSION_POLICY.published)[number];
 export type VersionKey = PublishedVersionKey;

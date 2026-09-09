@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Mode } from '@daoyuan/catalog/opening/contracts';
+import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import { OPENING_NORMAL_REALMS, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import PresetButton from './PresetButton.vue';
@@ -7,7 +8,7 @@ import HelpHint from './HelpHint.vue';
 import RandomTools from './RandomTools.vue';
 import PresetField from './PresetField.vue';
 import { modeDescriptions, modeLabels } from './fields';
-defineProps<{ draft: OpeningDraft; version: '5.2.0' | '5.3.0'; disabled: boolean }>();
+defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance', value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
 const fields = [ {key:'name',label:'姓名',max:128}, {key:'gender',label:'性别',max:512}, {key:'race',label:'种族',max:512}, {key:'identity',label:'身份',max:8192} ] as const;
 </script>
