@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-25
 >
-> 最近更新：2026-08-28
+> 最近更新：2026-09-10
 >
 > 历史 ADR：[`../decisions/2026-07-25-workshop-production-access-gate.md`](../decisions/2026-07-25-workshop-production-access-gate.md)
 >
@@ -20,7 +20,7 @@ Registry 或 private artifact authorization。
 
 ## 1. 目标与边界
 
-- Preview 与 Production 只允许经 flags 控制面获准的 verified Discord ID 进入用户面；
+- Preview 与 Production 的受保护用户面要求经 flags 控制面获准的 verified Discord ID；公开 consumer 页面/读接口和已登记 artifact consumer 按第 6 节各自的边界准入；
 - 未登录页面保留 Workshop shell、设置入口和 preparing 主体；
 - 已登录但未获准页面显示 denied 主体，并可退出或切换账户；
 - 名单变更不要求重新构建或部署，下一次新的受保护服务端请求重新评估；
@@ -116,9 +116,11 @@ raw Discord ID 的临时例外只覆盖：
 Analytics、PostgreSQL、Redis/KV、公开 artifact、测试 fixture 或错误响应。本仓库只提交
 flag key、binding/app identity 与 adapter contract，不提交真实 target ID。
 
-只有 DPoP credential、没有可验证 Cookie session 的 Preview/Production 用户请求无法
-提供 raw Discord ID，因此在准入层按未认证失败关闭，不进入后续 DPoP verifier。
-Development 绕过临时门禁，既有 DPoP 行为不变。
+只有 DPoP credential、没有可验证 Cookie session 的 Preview/Production 高风险用户请求无法
+提供 raw Discord ID，因此在用户准入层按未认证失败关闭。已登记的已发布 artifact
+GET/HEAD 是独立 consumer class：不要求此 Cookie/flag 前置条件，由原下载 handler
+验证 Cookie 或 DPoP。其伪名化 subject 不还原 raw Discord ID，也不授予 WorkshopActor。
+Development 绕过临时用户门禁，资源验证边界保持不变。
 
 ## 5. 状态机与 HTTP 行为
 
@@ -153,7 +155,7 @@ provider error、target、rule 或 identity。
 session/访问名单，不向页面注入用户专属数据。2026-09-09 起，精确路径
 `/workshop/configurations`（含尾斜线）的 GET/HEAD 同样匿名放行，提供一年 ISR 的共享页面外壳；
 个人配置和 Tavern 状态在浏览器中读取，artifact 下载继续执行既有授权。
-其它方法、配置子路径、API、embed、创作及审核仍按下述准入规则处理。页面 CDN 准入与失效见
+其它方法、配置子路径、未单独登记的 API、embed、创作及审核仍按下述准入规则处理。页面 CDN 准入与失效见
 [`workshop-cloudflare-runtime.md §8`](./workshop-cloudflare-runtime.md#8-cache-与-background-plane)。
 
 集中 `src/proxy.ts` 保护：
@@ -168,6 +170,8 @@ session/访问名单，不向页面注入用户专属数据。2026-09-09 起，�
 - `/workshop/api/healthz` 与 `/workshop/api/readyz/**`；
 - `/workshop/api/internal/maintenance/**`；
 - `/workshop/api/registry/dymod-keys` 的 `OPTIONS`；
+- 精确 `/workshop/api/registry/packages/:packageId/releases/:version/artifact` 的 `GET/HEAD`，
+  分类为 `registry-artifact-consumer`，保留 Proxy matcher 与 zone 检查后交给下载 handler；
 - framework/static assets 与 Workshop 之外的路径。
 
 已发布 Registry 的目录、package 最新/精确版本/历史、README（含 raw）、条目、资源、关系、
@@ -177,6 +181,11 @@ zone 开关，非法输入、未找到与失败响应不缓存，未实现的方
 后缀默认继续匹配门禁。`opening-directory`、`dymod-keys` GET/HEAD、私有 artifact 下载、
 草稿、审核和管理接口不在公开集合中。规则由 Next 与 vinext 两个实际 matcher 及最终响应测试
 共同验证，不能用整个 `/workshop/api/registry/**` 前缀旁路代替精确分类。
+artifact 的独立 consumer class 不属于上述匿名集合：匿名、无效 token/proof、replay
+仍在下载验证器被拒绝；有效 Cookie/DPoP 都继续执行 current Registry、限流及下载能力
+签发。其它 method、尾斜线、额外后缀和相邻 private 路径不进入该 class，未知请求默认
+保留用户门禁。不得以 Authorization header 存在作为放行依据，也不在 Proxy 复制
+DPoP verifier 或修改 flag targeting。
 完整分类与失效契约见 [Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)。
 
 `/workshop-static/registry/v1/current.json` 是公开 discovery endpoint，不进入 Proxy matcher。
@@ -232,7 +241,10 @@ role。Proxy 与高风险 Route Handler 各自验证 session，不通过内部 h
 - Cloudflare evaluation 使用固定 key、`false` fallback 与 raw ID `userId`，details error
   进入 `unavailable`；
 - Vercel evaluation 保持 raw ID `user.id`、sanitized request、无 `defaultValue`；
-- Proxy 状态码、rewrite、headers、route classes 与 zone-disabled 404 保持；
+- 普通用户 Proxy 状态码、rewrite、headers 与 zone-disabled 404 保持；
+- 精确 artifact GET/HEAD 经过实际 matcher、Proxy 与 handler 的组合验证：有效 Cookie/
+  DPoP 可到达下载能力，匿名/无效/错误 policy/replay 被资源验证器拒绝，zone 关闭不执行
+  资源 I/O；相同 Cookie 的 authoring 请求仍受 flag 拒绝；
 - generated Worker env 包含 `WORKSHOP_ACCESS_FLAGS: Flagship`，不含 access KV binding；
 - Cloudflare/Vercel build artifact 只包含各自 adapter；
 - 主域合成检查分别覆盖未登录、获准、未获准与 provider unavailable，不打印 target ID。

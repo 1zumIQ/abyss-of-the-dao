@@ -1,3 +1,5 @@
+import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+
 import type {
   AuthPlanDecision,
   AuthPlanInput,
@@ -60,34 +62,30 @@ export function selectAuthPlan(input: AuthPlanInput): AuthPlanDecision {
     return { kind: 'indeterminate', reason: 'capability-unknown' };
   }
 
-  if (
-    input.surface === 'tauri-wiki-iframe'
-    && input.accessClass === 'consumer'
-    && input.consumerPolicyId !== null
-    && input.capabilities.dpopKey === 'available'
-  ) {
-    return {
-      kind: 'selected',
-      plan: {
-        kind: 'dpop-consumer',
-        navigation: input.capabilities.externalBrowser === 'available'
-          ? 'external-browser'
-          : 'popup',
-        session: 'dpop',
-        consumerPolicyId: input.consumerPolicyId,
-      },
-    };
+  const consumerSurface = input.surface === 'tauri-wiki-iframe' || (
+    input.surface === 'workshop-tavern-iframe'
+    && input.capabilities.externalBrowser === 'available'
+    && input.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID
+  );
+  if (consumerSurface && input.accessClass === 'consumer' && input.consumerPolicyId !== null) {
+    if (input.capabilities.dpopKey === 'unknown') {
+      return { kind: 'indeterminate', reason: 'capability-unknown' };
+    }
+    if (input.capabilities.dpopKey === 'available') {
+      return {
+        kind: 'selected',
+        plan: {
+          kind: 'dpop-consumer',
+          navigation: input.capabilities.externalBrowser === 'available'
+            ? 'external-browser'
+            : 'popup',
+          session: 'dpop',
+          consumerPolicyId: input.consumerPolicyId,
+        },
+      };
+    }
   }
 
-  if (
-    input.surface === 'tauri-wiki-iframe'
-    && input.accessClass === 'consumer'
-    && input.consumerPolicyId !== null
-    && input.capabilities.dpopKey === 'unknown'
-  ) {
-    return { kind: 'indeterminate', reason: 'capability-unknown' };
-  }
-
-  // Workshop high-risk paths and ordinary Wiki iframe flows stay Cookie-only.
+  // Full sessions and unregistered surface/consumer combinations stay Cookie-only.
   return { kind: 'unavailable', reason: 'capability-unavailable' };
 }

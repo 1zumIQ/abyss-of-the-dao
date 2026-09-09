@@ -168,10 +168,10 @@ export function createOAuthCallbackResponse(
       ? 'Discord 已连接'
       : result.error === 'cancelled' ? '已取消登录' : '连接失败';
     const description = result.ok
-      ? '授权已完成，请返回原页面继续点赞；当前页面可以关闭。'
+      ? '授权已完成，请返回原页面继续；当前页面可以关闭。'
       : result.error === 'cancelled'
         ? '已取消 Discord 登录，请返回原页面重试。'
-        : '受限点赞授权未能完成，请返回原页面重试。';
+        : '授权未能完成，请返回原页面重试。';
     const script = `
       if (window.opener && !window.opener.closed) {
         window.setTimeout(() => window.close(), 150);
