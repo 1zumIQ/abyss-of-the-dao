@@ -94,7 +94,7 @@ export const VERSION_DEFINITIONS = {
       aliases: [],
       manifest: { componentProfile: 'expanded', inheritsFrom: '5.3.0' },
       characterPools: true,
-      opening: false,
+      opening: true,
     },
     {
       coreVersion: '5.4.2',
@@ -103,7 +103,7 @@ export const VERSION_DEFINITIONS = {
       aliases: [],
       manifest: { componentProfile: 'expanded', inheritsFrom: '5.4.0' },
       characterPools: true,
-      opening: false,
+      opening: true,
     },
   ],
 } as const satisfies VersionDefinitions;

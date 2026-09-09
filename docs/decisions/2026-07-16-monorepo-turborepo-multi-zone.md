@@ -121,6 +121,10 @@ Scripts 开关是构建时开关；修改后通过重新部署生效。普通源
 
 ### 5. 稳定 origins 与 canonical
 
+> 历史拓扑说明（2026-09-10）：本节保留早期 Vercel Multi-Zone upstream 域名。
+> 当前 Cloudflare Workshop 对外使用主站的 `/workshop*` 路径；浏览器集成、创建器构建与登录访问请遵循
+> [当前路由与域名](../architecture/project-structure.md#5-zone-路由与域名)，不要使用下表中的 Workshop 子域名。
+
 Preview origins：
 
 ```text

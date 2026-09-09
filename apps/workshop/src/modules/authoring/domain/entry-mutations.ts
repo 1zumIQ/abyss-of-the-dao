@@ -359,6 +359,28 @@ export function importDraftEntries(
   });
 }
 
+/** Default the current character name while preserving authored keywords. */
+export function withDefaultCharacterNameKey(
+  entry: DraftEntryV1,
+): DraftEntryV1 {
+  if (entry.type !== 'character') return entry;
+  const name = entry.content.displayName.trim();
+  const keys = new Set(entry.content.worldbook.keys);
+  if (name) keys.add(name);
+  const nextKeys = [...keys];
+  if (
+    nextKeys.length === entry.content.worldbook.keys.length
+    && nextKeys.every((key, index) => key === entry.content.worldbook.keys[index])
+  ) return entry;
+  return {
+    ...entry,
+    content: {
+      ...entry.content,
+      worldbook: { ...entry.content.worldbook, keys: nextKeys },
+    },
+  };
+}
+
 export function createDraftEntry(
   current: ReadonlyAuthoringDraftDataV2,
   input: Readonly<{ type: z.infer<typeof draftEntryTypeSchemaV1>; label: string }>,
@@ -414,7 +436,7 @@ export function createDraftEntry(
     entryId,
     draft: {
       ...current,
-      entries: { ...current.entries, [entryId]: entry },
+      entries: { ...current.entries, [entryId]: withDefaultCharacterNameKey(entry) },
       ordering: {
         ...current.ordering,
         worldbookOrder: input.type === 'regex'
@@ -477,7 +499,7 @@ export function convertDraftEntry(
 
   return {
     ...current,
-    entries: { ...current.entries, [entryId]: converted },
+    entries: { ...current.entries, [entryId]: withDefaultCharacterNameKey(converted) },
   };
 }
 

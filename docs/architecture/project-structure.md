@@ -445,7 +445,9 @@ Workers Builds Production project 与 trigger 尚未连接，见
 
 ## 5. Zone 路由与域名
 
-Wiki 只有在 enable flag 为 `true` 且 origin 有效时才注册 rewrite。
+当前 Cloudflare 的公开 Workshop 路由与 Wiki 共用主站域名，由 Worker route 分发；
+以 `apps/wiki/wrangler.jsonc` 和 `apps/workshop/wrangler.jsonc` 的当前环境配置为准。
+本地／历史 Vercel Multi-Zone rewrite 只有在 enable flag 为 `true` 且 origin 有效时才注册。
 
 本地：
 
@@ -456,25 +458,27 @@ Scripts    http://127.0.0.1:3002
 Check IP   http://127.0.0.1:3003
 ```
 
-Preview：
+当前 Cloudflare 公开入口：
 
-```text
-Wiki       https://preview.daoyuan.mayuworld.com
-Workshop   https://preview.workshop.daoyuan.mayuworld.com
-Scripts    https://preview.scripts.daoyuan.mayuworld.com
-```
+| 环境 | Wiki | Workshop |
+| --- | --- | --- |
+| Preview | `https://preview.daoyuan.mayuworld.com` | `https://preview.daoyuan.mayuworld.com/workshop` |
+| Production | `https://daoyuan.mayuworld.com` | `https://daoyuan.mayuworld.com/workshop` |
 
-Production：
+Workshop 的 `/workshop*` 与 `/workshop-static*` 请求分别由对应环境的 Workshop Worker 承接。
+供浏览器使用的 `workshopOrigin`／`appOrigin` 只填上述主站 origin，不包含 `/workshop` 路径。
+例如生产开局创建器必须使用 `--workshop-origin https://daoyuan.mayuworld.com`，
+预设通信页面为 `https://daoyuan.mayuworld.com/workshop/embed/opening-presets`。
 
-```text
-Wiki       https://daoyuan.mayuworld.com
-Workshop   https://workshop.daoyuan.mayuworld.com
-Scripts    https://scripts.daoyuan.mayuworld.com
-Check IP   https://check-ip.mayuworld.com
-```
+早期 Multi-Zone 文档中的 `workshop.daoyuan.mayuworld.com`、
+`preview.workshop.daoyuan.mayuworld.com` 及 Scripts zone 子域名是历史 upstream 配置，
+不能据此推断当前浏览器可达性，也不能作为创建器的生产／预览访问地址。
+历史拓扑保留于 [Multi-Zone ADR](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md#5-稳定-origins-与-canonical)。
+Scripts CDN 资产使用 `https://cdn.daoyuan.mayuworld.com`，与 Workshop 页面 origin 分别配置。
+开局创建器的构建、导入与线上回读见 [开局创建器发布操作](../operations/character-creator-release.md)。
 
 Wiki 用户可见 canonical 始终使用 Wiki 域名。Zone origin 不进入 metadata、分享链接或 sitemap。
-Check IP 是可直接嵌入 `status.mayuworld.com` 的独立图片 origin，不参与 canonical
+Check IP 使用 `https://check-ip.mayuworld.com`，是可直接嵌入 `status.mayuworld.com` 的独立图片 origin，不参与 canonical
 或 sitemap。
 
 跨 zone 链接必须是普通 anchor；共享组件通过 render slot、`asChild` 或 app adapter 接收链接实现，不导入 Next router。

@@ -4,11 +4,12 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import vue from '@vitejs/plugin-vue';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
 import { z } from 'zod';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { openingBuiltinSnapshotSchema } from '@daoyuan/catalog-data/opening/contracts';
 
 const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
@@ -104,6 +105,30 @@ var note=document.querySelector('.cc-global-note');if(note)note.textContent='本
 })();`;
 }
 
+/** Share identical version pools in the bundle without changing the generated JSON contract. */
+function openingDataPlugin(): Plugin {
+  const entryPath = require.resolve('@daoyuan/catalog-data/opening');
+  const moduleId = '\0character-creator-opening-data';
+  return {
+    name: 'character-creator-opening-data',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source === './builtin-data.json' && importer === entryPath) return moduleId;
+    },
+    async load(id) {
+      if (id !== moduleId) return;
+      const snapshots = openingBuiltinSnapshotSchema.parse(JSON.parse(
+        await fs.readFile(path.join(path.dirname(entryPath), 'builtin-data.json'), 'utf8'),
+      ));
+      const pools = [...new Set(Object.values(snapshots).map((value) => JSON.stringify(value)))];
+      const versions = Object.entries(snapshots).map(([version, value]) => (
+        `${JSON.stringify(version)}:pool${pools.indexOf(JSON.stringify(value))}`
+      ));
+      return `${pools.map((value, index) => `const pool${index}=${value};`).join('\n')}\nexport default {${versions.join(',')}};`;
+    },
+  };
+}
+
 export async function buildCharacterCreator(options: BuildCharacterCreatorOptions): Promise<CharacterCreatorBuildResult> {
   const workshopOrigin = origin(options.workshopOrigin);
   const outputDirectory = path.resolve(options.outputDirectory ?? DEFAULT_CHARACTER_CREATOR_DIRECTORY);
@@ -112,7 +137,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   }
   const built = await build({
     configFile: false, envDir: false, root: scriptsRoot, publicDir: false, logLevel: 'warn',
-    plugins: [vue()], resolve: { alias: { '@': path.join(scriptsRoot, 'src') } },
+    plugins: [openingDataPlugin(), vue()], resolve: { alias: { '@': path.join(scriptsRoot, 'src') } },
     define: { __DAOYUAN_WORKSHOP_ORIGIN__: JSON.stringify(workshopOrigin), 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
     build: {
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,

@@ -23,7 +23,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(validateOpeningRandomState(pending.target.coreVersion, pending.values)).toEqual([]);
     expect(localStorage.getItem(openingDraftKey(target))).toBe(raw);
   });
-  it.each(['5.1.0', '5.4.0', '5.4.2', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
+  it.each(['5.1.0', '5.4.1', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
     const fixture = structuredClone(rawPendingV53);
     fixture.data.pending.target.coreVersion = coreVersion;
     const raw = JSON.stringify(fixture);
