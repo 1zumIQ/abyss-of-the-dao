@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
 import { selectAuthPlan } from './policy';
 import type { AuthCapabilities, AuthPlanInput, AuthSurface } from './types';
 
@@ -85,25 +88,49 @@ describe('AuthPlanPolicy', () => {
     expect('consumerPolicyId' in decision.plan).toBe(false);
   });
 
-  it('selects the fixed applause DPoP plan only for a Tauri consumer', () => {
-    expect(selectAuthPlan({
-      ...input('tauri-wiki-iframe', {
+  it.each([
+    ['tauri-wiki-iframe', WIKI_APPLAUSE_CONSUMER_POLICY_ID],
+    ['tauri-wiki-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
+    ['workshop-tavern-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
+  ] as const)('selects and resolves key capability for %s %s', (surface, consumerPolicyId) => {
+    const request: AuthPlanInput = {
+      ...input(surface, {
         ...AVAILABLE,
         embedCookieRoundTrip: 'unavailable',
         dpopKey: 'available',
         externalBrowser: 'available',
       }),
       accessClass: 'consumer',
-      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-    })).toEqual({
+      consumerPolicyId,
+    };
+    expect(selectAuthPlan(request)).toEqual({
       kind: 'selected',
       plan: {
         kind: 'dpop-consumer',
         navigation: 'external-browser',
         session: 'dpop',
-        consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        consumerPolicyId,
       },
     });
+    expect(selectAuthPlan({
+      ...request,
+      capabilities: { ...request.capabilities, dpopKey: 'unknown' },
+    })).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
+    expect(selectAuthPlan({
+      ...request,
+      capabilities: { ...request.capabilities, dpopKey: 'unavailable' },
+    })).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
+    expect(selectAuthPlan({
+      ...request,
+      capabilities: { ...request.capabilities, embedCookieRoundTrip: 'available' },
+    })).toEqual({
+      kind: 'selected',
+      plan: { kind: 'cookie-session', navigation: 'external-browser', session: 'embed-cookie' },
+    });
+    expect(selectAuthPlan({ ...request, accessClass: 'full-session' }))
+      .toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
+    expect(selectAuthPlan({ ...request, consumerPolicyId: null }))
+      .toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
   });
 
   it.each([
