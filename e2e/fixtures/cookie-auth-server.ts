@@ -59,6 +59,7 @@ export async function startCookieAuthFixture(withoutOpener = false) {
         outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wiki auth browser fixture</title>
           <h1>Wiki 登录</h1><label><input id="consent" type="checkbox">我已阅读并同意当前协议</label>
           <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
+          <button id="cancel" hidden>取消登录</button>
           <output id="status" aria-live="polite">尚未登录</output>
           <script type="module" src="/browser.js"></script></html>`);
         return;

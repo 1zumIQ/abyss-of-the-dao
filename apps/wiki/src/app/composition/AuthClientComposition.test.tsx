@@ -1832,47 +1832,35 @@ describe('AuthProvider', () => {
       .toHaveLength(3);
   });
 
-  it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      Response.json({ authenticated: false }),
-    );
-    const popup = {
-      closed: false,
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    } as unknown as Window;
-    vi.spyOn(window, 'open').mockReturnValue(popup);
+  it('ignores an uncorrelated recovery error and lets the user close settings before starting a fresh consented attempt', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ authenticated: false }));
+    const popup = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
+    popup.window = popup;
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
     await clickDiscordLogin();
-
-    const message = new MessageEvent('message', {
-      data: encodeAuthResultMessage({
-        type: AUTH_POPUP_MESSAGE_TYPE,
-        requestId: readDiscordStartRequest().requestId,
-        ok: false,
-        surface: 'settings',
-        error: 'failed',
-      }),
-      origin: window.location.origin,
-    });
-    Object.defineProperties(popup, {
-      window: { value: popup },
-      postMessage: { value: vi.fn() },
-    });
-    Object.defineProperty(message, 'source', { value: popup });
+    const previousRequestId = readDiscordStartRequest().requestId;
     await act(async () => {
-      window.dispatchEvent(message);
-      await Promise.resolve();
+      window.dispatchEvent(new MessageEvent('message', {
+        // Invalid/expired OAuth state cannot prove a surface or request ID.
+        data: encodeAuthResultMessage({ type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' }),
+        origin: window.location.origin,
+        source: popup as unknown as Window,
+      }));
     });
 
-    const toast = await screen.findByText('没能连接 Discord，请再试一次');
-    expect(toast).toHaveAttribute('role', 'alert');
-    expect(toast).toHaveAttribute('data-tone', 'error');
-    await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: '设置' })).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    await clickDiscordLogin();
+    expect(readDiscordStartRequest().requestId).not.toBe(previousRequestId);
+    expect(submittedStarts).toHaveLength(2);
   });
 
   it('falls back to legacy redirect storage when current records are corrupt', async () => {
