@@ -366,6 +366,14 @@ code_challenge_method=S256
 
 两种表示共用同源写入来源校验、current codec、法律版本、return path、PKCE 和 state 创建。编码后表单最多 12,296 字节，解码后的 JSON 和直接 JSON body 最多 4,096 字节；重复或额外表单字段、非法编码、损坏 JSON、缺失/旧版正文和未知版本均拒绝。表单失败使用服务端可读的浏览器错误页面。普通 `GET`、query 中自报 `legalVersion` 与跨源 POST 均不能创建普通登录 state。该 POST 证明当前同源客户端执行了当前版本的登录确认动作；checkbox 的实际阅读与点击仍是 UI/产品证据，不能被表述为人的密码学证明。
 
+Wiki 与 Workshop 的根文档 metadata 必须声明 `referrer: 'same-origin'`，生成同名 HTML meta。
+WebKit 会把宿主 iframe 的 `referrerpolicy="no-referrer"` 继承到原生表单导航，造成
+`Origin: null`，即使 `Sec-Fetch-Site` 仍为 `same-origin`；显式文档策略修正这个浏览器请求，
+不放宽服务端对 null／缺失／跨源 Origin 的拒绝。宿主 iframe 继续隐藏传入页面的 Referer，
+文档策略继续隐藏跨源请求的 Referer，OAuth start 与 callback Route Handler 响应继续使用
+独立的 `Referrer-Policy: no-referrer`。不要用全站响应头覆盖敏感回调页的策略。
+
+
 Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth2>
 
 ### 3.3 主站窗口策略
@@ -947,7 +955,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 - Coordinator 覆盖完整状态转换、重复开始、主动取消、绝对超时、页面后台恢复、AbortSignal 和旧 generation 晚到结果；任何流程最多产生一个 terminal result。
 - 普通 popup 达到绝对 deadline 时必须进入 `failed` 并清除 active attempt；随后分别注入 opener 与 BroadcastChannel 晚到成功结果，都必须被忽略，且不能影响下一次登录。
 - popup callback best-effort 发送 opener 或 BroadcastChannel 通知；覆盖正确与错误 origin/surface/requestId/source、无 ID 的已绑定 legacy 结果以及晚到/重复结果。无 WindowProxy 仍能收到关联结果或轮询；发送或 bootstrap 成功不能代替最终 session。embed callback 在确认失败时保持第一方交互/返回按钮，无 opener 或分区 channel 未送达时保留手动 Storage Access 会话确认，不能自动关闭页面或再启动 OAuth。
-- 原生表单用真实浏览器与本地 provider fixture 验证同源 POST、唯一 current request envelope、顶层 state Cookie、`303` 及临时 form 清理后导航仍有效；旧 JSON `201`、普通 GET 拒绝、表单编码/解码字节上限与非法/重复字段保持覆盖。自动化 WebKit 与真实 iOS Safari、原生 TauriTavern 的结果分别记录，不能以 mock SAA 或 native Cookie 配置替换设备证据。
+- 原生表单用真实浏览器与本地 provider fixture 验证同源 POST、唯一 current request envelope、顶层 state Cookie、`303` 及临时 form 清理后导航仍有效；旧 JSON `201`、普通 GET 拒绝、表单编码/解码字节上限与非法/重复字段保持覆盖。宿主 fixture 必须包含实际 no-referrer iframe 策略，验证文档 meta、真实 Origin 和跨源 provider 的 Referer 缺失；顶层 popup 与 redirect 均需验证到真实 session。自动化 WebKit 与真实 iOS Safari、原生 TauriTavern 的结果分别记录，不能以 mock SAA 或 native Cookie 配置替换设备证据。
 - bootstrap、fallback 等无 body `204` 路由分别覆盖成功、断网、`401/403` 与 `5xx`，断言它们使用与 attempt/session 相同的类型化分类和文案，不得退化为 `false` 或 Cookie 保存失败。
 - 在 attempt 创建前断网，以及 callback 完成、返回 TauriTavern 后在 result/session 阶段断网：都保留对应 stage 并显示网络文案，不显示 Cookie 或数据格式文案。
 - 分别让 attempt、result 与 session 返回 `5xx`：都显示服务暂时不可用文案。

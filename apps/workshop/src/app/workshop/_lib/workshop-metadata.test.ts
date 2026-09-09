@@ -7,6 +7,11 @@ import {
 } from './workshop-metadata';
 
 describe('Workshop public metadata policy', () => {
+  it('gives embedded and independent documents a same-origin policy for native login forms', () => {
+    expect(createWorkshopRootMetadata({ runtimeEnvironment: 'preview' }).referrer)
+      .toBe('same-origin');
+  });
+
   it('indexes only a production deployment with a canonical HTTPS Wiki origin', () => {
     expect(isWorkshopIndexable({
       publicSiteOrigin: 'https://daoyuan.example',

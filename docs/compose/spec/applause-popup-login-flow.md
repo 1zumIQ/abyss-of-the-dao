@@ -1,8 +1,8 @@
 ---
 feature: applause-popup-login-flow
-status: delivered
+status: in-progress
 updated: 2026-09-09
-branch: codex/safari-webkit-auth-flow
+branch: dev-cf
 commits: 47194009bd1b16ead8ac4310e72db4a946c4af72..d006d2aaa35c79bd136bc3a309b470ae8964bc88
 ---
 
@@ -142,6 +142,18 @@ validation, same-origin write attestation, return-path validation, PKCE, and sta
 creation. Bound both encoded and decoded bytes and reject duplicate fields,
 malformed payloads, and unknown versions. Popup forms require a request ID.
 
+Login-capable Wiki and Workshop page documents explicitly emit
+`<meta name="referrer" content="same-origin">` through their root metadata.
+WebKit otherwise inherits a host iframe's `no-referrer` policy and emits
+`Origin: null` for native form navigation, even when Fetch Metadata correctly
+reports `same-origin`. Keep host iframe privacy attributes and the strict
+server Origin/Fetch Metadata guard. The document policy allows same-origin
+login POST attestation while suppressing cross-origin referrers; OAuth start
+and callback Route Handler responses retain their separate `no-referrer` policy.
+This policy is static metadata and does not require a new token, relay, or
+runtime state. Browser fixtures must include the real host's no-referrer policy
+and verify popup/redirect completion as well as absent provider Referer.
+
 Valid form starts return HTTP 303 to Discord and set the existing unpartitioned
 OAuth state Cookie in a top-level navigation context. Existing JSON clients keep
 their HTTP 201 response and schema. Ordinary GET starts remain rejected; only
@@ -239,3 +251,5 @@ every added abstraction/state is justified.
 - [x] T5: Verify browser behavior and reconcile owning documentation — acceptance: real form/redirect/Cookie behavior and fallback interaction have recorded browser evidence, with precise device limits and no contradictory active login instructions (covers: S2; depends: T2, T3, T4)
 - [x] T6: Complete repository verification — acceptance: focused suites, boundaries, full checks, and both provider builds finish with recorded results (covers: S2; depends: T5)
 - [x] T7: Independently review and finalize delivery — acceptance: all critical findings are resolved and reverified, complexity is explicitly reviewed, and this document records the reviewed range and final evidence (covers: S2; depends: T6)
+
+- [ ] T7: Preserve native form Origin under WebKit referrer inheritance — acceptance: Wiki and Workshop root documents emit same-origin policy; actual no-referrer host fixtures and top-level popup/redirect flows complete with valid Origin and no provider Referer; null/foreign Origin remains rejected; real Safari start/callback/original-iframe session evidence is recorded (covers: S2; depends: T2, T5)

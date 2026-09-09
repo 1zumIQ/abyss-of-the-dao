@@ -40,6 +40,7 @@ export async function startCookieAuthFixture(withoutOpener = false) {
   let routes: AuthRouteBundle;
   let browserBundle = '';
   const evidence: AuthHttpEvidence[] = [];
+  const providerNavigations: Array<{ referer: string | null }> = [];
   const errors: string[] = [];
   const server = createServer({
     cert: await readFile(certificatePath),
@@ -50,13 +51,13 @@ export async function startCookieAuthFixture(withoutOpener = false) {
       if (url.pathname === '/host') {
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
         outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
-          <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}/embed/applause"
+          <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}/embed/applause" referrerpolicy="no-referrer"
           allow="storage-access" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation" style="width:95vw;height:70vh"></iframe>`);
         return;
       }
-      if (url.pathname === '/embed/applause') {
+      if (url.pathname === '/embed/applause' || url.pathname === '/v52') {
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wiki auth browser fixture</title>
+        outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
           <h1>Wiki 登录</h1><label><input id="consent" type="checkbox">我已阅读并同意当前协议</label>
           <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
           <button id="cancel" hidden>取消登录</button>
@@ -65,6 +66,7 @@ export async function startCookieAuthFixture(withoutOpener = false) {
         return;
       }
       if (url.pathname === '/provider/authorize') {
+        providerNavigations.push({ referer: incoming.headers.referer ?? null });
         const callback = new URL(url.searchParams.get('redirect_uri')!);
         callback.searchParams.set('state', url.searchParams.get('state')!);
         callback.searchParams.set('code', 'fixture_authorization_code');
@@ -209,7 +211,7 @@ export async function startCookieAuthFixture(withoutOpener = false) {
       bundle: true, format: 'esm', target: 'es2022', write: false,
     });
     browserBundle = browser.outputFiles[0]!.text;
-    return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerRequests: routes.providerRequests, stop };
+    return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests, stop };
   } catch (error) {
     await stop();
     throw error;
