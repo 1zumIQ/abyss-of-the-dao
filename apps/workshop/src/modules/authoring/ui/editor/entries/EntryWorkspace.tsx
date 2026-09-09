@@ -18,6 +18,7 @@ import type {
   WorkshopAuthoringEntryListV1,
   WorkshopAuthoringEntryReadModelV1,
 } from '@/modules/authoring/domain';
+import { withDefaultCharacterNameKey } from '@/modules/authoring/domain/entry-mutations';
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
@@ -158,6 +159,7 @@ function EntryEditor({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
+  const nameBeforeEditing = useRef<string | undefined>(undefined);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
   const idPrefix = `entry-${initial.entryId}`;
   const focusTargetId = entryFieldIdForPointer(entry, idPrefix, focusPointer);
@@ -359,6 +361,7 @@ function EntryEditor({
               {entry.type === 'character' ? (
                 <WorkshopHelpHint label="角色名称" size="compact">
                   请直接填写角色姓名，不允许使用中英文冒号（:、：）或英文下划线（_），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
+                  名称编辑完成后会默认加入主要关键词并去重，改名时替换原名称关键词。
                 </WorkshopHelpHint>
               ) : null}
             </div>
@@ -367,6 +370,10 @@ function EntryEditor({
               value={entry.content.displayName}
               maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
               disabled={!editable}
+              onFocus={() => { nameBeforeEditing.current = entry.content.displayName; }}
+              onBlur={() => {
+                if (editable) controller.update(withDefaultCharacterNameKey(entry, nameBeforeEditing.current));
+              }}
               onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
             />
           </Field>
