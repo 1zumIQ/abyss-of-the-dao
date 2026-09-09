@@ -1,12 +1,18 @@
 ---
 feature: workshop-character-creator
 status: delivered
-updated: 2026-09-07
+updated: 2026-09-10
 branch: preview-cf
 commits: dff15d75edb00d8197b2eb4a71c3583ff7785ff8..369f157df6bb1064d2527d34dd6fe913bec6651b
 ---
 
 # Workshop 开局人物创建与共享预设规格
+
+## 当前构建与发布边界（2026-09-10）
+
+当前支持 `5.2.0`、`5.3.0`、`5.4.0`、`5.4.2`，仍仅提供玄天界开局。
+生产访问使用主站 origin；构建、导入及线上回读见 [发布操作](../operations/character-creator-release.md)。
+下方 v5.2／v5.3 的首版验收记录不代表新增版本已通过真机完整验收。
 
 ## Report
 
@@ -594,7 +600,7 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 ### 开始门槛
 
-同时满足以下条件才执行：目标为受支持 v5.2/v5.3 单角色聊天；当前渲染楼层是唯一的 assistant 初始楼层，当前 swipe 原始文本为已核对的备用开局标记 `[重塑仙缘]`；没有用户消息、后续剧情或已完成开局标记；MVU 数据与对应版本的未开局 fixture 一致，比较前只归一化引擎补齐的默认值；服务端聊天读回与当前目标一致。仅仅没有新创建器自己的标记不足以证明未开始。
+同时满足以下条件才执行：目标为当前 `OPENING_CORE_VERSIONS` 已登记的单角色聊天；当前渲染楼层是唯一的 assistant 初始楼层，当前 swipe 原始文本为已核对的备用开局标记 `[重塑仙缘]`；没有用户消息、后续剧情或已完成开局标记；MVU 数据与对应版本的未开局 fixture 一致，比较前只归一化引擎补齐的默认值；服务端聊天读回与当前目标一致。仅仅没有新创建器自己的标记不足以证明未开始。
 
 源卡默认 greeting 是其它 HTML，备用 greeting 才是该标记；新 Regex 沿原方式渲染该入口，不接管所有 greeting。已经游玩的聊天、群聊、未知角色卡、旧版完成开局、被手工改造成类似标记的非初始数据或无法证明初始状态的目标，均只允许查看／导出草稿并提示新建聊天。不能通过“覆盖存档”按钮绕过此门槛。
 
@@ -643,7 +649,7 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 产物 `replaceString` 内含自足的 HTML、作用域 CSS 和编译代码；无 bare import，不加载漂移的 `latest` 创建器实现，不新增按步骤远程代码块。构建时还须安全编码脚本／HTML 边界，防止内联文字中的结束标签破坏产物。运行前检查必需 Vue／Tavern API，缺失时展示可读的更新说明，不能静默提交半套状态。
 
-新 MOD 使用自己的 package／entry／Regex 身份，匹配原 `\[重塑仙缘\]`，保留 `placement:[2]`、`markdownOnly:true`、`promptOnly:false`、`runOnEdit:true` 等入口语义。通过现有依赖和冲突声明替代 `daoyuan.character_creator`，保留 MVU 依赖；首版按两个受支持卡版本精确校验，不把 `<6` 之类宽范围当兼容证据。既有状态栏冲突快捷入口的组织方式可复用，但不要把新创建器误声明成状态栏。
+新 MOD 使用自己的 package／entry／Regex 身份，匹配原 `\[重塑仙缘\]`，保留 `placement:[2]`、`markdownOnly:true`、`promptOnly:false`、`runOnEdit:true` 等入口语义。通过现有依赖和冲突声明替代 `daoyuan.character_creator`，保留 MVU 依赖；运行时按当前注册及生成的卡身份精确校验，不把 `<6` 之类宽范围当兼容证据。既有状态栏冲突快捷入口的组织方式可复用，但不要把新创建器误声明成状态栏。
 
 安装、卸载、切换配置与恢复原组件均交给现有 resolver、component selection、apply/CAS 和读回。源卡 JSON、内置 entry ID 及已发布 CardManifest 不变。来源预设 MOD 不自动依赖此 Regex；创建器包本身也不强制依赖所有内容来源。
 
