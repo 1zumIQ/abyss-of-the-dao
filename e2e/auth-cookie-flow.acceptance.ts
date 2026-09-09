@@ -42,6 +42,7 @@ for (const withoutOpener of [false, true]) {
       expect(startRequests[0]!.headers()['content-type']).toContain('application/x-www-form-urlencoded');
       const start = fixture.evidence.find((entry) => entry.path === '/api/auth/discord/start')!;
       expect(start).toMatchObject({ status: 303, origin: fixture.authOrigin });
+      expect(fixture.providerNavigations).toEqual([{ referer: null }]);
       const form = new URLSearchParams(start.body);
       expect([...form.keys()]).toEqual(['request']);
       expect(JSON.parse(form.get('request')!)).toMatchObject({
@@ -151,14 +152,54 @@ for (const withoutOpener of [false, true]) {
       await writeFile(evidencePath, JSON.stringify({
         browser: browserName, authOrigin: fixture.authOrigin, hostOrigin: fixture.hostOrigin,
         initialStorageAccess, neededAuthorizationContinuation, withoutOpener, storageAccessAfterReload,
-        requests: fixture.evidence.map(({ method, path, destination, status, cookie }) => ({
-          method, path, destination, status, hasCookie: cookie.length > 0,
+        providerNavigations: fixture.providerNavigations,
+        requests: fixture.evidence.map(({ method, path, origin, destination, status, cookie }) => ({
+          method, path, origin, destination, status, hasCookie: cookie.length > 0,
         })),
       }, null, 2));
       await testInfo.attach('native-cookie-flow-evidence', { path: evidencePath, contentType: 'application/json' });
     } finally {
       await fixture.stop();
     }
+  });
+}
+
+for (const navigation of ['popup', 'redirect'] as const) {
+  test.describe(`top-level ${navigation}`, () => {
+    if (navigation === 'redirect') {
+      test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' });
+    }
+
+    test('native OAuth preserves the request origin and completes the session', async ({ context, page }) => {
+      const fixture = await startCookieAuthFixture();
+      try {
+        await page.goto(`${fixture.authOrigin}/v52`);
+        await page.getByRole('checkbox', { name: '我已阅读并同意当前协议' }).check();
+        const opened = navigation === 'popup' ? context.waitForEvent('page') : null;
+        await page.getByRole('button', { name: '登录 Discord', exact: true }).click();
+        const authorizationPage = opened ? await opened : page;
+        await expect(authorizationPage).toHaveTitle('Discord provider fixture');
+
+        const starts = fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start');
+        expect(starts).toHaveLength(1);
+        expect(starts[0]).toMatchObject({ method: 'POST', status: 303, origin: fixture.authOrigin });
+        expect(starts[0]!.setCookies.some((cookie) => cookie.startsWith('__Host-daoyuan-oauth-'))).toBe(true);
+        const request: unknown = JSON.parse(new URLSearchParams(starts[0]!.body).get('request')!);
+        expect(request).toMatchObject({ data: { mode: navigation, returnTo: '/v52' } });
+        expect(fixture.providerNavigations).toEqual([{ referer: null }]);
+
+        await authorizationPage.getByRole('link', { name: '授权 Discord' }).click();
+        await expect(page.getByRole('status')).toContainText('已登录：Browser Fixture');
+        expect(fixture.evidence.some((entry) => entry.path === '/api/auth/discord/callback' && entry.status === 200)).toBe(true);
+        expect(fixture.evidence.some((entry) => (
+          entry.path === '/api/auth/session'
+          && decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
+        ))).toBe(true);
+        expect(fixture.errors).toEqual([]);
+      } finally {
+        await fixture.stop();
+      }
+    });
   });
 }
 

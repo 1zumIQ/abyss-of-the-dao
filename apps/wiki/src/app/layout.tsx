@@ -43,6 +43,8 @@ const notoSerif = Noto_Serif_SC({
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBaseUrl(),
+  // Keep native form Origin in WebKit embeds while suppressing cross-site referrers.
+  referrer: 'same-origin',
   title: WIKI_SITE_NAME,
   description: '《道渊》多版本人物设定、图片、筛选与分享工具。',
   icons: {

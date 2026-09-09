@@ -39,6 +39,8 @@ export function createWorkshopRootMetadata(
 
   return {
     ...(metadataBase ? { metadataBase } : {}),
+    // Override inherited iframe policy for native login without cross-site referrers.
+    referrer: 'same-origin',
     title: {
       default: '道渊工坊',
       template: '%s · 道渊工坊',
