@@ -1,13 +1,86 @@
 ---
 feature: workshop-tavern-runtime-upgrade
-status: in-progress
+status: delivered
 updated: 2026-09-09
 branch: codex/safari-webkit-auth-flow
+commits: b558f71fad4f9acae6f03d3d3fd899a4d1ce4925..17c0a85d3eb5f93001021c6907c1d8ab540b9054
 ---
 
 # Workshop Tavern Runtime Upgrade
 
 ## Report
+
+**What was built** — Workshop bootstrap now distinguishes historical ownership,
+current lifecycle support, immutable controller identity, and liveness. Only an
+active matching controller is reused. Historical, mismatched, unsupported, or
+uncertain owners remain intact; both the existing button and `/dymod` present
+persistent, dismissible advice to save work, disable outdated/duplicate scripts,
+and reload the whole Tavern page. Fresh installation after that reload opens the
+current controller. There is no automatic hot replacement or reload.
+
+Concurrent matching runners share one parent load. Every joining runner bounds
+its own wait, including after the initiating iframe is destroyed. Late imports
+cannot free the uncertain owner or start a second controller. Disposal keeps the
+parent-visible owner until the existing mutation settlement completes. Mutable
+local builds receive a stable shared fingerprint in their bootstrap/controller
+bundles, so the label `local` cannot hide changed code. The public API, commands,
+message protocol, durable data and completed Safari auth repair are preserved.
+
+Independent review approved the complete feature after its one blocking finding
+was repaired and reverified. Compliance, correctness/security/data integrity,
+codebase consistency, and necessity of added complexity each passed. All changes
+are local commits; no push, deployment, CDN release, or native Tauri change occurred.
+
+**Verification** — Final implementation checks completed successfully:
+
+- `pnpm check --concurrency=2`: **56/56 tasks**, including Scripts **711 tests**,
+  typechecking, lint and repository validators; 50 cached tasks.
+- `pnpm build:cloudflare`: **5/5 tasks**, 4 cached.
+- `pnpm build:vercel`: **5/5 tasks**, 4 cached.
+- `pnpm --filter @daoyuan/scripts exec vitest run src/modules/workshop/tavern/entrypoint/bootstrap.test.ts`:
+  **15/15** focused bootstrap tests.
+- `pnpm --filter @daoyuan/e2e test:workshop-runtime --grep 'destroying the initiating'`:
+  **2/2**, Chromium and WebKit, with native browser timers and two iframe
+  replacements per case. Both cases failed before repair because no recovery
+  notice appeared within 22 seconds; after repair both completed successfully.
+- `pnpm --filter @daoyuan/e2e test:workshop-runtime --grep-invert 'destroying the initiating'`:
+  **18/18**, covering three historical runtime shapes, release/channel/origin
+  mismatches, concurrent loads, repeated opens, full-page recovery and bundle skew.
+- `pnpm --filter @daoyuan/e2e typecheck` and `pnpm --filter @daoyuan/e2e lint`:
+  **PASS**. `git diff --check`: **PASS**. The implementation commit's normal
+  `pnpm check:affected` hook completed **43/43** tasks.
+- Earlier integrated validation also passed `pnpm validate:module-boundaries`
+  (**3972 production sources**) and the actual zone-backed
+  `e2e/cross-zone/workshop-tavern.spec.ts` JS-Slash-Runner `/dymod` case (**1/1**),
+  including the emitted local fingerprint, real Workshop handshake and
+  uninstall/rebootstrap. The latter used direct local Workshop/Scripts origins
+  and ran before the final joining-wait repair; the final bundled-browser suite
+  above verifies that repair.
+
+Historical fixtures reconstruct the shipped source shapes at `de677d9b4`,
+`0d1729767`, and `07b10966d`; they are not archived historical compiled bundles.
+The isolated browser suite executes newly built real entrypoints/controllers,
+with local adapters for Toastr and the remote Workshop page. Its results do not
+claim a live TauriTavern or Production upgrade. A composed local Wiki proxy run
+hit an iframe handshake timeout; direct zone origins passed. No baseline was
+established for the proxy failure, and it is not classified as pre-existing.
+
+**Journey log**
+
+1. Historical ownership links, not the latest API key count, identify prior
+   runtime cohorts. Recognition does not grant permission to execute or uninstall
+   them; full-page recovery is the approved compatibility policy.
+2. A module-local singleton cannot fence another emitted controller bundle.
+   Keeping the existing parent owner until mutation settlement closes that gap
+   without introducing a second mutation coordinator.
+3. `releaseId: local` is mutable. A deterministic fingerprint in the existing
+   builder distinguishes code changes without another manifest or storage lineage.
+4. Independent review reproduced a destroyed-iframe timer failure missed by
+   concurrent tests that kept both runners alive. Each joining runner now owns
+   its deadline; real destruction and native timers are retained in regression tests.
+5. Provider builds regenerated timestamp-only catalog outputs; those were
+   compared as parsed JSON and restored. Local proxy limitations were investigated
+   using direct zone origins while preserving the user's existing dev configuration.
 
 ## [S1] Problem
 
@@ -161,4 +234,4 @@ TauriTavern upgrade.
 - [x] T3: Protect initialization and final disposal — acceptance: concurrent same-release initialization shares one load, conflicting/uncertain loads do not replace the bridge, and no second controller starts before an existing mutation/disposal finishes (covers: S2; depends: T2)
 - [x] T4: Connect visible recovery to both open entrypoints — acceptance: the button and `/dymod` share working open or reload-required feedback, repeated bootstrap does not duplicate handlers/notices, and no automatic reload or content write occurs (covers: S2; depends: T2, T3)
 - [x] T5: Verify historical coexistence and reconcile documentation — acceptance: historical-object and built-browser tests cover failure/reload/current-open behavior, and the owning docs distinguish rerun from upgrade (covers: S2; depends: T3, T4)
-- [ ] T6: Complete repository checks and independent review — acceptance: relevant checks/builds finish, all critical findings are resolved and reverified, complexity review passes, and this document records the reviewed range (covers: S2, S3; depends: T5)
+- [x] T6: Complete repository checks and independent review — acceptance: relevant checks/builds finish, all critical findings are resolved and reverified, complexity review passes, and this document records the reviewed range (covers: S2, S3; depends: T5)
