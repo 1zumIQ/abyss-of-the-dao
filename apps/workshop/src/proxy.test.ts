@@ -96,6 +96,9 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/mvu-fields.md', 'GET', 'user'],
     ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD', 'registry-artifact-consumer'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'POST', 'user'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'HEAD', 'registry-public-read'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'POST', 'user'],
@@ -148,6 +151,8 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
@@ -170,6 +175,8 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', 'GET'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_HEALTHZ_PATH, 'GET'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
+    ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/flow`, 'POST'],
   ])('fails closed before any access I/O for disabled %s', async (
@@ -363,7 +370,7 @@ describe('Workshop access Proxy coverage', () => {
     expect(gate.readAccess).toHaveBeenCalledTimes(2);
   });
 
-  it('does not treat client overrides or DPoP credentials as deployment access', async () => {
+  it('does not treat client overrides or DPoP credentials as high-risk access', async () => {
     const readSession = vi.fn(async () => null);
     const evaluateFlag = vi.fn(async () => true);
     const policy = createWorkshopAccessPolicy({
@@ -380,7 +387,7 @@ describe('Workshop access Proxy coverage', () => {
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
     const response = await proxy(workshopRequest(
-      '/workshop/api/registry/packages/example/releases/1.0.0/artifact',
+      '/workshop/api/drafts',
       {
         headers: {
           Authorization: 'DPoP client-credential',
@@ -395,6 +402,30 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.status).toBe(401);
     expect(readSession).toHaveBeenCalledOnce();
     expect(evaluateFlag).not.toHaveBeenCalled();
+  });
+});
+
+describe('registered artifact consumer ingress', () => {
+  const artifact = '/workshop/api/registry/packages/mod%3Apublisher.example/releases/1.2.3/artifact';
+
+  it.each(['GET', 'HEAD'])('delegates %s to the protected handler without a Cookie/flag prerequisite', async (method) => {
+    expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${artifact}` })).toBe(true);
+    expect(matchesMiddleware(artifact, [...PROXY_CONFIG.matcher])).toBe(true);
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(artifact, { method }));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('cache-control')).toBeNull();
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each(['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'])('keeps %s behind the user gate', async (method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(artifact, {
+      method,
+      headers: { Authorization: 'DPoP unverified', DPoP: 'unverified' },
+    }));
+    expect(response.status).toBe(401);
+    expect(response.headers.get('x-middleware-next')).toBeNull();
   });
 });
 
@@ -454,7 +485,7 @@ describe('anonymous published Registry reads', () => {
     expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(false);
   });
   it.each([
-    `${releasePath}/artifact`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
+    `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
     `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
     '/workshop/api/registry/opening-directory', '/workshop/api/registry/dymod-keys',
     '/workshop/api/registry', '/workshop/api/registry/downloads', '/workshop/api/registry/publishers',

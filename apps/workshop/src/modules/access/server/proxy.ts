@@ -66,10 +66,15 @@ export type WorkshopAccessRouteClass =
   | 'session-read'
   | 'registry-cors-preflight'
   | 'registry-public-read'
+  | 'registry-artifact-consumer'
   | 'workflow-machine';
 
 // Keep the published read boundary exact; artifact and future routes are not public by prefix.
 const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
+
+// The handler owns canonical parameters and Cookie/DPoP authentication. This
+// classification only delegates registered reads; it never trusts auth headers.
+const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
@@ -114,6 +119,9 @@ export function classifyWorkshopAccessRequest(
     && (method === 'GET' || method === 'HEAD')
   ) {
     return 'registry-public-read';
+  }
+  if ((method === 'GET' || method === 'HEAD') && REGISTRY_ARTIFACT_READ_PATH.test(pathname)) {
+    return 'registry-artifact-consumer';
   }
   if (
     isPathOrDescendant(pathname, '/workshop')
