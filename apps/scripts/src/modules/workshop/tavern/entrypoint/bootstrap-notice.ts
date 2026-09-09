@@ -1,7 +1,4 @@
-import { WORKSHOP_RUNTIME_RELOAD_ADVICE, WorkshopRuntimeAdmissionError } from '../runtime/contracts';
-
-export const WORKSHOP_BOOTSTRAP_RECOVERY_TITLE = '道渊工坊需要重新加载酒馆';
-export const WORKSHOP_BOOTSTRAP_RECOVERY_MESSAGE = `创意工坊未能完成初始化。${WORKSHOP_RUNTIME_RELOAD_ADVICE}`;
+import { WorkshopRuntimeAdmissionError } from '../runtime/contracts';
 
 /** JS-Slash-Runner exposes the host's Toastr in its script iframe. */
 export function showWorkshopBootstrapFailure(source: Window, failure: unknown): void {
@@ -10,11 +7,12 @@ export function showWorkshopBootstrapFailure(source: Window, failure: unknown): 
     if (typeof toastr !== 'object' || toastr === null) return;
     const error: unknown = Reflect.get(toastr, 'error');
     if (typeof error !== 'function') return;
-    const requiresReload = failure instanceof WorkshopRuntimeAdmissionError;
+    const reason = failure instanceof WorkshopRuntimeAdmissionError ? failure.reason : undefined;
+    const requiresReload = reason === 'legacy';
     const message = requiresReload
-      ? WORKSHOP_BOOTSTRAP_RECOVERY_MESSAGE
-      : '创意工坊未能完成初始化。若重新加载后仍然失败，请反馈此问题，并附上控制台中的 Workshop 错误。';
-    const title = requiresReload ? WORKSHOP_BOOTSTRAP_RECOVERY_TITLE : '道渊工坊初始化失败';
+      ? '请先保存正在编辑的内容，再刷新酒馆页面。'
+      : '请先保存正在编辑的内容，再刷新酒馆页面重试。';
+    const title = requiresReload ? '请刷新页面以更新创意工坊' : '创意工坊暂时无法打开';
     error.call(toastr, message, title, {
       timeOut: 0,
       extendedTimeOut: 0,
