@@ -62,6 +62,7 @@ import {
 
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
+const WORKSHOP_TAVERN_FRAME_LOAD_DEADLINE_MS = 20_000;
 const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
 const WORKSHOP_TAVERN_OFFER_RETRY_MS = 750;
 
@@ -1591,14 +1592,15 @@ function startSession(state: HostState): void {
     failureReported: false,
   };
   state.active = session;
-  session.deadlineTimer = setTimeout(() => {
+  const failAtDeadline = (): void => {
     failConnection(
       state,
       session,
-      'connection deadline',
+      session.phase === 'frame-loading' ? 'frame loading' : 'connection deadline',
       new WorkshopTavernRuntimeError('connection-timeout'),
     );
-  }, WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS);
+  };
+  session.deadlineTimer = setTimeout(failAtDeadline, WORKSHOP_TAVERN_FRAME_LOAD_DEADLINE_MS);
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
@@ -1612,6 +1614,12 @@ function startSession(state: HostState): void {
         new WorkshopTavernRuntimeError('frame-load-invalid'),
       );
       return;
+    }
+    if (session.phase === 'frame-loading') {
+      // Cold navigation has its own budget. Repeated unconfirmed loads may
+      // replace an offer, but cannot extend the bounded handshake window.
+      if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+      session.deadlineTimer = setTimeout(failAtDeadline, WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS);
     }
     disposeExternalAuthBridge(session);
     session.externalAuthBridge = createExternalAuthHostBridge({

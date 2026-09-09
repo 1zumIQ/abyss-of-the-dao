@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { installJsSlashRunnerParentProtection } from './js-slash-runner-parent';
 
 export type TavernFixture = {
   characterId: string;
@@ -34,9 +35,13 @@ export async function installWorkshopBootstrap(
   options: Readonly<{
     waitForPublicApiBeforeLoad?: boolean;
     newRunner?: boolean;
+    jsSlashRunnerCleanup?: boolean;
   }> = {},
 ): Promise<void> {
-  await page.evaluate(async ({ url, waitForPublicApiBeforeLoad, newRunner }) => {
+  const cleanupProtectorSource = options.jsSlashRunnerCleanup
+    ? installJsSlashRunnerParentProtection.toString()
+    : undefined;
+  await page.evaluate(async ({ url, waitForPublicApiBeforeLoad, newRunner, cleanupProtectorSource }) => {
     type Subscription = Readonly<{ stop(): void }>;
     type FixtureState = TavernFixture & {
       cardName: string;
@@ -97,6 +102,7 @@ export async function installWorkshopBootstrap(
     );
     if (!runner) {
       runner = document.createElement('iframe');
+      runner.id = `workshop-runner-${document.querySelectorAll('iframe[data-js-slash-runner]').length}`;
       runner.dataset.jsSlashRunner = '';
       runner.hidden = true;
       document.body.append(runner);
@@ -301,6 +307,14 @@ export async function installWorkshopBootstrap(
     }
     const runnerDocument = runner.contentDocument;
     if (!runnerDocument) throw new Error('Missing JS-Slash-Runner document');
+    if (cleanupProtectorSource && !runner.dataset.cleanupProtector) {
+      // Install in the script realm, so native teardown also destroys its
+      // proxy functions and event handlers just as the actual helper does.
+      const protector = runnerDocument.createElement('script');
+      protector.textContent = `(${cleanupProtectorSource})(window, ${JSON.stringify(runner.id)});`;
+      runnerDocument.head.append(protector);
+      runner.dataset.cleanupProtector = 'true';
+    }
     const script = runnerDocument.createElement('script');
     script.type = 'module';
     script.src = url;
@@ -313,5 +327,5 @@ export async function installWorkshopBootstrap(
       );
       runnerDocument.head.append(script);
     });
-  }, { url: bundleUrl, ...options });
+  }, { url: bundleUrl, ...options, cleanupProtectorSource });
 }

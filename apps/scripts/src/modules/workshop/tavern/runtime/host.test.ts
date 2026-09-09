@@ -1185,6 +1185,71 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('allows a cold frame load to complete before starting the connection deadline', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const modal = document.getElementById(modalId)!;
+
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
+
+      const { iframe } = await connectOpenModal();
+      expect(iframe.hidden).toBe(false);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBe(iframe);
+      expect(iframe.hidden).toBe(false);
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('bounds a frame that never loads by the navigation deadline', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const modal = document.getElementById(modalId)!;
+
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+    expect(modal.textContent).toContain('connection-timeout');
+    expect(modal.textContent).toContain('frame loading');
+  });
+
+  it('does not extend the connection deadline when an unconfirmed frame loads again', async () => {
+    vi.useFakeTimers();
+    const originalMessageChannel = globalThis.MessageChannel;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const modal = document.getElementById(modalId)!;
+      const iframe = modal.querySelector('iframe')!;
+      stubIframeWindow(iframe);
+      iframe.dispatchEvent(new Event('load'));
+
+      await vi.advanceTimersByTimeAsync(4_000);
+      iframe.dispatchEvent(new Event('load'));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+      expect(modal.textContent).toContain('connection-timeout');
+      expect(modal.textContent).toContain('connection deadline');
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('fails at the connection deadline and releases the unconfirmed frame', async () => {
     vi.useFakeTimers();
     const originalMessageChannel = globalThis.MessageChannel;
@@ -1276,7 +1341,7 @@ describe('Workshop Tavern parent host', () => {
       api.open();
 
       const modal = document.getElementById(modalId)!;
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(20_000);
       const diagnostics = modal.querySelector<HTMLElement>(
         '[aria-label="服务与网络状态"]',
       )!;
@@ -1289,13 +1354,13 @@ describe('Workshop Tavern parent host', () => {
       expect(diagnosticsSlot.hidden).toBe(true);
       expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
 
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(20_000);
       expect(diagnosticsSlot.hidden).toBe(false);
       expect(modal.querySelectorAll('[aria-label="服务与网络状态"]'))
         .toHaveLength(1);
       expect(consoleError.mock.calls.filter(
         ([label]) => typeof label === 'string'
-          && label.includes('connection deadline'),
+          && label.includes('frame loading'),
       )).toHaveLength(2);
     } finally {
       consoleError.mockRestore();

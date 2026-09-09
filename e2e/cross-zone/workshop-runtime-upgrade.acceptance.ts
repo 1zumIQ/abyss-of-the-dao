@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import {
-  installWorkshopBootstrap,
+  installWorkshopBootstrap as installTavernBootstrap,
   type TavernFixture,
 } from '../fixtures/workshop-tavern';
 import {
@@ -183,6 +183,17 @@ function bootstrapUrl(variant = 'current', query = ''): string {
   return `${origin}/${variant}/daoyuan-workshop.js${query}`;
 }
 
+async function installWorkshopBootstrap(
+  page: Page,
+  url: string,
+  options: Parameters<typeof installTavernBootstrap>[2] = {},
+): Promise<void> {
+  await installTavernBootstrap(page, url, {
+    ...options,
+    jsSlashRunnerCleanup: true,
+  });
+}
+
 async function destroyScriptRunners(page: Page): Promise<void> {
   await page.evaluate(() => {
     document.querySelectorAll('iframe[data-js-slash-runner]')
@@ -235,6 +246,30 @@ async function expectCurrentOpen(page: Page): Promise<void> {
   }
   await expect(page.getByRole('alert')).toHaveCount(0);
 }
+
+test('the JS-Slash-Runner parent proxy opens the current controller', async ({ page }) => {
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl());
+  expect(await page.evaluate(() => {
+    const runner = document.querySelector<HTMLIFrameElement>('iframe[data-js-slash-runner]');
+    const parent = runner?.contentWindow?.parent;
+    if (!parent) throw new Error('Missing runner parent');
+    const boundPromise = Reflect.get(parent, 'Promise') as PromiseConstructor;
+    const descriptorPromise = Object.getOwnPropertyDescriptor(parent, 'Promise')
+      ?.value as PromiseConstructor | undefined;
+    return {
+      wrappedParent: parent !== window,
+      boundResolve: typeof boundPromise.resolve,
+      descriptorResolve: typeof descriptorPromise?.resolve,
+    };
+  })).toEqual({
+    wrappedParent: true,
+    boundResolve: 'undefined',
+    descriptorResolve: 'function',
+  });
+  await expectCurrentOpen(page);
+  expect(controllerRequests).toHaveLength(1);
+});
 
 for (const revision of historicalWorkshopRevisions) {
   test(`historical ${revision} stays intact until whole-parent reload`, async ({ page }, testInfo) => {
@@ -291,6 +326,49 @@ test('same-release inflight and repeated bootstraps share one real controller lo
   await expectCurrentOpen(page);
   await installWorkshopBootstrap(page, bootstrapUrl('current', '?rerun=3'));
   await expectCurrentOpen(page);
+  expect(controllerRequests).toHaveLength(1);
+});
+
+test('restarting a protected script preserves the ready parent controller and public API', async ({ page }) => {
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl());
+  await expectCurrentOpen(page);
+  await page.evaluate(() => {
+    for (const [saved, current] of [
+      ['__initialRuntime', '__DaoyuanWorkshopRuntime__'],
+      ['__initialBridge', '__DaoYuanWorkshopTavernBridge__'],
+      ['__initialApi', 'DaoyuanWorkshopAPI'],
+    ] as const) {
+      Reflect.set(window, saved, Reflect.get(window, current));
+    }
+    const runner = document.querySelector<HTMLIFrameElement>('iframe[data-js-slash-runner]');
+    const parent = runner?.contentWindow?.parent;
+    if (!parent) throw new Error('Missing runner parent');
+    Reflect.set(parent, '__runnerOwnedTemporaryValue', true);
+    const temporary = parent.document.createElement('aside');
+    temporary.textContent = 'Runner-owned temporary content';
+    parent.document.body.append(temporary);
+  });
+  await expect(page.getByText('Runner-owned temporary content', { exact: true }))
+    .toBeVisible();
+  await destroyScriptRunners(page);
+  await expect(page.getByText('Runner-owned temporary content', { exact: true }))
+    .toHaveCount(0);
+  expect(await page.evaluate(() => Object.hasOwn(window, '__runnerOwnedTemporaryValue')))
+    .toBe(false);
+  expect(await page.evaluate(() => ({
+    sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
+    sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
+    sameApi: Reflect.get(window, '__initialApi') === Reflect.get(window, 'DaoyuanWorkshopAPI'),
+  }))).toEqual({ sameRuntime: true, sameBridge: true, sameApi: true });
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?restarted=1'), {
+    newRunner: true,
+  });
+  await expectCurrentOpen(page);
+  expect(await page.evaluate(() => ({
+    sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
+    sameApi: Reflect.get(window, '__initialApi') === Reflect.get(window, 'DaoyuanWorkshopAPI'),
+  }))).toEqual({ sameRuntime: true, sameApi: true });
   expect(controllerRequests).toHaveLength(1);
 });
 

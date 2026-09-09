@@ -451,13 +451,16 @@ Neon、R2 与 Cloudflare Workflows 不组成分布式事务。正确性继续来
 vinext beta9 与现有 `cdnAdapter()` 在生产构建中使用 canonical RSC 和完整响应后的
 CDN 准入；普通完整导航不携带来源 router state/client reuse，上下文变体保持独立身份。
 动态读取、显式 private/no-store、`Set-Cookie` 或流失败不能获得共享缓存。公开目录、作品／版本
-详情与作者页的 GET/HEAD 向所有访问者提供相同的已发布 Registry 投影，Proxy 在 zone enable
-检查后匿名放行，并显式声明 `Cache-Control: public, max-age=0, must-revalidate`。
+详情与作者页的 GET/HEAD 向所有访问者提供相同的已发布 Registry 投影；
+`/workshop/configurations` 的 GET/HEAD 提供相同的配置页面外壳，个人配置、Tavern 会话与
+artifact 授权在浏览器中加载。以上页面的 Proxy 在 zone enable 检查后匿名放行，并显式声明
+`Cache-Control: public, max-age=0, must-revalidate`。
 beta9 的本地补丁仅对这一类明确 public、无 URL rewrite、无请求头 override、无 Set-Cookie 的
 middleware 直通响应跳过 pathname-eligible 强制动态判定；实际渲染和最终响应的全部 CDN 禁令
 仍有效。公开页面继续按既有一年 revalidate 和 consumer layout tags 缓存、失效，原
-`workshop:smoke:revalidation:*` 以真实 `HIT → MISS/EXPIRED → HIT` 验收。配置预览、创作、审核、
-embed 和受控 API 继续使用原门禁及 no-store，不因 public documents 的修复而进入共享缓存。
+`workshop:smoke:revalidation:*` 以真实 `HIT → MISS/EXPIRED → HIT` 验收。配置页面外壳同样使用
+一年 ISR 与 consumer layout tags，无需新增失效操作；其子路径、非 GET/HEAD 方法、创作、审核、
+embed 和受控 API 继续使用原门禁及 no-store，不因公开页面外壳而放开私有数据或写操作。
 存储策略改为 no-store 时仍保留 `no-transform`，保护 Registry pointer 的 canonical bytes
 与 strong ETag 身份。
 公开的 `/workshop-static/registry/v1/current.json` 不进入 access Proxy matcher：该端点
