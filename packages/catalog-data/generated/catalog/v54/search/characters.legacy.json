@@ -1,6 +1,6 @@
 {
   "data": {
-    "documentSetHash": "sha256:f3d912a28936326a02acdf76c0e0b858cd1c57c2ff5d63507628d555b0ffefdc",
+    "documentSetHash": "sha256:48f969c852804efc3937fefddcba19936df743a89bce10e4341dc651bd54b7bb",
     "documents": [
       {
         "aliases": [
@@ -3872,7 +3872,7 @@
         "key": "character:52",
         "keywords": [
           "散修",
-          "金丹初期,长于肉身搏杀、近身爆发与绝境遁逃",
+          "金丹初期",
           "金丹期",
           "玄天界"
         ],
@@ -3881,7 +3881,7 @@
           "tianmingzhizi",
           "sanshinianhedongsanshinianheximoqishaonianqiong",
           "sanxiu",
-          "jindanchuqichangyuroushenboshajinshenbaofayujuejingduntao",
+          "jindanchuqi",
           "jindanqi",
           "xuantianjie"
         ],

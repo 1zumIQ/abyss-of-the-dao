@@ -900,10 +900,11 @@ function extractFields(content: string): Record<string, string[]> {
 
     const start = (match.index ?? 0) + match[0].length;
     const end = matches[index + 1]?.index ?? content.length;
-    const rawValue = content.slice(start, end);
-    // The combined field appends combat analysis after the actual realm.
-    const fieldValue = label === '境界/实力' ? rawValue.split(/[。；;]/u, 1)[0]! : rawValue;
-    const value = normalizeFieldValue(fieldValue, fieldName);
+    const normalizedValue = normalizeFieldValue(content.slice(start, end), fieldName);
+    // Strip realm notes before separating the appended combat analysis.
+    const value = label === '境界/实力'
+      ? normalizedValue.split(/[，,。；;]/u, 1)[0]!
+      : normalizedValue;
     if (!value) continue;
     fields[fieldName] = [...(fields[fieldName] ?? []), value];
   }
