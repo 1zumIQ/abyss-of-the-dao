@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -212,6 +213,50 @@ describe('buildScriptAssets', () => {
           __DAOYUAN_WORKSHOP_RELEASE_ID__: '"local"',
         }),
       }));
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('identifies mutable local Workshop builds by stable emitted code, not the local label', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    let controllerRevision = 1;
+    const build: NonNullable<Parameters<typeof buildScriptAssets>[0]>['bundleBuilder'] = async (options) => {
+      const entry = options.entryPoints[0]!;
+      let content = '// fixture';
+      if (entry.includes('workshop-')) {
+        content = `globalThis.buildIdentity = ${options.define?.__DAOYUAN_WORKSHOP_BUILD_ID__ ?? 'undefined'};`;
+        if (entry.includes('controller')) content += `\n// controller revision ${controllerRevision}`;
+      } else if (entry.endsWith('/loader.ts')) {
+        content = `// daoyuan-term-widget.runtime${options.minify ? '.min' : ''}.js`;
+      }
+      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
+      fs.writeFileSync(options.outfile, content);
+    };
+    const readIdentities = () => {
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      return [paths.workshopBundle, paths.workshopMinBundle, paths.workshopControllerBundle, paths.workshopControllerMinBundle]
+        .map((file) => {
+          const context: { buildIdentity?: unknown } = {};
+          runInNewContext(fs.readFileSync(file, 'utf8'), context);
+          return context.buildIdentity;
+        });
+    };
+    try {
+      const options = { outputRoot, summaryRoot, bundleBuilder: build };
+      await buildScriptAssets(options);
+      const first = readIdentities();
+      expect(first[0]).toEqual(expect.stringMatching(/^[a-f0-9]{64}$/u));
+      expect(new Set(first).size).toBe(1);
+      await buildScriptAssets(options);
+      expect(readIdentities()).toEqual(first);
+      controllerRevision = 2;
+      await buildScriptAssets(options);
+      const updated = readIdentities();
+      expect(new Set(updated).size).toBe(1);
+      expect(updated[0]).not.toBe(first[0]);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });

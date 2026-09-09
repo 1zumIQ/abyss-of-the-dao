@@ -6,7 +6,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-09-05
+> 最近更新：2026-09-09
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -931,41 +931,78 @@ rebase 到新角色，也不因事件直接关闭 modal。若切换发生在 app
 已拒绝自动 recapture：它会无提示丢弃或替换用户正在审阅的方案。也未选择
 自动关闭 modal；保持阻断页面可以清楚说明原因并让用户主动加载当前角色。
 
-### 8.15 D-009b：bootstrap 重复执行与热重载
+### 8.15 D-009b：同版本 bootstrap 重复执行与 controller 升级
 
 状态：**已确认**。
+
+2026-09-09 按 [`workshop-tavern-runtime-upgrade.md`](../compose/spec/workshop-tavern-runtime-upgrade.md)
+收紧复用条件：本节中的脚本重载只指同一 loaded identity 的 rerun；跨版本升级必须重新加载整个
+Tavern 页面。这取代此前“重复执行即可复用 host”未限定 release 的表述；历史 Report 保留原样，
+不能据其推断旧 controller 已因新 bootstrap 执行而升级。
 
 Tavern 父页面持有一个固定全局键下的 Workshop host/runtime。它只负责运行时
 单例与生命周期，不是安全边界，也不试图防同权限本地代码修改：
 
 - JS-Slash-Runner 脚本从 `sourceWindow.SillyTavern` 注册唯一的 `/dymod`
-  slash command；每次 bootstrap 都创建捕获本次 `open` capability 的新
+  slash command；每次 bootstrap 都创建捕获本次共享 initialization/open action 的新
   command，并由 parser 的 `addCommandObject` 原子式替换当前 `dymod`
   registration。parser 最终只通过 `dymod` 访问最新 command，旧 registration
   不再从 parser 可访问；
 - 脚本同时从 `sourceWindow` 用 `getButtonEvent("道渊工坊")` 取得当前脚本已有
   button 的 event，并用 `eventOn` 被动订阅。每次 bootstrap 只撤销自身前一个
-  listener，再注册捕获本次 `open` 的新 listener；不调用任何 button 创建、补齐、
+  listener，再注册捕获同一个 open action 的新 listener；不调用任何 button 创建、补齐、
   替换或持久化 API，也不清除同一 event 上的外部 listener；
 - 父页面在任一时刻最多存在一个 Workshop modal、一个 active controller
   session 和一组 `message`/Tavern event listeners；
-- 同一 bootstrap 重复执行复用 host；每次有效注册产生单调递增、仅存内存的
-  capability generation，并以最新 generation 替换旧 bridge；
+- 仅支持当前 lifecycle、状态为 `active`，且 immutable loaded `releaseId + channel +
+  canonical workshopOrigin`（本地构建还比较 `buildId`）与请求完全相同的 runtime 可以复用；每次有效注册产生单调递增、
+  仅存内存的 capability generation，并以最新 generation 替换旧 bridge；
 - 旧 generation 的 snapshot、preview、action、消息来源和 in-flight
   pre-write 工作立即失效，旧 listeners/AbortControllers 被清理。
 
-热重载发生时，当前 modal 保持打开但进入“控制器已重新加载”阻断状态。用户
+本地/测试区补充：`releaseId: local` 不证明代码相同。Scripts 构建器为四份 Workshop bootstrap/controller 变体生成确定性的共同代码指纹，作为 live registration 的可选 `buildId`；同页复用同时比较该值。正式不可变 release 仍使用原 release ID。该指纹只识别本地代码版本，不替代签名验证，也不改变 release manifest、Tavern 消息或 ledger。
+
+同版本脚本重载发生时，当前 modal 保持打开但进入“控制器已重新加载”阻断状态。用户
 必须显式重新加载或关闭后重开，才能用最新 capability 建立全新 session；
 controller 不跨脚本 iframe 迁移 Worker、snapshot、plan、transferable bytes
 或在途 apply 状态。
 
-若热重载发生在首次 Tavern 写入前，旧操作无写入失败；若发生在某个异步写入
+若同版本重载发生在首次 Tavern 写入前，旧操作无写入失败；若发生在某个异步写入
 已经成功后，则按 D-007 停止后续步骤并报告可能部分应用。最新 generation
 不得为了“接续”而自动重放旧 action。
 
 已拒绝每次 bootstrap 创建独立 host，也拒绝让多个 generation 共存或迁移旧
 session。前者会形成重复命令/modal/listeners，后者会让 stale capability 与
 当前角色状态竞争。
+
+当前 frozen runtime 增加 frozen `.lifecycle`：`owner: 'daoyuan-workshop'`、`version: 1`、
+frozen loaded `registration` 与 `getState(): 'active' | 'disposing' | 'disposed'`。registration 从
+`unknown` 经 Zod 验证，保持既有 release ID 限制与精确 HTTP(S) origin 规则。ownership、当前 ABI
+支持、身份相等和 liveness 分开检查；不以最新 public API 的精确 key 数量认定 ownership。
+对已存在实例，Bootstrap 与 direct host installation / `registerBridge` 都在 bridge、session、DOM 副作用前检查身份，
+不改写已加载的 registration。全局读取只接受 own data descriptor；foreign accessor 与继承属性保持占用。
+
+历史 `de677d9b4` 的 Symbol-linked `open + images getter`、`0d1729767` 的
+`api.open/getImages`、`07b10966d` 的 `api.open/getEntry/getImages` 按实际 frozen object 与 exact
+API reference 识别。识别不调用历史 getter 或方法；这些对象没有当前 lifecycle，均不得复用、卸载
+或转换为当前 runtime。未知、孤立或错配的 globals 也不得覆盖。仅有 bridge 而没有支持的 runtime
+或当前可识别 load record 时，初始化失败关闭。
+
+新 bootstrap 在父页面用一条 frozen load record 共享同一身份的 controller load；completion 使用
+父页面 realm 的 Promise，独立脚本 iframe 可以等待同一次加载。冲突身份不能替换 bridge；成功后
+重新检查实际 runtime identity 再发布 API。失败或超时保留 rejected record，因为 import 未必已取消，
+后续尝试必须等待整页恢复。该记录只协调初始化，不构成 controller manager 或热替换机制。
+
+`uninstall()` 立即令公共读取失效并拒绝新注册；若已有 mutation latch，runtime/API 与 owned bridge
+留在父页面，lifecycle 为 `disposing`，独立 controller bundle 也不能启动第二个 writer。既有 terminal
+settlement 完成后才移除 exact owned globals、active/deferred bridge，保留 foreign replacement 和
+无关 listener。完全清理后允许新的安装。
+
+已有按钮与 `/dymod` 都等待同一个有界初始化结果并复用同一 open action。历史 runtime、身份错配、
+未知 ABI、disposing、孤立 bridge 或加载失败由 JS-Slash-Runner 暴露的 Toastr 显示固定、escaped、
+可关闭、持久且去重的恢复提示；原始异常只进入既有 console 诊断。用户需完成并保存当前操作，停用
+过期或重复的 Workshop 脚本，再重新加载整个 Tavern 页面；仅重启脚本 iframe 不足以升级。系统不
+自动刷新页面、停用脚本或迁移在途操作。上述本地实现不等于 CDN 已发布或现存 Tavern 已升级。
 
 ### 8.16 D-009c：apply 期间关闭 modal
 
@@ -1509,6 +1546,10 @@ Bootstrap 必须通过 JS-Slash-Runner 的
 首次成功 publication 后发出一次既有
 无 payload internal entry-state invalidation；重复 same-value publish 和失败 publication 均不发出，
 从而在不增加公共协议的前提下唤醒已经先安装的 term source。
+
+内部 lifecycle ABI 与 controller 升级准入遵循 D-009b，不增加第四个公开方法。public API 名称存在
+只证明有可发现的对象，不能证明其属于当前 release：旧启用脚本与父页面 retained singleton 可以跨
+bootstrap 存活；pending disposal 期间名称仍可见，但两个读取方法已拒绝 `WORKSHOP_API_STALE`。
 
 第三方先用 JS-Slash-Runner 的 `waitGlobalInitialized('DaoyuanWorkshopAPI')` 发现公开入口，再调用
 `getEntry()` / `getImages()` 等待 Host 当前角色代的内容刷新。发现就绪与数据就绪是两层协议；不增加

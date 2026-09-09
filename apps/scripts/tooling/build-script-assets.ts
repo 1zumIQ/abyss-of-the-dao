@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -46,6 +47,8 @@ export {
   type ScriptChannel,
   type ScriptReleaseManifest,
 } from './script-release-manifest';
+
+const LOCAL_WORKSHOP_BUILD_ID = '__daoyuan_workshop_local_build_identity__';
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -229,6 +232,19 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     for (const [entryPoint, outfile, minify, define] of bundles) {
       await buildWidgetBundle(build, entryPoint, outfile, minify, define);
     }
+    if (releaseId === 'local') {
+      // A mutable local/test-zone release label cannot identify evaluated code.
+      // Fingerprint the four canonical bundles before substituting the same ID
+      // into both entrypoints and their minified variants. This is reproducible
+      // and avoids a circular hash of the final files containing their own ID.
+      const files = [paths.workshopBundle, paths.workshopMinBundle,
+        paths.workshopControllerBundle, paths.workshopControllerMinBundle];
+      const sources = files.map((file) => fs.readFileSync(file, 'utf8'));
+      const hash = createHash('sha256').update('daoyuan-workshop-local-build-v1\0');
+      for (const source of sources) hash.update(String(Buffer.byteLength(source))).update(':').update(source);
+      const buildId = hash.digest('hex');
+      files.forEach((file, index) => fs.writeFileSync(file, sources[index]!.replaceAll(LOCAL_WORKSHOP_BUILD_ID, buildId)));
+    }
     assertTermWidgetLoaderVariant(channel, [
       {
         relativePath: path.basename(paths.loaderBundle),
@@ -285,6 +301,8 @@ function workshopBuildDefinitions(
     __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__:
       JSON.stringify(publicKeyRegistry),
     __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(releaseId),
+    __DAOYUAN_WORKSHOP_BUILD_ID__: releaseId === 'local'
+      ? JSON.stringify(LOCAL_WORKSHOP_BUILD_ID) : 'undefined',
   };
 }
 

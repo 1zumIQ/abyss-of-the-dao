@@ -27,6 +27,7 @@ import {
 } from './content';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from './entry-index-state';
 import { installWorkshopTavernHost } from './host';
+import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
 
 const modalId = 'daoyuan-workshop-modal';
 
@@ -1024,7 +1025,7 @@ describe('Workshop Tavern parent host', () => {
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
       installBridge();
-      api.registerBridge(registration('release-2'));
+      api.registerBridge(registration('release-1'));
       FakeMessageChannel.instances[0]!.port1.dispatchEvent(
         new MessageEvent('messageerror'),
       );
@@ -1711,7 +1712,10 @@ describe('Workshop Tavern parent host', () => {
         .find((button) => button.textContent === '关闭')!;
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
-      runtime.registerBridge(registration('release-2'));
+      expect(() => runtime.registerBridge(registration('release-2')))
+        .toThrow(expect.objectContaining({ reason: 'different-release' }));
+      installBridge();
+      runtime.registerBridge(registration('release-1'));
       const deferredImages = publicApi.getImages();
 
       await expectPromisePending(deferredImages);
@@ -1957,22 +1961,26 @@ describe('Workshop Tavern parent host', () => {
         .find((button) => button.textContent === '关闭')!;
       await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
 
-      runtime.registerBridge(registration('release-2'));
+      installBridge();
+      const deferredBridge = (window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_BRIDGE_KEY];
+      runtime.registerBridge(registration('release-1'));
       const pendingEntries = publicApi.getEntry();
       const pendingImages = publicApi.getImages();
       await expectPromisePending(pendingEntries);
       await expectPromisePending(pendingImages);
 
       runtime.uninstall();
+      expect(runtime.lifecycle.getState()).toBe('disposing');
+      expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_BRIDGE_KEY]).toBe(deferredBridge);
 
       expect((window as unknown as Record<string, unknown>)[
         WORKSHOP_TAVERN_RUNTIME_KEY
-      ]).toBeUndefined();
+      ]).toBe(runtime);
       expect((window as unknown as Record<string, unknown>)[
         DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ]).toBeUndefined();
+      ]).toBe(publicApi);
       expect(() => runtime.registerBridge(registration('release-3')))
-        .toThrow('Workshop runtime has been disposed');
+        .toThrow(expect.objectContaining({ reason: 'disposing' }));
       await expect(pendingEntries).rejects.toMatchObject({
         code: 'WORKSHOP_API_STALE',
       });
@@ -1990,13 +1998,15 @@ describe('Workshop Tavern parent host', () => {
       expect(modal.hidden).toBe(true);
       expect(modal.isConnected).toBe(true);
 
+      vi.resetModules();
+      const independentBundle = await import('./host');
       const scansBeforeReplacement = reader.mock.calls.length;
-      expect(() => installWorkshopTavernHost(registration('release-3')))
+      expect(() => independentBundle.installWorkshopTavernHost(registration('release-3')))
         .toThrow('Workshop runtime disposal is pending');
       expect(reader).toHaveBeenCalledTimes(scansBeforeReplacement);
       expect((window as unknown as Record<string, unknown>)[
         WORKSHOP_TAVERN_RUNTIME_KEY
-      ]).toBeUndefined();
+      ]).toBe(runtime);
       expect(document.getElementById(modalId)).toBeNull();
 
       const terminal = waitForMutationTerminal(childPort);
@@ -2007,12 +2017,16 @@ describe('Workshop Tavern parent host', () => {
 
       await vi.waitFor(() => expect(modal.isConnected).toBe(false));
       expect(childPort.peer?.closed).toBe(true);
+      expect(runtime.lifecycle.getState()).toBe('disposed');
+      expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBeUndefined();
+      expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_BRIDGE_KEY]).toBeUndefined();
       expect((await runtime.characters.randLegacy(installedSeed))?.includes(
         displayName,
       )).toBe(false);
       expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
 
-      const replacement = installWorkshopTavernHost(registration('release-3'));
+      installBridge();
+      const replacement = independentBundle.installWorkshopTavernHost(registration('release-3'));
       expect(replacement).not.toBe(runtime);
       expect(replacement.api).not.toBe(publicApi);
       expect((window as unknown as Record<string, unknown>)[
@@ -2033,7 +2047,7 @@ describe('Workshop Tavern parent host', () => {
     (window as unknown as Record<string, unknown>)[
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ] = first.api;
-    const second = installWorkshopTavernHost(registration('release-2'));
+    const second = installWorkshopTavernHost(registration('release-1'));
     const runtime = (window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
     ];
@@ -2043,6 +2057,10 @@ describe('Workshop Tavern parent host', () => {
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.characters)).toBe(true);
     expect(Object.isFrozen(first.api)).toBe(true);
+    expect(Object.isFrozen(first.lifecycle)).toBe(true);
+    expect(Object.isFrozen(first.lifecycle.registration)).toBe(true);
+    expect(first.lifecycle.registration).toEqual(registration('release-1'));
+    expect(first.lifecycle.getState()).toBe('active');
     expect((window as unknown as Record<string, unknown>).DaoYuanWorkshop)
       .toBeUndefined();
     expect((window as unknown as Record<string, unknown>).workshop)
@@ -2064,6 +2082,7 @@ describe('Workshop Tavern parent host', () => {
       code: 'WORKSHOP_API_STALE',
     });
 
+    installBridge();
     const replacement = installWorkshopTavernHost(registration('release-3'));
     expect((window as unknown as Record<string, unknown>)[
       WORKSHOP_TAVERN_RUNTIME_KEY
@@ -2138,6 +2157,81 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it.each(historicalWorkshopRuntimes())('leaves historical $commit globals intact on direct installation', ({ runtime, publicApi }) => {
+    installBridge();
+    const target = window as unknown as Record<string, unknown>;
+    target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
+    target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] = publicApi;
+    const bridge = target[WORKSHOP_TAVERN_BRIDGE_KEY];
+    expect(() => installWorkshopTavernHost(registration('release-1')))
+      .toThrow(expect.objectContaining({ reason: 'legacy' }));
+    expect(target[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(runtime);
+    expect(target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY]).toBe(publicApi);
+    expect(target[WORKSHOP_TAVERN_BRIDGE_KEY]).toBe(bridge);
+    expect(document.getElementById(modalId)).toBeNull();
+  });
+
+  it('preserves foreign replacement globals and their listeners during final disposal', () => {
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const target = window as unknown as Record<string, unknown>;
+    const foreignRuntime = Object.freeze({});
+    const foreignApi = Object.freeze({});
+    const foreignBridge = Object.freeze({});
+    target[WORKSHOP_TAVERN_RUNTIME_KEY] = foreignRuntime;
+    target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] = foreignApi;
+    target[WORKSHOP_TAVERN_BRIDGE_KEY] = foreignBridge;
+    const listener = vi.fn();
+    window.addEventListener('message', listener);
+    try {
+      runtime.uninstall();
+      expect(runtime.lifecycle.getState()).toBe('disposed');
+      expect(target[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(foreignRuntime);
+      expect(target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY]).toBe(foreignApi);
+      expect(target[WORKSHOP_TAVERN_BRIDGE_KEY]).toBe(foreignBridge);
+      window.dispatchEvent(new MessageEvent('message', { data: null }));
+      expect(listener).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener('message', listener);
+    }
+  });
+
+  it.each([
+    WORKSHOP_TAVERN_RUNTIME_KEY, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, WORKSHOP_TAVERN_BRIDGE_KEY,
+  ])('never invokes an accessor global during direct installation: %s', (key) => {
+    installBridge();
+    const getter = vi.fn(() => { throw new Error('Foreign global getter'); });
+    Object.defineProperty(window, key, { configurable: true, get: getter });
+    try {
+      expect(() => installWorkshopTavernHost(registration('release-1')))
+        .toThrow(expect.objectContaining({ reason: 'foreign' }));
+      expect(getter).not.toHaveBeenCalled();
+      expect(Object.getOwnPropertyDescriptor(window, key)?.get).toBe(getter);
+      expect(document.getElementById(modalId)).toBeNull();
+    } finally {
+      Reflect.deleteProperty(window, key);
+    }
+  });
+
+  it('preserves accessor globals during re-registration and final disposal without invoking them', () => {
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const getter = vi.fn(() => { throw new Error('Foreign global getter'); });
+    const keys = [WORKSHOP_TAVERN_RUNTIME_KEY, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, WORKSHOP_TAVERN_BRIDGE_KEY];
+    try {
+      for (const key of keys) {
+        Object.defineProperty(window, key, { configurable: true, get: getter });
+        expect(() => runtime.registerBridge(registration('release-1')))
+          .toThrow(expect.objectContaining({ reason: 'foreign' }));
+      }
+      expect(() => runtime.uninstall()).not.toThrow();
+      for (const key of keys) expect(Object.getOwnPropertyDescriptor(window, key)?.get).toBe(getter);
+      expect(getter).not.toHaveBeenCalled();
+    } finally {
+      for (const key of keys) Reflect.deleteProperty(window, key);
+    }
+  });
+
   it('fails closed when either runtime global is already owned', () => {
     installBridge();
     (window as unknown as Record<string, unknown>)[
@@ -2182,7 +2276,42 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('keeps the loaded controller identity across bootstrap hot reload', () => {
+  it.each([
+    { releaseId: 'release-2' },
+    { channel: 'prod' as const },
+    { workshopOrigin: 'https://other.example.com' },
+  ])('rejects a different loaded identity before touching an open session: %j', (patch) => {
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    runtime.open();
+    const frame = document.querySelector(`#${modalId} iframe`);
+    const incoming = { ...registration('release-1'), ...patch };
+    expect(() => runtime.registerBridge(incoming))
+      .toThrow(expect.objectContaining({ reason: 'different-release' }));
+    expect(() => installWorkshopTavernHost(incoming))
+      .toThrow(expect.objectContaining({ reason: 'different-release' }));
+    expect(document.querySelector(`#${modalId} iframe`)).toBe(frame);
+    expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(runtime);
+  });
+
+  it('rejects a rebuilt local controller before changing its open session', () => {
+    installBridge();
+    const initial = { ...registration('local'), buildId: 'build-1' };
+    const runtime = installWorkshopTavernHost(initial);
+    runtime.open();
+    const frame = document.querySelector(`#${modalId} iframe`);
+    initial.buildId = 'build-2';
+    expect(runtime.lifecycle.registration.buildId).toBe('build-1');
+    expect(Object.isFrozen(runtime.lifecycle.registration)).toBe(true);
+    expect(() => runtime.registerBridge(initial))
+      .toThrow(expect.objectContaining({ reason: 'different-release' }));
+    expect(() => installWorkshopTavernHost(initial))
+      .toThrow(expect.objectContaining({ reason: 'different-release' }));
+    expect(document.querySelector(`#${modalId} iframe`)).toBe(frame);
+    expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(runtime);
+  });
+
+  it('keeps the loaded controller identity across same-release bootstrap reruns', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
@@ -2194,7 +2323,7 @@ describe('Workshop Tavern parent host', () => {
       expect(modal?.hidden).toBe(false);
       expect(modal?.querySelector('iframe')).not.toBeNull();
 
-      api.registerBridge(registration('release-2'));
+      api.registerBridge(registration('release-1'));
       expect(modal?.hidden).toBe(false);
       expect(modal?.querySelector('iframe')).toBeNull();
       expect(modal?.textContent).toContain('控制器已重新加载');
@@ -2257,7 +2386,7 @@ describe('Workshop Tavern parent host', () => {
       }));
       await ready;
 
-      api.registerBridge(registration('release-2'));
+      api.registerBridge(registration('release-1'));
 
       expect(stopped).toEqual(['stopped', 'stopped']);
     } finally {
@@ -2277,6 +2406,7 @@ describe('Workshop Tavern parent host', () => {
       api.uninstall();
       expect(() => api.registerBridge(registration('release-2')))
         .toThrow('Workshop runtime has been disposed');
+      installBridge();
       installWorkshopTavernHost(registration('release-2'));
 
       expect(removeEventListener).toHaveBeenCalledWith(
@@ -2302,6 +2432,7 @@ describe('Workshop Tavern parent host', () => {
       open();
       expect(document.getElementById(modalId)).toBeNull();
 
+      installBridge();
       const replacement = installWorkshopTavernHost(registration('release-2'));
       expect(replacement.api).not.toBe(publicApi);
       replacement.api.open();

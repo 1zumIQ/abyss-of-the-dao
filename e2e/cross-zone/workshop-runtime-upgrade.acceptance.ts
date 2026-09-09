@@ -1,0 +1,307 @@
+import { expect, test, type Page } from '@playwright/test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import {
+  installWorkshopBootstrap,
+  type TavernFixture,
+} from '../fixtures/workshop-tavern';
+import {
+  historicalWorkshopRevisions,
+  installHistoricalWorkshopRuntime,
+  readHistoricalWorkshopState,
+} from '../fixtures/workshop-historical-runtime';
+
+let origin: string;
+let server: ReturnType<typeof createServer>;
+const bundles = new Map<string, string>();
+const controllerRequests: string[] = [];
+let releaseDelayedController: (() => void) | undefined;
+
+const currentRelease = 'browser-current-release';
+const recoveryFragment = '重新加载整个酒馆页面';
+type BrowserRuntime = Readonly<{
+  lifecycle: Readonly<{ registration: Readonly<{ releaseId: string }> }>;
+}>;
+const hostHtml = `<!doctype html><html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Workshop runtime upgrade Tavern fixture</title></head><body>
+  <main id="chat">Tavern fixture chat</main>
+  <textarea id="character_json_data" hidden></textarea>
+  <button type="button" id="workshop-button">道渊工坊</button>
+  <button type="button" id="slash-command">运行 /dymod</button>
+</body></html>`;
+
+test.beforeAll(async () => {
+  server = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://fixture.invalid');
+    const send = (body: string, contentType: string) => {
+      response.writeHead(200, {
+        'Cache-Control': 'no-store',
+        'Content-Type': contentType,
+      });
+      response.end(body);
+    };
+    if (url.pathname === '/host') {
+      send(hostHtml, 'text/html; charset=utf-8');
+      return;
+    }
+    if (url.pathname === '/workshop/configurations') {
+      // Only the remote page boundary is a fixture; the enclosing controller,
+      // session URL, modal, public API and bootstrap are actual built source.
+      send('<!doctype html><title>Workshop page boundary</title><h1>Workshop page boundary</h1>',
+        'text/html; charset=utf-8');
+      return;
+    }
+    const body = bundles.get(url.pathname);
+    if (body !== undefined) {
+      if (url.pathname.endsWith('daoyuan-workshop-controller.js')) {
+        controllerRequests.push(request.url ?? '');
+        if (url.searchParams.has('delayed')) {
+          releaseDelayedController = () => {
+            releaseDelayedController = undefined;
+            send(body, 'text/javascript');
+          };
+          return;
+        }
+      }
+      send(body, 'text/javascript');
+      return;
+    }
+    response.writeHead(404);
+    response.end('not found');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const scriptsRoot = fileURLToPath(new URL('../../apps/scripts', import.meta.url));
+  const variants = [
+    { name: 'current', releaseId: currentRelease, channel: 'prod', workshopOrigin: origin },
+    { name: 'other-release', releaseId: 'browser-other-release', channel: 'prod', workshopOrigin: origin },
+    { name: 'other-channel', releaseId: currentRelease, channel: 'preview', workshopOrigin: origin },
+    { name: 'other-origin', releaseId: currentRelease, channel: 'prod', workshopOrigin: 'https://other.example' },
+  ];
+  await Promise.all(variants.map(async (variant) => {
+    for (const entry of ['bootstrap', 'controller']) {
+      if (
+        entry === 'controller'
+        && variant.name !== 'current'
+        && variant.name !== 'other-release'
+      ) continue;
+      const result = await build({
+        absWorkingDir: scriptsRoot,
+        entryPoints: [`src/entrypoints/workshop-${entry}.ts`],
+        bundle: true,
+        format: 'esm',
+        target: 'es2022',
+        minify: true,
+        write: false,
+        define: {
+          __DAOYUAN_WORKSHOP_APP_ORIGIN__: JSON.stringify(variant.workshopOrigin),
+          __DAOYUAN_WORKSHOP_CHANNEL__: JSON.stringify(variant.channel),
+          __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(variant.releaseId),
+          __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
+        },
+      });
+      const body = result.outputFiles[0]?.text;
+      if (!body) throw new Error(`Missing ${entry} bundle`);
+      const filename = entry === 'bootstrap'
+        ? 'daoyuan-workshop.js'
+        : 'daoyuan-workshop-controller.js';
+      bundles.set(`/${variant.name}/${filename}`, body);
+    }
+  }));
+  bundles.set('/skew/daoyuan-workshop.js',
+    bundles.get('/current/daoyuan-workshop.js')!);
+  bundles.set('/skew/daoyuan-workshop-controller.js',
+    bundles.get('/other-release/daoyuan-workshop-controller.js')!);
+});
+
+test.afterAll(async () => {
+  releaseDelayedController?.();
+  server?.closeAllConnections();
+  await new Promise<void>((resolve, reject) => {
+    server?.close((error) => error ? reject(error) : resolve());
+  });
+});
+
+test.beforeEach(() => {
+  controllerRequests.length = 0;
+  releaseDelayedController = undefined;
+});
+
+async function openTavern(page: Page): Promise<void> {
+  await page.goto(`${origin}/host`);
+  await expect(page).toHaveTitle('Workshop runtime upgrade Tavern fixture');
+  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
+  await page.evaluate(() => {
+    const target = window as typeof window & Record<string, unknown>;
+    // DOM adapter only for Tavern's host-provided Toastr API. It implements
+    // timeout, escaping and close behavior, so assertions observe rendered UI.
+    const notices = new Map<string, HTMLElement>();
+    target.toastr = {
+      error(message: string, title: string, options: {
+        timeOut?: number; extendedTimeOut?: number; closeButton?: boolean;
+        escapeHtml?: boolean; preventDuplicates?: boolean; onHidden?: () => void;
+      } = {}) {
+        if (options.preventDuplicates && notices.get(message)?.isConnected) {
+          return undefined;
+        }
+        const notice = document.createElement('section');
+        notice.setAttribute('role', 'alert');
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        const content = document.createElement('p');
+        if (options.escapeHtml) content.textContent = message;
+        else content.innerHTML = message;
+        notice.append(heading, content);
+        const remove = () => { notice.remove(); options.onHidden?.(); };
+        if (options.closeButton) {
+          const close = document.createElement('button');
+          close.textContent = '关闭通知';
+          close.addEventListener('click', remove);
+          notice.append(close);
+        }
+        document.body.append(notice);
+        notices.set(message, notice);
+        const timeout = options.timeOut ?? 5000;
+        if (timeout > 0) setTimeout(remove, timeout);
+      },
+    };
+    document.querySelector('#workshop-button')?.addEventListener('click', () => {
+      (target.__workshopTavernFixture as TavernFixture)
+        .emitButtonClicked('道渊工坊');
+    });
+    document.querySelector('#slash-command')?.addEventListener('click', () => {
+      (target.__workshopTavernFixture as TavernFixture)
+        .slashCommands.dymod?.callback();
+    });
+  });
+}
+
+function bootstrapUrl(variant = 'current', query = ''): string {
+  return `${origin}/${variant}/daoyuan-workshop.js${query}`;
+}
+
+async function expectRecoveryFromBothActions(page: Page): Promise<void> {
+  const notice = page.getByRole('alert').filter({ hasText: recoveryFragment });
+  await expect(notice).toBeVisible();
+  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
+  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toContainText(/停用.*重复的/u);
+  await expect(notice).toContainText('仅重启脚本');
+  await notice.getByRole('button', { name: '关闭通知' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole('button', { name: '运行 /dymod' }).click();
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: '关闭通知' }).click();
+  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('#chat')).toHaveText('Tavern fixture chat');
+}
+
+async function expectCurrentOpen(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => {
+    const runtime = Reflect.get(window, '__DaoyuanWorkshopRuntime__') as
+      | BrowserRuntime | undefined;
+    return runtime?.lifecycle?.registration?.releaseId;
+  })).toBe(currentRelease);
+  for (const name of ['道渊工坊', '运行 /dymod']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const frame = page.getByTitle('道渊工坊', { exact: true });
+    await expect(frame).toHaveCount(1);
+    const url = new URL(await frame.getAttribute('src') ?? 'about:blank');
+    expect(`${url.origin}${url.pathname}`).toBe(`${origin}/workshop/configurations`);
+    expect(url.searchParams.get('tavernSurface')).toBe('1');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  }
+  await expect(page.getByRole('alert')).toHaveCount(0);
+}
+
+for (const revision of historicalWorkshopRevisions) {
+  test(`historical ${revision} stays intact until whole-parent reload`, async ({ page }, testInfo) => {
+    await openTavern(page);
+    await installHistoricalWorkshopRuntime(page, revision);
+    await page.clock.install();
+    await installWorkshopBootstrap(page, bootstrapUrl());
+    await expectRecoveryFromBothActions(page);
+    await page.clock.fastForward(6_000);
+    await expect(page.getByRole('alert')).toContainText(recoveryFragment);
+    await page.clock.resume();
+    expect(await readHistoricalWorkshopState(page)).toEqual({
+      runtimePreserved: true, apiPreserved: true, bridgePreserved: true, calls: [],
+    });
+    expect(controllerRequests).toHaveLength(0);
+    await page.screenshot({ path: testInfo.outputPath(`historical-${revision}-recovery.png`) });
+    // Reload without reinstalling the disabled historical script. A script
+    // iframe restart alone would preserve the globals tested above.
+    await openTavern(page);
+    await installWorkshopBootstrap(page, bootstrapUrl());
+    await expectCurrentOpen(page);
+    expect(controllerRequests).toHaveLength(1);
+  });
+}
+
+for (const variant of ['other-release', 'other-channel', 'other-origin']) {
+  test(`current parent refuses ${variant} bootstrap without changing loaded identity`, async ({ page }) => {
+    await openTavern(page);
+    await installWorkshopBootstrap(page, bootstrapUrl());
+    await expectCurrentOpen(page);
+    await page.evaluate(() => {
+      Reflect.set(window, '__initialRuntime', Reflect.get(window, '__DaoyuanWorkshopRuntime__'));
+      Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'));
+    });
+    await installWorkshopBootstrap(page, bootstrapUrl(variant));
+    await expectRecoveryFromBothActions(page);
+    expect(await page.evaluate(() => ({
+      sameRuntime: Reflect.get(window, '__initialRuntime') === Reflect.get(window, '__DaoyuanWorkshopRuntime__'),
+      sameBridge: Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'),
+    }))).toEqual({ sameRuntime: true, sameBridge: true });
+    expect(controllerRequests).toHaveLength(1);
+  });
+}
+
+test('same-release inflight and repeated bootstraps share one real controller load', async ({ page }) => {
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?delayed=1'));
+  await expect.poll(() => controllerRequests.length).toBe(1);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?rerun=2'), {
+    newRunner: true,
+  });
+  expect(controllerRequests).toHaveLength(1);
+  releaseDelayedController?.();
+  await expectCurrentOpen(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?rerun=3'));
+  await expectCurrentOpen(page);
+  expect(controllerRequests).toHaveLength(1);
+});
+
+test('conflicting inflight bootstrap cannot replace the first bridge or load a controller', async ({ page }) => {
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('current', '?delayed=1'));
+  await expect.poll(() => controllerRequests.length).toBe(1);
+  await page.evaluate(() => Reflect.set(window, '__initialBridge', Reflect.get(window, '__DaoYuanWorkshopTavernBridge__')));
+  await installWorkshopBootstrap(page, bootstrapUrl('other-release'));
+  await expectRecoveryFromBothActions(page);
+  expect(await page.evaluate(() => Reflect.get(window, '__initialBridge') === Reflect.get(window, '__DaoYuanWorkshopTavernBridge__'))).toBe(true);
+  expect(controllerRequests).toHaveLength(1);
+  releaseDelayedController?.();
+  await expect.poll(() => page.evaluate(() => {
+    const runtime = Reflect.get(window, '__DaoyuanWorkshopRuntime__') as
+      | BrowserRuntime | undefined;
+    return runtime?.lifecycle.registration.releaseId;
+  })).toBe(currentRelease);
+});
+
+test('a controller bundle with a different release is never published as current', async ({ page }) => {
+  await openTavern(page);
+  await installWorkshopBootstrap(page, bootstrapUrl('skew'));
+  await expectRecoveryFromBothActions(page);
+  expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
+    .toBe(false);
+  expect(controllerRequests).toHaveLength(1);
+});
