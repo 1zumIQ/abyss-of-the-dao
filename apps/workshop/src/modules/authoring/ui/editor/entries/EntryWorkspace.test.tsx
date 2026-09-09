@@ -562,7 +562,7 @@ describe('EntryWorkspace ordering coordination', () => {
   it('defaults only the completed current name into primary keys and saves it once', async () => {
     const model = characterEntryReadModel(entryB, '雪', 1);
     if (model.entry.type !== 'character') throw new Error('Expected character fixture');
-    model.entry.content.worldbook.keys = ['雪', '艾', '别名', '艾琳'];
+    model.entry.content.worldbook.keys = ['雪', '艾', '别名'];
     model.entry.content.worldbook.secondary_keys = ['冬季'];
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: model });
@@ -574,7 +574,7 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(screen.getByRole('button', { name: '删除关键词 艾' })).toBeInTheDocument();
     await user.tab();
 
-    expect(screen.queryByRole('button', { name: '删除关键词 雪' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '删除关键词 雪' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '删除关键词 艾琳' })).toHaveLength(1);
     expect(screen.getByRole('button', { name: '删除关键词 艾' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '立即保存更改' }));
@@ -582,7 +582,7 @@ describe('EntryWorkspace ordering coordination', () => {
       entry: expect.objectContaining({
         content: expect.objectContaining({
           displayName: '艾琳',
-          worldbook: expect.objectContaining({ keys: ['艾', '别名', '艾琳'], secondary_keys: ['冬季'] }),
+          worldbook: expect.objectContaining({ keys: ['雪', '艾', '别名', '艾琳'], secondary_keys: ['冬季'] }),
         }),
       }),
     })));
