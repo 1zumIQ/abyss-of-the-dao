@@ -20,8 +20,8 @@ describe('exact card version capabilities', () => {
     ['5.1.0', 'treasure', false, false],
     ['5.2.0', 'expanded', true, true],
     ['5.3.0', 'expanded', true, true],
-    ['5.4.0', 'expanded', true, false],
-    ['5.4.2', 'expanded', true, false],
+    ['5.4.0', 'expanded', true, true],
+    ['5.4.2', 'expanded', true, true],
   ] as const)('preserves reviewed capabilities for %s', (core, componentProfile, pools, opening) => {
     expect(CARD_MANIFEST_CORE_VERSIONS).toContain(core);
     expect(getCardManifestRegistration(core)?.componentProfile).toBe(componentProfile);
@@ -30,7 +30,7 @@ describe('exact card version capabilities', () => {
   });
 
   it('keeps the default opening version independent from the selected Wiki source', () => {
-    expect(DEFAULT_OPENING_CORE_VERSION).toBe('5.3.0');
+    expect(DEFAULT_OPENING_CORE_VERSION).toBe('5.4.2');
     expect(DEFAULT_VERSION_KEY).toBe('v54');
     expect(TERM_INDEX_LATEST_VERSION_KEY).toBe('v54');
     expect(getCatalogVersionRegistration('v54').coreVersion).toBe('5.4.2');
