@@ -292,6 +292,7 @@
 
 .c-modal-media__preview-stage {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   inline-size: 100%;
   block-size: 100%;
@@ -300,6 +301,8 @@
 }
 
 .c-modal-media__preview-image {
+  /* Progressive renderers expose backing and original layers together. */
+  grid-area: 1 / 1;
   max-inline-size: 94vw;
   max-block-size: 92dvh;
   object-fit: contain;
