@@ -15,6 +15,7 @@ export {
 export {
   createOAuthCallbackResponse,
   createOAuthRecoveryResponse,
+  createOAuthStartErrorResponse,
 } from './callback-response';
 export {
   parseDiscordOAuthProviderConfigSchema,
@@ -37,6 +38,7 @@ export {
 } from './oauth-state';
 export {
   parseDiscordOAuthAttemptStartRequest,
+  isDiscordOAuthStartFormRequest,
   parseDiscordOAuthStartRequest,
   type DiscordOAuthAttemptStartRequest,
 } from './start-request';

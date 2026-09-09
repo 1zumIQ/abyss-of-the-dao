@@ -1,12 +1,24 @@
 ---
 feature: shared-wiki-workshop-legal-consent
 status: delivered
-updated: 2026-08-28
+updated: 2026-09-09
 branch: dev-cf
 commits: 96f03b52a9adc7dccb2a722d243aa0b0fe9d171e..5e5c5fca321e9113ce77cb9d8bfdbd2d63d73350
 ---
 
 # Shared Wiki and Workshop Legal Consent
+
+> **2026-09-09 登录导航修订（取代下方历史实现，superseded）：**法律版本与同意规则保持现行
+> contract 不变；每次新 OAuth 仍须重新确认，不能持久化 checkbox 或从已有 Discord 会话推定同意。
+> 当前普通浏览器登录由 [`applause-popup-login-flow.md`](./applause-popup-login-flow.md) 与
+> [`discord-auth-spec.md`](../../architecture/discord-auth-spec.md) 第 3、5 节规定：嵌入 Cookie 未知或
+> 初次不可用不阻止 Storage Access，真实点击请求成功后立即提交原生同源表单；拒绝后保留同次
+> attempt/consent，由“继续 Discord 登录”的新点击提交。表单以唯一 `request` 字段发送原有
+> Envelope，popup 使用 `_blank`、`rel="opener"`，redirect 使用 `_self`；服务端写 state Cookie 并
+> 返回 `303`。旧 JSON POST 的 `201` response 继续兼容。下方“保留空白 popup、等待 POST 后导航”
+> 及其竞态修复仅为历史交付记录，不能继续作为实现要求。已验证 external/native 宿主保留现有
+> probe 与 attempt relay；结果投递不等于登录成功，embed callback 与原界面保留返回/会话确认
+> 动作，由最终真实会话决定成功，具体来源绑定与无 opener 恢复以现行认证规格为准。
 
 > 发布状态修订（2026-08-30）：Workshop 已发布。本文中的 pre-launch/current-only 表述只记录当时交付背景，不再授权原地重基线、改写已发布 migration/version 或删除仍可达的历史 reader；后续遵循 [`schema-evolution.md`](../../architecture/schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
 
@@ -22,7 +34,7 @@ commits: 96f03b52a9adc7dccb2a722d243aa0b0fe9d171e..5e5c5fca321e9113ce77cb9d8bfdb
 > [`discord-auth-spec.md`](../../architecture/discord-auth-spec.md) 为准；下方 Report、
 > Design 与 Journey 继续保留为 2026-08-26 三文件初始实现的历史记录。
 
-## Report
+## Report（2026-08-26 历史交付）
 
 **What was built** — Wiki 认证 owner 现在提供唯一的 `2026-08-26` 法律 bundle，固定文档名为
 `道渊 WIKI 用户协议`、`道渊WIKI 隐私政策` 和 `道渊 WIKI 协议与声明`。三个规范页面、sitemap、

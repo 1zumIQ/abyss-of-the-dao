@@ -8,7 +8,6 @@ import type {
   DpopTokenExchangeRequest,
   DpopTokenExchangeSuccess,
   DiscordAuthStartRequest,
-  DiscordAuthStartResponse,
   ExternalAuthAttemptCreateResponse,
   ExternalAuthAttemptResultResponse,
   PendingAuthRedirect,
@@ -95,10 +94,6 @@ export type AuthDpopConsumerPort = Readonly<{
 }>;
 
 export type AuthHttpPort = Readonly<{
-  createDiscordStart(
-    request: DiscordAuthStartRequest,
-    signal: AbortSignal,
-  ): Promise<AuthHttpResult<DiscordAuthStartResponse>>;
   readSession(signal?: AbortSignal): Promise<AuthHttpResult<AuthSessionResponse>>;
   probeEmbedCookie(signal: AbortSignal): Promise<AuthHttpResult<'available'>>;
   bootstrapEmbedSession(grant: string, signal: AbortSignal): Promise<AuthEmptyHttpResult>;
@@ -143,13 +138,12 @@ export type AuthNavigationPort = Readonly<{
   currentReturnTo(): string;
   prefersRedirect(): boolean;
   createRequestId(): string;
-  reservePopup(): AuthPopupHandle | null;
-  navigatePopup(popup: AuthPopupHandle, url: string): boolean;
-  focusPopup(popup: AuthPopupHandle): void;
+  /** True means native submission was dispatched, not that a popup was opened. */
+  submitLoginForm(request: DiscordAuthStartRequest): boolean;
+  popupSource(source: unknown): AuthPopupHandle | null;
   closePopup(popup: AuthPopupHandle): void;
   isPopupClosed(popup: AuthPopupHandle | null): boolean;
   isPopupSource(popup: AuthPopupHandle, source: unknown): boolean;
-  assign(url: string): void;
   storePendingRedirect(pending: PendingAuthRedirect): void;
   readStoredRedirectResult(): ResolvedAuthResultMessage | null;
   subscribeWindowMessages(listener: (message: AuthWindowMessage) => void): () => void;
@@ -165,7 +159,8 @@ export type StorageAccessResult = Readonly<{
 
 export type AuthStorageAccessPort = Readonly<{
   query(): Promise<boolean>;
-  request(): Promise<StorageAccessResult>;
+  /** The continuation runs in native fulfillment, or synchronously for known access. */
+  request(onResult?: (result: StorageAccessResult) => void): Promise<StorageAccessResult>;
 }>;
 
 export type ExternalAuthBridge = Readonly<{

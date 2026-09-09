@@ -62,6 +62,9 @@ type AccountSettingsDialogCommonProps = Readonly<{
   legalDocument: LegalDocumentLink;
   legalVersion: string;
   error?: string;
+  notice?: string;
+  loginPending?: boolean;
+  loginContinuation?: Readonly<{ label: ReactNode; onContinue(): void }>;
   errorAction?: ReactNode;
   logoutPending?: boolean;
   onLogout(): void;
@@ -158,6 +161,8 @@ function DisconnectedAccount({
   legalVersion,
   loginHref,
   loginLabel,
+  loginPending,
+  loginContinuation,
   onLogin,
   privacyDescription,
   providerLabel,
@@ -167,6 +172,8 @@ function DisconnectedAccount({
   legalVersion: string;
   loginHref?: string;
   loginLabel?: ReactNode;
+  loginPending: boolean;
+  loginContinuation?: AccountSettingsDialogCommonProps['loginContinuation'];
   onLogin?: () => void;
   privacyDescription: ReactNode;
   providerLabel: string;
@@ -177,23 +184,31 @@ function DisconnectedAccount({
     <div className="c-settings-account c-settings-account--disconnected">
       <p>{disconnectedDescription}</p>
       <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
-      <LegalConsent
-        checked={legalAccepted}
-        document={legalDocument}
-        version={legalVersion}
-        onCheckedChange={setLegalAccepted}
-      />
-      <LoginAction
-        disabled={!legalAccepted}
-        loginHref={loginHref}
-        onLogin={() => {
-          if (!legalAccepted) return;
-          setLegalAccepted(false);
-          onLogin?.();
-        }}
-      >
-        {loginLabel ?? `使用 ${providerLabel} 登录`}
-      </LoginAction>
+      {!loginPending && !loginContinuation ? (
+        <LegalConsent
+          checked={legalAccepted}
+          document={legalDocument}
+          version={legalVersion}
+          onCheckedChange={setLegalAccepted}
+        />
+      ) : null}
+      {loginContinuation ? (
+        <LoginAction disabled={false} onLogin={loginContinuation.onContinue}>
+          {loginContinuation.label}
+        </LoginAction>
+      ) : (
+        <LoginAction
+          disabled={loginPending || !legalAccepted}
+          loginHref={loginHref}
+          onLogin={() => {
+            if (loginPending || !legalAccepted) return;
+            setLegalAccepted(false);
+            onLogin?.();
+          }}
+        >
+          {loginPending ? '正在连接 Discord' : loginLabel ?? `使用 ${providerLabel} 登录`}
+        </LoginAction>
+      )}
     </div>
   );
 }
@@ -210,6 +225,9 @@ export function AccountSettingsDialog({
   legalDocument,
   legalVersion,
   error,
+  notice,
+  loginPending = false,
+  loginContinuation,
   errorAction,
   logoutPending = false,
   onLogout,
@@ -333,11 +351,14 @@ export function AccountSettingsDialog({
                   legalVersion={legalVersion}
                   loginHref={loginHref}
                   loginLabel={loginLabel}
+                  loginPending={loginPending}
+                  loginContinuation={loginContinuation}
                   onLogin={onLogin}
                   privacyDescription={privacyDescription}
                   providerLabel={providerLabel}
                 />
               )}
+              {notice ? <p role="status">{notice}</p> : null}
               {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
               {errorAction}
             </section>

@@ -1,0 +1,224 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:https';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+export type AuthHttpEvidence = {
+  method: string;
+  path: string;
+  cookie: string;
+  origin: string | undefined;
+  destination: string | undefined;
+  body: string;
+  status: number;
+  setCookies: string[];
+  location: string | null;
+  responseBody: string;
+};
+
+type AuthRouteBundle = {
+  handle(url: string, init: RequestInit): Promise<Response>;
+  providerRequests: Array<{ url: string; body: string }>;
+};
+
+export async function startCookieAuthFixture(withoutOpener = false) {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
+  const certificatePath = path.join(directory, 'certificate.pem');
+  const keyPath = path.join(directory, 'key.pem');
+  execFileSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=localhost', '-keyout', keyPath, '-out', certificatePath,
+    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+  ], { stdio: 'ignore' });
+
+  let routes: AuthRouteBundle;
+  let browserBundle = '';
+  const evidence: AuthHttpEvidence[] = [];
+  const errors: string[] = [];
+  const server = createServer({
+    cert: await readFile(certificatePath),
+    key: await readFile(keyPath),
+  }, (incoming, outgoing) => {
+    void (async () => {
+      const url = new URL(incoming.url ?? '/', `https://${incoming.headers.host}`);
+      if (url.pathname === '/host') {
+        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+        outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
+          <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}/embed/applause"
+          allow="storage-access" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation" style="width:95vw;height:70vh"></iframe>`);
+        return;
+      }
+      if (url.pathname === '/embed/applause') {
+        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+        outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wiki auth browser fixture</title>
+          <h1>Wiki 登录</h1><label><input id="consent" type="checkbox">我已阅读并同意当前协议</label>
+          <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
+          <output id="status" aria-live="polite">尚未登录</output>
+          <script type="module" src="/browser.js"></script></html>`);
+        return;
+      }
+      if (url.pathname === '/provider/authorize') {
+        const callback = new URL(url.searchParams.get('redirect_uri')!);
+        callback.searchParams.set('state', url.searchParams.get('state')!);
+        callback.searchParams.set('code', 'fixture_authorization_code');
+        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+        if (withoutOpener) outgoing.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Discord provider fixture</title><h1>Discord provider fixture</h1>
+          <a href="${callback.href.replaceAll('&', '&amp;')}">授权 Discord</a>`);
+        return;
+      }
+      if (url.pathname === '/browser.js') {
+        outgoing.setHeader('Content-Type', 'text/javascript');
+        outgoing.end(browserBundle);
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of incoming as AsyncIterable<Uint8Array>) chunks.push(Buffer.from(chunk));
+      const body = Buffer.concat(chunks).toString('utf8');
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(incoming.headers)) {
+        if (typeof value === 'string') headers.set(name, value);
+      }
+      const response = await routes.handle(url.href, {
+        method: incoming.method,
+        headers,
+        ...(body ? { body } : {}),
+      });
+      // Redirect only the external provider origin into this local fixture.
+      // Preserve the real operation's status, cookies, and every OAuth parameter.
+      const location = response.headers.get('location');
+      if (location?.startsWith('https://discord.com/oauth2/authorize?')) {
+        response.headers.set('location', `${hostOrigin}/provider/authorize${new URL(location).search}`);
+      }
+      const responseBody = await response.text();
+      const setCookies = response.headers.getSetCookie();
+      evidence.push({
+        method: incoming.method ?? '', path: url.pathname,
+        cookie: incoming.headers.cookie ?? '', origin: incoming.headers.origin,
+        destination: incoming.headers['sec-fetch-dest'] as string | undefined,
+        body, status: response.status, setCookies,
+        location: response.headers.get('location'), responseBody,
+      });
+      outgoing.writeHead(response.status, {
+        ...Object.fromEntries(response.headers),
+        ...(setCookies.length ? { 'set-cookie': setCookies } : {}),
+      });
+      outgoing.end(responseBody);
+    })().catch((error: unknown) => {
+      errors.push(String(error));
+      outgoing.writeHead(500).end('Fixture request failed');
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing fixture TCP address');
+  const authOrigin = `https://127.0.0.1:${address.port}`;
+  const hostOrigin = `https://localhost:${address.port}`;
+  const stop = async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await rm(directory, { recursive: true, force: true });
+  };
+
+  try {
+    // Only provider HTTP is injected. The production token exchange still checks
+    // its response schemas and PKCE verifier, and creates the real encrypted session.
+    const providerPath = path.join(directory, 'provider.ts');
+    await writeFile(providerPath, `
+      export const providerRequests = [];
+      export async function fetch(input, init) {
+        const url = String(input);
+        providerRequests.push({ url, body: String(init?.body ?? '') });
+        if (url === 'https://discord.com/api/oauth2/token') return Response.json({
+          access_token: 'fixture_access_token_only', token_type: 'Bearer', scope: 'identify'
+        });
+        if (url === 'https://discord.com/api/users/@me') return Response.json({
+          id: '123456789012345678', username: 'browser-fixture', global_name: 'Browser Fixture', avatar: null
+        });
+        throw new Error('Unexpected provider request: ' + url);
+      }
+    `);
+    const routePath = path.join(directory, 'routes.cjs');
+    const routeModules = {
+      start: 'discord/start', callback: 'discord/callback',
+      bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
+    };
+    const source = `${Object.entries(routeModules).map(([name, route]) => (
+      `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
+    )).join('\n')}
+      import { NextRequest } from 'next/server';
+      export { providerRequests } from ${JSON.stringify(providerPath)};
+      const routes = { ${Object.entries(routeModules).map(([name, route]) => (
+        `${JSON.stringify(`/api/auth/${route}`)}: ${name}`
+      )).join(',')} };
+      export async function handle(url, init) {
+        const request = new NextRequest(url, init);
+        const handler = routes[request.nextUrl.pathname]?.[request.method];
+        return handler ? handler(request) : new Response(null, { status: 404 });
+      }
+    `;
+    const wikiRequire = createRequire(path.join(root, 'apps/wiki/package.json'));
+    await build({
+      stdin: { contents: source, resolveDir: root, loader: 'ts' },
+      outfile: routePath, bundle: true, platform: 'node', format: 'cjs',
+      tsconfig: path.join(root, 'apps/wiki/tsconfig.json'),
+      logOverride: { 'empty-import-meta': 'silent' },
+      inject: [providerPath],
+      define: { 'process.env': JSON.stringify({
+        DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_AUTH_ORIGIN: authOrigin,
+        DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
+        DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',
+      }) },
+      plugins: [{ name: 'isolated-auth-fixture', setup(builder) {
+        builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: wikiRequire.resolve('next/server'), external: true }));
+        builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
+        builder.onResolve({ filter: /\/redis-embed-grant-repository$/ }, () => ({ path: 'grant-store', namespace: 'fixture' }));
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
+          contents: fixture === 'server-only' ? '' : `
+            const grants = new Map();
+            export class RedisEmbedGrantRepository {
+              async storeOneTimeGrant(grant, token, seconds) {
+                if (grants.has(grant)) return false;
+                grants.set(grant, { token, expiresAt: Date.now() + seconds * 1000 });
+                return true;
+              }
+              async consumeOneTimeGrant(grant) {
+                const value = grants.get(grant); grants.delete(grant);
+                return value && value.expiresAt > Date.now() ? value.token : null;
+              }
+            }
+            export const createRuntimeEmbedGrantRepository = () => new RedisEmbedGrantRepository();
+          `,
+        }));
+      } }],
+    });
+    routes = createRequire(import.meta.url)(routePath) as AuthRouteBundle;
+    const browser = await build({
+      absWorkingDir: root,
+      entryPoints: ['e2e/fixtures/cookie-auth-browser.ts'],
+      bundle: true, format: 'esm', target: 'es2022', write: false,
+    });
+    browserBundle = browser.outputFiles[0]!.text;
+    return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerRequests: routes.providerRequests, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+// Optional manual acceptance uses the identical provider and real auth routes.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const fixture = await startCookieAuthFixture(process.argv.includes('--no-opener'));
+  process.stdout.write(`Browser fixture: ${fixture.hostOrigin}/host\nCertificate: ${fixture.certificatePath}\n`);
+  process.once('SIGINT', () => void fixture.stop());
+  process.once('SIGTERM', () => void fixture.stop());
+}

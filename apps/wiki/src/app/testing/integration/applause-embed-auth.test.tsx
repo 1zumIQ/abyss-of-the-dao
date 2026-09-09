@@ -22,7 +22,6 @@ import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { ToastProvider } from '@/shared/ui';
 import {
   encodeAuthSessionResponse,
-  encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
@@ -311,7 +310,6 @@ describe('ApplauseEmbedClient', () => {
       value: requestStorageAccess,
     });
     let fallbackSynchronized = false;
-    let cookieProbeCount = 0;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/auth/session') {
@@ -320,14 +318,6 @@ describe('ApplauseEmbedClient', () => {
             ? authenticatedSessionResponse()
             : Response.json({ authenticated: false }),
         );
-      }
-      if (url === '/api/auth/embed/cookie-probe') {
-        cookieProbeCount += 1;
-        return Promise.resolve(Response.json(encodeEmbedCookieProbeResponse(
-          cookieProbeCount === 1
-            ? { operation: 'issued', challenge: 'c'.repeat(43) }
-            : { operation: 'confirmed', cookieRoundTrip: 'available' },
-        )));
       }
       if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
         fallbackSynchronized = true;
@@ -339,12 +329,7 @@ describe('ApplauseEmbedClient', () => {
       return new Promise<Response>(() => undefined);
     });
     vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
-    const popup = {
-      closed: false,
-      close: vi.fn(),
-      focus: vi.fn(),
-    };
-    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => undefined);
     const store = new ApplauseStore({
       fetch: fetchMock as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
@@ -396,7 +381,7 @@ describe('ApplauseEmbedClient', () => {
       expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
     });
     expect(requestStorageAccess).toHaveBeenCalledTimes(1);
-    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
       method: 'PUT',
       credentials: 'include',

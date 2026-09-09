@@ -33,6 +33,8 @@ vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
 }));
 
 import { GET, POST } from './route';
+import { readDiscordOAuthRuntimeConfig } from '@/modules/auth/server';
+import { decryptOAuthState } from '@/modules/auth/discord-oauth/server';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);
@@ -63,6 +65,26 @@ function postRequest(body: unknown, attested = true): NextRequest {
   });
 }
 
+const FORM_REQUEST = encodeDiscordAuthStartRequest({
+  surface: 'embed',
+  mode: 'popup',
+  returnTo: '/embed/applause',
+  requestId: 'r'.repeat(32),
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+});
+
+function formRequest(body: unknown = FORM_REQUEST, origin = ORIGIN): NextRequest {
+  return new NextRequest(`${ORIGIN}/api/auth/discord/start`, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      'Sec-Fetch-Site': origin === ORIGIN ? 'same-origin' : 'cross-site',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ request: JSON.stringify(body) }).toString(),
+  });
+}
+
 describe('/api/auth/discord/start', () => {
   beforeEach(() => {
     vi.stubEnv('VERCEL_ENV', 'production');
@@ -76,6 +98,49 @@ describe('/api/auth/discord/start', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it('sets a top-level OAuth state cookie and responds to a native form with a 303 to Discord', async () => {
+    const response = await POST(formRequest());
+
+    expect(response.status).toBe(303);
+    const authorizeUrl = new URL(response.headers.get('location')!);
+    expect(authorizeUrl.origin).toBe('https://discord.com');
+    const setCookie = response.headers.get('set-cookie')!;
+    expect(setCookie).toContain('__Host-daoyuan-oauth-');
+    expect(setCookie.toLowerCase()).toContain('samesite=lax');
+    expect(setCookie.toLowerCase()).not.toContain('partitioned');
+    const token = setCookie.split(';', 1)[0]!.split('=', 2)[1]!;
+    await expect(decryptOAuthState(token, readDiscordOAuthRuntimeConfig())).resolves.toMatchObject({
+      ...FORM_REQUEST.data,
+      state: authorizeUrl.searchParams.get('state'),
+    });
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+
+  it.each([
+    ['obsolete consent', { ...FORM_REQUEST, data: { ...FORM_REQUEST.data, legalVersion: '2026-01-01' } }, ORIGIN, 400],
+    ['foreign origin', FORM_REQUEST, 'https://other.example', 403],
+  ])('renders a readable form error for %s without state cookies', async (_reason, body, origin, status) => {
+    const response = await POST(formRequest(body, origin));
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('set-cookie')).toBeNull();
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    expect(page.querySelector('h1')?.textContent).toContain('登录');
+    expect(page.querySelector('p')?.textContent).toContain('重试');
+  });
+
+  it('renders a readable unavailable form error when OAuth configuration is unavailable', async () => {
+    vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', '');
+    const response = await POST(formRequest());
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(response.headers.get('set-cookie')).toBeNull();
   });
 
   it('creates ordinary OAuth state only from an attested current consent POST', async () => {

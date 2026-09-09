@@ -71,6 +71,24 @@ describe('auth result messages', () => {
     });
   });
 
+  it.each([true, false])('retains an optional request ID on current popup results (ok=%s)', (ok) => {
+    const message: AuthResultMessage = {
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      surface: 'embed' as const,
+      requestId: 'r'.repeat(32),
+      ...(ok ? { ok: true as const, grant: 'grant' } : {
+        ok: false as const, error: 'failed' as const,
+      }),
+    };
+    const encoded = encodeAuthResultMessage(message);
+
+    expect(encoded.schemaVersion).toBe(AUTH_BROWSER_SCHEMA_VERSION);
+    expect(decodeAuthResultMessage(encoded)).toEqual(message);
+    expect(decodeAuthResultMessage({
+      ...encoded, data: { ...encoded.data, requestId: 'invalid' },
+    })).toBeNull();
+  });
+
   it('encodes and decodes the current result-channel envelope', () => {
     const message: AuthResultMessage = {
       type: AUTH_POPUP_MESSAGE_TYPE,

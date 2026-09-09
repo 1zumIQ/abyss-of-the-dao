@@ -1,12 +1,16 @@
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
+  DAOYUAN_WIKI_LEGAL_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   encodeAuthSessionResponse,
+  encodeDiscordAuthStartRequest,
   encodeEmbedCookieProbeResponse,
+  type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultBrowserAuthPorts } from './default-adapters';
+import type { StorageAccessResult } from './ports';
 import type { AuthAdapterFailure } from './types';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -228,5 +232,232 @@ describe('default session HTTP adapter', () => {
     expect(() => createDefaultBrowserAuthPorts({ sessionFallbackPath })).toThrow(
       'sessionFallbackPath must be a same-origin absolute path',
     );
+  });
+});
+
+describe('default native login navigation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const popupRequest: DiscordAuthStartRequest = {
+    surface: 'embed',
+    mode: 'popup',
+    returnTo: '/wiki?query=角色&from=登录#详情',
+    requestId: 'a'.repeat(32),
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+  };
+
+  function formFixture(submitFailure?: Error) {
+    vi.useFakeTimers();
+    const fields: Array<{ name: string; value: string }> = [];
+    const submissions: Array<{
+      action: string;
+      method: string;
+      enctype: string;
+      target: string;
+      rel: string;
+      fields: Array<[string, string]>;
+    }> = [];
+    let connected = false;
+    const form = {
+      action: '', method: '', enctype: '', target: '', rel: '', hidden: false,
+      appendChild(input: { name: string; value: string }) { fields.push(input); },
+      remove() { connected = false; },
+      submit() {
+        if (submitFailure) throw submitFailure;
+        if (!connected) throw new Error('Form is not connected');
+        submissions.push({
+          action: form.action,
+          method: form.method,
+          enctype: form.enctype,
+          target: form.target,
+          rel: form.rel,
+          fields: fields.map((field) => [field.name, field.value]),
+        });
+      },
+    };
+    vi.stubGlobal('document', {
+      createElement: (name: string) => name === 'form' ? form : {},
+      body: { appendChild() { connected = true; } },
+    });
+    vi.stubGlobal('window', {
+      location: { origin: 'https://wiki.example' },
+      setTimeout,
+      open: vi.fn(() => null),
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    return {
+      navigation: createDefaultBrowserAuthPorts().navigation,
+      submissions,
+      isConnected: () => connected,
+      fetchMock,
+    };
+  }
+
+  it.each([
+    ['popup', popupRequest, '_blank', 'opener'],
+    ['redirect', { ...popupRequest, surface: 'settings', mode: 'redirect' }, '_self', ''],
+  ] as const)('dispatches a native %s POST with only the current request envelope', (
+    _label, request, target, rel,
+  ) => {
+    const fixture = formFixture();
+
+    expect(fixture.navigation.submitLoginForm(request)).toBe(true);
+
+    expect(fixture.submissions).toEqual([{
+      action: 'https://wiki.example/api/auth/discord/start',
+      method: 'post',
+      enctype: 'application/x-www-form-urlencoded',
+      target,
+      rel,
+      fields: [['request', JSON.stringify(encodeDiscordAuthStartRequest(request))]],
+    }]);
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+    expect(window.open).not.toHaveBeenCalled();
+    expect(fixture.isConnected()).toBe(true);
+    vi.runAllTimers();
+    expect(fixture.isConnected()).toBe(false);
+  });
+
+  it('reports a dispatch failure without leaving the attempted form attached', () => {
+    const fixture = formFixture(new Error('Navigation is unavailable'));
+
+    expect(fixture.navigation.submitLoginForm(popupRequest)).toBe(false);
+    expect(fixture.submissions).toEqual([]);
+    expect(fixture.isConnected()).toBe(false);
+  });
+
+  it('accepts another Window source without reading cross-origin location or using its realm', () => {
+    const source = {
+      get window() { return this; },
+      get location(): never { throw new DOMException('Cross-origin', 'SecurityError'); },
+      postMessage: vi.fn(),
+    };
+    vi.stubGlobal('window', { parent: {} });
+
+    expect(createDefaultBrowserAuthPorts().navigation.popupSource(source)).toBe(source);
+  });
+
+  it('rejects absent, self, parent, non-Window, and inaccessible message sources', () => {
+    const parent = { get window() { return this; }, postMessage: vi.fn() };
+    const self = { get window() { return this; }, postMessage: vi.fn(), parent };
+    vi.stubGlobal('window', self);
+    const { port1, port2 } = new MessageChannel();
+    const navigation = createDefaultBrowserAuthPorts().navigation;
+    try {
+      for (const source of [
+        null, undefined, self, parent, {}, { postMessage: vi.fn() }, port1,
+        { get window(): never { throw new DOMException('Detached', 'SecurityError'); } },
+      ]) {
+        expect(navigation.popupSource(source)).toBeNull();
+      }
+    } finally {
+      port1.close();
+      port2.close();
+    }
+  });
+});
+
+describe('default Storage Access adapter', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('runs the continuation inside native Storage Access fulfillment before the returned promise', async () => {
+    let grant: (() => void) | undefined;
+    const nativeRequest = new Promise<void>((resolve) => { grant = resolve; });
+    let nativeGestureActive = false;
+    vi.stubGlobal('document', {
+      requestStorageAccess: () => ({
+        then(
+          fulfilled: () => StorageAccessResult,
+          rejected: (error: unknown) => StorageAccessResult,
+        ) {
+          return nativeRequest.then(() => {
+            nativeGestureActive = true;
+            try {
+              return fulfilled();
+            } finally {
+              nativeGestureActive = false;
+            }
+          }, rejected);
+        },
+      }),
+    });
+    const observed: Array<{ stage: string; nativeGestureActive: boolean; result: StorageAccessResult }> = [];
+    const storage = createDefaultBrowserAuthPorts().storageAccess;
+
+    const request = storage.request((result) => {
+      observed.push({ stage: 'continuation', nativeGestureActive, result });
+    }).then((result) => {
+      observed.push({ stage: 'returned-promise', nativeGestureActive, result });
+    });
+    grant?.();
+    await request;
+
+    expect(observed).toEqual([
+      {
+        stage: 'continuation',
+        nativeGestureActive: true,
+        result: { attempted: true, granted: true },
+      },
+      {
+        stage: 'returned-promise',
+        nativeGestureActive: false,
+        result: { attempted: true, granted: true },
+      },
+    ]);
+  });
+
+  it('requests access synchronously before the returned promise can settle', async () => {
+    let grant: (() => void) | undefined;
+    const requestStorageAccess = vi.fn(() => new Promise<void>((resolve) => { grant = resolve; }));
+    vi.stubGlobal('document', { requestStorageAccess });
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const storage = createDefaultBrowserAuthPorts().storageAccess;
+
+    const result = storage.request();
+
+    expect(requestStorageAccess).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    grant?.();
+    await expect(result).resolves.toEqual({ attempted: true, granted: true });
+    const onGranted = vi.fn();
+    const existingGrant = storage.request(onGranted);
+    expect(onGranted).toHaveBeenCalledWith({ attempted: false, granted: true });
+    await expect(existingGrant).resolves.toEqual({ attempted: false, granted: true });
+    expect(requestStorageAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache a denial, so a later explicit gesture can request access again', async () => {
+    const requestStorageAccess = vi.fn()
+      .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+      .mockResolvedValueOnce(undefined);
+    vi.stubGlobal('document', { requestStorageAccess });
+    const storage = createDefaultBrowserAuthPorts().storageAccess;
+    const onResult = vi.fn();
+
+    await expect(storage.request(onResult)).resolves.toEqual({ attempted: true, granted: false });
+    expect(onResult).toHaveBeenLastCalledWith({ attempted: true, granted: false });
+    await expect(storage.request(onResult)).resolves.toEqual({ attempted: true, granted: true });
+    expect(onResult).toHaveBeenLastCalledWith({ attempted: true, granted: true });
+    expect(requestStorageAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows an unsupported browser to continue without a storage request', async () => {
+    vi.stubGlobal('document', {});
+    const onResult = vi.fn();
+
+    const request = createDefaultBrowserAuthPorts().storageAccess.request(onResult);
+
+    expect(onResult).toHaveBeenCalledWith({ attempted: false, granted: false });
+    await expect(request).resolves.toEqual({
+      attempted: false,
+      granted: false,
+    });
   });
 });

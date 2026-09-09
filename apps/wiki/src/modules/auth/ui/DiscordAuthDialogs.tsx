@@ -98,14 +98,18 @@ function AuthPromptLoginAction({ onLogin }: { onLogin: () => void }) {
 
 export function AuthPromptDialog({
   primitives,
-  loginReady,
+  loginPending,
+  continuation,
+  onContinueLogin,
   state,
   title,
   onOpenChange,
   onLogin,
 }: {
   primitives: AuthDialogPrimitives;
-  loginReady: boolean;
+  loginPending: boolean;
+  continuation?: 'authorize' | 'confirm-session';
+  onContinueLogin(): void;
   state: AuthPromptState;
   title: ReactNode;
   onOpenChange: (open: boolean) => void;
@@ -127,7 +131,19 @@ export function AuthPromptDialog({
         <DiscordDisclosure />
         {state.notice ? <p className="c-auth-notice" role="status">{state.notice}</p> : null}
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
-        {loginReady && state.open ? <AuthPromptLoginAction onLogin={onLogin} /> : null}
+        {state.open && continuation ? (
+          <button
+            type="button"
+            className="c-auth-button c-auth-button--discord"
+            onClick={onContinueLogin}
+          >
+            <LogIn aria-hidden="true" />
+            {continuation === 'authorize' ? '继续 Discord 登录' : '已完成授权，继续'}
+          </button>
+        ) : null}
+        {state.open && !continuation && !loginPending ? (
+          <AuthPromptLoginAction onLogin={onLogin} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

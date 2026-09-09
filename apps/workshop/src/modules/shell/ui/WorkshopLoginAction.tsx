@@ -1,8 +1,9 @@
 'use client';
 
-import type {
-  AuthTerminalPresentation,
-  BrowserAuthLoginResult,
+import {
+  isBrowserAuthLoginPending,
+  type AuthTerminalPresentation,
+  type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
@@ -12,6 +13,7 @@ import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import { useRouter } from 'next/navigation';
 import {
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -26,14 +28,6 @@ export type WorkshopLoginActionProps = Readonly<{
   className?: string;
   returnTo: string;
 }>;
-
-const pendingPhases = new Set([
-  'probing',
-  'authorizing',
-  'waiting-result',
-  'establishing-session',
-  'verifying-session',
-]);
 
 function presentationFor(
   result: BrowserAuthLoginResult,
@@ -53,7 +47,8 @@ export function WorkshopLoginAction({
   const [presentation, setPresentation] = useState<AuthTerminalPresentation>();
   const [legalAccepted, setLegalAccepted] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
-  const pending = pendingPhases.has(snapshot.flow.phase);
+  const pending = isBrowserAuthLoginPending(snapshot.flow);
+  const loginGeneration = useRef<number | undefined>(undefined);
 
   useEffect(() => facade.subscribeLoginResults((result) => {
     if (result.kind === 'authenticated') {
@@ -65,29 +60,45 @@ export function WorkshopLoginAction({
     setPresentation(presentationFor(result));
   }), [facade, router]);
 
+  useEffect(() => () => {
+    if (loginGeneration.current === facade.getSnapshot().flow.generation) {
+      facade.cancelLogin();
+    }
+    loginGeneration.current = undefined;
+  }, [facade, safeReturnTo]);
+
   return (
     <>
-      <LegalConsent
-        checked={legalAccepted}
-        disabled={pending}
-        document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
-        version={DAOYUAN_WIKI_LEGAL_VERSION}
-        onCheckedChange={setLegalAccepted}
-      />
+      {!pending && !snapshot.flow.continuation ? (
+        <LegalConsent
+          checked={legalAccepted}
+          document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
+          version={DAOYUAN_WIKI_LEGAL_VERSION}
+          onCheckedChange={setLegalAccepted}
+        />
+      ) : null}
       <button
-        aria-busy={pending || undefined}
+        aria-busy={(pending && !snapshot.flow.continuation) || undefined}
         className={className}
-        disabled={pending || !legalAccepted}
+        disabled={!snapshot.flow.continuation && (pending || !legalAccepted)}
         type="button"
         onClick={() => {
-          if (!legalAccepted) return;
+          if (snapshot.flow.continuation) {
+            facade.continueLogin();
+            return;
+          }
+          if (pending || !legalAccepted) return;
           setPresentation(undefined);
           setLegalAccepted(false);
           facade.startLogin('prompt', { returnTo: safeReturnTo });
+          loginGeneration.current = facade.getSnapshot().flow.generation;
         }}
       >
-        {pending ? '正在连接 Discord' : children}
+        {snapshot.flow.continuation === 'authorize' ? '继续 Discord 登录'
+          : snapshot.flow.continuation === 'confirm-session' ? '已完成授权，继续'
+            : pending ? '正在连接 Discord' : children}
       </button>
+      {snapshot.flow.notice ? <p role="status">{snapshot.flow.notice}</p> : null}
       {presentation ? (
         <p className="c-settings-account__error" role="alert">
           {presentation.message}

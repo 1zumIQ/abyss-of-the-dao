@@ -16,6 +16,8 @@ import {
 import { normalizeAuthReturnTo } from './oauth-state';
 
 const MAX_DISCORD_AUTH_START_BODY_BYTES = 4_096;
+// Percent encoding can expand every UTF-8 byte to three ASCII bytes.
+const MAX_DISCORD_AUTH_START_FORM_BYTES = MAX_DISCORD_AUTH_START_BODY_BYTES * 3 + 8;
 
 export type DiscordOAuthAttemptStartRequest =
   | {
@@ -29,9 +31,26 @@ export type DiscordOAuthAttemptStartRequest =
       attemptId: string;
     };
 
-function supportedJsonContentType(value: string | null): boolean {
+function supportedStartContentType(value: string | null): boolean {
   if (!value) return false;
-  return /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu.test(value);
+  return /^application\/(?:json|x-www-form-urlencoded)(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu.test(value);
+}
+
+export function isDiscordOAuthStartFormRequest(request: Request): boolean {
+  return request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
+    === 'application/x-www-form-urlencoded';
+}
+
+function parseFormRequest(body: Uint8Array): unknown {
+  const encoded = new TextDecoder('utf-8', { fatal: true }).decode(body);
+  // URLSearchParams tolerates malformed percent escapes and UTF-8. Reject
+  // those before its standard form decoding can replace the invalid bytes.
+  decodeURIComponent(encoded.replaceAll('+', ' '));
+  const params = new URLSearchParams(encoded);
+  if (params.size !== 1 || !params.has('request')) return null;
+  const decoded = new TextEncoder().encode(params.get('request')!);
+  if (decoded.byteLength > MAX_DISCORD_AUTH_START_BODY_BYTES) return null;
+  return parseUtf8Json(decoded);
 }
 
 function hasOnlySingleValues(
@@ -50,18 +69,20 @@ export async function parseDiscordOAuthStartRequest(
   request: Request,
   authOrigin: string,
 ): Promise<DiscordAuthStartRequest | null> {
+  const isForm = isDiscordOAuthStartFormRequest(request);
+  const maxBytes = isForm ? MAX_DISCORD_AUTH_START_FORM_BYTES : MAX_DISCORD_AUTH_START_BODY_BYTES;
   if (
     contentLengthExceedsLimit(
       request.headers.get('content-length'),
-      MAX_DISCORD_AUTH_START_BODY_BYTES,
+      maxBytes,
     )
     || !hasIdentityContentEncoding(request.headers.get('content-encoding'))
-    || !supportedJsonContentType(request.headers.get('content-type'))
+    || !supportedStartContentType(request.headers.get('content-type'))
   ) return null;
 
   let body: Awaited<ReturnType<typeof readBoundedRequestBody>>;
   try {
-    body = await readBoundedRequestBody(request, MAX_DISCORD_AUTH_START_BODY_BYTES);
+    body = await readBoundedRequestBody(request, maxBytes);
   } catch {
     return null;
   }
@@ -69,13 +90,14 @@ export async function parseDiscordOAuthStartRequest(
 
   let value: unknown;
   try {
-    value = parseUtf8Json(body);
+    value = isForm ? parseFormRequest(body) : parseUtf8Json(body);
   } catch {
     return null;
   }
   const decoded = discordAuthStartRequestCodec.safeDecode(value);
   if (!decoded.success) return null;
   const parsed = decoded.data.data;
+  if (isForm && parsed.mode === 'popup' && !parsed.requestId) return null;
   const returnTo = normalizeAuthReturnTo(parsed.returnTo, authOrigin);
   return returnTo ? { ...parsed, returnTo } : null;
 }

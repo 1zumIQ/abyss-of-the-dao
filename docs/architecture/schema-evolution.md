@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-07
+> 最近更新：2026-09-09
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -286,6 +286,19 @@ Wiki Agent 知识查询保留 `/api/v1/catalog/agent/search` 的 Envelope v1 与
 `STALE_RESOURCE`，调用者重新开始查询。后续格式演进须保留 V1 HTTP 的已发布读取路径，
 分页与 continuation 各自登记新版本，不能改写同一版本的既有语义。
 
+Auth 普通 OAuth-start 与 popup result 存在混合生命周期：已打开或缓存的 Wiki/Workshop 页面、在途
+OAuth callback、结果通知及 sessionStorage redirect 记录可以跨部署到达新 reader；Wiki、Workshop
+和 Scripts 也独立交付。2026-09-09 的原生 POST 修复只为现有 v1 request 增加表单 HTTP 表示，
+保留旧 JSON POST 的 `201` response，不升级或重用 schema 语义。服务端先支持表单，再更新浏览器
+writer；旧服务端不能处理表单时失败关闭，客户端不退回公开 GET 或另起授权协议。
+
+Popup result 的同版本可选 requestId 从已验证 state 复制；旧 v2 reader 会安全剥离它，新 reader
+允许字段缺失并保留原历史 decoder。窗口尚未绑定时必须同时匹配精确 origin、surface、当前随机
+requestId 与真实其他 Window source；无 ID 的 legacy popup 结果仍要求已绑定的精确 source。
+BroadcastChannel 保留原外层 ID，关联成功不替代 grant 和最终 session 验证。现有 redirect storage
+reader 不改变。这次没有旧页面、callback 或存储记录已不可达的清理证明，因此不删除其 reader；
+后续删除必须先按第 2.2 节登记保留期、清理/迁移与部署顺序证据。
+
 ## 3. 当前边界登记
 
 Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前无 pre-v1”只表示没有义务补读从未
@@ -302,7 +315,8 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
 | Auth session JWE claims | current-only Envelope v3，包含精确当前 `legalVersion` | v1/v2 与未知未来版本失败关闭；旧会话无当前协议与声明确认记录，必须重新登录 | `@daoyuan/auth/session/server` |
 | Auth OAuth state | current-only Envelope v5，包含精确当前 `legalVersion` | v1-v4、无版本 legacy 与未知未来版本失败关闭；旧 state 必须重新发起登录 | `apps/wiki/src/modules/auth/discord-oauth/server` |
-| Auth 普通 Discord start request/response | current-only Envelope v1；同源 POST body 包含精确当前 `legalVersion` | 首版无历史 reader；普通 GET、flat、缺失/旧版和未知未来版本拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/app/api/auth/discord/start` |
+| Auth 普通 Discord start request/response | Envelope v1；原生 urlencoded 表单的唯一 `request` 值沿用当前 codec，popup 表单要求 requestId；有效表单写 state Cookie 并返回 `303` | 保留 shipped JSON POST 的 v1 request / `201` response；没有已发布 pre-v1 reader。普通 GET、flat、缺失/旧版 consent 和未知版本拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/app/api/auth/discord/start` |
+| Auth popup result / result channel | Envelope v2；result 新增可选 requestId，来自已验证 OAuth state；channel 既有外层 requestId 保持不变 | 保留无 requestId 的 shipped v2、既有无版本 popup legacy 和 v1 channel；旧 v2 reader 剥离新增字段，新 reader 按来源绑定规则使用可选 ID，未知未来版本拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/discord-oauth/server/callback-response.ts` |
 | Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |
 | Auth embed Cookie 往返 probe | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
 | Auth external embed bridge/attempt/result 与 Redis attempt | current-only Envelope v2，attempt 创建与 Redis state 包含精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；5 分钟 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/external-embed` / `apps/scripts/src/platform/embedded` |

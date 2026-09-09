@@ -8,12 +8,10 @@ import {
   EXTERNAL_AUTH_SCHEMA_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   DPOP_CONSUMER_SCHEMA_VERSION,
-  DISCORD_AUTH_START_SCHEMA_VERSION,
   LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
   LEGACY_AUTH_RESULT_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
-  decodeDiscordAuthStartResponse,
   decodeAuthResultChannelMessage,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
@@ -49,8 +47,6 @@ import {
   type DpopTokenExchangeError,
   type DpopTokenExchangeRequest,
   type DpopTokenExchangeSuccess,
-  type DiscordAuthStartRequest,
-  type DiscordAuthStartResponse,
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
@@ -70,15 +66,13 @@ import type {
   AuthDpopTokenExchangeResult,
   AuthLifecyclePort,
   AuthNavigationPort,
-  AuthPopupHandle,
   AuthSessionBroadcastPort,
   AuthStorageAccessPort,
   BrowserAuthPorts,
   ExternalAuthBridge,
+  StorageAccessResult,
 } from './ports';
 
-const AUTH_POPUP_NAME = 'daoyuan-discord-oauth';
-const AUTH_POPUP_FEATURES = 'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes';
 const AUTH_RESULT_STORAGE_KEYS = [
   AUTH_SESSION_STORAGE_RESULT_KEY,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
@@ -206,25 +200,6 @@ function createHttpPort(
     ? undefined
     : requireSameOriginSessionPath(options.sessionFallbackPath);
   return Object.freeze({
-    createDiscordStart(request: DiscordAuthStartRequest, signal: AbortSignal) {
-      return requestJson<DiscordAuthStartResponse>(
-        '/api/auth/discord/start',
-        {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(encodeDiscordAuthStartRequest(request)),
-          signal,
-        },
-        'attempt-create',
-        DISCORD_AUTH_START_SCHEMA_VERSION,
-        decodeDiscordAuthStartResponse,
-      );
-    },
     async readSession(signal) {
       const requestOptions: RequestInit = {
         credentials: 'include',
@@ -608,26 +583,44 @@ function createNavigationPort(): AuthNavigationPort {
       window.crypto.getRandomValues(bytes);
       return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
     },
-    reservePopup(): AuthPopupHandle | null {
+    submitLoginForm(request) {
+      let form: HTMLFormElement | undefined;
       try {
-        return window.open('', AUTH_POPUP_NAME, AUTH_POPUP_FEATURES);
-      } catch {
-        return null;
-      }
-    },
-    navigatePopup(popup, url) {
-      try {
-        (popup as Window).location.replace(url);
+        const encoded = JSON.stringify(encodeDiscordAuthStartRequest(request));
+        form = document.createElement('form');
+        form.method = 'post';
+        form.action = new URL('/api/auth/discord/start', window.location.origin).href;
+        form.enctype = 'application/x-www-form-urlencoded';
+        form.target = request.mode === 'popup' ? '_blank' : '_self';
+        if (request.mode === 'popup') form.rel = 'opener';
+        form.hidden = true;
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'request';
+        input.value = encoded;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+        // Navigation is queued by the browser; removing the form synchronously
+        // can cancel it before the browser has processed the submission.
+        const submittedForm = form;
+        window.setTimeout(() => submittedForm.remove(), 0);
         return true;
       } catch {
+        form?.remove();
         return false;
       }
     },
-    focusPopup(popup) {
+    popupSource(source) {
+      if (typeof source !== 'object' || source === null) return null;
       try {
-        (popup as Window).focus();
+        if (source === window || source === window.parent) return null;
+        const candidate = source as { window?: unknown; postMessage?: unknown };
+        return candidate.window === source && typeof candidate.postMessage === 'function'
+          ? source
+          : null;
       } catch {
-        // Best effort while a cross-origin popup is navigating.
+        return null;
       }
     },
     closePopup(popup) {
@@ -647,9 +640,6 @@ function createNavigationPort(): AuthNavigationPort {
     },
     isPopupSource(popup, source) {
       return source === popup;
-    },
-    assign(url) {
-      window.location.assign(url);
     },
     storePendingRedirect,
     readStoredRedirectResult,
@@ -698,18 +688,27 @@ function createStorageAccessPort(): AuthStorageAccessPort {
         return false;
       }
     },
-    async request() {
-      if (granted) return { attempted: false, granted: true };
+    request(onResult) {
+      const report = (result: StorageAccessResult): StorageAccessResult => {
+        onResult?.(result);
+        return result;
+      };
+      if (granted) return Promise.resolve(report({ attempted: false, granted: true }));
       if (typeof document.requestStorageAccess !== 'function') {
-        return { attempted: false, granted: false };
+        return Promise.resolve(report({ attempted: false, granted: false }));
       }
+      let nativeRequest: Promise<void>;
       try {
-        await document.requestStorageAccess();
-        granted = true;
-        return { attempted: true, granted: true };
+        nativeRequest = document.requestStorageAccess();
       } catch {
-        return { attempted: true, granted: false };
+        return Promise.resolve(report({ attempted: true, granted: false }));
       }
+      // WebKit associates the granted gesture with this native fulfillment
+      // handler; an outer async continuation can lose it before navigation.
+      return nativeRequest.then(() => {
+        granted = true;
+        return report({ attempted: true, granted: true });
+      }, () => report({ attempted: true, granted: false }));
     },
   });
 }

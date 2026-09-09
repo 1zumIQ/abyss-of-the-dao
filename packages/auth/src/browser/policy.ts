@@ -32,7 +32,10 @@ function cookieTransport(input: AuthPlanInput): Exclude<AuthSessionTransport, 'd
 
 export function selectAuthPlan(input: AuthPlanInput): AuthPlanDecision {
   const transport = cookieTransport(input);
-  if (transport === 'primary-cookie') {
+  if (transport === 'primary-cookie' || (
+    input.capabilities.externalBrowser === 'unavailable'
+    && (input.surface === 'wiki-iframe' || input.surface === 'workshop-tavern-iframe')
+  )) {
     return {
       kind: 'selected',
       plan: {
