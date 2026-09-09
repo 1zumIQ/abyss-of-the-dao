@@ -388,6 +388,7 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 - 原生提交不需要取得 WindowProxy；没有窗口句柄不能视为 popup-blocked 或用户取消。实际派发失败保留可再次点击的登录动作；嵌入 surface 不降级为顶层 redirect。
 - callback 优先通过同源 `postMessage` 回传，opener 丢失时尝试同源 `BroadcastChannel`。BroadcastChannel 受存储分区影响，发送不等于送达。embed callback 派发后保持打开，只有原页面最终确认真实会话成功才关闭已绑定的 callback 窗口；确认失败保留 callback 的第一方交互/返回按钮，以及原登录界面的“已完成授权，继续”动作。用户显式取消和 deadline 仍终止当前 attempt。
 - 无 opener 时 callback 保持页面和显式返回/关闭动作；原 iframe 不依赖窗口关闭检测，保留有界 session 轮询和手动会话确认。手动动作取得新的 Storage Access 手势，复用同一 attempt 的 adoption/确认，不重新开始 OAuth，也不跳转独立 Workshop 设置页面。
+- OAuth state 缺失、损坏或过期时，无法提供可信的当前 requestId/surface。未关联的 legacy 失败消息不能使新尝试失败，也不能因已发送而自动关闭错误页。错误页保留明确返回动作和既有 best-effort 消息/redirect storage；用户点击返回后关闭 callback，仍存活的顶层页面才回到同源首页。原登录界面可取消当前尝试并重新确认协议后重试；表单 start 错误复用同一返回呈现。
 - `postMessage` 必须校验 `event.origin === location.origin`、surface 和 source。尚未绑定窗口时只接受匹配当前随机 `requestId` 且来源为真实其他 Window 的结果；self、parent、null、MessagePort 和普通对象拒绝。已绑定后始终要求精确 `event.source`；没有 requestId 的历史结果也只可走已绑定来源。发送使用精确 DaoYuan origin，禁止 `*`。
 - 当前结果 Envelope v2 增加可选 `requestId`，仅从已验证 OAuth state 复制。旧 v2 reader 剥离未知字段，新 reader 保留已发布 legacy 形状；BroadcastChannel 的既有外层 requestId 继续必需。关联标识不替代 grant 校验、generation 去重或最终会话确认。
 - `file:`、opaque/null origin 或不支持同源 BroadcastChannel 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。

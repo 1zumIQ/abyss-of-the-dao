@@ -27,7 +27,7 @@ type CallbackView = {
   title: string;
   description: string;
   succeeded: boolean;
-  returnAction?: 'close' | 'back';
+  showReturnAction?: boolean;
 };
 
 type PopupScriptOptions = {
@@ -96,31 +96,30 @@ function recoveryScript(
   return `
     const message = ${safeJson(message)};
     const targetOrigin = ${safeJson(targetOrigin)};
-    if (window.opener && !window.opener.closed) {
-      window.opener.postMessage(message, targetOrigin);
-      window.close();
-    } else {
-      try {
-        window.sessionStorage.setItem(
-          ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
-          JSON.stringify(message),
-        );
-      } catch {}
-      window.location.replace(new URL('/', targetOrigin).toString());
-    }
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage(message, targetOrigin);
+      }
+    } catch {}
+    try {
+      window.sessionStorage.setItem(
+        ${safeJson(AUTH_SESSION_STORAGE_RESULT_KEY)},
+        JSON.stringify(message),
+      );
+    } catch {}
     document.documentElement.dataset.complete = 'true';
   `;
 }
 
 function renderCallbackPage(view: CallbackView, script = '', status = view.succeeded ? 200 : 400): Response {
-  if (view.returnAction) {
+  if (view.showReturnAction) {
     script += `
       document.querySelector('button').addEventListener('click', () => {
         try {
           if (window.opener && !window.opener.closed) window.opener.focus();
         } catch {}
-        ${view.returnAction === 'back' ? 'window.history.back();' : ''}
         window.close();
+        window.setTimeout(() => window.location.replace('/'), 150);
       });
     `;
   }
@@ -140,7 +139,7 @@ function renderCallbackPage(view: CallbackView, script = '', status = view.succe
   </style>
 </head>
 <body>
-  <main><h1>${view.title}</h1><p>${view.description}</p>${view.returnAction ? '<button type="button">返回原页面</button>' : ''}</main>
+  <main><h1>${view.title}</h1><p>${view.description}</p>${view.showReturnAction ? '<button type="button">返回原页面</button>' : ''}</main>
   ${script ? `<script>${script}</script>` : ''}
 </body>
 </html>`;
@@ -217,7 +216,7 @@ export function createOAuthCallbackResponse(
     title,
     description,
     succeeded: result.ok,
-    ...(state.mode === 'popup' ? { returnAction: 'close' } as const : {}),
+    showReturnAction: state.mode === 'popup',
   }, script);
 }
 
@@ -228,7 +227,7 @@ export function createOAuthStartErrorResponse(status: 400 | 403 | 503): Response
       ? '登录服务暂时不可用，请返回原页面稍后重试。'
       : '登录请求已失效或无法验证，请返回原页面重新确认协议与声明后重试。',
     succeeded: false,
-    returnAction: 'back',
+    showReturnAction: true,
   }, '', status);
 }
 
@@ -240,7 +239,8 @@ export function createOAuthRecoveryResponse(config: DiscordOAuthRuntimeConfig): 
   };
   return renderCallbackPage({
     title: '连接失败',
-    description: '认证状态已失效，正在返回原页面。',
+    description: '认证状态已失效，请返回原页面重新登录。',
     succeeded: false,
+    showReturnAction: true,
   }, recoveryScript(encodeAuthResultMessage(message), config.authOrigin));
 }

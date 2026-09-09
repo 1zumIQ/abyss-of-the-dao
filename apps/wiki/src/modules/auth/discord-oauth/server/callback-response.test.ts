@@ -9,7 +9,11 @@ import {
   decodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
-import { createOAuthCallbackResponse, createOAuthRecoveryResponse } from './callback-response';
+import {
+  createOAuthCallbackResponse,
+  createOAuthRecoveryResponse,
+  createOAuthStartErrorResponse,
+} from './callback-response';
 
 const CONFIG: DiscordOAuthRuntimeConfig = {
   environment: 'development',
@@ -37,22 +41,22 @@ const POPUP_STATE = {
 async function openCallbackPage(response: Response, options: {
   opener?: { closed: boolean; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
   broadcastUnavailable?: boolean;
+  canClose?: boolean;
 } = {}) {
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
   const timers: Array<() => void> = [];
   const broadcast = { name: '', postMessage: vi.fn(), close: vi.fn() };
   const browser = {
     opener: options.opener ?? null,
-    close: vi.fn(),
+    closed: false,
+    close: vi.fn(() => { browser.closed = options.canClose ?? false; }),
     location: { replace: vi.fn() },
-    history: { back: vi.fn() },
     sessionStorage: { setItem: vi.fn() },
     setTimeout: (callback: () => void) => { timers.push(callback); },
   };
   const context = {
     document: page,
     window: browser,
-    URL,
     BroadcastChannel: class {
       constructor(name: string) {
         if (options.broadcastUnavailable) throw new Error('Unavailable');
@@ -65,22 +69,86 @@ async function openCallbackPage(response: Response, options: {
   for (const script of page.querySelectorAll('script')) {
     runInNewContext(script.textContent ?? '', context);
   }
-  for (const callback of timers) callback();
-  return { page, browser, broadcast };
+  function runTimers() {
+    while (timers.length > 0 && !browser.closed) timers.shift()!();
+  }
+  runTimers();
+  return { page, browser, broadcast, runTimers };
 }
 
 describe('OAuth callback response', () => {
-  it('returns an expired-state failure safely home when no opener is available', async () => {
+  it('keeps an expired-state failure visible until the user returns, preserving an uncorrelated stored error', async () => {
     const response = createOAuthRecoveryResponse(CONFIG);
-    const { page, browser } = await openCallbackPage(response);
+    const { page, browser, runTimers } = await openCallbackPage(response);
 
     expect(response.status).toBe(400);
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(page.querySelector('p')?.textContent).toContain('认证状态已失效');
-    expect(browser.location.replace).toHaveBeenCalledWith(`${CONFIG.authOrigin}/`);
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(browser.location.replace).not.toHaveBeenCalled();
     const [key, value] = browser.sessionStorage.setItem.mock.calls[0]!;
     expect(key).toBe(AUTH_SESSION_STORAGE_RESULT_KEY);
-    expect(decodeAuthResultMessage(JSON.parse(value))).toMatchObject({ ok: false, error: 'failed' });
+    const encoded = JSON.parse(value);
+    expect(decodeAuthResultMessage(encoded)).toMatchObject({ ok: false, error: 'failed' });
+    expect(encoded.data).not.toHaveProperty('requestId');
+    expect(encoded.data).not.toHaveProperty('surface');
+
+    page.querySelector('button')!.click();
+    expect(browser.close).toHaveBeenCalledOnce();
+    expect(browser.location.replace).not.toHaveBeenCalled();
+    runTimers();
+    expect(browser.location.replace).toHaveBeenCalledWith('/');
+  });
+
+  it('keeps the actual uncorrelated recovery result visible with an opener, then closes only on explicit return', async () => {
+    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
+    const response = createOAuthRecoveryResponse(CONFIG);
+    const { page, browser, runTimers } = await openCallbackPage(response, { opener, canClose: true });
+
+    const [encoded, origin] = opener.postMessage.mock.calls[0]!;
+    expect(origin).toBe(CONFIG.authOrigin);
+    expect(decodeAuthResultMessage(encoded)).toMatchObject({ ok: false, error: 'failed' });
+    expect(encoded.data).not.toHaveProperty('requestId');
+    expect(encoded.data).not.toHaveProperty('surface');
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(browser.location.replace).not.toHaveBeenCalled();
+    expect(page.querySelector('p')?.textContent).toContain('重新登录');
+
+    page.querySelector('button')!.click();
+    expect(opener.focus).toHaveBeenCalledOnce();
+    expect(browser.close).toHaveBeenCalledOnce();
+    runTimers();
+    expect(browser.location.replace).not.toHaveBeenCalled();
+  });
+
+  it('offers explicit recovery even if opener messaging is unavailable', async () => {
+    const opener = {
+      closed: false,
+      postMessage: vi.fn(() => { throw new Error('Unavailable'); }),
+      focus: vi.fn(),
+    };
+    const response = createOAuthRecoveryResponse(CONFIG);
+    const { page, browser, runTimers } = await openCallbackPage(response, { opener });
+
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(browser.location.replace).not.toHaveBeenCalled();
+    page.querySelector('button')!.click();
+    runTimers();
+    expect(browser.location.replace).toHaveBeenCalledWith('/');
+  });
+
+  it('offers the shared return action from a rejected native form', async () => {
+    const response = createOAuthStartErrorResponse(400);
+    const { page, browser, runTimers } = await openCallbackPage(response);
+
+    expect(response.status).toBe(400);
+    expect(page.querySelector('p')?.textContent).toContain('重试');
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(browser.location.replace).not.toHaveBeenCalled();
+    page.querySelector('button')!.click();
+    expect(browser.close).toHaveBeenCalledOnce();
+    runTimers();
+    expect(browser.location.replace).toHaveBeenCalledWith('/');
   });
 
   it('sends the verified request ID while leaving an embed popup open for session confirmation', async () => {

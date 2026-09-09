@@ -170,6 +170,88 @@ describe('Workshop login surfaces', () => {
     expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
   });
 
+  it('cancels inline login, rejects a late callback, and requires fresh consent for another attempt', async () => {
+    const refresh = vi.fn();
+    mockUseRouter.mockReturnValue({ refresh });
+    const requests = captureSubmittedStarts();
+    let authorized = false;
+    const fetchMock = vi.fn(async (input) => {
+      if (String(input) === '/api/auth/session') {
+        return authorized ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await act(async () => {
+      render(
+        <WorkshopBrowserAuthProvider>
+          <WorkshopLoginAction returnTo="/workshop" />
+        </WorkshopBrowserAuthProvider>,
+      );
+    });
+    await acceptAndLogin();
+    const previousRequestId = requests[0]!.requestId;
+    fireEvent.click(screen.getByRole('button', { name: '取消登录' }));
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '取消登录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+
+    const readsAfterCancel = fetchMock.mock.calls.length;
+    authorized = true;
+    const popup = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
+    popup.window = popup;
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        data: encodeAuthResultMessage({
+          type: AUTH_POPUP_MESSAGE_TYPE,
+          ok: true,
+          surface: 'prompt',
+          requestId: previousRequestId,
+        }),
+        origin: window.location.origin,
+        source: popup as unknown as Window,
+      }));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(readsAfterCancel);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    authorized = false;
+    await acceptAndLogin();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.requestId).not.toBe(previousRequestId);
+  });
+
+  it('allows inline cancellation while storage access is pending without submitting when it later resolves', async () => {
+    Object.defineProperty(window, 'parent', { configurable: true, value: {} });
+    mockUseRouter.mockReturnValue({ refresh: vi.fn() });
+    const requests = captureSubmittedStarts();
+    let resolveStorageAccess: (() => void) | undefined;
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: vi.fn(() => new Promise<void>((resolve) => { resolveStorageAccess = resolve; })),
+    });
+    vi.stubGlobal('fetch', vi.fn(async (input) => {
+      if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
+      throw new Error(`Unexpected request ${String(input)}`);
+    }));
+    await act(async () => {
+      render(
+        <WorkshopBrowserAuthProvider>
+          <WorkshopLoginAction returnTo="/workshop" />
+        </WorkshopBrowserAuthProvider>,
+      );
+    });
+    await acceptAndLogin();
+    expect(screen.getByRole('button', { name: '正在连接 Discord' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '取消登录' }));
+    await act(async () => { resolveStorageAccess?.(); });
+    expect(requests).toHaveLength(0);
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '取消登录' })).not.toBeInTheDocument();
+  });
+
   it.each(['inline', 'settings'] as const)(
     'continues the same consented iframe attempt from the %s surface after denial and confirms the session with a fresh click',
     async (surface) => {

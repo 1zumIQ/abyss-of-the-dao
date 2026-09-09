@@ -1,4 +1,4 @@
-import { createBrowserAuthFacade } from '@daoyuan/auth/browser';
+import { createBrowserAuthFacade, isBrowserAuthLoginPending } from '@daoyuan/auth/browser';
 
 // Deliberately use the default browser ports: form navigation, Storage Access,
 // result messages, grant bootstrap, and session reads all execute in the browser.
@@ -6,11 +6,15 @@ const auth = createBrowserAuthFacade({ surface: 'wiki-iframe' });
 const login = document.querySelector<HTMLButtonElement>('#login')!;
 const consent = document.querySelector<HTMLInputElement>('#consent')!;
 const continuation = document.querySelector<HTMLButtonElement>('#continue')!;
+const cancel = document.querySelector<HTMLButtonElement>('#cancel')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
 
 function render() {
   const snapshot = auth.getSnapshot();
-  login.disabled = !consent.checked;
+  const pending = isBrowserAuthLoginPending(snapshot.flow);
+  consent.disabled = pending;
+  login.disabled = !consent.checked || pending;
+  cancel.hidden = !pending;
   continuation.hidden = !snapshot.flow.continuation;
   continuation.textContent = snapshot.flow.continuation === 'authorize'
     ? '继续 Discord 登录'
@@ -23,9 +27,16 @@ function render() {
 consent.addEventListener('change', render);
 login.addEventListener('click', () => {
   if (!consent.checked) return;
+  consent.checked = false;
   auth.startLogin('prompt', { returnTo: '/embed/applause' });
+  render();
 });
 continuation.addEventListener('click', () => auth.continueLogin());
+cancel.addEventListener('click', () => {
+  auth.cancelLogin();
+  consent.checked = false;
+  render();
+});
 auth.subscribe(render);
 auth.start();
 void auth.loadSession();

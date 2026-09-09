@@ -98,6 +98,20 @@ export function WorkshopLoginAction({
           : snapshot.flow.continuation === 'confirm-session' ? '已完成授权，继续'
             : pending ? '正在连接 Discord' : children}
       </button>
+      {pending ? (
+        <button
+          className="c-button c-button--ghost"
+          type="button"
+          onClick={() => {
+            facade.cancelLogin();
+            loginGeneration.current = undefined;
+            setLegalAccepted(false);
+            setPresentation(undefined);
+          }}
+        >
+          取消登录
+        </button>
+      ) : null}
       {snapshot.flow.notice ? <p role="status">{snapshot.flow.notice}</p> : null}
       {presentation ? (
         <p className="c-settings-account__error" role="alert">

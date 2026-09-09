@@ -115,6 +115,15 @@ session adoption/confirmation for the same attempt; it does not start OAuth
 again. Failed confirmation keeps a truthful retryable state. Recovery does not
 send the user to a standalone Workshop settings page.
 
+Missing, invalid, or expired OAuth state cannot supply a trusted flow ID. Its
+uncorrelated legacy failure notification must not be accepted as the current
+attempt's result or automatically close/hide the error page. Keep the readable
+failure and a user-operated return action. Preserve best-effort legacy message
+and redirect-storage recovery; a surviving top-level page can return to the
+same-origin home page after that explicit action. Pending inline and dialog
+login surfaces allow cancellation so a fresh attempt with fresh consent is
+immediately reachable. Form-start errors reuse the same return presentation.
+
 Verified external-browser hosts retain their current capability probing, server
 attempt relay, DPoP consumer rules, and scope restrictions. Unsupported native
 Cookie storage continues to fail explicitly. Browser Cookie attempts and native
