@@ -1,76 +1,89 @@
 ---
 feature: applause-popup-login-flow
-status: in-progress
+status: delivered
 updated: 2026-09-09
 branch: dev-cf
-commits: b2c7f642f54078226e2971cbad101cf600127a7c..795a7a7adc2658e444b7b3d9ca907c5083e5f7b0
+commits: faee20d9cd99ea172101d69451d78a5a7b29e245..18adc30d17fb41c7c633725aa212750dd3dc0766
 ---
 
 # Safari / WebKit Cookie Login Flow
 
 ## Report
 
-**What was built** — Wiki settings, Wiki/applause prompts, and Workshop now share
-one Cookie login path that keeps legal confirmation, Storage Access, and native
-POST navigation in the required user-gesture order. An initially blocked Cookie
-probe no longer prevents Safari from requesting storage access. The browser
-submits the existing consent-bound request into a top-level context, where the
-server creates the OAuth state Cookie and returns a 303 redirect. The old JSON
-201 interface and shipped result readers remain compatible.
+**What was built** — Wiki root metadata and Workshop root metadata now declare
+`referrer: 'same-origin'`. WebKit previously inherited the host iframe's
+`no-referrer` policy and emitted an opaque `Origin: null` for the new native form
+POST. The strict server attestation correctly rejected that request with 403,
+before body parsing, OAuth state, or Cookie establishment. The explicit document
+policy restores the real same-origin request while withholding cross-origin
+referrers.
 
-Login completes only after the original iframe confirms its actual session.
-Correlated opener messages, bounded session polling, and explicit same-attempt
-confirmation reuse the existing grant/adoption/fallback operations. Missing or
-invalid OAuth state stays visibly recoverable without accepting an uncorrelated
-message; users can return, cancel, and begin a new attempt with fresh consent.
-The facade lost 397 net lines by removing prepared Cookie plans and saved-window
-navigation and sharing external-host preflight. No dependency, credential, relay,
-coordinator, or native Tauri configuration was added. Independent review passed
-spec compliance, correctness/security, consistency, and complexity after one
-invalid-state recovery finding was fixed and re-reviewed.
+The repair consists of two static metadata declarations. It preserves the host
+iframe privacy attribute, Origin/Fetch Metadata rejection, legal confirmation,
+Storage Access and navigation ordering, PKCE/state/Cookie contracts, and the
+OAuth start/callback Route Handlers' separate `no-referrer` responses. It adds no
+token, relay, state machine, dependency or runtime abstraction. The earlier
+shared Cookie flow remains in place.
+
+Independent review approved compliance, correctness/security/privacy, consistency
+and complexity for the recorded range. This Report records implementation
+verification before Preview rollout; deployment and cache verification are a
+separate publication step. Cached or already-open old documents need the updated
+HTML, not merely a server deployment. The rollout must verify normal HTML
+requests for Wiki, Applause embed and Workshop and invalidate affected Preview
+cache entries when needed.
 
 **Verification**
 
-| Command / environment | Observed result |
+| Check | Observed result |
 | --- | --- |
-| `pnpm check --concurrency=2` | Final run: 56/56 tasks; Wiki 1,703 passed / 34 conditional skips, Workshop 4,542 passed. Shared auth's complete suite passed 255 tests. |
-| `pnpm build:cloudflare` | Final implementation: 5/5 build tasks passed. |
-| `pnpm build:vercel` | Final implementation: 5/5 build tasks passed. An earlier Google font download failure cleared on retry without a source change. |
-| `pnpm --filter @daoyuan/e2e test:auth-cookie-flow` | 6/6 Chromium/WebKit scenarios passed, including real native POST/303/state Cookie, opener loss, blocked bootstrap recovery, grant replay rejection, permission reuse after real logout/reload, and actual invalid-state callback recovery. The host fixture uses the supported Tavern iframe sandbox permissions. |
-| `pnpm validate:module-boundaries` | Passed for 3,971 production sources. |
-| `pnpm --filter @daoyuan/verification exec vitest run tests/wiki-route-server-boundaries.test.ts` | 1/1 static auth route closure regression passed. |
-| `pnpm --filter @daoyuan/verification exec vitest run tests/package-scripts.test.ts` | 20/20 public-command and verification-wiring checks passed. |
-| `pnpm --filter @daoyuan/wiki verify:route-runtime-boundaries --assume-fresh` | Production route dependency checks passed. |
-| Implementation and recovery commit hooks, `pnpm check:affected` | Both completed: 43/43 cached tasks passed. |
-| `git diff --check` | Passed; implementation worktree was clean for both review rounds. |
-| iPhone 17 Pro simulator, iOS 26.5 Safari | In an isolated local HTTPS profile: initial SAA denial followed by a fresh OAuth click, no-opener callback return, the real Safari storage permission prompt, and authenticated iframe all observed. With remembered permission, one login click opened OAuth immediately; returning and reloading preserved the real session. Screenshot: `/tmp/daoyuan-ios26-safari-authenticated.png`. |
+| `pnpm check --concurrency=2` | 56/56 tasks passed; Wiki 1712 passed / 34 conditional skips, Workshop 4556 passed. |
+| `pnpm build:cloudflare` | 5/5 tasks passed. |
+| `pnpm build:vercel` | 5/5 tasks passed. |
+| Actual built HTML metadata | Wiki `/v49`, `/embed/applause`, and Workshop `/workshop/configurations` each contain exactly one `referrer` meta with `same-origin`. |
+| `pnpm --filter @daoyuan/e2e test:auth-cookie-flow` | 10/10 Chromium/WebKit cases passed: the original six plus real top-level popup/redirect session completion. Host now includes `referrerpolicy="no-referrer"`; provider navigation Referer is absent. |
+| Wiki metadata/start/callback/attestation focused tests | 33/33 passed; null and foreign Origin rejection and sensitive response policy remain covered. |
+| Workshop root metadata tests | 4/4 passed. |
+| E2E typecheck and focused lint | Passed. |
+| Implementation's normal commit hook | 37/37 tasks completed. |
+| `git diff --check` | Passed; worktree clean at independent review. |
 
-Browser acceptance bundles the production facade/default ports and actual Wiki
-Route Handlers; only the Discord provider and temporary grant storage are
-substituted. It does not mock Storage Access or plant browser Cookies. These
-results do not establish live Discord/Production, a physical iOS device, or the
-excluded native Tauri CHIPS initialization. Browser traces and redacted evidence
-are generated under `/tmp/daoyuan-auth-cookie-flow-results`; commands reproduce
-them without production credentials. The suite is wired into auth verification
-and local pre-push verification.
+Real iPhone 17 Pro simulator / iOS 26.5 Safari evidence:
+
+- The original failing request reached Preview with native POST, `Origin: null`,
+  `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: navigate`, and returned 403.
+- The same source document temporarily received the intended meta policy. Its
+  next actual login POST sent `Origin: https://preview.example.com`
+  and received 303. The source iframe and server guard were not replaced.
+- The real Discord authorization and Preview callback completed. Returning to
+  the original Workshop iframe displayed the actual Discord account and connected
+  status. This verifies the real callback and original iframe session, not only
+  the provider page opening.
+
+Request diagnostics recorded only method, status and relevant origin/content
+headers, never Cookies or tokens. Temporary tail processes were stopped.
+Native desktop Safari and Android hardware are not claimed as verified; the
+standalone desktop popup/mobile redirect evidence comes from real automated
+Chromium/WebKit with local provider responses. Production metadata tests and
+compiled HTML checks complement that fixture, which explicitly models the meta.
 
 **Journey log**
 
-1. The August 7 popup-handle repair moved Cookie probing before the only user
-   gesture that could grant Storage Access. Retaining the API call alone did
-   not preserve its reachability; the regression tests now cover that ordering.
-2. Consent-bound JSON POST reintroduced asynchronous saved-window navigation
-   and created the state Cookie from the iframe's request context. Native POST
-   retains the consent gate while moving state creation into the correct context.
-3. Keep navigation inside the native SAA fulfillment handler. Test a new
-   document with remembered permission after logout/reload as well as first-use
-   denial; an outer async wrapper must not own the navigation continuation.
-4. Independent review exposed a fabricated correlated failure fixture: the real
-   unverifiable-state producer has no request ID. The fix preserves the visible
-   error and cancellation/retry, and browser tests now exercise that actual route.
-5. A fixed August 10 session fixture expired during verification. The existing
-   `main-cf` clock fix `71e774c78b036f87b61cc94cd0c17399b8018172` was
-   cherry-picked as `a3c90f8eb`, replacing the temporary local test adjustment.
+1. The August popup-handle repair accidentally made Cookie probing precede the
+   user gesture that could grant Storage Access. The earlier delivery repaired
+   that ordering and preserved same-attempt session confirmation.
+2. Moving to native POST changed more than navigation timing: unlike the old
+   JSON fetch, the request's Origin can be suppressed by document referrer policy.
+   Fix that document policy rather than accepting opaque Origins at the server.
+3. A 32-case local HTTPS matrix reproduced WebKit inheritance and distinguished
+   popup/redirect and top-level/iframe contexts. Eight additional cases proved
+   an HTML meta fixes the request while sensitive Route Handler policies stay intact.
+4. Earlier browser fixtures omitted the real host's no-referrer attribute.
+   Adding it first reproduced the live 403; adding the document policy made the
+   full ten-case suite pass, including absent cross-origin provider Referer.
+5. Long-lived ISR/CDN HTML can retain an old policy after code deployment.
+   Publication must check actual HTML with `Accept: text/html` and refresh the
+   appropriate Preview cache; an already-open document changes only on reload.
 
 ## [S1] Problem
 
@@ -252,4 +265,4 @@ every added abstraction/state is justified.
 - [x] T6: Complete repository verification — acceptance: focused suites, boundaries, full checks, and both provider builds finish with recorded results (covers: S2; depends: T5)
 - [x] T7: Independently review and finalize delivery — acceptance: all critical findings are resolved and reverified, complexity is explicitly reviewed, and this document records the reviewed range and final evidence (covers: S2; depends: T6)
 
-- [ ] T7: Preserve native form Origin under WebKit referrer inheritance — acceptance: Wiki and Workshop root documents emit same-origin policy; actual no-referrer host fixtures and top-level popup/redirect flows complete with valid Origin and no provider Referer; null/foreign Origin remains rejected; real Safari start/callback/original-iframe session evidence is recorded (covers: S2; depends: T2, T5)
+- [x] T8: Preserve native form Origin under WebKit referrer inheritance — acceptance: Wiki and Workshop root documents emit same-origin policy; actual no-referrer host fixtures and top-level popup/redirect flows complete with valid Origin and no provider Referer; null/foreign Origin remains rejected; real Safari start/callback/original-iframe session evidence is recorded (covers: S2; depends: T2, T5)
