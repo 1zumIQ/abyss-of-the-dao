@@ -5,12 +5,29 @@ import {
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   decodeExternalAuthOpenRequest,
   encodeExternalAuthHostCapability,
 } from '@daoyuan/auth/contracts';
 
+export type DpopBrowserScenario = 'wiki' | 'workshop';
+
+const scenarios = {
+  wiki: {
+    surface: 'wiki-iframe',
+    policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    resource: '/api/v1/characters/applause/quota?characterId=2',
+  },
+  workshop: {
+    surface: 'workshop-tavern-iframe',
+    policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    resource: '/workshop/api/registry/packages/browser-fixture/releases/v1/artifact',
+  },
+} as const;
+
 export type DpopBrowserAcceptanceResult = Readonly<{
   openedUrl: string;
+  fullSessionAuthenticated: boolean;
   persistedValues: string[];
   resourceStatus: number;
   generation: string;
@@ -19,6 +36,7 @@ export type DpopBrowserAcceptanceResult = Readonly<{
 
 export type DpopBrowserRestoreStartResult = Readonly<{
   authorizationCount: number;
+  fullSessionAuthenticated: boolean;
   broadcastChannelUnavailable: boolean;
   generation: string;
   keyExtractable: boolean;
@@ -28,14 +46,17 @@ export type DpopBrowserRestoreStartResult = Readonly<{
 export type DpopBrowserRestoreFinishResult = Readonly<{
   operationGeneration: string;
   resourceStatus: number;
-  authorizationCountAfterFocus: number;
-  repairedSchemaVersion: 2;
+  authorizationCountAfterCleanup: number;
+  storedSchemaVersion: 2;
+  fullSessionAuthenticated: boolean;
+  resourceStatusAfterLogout?: number;
+  credentialCleared?: boolean;
 }>;
 
 declare global {
   interface Window {
-    runDpopBrowserAcceptance?: () => Promise<DpopBrowserAcceptanceResult>;
-    startDpopBrowserRestoreAcceptance?: () => Promise<DpopBrowserRestoreStartResult>;
+    runDpopBrowserAcceptance?: (scenario?: DpopBrowserScenario) => Promise<DpopBrowserAcceptanceResult>;
+    startDpopBrowserRestoreAcceptance?: (scenario?: DpopBrowserScenario) => Promise<DpopBrowserRestoreStartResult>;
     finishDpopBrowserRestoreAcceptance?: () => Promise<DpopBrowserRestoreFinishResult>;
   }
 }
@@ -54,6 +75,7 @@ const DPOP_DATABASE_NAME = 'daoyuan-auth-dpop';
 const DPOP_STATE_STORE_NAME = 'state';
 const DPOP_ACTIVE_STATE_KEY = 'active';
 
+let restoredScenario: DpopBrowserScenario = 'wiki';
 let restoredFacade: ReturnType<typeof createBrowserAuthFacade> | undefined;
 
 function requestResult<Value>(request: IDBRequest<Value>): Promise<Value> {
@@ -155,8 +177,11 @@ function storageValues(storage: Storage): string[] {
   return values;
 }
 
-async function runDpopBrowserAcceptance(): Promise<DpopBrowserAcceptanceResult> {
-  const facade = createBrowserAuthFacade({ surface: 'wiki-iframe' });
+async function runDpopBrowserAcceptance(
+  scenario: DpopBrowserScenario = 'wiki',
+): Promise<DpopBrowserAcceptanceResult> {
+  const config = scenarios[scenario];
+  const facade = createBrowserAuthFacade({ surface: config.surface });
   const bridgeId = 'b'.repeat(32);
   let resolveOpened: ((href: string) => void) | undefined;
   const opened = new Promise<string>((resolve) => {
@@ -183,7 +208,7 @@ async function runDpopBrowserAcceptance(): Promise<DpopBrowserAcceptanceResult> 
     bridgeId,
   }), location.origin);
   await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-  facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+  facade.startConsumerLogin(config.policyId);
 
   try {
     const [settled, openedUrl] = await Promise.all([result, opened]);
@@ -191,13 +216,14 @@ async function runDpopBrowserAcceptance(): Promise<DpopBrowserAcceptanceResult> 
       throw new Error(`DPoP browser acceptance failed: ${JSON.stringify(settled)}`);
     }
     const resource = await facade.fetchConsumer(
-      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-      '/api/v1/characters/applause/quota?characterId=2',
+      config.policyId,
+      config.resource,
     );
     const state = await readActiveState();
     if (!state.credential) throw new Error('Expected the DPoP credential to persist.');
     return {
       openedUrl,
+      fullSessionAuthenticated: facade.getSnapshot().session !== undefined,
       persistedValues: [
         ...storageValues(localStorage),
         ...storageValues(sessionStorage),
@@ -215,9 +241,12 @@ async function runDpopBrowserAcceptance(): Promise<DpopBrowserAcceptanceResult> 
 
 window.runDpopBrowserAcceptance = runDpopBrowserAcceptance;
 
-async function startDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreStartResult> {
+async function startDpopBrowserRestoreAcceptance(
+  scenario: DpopBrowserScenario = 'wiki',
+): Promise<DpopBrowserRestoreStartResult> {
   restoredFacade?.stop();
-  restoredFacade = createBrowserAuthFacade({ surface: 'wiki-iframe' });
+  restoredScenario = scenario;
+  restoredFacade = createBrowserAuthFacade({ surface: scenarios[scenario].surface });
   restoredFacade.start();
   await waitFor(() => (
     (restoredFacade?.getSnapshot().consumerAuthorizations.length ?? 0) > 0
@@ -246,6 +275,7 @@ async function startDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreSt
   );
   return {
     authorizationCount: restoredFacade.getSnapshot().consumerAuthorizations.length,
+    fullSessionAuthenticated: restoredFacade.getSnapshot().session !== undefined,
     broadcastChannelUnavailable: typeof BroadcastChannel !== 'function',
     generation: state.generation,
     keyExtractable: state.credential.privateKey.extractable,
@@ -263,13 +293,36 @@ async function finishDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreF
     generation: operationGeneration,
   });
   const resource = await restoredFacade.fetchConsumer(
-    WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-    '/api/v1/characters/applause/quota?characterId=2',
+    scenarios[restoredScenario].policyId,
+    scenarios[restoredScenario].resource,
   );
   if (
     restoredFacade.getSnapshot().consumerAuthorizations[0]?.authorizationId
     !== operationGeneration
   ) throw new Error('Operation did not re-read the active DPoP generation.');
+
+  if (restoredScenario === 'workshop') {
+    const loggedOut = await restoredFacade.logout();
+    if (loggedOut.kind !== 'success') throw new Error('DPoP browser logout failed.');
+    const cleared = await readActiveState();
+    const afterLogout = await restoredFacade.fetchConsumer(
+      scenarios.workshop.policyId,
+      scenarios.workshop.resource,
+    );
+    const result = {
+      operationGeneration,
+      resourceStatus: resource.status,
+      authorizationCountAfterCleanup:
+        restoredFacade.getSnapshot().consumerAuthorizations.length,
+      storedSchemaVersion: cleared.schemaVersion,
+      fullSessionAuthenticated: restoredFacade.getSnapshot().session !== undefined,
+      resourceStatusAfterLogout: afterLogout.status,
+      credentialCleared: cleared.credential === null,
+    };
+    restoredFacade.stop();
+    restoredFacade = undefined;
+    return result;
+  }
 
   await writeRawActiveState({
     schemaVersion: 1,
@@ -287,9 +340,10 @@ async function finishDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreF
   const result = {
     operationGeneration,
     resourceStatus: resource.status,
-    authorizationCountAfterFocus:
+    authorizationCountAfterCleanup:
       restoredFacade.getSnapshot().consumerAuthorizations.length,
-    repairedSchemaVersion: repaired.schemaVersion,
+    storedSchemaVersion: repaired.schemaVersion,
+    fullSessionAuthenticated: restoredFacade.getSnapshot().session !== undefined,
   };
   restoredFacade.stop();
   restoredFacade = undefined;

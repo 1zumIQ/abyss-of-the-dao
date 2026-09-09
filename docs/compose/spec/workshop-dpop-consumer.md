@@ -1,6 +1,6 @@
 ---
 feature: workshop-dpop-consumer
-status: designed
+status: in-progress
 updated: 2026-09-10
 branch: codex/workshop-dpop-consumer
 ---
@@ -34,13 +34,21 @@ Workshop entry, external start URL, attempt/result, key persistence and restart,
 token exchange and exact artifact request. Repair demonstrated blockers at their
 existing owner, without a second coordinator, new dependency, native WebKit policy
 hack, or token transport through Tavern. Consumer completion stays distinct from
-full-session/profile/RBAC success. Existing wire schemas, persisted formats, URLs,
+full-session/profile/RBAC success. Account settings must expose existing consumer
+authorization and its removal through the existing logout operation without
+fabricating a Cookie identity. Failed storage removal must remain fail closed and
+offer a retry through the existing error-action slot. Existing wire schemas, persisted formats, URLs,
 TTL, scopes and high-risk authorization remain unchanged.
 
 Prove the policy matrix and observable facade outcomes with regression tests, then
 verify the existing resource/bridge boundaries. Browser/native verification must
 report whether it used local code, actual WebKit and real or fixture authorization;
-never present a mock OAuth success as a real Discord login. No deployment or remote
+never present a mock OAuth success as a real Discord login. Native verification
+confirmed that WebKit third-party IndexedDB may be ephemeral: missing records
+after process termination must require fresh authorization, not a weaker storage
+fallback. Same-context/page restoration does not establish native cold-restart
+persistence. A diagnostic app's missing Keychain entitlement is an environment
+limitation, not grounds to export nonextractable keys. No deployment or remote
 write is authorized by this feature. Record any environment limitation explicitly.
 
 ## [S3] Out of Scope
