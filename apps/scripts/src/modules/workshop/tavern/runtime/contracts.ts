@@ -49,9 +49,6 @@ const REGISTRATION_SCHEMA = z.object({
 const LIFECYCLE_STATE_SCHEMA = z.enum(['active', 'disposing', 'disposed']);
 const LEGACY_PUBLIC_API_OWNER = Symbol.for('daoyuan.workshop.runtime.public-api-owner');
 
-export const WORKSHOP_RUNTIME_RELOAD_ADVICE =
-  '请先完成并保存当前操作，停用过期或重复的 Workshop 脚本，然后重新加载整个酒馆页面。仅重启脚本 iframe 无法完成升级。';
-
 export type WorkshopRuntimeAdmissionReason =
   | 'legacy' | 'foreign' | 'incompatible' | 'different-release'
   | 'disposing' | 'disposed' | 'incomplete';
@@ -67,7 +64,7 @@ export class WorkshopRuntimeAdmissionError extends Error {
       disposed: 'Workshop runtime has been disposed',
       incomplete: 'Workshop runtime initialization is incomplete',
     };
-    super(`${messages[reason]}. ${WORKSHOP_RUNTIME_RELOAD_ADVICE}`);
+    super(messages[reason]);
     this.name = 'WorkshopRuntimeAdmissionError';
   }
 }
