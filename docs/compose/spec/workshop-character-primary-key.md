@@ -1,13 +1,41 @@
 ---
 feature: workshop-character-primary-key
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: preview-cf
+commits: 46443cb56a808d9ce2d45363bb2f72d9202f69b6..e45507b43d31281cd1db5c63ff2839a46f6d2082
 ---
 
 # Workshop Character Primary Key
 
 ## Report
+
+**What was built** — Character creation, conversion and completed name editing
+default the current nonempty name into primary worldbook keys through one shared
+Authoring helper. Exact duplicates are removed in existing order. Existing keys
+are preserved; there is no previous-name tracking or deletion policy. The editor
+uses its existing blur and save flow, and subsequent manual key editing remains
+available. No schema, dependencies, migrations or save-state APIs were added.
+
+**Verification** — Final focused Vitest command:
+`pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/authoring/domain/entry-mutations.test.ts src/modules/authoring/ui/editor/entries/EntryWorkspace.test.tsx`
+passed 2 files / 53 tests. `pnpm --filter @daoyuan/workshop typecheck` and focused
+ESLint on the four edited TS/TSX files passed. `pnpm validate:module-boundaries`
+passed for 3,984 production sources; subsequent corrections did not change
+imports. The final implementation commit's `pnpm check:affected` hook passed
+42/42 tasks (37 cached), including fresh Workshop typecheck, lint, 548 unit-test
+files / 4,561 tests, and Workflow suites. `git diff --check` passed. Independent
+re-review passed user/spec compliance, correctness, consistency and complexity
+with no remaining findings. Browser E2E and full builds were not run.
+
+**Journey log**
+
+1. Kept default key insertion in the existing Authoring mutation owner, avoiding
+   schema changes or a generic normalization/save-recovery mechanism.
+2. Name completion uses blur so partial input does not become extra keywords.
+3. Independent review removed an unrequested previous-name replacement policy;
+   the final operation preserves existing user-authored keys and adds only the
+   current name, with exact deduplication.
 
 ## [S1] Problem
 
@@ -39,6 +67,6 @@ new validation rule, schema migration, runtime matching change, push or deployme
 
 ## Tasks
 
-- [ ] T1: Add regressions — acceptance: creation, conversion and completed rename tests expose missing/current-name or duplicate-key behavior (covers: S2).
-- [ ] T2: Implement the default — acceptance: current name appears once; completed renames preserve existing keys without tracking previous names or adding partial names; ordinary entries and subsequent manual key edits retain existing behavior (covers: S2; depends: T1).
-- [ ] T3: Verify and independently review — acceptance: focused tests and applicable checks pass; independent review confirms correctness, consistency and proportionate complexity (covers: S2; depends: T2).
+- [x] T1: Add regressions — acceptance: creation, conversion and completed rename tests expose missing/current-name or duplicate-key behavior (covers: S2).
+- [x] T2: Implement the default — acceptance: current name appears once; completed renames preserve existing keys without tracking previous names or adding partial names; ordinary entries and subsequent manual key edits retain existing behavior (covers: S2; depends: T1).
+- [x] T3: Verify and independently review — acceptance: focused tests and applicable checks pass; independent review confirms correctness, consistency and proportionate complexity (covers: S2; depends: T2).
