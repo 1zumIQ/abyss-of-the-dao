@@ -359,17 +359,13 @@ export function importDraftEntries(
   });
 }
 
-/** Default the current name without retaining prior names as aliases. */
+/** Default the current character name while preserving authored keywords. */
 export function withDefaultCharacterNameKey(
   entry: DraftEntryV1,
-  previousName?: string,
 ): DraftEntryV1 {
   if (entry.type !== 'character') return entry;
   const name = entry.content.displayName.trim();
-  const previous = previousName?.trim();
-  const keys = new Set(entry.content.worldbook.keys.filter((key) => (
-    !previous || previous === name || key !== previous
-  )));
+  const keys = new Set(entry.content.worldbook.keys);
   if (name) keys.add(name);
   const nextKeys = [...keys];
   if (
