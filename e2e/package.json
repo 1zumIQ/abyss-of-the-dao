@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:auth-cookie-flow": "playwright test --config auth-cookie-flow.playwright.config.ts",
+    "test:auth-cookie-flow:serve": "tsx fixtures/cookie-auth-server.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . ../playwright.config.ts --max-warnings=0"
   },

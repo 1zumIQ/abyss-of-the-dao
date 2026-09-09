@@ -12,9 +12,9 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   decodeDiscordAuthStartRequest,
   encodeAuthResultMessage,
-  encodeDiscordAuthStartResponse,
 } from '@daoyuan/auth/contracts';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import {
   afterEach,
   describe,
@@ -24,19 +24,20 @@ import {
   type MockedFunction,
 } from 'vitest';
 
+import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
-import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
+import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 
 vi.mock('next/navigation', () => ({
   useRouter: vi.fn(),
 }));
 
 type WorkshopRouter = Pick<ReturnType<typeof useRouter>, 'refresh'>;
-
 const mockUseRouter = useRouter as unknown as MockedFunction<() => WorkshopRouter>;
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 function authenticatedSessionResponse(): Response {
-  return new Response(JSON.stringify({
+  return Response.json({
     schemaVersion: 2,
     data: {
       authenticated: true,
@@ -48,126 +49,244 @@ function authenticatedSessionResponse(): Response {
       sessionKey: 's'.repeat(24),
       expiresAt: '2026-08-14T00:00:00.000Z',
     },
-  }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
   });
 }
 
 function unauthenticatedSessionResponse(): Response {
-  return new Response(JSON.stringify({
+  return Response.json({
     schemaVersion: 2,
     data: { authenticated: false, reason: 'cookie-missing' },
-  }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
   });
 }
 
-describe('WorkshopLoginAction', () => {
+function captureSubmittedStarts() {
+  const requests: Array<NonNullable<ReturnType<typeof decodeDiscordAuthStartRequest>>> = [];
+  vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+    expect(this.method).toBe('post');
+    expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
+    expect(this.target).toBe('_blank');
+    const value = new FormData(this).get('request');
+    const request = decodeDiscordAuthStartRequest(JSON.parse(String(value)));
+    if (!request) throw new Error('Expected a current Discord start form');
+    requests.push(request);
+  });
+  return requests;
+}
+
+async function acceptAndLogin() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+  });
+}
+
+function SettingsHost() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>打开设置</button>
+      <WorkshopAccountSettingsDialog open={open} onOpenChange={setOpen} returnTo="/workshop" />
+    </>
+  );
+}
+
+function SharedLoginSurfaces({ inlineVisible }: { inlineVisible: boolean }) {
+  const auth = useWorkshopBrowserAuth();
+  return (
+    <>
+      <button type="button" onClick={() => auth.openSettings('/workshop')}>打开账户</button>
+      {inlineVisible ? <WorkshopLoginAction returnTo="/workshop" /> : null}
+      {auth.dialog ? (
+        <WorkshopAccountSettingsDialog
+          open
+          onOpenChange={(open) => { if (!open) auth.closeDialog(); }}
+          returnTo={auth.dialog.returnTo}
+        />
+      ) : null}
+    </>
+  );
+}
+
+describe('Workshop login surfaces', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    if (originalParentDescriptor) Object.defineProperty(window, 'parent', originalParentDescriptor);
+    Reflect.deleteProperty(document, 'requestStorageAccess');
+    Reflect.deleteProperty(document, 'hasStorageAccess');
   });
 
   it('keeps the Workshop document alive and refreshes data after authoritative session confirmation', async () => {
     const refresh = vi.fn();
-    mockUseRouter.mockReturnValue({
-      refresh,
-    });
-    const popup = {
-      closed: false,
-      close: vi.fn(),
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    };
-    const openMock = vi.fn().mockReturnValue(popup);
-    let sessionReads = 0;
-    const authorizeUrl = 'https://discord.com/oauth2/authorize?client_id=workshop-test';
-    const fetchMock = vi.fn().mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url === '/api/auth/session') {
-        sessionReads += 1;
-        return sessionReads === 1
-          ? unauthenticatedSessionResponse()
-          : authenticatedSessionResponse();
+    mockUseRouter.mockReturnValue({ refresh });
+    const requests = captureSubmittedStarts();
+    let authorized = false;
+    vi.stubGlobal('fetch', vi.fn(async (input, init) => {
+      if (String(input) === '/api/auth/session') {
+        return authorized ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
       }
-      if (url === '/api/auth/discord/start') {
-        return Response.json(encodeDiscordAuthStartResponse({ authorizeUrl }), {
-          status: 201,
-        });
-      }
-      throw new Error(`Unexpected request ${url} ${String(init?.method)}`);
-    });
-    vi.stubGlobal('open', openMock);
-    vi.stubGlobal('fetch', fetchMock);
-
+      throw new Error(`Unexpected request ${String(input)} ${String(init?.method)}`);
+    }));
     await act(async () => {
       render(
         <WorkshopBrowserAuthProvider>
-          <WorkshopLoginAction
-            className="c-button"
-            returnTo="/workshop/admin/packages?status=active#current"
-          />
+          <WorkshopLoginAction returnTo="/workshop/admin/packages?status=active#current" />
         </WorkshopBrowserAuthProvider>,
       );
     });
-    const login = screen.getByRole('button', { name: '使用 Discord 登录' });
-    expect(login).toBeDisabled();
-    expect(openMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(requests).toHaveLength(0);
     expect(screen.getByRole('link', { name: '《协议与声明》' }))
       .toHaveAttribute('href', '/legal/disclaimer');
-    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
-      .not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
-    expect(login).toBeEnabled();
-    await act(async () => {
-      fireEvent.click(login);
-    });
+    await acceptAndLogin();
 
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(openMock).toHaveBeenCalledWith(
-      '',
-      'daoyuan-discord-oauth',
-      expect.stringContaining('popup=yes'),
-    );
-    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(authorizeUrl));
-    const startCall = fetchMock.mock.calls.find(([input]) => (
-      String(input) === '/api/auth/discord/start'
-    ));
-    expect(startCall?.[1]).toEqual(expect.objectContaining({
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-    }));
-    const startRequest = decodeDiscordAuthStartRequest(
-      JSON.parse(String(startCall?.[1]?.body)),
-    );
-    expect(startRequest).toEqual(expect.objectContaining({
+    expect(requests).toEqual([expect.objectContaining({
       surface: 'prompt',
       mode: 'popup',
       returnTo: '/workshop/admin/packages?status=active#current',
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }));
-
+    })]);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    authorized = true;
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
         data: encodeAuthResultMessage({
           type: AUTH_POPUP_MESSAGE_TYPE,
           ok: true,
           surface: 'prompt',
+          requestId: requests[0]!.requestId,
         }),
         origin: window.location.origin,
-        source: popup as unknown as Window,
+        source: (() => {
+          const source = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
+          source.window = source;
+          return source as unknown as Window;
+        })(),
       }));
     });
-
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(sessionReads).toBe(2);
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
-      credentials: 'include',
-      cache: 'no-store',
-    }));
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
   });
+
+  it.each(['inline', 'settings'] as const)(
+    'continues the same consented iframe attempt from the %s surface after denial and confirms the session with a fresh click',
+    async (surface) => {
+      Object.defineProperty(window, 'parent', { configurable: true, value: {} });
+      const refresh = vi.fn();
+      mockUseRouter.mockReturnValue({ refresh });
+      const requests = captureSubmittedStarts();
+      let storageGranted = false;
+      const requestStorageAccess = vi.fn()
+        .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+        .mockImplementation(async () => { storageGranted = true; });
+      Object.defineProperty(document, 'requestStorageAccess', {
+        configurable: true,
+        value: requestStorageAccess,
+      });
+      const fetchMock = vi.fn(async (input, init) => {
+        if (String(input) === '/api/auth/session') {
+          return storageGranted ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
+        }
+        if (String(input) === '/api/auth/embed/fallback' && init?.method === 'PUT') {
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Unexpected request ${String(input)} ${String(init?.method)}`);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      await act(async () => {
+        render(
+          <WorkshopBrowserAuthProvider>
+            {surface === 'inline'
+              ? <WorkshopLoginAction returnTo="/workshop" />
+              : <WorkshopAccountSettingsDialog open onOpenChange={() => undefined} returnTo="/workshop" />}
+          </WorkshopBrowserAuthProvider>,
+        );
+      });
+      expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+      await acceptAndLogin();
+      expect(requests).toHaveLength(0);
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '继续 Discord 登录' }));
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.legalVersion).toBe(DAOYUAN_WIKI_LEGAL_VERSION);
+      expect(requestStorageAccess).toHaveBeenCalledTimes(1);
+      expect(refresh).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '已完成授权，继续' }));
+      });
+      expect(requestStorageAccess).toHaveBeenCalledTimes(2);
+      expect(requests).toHaveLength(1);
+      if (surface === 'inline') await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      else expect(await screen.findByText('道友')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+        method: 'PUT',
+      }));
+    },
+  );
+  it('cancels a settings continuation on close and requires fresh consent when reopened', async () => {
+    Object.defineProperty(window, 'parent', { configurable: true, value: {} });
+    const requests = captureSubmittedStarts();
+    const requestStorageAccess = vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    vi.stubGlobal('fetch', vi.fn(async (input) => {
+      if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
+      throw new Error(`Unexpected request ${String(input)}`);
+    }));
+    await act(async () => {
+      render(<WorkshopBrowserAuthProvider><SettingsHost /></WorkshopBrowserAuthProvider>);
+    });
+    await acceptAndLogin();
+    expect(await screen.findByRole('button', { name: '继续 Discord 登录' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('button', { name: '继续 Discord 登录' })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '打开设置' }));
+    });
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(requests).toHaveLength(0);
+    await acceptAndLogin();
+    expect(requestStorageAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])('keeps a settings attempt alive when the inline surface unmounts (started earlier: %s)', async (startInline) => {
+    Object.defineProperty(window, 'parent', { configurable: true, value: {} });
+    mockUseRouter.mockReturnValue({ refresh: vi.fn() });
+    const requests = captureSubmittedStarts();
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')),
+    });
+    vi.stubGlobal('fetch', vi.fn(async (input) => {
+      if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
+      throw new Error(`Unexpected request ${String(input)}`);
+    }));
+    const view = render(
+      <WorkshopBrowserAuthProvider><SharedLoginSurfaces inlineVisible /></WorkshopBrowserAuthProvider>,
+    );
+    if (startInline) await acceptAndLogin();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '打开账户' }));
+    });
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    await acceptAndLogin();
+    expect(await screen.findByRole('button', { name: '继续 Discord 登录' })).toBeEnabled();
+    view.rerender(
+      <WorkshopBrowserAuthProvider><SharedLoginSurfaces inlineVisible={false} /></WorkshopBrowserAuthProvider>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '继续 Discord 登录' }));
+    });
+    expect(requests).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
+  });
+
 });

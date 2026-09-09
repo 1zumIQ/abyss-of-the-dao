@@ -53,12 +53,14 @@ const currentAuthResultMessageSchema = z.discriminatedUnion('ok', [
     ok: z.literal(true),
     surface: authSurfaceSchema,
     grant: z.string().optional(),
+    requestId: authRequestIdSchema.optional(),
   }),
   z.object({
     type: z.literal(AUTH_POPUP_MESSAGE_TYPE),
     ok: z.literal(false),
     surface: authSurfaceSchema.optional(),
     error: z.enum(['cancelled', 'failed']),
+    requestId: authRequestIdSchema.optional(),
   }),
 ]);
 const legacyAuthResultMessageSchema = z.discriminatedUnion('ok', [

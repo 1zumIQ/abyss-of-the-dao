@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
   DAOYUAN_WIKI_LEGAL_VERSION,
+  decodeAuthResultChannelMessage,
+  decodeAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { createOAuthCallbackResponse, createOAuthRecoveryResponse } from './callback-response';
@@ -21,62 +24,138 @@ const CONFIG: DiscordOAuthRuntimeConfig = {
   callbackUrl: 'http://127.0.0.1:3000/api/auth/discord/callback',
 };
 
-describe('OAuth callback recovery response', () => {
-  it('returns an HTML recovery page that can notify a popup or return safely home', async () => {
+const POPUP_STATE = {
+  legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+  state: 'a'.repeat(32),
+  verifier: 'v'.repeat(48),
+  surface: 'embed' as const,
+  mode: 'popup' as const,
+  returnTo: '/embed/v52/characters/example',
+  requestId: 'b'.repeat(32),
+};
+
+async function openCallbackPage(response: Response, options: {
+  opener?: { closed: boolean; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
+  broadcastUnavailable?: boolean;
+} = {}) {
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const timers: Array<() => void> = [];
+  const broadcast = { name: '', postMessage: vi.fn(), close: vi.fn() };
+  const browser = {
+    opener: options.opener ?? null,
+    close: vi.fn(),
+    location: { replace: vi.fn() },
+    history: { back: vi.fn() },
+    sessionStorage: { setItem: vi.fn() },
+    setTimeout: (callback: () => void) => { timers.push(callback); },
+  };
+  const context = {
+    document: page,
+    window: browser,
+    URL,
+    BroadcastChannel: class {
+      constructor(name: string) {
+        if (options.broadcastUnavailable) throw new Error('Unavailable');
+        broadcast.name = name;
+      }
+      postMessage = broadcast.postMessage;
+      close = broadcast.close;
+    },
+  };
+  for (const script of page.querySelectorAll('script')) {
+    runInNewContext(script.textContent ?? '', context);
+  }
+  for (const callback of timers) callback();
+  return { page, browser, broadcast };
+}
+
+describe('OAuth callback response', () => {
+  it('returns an expired-state failure safely home when no opener is available', async () => {
     const response = createOAuthRecoveryResponse(CONFIG);
-    const html = await response.text();
+    const { page, browser } = await openCallbackPage(response);
 
     expect(response.status).toBe(400);
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
-    expect(html).toContain('认证状态已失效，正在返回原页面。');
-    expect(html).toContain('window.opener.postMessage');
-    expect(html).toContain(AUTH_SESSION_STORAGE_RESULT_KEY);
-    expect(html).toContain("new URL('/', targetOrigin)");
-    expect(html).not.toContain('JSON.parse');
-    expect(html).toContain(`"schemaVersion":${AUTH_BROWSER_SCHEMA_VERSION}`);
-    expect(html).not.toContain('INVALID_OAUTH_RESPONSE');
+    expect(page.querySelector('p')?.textContent).toContain('认证状态已失效');
+    expect(browser.location.replace).toHaveBeenCalledWith(`${CONFIG.authOrigin}/`);
+    const [key, value] = browser.sessionStorage.setItem.mock.calls[0]!;
+    expect(key).toBe(AUTH_SESSION_STORAGE_RESULT_KEY);
+    expect(decodeAuthResultMessage(JSON.parse(value))).toMatchObject({ ok: false, error: 'failed' });
   });
 
-  it('closes embed popups so Storage Access polling can recover without a result channel', async () => {
-    const response = createOAuthCallbackResponse(CONFIG, {
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      state: 'a'.repeat(32),
-      verifier: 'v'.repeat(48),
+  it('sends the verified request ID while leaving an embed popup open for session confirmation', async () => {
+    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
+    const response = createOAuthCallbackResponse(CONFIG, POPUP_STATE, { ok: true, grant: 'g'.repeat(32) });
+    const { browser, broadcast } = await openCallbackPage(response, { opener });
+
+    const [message, origin] = opener.postMessage.mock.calls[0]!;
+    expect(origin).toBe(CONFIG.authOrigin);
+    expect(message.schemaVersion).toBe(AUTH_BROWSER_SCHEMA_VERSION);
+    expect(decodeAuthResultMessage(message)).toMatchObject({
+      ok: true,
       surface: 'embed',
-      mode: 'popup',
-      returnTo: '/embed/v52/characters/example',
-      requestId: 'b'.repeat(32),
-    }, { ok: true, grant: 'g'.repeat(32) });
-    const html = await response.text();
-
-    expect(html).toContain('new BroadcastChannel');
-    expect(html).toContain(AUTH_RESULT_CHANNEL_NAME);
-    expect(html).toContain(`"schemaVersion":${AUTH_BROWSER_SCHEMA_VERSION}`);
-    expect(html).toContain('b'.repeat(32));
-    expect(html).toContain('setTimeout(() => channel.close(), 150)');
-    expect(html).toContain('const closeForSessionFallback = true');
-    expect(html).toContain('if (delivered || closeForSessionFallback)');
-    expect(html).toContain('setTimeout(() => window.close(), 150)');
-    expect(html).toContain('window.close()');
+      requestId: POPUP_STATE.requestId,
+      grant: 'g'.repeat(32),
+    });
+    expect(broadcast.postMessage).not.toHaveBeenCalled();
+    expect(browser.close).not.toHaveBeenCalled();
   });
 
-  it('keeps main-site popup results visible when no return channel succeeds', async () => {
+  it('preserves main-site popup closing after opener delivery', async () => {
+    const opener = { closed: false, postMessage: vi.fn(), focus: vi.fn() };
     const response = createOAuthCallbackResponse(CONFIG, {
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-      state: 'a'.repeat(32),
-      verifier: 'v'.repeat(48),
-      surface: 'settings',
-      mode: 'popup',
-      returnTo: '/v52',
-      requestId: 'b'.repeat(32),
-    }, { ok: false, error: 'failed' });
-    const html = await response.text();
+      ...POPUP_STATE, surface: 'settings',
+    }, { ok: true });
+    const { browser } = await openCallbackPage(response, { opener });
 
-    expect(html).toContain('const closeForSessionFallback = false');
-    expect(html).toContain('if (delivered || closeForSessionFallback)');
+    expect(opener.postMessage).toHaveBeenCalledOnce();
+    expect(browser.close).toHaveBeenCalledOnce();
   });
 
-  it('renders an external completion page without opener or browser storage transport', async () => {
+  it.each(['embed', 'settings'] as const)(
+    'keeps a no-opener %s completion open even when BroadcastChannel posting succeeds',
+    async (surface) => {
+      const response = createOAuthCallbackResponse(CONFIG, { ...POPUP_STATE, surface }, { ok: true });
+      const { page, browser, broadcast } = await openCallbackPage(response);
+
+      expect(broadcast.name).toBe(AUTH_RESULT_CHANNEL_NAME);
+      expect(decodeAuthResultChannelMessage(broadcast.postMessage.mock.calls[0]![0])).toMatchObject({
+        requestId: POPUP_STATE.requestId,
+        message: { requestId: POPUP_STATE.requestId, surface, ok: true },
+      });
+      expect(broadcast.close).toHaveBeenCalledOnce();
+      expect(browser.close).not.toHaveBeenCalled();
+      expect(page.querySelector('p')?.textContent).toContain('返回原页面');
+      const button = [...page.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes('返回'));
+      expect(button).toBeDefined();
+      button!.click();
+      expect(browser.close).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('keeps a failed popup visible when both result transports are unavailable', async () => {
+    const response = createOAuthCallbackResponse(CONFIG, POPUP_STATE, { ok: false, error: 'failed' });
+    const { page, browser } = await openCallbackPage(response, { broadcastUnavailable: true });
+
+    expect(response.status).toBe(400);
+    expect(page.querySelector('h1')?.textContent).toContain('失败');
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(page.querySelector('p')?.textContent).toContain('重试');
+  });
+
+  it('retains redirect result storage and the verified return destination', async () => {
+    const response = createOAuthCallbackResponse(CONFIG, {
+      ...POPUP_STATE, mode: 'redirect', surface: 'settings', returnTo: '/v52?settings=1',
+    }, { ok: true });
+    const { browser } = await openCallbackPage(response);
+
+    expect(browser.location.replace).toHaveBeenCalledWith('/v52?settings=1');
+    const [key, value] = browser.sessionStorage.setItem.mock.calls[0]!;
+    expect(key).toBe(AUTH_SESSION_STORAGE_RESULT_KEY);
+    expect(decodeAuthResultMessage(JSON.parse(value))).toMatchObject({ ok: true, surface: 'settings' });
+  });
+
+  it('renders an external completion page without browser transport', async () => {
     const response = createOAuthCallbackResponse(CONFIG, {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
@@ -86,15 +165,13 @@ describe('OAuth callback recovery response', () => {
       returnTo: '/embed/v52/characters/example',
       attemptId: 'b'.repeat(32),
     }, { ok: true });
-    const html = await response.text();
+    const { page, browser, broadcast } = await openCallbackPage(response);
 
     expect(response.status).toBe(200);
-    expect(html).toContain('Discord 已连接，请返回 TauriTavern；当前页面可以关闭。');
-    expect(html).not.toContain('<script>');
-    expect(html).not.toContain('window.opener');
-    expect(html).not.toContain('BroadcastChannel');
-    expect(html).not.toContain('sessionStorage');
-    expect(html).not.toContain('b'.repeat(32));
+    expect(page.querySelector('p')?.textContent).toContain('请返回 TauriTavern');
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(browser.sessionStorage.setItem).not.toHaveBeenCalled();
+    expect(broadcast.postMessage).not.toHaveBeenCalled();
     expect(response.headers.get('content-security-policy')).not.toContain('script-src');
   });
 });

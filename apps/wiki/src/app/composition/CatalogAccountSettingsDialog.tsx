@@ -59,6 +59,12 @@ export function CatalogAccountSettingsDialog({
           secondaryLabel: `@${settings.session.profile.username}`,
         } : undefined}
         error={settings.error}
+        notice={settings.notice}
+        loginPending={settings.loginPending}
+        loginContinuation={settings.continuation ? {
+          label: settings.continuation === 'authorize' ? '继续 Discord 登录' : '已完成授权，继续',
+          onContinue: settings.onContinueLogin,
+        } : undefined}
         onLogin={settings.onLogin}
         onLogout={settings.onLogout}
         accountSupplement={(

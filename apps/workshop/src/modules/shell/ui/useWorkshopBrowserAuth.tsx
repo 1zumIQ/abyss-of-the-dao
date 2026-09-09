@@ -123,13 +123,14 @@ export function WorkshopBrowserAuthProvider({
     returnTo: string,
     focusReturnTarget?: HTMLElement,
   ) => {
+    facade.cancelLogin();
     finishPendingConsumer(false);
     setDialog({
       kind: 'settings',
       returnTo: normalizeWorkshopReturnTo(returnTo),
       ...(focusReturnTarget?.isConnected ? { focusReturnTarget } : {}),
     });
-  }, [finishPendingConsumer]);
+  }, [facade, finishPendingConsumer]);
 
   const closeDialog = useCallback(() => {
     facade.cancelLogin();

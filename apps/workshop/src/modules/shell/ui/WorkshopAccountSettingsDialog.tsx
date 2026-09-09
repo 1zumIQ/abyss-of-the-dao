@@ -1,5 +1,6 @@
 'use client';
 
+import { isBrowserAuthLoginPending } from '@daoyuan/auth/browser';
 import {
   DAOYUAN_DISCORD_LOGIN_DISCLOSURE,
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
@@ -11,7 +12,9 @@ import {
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import {
+  useCallback,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 
@@ -44,6 +47,13 @@ export function WorkshopAccountSettingsDialog({
   const [error, setError] = useState<string | undefined>(initialError);
   const [logoutPending, setLogoutPending] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
+  const loginGeneration = useRef<number | undefined>(undefined);
+  const cancelOwnLogin = useCallback(() => {
+    if (loginGeneration.current === facade.getSnapshot().flow.generation) {
+      facade.cancelLogin();
+    }
+    loginGeneration.current = undefined;
+  }, [facade]);
 
   useEffect(() => {
     return facade.subscribeLoginResults((result) => {
@@ -76,7 +86,6 @@ export function WorkshopAccountSettingsDialog({
   useEffect(() => {
     let active = true;
     if (!open) {
-      facade.cancelLogin();
       return () => {
         active = false;
       };
@@ -101,6 +110,8 @@ export function WorkshopAccountSettingsDialog({
     open,
   ]);
 
+  useEffect(() => cancelOwnLogin, [cancelOwnLogin, consumerPolicyId, open, safeReturnTo]);
+
   async function logout(): Promise<void> {
     setLogoutPending(true);
     setError(undefined);
@@ -118,7 +129,7 @@ export function WorkshopAccountSettingsDialog({
       classNames={WORKSHOP_MODAL_CHROME_CLASSES}
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) facade.cancelLogin();
+        if (!nextOpen) cancelOwnLogin();
         onOpenChange(nextOpen);
       }}
       onCloseAutoFocus={onCloseAutoFocus}
@@ -138,6 +149,14 @@ export function WorkshopAccountSettingsDialog({
         : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
       privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
       error={error}
+      notice={snapshot.flow.notice}
+      loginPending={isBrowserAuthLoginPending(snapshot.flow)}
+      loginContinuation={snapshot.flow.continuation ? {
+        label: snapshot.flow.continuation === 'authorize'
+          ? '继续 Discord 登录'
+          : '已完成授权，继续',
+        onContinue: () => facade.continueLogin(),
+      } : undefined}
       logoutPending={logoutPending}
       onLogin={() => {
         setError(undefined);
@@ -145,9 +164,10 @@ export function WorkshopAccountSettingsDialog({
           facade.startConsumerLogin(consumerPolicyId, {
             returnTo: safeReturnTo,
           });
-          return;
+        } else {
+          facade.startLogin('settings', { returnTo: safeReturnTo });
         }
-        facade.startLogin('settings', { returnTo: safeReturnTo });
+        loginGeneration.current = facade.getSnapshot().flow.generation;
       }}
       onLogout={() => {
         void logout();

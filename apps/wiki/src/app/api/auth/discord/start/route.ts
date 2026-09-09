@@ -10,7 +10,9 @@ import {
   authServiceUnavailable,
   createDiscordAuthorizeUrl,
   createOAuthState,
+  createOAuthStartErrorResponse,
   createPkcePair,
+  isDiscordOAuthStartFormRequest,
   oauthStateCookieName,
   parseDiscordOAuthAttemptStartRequest,
   parseDiscordOAuthStartRequest,
@@ -37,24 +39,26 @@ function applyOAuthStartHeaders(response: NextResponse): void {
 }
 
 export async function POST(request: NextRequest) {
+  const isForm = isDiscordOAuthStartFormRequest(request);
   if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
+    return isForm ? createOAuthStartErrorResponse(403) : authError('FORBIDDEN', 403);
   }
   try {
     const config = readDiscordOAuthRuntimeConfig();
     const parsed = await parseDiscordOAuthStartRequest(request, config.authOrigin);
-    if (!parsed) return authError('INVALID_REQUEST', 400);
+    if (!parsed) return isForm ? createOAuthStartErrorResponse(400) : authError('INVALID_REQUEST', 400);
     const pkce = createPkcePair();
     const oauth = await createOAuthState({ ...parsed, verifier: pkce.verifier }, config);
     const authorizeUrl = createDiscordAuthorizeUrl(config, {
       state: oauth.value.state,
       challenge: pkce.challenge,
     });
-    const body = encodeDiscordAuthStartResponse({ authorizeUrl });
-    const response = NextResponse.json(
-      discordAuthStartResponseCodec.currentSchema.parse(body),
-      { status: 201 },
-    );
+    const response = isForm
+      ? NextResponse.redirect(authorizeUrl, 303)
+      : NextResponse.json(
+          discordAuthStartResponseCodec.currentSchema.parse(encodeDiscordAuthStartResponse({ authorizeUrl })),
+          { status: 201 },
+        );
     applyOAuthStartHeaders(response);
     setOAuthStateCookie(
       response,
@@ -64,7 +68,7 @@ export async function POST(request: NextRequest) {
     );
     return response;
   } catch {
-    return authServiceUnavailable();
+    return isForm ? createOAuthStartErrorResponse(503) : authServiceUnavailable();
   }
 }
 

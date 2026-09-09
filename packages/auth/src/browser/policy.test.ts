@@ -57,16 +57,24 @@ describe('AuthPlanPolicy', () => {
     }))).toMatchObject({ plan: { navigation: 'external-browser', session: 'embed-cookie' } });
   });
 
-  it('distinguishes unknown from explicitly unavailable embed Cookie capability', () => {
+  it('distinguishes unknown from unavailable Cookies for verified external hosts', () => {
     expect(selectAuthPlan(input('workshop-tavern-iframe', {
       ...AVAILABLE,
+      externalBrowser: 'available',
       embedCookieRoundTrip: 'unknown',
     }))).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
     expect(selectAuthPlan(input('workshop-tavern-iframe', {
       ...AVAILABLE,
+      externalBrowser: 'available',
       embedCookieRoundTrip: 'unavailable',
       dpopKey: 'available',
     }))).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
+  });
+
+  it.each(['unknown', 'unavailable'] as const)('allows browser Cookie authorization with %s initial storage', (capability) => {
+    expect(selectAuthPlan(input('wiki-iframe', {
+      ...AVAILABLE, embedCookieRoundTrip: capability,
+    }))).toMatchObject({ kind: 'selected', plan: { kind: 'cookie-session', session: 'embed-cookie' } });
   });
 
   it('never adds a consumer policy to a Cookie plan', () => {
@@ -106,6 +114,7 @@ describe('AuthPlanPolicy', () => {
     expect(selectAuthPlan({
       ...input(surface, {
         ...AVAILABLE,
+        externalBrowser: 'available',
         embedCookieRoundTrip: 'unavailable',
         dpopKey: 'available',
       }),

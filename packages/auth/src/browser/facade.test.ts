@@ -53,7 +53,6 @@ const REPLACEMENT_SESSION = {
 } as const satisfies AuthSessionResponse;
 
 const AUTH_ATTEMPT_TIMEOUT_MS = 5 * 60 * 1_000;
-const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize?state=consented';
 const EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${'a'.repeat(32)}`;
 const WORKSHOP_EXTERNAL_AUTH_START_URL = `https://wiki.example/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fworkshop%2Fdrafts%2Factive&attemptId=${'a'.repeat(32)}`;
 const UNAUTHENTICATED_SESSION = {
@@ -152,9 +151,6 @@ function createHarness() {
   const readSession = vi.fn<
     BrowserAuthPorts['http']['readSession']
   >(async () => success(AUTHENTICATED_SESSION));
-  const createDiscordStart = vi.fn<
-    BrowserAuthPorts['http']['createDiscordStart']
-  >(async () => success({ authorizeUrl: DISCORD_AUTHORIZE_URL }));
   const bootstrapEmbedSession = vi.fn<
     BrowserAuthPorts['http']['bootstrapEmbedSession']
   >(async () => success(undefined));
@@ -232,18 +228,12 @@ function createHarness() {
   const storageAccessQuery = vi.fn<
     BrowserAuthPorts['storageAccess']['query']
   >(async () => false);
-  const reservePopup = vi.fn<
-    BrowserAuthPorts['navigation']['reservePopup']
-  >(() => popup);
-  const navigatePopup = vi.fn<
-    BrowserAuthPorts['navigation']['navigatePopup']
-  >(() => true);
+  const submitLoginForm = vi.fn(() => true);
   const closePopup = vi.fn<
     BrowserAuthPorts['navigation']['closePopup']
   >((handle) => {
     if (handle === popup) popup.closed = true;
   });
-  const assign = vi.fn<BrowserAuthPorts['navigation']['assign']>();
   const storePendingRedirect = vi.fn<
     BrowserAuthPorts['navigation']['storePendingRedirect']
   >();
@@ -302,7 +292,6 @@ function createHarness() {
       clear: clearDpopStorage,
     },
     http: {
-      createDiscordStart,
       readSession,
       probeEmbedCookie,
       bootstrapEmbedSession,
@@ -319,13 +308,11 @@ function createHarness() {
       currentReturnTo: () => '/v52?tab=auth#account',
       prefersRedirect: () => prefersRedirect,
       createRequestId: () => 'r'.repeat(32),
-      reservePopup,
-      navigatePopup,
-      focusPopup: vi.fn(),
+      submitLoginForm,
+      popupSource: (source) => source === popup ? popup : null,
       closePopup,
       isPopupClosed: (handle) => handle === null || (handle as typeof popup).closed,
       isPopupSource: (handle, source) => handle === source,
-      assign,
       storePendingRedirect,
       readStoredRedirectResult: () => storedResult,
       subscribeWindowMessages(listener) {
@@ -345,7 +332,11 @@ function createHarness() {
     },
     storageAccess: {
       query: storageAccessQuery,
-      request: storageAccessRequest,
+      request(onResult) {
+        const result = storageAccessRequest();
+        if (onResult) void result.then(onResult);
+        return result;
+      },
     },
     externalBrowser: {
       openWorkshop: vi.fn(() => false),
@@ -397,18 +388,15 @@ function createHarness() {
   };
 
   return {
+    submitLoginForm,
     ports,
     popup,
     readSession,
-    createDiscordStart,
     bootstrapEmbedSession,
     probeEmbedCookie,
     synchronizeEmbedFallback,
     storageAccessRequest,
-    reservePopup,
-    navigatePopup,
     closePopup,
-    assign,
     storePendingRedirect,
     createExternalAttempt,
     pollExternalAttempt,
@@ -501,6 +489,38 @@ describe('browser Auth facade characterization', () => {
     vi.restoreAllMocks();
   });
 
+  it('allows initially blocked Safari storage to reach login and submits immediately after its grant', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({ kind: 'failure', failure: {
+      kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed',
+    } });
+    const storage = deferred<StorageAccessResult>();
+    harness.storageAccessRequest.mockReturnValue(storage.promise);
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    await expect(facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID)).resolves.toMatchObject({ kind: 'unauthenticated' });
+    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    expect(harness.storageAccessRequest).toHaveBeenCalledOnce();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    harness.readSession.mockImplementation(() => new Promise(() => undefined));
+    storage.resolve({ attempted: true, granted: true });
+    await flushMicrotasks();
+    expect(harness.submitLoginForm).toHaveBeenCalledWith({
+      surface: 'embed', mode: 'popup', requestId: 'r'.repeat(32),
+      returnTo: '/v52?tab=auth#account', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+    expect(results).toEqual([]);
+  });
+
+  it('starts top-level OAuth with native POST navigation without an HTTP preflight', () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness);
+    facade.startLogin('settings');
+    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'popup', surface: 'settings' }));
+  });
+
   it('preserves top-level redirect navigation and the full returnTo location', async () => {
     const harness = createHarness();
     harness.setPrefersRedirect(true);
@@ -509,17 +529,17 @@ describe('browser Auth facade characterization', () => {
     facade.startLogin('settings');
     await flushMicrotasks();
 
-    expect(harness.createDiscordStart).toHaveBeenCalledWith({
+    expect(harness.submitLoginForm).toHaveBeenCalledWith({
       surface: 'settings',
       mode: 'redirect',
       returnTo: '/v52?tab=auth#account',
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }, expect.any(AbortSignal));
+    });
     expect(harness.storePendingRedirect).toHaveBeenCalledWith({
       surface: 'settings',
       returnTo: '/v52?tab=auth#account',
     });
-    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
+    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'redirect' }));
     expect(results).toEqual([{ kind: 'redirected', intent: 'settings' }]);
   });
 
@@ -535,71 +555,41 @@ describe('browser Auth facade characterization', () => {
       surface: 'prompt',
       returnTo: '/workshop/dashboard?tab=drafts#current',
     });
-    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
+    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'redirect' }));
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
   it('keeps desktop Workshop login in a popup', async () => {
     const harness = createHarness();
     const { facade } = startFacade(harness, 'workshop-top-level');
-
     facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
-    expect(harness.createDiscordStart).toHaveBeenCalledWith({
-      surface: 'prompt',
-      mode: 'popup',
-      returnTo: '/workshop/dashboard',
-      requestId: 'r'.repeat(32),
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }, expect.any(AbortSignal));
-    expect(harness.navigatePopup).toHaveBeenCalledWith(
-      harness.popup,
-      DISCORD_AUTHORIZE_URL,
-    );
-    expect(harness.assign).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).toHaveBeenCalledExactlyOnceWith({
+      surface: 'prompt', mode: 'popup', returnTo: '/workshop/dashboard',
+      requestId: 'r'.repeat(32), legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
   });
 
-  it('falls back to redirect when a top-level Workshop popup is unavailable', async () => {
+  it('reports a native form submission failure without claiming a redirect', async () => {
     const harness = createHarness();
-    harness.reservePopup.mockReturnValue(null);
+    harness.submitLoginForm.mockReturnValue(false);
     const { facade, results } = startFacade(harness, 'workshop-top-level');
-
     facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
-      surface: 'prompt',
-      returnTo: '/workshop/dashboard',
-    });
-    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
-    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+    expect(results[0]).toMatchObject({ kind: 'failure', failure: { reason: 'navigation-unavailable' } });
+    expect(harness.storePendingRedirect).not.toHaveBeenCalled();
   });
 
-  it('reuses the attested start when a reserved top-level popup cannot navigate', async () => {
+  it('confirms top-level login without any popup handle or result transport', async () => {
     const harness = createHarness();
-    harness.navigatePopup.mockReturnValue(false);
-    const { facade, results } = startFacade(harness, 'workshop-top-level');
-
-    facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness);
+    facade.startLogin('settings');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(results).toEqual([]);
+    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+    facade.continueLogin();
     await flushMicrotasks();
-
-    expect(harness.createDiscordStart).toHaveBeenCalledTimes(1);
-    expect(harness.createDiscordStart).toHaveBeenCalledWith({
-      surface: 'prompt',
-      mode: 'popup',
-      returnTo: '/workshop/dashboard',
-      requestId: 'r'.repeat(32),
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }, expect.any(AbortSignal));
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
-    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
-      surface: 'prompt',
-      returnTo: '/workshop/dashboard',
-    });
-    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
-    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'primary-cookie' } });
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
   });
 
   it('uses redirect for a top-level Workshop consumer login on mobile', async () => {
@@ -613,90 +603,63 @@ describe('browser Auth facade characterization', () => {
     });
     await flushMicrotasks();
 
-    expect(harness.reservePopup).not.toHaveBeenCalled();
     expect(harness.storePendingRedirect).toHaveBeenCalledWith({
       surface: 'prompt',
       returnTo: '/workshop/packages/example',
     });
-    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
+    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'redirect' }));
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
-  it('falls back to redirect when a Workshop consumer popup is unavailable', async () => {
+  it('keeps a Workshop consumer popup waiting when no handle is available', async () => {
     const harness = createHarness();
-    harness.reservePopup.mockReturnValue(null);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade, results } = startFacade(harness, 'workshop-top-level');
-
-    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      returnTo: '/workshop/packages/example',
-    });
-    await flushMicrotasks();
-
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(harness.assign).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
-    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { returnTo: '/workshop/packages/example' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+    expect(results).toEqual([]);
   });
 
-  it('prepares an embed consumer before opening the final OAuth URL from the login click', async () => {
+  it('coalesces duplicate embed login clicks within the current attempt', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade } = startFacade(harness, 'wiki-iframe');
-
-    await expect(facade.requireConsumer(
-      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-    )).resolves.toEqual({
-      kind: 'unauthenticated',
-      reason: 'cookie-missing',
-    });
-
-    expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-
+    await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     await flushMicrotasks();
-
-    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
-    expect(harness.createDiscordStart).toHaveBeenCalledTimes(1);
-    expect(harness.navigatePopup).toHaveBeenCalledWith(
-      harness.popup,
-      DISCORD_AUTHORIZE_URL,
-    );
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
+    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
     expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
   });
 
-  it('fails closed when the consented popup cannot be reserved', async () => {
+  it('waits for a fresh click after denied Storage Access before starting OAuth', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    harness.reservePopup.mockReturnValue(null);
-    const { facade, results } = startFacade(harness, 'wiki-iframe');
-
-    await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
+    const { facade } = startFacade(harness, 'wiki-iframe');
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     await flushMicrotasks();
-
-    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
-    expect(harness.createDiscordStart).not.toHaveBeenCalled();
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      presentation: {
-        actions: expect.arrayContaining(['allow-popup']),
-      },
-    });
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.continuation).toBe('authorize');
+    facade.continueLogin();
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
+    expect(harness.storageAccessRequest).toHaveBeenCalledOnce();
+    expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
   });
 
-  it('bounds the embed consumer preparation before exposing login', async () => {
+  it('bounds the initial consumer session read', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
-    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     let probeSignal: AbortSignal | undefined;
-    harness.probeEmbedCookie.mockImplementation((signal) => {
+    harness.readSession.mockImplementation((signal) => {
       probeSignal = signal;
       return new Promise((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
     });
     const { facade } = startFacade(harness, 'wiki-iframe');
@@ -713,18 +676,17 @@ describe('browser Auth facade characterization', () => {
       },
     });
     expect(probeSignal?.aborted).toBe(true);
-    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });
 
-  it('cancels an embed consumer preparation when the prompt is dismissed', async () => {
+  it('cancels the initial consumer session read when the prompt is dismissed', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
-    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     let probeSignal: AbortSignal | undefined;
-    harness.probeEmbedCookie.mockImplementation((signal) => {
+    harness.readSession.mockImplementation((signal) => {
       probeSignal = signal;
       return new Promise((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
     });
     const { facade } = startFacade(harness, 'wiki-iframe');
@@ -735,27 +697,20 @@ describe('browser Auth facade characterization', () => {
 
     await expect(result).resolves.toEqual({ kind: 'superseded' });
     expect(probeSignal?.aborted).toBe(true);
-    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });
 
-  it('invalidates a prepared embed login when another context authenticates', async () => {
+  it('drops a denied-storage continuation when the flow is cancelled', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
-    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    const { facade, results } = startFacade(harness, 'wiki-iframe');
-
-    await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
-    harness.emitSessionBroadcast();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    facade.startLogin('prompt');
     await flushMicrotasks();
-
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: { stage: 'capability-probe' },
-    });
+    facade.cancelLogin();
+    facade.continueLogin();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.continuation).toBeUndefined();
   });
 
   it('accepts a popup result only from the exact origin and popup source', async () => {
@@ -764,6 +719,7 @@ describe('browser Auth facade characterization', () => {
     facade.startLogin('settings');
     const result = encodeAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
       ok: true,
       surface: 'settings',
     });
@@ -786,6 +742,14 @@ describe('browser Auth facade characterization', () => {
       origin: 'https://wiki.example',
       source: harness.popup,
     });
+    for (const invalid of [
+      { ...result, data: { ...result.data, requestId: 'other-request-id-1234' } },
+      { ...result, data: { ...result.data, requestId: undefined } },
+      { ...result, data: { ...result.data, surface: 'embed' } },
+      encodeAuthResultMessage({ type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed', requestId: 'r'.repeat(32) }),
+    ]) {
+      harness.emitWindowMessage({ data: invalid, origin: 'https://wiki.example', source: harness.popup });
+    }
     await flushMicrotasks();
     expect(harness.readSession).not.toHaveBeenCalled();
     expect(results).toEqual([]);
@@ -816,16 +780,13 @@ describe('browser Auth facade characterization', () => {
     facade.startLogin('prompt');
     await flushMicrotasks();
     expect(harness.storageAccessRequest).toHaveBeenCalledTimes(1);
-    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
-    expect(harness.navigatePopup).toHaveBeenCalledWith(
-      harness.popup,
-      DISCORD_AUTHORIZE_URL,
-    );
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
     expect(harness.bootstrapEmbedSession).not.toHaveBeenCalled();
 
     harness.emitWindowMessage({
       data: encodeAuthResultMessage({
         type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
         ok: true,
         surface: 'embed',
         grant: 'embed-grant',
@@ -845,60 +806,70 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
-  it('adopts a granted primary Storage Access session before fallback bootstrap', async () => {
+  it('adopts a granted primary Storage Access session after OAuth returns', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
-    harness.storageAccessRequest.mockResolvedValue({
-      attempted: true,
-      granted: true,
-    } satisfies StorageAccessResult);
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-
     facade.startLogin('prompt');
     await flushMicrotasks();
-
-    expect(harness.synchronizeEmbedFallback).toHaveBeenCalledTimes(1);
+    harness.emitWindowMessage({ origin: 'https://wiki.example', source: harness.popup, data: encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, requestId: 'r'.repeat(32), ok: true, surface: 'embed', grant: 'embed-grant',
+    }) });
+    await flushMicrotasks();
+    expect(harness.synchronizeEmbedFallback).toHaveBeenCalledOnce();
     expect(harness.bootstrapEmbedSession).not.toHaveBeenCalled();
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
-    expect(results[0]).toMatchObject({
-      kind: 'authenticated',
-      context: { transport: 'embed-cookie' },
-    });
+    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
   });
 
-  it('does not navigate a reserved popup after the primary session wins the start race', async () => {
+  it('recovers a returned grant that cannot establish embed Cookies through a fresh storage gesture', async () => {
     const harness = createHarness();
-    const started = deferred<
-      Awaited<ReturnType<BrowserAuthPorts['http']['createDiscordStart']>>
-    >();
     harness.setEmbedded(true);
-    harness.storageAccessRequest.mockResolvedValue({
-      attempted: true,
-      granted: true,
-    } satisfies StorageAccessResult);
-    harness.createDiscordStart.mockImplementation(() => started.promise);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.bootstrapEmbedSession.mockResolvedValue({ kind: 'failure', failure: { kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential' } });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
-
     facade.startLogin('prompt');
     await flushMicrotasks();
-
-    expect(harness.createDiscordStart).toHaveBeenCalledTimes(1);
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(results[0]).toMatchObject({
-      kind: 'authenticated',
-      context: { transport: 'embed-cookie' },
-    });
-
-    started.resolve(success({ authorizeUrl: DISCORD_AUTHORIZE_URL }));
+    harness.emitWindowMessage({ origin: 'https://wiki.example', source: harness.popup, data: encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, requestId: 'r'.repeat(32), ok: true, surface: 'embed', grant: 'embed-grant',
+    }) });
     await flushMicrotasks();
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+    facade.continueLogin();
+    await flushMicrotasks();
+    expect(results[0]).toMatchObject({ kind: 'authenticated' });
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
+    expect(harness.bootstrapEmbedSession).toHaveBeenCalledOnce();
+  });
 
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
+  it('keeps failed manual confirmation bounded by the original login deadline', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    facade.startLogin('prompt');
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(60_000);
+    facade.continueLogin();
+    await flushMicrotasks();
+    facade.continueLogin();
+    await flushMicrotasks();
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
+    await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS - 60_000);
+    expect(results).toMatchObject([{ kind: 'failure', failure: { reason: 'deadline-exceeded' } }]);
+    facade.continueLogin();
+    expect(harness.submitLoginForm).toHaveBeenCalledOnce();
   });
 
   it('uses the verified external-browser capability without requesting Storage Access', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
+    harness.readSession.mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
     const bridge = {
       bridgeId: 'b'.repeat(32),
       parent: {},
@@ -939,6 +910,7 @@ describe('browser Auth facade characterization', () => {
     harness.emitWindowMessage({
       data: encodeAuthResultMessage({
         type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
         ok: true,
         surface: 'embed',
         grant: 'late-grant',
@@ -948,7 +920,7 @@ describe('browser Auth facade characterization', () => {
     });
     await flushMicrotasks();
 
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
+    expect(facade.getSnapshot().flow.continuation).toBeUndefined();
     expect(harness.bootstrapEmbedSession).not.toHaveBeenCalled();
     expect(results).toEqual([]);
     expect(facade.getSnapshot().flow.phase).toBe('cancelled');
@@ -957,6 +929,7 @@ describe('browser Auth facade characterization', () => {
   it('terminates an embed attempt at its deadline and rejects later success', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade, results } = startFacade(harness, 'wiki-iframe');
     facade.startLogin('prompt');
 
@@ -971,11 +944,12 @@ describe('browser Auth facade characterization', () => {
         reason: 'deadline-exceeded',
       },
     });
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
+    expect(facade.getSnapshot().flow.continuation).toBeUndefined();
 
     harness.emitWindowMessage({
       data: encodeAuthResultMessage({
         type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
         ok: true,
         surface: 'embed',
         grant: 'too-late',
@@ -1038,6 +1012,7 @@ describe('browser Auth facade characterization', () => {
     const harness = createHarness();
     harness.setStoredResult({
       type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
       ok: true,
       surface: 'settings',
     });
@@ -1054,57 +1029,26 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
-  it('validates an existing Workshop iframe credential without running a probe', async () => {
+  it('confirms Workshop iframe login from its actual session without a popup handle', async () => {
     const harness = createHarness();
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', { returnTo: '/workshop/drafts/active?tab=assets' });
-    await flushMicrotasks();
-
-    expect(harness.reservePopup).toHaveBeenCalledTimes(1);
+    harness.setEmbedded(true);
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
     expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
-    expect(results[0]).toMatchObject({
-      kind: 'authenticated',
-      context: {
-        transport: 'embed-cookie',
-        authorizationClass: 'full-session',
-      },
-    });
   });
 
-  it('probes only after an invalid Workshop iframe credential and then starts Cookie OAuth', async () => {
+  it('starts ordinary Workshop iframe OAuth without probing before storage authorization', async () => {
     const harness = createHarness();
+    harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
-
-    facade.startLogin('settings', {
-      returnTo: '/workshop/drafts/active?tab=assets#entry',
-    });
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await flushMicrotasks();
-
-    expect(harness.readSession).toHaveBeenCalledTimes(1);
-    expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
-    expect(harness.navigatePopup).toHaveBeenCalledWith(
-      harness.popup,
-      DISCORD_AUTHORIZE_URL,
-    );
-    expect(harness.createDiscordStart).toHaveBeenCalledWith({
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/workshop/drafts/active?tab=assets#entry',
-      requestId: 'r'.repeat(32),
-      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }, expect.any(AbortSignal));
+    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ surface: 'embed', mode: 'popup' }));
     expect(results).toEqual([]);
-    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
   });
 
   it('uses the verified external relay after the Workshop Cookie preflight without reserving a popup', async () => {
@@ -1134,8 +1078,7 @@ describe('browser Auth facade characterization', () => {
 
     expect(harness.readSession).toHaveBeenCalledTimes(1);
     expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
     expect(harness.createExternalAttempt).toHaveBeenCalledWith(
       '/workshop/drafts/active',
       DAOYUAN_WIKI_LEGAL_VERSION,
@@ -1189,9 +1132,9 @@ describe('browser Auth facade characterization', () => {
         reason: 'cookie-roundtrip-missed',
       },
     });
-    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
     expect(harness.createExternalAttempt).not.toHaveBeenCalled();
-    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });
 
   it('does not fall back to a Workshop popup after a verified external attempt fails', async () => {
@@ -1225,13 +1168,12 @@ describe('browser Auth facade characterization', () => {
         reason: 'unauthorized',
       },
     });
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(harness.createDiscordStart).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });
 
   it('stops before OAuth on explicit Cookie unavailability and does not cache it', async () => {
     const harness = createHarness();
+    harness.setExternalBridge({ bridgeId: 'bridge', parent: {}, targetOrigin: 'tauri://localhost' });
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.probeEmbedCookie.mockResolvedValue({
       kind: 'failure',
@@ -1258,8 +1200,8 @@ describe('browser Auth facade characterization', () => {
         actions: ['open-top-level-workshop'],
       },
     });
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(harness.closePopup).toHaveBeenCalledWith(harness.popup);
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.continuation).toBeUndefined();
 
     harness.popup.closed = false;
     facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
@@ -1271,6 +1213,7 @@ describe('browser Auth facade characterization', () => {
 
   it('preserves a probe failure classification and never starts OAuth', async () => {
     const harness = createHarness();
+    harness.setExternalBridge({ bridgeId: 'bridge', parent: {}, targetOrigin: 'tauri://localhost' });
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     harness.probeEmbedCookie.mockResolvedValue({
       kind: 'failure',
@@ -1295,7 +1238,7 @@ describe('browser Auth facade characterization', () => {
         reason: 'unsupported-schema',
       },
     });
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });
 
   it('selects a bound DPoP consumer only after a fresh session miss and explicit Cookie miss', async () => {
@@ -1543,26 +1486,18 @@ describe('browser Auth facade characterization', () => {
     expect(harness.getDpopState().credential).toBeNull();
   });
 
-  it('fails closed when an ordinary Wiki iframe has no prepared consumer plan', async () => {
+  it('cancels a pending Storage Access grant before it can navigate a replaced login', async () => {
     const harness = createHarness();
-    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    const { facade, results } = startFacade(harness, 'wiki-iframe');
-
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    harness.setEmbedded(true);
+    const storage = deferred<StorageAccessResult>();
+    harness.storageAccessRequest.mockReturnValue(storage.promise);
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    facade.startLogin('prompt');
+    facade.cancelLogin();
+    storage.resolve({ attempted: true, granted: true });
     await flushMicrotasks();
-
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: {
-        stage: 'capability-probe',
-        reason: 'unexpected-http-status',
-      },
-    });
-    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
-    expect(harness.reservePopup).not.toHaveBeenCalled();
-    expect(harness.navigatePopup).not.toHaveBeenCalled();
-    expect(harness.createDpopKey).not.toHaveBeenCalled();
-    expect(harness.createDpopAttempt).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.phase).toBe('cancelled');
   });
 
   it('adds a fresh proof only to the fixed consumer request and drops it on logout', async () => {
@@ -2089,6 +2024,6 @@ describe('browser Auth facade characterization', () => {
         reason: 'invalid-request',
       },
     });
-    expect(harness.assign).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });
 });

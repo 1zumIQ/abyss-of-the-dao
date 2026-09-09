@@ -11,9 +11,15 @@ import {
 import {
   AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  DAOYUAN_WIKI_LEGAL_VERSION,
+  EXTERNAL_AUTH_HOST_SOURCE,
   decodeDiscordAuthStartRequest,
+  decodeEmbedCookieProbeRequest,
+  decodeExternalAuthOpenRequest,
   encodeAuthSessionBroadcast,
-  encodeDiscordAuthStartResponse,
+  encodeExternalAuthAttemptCreateResponse,
+  encodeExternalAuthAttemptResultResponse,
+  encodeExternalAuthHostCapability,
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
@@ -121,14 +127,46 @@ function probeResponse(data: Parameters<typeof encodeEmbedCookieProbeResponse>[0
   });
 }
 
-const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize?state=consented';
+function captureSubmittedStarts() {
+  const requests: Array<NonNullable<ReturnType<typeof decodeDiscordAuthStartRequest>>> = [];
+  vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+    expect(this.method).toBe('post');
+    expect(new URL(this.action).pathname).toBe('/api/auth/discord/start');
+    expect(this.target).toBe('_blank');
+    const request = decodeDiscordAuthStartRequest(JSON.parse(String(new FormData(this).get('request'))));
+    if (!request) throw new Error('Expected a current Discord start form');
+    requests.push(request);
+  });
+  return requests;
+}
 
-function discordStartResponse(): Response {
-  return new Response(JSON.stringify(encodeDiscordAuthStartResponse({
-    authorizeUrl: DISCORD_AUTHORIZE_URL,
-  })), {
-    status: 201,
-    headers: { 'Content-Type': 'application/json' },
+const EXTERNAL_ATTEMPT_ID = 'a'.repeat(32);
+const EXTERNAL_BRIDGE_ID = 'b'.repeat(32);
+
+function externalStartUrl() {
+  return `${window.location.origin}/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fworkshop%2Fconfigurations&attemptId=${EXTERNAL_ATTEMPT_ID}`;
+}
+
+function externalAttemptResponse() {
+  return Response.json(encodeExternalAuthAttemptCreateResponse({
+    attemptId: EXTERNAL_ATTEMPT_ID,
+    pollSecret: 's'.repeat(43),
+    expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    startUrl: externalStartUrl(),
+  }), { status: 201 });
+}
+
+function advertiseExternalHost() {
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', {
+      data: encodeExternalAuthHostCapability({
+        source: EXTERNAL_AUTH_HOST_SOURCE,
+        type: 'external-auth-capability',
+        bridgeId: EXTERNAL_BRIDGE_ID,
+      }),
+      source: window.parent,
+      origin: 'tauri://localhost',
+    }));
   });
 }
 
@@ -171,6 +209,7 @@ describe('WorkshopHeader', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     if (originalParentDescriptor) {
       Object.defineProperty(window, 'parent', originalParentDescriptor);
     }
@@ -451,20 +490,12 @@ describe('WorkshopHeader', () => {
       '',
       '/workshop/configurations?entry=entry-1#details',
     );
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => (
-      String(input) === '/api/auth/discord/start'
-        ? discordStartResponse()
-        : sessionResponse({ authenticated: false })
-    ));
+    const requests = captureSubmittedStarts();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/auth/session') return sessionResponse({ authenticated: false });
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
     vi.stubGlobal('fetch', fetchMock);
-    const popup = {
-      closed: false,
-      close: vi.fn(),
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    };
-    const openMock = vi.fn().mockReturnValue(popup);
-    vi.stubGlobal('open', openMock);
 
     await act(async () => {
       renderHeader();
@@ -490,22 +521,13 @@ describe('WorkshopHeader', () => {
       .not.toBeInTheDocument();
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(openMock.mock.calls[0]?.[0]).toBe('');
-    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledWith(
-      DISCORD_AUTHORIZE_URL,
-    ));
-    const startCall = fetchMock.mock.calls.find(
-      ([input]) => String(input) === '/api/auth/discord/start',
-    );
-    const startRequest = decodeDiscordAuthStartRequest(JSON.parse(
-      String(startCall?.[1]?.body),
-    ));
-    expect(startRequest).toMatchObject({
+    expect(requests).toEqual([expect.objectContaining({
       surface: 'settings',
       mode: 'popup',
       returnTo: '/workshop/configurations?entry=entry-1#details',
-    });
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    })]);
+    expect(screen.getByRole('button', { name: '已完成授权，继续' })).toBeEnabled();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       credentials: 'include',
       cache: 'no-store',
@@ -590,129 +612,110 @@ describe('WorkshopHeader', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
-  it('probes the current embed attempt before navigating the reserved OAuth popup', async () => {
+  it('waits for the current native Cookie probe before opening the verified external host', async () => {
     embedWindow();
-    const challenge = 'p'.repeat(43);
-    const popup = {
-      closed: false,
-      close: vi.fn(),
-      focus: vi.fn(),
-      location: { replace: vi.fn() },
-    };
-    const openMock = vi.fn().mockReturnValue(popup);
+    const requests = captureSubmittedStarts();
+    let confirmProbe: ((response: Response) => void) | undefined;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === '/api/auth/session') {
         return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
       }
-      if (String(input) === '/api/auth/discord/start') {
-        return discordStartResponse();
+      if (String(input) === '/api/auth/embed/cookie-probe') {
+        const request = decodeEmbedCookieProbeRequest(JSON.parse(String(init?.body)));
+        if (request?.operation === 'issue') {
+          return probeResponse({ operation: 'issued', challenge: 'p'.repeat(43) });
+        }
+        if (request?.operation === 'confirm') {
+          return new Promise<Response>((resolve) => { confirmProbe = resolve; });
+        }
       }
-      const body = JSON.parse(String(init?.body)) as {
-        data?: { operation?: string };
-      };
-      return body.data?.operation === 'issue'
-        ? probeResponse({ operation: 'issued', challenge })
-        : probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' });
+      if (String(input) === '/api/auth/embed/external/attempt') return externalAttemptResponse();
+      if (String(input) === '/api/auth/embed/external/attempt/result') {
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'pending' }));
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
     });
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('open', openMock);
-
-    await act(async () => {
-      renderHeader();
-    });
-    const desktopNavigation = screen.getByRole('navigation', {
-      name: '道渊工坊主导航',
-    });
-    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
+    await act(async () => { renderHeader(); });
+    advertiseExternalHost();
+    const navigation = screen.getByRole('navigation', { name: '道渊工坊主导航' });
+    fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
     const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
+    expect(login).toBeDisabled();
     acceptLegalConsent();
     fireEvent.click(login);
 
-    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledTimes(1));
-    expect(popup.location.replace).toHaveBeenCalledWith(DISCORD_AUTHORIZE_URL);
-    const startCall = fetchMock.mock.calls.find(
-      ([input]) => String(input) === '/api/auth/discord/start',
-    );
-    const startRequest = decodeDiscordAuthStartRequest(JSON.parse(
-      String(startCall?.[1]?.body),
-    ));
-    expect(startRequest).toMatchObject({
-      surface: 'embed',
-      mode: 'popup',
-      returnTo: '/workshop/configurations',
+    await waitFor(() => expect(confirmProbe).toBeDefined());
+    expect(window.parent.postMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await act(async () => {
+      confirmProbe?.(probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
     });
-    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
-      '/api/auth/session',
-      '/api/auth/session',
-      '/api/auth/session',
-      '/api/auth/embed/cookie-probe',
-      '/api/auth/embed/cookie-probe',
-      '/api/auth/discord/start',
-    ]);
+    expect(await screen.findByText(/已请求系统浏览器打开 Discord/u)).toBeInTheDocument();
+    const posted = vi.mocked(window.parent.postMessage).mock.calls[0];
+    expect(posted?.[1]).toBe('tauri://localhost');
+    expect(decodeExternalAuthOpenRequest(posted?.[0])).toMatchObject({
+      bridgeId: EXTERNAL_BRIDGE_ID,
+      href: externalStartUrl(),
+    });
+    expect(requests).toHaveLength(0);
   });
 
-  it('does not cache an unavailable embed Cookie capability across login attempts', async () => {
+  it('rechecks native Cookie availability with fresh consent after a failed host login attempt', async () => {
     embedWindow();
-    const challenge = 'u'.repeat(43);
-    const popups: Array<{
-      closed: boolean;
-      close: ReturnType<typeof vi.fn>;
-      focus: ReturnType<typeof vi.fn>;
-      location: { replace: ReturnType<typeof vi.fn> };
-    }> = [];
-    const openMock = vi.fn(() => {
-      const popup = {
-        closed: false,
-        close: vi.fn(),
-        focus: vi.fn(),
-        location: { replace: vi.fn() },
-      };
-      popups.push(popup);
-      return popup;
-    });
+    const requests = captureSubmittedStarts();
+    let cookieAvailable = false;
+    let confirmedProbes = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === '/api/auth/session') {
         return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
       }
-      const body = JSON.parse(String(init?.body)) as {
-        data?: { operation?: string };
-      };
-      return body.data?.operation === 'issue'
-        ? probeResponse({ operation: 'issued', challenge })
-        : probeResponse({ operation: 'confirmed', cookieRoundTrip: 'unavailable' });
+      if (String(input) === '/api/auth/embed/cookie-probe') {
+        const request = decodeEmbedCookieProbeRequest(JSON.parse(String(init?.body)));
+        if (request?.operation === 'issue') {
+          return probeResponse({ operation: 'issued', challenge: 'u'.repeat(43) });
+        }
+        if (request?.operation === 'confirm') {
+          confirmedProbes += 1;
+          return probeResponse({
+            operation: 'confirmed',
+            cookieRoundTrip: cookieAvailable ? 'available' : 'unavailable',
+          });
+        }
+      }
+      if (String(input) === '/api/auth/embed/external/attempt') return externalAttemptResponse();
+      if (String(input) === '/api/auth/embed/external/attempt/result') {
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'pending' }));
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
     });
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('open', openMock);
-
-    await act(async () => {
-      renderHeader();
-    });
-    const desktopNavigation = screen.getByRole('navigation', {
-      name: '道渊工坊主导航',
-    });
-    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
+    await act(async () => { renderHeader(); });
+    advertiseExternalHost();
+    const navigation = screen.getByRole('navigation', { name: '道渊工坊主导航' });
+    fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
     const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
     acceptLegalConsent();
     fireEvent.click(login);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      '当前酒馆环境无法保存 Workshop 登录状态',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('当前酒馆环境无法保存 Workshop 登录状态');
     expect(screen.queryByRole('link', {
       name: /在浏览器中继续使用 Workshop|在顶层打开当前 Workshop 页面/,
     })).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Workshop 页面地址' }))
-      .not.toBeInTheDocument();
-    expect(popups[0]?.location.replace).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox', { name: 'Workshop 页面地址' })).not.toBeInTheDocument();
+    expect(window.parent.postMessage).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(confirmedProbes).toBe(1);
 
+    cookieAvailable = true;
     acceptLegalConsent();
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
-    await waitFor(() => expect(openMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(fetchMock.mock.calls.filter(
-      ([input]) => String(input) === '/api/auth/embed/cookie-probe',
-    )).toHaveLength(4));
-    expect(popups[1]?.location.replace).not.toHaveBeenCalled();
-
+    expect(await screen.findByText(/已请求系统浏览器打开 Discord/u)).toBeInTheDocument();
+    expect(confirmedProbes).toBe(2);
+    expect(decodeExternalAuthOpenRequest(vi.mocked(window.parent.postMessage).mock.calls[0]?.[0]))
+      .toMatchObject({ href: externalStartUrl() });
+    expect(requests).toHaveLength(0);
   });
 
   it('keeps the Tavern badge next to the brand and projects close to the right-side navigation', () => {

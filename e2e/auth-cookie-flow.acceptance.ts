@@ -1,0 +1,183 @@
+import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { expect, test, type Page, type Request } from '@playwright/test';
+import { DAOYUAN_WIKI_LEGAL_VERSION, decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
+import { startCookieAuthFixture } from './fixtures/cookie-auth-server';
+
+for (const withoutOpener of [false, true]) {
+  test(`native cross-site iframe OAuth confirms a real session ${withoutOpener ? 'after returning without an opener' : 'with an opener'}`, async ({ browserName, context, page }, testInfo) => {
+    const fixture = await startCookieAuthFixture(withoutOpener);
+    const startRequests: Request[] = [];
+    const pageErrors: string[] = [];
+    let storageAccessAfterReload: boolean | null = null;
+    context.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/auth/discord/start') startRequests.push(request);
+    });
+    context.on('page', (opened) => opened.on('pageerror', (error) => pageErrors.push(error.message)));
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    try {
+      await page.goto(`${fixture.hostOrigin}/host`);
+      await expect(page).toHaveTitle('Cross-site auth host');
+      const embed = page.frameLocator('iframe[title="Wiki login"]');
+      const login = embed.getByRole('button', { name: '登录 Discord', exact: true });
+      await expect(login).toBeDisabled();
+      await embed.getByRole('checkbox', { name: '我已阅读并同意当前协议' }).check();
+      const iframe = page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!;
+      const initialStorageAccess = await iframe.evaluate(async () => (
+        typeof document.hasStorageAccess === 'function' ? document.hasStorageAccess() : null
+      ));
+      const opened = context.waitForEvent('page');
+      await login.click();
+      // A native Storage Access denial is recoverable with a fresh gesture.
+      const authorizeContinuation = embed.getByRole('button', { name: '继续 Discord 登录', exact: true });
+      await expect.poll(async () => (
+        context.pages().length > 1 || await authorizeContinuation.isVisible()
+      )).toBe(true);
+      const neededAuthorizationContinuation = await authorizeContinuation.isVisible();
+      if (neededAuthorizationContinuation) await authorizeContinuation.click();
+      const popup = await opened;
+      await expect(popup).toHaveTitle('Discord provider fixture');
+      expect(await popup.evaluate(() => {
+        const opener = window.opener as Window | null;
+        return opener !== null && opener !== opener.top;
+      })).toBe(!withoutOpener);
+      await expect(embed.getByRole('status')).not.toContainText('已登录：');
+
+      expect(startRequests).toHaveLength(1);
+      expect(startRequests[0]!.method()).toBe('POST');
+      expect(startRequests[0]!.isNavigationRequest()).toBe(true);
+      expect(startRequests[0]!.frame()).toBe(popup.mainFrame());
+      expect(startRequests[0]!.headers()['content-type']).toContain('application/x-www-form-urlencoded');
+      const start = fixture.evidence.find((entry) => entry.path === '/api/auth/discord/start')!;
+      expect(start).toMatchObject({ status: 303, origin: fixture.authOrigin });
+      const form = new URLSearchParams(start.body);
+      expect([...form.keys()]).toEqual(['request']);
+      expect(JSON.parse(form.get('request')!)).toMatchObject({
+        schemaVersion: 1,
+        data: { surface: 'embed', mode: 'popup', legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+          requestId: expect.stringMatching(/^[a-f0-9]{32}$/u) },
+      });
+      const authorize = new URL(start.location!);
+      const stateCookieName = start.setCookies.find((cookie) => cookie.startsWith('__Host-daoyuan-oauth-'))!.split('=')[0]!;
+      const stateCookie = (await context.cookies(fixture.authOrigin)).find((cookie) => cookie.name === stateCookieName);
+      expect(stateCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax' });
+      expect(stateCookie).not.toHaveProperty('partitionKey');
+
+      if (withoutOpener) {
+        expect(await popup.evaluate(() => window.opener === null)).toBe(true);
+        // Confirming too early must remain truthful and must not restart OAuth.
+        await embed.getByRole('button', { name: '已完成授权，继续', exact: true }).click();
+        await expect(embed.getByRole('status')).toContainText('尚未取得登录状态');
+        expect(startRequests).toHaveLength(1);
+      }
+      await popup.getByRole('link', { name: '授权 Discord' }).click();
+
+      if (withoutOpener || browserName === 'webkit') {
+        if (!withoutOpener) {
+          await expect.poll(() => fixture.evidence.some((entry) => entry.path === '/api/auth/embed/bootstrap' && entry.status === 204)).toBe(true);
+          await expect(embed.getByRole('status')).not.toContainText('已登录：');
+        }
+        await expect(popup.getByRole('heading', { name: 'Discord 已连接' })).toBeVisible();
+        await expect(popup.getByRole('button', { name: '返回原页面' })).toBeVisible();
+        await popup.getByRole('button', { name: '返回原页面' }).click();
+        await expect.poll(() => popup.isClosed()).toBe(true);
+        await page.bringToFront();
+        const confirm = embed.getByRole('button', { name: '已完成授权，继续', exact: true });
+        if (await confirm.isVisible()) await confirm.click();
+      }
+      await confirmIframeSession(page);
+      await expect(embed.getByRole('status')).toContainText('已登录：Browser Fixture');
+
+      const callback = fixture.evidence.find((entry) => entry.path === '/api/auth/discord/callback')!;
+      expect(callback.status).toBe(200);
+      expect(callback.cookie).toContain(`${stateCookieName}=${stateCookie!.value}`);
+      expect((await context.cookies(fixture.authOrigin)).some((cookie) => cookie.name === stateCookieName)).toBe(false);
+      const tokenRequest = fixture.providerRequests.find((request) => request.url.endsWith('/api/oauth2/token'))!;
+      const exchange = new URLSearchParams(tokenRequest.body);
+      expect(exchange.get('code')).toBe('fixture_authorization_code');
+      expect(createHash('sha256').update(exchange.get('code_verifier')!).digest('base64url'))
+        .toBe(authorize.searchParams.get('code_challenge'));
+      expect(fixture.evidence.some((entry) => (
+        entry.path === '/api/auth/session'
+        && decodeAuthSessionResponse(JSON.parse(entry.responseBody))?.authenticated === true
+      ))).toBe(true);
+      if (!withoutOpener && browserName === 'webkit') {
+        const bootstrap = fixture.evidence.find((entry) => entry.path === '/api/auth/embed/bootstrap')!;
+        expect(bootstrap.status).toBe(204);
+        const frame = page.frames().find((candidate) => candidate.url().startsWith(fixture.authOrigin))!;
+        const replay = await frame.evaluate(async (body) => (
+          await fetch('/api/auth/embed/bootstrap', {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body,
+          })
+        ).status, bootstrap.body);
+        expect(replay).toBe(401);
+      }
+      expect(startRequests).toHaveLength(1);
+      expect(fixture.errors).toEqual([]);
+      expect(pageErrors).toEqual([]);
+      const screenshotPath = testInfo.outputPath('authenticated-iframe.png');
+      await page.screenshot({ path: screenshotPath });
+      await testInfo.attach('authenticated-iframe', {
+        path: screenshotPath, contentType: 'image/png',
+      });
+
+      if (!withoutOpener) {
+        await test.step('retains native Storage Access permission through logout and reload, then opens OAuth in one click', async () => {
+          expect(await iframe.evaluate(() => document.hasStorageAccess())).toBe(true);
+          const logoutStatus = await iframe.evaluate(async () => (
+            await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+          ).status);
+          expect(logoutStatus).toBe(204);
+          await page.reload();
+          await expect(embed.getByRole('checkbox')).not.toBeChecked();
+          await expect(login).toBeDisabled();
+          const reloadedIframe = page.frames().find((frame) => frame.url().startsWith(fixture.authOrigin))!;
+          const sessionAfterLogout = await reloadedIframe.evaluate(async (): Promise<unknown> => (
+            await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+          ).json());
+          expect(decodeAuthSessionResponse(sessionAfterLogout)?.authenticated).toBe(false);
+          storageAccessAfterReload = await reloadedIframe.evaluate(() => document.hasStorageAccess());
+          await embed.getByRole('checkbox', { name: '我已阅读并同意当前协议' }).check();
+          const reopened = context.waitForEvent('page', { timeout: 8_000 });
+          await login.click();
+          // Do not click a denial continuation: the browser already granted this
+          // origin's Storage Access permission in the completed first attempt.
+          const nextPopup = await reopened;
+          await expect(nextPopup).toHaveTitle('Discord provider fixture');
+          await expect(authorizeContinuation).not.toBeVisible();
+          expect(startRequests).toHaveLength(2);
+          expect(startRequests[1]!.isNavigationRequest()).toBe(true);
+          expect(startRequests[1]!.frame()).toBe(nextPopup.mainFrame());
+          expect(fixture.evidence.filter((entry) => entry.path === '/api/auth/discord/start'))
+            .toEqual([expect.objectContaining({ status: 303 }), expect.objectContaining({ status: 303 })]);
+        });
+      }
+
+      expect(fixture.errors).toEqual([]);
+      expect(pageErrors).toEqual([]);
+      const evidencePath = testInfo.outputPath('native-cookie-flow-evidence.json');
+      await writeFile(evidencePath, JSON.stringify({
+        browser: browserName, authOrigin: fixture.authOrigin, hostOrigin: fixture.hostOrigin,
+        initialStorageAccess, neededAuthorizationContinuation, withoutOpener, storageAccessAfterReload,
+        requests: fixture.evidence.map(({ method, path, destination, status, cookie }) => ({
+          method, path, destination, status, hasCookie: cookie.length > 0,
+        })),
+      }, null, 2));
+      await testInfo.attach('native-cookie-flow-evidence', { path: evidencePath, contentType: 'application/json' });
+    } finally {
+      await fixture.stop();
+    }
+  });
+}
+
+async function confirmIframeSession(page: Page) {
+  const frame = page.frames().find((candidate) => candidate.url().includes('/embed/applause'))!;
+  await expect.poll(async () => {
+    const body = await frame.evaluate(async (): Promise<unknown> => {
+      const response = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
+      return response.json();
+    });
+    return decodeAuthSessionResponse(body)?.authenticated;
+  }).toBe(true);
+}

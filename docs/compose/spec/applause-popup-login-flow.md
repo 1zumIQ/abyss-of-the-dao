@@ -1,102 +1,169 @@
 ---
 feature: applause-popup-login-flow
-status: delivered
-updated: 2026-08-07
-branch: codex/fix-applause-popup-flow
-commits: caff367bb12f5785b635056abb533ecafd14db06..f5dfea4698e520dde7d995febe3b6a9532dc9128
+status: in-progress
+updated: 2026-09-09
+branch: codex/safari-webkit-auth-flow
 ---
 
-# Applause Popup Login Flow
+# Safari / WebKit Cookie Login Flow
 
 ## Report
 
-**What was built** — The browser Wiki embed consumer flow now finishes its
-Session, existing credential, and embed Cookie capability checks before it
-exposes “使用 Discord 登录”. The resulting in-memory popup plan is scoped to the
-consumer, surface, return path, and browser capability, bounded by the existing
-10-second preflight timeout, and invalidated when the request is cancelled,
-replaced, completed, or otherwise becomes stale.
-
-The user click consumes that plan with one synchronous
-`window.open(finalStartUrl, ...)` call. It never reserves `about:blank` for this
-flow. A null return value is treated as an unavailable `WindowProxy`, not proof
-that navigation failed, so the existing bounded Session polling and
-BroadcastChannel result path remains active. No server route, OAuth protocol,
-Cookie/grant contract, Workshop flow, or DPoP protocol was changed.
-
-**Verification** — `git diff --check` passed. The implementation commit's
-pre-commit verification completed all 41 affected tasks, including 205 auth
-tests (45 facade tests), 1,403 Wiki tests (48 auth composition tests and 3
-applause embed integration tests), typechecks, lint, and module-boundary
-validation. The unrelated lore search test that fluctuated during the first
-concurrent run passed 27/27 in isolation and passed in the final full run.
-`pnpm --filter @daoyuan/wiki build:cloudflare` and
-`pnpm --filter @daoyuan/wiki build:vercel` both completed successfully; the
-Vercel build generated all 9,060 static pages. A fresh independent review of
-the recorded commit range reported no critical or non-critical findings.
-
-**Journey log**
-
-- The supplied HAR contained Session and Cookie-probe traffic but no
-  `/api/auth/discord/start`, locating the failure before the OAuth server.
-- Comparing the working Vercel behavior with the shared client exposed a
-  fragile blank-window reservation followed by asynchronous `WindowProxy`
-  navigation; the fix therefore stayed client-side instead of adding a BFF.
-- The first review found three reachable gaps: an old-flow fallback, stale
-  prepared plans after external authorization, and an unbounded preflight.
-- The final state fails closed without a prepared plan, owns and cancels the
-  preflight, and invalidates it when Session or relevant DPoP state completes.
-- A fresh final review confirmed the narrow protocol-preserving scope and all
-  requested popup semantics.
-
 ## [S1] Problem
 
-The `daoyuan-applause` consumer login opens a blank reserved popup, performs fresh
-session and embed Cookie capability requests asynchronously, and then navigates
-the retained `WindowProxy` to Discord OAuth. In the vinext/Cloudflare runtime,
-an embedded browser context can successfully create the window while returning
-an absent or no-longer-usable handle. The supplied HAR contains the session and
-Cookie probe requests but no `/api/auth/discord/start` request, proving the flow
-stops before the OAuth server is reached. The Vercel build happens to preserve
-the handle for this sequence; the shared client implementation must not depend
-on that environment-specific behavior.
+Wiki/applause and Workshop browser embeds have three connected login defects:
+
+- Cookie preflight runs before the login click and disables login when Cookies
+  are initially blocked. The Storage Access request remains behind that disabled
+  action, so Safari cannot grant the access needed to pass the preflight.
+- Reserving a blank popup, then asynchronously navigating its saved WindowProxy,
+  fails when the host opens a window without returning a usable handle.
+- The JSON OAuth-start fetch writes an unpartitioned SameSite=Lax state Cookie
+  in the iframe's request context. The top-level callback needs that Cookie in
+  its own context; an embed-only partitioned Cookie capability does not prove it
+  can complete OAuth.
+
+The August 7 fix addressed the popup handle defect but accidentally made Storage
+Access unreachable. The August 26 consent change restored asynchronous popup
+navigation. The repair must treat gesture, consent, navigation, and final session
+confirmation as one flow, while preserving the supported external-host protocol.
 
 ## [S2] Design
 
-Treat the browser-based Wiki embed consumer Cookie login as two explicit
-client-side phases within one short-lived auth request:
+### Gesture, consent, and navigation
 
-1. Before the prompt exposes “使用 Discord 登录”, validate the current Session,
-   refresh any existing consumer credential, probe the embed Cookie round trip,
-   and select the existing Cookie popup plan. Keep the prepared plan only in
-   facade memory and bind it to the exact consumer policy, Wiki embed surface,
-   return path, and absence of an external-browser bridge. Dismissing, replacing,
-   completing, changing surface, or stopping the flow invalidates it; a later
-   auth request probes again.
-2. On the actual login-button click, consume that prepared plan. For a browser
-   popup Cookie plan, synchronously construct the complete same-origin OAuth
-   start URL and make exactly one `window.open(finalStartUrl, ...)` call. Do not
-   reserve `about:blank` and do not navigate a retained handle after async work.
-3. A missing popup handle is not proof that navigation was blocked. Continue the
-   existing result wait using bounded Session polling and the same-origin result
-   `BroadcastChannel`. Use a non-null handle only for best-effort focus, close,
-   closed-state observation, and exact `postMessage` source validation.
+Wiki settings, Wiki/applause prompts, and Workshop use the existing shared auth
+facade and legal-consent components. Consent starts unchecked and binds the
+current legal version to each new OAuth attempt. It is never persisted or
+inferred from an existing Discord session.
 
-Keep the current policy decisions, Storage Access request, popup callback,
-direct-start fallback, external-browser/DPoP flows, URLs, request and response
-schemas, Cookie/grant semantics, polling deadlines, and user-visible success
-behavior unchanged.
+Ordinary browser embeds can start Cookie login without first proving an embed
+Cookie round trip. Initial session reads remain useful; a negative Cookie probe
+must not hide or disable the Storage Access action. Remove the obsolete prepared
+consumer plan and its readiness lifecycle rather than maintaining parallel flows.
+
+On a confirmed login click, call Storage Access directly in the trusted gesture.
+When granted, immediately submit the native OAuth POST form inside the native
+Storage Access promise's fulfillment handler. The adapter reports the result to
+the facade in that handler; an async wrapper followed by a second promise hop
+must not move navigation outside WebKit's preserved gesture. No session, Cookie
+probe, or other network wait intervenes.
+When the API is absent or access was already granted, navigate immediately.
+When a request is denied, retain the current in-memory attempt and show an
+explicit “继续 Discord 登录” action: its fresh click submits the form without
+repeating the failed storage request. This permits first-party authorization
+before a later attempt to grant embed access. Cancellation or replacement drops
+this continuation and its consent; every new login requires fresh consent.
+
+The chosen UX prioritizes one login click when storage authorization succeeds.
+It can discover that embed storage remains unusable only after OAuth completes.
+Do not change this into a mandatory probe-and-second-click success path.
+
+Use a native form POST to the existing same-origin `/api/auth/discord/start`,
+targeting `_blank` with `rel="opener"` for popups and `_self` for top-level
+redirects. No blank reservation, retained WindowProxy navigation, or async fetch
+may stand between the gesture and this navigation. The adapter owns native DOM
+submission; UI components invoke facade actions. Preserve the existing choice
+of top-level redirect versus popup, return paths, and pending-redirect recovery.
+
+WebKit explicitly preserves the gesture after a granted Storage Access request,
+but an explicit denial consumes it. The continuation ordering follows
+[WebKit's Storage Access API documentation](https://webkit.org/blog/11545/updates-to-the-storage-access-api/).
+
+### HTTP and result contracts
+
+The existing OAuth-start operation accepts a second HTTP representation:
+`application/x-www-form-urlencoded` with exactly one `request` field containing
+the existing versioned JSON request. Reuse its decoder, current legal-version
+validation, same-origin write attestation, return-path validation, PKCE, and state
+creation. Bound both encoded and decoded bytes and reject duplicate fields,
+malformed payloads, and unknown versions. Popup forms require a request ID.
+
+Valid form starts return HTTP 303 to Discord and set the existing unpartitioned
+OAuth state Cookie in a top-level navigation context. Existing JSON clients keep
+their HTTP 201 response and schema. Ordinary GET starts remain rejected; only
+existing server-created external/DPoP attempts use GET. Form failures use the
+existing server-owned browser response presentation with a readable error.
+
+Current popup result messages add an optional request ID, copied from verified
+OAuth state, without changing the envelope version. Existing v2 readers strip
+unknown fields; new readers retain current and shipped legacy result shapes.
+An unbound popup result is accepted only with exact auth origin, matching surface,
+the active random request ID, and a valid other Window source. Legacy results
+without that ID still require an already-bound popup source. BroadcastChannel
+retains its existing outer request ID. Correlation never substitutes for grant
+validation or final authenticated session confirmation.
+
+### Completion and recovery inside the embed
+
+Reuse the current one-time grant bootstrap, Storage Access session adoption,
+fallback synchronization, and fresh session reads. A provider callback or
+successful form submission alone never marks the iframe authenticated. Existing
+flow generation, cancellation, duplicate-result handling, and bounded deadlines
+apply to all continuations. Missing WindowProxy does not mean popup-blocked or
+user-cancelled; session polling remains available without a handle.
+
+Keep opener messaging and BroadcastChannel as best-effort result transports.
+An embed callback remains open until its opener confirms a real session and
+closes it, or the user explicitly returns. Delivering a grant alone must not
+remove the first-party interaction opportunity needed by Storage Access recovery.
+BroadcastChannel is storage-partitioned, so posting without an opener does not
+prove delivery. Keep the callback completion page open in that case and expose
+an explicit return/close action. After returning, an “已完成授权，继续” action in
+the original login surface obtains a fresh Storage Access gesture and reuses
+session adoption/confirmation for the same attempt; it does not start OAuth
+again. Failed confirmation keeps a truthful retryable state. Recovery does not
+send the user to a standalone Workshop settings page.
+
+Verified external-browser hosts retain their current capability probing, server
+attempt relay, DPoP consumer rules, and scope restrictions. Unsupported native
+Cookie storage continues to fail explicitly. Browser Cookie attempts and native
+capability evidence must not be conflated or fabricated.
+
+### Verification and ownership
+
+Keep auth behavior in `@daoyuan/auth`, auth HTTP authority in Wiki, and each app's
+existing UI adapters. Reuse shared account-settings/legal components. Do not add
+a coordinator framework, result relay service, new auth transport, or new
+dependency for this repair. Remove superseded client paths and amend the legal
+consent and auth architecture documents that currently prescribe them.
+
+Regression coverage proves: initially blocked but grantable storage; gesture
+preservation with no intervening network wait; denial followed by a fresh click;
+current consent and replacement/cancellation; top-level POST/state Cookie/303
+behavior; no WindowProxy dependency; correlated and rejected result messages;
+no-opener completion and manual session confirmation; and unchanged external
+relay/DPoP behavior. Assert public behavior and HTTP/message/storage boundaries.
+
+Use a real browser with a local OAuth-provider fixture for native form navigation
+and Cookie context. Stub the provider and temporary persistence only where
+required; do not add deployed test APIs. Record separately what is proven in
+automated WebKit, ordinary iOS Safari, and native TauriTavern; mocked SAA or a
+temporarily changed native Cookie configuration is not device verification.
+The isolated Chromium/WebKit Cookie-flow suite is part of the existing auth
+verification command and local pre-push verification, including permission
+reuse after real logout and reload. Its browser prerequisites are the installed
+Playwright Chromium and WebKit engines (`pnpm exec playwright install chromium webkit`).
+Run focused tests, required boundary/type/lint checks, full checks, and both
+Cloudflare and Vercel builds. Independent review follows completed verification
+and separately assesses spec compliance, correctness, consistency, and whether
+every added abstraction/state is justified.
 
 ## [S3] Out of Scope
 
-- No BFF, new route, server protocol, OAuth state, Cookie, Redis, or deployment
-  configuration changes.
-- No broad rewrite of full-session settings login or Workshop's separate
-  `probe-on-login` compatibility path.
-- No browser- or provider-specific user-agent branches.
+- Native TauriTavern CHIPS/WebsiteDataStore initialization; the independent
+  TauriTavern repository is explicitly excluded by the user.
+- Cookie attributes, session/grant lifetimes, OAuth scopes, roles, Redis schemas,
+  alternate credentials, and new server result-relay protocols.
+- Legacy widget/CDN URL or DNS failures, unrelated CSP report-only monitoring,
+  browser-specific user-agent branches, production deployment, and CDN release.
 
 ## Tasks
 
-- [x] T1: Add facade and Wiki integration regressions for prepared consumer login — acceptance: capability probing finishes before the login action is shown, the action issues one popup call containing the final start URL, and no blank-popup navigation API is used (covers: S2)
-- [x] T2: Refactor the consumer preflight and popup launch into cohesive reusable facade operations — acceptance: a prepared Cookie plan opens synchronously from the login click, null handles remain in the waiting flow, and existing Session/BroadcastChannel completion still succeeds (covers: S2; depends: T1)
-- [x] T3: Verify the affected auth package and Wiki composition — acceptance: targeted tests, relevant typechecks, and the provider build boundary complete successfully with recorded results (covers: S2; depends: T2)
+- [x] T1: Capture browser-login regressions — acceptance: focused tests fail for unreachable Storage Access and top-level POST/result correlation before the repair, while existing consent/external-host contracts remain represented (covers: S2)
+- [x] T2: Add the native POST representation and correlated callback — acceptance: valid form requests set OAuth state and redirect with 303; invalid/foreign/obsolete requests fail; shipped JSON and result readers remain compatible (covers: S2; depends: T1)
+- [x] T3: Consolidate Cookie navigation and session continuation in the facade — acceptance: grantable storage reaches OAuth without async preflight, denial uses a fresh gesture, unbound popup completion is correlated, final success requires a real session, and cancellation/deadlines and external-host behavior survive (covers: S2; depends: T1)
+- [x] T4: Connect the existing Wiki and Workshop login UI — acceptance: consent stays explicit, both continuation actions work in the original surface, and obsolete prepared-login gating is removed (covers: S2; depends: T3)
+- [x] T5: Verify browser behavior and reconcile owning documentation — acceptance: real form/redirect/Cookie behavior and fallback interaction have recorded browser evidence, with precise device limits and no contradictory active login instructions (covers: S2; depends: T2, T3, T4)
+- [x] T6: Complete repository verification — acceptance: focused suites, boundaries, full checks, and both provider builds finish with recorded results (covers: S2; depends: T5)
+- [ ] T7: Independently review and finalize delivery — acceptance: all critical findings are resolved and reverified, complexity is explicitly reviewed, and this document records the reviewed range and final evidence (covers: S2; depends: T6)

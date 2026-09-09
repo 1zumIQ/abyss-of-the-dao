@@ -191,8 +191,17 @@ export type BrowserAuthSnapshot = Readonly<{
     generation: number;
     phase: AuthFlowPhase;
     notice?: string;
+    continuation?: 'authorize' | 'confirm-session';
   }>;
 }>;
+
+export function isBrowserAuthLoginPending(flow: BrowserAuthSnapshot['flow']): boolean {
+  return flow.phase === 'probing'
+    || flow.phase === 'authorizing'
+    || flow.phase === 'waiting-result'
+    || flow.phase === 'establishing-session'
+    || flow.phase === 'verifying-session';
+}
 
 export type BrowserAuthConsumerResult =
   | Readonly<{
