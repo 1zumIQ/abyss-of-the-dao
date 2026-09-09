@@ -17,7 +17,8 @@ import {
 } from './route-runtime-boundaries';
 
 const temporaryRoots: string[] = [];
-const reactMarkdownRuntime = 'github.com/remarkjs/react-markdown';
+const markdownClientModule = '[project]/apps/wiki/src/Markdown.tsx';
+const sharedClientModule = '[project]/apps/wiki/src/Shared.tsx';
 const preferencesUiBarrel =
   '[project]/apps/wiki/src/modules/catalog/preferences/ui/index.ts';
 const runtimeChrome =
@@ -79,6 +80,66 @@ describe('Wiki production route runtime boundaries', () => {
     expect(() => verifyWikiRouteRuntimeBoundaries(missingRoot)).toThrow(
       WikiRouteRuntimeBoundaryError,
     );
+  });
+
+  it('follows runtime package edges instead of emitted diagnostic text', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+    });
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).not.toThrow();
+
+    writeSource(appRoot, '../../packages/ui/src/markdown.tsx', 'export const Markdown = () => null;');
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot))
+      .toThrow('/[version]/lore/[category]/[entry] must retain');
+  });
+
+  it('rejects a transitive runtime import added to a directory client entry', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+    });
+    writeSource(appRoot, 'src/Shared.tsx', "export { Markdown } from '@fixture/ui/markdown';");
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot))
+      .toThrow('/[version]/fortunes must not include');
+  });
+
+  it('excludes type-only and lazy imports from initial client reachability', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+    });
+    writeSource(appRoot, 'src/Shared.tsx', [
+      "export type { Markdown } from '@fixture/ui/markdown';",
+      "export const loadMarkdown = () => import('@fixture/ui/markdown');",
+    ].join('\n'));
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).not.toThrow();
+  });
+
+  it('follows generated runtime modules when TypeScript resolves their declarations', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+    });
+    const uiRoot = path.resolve(appRoot, '../../packages/ui/src');
+    writeSource(uiRoot, 'markdown.tsx', "export { default as Markdown } from './generated.mjs';");
+    writeSource(uiRoot, 'generated.d.mts', 'export default function Markdown(): unknown;');
+    writeSource(uiRoot, 'generated.mjs', "export { default } from 'react-markdown';");
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).not.toThrow();
+  });
+
+  it('fails closed when an emitted project client entry cannot be analyzed', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+    });
+    rmSync(path.join(appRoot, 'src/Markdown.tsx'));
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(/Missing.*client.*graph/u);
   });
 
   it('rejects migration page references outside their owning route', () => {
@@ -177,10 +238,19 @@ function writeBuild({
   migrateClientModules?: readonly string[];
   rootChunkSource?: string;
 }): string {
-  const appRoot = mkdtempSync(path.join(tmpdir(), 'wiki-route-runtime-'));
-  temporaryRoots.push(appRoot);
+  const repositoryRoot = mkdtempSync(path.join(tmpdir(), 'wiki-route-runtime-'));
+  temporaryRoots.push(repositoryRoot);
+  const appRoot = path.join(repositoryRoot, 'apps', 'wiki');
+  writeSource(appRoot, 'tsconfig.json', JSON.stringify({ compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler' }, include: ['src'] }));
+  writeSource(appRoot, 'src/Shared.tsx', 'export const Shared = () => null;');
+  writeSource(appRoot, 'src/Markdown.tsx', "export { Markdown } from '@fixture/ui/markdown';");
+  writeSource(repositoryRoot, 'packages/ui/package.json', JSON.stringify({ name: '@fixture/ui', exports: { './markdown': './src/markdown.tsx' } }));
+  writeSource(repositoryRoot, 'packages/ui/src/markdown.tsx', "export { default as Markdown } from 'react-markdown';");
+  for (const clientModule of [preferencesUiBarrel, runtimeChrome, domainMigrationImport]) {
+    writeSource(repositoryRoot, clientModule.replace('[project]/', ''), 'export const Component = () => null;');
+  }
   writeChunk(appRoot, 'static/chunks/shared.js', rootChunkSource);
-  writeChunk(appRoot, 'static/chunks/markdown.js', reactMarkdownRuntime);
+  writeChunk(appRoot, 'static/chunks/markdown.js', 'minified renderer without diagnostics');
   writeClientManifest(appRoot, '[version]/fortunes/page', fortuneChunks);
   writeClientManifest(appRoot, '[version]/lore/page', loreIndexChunks);
   writeClientManifest(
@@ -213,7 +283,9 @@ function writeClientManifest(
   appRoot: string,
   route: string,
   chunks: readonly string[],
-  clientModules: readonly string[] = [],
+  clientModules: readonly string[] = chunks.includes('static/chunks/markdown.js')
+    ? [sharedClientModule, markdownClientModule]
+    : [sharedClientModule],
 ): void {
   const pathname = path.join(
     appRoot,
@@ -236,4 +308,10 @@ function writeClientManifest(
         })
       };`,
   );
+}
+
+function writeSource(root: string, relative: string, source: string): void {
+  const pathname = path.join(root, relative);
+  mkdirSync(path.dirname(pathname), { recursive: true });
+  writeFileSync(pathname, source);
 }

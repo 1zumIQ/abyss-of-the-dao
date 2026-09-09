@@ -3,14 +3,13 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
+import { buildImportGraph, type ImportGraph } from '@daoyuan/verification/module-boundaries/graph';
+
 const clientReferenceManifestSchema = z.object({
   clientModules: z.record(z.string(), z.unknown()),
   entryJSFiles: z.record(z.string(), z.array(z.string())),
 }).passthrough();
 
-const REACT_MARKDOWN_RUNTIME_MARKER = Buffer.from(
-  'github.com/remarkjs/react-markdown',
-);
 const PREFERENCES_UI_BARREL_CLIENT_MODULE =
   '[project]/apps/wiki/src/modules/catalog/preferences/ui/index.ts';
 const RUNTIME_CHROME_CLIENT_MODULE =
@@ -79,6 +78,7 @@ const preferencesUiClientReferenceExpectations = [
 export type WikiRouteRuntimeMeasurement = Readonly<{
   pathname: string;
   initialChunkCount: number;
+  /** Static source reachability from emitted client entries, not tree-shaken byte size. */
   includesReactMarkdown: boolean;
 }>;
 
@@ -108,8 +108,14 @@ export function readWikiRouteRuntimeBoundaryReport(
   distDir = '.next',
 ): WikiRouteRuntimeBoundaryReport {
   const buildRoot = resolveProjectLocalBuildRoot(appRoot, distDir);
+  const repositoryRoot = path.resolve(appRoot, '../..');
+  const graph = buildImportGraph({
+    projectRoot: repositoryRoot,
+    tsconfigPath: path.resolve(appRoot, 'tsconfig.json'),
+    sourceRoots: [path.resolve(appRoot, 'src'), 'packages'],
+  });
   const routes = routeRuntimeExpectations.map((expectation) => (
-    readRouteRuntimeMeasurement(buildRoot, expectation)
+    readRouteRuntimeMeasurement(buildRoot, expectation, graph)
   ));
   return Object.freeze({
     routes: Object.freeze(routes),
@@ -151,7 +157,7 @@ export function formatWikiRouteRuntimeBoundaryReport(
   report: WikiRouteRuntimeBoundaryReport,
 ): string {
   return [
-    'Wiki production route runtime boundaries:',
+    'Wiki production route runtime boundaries (emitted client-entry dependency reachability):',
     `- root layout forbidden dependencies: ${
       report.rootLayoutForbiddenDependencies.length === 0
         ? 'none'
@@ -201,6 +207,7 @@ function readRootLayoutForbiddenDependencies(
 function readRouteRuntimeMeasurement(
   buildRoot: string,
   expectation: (typeof routeRuntimeExpectations)[number],
+  graph: ImportGraph,
 ): WikiRouteRuntimeMeasurement {
   const manifestPath = path.join(
     buildRoot,
@@ -210,19 +217,58 @@ function readRouteRuntimeMeasurement(
   );
   const manifest = parseClientReferenceManifest(manifestPath);
   const chunks = [...new Set(Object.values(manifest.entryJSFiles).flat())].sort();
-  const includesReactMarkdown = chunks.some((chunk) => {
+  for (const chunk of chunks) {
     const chunkPath = resolveBuildFile(buildRoot, chunk);
     if (!existsSync(chunkPath)) {
       throw new Error(`Next client chunk does not exist: ${chunkPath}`);
     }
-    return readFileSync(chunkPath).includes(REACT_MARKDOWN_RUNTIME_MARKER);
-  });
+  }
+  const includesReactMarkdown = clientEntriesReachReactMarkdown(
+    graph,
+    Object.keys(manifest.clientModules),
+  );
 
   return Object.freeze({
     pathname: expectation.pathname,
     initialChunkCount: chunks.length,
     includesReactMarkdown,
   });
+}
+
+// Production minification may remove react-markdown's diagnostic strings. Use
+// the build's client entry identities and the existing source import graph;
+// exclude lazy and type-only edges from this initial-runtime boundary.
+function clientEntriesReachReactMarkdown(
+  graph: ImportGraph,
+  clientModules: readonly string[],
+): boolean {
+  const pending = clientModules.flatMap((clientModule) => {
+    const identity = clientModule.replace(/ <module evaluation>$/u, '');
+    if (identity.startsWith('[project]/node_modules/')) return [];
+    if (!identity.startsWith('[project]/')) {
+      throw new Error(`Unsupported Next client module identity: ${identity}`);
+    }
+    return [path.resolve(graph.projectRoot, identity.slice('[project]/'.length))];
+  });
+  const visited = new Set<string>();
+  let reachesReactMarkdown = false;
+  while (pending.length > 0) {
+    const resolvedFile = pending.pop();
+    if (resolvedFile === undefined) continue;
+    // TypeScript resolves generated ESM imports to their adjacent declarations.
+    // Follow the corresponding runtime module, never silently discard the edge.
+    const file = resolvedFile.replace(/\.d\.([cm]?)ts$/u, '.$1js');
+    if (visited.has(file)) continue;
+    visited.add(file);
+    const node = graph.nodes.get(file);
+    if (!node) throw new Error(`Missing Wiki client source in import graph: ${file}`);
+    for (const edge of node.imports) {
+      if (edge.typeOnly || edge.dynamic) continue;
+      if (edge.specifier === 'react-markdown') reachesReactMarkdown = true;
+      if (edge.to !== null) pending.push(edge.to);
+    }
+  }
+  return reachesReactMarkdown;
 }
 
 function readPreferencesUiClientReferenceViolations(
