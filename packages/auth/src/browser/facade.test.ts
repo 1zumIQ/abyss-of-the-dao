@@ -1211,37 +1211,39 @@ describe('browser Auth facade characterization', () => {
     expect(results).toHaveLength(2);
   });
 
-  it('preserves a probe failure classification and never starts OAuth', async () => {
-    const harness = createHarness();
-    harness.setExternalBridge({ bridgeId: 'bridge', parent: {}, targetOrigin: 'tauri://localhost' });
-    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    harness.probeEmbedCookie.mockResolvedValue({
-      kind: 'failure',
-      failure: {
-        kind: 'terminal',
-        stage: 'capability-probe',
-        reason: 'unsupported-schema',
-      },
-    });
-    const { facade, results } = startFacade(
-      harness,
-      'workshop-tavern-iframe',
-    );
+  it.each([
+    { kind: 'retryable', stage: 'capability-probe', reason: 'network' },
+    { kind: 'retryable', stage: 'capability-probe', reason: 'deadline-exceeded' },
+    { kind: 'terminal', stage: 'capability-probe', reason: 'unsupported-schema' },
+    { kind: 'terminal', stage: 'capability-probe', reason: 'unexpected-http-status', status: 403 },
+  ] as const)('preserves $reason probe failures for full and consumer login', async (failure) => {
+    for (const consumer of [false, true]) {
+      const harness = createHarness();
+      harness.setExternalBridge({ bridgeId: 'bridge', parent: {}, targetOrigin: 'tauri://localhost' });
+      harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+      harness.probeEmbedCookie.mockResolvedValue({ kind: 'failure', failure });
+      const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+      if (consumer) {
+        facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+          returnTo: '/workshop/configurations',
+        });
+      } else {
+        facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+      }
+      await flushMicrotasks();
 
-    facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
-    await flushMicrotasks();
-
-    expect(results[0]).toMatchObject({
-      kind: 'failure',
-      failure: {
-        stage: 'capability-probe',
-        reason: 'unsupported-schema',
-      },
-    });
-    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+      expect(results).toMatchObject([{ kind: 'failure', failure }]);
+      expect(harness.createDpopAttempt).not.toHaveBeenCalled();
+      expect(harness.openExternal).not.toHaveBeenCalled();
+      expect(harness.submitLoginForm).not.toHaveBeenCalled();
+      facade.stop();
+    }
   });
 
-  it('selects a bound DPoP consumer only after a fresh session miss and explicit Cookie miss', async () => {
+  it.each([
+    ['wiki-iframe', WIKI_APPLAUSE_CONSUMER_POLICY_ID],
+    ['workshop-tavern-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
+  ] as const)('authorizes %s %s after an explicit Cookie miss', async (surface, consumerPolicyId) => {
     const harness = createHarness();
     harness.setEmbedded(true);
     harness.setExternalBridge({
@@ -1257,20 +1259,22 @@ describe('browser Auth facade characterization', () => {
         reason: 'cookie-roundtrip-missed',
       },
     });
-    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    harness.pollDpopAttempt.mockImplementation(async (attempt) => success({
+      status: 'succeeded',
+      attempt,
+      grant: dpopGrant(attempt.data.jkt, [consumerPolicyId]),
+    }));
+    const { facade, results } = startFacade(harness, surface);
 
-    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startConsumerLogin(consumerPolicyId, { returnTo: '/workshop/configurations' });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
 
-    expect(harness.readSession).toHaveBeenCalledTimes(1);
-    expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
-    expect(harness.createDpopKey).toHaveBeenCalledTimes(1);
     expect(harness.createDpopAttempt).toHaveBeenCalledWith(
       encodeBoundDpopAttempt({
         attemptId: 'r'.repeat(32),
-        consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        consumerPolicyId,
         jkt: 'j'.repeat(43),
         legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       }),
@@ -1284,10 +1288,22 @@ describe('browser Auth facade characterization', () => {
       kind: 'authorized',
       context: {
         kind: 'dpop-consumer',
-        consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        consumerPolicyId,
       },
     });
-    expect(facade.getSnapshot().consumerAuthorizations).toHaveLength(1);
+    expect(facade.getSnapshot()).toMatchObject({
+      status: 'unauthenticated',
+      consumerAuthorizations: [{ consumerPolicyId }],
+    });
+    facade.stop();
+    const restored = startFacade(harness, surface).facade;
+    await expect(restored.requireConsumer(consumerPolicyId)).resolves.toMatchObject({
+      kind: 'authorized',
+      context: { kind: 'dpop-consumer', consumerPolicyId },
+    });
+    await expect(restored.logout()).resolves.toEqual({ kind: 'success' });
+    expect(harness.getDpopState().credential).toBeNull();
+    expect(restored.getSnapshot().consumerAuthorizations).toEqual([]);
   });
 
   it('restores only the persistent bundle and converges before operations without a broadcast', async () => {

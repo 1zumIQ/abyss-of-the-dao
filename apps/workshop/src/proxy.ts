@@ -3,7 +3,8 @@ import { createWorkshopAccessProxy } from '@/modules/access/server';
 export const proxy = createWorkshopAccessProxy();
 
 export const config = {
-  // Public read handlers own their zone/error policy. Unknown API routes stay gated.
+  // Public reads own zone/error policy; registered artifact reads enter Proxy
+  // for the zone check, then delegate authentication to their handler.
   // Keep literal, bounded groups: Next statically reads these and vinext validates
   // their regex safety. src/proxy.test.ts checks both engines and classification.
   matcher: [
