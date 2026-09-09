@@ -990,8 +990,10 @@ API reference 识别。识别不调用历史 getter 或方法；这些对象没�
 
 新 bootstrap 在父页面用一条 frozen load record 共享同一身份的 controller load；completion 使用
 父页面 realm 的 Promise，独立脚本 iframe 可以等待同一次加载。冲突身份不能替换 bridge；成功后
-重新检查实际 runtime identity 再发布 API。失败或超时保留 rejected record，因为 import 未必已取消，
-后续尝试必须等待整页恢复。该记录只协调初始化，不构成 controller manager 或热替换机制。
+重新检查实际 runtime identity 再发布 API。每个加入的脚本也独立限制等待时间，避免最初的脚本
+iframe 被销毁后，其停止运行的计时器让新脚本永久等待。失败、超时或已失去发起 iframe 的
+不确定 load record 保持占用，因为 import 未必已取消，后续尝试必须等待整页恢复。
+该记录只协调初始化，不构成 controller manager 或热替换机制。
 
 `uninstall()` 立即令公共读取失效并拒绝新注册；若已有 mutation latch，runtime/API 与 owned bridge
 留在父页面，lifecycle 为 `disposing`，独立 controller bundle 也不能启动第二个 writer。既有 terminal

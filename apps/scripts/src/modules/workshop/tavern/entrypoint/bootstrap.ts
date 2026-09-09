@@ -129,6 +129,26 @@ async function waitForHostApi(
   throw new Error('DaoYuan Workshop controller did not become ready');
 }
 
+async function waitForPendingController(
+  completion: Promise<DaoyuanWorkshopRuntime>,
+): Promise<DaoyuanWorkshopRuntime> {
+  // The initiating iframe can disappear with its polling timers. Every joining
+  // runner needs its own deadline; the uncertain parent load must stay occupied.
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      completion,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          reject(new WorkshopRuntimeAdmissionError('incomplete'));
+        }, CONTROLLER_READY_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function loadController(
   target: Window,
   options: BootstrapOptions,
@@ -186,7 +206,7 @@ export async function bootstrapWorkshopTavern(
     throw new WorkshopRuntimeAdmissionError('different-release');
   }
   let runtime = loading
-    ? await loading.completion
+    ? await waitForPendingController(loading.completion)
     : hostRuntime(targetWindow, registration);
   if (loading && !runtime) throw new WorkshopRuntimeAdmissionError('incompatible');
   if (!runtime) {

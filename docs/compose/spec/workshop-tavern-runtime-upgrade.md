@@ -88,7 +88,9 @@ overwrite the bridge while that load is pending. Recheck the actual loaded
 runtime identity before publishing its API or enabling normal open actions.
 Use one small page-scoped load record, not a controller manager or an additional
 mutation coordinator. A timed-out import cannot be assumed cancelled; uncertain
-initialization stays blocked for whole-page recovery.
+initialization stays blocked for whole-page recovery. Each joining script bounds
+its own wait: destroying the initiating iframe must not leave later runners or
+their open actions waiting forever on that iframe's abandoned completion.
 
 An existing bridge without a supported runtime or a recognized current load
 record is an incomplete/legacy owner, not proof that the page is free. This also
@@ -131,7 +133,8 @@ Regression fixtures load the actual historical object shapes, with source commit
 provenance; a current runtime with a different release ID is not historical ABI
 coverage. Cover old/new ordering, current same-release reruns, mismatched release,
 channel and origin, hostile getters/foreign globals, concurrent initialization,
-load failure/timeout, pending mutation disposal, completed disposal/reinstall,
+load failure/timeout, initiating iframe destruction during a pending load,
+pending mutation disposal, completed disposal/reinstall,
 and both real open entrypoints. Verify a fresh parent can open the current
 controller after the user removes duplicate scripts and reloads.
 
