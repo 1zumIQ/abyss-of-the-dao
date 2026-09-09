@@ -13,6 +13,7 @@ import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { availablePackageUpdateVersion } from './package-update';
 import {
   localPreviewResolutionExplanationMaxLengthV1,
+  localPreviewDiagnosticDetailMaxLengthV1,
   localPreviewViewModelProfileV1,
   localPreviewViewModelTextMaxLengthV1,
 } from './profile';
@@ -694,6 +695,12 @@ const diagnosticOverlayItemSchema = z.object({
   severity: z.enum(['warning', 'blocked']),
   title: viewModelLabelSchema,
   description: nonEmptyViewModelTextSchema,
+  details: boundedArray(
+    z.string().min(1).max(localPreviewDiagnosticDetailMaxLengthV1),
+    localPreviewViewModelProfileV1.diagnosticDetails,
+    'Diagnostic details',
+  ).default([]),
+  omittedDetailCount: safeCountSchema.default(0),
   nodeIds: referencedNodeIdsSchema,
   edgeIds: referencedEdgeIdsSchema,
   unresolvedRelationIds: referencedUnresolvedIdsSchema,

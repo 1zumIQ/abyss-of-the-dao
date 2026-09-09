@@ -42,8 +42,8 @@ export const localPreviewNoVerdictPresentationV1 = Object.freeze({
     '当前浏览器无法一次完成检查。',
   ),
   'resolution-incomplete': presentation(
-    '调整已记录',
-    '请在 SillyTavern 中确认效果。',
+    '本次调整尚未应用',
+    '方案检查没有完成，请重新检查；若持续失败，请反馈问题。',
   ),
   'closure-incomplete': presentation(
     '部分内容尚未确认',

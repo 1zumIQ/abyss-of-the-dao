@@ -725,7 +725,12 @@ describe('V1 exact local CardManifest binding', () => {
     expect(result.regexImplementationGroups).toMatchObject([{
       observation: { kind: 'unavailable' },
     }]);
-    expect(result.entries).toEqual([]);
+    const failedEntry = result.entries.find((entry) => entry.status === 'unmatched');
+    expect(failedEntry).toMatchObject({
+      status: 'unmatched', sourceIndex: null, enabled: null,
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' }],
+    });
+    expect(failedEntry?.diagnostics[0]?.locatorEvidence?.candidates).toHaveLength(0);
   });
 
   it('blocks duplicate physical locators and refuses replacement', async () => {
@@ -734,7 +739,12 @@ describe('V1 exact local CardManifest binding', () => {
     expect(result.regexImplementationGroups).toMatchObject([{
       observation: { kind: 'unavailable' },
     }]);
-    expect(result.entries).toEqual([]);
+    const failedEntry = result.entries.find((entry) => entry.status === 'ambiguous');
+    expect(failedEntry).toMatchObject({
+      status: 'ambiguous', sourceIndex: null, enabled: null,
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
+    });
+    expect(failedEntry?.diagnostics[0]?.locatorEvidence?.candidates).toHaveLength(2);
   });
 
   it.each([
@@ -853,7 +863,7 @@ describe('V1 exact local CardManifest binding', () => {
       prepareLocalCardManifestCatalogV1(pinnedIndex),
     );
 
-    expect(result.entries).toEqual([
+    expect(result.entries).toMatchObject([
       {
         entryId: 'daoyuan.worldbook.core_lore',
         kind: 'worldbook',
@@ -934,7 +944,7 @@ describe('V1 exact local CardManifest binding', () => {
       }],
     }));
 
-    expect(result.entries[0]).toEqual({
+    expect(result.entries[0]).toMatchObject({
       entryId: 'daoyuan.worldbook.core_lore',
       kind: 'worldbook',
       status: 'modified',
@@ -983,7 +993,7 @@ describe('V1 exact local CardManifest binding', () => {
   ])('isolates %s as ambiguous', async (_label, worldbooks) => {
     const result = await bind(createCard({ worldbooks }));
 
-    expect(result.entries[0]).toEqual({
+    expect(result.entries[0]).toMatchObject({
       entryId: 'daoyuan.worldbook.core_lore',
       kind: 'worldbook',
       status: 'ambiguous',
@@ -992,6 +1002,31 @@ describe('V1 exact local CardManifest binding', () => {
       diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
     });
     expect(result.entries[1]?.status).toBe('exact');
+  });
+
+  it.each([
+    [{ id: 7, comment: 'Renamed Lore' }],
+    [{ id: 8, comment: 'Core Lore' }],
+    [{ id: 8, comment: 'Core Lore' }, { id: 7, comment: 'Renamed Lore' }],
+    [{ id: 7, comment: 'Core Lore' }, { id: 7, comment: 'Core Lore' }],
+  ])('retains safe, ordered candidate evidence without accepting partial matches: %j', async (...worldbooks) => {
+    const result = await bind(createCard({
+      worldbooks: worldbooks.map((entry) => ({ ...entry, enabled: true, content: 'PRIVATE_BODY' })),
+    }));
+    expect(result.entries[0]).toMatchObject({ status: 'ambiguous', sourceIndex: null });
+    expect(result.entries[0]?.diagnostics).toEqual([{
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+      locatorEvidence: {
+        entryId: 'daoyuan.worldbook.core_lore',
+        sourceType: 'worldbook',
+        expected: { sourceId: 7, sourceName: 'Core Lore' },
+        candidates: worldbooks.map((entry, sourceIndex) => ({
+          sourceIndex, sourceId: entry.id, sourceName: entry.comment,
+        })),
+      },
+    }]);
+    expect(JSON.stringify(result.entries[0]?.diagnostics)).not.toContain('PRIVATE_BODY');
+    expect(JSON.stringify(result.entries[0]?.diagnostics)).not.toContain('sha256:');
   });
 
   it('applies the same joint-evidence ambiguity rule to Regex locators', async () => {
@@ -1009,7 +1044,7 @@ describe('V1 exact local CardManifest binding', () => {
       }],
     }));
 
-    expect(result.entries[1]).toEqual({
+    expect(result.entries[1]).toMatchObject({
       entryId: 'daoyuan.regex.core_filter',
       kind: 'regex',
       status: 'ambiguous',
@@ -1030,7 +1065,13 @@ describe('V1 exact local CardManifest binding', () => {
       { entryId: 'daoyuan.regex.core_filter', status: 'exact' },
     ]);
     expect(result.entries[0]?.diagnostics).toEqual([
-      { code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' },
+      {
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
+        locatorEvidence: {
+          entryId: 'daoyuan.worldbook.core_lore', sourceType: 'worldbook',
+          expected: { sourceId: 7, sourceName: 'Core Lore' }, candidates: [],
+        },
+      },
     ]);
   });
 

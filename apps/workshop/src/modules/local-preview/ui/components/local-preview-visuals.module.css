@@ -215,6 +215,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.diagnosticOverlay__groupTitle {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
 .diagnosticOverlay__items {
   display: grid;
   padding: 0;
@@ -231,13 +237,13 @@
   border-block-start: 0.0625rem solid var(--line);
 }
 
-.diagnosticOverlay__items h4,
+.diagnosticOverlay__items h5,
 .diagnosticOverlay__items p {
   margin: 0;
   font-size: var(--text-xs);
 }
 
-.diagnosticOverlay__items h4 {
+.diagnosticOverlay__items h5 {
   color: var(--text);
   font-weight: 600;
 }

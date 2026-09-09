@@ -1077,6 +1077,77 @@ describe('local preview actual state', () => {
     });
   });
 
+  it('retains every unselected entry subject while deduplicating global diagnostic codes', () => {
+    const binding = exactBinding();
+    const entries = binding.entries.map((entry) => ({
+      ...entry,
+      status: 'ambiguous' as const,
+      sourceIndex: null,
+      enabled: null,
+      diagnostics: [{
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const,
+        locatorEvidence: {
+          entryId: entry.entryId,
+          sourceType: entry.kind === 'regex' ? 'regex' as const : 'worldbook' as const,
+          expected: { sourceId: entry.entryId, sourceName: 'Expected' },
+          candidates: [{ sourceIndex: 0, sourceId: entry.entryId, sourceName: 'Renamed' }],
+        },
+      }],
+    }));
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection',
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1,
+        planHash: HASH,
+        coreVersion: '5.2.0',
+        cardManifestHash: binding.cardManifestHash!,
+        selectedComponentIds: [],
+      }),
+      binding: { ...binding, entries }, recognition: recognition(), closure: closure(),
+    });
+    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(actual.diagnostics.filter(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'))
+      .toEqual([{
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'blocking',
+        subjects: entries.map(({ diagnostics }) => ({ kind: 'entry-locator', ...diagnostics[0]!.locatorEvidence })),
+      }]);
+  });
+
+  it('retains multiple extension and both sides of external Regex conflicts without bodies', () => {
+    const base = tavernSnapshot(null);
+    const extensions = ['first-extension', 'second-extension'].map((id) => ({
+      id, versionRange: '>=4.8.14', installed: true as const,
+      enabled: false, type: 'local' as const, version: '4.7.0',
+    }));
+    const externalRegexes = (['global', 'preset'] as const).map((scope) => ({
+      scope, effectiveEnabled: true,
+      regex: { id: 'private', scriptName: `${scope} filter`, enabled: true, findRegex: 'PRIVATE_BODY' },
+    }));
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: {
+        ...base, environment: { ...base.environment, extensions },
+        externalRegexes,
+      } as unknown as LocalSnapshotV1,
+      binding: exactBinding(), recognition: recognition(), closure: closure(),
+    });
+    for (const code of ['TAVERN_EXTENSION_DISABLED', 'TAVERN_EXTENSION_VERSION_UNSUPPORTED']) {
+      expect(actual.diagnostics.find((diagnostic) => diagnostic.code === code)).toEqual({
+        code, effect: 'blocking', subjects: extensions.map(({ id, version, versionRange }) => ({
+          kind: 'extension', id, version, versionRange,
+        })),
+      });
+    }
+    expect(actual.diagnostics.find(({ code }) => code === 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT'))
+      .toEqual({
+        code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
+        subjects: externalRegexes.map(({ scope, regex }) => ({
+          kind: 'regex-conflict', id: regex.id, characterNames: ['private'], externalName: regex.scriptName, scope,
+        })),
+      });
+    expect(JSON.stringify(actual.diagnostics)).not.toContain('PRIVATE_BODY');
+  });
+
   it('turns declared extension and external Regex observations into stable diagnostics', () => {
     const environmentSnapshot = Object.freeze({
       ...tavernSnapshot(null),
@@ -1104,6 +1175,7 @@ describe('local preview actual state', () => {
         scope: 'global',
         regex: Object.freeze({
           id: 'private',
+          scriptName: 'Global filter',
           enabled: true,
         }),
         effectiveEnabled: true,
@@ -1124,10 +1196,12 @@ describe('local preview actual state', () => {
       {
         code: 'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
         effect: 'blocking',
+        subjects: [{ kind: 'extension', id: 'JS-Slash-Runner', version: '4.7.0', versionRange: '>=4.8.14' }],
       },
       {
         code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
         effect: 'warning',
+        subjects: [{ kind: 'regex-conflict', id: 'private', characterNames: ['private'], externalName: 'Global filter', scope: 'global' }],
       },
     ]));
 
@@ -1154,6 +1228,7 @@ describe('local preview actual state', () => {
     expect(missing.diagnostics).toContainEqual({
       code: 'TAVERN_EXTENSION_MISSING',
       effect: 'blocking',
+      subjects: [{ kind: 'extension', id: 'JS-Slash-Runner', version: null, versionRange: '>=4.8.14' }],
     });
 
     const gated = createLocalPreviewActualStateV1({
@@ -1240,6 +1315,9 @@ describe('local preview actual state', () => {
       .toEqual(expectedDiagnostics.map((code) => ({
         code,
         effect: 'blocking',
+        ...(code === 'TAVERN_RUNTIME_VERSION_UNSUPPORTED' ? {
+          subjects: [{ kind: 'runtime', version: sillyTavernVersion, versionRange: '>=1.17.0' }],
+        } : {}),
       })));
   });
 

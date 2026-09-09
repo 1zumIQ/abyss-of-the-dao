@@ -3,7 +3,9 @@ import {
   type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
 } from '@/modules/local-preview/domain';
+import type { LocalPreviewActualDiagnosticV1 } from '@/modules/local-preview/domain/actual-state';
 
+import { locatorDiagnosticTitle, presentLocalPreviewDiagnosticSubjects } from './diagnostic-subjects';
 import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
 import {
   assertLocalPreviewViewModelProfileV1,
@@ -33,6 +35,8 @@ export type LocalPreviewDiagnosticOverlayItemV1 = Readonly<{
   edgeIds: readonly string[];
   unresolvedRelationIds: readonly string[];
   explanations: readonly string[];
+  details?: readonly string[];
+  omittedDetailCount?: number;
   accessibleText: string;
 }>;
 
@@ -104,6 +108,7 @@ export type LocalPreviewDiagnosticGraphV1 = Readonly<{
 export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   graph: LocalPreviewDiagnosticGraphV1;
   verdict: LocalPreviewVerdictResultV1;
+  actualDiagnostics?: readonly LocalPreviewActualDiagnosticV1[];
   diagnosticEvidence?: LocalPreviewDiagnosticEvidenceV1 | null;
   minimumConflict?: LocalPreviewDiagnosticEvidenceV1 | null;
 }>;
@@ -125,6 +130,8 @@ export const localPreviewDiagnosticCategoryLabelsV1 = {
 export type LocalPreviewDiagnosticCategoryV1 =
   keyof typeof localPreviewDiagnosticCategoryLabelsV1;
 
+const componentSelectionRecovery = '请先备份当前 Tavern 数据，再从同一次正常的完整备份恢复角色（含 Regex）、主世界书、附加绑定设置及 Workshop 受管世界书，然后重新读取。仅重新导入角色卡无法修复此记录；没有可用备份时请保留现有数据并反馈问题。';
+
 export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_NAME_MISMATCH: {
     category: 'matching',
@@ -134,7 +141,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
     category: 'content',
     title: '内置内容有改动',
-    description: '这些改动会保留，调整前请先确认内容。',
+    description: '这些改动会保留，本项提示不阻止继续调整。',
   },
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
     category: 'coverage',
@@ -143,8 +150,8 @@ export const localPreviewDiagnosticPresentationV1 = {
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     category: 'matching',
-    title: '找到多个相似条目',
-    description: '无法确定要调整哪一项，请手动确认。',
+    title: '无法唯一定位条目',
+    description: '请根据下方预期名称、ID 和候选位置，在 SillyTavern 中核对并修正条目，使 ID 与名称同时唯一匹配，再重新读取。导入文件请修正后重新选择文件。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
     category: 'matching',
@@ -159,7 +166,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   CARD_COMPONENT_SELECTION_INVALID: {
     category: 'content',
     title: '无法读取组件选择',
-    description: '当前组件选择记录无效，请重新确认并应用这张角色卡。',
+    description: componentSelectionRecovery,
   },
   CARD_COMPONENT_SELECTED_UNAVAILABLE: {
     category: 'content',
@@ -284,7 +291,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   TAVERN_RUNTIME_VERSION_UNVERIFIED: {
     category: 'environment',
     title: '无法确认 SillyTavern 版本',
-    description: '请更新 SillyTavern 后重新读取角色。',
+    description: '版本信息未读取完成，尚不能判断是否兼容。请检查 SillyTavern 与酒馆助手是否正常运行，重新打开 Workshop 后重新读取；持续失败时请反馈问题。',
   },
   TAVERN_RUNTIME_VERSION_UNSUPPORTED: {
     category: 'environment',
@@ -309,7 +316,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   TAVERN_COMPONENT_SELECTION_INVALID: {
     category: 'environment',
     title: '保存的组件选择无效',
-    description: 'Workshop 无法安全确认当前组件状态，请重新应用当前方案。',
+    description: componentSelectionRecovery,
   },
   DEPENDENCY_UNSATISFIABLE: {
     category: 'relation',
@@ -339,7 +346,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   RESOLUTION_RESULT_INVALID: {
     category: 'coverage',
     title: '无法自动检查这项调整',
-    description: '调整已记录，请在 SillyTavern 中确认效果。',
+    description: '本次调整尚未应用，无法生成可用方案。请重新检查；持续失败时请反馈问题。',
   },
   DEPENDENCY_MISSING: {
     category: 'relation',
@@ -527,7 +534,7 @@ function overlayCopy(
     const presentation = localPreviewNoVerdictPresentationV1[verdict.reason];
     return [presentation.title, presentation.description];
   }
-  if (state === 'blocked') return ['暂时无法继续', '请先处理以下问题。'];
+  if (state === 'blocked') return ['暂时无法继续', '请先处理阻断项；下方提醒本身不阻止继续调整。'];
   if (state === 'warning') {
     return [`${diagnosticCount} 项需留意`, '这些提示不影响继续调整。'];
   }
@@ -626,7 +633,14 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
       input.diagnosticEvidence,
     );
   const items = diagnosticCodes.map((code): LocalPreviewDiagnosticOverlayItemV1 => {
-    const presentation = localPreviewDiagnosticPresentationV1[code];
+    const subjects = (input.actualDiagnostics ?? [])
+      .filter((diagnostic) => diagnostic.code === code)
+      .flatMap((diagnostic) => diagnostic.subjects ?? []);
+    const presentation = {
+      ...localPreviewDiagnosticPresentationV1[code],
+      ...(code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
+        ? { title: locatorDiagnosticTitle(subjects) } : {}),
+    };
     const usesConflictEvidence = conflictEvidenceCodes.has(code);
     const explicitCodes = usesConflictEvidence
       ? conflictEvidenceCodes
@@ -654,6 +668,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
         : 'blocked' as const,
       ...references,
       explanations,
+      ...presentLocalPreviewDiagnosticSubjects(subjects),
       accessibleText: requireBoundedViewModelText(
         `${presentation.title}。${explanationText}${presentation.description}`,
       ),
