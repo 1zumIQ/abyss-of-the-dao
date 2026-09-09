@@ -13,7 +13,8 @@
 
 Catalog 的关键路径：
 
-- 版本输入：`packages/catalog-data/data/catalog/versions/<version>/{source.json,term-summaries.json,cover.png}`。
+- 精确角色卡输入：`packages/catalog-data/data/cards/<coreVersion>/source.json`，来源与维护规则见 [cards/README.md](./packages/catalog-data/data/cards/README.md)。
+- Wiki 系列输入：`packages/catalog-data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`。
 - Catalog 共享输入：`packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`。
 - 永久掌声人物身份：`packages/catalog/src/applause/domain/character-registry.json`。
 - 站点运行时生成物：`packages/catalog-data/generated/catalog/<version>`。
@@ -165,12 +166,12 @@ pnpm peers check
 
 ## 新版本接入流程
 
-下面统一用 `5.3` / `v53` 举例。Registry 与发布 Policy 是两个生命周期：先注册可构建版本，确认发布时再修改 Policy。
+下面统一用 `5.3.0` / `v53` 举例。游戏版本只在 `packages/catalog/src/versioning/definitions.ts` 的 `VERSION_DEFINITIONS` 登记：`catalog` 选择各 Wiki 系列当前输入，`catalogPolicy` 控制公开/default/术语最新系列，`cards` 保存精确身份及各功能能力。它们是同一处配置中的独立选择。
 
-1. 建立版本输入目录。
+1. 保存精确角色卡输入，并建立 Wiki 系列输入目录。
 
    ```text
-   packages/catalog-data/data/catalog/versions/v53/source.json
+   packages/catalog-data/data/cards/5.3.0/source.json
    packages/catalog-data/data/catalog/versions/v53/term-summaries.json
    packages/catalog-data/data/catalog/versions/v53/images.json
    packages/catalog-data/data/catalog/versions/v53/cover.png
@@ -187,9 +188,19 @@ pnpm peers check
    `character-overrides.json` 的 `$historyImages.<version>.<portraitType>.<character>`；
    当前图保持在前，历史图按配置顺序追加并去重，同时参与图片同步与数据生成。
 
-2. 在 `packages/catalog/src/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
+2. 在 `packages/catalog/src/versioning/definitions.ts` 登记。
 
-   Registry 固定按旧到新排列。每项显式声明 `key`、`label`、`sourceFile` 与 capabilities；不要在生成器中用版本号比较推断能力。此时不要修改 `CATALOG_VERSION_POLICY`。
+   `cards` 按精确 SemVer 从旧到新排列。新卡只增加一行身份和明确审核过的能力：正式名、别名、所属系列、Manifest 组件 profile / 身份祖先，以及是否支持角色池、开局创建器。仅声明已有相同能力时不再修改消费者的版本数组、类型、文案或 loader；新协议或真实内容差异仍需对应实现和审查。
+
+   同系列补丁保留原系列键。需要推进 Wiki 时，在同一配置的 `catalog` 中更新该系列的 `coreVersion`；例如 `v54` 当前选择 `5.4.2`。`sourceFile` 从精确版本自动派生，不再手写。新系列增加 `catalog` 条目后仍可保持未发布；确认公开时再更新同一文件的 `catalogPolicy`。历史精确输入和 Manifest 身份不得覆盖或删除。
+
+   生成精确版本相关文件：
+
+   ```bash
+   pnpm generate:versions
+   ```
+
+   命令生成 CardManifest、显式 lazy import 表、角色池，以及已声明支持的开局数据与精确身份。生成物没有手写登记职责；创建器能力必须逐版核对，不能从 Wiki 默认版本或相近卡名推断。
 
 3. 生成 Catalog 数据并校验。
 
@@ -236,7 +247,11 @@ pnpm peers check
 
    输出是 `packages/catalog-data/data/catalog/versions/v53/term-summaries.json`。人工确认的条目可标记 `locked: true`。
 
-6. 决定公开发布时，再修改 `packages/catalog/src/versioning/policy.ts`。
+6. 决定公开发布时，再修改 `definitions.ts` 的 `catalogPolicy`；完整核对登记、投影和 Wiki 输入。
+
+   ```bash
+   pnpm validate:versions
+   ```
 
    - 将 `v53` 加入 `published`。
    - 只有产品明确需要时才修改 `default`。

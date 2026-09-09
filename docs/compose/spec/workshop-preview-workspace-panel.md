@@ -16,7 +16,7 @@ commits: d31bf745d..1653afd68
 
 **Verification** — `pnpm --filter @daoyuan/workshop test:unit`:442 文件/3409 测试 PASS;`pnpm --filter @daoyuan/workshop typecheck`(4 个 tsconfig)PASS;改动文件 eslint(0 警告)PASS;根 `pnpm validate:module-boundaries` PASS(3312 源文件)。浏览器几何验证(localhost:3001,只读 DOM 测量):桌面 1440×900 页面不可滚动、两列均占满、右列 overflow hidden 且不可滚动、空态填满列高、把手 42×24 贴底边居中(top 876/bottom 900),抽屉打开含诊断卡+调整内容+关闭按钮;移动 390×844 页面可滚动(文档流)、把手位于标签栏上方(bottom 772/844)、单列堆叠。独立评审三结论 PASS;3 个 minor(画布注释推导、输入描述目标、抽屉关闭时 verdict 播报缺失)已修复并复评 PASS。husky pre-commit 全量套件失败于 `@daoyuan/wiki` FortuneGallery 测试(机缘按钮歧义),在仅含 markdown 的提交上复现,记为 PRE-EXISTING,与本变更无关。
 
-加载真实角色卡(`packages/catalog-data/data/catalog/versions/v53/source.json`,Playwright setInputFiles)后的复测:桃花灼灼(4 词条)检查器标题与「依赖关系」标题同顶(238)、词条卡 73px 自然高度(修复前被拉伸到 106px)、条目网格 329px 自然高度(修复前撑满 459px);基础正则(15 词条/3 页)header→首卡间距 16px、分页完整落在列内;画布从 384px(下方 167px 空白)扩至 535px 吸收左列剩余高度,列底保留 16px 呼吸空间。
+加载真实角色卡(`packages/catalog-data/data/cards/5.3.0/source.json`,Playwright setInputFiles)后的复测:桃花灼灼(4 词条)检查器标题与「依赖关系」标题同顶(238)、词条卡 73px 自然高度(修复前被拉伸到 106px)、条目网格 329px 自然高度(修复前撑满 459px);基础正则(15 词条/3 页)header→首卡间距 16px、分页完整落在列内;画布从 384px(下方 167px 空白)扩至 535px 吸收左列剩余高度,列底保留 16px 呼吸空间。
 
 迭代四(2026-08-13):右列检查器改 `useEntryPageSize` 按列高自适应每页词条卡数——空白过大按卡位均高估算上调页大小(基础正则 15 条 6→8 卡),卡片 73px、行距 12px 保持自然,词条总数已尽(桃花灼灼 4 卡)时余量仅作列底 padding(418px,内容仍顶部对齐、标题与左列同顶 229==229);视口变矮内容超高时带迟滞收回页大小(700 高视口 8→3 卡无裁剪,恢复 1080 回 8),移动端文档流保持基准 6 卡、padding 0。图卡工具栏「选择一项查看详情。」移入画布顶部居中半透明 pill(`pointer-events: none`,不占文档流、未选中时可见选中后隐藏);「预览操作」移入页头与 picker 同排(bare 变体,左列不再渲染,画布多吸收 46px),文件选择 label 改 `Button asChild` 与 Tavern「读取当前角色」同组件同 variant(有卡 outline/无卡 default)同高(h-8),撤销改 icon 按钮 + 右上角圆形计数 badge(16×16 `--gold`),删除「可撤销 N 次」文字,Tavern 应用操作按钮统一 default(h-8)使两处 `.previewActions` 条高一致。
 

@@ -4,7 +4,7 @@ import { buildReviewedCardManifestEnvelope } from './generate-published-manifest
 
 describe('published CardManifest source bindings', () => {
   it('keeps reviewed source-backed entries bound to canonical source and observable hashes', () => {
-    const manifest = buildReviewedCardManifestEnvelope('v53').data;
+    const manifest = buildReviewedCardManifestEnvelope('5.3.0').data;
     const sourceEntries = manifest.entries.filter(
       (entry) => entry.provenance === 'source-backed',
     );

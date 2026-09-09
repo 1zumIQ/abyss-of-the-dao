@@ -1,41 +1,43 @@
 import { describe, expect, it } from 'vitest';
 
+import { loadPublishedCardManifestSnapshot } from './published';
+import { cardManifestDataSchemaV1 } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+
 import {
-  getCatalogVersionRegistration,
-  PUBLISHED_VERSION_KEYS,
+  REGISTERED_VERSION_KEYS,
 } from '@daoyuan/catalog/versioning';
 
 import {
-  CARD_MANIFEST_CATALOG_VERSIONS,
+  CARD_MANIFEST_REGISTRY,
   CARD_MANIFEST_CORE_VERSIONS,
-  CARD_MANIFEST_VERSION_CAPABILITIES,
-  getCardManifestCatalogVersionLineage,
 } from './version-policy';
 
 describe('CardManifest version policy', () => {
-  it('publishes an independent subset of Catalog versions and core versions', () => {
-    expect(CARD_MANIFEST_CATALOG_VERSIONS.every((catalogVersion) => (
-      PUBLISHED_VERSION_KEYS.includes(catalogVersion)
-    ))).toBe(true);
-    expect(CARD_MANIFEST_CORE_VERSIONS).toEqual(
-      CARD_MANIFEST_CATALOG_VERSIONS.map(
-        (catalogVersion) => getCatalogVersionRegistration(catalogVersion).coreVersion,
-      ),
-    );
+  it('keeps exact patch publications independent within the same Wiki series', async () => {
+    const original = await loadPublishedCardManifestSnapshot('5.4.0');
+    const patch = await loadPublishedCardManifestSnapshot('5.4.2');
+    expect(original.manifest.source.catalogVersion).toBe('v54');
+    expect(patch.manifest.source.catalogVersion).toBe('v54');
+    expect(original.manifest.source.formalName).toBe('《道渊》v5.4');
+    expect(patch.manifest.source.formalName).toBe('《道渊》v5.4.2');
+    expect(patch.cardManifestHash).not.toBe(original.cardManifestHash);
+    expect(cardManifestDataSchemaV1.safeParse({
+      ...patch.manifest,
+      source: { ...patch.manifest.source, catalogVersion: 'v53' },
+    }).success).toBe(false);
+    expect(cardManifestDataSchemaV1.safeParse({
+      ...patch.manifest,
+      coreVersion: '5.4.1',
+    }).success).toBe(false);
   });
 
-  it('resolves each configured lineage from the current version to its ancestors', () => {
-    for (const capability of CARD_MANIFEST_VERSION_CAPABILITIES) {
-      const lineage = getCardManifestCatalogVersionLineage(
-        capability.catalogVersion,
-      );
-      expect(lineage[0]).toBe(capability.catalogVersion);
-      if ('inheritsFrom' in capability) {
-        expect(lineage[1]).toBe(capability.inheritsFrom);
-      } else {
-        expect(lineage).toHaveLength(1);
-      }
-      expect(new Set(lineage).size).toBe(lineage.length);
-    }
+  it('registers exact cores while retaining Wiki series publication', () => {
+    expect(CARD_MANIFEST_REGISTRY.every(({ catalogVersion }) => (
+      REGISTERED_VERSION_KEYS.includes(catalogVersion)
+    ))).toBe(true);
+    expect(new Set(CARD_MANIFEST_CORE_VERSIONS).size).toBe(CARD_MANIFEST_REGISTRY.length);
+    expect(CARD_MANIFEST_CORE_VERSIONS).toContain('5.4.0');
+    expect(CARD_MANIFEST_CORE_VERSIONS).toContain('5.4.2');
   });
+
 });

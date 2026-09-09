@@ -1,6 +1,6 @@
 import {
   type CardComponentV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import type { CardManifestSourcePlan } from '../source-builder';
 
 const components: CardComponentV1[] = [

@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "data": {
+    "values": {
+      "mode": "normal",
+      "protagonist": {
+        "name": "青禾",
+        "gender": "女",
+        "race": "人族",
+        "appearance": "",
+        "identity": "",
+        "realm": "未修炼",
+        "spiritRoot": "",
+        "fortunes": [],
+        "techniques": []
+      },
+      "companions": [],
+      "opening": {
+        "kind": "generated",
+        "scene": ""
+      },
+      "random": {
+        "spiritRootRolls": 0,
+        "fortuneRolls": 1,
+        "spiritRootResult": null,
+        "candidates": [
+          {
+            "fortune": {
+              "name": "三足金乌",
+              "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+            },
+            "kind": "normal",
+            "isTrue": false
+          }
+        ],
+        "selected": [
+          {
+            "fortune": {
+              "name": "三足金乌",
+              "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+            },
+            "kind": "normal",
+            "isTrue": false
+          }
+        ],
+        "cheat": false,
+        "ero": false,
+        "heavy": false,
+        "customSelection": false
+      }
+    },
+    "step": 4,
+    "pending": {
+      "attemptId": "1418445e-2430-487f-a990-f92439be774c",
+      "target": {
+        "avatar": "same-name:card.png",
+        "chatId": "chat:one",
+        "characterName": "《道渊》v5.3",
+        "coreVersion": "5.3.0",
+        "cardManifestHash": "sha256:b0e572247d3465f25805ef16b275fc2fe7f027965645d522162f37a1eaeba9cd",
+        "messageId": 0,
+        "swipeId": 1
+      },
+      "baseline": {
+        "message": {
+          "mes": "[重塑仙缘]",
+          "is_user": false,
+          "swipe_id": 1,
+          "swipes": [
+            "保留备用开场",
+            "[重塑仙缘]"
+          ],
+          "variables": [
+            {
+              "untouched": {
+                "value": 7
+              }
+            },
+            {
+              "stat_data": {},
+              "engine_metadata": {
+                "revision": 9
+              }
+            }
+          ],
+          "extra": {
+            "unrelated": {
+              "note": "保留"
+            }
+          }
+        },
+        "worldbookName": "共享原书",
+        "worldbookHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worldbook": {
+          "entries": {
+            "9": {
+              "uid": 9,
+              "comment": "共享设定",
+              "content": "保留原书全文",
+              "extra": {
+                "thirdParty": 5
+              }
+            }
+          },
+          "customRoot": {
+            "keep": true
+          }
+        }
+      },
+      "values": {
+        "mode": "normal",
+        "protagonist": {
+          "name": "青禾",
+          "gender": "女",
+          "race": "人族",
+          "appearance": "",
+          "identity": "",
+          "realm": "未修炼",
+          "spiritRoot": "",
+          "fortunes": [],
+          "techniques": []
+        },
+        "companions": [],
+        "opening": {
+          "kind": "generated",
+          "scene": ""
+        },
+        "random": {
+          "spiritRootRolls": 0,
+          "fortuneRolls": 1,
+          "spiritRootResult": null,
+          "candidates": [
+            {
+              "fortune": {
+                "name": "三足金乌",
+                "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+              },
+              "kind": "normal",
+              "isTrue": false
+            }
+          ],
+          "selected": [
+            {
+              "fortune": {
+                "name": "三足金乌",
+                "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+              },
+              "kind": "normal",
+              "isTrue": false
+            }
+          ],
+          "cheat": false,
+          "ero": false,
+          "heavy": false,
+          "customSelection": false
+        }
+      },
+      "firstText": "晨光映入山门，你踏上新的旅途。",
+      "worldbookName": "道渊开局 · 1418445e-2430-487f-a990-f92439be774c"
+    }
+  }
+}

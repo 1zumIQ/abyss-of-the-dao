@@ -479,7 +479,7 @@ export type OpeningDirectoryV1 = {
 
 主角和道侣全部叙事字段、功法／气运说明合并为一个本次专用聊天世界书中的“开局设定”条目；结构化值和叙事从同一冻结配置生成。条目使用普通常驻设定策略，不创建每门功法一个世界书或绑定来源 MOD 世界书。既有聊天世界书可能被其它聊天共用，必须按 S12 复制内容并只重绑当前聊天，不能直接向原书加入常驻设定。固定开场／情景不用于自动推断 MVU 字段；首轮后的普通对话继续交给原有 MVU 流程。
 
-源码证据：[v52 源卡](../../packages/catalog-data/data/catalog/versions/v52/source.json)、[v53 源卡](../../packages/catalog-data/data/catalog/versions/v53/source.json)、[字段参考](../../apps/workshop/public/workshop/mvu-fields.md)、[原版运行机制](./daoyuan-v53-character-card-runtime.md#74-开局创造人物2)。两版 ZOD 相同，但 MVU 引擎导入不同，宿主验收不能只测其中一版。
+源码证据：[v52 源卡](../../packages/catalog-data/data/cards/5.2.0/source.json)、[v53 源卡](../../packages/catalog-data/data/cards/5.3.0/source.json)、[字段参考](../../apps/workshop/public/workshop/mvu-fields.md)、[原版运行机制](./daoyuan-v53-character-card-runtime.md#74-开局创造人物2)。两版 ZOD 相同，但 MVU 引擎导入不同，宿主验收不能只测其中一版。
 
 ## [S9] 发布组合、目录读取与缓存
 

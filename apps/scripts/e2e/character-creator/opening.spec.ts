@@ -1,3 +1,4 @@
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { test, expect, type Page, type Frame, type APIRequestContext, type TestInfo } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -133,7 +134,7 @@ test('real creator selects uninstalled directory sources and reuses one director
   await writeEvidence(info, 'directory-metrics.json', { before, loaded, after, instances: [...instanceReads.values()] });
 });
 
-for (const version of ['5.2.0', '5.3.0'] as const) {
+for (const version of OPENING_CORE_VERSIONS) {
   for (const kind of ['fixed', 'generated'] as const) {
     test(`${version} actual Regex ${kind} opening persists with isolated shared worldbook`, async ({ page }, testInfo) => {
       const descriptor = fixture.cards.find((card) => card.version === version)!;
