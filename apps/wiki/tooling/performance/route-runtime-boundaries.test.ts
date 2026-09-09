@@ -185,6 +185,41 @@ describe('Wiki production route runtime boundaries', () => {
     );
   });
 
+  it.each(['src/markdown.tsx', 'package.json'])(
+    'rejects a build older than shared graph input %s',
+    (sharedInput) => {
+      const appRoot = writeBuild({
+        fortuneChunks: ['static/chunks/shared.js'],
+        loreIndexChunks: ['static/chunks/shared.js'],
+        entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+      });
+      const sourcePath = path.resolve(appRoot, '../../packages/ui', sharedInput);
+      const future = new Date(Date.now() + 60_000);
+      utimesSync(sourcePath, future, future);
+
+      expect(() => assertNextBuildFresh(appRoot, ['src', 'tooling', 'next.config.mjs']))
+        .toThrow(/stale: .*packages\/ui\//u);
+      expect(() => assertNextBuildFresh(appRoot, ['src'], '.next', true))
+        .not.toThrow();
+    },
+  );
+
+  it('ignores shared dependency installs and task cache files for build freshness', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+    });
+    const packageRoot = path.resolve(appRoot, '../../packages/ui');
+    for (const relative of ['node_modules/library/index.js', '.turbo/task.json']) {
+      writeSource(packageRoot, relative, '{}');
+      const future = new Date(Date.now() + 60_000);
+      utimesSync(path.join(packageRoot, relative), future, future);
+    }
+    expect(() => assertNextBuildFresh(appRoot, ['src', 'tooling', 'next.config.mjs']))
+      .not.toThrow();
+  });
+
   it('fails when the Next build output is stale or missing', () => {
     const freshRoot = writeBuild({
       fortuneChunks: ['static/chunks/shared.js'],

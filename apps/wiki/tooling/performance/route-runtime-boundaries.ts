@@ -108,12 +108,7 @@ export function readWikiRouteRuntimeBoundaryReport(
   distDir = '.next',
 ): WikiRouteRuntimeBoundaryReport {
   const buildRoot = resolveProjectLocalBuildRoot(appRoot, distDir);
-  const repositoryRoot = path.resolve(appRoot, '../..');
-  const graph = buildImportGraph({
-    projectRoot: repositoryRoot,
-    tsconfigPath: path.resolve(appRoot, 'tsconfig.json'),
-    sourceRoots: [path.resolve(appRoot, 'src'), 'packages'],
-  });
+  const graph = buildWikiClientImportGraph(appRoot);
   const routes = routeRuntimeExpectations.map((expectation) => (
     readRouteRuntimeMeasurement(buildRoot, expectation, graph)
   ));
@@ -171,6 +166,15 @@ export function formatWikiRouteRuntimeBoundaryReport(
       } (${route.initialChunkCount} initial chunks)`
     )),
   ].join('\n');
+}
+
+function buildWikiClientImportGraph(appRoot: string): ImportGraph {
+  const repositoryRoot = path.resolve(appRoot, '../..');
+  return buildImportGraph({
+    projectRoot: repositoryRoot,
+    tsconfigPath: path.resolve(appRoot, 'tsconfig.json'),
+    sourceRoots: [path.resolve(appRoot, 'src'), 'packages'],
+  });
 }
 
 function readRootLayoutForbiddenDependencies(
@@ -356,6 +360,7 @@ function resolveBuildFile(buildRoot: string, relativePath: string): string {
 function newestSourceFile(
   appRoot: string,
   sourceRoots: readonly string[],
+  graphSourceFiles: Iterable<string>,
 ): Readonly<{ pathname: string; mtimeMs: number }> | null {
   let newest: Readonly<{ pathname: string; mtimeMs: number }> | null = null;
   const consider = (pathname: string): void => {
@@ -364,6 +369,7 @@ function newestSourceFile(
       newest = { pathname, mtimeMs };
     }
   };
+  for (const pathname of graphSourceFiles) consider(pathname);
   for (const root of sourceRoots) {
     const rootPath = path.join(appRoot, root);
     if (!existsSync(rootPath)) continue;
@@ -407,7 +413,14 @@ export function assertNextBuildFresh(
   }
   if (assumeFresh) return;
   const buildTime = statSync(markerPath).mtimeMs;
-  const newest = newestSourceFile(appRoot, sourceRoots);
+  // The report reads shared packages as well as Wiki source. Use that graph's
+  // exact file inventory so dependency installs and task caches do not make
+  // a fresh build stale, while shared runtime and export changes do.
+  const newest = newestSourceFile(
+    appRoot,
+    sourceRoots,
+    buildWikiClientImportGraph(appRoot).nodes.keys(),
+  );
   if (newest !== null && newest.mtimeMs > buildTime) {
     throw new Error(
       `Wiki Next build output is stale: ${path.relative(appRoot, newest.pathname)} `
