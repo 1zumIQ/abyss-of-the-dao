@@ -39,9 +39,9 @@ const WORKSHOP_MAINTENANCE_PATHS = new Set([
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';
 
-// These documents contain the same published Registry projection for everyone.
-// Keep APIs, previews and authoring/review routes behind their existing gates.
-const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
+// Published projections and the browser-owned configuration shell are public.
+// Keep APIs, embed and authoring/review routes behind their existing gates.
+const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
 const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
   'Cache-Control': 'public, max-age=0, must-revalidate',
 });

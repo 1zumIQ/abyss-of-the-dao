@@ -150,8 +150,10 @@ provider error、target、rule 或 identity。
 2026-09-07 起，公开目录 `/workshop`、`/workshop/packages/{packageId}`、
 `/workshop/packages/{packageId}/releases/{version}` 和 `/workshop/publishers/{publisherId}`
 的 GET/HEAD 在 zone enable 检查后匿名放行，并提供可共享缓存的已发布投影。它们不读取
-session/访问名单，不向页面注入用户专属数据；其它方法、API、配置预览、embed、创作及审核
-仍按下述准入规则处理。页面 CDN 准入与失效见
+session/访问名单，不向页面注入用户专属数据。2026-09-09 起，精确路径
+`/workshop/configurations`（含尾斜线）的 GET/HEAD 同样匿名放行，提供一年 ISR 的共享页面外壳；
+个人配置和 Tavern 状态在浏览器中读取，artifact 下载继续执行既有授权。
+其它方法、配置子路径、API、embed、创作及审核仍按下述准入规则处理。页面 CDN 准入与失效见
 [`workshop-cloudflare-runtime.md §8`](./workshop-cloudflare-runtime.md#8-cache-与-background-plane)。
 
 集中 `src/proxy.ts` 保护：

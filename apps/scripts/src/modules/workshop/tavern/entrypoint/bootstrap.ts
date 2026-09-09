@@ -59,10 +59,13 @@ type BootstrapOptions = Readonly<{
 type InitializeGlobal = (name: string, value: unknown) => void;
 
 function findParent(sourceWindow: Window): Window | undefined {
-  return findAccessibleParentWindow(
+  const parent = findAccessibleParentWindow(
     sourceWindow,
     (candidate) => candidate.document?.querySelector('#chat') !== null,
   );
+  // Tavern Helper proxies window.parent, binding constructors and reverting
+  // runner-owned writes on pagehide. The controller belongs to the host page.
+  return parent?.document.defaultView ?? undefined;
 }
 
 function requireInitializeGlobal(value: unknown): InitializeGlobal {
@@ -230,7 +233,7 @@ export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
   const ready = bootstrapWorkshopTavern(options);
   const failed = (error: unknown): void => {
     reportWorkshopTavernFailure('bootstrap', error);
-    showWorkshopBootstrapFailure(options.sourceWindow);
+    showWorkshopBootstrapFailure(options.sourceWindow, error);
   };
   const open = (): void => {
     void ready.then((runtime) => {

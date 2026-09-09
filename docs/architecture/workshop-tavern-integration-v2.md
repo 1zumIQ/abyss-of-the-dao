@@ -988,12 +988,19 @@ API reference 识别。识别不调用历史 getter 或方法；这些对象没�
 或转换为当前 runtime。未知、孤立或错配的 globals 也不得覆盖。仅有 bridge 而没有支持的 runtime
 或当前可识别 load record 时，初始化失败关闭。
 
-新 bootstrap 在父页面用一条 frozen load record 共享同一身份的 controller load；completion 使用
-父页面 realm 的 Promise，独立脚本 iframe 可以等待同一次加载。冲突身份不能替换 bridge；成功后
+新 bootstrap 从可访问的酒馆 document.defaultView 取得真实宿主窗口。酒馆助手的 parent Proxy
+会绑定函数并清理 runner 写入，因此不能把它当作页面 owner；bridge 的来源能力仍由原脚本提供，
+助手自己的清理规则保持有效。bootstrap 在父页面用一条 frozen load record 共享同一身份的
+controller load；completion 使用父页面 realm 的 Promise，独立脚本 iframe 可以等待同一次加载。冲突身份不能替换 bridge；成功后
 重新检查实际 runtime identity 再发布 API。每个加入的脚本也独立限制等待时间，避免最初的脚本
 iframe 被销毁后，其停止运行的计时器让新脚本永久等待。失败、超时或已失去发起 iframe 的
 不确定 load record 保持占用，因为 import 未必已取消，后续尝试必须等待整页恢复。
 该记录只协调初始化，不构成 controller manager 或热替换机制。
+
+打开会话沿用现有 phase 和单个 deadline timer 区分导航与握手：冷页面加载最多 20 秒，
+首次 iframe load 后才开始原有 5 秒连接期限。重复 load 或 offer 重试不延长握手期限；
+关闭、失败和握手完成均释放当前 timer。两阶段仍报告 connection-timeout，失败阶段分别是
+frame loading 与 connection deadline，避免把网络下载时间提前算入协议握手。
 
 `uninstall()` 立即令公共读取失效并拒绝新注册；若已有 mutation latch，runtime/API 与 owned bridge
 留在父页面，lifecycle 为 `disposing`，独立 controller bundle 也不能启动第二个 writer。既有 terminal
@@ -1005,6 +1012,7 @@ settlement 完成后才移除 exact owned globals、active/deferred bridge，保
 可关闭、持久且去重的恢复提示；原始异常只进入既有 console 诊断。用户需完成并保存当前操作，停用
 过期或重复的 Workshop 脚本，再重新加载整个 Tavern 页面；仅重启脚本 iframe 不足以升级。系统不
 自动刷新页面、停用脚本或迁移在途操作。上述本地实现不等于 CDN 已发布或现存 Tavern 已升级。
+非 admission 的初始化异常只提示初始化失败并提供问题反馈指引，不把未知异常诊断为旧脚本残留。
 
 ### 8.16 D-009c：apply 期间关闭 modal
 

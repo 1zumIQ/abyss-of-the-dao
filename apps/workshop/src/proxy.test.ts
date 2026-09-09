@@ -398,6 +398,44 @@ describe('Workshop access Proxy coverage', () => {
   });
 });
 
+describe('public configuration document', () => {
+  it.each(['GET', 'HEAD'])('admits anonymous %s without a cache veto', async (method) => {
+    for (const pathname of ['/workshop/configurations', '/workshop/configurations/']) {
+      const gate = accessProxy({ kind: 'unauthenticated' });
+      const response = await gate.proxy(workshopRequest(pathname, { method }));
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+      expect(response.headers.get('set-cookie')).toBeNull();
+      expect(gate.readAccess).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ['/workshop/configurations/retired', 'GET'],
+    ['/workshop/configurations-extra', 'GET'],
+    ['/workshop/configurations', 'POST'],
+    ['/workshop/api/configurations', 'GET'],
+    ['/workshop/api/configurations', 'POST'],
+    ['/workshop/api/registry/opening-directory', 'GET'],
+  ])('keeps %s %s protected', async (pathname, method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, { method }));
+    expect(response.headers.get('x-middleware-next')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('fails closed when the configuration zone is disabled', async () => {
+    const proxy = createWorkshopAccessProxy({
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
+      readAccess: async () => { throw new Error('Disabled zone must not read access'); },
+    });
+    const response = await proxy(workshopRequest('/workshop/configurations'));
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+});
+
 describe('anonymous published Registry reads', () => {
   const packagePath = '/workshop/api/registry/packages/dlc%3Adaoyuan.winter';
   const releasePath = `${packagePath}/releases/1.2.0`;

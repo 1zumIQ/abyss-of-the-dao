@@ -1,8 +1,8 @@
 ---
 feature: workshop-tavern-runtime-upgrade
-status: delivered
+status: in-progress
 updated: 2026-09-09
-branch: codex/safari-webkit-auth-flow
+branch: dev-cf
 commits: 9ed0a4a32a5593ce6f0f3907044f03ca64f366d4..2390e4bb685cdc44fbb375f197a6bcac2123e2e5
 ---
 
@@ -103,6 +103,14 @@ Disposal also deletes the parent globals before a pending mutation settles.
 The remaining owner latch is module-local, so a separately imported controller
 bundle cannot observe that writer through the globals.
 
+The released Preview bootstrap at `20260909114526-02f4b81` also fails on a fresh
+host using JS-Slash-Runner's protected `window.parent`. Live iOS 26.5 Safari
+inspection captured `TypeError: e.Promise.resolve is not a function`: the proxy
+binds function-valued properties, so the returned Promise constructor has no
+static `resolve`. No controller or page load record exists at that point.
+Treating every such exception as an old-script conflict produces a misleading
+reload loop. Existing fixtures used an unwrapped parent and missed this boundary.
+
 ## [S2] Design
 
 ### Upgrade policy
@@ -155,6 +163,13 @@ Older entrypoints that reach a new controller must not rebind it across releases
 
 ### Initialization and disposal
 
+Resolve the owning window from the accessible Tavern document's `defaultView`.
+JS-Slash-Runner's parent proxy is a runner cleanup capability, not the page owner:
+it binds constructors and reverts runner writes/removes tagged DOM on pagehide.
+Page-scoped controller globals, module insertion and lifecycle must use the
+actual document window; bridge capabilities still come from the source runner.
+Do not disable or alter the helper's cleanup of unrelated runner-owned state.
+
 Coordinate new bootstrap attempts at the parent-window boundary so simultaneous
 same-identity requests share one controller load; a conflicting attempt must not
 overwrite the bridge while that load is pending. Recheck the actual loaded
@@ -177,6 +192,14 @@ existing settlement/disposal boundary completes, and only if their values still
 equal this owner's references. Preserve replacement globals and unrelated
 listeners. Fully completed disposal permits a later fresh installation.
 
+The modal separates cold document navigation from protocol connection using its
+existing lifecycle phase and single deadline timer. Frame loading has a bounded
+20-second budget; the first document load starts the existing five-second
+handshake budget. Retry offers and repeated pre-handshake load events cannot
+renew that handshake budget. Closing, failure and successful connection cancel
+the active timer. A slow first download is not itself a handshake failure, while
+both a never-loaded document and a silent loaded peer still fail visibly.
+
 ### Open actions and visible feedback
 
 Keep one initialization result/open action shared by the existing button event
@@ -192,7 +215,21 @@ deduplicates repeated notifications. Keep raw errors in the existing console
 diagnostics; do not display arbitrary global values, script payloads, or user
 content. The presentation must work before a Workshop controller/modal exists
 and must not interfere with an old mutation. No new notification framework or
-remote diagnostic request is needed.
+remote diagnostic request is needed. Only a recognized runtime admission failure
+uses the upgrade/reload diagnosis. Unexpected initialization exceptions use a
+generic failure notice and ask for the existing console diagnostic when the
+problem persists; do not display raw exception payloads or claim old-script residue.
+
+### Public configurations and caching
+
+The exact `/workshop/configurations` document (including its trailing-slash form)
+is public for GET/HEAD after the existing enabled-zone check, like the published
+directory. It renders a static client workspace shell and no user-specific server
+state. Use the existing public-document cache policy and one-year ISR period;
+keep its existing noindex metadata. The existing consumer-layout invalidation
+also owns this document. Configuration descendants, non-read methods, private
+session data and write APIs retain their existing gates. Do not add another
+cache owner or request-time Registry read to this static shell.
 
 ### Compatibility and verification
 
@@ -235,3 +272,9 @@ TauriTavern upgrade.
 - [x] T4: Connect visible recovery to both open entrypoints — acceptance: the button and `/dymod` share working open or reload-required feedback, repeated bootstrap does not duplicate handlers/notices, and no automatic reload or content write occurs (covers: S2; depends: T2, T3)
 - [x] T5: Verify historical coexistence and reconcile documentation — acceptance: historical-object and built-browser tests cover failure/reload/current-open behavior, and the owning docs distinguish rerun from upgrade (covers: S2; depends: T3, T4)
 - [x] T6: Complete repository checks and independent review — acceptance: relevant checks/builds finish, all critical findings are resolved and reverified, complexity review passes, and this document records the reviewed range (covers: S2, S3; depends: T5)
+
+- [ ] T7: Repair the real JS-Slash-Runner parent boundary — acceptance: a fresh protected parent initializes and opens the current controller; native runner cleanup removes unrelated runner-owned state while preserving the page runtime; all historical/concurrent regressions still pass and unexpected errors are not mislabeled as old-script conflicts (covers: S1, S2; depends: T6)
+
+- [ ] T8: Separate cold page loading from handshake timeout — acceptance: a first document load taking more than five seconds can still connect; never-loaded and loaded-silent frames fail within their own bounded budgets, and repeated load events do not prolong the handshake (covers: S2; depends: T7)
+
+- [ ] T9: Make configurations a public long-lived ISR document — acceptance: anonymous GET/HEAD reaches the exact configurations shell without session lookup/cache veto; ISR matches directory, disabled zone and private/write/descendant routes remain gated, and existing consumer-layout invalidation covers the page (covers: S2; depends: T7)
