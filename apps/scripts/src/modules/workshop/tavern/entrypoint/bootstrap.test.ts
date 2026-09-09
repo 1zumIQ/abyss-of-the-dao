@@ -7,15 +7,19 @@ import {
   type DaoyuanWorkshopRuntime,
 } from '../runtime/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '../runtime/entry-index-state';
+import { injectWindowModule } from '@/platform/embedded/loader';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
-import { registerWorkshopOpenButtonEvent } from './open-button-event';
-import { registerWorkshopSlashCommand } from './slash-command';
 
 import {
   bootstrapWorkshopTavern,
   controllerUrlForBootstrap,
   runWorkshopTavernBootstrap,
 } from './bootstrap';
+
+vi.mock('@/platform/embedded/loader', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/embedded/loader')>(),
+  injectWindowModule: vi.fn(async () => undefined),
+}));
 
 vi.mock('./owner-bridge', () => ({
   createWorkshopTavernOwnerBridge: vi.fn(() => Object.freeze({})),
@@ -50,6 +54,7 @@ function ownedRuntime(): DaoyuanWorkshopRuntime {
   });
   return Object.freeze({
     api,
+    lifecycle: Object.freeze({ owner: 'daoyuan-workshop', version: 1, registration: Object.freeze(registration()), getState: () => 'active' as const }),
     characters: Object.freeze({
       rand: vi.fn(),
       randLegacy: vi.fn(),
@@ -78,6 +83,8 @@ afterEach(() => {
   delete (window as unknown as Record<string, unknown>)[
     DAOYUAN_WORKSHOP_PUBLIC_API_KEY
   ];
+  Reflect.deleteProperty(window, Symbol.for('@daoyuan/workshop/tavern/controller-load'));
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -177,16 +184,64 @@ describe('Workshop Tavern global discovery', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBe(runtime.api);
     expect(observedPublicApis).toEqual([runtime.api]);
-    expect(registerWorkshopSlashCommand).toHaveBeenCalledTimes(2);
-    expect(registerWorkshopSlashCommand).toHaveBeenCalledWith(
-      bootstrapSourceWindow,
-      runtime.open,
-    );
-    expect(registerWorkshopOpenButtonEvent).toHaveBeenCalledTimes(2);
-    expect(registerWorkshopOpenButtonEvent).toHaveBeenCalledWith(
-      bootstrapSourceWindow,
-      runtime.open,
-    );
+
+  });
+
+  it('rejects a different release before changing the resident bridge or public API', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const runtime = ownedRuntime();
+    mountRuntime(runtime);
+    const residentBridge = Object.freeze({ existing: true });
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, residentBridge);
+    Reflect.set(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, runtime.api);
+    await expect(bootstrapWorkshopTavern({
+      sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/release-2/controller.js',
+      registration: { ...registration(), releaseId: 'release-2' }, initializeGlobal: vi.fn(),
+    })).rejects.toMatchObject({ reason: 'different-release' });
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(residentBridge);
+    expect(Reflect.get(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)).toBe(runtime.api);
+    expect(runtime.registerBridge).not.toHaveBeenCalled();
+  });
+
+  it('preserves an orphaned historical bridge instead of starting another controller', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const bridge = Object.freeze({ oldWriterMayStillBeSettling: true });
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
+      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal: vi.fn(),
+    })).rejects.toMatchObject({ reason: 'incomplete' });
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(bridge);
+    expect(injectWindowModule).not.toHaveBeenCalled();
+  });
+
+  it('keeps a timed-out load blocked even if its module later installs a runtime', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main id="chat"></main>';
+    const options = { sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
+      registration: registration(), initializeGlobal: vi.fn(),
+    };
+    const outcome = bootstrapWorkshopTavern(options).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const failure = await outcome;
+    expect(failure).toBeInstanceOf(Error);
+    expect(String(failure)).toContain('did not become ready');
+    const runtime = ownedRuntime();
+    mountRuntime(runtime);
+    await expect(bootstrapWorkshopTavern(options)).rejects.toBe(failure);
+    expect(injectWindowModule).toHaveBeenCalledOnce();
+    expect(options.initializeGlobal).not.toHaveBeenCalled();
+    expect(runtime.registerBridge).not.toHaveBeenCalled();
+  });
+
+  it('does not invoke a foreign accessor installed at a runtime global', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const getter = vi.fn(() => { throw new Error('foreign getter'); });
+    Object.defineProperty(window, WORKSHOP_TAVERN_RUNTIME_KEY, { get: getter, configurable: true });
+    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
+      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(), initializeGlobal: vi.fn(),
+    })).rejects.toMatchObject({ reason: 'foreign' });
+    expect(getter).not.toHaveBeenCalled();
+    expect(injectWindowModule).not.toHaveBeenCalled();
   });
 
   it('rejects a missing publisher before creating host side effects', async () => {
@@ -223,7 +278,7 @@ describe('Workshop Tavern global discovery', () => {
       moduleUrl: 'https://cdn.example.com/daoyuan-workshop-controller.js',
       registration: registration(),
       initializeGlobal,
-    })).rejects.toThrow('public API is already owned');
+    })).rejects.toMatchObject({ reason: 'foreign' });
 
     expect(createWorkshopTavernOwnerBridge).not.toHaveBeenCalled();
     expect(runtime.registerBridge).not.toHaveBeenCalled();
@@ -263,6 +318,20 @@ describe('Workshop Tavern global discovery', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
     expect(onEntryState).not.toHaveBeenCalled();
+  });
+
+  it('preserves an accessor installed by a failed public API publisher without invoking it', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    mountRuntime(ownedRuntime());
+    const getter = vi.fn(() => { throw new Error('foreign getter'); });
+    await expect(bootstrapWorkshopTavern({ sourceWindow: sourceWindow(),
+      moduleUrl: 'https://cdn.example.com/controller.js', registration: registration(),
+      initializeGlobal: () => Object.defineProperty(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY, {
+        get: getter, configurable: true,
+      }),
+    })).rejects.toMatchObject({ reason: 'foreign' });
+    expect(getter).not.toHaveBeenCalled();
+    expect(Object.getOwnPropertyDescriptor(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)?.get).toBe(getter);
   });
 
   it('does not remove a foreign replacement after publisher failure', async () => {

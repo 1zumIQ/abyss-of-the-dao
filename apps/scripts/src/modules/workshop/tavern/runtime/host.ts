@@ -31,7 +31,12 @@ import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_RUNTIME_KEY,
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
-  readOwnedDaoyuanWorkshopRuntime,
+  inspectDaoyuanWorkshopRuntime,
+  normalizeWorkshopTavernRegistration,
+  readWorkshopTavernGlobal,
+  requireMatchingWorkshopRuntime,
+  WorkshopRuntimeAdmissionError,
+  type WorkshopRuntimeLifecycle,
   type DaoyuanWorkshopPublicApi,
   type DaoyuanWorkshopRuntime,
   type WorkshopTavernRuntimeRegistration,
@@ -59,7 +64,6 @@ const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
 const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
 const WORKSHOP_TAVERN_OFFER_RETRY_MS = 750;
-let workshopTavernHostOwner: DaoyuanWorkshopRuntime | null = null;
 
 type ConnectionAttempt = {
   attemptId: string;
@@ -178,43 +182,6 @@ function randomToken(prefix: string): string {
   return `${prefix}_${[...bytes]
     .map((value) => value.toString(16).padStart(2, '0'))
     .join('')}`;
-}
-
-function exactOrigin(value: string): string {
-  const parsed = new URL(value);
-  if (
-    parsed.protocol !== 'https:'
-    && parsed.protocol !== 'http:'
-  ) {
-    throw new TypeError('Workshop origin must use HTTP(S)');
-  }
-  if (
-    parsed.origin !== value
-    || parsed.username !== ''
-    || parsed.password !== ''
-    || parsed.pathname !== '/'
-    || parsed.search !== ''
-    || parsed.hash !== ''
-  ) {
-    throw new TypeError('Workshop origin must be exact');
-  }
-  return parsed.origin;
-}
-
-function normalizeRegistration(
-  input: WorkshopTavernRuntimeRegistration,
-): WorkshopTavernRuntimeRegistration {
-  if (
-    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u.test(input.releaseId)
-    || (input.channel !== 'prod' && input.channel !== 'preview')
-  ) {
-    throw new TypeError('Workshop controller registration is invalid');
-  }
-  return Object.freeze({
-    releaseId: input.releaseId,
-    channel: input.channel,
-    workshopOrigin: exactOrigin(input.workshopOrigin),
-  });
 }
 
 function ensureStyles(document: Document): void {
@@ -867,14 +834,19 @@ async function awaitCurrentContentRuntimeResult(
   }
 }
 
+function removeOwnedGlobal(key: PropertyKey, ownedValue: unknown): void {
+  if (ownedValue === undefined) return;
+  const descriptor = Object.getOwnPropertyDescriptor(window, key);
+  if (descriptor && 'value' in descriptor && descriptor.value === ownedValue) {
+    Reflect.deleteProperty(window, key);
+  }
+}
+
 function uninstallRuntimeMounts(state: HostState): void {
-  const target = window as unknown as Window & Record<string, unknown>;
-  if (target[WORKSHOP_TAVERN_RUNTIME_KEY] === state.runtime) {
-    delete target[WORKSHOP_TAVERN_RUNTIME_KEY];
-  }
-  if (target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] === state.publicApi) {
-    delete target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
-  }
+  removeOwnedGlobal(WORKSHOP_TAVERN_RUNTIME_KEY, state.runtime);
+  removeOwnedGlobal(DAOYUAN_WORKSHOP_PUBLIC_API_KEY, state.publicApi);
+  removeOwnedGlobal(WORKSHOP_TAVERN_BRIDGE_KEY, state.bridge);
+  removeOwnedGlobal(WORKSHOP_TAVERN_BRIDGE_KEY, state.deferredBridge?.bridge);
 }
 
 function finishRuntimeDisposal(state: HostState): void {
@@ -887,23 +859,22 @@ function finishRuntimeDisposal(state: HostState): void {
   state.modal?.dispose();
   state.modal?.root.remove();
   state.modal = null;
-  if (workshopTavernHostOwner === state.runtime) {
-    workshopTavernHostOwner = null;
-  }
+  uninstallRuntimeMounts(state);
+  state.deferredBridge = null;
 }
 
 function ensureRuntimeMounts(state: HostState): void {
   if (state.runtime === null) {
-    throw new TypeError('Workshop runtime is unavailable');
+    throw new WorkshopRuntimeAdmissionError('incomplete');
   }
   const target = window as unknown as Window & Record<string, unknown>;
-  const runtime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
-  const publicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+  const runtime = readWorkshopTavernGlobal(target, WORKSHOP_TAVERN_RUNTIME_KEY);
+  const publicApi = readWorkshopTavernGlobal(target, DAOYUAN_WORKSHOP_PUBLIC_API_KEY);
   if (
     runtime !== state.runtime
     || publicApi !== undefined && publicApi !== state.publicApi
   ) {
-    throw new TypeError('Workshop runtime ownership changed');
+    throw new WorkshopRuntimeAdmissionError('foreign');
   }
 }
 
@@ -1664,7 +1635,7 @@ function createRuntime(
   initial: WorkshopTavernRuntimeRegistration,
   publicKeyRegistry: unknown,
 ): DaoyuanWorkshopRuntime {
-  const registration = normalizeRegistration(initial);
+  const registration = normalizeWorkshopTavernRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
   const contentRuntime = createWorkshopContentRuntime();
   function open(): void {
@@ -1748,22 +1719,9 @@ function createRuntime(
 
   const runtimeValue = {
     registerBridge(registration: WorkshopTavernRuntimeRegistration): void {
-      if (state.disposed) {
-        throw new TypeError('Workshop runtime has been disposed');
-      }
-      const bridge = (window as unknown as Window & Record<string, unknown>)[
-        WORKSHOP_TAVERN_BRIDGE_KEY
-      ];
-      if (bridge === undefined) throw new TypeError('Workshop Tavern bridge is absent');
-      const normalized = normalizeRegistration(registration);
-      if (
-        normalized.channel !== state.registration.channel
-        || normalized.workshopOrigin !== state.registration.workshopOrigin
-      ) {
-        throw new TypeError(
-          'Workshop bootstrap does not match the loaded controller',
-        );
-      }
+      requireMatchingWorkshopRuntime(runtime, registration);
+      const bridge = readWorkshopTavernGlobal(window, WORKSHOP_TAVERN_BRIDGE_KEY);
+      if (bridge === undefined) throw new WorkshopRuntimeAdmissionError('incomplete');
       ensureRuntimeMounts(state);
       ensureStyles(document);
       ensureLifecycleListener(state);
@@ -1798,9 +1756,7 @@ function createRuntime(
       );
       removeLifecycleListener(state);
       stopThemeObservation();
-      uninstallRuntimeMounts(state);
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
-      state.deferredBridge = null;
       state.contentRefreshPending = false;
       state.opener = null;
       if (state.mutation !== null) {
@@ -1814,6 +1770,14 @@ function createRuntime(
       finishRuntimeDisposal(state);
     },
     api: publicApi,
+    lifecycle: Object.freeze({
+      owner: 'daoyuan-workshop',
+      version: 1,
+      registration,
+      getState: () => state.disposed
+        ? state.mutation === null ? 'disposed' : 'disposing'
+        : 'active',
+    } satisfies WorkshopRuntimeLifecycle),
     characters: contentRuntime.characters,
   };
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
@@ -1835,33 +1799,20 @@ export function installWorkshopTavernHost(
   if (targetWindow !== window) {
     throw new TypeError('Workshop controller must execute in the target window');
   }
-  const existingRuntime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
-  const existingPublicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
-  if (
-    workshopTavernHostOwner !== null
-    && existingRuntime !== workshopTavernHostOwner
-  ) {
-    throw new TypeError('Workshop runtime disposal is pending');
+  const existingRuntime = readWorkshopTavernGlobal(target, WORKSHOP_TAVERN_RUNTIME_KEY);
+  const existingPublicApi = readWorkshopTavernGlobal(target, DAOYUAN_WORKSHOP_PUBLIC_API_KEY);
+  const inspected = inspectDaoyuanWorkshopRuntime(existingRuntime, existingPublicApi);
+  if (inspected.kind === 'current') {
+    requireMatchingWorkshopRuntime(inspected.runtime, registration);
+    inspected.runtime.registerBridge(registration);
+    return inspected.runtime;
   }
-  if (existingRuntime !== undefined) {
-    const existing = readOwnedDaoyuanWorkshopRuntime(existingRuntime);
-    if (
-      existing === null
-      || existingPublicApi !== undefined
-        && existingPublicApi !== existing.api
-    ) {
-      throw new TypeError('Workshop runtime globals are already owned');
-    }
-    existing.registerBridge(registration);
-    return existing;
-  }
-  if (existingPublicApi !== undefined) {
-    throw new TypeError('Workshop runtime globals are already owned');
+  if (inspected.kind !== 'absent') {
+    throw new WorkshopRuntimeAdmissionError(inspected.kind);
   }
 
   const runtime = createRuntime(registration, publicKeyRegistry);
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
-  workshopTavernHostOwner = runtime;
   try {
     runtime.registerBridge(registration);
   } catch (error) {

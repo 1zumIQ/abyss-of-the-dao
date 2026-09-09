@@ -16,7 +16,8 @@
 
 - 用户已安装并启用道渊工坊；
 - 脚本运行环境提供 JS-Slash-Runner 的 `waitGlobalInitialized()`；
-- 如果道渊工坊没有成功加载，公开 API 不会出现。不能无限等待的调用方应自行设置加载超时。
+- 全新页面中，如果道渊工坊没有成功加载，公开 API 不会出现；已有页面也可能保留旧 API。
+  不能无限等待的调用方应自行设置加载超时。
 
 ## 快速上手
 
@@ -33,6 +34,24 @@ if (!workshop) {
 
 `waitGlobalInitialized()` 用于等待全局名称可用，不返回 API 对象。因此应始终在等待完成后读取
 `window.DaoyuanWorkshopAPI`，不要使用固定延时或轮询代替。
+
+### 脚本重跑与版本升级
+
+`waitGlobalInitialized()` 只表示公开名称可发现，不保证该对象来自刚更新的脚本版本。
+同一 release、发布 channel 和工坊 origin 的脚本重跑可以复用当前 controller；跨版本升级需要
+重新加载整个酒馆页面。仅重启脚本 iframe 会保留父页面的旧 controller；仍启用的旧版或重复脚本
+也可能在整页刷新后重新创建旧实例。
+
+当工坊提示需要重新加载酒馆时，请先完成并保存当前操作，停用过期或重复的 Workshop 脚本，再
+重新加载整个酒馆页面。已有「道渊工坊」按钮与 `/dymod` 共享初始化和打开结果，失败时显示可关闭、
+持续保留且去重的恢复提示；工坊不会自动刷新页面或停用脚本。更新规则见
+[Tavern 集成规格](../architecture/workshop-tavern-integration-v2.md) 与
+[runtime 升级决策](../compose/spec/workshop-tavern-runtime-upgrade.md)。
+
+如果收到 `WORKSHOP_API_STALE`，停止使用该引用。controller 可能正在等待现有写入完成，期间
+全局名称仍会保留，因此立即重复调用发现函数可能得到同一个失效对象。先回退到插件自己的内容；
+待用户完成恢复或页面重新初始化后，再执行一次标准发现流程。不要通过删除全局、调用内部卸载或
+访问内部 lifecycle 强制替换 controller；公开 API 仍只有本文记录的三个方法。
 
 ### 打开道渊工坊
 
@@ -73,7 +92,7 @@ try {
       // 本次宿主读取失败；回退，并只在页面或角色状态变化后重试。
       break;
     case 'WORKSHOP_API_STALE':
-      // 旧 API 已失效；重新执行全局发现流程后再读取当前 API。
+      // 旧 API 已失效；先回退，待用户恢复或页面重新初始化后再发现 API。
       break;
     default:
       throw error;
@@ -129,7 +148,7 @@ Registry locator、安装控制、session 或 mutation 信息。未在本文列�
 | --- | --- | --- |
 | `WORKSHOP_ENTRIES_INVALID` | ownership / Ledger / inventory 或 entry index 无法安全校验 | 回退到自己的内容，并提示用户打开工坊检查或重新应用当前角色的内容 |
 | `WORKSHOP_ENTRIES_READ_FAILED` | 本次宿主读取无法完成 | 回退，并提示用户刷新页面；只在页面或角色状态变化后重试 |
-| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 重新调用 `waitGlobalInitialized()`，再从当前脚本环境读取新的 `DaoyuanWorkshopAPI` |
+| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 停止使用并回退；待用户恢复或页面重新初始化后，重新发现 API，避免循环取得仍在清理的旧引用 |
 
 ### 读取图片
 
@@ -157,7 +176,7 @@ try {
       // 本次读取失败；使用备用内容，并提示用户刷新页面后重试。
       break;
     case 'WORKSHOP_API_STALE':
-      // 旧 API 已失效；重新执行全局发现流程后再读取当前 API。
+      // 旧 API 已失效；先回退，待用户恢复或页面重新初始化后再发现 API。
       break;
     default:
       throw error;
@@ -175,7 +194,7 @@ try {
 | `WORKSHOP_IMAGES_EMPTY` | 当前角色没有可用的 Workshop 图片 | 使用插件自己的备用内容；当前状态不变时无需反复重试 |
 | `WORKSHOP_IMAGES_INVALID` | 当前角色的 Workshop 图片配置无法通过校验 | 使用备用内容，并提示用户打开工坊检查或重新应用当前角色的内容 |
 | `WORKSHOP_IMAGES_READ_FAILED` | 本次无法读取图片数据 | 使用备用内容，并提示用户刷新页面；只在页面或角色状态变化后重试 |
-| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 重新调用 `waitGlobalInitialized()`，再从当前脚本环境读取新的 `DaoyuanWorkshopAPI` |
+| `WORKSHOP_API_STALE` | 这份 API 引用已经失效 | 停止使用并回退；待用户恢复或页面重新初始化后，重新发现 API，避免循环取得仍在清理的旧引用 |
 
 一个 enabled entry 即使没有图片，仍可以出现在 `getEntry()` 中，而 `getImages()` 会按图片自己的结果
 返回索引或拒绝 `WORKSHOP_IMAGES_EMPTY`。图片 display-name 的跨 kind 冲突也只会使图片投影无效，不会

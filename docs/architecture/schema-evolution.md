@@ -88,6 +88,26 @@ controller、storage 或 Scripts CDN bundle 参与混合版本。兼容 reader �
 
 `.dymod` 是明确登记的密码学不变量例外，不伪装成 `{ schemaVersion, data }`：其根固定为 `{ schemaVersion, payload, signature }`，当前版本 root、payload、signature 与内容正文全部使用严格 Zod object。Ed25519 输入是 RFC 8785 编码的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` protected message；这五项必须在历史 Schema 下原样验签后才能迁移。decoder 在 Zod 克隆前先要求原始树满足严格 JSON data model，并显式拒绝 own `__proto__` key，不能把 accessor、symbol/custom property 或被 object/record parser 丢弃的字段静默排除在签名语义之外。该专用 wire shape 只适用于 Workshop 拥有并签名的 `.dymod`，不能扩张为普通 HTTP、缓存或浏览器 storage 的新 Envelope 变体。
 
+Workshop Tavern 父页面 runtime 是可跨脚本 iframe 重启存活的 live capability。旧启用脚本、immutable
+CDN URL 与缓存模块仍可创建历史对象，因此不属于随当前 build 原子重建的 current-only 数据。
+当前 `.lifecycle` 是 frozen live ABI：`owner: 'daoyuan-workshop'`、`version: 1`、不可变的
+`registration` 与 `getState(): 'active' | 'disposing' | 'disposed'`。registration 的
+`releaseId + channel + canonical workshopOrigin` 从 `unknown` 经 Zod 验证；方法、对象精确引用和
+父页面 load completion Promise 不是可序列化 JSON，不添加 Envelope，不写入 durable storage。
+
+Workshop runtime live registration 的本地构建补充：可选 `buildId` 区分同名 `local` 的不同构建，经过与 release ID 相同的有界 Zod 校验；两侧均省略时保持正式不可变 release 的原匹配规则。指纹由已有 Scripts 构建器根据四份 Workshop bundle 的替换前字节确定，不进入 manifest 或任何 durable/JSON lineage。该字段与 lifecycle v1 同批首次交付。
+
+按 [`workshop-tavern-runtime-upgrade.md`](../compose/spec/workshop-tavern-runtime-upgrade.md)
+与 [Tavern 集成规格的 D-009b](./workshop-tavern-integration-v2.md)，
+reader 保留 `ff1eb015a` 的 Symbol-linked images getter、`18f1cc61c` 的两方法 API 和 `37db795a9`
+的三方法 API 的 ownership 识别，且不执行旧 getter、卸载或迁移旧 runtime。这是历史识别后拒绝复用，
+不是将旧实例归一化为当前能力；当前 ownership 也不按最新 API 的精确 key 数量判断。只有匹配且
+active 的当前 runtime 可以重注册，跨 release/channel/origin 或未知 ABI 需完整 Tavern 页面恢复。
+pending disposal 的 parent globals/bridge 保留到既有 mutation settlement；孤立 bridge 与 rejected
+load record 保持阻断，不因脚本 iframe 重启而当作空白页面。上述 live ABI 演进不修改 session 消息、
+Installation Ledger、entry index 或 ImageIndex 的 shipped JSON lineage，也不提供移除其历史 reader
+的依据；此前未限定 release 的重载叙述由本次决策收紧，历史 Report 不改写。
+
 当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope
 v2-v4，writer 只输出 Envelope v5；v3 将 mutable latest 的浏览器策略收紧为每次重新验证，
 v5 在保留该浏览器策略的同时把共享 Edge TTL 从 5 分钟提高到 1 天。历史 reader 统一归一化到
@@ -329,6 +349,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
 | Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v3，data 保持 v2 形状，受管世界书通过 `managed` 识别可读名称；Worldbook/Regex 完整行为投影、source CAS、target readback、terminal ACK 和角色池 carrier 不变 | host 读 v1/v2/v3；snapshot 读 raw v1 和 Envelope v2/v3，v1 行为按历史默认值归一化；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 拒绝 v3，回滚 Scripts 必须保留 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern parent runtime live capability | frozen lifecycle ABI v1；owner、不可变 registration 与 getState；含方法/引用，不是 JSON Envelope | 识别三种 historical API shape 并要求整页恢复；仅复用同 release/channel/origin 及可选本地 buildId 的 active 当前 runtime；disposing、孤立 bridge 与不确定 load 阻断新 writer | `apps/scripts/src/modules/workshop/tavern/runtime/contracts.ts` / `runtime/host.ts` / `entrypoint/bootstrap.ts` |
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 写 Envelope v2，data 精确库存不变；独立 component selection 仍写 v1 | ledger 读 v1/v2，下一次 apply 原位迁移；selection 读 v1，缺键 bootstrap、空值有效；损坏与未知版本失败关闭，旧 Scripts 拒绝 ledger v2 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Workshop Tavern 世界书/人物条目身份 extra | `daoyuanWorkshopEntry` Envelope v1，名称只展示包名、版本和真实条目名 | 新 lineage 只读 v1；缺键读取 shipped 五段名称，已存在的坏 metadata 不可 fallback；校验 ledger、完整 hash、kind 和唯一库存 | `apps/scripts/src/modules/workshop/tavern/domain/managed-worldbook-entry.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
