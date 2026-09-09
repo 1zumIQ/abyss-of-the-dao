@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { createCharacterCreatorSession } from './character-creator-host';
 import { createTavernOpeningAdapter, messageValues, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
@@ -25,8 +26,8 @@ async function hostFixture(version = '5.3.0', swipeId = 0) {
   }
   const context = {
     characterId: 0, groupId: null,
-    characters: [{ name: `《道渊》v${version.slice(0, 3)}`, avatar: 'card.png', chat: 'chat-one',
-      data: { name: `《道渊》v${version.slice(0, 3)}`, alternate_greetings: ['[重塑仙缘]'] } }],
+    characters: [{ name: `《道渊》v${formatCardCoreVersionLabel(version)}`, avatar: 'card.png', chat: 'chat-one',
+      data: { name: `《道渊》v${formatCardCoreVersionLabel(version)}`, alternate_greetings: ['[重塑仙缘]'] } }],
     chat: [clone(original)], chatMetadata: { world_info: 'shared' },
     getCurrentChatId: () => context.characters[0]!.chat,
     getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test-token' }),
@@ -240,7 +241,7 @@ describe('real Tavern boundary opening flow', () => {
     await expect(f.host.start(f.draft, 4)).rejects.toThrow('外部修改');
     expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0); f.host.dispose();
   });
-  it.each(['5.2.0', '5.3.0'])('persists %s first turn, MVU and a lossless private book before refresh', async (version) => {
+  it.each(OPENING_CORE_VERSIONS)('persists %s first turn, MVU and a lossless private book before refresh', async (version) => {
     const f = await hostFixture(version);
     await f.host.start(f.draft, 4);
     expect(f.host.pending()).toBeNull(); expect(f.state.reloads).toBe(1);
