@@ -1,3 +1,4 @@
+import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -183,7 +184,8 @@ describe('reviewed built-in entry registry', () => {
       'daoyuan.character.万璇玑',
     ]);
 
-    for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
+    // These exact historical membership facts do not describe future card contents.
+    for (const coreVersion of ['4.9.0', '5.0.0', '5.1.0', '5.2.0', '5.3.0', '5.4.0', '5.4.2'] as const) {
       expect(members(coreVersion, 'daoyuan.worldbook.core.mvu'))
         .toEqual(mvuEntries);
       expect(members(coreVersion, 'daoyuan.logic_review'))
@@ -394,7 +396,7 @@ describe('reviewed built-in entry registry', () => {
       const sourceEntries = manifest.entries.filter(
         (entry) => entry.provenance === 'source-backed',
       );
-      const generatedEntryCount = coreVersion === '5.2.0' || coreVersion === '5.3.0' || coreVersion === '5.4.0' || coreVersion === '5.4.2'
+      const generatedEntryCount = (WORKSHOP_CHARACTER_POOL_CORE_VERSIONS as readonly string[]).includes(coreVersion)
         ? 8
         : 0;
 

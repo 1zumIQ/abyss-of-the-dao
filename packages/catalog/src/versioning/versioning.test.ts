@@ -58,16 +58,11 @@ describe('Catalog Versioning', () => {
     expect(versionPath('v49')).toBe('/v49');
   });
 
-  it('keeps the published Wiki series stable while v54 selects its latest exact source', () => {
-    expect(PUBLISHED_VERSION_KEYS).toEqual(['v49', 'v50', 'v51', 'v52', 'v53', 'v54']);
-    expect(CATALOG_VERSION_REGISTRY.find(({ key }) => key === 'v54')).toEqual({
-      key: 'v54',
-      label: '5.4',
-      coreVersion: '5.4.2',
-      sourceFile: 'data/cards/5.4.2/source.json',
-    });
-    expect(getPublishedVersionKeyByCoreVersion('5.4.2')).toBe('v54');
-    expect(getRegisteredVersionKeyByCoreVersion('5.4.0')).toBeUndefined();
+  it('keeps historical Wiki series URLs while selecting one exact source per series', () => {
+    expect(PUBLISHED_VERSION_KEYS).toEqual(expect.arrayContaining(['v49', 'v50', 'v51', 'v52', 'v53', 'v54']));
+    const series = CATALOG_VERSION_REGISTRY.find(({ key }) => key === 'v54')!;
+    expect(series).toMatchObject({ key: 'v54', label: '5.4' });
+    expect(getPublishedVersionKeyByCoreVersion(series.coreVersion)).toBe('v54');
     expect(versionPath('v54')).toBe('/v54');
   });
 

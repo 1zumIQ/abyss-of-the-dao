@@ -1,3 +1,4 @@
+import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { test, expect, type Page, type Frame } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -91,7 +92,7 @@ async function prepareAuthChat(page: Page, card: FixtureManifest['cards'][number
   return chatName;
 }
 
-for (const version of ['5.2.0', '5.3.0'] as const) {
+for (const version of OPENING_CORE_VERSIONS) {
   test(`${version} real access gate resumes the same creator after a local authenticated return`, async ({ page, context }, info) => {
     const readMetrics = async () => metricsSchema.parse(await (await page.request.get(`${workshop}/__fixture/metrics`)).json());
     const baseline = await readMetrics(); // Fails immediately if the fixture was started without --auth.

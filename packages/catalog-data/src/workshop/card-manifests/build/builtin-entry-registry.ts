@@ -3,10 +3,12 @@ import { z } from 'zod';
 
 import reviewedRegistryJson from './builtin-entry-registry.json';
 import {
-  CARD_MANIFEST_CORE_VERSIONS,
   builtinEntryIdSchema,
   cardComponentIdSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import {
+  CARD_MANIFEST_CORE_VERSIONS,
+} from '@daoyuan/catalog/versioning/cards';
 
 export const BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION = 2 as const;
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 
 import {
   WORKSHOP_CHARACTER_POOL_SLOTS,
@@ -12,7 +13,7 @@ describe('Workshop legacy character pools', () => {
     expect(WORKSHOP_CHARACTER_POOL_SLOTS).toEqual(
       WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ slot }) => slot),
     );
-    for (const coreVersion of ['5.2.0', '5.3.0'] as const) {
+    for (const coreVersion of WORKSHOP_CHARACTER_POOL_CORE_VERSIONS) {
       const pools = getWorkshopLegacyCharacterPools(coreVersion);
       expect(pools).toBe(
         WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION[coreVersion],

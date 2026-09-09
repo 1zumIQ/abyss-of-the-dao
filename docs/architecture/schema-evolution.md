@@ -380,7 +380,8 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 ReleaseDocument 内联的是以 entry ID 为键的 content map，value 不重复 ID；共享文件与目录数组
 使用带 entry ID 的正文。目录坐标仅服务于本次目录实例，选用后复制配置，不将坐标、目录正文、
 安装状态或来源版本当成聊天草稿的 durable identity。源码内的原版池和卡身份 JSON 由
-`packages/catalog-data/src/opening` 在构建／模块边界校验并嵌入同一 Regex 产物，不形成独立远端
+`packages/catalog-data/src/opening/build` 按统一游戏版本登记、完整卡源和 CardManifest 定义生成，
+经 contracts 在模块边界校验并嵌入同一 Regex 产物，不形成独立远端
 JSON 或目录缓存 lineage。预设不成为 Tavern inventory、apply plan、snapshot 或 Installation Ledger
 的成员；这些运行安装协议不因预设集合新增版本。
 
@@ -404,6 +405,11 @@ Envelope 与字段引用，真实性来自 Workshop HTTPS API 和精确桥绑定
 metadata drainer 复用同一 mutation 规则重建历史 Index，并要求 canonical hash／byte length
 与持久 plan 完全一致；不能丢弃预设内容来匹配旧格式。原 request、snapshot、Index object
 身份及 source hash 保留，新建计划仍只写 v2，不能用删除或重规划旧 plan 绕过身份校验。
+
+游戏版本登记集中不改变开局三条 durable v1 lineage。私有构建输入从 base/差异补丁改为按
+精确版本的完整快照，数据与读取代码仍同一 Regex bundle 交付，不单独发布这些 JSON；
+当前两版开局池、精确名称、Manifest hash、初始化和 pending 内容语义保持等价，
+不增加历史 JSON 输入 reader。未来删除支持版本仍需先证明其 durable pending 已不可达。
 
 Tavern localStorage 草稿、世界书所有权和消息完成标记是三条独立 durable lineage，不能因为
 同用 `extra.daoyuanOpening` 或由同一 Regex 创建就共用迁移语义。pending 保存冻结输入、原消息／
