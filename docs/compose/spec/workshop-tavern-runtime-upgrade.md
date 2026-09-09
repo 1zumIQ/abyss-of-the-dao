@@ -1,86 +1,106 @@
 ---
 feature: workshop-tavern-runtime-upgrade
-status: in-progress
+status: delivered
 updated: 2026-09-09
 branch: dev-cf
-commits: b558f71fad4f9acae6f03d3d3fd899a4d1ce4925..17c0a85d3eb5f93001021c6907c1d8ab540b9054
+commits: 02f4b8163e4de6df26776418ccee4d2dd18544dd..e1d2c91ca6b9b0fc51d81c6d6e451fe8c4a0c683
 ---
 
 # Workshop Tavern Runtime Upgrade
 
 ## Report
 
-**What was built** — Workshop bootstrap now distinguishes historical ownership,
-current lifecycle support, immutable controller identity, and liveness. Only an
-active matching controller is reused. Historical, mismatched, unsupported, or
-uncertain owners remain intact; both the existing button and `/dymod` present
-persistent, dismissible advice to save work, disable outdated/duplicate scripts,
-and reload the whole Tavern page. Fresh installation after that reload opens the
-current controller. There is no automatic hot replacement or reload.
+**What was built** — This follow-up fixes fresh Preview initialization under the
+real JS-Slash-Runner parent proxy. The bootstrap resolves the accessible Tavern
+document's owning window through `defaultView`, keeping the controller outside
+the runner's function-binding and cleanup domain while retaining source-owned
+bridge capabilities. Unexpected exceptions receive a generic initialization
+failure notice; only recognized runtime admission failures use upgrade/reload
+advice. Existing historical ownership, immutable identity, concurrent load and
+mutation/disposal protections remain intact.
 
-Concurrent matching runners share one parent load. Every joining runner bounds
-its own wait, including after the initiating iframe is destroyed. Late imports
-cannot free the uncertain owner or start a second controller. Disposal keeps the
-parent-visible owner until the existing mutation settlement completes. Mutable
-local builds receive a stable shared fingerprint in their bootstrap/controller
-bundles, so the label `local` cannot hide changed code. The public API, commands,
-message protocol, durable data and completed Safari auth repair are preserved.
+The modal now separates cold document loading from protocol connection with its
+existing phase and single timer: at most 20 seconds for navigation, then the
+existing five-second handshake budget from the first load. Repeated load events
+and retry offers cannot extend the handshake budget. Successful connection,
+closure and failure release the timer. No new state machine or timeout manager
+was introduced.
 
-Independent review approved the complete feature after its one blocking finding
-was repaired and reverified. Compliance, correctness/security/data integrity,
-codebase consistency, and necessity of added complexity each passed. All changes
-are local commits; no push, deployment, CDN release, or native Tauri change occurred.
+The exact `/workshop/configurations` GET/HEAD document is now public after the
+zone-enabled check and uses the directory's one-year ISR policy. It remains a
+static, noindex workspace shell with browser-owned personal state. The existing
+consumer-layout invalidation covers it. Private APIs, descendants and non-read
+methods remain gated. Independent review approved compliance, correctness,
+security/data integrity, consistency and complexity for the recorded range.
+Nothing was pushed, deployed or published by this task.
 
-**Verification** — Final implementation checks completed successfully:
+**Verification** — Checks on the final implementation completed successfully:
 
-- `pnpm check --concurrency=2`: **56/56 tasks**, including Scripts **711 tests**,
-  typechecking, lint and repository validators; 50 cached tasks.
-- `pnpm build:cloudflare`: **5/5 tasks**, 4 cached.
-- `pnpm build:vercel`: **5/5 tasks**, 4 cached.
-- `pnpm --filter @daoyuan/scripts exec vitest run src/modules/workshop/tavern/entrypoint/bootstrap.test.ts`:
-  **15/15** focused bootstrap tests.
-- `pnpm --filter @daoyuan/e2e test:workshop-runtime --grep 'destroying the initiating'`:
-  **2/2**, Chromium and WebKit, with native browser timers and two iframe
-  replacements per case. Both cases failed before repair because no recovery
-  notice appeared within 22 seconds; after repair both completed successfully.
-- `pnpm --filter @daoyuan/e2e test:workshop-runtime --grep-invert 'destroying the initiating'`:
-  **18/18**, covering three historical runtime shapes, release/channel/origin
-  mismatches, concurrent loads, repeated opens, full-page recovery and bundle skew.
-- `pnpm --filter @daoyuan/e2e typecheck` and `pnpm --filter @daoyuan/e2e lint`:
-  **PASS**. `git diff --check`: **PASS**. The implementation commit's normal
-  `pnpm check:affected` hook completed **43/43** tasks.
-- Earlier integrated validation also passed `pnpm validate:module-boundaries`
-  (**3972 production sources**) and the actual zone-backed
-  `e2e/cross-zone/workshop-tavern.spec.ts` JS-Slash-Runner `/dymod` case (**1/1**),
-  including the emitted local fingerprint, real Workshop handshake and
-  uninstall/rebootstrap. The latter used direct local Workshop/Scripts origins
-  and ran before the final joining-wait repair; the final bundled-browser suite
-  above verifies that repair.
+- `pnpm check --concurrency=2`: **56/56 tasks**, including Workshop **4555 tests**
+  and Scripts **722 tests**, typechecking, lint and repository validators.
+- `pnpm build:cloudflare`: **5/5 tasks**. `pnpm build:vercel`: **5/5 tasks**.
+  The emitted Workshop prerender manifest records
+  `/workshop/configurations.initialRevalidateSeconds = 31536000`.
+- `pnpm --filter @daoyuan/e2e test:workshop-runtime`: **24/24**, Chromium 12 and
+  WebKit 12. Covers protected parent initialization, historical ownership,
+  current identity skew, actual runner destruction, cleanup of unrelated
+  runner-owned state, surviving page runtime, and both open controls.
+- Focused Workshop Proxy and configuration CDN admission tests: **116/116**.
+  The installed vinext page/RSC handler and final Cloudflare cache adapter
+  verify anonymous HTML/RSC one-year TTL and consumer tags, plus final-response
+  `Set-Cookie` and private/no-store vetoes. Workshop typecheck, test typecheck
+  and lint passed in the completed root check.
+- Focused Scripts host tests: **52/52**, including a six-second cold navigation
+  followed by the real encoded handshake, never-loaded navigation expiry,
+  loaded-silent expiry and non-renewing repeated loads. Bootstrap/notice tests:
+  **17/17**. E2E typecheck and lint: **PASS**.
+- `git diff --check`: **PASS**. Normal implementation commit hook:
+  **37/37 tasks**, with no hook bypass.
 
-Historical fixtures reconstruct the shipped source shapes at `de677d9b4`,
-`0d1729767`, and `07b10966d`; they are not archived historical compiled bundles.
-The isolated browser suite executes newly built real entrypoints/controllers,
-with local adapters for Toastr and the remote Workshop page. Its results do not
-claim a live TauriTavern or Production upgrade. A composed local Wiki proxy run
-hit an iframe handshake timeout; direct zone origins passed. No baseline was
-established for the proxy failure, and it is not classified as pre-existing.
+The first complete root check failed on an unmodified
+`ConsumerReleaseShowcase` test's React `act(...)` warning. Its isolated file then
+passed **13/13**, and the entire root check passed on a subsequent run without
+parallel builds. No assertion, warning policy or unrelated source was changed;
+this is recorded as a transient verification failure, not a proven baseline bug.
+
+Live Safari Web Inspector on the user's iPhone 17 Pro simulator (iOS 26.5)
+captured Preview release `20260909114526-02f4b81` failing with
+`TypeError: e.Promise.resolve is not a function`, before any runtime/load record
+was created. Temporary local bundles then verified the real registered `/dymod`,
+physical Tavern button reopening, page close, and a stable visible iframe using
+`preview-proxy-cold-load-qa`. The remote Preview page still showed its deployed
+access gate; the newly public configuration document was verified locally, not
+deployed. Installed scripts were not persistently edited, and temporary servers
+were stopped. Native Android remains unverified; the user's Android symptom is
+supported by the cold-load regression, not an on-device acceptance claim.
+
+The final parent-protection fixture is self-contained and behaviorally checked
+against the complete local helper at JS-Slash-Runner
+`4dd4b873f191accb5dd933089ddf36b846458585`; fresh checkouts do not need the ignored
+`third-party/` directory. Historical runtime fixtures retain source provenance
+and are not archived compiled bundles. Browser tests use actual newly built
+entrypoints/controllers with local remote-page/Toastr adapters; no live CDN
+cache HIT or Production upgrade is claimed.
 
 **Journey log**
 
-1. Historical ownership links, not the latest API key count, identify prior
-   runtime cohorts. Recognition does not grant permission to execute or uninstall
-   them; full-page recovery is the approved compatibility policy.
-2. A module-local singleton cannot fence another emitted controller bundle.
-   Keeping the existing parent owner until mutation settlement closes that gap
-   without introducing a second mutation coordinator.
-3. `releaseId: local` is mutable. A deterministic fingerprint in the existing
-   builder distinguishes code changes without another manifest or storage lineage.
-4. Independent review reproduced a destroyed-iframe timer failure missed by
-   concurrent tests that kept both runners alive. Each joining runner now owns
-   its deadline; real destruction and native timers are retained in regression tests.
-5. Provider builds regenerated timestamp-only catalog outputs; those were
-   compared as parsed JSON and restored. Local proxy limitations were investigated
-   using direct zone origins while preserving the user's existing dev configuration.
+1. Earlier runtime delivery was reviewed at
+   `b558f71fa..17c0a85d3` and recorded in `1d0daf706`. Historical ownership,
+   immutable/local build identity and deferred disposal remain the foundation;
+   this follow-up preserves their full-page upgrade policy.
+2. Raw-window fixtures missed the real helper's bound Promise constructor and
+   runner cleanup domain. Live Inspector evidence and full-helper red/green
+   verification motivated the owning-document boundary repair and portable fixture.
+3. The host spent its original five-second handshake budget on navigation too.
+   A six-second cold-load regression reproduced that failure; phase-specific
+   budgets repair it without granting retries an unlimited deadline.
+4. Configurations was already a static shell, but middleware excluded it from
+   public documents. The exact route exemption and existing ISR/layout tag owner
+   suffice; testing the actual page/RSC pipeline catches cache vetoes that the
+   existing Route Handler harness cannot prove.
+5. Complete validation recorded one transient `act(...)` failure, followed by
+   an isolated pass and a complete successful rerun without changing that test.
+   Native Android and remote deployment remain explicit evidence limits.
 
 ## [S1] Problem
 
@@ -273,8 +293,8 @@ TauriTavern upgrade.
 - [x] T5: Verify historical coexistence and reconcile documentation — acceptance: historical-object and built-browser tests cover failure/reload/current-open behavior, and the owning docs distinguish rerun from upgrade (covers: S2; depends: T3, T4)
 - [x] T6: Complete repository checks and independent review — acceptance: relevant checks/builds finish, all critical findings are resolved and reverified, complexity review passes, and this document records the reviewed range (covers: S2, S3; depends: T5)
 
-- [ ] T7: Repair the real JS-Slash-Runner parent boundary — acceptance: a fresh protected parent initializes and opens the current controller; native runner cleanup removes unrelated runner-owned state while preserving the page runtime; all historical/concurrent regressions still pass and unexpected errors are not mislabeled as old-script conflicts (covers: S1, S2; depends: T6)
+- [x] T7: Repair the real JS-Slash-Runner parent boundary — acceptance: a fresh protected parent initializes and opens the current controller; native runner cleanup removes unrelated runner-owned state while preserving the page runtime; all historical/concurrent regressions still pass and unexpected errors are not mislabeled as old-script conflicts (covers: S1, S2; depends: T6)
 
-- [ ] T8: Separate cold page loading from handshake timeout — acceptance: a first document load taking more than five seconds can still connect; never-loaded and loaded-silent frames fail within their own bounded budgets, and repeated load events do not prolong the handshake (covers: S2; depends: T7)
+- [x] T8: Separate cold page loading from handshake timeout — acceptance: a first document load taking more than five seconds can still connect; never-loaded and loaded-silent frames fail within their own bounded budgets, and repeated load events do not prolong the handshake (covers: S2; depends: T7)
 
-- [ ] T9: Make configurations a public long-lived ISR document — acceptance: anonymous GET/HEAD reaches the exact configurations shell without session lookup/cache veto; ISR matches directory, disabled zone and private/write/descendant routes remain gated, and existing consumer-layout invalidation covers the page (covers: S2; depends: T7)
+- [x] T9: Make configurations a public long-lived ISR document — acceptance: anonymous GET/HEAD reaches the exact configurations shell without session lookup/cache veto; ISR matches directory, disabled zone and private/write/descendant routes remain gated, and existing consumer-layout invalidation covers the page (covers: S2; depends: T7)
