@@ -134,19 +134,21 @@
 .applyFeedback {
   position: fixed;
   z-index: 45;
-  inset-block-start: calc(var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + var(--space-3));
-  inset-inline-end: var(--workshop-gutter);
+  inset-block-start: calc(var(--workshop-feedback-header-bottom, var(--mobile-shell-topbar-size, 4rem)) + var(--space-3));
+  inset-inline: 0;
+  margin-inline: auto;
   width: min(30rem, calc(100% - 2 * var(--workshop-gutter)));
-  max-height: calc(100dvh - 2 * var(--mobile-shell-topbar-size, 4rem) - env(safe-area-inset-top, 0rem) - env(safe-area-inset-bottom, 0rem));
-  overflow-y: auto;
+  overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--panel-raised);
   box-shadow: var(--shadow-lg);
   overflow-wrap: anywhere;
 }
 
-.applyFeedback__errorMessage {
+.applyFeedback__message {
   display: block;
+  max-height: 40dvh;
+  overflow-y: auto;
   padding-inline-end: 2.75rem;
 }
 

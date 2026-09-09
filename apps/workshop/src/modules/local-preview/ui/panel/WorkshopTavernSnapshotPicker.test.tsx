@@ -321,15 +321,22 @@ describe('WorkshopTavernSnapshotPicker', () => {
     })).toBeEnabled();
     expect(screen.getByRole('status', { name: 'SillyTavern 应用状态' }))
       .toHaveTextContent('共 2 项调整');
+    fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+    expect(screen.queryByRole('status', { name: 'SillyTavern 应用状态' }))
+      .not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
+      name: '确认应用到 SillyTavern',
+    })).toBeEnabled();
+    expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
   });
 
   it.each([
     ['mutating', '正在写入'],
     ['verifying', '正在核对'],
   ] as const)(
-    'projects non-dismissible %s progress without local state mirroring',
+    'keeps the %s operation running when its feedback is dismissed',
     (state, statusText) => {
-      renderPicker(createPreview({
+      const preview = createPreview({
         applicable: true,
         snapshotAvailable: true,
         operation: {
@@ -341,7 +348,8 @@ describe('WorkshopTavernSnapshotPicker', () => {
           },
           state: { state },
         },
-      }));
+      });
+      const view = renderPicker(preview);
 
       expect(within(screen.getByLabelText('桌面操作')).getByRole('button', {
         name: '正在应用到 SillyTavern',
@@ -350,6 +358,17 @@ describe('WorkshopTavernSnapshotPicker', () => {
         .not.toBeInTheDocument();
       expect(screen.getByRole('status', { name: 'SillyTavern 应用状态' }))
         .toHaveTextContent(statusText);
+      fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
+      view.rerender(
+        <WorkshopTavernSnapshotPicker preview={preview}>
+          {({ previewAction }) => previewAction}
+        </WorkshopTavernSnapshotPicker>,
+      );
+      expect(screen.queryByRole('status', { name: 'SillyTavern 应用状态' }))
+        .not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '正在应用到 SillyTavern' }))
+        .toBeDisabled();
+      expect(preview.actions.cancelTavernPrepared).not.toHaveBeenCalled();
     },
   );
 

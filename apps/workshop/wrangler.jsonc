@@ -3,6 +3,10 @@
   "name": "daoyuan-workshop-local",
   "compatibility_date": "2026-07-29",
   "compatibility_flags": ["nodejs_compat"],
+  // Registry publication verifies and seals the complete snapshot in one Queue invocation.
+  "limits": {
+    "cpu_ms": 60000
+  },
   "main": "src/app/cloudflare-worker.ts",
   "keep_vars": true,
   "workers_dev": true,
