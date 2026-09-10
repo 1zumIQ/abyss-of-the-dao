@@ -176,7 +176,7 @@ export function LocalPreviewDiagnosticOverlay({
           {(['blocked', 'warning'] as const).map((severity) => {
             const items = overlay.items.filter((item) => item.severity === severity);
             if (items.length === 0) return null;
-            const groupTitle = severity === 'blocked' ? '需要先处理' : '提醒（不单独阻断）';
+            const groupTitle = severity === 'blocked' ? '需要先处理' : '提醒';
             return (
               <section aria-label={groupTitle} key={severity}>
                 <h4 className={styles.diagnosticOverlay__groupTitle}>{groupTitle}</h4>
