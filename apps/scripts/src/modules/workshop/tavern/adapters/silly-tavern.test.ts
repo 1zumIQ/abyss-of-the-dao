@@ -10,6 +10,7 @@ import {
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  workshopTavernCharacterBindingCodec,
 } from '../domain';
 import {
   WorkshopTavernAdapterError,
@@ -178,6 +179,115 @@ describe('SillyTavern Workshop adapter', () => {
         stage: 'ownership-scan',
         field: 'worldbook-bindings',
       },
+    });
+  });
+
+  it('discovers unbound renamed controls through a legacy full-content host', async () => {
+    const binding = workshopTavernCharacterBindingCodec.encode({
+      kind: 'character-binding',
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      characterId: 'character.png',
+    });
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [],
+      'Renamed installation': [rawWorldbookEntry({
+        uid: 12,
+        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+        extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: binding },
+      })],
+    }));
+
+    await expect(adapter.scanOwnership()).resolves.toMatchObject({
+      bindings: { primary: 'Current', additional: [] },
+      ownershipWorldbooks: [{
+        name: 'Renamed installation',
+        controls: [{
+          kind: 'binding',
+          status: 'valid',
+          entry: { uid: 12, extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: binding } },
+        }],
+      }],
+    });
+  });
+
+  it('requests ownership projection without requiring ordinary content', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [], 'Renamed installation': [] }),
+      getWorldbook: (name: unknown, options: unknown) => {
+        if (
+          typeof options !== 'object' || options === null
+          || !('scope' in options) || options.scope !== 'ownership'
+        ) throw new Error('Ordinary content cannot be projected');
+        return name === 'Current'
+          ? []
+          : [rawWorldbookEntry({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME })];
+      },
+    });
+
+    await expect(adapter.scanOwnership()).resolves.toMatchObject({
+      ownershipWorldbooks: [{
+        name: 'Renamed installation',
+        controls: [{ kind: 'binding', status: 'valid' }],
+      }],
+    });
+  });
+
+  it('does not charge ordinary entries or empty reserved books to control budgets', async () => {
+    const ordinaryBooks = Object.fromEntries(Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks + 1 },
+      (_, index) => [`DaoYuan Workshop · ordinary ${index}`, []],
+    ));
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      ...ordinaryBooks,
+      'DaoYuan Workshop · managed': [
+        ...Array.from(
+          { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1 },
+          () => ({ name: 'Ordinary malformed entry', content: null }),
+        ),
+        rawWorldbookEntry({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }),
+      ],
+    }));
+
+    const scan = await adapter.scanOwnership();
+    expect(scan.ownershipWorldbooks).toContainEqual({
+      name: 'DaoYuan Workshop · managed',
+      controls: [{ kind: 'binding', status: 'valid', entry: expect.any(Object) }],
+    });
+  });
+
+  it.each([
+    ['control entries', {
+      'Renamed installation': Array.from(
+        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1 },
+        () => ({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }),
+      ),
+    }, 'worldbook-control-entry'],
+    ['control books', Object.fromEntries(Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks + 1 },
+      (_, index) => [`Renamed installation ${index}`, [
+        { name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME },
+      ]],
+    )), 'worldbook-names'],
+    ['book names', Object.fromEntries(Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1 },
+      (_, index) => [`Ordinary book ${index}`, []],
+    )), 'worldbook-names'],
+  ] as const)('rejects ownership scans exceeding the %s limit', async (_label, books, field) => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost(books));
+
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field },
+    });
+  });
+
+  it('does not report absence when an unbound book cannot be read', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ 'Unbound book': [] }),
+      getWorldbook: () => Promise.reject(new Error('Worldbook request failed')),
+    });
+
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
     });
   });
 

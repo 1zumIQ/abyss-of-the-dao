@@ -558,7 +558,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }
   });
 
-  it('writes partial managed Regex updates to the captured avatar', async () => {
+  it('writes partial managed Regex updates after capturing a different editor chat', async () => {
     const originalRegexes = [{
       id: 'existing',
       scriptName: 'Existing',
@@ -576,8 +576,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         2: {
           name: '《道渊》v5.3',
           avatar: '《道渊》v5.31.png',
+          chat: 'current-chat',
           data: { extensions: { regex_scripts: originalRegexes } },
           json_data: JSON.stringify({
+            chat: 'current-chat',
             data: { extensions: { regex_scripts: originalRegexes } },
           }),
         },
@@ -599,8 +601,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       (context.characters as Record<number, unknown>)[2] = {
         name: '《道渊》v5.3',
         avatar: '《道渊》v5.31.png',
+        chat: 'current-chat',
         data,
-        json_data: JSON.stringify({ data }),
+        json_data: JSON.stringify({ chat: 'current-chat', data }),
       };
     });
     const selectCharacterById = vi.fn(async (
@@ -661,6 +664,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       reloadCurrentChat,
     });
     setCharacterEditorJsonData(JSON.stringify({
+      chat: 'previous-chat',
       data: { extensions: { regex_scripts: originalRegexes } },
     }));
     const source = {

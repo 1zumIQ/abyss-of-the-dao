@@ -1,6 +1,6 @@
 # ADR：收窄 Tavern 读取校验并分离归属发现与正文投影
 
-> 状态：Proposed（诊断与简化提案；未实施）
+> 状态：Accepted（四项读取修正实施中；A1／U1 继续单独核实）
 >
 > 日期：2026-09-10
 >
@@ -15,7 +15,9 @@
 > 相关已交付工作：[准入简化](../compose/spec/workshop-tavern-admission-simplification.md)、
 > [宿主失败责任](../compose/spec/workshop-tavern-host-contract-failure-ownership.md)
 >
-> 本提案不取代这些文档，不声明已经修复，不授权发布或修改用户 Tavern 数据。
+> 实施与交付记录：[Workshop Tavern 读取边界简化](../compose/spec/workshop-tavern-read-validation-boundaries.md)。
+> 下文 Findings 保留修复前诊断证据；当前实现与验证状态以交付记录为准。
+> 本 ADR 不授权发布或修改用户 Tavern 数据。
 
 ## Context
 
@@ -265,7 +267,7 @@ binding，放入未绑定的书中：保留前缀时扫描能看到 valid bindin
 当前基线已移除这类元数据准入探测，不能再追加安装别名或版本探测框架。
 跨版本数据是否兼容仍以真实字节、实际执行能力与已发布合同判断。
 
-## Decision（提议，尚未接受或实施）
+## Decision（已接受，按四项范围实施）
 
 | 本次修改 | 删除或收窄的内容 | 复用的现有机制 |
 | --- | --- | --- |
@@ -316,7 +318,7 @@ reader、service 层或框架。F3 与 F5 在同一归属读取路径一起处�
 | 多聊天下读取、正常应用及既有后台刷新不回归；角色切换、实际目标冲突、持久化失败等既有保护仍有效 | 定向复用现有 owner／controller／host 回归；不按层重复相同断言 |
 | 扫描未完成不伪装成完整“无标记”结果；保留既有失败处理 | 归属 reader 与现有授权路径 |
 
-本次文档没有实现这些目标，现有测试通过不能等同于本表已满足。
+下列调查期验证不能证明修复已交付；实现后的验收与测试结果见配套 feature 文档。
 
 ### 后续核实场景（A1／U1，不是本次新增机制的交付清单）
 
@@ -378,5 +380,5 @@ snapshot、diagnostic 或 durable 数据，遵循[Schema 演进](../architecture
 和[发布后兼容策略](./2026-08-30-workshop-post-launch-compatibility.md)。旧技能或历史
 规格中的 pre-launch 例外不再适用。
 
-实施后应更新 Tavern 集成规范中对应的读取与归属描述，并补足现有回归；本次
-仅新增提案，不改写现行架构、不改历史迁移、不发布 Scripts、不修改用户内容。
+实施同步更新 Tavern 集成规范中对应的读取与归属描述，并补足现有回归；不改
+历史迁移、不发布 Scripts、不修改用户内容。A1／U1 不自动扩展四项实施范围。

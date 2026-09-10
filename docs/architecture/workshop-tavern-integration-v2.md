@@ -6,7 +6,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-09-09
+> 最近更新：2026-09-10
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -468,6 +468,14 @@ Worldbook 字段只按 D-015a 的有界 `LocalSnapshot` 投影进入 iframe/Work
 ownership 的副世界书和当前角色 Regex。无关世界书的正文结构或合法历史默认
 字段不能阻断当前角色读取，也不能因为内容投影收窄而漏掉孤儿 marker。
 
+宿主桥接的 `getWorldbook(name, { scope: 'ownership' })` 只投影固定名称的控制
+词条，不要求普通条目满足正文／展示排序合同；省略第二参数继续返回完整条目。
+旧桥接忽略可选参数时，新 adapter 仍从完整返回值筛选控制词条，保留旧读取
+能力及其限制。此调用不改变公开 Envelope。扫描名称上限沿用 4096；256 本书
+与 4096 条目限制作用于含控制词条的候选书及控制词条，普通正文不消耗该预算。
+扫描失败不能被解释成未安装。完整条目投影对缺失／null `displayIndex` 使用
+宿主 UID 默认值，保持稳定排序且不写回。
+
 绑定关系词条与 ledger 词条使用不同的数字 UID；UID 只需在当前书内唯一并由
 adapter 创建后保留，不承担任何 identity。副世界书物理名称由 D-003e 确定，
 空书保留由 D-003d 确定，Envelope 与 prompt 隔离要求由 D-004 确定。
@@ -622,6 +630,13 @@ read set。它至少覆盖：
 - 受计划影响的角色级 Regex 完整可写投影，以及相关非受控冲突事实；
 - 可能被投影开关的主世界书身份、目标条目和当前值；
 - 所有会改变 resolver 输入、ownership、目标选择或最小写入结果的本地事实。
+
+只读角色 Regex capture 比较当前角色身份、持久 Regex 和内存 Regex，不依赖
+角色编辑器是否挂载，也不比较整份 `json_data`；同角色聊天、备注或 JSON 格式
+差异不属于 Regex 读取前提。写后编辑器同步与持久确认仍由 mutation owner 负责。
+名称枚举只解码设置响应中的 `world_names`；当前角色绑定只严格解码匹配 avatar
+文件名的 `charLore` 记录。两者共享单次 capture 的请求，不因其他角色记录异常
+而拒绝当前目标，当前记录重复、非法或与宿主绑定不一致仍拒绝。
 
 所有 Tavern 输入先从 `unknown` 经当前版本 Zod schema 解码和资源上限检查，再
 形成不含运行时对象引用的规范 JSON。controller 对该当前版本规范 read set
