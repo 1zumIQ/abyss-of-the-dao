@@ -37,6 +37,10 @@ const WORKSHOP_MAINTENANCE_PATHS = new Set([
   '/workshop/api/internal/maintenance/consumer-cache',
 ]);
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
+const PUBLIC_REFERENCE_PATHS = new Set([
+  '/workshop/authoring-guide.md',
+  '/workshop/mvu-fields.md',
+]);
 const RETRY_AFTER_SECONDS = '60';
 
 // Published projections and the browser-owned configuration shell are public.
@@ -67,6 +71,7 @@ export type WorkshopAccessRouteClass =
   | 'registry-cors-preflight'
   | 'registry-public-read'
   | 'registry-artifact-consumer'
+  | 'public-reference-read'
   | 'workflow-machine';
 
 // Keep the published read boundary exact; artifact and future routes are not public by prefix.
@@ -122,6 +127,9 @@ export function classifyWorkshopAccessRequest(
   }
   if ((method === 'GET' || method === 'HEAD') && REGISTRY_ARTIFACT_READ_PATH.test(pathname)) {
     return 'registry-artifact-consumer';
+  }
+  if ((method === 'GET' || method === 'HEAD') && PUBLIC_REFERENCE_PATHS.has(pathname)) {
+    return 'public-reference-read';
   }
   if (
     isPathOrDescendant(pathname, '/workshop')

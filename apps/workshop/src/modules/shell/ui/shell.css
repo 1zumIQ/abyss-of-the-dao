@@ -9,6 +9,11 @@
   flex-direction: column;
 }
 
+.c-workshop-shell--host-safe-area {
+  --mobile-shell-safe-area-top: 0rem;
+  --mobile-shell-safe-area-bottom: 0rem;
+}
+
 /* ---- 顶栏 ---- */
 .c-workshop-header {
   position: sticky;
@@ -330,12 +335,12 @@
   /* 主内容避让固定顶栏与浮动标签栏 */
   .c-workshop-main {
     --workshop-mobile-shell-top-offset: calc(
-      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem)
+      var(--mobile-shell-topbar-size, 4rem) + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem))
     );
 
     padding-block-start: calc(var(--workshop-mobile-shell-top-offset) + 0.5rem);
     padding-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem) + 1rem
+      var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)) + 1rem
     );
   }
 
