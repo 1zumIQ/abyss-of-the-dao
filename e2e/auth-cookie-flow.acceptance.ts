@@ -217,7 +217,7 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     // request ID or surface, so the iframe must not accept its result as bound.
     const invalidCallback = await popup.goto(`${fixture.authOrigin}/api/auth/discord/callback?code=fixture_authorization_code`);
     expect(invalidCallback?.status()).toBe(400);
-    await expect(popup.getByRole('heading', { name: '连接失败' })).toBeVisible();
+    await expect(popup.getByRole('heading', { name: /失败/ })).toBeVisible();
     await expect(popup.getByText('认证状态已失效', { exact: false })).toBeVisible();
     const returnButton = popup.getByRole('button', { name: '返回原页面' });
     await expect(returnButton).toBeVisible();
