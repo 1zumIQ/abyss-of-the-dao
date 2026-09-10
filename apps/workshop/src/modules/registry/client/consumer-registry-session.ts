@@ -1,3 +1,5 @@
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
@@ -52,6 +54,7 @@ const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
 const INITIAL_SNAPSHOT = Object.freeze({
   status: 'loading',
   failureReason: null,
+  failureId: null,
   registrySnapshotSource: null,
   readOnly: true,
 }) satisfies WorkshopConsumerRegistrySessionSnapshot;
@@ -363,16 +366,7 @@ implements WorkshopConsumerRegistrySessionPort {
         snapshotClient = this.#createSnapshotClient();
         this.#snapshotClient = snapshotClient;
       } catch (error) {
-        const failure = asWorkshopRegistrySnapshotUnavailableError(
-          error,
-          'UNKNOWN',
-        );
-        this.#setSnapshot(Object.freeze({
-          status: 'failed',
-          failureReason: failure.reason,
-          registrySnapshotSource: null,
-          readOnly: true,
-        }));
+        const failure = this.#recordSnapshotFailure(error);
         return Promise.reject(failure);
       }
     }
@@ -389,24 +383,30 @@ implements WorkshopConsumerRegistrySessionPort {
       this.#refreshFreshnessState();
       return acceptance;
     }).catch((error: unknown) => {
-      const failure = asWorkshopRegistrySnapshotUnavailableError(
-        error,
-        'UNKNOWN',
-      );
-      if (!this.#disposed) {
-        this.#setSnapshot(Object.freeze({
-          status: 'failed',
-          failureReason: failure.reason,
-          registrySnapshotSource: null,
-          readOnly: true,
-        }));
-      }
+      const failure = this.#recordSnapshotFailure(error);
       throw failure;
     }).finally(() => {
       if (this.#loadPromise === pending) this.#loadPromise = null;
     });
     this.#loadPromise = pending;
     return pending;
+  }
+
+  #recordSnapshotFailure(error: unknown): WorkshopRegistrySnapshotUnavailableError {
+    const failure = asWorkshopRegistrySnapshotUnavailableError(error, 'UNKNOWN');
+    if (this.#disposed || failure.reason === 'SNAPSHOT_ABORTED') return failure;
+    failure.failureId ??= reportCaughtWorkshopBrowserFailure(failure, {
+      subsystem: 'registry',
+      operation: 'load_consumer_snapshot',
+    }) ?? undefined;
+    this.#setSnapshot(Object.freeze({
+      status: 'failed',
+      failureReason: failure.reason,
+      failureId: failure.failureId ?? null,
+      registrySnapshotSource: null,
+      readOnly: true,
+    }));
+    return failure;
   }
 
   #refreshFreshnessState(): void {
@@ -416,6 +416,7 @@ implements WorkshopConsumerRegistrySessionPort {
     this.#setSnapshot(Object.freeze({
       status: fresh ? 'ready' : 'expired',
       failureReason: null,
+      failureId: null,
       registrySnapshotSource: acceptance.source,
       readOnly: !fresh,
     }));
@@ -451,6 +452,7 @@ implements WorkshopConsumerRegistrySessionPort {
     if (
       this.#snapshot.status === snapshot.status
       && this.#snapshot.failureReason === snapshot.failureReason
+      && this.#snapshot.failureId === snapshot.failureId
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
       && this.#snapshot.readOnly === snapshot.readOnly

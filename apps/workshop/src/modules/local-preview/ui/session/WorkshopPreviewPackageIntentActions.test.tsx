@@ -728,6 +728,7 @@ describe('consumer package intent actions', () => {
     render(
       <PackageIntentRegistryStatus
         failureCategory="integrity"
+        failureId="e34c4d4a-44fe-4396-b124-946c000d6f26"
         interactive={false}
         onRetry={onRetry}
         status="failed"
@@ -736,6 +737,7 @@ describe('consumer package intent actions', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('公开目录内容校验未通过');
+    expect(alert).toHaveTextContent('e34c4d4a-44fe-4396-b124-946c000d6f26');
     expect(alert).toHaveTextContent('安装调整已暂停');
     const retry = screen.getByRole('button', { name: '重试公开目录' });
     expect(retry).toHaveAttribute('title', '重试公开目录');

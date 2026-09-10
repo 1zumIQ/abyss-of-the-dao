@@ -787,6 +787,23 @@ describe('Workshop preview client session', () => {
     },
   );
 
+  it('retains the Registry HTTP report identity through startup wrapping', async () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const fake = createFakeWorker();
+    const session = new WorkshopPreviewSession({
+      ...createSessionOptions(fake).options,
+      lifecycleTarget: null,
+      registryBytes: { loadForWorker: async () => {
+        throw new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_SOURCE_UNAVAILABLE', { failureId });
+      } },
+    });
+    await expect(session.start()).rejects.toMatchObject({
+      stage: 'registry-load', failureId, reportedByServer: true,
+    });
+    expect(fake.requests).toHaveLength(0);
+    session.dispose();
+  });
+
   it.each([
     'current',
     'last-known-good',

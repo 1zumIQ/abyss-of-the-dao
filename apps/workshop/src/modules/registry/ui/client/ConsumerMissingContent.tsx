@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
@@ -15,6 +16,7 @@ type ConsumerMissingContentProps = Readonly<{
   | Readonly<{
     unavailable: boolean;
     failureReason?: WorkshopRegistrySnapshotFailureReason | null;
+    failureId?: string | null;
     onRetry(): void | Promise<void>;
   }>
   | Readonly<{
@@ -57,6 +59,13 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
           ? failure.description
           : '它可能尚未发布、已经撤回，或链接不完整。'}
       </p>
+      {props.unavailable ? (
+        <WorkshopFailureDetails
+          failureId={props.failureId}
+          code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE"
+          stage={props.failureReason}
+        />
+      ) : null}
       <div className="c-empty__action">
         {props.unavailable ? (
           <RefreshActionButton

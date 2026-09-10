@@ -1024,6 +1024,10 @@ export class WorkshopPreviewSession {
             ? workerFailureFromErrorCode('SNAPSHOT_EXPIRED')
             : workerFailureFromErrorCode('REGISTRY_INVALID'),
           registryFailureReason: registryFailureReasonFromError(error),
+          ...(error instanceof WorkshopRegistrySnapshotUnavailableError ? {
+            failureId: error.failureId,
+            reportedByServer: error.reportedByServer,
+          } : {}),
         },
       );
     }

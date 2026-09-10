@@ -9,7 +9,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 
@@ -145,14 +145,13 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
       return new Response(includeBody ? responseBytes : null, { headers });
     } catch (error) {
       const response = emptyResponse(503);
-      reportWorkshopFailure(error, {
-        boundary: 'http',
-        subsystem: 'registry',
-        operation: 'read_registry_current_pointer',
-        httpStatus: response.status,
-        method: includeBody ? 'GET' : 'HEAD',
-      }, request);
-      return response;
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'read_registry_current_pointer',
+        () => response,
+        request,
+      );
     }
   }
 

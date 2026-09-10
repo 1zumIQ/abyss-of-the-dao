@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createSanitizedWorkshopFailure,
+  type SanitizedWorkshopFailure,
+} from '@/platform/observability';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import {
   readDymodPublicKeyRegistryDocument,
@@ -368,4 +374,39 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
       WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring,
     );
   });
+});
+
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+});
+
+it('correlates a published-key read failure with one sanitized report', async () => {
+  const events: SanitizedWorkshopFailure[] = [];
+  installWorkshopFailureReporter((error, context) => {
+    const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
+    if (event) events.push(event);
+    return event;
+  });
+  const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
+    environment: environment(),
+    publishedSigningKeyIdReader: async () => {
+      throw new Error('private published-key provider detail');
+    },
+  });
+
+  const response = await handlers.get(request());
+
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    boundary: 'http', subsystem: 'registry', operation: 'read_dymod_key_registry', method: 'GET', httpStatus: 503,
+  });
+  expect(response.headers.get('X-Workshop-Failure-Id')).toBe(events[0]?.failureId);
+  expect(response.status).toBe(503);
+  expect(response.body).toBeNull();
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('retry-after')).toBe('60');
+  expect(response.headers.get('access-control-allow-origin')).toBe('*');
+  expect(response.headers.get('access-control-expose-headers')).toBe('ETag');
+  expect(JSON.stringify({ events, headers: [...response.headers] })).not.toContain('private published-key provider detail');
 });

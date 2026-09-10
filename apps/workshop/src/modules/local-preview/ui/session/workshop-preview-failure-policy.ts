@@ -409,8 +409,11 @@ export function classifyWorkshopPreviewFailure(
         ?? (isSolverBootstrapStage(error.stage) ? 'resolver' : 'internal'),
       retryable: error.retryable,
       stage: error.workerFailure?.stage ?? error.stage,
-      ...(error.workerFailure?.failureId ? { failureId: error.workerFailure.failureId } : {}),
+      ...(error.failureId ? { failureId: error.failureId } : {}),
     });
+    if (error.reportedByServer) {
+      return uiOnlyDisposition(presentation, registryFailure ? 'registry' : 'action');
+    }
     return reportableDisposition(
       error,
       presentation,

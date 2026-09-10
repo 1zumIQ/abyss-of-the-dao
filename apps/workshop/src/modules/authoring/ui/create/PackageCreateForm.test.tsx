@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 const packageApi = vi.hoisted(() => ({ createWorkshopPackage: vi.fn() }));
@@ -35,6 +35,8 @@ beforeEach(() => {
   navigation.push.mockReset();
   packageApi.createWorkshopPackage.mockReset();
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('PackageCreateForm', () => {
   it('opens the created Draft and restores the form after navigation starts', async () => {
@@ -96,6 +98,46 @@ describe('PackageCreateForm', () => {
     const firstRequestId = packageApi.createWorkshopPackage.mock.calls[0]?.[0].clientRequestId;
     const changedRequestId = packageApi.createWorkshopPackage.mock.calls[1]?.[0].clientRequestId;
     expect(changedRequestId).not.toBe(firstRequestId);
+  });
+
+  it.each([
+    [503, 'SERVICE_UNAVAILABLE'],
+    [409, 'PACKAGE_SLUG_CONFLICT'],
+  ] as const)('shows safe diagnostics from a real %s creation response and preserves replay', async (status, code) => {
+    const actual = await vi.importActual<typeof import('../api/create-package')>('../api/create-package');
+    packageApi.createWorkshopPackage.mockImplementation(actual.createWorkshopPackage);
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
+      schemaVersion: 1,
+      data: { code, message: 'private conflict detail' },
+    }, { status, headers: { 'X-Workshop-Failure-Id': failureId } }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PackageCreateForm type="mod" />);
+    fillCreateForm();
+
+    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+
+    const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
+    expect(diagnostic).toHaveTextContent(code);
+    expect(diagnostic).not.toHaveTextContent('private conflict detail');
+    expect(screen.getByRole('textbox', { name: '作品名称' })).toHaveValue('雪景增强');
+    const slugInput = screen.getByRole('textbox', { name: '作品ID' });
+    expect(slugInput).toHaveValue('snowpack');
+    if (code === 'PACKAGE_SLUG_CONFLICT') {
+      expect(slugInput).toHaveFocus();
+      expect(slugInput).toHaveAccessibleDescription(/已被占用/u);
+    }
+    expect(navigation.push).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
+    await screen.findByText(new RegExp(failureId, 'u'));
+
+    fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });
+    if (code === 'PACKAGE_SLUG_CONFLICT') {
+      expect(screen.queryByText(new RegExp(failureId, 'u'))).not.toBeInTheDocument();
+    }
   });
 
   it('binds a slug conflict to the Workshop ID field until it changes', async () => {

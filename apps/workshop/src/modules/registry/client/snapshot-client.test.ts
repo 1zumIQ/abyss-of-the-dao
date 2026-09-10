@@ -903,3 +903,44 @@ describe('Workshop Registry build trust root constants', () => {
     }
   });
 });
+
+
+describe('Workshop current failure identity', () => {
+  const failureId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
+
+  it.each([failureId, null, 'invalid-id'])('accepts only a valid current response identity (%s)', async (header) => {
+    const chain = await createSignedChain();
+    const client = createClient(chain, {
+      storage: null,
+      fetch: async () => new Response(null, {
+        status: 503,
+        headers: header === null ? {} : { 'X-Workshop-Failure-Id': header },
+      }),
+    });
+    await expect(client.load()).rejects.toMatchObject({
+      reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
+      failureId: header === failureId ? failureId : undefined,
+      reportedByServer: header === failureId,
+    });
+  });
+
+  it('ignores an external Index failure identity', async () => {
+    const chain = await createSignedChain();
+    const client = createClient(chain, {
+      storage: null,
+      fetch: async (input) => input.toString() === currentUrl
+        ? bodyResponse(chain.descriptorBytes)
+        : new Response(null, { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }),
+    });
+    await expect(client.load()).rejects.toMatchObject({
+      reason: 'INDEX_SOURCE_UNAVAILABLE', failureId: undefined, reportedByServer: false,
+    });
+  });
+
+  it('keeps constructor provenance when a final owner attaches a local identity', () => {
+    const failure = new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
+    failure.failureId = failureId;
+    expect(failure.reportedByServer).toBe(false);
+    expect(new WorkshopRegistrySnapshotUnavailableError('UNKNOWN', { failureId }).reportedByServer).toBe(true);
+  });
+});

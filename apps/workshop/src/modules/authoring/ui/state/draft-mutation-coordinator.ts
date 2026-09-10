@@ -550,11 +550,15 @@ export class DraftMutationCoordinator {
             ? 'clean'
             : 'dirty';
         } catch (reloadError) {
+          Object.assign(reloadSection, getWorkshopAuthoringFailureDetails(reloadError));
           // The mutation revision has already been accepted. Even an invalid
           // refresh revision cannot undo that acknowledgement.
           this.#block(
             reloadId,
-            `操作已经完成，但无法刷新本地内容：${presentDraftMutationFailure(reloadError)}`,
+            `操作已经完成，但无法刷新本地内容：${presentDraftMutationFailure(
+              reloadError,
+              '未能读取最新草稿，请稍后重新读取；若仍失败，请复制诊断信息反馈问题。',
+            )}`,
           );
           return { result, reloadFailed: true };
         }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createSanitizedWorkshopFailure } from './sanitizer';
 import { reportWorkshopHttpFailure } from './http';
-import { installWorkshopFailureReporter, mapAndReportWorkshopHttpFailure } from './server/reporter';
+import { installWorkshopFailureReporter, mapAndReportWorkshopHttpFailure, type WorkshopFailureReporter } from './server/reporter';
 
 describe('Workshop HTTP failure correlation', () => {
   it.each(['injected', 'installed'] as const)('returns the %s report identity without changing the HTTP outcome', async (mode) => {
@@ -14,13 +14,16 @@ describe('Workshop HTTP failure correlation', () => {
       response: new Response('safe response', { status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' } }),
       status: 503, code: 'SERVICE_UNAVAILABLE',
     };
-    const reporter = () => failure;
+    let reportContext: unknown;
+    const reporter: WorkshopFailureReporter = (_error, context) => { reportContext = context; return failure; };
+    const request = new Request('https://example.com/workshop/api/assets/uploads');
     installWorkshopFailureReporter(reporter);
     const response = mode === 'injected'
-      ? reportWorkshopHttpFailure(reporter, error, 'assets', 'upload', outcome)
-      : mapAndReportWorkshopHttpFailure(error, 'assets', 'upload', () => outcome, new Request('https://example.com/workshop/api/assets/uploads'));
+      ? reportWorkshopHttpFailure(reporter, error, 'assets', 'upload', outcome, request)
+      : mapAndReportWorkshopHttpFailure(error, 'assets', 'upload', () => outcome, request);
 
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(failure?.failureId);
+    expect(reportContext).toMatchObject({ method: 'GET' });
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('5');
     expect(response.headers.get('Cache-Control')).toBe('no-store');

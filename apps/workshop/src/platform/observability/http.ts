@@ -20,6 +20,7 @@ export type WorkshopHttpFailureReporter = (
     operation: string;
     httpStatus: number;
     httpCode?: string;
+    method?: string;
     errorProjection?: SanitizedWorkshopError;
   }>,
   request?: Request,
@@ -34,11 +35,13 @@ export function reportWorkshopHttpFailure(
   request?: Request,
 ): Response {
   try {
+    const method = sanitizedWorkshopFailureSchema.shape.method.safeParse(request?.method);
     const result = reporter(error, {
       boundary: 'http',
       subsystem,
       operation,
       httpStatus: outcome.status,
+      ...(method.success && method.data !== undefined ? { method: method.data } : {}),
       ...(outcome.code === undefined ? {} : { httpCode: outcome.code }),
       ...(outcome.errorProjection === undefined
         ? {}

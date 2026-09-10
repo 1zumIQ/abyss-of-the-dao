@@ -64,7 +64,7 @@ function presentReviewDecisionFailure(error: unknown): string {
       case 'REVIEW_OWNER_INELIGIBLE':
         return 'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。';
       case 'REVIEW_DEPENDENCY_INVALID':
-        return '这次提交的依赖已不满足发布要求，本次未能批准。请重新读取依赖检查结果，必要时驳回并请作者修订。';
+        return '当前发布检查未通过，本次未能批准。页面中的依赖结果来自提交时；请复制诊断信息反馈问题。确认需要调整依赖后，可驳回并请作者修订。';
       case 'REVIEW_FEEDBACK_LOCATOR_INVALID':
         return '反馈指向的内容或位置无效，本次审核决定未保存。请重新选择反馈目标并检查定位；也可以移除该条定位反馈，将问题写入整版驳回原因。';
     }

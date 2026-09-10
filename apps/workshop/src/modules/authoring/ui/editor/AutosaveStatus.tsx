@@ -6,7 +6,7 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 import {
   WorkshopModal, WorkshopModalClose, WorkshopModalContent,
   WorkshopModalTitle, WorkshopModalDescription,
-  WorkshopOverlayHeader, WorkshopOverlayFooter,
+  WorkshopOverlayHeader, WorkshopOverlayBody, WorkshopOverlayFooter,
 } from '@/modules/shell/ui/WorkshopOverlay';
 
 import { ConfirmDialog } from '../components/confirm-dialog';
@@ -22,7 +22,7 @@ const STATE_COPY = {
   dirty: '有未保存更改',
   saving: '正在保存…',
   reconciling: '正在确认更改…',
-  conflict: '版本冲突',
+  conflict: '需要重新读取',
   error: '保存失败，点击重试',
 } as const;
 
@@ -31,7 +31,7 @@ const COMPACT_STATE_COPY = {
   dirty: '未保存',
   saving: '保存中…',
   reconciling: '确认中…',
-  conflict: '版本冲突',
+  conflict: '需要重新读取',
   error: '重试保存',
 } as const satisfies Record<keyof typeof STATE_COPY, string>;
 
@@ -73,6 +73,9 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
   const savePendingChanges = useDraftSavePendingChanges();
   const [conflictOpen, setConflictOpen] = useState(false);
   const stateCopy = compact ? COMPACT_STATE_COPY : STATE_COPY;
+  const blockedLabel = failure?.code === 'DRAFT_REVISION_CONFLICT'
+    ? '版本冲突'
+    : STATE_COPY.conflict;
 
   const requestSave = () => {
     void savePendingChanges().catch(() => undefined);
@@ -85,7 +88,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
         data-state={currentState}
         role={currentState === 'conflict' || currentState === 'error' ? 'alert' : 'status'}
         aria-live="polite"
-        title={currentState === 'error' && message ? message : STATE_COPY[currentState]}
+        title={currentState === 'conflict' ? blockedLabel : currentState === 'error' && message ? message : STATE_COPY[currentState]}
       >
         <span className="c-ed-save__dot" aria-hidden="true" />
         {currentState === 'dirty' ? (
@@ -110,10 +113,10 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
           <button
             type="button"
             className="c-ed-save__action"
-            aria-label={STATE_COPY.conflict}
+            aria-label={blockedLabel}
             onClick={() => setConflictOpen(true)}
           >
-            {stateCopy.conflict}
+            {blockedLabel}
           </button>
         ) : (
           <span className="c-ed-save__label">{stateCopy[currentState]}</span>
@@ -135,14 +138,18 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
       >
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
-            <WorkshopModalTitle>{quotaExceeded ? '未发布内容额度不足' : '保存未完成'}</WorkshopModalTitle>
+            <WorkshopModalTitle>{currentState === 'conflict' ? '需要重新读取草稿' : quotaExceeded ? '未发布内容额度不足' : '保存未完成'}</WorkshopModalTitle>
             <WorkshopModalDescription>
-              {message} 当前未保存的更改仍保留在此页面，请勿关闭页面。
+              {message} {currentState === 'conflict'
+                ? '请保留当前输入，确认后再重新读取草稿。'
+                : '当前未保存的更改仍保留在此页面，请勿关闭页面。'}
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
-          <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation="draft_save" />
+          <WorkshopOverlayBody>
+            <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation="draft_save" />
+          </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
-            <WorkshopModalClose asChild><Button variant="outline">继续编辑</Button></WorkshopModalClose>
+            <WorkshopModalClose asChild><Button variant="outline">{currentState === 'conflict' ? '返回草稿' : '继续编辑'}</Button></WorkshopModalClose>
             {currentState === 'error' ? (
               <Button type="button" onClick={() => { setFailureOpen(false); requestSave(); }}>
                 {quotaExceeded ? '已释放额度，重新保存' : '重新保存'}
@@ -154,8 +161,8 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
       <ConfirmDialog
         open={conflictOpen}
         onOpenChange={setConflictOpen}
-        title="版本冲突"
-        description="这份草稿已在其他地方被修改。重新载入将获取最新内容，当前未保存的更改会丢失。"
+        title="需要重新读取草稿"
+        description="重新载入将获取最新内容，当前未保存的更改会丢失。请先保留需要的输入。"
         confirmLabel="重新载入"
         destructive
         onConfirm={discardAndReload}

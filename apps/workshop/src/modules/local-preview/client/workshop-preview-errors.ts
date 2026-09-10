@@ -35,6 +35,8 @@ export type WorkshopPreviewBootstrapFailureCode =
 
 export type WorkshopPreviewBootstrapErrorOptions = Readonly<{
   cause?: unknown;
+  failureId?: string | null;
+  reportedByServer?: boolean;
   workerFailure?: WorkshopPreviewWorkerFailure | null;
   registryFailureReason?: WorkshopRegistrySnapshotFailureReason | null;
 }>;
@@ -60,6 +62,8 @@ export class WorkshopPreviewBootstrapError extends Error {
   readonly retryable: boolean;
   readonly workerFailure: WorkshopPreviewWorkerFailure | null;
   readonly registryFailureReason: WorkshopRegistrySnapshotFailureReason | null;
+  readonly failureId: string | null;
+  readonly reportedByServer: boolean;
 
   constructor(
     readonly stage: WorkshopPreviewBootstrapStage,
@@ -74,6 +78,8 @@ export class WorkshopPreviewBootstrapError extends Error {
     this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
     this.workerFailure = options.workerFailure ?? null;
     this.registryFailureReason = options.registryFailureReason ?? null;
+    this.failureId = options.failureId ?? options.workerFailure?.failureId ?? null;
+    this.reportedByServer = options.reportedByServer ?? false;
   }
 }
 
