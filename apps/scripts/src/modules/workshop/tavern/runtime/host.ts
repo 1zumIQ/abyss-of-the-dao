@@ -199,7 +199,14 @@ function ensureStyles(document: Document): void {
     .daoyuan-workshop-host-modal {
       box-sizing: border-box;
       position: fixed;
-      inset: 0;
+      --daoyuan-workshop-inset-top: var(--tt-inset-top, env(safe-area-inset-top, 0px));
+      --daoyuan-workshop-inset-bottom: var(--tt-viewport-bottom-inset, var(--tt-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      top: var(--daoyuan-workshop-inset-top);
+      right: var(--tt-inset-right, env(safe-area-inset-right, 0px));
+      bottom: var(--daoyuan-workshop-inset-bottom);
+      left: var(--tt-inset-left, env(safe-area-inset-left, 0px));
+      /* Tavern's transformed html can have zero height around its fixed body. */
+      height: max(0px, calc(100dvh - var(--daoyuan-workshop-inset-top) - var(--daoyuan-workshop-inset-bottom)));
       z-index: 2147483001;
       display: grid;
       /* The host may inset this surface for safe areas or the keyboard. */
@@ -319,6 +326,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   const root = document.createElement('div');
   root.id = WORKSHOP_TAVERN_MODAL_ID;
   root.className = 'daoyuan-workshop-host-modal';
+  root.setAttribute('data-tt-mobile-surface', 'fullscreen-window');
   root.dataset.theme = state.theme;
   root.hidden = true;
 
@@ -1641,7 +1649,7 @@ function startSession(state: HostState): void {
     failConnection(state, session, 'frame loading', event);
   }, { once: true });
   iframe.src = withEmbedThemeQuery(
-    `${state.registration.workshopOrigin}/workshop/configurations?tavernSurface=1`,
+    `${state.registration.workshopOrigin}/workshop/configurations?tavernSurface=1&tavernSafeArea=host`,
     state.theme,
   );
   modal.frameSlot.replaceChildren(iframe);
