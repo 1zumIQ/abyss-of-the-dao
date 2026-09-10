@@ -17,6 +17,8 @@ export type DraftEditorSectionDescriptor = Readonly<{
   id: DraftEditorSection;
   label: string;
   group: string;
+  /** Sections whose edits and findings are presented at this destination. */
+  statusSections?: readonly DraftEditorSection[];
 }>;
 
 /** Canonical editor sections in sidebar order, grouped for navigation. */
@@ -40,7 +42,7 @@ export const EDITOR_SECTION_GROUPS: readonly Readonly<{
 
 export const CHARACTER_EDITOR_SECTION_GROUPS: typeof EDITOR_SECTION_GROUPS = [
   { label: '创作', sections: [
-    { id: 'basic', label: '角色内容', group: '创作' },
+    { id: 'basic', label: '角色内容', group: '创作', statusSections: ['basic', 'entries', 'assets'] },
     { id: 'release', label: '版本与提交', group: '创作' },
   ] },
 ];
