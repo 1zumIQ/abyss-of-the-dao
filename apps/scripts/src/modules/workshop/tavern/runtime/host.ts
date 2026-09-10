@@ -197,20 +197,28 @@ function ensureStyles(document: Document): void {
       color-scheme: dark;
     }
     .daoyuan-workshop-host-modal {
+      box-sizing: border-box;
       position: fixed;
       inset: 0;
       z-index: 2147483001;
       display: grid;
+      /* The host may inset this surface for safe areas or the keyboard. */
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
       place-items: center;
       padding: clamp(0.5rem, 2vw, 1.5rem);
       background: rgb(0 0 0 / 56%);
     }
     .daoyuan-workshop-host-modal[hidden] { display: none; }
     .daoyuan-workshop-host-dialog {
+      box-sizing: border-box;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
       width: min(96vw, 90rem);
       height: min(94dvh, 70rem);
+      max-width: 100%;
+      max-height: 100%;
       overflow: hidden;
       border: 0.0625rem solid color-mix(in srgb, currentColor 20%, transparent);
       border-radius: clamp(0.75rem, 2vw, 1.25rem);
@@ -223,7 +231,7 @@ function ensureStyles(document: Document): void {
       display: grid;
       place-self: center;
       width: min(calc(100% - 2rem), 36rem);
-      max-height: calc(100dvh - 2rem);
+      max-height: calc(100% - 2rem);
       overflow: auto;
       gap: 1rem;
       padding: clamp(1rem, 4vw, 1.5rem);
@@ -297,8 +305,8 @@ function ensureStyles(document: Document): void {
     @media (max-width: 42rem) {
       .daoyuan-workshop-host-modal { padding: 0; }
       .daoyuan-workshop-host-dialog {
-        width: 100vw;
-        height: 100dvh;
+        width: 100%;
+        height: 100%;
         border: 0;
         border-radius: 0;
       }
