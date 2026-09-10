@@ -227,8 +227,8 @@ describe('consumer package intent actions', () => {
     };
     const view = render(<DirectoryCard interactive />);
 
-    expect(screen.getByRole('button', { name: '将安装 v3.0.0' })).toBeDisabled();
-    const cancelInstall = screen.getByRole('button', { name: '取消安装' });
+    expect(screen.getByRole('button', { name: 'v3.0.0' })).toBeDisabled();
+    const cancelInstall = screen.getByRole('button', { name: '取消', exact: true });
     expect(screen.getByRole('group', {
       name: 'Actions Fixture 安装方案',
     })).toContainElement(cancelInstall);
@@ -247,7 +247,7 @@ describe('consumer package intent actions', () => {
       }),
     };
     view.rerender(<DirectoryCard interactive />);
-    fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消', exact: true }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'clear' },
@@ -258,7 +258,7 @@ describe('consumer package intent actions', () => {
       selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
-    expect(screen.queryByRole('button', { name: '取消安装' }))
+    expect(screen.queryByRole('button', { name: '取消', exact: true }))
       .not.toBeInTheDocument();
     const uninstall = screen.getByRole('button', { name: '卸载' });
     expect(screen.getByRole('group', {
@@ -279,7 +279,7 @@ describe('consumer package intent actions', () => {
       }),
     };
     view.rerender(<DirectoryCard interactive />);
-    expect(screen.queryByRole('button', { name: '取消安装' }))
+    expect(screen.queryByRole('button', { name: '取消', exact: true }))
       .not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '卸载' }))
       .not.toBeInTheDocument();

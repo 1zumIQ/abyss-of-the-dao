@@ -192,7 +192,9 @@ export function presentDirectoryPackageInstall(
     primary = {
       label: selection.actual
         ? '已安装'
-        : pendingInstallLabel(selection),
+        : selection.proposedVersion !== null
+          ? versionLabel(selection.proposedVersion)
+          : pendingInstallLabel(selection),
       icon: null,
       intent: null,
       disabled: true,
@@ -223,7 +225,7 @@ export function presentDirectoryPackageInstall(
     )
   ) {
     secondary.push({
-      label: '取消安装',
+      label: '取消',
       icon: null,
       intent: Object.freeze({ operation: 'clear' as const }),
       tone: 'ghost',

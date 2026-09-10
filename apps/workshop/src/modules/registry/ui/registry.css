@@ -283,20 +283,30 @@
   gap: var(--space-2);
 }
 
-/* 按内容分配操作宽度,窄卡片自然换行,避免文字和 Pin 控件被压缩。 */
+/* 操作保持单行;过长的版本文字截断,为取消和 Pin 控件保留空间。 */
 .c-pub-split-action {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .c-pub-split-action > .c-button {
   min-width: 0;
   min-height: 2.25rem;
-  flex: 1 1 auto;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  padding-inline: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.c-pub-split-action > .c-button:first-child {
+  flex: 1 1 0;
+}
+
+.c-pub-split-action__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Pin 图标按钮:原生 select 铺满提供可靠下拉,可见层只有 Pin 图标。 */
