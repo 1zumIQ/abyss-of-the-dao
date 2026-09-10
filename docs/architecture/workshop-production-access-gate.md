@@ -163,6 +163,14 @@ session/访问名单，不向页面注入用户专属数据。2026-09-09 起，�
 - `/workshop` 与 `/workshop/**` 中的用户 document 和用户 API；
 - 相同 pathname 的 direct Workshop upstream 请求。
 
+公开创作参考 `/workshop/authoring-guide.md` 与 `/workshop/mvu-fields.md` 的精确 GET/HEAD
+分类为 `public-reference-read`。它们在 zone enable 检查后匿名放行，不读取 session 或
+访问名单，继续由静态资源层提供原始 `text/markdown` 和既有 no-store 响应头。Cloudflare
+保留这两个路径的 `run_worker_first`，确保 zone 关闭时仍返回 404；不能将公开文档排除
+出 Proxy matcher，也不能使用整个 `.md` 后缀或 `/workshop/**` 前缀旁路。其它方法、未知
+文档路径、额外后缀和草稿/审核内容继续遵循原有访问边界，避免 agent 得到伪装成文档的
+200 HTML 登录门禁。
+
 以下 route class 显式旁路临时准入，但继续执行各自 credential 与业务边界：
 
 - 普通 preparing / denied 与 embed unauthenticated / denied / unavailable 内部门禁页面；
