@@ -794,20 +794,14 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
           field: 'worldbook-bindings',
         });
       }
-      const candidateNames = uniqueNames.filter((name) => (
+      const retainedEmptyNames = new Set(uniqueNames.filter((name) => (
         bindings.additional.includes(name)
         || name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-      ));
-      if (candidateNames.length > WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks) {
-        throw new WorkshopTavernAdapterError({
-          stage: 'ownership-scan',
-          field: 'worldbook-names',
-        });
-      }
-      const candidateNameSet = new Set(candidateNames);
-      if (names.some((name, index) => (
-        candidateNameSet.has(name) && names.indexOf(name) !== index
-      ))) {
+      )));
+      const duplicateNames = new Set(names.filter((name, index) => (
+        names.indexOf(name) !== index
+      )));
+      if ([...duplicateNames].some((name) => retainedEmptyNames.has(name))) {
         throw new WorkshopTavernAdapterError({
           stage: 'ownership-scan',
           field: 'worldbook-names',
@@ -815,23 +809,40 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
       }
 
       let entryCount = 0;
+      let controlWorldbookCount = 0;
       const ownershipWorldbooks: WorkshopTavernOwnershipWorldbookScan[] = [];
-      for (const name of candidateNames) {
+      for (const name of uniqueNames) {
         const rawEntries = await withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-control-entry' },
           async () => z.array(z.unknown()).parse(
-            await withDeadline(host.getWorldbook(name as never)),
+            await withDeadline(host.getWorldbook(name, { scope: 'ownership' })),
           ),
         );
-        entryCount += rawEntries.length;
+        // Older bridges ignore the scope and still return ordinary entries.
+        const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
+        entryCount += rawControls.length;
         if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
           throw new WorkshopTavernAdapterError({
             stage: 'ownership-scan',
             field: 'worldbook-control-entry',
           });
         }
+        if (rawControls.length > 0) {
+          controlWorldbookCount += 1;
+          if (
+            controlWorldbookCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks
+            || duplicateNames.has(name)
+          ) {
+            throw new WorkshopTavernAdapterError({
+              stage: 'ownership-scan',
+              field: 'worldbook-names',
+            });
+          }
+        } else if (!retainedEmptyNames.has(name)) {
+          continue;
+        }
         const controls: WorkshopTavernControlEntryScan[] = [];
-        for (const rawEntry of rawEntries) {
+        for (const rawEntry of rawControls) {
           const kind = controlEntryKind(rawEntry);
           if (kind === null) continue;
           try {

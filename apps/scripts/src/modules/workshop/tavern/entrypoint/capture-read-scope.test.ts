@@ -14,6 +14,7 @@ import {
   readWorkshopTavernRuntimeEntities,
   WorkshopTavernController,
 } from '../controller/controller';
+import { createWorkshopTavernControlEntry } from '../domain/durable-state';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 
@@ -68,6 +69,8 @@ function persistedWorldbookEntry(
 function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string) => Promise<void>;
   presetApiAvailable?: boolean;
+  charLore?: readonly unknown[];
+  settings?: string;
 }> = {}) {
   const state = {
     primary: 'First',
@@ -79,7 +82,10 @@ function createTavern(fixtureOptions: Readonly<{
       replaceString: 'bar',
       placement: [1],
     }],
-    worldbooks: new Map(['First', 'Second'].map((name) => [name, {
+    worldbooks: new Map<string, {
+      entries: Record<string, Readonly<Record<string, unknown>>>;
+      hostOnly: { revision: number };
+    }>(['First', 'Second'].map((name) => [name, {
       entries: { 1: persistedWorldbookEntry({ content: `${name} content` }) },
       hostOnly: { revision: 1 },
     }])),
@@ -128,8 +134,8 @@ function createTavern(fixtureOptions: Readonly<{
       let payload: unknown;
       if (pathname === '/api/settings/get') {
         payload = {
-          settings: JSON.stringify({ world_info_settings: { world_info: {
-            charLore: [{ name: 'character', extraBooks: state.additional }],
+          settings: fixtureOptions.settings ?? JSON.stringify({ world_info_settings: { world_info: {
+            charLore: fixtureOptions.charLore ?? [{ name: 'character', extraBooks: state.additional }],
           } } }),
           world_names: [...state.worldbooks.keys()],
         };
@@ -183,6 +189,100 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern capture read scope', () => {
+  it.each(['chat', 'notes', 'format', 'missing editor', 'empty Regex', 'stale character JSON'])(
+    'reads persisted Regex despite unrelated %s state', async (change) => {
+      const tavern = createTavern();
+      const character = tavern.memory.characters[1];
+      const editorData = JSON.parse(character.json_data) as Record<string, unknown>;
+      if (change === 'chat') editorData.chat = 'another conversation';
+      if (change === 'notes') editorData.creator_notes = 'unsaved note';
+      tavern.editor.value = JSON.stringify(editorData, null, change === 'format' ? 2 : undefined);
+      if (change === 'missing editor') tavern.editor.remove();
+      if (change === 'stale character JSON') character.json_data = '{}';
+      if (change === 'empty Regex') {
+        tavern.state.regexes = [];
+        character.data.extensions.regex_scripts = [];
+      }
+
+      const capture = await tavern.adapter.createReadScope().captureCharacterRegexes();
+      expect(capture.rawRegexes).toEqual(tavern.state.regexes);
+      expect(tavern.writes).toEqual([]);
+    },
+  );
+
+  it('reads legacy display ordering without rewriting persisted entries', async () => {
+    const tavern = createTavern();
+    const withoutIndex = { ...persistedWorldbookEntry({ uid: 2 }) };
+    delete withoutIndex.displayIndex;
+    tavern.state.worldbooks.set('First', {
+      entries: {
+        a: withoutIndex,
+        b: persistedWorldbookEntry({ uid: 9, displayIndex: 1 }),
+        c: persistedWorldbookEntry({ uid: 3, displayIndex: null }),
+      },
+      hostOnly: { revision: 1 },
+    });
+    const result = await tavern.adapter.createReadScope().readWorldbook('First');
+    expect(result.entries.map(({ uid }) => uid)).toEqual([9, 2, 3]);
+    expect(tavern.state.worldbooks.get('First')!.entries.a).not.toHaveProperty('displayIndex');
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('finds renamed orphan controls without projecting ordinary supplemental content', async () => {
+    const tavern = createTavern();
+    const control = createWorkshopTavernControlEntry('binding', 7, {
+      kind: 'character-binding',
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      characterId: 'character.png',
+    });
+    const rawControl = persistedWorldbookEntry({
+      uid: control.uid, comment: control.name, extra: control.extra,
+      displayIndex: undefined, disable: true, content: '', probability: 0,
+      excludeRecursion: true, preventRecursion: true,
+    });
+    tavern.state.worldbooks.set('Renamed installation', {
+      entries: { control: rawControl }, hostOnly: { revision: 1 },
+    });
+    tavern.state.worldbooks.set('Second', {
+      entries: { custom: { uid: 8, comment: 'Unmanaged lore', content: { custom: true } } },
+      hostOnly: { revision: 1 },
+    });
+    const reader = tavern.adapter.createReadScope();
+    const scan = await reader.scanOwnership();
+    expect(scan.ownershipWorldbooks).toContainEqual({
+      name: 'Renamed installation',
+      controls: [{ kind: 'binding', status: 'valid', entry: expect.objectContaining({ uid: 7 }) }],
+    });
+    await expect(reader.readWorldbook('Second')).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('isolates other characters bindings from the current character', async () => {
+    const tavern = createTavern({ charLore: [
+      { name: 'someone-else', extraBooks: null },
+      { name: 'character', extraBooks: ['First', 'Second'] },
+    ] });
+    await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
+      bindings: { primary: 'First', additional: ['First', 'Second'] },
+    });
+  });
+
+  it('lists worldbooks without decoding unrelated settings JSON', async () => {
+    const tavern = createTavern({ settings: 'not valid JSON' });
+    const list = tavern.bridge.getWorldbookNames as () => Promise<unknown>;
+    await expect(list()).resolves.toEqual(['First', 'Second']);
+    await expect(tavern.adapter.scanOwnership()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+  });
+
+  it.each([
+    [{ name: 'character', extraBooks: null }],
+    [{ name: 'character', extraBooks: ['First'] }, { name: 'character', extraBooks: ['Second'] }],
+  ])('rejects invalid or duplicate current character bindings: %j', async (...charLore) => {
+    const tavern = createTavern({ charLore });
+    await expect(tavern.adapter.scanOwnership()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    expect(tavern.writes).toEqual([]);
+  });
+
   it('shares persisted requests across ownership scan and concurrent content projections', async () => {
     const tavern = createTavern();
     const reader = tavern.adapter.createReadScope();
@@ -313,7 +413,7 @@ describe('Workshop Tavern capture read scope', () => {
     expect(tavern.count('characters')).toBe(2);
   });
 
-  it.each(['avatar', 'regex memory', 'editor', 'bindings'])(
+  it.each(['avatar', 'regex memory', 'bindings'])(
     'keeps the %s synchronization guard when persisted reads are cached', async (change) => {
       const tavern = createTavern();
       const reader = tavern.adapter.createReadScope();
@@ -323,7 +423,6 @@ describe('Workshop Tavern capture read scope', () => {
       if (change === 'regex memory') {
         tavern.memory.characters[1].data.extensions.regex_scripts[0]!.replaceString = 'unsaved';
       }
-      if (change === 'editor') tavern.editor.value = '{}';
       if (change === 'bindings') tavern.memory.additional = ['Second'];
 
       await expect(change === 'bindings'
