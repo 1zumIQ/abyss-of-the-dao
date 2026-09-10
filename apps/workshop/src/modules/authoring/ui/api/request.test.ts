@@ -49,7 +49,8 @@ describe('Workshop validation admission guidance', () => {
     expect(details).toContain(failureId);
     expect(details).toContain(code);
     expect(details).not.toContain('private');
-    if (code === 'VALIDATION_RATE_LIMITED') expect(message).toContain('60 秒');
+    // Retry-After is a retry interval, not a promise that the five-minute window expires then.
+    if (code === 'VALIDATION_RATE_LIMITED') expect(message).not.toMatch(/\d+\s*秒/u);
     if (code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED') {
       expect(message).not.toMatch(/稍后|等待|频繁/u);
     }
