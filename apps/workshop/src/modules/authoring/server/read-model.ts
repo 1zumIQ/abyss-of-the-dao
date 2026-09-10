@@ -62,6 +62,7 @@ export function projectWorkshopAuthoringReadModelError(
  * section the author is currently opening.
  */
 export type WorkshopAuthoringEditorPageBundle = Readonly<{
+  authoringMode?: 'full' | 'single_character';
   editor: WorkshopAuthoringEditorReadModelV1;
   assets: WorkshopAuthoringAssetsReadModelV1;
   getBasic: () => WorkshopAuthoringEditorBasicV1;

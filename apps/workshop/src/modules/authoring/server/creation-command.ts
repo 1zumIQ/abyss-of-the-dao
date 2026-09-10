@@ -6,6 +6,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 export type WorkshopCreationCommandIdentity =
   | Readonly<{
+      kind: 'quick_character';
+      characterName: string;
+    }>
+  | Readonly<{
       kind: 'initial_package';
       packageType: 'dlc' | 'mod';
       displayName: string;

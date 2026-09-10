@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
@@ -28,6 +28,14 @@ export default async function DraftEntriesPage({ params, searchParams }: {
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
+  if (bundle.authoringMode === 'single_character') {
+    const search = new URLSearchParams();
+    const params = await searchParams;
+    for (const [key, value] of Object.entries(params)) {
+      if (typeof value === 'string') search.set(key, value);
+    }
+    redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic?${search.toString()}`);
+  }
   const list = bundle.getEntryList();
   const requestedEntry = navigation.entryId;
   const selectedId = requestedEntry

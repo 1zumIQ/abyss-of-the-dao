@@ -65,12 +65,15 @@ describe('DashboardCreateAction', () => {
     expect(mockPush).toHaveBeenCalledWith('/workshop/create/dlc');
   });
 
-  it('links straight to the only permitted creation destination', () => {
+  it('offers quick character and full MOD creation with MOD permission', async () => {
     render(<DashboardCreateAction canCreateDlc={false} canCreateMod />);
-
-    const link = screen.getByRole('link', { name: '创建 MOD' });
-    expect(link).toHaveAttribute('href', '/workshop/create');
-    expect(screen.queryByRole('button', { name: '新建作品' })).not.toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: '新建作品' }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    expect(screen.queryByRole('menuitem', { name: '创建官方 DLC' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '创建 MOD' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: '快速上传角色' }));
+    await flushPendingUpdates();
+    expect(mockPush).toHaveBeenCalledWith('/workshop/create/character');
   });
 
   it('renders nothing without any creation permission', () => {
@@ -90,6 +93,7 @@ describe('DashboardCreateAction', () => {
     const trigger = screen.getByRole('button', { name: '新建作品' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
+    expect(screen.getByRole('menuitem', { name: '快速上传角色' })).toBeInTheDocument();
     expect(screen.getByRole('menu').textContent).toContain('创建 MOD');
     expect(screen.getByRole('menu').textContent).toContain('创建官方 DLC');
   });
@@ -97,12 +101,12 @@ describe('DashboardCreateAction', () => {
   it('links straight to the single permitted destination from the topbar', () => {
     render(
       <MobileShell tabs={[]} title="创作中心" linkComponent={TestLink}>
-        <DashboardCreateTopbarAction canCreateDlc={false} canCreateMod />
+        <DashboardCreateTopbarAction canCreateDlc canCreateMod={false} />
       </MobileShell>,
     );
 
-    const link = screen.getByRole('link', { name: '创建 MOD' });
-    expect(link).toHaveAttribute('href', '/workshop/create');
+    const link = screen.getByRole('link', { name: '创建官方 DLC' });
+    expect(link).toHaveAttribute('href', '/workshop/create/dlc');
   });
 
   it('renders no topbar action without any creation permission', () => {

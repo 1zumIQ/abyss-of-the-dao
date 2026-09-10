@@ -51,6 +51,22 @@ describe('BasicInformationForm package tags', () => {
     vi.useRealTimers();
   });
 
+  it('keeps single-character editing focused on version and summary', async () => {
+    render(
+      <DraftEditorProvider draftId={draftId} revision={initial.revision}>
+        <BasicInformationForm editable initial={initial} initialAssets={initialAssets} variant="single_character" />
+      </DraftEditorProvider>,
+    );
+    await act(async () => undefined);
+    expect(screen.queryByRole('textbox', { name: '作品名称' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: '短简介' }), { target: { value: '角色简介' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
+      version: '1.0.0', displayName: 'Snow', summary: '角色简介', tags: [],
+    });
+  });
+
   it('autosaves selected tags in catalog order with the current revision', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={initial.revision}>

@@ -32,6 +32,7 @@ function selectUnsavedEditorSections(
 
 export interface EditorSectionNavProps {
   draftId: string;
+  groups?: typeof EDITOR_SECTION_GROUPS;
 }
 
 function EditorSectionNavigationHint() {
@@ -66,7 +67,7 @@ function EditorSectionLink({
 }
 
 /** Grouped sidebar navigation: label, per-section issue count, unsaved dot. */
-export function EditorSectionNav({ draftId }: EditorSectionNavProps) {
+export function EditorSectionNav({ draftId, groups = EDITOR_SECTION_GROUPS }: EditorSectionNavProps) {
   const pathname = usePathname();
   const selected = editorSectionFromPathname(pathname).id;
   const { issues } = useAuthoringValidation();
@@ -81,7 +82,7 @@ export function EditorSectionNav({ draftId }: EditorSectionNavProps) {
 
   return (
     <nav className="c-ed-nav" aria-label="草稿编辑分区">
-      {EDITOR_SECTION_GROUPS.map((group) => (
+      {groups.map((group) => (
         <section className="c-ed-nav__group" key={group.label}>
           <h2 className="c-section-label">{group.label}</h2>
           <ul className="c-ed-nav__list">

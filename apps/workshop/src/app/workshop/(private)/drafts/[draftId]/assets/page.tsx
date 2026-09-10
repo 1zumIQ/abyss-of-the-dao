@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
@@ -28,6 +28,9 @@ export default async function DraftAssetsPage({ params, searchParams }: {
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
+  if (bundle.authoringMode === 'single_character') {
+    redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
+  }
   const { assets } = bundle;
   const styles = bundle.getStyleList();
   const requestedStyle = navigation.stylePath;
