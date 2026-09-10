@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createWorkshopContentRuntime,
@@ -12,6 +12,7 @@ const seed = Object.freeze({
   turn: 42,
 });
 const workshopOrigin = 'https://workshop.example.com';
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function entryIdFor(value: string): string {
   let hash = 0x811c9dc5;
@@ -55,6 +56,15 @@ async function findInstalledSeed(
 }
 
 describe('Workshop Tavern content runtime', () => {
+  it('preserves seeded character selections without SubtleCrypto', async () => {
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceInstalledEntities([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin);
+    const native = [await runtime.characters.rand(seed), await runtime.characters.randLegacy(seed)];
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const insecureRuntime = createWorkshopContentRuntime();
+    insecureRuntime.replaceInstalledEntities([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin);
+    expect([await insecureRuntime.characters.rand(seed), await insecureRuntime.characters.randLegacy(seed)]).toEqual(native);
+  });
   it('keeps random Character results deterministic and excludes Worldbooks', async () => {
     const first = createWorkshopContentRuntime();
     first.replaceInstalledEntities([

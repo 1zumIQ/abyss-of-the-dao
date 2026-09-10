@@ -23,7 +23,7 @@ import type {
   ValidationExecutionReportDataV1,
   ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
-import type { FrozenPublicationPlanV1 } from '@/modules/publication/domain';
+import type { FrozenPublicationPlan } from '@/modules/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 export type ReviewPersistenceFailure = Readonly<{
@@ -76,7 +76,7 @@ export type PersistReviewDecisionRecord = Readonly<{
   publication: Readonly<{
     releasePublicationId: string;
     initialAttemptId: string;
-    buildPlan: FrozenPublicationPlanV1;
+    buildPlan: FrozenPublicationPlan;
     buildPlanEnvelope: unknown;
     buildPlanHash: string;
   }> | null;

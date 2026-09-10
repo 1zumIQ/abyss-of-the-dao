@@ -466,7 +466,7 @@ function buildFixture() {
         byteLength: 128,
       },
     ],
-  }, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1 });
+  }, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1, manifestVersion: 2 });
   const manifest = {
     schemaVersion: 2 as const,
     payload: {
@@ -549,7 +549,7 @@ async function signedProjectionFixture() {
   const compiled = compileDymodContent({
     submissionContent: input.submissionContent.data,
     verifiedPublicBlobs,
-  }, { profile: plan.buildProfile.contentCompiler });
+  }, { profile: plan.buildProfile.contentCompiler, manifestVersion: 2 });
   const built = await buildDymodArchive(compiled, createDymodTestArchiveOptions({
     keyId: plan.keyId,
     verificationContext: {

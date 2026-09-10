@@ -76,6 +76,7 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "@noble/hashes": "catalog:",
     "@zip.js/zip.js": "catalog:",
     "mdast-util-definitions": "catalog:",
     "postcss": "catalog:",

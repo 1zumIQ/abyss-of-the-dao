@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { createCharacterCreatorSession } from './character-creator-host';
@@ -7,7 +7,9 @@ import { createUnstartedStatData } from './initial-state';
 import { OPENING_OWNERSHIP_KEY } from '../persistence/contracts';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
+// A non-loopback HTTP Tavern exposes CSPRNG bytes, but no UUID or SubtleCrypto.
+beforeEach(() => { vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) }); });
+afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function hostFixture(version = '5.3.0', swipeId = 0) {
   const extra = { unrelated: { note: '保留' } };
@@ -103,7 +105,7 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
   storageFailure.mockRestore();
 }
 
-describe('real Tavern boundary opening flow', () => {
+describe('real Tavern boundary opening flow without secure-context crypto APIs', () => {
   it.each([0, 1])('persists the rendered EJS flag on swipe %s before generating the first turn', async (swipeId) => {
     const f = await hostFixture('5.3.0', swipeId);
     const processed = Array.from({ length: swipeId }, () => true);

@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -46,7 +47,7 @@ export function createOpeningDirectoryClient({
   frame.hidden = true;
   frame.style.cssText = 'width:100%;height:100%;border:0;color-scheme:dark;';
   let state: OpeningDirectoryClientState = { status: 'idle', directory: null, error: null };
-  let nonce = frameWindow.crypto.randomUUID();
+  let nonce = uuidv4();
   let ready = false;
   let disposed = false;
   let mounted = false;
@@ -91,7 +92,7 @@ export function createOpeningDirectoryClient({
     let reject!: (error: Error) => void;
     const promise = new Promise<OpeningDirectoryV1>((yes, no) => { resolve = yes; reject = no; });
     pending = {
-      requestId: frameWindow.crypto.randomUUID(), sent: false, promise, resolve, reject,
+      requestId: uuidv4(), sent: false, promise, resolve, reject,
       timeout: setTimeout(() => fail('unavailable'), 45_000),
     };
     publish({ ...state, status: 'loading', error: null });
@@ -106,7 +107,7 @@ export function createOpeningDirectoryClient({
     if (data.type === 'ready') {
       // Auth navigation replaces the bridge document; the next request binds it
       // with a new nonce instead of accepting any earlier response.
-      nonce = frameWindow.crypto.randomUUID();
+      nonce = uuidv4();
       ready = true;
       if (pending) pending.sent = false;
       send();
@@ -146,7 +147,7 @@ export function createOpeningDirectoryClient({
     refresh: () => {
       if (!pending && (state.status === 'error' || state.status === 'access-required')) {
         ready = false;
-        nonce = frameWindow.crypto.randomUUID();
+        nonce = uuidv4();
         frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
       }
       return requestDirectory(true);

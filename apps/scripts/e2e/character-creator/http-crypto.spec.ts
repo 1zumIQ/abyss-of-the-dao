@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+import { formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildCharacterCreator } from '../../tooling/build-character-creator';
+
+let server: Server | undefined;
+let outputDirectory: string | undefined;
+let port: number;
+
+test.beforeAll(async () => {
+  outputDirectory = await mkdtemp(path.join(tmpdir(), 'daoyuan-opening-http-crypto-build-'));
+  const built = await buildCharacterCreator({
+    workshopOrigin: 'https://workshop.example', outputDirectory, includeDebug: false,
+  });
+  const runtime = await readFile(createRequire(import.meta.url).resolve('vue/dist/vue.runtime.global.prod.js'));
+  // Only the host identity/event boundary is supplied. Vue, the directory
+  // client, draft codecs, storage and production bootstrap all remain real.
+  const identity = {
+    characterId: 0,
+    characters: [{ name: `《道渊》v${formatCardCoreVersionLabel('5.3.0')}`, avatar: 'http-card.png', chat: 'http-opening',
+      data: { name: `《道渊》v${formatCardCoreVersionLabel('5.3.0')}`, alternate_greetings: ['[重塑仙缘]'] } }],
+    chat: [{ mes: '[重塑仙缘]', is_user: false, swipe_id: 0, variables: [{ stat_data: {} }] }],
+    chatMetadata: {},
+  };
+  const host = `const context = ${JSON.stringify(identity)};
+    context.getCurrentChatId = () => 'http-opening';
+    context.eventSource = { on() {}, removeListener() {} };
+    window.SillyTavern = { getContext: () => context };
+    window.getCurrentMessageId = () => 0;`;
+  const html = built.regex.replaceString.slice('```html\n'.length, -'\n```'.length)
+    .replace('<head>', '<head><script src="/vue.js"></script><script src="/host.js"></script>');
+  server = createServer((request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    if (request.url === '/vue.js' || request.url === '/host.js') {
+      response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+      response.end(request.url === '/vue.js' ? runtime : host);
+    } else if (request.url === '/') {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(html);
+    } else {
+      response.writeHead(204).end();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    server!.once('error', reject);
+    server!.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected an ephemeral TCP listener.');
+  port = address.port;
+});
+
+test.afterAll(async () => {
+  if (server) await new Promise<void>((resolve, reject) => server!.close((error) => error ? reject(error) : resolve()));
+  if (outputDirectory) await rm(outputDirectory, { recursive: true, force: true });
+});
+
+for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
+  test(`production creator saves and restores a draft on HTTP ${hostname}`, async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+    await page.goto(`http://${hostname}:${port}/`);
+    const capabilities = await page.evaluate(() => ({
+      secureContext: isSecureContext,
+      randomUUID: typeof crypto.randomUUID,
+      subtle: typeof crypto.subtle,
+      getRandomValues: typeof crypto.getRandomValues,
+    }));
+    const loopback = hostname === '127.0.0.1';
+    expect(capabilities).toEqual({
+      secureContext: loopback,
+      randomUUID: loopback ? 'function' : 'undefined',
+      subtle: loopback ? 'object' : 'undefined',
+      getRandomValues: 'function',
+    });
+    const name = page.getByRole('textbox', { name: '姓名', exact: true });
+    await expect(name).toBeEditable();
+    await name.fill('青禾');
+    await page.getByRole('button', { name: '保存与导入', exact: true }).first().click();
+    await page.getByRole('button', { name: '保存本机草稿', exact: true }).click();
+    await page.reload();
+    await expect(name).toHaveValue('青禾');
+    await page.screenshot({ path: info.outputPath('restored-draft.png'), fullPage: true });
+    await info.attach('browser-capabilities', { body: JSON.stringify(capabilities), contentType: 'application/json' });
+    expect(errors).toEqual([]);
+  });
+}

@@ -278,6 +278,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('EntryWorkspace bulk deletion', () => {
@@ -707,7 +708,10 @@ describe('EntryWorkspace ordering coordination', () => {
     })));
   });
 
-  it('quickly uploads an entity image and selects the attached asset', async () => {
+  it('uploads and selects an entity image without the secure-context randomUUID API', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+    });
     preparePortraitUpload();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 

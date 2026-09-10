@@ -43,6 +43,13 @@
       "when": 1789027485386,
       "tag": "20260910080445_expand_validation_draft_quota",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789040882854,
+      "tag": "20260910114802_contract_publication_compiler_profiles",
+      "breakpoints": true
     }
   ]
 }

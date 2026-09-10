@@ -16,7 +16,7 @@ import {
   publicationBuildPlanCodec,
   releaseArtifactPathname,
   type FrozenPublicationPlanV1,
-  type PackageReleasePrivateDataV2,
+  type PackageReleasePrivateData,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
@@ -110,7 +110,7 @@ function createRelease(input: Readonly<{
   packageRecordId: string;
   slug: string;
   version: string;
-}>): PackageReleasePrivateDataV2 {
+}>): PackageReleasePrivateData {
   const id = (offset: number) => uuid(input.sequence * 32 + offset);
   const resolvedPackageId = packageId(input.slug);
   const entryUuid = id(11);
@@ -297,10 +297,10 @@ function createRelease(input: Readonly<{
 }
 
 let testDatabase: WorkshopPGliteTestDatabase;
-let availableRelease: PackageReleasePrivateDataV2;
-let deletedRelease: PackageReleasePrivateDataV2;
+let availableRelease: PackageReleasePrivateData;
+let deletedRelease: PackageReleasePrivateData;
 
-async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void> {
+async function insertRelease(release: PackageReleasePrivateData): Promise<void> {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const manifest = build.signedManifest;

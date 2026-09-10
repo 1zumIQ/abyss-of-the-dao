@@ -904,7 +904,8 @@ locator 或 `planHash`。这样既不会猜测并改错主世界书条目，也�
 DaoYuan Workshop · <完整 installationId>
 ```
 
-`installationId` 是 controller 通过 `crypto.randomUUID()` 创建的小写 UUIDv4，
+`installationId` 是 controller 通过现有 `uuid` 包创建的小写 UUIDv4；HTTP Tavern
+缺少原生 `randomUUID` 时仍使用 `crypto.getRandomValues` 提供安全随机数。
 完整保留在名称、绑定关系词条与 ledger 词条 Envelope 中。名称不包含角色
 展示名、avatar/character locator、package 名称或其它角色私有内容，也不随
 角色改名变化。

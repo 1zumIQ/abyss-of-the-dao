@@ -1,5 +1,5 @@
 import {
-  createCurrentVersionedEnvelopeCodec,
+  createVersionedEnvelopeCodec,
   createEnvelopeSchema,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -11,6 +11,8 @@ import {
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V2,
+  dymodContentCompilerProfileSchema,
   dymodArchiveBuildProfileSchemaV1,
   dymodContentCompilerProfileSchemaV1,
   dymodTrustDomainSchema,
@@ -30,7 +32,7 @@ import {
   publicStoreIdentityForEnvironment,
 } from './shared';
 
-export const PublicationBuildPlanSchemaVersion = 1 as const;
+export const PublicationBuildPlanSchemaVersion = 2 as const;
 export const FrozenPublicationPlanSchemaVersion = PublicationBuildPlanSchemaVersion;
 
 export const publicationBuildProfileSchemaV1 = z.strictObject({
@@ -40,6 +42,14 @@ export const publicationBuildProfileSchemaV1 = z.strictObject({
 
 export const PUBLICATION_BUILD_PROFILE_V1 = Object.freeze({
   contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+});
+
+export const publicationBuildProfileSchemaV2 = publicationBuildProfileSchemaV1.extend({
+  contentCompiler: dymodContentCompilerProfileSchema,
+});
+export const PUBLICATION_BUILD_PROFILE_V2 = Object.freeze({
+  contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V2,
   archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
 });
 
@@ -53,7 +63,7 @@ export const publicationSourceLineageSchemaV1 = z.strictObject({
  * Every retry uses this exact plan; runtime configuration may only resolve the
  * named resources and must never replace them with whatever is active later.
  */
-export const frozenPublicationPlanDataSchemaV1 = z.object({
+const frozenPublicationPlanBase = z.object({
   configuration: z.literal('configured'),
   plannedReleaseId: packageReleaseIdSchema,
   sourceLineage: publicationSourceLineageSchemaV1,
@@ -66,7 +76,8 @@ export const frozenPublicationPlanDataSchemaV1 = z.object({
   approvalCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
   approvalCatalogHash: sha256Schema,
   frozenAt: z.iso.datetime({ offset: true }),
-}).superRefine((plan, context) => {
+});
+function refinePlan(plan: z.infer<typeof frozenPublicationPlanBase> | z.infer<typeof frozenPublicationPlanV2Base>, context: z.RefinementCtx): void {
   if (plan.environment !== plan.trustDomain) {
     context.addIssue({
       code: 'custom',
@@ -81,17 +92,30 @@ export const frozenPublicationPlanDataSchemaV1 = z.object({
       message: 'Publication public Store must match its isolated deployment environment',
     });
   }
+}
+const frozenPublicationPlanV2Base = frozenPublicationPlanBase.extend({
+  buildProfile: publicationBuildProfileSchemaV2,
 });
+export const frozenPublicationPlanDataSchemaV1 = frozenPublicationPlanBase.superRefine(refinePlan);
+export const frozenPublicationPlanDataSchemaV2 = frozenPublicationPlanV2Base.superRefine(refinePlan);
 
 export const publicationBuildPlanEnvelopeSchemaV1 = createEnvelopeSchema(
-  PublicationBuildPlanSchemaVersion,
+  1,
   frozenPublicationPlanDataSchemaV1,
 );
 
-export const publicationBuildPlanCodec = createCurrentVersionedEnvelopeCodec({
+export const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(2, frozenPublicationPlanDataSchemaV2);
+export const publicationBuildPlanWireSchema = z.union([
+  publicationBuildPlanEnvelopeSchemaV1, publicationBuildPlanEnvelopeSchemaV2,
+]);
+export const publicationBuildPlanCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildPlanSchemaVersion,
-  dataSchema: frozenPublicationPlanDataSchemaV1,
+  dataSchema: frozenPublicationPlanDataSchemaV2,
+  persistedSchema: publicationBuildPlanWireSchema,
+  migrate: (persisted) => persisted.data,
 });
+export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV2>;
+export type PublicationBuildProfile = z.infer<typeof publicationBuildProfileSchemaV2>;
 
 export type PublicationBuildProfileV1 = z.infer<
   typeof publicationBuildProfileSchemaV1

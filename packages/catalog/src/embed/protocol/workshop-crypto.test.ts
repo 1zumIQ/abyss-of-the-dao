@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 
 import { digestWorkshopSha256, verifyWorkshopEd25519Signature } from './workshop-crypto';
 
@@ -29,10 +30,25 @@ describe('Workshop Web Crypto operations', () => {
       .toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
 
-  it.each([undefined, {}])('distinguishes missing crypto APIs from content failure', async (api) => {
-    vi.stubGlobal('crypto', api);
-    await expect(digestWorkshopSha256(new Uint8Array())).rejects.toMatchObject({
-      reason: 'CRYPTO_UNAVAILABLE', algorithm: 'SHA-256', operation: 'digest',
+  it.each([
+    ['empty', new Uint8Array()],
+    ['Unicode', new TextEncoder().encode('道渊 · 青禾🌿')],
+    ['binary subarray', new Uint8Array([99, 0, 255, 128, 1, 99]).subarray(1, 5)],
+  ] as const)('keeps native and fallback SHA-256 identical for %s bytes', async (_label, bytes) => {
+    const expected = createHash('sha256').update(bytes).digest('hex');
+    expect(Buffer.from(await digestWorkshopSha256(bytes)).toString('hex')).toBe(expected);
+    const getRandomValues = crypto.getRandomValues.bind(crypto);
+    for (const api of [undefined, { getRandomValues }, { subtle: {} }]) {
+      vi.stubGlobal('crypto', api);
+      expect(Buffer.from(await digestWorkshopSha256(bytes)).toString('hex')).toBe(expected);
+    }
+  });
+
+  it('still fails closed on signature verification without SubtleCrypto', async () => {
+    const input = await signedMessage();
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(verifyWorkshopEd25519Signature(input)).rejects.toMatchObject({
+      reason: 'CRYPTO_UNAVAILABLE', algorithm: 'Ed25519', operation: 'import-key',
     });
   });
 
@@ -57,11 +73,13 @@ describe('Workshop Web Crypto operations', () => {
     });
   });
 
-  it('does not report failed hashing as mismatched content', async () => {
-    const cause = new Error('private device error');
+  it.each([
+    [new Error('private device error'), 'CRYPTO_OPERATION_FAILED'],
+    [new DOMException('private engine detail', 'NotSupportedError'), 'CRYPTO_ALGORITHM_UNSUPPORTED'],
+  ] as const)('does not mask an available native digest failure: %s', async (cause, reason) => {
     vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(cause);
     await expect(digestWorkshopSha256(new Uint8Array())).rejects.toMatchObject({
-      reason: 'CRYPTO_OPERATION_FAILED', algorithm: 'SHA-256', operation: 'digest', cause,
+      reason, algorithm: 'SHA-256', operation: 'digest', cause,
     });
   });
 });

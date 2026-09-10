@@ -6,7 +6,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   dymodManifestWireSchema,
-  type DymodContentCompilerProfileV1,
+  type DymodContentCompilerProfile,
   type DymodManifestWire,
 } from '@/modules/dymod/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -38,12 +38,12 @@ function fileIdentity(file: CompiledDymodContent['files'][number]) {
  */
 export function requireSignedCompiledDymodContent(
   input: CompileDymodContentInput,
-  profile: DymodContentCompilerProfileV1,
+  profile: DymodContentCompilerProfile,
   rawManifest: DymodManifestWire,
 ): CompiledDymodContent {
   try {
     const manifest = dymodManifestWireSchema.parse(rawManifest);
-    const compiled = compileDymodContent(input, { profile });
+    const compiled = compileDymodContent(input, { profile, manifestVersion: manifest.schemaVersion });
     const { files: signedFiles, ...signedSource } = manifest.payload;
     const compiledFiles = compiled.files
       .map(fileIdentity)
@@ -53,7 +53,7 @@ export function requireSignedCompiledDymodContent(
 
     if (
       requireCanonicalJson(compiled.manifestPayloadSource)
-        !== requireCanonicalJson({ ...signedSource, openingPresets: manifest.schemaVersion === 2 ? manifest.payload.openingPresets : {}, ordering: { ...signedSource.ordering, openingPresetOrder: manifest.schemaVersion === 2 ? manifest.payload.ordering.openingPresetOrder : [] } })
+        !== requireCanonicalJson(signedSource)
       || requireCanonicalJson(compiledFiles) !== requireCanonicalJson(expectedFiles)
     ) {
       throw new DymodSignedOutputClosureError();
