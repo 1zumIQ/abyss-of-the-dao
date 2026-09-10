@@ -42,7 +42,7 @@ export async function createWorkshopQuickCharacterDraft(
     actor,
     type: 'mod',
     authoringMode: 'single_character',
-    slug: `character_${clientRequestId.replaceAll('-', '')}`,
+    slug: `character_${clientRequestId.replaceAll('-', '').toLowerCase()}`,
     clientRequestId,
     creationCommandHash: workshopCreationCommandHash({ kind: 'quick_character', characterName }),
     packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),

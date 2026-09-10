@@ -119,6 +119,15 @@ describe('quick character creation persistence', () => {
     await expect(create()).resolves.toMatchObject({ revision: 0 });
   });
 
+  it('accepts an uppercase request UUID and replays it with lowercase spelling', async () => {
+    const created = await transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, {
+      ...command,
+      data: { ...command.data, clientRequestId: command.data.clientRequestId.toUpperCase() },
+    }, { loadCardCatalog: catalog() }));
+    await expect(create()).resolves.toEqual(created);
+    expect(await transaction((tx) => tx.select().from(workshopPackages))).toHaveLength(1);
+  });
+
   it('checks the current actor capability even when an earlier creation can be replayed', async () => {
     await create();
     await expect(transaction((tx) => createWorkshopQuickCharacterDraft(
