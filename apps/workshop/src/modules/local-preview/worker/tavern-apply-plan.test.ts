@@ -2165,6 +2165,37 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     }
   });
 
+  it.each(['extra', 'wrong-kind'] as const)(
+    'rejects all-absent recovery when the ledger contains %s entries',
+    (damage) => {
+      const scenario = bodyPlanScenario([BODY_WORLDBOOK_ENTRY_ID, BODY_REGEX_ENTRY_ID]);
+      const tavern = scenario.input.snapshot.tavern!;
+      const installation = tavern.installation!;
+      const snapshot = {
+        ...scenario.input.snapshot,
+        tavern: { ...tavern, installation: {
+          ...installation,
+          packages: installation.packages.map(pkg => ({
+            ...pkg,
+            entries: damage === 'extra'
+              ? [...pkg.entries, {
+                  entryId: 'entry_018f0000-0000-7000-8000-000000000399',
+                  kind: 'worldbook' as const,
+                  displayName: 'Unexpected ledger entry',
+                  images: [],
+                }]
+              : pkg.entries.map(entry => entry.entryId === BODY_WORLDBOOK_ENTRY_ID
+                ? { entryId: entry.entryId, kind: 'regex' as const,
+                    regexId: '01890d57-02d8-4cc1-98a1-123456789399' }
+                : entry),
+          })),
+        } },
+      };
+      expect(() => createWorkshopTavernApplyPlanDraft({ ...scenario.input, snapshot }))
+        .toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    },
+  );
+
   it('restores a retained ledger package whose physical entries are all absent', () => {
     const scenario = bodyPlanScenario();
     const result = createWorkshopTavernApplyPlanDraft({
