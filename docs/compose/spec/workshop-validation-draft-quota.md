@@ -93,3 +93,30 @@ commits: c3fcce5edef2e8aeb4d1f0859e3d90c17d6d53e3..82e2fbdb5af663eeaf53af6147b0d
 本地验收脚本 `/tmp/validation-quota-merge-visual.mjs`，日志
 `/tmp/validation-quota-merge-visual.log`，12 张截图位于
 `/tmp/validation-quota-merge-visual/`。这些是本次运行的临时证据，不是仓库长期测试资产。
+
+### 集成交付结果
+
+本地合并已完成：merge commit 为 `a04dbdffe0b2f7cc74fd78a182caf1fddb985fd1`，
+父提交分别为上述 ui 基线和来源分支 tip；后续修正提交及最终代码审查 HEAD 为
+`1aa165068024e453a84a7e005011954053744c97`。已确认来源 tip 是最终 HEAD 的祖先。
+`request.ts` 的冲突按当前统一方案解决：保留共享解码器，在现有 `failures.ts` 内承接新错误码，
+没有恢复旧映射副本或新增错误框架。
+
+| 验证 | 最终结果与范围 |
+| --- | --- |
+| 准入、持久化、HTTP、客户端与界面定点回归 | 初轮 8 files / 124 tests 通过；按模块边界整理后的 handler、客户端、界面分层测试 3 files / 37 tests 通过；重试文案修正后相关 2 files / 31 tests 通过 |
+| 最终代码提交 pre-commit `pnpm check:affected` | 48/48 tasks 通过，42 项缓存；本次重跑 Workshop 562 files / 4747 tests、8 files / 9 workflow tests、7 files / 41 Cloudflare workflow tests；类型检查、lint 与模块边界检查通过 |
+| 最终代码 `pnpm check` | 56/56 tasks 通过，全部命中与最终代码匹配的缓存 |
+| 最终代码 `pnpm build:cloudflare` / `pnpm build:vercel` | 两者均 5/5 tasks 通过，各 4 项缓存；本次重新构建 Workshop |
+| `db:check` / `db:verify-current-lineage` | 6 个迁移契约通过；PGlite 首次应用 6 个，重复应用 0 个，数据库 guards 保持启用 |
+| PostgreSQL 17 current-lineage verifier | 本地临时 PostgreSQL 17.10 首次应用 6 个、重复应用 0 个；与 PGlite catalog 等价，并发及草稿存储不变量通过；临时实例已清理 |
+| 浏览器交互与视觉检查 | 上述 12/12 场景通过，非预期浏览器错误为 0；桌面、手机实际反馈及诊断复制通过 |
+| 冲突与变更检查 | 无冲突标记，`git diff --check` 通过；迁移和数据库兼容指纹与来源分支一致 |
+
+独立技术审查（Hegel）对合并正确性、数据完整性、兼容性、统一方案一致性及复杂度给出 PASS；
+补齐真实界面交互证据后，原浏览器验收阻塞关闭。独立文案审查（Pascal）发现固定 60 秒重试提示
+无法证明五分钟频率窗口已经解除；修正后复审 PASS，并逐张检查了 12 张截图。
+两项最终复审均固定于上述 `1aa165068`，无遗留必须修改项。此后仅补充交付记录。
+
+未推送、执行远端迁移或部署，不能据此声称生产已经恢复。发布时先应用新增前向迁移，
+再交付应用。来源分支保留；工作区另有一份不属于本次合并的未跟踪 ADR，未纳入本次提交。
