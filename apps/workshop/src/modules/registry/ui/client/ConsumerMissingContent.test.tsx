@@ -68,7 +68,7 @@ describe('ConsumerMissingContent', () => {
       name: '公开目录安全校验未通过',
     })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '当前页面与公开目录的信任配置不一致',
+      '无法确认目录来源',
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('keyId');
     expect(screen.getByRole('alert')).not.toHaveTextContent('signature');
