@@ -13,17 +13,19 @@ branch: codex/workshop-tavern-safe-area
 Tavern 中以系统/宿主 inset 和明确视口高度约束外层，保留 transformed html + fixed body
 下的可用窗口。初始 URL 的 `tavernSafeArea=host` 只传递展示归属；Workshop 在该 iframe
 文档内保留这一选择，shared shell、主内容与抽屉入口复用同一组有效 inset。独立页面、
-缺失/未知提示和旧宿主继续使用系统 inset。没有增加认证能力、消息格式、监听器或轮询。
+缺失/未知提示和旧宿主继续使用系统 inset。没有增加认证能力、消息格式或轮询。原生键盘复验进一步发现父 visual viewport 单独收缩，
+现由既有 modal 生命周期订阅其 resize/scroll，为外层增加可视底边的 max-height 上限；
+销毁时清理订阅，不改变宿主安全区或原生 IME 输入。
 
 测试保留决定布局的根条件，分别验证窗口占用、单次安全区和首尾内容可达；同一个编译
 fixture server 供桌面浏览器与原生 WKWebView 使用。检查与调整采用真实 WorkshopDrawer /
 Radix portal 及应用的实际 Tailwind/PostCSS 样式，覆盖打开、内部滚动、末项操作、关闭和
 焦点恢复。E2E workspace 只显式复用已有 catalog 的 PostCSS/Tailwind 编译依赖。
 
-**当前状态：实现已提交，验收尚未完成。** 独立审查与复审未发现已证实的生产正确性问题，
-一致性和新增复杂度通过；真实抽屉的替代实现问题已关闭。原生旋转、可用高度变化及真实
-用户激活下的输入/焦点行为仍缺证据，属于 critical acceptance blocker；T3/T4 保持未完成，
-不将本功能标为 delivered。实现审查范围为
+**当前状态：原生补验与修复已完成，等待最终复审。** 独立审查与复审未发现已证实的生产正确性问题，
+一致性和新增复杂度通过；真实抽屉的替代实现问题已关闭。解锁后已补原生旋转、真实软件键盘输入与关闭焦点恢复，
+并修复父 visual viewport 收缩和极短高度抽屉裁剪两个新暴露的问题。T3 已完成，T4 等待
+最终复审；本次代码尚未标记 delivered。前轮实现审查范围为
 `810ad7c0826027179cf3f7909cefe9aad406d00c..fc3bb9adedd4ff7a2419781816cfb5c425726824`。
 
 **Verification** — 下列命令均读取最终退出状态，核对输出后才进入独立审查：
@@ -42,6 +44,11 @@ Radix portal 及应用的实际 Tailwind/PostCSS 样式，覆盖打开、内部�
 - 两次 implementation commit 的 `pnpm check:affected` pre-commit — PASS，各 42/42 tasks。
 - `pnpm install --frozen-lockfile`、`git diff --check` — PASS。Lockfile 仅增加 E2E importer
   的六行声明，没有新增依赖版本或改动其他 importer。
+
+本轮最终验证追加：`pnpm check` 56/56、`pnpm test:e2e:workshop-runtime` 36/36、
+精确 viewport suite 12/12、Cloudflare/Vercel build 各 5/5 全部 PASS。
+新增模型保留 layout viewport 不变，仅触发父 VisualViewport resize/scroll；极短横屏
+场景修复前因“窗口没有充分使用可用空间”失败，修复后输入可点击、可编辑且关闭恢复焦点。
 
 原生证据来自 **iOS 26.5 (23F77) / iPhone 17 Pro Simulator / TauriTavern 2.2.0 的真实
 WKWebView**；不是桌面 WebKit，也不是物理设备。使用单独新建的空白 simulator，保留真实
@@ -64,7 +71,7 @@ TauriTavern `3a8c5401c859ac15ac11f3339846360615232896` checkout 一致。
 `scrollHeight=2125/clientHeight=508` 滚至 `scrollTop=1617`，末项操作位于
 `y≈723.734..741.734`，hit-test、程序化操作和关闭均成功。检查过程中未改原生 inset。
 
-**未验证**：Mac 锁定阻止 Simulator 的原生旋转/触摸操作；检查器程序化 focus 返回 false，
+**前轮未验证（已由本轮原生激活证据补齐）**：当时 Mac 锁定阻止 Simulator 的原生旋转/触摸操作；检查器程序化 focus 返回 false，
 activeElement 为 BODY，因此不将原生输入、焦点恢复、软件键盘、可用高度变化或横屏算作
 通过。桌面模型中的这些结果不能替代原生证据。真实 Discord 认证与 MOD 安装、Android
 原生键盘和物理 iPhone 也未验证，后两类本来不在本次原生验收范围。
@@ -108,6 +115,11 @@ Workshop 在真实 SillyTavern 中曾因 transformed html 与 fixed body 使外�
   iframe 中且该提示精确匹配时不再重复消费系统 inset。该选择固定于 document 生命周期，
   内部导航不能重置。共享 MobileShell、主内容和抽屉使用同一组有效 inset CSS 变量。
   不新增通用 viewport runtime、UA 分支、轮询或动态跨窗口尺寸协议。
+- iOS 软件键盘可只缩小父 visual viewport，而布局视口和跨源 iframe 保持原尺寸。既有
+  modal 生命周期订阅父 VisualViewport resize/scroll，以 visible bottom（offsetTop + height）
+  减去已有顶部 inset 形成独立 max-height 上限；宿主自身的 height/bottom/IME 仍可使窗口
+  更小。隐藏期间保持最新上限，销毁时取消订阅。不传递动态尺寸到 iframe，不引入 DOM
+  几何读取反馈环，也不实现独立的 pinch-zoom 定位策略。
 - URL 布局提示只影响展示，不授予权限；顶层页面忽略它。缺失/未知提示继续使用系统 inset，
   保持独立页面和旧宿主行为；旧页面忽略新查询参数。Scripts 与 Workshop 独立发布，只有
   新宿主+新页面配对时启用单次消费；不修改已发布 JSON、消息、存储或认证协议。
@@ -117,6 +129,9 @@ Workshop 在真实 SillyTavern 中曾因 transformed html 与 fixed body 使外�
 - 在 iOS WKWebView 中测量宿主安全区、iframe 位置与其系统安全区、顶栏操作区域、底栏和
   首尾内容。安全区只避让一次；顶部内容不叠加额外一整份安全区，底栏不无故再上移一整份
   底部安全区；内容和底部抽屉保持在导航之外可见、可操作。
+- 桌面 dialog 的首选高度本身提供垂直留白；外层不再重复预留垂直 padding，以免键盘
+  场景浪费剩余高度。短视口中的 bottom drawer 使用完整可用高度，header/body 采用
+  视口相对的紧凑间距，保留标题、说明及现有关闭触控目标，保证输入区可见。
 - 关闭、重开、横竖屏及可用高度变化后保持上述结果；恢复卡的关闭/重载入口在受限区域中
   可滚动到达。继续保留现有导航、握手、认证、焦点与持久化行为。
 - 改进现有 viewport suite 和其 fixture，复用真实 bootstrap/controller、bridge、共享
@@ -133,7 +148,7 @@ Workshop 在真实 SillyTavern 中曾因 transformed html 与 fixed body 使外�
 ## [S3] Out of Scope
 
 不修改 TauriTavern 用户数据或第三方实现，不重做导航设计，不改变认证、业务数据、迁移或
-Tavern 安装状态。不增加与既有布局能力重复的框架、依赖、兼容层或后台监听器。
+Tavern 安装状态。不增加与既有布局能力重复的框架、依赖、兼容层或脱离 modal 生命周期的后台监听器。
 本轮以本地分支实现和验证为交付；推送、合并及追加远端发布不属于 compose finish 的自动动作。
 不把 Simulator 证据称为物理 iPhone 验收，不把 iOS 证据推广为 Android 原生键盘验收。
 
@@ -141,5 +156,5 @@ Tavern 安装状态。不增加与既有布局能力重复的框架、依赖、�
 
 - [x] T1: 建立真实宿主与原生基线 — acceptance: 保存可重现的根布局塌缩/重复安全区失败，记录 iOS WKWebView 宿主和 iframe 原始几何证据，明确桌面模型与原生证据的边界 (covers: S2)
 - [x] T2: 统一窗口与安全区归属 — acceptance: 普通 Tavern 和 Tauri 下窗口不塌缩，安全区只消费一次；原有导航和恢复入口保持可操作，没有冗余运行时机制 (covers: S2; depends: T1)
-- [ ] T3: 完善并执行验证 — acceptance: 桌面/手机、旋转、受限高度、首尾内容/导航和恢复行为通过回归；iOS WKWebView 实测单次安全区与空间占用，相关静态检查通过 (covers: S2; depends: T2)
+- [x] T3: 完善并执行验证 — acceptance: 桌面/手机、旋转、受限高度、首尾内容/导航和恢复行为通过回归；iOS WKWebView 实测单次安全区与空间占用，相关静态检查通过 (covers: S2; depends: T2)
 - [ ] T4: 独立审查并交付 — acceptance: 分别审查规格、正确性、一致性及复杂度；修复 critical 后重验、复审，文档准确记录证据和未测范围 (covers: S2; depends: T3)
