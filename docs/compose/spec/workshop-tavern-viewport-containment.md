@@ -1,103 +1,97 @@
 ---
 feature: workshop-tavern-viewport-containment
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: codex/workshop-tavern-safe-area
+commits: 810ad7c0826027179cf3f7909cefe9aad406d00c..030930a5112380e2108f84cd04e15ca855487f60
 ---
 
 # Workshop Tavern 视口与安全区归属
 
 ## Report
 
-**What was built** — Scripts host 显式采用 Tauri 既有 fullscreen-window ABI，并在普通
-Tavern 中以系统/宿主 inset 和明确视口高度约束外层，保留 transformed html + fixed body
-下的可用窗口。初始 URL 的 `tavernSafeArea=host` 只传递展示归属；Workshop 在该 iframe
-文档内保留这一选择，shared shell、主内容与抽屉入口复用同一组有效 inset。独立页面、
-缺失/未知提示和旧宿主继续使用系统 inset。没有增加认证能力、消息格式或轮询。原生键盘复验进一步发现父 visual viewport 单独收缩，
-现由既有 modal 生命周期订阅其 resize/scroll，为外层增加可视底边的 max-height 上限；
-销毁时清理订阅，不改变宿主安全区或原生 IME 输入。
+**What was built** — Scripts host 显式采用 Tauri 既有 fullscreen-window ABI，在普通
+SillyTavern 的 transformed html + fixed body 下也有明确的可用高度。宿主消费安全区，
+初始 `tavernSafeArea=host` 展示提示让 Workshop 文档不再重复消费；内部导航保留该选择，
+缺失/未知提示或独立页面继续使用系统 inset。共享 shell、主内容和抽屉入口使用统一有效
+inset，没有改动认证、消息或持久化协议。
 
-测试保留决定布局的根条件，分别验证窗口占用、单次安全区和首尾内容可达；同一个编译
-fixture server 供桌面浏览器与原生 WKWebView 使用。检查与调整采用真实 WorkshopDrawer /
-Radix portal 及应用的实际 Tailwind/PostCSS 样式，覆盖打开、内部滚动、末项操作、关闭和
-焦点恢复。E2E workspace 只显式复用已有 catalog 的 PostCSS/Tailwind 编译依赖。
+真实 iOS 键盘验证发现父 visual viewport 会单独收缩。现有 modal 生命周期因此订阅父
+VisualViewport resize/scroll，为窗口增加可视底边 max-height 上限，保留宿主原有更小的
+height/bottom/IME 约束；隐藏期间持续更新，销毁时清理。桌面首选 dialog 高度负责正常
+垂直留白，外层不再重复扣除 padding；短视口抽屉使用可用高度和紧凑间距，保留标题、说明
+及原有关闭目标，让横屏键盘下的输入区仍可见。没有增加轮询、UA 分支、尺寸消息、几何
+读取反馈环或通用 viewport runtime。
 
-**当前状态：原生补验与修复已完成，等待最终复审。** 独立审查与复审未发现已证实的生产正确性问题，
-一致性和新增复杂度通过；真实抽屉的替代实现问题已关闭。解锁后已补原生旋转、真实软件键盘输入与关闭焦点恢复，
-并修复父 visual viewport 收缩和极短高度抽屉裁剪两个新暴露的问题。T3 已完成，T4 等待
-最终复审；本次代码尚未标记 delivered。前轮实现审查范围为
-`810ad7c0826027179cf3f7909cefe9aad406d00c..fc3bb9adedd4ff7a2419781816cfb5c425726824`。
+测试复用真实 bootstrap/controller、bridge、MobileShell、WorkshopDrawer/Radix portal
+与应用的 Tailwind/PostCSS 样式流水线。桌面模型保留决定行为的根样式与布局/可视视口
+分离条件，断言占用面积、单次安全区、首尾内容、真实抽屉和焦点恢复。原生证据独立记录；
+最终复审确认规格、正确性、一致性及新增复杂度通过，先前 critical acceptance findings
+均已关闭。仅本地提交，未合并、push 或追加远端部署/CDN 发布。
 
-**Verification** — 下列命令均读取最终退出状态，核对输出后才进入独立审查：
+**Verification** — 最终实现的全部命令均读到退出状态，测试/原生应用停止后才独立复审：
 
-- `pnpm check` — PASS，56/56 tasks；Workshop 562 files / 4798 tests，Workflow 9 tests，
-  Cloudflare Workers 41 tests。初次发现 tooling fixture 直接导入 app CSS 的边界 lint 错误，
-  改由测试资产服务器读取后重跑通过。
-- `pnpm test:e2e:workshop-runtime` — PASS，32/32，Chromium + 桌面 WebKit。
+- `pnpm check` — PASS，56/56 tasks，日志 `final-check.log`。
+- `pnpm test:e2e:workshop-runtime` — PASS，36/36，Chromium + 桌面 WebKit，日志
+  `final-runtime.log`。
 - `pnpm --filter @daoyuan/e2e exec playwright test --config workshop-runtime.playwright.config.ts workshop-tavern-viewport`
-  — 最终真实抽屉版本 PASS，8/8；含受控 inset/受限高度模型、原始根布局、导航、长内容、
-  真实 portal 滚动、输入焦点、关闭后焦点恢复和恢复操作。
-- `pnpm exec turbo run typecheck lint --filter=@daoyuan/e2e --filter=@daoyuan/workshop --output-logs=new-only`
-  — 最终抽屉版本 PASS，30/30 tasks。
-- `pnpm build:cloudflare`、`pnpm build:vercel` — 生产实现均 PASS，各 5/5 tasks。
-  后续 commit 只改测试夹具/编译工具声明，没有改动生产实现。
-- 两次 implementation commit 的 `pnpm check:affected` pre-commit — PASS，各 42/42 tasks。
-- `pnpm install --frozen-lockfile`、`git diff --check` — PASS。Lockfile 仅增加 E2E importer
-  的六行声明，没有新增依赖版本或改动其他 importer。
+  — PASS，12/12，日志 `viewport-complete.log`。覆盖父 visual viewport 单独收缩、scroll
+  offset 更新、隐藏时更新后重开、真实抽屉输入/滚动/关闭/焦点恢复和极短横屏。
+- `pnpm build:cloudflare`、`pnpm build:vercel` — PASS，各 5/5，日志
+  `final-build-cloudflare.log`、`final-build-vercel.log`。
+- 最终实现提交的 `pnpm check:affected` pre-commit — PASS，42/42，日志
+  `native-complete-commit.log`。`git diff --check` — PASS。
+- 短横屏修复前的受控用例 — 预期 FAIL，因窗口未充分使用可用空间，日志
+  `landscape-short-before.log`；修复后两种引擎通过，再完成最终 12 项回归。
 
-本轮最终验证追加：`pnpm check` 56/56、`pnpm test:e2e:workshop-runtime` 36/36、
-精确 viewport suite 12/12、Cloudflare/Vercel build 各 5/5 全部 PASS。
-新增模型保留 layout viewport 不变，仅触发父 VisualViewport resize/scroll；极短横屏
-场景修复前因“窗口没有充分使用可用空间”失败，修复后输入可点击、可编辑且关闭恢复焦点。
+原生环境为 **iOS 26.5 (23F77) / iPhone 17 Pro Simulator / TauriTavern 2.2.0 的真实
+WKWebView**。使用新建的空白 QA simulator，未复制或修改用户数据。真实宿主 HTML/body、
+classifier/firewall 与系统 env 均保留；安装包 style.css、geometry-firewall.js 的 SHA-256
+与 TauriTavern `3a8c5401c859ac15ac11f3339846360615232896` 源码匹配。仅 helper/业务数据
+和页面内容使用夹具；不是完整认证产品或物理 iPhone 验收。
 
-原生证据来自 **iOS 26.5 (23F77) / iPhone 17 Pro Simulator / TauriTavern 2.2.0 的真实
-WKWebView**；不是桌面 WebKit，也不是物理设备。使用单独新建的空白 simulator，保留真实
-宿主 html/body、样式、classifier/firewall 和系统 env；只替换 helper/业务数据和页面内容。
-通过 WKWebView 读取安装包中的 style.css 与 geometry-firewall.js，其 SHA-256 与
-TauriTavern `3a8c5401c859ac15ac11f3339846360615232896` checkout 一致。
-
-| 原生纵向测量（CSS px） | 修复前 | 修复后 |
+| 原生观察（CSS px） | 修复前 | 最终结果 |
 | --- | --- | --- |
-| 宿主 viewport | 402 × 874 | 402 × 874 |
-| 系统 top / bottom inset | 62 / 34 | 62 / 34 |
-| iframe | y=62，402 × 778 | y=62，402 × 778 |
-| iframe 原生 env top / bottom | 62 / 34 | 62 / 34 |
-| 内层顶栏高度 / 顶部 padding | 126 / 62 | 64 / 0 |
-| iframe 内底栏以下空间 | 42 | 8 |
+| 纵向系统 inset 与 iframe | 62/34；y62，402×778 | 保持不变，安全区不被改写 |
+| 纵向内层顶栏高度 / 重复 padding | 126 / 62 | 64 / 0 |
+| iframe 内底栏以下空白 | 42 | 8 |
+| 纵向软件键盘，可视底边 471 | iframe 到 840，底栏到 832，被键盘覆盖 | iframe 高409，到471；导航和关闭控件可用 |
+| 横屏软件键盘，父可视高度126 | child89，drawer67.625，header95；输入被裁且 hit=false | child124，drawer124，header60；输入与44高关闭控件可见且 hit=true |
 
-原生纵向的长内容末项最初不可见，滚动后在底栏之上可见且中心 hit-test 成功。SPA 导航
-移除初始查询参数后，布局选择仍保持；关闭/重开恢复正确区域。最终真实抽屉落在
-`x=16, y≈186.734, width=370, height≈591.266`，底边为 iframe 内 778；内部滚动区域从
-`scrollHeight=2125/clientHeight=508` 滚至 `scrollTop=1617`，末项操作位于
-`y≈723.734..741.734`，hit-test、程序化操作和关闭均成功。检查过程中未改原生 inset。
+最终原生操作使用 Simulator 方向菜单、真实点击和屏幕键盘按键：
 
-**前轮未验证（已由本轮原生激活证据补齐）**：当时 Mac 锁定阻止 Simulator 的原生旋转/触摸操作；检查器程序化 focus 返回 false，
-activeElement 为 BODY，因此不将原生输入、焦点恢复、软件键盘、可用高度变化或横屏算作
-通过。桌面模型中的这些结果不能替代原生证据。真实 Discord 认证与 MOD 安装、Android
-原生键盘和物理 iPhone 也未验证，后两类本来不在本次原生验收范围。
+- 横竖屏切换与旋转回纵向保留正确区域；纵向恢复 iframe778、header64、导航712..770。
+- 两种方向的真实键盘都能在抽屉输入 `Qa`。点击真实关闭按钮后，键盘及抽屉收起，焦点返回
+  “打开检查与调整”按钮；原生记录 `triggerFocused=true`。
+- 工坊窗口关闭后 iframe/可见 dialog 均为0，重开恢复“已连接酒馆”与正确 inset。
+- 原生内层滚动区域可滚至末项，随后真实点击产生“抽屉末项操作完成”。**滚动定位为程序化
+  准备，末项激活为原生 trusted BUTTON touchstart/touchend**，二者不混称。
 
-本地证据目录：`/tmp/daoyuan-tavern-native-20260910/`，包含 `actual-modal-before.json`、
-`exact-final-evidence.json`、`real-drawer-evidence.json`、前后截图、资源完整 SHA-256 和
-`geometry-transcript.jsonl`。共享服务启动命令为
-`pnpm exec tsx e2e/fixtures/workshop-viewport-server.ts <port>`；原生执行必须保持
-`modelSystemInsets=false`（CLI 默认），不能注入桌面测试的 `--fixture-system-inset-*`。
-原生 inspector 使用本机已有 appium-remote-debugger 17.4.2，重连步骤在上述目录 README。
+**证据边界**：CUA drag 没有发送 touchmove，故原生手指拖动滚动仍未验证；这不是本次布局
+与输入验收的特定手势要求。物理设备、完整 Discord 认证/安装、Android 原生键盘和独立
+pinch-zoom 定位策略也未被这些结果证明。此前锁屏时的程序化 focus=false 不作为通过
+证据；它已由解锁后的真实用户激活结果补齐。一次误命名的横屏截图因测量时实际状态已变，
+在证据中明确排除。
 
-继续验收时，在 Mac 解锁后启动已保留的专用 simulator
-`BF56D2AD-04DB-41C6-BBBA-932AEA453788`，重新编译夹具并记录产物哈希，执行原生旋转、
-真实触摸打开/关闭抽屉、输入和键盘出现/收起，复测边界及焦点恢复，再复审 T3/T4。
-测试服务器、inspector 和本次专用 simulator 已停止；用户原 simulator/data 未修改。
-本轮没有 push、合并或追加远端部署/CDN 发布。
+本地证据目录 `/tmp/daoyuan-tavern-native-20260910/`：
+`native-complete-evidence.json` 汇总原生记录、方法、排除项、完整产物 SHA-256；
+`user-activation-transcript.jsonl` 保留原始测量；
+`root-short-landscape-before.png`、`final-native-landscape-keyboard-pass.png`、
+`final-native-portrait-keyboard-pass.png`、`final-native-reopened.png` 为对应截图。
+
+复验入口：`pnpm exec tsx e2e/fixtures/workshop-viewport-server.ts <port>`。原生路径必须
+保持 `modelSystemInsets=false`（CLI 默认），不能注入桌面模型变量；通过本机已有
+appium-remote-debugger17.4.2读取实际 WKWebView，Simulator/CUA承担原生操作。
+具体连接步骤和设备信息在证据目录 README。测试服务、inspector 和专用 simulator
+`BF56D2AD-04DB-41C6-BBBA-932AEA453788` 已停止并保留，用户原 simulator 未改动。
 
 **Journey log**
 
-1. 原测试保留了安全矩形，却遗漏 transformed html/fixed body 与 iframe 内非零系统 inset；
-   “未越界”不能证明面积利用或单次避让。
-2. 原生 WKWebView 实测证明 iframe 已被外层缩进时仍报告 62/34，不能假定浏览器会自动归零。
-3. 复用宿主静态 ABI 和单个初始展示提示，避免新的动态尺寸协议；提示生命周期由现有持久
-   layout 保存，缺失/未知值保持旧行为。
-4. 独立审查否定只改状态字符串的抽屉夹具；改为现有 Radix portal 和真实样式流水线后补验。
-5. 原生程序化 hit-test/点击不等于原生用户激活、键盘或旋转；环境阻塞必须留下未完成任务。
+1. 最初测试遗漏 transformed html/fixed body 和 iframe 内系统 inset；“未越界”并不代表面积利用正确。
+2. 原生测量证明外层已缩进时，跨源 iframe 仍报告62/34；通过既有 ABI 与单个初始展示提示明确归属。
+3. 独立审查否定用状态字符串替代抽屉；改为真实 Radix portal 和应用样式流水线后补验。
+4. 解锁后的真实键盘进一步暴露父 visual viewport 单独收缩及横屏标题区挤掉输入；按两处 owning 边界修复并新增失败回归。
+5. 始终区分模型、原生程序化定位和原生用户激活；保留无 touchmove 的工具限制，不将其写成手指拖动通过。
 
 ## [S1] Problem
 
@@ -157,4 +151,4 @@ Tavern 安装状态。不增加与既有布局能力重复的框架、依赖、�
 - [x] T1: 建立真实宿主与原生基线 — acceptance: 保存可重现的根布局塌缩/重复安全区失败，记录 iOS WKWebView 宿主和 iframe 原始几何证据，明确桌面模型与原生证据的边界 (covers: S2)
 - [x] T2: 统一窗口与安全区归属 — acceptance: 普通 Tavern 和 Tauri 下窗口不塌缩，安全区只消费一次；原有导航和恢复入口保持可操作，没有冗余运行时机制 (covers: S2; depends: T1)
 - [x] T3: 完善并执行验证 — acceptance: 桌面/手机、旋转、受限高度、首尾内容/导航和恢复行为通过回归；iOS WKWebView 实测单次安全区与空间占用，相关静态检查通过 (covers: S2; depends: T2)
-- [ ] T4: 独立审查并交付 — acceptance: 分别审查规格、正确性、一致性及复杂度；修复 critical 后重验、复审，文档准确记录证据和未测范围 (covers: S2; depends: T3)
+- [x] T4: 独立审查并交付 — acceptance: 分别审查规格、正确性、一致性及复杂度；修复 critical 后重验、复审，文档准确记录证据和未测范围 (covers: S2; depends: T3)
