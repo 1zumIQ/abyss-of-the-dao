@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { render, renderHook } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,6 +10,7 @@ import {
   getWorkshopEmbedMode,
   resolveWorkshopEmbedMode,
   useWorkshopEmbedMode,
+  useWorkshopSafeAreaOwner,
 } from './useWorkshopEmbedMode';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(
@@ -97,5 +99,57 @@ describe('SSR / server contract', () => {
   it('defaults to independent for the initial server markup to avoid hydration mismatch', () => {
     expect(getServerWorkshopEmbedMode()).toBe('independent');
     expect(getWorkshopEmbedMode()).toBe('independent');
+  });
+});
+
+describe('Workshop safe-area ownership', () => {
+  const originalUrl = window.location.href;
+
+  beforeEach(() => {
+    restoreWindowParent();
+    window.history.replaceState(null, '', '/workshop/configurations');
+  });
+  afterEach(() => {
+    restoreWindowParent();
+    window.history.replaceState(null, '', originalUrl);
+  });
+
+  it('ignores the host hint on a top-level page', () => {
+    window.history.replaceState(null, '', '/workshop/configurations?tavernSafeArea=host');
+    const { result } = renderHook(() => useWorkshopSafeAreaOwner());
+    expect(result.current).toBe('system');
+  });
+
+  it.each(['', '?tavernSafeArea=unknown', '?tavernSafeArea=HOST'])(
+    'retains system insets for an iframe with hint %s',
+    (query) => {
+      setWindowParent({});
+      window.history.replaceState(null, '', `/workshop/configurations${query}`);
+      const { result, rerender } = renderHook(() => useWorkshopSafeAreaOwner());
+      expect(result.current).toBe('system');
+      window.history.pushState(null, '', '/workshop/library?tavernSafeArea=host');
+      rerender();
+      expect(result.current).toBe('system');
+    },
+  );
+
+  it('hydrates an accepted iframe hint and retains it through in-app navigation', () => {
+    setWindowParent({});
+    window.history.replaceState(null, '', '/workshop/configurations?tavernSafeArea=host');
+    function Ownership() {
+      return <output aria-label="Safe-area owner">{useWorkshopSafeAreaOwner()}</output>;
+    }
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<Ownership />);
+    expect(container.textContent).toBe('system');
+    document.body.append(container);
+    const { getByLabelText, rerender } = render(<Ownership />, { container, hydrate: true });
+    expect(getByLabelText('Safe-area owner').textContent).toBe('host');
+    window.history.pushState(null, '', '/workshop/library');
+    rerender(<Ownership />);
+    expect(getByLabelText('Safe-area owner').textContent).toBe('host');
+    window.history.replaceState(null, '', '/workshop/configurations?tavernSafeArea=unknown');
+    rerender(<Ownership />);
+    expect(getByLabelText('Safe-area owner').textContent).toBe('host');
   });
 });

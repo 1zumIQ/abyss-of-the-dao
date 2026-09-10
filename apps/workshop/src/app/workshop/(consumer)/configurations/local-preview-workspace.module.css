@@ -126,7 +126,7 @@
   /* 对齐移动端底部标签栏顶边(--mobile-shell-tabbar-size,见 mobile-shell.css)。 */
   .drawerHandle {
     inset-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.125rem) + env(safe-area-inset-bottom, 0rem)
+      var(--mobile-shell-tabbar-size, 4.125rem) + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
     );
   }
 }
