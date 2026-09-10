@@ -86,7 +86,7 @@ function warningOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'warning',
     title: '2 项需留意',
-    description: '这些提示不影响继续调整。',
+    description: '可以继续调整。',
     ariaLive: 'polite',
     items: [{
       code: 'MODIFIED_LOCAL_CONTENT',
@@ -113,7 +113,7 @@ function warningOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
     highlightedNodeIds: ['package:one'],
     highlightedEdgeIds: [],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '2 项需留意。这些提示不影响继续调整。',
+    accessibleText: '2 项需留意。可以继续调整。',
   };
 }
 
@@ -181,7 +181,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
       }, warningOverlay().items[0]!],
     }} />);
     const blockers = screen.getByRole('region', { name: '需要先处理' });
-    const warnings = screen.getByRole('region', { name: '提醒（不单独阻断）' });
+    const warnings = screen.getByRole('region', { name: '提醒' });
     expect(within(blockers).getByText('条目 ID 与名称不一致')).toBeInTheDocument();
     expect(within(blockers).getByText(/候选名称「我的设定」/u)).toBeInTheDocument();
     expect(within(blockers).getByText(/另有 2 条定位或环境信息未显示/u)).toBeInTheDocument();

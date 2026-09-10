@@ -207,7 +207,7 @@ function TavernJsonImportSession({
             </dl>
 
             {errors.length > 0 ? (
-              <section className="c-entries-import__issues c-entries-import__issues--error" role="alert" aria-label="阻断问题">
+              <section className="c-entries-import__issues c-entries-import__issues--error" role="alert" aria-label="无法导入">
                 <h3>无法导入</h3>
                 <ul>
                   {errors.map((item, index) => (

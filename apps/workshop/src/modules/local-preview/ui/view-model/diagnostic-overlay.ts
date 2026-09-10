@@ -141,7 +141,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
     category: 'content',
     title: '内置内容有改动',
-    description: '这些改动会保留，本项提示不阻止继续调整。',
+    description: '这些改动会保留，你可以继续调整。',
   },
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
     category: 'coverage',
@@ -534,9 +534,9 @@ function overlayCopy(
     const presentation = localPreviewNoVerdictPresentationV1[verdict.reason];
     return [presentation.title, presentation.description];
   }
-  if (state === 'blocked') return ['暂时无法继续', '请先处理阻断项；下方提醒本身不阻止继续调整。'];
+  if (state === 'blocked') return ['暂时无法继续', '请先处理下方问题。'];
   if (state === 'warning') {
-    return [`${diagnosticCount} 项需留意`, '这些提示不影响继续调整。'];
+    return [`${diagnosticCount} 项需留意`, '可以继续调整。'];
   }
   return ['检查完成', '没有发现问题。'];
 }

@@ -281,7 +281,7 @@ class TavernJsonImportIssueCollector {
   snapshot(): readonly TavernJsonImportIssue[] {
     const omitted = this.#omittedErrors + this.#omittedWarnings;
     const omittedMessage = this.#omittedErrors > 0
-      ? `另有 ${this.#omittedErrors} 个阻断问题和 ${this.#omittedWarnings} 个转换提示未逐项展示。`
+      ? `另有 ${this.#omittedErrors} 个导致导入失败的问题和 ${this.#omittedWarnings} 个转换提示未逐项展示。`
       : `另有 ${this.#omittedWarnings} 个转换提示未逐项展示。`;
     const summary = omitted === 0
       ? []
