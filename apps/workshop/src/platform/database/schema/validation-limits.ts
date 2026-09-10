@@ -3,6 +3,7 @@ export const WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW = 12;
 export const WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE = 2;
 
 export const WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
+// Retention budgets cover editable Drafts only; frozen business history is preserved separately.
 export const WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE = 32;
 export const WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE =
   256 * 1024 * 1024;
