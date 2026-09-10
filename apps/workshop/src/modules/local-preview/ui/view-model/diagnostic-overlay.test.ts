@@ -26,6 +26,20 @@ const locator = {
 };
 
 describe('actionable local preview diagnostics', () => {
+  it('uses first-line worldbook matching when presenting a located content change', () => {
+    const result = overlay([{
+      code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED', effect: 'warning',
+      subjects: [{ ...locator, candidates: [
+        { sourceIndex: 2, sourceId: 7, sourceName: '世界设定\r\n附加信息' },
+      ] }],
+    }]);
+    const details = (result.items[0]!.details ?? []).join('\n');
+    expect(details).toContain('附加信息');
+    expect(details).toContain('第 3 项');
+    expect(details).not.toContain('不匹配');
+    expect(details).not.toContain('候选');
+  });
+
   it('shows a single partial match and its evidence even without a graph node', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
       code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',

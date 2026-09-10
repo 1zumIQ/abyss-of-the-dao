@@ -34,6 +34,7 @@ import {
   requireVerifiedPinnedRegistryIndexV1,
   type VerifiedPinnedRegistryIndexV1,
 } from './pinned-registry';
+import { matchesCardEntrySourceName } from './card-entry-name';
 
 export const localManagedEntryBindingStatuses = [
   'exact',
@@ -358,8 +359,12 @@ function locateCandidate(
   for (const candidate of candidates.byId.get(binding.sourceId) ?? []) {
     evidenceBySourceIndex.set(candidate.sourceIndex, candidate);
   }
-  for (const candidate of candidates.byName.get(binding.sourceName) ?? []) {
-    evidenceBySourceIndex.set(candidate.sourceIndex, candidate);
+  // Worldbook writes address a UID, so other UIDs cannot compete by name.
+  // Regex retains its existing joint UUID/full-name evidence contract.
+  if (binding.sourceType === 'regex') {
+    for (const candidate of candidates.byName.get(binding.sourceName) ?? []) {
+      evidenceBySourceIndex.set(candidate.sourceIndex, candidate);
+    }
   }
   const evidenceCandidates = [...evidenceBySourceIndex.values()]
     .sort((left, right) => left.sourceIndex - right.sourceIndex);
@@ -373,7 +378,7 @@ function locateCandidate(
   });
   const exactCandidates = evidenceCandidates.filter((candidate) => (
     candidate.sourceId === binding.sourceId
-    && candidate.sourceName === binding.sourceName
+    && matchesCardEntrySourceName(binding.sourceType, candidate.sourceName, binding.sourceName)
   ));
 
   if (exactCandidates.length === 1 && evidenceCandidates.length === 1) {

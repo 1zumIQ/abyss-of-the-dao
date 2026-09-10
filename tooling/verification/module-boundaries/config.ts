@@ -1907,6 +1907,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/local-preview/domain/card-manifest-binding',
       },
       {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/domain/card-entry-name.ts',
+        importPath: '@/modules/local-preview/domain/card-entry-name',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/local-preview/domain/errors.ts',
         importPath: '@/modules/local-preview/domain/errors',
       },

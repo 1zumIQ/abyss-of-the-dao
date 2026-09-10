@@ -2740,12 +2740,12 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
-  it('changes an exact primary switch without rewriting uncontrolled content', async () => {
+  it('changes an exact primary switch while preserving multiline title annotations and uncontrolled content', async () => {
     const adapter = new FakeAdapter();
     const primaryEntry = {
       ...entry(),
       uid: 41,
-      name: 'User-owned primary lore',
+      name: 'User-owned primary lore\nLocal annotation\nAnother annotation line',
       content: 'private primary content',
       extra: { anotherExtension: { preserve: true } },
     };
@@ -2819,6 +2819,55 @@ describe('Workshop Tavern controller', () => {
     }]);
     expect(adapter.state.regexes).toEqual([uncontrolledRegex]);
     expect(adapter.calls).not.toContain('regex');
+  });
+
+  it('rejects primary title annotation drift after prepare before any mutation', async () => {
+    const adapter = new FakeAdapter();
+    const primaryEntry = {
+      ...entry(),
+      uid: 41,
+      name: 'User-owned primary lore\nLocal annotation\nAnother annotation line',
+    };
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{ name: 'User Primary', entries: [primaryEntry] }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = withPrimarySwitches(
+      plan(snapshot.snapshotId, { installed: false }),
+      [{
+        sourceId: snapshot.worldbookEntries[0]!.sourceId,
+        enabled: false,
+      }],
+    );
+    const prepared = await prepare(harness, selectedPlan, []);
+    const changedEntry = {
+      ...primaryEntry,
+      name: 'User-owned primary lore\nUpdated annotation\nAnother annotation line',
+    };
+    adapter.state = {
+      ...adapter.state,
+      worldbooks: [{ name: 'User Primary', entries: [changedEntry] }],
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_primary_annotation_drift_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(adapter.state.worldbooks).toEqual([
+      { name: 'User Primary', entries: [changedEntry] },
+    ]);
   });
 
   it('treats a primary Worldbook disappearing at the owner boundary as stale', async () => {

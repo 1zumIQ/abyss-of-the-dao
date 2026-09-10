@@ -176,6 +176,7 @@ async function prepareCatalog(
 }
 
 function createTavernSnapshotFixture(options: Readonly<{
+  primaryName?: string;
   managedWorldbooks?: readonly Readonly<{
     sourceId: string;
     entry: unknown;
@@ -183,7 +184,7 @@ function createTavernSnapshotFixture(options: Readonly<{
 }> = {}) {
   const worldbook = {
     uid: 7,
-    name: 'Core Lore',
+    name: options.primaryName ?? 'Core Lore',
     enabled: false,
     strategy: {
       type: 'selective' as const,
@@ -823,6 +824,75 @@ describe('V1 exact local CardManifest binding', () => {
     ]);
   });
 
+  it.each(['\n', '\r\n'])('binds annotated titles through both inputs with %j line endings', async (newline) => {
+    const name = `Core Lore${newline}${newline}Additional information`;
+    const card = createCard({
+      worldbooks: [{ id: 7, comment: name, enabled: true, content: 'official' }],
+    });
+    const fileSnapshot = decodeLocalSnapshotBytes(encode(card));
+    const { catalog } = await prepareCatalog();
+    const file = await bindLocalSnapshotToCardManifest(fileSnapshot, catalog);
+    const fixture = createTavernSnapshotFixture({ primaryName: name });
+    const tavern = await bindTavernSnapshotFixture(fixture);
+
+    expect(file.entries[0]).toMatchObject({ status: 'modified', sourceIndex: 0 });
+    expect(tavern.entries[0]).toMatchObject({ status: 'exact', sourceIndex: 0 });
+    expect(fileSnapshot.projection.worldbooks[0]?.locator?.sourceName).toBe(name);
+    expect(fixture.snapshot.projection.worldbooks[0]?.locator?.sourceName).toBe(name);
+  });
+
+  it.each([
+    ' Core Lore', 'Core Lore ', 'core lore', 'Core Lore (edited)',
+    '[tag] Core Lore', '\nCore Lore', 'Other\nCore Lore', 'Core Lore\rnotes',
+  ])('does not loosen the first line for %j', async (comment) => {
+    const result = await bind(createCard({
+      worldbooks: [{ id: 7, comment, enabled: true, content: 'official' }],
+    }));
+    expect(result.entries[0]).toMatchObject({ status: 'ambiguous', sourceIndex: null });
+  });
+
+  it('uses the same worldbook rule for built-in characters', async () => {
+    const manifest = createManifest();
+    const characterId = 'daoyuan.character.core_lore';
+    const result = await bind(createCard({
+      worldbooks: [{ id: 7, comment: 'Core Lore\nnotes', enabled: true, content: 'official' }],
+    }), [{
+      ...manifest,
+      components: manifest.components.map((component) => ({
+        ...component,
+        memberEntryIds: [characterId, 'daoyuan.regex.core_filter'],
+      })),
+      entries: [{ ...manifest.entries[0], kind: 'character', entryId: characterId }, manifest.entries[1]],
+    }]);
+    expect(result.entries[0]).toMatchObject({ kind: 'character', status: 'modified', sourceIndex: 0 });
+  });
+
+  it('keeps annotated Regex names subject to full-name matching', async () => {
+    const result = await bind(createCard({
+      regexes: [{ id: regexId, scriptName: 'Core Regex\nnotes', disabled: false, findRegex: 'official' }],
+    }));
+    expect(result.entries[1]).toMatchObject({ status: 'ambiguous', sourceIndex: null });
+  });
+
+  it('ignores other UIDs when locating a worldbook entry', async () => {
+    const result = await bind(createCard({ worldbooks: [
+      { id: 7, comment: 'Core Lore\nnotes', enabled: true, content: 'official' },
+      { id: 8, comment: 'Core Lore', enabled: true, content: 'copy' },
+      { id: 9, comment: 'Core Lore\nother notes', enabled: true, content: 'copy' },
+    ] }));
+    expect(result.entries[0]).toMatchObject({ status: 'modified', sourceIndex: 0 });
+  });
+
+  it('reports a missing UID even when another entry has the expected name', async () => {
+    const result = await bind(createCard({
+      worldbooks: [{ id: 8, comment: 'Core Lore', enabled: true, content: 'copy' }],
+    }));
+    expect(result.entries[0]).toMatchObject({
+      status: 'unmatched', sourceIndex: null,
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED', locatorEvidence: { candidates: [] } }],
+    });
+  });
+
   it('keeps managed Worldbook locators out of built-in card binding', async () => {
     const managedEntry = {
       ...createTavernSnapshotFixture().worldbook,
@@ -982,9 +1052,9 @@ describe('V1 exact local CardManifest binding', () => {
       { id: 7, comment: 'Renamed Lore', enabled: true, content: 'first' },
       { id: 8, comment: 'Core Lore', enabled: true, content: 'second' },
     ]],
-    ['an exact locator plus a competing name', [
-      { id: 7, comment: 'Core Lore', enabled: true, content: 'official' },
-      { id: 8, comment: 'Core Lore', enabled: true, content: 'copy' },
+    ['a matching first line plus a duplicate UID with another title', [
+      { id: 7, comment: 'Core Lore\nnotes', enabled: true, content: 'official' },
+      { id: 7, comment: 'Other', enabled: true, content: 'copy' },
     ]],
     ['an exact locator plus partial ID evidence', [
       { id: 7, comment: 'Core Lore', enabled: true, content: 'official' },
@@ -1005,11 +1075,10 @@ describe('V1 exact local CardManifest binding', () => {
   });
 
   it.each([
-    [{ id: 7, comment: 'Renamed Lore' }],
-    [{ id: 8, comment: 'Core Lore' }],
-    [{ id: 8, comment: 'Core Lore' }, { id: 7, comment: 'Renamed Lore' }],
-    [{ id: 7, comment: 'Core Lore' }, { id: 7, comment: 'Core Lore' }],
-  ])('retains safe, ordered candidate evidence without accepting partial matches: %j', async (...worldbooks) => {
+    { worldbooks: [{ id: 7, comment: 'Renamed Lore' }], candidateIndexes: [0] },
+    { worldbooks: [{ id: 8, comment: 'Core Lore' }, { id: 7, comment: 'Renamed Lore' }], candidateIndexes: [1] },
+    { worldbooks: [{ id: 7, comment: 'Core Lore' }, { id: 7, comment: 'Core Lore' }], candidateIndexes: [0, 1] },
+  ])('retains safe, ordered UID evidence: %j', async ({ worldbooks, candidateIndexes }) => {
     const result = await bind(createCard({
       worldbooks: worldbooks.map((entry) => ({ ...entry, enabled: true, content: 'PRIVATE_BODY' })),
     }));
@@ -1020,8 +1089,8 @@ describe('V1 exact local CardManifest binding', () => {
         entryId: 'daoyuan.worldbook.core_lore',
         sourceType: 'worldbook',
         expected: { sourceId: 7, sourceName: 'Core Lore' },
-        candidates: worldbooks.map((entry, sourceIndex) => ({
-          sourceIndex, sourceId: entry.id, sourceName: entry.comment,
+        candidates: candidateIndexes.map((sourceIndex) => ({
+          sourceIndex, sourceId: worldbooks[sourceIndex]!.id, sourceName: worldbooks[sourceIndex]!.comment,
         })),
       },
     }]);
@@ -1029,7 +1098,7 @@ describe('V1 exact local CardManifest binding', () => {
     expect(JSON.stringify(result.entries[0]?.diagnostics)).not.toContain('sha256:');
   });
 
-  it('applies the same joint-evidence ambiguity rule to Regex locators', async () => {
+  it('retains the joint-evidence ambiguity rule for Regex locators', async () => {
     const result = await bind(createCard({
       regexes: [{
         id: regexId,
