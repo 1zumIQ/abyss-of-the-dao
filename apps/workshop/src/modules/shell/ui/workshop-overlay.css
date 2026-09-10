@@ -254,6 +254,24 @@
   }
 }
 
+/* A landscape keyboard can leave less room than the regular drawer header.
+   Keep its information and close control, using the available height for inputs. */
+@media (max-height: 24rem) {
+  .c-workshop-overlay__surface--drawer[data-side="bottom"] {
+    max-height: 100dvh;
+  }
+
+  .c-workshop-overlay__header {
+    /* Keep the existing close target and its top offset out of the body. */
+    min-height: calc(2.75rem + var(--space-4));
+    padding-block: 2dvh;
+  }
+
+  .c-workshop-overlay__body {
+    padding-block: 4dvh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-dialog__overlay.c-workshop-overlay__backdrop,
   [data-slot="sheet-overlay"].c-workshop-overlay__backdrop,

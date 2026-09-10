@@ -213,7 +213,8 @@ function ensureStyles(document: Document): void {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
       place-items: center;
-      padding: clamp(0.5rem, 2vw, 1.5rem);
+      /* Preferred dialog height supplies vertical breathing room when it fits. */
+      padding: 0 clamp(0.5rem, 2vw, 1.5rem);
       background: rgb(0 0 0 / 56%);
     }
     .daoyuan-workshop-host-modal[hidden] { display: none; }
@@ -330,6 +331,23 @@ function createModal(document: Document, state: HostState): ModalElements {
   root.dataset.theme = state.theme;
   root.hidden = true;
 
+  const viewport = document.defaultView?.visualViewport;
+  const updateVisibleHeight = (): void => {
+    if (!viewport) return;
+    // iOS can shrink only the parent's visual viewport for the keyboard; the
+    // cross-origin iframe keeps its layout height. Preserve native insets while
+    // capping its bottom at the visible edge (offsetTop is layout-relative).
+    root.style.setProperty(
+      'max-height',
+      `max(0px, calc(${viewport.offsetTop + viewport.height}px - var(--daoyuan-workshop-inset-top)))`,
+      // Tauri's fullscreen-window ABI resets max-height with !important.
+      'important',
+    );
+  };
+  updateVisibleHeight();
+  viewport?.addEventListener('resize', updateVisibleHeight);
+  viewport?.addEventListener('scroll', updateVisibleHeight);
+
   const dialog = document.createElement('div');
   dialog.className = 'daoyuan-workshop-host-dialog';
   dialog.role = 'dialog';
@@ -410,7 +428,11 @@ function createModal(document: Document, state: HostState): ModalElements {
     diagnostics,
     frameSlot,
     reloadButton,
-    dispose: () => document.removeEventListener('keydown', onKeyDown),
+    dispose: () => {
+      document.removeEventListener('keydown', onKeyDown);
+      viewport?.removeEventListener('resize', updateVisibleHeight);
+      viewport?.removeEventListener('scroll', updateVisibleHeight);
+    },
   };
 }
 

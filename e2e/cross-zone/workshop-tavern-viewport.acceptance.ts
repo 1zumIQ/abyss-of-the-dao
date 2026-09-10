@@ -123,6 +123,9 @@ async function expectContentReachable(page: Page, insets: Insets) {
   await expect(drawer).toBeVisible();
   await expectContained(page, drawer, insets);
   const notes = drawer.getByRole('textbox', { name: '检查备注', exact: true });
+  await notes.scrollIntoViewIfNeeded();
+  await expectContained(page, notes, insets);
+  await notes.click();
   await notes.fill('可编辑');
   await expect(notes).toBeFocused();
   const last = drawer.getByRole('button', { name: '抽屉末项操作', exact: true });
@@ -195,6 +198,78 @@ for (const [name, viewport] of [['mobile', portrait], ['desktop', { width: 1440,
     expect(errors).toEqual([]);
   });
 }
+
+async function installParentVisualViewportModel(page: Page) {
+  await page.addInitScript(() => {
+    if (window.parent !== window) return;
+    // Model the observed native boundary: only the parent visual viewport
+    // changes; layout viewport and child environment inputs do not change.
+    const viewport = Object.assign(new EventTarget(), {
+      width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1,
+    });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  });
+}
+
+test('controlled parent VisualViewport: keyboard occlusion does not require layout viewport resize', async ({ page }) => {
+  await page.setViewportSize(portrait);
+  await installParentVisualViewportModel(page);
+  await openWorkshop(page, systemInsets);
+  const visibleBottom = 471;
+  const occluded = { ...systemInsets, bottom: portrait.height - visibleBottom };
+  await page.evaluate((height) => {
+    Object.assign(window.visualViewport!, { height });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  }, visibleBottom);
+  expect(await page.evaluate(() => innerHeight)).toBe(portrait.height);
+  await expectNavigation(page, occluded, true);
+  await expectContentReachable(page, occluded);
+
+  await page.evaluate((bottom) => {
+    Object.assign(window.visualViewport!, { height: bottom - 12, offsetTop: 12 });
+    window.visualViewport!.dispatchEvent(new Event('scroll'));
+  }, visibleBottom);
+  await expectUsefulWindow(page, occluded, true);
+  await page.getByTitle('道渊工坊', { exact: true }).contentFrame()
+    .getByRole('button', { name: '关闭工坊', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.evaluate(() => {
+    Object.assign(window.visualViewport!, { height: innerHeight, offsetTop: 0 });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
+  await setInsets(page, systemInsets);
+  await expectNavigation(page, systemInsets, true);
+});
+
+test('controlled landscape keyboard: the real drawer input fits a very short visible viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 874, height: 402 });
+  await installParentVisualViewportModel(page);
+  const landscape = { top: 0, right: 62, bottom: 20, left: 62 };
+  await openWorkshop(page, landscape);
+  await page.evaluate(() => {
+    Object.assign(window.visualViewport!, { height: 126 });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  const available = { ...landscape, bottom: 402 - 126 };
+  await expectUsefulWindow(page, available, false);
+  const client = page.getByTitle('道渊工坊', { exact: true }).contentFrame();
+  const handle = client.getByRole('button', { name: '打开检查与调整', exact: true });
+  await handle.click();
+  const drawer = client.getByRole('dialog', { name: '检查与调整', exact: true });
+  await expectContained(page, drawer, available);
+  const notes = drawer.getByRole('textbox', { name: '检查备注', exact: true });
+  await notes.scrollIntoViewIfNeeded();
+  await expectContained(page, notes, available);
+  await notes.click();
+  await notes.fill('横屏输入');
+  await expect(notes).toBeFocused();
+  const close = drawer.getByRole('button', { name: '关闭检查与调整', exact: true });
+  await expectContained(page, close, available);
+  await close.click();
+  await expect(drawer).toBeHidden();
+  await expect(handle).toBeFocused();
+});
 
 test('controlled Tauri contract: recovery remains reachable above a reduced safe boundary', async ({ page }) => {
   await page.setViewportSize(portrait);
