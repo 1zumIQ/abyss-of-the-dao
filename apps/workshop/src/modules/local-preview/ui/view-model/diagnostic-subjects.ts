@@ -1,4 +1,5 @@
 import type { LocalPreviewDiagnosticSubjectV1 } from '@/modules/local-preview/domain/actual-state';
+import { matchesCardEntrySourceName } from '@/modules/local-preview/domain/card-entry-name';
 
 import {
   localPreviewDiagnosticDetailMaxLengthV1,
@@ -52,14 +53,14 @@ export function presentLocalPreviewDiagnosticSubjects(
         const scope = subject.sourceType === 'worldbook' ? '主世界书' : '角色 Regex';
         const onlyCandidate = subject.candidates.length === 1 ? subject.candidates[0] : undefined;
         if (onlyCandidate?.sourceId === subject.expected.sourceId
-          && onlyCandidate.sourceName === subject.expected.sourceName) {
+          && matchesCardEntrySourceName(subject.sourceType, onlyCandidate.sourceName, subject.expected.sourceName)) {
           add(`${scope}「${label(onlyCandidate.sourceName)}」：读取位置第 ${onlyCandidate.sourceIndex + 1} 项，ID ${label(onlyCandidate.sourceId)}。`);
           break;
         }
         add(`${scope}「${label(subject.expected.sourceName)}」：预期 ID ${label(subject.expected.sourceId)}；${subject.candidates.length} 个候选。`);
         for (const candidate of subject.candidates) {
           const idMatch = candidate.sourceId === subject.expected.sourceId;
-          const nameMatch = candidate.sourceName === subject.expected.sourceName;
+          const nameMatch = matchesCardEntrySourceName(subject.sourceType, candidate.sourceName, subject.expected.sourceName);
           add(`「${label(subject.expected.sourceName)}」候选：读取位置第 ${candidate.sourceIndex + 1} 项，名称「${label(candidate.sourceName)}」，ID ${label(candidate.sourceId)}；ID ${idMatch ? '匹配' : '不匹配'}、名称${nameMatch ? '匹配' : '不匹配'}。`);
         }
         break;

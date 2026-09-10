@@ -146,7 +146,7 @@ V1 删除 `inferred` 路径。名称未命中时，不再根据 `SourceBinding` 
 
 在已确定的 Manifest 内，条目匹配遵循：
 
-- Worldbook 使用该版本 `SourceBinding` 的数字 ID 与原始 comment 作为稳定定位事实。
+- Worldbook 按主世界书内唯一数字 ID 与 comment 首行定位；首行严格等于官方完整标题，后续行原样保留。完整规则与诊断共用要求见 [CardComponent D24](./workshop-card-components.md#d24sourcebinding-容忍正文修改但拒绝模糊定位)。
 - Regex 使用 UUID 与 scriptName 作为稳定定位事实。
 - 定位成功且规范内容哈希一致时为 `exact`。
 - 定位成功但正文、开关、注入深度或其它非定位字段变化时为 `modified`；它仍是同一条目。

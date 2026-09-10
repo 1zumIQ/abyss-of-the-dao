@@ -361,7 +361,7 @@ V1 临时方案必须以刚读取的真实本地角色卡为初始状态，不�
 - 5.1 与 5.2 使用两份独立 `CardManifest`；相同 `entryId` 表示同一稳定条目，但每份清单只携带本版本的定位信息。
 - Character 的底层类型仍是 Worldbook；普通 Worldbook 与 Character 复用同一实体结构与有序 Image，类型转换只改变 discriminant，不复制、清空或改写展示名、源 Worldbook 条目和图片。
 - 内置 `entryId` 不编码所属 CardComponent 或 core 版本；组件成员调整只修改对应 `CardManifest`，条目身份和源 SillyTavern 名称均保持不变。
-- 用户运行时先按稳定 locator 匹配：Worldbook 同时检查源数字 ID 与原始 comment，Regex 检查 UUID 与 scriptName。文件导入以原始 V1 源记录的 `contentHash` 比较完整源身份；Tavern capture 以显式可观测投影的 `tavernObservableHash` 比较内容身份，不得从 Tavern DTO 反向拼装 V1 JSON。locator、名称、开关和 Tavern 未暴露字段不进入该 hash；可观测行为变化仍用于区分 `exact` 与 `modified`，正文修改不改变条目归属。历史 Registry generation 若尚未携带 `tavernObservableHash`，已定位条目必须标为 `unverified` 并提示目录元数据待更新，不能把“缺少比较基准”误报为 `modified`，也不能回退到 V1 反向拼装。
+- 用户运行时先按稳定 locator 匹配：Worldbook 按主世界书内唯一源数字 ID 与 comment 首行匹配官方完整标题（见 [CardComponent D24](./workshop-card-components.md#d24sourcebinding-容忍正文修改但拒绝模糊定位)），Regex 继续检查 UUID 与完整 scriptName。文件导入以原始 V1 源记录的 `contentHash` 比较完整源身份；Tavern capture 以显式可观测投影的 `tavernObservableHash` 比较内容身份，不得从 Tavern DTO 反向拼装 V1 JSON。locator、名称、开关和 Tavern 未暴露字段不进入该 hash；可观测行为变化仍用于区分 `exact` 与 `modified`，正文修改不改变条目归属。历史 Registry generation 若尚未携带 `tavernObservableHash`，已定位条目必须标为 `unverified` 并提示目录元数据待更新，不能把“缺少比较基准”误报为 `modified`，也不能回退到 V1 反向拼装。
 - 定位证据矛盾或存在多个候选时标记 `ambiguous`，无可靠候选时标记 `unmatched`。两者都原样保留并提示，只降级相关组件，不使其它可靠匹配内容失效。
 - 与本次调整无关的 `ambiguous/unmatched` 是 warning；准备修改但定位不唯一的目标是 blocking error。现场不得按数组位置或模糊相似度静默回退。
 

@@ -548,13 +548,13 @@ type SourceImage = {
 ### D24：SourceBinding 容忍正文修改但拒绝模糊定位
 
 - 状态：已确认
-- Worldbook：在已确定 Manifest 内，以该版本 binding 的源数字 `id` 与原始 `comment` 共同定位；两者一致且唯一时才建立稳定候选。
+- Worldbook：在已确定 Manifest 内，仅在当前主世界书中按该版本 binding 的源数字 `id` 收集候选。该 ID 恰好对应一个条目，且本地 `comment` 首行严格等于官方完整标题时才建立稳定候选；UID 唯一性先于名称过滤，不同 UID 的同名条目不参与定位。首行以 LF/CRLF 分隔，不 trim、不忽略大小写、不跳过空行；后续行允许附加信息，完整原文始终保留。此规则同样覆盖来源为 Worldbook 的内置人物条目。
 - Regex：在已确定 Manifest 内，以该版本 binding 的 UUID `id` 定位，并校验原始 `scriptName`；结果必须唯一。
 - Workshop inject Regex：通过构建期显式关联的原版 `entryId` 定位同一组角色 Regex，
   再以整组规范内容区分原版、Workshop 版或未可靠识别；不得现场推断关联。
 - 内容修改：定位唯一后，正文、当前开关、注入深度和其它非定位字段变化不会丢失稳定身份；该条目标记为 `modified` 并继续保留真实内容。
 - 内容哈希：`contentHash` 既用于官方 `source.json`、`CardManifest` 与 binding 的构建期漂移校验，也用于运行期把已定位条目区分为 `exact` 或 `modified`；哈希不单独承担定位身份。
-- 失败处理：多个候选或定位证据矛盾时为 `ambiguous`，没有可靠候选时为 `unmatched`。相关条目原样保留并停止自动控制，不能按相似名称、近似正文或数组位置自动回退。
+- 失败处理：Worldbook 没有所需 UID 为 `unmatched`，重复 UID 或唯一 UID 的首行不匹配为 `ambiguous`；Regex 维持 UUID/完整名称联合证据的唯一性判断。相关条目原样保留并停止自动控制，不能按相似名称、近似正文或数组位置自动回退。领域绑定与诊断展示复用同一名称比较规则；文件导入和 Tavern 读取共用绑定入口，保留各自既有内容哈希口径。
 - 候选提示：名称或正文相似度只能向用户展示人工确认候选；未经确认不能转换为官方身份。
 
 ### D25：内置条目默认只拥有开关；inject component 是窄例外
