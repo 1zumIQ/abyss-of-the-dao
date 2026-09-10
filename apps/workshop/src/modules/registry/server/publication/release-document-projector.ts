@@ -4,8 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
 import type {
-  PackageReleasePrivateDataV2,
-  PublicationBuildDataV2,
+  PackageReleasePrivateData,
+  PublicationBuildData,
   PublicationObjectLedger,
   VerifiedPublicationObjectLedger,
 } from '@/modules/publication/domain';
@@ -23,7 +23,7 @@ import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
-  decodeBuild(input: unknown, expectedHash: string): PublicationBuildDataV2;
+  decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
   canonicalIdentity(value: unknown): Readonly<{
     sha256: string;
     payloadBytes: number;
@@ -36,7 +36,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
   projectPackageRelease(
     read: PublicationFinalizationRead,
     publishedAt: string,
-  ): PackageReleasePrivateDataV2;
+  ): PackageReleasePrivateData;
 }>;
 
 export class RegistryReleaseDocumentProjectionError extends Error {

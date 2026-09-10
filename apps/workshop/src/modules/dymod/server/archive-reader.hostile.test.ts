@@ -23,7 +23,7 @@ import {
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
   createDymodZipEpochLocalDate,
-  type DymodManifestV2,
+  type DymodManifestWire,
 } from '@/modules/dymod/domain';
 
 import {
@@ -82,13 +82,13 @@ async function writeRawZip(
   return Uint8Array.from(await writer.close(archiveComment, closeOptions));
 }
 
-function canonicalManifestBytes(manifest: DymodManifestV2): Uint8Array {
+function canonicalManifestBytes(manifest: DymodManifestWire): Uint8Array {
   return encoder.encode(requireCanonicalJson(manifest));
 }
 
 function rawEntriesFromBuilt(
   built: BuiltDymodArchive,
-  manifest: DymodManifestV2 = built.manifest,
+  manifest: DymodManifestWire = built.manifest,
   replacements: ReadonlyMap<string, Uint8Array> = new Map(),
 ): RawEntry[] {
   const sourceFiles = new Map(built.files.map((file) => [file.path, file.bytes]));
@@ -102,10 +102,10 @@ function rawEntriesFromBuilt(
 }
 
 function withFileBytes(
-  manifest: DymodManifestV2,
+  manifest: DymodManifestWire,
   path: string,
   bytes: Uint8Array,
-): DymodManifestV2 {
+): DymodManifestWire {
   const next = structuredClone(manifest);
   const file = next.payload.files.find((candidate) => candidate.path === path);
   if (file === undefined) throw new TypeError(`Missing ${path}`);

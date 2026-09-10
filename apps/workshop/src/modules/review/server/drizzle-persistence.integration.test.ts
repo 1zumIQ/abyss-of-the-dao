@@ -6,7 +6,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
-import { PUBLICATION_BUILD_PROFILE_V1 } from '@/modules/publication/domain';
+import { PUBLICATION_BUILD_PROFILE_V2 } from '@/modules/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
   validationSnapshotDataSchemaV2,
@@ -155,7 +155,7 @@ const approvalPublicationPlan = createWorkshopApprovalPublicationPlanFactory({
   activeKeyId: 'workshop-preview-review-integration-v1',
   publicStoreIdentity: previewPublicStoreIdentity,
   publicOrigin: previewPublicOrigin,
-  buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V2,
 });
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -1063,6 +1063,7 @@ describe('Drizzle Workshop review persistence', () => {
     const publication = await database.query<{
       planned_release_id: string;
       schema_version: number;
+      compiler_profile: string;
       configuration: string;
       approval_catalog_schema_version: number;
       approval_card_manifest_hash: string;
@@ -1074,6 +1075,7 @@ describe('Drizzle Workshop review persistence', () => {
     }>(`
       select publication.planned_release_id,
         (publication.input_envelope ->> 'schemaVersion')::int schema_version,
+        publication.input_envelope #>> '{data,buildProfile,contentCompiler,profile}' compiler_profile,
         publication.input_envelope #>> '{data,configuration}' configuration,
         (publication.input_envelope #>> '{data,approvalCatalog,schemaVersion}')::int
           approval_catalog_schema_version,
@@ -1092,7 +1094,8 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.publication]);
     expect(publication.rows).toEqual([{
       planned_release_id: ids.plannedRelease,
-      schema_version: 1,
+      schema_version: 2,
+      compiler_profile: 'workshop-dymod-content-v2',
       configuration: 'configured',
       approval_catalog_schema_version: 1,
       approval_card_manifest_hash: snapshot.trustedCatalog.data.cardManifests[0]

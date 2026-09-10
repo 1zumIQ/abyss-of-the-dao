@@ -343,6 +343,29 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
 }
 
 describe('Workshop preview client session', () => {
+  it('starts with a correlatable action in an HTTP frame without randomUUID', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+    });
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      createActionId: undefined,
+      lifecycleTarget: null,
+    });
+    try {
+      const start = session.start();
+      await nextMicrotask();
+      expect(fake.requests[0]?.kind).toBe('bootstrap-registry');
+      fake.emit(responseFor(fake.requests[0]!));
+      await expect(start).resolves.toBeDefined();
+    } finally {
+      session.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('dispatches the atomic reset action', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);

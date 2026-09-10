@@ -8,11 +8,11 @@ import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import type {
   BlobCleanupBatchDataV1,
   BlobCleanupItemDataV1,
-  FrozenPublicationPlanV1,
+  FrozenPublicationPlan,
   PackageReleaseAuthoringSnapshotDataV2,
-  PackageReleasePrivateDataV2,
+  PackageReleasePrivateData,
   PublicationAttemptDataV1,
-  PublicationBuildDataV2,
+  PublicationBuildData,
   PublicationExecutionFenceV1,
   PublicationExecutionLeaseDataV1,
   PublicationFailureV1,
@@ -124,7 +124,7 @@ export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
 >;
 
 type PublicationFrozenInputsRead = Readonly<{
-  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV1>;
+  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
 }>;
@@ -169,13 +169,13 @@ export type PublicationObjectVerificationRecord = Readonly<{
 
 export type SealPublicationBuildRecord = Readonly<{
   fence: PublicationFence;
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
+  build: VerifiedPublicationEnvelope<PublicationBuildData>;
   objectInventoryHash: string;
   objects: readonly PublicationPlannedObjectInput[];
 }>;
 
 export type SealedPublicationBuildResult = Readonly<{
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
+  build: VerifiedPublicationEnvelope<PublicationBuildData>;
   artifact: PublicationObjectLedger & Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }>;
   }>;
@@ -187,7 +187,7 @@ export type SealedPublicationBuildResult = Readonly<{
 export type PublicationBuildState = SealedPublicationBuildResult | null;
 
 export type PublicationFinalizationRead = Readonly<{
-  build: VerifiedPublicationEnvelope<PublicationBuildDataV2>;
+  build: VerifiedPublicationEnvelope<PublicationBuildData>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
   artifact: VerifiedPublicationObjectLedger & Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }> & Readonly<{
@@ -212,7 +212,7 @@ export type PublicationCurrentEligibilityLock = Readonly<{
 
 export type MaterializeReleaseRecord = Readonly<{
   fence: PublicationFence;
-  release: PackageReleasePrivateDataV2;
+  release: PackageReleasePrivateData;
 }>;
 
 export type MaterializeReleaseResult = Readonly<{

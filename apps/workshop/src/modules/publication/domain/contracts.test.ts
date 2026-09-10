@@ -16,11 +16,15 @@ import {
   blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
-  packageReleasePrivateDataSchemaV2,
+  packageReleasePrivateDataSchemaV3,
   publicationAttemptCodec,
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
+  publicationBuildPlanEnvelopeSchemaV1,
+  publicationBuildEnvelopeSchemaV2,
+  packageReleaseEnvelopeSchemaV2,
+  PUBLICATION_BUILD_PROFILE_V2,
   publicationExecutionLeaseCodec,
   publicationFailureCodec,
   publicationObjectLedgerSchema,
@@ -28,7 +32,7 @@ import {
   releaseArtifactPathname,
   releaseAssetPathname,
   type FrozenPublicationPlanV1,
-  type PackageReleasePrivateDataV2,
+  type PackageReleasePrivateData,
   type PublicationAttemptDataV1,
   type PublicationObjectLedger,
 } from './index';
@@ -276,7 +280,7 @@ function worldbook() {
   };
 }
 
-function releaseFixture(): PackageReleasePrivateDataV2 {
+function releaseFixture(): PackageReleasePrivateData {
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
   const assetPathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
@@ -988,12 +992,12 @@ describe('PackageRelease closure', () => {
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
-    expect(packageReleasePrivateDataSchemaV2.safeParse(release).success).toBe(true);
-    expect(packageReleasePrivateDataSchemaV2.safeParse({
+    expect(packageReleasePrivateDataSchemaV3.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
       ...release,
       relations: [],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV2.safeParse({
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
       ...release,
       assets: [...release.assets, release.assets[0]],
     }).success).toBe(false);
@@ -1005,7 +1009,7 @@ describe('PackageRelease closure', () => {
     const asset = snapshot.data.content.data.assets[assetId];
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleasePrivateDataSchemaV2.safeParse({
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
       ...release,
       authoringSnapshot: snapshot,
     }).success).toBe(false);
@@ -1016,11 +1020,11 @@ describe('PackageRelease closure', () => {
     const asset = release.assets[0];
     expect(asset).toBeDefined();
 
-    expect(packageReleasePrivateDataSchemaV2.safeParse({
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
       ...release,
       assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV2.safeParse({
+    expect(packageReleasePrivateDataSchemaV3.safeParse({
       ...release,
       artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
     }).success).toBe(false);
@@ -1088,6 +1092,20 @@ describe('publication nested integrity boundaries', () => {
 });
 
 
+describe('publication compiler profile lineage', () => {
+  it('preserves historical selectors and rejects new nested versions under shipped envelopes', () => {
+    const historical = publicationBuildPlanEnvelopeSchemaV1.parse({ schemaVersion: 1, data: configuredPlan() });
+    expect(publicationBuildPlanCodec.decode(historical).data.buildProfile).toEqual(historical.data.buildProfile);
+    const current = publicationBuildPlanCodec.encode({ ...configuredPlan(), buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
+    expect(current.schemaVersion).toBe(2);
+    expect(publicationBuildPlanEnvelopeSchemaV1.safeParse({ ...current, schemaVersion: 1 }).success).toBe(false);
+    const release = releaseFixture();
+    expect(publicationBuildEnvelopeSchemaV2.safeParse({ ...release.build, schemaVersion: 2 }).success).toBe(false);
+    expect(packageReleaseEnvelopeSchemaV2.safeParse({ schemaVersion: 2, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.decode(packageReleaseCodec.encode(release)).data.build).toEqual(release.build);
+  });
+});
+
 describe('opening preset immutable publication closure', () => {
   it('binds inline preset content and order to the released authoring snapshot', () => {
     const release = releaseFixture();
@@ -1100,9 +1118,9 @@ describe('opening preset immutable publication closure', () => {
     manifest.payload.ordering.openingPresetOrder = [presetId];
     content.data.openingPresets = presets;
     content.data.ordering.openingPresetOrder = [presetId];
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 2, data: release }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 3, data: release }).success).toBe(true);
     manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 2, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 3, data: release }).success).toBe(false);
   });
 
   it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
@@ -1116,9 +1134,9 @@ describe('opening preset immutable publication closure', () => {
     const { openingPresetOrder: ignoredContentOrder, ...oldContentOrdering } = contentOrdering;
     void ignored; void ignoredOrder; void ignoredContent; void ignoredContentOrder;
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
-    const oldRelease = { ...release, build: { schemaVersion: 1, data: { ...release.build.data, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
+    const oldRelease = { ...release, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
-    expect(normalized.schemaVersion).toBe(2);
+    expect(normalized.schemaVersion).toBe(3);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });

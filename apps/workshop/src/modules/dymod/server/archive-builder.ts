@@ -10,22 +10,24 @@ import {
 } from '@zip.js/zip.js';
 
 import {
-  DymodManifestSchemaVersion,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   createDymodZipEpochLocalDate,
   dymodKeyIdSchema,
   dymodManifestCodec,
+  dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSchemaV2,
+  dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
   getDymodEntryByteLimit,
+  type DymodManifestWire,
   type DymodManifestV2,
+  type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
 } from '@/modules/dymod/domain';
-import type { ManifestPayloadV2 } from '@/modules/content/domain';
+import type { ManifestPayloadV1, ManifestPayloadV2 } from '@/modules/content/domain';
 
 import {
   assertDymodArchiveClosure,
-  assertUnsignedDymodPayloadClosureV1,
   type DymodArchiveContentFile,
   type DymodArchiveVerificationContextV1,
 } from './archive-closure';
@@ -57,7 +59,8 @@ function createDymodBufferedEntryStream(): TransformStream<Uint8Array, Uint8Arra
 }
 
 export type BuildDymodArchiveInput = Readonly<{
-  manifestPayloadSource: DymodManifestPayloadSourceV2;
+  manifestVersion?: 1 | 2;
+  manifestPayloadSource: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2;
   files: readonly DymodArchiveContentFile[];
 }>;
 
@@ -69,7 +72,7 @@ export type BuildDymodArchiveOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export type BuiltDymodArchive = Omit<VerifiedDymodArchive, 'manifest'> & Readonly<{ manifest: DymodManifestV2 }> & Readonly<{
+export type BuiltDymodArchive = VerifiedDymodArchive & Readonly<{
   artifactBytes: Uint8Array;
 }>;
 
@@ -151,7 +154,7 @@ function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function deepFreezePayload(payload: ManifestPayloadV2): ManifestPayloadV2 {
+function deepFreezePayload<T>(payload: T): T {
   const snapshot = structuredClone(payload);
   const freeze = (value: unknown, visited = new WeakSet<object>()): void => {
     if (typeof value !== 'object' || value === null || visited.has(value)) return;
@@ -164,10 +167,10 @@ function deepFreezePayload(payload: ManifestPayloadV2): ManifestPayloadV2 {
 }
 
 function encodeAndAssertArchiveSize(
-  manifest: DymodManifestV2,
+  manifest: DymodManifestWire,
   files: readonly DymodArchiveContentFile[],
 ): Uint8Array {
-  const manifestBytes = utf8Encoder.encode(dymodManifestCodec.encodeCanonicalJson(manifest));
+  const manifestBytes = utf8Encoder.encode(requireCanonicalJson(dymodManifestCodec.decodeWire(manifest)));
   const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
   const payloadBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   if (
@@ -183,9 +186,9 @@ function encodeAndAssertArchiveSize(
 }
 
 async function assembleSignedDymodArchive(
-  manifest: DymodManifestV2,
+  manifest: DymodManifestWire,
   files: readonly DymodArchiveContentFile[],
-  options: BuildDymodArchiveOptions,
+  options: Omit<BuildDymodArchiveOptions, 'manifestSigner'>,
 ): Promise<BuiltDymodArchive> {
   assertDymodArchiveClosure(manifest, files, options.verificationContext);
 
@@ -261,7 +264,6 @@ async function assembleSignedDymodArchive(
     verificationContext: options.verificationContext,
     signal: options.signal,
   });
-  if (verified.manifest.schemaVersion !== 2) throw new DymodArchiveError('MANIFEST_INVALID', 'A new archive must use the current manifest version');
   const immutableArtifactBytes = Uint8Array.from(artifactBytes);
   return Object.freeze({
     ...verified,
@@ -276,6 +278,11 @@ async function assembleSignedDymodArchive(
  * Builds the complete signed artifact without leaving hashing, manifest
  * assembly, signing order, or readback verification to Workflow callers.
  */
+export function buildDymodArchive(
+  input: Readonly<{ manifestVersion?: 2; manifestPayloadSource: DymodManifestPayloadSourceV2; files: readonly DymodArchiveContentFile[] }>,
+  options: BuildDymodArchiveOptions,
+): Promise<Omit<BuiltDymodArchive, 'manifest'> & Readonly<{ manifest: DymodManifestV2 }>>;
+export function buildDymodArchive(input: BuildDymodArchiveInput, options: BuildDymodArchiveOptions): Promise<BuiltDymodArchive>;
 export async function buildDymodArchive(
   input: BuildDymodArchiveInput,
   options: BuildDymodArchiveOptions,
@@ -283,9 +290,11 @@ export async function buildDymodArchive(
   options.signal?.throwIfAborted();
   // Limits are checked before any untrusted file bytes are duplicated.
   const files = snapshotFiles(input.files);
-  let payloadSourceSnapshot: DymodManifestPayloadSourceV2;
+  const manifestVersion = input.manifestVersion ?? 2;
+  let payloadSourceSnapshot: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2;
   try {
-    payloadSourceSnapshot = dymodManifestPayloadSourceSchemaV2.parse(
+    payloadSourceSnapshot = (manifestVersion === 1
+      ? dymodManifestPayloadSourceSchemaV1 : dymodManifestPayloadSourceSchemaV2).parse(
       input.manifestPayloadSource,
     );
   } catch (error) {
@@ -303,13 +312,13 @@ export async function buildDymodArchive(
       byteLength: bytes.byteLength,
     })),
   };
-  let parsedPayload: ManifestPayloadV2;
+  let parsedPayload: ManifestPayloadV1 | ManifestPayloadV2;
   try {
-    parsedPayload = dymodManifestPayloadSchemaV2.parse(rawPayload);
+    parsedPayload = (manifestVersion === 1 ? dymodManifestPayloadSchemaV1 : dymodManifestPayloadSchemaV2).parse(rawPayload);
   } catch (error) {
     throw new DymodArchiveError(
       'MANIFEST_INVALID',
-      'Manifest payload source does not match the strict V1 schema',
+      'Manifest payload source does not match the selected historical schema',
       { cause: error },
     );
   }
@@ -321,28 +330,27 @@ export async function buildDymodArchive(
       'Manifest signer does not match the frozen expected signing key',
     );
   }
-  const provisionalManifest = dymodManifestCodec.encode({
-    schemaVersion: DymodManifestSchemaVersion,
+  const provisionalManifest = deepFreezePayload(dymodManifestCodec.decodeWire({
+    schemaVersion: manifestVersion,
     payload,
     signature: {
       algorithm: 'Ed25519',
       keyId: expectedSigningKeyId,
       value: 'A'.repeat(86),
     },
-  });
+  }));
   encodeAndAssertArchiveSize(provisionalManifest, files);
   // Every content, resource, and dependency invariant must pass before the
   // platform private key is allowed to sign any bytes.
-  assertUnsignedDymodPayloadClosureV1(payload, files, options.verificationContext);
+  assertDymodArchiveClosure(provisionalManifest, files, options.verificationContext);
   const canonicalPayloadBeforeSigning = requireCanonicalJson(payload);
-  const signedManifest = dymodManifestCodec.encode(await Promise.resolve(
-    options.manifestSigner.sign({
-      schemaVersion: DymodManifestSchemaVersion,
-      payload,
-    }),
+  const signedManifest = dymodManifestCodec.decodeWire(await Promise.resolve(
+    options.manifestSigner.sign(provisionalManifest.schemaVersion === 1
+      ? { schemaVersion: 1, payload: provisionalManifest.payload }
+      : { schemaVersion: 2, payload: provisionalManifest.payload }),
   ));
   if (
-    signedManifest.schemaVersion !== DymodManifestSchemaVersion
+    signedManifest.schemaVersion !== manifestVersion
     || signedManifest.signature.keyId !== expectedSigningKeyId
     || requireCanonicalJson(payload) !== canonicalPayloadBeforeSigning
     || requireCanonicalJson(signedManifest.payload) !== canonicalPayloadBeforeSigning
@@ -353,4 +361,19 @@ export async function buildDymodArchive(
     );
   }
   return assembleSignedDymodArchive(signedManifest, files, options);
+}
+
+/** Reconstructs frozen signed bytes; it never invokes or requires a signer. */
+export async function rebuildSignedDymodArchive(
+  input: Readonly<{ manifest: DymodManifestWire; files: readonly DymodArchiveContentFile[] }>,
+  options: Omit<BuildDymodArchiveOptions, 'manifestSigner'>,
+): Promise<BuiltDymodArchive> {
+  options.signal?.throwIfAborted();
+  const files = snapshotFiles(input.files);
+  const manifest = dymodManifestCodec.decodeWire(input.manifest);
+  if (manifest.signature.keyId !== options.expectedSigningKeyId) {
+    throw new DymodArchiveError('SIGNATURE_INVALID', 'Manifest key differs from the frozen plan');
+  }
+  options.signatureVerifier.verify(manifest);
+  return assembleSignedDymodArchive(manifest, files, options);
 }

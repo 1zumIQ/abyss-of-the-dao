@@ -1,3 +1,5 @@
+import { v4 as uuidV4 } from 'uuid';
+
 import {
   sanitizedWorkshopErrorSchema,
   sanitizedWorkshopFailureSchema,
@@ -87,7 +89,7 @@ export function normalizeSanitizedWorkshopError(
 
 export function createWorkshopFailureId(): string {
   try {
-    return globalThis.crypto.randomUUID();
+    return uuidV4();
   } catch {
     return '00000000-0000-4000-8000-000000000000';
   }

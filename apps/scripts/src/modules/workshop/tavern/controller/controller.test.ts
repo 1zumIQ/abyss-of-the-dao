@@ -29,7 +29,7 @@ import {
 import {
   projectWorkshopDymodRegexToTavernV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   CapturedWorkshopTavernState,
@@ -1264,6 +1264,18 @@ function tamperBeforeFinalCapture(
 }
 
 describe('Workshop Tavern controller', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('prepares and applies a plan without SubtleCrypto', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, plan(initial.snapshotId), 'action_install_http_01');
+    const first = managedLedger(harness.adapter);
+    await capture(harness);
+    expect(managedLedger(harness.adapter).installationId).toBe(first.installationId);
+  });
+
   it.each(['worldbook', 'character'] as const)(
     'migrates a legacy %s name in place without restoring edited content',
     async (entryKind) => {

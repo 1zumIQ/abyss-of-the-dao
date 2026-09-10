@@ -12,7 +12,7 @@ import type {
 } from '@/modules/dymod/server';
 import type {
   ClassifiedPublicationWorkflowFailure,
-  PackageReleasePrivateDataV2,
+  PackageReleasePrivateData,
   PublicationExecutionFenceV1,
   PublicationFailureV1,
   PublicationWorkflowFailureRecordV1,
@@ -136,7 +136,7 @@ RegistryReleaseDocumentPublicationPort & Readonly<{
   projectPackageRelease(
     read: PublicationFinalizationRead,
     publishedAt: string,
-  ): PackageReleasePrivateDataV2;
+  ): PackageReleasePrivateData;
 }>;
 
 export type WorkshopRegistryPublicationService =

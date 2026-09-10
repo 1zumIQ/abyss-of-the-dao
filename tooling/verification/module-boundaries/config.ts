@@ -3973,6 +3973,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'workshop.authoring.ui', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.ui', to: 'catalog.opening.contracts' },
   { from: 'scripts.character-creator', to: 'catalog.embed' },
+  { from: 'scripts.character-creator', to: 'catalog.modal.embed.protocol' },
   { from: 'scripts.character-creator', to: 'ui.tokens' },
   { from: 'scripts.character-creator', to: 'catalog.opening.contracts' },
   { from: 'scripts.character-creator', to: 'catalog-data.opening' },

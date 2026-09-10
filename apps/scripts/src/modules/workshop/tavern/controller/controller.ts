@@ -1,3 +1,5 @@
+import { v4 as uuidv4 } from 'uuid';
+import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
@@ -338,7 +340,7 @@ function bytesToHex(bytes: Uint8Array): string {
 
 async function domainHash(domain: string, value: unknown): Promise<string> {
   const input = new TextEncoder().encode(requireCanonicalJson({ domain, value }));
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', input);
+  const digest = await digestWorkshopSha256(input);
   return bytesToHex(new Uint8Array(digest));
 }
 
@@ -367,19 +369,6 @@ function randomToken(): string {
   const bytes = new Uint8Array(18);
   globalThis.crypto.getRandomValues(bytes);
   return `id_${bytesToHex(bytes)}`;
-}
-
-function randomUuidV4(): string {
-  if (typeof globalThis.crypto.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID().toLowerCase();
-  }
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytesToHex(bytes);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
-    + `-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function releaseKey(packageId: string, version: string): string {
@@ -2180,8 +2169,8 @@ export class WorkshopTavernController {
     this.#releaseId = options.releaseId;
     this.#generation = options.generation;
     this.#createOpaqueId = options.createOpaqueId ?? randomToken;
-    this.#createInstallationId = options.createInstallationId ?? randomUuidV4;
-    this.#createRegexId = options.createRegexId ?? randomUuidV4;
+    this.#createInstallationId = options.createInstallationId ?? uuidv4;
+    this.#createRegexId = options.createRegexId ?? uuidv4;
     this.#now = options.now ?? Date.now;
     this.#onApplySucceeded = options.onApplySucceeded ?? (async () => undefined);
   }

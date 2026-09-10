@@ -1,3 +1,5 @@
+import { v4 as uuidV4 } from 'uuid';
+
 import {
   sessionHistoryMarker,
   sessionHistoryMarkersEqual,
@@ -30,11 +32,8 @@ type TrackedWindow = Window & {
   [WORKSHOP_HISTORY_TRACKER_KEY]?: WorkshopHistoryTracker;
 };
 
-function newHistoryMarker(browser: Window): SessionHistoryMarker {
-  const randomId = typeof browser.crypto.randomUUID === 'function'
-    ? browser.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  return { sessionId: randomId, position: 0 };
+function newHistoryMarker(): SessionHistoryMarker {
+  return { sessionId: uuidV4(), position: 0 };
 }
 
 /**
@@ -56,7 +55,7 @@ export function installWorkshopHistoryTracker(browser: Window): WorkshopHistoryT
   trackedWindow[WORKSHOP_HISTORY_TRACKER_KEY] = tracker;
 
   if (!tracker.current) {
-    const marker = newHistoryMarker(browser);
+    const marker = newHistoryMarker();
     const state = withSessionHistoryMarker(history.state, marker);
     if (sessionHistoryMarker(state)) {
       originalReplaceState.call(history, state, '', browser.location.href);
@@ -67,13 +66,13 @@ export function installWorkshopHistoryTracker(browser: Window): WorkshopHistoryT
   history.pushState = (state, unused, url) => {
     const marker = tracker.current
       ? { ...tracker.current, position: tracker.current.position + 1 }
-      : newHistoryMarker(browser);
+      : newHistoryMarker();
     const nextState = withSessionHistoryMarker(state, marker);
     originalPushState.call(history, nextState, unused, url);
     tracker.current = sessionHistoryMarker(nextState);
   };
   history.replaceState = (state, unused, url) => {
-    const marker = tracker.current ?? sessionHistoryMarker(state) ?? newHistoryMarker(browser);
+    const marker = tracker.current ?? sessionHistoryMarker(state) ?? newHistoryMarker();
     const nextState = withSessionHistoryMarker(state, marker);
     originalReplaceState.call(history, nextState, unused, url);
     tracker.current = sessionHistoryMarker(nextState);

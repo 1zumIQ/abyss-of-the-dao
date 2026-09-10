@@ -1,3 +1,4 @@
+import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import {
   getWorkshopLegacyCharacterPools,
   type WorkshopLegacyCharacterPools,
@@ -177,8 +178,7 @@ function candidateSlots(
 }
 
 async function digest(value: string): Promise<Uint8Array> {
-  return new Uint8Array(await globalThis.crypto.subtle.digest(
-    'SHA-256',
+  return new Uint8Array(await digestWorkshopSha256(
     new TextEncoder().encode(value),
   ));
 }

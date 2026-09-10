@@ -10,6 +10,7 @@ import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { BookOpen, ListChecks, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
+import { v4 as uuidV4 } from 'uuid';
 
 import type {
   EditorNavigationState,
@@ -692,7 +693,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     file: File,
     onProgress: (percentage: number) => void,
   ): Promise<string> {
-    const path = `assets/image-${globalThis.crypto.randomUUID()}.webp`;
+    const path = `assets/image-${uuidV4()}.webp`;
     let uploadedAssetId = '';
     await assetController.structural(async (expectedRevision) => {
       const outcome = await uploadAndAttachImage({
