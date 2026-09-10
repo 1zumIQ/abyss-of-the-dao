@@ -1,6 +1,6 @@
 ---
 feature: workshop-tavern-read-capacity
-status: delivered
+status: in-progress
 updated: 2026-09-11
 branch: codex/tavern-read-capacity
 commits: 36fe2b5b352df3d9f26a46e9ed67b1c17bb8645b..f932891d05b29ab4fae5c2503ad039e28c4cd8b0
@@ -21,7 +21,7 @@ commits: 36fe2b5b352df3d9f26a46e9ed67b1c17bb8645b..f932891d05b29ab4fae5c2503ad03
 应用后必需内容增大导致可选覆盖降级不会把已确认安装误报为失败。
 
 Worker 删除已验证 Tavern 快照的重复 stringify/通用 JSON 解析，只记录实际传输字节
-和集合计数。单次宿主读取期限30秒、capture/prepare120秒、apply300秒；原取消、
+和集合计数。单次宿主读取及capture/prepare/apply/cancel操作等待期限统一30秒；原取消、
 会话和提交结果未知语义保持。文本上限提示使用真实 UTF-16 计量单位。没有新增依赖、
 通用调度器、解析器、协商或持久缓存。
 
@@ -111,7 +111,8 @@ coverage=false。不截断集合，不伪称完整，不用可选数据阻断合
 任意 JSON 的深度、节点及最大字符串统计，不填虚假指标或另写遍历器。
 直接接受 unknown 的便利入口也必须完成相同边界验证，不能借 typed 入口绕开限额。
 
-单次宿主读取期限提高到 30 秒；前端 capture/prepare 期限 120 秒、apply 期限 300 秒。
+单次宿主读取与前端 capture/prepare/apply/cancel 操作等待期限统一为 30 秒，
+共用一个常量，不按操作分别配置。收到 apply 进度后的等待与终态确认保持原行为。
 保留既有取消、会话无效化和 apply 超时后未知提交结果语义，不自动重试写入。
 超限文本提示使用准确的 UTF-16 长度单位；现有字段诊断、内容隐私和操作错误映射保持。
 
@@ -135,5 +136,5 @@ coverage=false。不截断集合，不伪称完整，不用可选数据阻断合
 - [x] T1: 收窄 settings 解码并并发完成归属发现 — acceptance: 无关归档/其他角色不阻断当前绑定；大名称集合和并发扫描完整且失败不被吞掉 (covers: S2.1)
 - [x] T2: 建立读取容量与 v5 兼容边界 — acceptance: 新容量可编码/解码，历史版本可读，未知版本拒绝，持久写入预算不被连带扩大 (covers: S2.2)
 - [x] T3: 统一必需/可选快照预算 — acceptance: 可选数量或文本过大仅使该 scope coverage=false，必需内容超限仍拒绝，前后 capture 与 CAS 一致 (covers: S2.3; depends: T2)
-- [x] T4: 对齐 Worker 入口、期限与诊断 — acceptance: 合法大快照可投影，原文件限额保留，慢读取成功窗口扩大且 apply 超时仍未知，文本单位准确 (covers: S2.4; depends: T2)
-- [x] T5: 完成集成验证与独立复杂度审查 — acceptance: 记录 fresh 检查结果，修复 critical，四项审查通过并整理交付报告 (covers: S2.5; depends: T1,T2,T3,T4)
+- [ ] T4: 对齐 Worker 入口、期限与诊断 — acceptance: 合法大快照可投影，原文件限额保留，慢读取成功窗口扩大且 apply 超时仍未知，文本单位准确 (covers: S2.4; depends: T2)
+- [ ] T5: 完成集成验证与独立复杂度审查 — acceptance: 记录 fresh 检查结果，修复 critical，四项审查通过并整理交付报告 (covers: S2.5; depends: T1,T2,T3,T4)

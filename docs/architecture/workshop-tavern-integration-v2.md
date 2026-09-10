@@ -484,7 +484,7 @@ UTF-16 代码单元，以及每组 1024 个、每项 16384 代码单元的关键
 主世界书、受管内容和当前角色 Regex 优先；全局和预设 Regex 按作用域完整纳入剩余
 记录及 canonical 字节预算，装不下的作用域沿既有 coverage=false 表达未知，不截断。
 Worker 在专用 codec 验证后直接投影，不重复套用上传文件的任意 JSON 节点限制。
-单次宿主读取最多 30 秒，capture/prepare 动作最多 120 秒，apply 最多 300 秒；
+单次宿主读取和 capture/prepare/apply/cancel 的操作等待期限统一为 30 秒；
 取消与提交结果未知的处理保持。持久 ledger、artifact、写入内容和上传文件的限额
 不因观察容量扩大而改变。详见[读取容量规格](../compose/spec/workshop-tavern-read-capacity.md)。
 

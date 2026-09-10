@@ -1004,7 +1004,7 @@ describe('Workshop Tavern iframe bridge', () => {
               previewId: 'preview_0123456789',
               planHash: 'a'.repeat(64),
             });
-          setTimeout(() => channel.port2.postMessage(response), 30_000);
+          setTimeout(() => channel.port2.postMessage(response), 25_000);
         }
       }
     });
@@ -1027,9 +1027,10 @@ describe('Workshop Tavern iframe bridge', () => {
     await actionReceived;
     await vi.advanceTimersByTimeAsync(20_000);
     expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(99_999);
+    await vi.advanceTimersByTimeAsync(9_999);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
 
     await expect(first).resolves.toMatchObject({
       operation,
@@ -1037,7 +1038,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     const retry = performAction();
     await vi.waitFor(() => expect(actionRequests).toBe(2));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(25_000);
     await expect(retry).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
     });
@@ -1433,7 +1434,7 @@ describe('Workshop Tavern iframe bridge', () => {
       settled = true;
     });
     await vi.waitFor(() => expect(states).toEqual(['preflight']));
-    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(settled).toBe(false);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1707,9 +1708,10 @@ describe('Workshop Tavern iframe bridge', () => {
     await applyReceived;
     await vi.advanceTimersByTimeAsync(20_000);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
-    await vi.advanceTimersByTimeAsync(279_999);
+    await vi.advanceTimersByTimeAsync(9_999);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
     await vi.advanceTimersByTimeAsync(1);
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'invalidated' });
 
     const error = await outcome;
     expect(error).toMatchObject({
