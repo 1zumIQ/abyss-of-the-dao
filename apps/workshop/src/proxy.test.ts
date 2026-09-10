@@ -92,8 +92,8 @@ describe('Workshop access Proxy coverage', () => {
 
   it.each([
     ['/workshop', 'GET', 'user'],
-    ['/workshop/authoring-guide.md', 'GET', 'user'],
-    ['/workshop/mvu-fields.md', 'GET', 'user'],
+    ['/workshop/authoring-guide.md', 'GET', 'public-reference-read'],
+    ['/workshop/mvu-fields.md', 'GET', 'public-reference-read'],
     ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
@@ -426,6 +426,45 @@ describe('registered artifact consumer ingress', () => {
     }));
     expect(response.status).toBe(401);
     expect(response.headers.get('x-middleware-next')).toBeNull();
+  });
+});
+
+describe('public authoring references', () => {
+  for (const pathname of ['/workshop/authoring-guide.md', '/workshop/mvu-fields.md']) {
+    it.each(['GET', 'HEAD'])(`admits anonymous %s ${pathname} without Auth or flag I/O`, async (method) => {
+      const proxy = createWorkshopAccessProxy({
+        environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+        readAccess: async () => { throw new Error('Reference reads must not depend on authentication'); },
+      });
+      const response = await proxy(workshopRequest(`${pathname}?source=agent`, { method }));
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+      expect(isRewrite(response)).toBe(false);
+      expect(response.headers.get('set-cookie')).toBeNull();
+    });
+
+    it.each([undefined, 'false', 'TRUE'])(`keeps ${pathname} closed when zone enable is %s`, async (enabled) => {
+      const proxy = createWorkshopAccessProxy({
+        environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: enabled },
+        readAccess: async () => { throw new Error('Disabled zone must not read access'); },
+      });
+      const response = await proxy(workshopRequest(pathname));
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+    });
+  }
+
+  it.each([
+    ['/workshop/authoring-guide.md', 'POST'],
+    ['/workshop/mvu-fields.md', 'POST'],
+    ['/workshop/private.md', 'GET'],
+    ['/workshop/mvu-fields.md/private', 'GET'],
+    ['/workshop/authoring-guide.md.bak', 'GET'],
+    ['/workshop/api/drafts/example/readme', 'GET'],
+  ])('keeps %s %s protected', async (pathname, method) => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, { method }));
+    expect(response.headers.get('x-middleware-next')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 });
 
