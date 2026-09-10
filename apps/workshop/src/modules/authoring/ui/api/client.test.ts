@@ -73,8 +73,8 @@ describe('Workshop authoring failure presentation', () => {
     ['MUTABLE_DRAFT_QUOTA_EXCEEDED', '未发布内容额度'],
     ['PRIVATE_BLOB_QUOTA_EXCEEDED', '图片空间'],
     ['SOURCE_SIZE_EXCEEDED', '原始图片文件'],
-    ['NORMALIZED_SIZE_EXCEEDED', '规范化后的文件'],
-    ['NORMALIZATION_FAILED', '服务端未能完成图片规范化'],
+    ['NORMALIZED_SIZE_EXCEEDED', '降低图片分辨率'],
+    ['NORMALIZATION_FAILED', '图片处理未完成'],
     ['NORMALIZATION_PROVIDER_UNAVAILABLE', '图片处理服务暂时不可用'],
   ])('distinguishes the %s authoring failure', (code, visibleGuidance) => {
     expect(presentWorkshopAuthoringFailure(
