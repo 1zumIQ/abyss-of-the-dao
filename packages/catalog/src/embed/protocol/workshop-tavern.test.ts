@@ -15,6 +15,7 @@ import {
   encodeWorkshopTavernSnapshotBytesV2,
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytesV4,
+  encodeWorkshopTavernSnapshotBytesV5,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
@@ -240,16 +241,19 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
       diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
         candidates: [{ ...ownership.candidates[0], body: 'private' }] } }] })).toThrow();
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(4);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(5);
+    const v5Bytes = encodeWorkshopTavernSnapshotBytesV5(withEvidence);
+    expect(JSON.parse(new TextDecoder().decode(v5Bytes)).schemaVersion).toBe(5);
+    expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withEvidence);
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 5, data: currentSnapshot }),
+      JSON.stringify({ schemaVersion: 6, data: currentSnapshot }),
     ))).toThrow();
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
     ))).toThrow('not canonical');
   });
 
-  it('writes host messages as V4 while reading the shipped V1/V2/V3 envelopes', () => {
+  it('writes host messages as V5 while reading the shipped V1/V2/V3/V4 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -260,16 +264,16 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(4);
-    expect(current.schemaVersion).toBe(4);
-    for (const schemaVersion of [1, 2, 3, 4]) {
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(5);
+    expect(current.schemaVersion).toBe(5);
+    for (const schemaVersion of [1, 2, 3, 4, 5]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 5,
+      schemaVersion: 6,
       data,
     }).success).toBe(false);
   });

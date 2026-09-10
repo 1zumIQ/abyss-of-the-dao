@@ -3,7 +3,7 @@ import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createSillyTavernWorkshopAdapter,
@@ -67,7 +67,7 @@ function persistedWorldbookEntry(
 }
 
 function createTavern(fixtureOptions: Readonly<{
-  beforeResponse?: (pathname: string) => Promise<void>;
+  beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;
   presetApiAvailable?: boolean;
   charLore?: readonly unknown[];
   settings?: string;
@@ -150,7 +150,7 @@ function createTavern(fixtureOptions: Readonly<{
         throw new Error(`Unexpected request: ${pathname}`);
       }
       const response = structuredClone(payload);
-      await fixtureOptions.beforeResponse?.(pathname);
+      await fixtureOptions.beforeResponse?.(pathname, body);
       return { ok: true, json: async () => response };
     },
     eventOn: () => undefined,
@@ -286,6 +286,179 @@ describe('Workshop Tavern capture read scope', () => {
     await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
       bindings: { primary: 'First', additional: ['First', 'Second'] },
     });
+  });
+
+  it('reads current bindings through an unrelated settings archive larger than 16 MiB', async () => {
+    const tavern = createTavern({ settings: JSON.stringify({
+      extension_settings: { archive: 'x'.repeat(16 * 1024 * 1024) },
+      world_info_settings: { world_info: {
+        unrelated: { extension: 'preserved by Tavern' },
+        charLore: [{ name: 'character', extraBooks: ['First', 'Second'] }],
+      } },
+    }) });
+
+    await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
+      bindings: { primary: 'First', additional: ['First', 'Second'] },
+    });
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('reads current bindings after more than 4096 unrelated character records', async () => {
+    const tavern = createTavern({ charLore: [
+      ...Array.from({ length: 4_097 }, (_, index) => ({
+        name: `other-character-${index}`, extraBooks: null,
+      })),
+      { name: 'character', extraBooks: ['First', 'Second'] },
+    ] });
+
+    await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
+      bindings: { primary: 'First', additional: ['First', 'Second'] },
+    });
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('reads up to 1024 current additional bindings without losing their order', async () => {
+    const tavern = createTavern();
+    const names = Array.from({ length: 1_024 }, (_, index) => `Additional ${index}`);
+    tavern.state.additional = names;
+    tavern.memory.additional = [...names];
+    for (const name of names) {
+      tavern.state.worldbooks.set(name, { entries: {}, hostOnly: { revision: 1 } });
+    }
+
+    const scan = await tavern.adapter.createReadScope().scanOwnership();
+
+    expect(scan.bindings.additional).toEqual(names);
+    expect(scan.ownershipWorldbooks.map(({ name }) => name)).toEqual(names);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it.each([
+    ['too many current bindings', Array.from({ length: 1_025 }, (_, index) => `Additional ${index}`)],
+    ['empty name', ['']],
+    ['control character in name', ['Worldbook\u0000']],
+    ['duplicate name', ['First', 'First']],
+  ] as const)('rejects %s without weakening the current target boundary', async (_label, additional) => {
+    const tavern = createTavern();
+    tavern.state.additional = [...additional];
+    tavern.memory.additional = [...additional];
+
+    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings' },
+    });
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('discovers ownership evidence beyond the old 4096 worldbook inventory limit', async () => {
+    const tavern = createTavern();
+    for (let index = 0; index < 4_096; index += 1) {
+      tavern.state.worldbooks.set(`Unrelated ${index}`, {
+        entries: {}, hostOnly: { revision: 1 },
+      });
+    }
+    const control = createWorkshopTavernControlEntry('binding', 7, {
+      kind: 'character-binding',
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      characterId: 'character.png',
+    });
+    tavern.state.worldbooks.set('Last renamed installation', {
+      entries: { control: persistedWorldbookEntry({
+        uid: control.uid, comment: control.name, extra: control.extra,
+        disable: true, content: '', probability: 0,
+        excludeRecursion: true, preventRecursion: true,
+      }) },
+      hostOnly: { revision: 1 },
+    });
+
+    const scan = await tavern.adapter.createReadScope().scanOwnership();
+
+    expect(scan.worldbookNames).toEqual([...tavern.state.worldbooks.keys()]);
+    expect(scan.ownershipWorldbooks.at(-1)).toMatchObject({
+      name: 'Last renamed installation',
+      controls: [{ kind: 'binding', status: 'valid', entry: { uid: 7 } }],
+    });
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('overlaps at most four ownership reads and retains input order after out-of-order responses', async () => {
+    const names = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
+    const pending = new Map<string, () => void>();
+    const completed: string[] = [];
+    let active = 0;
+    let maximumActive = 0;
+    let released = false;
+    const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+      if (pathname !== '/api/worldinfo/get') return;
+      const name = String(body.name);
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      if (!released) await new Promise<void>((resolve) => { pending.set(name, resolve); });
+      active -= 1;
+      completed.push(name);
+    } });
+    tavern.state.additional = names;
+    tavern.memory.additional = [...names];
+    for (const name of names) {
+      tavern.state.worldbooks.set(name, { entries: {}, hostOnly: { revision: 1 } });
+    }
+    const scan = tavern.adapter.createReadScope().scanOwnership();
+    try {
+      await vi.waitFor(() => expect(pending.size).toBe(4), { timeout: 500 });
+      expect(maximumActive).toBeLessThanOrEqual(4);
+    } finally {
+      released = true;
+      for (const release of [...pending.values()].reverse()) release();
+    }
+
+    expect((await scan).ownershipWorldbooks.map(({ name }) => name)).toEqual(names);
+    expect(completed.slice(0, 4)).toEqual(names.slice(0, 4).reverse());
+    expect(new Set(completed)).toEqual(new Set(names));
+    expect(maximumActive).toBeGreaterThan(1);
+    expect(maximumActive).toBeLessThanOrEqual(4);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it.each(['request failure', 'malformed outer structure'])(
+    'fails closed for an unbound book with %s during concurrent discovery', async (failure) => {
+      const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+        if (failure === 'request failure'
+          && pathname === '/api/worldinfo/get' && body.name === 'Unbound') {
+          throw new Error('Persisted worldbook request failed');
+        }
+      } });
+      tavern.state.worldbooks.set('Unbound', {
+        entries: failure === 'malformed outer structure' ? null as never : {},
+        hostOnly: { revision: 1 },
+      });
+
+      await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+        diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+      });
+      expect(tavern.writes).toEqual([]);
+    },
+  );
+
+  it('allows a persisted host read to finish after the old 20 second deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const tavern = createTavern({ beforeResponse: async (pathname) => {
+        if (pathname === '/api/worldinfo/get') {
+          await new Promise((resolve) => setTimeout(resolve, 25_000));
+        }
+      } });
+      const result = Promise.allSettled([tavern.adapter.createReadScope().scanOwnership()]);
+
+      await vi.advanceTimersByTimeAsync(25_000);
+
+      expect(await result).toEqual([{
+        status: 'fulfilled', value: expect.objectContaining({
+          worldbookNames: ['First', 'Second'],
+        }),
+      }]);
+      expect(tavern.writes).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lists worldbooks without decoding unrelated settings JSON', async () => {

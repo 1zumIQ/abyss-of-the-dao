@@ -1,5 +1,7 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  WORKSHOP_TAVERN_READ_LIMITS,
+  WORKSHOP_TAVERN_OPERATION_TIMEOUTS,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
@@ -23,7 +25,7 @@ import {
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
-const HOST_OPERATION_TIMEOUT_MS = 20_000;
+const OWNERSHIP_READ_CONCURRENCY = 4;
 const HOST_MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const HOST_MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
@@ -39,7 +41,7 @@ const worldbookNameSchema = z.string()
 export const workshopTavernCharacterBindingsSchema = z.strictObject({
   primary: worldbookNameSchema.nullable(),
   additional: z.array(worldbookNameSchema)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks)
+    .max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks)
     .refine((names) => new Set(names).size === names.length),
 });
 const characterSessionIndexSchema = z.union([
@@ -53,7 +55,7 @@ const characterRegexTargetSchema = z.object({
 const characterRegexCaptureSchema = z.object({
   target: characterRegexTargetSchema,
   rawRegexes: z.array(z.unknown())
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
 });
 const worldbookSnapshotSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('absent') }),
@@ -61,7 +63,7 @@ const worldbookSnapshotSchema = z.discriminatedUnion('status', [
     status: z.literal('present'),
     raw: z.unknown(),
     entries: z.array(z.unknown())
-      .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+      .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   }),
 ]);
 export type WorkshopTavernCharacterBindings = z.infer<
@@ -586,7 +588,7 @@ async function readRegexCollection(
     { stage: 'content-projection', field },
     async () => {
       const rawRegexes = z.array(z.unknown())
-        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+        .max(WORKSHOP_TAVERN_READ_LIMITS.entries)
         .parse(await withDeadline(operation()));
       return Object.freeze(rawRegexes.map((regex) => normalizeCharacterRegex(
         regex,
@@ -695,7 +697,7 @@ async function withDeadline<Value>(
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error('SillyTavern host operation timed out')),
-          HOST_OPERATION_TIMEOUT_MS,
+          WORKSHOP_TAVERN_OPERATION_TIMEOUTS.host,
         );
       }),
     ]);
@@ -780,7 +782,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-names' },
           async () => z.array(worldbookNameSchema)
-            .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+            .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
             .parse(await withDeadline(host.getWorldbookNames())),
         ),
       ]);
@@ -811,64 +813,75 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
       let entryCount = 0;
       let controlWorldbookCount = 0;
       const ownershipWorldbooks: WorkshopTavernOwnershipWorldbookScan[] = [];
-      for (const name of uniqueNames) {
-        const rawEntries = await withDiagnostic(
-          { stage: 'ownership-scan', field: 'worldbook-control-entry' },
-          async () => z.array(z.unknown()).parse(
-            await withDeadline(host.getWorldbook(name, { scope: 'ownership' })),
-          ),
-        );
-        // Older bridges ignore the scope and still return ordinary entries.
-        const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
-        entryCount += rawControls.length;
-        if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
-          throw new WorkshopTavernAdapterError({
-            stage: 'ownership-scan',
-            field: 'worldbook-control-entry',
-          });
-        }
-        if (rawControls.length > 0) {
-          controlWorldbookCount += 1;
-          if (
-            controlWorldbookCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks
-            || duplicateNames.has(name)
-          ) {
+      for (let offset = 0; offset < uniqueNames.length; offset += OWNERSHIP_READ_CONCURRENCY) {
+        // Settle a bounded batch before consuming results in discovery order.
+        // A later fast failure must not hide earlier ownership evidence/errors.
+        const batch = await Promise.allSettled(uniqueNames
+          .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
+          .map(async (name) => ({
+            name,
+            rawEntries: await withDiagnostic(
+              { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+              async () => z.array(z.unknown()).parse(
+                await withDeadline(host.getWorldbook(name, { scope: 'ownership' })),
+              ),
+            ),
+          })));
+        for (const result of batch) {
+          if (result.status === 'rejected') throw result.reason;
+          const { name, rawEntries } = result.value;
+          // Older bridges ignore the scope and still return ordinary entries.
+          const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
+          entryCount += rawControls.length;
+          if (entryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
             throw new WorkshopTavernAdapterError({
-              stage: 'ownership-scan',
-              field: 'worldbook-names',
-            });
-          }
-        } else if (!retainedEmptyNames.has(name)) {
-          continue;
-        }
-        const controls: WorkshopTavernControlEntryScan[] = [];
-        for (const rawEntry of rawControls) {
-          const kind = controlEntryKind(rawEntry);
-          if (kind === null) continue;
-          try {
-            const entry = normalizeWorldbookEntry(rawEntry, {
               stage: 'ownership-scan',
               field: 'worldbook-control-entry',
             });
-            const strictEntry: Record<string, unknown> = { ...entry };
-            delete strictEntry.extra;
-            if (!workshopTavernWorldbookEntrySchemaV2.safeParse(strictEntry).success) {
-              controls.push({ kind, status: 'invalid' });
-              continue;
-            }
-            controls.push({
-              kind,
-              status: 'valid',
-              entry,
-            });
-          } catch {
-            controls.push({ kind, status: 'invalid' });
           }
+          if (rawControls.length > 0) {
+            controlWorldbookCount += 1;
+            if (
+              controlWorldbookCount > WORKSHOP_TAVERN_READ_LIMITS.worldbooks
+              || duplicateNames.has(name)
+            ) {
+              throw new WorkshopTavernAdapterError({
+                stage: 'ownership-scan',
+                field: 'worldbook-names',
+              });
+            }
+          } else if (!retainedEmptyNames.has(name)) {
+            continue;
+          }
+          const controls: WorkshopTavernControlEntryScan[] = [];
+          for (const rawEntry of rawControls) {
+            const kind = controlEntryKind(rawEntry);
+            if (kind === null) continue;
+            try {
+              const entry = normalizeWorldbookEntry(rawEntry, {
+                stage: 'ownership-scan',
+                field: 'worldbook-control-entry',
+              });
+              const strictEntry: Record<string, unknown> = { ...entry };
+              delete strictEntry.extra;
+              if (!workshopTavernWorldbookEntrySchemaV2.safeParse(strictEntry).success) {
+                controls.push({ kind, status: 'invalid' });
+                continue;
+              }
+              controls.push({
+                kind,
+                status: 'valid',
+                entry,
+              });
+            } catch {
+              controls.push({ kind, status: 'invalid' });
+            }
+          }
+          ownershipWorldbooks.push(Object.freeze({
+            name,
+            controls: Object.freeze(controls),
+          }));
         }
-        ownershipWorldbooks.push(Object.freeze({
-          name,
-          controls: Object.freeze(controls),
-        }));
       }
 
       return Object.freeze({

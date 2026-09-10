@@ -785,7 +785,10 @@ export class WorkshopPreviewWorkerRuntime {
       await this.#importSnapshot(
         request,
         actionEpoch,
-        createLocalSnapshotFromVerifiedWorkshopTavern(snapshot),
+        createLocalSnapshotFromVerifiedWorkshopTavern(
+          snapshot,
+          request.snapshotBytes.byteLength,
+        ),
       );
       return { kind: 'state' };
     }

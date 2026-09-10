@@ -968,7 +968,7 @@ describe('Workshop Tavern iframe bridge', () => {
     },
   );
 
-  it('reports a local action deadline as a typed timeout without poisoning the port', async () => {
+  it.each(['capture', 'prepare'] as const)('allows slow %s actions until their deadline without poisoning the port', async (operation) => {
     vi.useFakeTimers();
     const harness = createWindowHarness();
     const actions = [
@@ -981,15 +981,30 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
-    let captureRequests = 0;
+    let actionRequests = 0;
+    let receiveAction!: () => void;
+    const actionReceived = new Promise<void>((resolve) => { receiveAction = resolve; });
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       if (decoded.data.type === 'handshake') {
         channel.port2.postMessage(ready(decoded.data.actionId));
-      } else if (decoded.data.type === 'capture-snapshot') {
-        captureRequests += 1;
-        if (captureRequests === 2) {
-          channel.port2.postMessage(snapshot(decoded.data.actionId));
+      } else if (decoded.data.type === 'capture-snapshot' || decoded.data.type === 'prepare-apply') {
+        actionRequests += 1;
+        receiveAction();
+        if (actionRequests === 2) {
+          const response = operation === 'capture'
+            ? snapshot(decoded.data.actionId)
+            : workshopTavernHostMessageCodec.encode({
+              source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+              channelId,
+              sessionNonce,
+              type: 'prepared',
+              actionId: decoded.data.actionId,
+              snapshotId: 'snapshot_0123456789',
+              previewId: 'preview_0123456789',
+              planHash: 'a'.repeat(64),
+            });
+          setTimeout(() => channel.port2.postMessage(response), 30_000);
         }
       }
     });
@@ -1002,15 +1017,28 @@ describe('Workshop Tavern iframe bridge', () => {
     } as unknown as MessageEvent<unknown>);
     await waitForBridgeStatus(bridge, 'ready');
 
-    const first = bridge.captureSnapshot().catch((reason: unknown) => reason);
-    await vi.waitFor(() => expect(captureRequests).toBe(1));
+    const performAction = () => operation === 'capture'
+      ? bridge.captureSnapshot()
+      : bridge.prepareApply(plan(), registrySnapshot(), []);
+    let settled = false;
+    const first = performAction().catch((reason: unknown) => reason).finally(() => {
+      settled = true;
+    });
+    await actionReceived;
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(99_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
 
     await expect(first).resolves.toMatchObject({
-      operation: 'capture',
+      operation,
       reason: 'timeout',
     });
-    await expect(bridge.captureSnapshot()).resolves.toMatchObject({
+    const retry = performAction();
+    await vi.waitFor(() => expect(actionRequests).toBe(2));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(retry).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
     });
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1405,7 +1433,7 @@ describe('Workshop Tavern iframe bridge', () => {
       settled = true;
     });
     await vi.waitFor(() => expect(states).toEqual(['preflight']));
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(300_000);
 
     expect(settled).toBe(false);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1678,6 +1706,10 @@ describe('Workshop Tavern iframe bridge', () => {
     ).catch((error: unknown) => error);
     await applyReceived;
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+    await vi.advanceTimersByTimeAsync(279_999);
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+    await vi.advanceTimersByTimeAsync(1);
 
     const error = await outcome;
     expect(error).toMatchObject({

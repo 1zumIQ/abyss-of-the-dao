@@ -113,11 +113,15 @@ export type LocalCardProjectionV1 = Readonly<{
   regexes: readonly LocalRegexProjectionV1[];
 }>;
 
-export type LocalSnapshotResourceUsageV1 = LocalJsonResourceUsage & Readonly<{
-  worldbookEntries: number;
-  regexEntries: number;
-  localEntries: number;
-}>;
+export type LocalSnapshotResourceUsageV1 =
+  Pick<LocalJsonResourceUsage, 'utf8Bytes'>
+  // Only file inputs inspect arbitrary JSON depth, nodes, and string sizes.
+  & Partial<Omit<LocalJsonResourceUsage, 'utf8Bytes'>>
+  & Readonly<{
+    worldbookEntries: number;
+    regexEntries: number;
+    localEntries: number;
+  }>;
 
 export type LocalSnapshotEnvironmentV1 = Readonly<{
   runtime: WorkshopTavernEnvironmentV1['runtime'];

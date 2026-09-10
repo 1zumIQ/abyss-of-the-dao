@@ -1,4 +1,5 @@
 import {
+  encodeWorkshopTavernSnapshotBytesV5,
   normalizeWorkshopTavernSnapshot,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV2,
@@ -7,9 +8,7 @@ import {
   type WorkshopTavernSnapshotV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { decodeBoundedLocalJsonBytes, type LocalJsonObject } from './bounded-json';
-import { LocalSnapshotDecodeError } from './errors';
-import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
+import type { LocalJsonObject } from './bounded-json';
 import type {
   LocalCardProjectionV1,
   LocalExternalRegexV1,
@@ -21,8 +20,6 @@ import { resolveLocalRegexEffectiveEnabledV1 } from './local-snapshot';
 import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
 } from './tavern-content-compatibility';
-
-const textEncoder = new TextEncoder();
 
 function freezeTree<Value>(value: Value): Readonly<Value> {
   if (typeof value !== 'object' || value === null) return value;
@@ -128,7 +125,8 @@ export function createLocalSnapshotFromWorkshopTavern(
   input: unknown,
 ): LocalSnapshotV1 {
   const snapshot = normalizeWorkshopTavernSnapshot(input);
-  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot);
+  const bytes = encodeWorkshopTavernSnapshotBytesV5(snapshot);
+  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, bytes.byteLength);
 }
 
 /**
@@ -138,28 +136,11 @@ export function createLocalSnapshotFromWorkshopTavern(
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
   snapshot: WorkshopTavernSnapshotV2,
+  transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = snapshot.worldbookEntries.length
     + snapshot.regexes.length
     + snapshot.externalRegexes.length;
-  if (localEntries > LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries) {
-    throw new LocalSnapshotDecodeError(
-      'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED',
-      'Tavern snapshot exceeds the combined entry limit',
-      {
-        resourceViolation: {
-          resource: 'local-entries',
-          limit: LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries,
-          actual: localEntries,
-          stage: 'json-structure',
-        },
-      },
-    );
-  }
-
-  const inspected = decodeBoundedLocalJsonBytes(
-    textEncoder.encode(JSON.stringify(snapshot)),
-  );
   const worldbookRecords = snapshot.worldbookEntries.map(({ entry }) => (
     toCompatibilityWorldbookRecord(entry)
   ));
@@ -205,7 +186,7 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
     raw,
     projection,
     resourceUsage: Object.freeze({
-      ...inspected.resourceUsage,
+      utf8Bytes: transferredBytes,
       worldbookEntries: snapshot.worldbookEntries.length,
       regexEntries: snapshot.regexes.length + snapshot.externalRegexes.length,
       localEntries,

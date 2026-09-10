@@ -261,6 +261,28 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
+  it('accepts Tavern transfers above the file cap and rejects transfers above 64 MiB', () => {
+    const request = {
+      kind: 'import-tavern-snapshot',
+      sessionRevision: 5,
+      actionId: 'large_tavern',
+      snapshotId: 'snapshot_0123456789',
+      snapshotBytes: new Uint8Array(16 * 1_024 * 1_024 + 1),
+    } as const;
+    const decoded = decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
+      data: request,
+    });
+    if (decoded.kind !== 'import-tavern-snapshot') {
+      throw new TypeError('Expected Tavern snapshot request');
+    }
+    expect(decoded.snapshotBytes).toBe(request.snapshotBytes);
+    expect(() => decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
+      data: { ...request, snapshotBytes: new Uint8Array(64 * 1_024 * 1_024 + 1) },
+    })).toThrow();
+  });
+
   it('round-trips actual verification and direct local-edit actions', () => {
     const actions = [
       {
