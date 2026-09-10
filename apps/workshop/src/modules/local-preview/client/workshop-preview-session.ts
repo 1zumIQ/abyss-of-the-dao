@@ -5,7 +5,9 @@ import type {
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
+import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@/modules/local-preview/domain/bounded-json';
+import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import {
   WorkshopRegistrySnapshotUnavailableError,
@@ -25,6 +27,7 @@ import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   mapWorkshopPreviewWorkerErrorCodeToFailure,
+  mapLocalSnapshotDecodeErrorToWorkerFailure,
   workshopPreviewWorkerCurrentViewStateSchema,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
@@ -526,23 +529,18 @@ export class WorkshopPreviewSession {
     file: WorkshopPreviewCardFile,
   ): Promise<WorkshopPreviewWorkerViewState> {
     const importGeneration = this.#supersedePendingCardImports();
-    if (
-      !Number.isSafeInteger(file.size)
-      || file.size < 0
-      || file.size > LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes
-    ) {
-      throw new WorkshopPreviewWorkerActionError(
-        workerFailureFromErrorCode('CARD_INVALID'),
-      );
-    }
     this.#ensureLifecycleRegistered();
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    this.#assertCardImportCurrent(importGeneration);
-    if (bytes.byteLength !== file.size) {
-      throw new WorkshopPreviewWorkerActionError(
-        workerFailureFromErrorCode('CARD_INVALID'),
-      );
+    let bytes: Uint8Array;
+    try {
+      bytes = await readLocalJsonFileBytes(file);
+    } catch (error) {
+      this.#assertCardImportCurrent(importGeneration);
+      if (!isLocalSnapshotDecodeError(error)) throw error;
+      const failure = new WorkshopPreviewWorkerActionError(mapLocalSnapshotDecodeErrorToWorkerFailure(error), { cause: error });
+      failure.failureId = reportCaughtWorkshopBrowserFailure(failure, { subsystem: 'local-preview', operation: 'read card file' });
+      throw failure;
     }
+    this.#assertCardImportCurrent(importGeneration);
     await this.#prepareImport();
     this.#assertCardImportCurrent(importGeneration);
     const state = await this.#dispatch({ kind: 'import-card', cardBytes: bytes });
@@ -559,13 +557,13 @@ export class WorkshopPreviewSession {
     cardBytes: Uint8Array,
   ): Promise<WorkshopPreviewWorkerViewState> {
     const importGeneration = this.#supersedePendingCardImports();
-    if (
-      !(cardBytes instanceof Uint8Array)
-      || cardBytes.byteLength > LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes
-    ) {
-      throw new WorkshopPreviewWorkerActionError(
-        workerFailureFromErrorCode('CARD_INVALID'),
-      );
+    try {
+      assertLocalJsonInputBytes(cardBytes);
+    } catch (error) {
+      if (!isLocalSnapshotDecodeError(error)) throw error;
+      const failure = new WorkshopPreviewWorkerActionError(mapLocalSnapshotDecodeErrorToWorkerFailure(error), { cause: error });
+      failure.failureId = reportCaughtWorkshopBrowserFailure(failure, { subsystem: 'local-preview', operation: 'read card bytes' });
+      throw failure;
     }
     const ownedBytes = Uint8Array.from(cardBytes);
     await this.#prepareImport();

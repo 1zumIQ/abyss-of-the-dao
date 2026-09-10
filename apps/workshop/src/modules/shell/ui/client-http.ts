@@ -1,6 +1,7 @@
 'use client';
 
 import { z } from 'zod';
+import { readWorkshopFailureId } from '@/platform/observability/support';
 
 export const WORKSHOP_MUTATION_HTTP_SCHEMA_VERSION = 1 as const;
 
@@ -22,6 +23,7 @@ export class WorkshopMutationError extends Error {
     readonly status: number | null = null,
     readonly code: string | null = null,
     readonly outcomeUnknown = false,
+    readonly failureId: string | null = null,
   ) {
     super(message);
     this.name = 'WorkshopMutationError';
@@ -121,6 +123,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
       response.status,
       null,
       outcomeUnknown,
+      readWorkshopFailureId(response.headers),
     );
   }
 
@@ -138,6 +141,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
       response.status,
       error.success ? error.data.data.code ?? null : null,
       outcomeUnknown,
+      readWorkshopFailureId(response.headers),
     );
   }
 
@@ -148,6 +152,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
       response.status,
       null,
       true,
+      readWorkshopFailureId(response.headers),
     );
   }
   return parsed.data;

@@ -1259,194 +1259,207 @@ async function mutateWorkshopCharacterRegexes(
   sourceWindow: Window,
   input: unknown,
 ): Promise<void> {
-  const mutation = parseCharacterRegexMutation(input);
-  const initialState = getCurrentCharacterRegexState(sourceWindow);
-  const {
-    context,
-    characterId,
-    avatar,
-    character,
-    regexes,
-  } = initialState;
-  if (
-    !Object.is(characterId, mutation.target.sessionIndex)
-    || avatar !== mutation.target.avatar
-    || !sameHostValue(regexes, mutation.expectedRawRegexes)
-  ) {
-    throwMutationConflict('Workshop character Regex mutation is incompatible');
-  }
-  const nextRaw = cloneHostValue(sourceWindow, regexes);
-  const currentRaw: (Record<string, unknown> & { id: string })[] = [];
-  for (const raw of nextRaw) {
-    if (!isRecord(raw) || typeof raw.id !== 'string') {
-      throw new TypeError('SillyTavern character Regex data is incompatible');
-    }
-    currentRaw.push({ ...raw, id: raw.id });
-  }
-
-  const removedIds = new Set(mutation.removals.map(({ id }) => id));
-  for (const removal of mutation.removals) {
-    const matches = currentRaw.filter((raw) => (
-      raw.id === removal.id || raw.scriptName === removal.scriptName
-    ));
+  let submitted = false;
+  try {
+    const mutation = parseCharacterRegexMutation(input);
+    const initialState = getCurrentCharacterRegexState(sourceWindow);
+    const {
+      context,
+      characterId,
+      avatar,
+      character,
+      regexes,
+    } = initialState;
     if (
-      matches.length !== 1
-      || matches[0]!.id !== removal.id
-      || matches[0]!.scriptName !== removal.scriptName
-      || !sameHostValue(matches[0], removal.expected)
+      !Object.is(characterId, mutation.target.sessionIndex)
+      || avatar !== mutation.target.avatar
+      || !sameHostValue(regexes, mutation.expectedRawRegexes)
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-  }
-  const retainedRaw = currentRaw.filter((raw) => (
-    !removedIds.has(raw.id)
-  ));
-  for (const update of mutation.updates) {
-    const indexes = retainedRaw.flatMap((raw, index) => (
-      raw.id === update.id
-        || raw.scriptName === (update.expectedScriptName ?? update.scriptName)
-        ? [index]
-        : []
-    ));
-    if (indexes.length > 1) {
-      throwMutationConflict('Workshop character Regex mutation is incompatible');
+    const nextRaw = cloneHostValue(sourceWindow, regexes);
+    const currentRaw: (Record<string, unknown> & { id: string })[] = [];
+    for (const raw of nextRaw) {
+      if (!isRecord(raw) || typeof raw.id !== 'string') {
+        throw new TypeError('SillyTavern character Regex data is incompatible');
+      }
+      currentRaw.push({ ...raw, id: raw.id });
     }
-    const index = indexes[0] ?? -1;
-    const fields = cloneHostValue(sourceWindow, update.fields);
-    const existing = retainedRaw[index];
-    if (update.expected === null) {
+
+    const removedIds = new Set(mutation.removals.map(({ id }) => id));
+    for (const removal of mutation.removals) {
+      const matches = currentRaw.filter((raw) => (
+        raw.id === removal.id || raw.scriptName === removal.scriptName
+      ));
       if (
-        existing !== undefined
-        || retainedRaw.some((raw) => raw.scriptName === update.scriptName)
+        matches.length !== 1
+        || matches[0]!.id !== removal.id
+        || matches[0]!.scriptName !== removal.scriptName
+        || !sameHostValue(matches[0], removal.expected)
       ) {
         throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
-    } else if (
-      existing === undefined
-      || existing.id !== update.id
-      || existing.scriptName !== update.expectedScriptName
-      || !sameHostValue(existing, update.expected)
-    ) {
-      throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    if (update.mode === 'merge') {
-      if (existing === undefined) {
+    const retainedRaw = currentRaw.filter((raw) => (
+      !removedIds.has(raw.id)
+    ));
+    for (const update of mutation.updates) {
+      const indexes = retainedRaw.flatMap((raw, index) => (
+        raw.id === update.id
+          || raw.scriptName === (update.expectedScriptName ?? update.scriptName)
+          ? [index]
+          : []
+      ));
+      if (indexes.length > 1) {
         throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
-      retainedRaw[index] = {
-        ...existing,
+      const index = indexes[0] ?? -1;
+      const fields = cloneHostValue(sourceWindow, update.fields);
+      const existing = retainedRaw[index];
+      if (update.expected === null) {
+        if (
+          existing !== undefined
+          || retainedRaw.some((raw) => raw.scriptName === update.scriptName)
+        ) {
+          throwMutationConflict('Workshop character Regex mutation is incompatible');
+        }
+      } else if (
+        existing === undefined
+        || existing.id !== update.id
+        || existing.scriptName !== update.expectedScriptName
+        || !sameHostValue(existing, update.expected)
+      ) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible');
+      }
+      if (update.mode === 'merge') {
+        if (existing === undefined) {
+          throwMutationConflict('Workshop character Regex mutation is incompatible');
+        }
+        retainedRaw[index] = {
+          ...existing,
+          ...fields,
+          id: update.id,
+          scriptName: update.scriptName,
+        };
+        continue;
+      }
+      const replacement = {
         ...fields,
         id: update.id,
         scriptName: update.scriptName,
       };
-      continue;
+      if (index < 0) {
+        retainedRaw.push(replacement);
+      } else {
+        retainedRaw[index] = replacement;
+      }
     }
-    const replacement = {
-      ...fields,
-      id: update.id,
-      scriptName: update.scriptName,
-    };
-    if (index < 0) {
-      retainedRaw.push(replacement);
-    } else {
-      retainedRaw[index] = replacement;
-    }
-  }
 
-  const orderedIds = new Set(mutation.managedOrderIds);
-  const orderedRegexes = new Map(retainedRaw.flatMap((raw) => (
-    orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
-  )));
-  if (orderedRegexes.size !== orderedIds.size) {
-    throwMutationConflict('Workshop character Regex mutation is incompatible');
-  }
-  let orderIndex = 0;
-  const orderedRaw = retainedRaw.map((raw) => {
-    if (!orderedIds.has(raw.id)) return raw;
-    const id = mutation.managedOrderIds[orderIndex++];
-    const ordered = id === undefined ? undefined : orderedRegexes.get(id);
-    if (ordered === undefined) {
+    const orderedIds = new Set(mutation.managedOrderIds);
+    const orderedRegexes = new Map(retainedRaw.flatMap((raw) => (
+      orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
+    )));
+    if (orderedRegexes.size !== orderedIds.size) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    return ordered;
-  });
-  const persistedOrderedRaw = toPersistedJsonValue(
-    orderedRaw,
-    'SillyTavern character Regex data is incompatible',
-  );
-  if (!Array.isArray(persistedOrderedRaw)) {
-    throw new TypeError('SillyTavern character Regex data is incompatible');
-  }
+    let orderIndex = 0;
+    const orderedRaw = retainedRaw.map((raw) => {
+      if (!orderedIds.has(raw.id)) return raw;
+      const id = mutation.managedOrderIds[orderIndex++];
+      const ordered = id === undefined ? undefined : orderedRegexes.get(id);
+      if (ordered === undefined) {
+        throwMutationConflict('Workshop character Regex mutation is incompatible');
+      }
+      return ordered;
+    });
+    const persistedOrderedRaw = toPersistedJsonValue(
+      orderedRaw,
+      'SillyTavern character Regex data is incompatible',
+    );
+    if (!Array.isArray(persistedOrderedRaw)) {
+      throw new TypeError('SillyTavern character Regex data is incompatible');
+    }
 
-  assertCurrentCharacterEditorCanMutate(character);
+    assertCurrentCharacterEditorCanMutate(character);
 
-  const persistedBefore = await readPersistedCharacterRegexes(
-    sourceWindow,
-    context,
-    mutation.target.avatar,
-  );
-  const expectedBefore = toPersistedJsonValue(
-    mutation.expectedRawRegexes,
-    'SillyTavern character persistence was not confirmed',
-  );
-  if (!sameHostValue(persistedBefore, expectedBefore)) {
-    throwMutationConflict('Workshop character Regex target changed');
-  }
+    const persistedBefore = await readPersistedCharacterRegexes(
+      sourceWindow,
+      context,
+      mutation.target.avatar,
+    );
+    const expectedBefore = toPersistedJsonValue(
+      mutation.expectedRawRegexes,
+      'SillyTavern character persistence was not confirmed',
+    );
+    if (!sameHostValue(persistedBefore, expectedBefore)) {
+      throwMutationConflict('Workshop character Regex target changed');
+    }
 
-  const writeState = getCurrentCharacterRegexState(sourceWindow);
-  if (
-    !Object.is(writeState.characterId, mutation.target.sessionIndex)
-    || writeState.avatar !== mutation.target.avatar
-    || !sameHostValue(writeState.regexes, mutation.expectedRawRegexes)
-  ) {
-    throwMutationConflict('Workshop character Regex mutation is incompatible');
+    const writeState = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(writeState.characterId, mutation.target.sessionIndex)
+      || writeState.avatar !== mutation.target.avatar
+      || !sameHostValue(writeState.regexes, mutation.expectedRawRegexes)
+    ) {
+      throwMutationConflict('Workshop character Regex mutation is incompatible');
+    }
+    const getOneCharacter = writeState.context.getOneCharacter;
+    const selectCharacterById = writeState.context.selectCharacterById;
+    const reloadCurrentChat = writeState.context.reloadCurrentChat;
+    if (
+      typeof getOneCharacter !== 'function'
+      || typeof selectCharacterById !== 'function'
+      || typeof reloadCurrentChat !== 'function'
+    ) {
+      throw new TypeError('SillyTavern character refresh is unavailable');
+    }
+    assertCurrentCharacterEditorCanMutate(writeState.character);
+    await postTavern(
+      sourceWindow,
+      writeState.context,
+      '/api/characters/merge-attributes',
+      {
+        avatar: mutation.target.avatar,
+        data: { extensions: { regex_scripts: persistedOrderedRaw } },
+      },
+      undefined,
+      () => { submitted = true; },
+    );
+    await confirmCharacterRegexPersistence(
+      sourceWindow,
+      writeState.context,
+      mutation.target.avatar,
+      persistedOrderedRaw,
+    );
+    await getOneCharacter.call(writeState.context, mutation.target.avatar);
+    const refreshedState = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(refreshedState.characterId, mutation.target.sessionIndex)
+      || refreshedState.avatar !== mutation.target.avatar
+      || !sameHostValue(refreshedState.regexes, persistedOrderedRaw)
+    ) {
+      throw new TypeError('SillyTavern character Regex state was not synchronized');
+    }
+    await selectCharacterById.call(
+      writeState.context,
+      mutation.target.sessionIndex,
+      { switchMenu: false },
+    );
+    await reloadCurrentChat.call(writeState.context);
+    confirmCurrentCharacterRegexState(
+      sourceWindow,
+      mutation.target,
+      persistedOrderedRaw,
+    );
+  } catch (error) {
+    if (submitted || (isRecord(error) && error.code === MUTATION_CONFLICT_CODE
+      && error.owner === MUTATION_CONFLICT_OWNER)) throw error;
+    // Only this owner knows that the persistence POST has not been invoked.
+    throw Object.assign(new TypeError('SillyTavern persistence was not confirmed', { cause: error }), {
+      code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+      owner: MUTATION_CONFLICT_OWNER,
+    });
   }
-  const getOneCharacter = writeState.context.getOneCharacter;
-  const selectCharacterById = writeState.context.selectCharacterById;
-  const reloadCurrentChat = writeState.context.reloadCurrentChat;
-  if (
-    typeof getOneCharacter !== 'function'
-    || typeof selectCharacterById !== 'function'
-    || typeof reloadCurrentChat !== 'function'
-  ) {
-    throw new TypeError('SillyTavern character refresh is unavailable');
-  }
-  assertCurrentCharacterEditorCanMutate(writeState.character);
-  await postTavern(
-    sourceWindow,
-    writeState.context,
-    '/api/characters/merge-attributes',
-    {
-      avatar: mutation.target.avatar,
-      data: { extensions: { regex_scripts: persistedOrderedRaw } },
-    },
-  );
-  await confirmCharacterRegexPersistence(
-    sourceWindow,
-    writeState.context,
-    mutation.target.avatar,
-    persistedOrderedRaw,
-  );
-  await getOneCharacter.call(writeState.context, mutation.target.avatar);
-  const refreshedState = getCurrentCharacterRegexState(sourceWindow);
-  if (
-    !Object.is(refreshedState.characterId, mutation.target.sessionIndex)
-    || refreshedState.avatar !== mutation.target.avatar
-    || !sameHostValue(refreshedState.regexes, persistedOrderedRaw)
-  ) {
-    throw new TypeError('SillyTavern character Regex state was not synchronized');
-  }
-  await selectCharacterById.call(
-    writeState.context,
-    mutation.target.sessionIndex,
-    { switchMenu: false },
-  );
-  await reloadCurrentChat.call(writeState.context);
-  confirmCurrentCharacterRegexState(
-    sourceWindow,
-    mutation.target,
-    persistedOrderedRaw,
-  );
 }
 
 async function setWorkshopWorldbookEntriesEnabled(

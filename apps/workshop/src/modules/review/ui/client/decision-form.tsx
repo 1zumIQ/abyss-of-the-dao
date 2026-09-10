@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
@@ -57,6 +58,20 @@ type PreparedReviewDecision = Readonly<{
   command: unknown;
 }>;
 
+function presentReviewDecisionFailure(error: unknown): string {
+  if (error instanceof WorkshopMutationError && !error.outcomeUnknown) {
+    switch (error.code) {
+      case 'REVIEW_OWNER_INELIGIBLE':
+        return 'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。';
+      case 'REVIEW_DEPENDENCY_INVALID':
+        return '这次提交的依赖已不满足发布要求，本次未能批准。请重新读取依赖检查结果，必要时驳回并请作者修订。';
+      case 'REVIEW_FEEDBACK_LOCATOR_INVALID':
+        return '反馈指向的内容或位置无效，本次审核决定未保存。请重新选择反馈目标并检查定位；也可以移除该条定位反馈，将问题写入整版驳回原因。';
+    }
+  }
+  return presentWorkshopMutationFailure(error, '审核决定未完成，请重新读取后重试');
+}
+
 export function ReviewDecisionForm({
   disabled = false,
   submissionId,
@@ -82,6 +97,7 @@ export function ReviewDecisionForm({
   >(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
+  const [failure, setFailure] = useState<WorkshopMutationError | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
@@ -130,6 +146,7 @@ export function ReviewDecisionForm({
     submissionPending.current = true;
     setPendingAction(action);
     setMessage(null);
+    setFailure(null);
     setRefreshFailed(false);
     const outcome = await executeReviewCommand(() => sendWorkshopMutation({
         pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
@@ -140,16 +157,8 @@ export function ReviewDecisionForm({
 
     if (outcome.status === 'failed') {
       submissionPending.current = false;
-      setMessage(
-        outcome.error instanceof WorkshopMutationError
-          && outcome.error.status === 409
-          && outcome.error.code === 'REVIEW_OWNER_INELIGIBLE'
-          ? 'MOD 作者当前没有发布资格，无法批准这次提交；仍可将其驳回。'
-          : presentWorkshopMutationFailure(
-              outcome.error,
-              '审核决定未完成，请重新读取后重试',
-            ),
-      );
+      setFailure(outcome.error instanceof WorkshopMutationError ? outcome.error : null);
+      setMessage(presentReviewDecisionFailure(outcome.error));
       return;
     }
 
@@ -195,6 +204,7 @@ export function ReviewDecisionForm({
     try {
       confirmationAction.current = 'approve';
       setMessage(null);
+      setFailure(null);
       setPrepared({
         action: 'approve',
         command: buildApproveCommand({
@@ -213,6 +223,7 @@ export function ReviewDecisionForm({
     try {
       confirmationAction.current = 'reject';
       setMessage(null);
+      setFailure(null);
       setPrepared({
         action: 'reject',
         command: buildRejectCommand({
@@ -376,6 +387,9 @@ export function ReviewDecisionForm({
 
         {message ? (
           <p aria-live="polite" className="c-review-message">{message}</p>
+        ) : null}
+        {failure ? (
+          <WorkshopFailureDetails failureId={failure.failureId} code={failure.code} operation="review_decision" />
         ) : null}
         {committedAction !== null && refreshFailed ? (
           <div className="c-review-actions">

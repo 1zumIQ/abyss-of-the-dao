@@ -479,8 +479,8 @@ adapter 创建后保留，不承担任何 identity。副世界书物理名称由
 > `extra.daoyuanWorkshopEntry` Envelope v1，完整身份仍与安装库存交叉验证。
 > ledger 当前写 Envelope v2、读 v1/v2；其 data 形状不变，v2 阻止旧 Scripts
 > 管理已迁移安装。读取不改名，下一次正常 apply 原位迁移，保留 UID 和当前正文。
-> Regex 保持五段名称。host/snapshot 当前写 Envelope v3，reader 保留历史版本；
-> 先扩展 Workshop reader 再发布 Scripts，旧页面/Worker 明确拒绝 v3。
+> Regex 保持五段名称。host/snapshot 当前写 Envelope v4，增加有界 ownership 诊断证据，reader 保留历史版本；
+> 先扩展 Workshop reader 再发布 Scripts，旧页面/Worker 需刷新。详见[错误反馈规格](../compose/spec/actionable-error-feedback.md)。
 > 具体生命周期与迁移验收见
 > [可读安装名称规格](../compose/spec/workshop-readable-installed-entry-names.md)。
 

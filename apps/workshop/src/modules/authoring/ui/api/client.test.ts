@@ -7,6 +7,7 @@ import {
 import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
+import { WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
 import { submitDraft } from './release';
 import {
   presentWorkshopAuthoringFailure,
@@ -19,6 +20,7 @@ import {
 } from '../state/draft-mutation-coordinator';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789a02';
 
 const validationIdentity = Object.freeze({
@@ -83,6 +85,49 @@ describe('Workshop authoring failure presentation', () => {
 });
 
 describe('Workshop authoring validation client', () => {
+  it.each([null, failureId, 'invalid diagnostic id'])(
+    'accepts an optional validated diagnostic header on a rejected submission: %s', async (header) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+        schemaVersion: 1, data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
+      }), { status: 422, headers: header ? { [WORKSHOP_FAILURE_ID_HEADER]: header } : {} }));
+      await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
+        name: 'WorkshopAuthoringApiError', code: 'SOURCE_BINDING_INVALID',
+        failureId: header === failureId ? failureId : null,
+      });
+    },
+  );
+
+  it.each([
+    [503, { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' } }],
+    [422, { schemaVersion: 2, data: { outcome: 'future' } }],
+    [200, { schemaVersion: 1, data: {} }],
+  ])('keeps unconfirmed HTTP %s outcomes uncertain with their diagnostic id', async (status, body) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), {
+      status, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId },
+    }));
+    await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
+      name: 'DraftMutationRequestError', uncertain: true, failureId,
+    });
+  });
+
+  it('retains diagnostics when reading an authoring section fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'private detail' },
+    }), { status: 503, headers: { [WORKSHOP_FAILURE_ID_HEADER]: failureId } }));
+    await expect(getBasicSection(draftId)).rejects.toMatchObject({ failureId, status: 503 });
+  });
+
+  it('keeps a rejected source binding distinct from an uncertain submission', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 1,
+      data: { code: 'SOURCE_BINDING_INVALID', message: 'private source detail' },
+    }), { status: 422 }));
+
+    await expect(submitDraft(draftId, 7)).rejects.toMatchObject({
+      name: 'WorkshopAuthoringApiError', status: 422, code: 'SOURCE_BINDING_INVALID',
+    });
+  });
+
   it.each([
     [
       422,
@@ -335,6 +380,11 @@ describe('Workshop authoring image upload preflight', () => {
 
     readonly upload = new EventTarget();
     readonly requestHeaders = new Headers();
+    readonly responseHeaders = new Headers();
+
+    getResponseHeader(name: string): string | null {
+      return this.responseHeaders.get(name);
+    }
     method = '';
     url = '';
     body: Document | XMLHttpRequestBodyInit | null = null;
@@ -496,6 +546,7 @@ describe('Workshop authoring image upload preflight', () => {
     vi.spyOn(Date, 'now').mockReturnValue(uploadStartedAt);
     installXhr((request) => {
       request.status = 422;
+      request.responseHeaders.set(WORKSHOP_FAILURE_ID_HEADER, failureId);
       request.response = {
         schemaVersion: 1,
         data: {
@@ -533,6 +584,7 @@ describe('Workshop authoring image upload preflight', () => {
       name: 'WorkshopAuthoringApiError',
       code: 'NORMALIZATION_FAILED',
       status: 422,
+      failureId,
     });
 
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))

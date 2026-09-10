@@ -97,17 +97,18 @@ describe('bounded local JSON decoder', () => {
       kind: 'input',
     });
     const secret = '/Users/private/secret-card.json';
+    const cause = new Error(`Could not read ${secret}`);
     const failure = await readBoundedLocalJsonFile({
       size: 1,
       arrayBuffer: async () => {
-        throw new Error(`Could not read ${secret}`);
+        throw cause;
       },
     }).catch((error: unknown) => error);
     expect(failure).toMatchObject({
       code: 'LOCAL_SNAPSHOT_FILE_READ_FAILED',
       kind: 'io',
     });
-    expect(failure).not.toHaveProperty('cause');
+    expect(failure).toHaveProperty('cause', cause);
     expect(JSON.stringify(failure)).not.toContain(secret);
   });
 

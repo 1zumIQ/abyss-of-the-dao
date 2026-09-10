@@ -206,7 +206,7 @@ export function presentAuthFailure(
           }
         : {
             severity: 'error',
-            message: '没能连接 Discord，请再试一次',
+            message: '登录未能完成，请稍后重新登录。',
             actions: ['restart-login'],
           };
     case 'storage-unavailable':

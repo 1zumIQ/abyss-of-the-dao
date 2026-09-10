@@ -5,7 +5,7 @@ export function presentWorkshopCryptoFailure(reason: WorkshopCryptoFailureReason
   if (reason === 'CRYPTO_OPERATION_FAILED') {
     return {
       title: '安全校验暂时无法完成',
-      description: '浏览器执行安全校验时发生异常。请重试；若仍然失败，请更新浏览器或使用其他浏览器打开。',
+      description: '执行安全校验时发生异常。请重试；若仍然失败，请提供诊断信息反馈问题。',
       retryable: true,
     } as const;
   }

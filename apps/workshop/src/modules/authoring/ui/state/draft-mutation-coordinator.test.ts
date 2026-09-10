@@ -1,3 +1,4 @@
+import { WorkshopAuthoringApiError } from '../api/request';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -31,6 +32,30 @@ function coordinatorWith(adapter: DraftSectionAdapter<SectionValue>) {
 }
 
 describe('DraftMutationCoordinator', () => {
+  it('preserves quota guidance and unsaved input without reconciling a rejected write', async () => {
+    const load = vi.fn();
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const save = vi.fn().mockRejectedValueOnce(new WorkshopAuthoringApiError(
+      413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage detail', failureId,
+    )).mockResolvedValue({ revision: 4, changed: true });
+    const coordinator = coordinatorWith({
+      load,
+      save,
+    });
+    coordinator.update('basic', { title: '尚未保存的标题' });
+    await expect(coordinator.flush('basic')).rejects.toMatchObject({ status: 413 });
+    expect(coordinator.read('basic')).toMatchObject({
+      state: 'error', value: { title: '尚未保存的标题' },
+      message: expect.stringContaining('未发布内容额度'),
+      code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED', failureId,
+    });
+    expect(coordinator.shouldWarnBeforeUnload()).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+    await coordinator.flush('basic');
+    expect(coordinator.read('basic')).toMatchObject({ state: 'clean', code: null, failureId: null });
+    expect(coordinator.shouldWarnBeforeUnload()).toBe(false);
+  });
+
   it('publishes only the section whose observable snapshot changed', () => {
     const adapter: DraftSectionAdapter<SectionValue> = {
       load: async () => ({ revision: 3, value: { title: '服务器内容' } }),
@@ -610,11 +635,13 @@ describe('DraftMutationCoordinator', () => {
     });
 
     await expect(coordinator.structural('basic', async () => {
-      throw new DraftMutationRequestError('连接中断', true);
+      throw new DraftMutationRequestError('连接中断', true, '01890d57-02d8-7cc1-98a1-123456789aff', 'SERVICE_UNAVAILABLE');
     })).rejects.toThrow(DraftMutationRequestError);
 
     expect(coordinator.getSnapshot()).toMatchObject({ revision: 3, blocked: false });
-    expect(coordinator.read<SectionValue>('basic')).toMatchObject({ state: 'error' });
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      state: 'error', code: 'SERVICE_UNAVAILABLE', failureId: '01890d57-02d8-7cc1-98a1-123456789aff',
+    });
   });
 
   it('blocks the revision chain when an uncertain structural request may have committed', async () => {

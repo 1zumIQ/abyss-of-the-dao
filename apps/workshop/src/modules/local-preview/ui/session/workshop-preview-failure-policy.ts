@@ -1,3 +1,5 @@
+import { localSnapshotDecodeErrorKindByCode, type LocalSnapshotDecodeErrorCode, type LocalSnapshotResourceViolation } from '@/modules/local-preview/domain/errors';
+
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
 
@@ -14,6 +16,7 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
+  type WorkshopPrivateArtifactReadStage,
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/workshop-preview-errors';
@@ -31,6 +34,12 @@ export type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];
 
 export type WorkshopPreviewUiErrorCode =
+  | `WORKSHOP_PRIVATE_ARTIFACT_${string}`
+  | LocalSnapshotDecodeErrorCode
+  | 'artifact-permission-denied'
+  | 'artifact-release-unavailable'
+  | 'artifact-rate-limited'
+  | 'artifact-download-expired'
   | 'preset-only-package'
   | 'card-invalid'
   | 'registry-unavailable'
@@ -47,6 +56,8 @@ export type WorkshopPreviewUiErrorCode =
   | 'tavern-baseline-refresh-required';
 
 export type WorkshopPreviewFailureStage =
+  | WorkshopPrivateArtifactReadStage
+  | LocalSnapshotResourceViolation['stage']
   | WorkshopPreviewBootstrapStage
   | WorkshopPreviewWorkerRuntimeStage
   | Extract<
@@ -56,6 +67,10 @@ export type WorkshopPreviewFailureStage =
 
 export type WorkshopPreviewUiError = Readonly<{
   code: WorkshopPreviewUiErrorCode;
+  failureId?: string | null;
+  status?: number | null;
+  retryAfterMilliseconds?: number | null;
+  resourceViolation?: LocalSnapshotResourceViolation;
   category: WorkshopPreviewFailureCategory;
   message: string;
   retryable: boolean;
@@ -99,7 +114,7 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     category: 'input',
-    message: '无法读取该角色卡，请检查文件后重试。',
+    message: '未能导入该角色卡，请确认文件完整，或从酒馆重新导出 JSON 文件后选择。',
     retryable: true,
     stage: null,
   }),
@@ -214,6 +229,9 @@ function withFailure(
     message?: string;
     retryable?: boolean;
     stage?: WorkshopPreviewFailureStage | null;
+    failureId?: string | null;
+    status?: number | null;
+    retryAfterMilliseconds?: number | null;
   }>,
 ): WorkshopPreviewUiError {
   return Object.freeze({ ...presentation, ...input });
@@ -225,6 +243,45 @@ function registryFailurePresentation(
   const presentation = presentWorkshopRegistryFailure(reason);
   return withFailure(WORKSHOP_PREVIEW_UI_ERRORS.registryUnavailable, {
     message: `${presentation.title}。${presentation.description}`,
+  });
+}
+
+const inputFailureMessages: Record<LocalSnapshotDecodeErrorCode, string> = {
+  LOCAL_SNAPSHOT_FILE_INVALID: '无法识别所选文件，请重新选择从酒馆导出的角色卡 JSON 文件。',
+  LOCAL_SNAPSHOT_FILE_READ_FAILED: '文件读取未完成，请确认文件仍可访问，然后重新选择文件。',
+  LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED: '角色卡文件过大，请减少内容后重新导出。',
+  LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED: '读取到的角色卡内容过大，请减少内容后重新导出。',
+  LOCAL_SNAPSHOT_INVALID_UTF8: '文件编码无法读取，请使用 UTF-8 编码保存，或从酒馆重新导出 JSON 文件。',
+  LOCAL_SNAPSHOT_INVALID_JSON: '文件不是完整有效的 JSON，或包含重复字段。请从酒馆重新导出角色卡后选择。',
+  LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED: '角色卡内容嵌套过深，请简化嵌套内容后重新导出。',
+  LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED: '角色卡内容过多，请精简不需要的内容后重新导出。',
+  LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED: '角色卡中的单段文本过长，请缩短文本后重新导出。',
+  LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED: '角色卡中的世界书和正则条目过多，请删减不需要的条目后重新导出。',
+  LOCAL_SNAPSHOT_CARD_INVALID: '文件内容不符合角色卡格式，请选择从酒馆导出的角色卡 JSON 文件。',
+};
+
+function inputFailurePresentation(
+  failure: Extract<WorkshopPreviewWorkerFailure, { category: 'input' }>,
+): WorkshopPreviewUiError {
+  if (!failure.reason) return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
+  const violation = failure.resourceViolation;
+  const names: Record<LocalSnapshotResourceViolation['resource'], string> = {
+    'utf8-bytes': '文件字节数',
+    'json-depth': '嵌套层数',
+    'local-entries': '世界书与正则条目总数',
+    'json-nodes': '内容项数',
+    'string-utf8-bytes': '单段文本字节数',
+  };
+  const bound = violation
+    ? `上限：${names[violation.resource]} ${violation.limit.toLocaleString('en-US')}；本次检测到 ${violation.actual.toLocaleString('en-US')}。`
+    : '';
+  return Object.freeze({
+    code: failure.reason,
+    category: 'input',
+    message: `${inputFailureMessages[failure.reason]}${bound}`,
+    retryable: localSnapshotDecodeErrorKindByCode[failure.reason] === 'io',
+    stage: violation?.stage ?? null,
+    ...(violation ? { resourceViolation: violation } : {}),
   });
 }
 
@@ -240,7 +297,7 @@ function presentationForWorkerFailure(
     return WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
   }
   if (failure.category === 'input') {
-    return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
+    return inputFailurePresentation(failure);
   }
   if (failure.category === 'registry') {
     return registryFailurePresentation(registryFailureReason);
@@ -303,7 +360,7 @@ function uiOnlyDisposition(
 function dispositionForWorkerFailure(
   error: WorkshopPreviewWorkerActionError,
 ): WorkshopPreviewFailureDisposition {
-  const presentation = presentationForWorkerFailure(error.failure);
+  const presentation = withFailure(presentationForWorkerFailure(error.failure), { failureId: error.failureId });
   return error.failure.category === 'resolver'
       || error.failure.category === 'internal'
     ? reportableDisposition(error, presentation, error.failure.code)
@@ -352,6 +409,7 @@ export function classifyWorkshopPreviewFailure(
         ?? (isSolverBootstrapStage(error.stage) ? 'resolver' : 'internal'),
       retryable: error.retryable,
       stage: error.workerFailure?.stage ?? error.stage,
+      ...(error.workerFailure?.failureId ? { failureId: error.workerFailure.failureId } : {}),
     });
     return reportableDisposition(
       error,
@@ -392,23 +450,61 @@ export function classifyWorkshopPreviewFailure(
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {
-    if (error.reason === 'authorization-required') {
-      return uiOnlyDisposition(
-        WORKSHOP_PREVIEW_UI_ERRORS.artifactAuthorizationRequired,
-      );
-    }
-    if (error.reason === 'temporarily-unavailable') {
-      return reportableDisposition(
-        error,
-        WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable,
-        `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_UNAVAILABLE`,
-        { target: 'action' },
-      );
+    const retryAdvice = error.retryAfterMilliseconds !== null && error.retryAfterMilliseconds > 0
+      ? `请等待 ${Math.ceil(error.retryAfterMilliseconds / 1_000).toLocaleString('en-US')} 秒后重试。`
+      : '请稍后重试。';
+    const recoverable = {
+      'authorization-required': WORKSHOP_PREVIEW_UI_ERRORS.artifactAuthorizationRequired,
+      'permission-denied': {
+        code: 'artifact-permission-denied', category: 'action', retryable: false, stage: null,
+        message: '当前账号没有下载权限，本次尚未应用；请确认所用账号的访问权限，或选择可安装的内容。',
+      },
+      'release-unavailable': {
+        code: 'artifact-release-unavailable', category: 'registry', retryable: false, stage: null,
+        message: '所选版本已无法下载，本次尚未应用；请重新加载目录，选择仍可安装的版本。',
+      },
+      'rate-limited': {
+        code: 'artifact-rate-limited', category: 'action', retryable: true, stage: null,
+        message: `下载请求过于频繁，本次尚未应用；${retryAdvice}`,
+      },
+      'download-expired': {
+        code: 'artifact-download-expired', category: 'action', retryable: true, stage: null,
+        message: '本次下载授权已失效或被拒绝，本次尚未应用；请重新下载。若仍失败，请稍后重试或携带诊断反馈。',
+      },
+      'temporarily-unavailable': {
+        ...WORKSHOP_PREVIEW_UI_ERRORS.artifactUnavailable,
+        message: `安装内容暂时无法读取，本次尚未应用；${retryAdvice}`,
+      },
+      'verification-failed': WORKSHOP_PREVIEW_UI_ERRORS.artifactInvalid,
+    } satisfies Record<typeof error.reason, WorkshopPreviewUiError>;
+    const artifactPresentation = recoverable[error.reason];
+    const verificationMessages = {
+      http: '下载服务未能返回所选内容，本次尚未应用；请重新加载目录后重试。',
+      'response-format': '下载服务返回的内容格式不正确，本次尚未应用；请稍后重试，若仍失败请携带诊断反馈。',
+      'response-decode': '下载信息无法读取，本次尚未应用；请稍后重试，若仍失败请携带诊断反馈。',
+      'byte-length': '安装文件不完整或大小与目录记录不一致，本次尚未应用；请重新下载，若仍失败请重新加载目录。',
+      digest: '安装内容与所选版本的校验记录不一致，本次尚未应用；请重新下载，若仍失败请携带诊断反馈。',
+      'release-mismatch': '下载信息与所选版本不一致，本次尚未应用；请重新加载目录，再选择可安装的版本。',
+    };
+    const diagnosticCode = `WORKSHOP_PRIVATE_ARTIFACT_${error.stage.toUpperCase()}_${(error.detail ?? error.reason).toUpperCase().replaceAll('-', '_')}` as const;
+    const presentation = withFailure({
+      ...artifactPresentation,
+      ...(error.detail && error.detail !== 'http' ? { code: diagnosticCode } : {}),
+      ...(error.reason === 'verification-failed' && error.detail
+        ? { message: verificationMessages[error.detail] } : {}),
+    }, {
+      stage: error.stage,
+      failureId: error.failureId,
+      status: error.status,
+      retryAfterMilliseconds: error.retryAfterMilliseconds,
+    });
+    if (error.reportedByServer || (error.reason !== 'temporarily-unavailable' && error.reason !== 'verification-failed')) {
+      return uiOnlyDisposition(presentation);
     }
     return reportableDisposition(
       error,
-      WORKSHOP_PREVIEW_UI_ERRORS.artifactInvalid,
-      'WORKSHOP_PRIVATE_ARTIFACT_VERIFICATION_FAILED',
+      presentation,
+      diagnosticCode,
       { target: 'action' },
     );
   }

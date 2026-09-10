@@ -31,11 +31,14 @@ import {
   getApplauseQuotaResponseMetadata,
   getApplauseSuccessCachePolicy,
 } from './response';
+import type { DpopSecurityFailure } from '@/modules/auth/dpop-consumer/server';
 import type { ApplauseRuntimeServices } from './runtime';
 
 type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';
 type ApplauseMethodContract = 'write' | 'rankings';
 type FailureStage =
+  | DpopSecurityFailure['stage']
+  | 'authentication'
   | 'config'
   | 'read-store'
   | 'write-limit'
@@ -47,6 +50,7 @@ export type ApplauseFailureLog = {
   route: ApplauseRouteName;
   method: 'GET' | 'HEAD' | 'POST' | 'OTHER';
   stage: FailureStage;
+  reason?: DpopSecurityFailure['reason'] | 'invalid-config' | 'authentication-failed';
   errorCode: Extract<ApplauseErrorCode, 'RATE_LIMITED' | 'SERVICE_UNAVAILABLE'>;
 };
 
@@ -152,6 +156,7 @@ function report(
   method: string,
   stage: FailureStage,
   errorCode: ApplauseFailureLog['errorCode'],
+  reason?: ApplauseFailureLog['reason'],
 ): void {
   if (errorCode === 'RATE_LIMITED' && deps.random() >= 0.01) return;
   const record: ApplauseFailureLog = {
@@ -161,6 +166,7 @@ function report(
     method: logMethod(method),
     stage,
     errorCode,
+    ...(reason ? { reason } : {}),
   };
   if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
   deps.logFailure(record);
@@ -173,8 +179,9 @@ function serviceUnavailable(
   method: string,
   stage: FailureStage,
   head = false,
+  reason?: ApplauseFailureLog['reason'],
 ): Response {
-  report(deps, services, route, method, stage, 'SERVICE_UNAVAILABLE');
+  report(deps, services, route, method, stage, 'SERVICE_UNAVAILABLE', reason);
   return applauseErrorResponse({
     status: 503,
     code: 'SERVICE_UNAVAILABLE',
@@ -202,7 +209,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     ...defaultDependencies,
     allowServiceFailureLog(record) {
       const nowMono = (overrides.monotonicNow ?? defaultDependencies.monotonicNow)();
-      const key = [record.environment, record.route, record.method, record.stage].join(':');
+      const key = [record.environment, record.route, record.method, record.stage, record.reason].join(':');
       if (serviceFailureLogs.get(key, nowMono) !== undefined) return false;
       serviceFailureLogs.set(key, nowMono + 30_000, nowMono);
       return true;
@@ -238,14 +245,16 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       if ('unavailable' in account) {
         return {
           ok: false,
-          response: serviceUnavailable(deps, services, route, request.method, 'config', head),
+          response: serviceUnavailable(deps, services, route, request.method, account.stage, head, account.reason),
         };
       }
       return { ok: true, identifier: account.identifier };
     } catch {
       return {
         ok: false,
-        response: serviceUnavailable(deps, services, route, request.method, 'config', head),
+        response: serviceUnavailable(
+          deps, services, route, request.method, 'authentication', head, 'authentication-failed',
+        ),
       };
     }
   }

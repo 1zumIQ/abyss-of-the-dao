@@ -786,6 +786,7 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(error).toBeInstanceOf(WorkshopTavernBridgeActionError);
     expect(error).toMatchObject({
       controllerCode: 'host-incompatible',
+      actionId: 'capture_0123456789',
       partial: false,
       diagnostic: {
         stage: 'content-projection',

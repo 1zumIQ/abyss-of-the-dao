@@ -166,7 +166,7 @@ export function createOAuthCallbackResponse(
   if (state.mode === 'dpop') {
     const title = result.ok
       ? 'Discord 已连接'
-      : result.error === 'cancelled' ? '已取消登录' : '连接失败';
+      : result.error === 'cancelled' ? '已取消登录' : '登录失败';
     const description = result.ok
       ? '授权已完成，请返回原页面继续；当前页面可以关闭。'
       : result.error === 'cancelled'
@@ -183,12 +183,12 @@ export function createOAuthCallbackResponse(
   if (state.mode === 'external') {
     const title = result.ok
       ? 'Discord 已连接'
-      : result.error === 'cancelled' ? '已取消登录' : '连接失败';
+      : result.error === 'cancelled' ? '已取消登录' : '登录失败';
     const description = result.ok
       ? 'Discord 已连接，请返回 TauriTavern；当前页面可以关闭。'
       : result.error === 'cancelled'
         ? '已取消 Discord 登录，请返回 TauriTavern 重试。'
-        : '登录接力未能完成，请返回 TauriTavern 重试。';
+        : '登录未能完成，请返回 TauriTavern 稍后重新登录。';
     return renderCallbackPage({ title, description, succeeded: result.ok });
   }
   const message: AuthResultMessage = {
@@ -198,7 +198,7 @@ export function createOAuthCallbackResponse(
     ...result,
   };
   const encodedMessage = encodeAuthResultMessage(message);
-  const title = result.ok ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '连接失败';
+  const title = result.ok ? 'Discord 已连接' : result.error === 'cancelled' ? '已取消登录' : '登录失败';
   const description = state.mode === 'popup'
     ? (result.ok
       ? '授权已完成，请返回原页面继续；当前页面可以关闭。'
@@ -238,7 +238,7 @@ export function createOAuthRecoveryResponse(config: DiscordOAuthRuntimeConfig): 
     error: 'failed',
   };
   return renderCallbackPage({
-    title: '连接失败',
+    title: '登录失败',
     description: '认证状态已失效，请返回原页面重新登录。',
     succeeded: false,
     showReturnAction: true,

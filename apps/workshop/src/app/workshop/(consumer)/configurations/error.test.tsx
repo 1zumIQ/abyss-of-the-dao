@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import ConfigurationError from './error';
 
 describe('ConfigurationError', () => {
-  it('retries the route segment without offering a destructive page reload', () => {
+  it('retries the route segment without offering a destructive page reload', async () => {
     const reset = vi.fn();
     const error = new Error('safe test error');
     const consoleError = vi.spyOn(console, 'error')
@@ -21,6 +21,6 @@ describe('ConfigurationError', () => {
       .not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '刷新页面' }))
       .not.toBeInTheDocument();
-    expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+    await waitFor(() => expect(consoleError).toHaveBeenCalledWith(expect.any(String), error));
   });
 });

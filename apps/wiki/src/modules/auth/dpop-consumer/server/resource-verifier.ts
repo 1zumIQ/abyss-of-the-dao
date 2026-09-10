@@ -14,6 +14,20 @@ type DpopVerifierConfig = Readonly<{
   authOrigin: string;
 }>;
 
+export type DpopSecurityFailure = Readonly<{
+  stage: 'auth-replay-store' | 'auth-rate-limit';
+  reason: 'timeout' | 'aborted' | 'store-unavailable';
+}>;
+
+function securityFailureReason(error: unknown): DpopSecurityFailure['reason'] {
+  // Only known runtime categories are safe to project; never forward store messages.
+  if (error instanceof Error || error instanceof DOMException) {
+    if (error.name === 'TimeoutError') return 'timeout';
+    if (error.name === 'AbortError') return 'aborted';
+  }
+  return 'store-unavailable';
+}
+
 export type DpopConsumerAuthentication =
   | {
       kind: 'authenticated';
@@ -22,7 +36,7 @@ export type DpopConsumerAuthentication =
     }
   | { kind: 'unauthorized' }
   | { kind: 'rate-limited'; retryAfterSeconds: number }
-  | { kind: 'unavailable' };
+  | ({ kind: 'unavailable' } & DpopSecurityFailure);
 
 export async function authenticateDpopConsumerRequest(
   request: Request,
@@ -41,20 +55,31 @@ export async function authenticateDpopConsumerRequest(
     `${requestUrl.pathname}${requestUrl.search}`,
   );
   if (!policy) return { kind: 'unauthorized' };
+  let replayFailureReason: DpopSecurityFailure['reason'] = 'store-unavailable';
   const authentication = await authenticateSharedDpopConsumerRequest(request, {
     policy,
     tokenConfig: config,
     publicOrigin: config.authOrigin,
     replay: {
-      claimProof: (claim) => repository.claimProof(
-        claim.policyId,
-        claim.jkt,
-        claim.proofId,
-        claim.ttlSeconds,
-      ),
+      async claimProof(claim) {
+        try {
+          return await repository.claimProof(
+            claim.policyId,
+            claim.jkt,
+            claim.proofId,
+            claim.ttlSeconds,
+          );
+        } catch (error) {
+          replayFailureReason = securityFailureReason(error);
+          throw error;
+        }
+      },
     },
     clock: { now: () => now },
   });
+  if (authentication.kind === 'unavailable') {
+    return { kind: 'unavailable', stage: 'auth-replay-store', reason: replayFailureReason };
+  }
   if (authentication.kind !== 'authenticated') return authentication;
 
   let rate;
@@ -65,8 +90,8 @@ export async function authenticateDpopConsumerRequest(
       policy.rateLimit.maxRequests,
       policy.rateLimit.windowSeconds,
     );
-  } catch {
-    return { kind: 'unavailable' };
+  } catch (error) {
+    return { kind: 'unavailable', stage: 'auth-rate-limit', reason: securityFailureReason(error) };
   }
   if (!rate.allowed) {
     return {

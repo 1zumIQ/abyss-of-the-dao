@@ -29,6 +29,20 @@ describe('IP badge response', () => {
     expect(svg).toContain('#10b981');
   });
 
+  it.each(['XX', '', 'invalid'])('does not confirm an unknown country (%s)', async (country) => {
+    for (const provider of ['cloudflare', 'vercel']) {
+      const headers: Record<string, string> = provider === 'cloudflare'
+        ? { 'cf-ray': '0123456789abcdef-NRT', 'cf-connecting-ip': '203.0.113.7' }
+        : { 'x-real-ip': '203.0.113.7' };
+      if (country) headers[provider === 'cloudflare' ? 'cf-ipcountry' : 'x-vercel-ip-country'] = country;
+      const svg = await createIpBadgeResponse(requestWith(headers)).text();
+      expect(svg).toContain('203.0.113.7');
+      expect(svg).toContain('未知地区');
+      expect(svg).toContain('⚠');
+      expect(svg).not.toContain('✓');
+    }
+  });
+
   it('renders amber warning badge for CN exit IP', async () => {
     const response = createIpBadgeResponse(requestWith({
       'x-real-ip': '114.240.1.1',

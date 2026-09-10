@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
+import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
 import { WorkshopIdentityError } from '@/modules/identity/domain/contracts';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
@@ -54,7 +54,10 @@ function mapAuthoringReadError(error: unknown) {
     }
   }
   if (error instanceof WorkshopAuthoringReadModelError) {
-    return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
+    return {
+      ...workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503),
+      errorProjection: projectWorkshopAuthoringReadModelError(error),
+    };
   }
   return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
 }

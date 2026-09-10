@@ -84,7 +84,7 @@ function ReviewQueueDataPage({
     >
       {data ? (
         error ? (
-          <ReviewStaleData onRetry={mutate}>
+          <ReviewStaleData error={error} onRetry={mutate}>
             <ReviewQueue
               nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
               packageType={query.data.packageType}
@@ -109,6 +109,7 @@ function ReviewQueueDataPage({
       )}
       {operations.data ? (
         <ReviewStaleData
+          error={operations.error}
           active={Boolean(operations.error)}
           onRetry={operations.mutate}
         >

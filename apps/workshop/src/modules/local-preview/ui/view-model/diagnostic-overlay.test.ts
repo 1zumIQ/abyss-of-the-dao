@@ -74,6 +74,25 @@ describe('actionable local preview diagnostics', () => {
       'same-id', '角色过滤', '预设过滤', '预设']) expect(text).toContain(value);
   });
 
+  it('shows ownership candidates, refusal reasons and omitted evidence', () => {
+    const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
+      code: 'TAVERN_OWNERSHIP_AMBIGUOUS', effect: 'blocking', subjects: [{
+        kind: 'ownership', omittedCandidateCount: 4,
+        candidates: [{ worldbookName: '备份世界书', nameTruncated: true, bound: false,
+          bindingCount: 2, ledgerCount: 1, validBindingCount: 1, validLedgerCount: 1,
+          characterMatches: false, installationMatches: false, expectedNameMatches: null,
+          reasons: ['binding-count', 'character-mismatch', 'installation-mismatch'] }],
+      }],
+    }]));
+    const item = result.items[0]!;
+    const text = item.details.join('\n');
+    for (const fragment of ['备份世界书', '已截短', '未绑定', '2', '角色不匹配', '安装编号不一致']) {
+      expect(text).toContain(fragment);
+    }
+    expect(item.omittedDetailCount).toBe(4);
+    expect(item.description).not.toContain('ownership');
+  });
+
   it('bounds long and numerous evidence with explicit omission counts', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
       code: 'TAVERN_EXTENSION_MISSING', effect: 'blocking',

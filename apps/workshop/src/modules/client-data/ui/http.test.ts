@@ -15,6 +15,14 @@ afterEach(() => {
 });
 
 describe('Workshop client data HTTP policy', () => {
+  it('preserves a validated support reference from a failed response', async () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({
+      schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
+    }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }));
+    await expect(requestWorkshopData('/workshop/api/example', z.unknown()))
+      .rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', failureId });
+  });
   it('keeps private reads uncached and authenticated by default', async () => {
     const fetch = vi.fn(async () => Response.json({ value: 4 }));
     vi.stubGlobal('fetch', fetch);

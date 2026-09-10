@@ -114,6 +114,8 @@ export type WorkshopFailureSubsystem = z.infer<
 >;
 
 export type WorkshopFailureContext = Readonly<{
+  /** Existing local report identity; never sourced from a public request. */
+  failureId?: string;
   level?: 'warning' | 'error' | 'fatal';
   boundary: WorkshopFailureBoundary;
   subsystem: WorkshopFailureSubsystem;

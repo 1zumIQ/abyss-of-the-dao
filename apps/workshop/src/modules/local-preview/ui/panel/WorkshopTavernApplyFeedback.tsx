@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 
 import styles from './workshop-preview-panel.module.css';
 
@@ -88,6 +89,7 @@ export function WorkshopTavernApplyFeedback({ preview }: Readonly<{
         >
           {message}
         </span>
+        {operation.status === 'failed' && operation.diagnostic ? <WorkshopFailureDetails {...operation.diagnostic} /> : null}
       </WorkshopNotice>
       <Button
         aria-label="关闭应用提示"

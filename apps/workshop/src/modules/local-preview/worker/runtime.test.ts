@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import {
@@ -1225,6 +1225,35 @@ describe('Workshop preview Worker runtime', () => {
     }
   });
 
+  it.each([
+    [new Uint8Array([0xff]), 'LOCAL_SNAPSHOT_INVALID_UTF8'],
+    [encoder.encode('{"private-content":'), 'LOCAL_SNAPSHOT_INVALID_JSON'],
+    [encoder.encode('null'), 'LOCAL_SNAPSHOT_CARD_INVALID'],
+    [encoder.encode('[' + '0,'.repeat(200_000) + '0]'), 'LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED'],
+    [encoder.encode(JSON.stringify('x'.repeat(4 * 1024 * 1024 + 1))), 'LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED'],
+    [encoder.encode(JSON.stringify({ data: { name: 'Card', character_book: { entries: Array(4097).fill(null) } } })), 'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED'],
+    [encoder.encode('['.repeat(33) + '0' + ']'.repeat(33)), 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED'],
+  ] as const)('retains safe input rejection %#', async (cardBytes, reason) => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    const responses = await harness.send({ kind: 'import-card', cardBytes });
+    expect(responses.at(-1)).toMatchObject({
+      kind: 'error', failure: { category: 'input', code: 'CARD_INVALID', reason },
+    });
+    if (reason === 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED') {
+      expect(responses.at(-1)).toMatchObject({ failure: {
+        resourceViolation: { resource: 'json-depth', limit: 32, actual: 33, stage: 'json-structure' },
+      } });
+    }
+    const terminal = responses.at(-1);
+    if (terminal?.kind !== 'error') throw new Error('Expected input rejection');
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining(terminal.failure.failureId!),
+      expect.objectContaining({ code: reason }),
+    );
+    expect(JSON.stringify(responses)).not.toMatch(/private-content|cause|stack/u);
+  });
+
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();
@@ -1897,11 +1926,11 @@ describe('Workshop preview Worker runtime', () => {
 
     expect(responses.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      failure: {
+      failure: expect.objectContaining({
         category: 'resolver',
         code: 'RESOLVER_FAILED',
         stage: 'wasm-initialization',
-      },
+      }),
     }));
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
@@ -3640,4 +3669,8 @@ describe('Workshop preview Worker runtime', () => {
       expect.objectContaining({ kind: 'stale' }),
     ]);
   });
+});
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });

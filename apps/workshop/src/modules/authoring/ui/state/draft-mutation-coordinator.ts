@@ -2,6 +2,23 @@
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
+import {
+  DraftMutationObservationError,
+  DraftStructuralReloadError,
+  DraftRevisionConflictError,
+  DraftMutationRequestError,
+  getWorkshopAuthoringFailureDetails,
+  presentWorkshopAuthoringFailure as presentDraftMutationFailure,
+} from '../failures';
+
+export {
+  DraftMutationObservationError,
+  DraftStructuralReloadError,
+  DraftRevisionConflictError,
+  DraftMutationRequestError,
+  presentWorkshopAuthoringFailure as presentDraftMutationFailure,
+} from '../failures';
+
 export type DraftSaveState =
   | 'clean'
   | 'dirty'
@@ -41,13 +58,12 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   savedGeneration: number;
   state: DraftSaveState;
   message: string | null;
+  code?: string | null;
+  failureId?: string | null;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
-export type DraftMutationObservationErrorCode =
-  | 'CURRENT_SECTION_CHANGED'
-  | 'DRAFT_REVISION_CHANGED'
-  | 'DRAFT_SAVE_PENDING';
+export type { DraftMutationObservationErrorCode } from '../failures';
 
 export type DraftAgentReplaceAndFlushInput<Value> = Readonly<{
   sectionId: string;
@@ -90,46 +106,10 @@ type MutableSection = {
   savedGeneration: number;
   state: DraftSaveState;
   message: string | null;
+  code?: string | null;
+  failureId?: string | null;
   dirtyOrigin?: DraftDirtyOrigin;
 };
-
-export class DraftMutationObservationError extends Error {
-  constructor(readonly code: DraftMutationObservationErrorCode) {
-    super(code === 'CURRENT_SECTION_CHANGED'
-      ? '当前编辑分区已经变化，请重新读取后再试。'
-      : code === 'DRAFT_REVISION_CHANGED'
-        ? '草稿版本已经变化，请重新读取后再试。'
-        : '上次更新尚未保存，请重新读取当前分区后再保存。');
-    this.name = 'DraftMutationObservationError';
-  }
-}
-
-export class DraftStructuralReloadError extends Error {
-  readonly code = 'DRAFT_RELOAD_REQUIRED' as const;
-  readonly committed = true as const;
-
-  constructor() {
-    super('操作已经完成，但无法刷新本地内容；请重新载入最新草稿。');
-    this.name = 'DraftStructuralReloadError';
-  }
-}
-
-export class DraftRevisionConflictError extends Error {
-  constructor(message = '草稿已在其它页面更新') {
-    super(message);
-    this.name = 'DraftRevisionConflictError';
-  }
-}
-
-export class DraftMutationRequestError extends Error {
-  constructor(
-    message: string,
-    readonly uncertain = false,
-  ) {
-    super(message);
-    this.name = 'DraftMutationRequestError';
-  }
-}
 
 function defaultEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -138,25 +118,6 @@ function defaultEqual(left: unknown, right: unknown): boolean {
   } catch {
     return false;
   }
-}
-
-export function presentDraftMutationFailure(
-  error: unknown,
-  fallback = '草稿操作未完成。',
-): string {
-  if (error instanceof DraftMutationObservationError) return error.message;
-  if (error instanceof DraftStructuralReloadError) return error.message;
-  if (error instanceof DraftRevisionConflictError) {
-    return '草稿已在其它页面更新，请重新读取最新版本。';
-  }
-  if (error instanceof DraftMutationRequestError && error.uncertain) {
-    return '操作结果尚未确认，请重新读取最新状态后再继续。';
-  }
-  return fallback;
-}
-
-function errorMessage(error: unknown): string {
-  return presentDraftMutationFailure(error);
 }
 
 /**
@@ -225,6 +186,8 @@ export class DraftMutationCoordinator {
         current.value = read.value;
         current.state = 'clean';
         current.message = null;
+        current.code = null;
+        current.failureId = null;
         delete current.dirtyOrigin;
         this.#revision = read.revision;
       }
@@ -266,6 +229,10 @@ export class DraftMutationCoordinator {
     section.message = this.#blocked
       ? '检测到版本冲突；已保留本页输入，重新载入前不会继续保存。'
       : null;
+    if (!this.#blocked) {
+      section.code = null;
+      section.failureId = null;
+    }
     this.#publish();
   }
 
@@ -296,6 +263,8 @@ export class DraftMutationCoordinator {
       section.dirtyOrigin = 'agent';
       section.state = 'dirty';
       section.message = null;
+      section.code = null;
+      section.failureId = null;
       this.#publish();
       await this.#flushNow(input.sectionId);
 
@@ -329,6 +298,8 @@ export class DraftMutationCoordinator {
       if (this.#blocked) throw new DraftRevisionConflictError();
       section.state = 'reconciling';
       section.message = null;
+      section.code = null;
+      section.failureId = null;
       this.#activeSection = sectionId;
       this.#publish();
       try {
@@ -415,6 +386,8 @@ export class DraftMutationCoordinator {
       const sentValue = section.value;
       section.state = 'saving';
       section.message = null;
+      section.code = null;
+      section.failureId = null;
       this.#activeSection = sectionId;
       this.#publish();
 
@@ -424,6 +397,7 @@ export class DraftMutationCoordinator {
         section.savedGeneration = sentGeneration;
         if (section.generation === sentGeneration) delete section.dirtyOrigin;
       } catch (error) {
+        Object.assign(section, getWorkshopAuthoringFailureDetails(error));
         if (error instanceof DraftRevisionConflictError) {
           return this.#conflict(sectionId, presentDraftMutationFailure(error));
         }
@@ -437,7 +411,7 @@ export class DraftMutationCoordinator {
           return;
         }
         section.state = 'error';
-        section.message = errorMessage(error);
+        section.message = presentDraftMutationFailure(error);
         this.#publish();
         throw error;
       } finally {
@@ -447,6 +421,8 @@ export class DraftMutationCoordinator {
 
     section.state = 'clean';
     section.message = null;
+    section.code = null;
+    section.failureId = null;
     delete section.dirtyOrigin;
     this.#publish();
   }
@@ -476,10 +452,12 @@ export class DraftMutationCoordinator {
       if (section.generation === sentGeneration) delete section.dirtyOrigin;
       section.state = section.generation === sentGeneration ? 'clean' : 'dirty';
       section.message = null;
+      section.code = null;
+      section.failureId = null;
       this.#publish();
       return true;
     } catch (error) {
-      this.#conflict(sectionId, `无法确认最近一次保存结果：${errorMessage(error)}`);
+      this.#conflict(sectionId, `无法确认最近一次保存结果：${presentDraftMutationFailure(error)}`);
       return false;
     }
   }
@@ -511,7 +489,7 @@ export class DraftMutationCoordinator {
       if (reconcileError instanceof DraftRevisionConflictError) throw reconcileError;
       this.#conflict(
         sectionId,
-        `无法确认这项操作是否已经执行：${errorMessage(reconcileError)}`,
+        `无法确认这项操作是否已经执行：${presentDraftMutationFailure(reconcileError)}`,
       );
     }
   }
@@ -545,6 +523,8 @@ export class DraftMutationCoordinator {
     const section = this.#requireSection(sectionId);
     section.state = 'saving';
     section.message = null;
+    section.code = null;
+    section.failureId = null;
     this.#activeSection = sectionId;
     this.#publish();
 
@@ -574,7 +554,7 @@ export class DraftMutationCoordinator {
           // refresh revision cannot undo that acknowledgement.
           this.#block(
             reloadId,
-            `操作已经完成，但无法刷新本地内容：${errorMessage(reloadError)}`,
+            `操作已经完成，但无法刷新本地内容：${presentDraftMutationFailure(reloadError)}`,
           );
           return { result, reloadFailed: true };
         }
@@ -582,9 +562,12 @@ export class DraftMutationCoordinator {
       section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
       if (section.state === 'clean') delete section.dirtyOrigin;
       section.message = null;
+      section.code = null;
+      section.failureId = null;
       this.#publish();
       return { result, reloadFailed: false };
     } catch (error) {
+      Object.assign(section, getWorkshopAuthoringFailureDetails(error));
       if (error instanceof DraftRevisionConflictError) {
         this.#conflict(sectionId, presentDraftMutationFailure(error));
       }
@@ -597,7 +580,7 @@ export class DraftMutationCoordinator {
       }
       section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
       if (section.state === 'error') delete section.dirtyOrigin;
-      section.message = errorMessage(error);
+      section.message = presentDraftMutationFailure(error);
       this.#publish();
       throw error;
     } finally {
@@ -608,13 +591,17 @@ export class DraftMutationCoordinator {
 
   #conflict(sectionId: string, message: string): never {
     this.#block(sectionId, message);
-    throw new DraftRevisionConflictError(message);
+    throw new DraftRevisionConflictError(message, this.#requireSection(sectionId).failureId);
   }
 
   #block(sectionId: string, message: string): void {
     this.#blocked = true;
     for (const [id, section] of this.#sections) {
       section.state = 'conflict';
+      if (id !== sectionId) {
+        section.code = null;
+        section.failureId = null;
+      }
       section.message = id === sectionId
         ? message
         : '另一项操作需要重新载入；所有自动保存已停止。';
@@ -658,6 +645,8 @@ export class DraftMutationCoordinator {
             && previous.savedGeneration === section.savedGeneration
             && previous.state === section.state
             && previous.message === section.message
+            && previous.code === section.code
+            && previous.failureId === section.failureId
             && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
@@ -668,6 +657,8 @@ export class DraftMutationCoordinator {
             savedGeneration: section.savedGeneration,
             state: section.state,
             message: section.message,
+            code: section.code,
+            failureId: section.failureId,
             ...(section.dirtyOrigin === undefined
               ? {}
               : { dirtyOrigin: section.dirtyOrigin }),

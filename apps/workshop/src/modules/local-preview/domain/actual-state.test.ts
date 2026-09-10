@@ -993,6 +993,38 @@ describe('local preview actual state', () => {
     });
   });
 
+  it('turns controller ownership evidence into blocking diagnostic subjects', () => {
+    const capturedSnapshot = Object.freeze({
+      ...snapshot(),
+      format: 'workshop-tavern-snapshot' as const,
+      coverage: COMPLETE_COVERAGE,
+      tavern: Object.freeze({
+        snapshotId: 'snapshot_0123456789',
+        installation: null,
+        componentSelection: null,
+        diagnostics: Object.freeze([Object.freeze({
+          code: 'ownership-ambiguous' as const,
+          ownership: { candidates: [], omittedCandidateCount: 3 },
+        })]),
+        worldbookSources: Object.freeze([]),
+        regexSources: Object.freeze([]),
+      }),
+    }) as LocalSnapshotV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: capturedSnapshot,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_OWNERSHIP_AMBIGUOUS',
+      effect: 'blocking',
+      subjects: [{ kind: 'ownership', candidates: [], omittedCandidateCount: 3 }],
+    });
+  });
+
   it('propagates a missing Tavern observable hash without claiming content changed', () => {
     const baseline = exactBinding();
     const binding = Object.freeze({

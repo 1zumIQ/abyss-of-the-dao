@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
@@ -243,7 +245,7 @@ function releaseDashboardStage(
 }
 
 /** 校验/提交等发布操作的结果通知,展示在 controls 预留消息槽中。 */
-type ReleaseNotice = Readonly<{
+type ReleaseNotice = Partial<WorkshopAuthoringFailureDetails> & Readonly<{
   tone: 'error' | 'success';
   text: string;
 }>;
@@ -304,13 +306,18 @@ function ReleaseActionRow({
         {title ? <strong>{title}</strong> : null}
         <p>{description}</p>
         {notice !== undefined ? (
-          <p
-            className="c-release-card__message"
-            data-tone={notice?.tone}
-            role="alert"
-          >
-            {notice?.text}
-          </p>
+          <>
+            <p
+              className="c-release-card__message"
+              data-tone={notice?.tone}
+              role="alert"
+            >
+              {notice?.text}
+            </p>
+            {notice?.tone === 'error' ? (
+              <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
+            ) : null}
+          </>
         ) : null}
       </div>
       <div className="c-release-card__actions">
@@ -393,6 +400,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
+        ...getWorkshopAuthoringFailureDetails(error),
         text: presentWorkshopAuthoringFailure(error, '无法启动完整校验'),
       });
     } finally {
@@ -411,7 +419,7 @@ export function VersionSubmissionWorkspace({
           outcome.outcome === 'validation_failed'
           && outcome.validation.status === 'failed'
         ) {
-          setNotice({ tone: 'error', text: outcome.validation.failure.message });
+          setNotice({ tone: 'error', text: '检查服务暂时未能完成校验，本次未提交审核。请稍后重新校验。', code: outcome.validation.failure.code });
         }
         if (outcome.outcome === 'submitted') {
           applySubmittedDraft(outcome);
@@ -423,6 +431,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
+        ...getWorkshopAuthoringFailureDetails(error),
         text: presentWorkshopAuthoringFailure(error, '无法提交审核'),
       });
     } finally {
@@ -440,7 +449,8 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
-        text: presentWorkshopAuthoringFailure(error, '无法删除 package'),
+        ...getWorkshopAuthoringFailureDetails(error),
+        text: presentWorkshopAuthoringFailure(error, '无法删除作品'),
       });
       setPending(null);
       setDeleteDialogOpen(false);
@@ -461,6 +471,7 @@ export function VersionSubmissionWorkspace({
     } catch (error) {
       setNotice({
         tone: 'error',
+        ...getWorkshopAuthoringFailureDetails(error),
         text: presentWorkshopAuthoringFailure(error, '无法打开编辑器'),
       });
     } finally {

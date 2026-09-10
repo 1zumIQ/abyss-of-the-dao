@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -249,7 +249,10 @@ describe('Workshop private artifact client', () => {
 
   it.each([
     [401, 'authorization-required'],
-    [404, 'verification-failed'],
+    [403, 'permission-denied'],
+    [404, 'release-unavailable'],
+    [410, 'release-unavailable'],
+    [429, 'rate-limited'],
     [503, 'temporarily-unavailable'],
   ] as const)(
     'classifies a %s capability response without exposing its body',
@@ -274,6 +277,60 @@ describe('Workshop private artifact client', () => {
     },
   );
 
+  it.each(['capability', 'artifact'] as const)('keeps Retry-After and network cause at %s', async (stage) => {
+    const data = await fixture();
+    const rateLimited = () => new Response('private', { status: 429, headers: { 'Retry-After': '12' } });
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => stage === 'capability' ? rateLimited() : response(data.capabilityBytes, 'application/json'),
+      fetch: async () => rateLimited(),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    await expect(client.download(data)).rejects.toMatchObject({ reason: 'rate-limited', stage, status: 429, retryAfterMilliseconds: 12_000 });
+    const cause = new Error(signingUrl);
+    const failed = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => { if (stage === 'capability') throw cause; return response(data.capabilityBytes, 'application/json'); },
+      fetch: async () => { throw cause; },
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const error = await failed.download(data).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ reason: 'temporarily-unavailable', stage, cause });
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), error);
+    expect(JSON.stringify(error)).not.toContain(signingUrl);
+  });
+
+  it('retains the server failure ID in both public error and local Console', async () => {
+    const data = await fixture();
+    const failureId = '42ca120c-fc08-44f1-9654-1885ccf2fed4';
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => new Response('private response', {
+        status: 503,
+        headers: { 'X-Workshop-Failure-Id': failureId, 'Retry-After': 'Fri, 24 Jul 2026 12:00:15 GMT' },
+      }),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const error = await client.download(data).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ failureId, reportedByServer: true, status: 503, retryAfterMilliseconds: 15_000 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(failureId), error);
+    expect(JSON.stringify(error)).not.toContain('private response');
+  });
+
+  it.each([
+    ['length', new Uint8Array([1, 2]), 'artifact', 'byte-length'],
+    ['digest', new Uint8Array([1, 2, 3, 4]), 'verification', 'digest'],
+  ] as const)('distinguishes artifact %s failure safely', async (_label, bytes, stage, detail) => {
+    const data = await fixture();
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => response(bytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    await expect(client.download(data)).rejects.toMatchObject({ reason: 'verification-failed', stage, detail });
+  });
+
   it('never includes the signed URL in public errors', async () => {
     const data = await fixture();
     const fetch = vi.fn()
@@ -292,8 +349,9 @@ describe('Workshop private artifact client', () => {
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(WorkshopPrivateArtifactReadError);
     expect(error).toMatchObject({
-      reason: 'temporarily-unavailable',
+      reason: 'download-expired',
       stage: 'artifact',
+      status: 403,
     });
     expect(JSON.stringify(error)).not.toContain(signingUrl);
     expect((error as Error).message).not.toContain(signingUrl);
@@ -318,6 +376,19 @@ describe('Workshop private artifact client', () => {
       release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
     })).rejects.toMatchObject({ reason: 'verification-failed' });
+  });
+
+  it('keeps an already-aborted caller silent without starting a download', async () => {
+    const data = await fixture();
+    const fetchCapability = vi.fn();
+    const client = createWorkshopPrivateArtifactClient({ origin, fetchCapability });
+    const controller = new AbortController();
+    const reason = new WorkshopPrivateArtifactReadError('temporarily-unavailable');
+    controller.abort(reason);
+
+    await expect(client.download({ ...data, signal: controller.signal })).rejects.toBe(reason);
+    expect(fetchCapability).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it('rejects a hung body read on caller abort without awaiting reader cancellation', async () => {
@@ -368,6 +439,7 @@ describe('Workshop private artifact client', () => {
       .toBeInstanceOf(WorkshopPrivateArtifactReadError);
     expect(artifactResponse.reader.cancel)
       .toHaveBeenCalledExactlyOnceWith(callerReason);
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it('keeps one deadline across capability headers, body, and Blob fetch', async () => {
@@ -459,9 +531,11 @@ describe('Workshop private artifact client', () => {
         now: () => Date.parse('2026-07-24T12:00:00.000Z'),
         origin,
       });
+      const caller = new AbortController();
       const outcome = client.download({
         release: data.release,
         releaseDocumentBytes: data.releaseDocumentBytes,
+        signal: caller.signal,
       }).then(
         () => null,
         (error: unknown) => error,
@@ -475,9 +549,20 @@ describe('Workshop private artifact client', () => {
       await expect(outcome)
         .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
       expect(artifactResponse.reader.cancel).toHaveBeenCalledOnce();
+      expect(caller.signal.aborted).toBe(false);
+      const failure = await outcome;
+      if (!(failure instanceof WorkshopPrivateArtifactReadError)) throw new Error('Expected safe timeout failure');
+      expect(failure.failureId).toEqual(expect.any(String));
+      expect(console.error).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(failure.failureId!), failure,
+      );
     } finally {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
   });
+});
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });

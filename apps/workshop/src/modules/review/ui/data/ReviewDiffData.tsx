@@ -74,6 +74,7 @@ export function ReviewDiffData({
   if (state.data && metadataMatches(metadata, state.data)) {
     return state.error ? (
       <WorkshopStaleData
+        error={state.error}
         description="完整差异刷新失败，当前显示上次成功读取的只读结果。"
         legend="过期审核差异；交互已暂停"
         onRetry={state.mutate}

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { SanitizedWorkshopError } from '@/platform/observability';
+
 import type {
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEditorBasicV1,
@@ -22,6 +24,8 @@ export type WorkshopAuthoringReadModelErrorCode =
   | 'AUTHORING_READ_MODEL_INTEGRITY_FAILED'
   | 'AUTHORING_SECTION_TOO_LARGE';
 
+const workshopAuthoringReadModelErrorIdentities = new WeakSet<object>();
+
 export class WorkshopAuthoringReadModelError extends Error {
   constructor(
     readonly code: WorkshopAuthoringReadModelErrorCode,
@@ -29,7 +33,26 @@ export class WorkshopAuthoringReadModelError extends Error {
   ) {
     super(message);
     this.name = 'WorkshopAuthoringReadModelError';
+    workshopAuthoringReadModelErrorIdentities.add(this);
   }
+}
+
+function isAuthenticWorkshopAuthoringReadModelError(
+  error: unknown,
+): error is WorkshopAuthoringReadModelError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopAuthoringReadModelErrorIdentities.has(error);
+}
+
+/** Project only the read owner's stable classification, never draft content. */
+export function projectWorkshopAuthoringReadModelError(
+  error: unknown,
+): SanitizedWorkshopError {
+  if (!isAuthenticWorkshopAuthoringReadModelError(error)) {
+    return { kind: 'UnknownFailure' };
+  }
+  return { kind: 'WorkshopAuthoringReadModelError', code: error.code };
 }
 
 /**

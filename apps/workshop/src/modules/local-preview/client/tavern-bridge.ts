@@ -493,6 +493,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       current.reject(new WorkshopTavernBridgeActionError(
         'apply-outcome-unknown',
         true,
+        undefined,
+        actionId,
       ));
     });
     applyOutcomeUnknown = true;
@@ -634,6 +636,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           message.code,
           message.partial,
           message.diagnostic,
+          message.actionId,
         ));
       });
       if (settled) {
@@ -698,6 +701,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             message.code,
             message.partial,
             message.diagnostic,
+            message.actionId,
           ));
         }
       });

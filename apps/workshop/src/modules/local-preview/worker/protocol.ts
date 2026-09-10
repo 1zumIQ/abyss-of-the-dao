@@ -1,13 +1,19 @@
 import {
-  createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
+import {
+  localSnapshotDecodeErrorCodes,
+  type LocalSnapshotDecodeError,
+} from '@/modules/local-preview/domain/errors';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
+  localSnapshotResourceNames,
 } from '@/modules/local-preview/domain/limits';
 import {
   localPreviewDirectSwitchActionSchemaV1,
@@ -34,7 +40,7 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 1 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 2 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -218,7 +224,7 @@ const currentPreviewWorkerRequestDataSchema = z.union([
 
 /**
  * Browser-local resolution accepts a bounded Tavern snapshot directly. The
- * client and Worker ship as one delivery unit under the current envelope.
+ * snapshot bytes retain their own independently versioned decoder.
  */
 export const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
   currentPreviewWorkerRequestDataSchema,
@@ -300,7 +306,7 @@ const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CLIENT_PROFILE_LIMIT_EXCEEDED',
 ]);
 
-export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
+const workshopPreviewWorkerFailureSchemaV1 = z.discriminatedUnion(
   'category',
   [
     z.object({
@@ -338,6 +344,41 @@ export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
   ],
 );
 
+const localSnapshotResourceViolationSchema = z.object({
+  resource: z.enum(localSnapshotResourceNames),
+  limit: z.number().int().nonnegative().safe(),
+  actual: z.number().int().nonnegative().safe(),
+  stage: z.enum(['file-preflight', 'decoded-input', 'json-structure']),
+});
+
+const failureCorrelationShape = { failureId: z.uuid().nullable().optional() };
+
+export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
+  'category',
+  [
+    workshopPreviewWorkerFailureSchemaV1.options[0].extend(failureCorrelationShape),
+    workshopPreviewWorkerFailureSchemaV1.options[1].extend(failureCorrelationShape),
+    workshopPreviewWorkerFailureSchemaV1.options[2].extend({
+      ...failureCorrelationShape,
+      reason: z.enum(localSnapshotDecodeErrorCodes).optional(),
+      resourceViolation: localSnapshotResourceViolationSchema.optional(),
+    }),
+    workshopPreviewWorkerFailureSchemaV1.options[3].extend(failureCorrelationShape),
+    workshopPreviewWorkerFailureSchemaV1.options[4].extend(failureCorrelationShape),
+    workshopPreviewWorkerFailureSchemaV1.options[5].extend(failureCorrelationShape),
+  ],
+);
+
+export function mapLocalSnapshotDecodeErrorToWorkerFailure(
+  error: LocalSnapshotDecodeError,
+): WorkshopPreviewWorkerFailure {
+  return workshopPreviewWorkerCurrentFailureSchema.parse({
+    category: 'input', code: 'CARD_INVALID', stage: null,
+    reason: error.code,
+    ...(error.resourceViolation ? { resourceViolation: error.resourceViolation } : {}),
+  });
+}
+
 export const workshopPreviewWorkerCurrentResponseDataSchema =
   z.discriminatedUnion('kind', [
     z.object({
@@ -372,6 +413,18 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
       state: workshopPreviewWorkerCurrentViewStateSchema,
     }),
   ]);
+
+const workshopPreviewWorkerResponseDataSchemaV1 = z.discriminatedUnion(
+  'kind',
+  [
+    workshopPreviewWorkerCurrentResponseDataSchema.options[0],
+    workshopPreviewWorkerCurrentResponseDataSchema.options[1],
+    workshopPreviewWorkerCurrentResponseDataSchema.options[2].extend({ failure: workshopPreviewWorkerFailureSchemaV1 }),
+    workshopPreviewWorkerCurrentResponseDataSchema.options[3],
+    workshopPreviewWorkerCurrentResponseDataSchema.options[4],
+    workshopPreviewWorkerCurrentResponseDataSchema.options[5],
+  ],
+);
 
 export type WorkshopPreviewWorkerRequest = z.infer<
   typeof workshopPreviewWorkerCurrentRequestDataSchema
@@ -416,14 +469,27 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
   }
 }
 
-const requestCodec = createCurrentVersionedEnvelopeCodec({
+// Old pages and cached Worker assets can outlive a deployment. Retain v1
+// readers; v2 writers require reader-first rollout, and rollback must retain
+// v2 readers. This lineage is independent of the Tavern snapshot envelope.
+const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(1, workshopPreviewWorkerCurrentRequestDataSchema),
+    createEnvelopeSchema(2, workshopPreviewWorkerCurrentRequestDataSchema),
+  ]),
+  migrate: (value) => value.data,
 });
 
-const responseCodec = createCurrentVersionedEnvelopeCodec({
+const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(1, workshopPreviewWorkerResponseDataSchemaV1),
+    createEnvelopeSchema(2, workshopPreviewWorkerCurrentResponseDataSchema),
+  ]),
+  migrate: (value) => value.data,
 });
 
 export function encodeWorkshopPreviewWorkerRequest(

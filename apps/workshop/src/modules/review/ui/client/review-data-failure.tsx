@@ -50,14 +50,17 @@ export function ReviewDataFailure({
 export function ReviewStaleData({
   active = true,
   children,
+  error,
   onRetry,
 }: Readonly<{
   active?: boolean;
   children: ReactNode;
+  error?: unknown;
   onRetry: () => void | Promise<unknown>;
 }>) {
   return (
     <WorkshopStaleData
+      error={error}
       active={active}
       description="本次刷新失败。为避免基于过期审核状态操作，领取、决定与发布重试已暂停。"
       legend="过期审核数据；操作已暂停"

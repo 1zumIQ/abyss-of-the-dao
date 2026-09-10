@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   presentWorkshopTavernFailure,
+  reportWorkshopTavernFailure,
   WorkshopTavernRuntimeError,
 } from './console-diagnostics';
 
@@ -65,5 +66,26 @@ describe('Workshop Tavern failure presentation', () => {
       operation: 'frame loading',
       details: 'Unknown error',
     });
+  });
+});
+
+describe('Workshop Tavern failure log correlation', () => {
+  it('links a safe action ID to the original error and preserves existing calls', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const error = new Error('local cause');
+      reportWorkshopTavernFailure('prepared apply', error, 'action_apply_1234');
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining('action_apply_1234'), error,
+      );
+      reportWorkshopTavernFailure('prepared apply', error, 'action_apply_1234');
+      expect(log).toHaveBeenCalledTimes(1);
+      reportWorkshopTavernFailure('bootstrap', undefined);
+      expect(log).toHaveBeenLastCalledWith('[DaoYuan Workshop] Tavern bootstrap failed', undefined);
+      reportWorkshopTavernFailure('snapshot capture', null, 'unsafe\nprivate content');
+      expect(log).toHaveBeenLastCalledWith('[DaoYuan Workshop] Tavern snapshot capture failed', null);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

@@ -1,6 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@daoyuan/ui/button';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import {
+  WorkshopModal, WorkshopModalClose, WorkshopModalContent,
+  WorkshopModalTitle, WorkshopModalDescription,
+  WorkshopOverlayHeader, WorkshopOverlayFooter,
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 import { ConfirmDialog } from '../components/confirm-dialog';
 import {
@@ -41,8 +48,13 @@ function selectSaveState(snapshot: DraftCoordinatorSnapshot): SaveState {
       ?? 'clean';
 }
 
-function selectSaveMessage(snapshot: DraftCoordinatorSnapshot): string | null {
-  return Object.values(snapshot.sections).find(({ message }) => message)?.message
+function selectSaveFailure(snapshot: DraftCoordinatorSnapshot) {
+  const failures = Object.values(snapshot.sections).filter(({ state, message }) => (
+    (state === 'error' || state === 'conflict') && message
+  ));
+  return failures.find(({ code }) => code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED')
+    ?? failures.find(({ code, failureId }) => code || failureId)
+    ?? failures[0]
     ?? null;
 }
 
@@ -53,7 +65,10 @@ export interface AutosaveStatusProps {
 
 export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
   const currentState = useDraftCoordinatorSelector(selectSaveState);
-  const message = useDraftCoordinatorSelector(selectSaveMessage);
+  const failure = useDraftCoordinatorSelector(selectSaveFailure);
+  const message = failure?.message;
+  const quotaExceeded = failure?.code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED';
+  const [failureOpen, setFailureOpen] = useState(false);
   const discardAndReload = useDraftDiscardAndReload();
   const savePendingChanges = useDraftSavePendingChanges();
   const [conflictOpen, setConflictOpen] = useState(false);
@@ -86,10 +101,10 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
           <button
             type="button"
             className="c-ed-save__action"
-            aria-label={STATE_COPY.error}
-            onClick={requestSave}
+            aria-label={quotaExceeded ? '保存受额度限制，查看处理方法' : STATE_COPY.error}
+            onClick={quotaExceeded ? () => setFailureOpen(true) : requestSave}
           >
-            {stateCopy.error}
+            {quotaExceeded ? '额度不足' : stateCopy.error}
           </button>
         ) : currentState === 'conflict' ? (
           <button
@@ -103,7 +118,39 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
         ) : (
           <span className="c-ed-save__label">{stateCopy[currentState]}</span>
         )}
+        {(currentState === 'error' && !quotaExceeded) || currentState === 'conflict' ? (
+          <button
+            type="button"
+            className="c-ed-save__action"
+            aria-label="查看保存失败详情"
+            onClick={() => setFailureOpen(true)}
+          >
+            {compact ? '详情' : '查看失败详情'}
+          </button>
+        ) : null}
       </div>
+      <WorkshopModal
+        open={failureOpen && (currentState === 'error' || currentState === 'conflict')}
+        onOpenChange={setFailureOpen}
+      >
+        <WorkshopModalContent>
+          <WorkshopOverlayHeader>
+            <WorkshopModalTitle>{quotaExceeded ? '未发布内容额度不足' : '保存未完成'}</WorkshopModalTitle>
+            <WorkshopModalDescription>
+              {message} 当前未保存的更改仍保留在此页面，请勿关闭页面。
+            </WorkshopModalDescription>
+          </WorkshopOverlayHeader>
+          <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation="draft_save" />
+          <WorkshopOverlayFooter>
+            <WorkshopModalClose asChild><Button variant="outline">继续编辑</Button></WorkshopModalClose>
+            {currentState === 'error' ? (
+              <Button type="button" onClick={() => { setFailureOpen(false); requestSave(); }}>
+                {quotaExceeded ? '已释放额度，重新保存' : '重新保存'}
+              </Button>
+            ) : null}
+          </WorkshopOverlayFooter>
+        </WorkshopModalContent>
+      </WorkshopModal>
       <ConfirmDialog
         open={conflictOpen}
         onOpenChange={setConflictOpen}

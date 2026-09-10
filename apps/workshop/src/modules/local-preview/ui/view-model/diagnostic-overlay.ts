@@ -250,18 +250,18 @@ export const localPreviewDiagnosticPresentationV1 = {
   },
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
     category: 'content',
-    title: 'Workshop 安装需要收敛',
-    description: '检测到上次应用留下的唯一可验证中间状态；确认当前方案后会收敛为完整安装。',
+    title: '上次安装尚未完成',
+    description: '已找到上次未完成的安装记录。请检查当前方案，确认后可继续完成安装。',
   },
   TAVERN_ORPHAN_BINDING_MARKER: {
     category: 'matching',
     title: '发现未绑定的 Workshop 记录',
-    description: '安装记录尚未绑定到当前角色；确认当前方案后会补齐绑定。',
+    description: '发现带有当前角色安装记录的世界书，但它尚未绑定到角色。请查看诊断详情；只有确认可安全使用的安装才会在应用方案时补齐绑定。',
   },
   TAVERN_OWNERSHIP_AMBIGUOUS: {
     category: 'matching',
     title: '无法确认 Workshop 本地安装',
-    description: '检测到重复、损坏或不兼容的 ownership 记录；本次不会写入 Tavern。',
+    description: '无法确定哪些世界书可安全用于当前安装，本次不会写入酒馆。请查看详情中的世界书名称和原因；如无法处理，可携带这些诊断反馈问题。',
   },
   TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: {
     category: 'coverage',

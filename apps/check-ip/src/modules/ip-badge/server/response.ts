@@ -54,7 +54,7 @@ export function createIpBadgeResponse(request: Request): Response {
   if (!network) {
     color = COLOR_FAILURE;
     message = '✕ 检测失败';
-  } else if (isCnIp) {
+  } else if (!network.countryCode || isCnIp) {
     color = COLOR_WARNING;
     message = `⚠ ${network.ip} ${formatClientLocation(network)}`;
   } else {

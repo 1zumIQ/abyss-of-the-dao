@@ -112,7 +112,7 @@ describe('Workshop preview Worker message protocol', () => {
       ...historical.data,
       failure: { ...historical.data.failure, reason: 'preset-only-package' },
     });
-    expect(current.schemaVersion).toBe(1);
+    expect(current.schemaVersion).toBe(2);
     expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
     for (const failure of [
       { ...historical.data.failure, code: 'PACKAGE_PRESETS_ONLY' },
@@ -123,6 +123,31 @@ describe('Workshop preview Worker message protocol', () => {
         data: { ...historical.data, failure },
       })).toThrow();
     }
+  });
+
+  it('reads shipped v1 input failures and writes bounded v2 diagnostics', () => {
+    const historical = { schemaVersion: 1, data: {
+      kind: 'error', sessionRevision: 1, actionId: 'old_input',
+      failure: { category: 'input', code: 'CARD_INVALID', stage: null },
+    } } as const;
+    expect(decodeWorkshopPreviewWorkerResponse(historical)).toEqual(historical.data);
+    const failure = { ...historical.data.failure, reason: 'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
+      resourceViolation: { resource: 'json-depth', limit: 32, actual: 33, stage: 'json-structure' },
+    } as const;
+    const current = encodeWorkshopPreviewWorkerResponse({ ...historical.data, failure });
+    expect(current.schemaVersion).toBe(2);
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+    expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, schemaVersion: 3 })).toThrow();
+    for (const resourceViolation of [
+      { ...failure.resourceViolation, actual: Infinity },
+      { ...failure.resourceViolation, actual: -1 },
+      { ...failure.resourceViolation, resource: 'private-path' },
+    ]) {
+      expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, data: { ...current.data, failure: { ...failure, resourceViolation } } })).toThrow();
+    }
+    expect(decodeWorkshopPreviewWorkerRequest({ schemaVersion: 1, data: {
+      kind: 'import-card', sessionRevision: 1, actionId: 'old_import', cardBytes: new Uint8Array([1]),
+    } })).toMatchObject({ kind: 'import-card' });
   });
 
   it('preserves structured resolver failures', () => {

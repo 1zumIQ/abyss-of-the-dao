@@ -24,6 +24,13 @@ const repository = vi.hoisted(() => ({
   read: vi.fn(),
   consume: vi.fn(),
 }));
+const embedRepository = vi.hoisted(() => ({ create: vi.fn() }));
+
+vi.mock('@/modules/auth/embed-session/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/auth/embed-session/server')>(),
+  createRuntimeEmbedGrantRepository: () => embedRepository,
+}));
+
 const dpopRepository = vi.hoisted(() => ({
   create: vi.fn(),
   claim: vi.fn(),
@@ -80,12 +87,12 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
   });
 }
 
-async function homepagePopupCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
+async function homepagePopupCallbackRequest(query: Record<string, string>, surface: 'settings' | 'embed' = 'settings'): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
   const oauth = await createOAuthState({
     legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     verifier: 'v'.repeat(48),
-    surface: 'settings',
+    surface,
     mode: 'popup',
     returnTo: '/',
     requestId: 'p'.repeat(32),
@@ -236,6 +243,7 @@ describe('/api/auth/discord/callback', () => {
   });
 
   it('records a failed relay result when Discord exchange fails', async () => {
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Discord unavailable'));
 
     const response = await GET(await externalCallbackRequest({ code: 'discord_code' }));
@@ -245,7 +253,8 @@ describe('/api/auth/discord/callback', () => {
       { ok: false, error: 'failed' },
     );
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('登录接力未能完成');
+    expect(await response.text()).toContain('登录未能完成');
+    expect(logs).toHaveBeenCalledWith(expect.stringContaining('"stage":"discord-exchange"'));
   });
 
   it('completes DPoP cancellation without creating a browser session', async () => {
@@ -262,6 +271,7 @@ describe('/api/auth/discord/callback', () => {
   });
 
   it.each(DPOP_ATTEMPTS)('returns a generic DPoP failure for $data.consumerPolicyId', async (attempt) => {
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Discord unavailable'));
 
     const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }, attempt));
@@ -269,6 +279,7 @@ describe('/api/auth/discord/callback', () => {
 
     expect(dpopRepository.complete).toHaveBeenCalledWith(attempt, { ok: false, error: 'failed' });
     expect(response.status).toBe(400);
+    expect(logs).toHaveBeenCalledWith(expect.stringContaining('"stage":"discord-exchange"'));
     expect(page.body.textContent).toContain('授权未能完成');
     expect(page.body.textContent).toContain('返回原页面重试');
     expect(page.body.textContent).not.toContain('点赞');
@@ -323,4 +334,58 @@ describe('/api/auth/discord/callback', () => {
     expect(setCookie).not.toContain('__Host-daoyuan-session=');
     expect(setCookie).toContain('Max-Age=0');
   });
+  it.each(['discord-exchange', 'embed-grant', 'external-relay', 'dpop-relay'] as const)(
+    'logs the actual %s failure while preserving historical failed results', async (stage) => {
+      const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const failure = new Error('private https://redis.example/secret discord-token-1234');
+      const fetchMock = vi.spyOn(globalThis, 'fetch');
+      if (stage === 'discord-exchange') fetchMock.mockRejectedValueOnce(failure);
+      else fetchMock
+        .mockResolvedValueOnce(Response.json({ access_token: 'discord-token-1234', token_type: 'Bearer', scope: 'identify' }))
+        .mockResolvedValueOnce(Response.json({ id: '123456789012345678', username: 'dao_user', global_name: '道友', avatar: null }));
+      if (stage === 'embed-grant') embedRepository.create.mockRejectedValueOnce(failure);
+      if (stage === 'external-relay') repository.complete.mockRejectedValueOnce(failure);
+      if (stage === 'dpop-relay') dpopRepository.complete.mockRejectedValueOnce(failure);
+      const request = stage === 'external-relay'
+        ? await externalCallbackRequest({ code: 'private_code' })
+        : stage === 'dpop-relay'
+          ? await dpopCallbackRequest({ code: 'private_code' })
+          : await homepagePopupCallbackRequest({ code: 'private_code' }, 'embed');
+      const response = await GET(request);
+      const html = await response.text();
+      expect(response.status).toBe(400);
+      expect(html).not.toContain('没能连接 Discord');
+      expect(html).not.toContain('secret');
+      expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+      expect(response.headers.get('set-cookie')?.includes('__Host-daoyuan-session=')).toBe(stage === 'external-relay');
+      expect(logs).toHaveBeenCalledWith(expect.stringContaining(`"stage":"${stage}"`));
+      const serialized = JSON.stringify(logs.mock.calls);
+      expect(serialized).not.toContain('private');
+      expect(serialized).not.toContain('discord-token');
+      expect(serialized).not.toContain(ATTEMPT_ID);
+      if (stage === 'embed-grant' || stage === 'discord-exchange') {
+        expect(html).toContain('"error":"failed"');
+        expect(logs).toHaveBeenCalledWith(expect.stringContaining(`"requestId":"${'p'.repeat(32)}"`));
+      }
+    },
+  );
+
+  it.each(['external', 'dpop'] as const)(
+    'reports an unavailable %s attempt when recording a cancellation', async (mode) => {
+      const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const target = mode === 'external' ? repository : dpopRepository;
+      target.complete.mockResolvedValueOnce(false);
+      const response = await GET(await (mode === 'external'
+        ? externalCallbackRequest({ error: 'access_denied' })
+        : dpopCallbackRequest({ error: 'access_denied' })));
+      expect(response.status).toBe(400);
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      expect(page.body.textContent).not.toContain('已取消');
+      expect(page.body.textContent).toContain('未能完成');
+      expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+      expect(response.headers.get('set-cookie')).not.toContain('__Host-daoyuan-session=');
+      expect(logs).toHaveBeenCalledWith(expect.stringContaining(`"stage":"${mode}-relay","reason":"attempt-unavailable"`));
+    },
+  );
+
 });

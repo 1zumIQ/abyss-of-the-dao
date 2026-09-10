@@ -42,14 +42,16 @@ function resourceError(
     | 'LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED',
   message: string,
   resourceViolation: LocalSnapshotResourceViolation,
+  cause?: unknown,
 ): LocalSnapshotDecodeError {
-  return new LocalSnapshotDecodeError(code, message, { resourceViolation });
+  return new LocalSnapshotDecodeError(code, message, { resourceViolation, ...(cause === undefined ? {} : { cause }) });
 }
 
-function invalidJson(): LocalSnapshotDecodeError {
+function invalidJson(cause: unknown): LocalSnapshotDecodeError {
   return new LocalSnapshotDecodeError(
     'LOCAL_SNAPSHOT_INVALID_JSON',
     'Local snapshot must contain one strict JSON value with unique object keys',
+    { cause },
   );
 }
 
@@ -69,6 +71,7 @@ function decodeJsonText(text: string, utf8Bytes: number): BoundedLocalJsonDocume
         'LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED',
         'Local snapshot exceeds the input byte limit',
         { resource: 'utf8-bytes', limit, actual, stage: 'decoded-input' },
+        error,
       );
     }
     if (error.code === 'nesting-depth-exceeded') {
@@ -76,6 +79,7 @@ function decodeJsonText(text: string, utf8Bytes: number): BoundedLocalJsonDocume
         'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
         'Local snapshot exceeds the JSON nesting-depth limit',
         { resource: 'json-depth', limit, actual, stage: 'json-structure' },
+        error,
       );
     }
     if (error.code === 'node-limit-exceeded') {
@@ -83,6 +87,7 @@ function decodeJsonText(text: string, utf8Bytes: number): BoundedLocalJsonDocume
         'LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED',
         'Local snapshot exceeds the JSON node limit',
         { resource: 'json-nodes', limit, actual, stage: 'json-structure' },
+        error,
       );
     }
     if (error.code === 'string-bytes-exceeded') {
@@ -90,15 +95,17 @@ function decodeJsonText(text: string, utf8Bytes: number): BoundedLocalJsonDocume
         'LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED',
         'Local snapshot contains a string that exceeds the UTF-8 byte limit',
         { resource: 'string-utf8-bytes', limit, actual, stage: 'json-structure' },
+        error,
       );
     }
-    throw invalidJson();
+    throw invalidJson(error);
   }
 }
 
-export function decodeBoundedLocalJsonBytes(
-  bytes: Uint8Array,
-): BoundedLocalJsonDocument {
+export function assertLocalJsonInputBytes(bytes: Uint8Array): void {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new LocalSnapshotDecodeError('LOCAL_SNAPSHOT_FILE_INVALID', 'Local snapshot bytes are invalid');
+  }
   const byteLength = bytes.byteLength;
   const byteLimit = LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes;
   if (byteLength > byteLimit) {
@@ -114,6 +121,12 @@ export function decodeBoundedLocalJsonBytes(
     );
   }
 
+}
+
+export function decodeBoundedLocalJsonBytes(
+  bytes: Uint8Array,
+): BoundedLocalJsonDocument {
+  assertLocalJsonInputBytes(bytes);
   let text: string;
   try {
     text = utf8Decoder.decode(bytes);
@@ -125,12 +138,12 @@ export function decodeBoundedLocalJsonBytes(
     );
   }
 
-  return decodeJsonText(text, byteLength);
+  return decodeJsonText(text, bytes.byteLength);
 }
 
-export async function readBoundedLocalJsonFile(
+export async function readLocalJsonFileBytes(
   file: BrowserJsonFile,
-): Promise<BoundedLocalJsonDocument> {
+): Promise<Uint8Array> {
   if (!Number.isSafeInteger(file.size) || file.size < 0) {
     throw new LocalSnapshotDecodeError(
       'LOCAL_SNAPSHOT_FILE_INVALID',
@@ -155,11 +168,27 @@ export async function readBoundedLocalJsonFile(
   let buffer: ArrayBuffer;
   try {
     buffer = await file.arrayBuffer();
-  } catch {
+  } catch (cause) {
     throw new LocalSnapshotDecodeError(
       'LOCAL_SNAPSHOT_FILE_READ_FAILED',
       'Local snapshot file could not be read',
+      { cause },
     );
   }
-  return decodeBoundedLocalJsonBytes(new Uint8Array(buffer));
+  const bytes = new Uint8Array(buffer);
+  assertLocalJsonInputBytes(bytes);
+  if (bytes.byteLength !== file.size) {
+    throw new LocalSnapshotDecodeError(
+      'LOCAL_SNAPSHOT_FILE_READ_FAILED',
+      'Local snapshot file read did not match its declared size',
+    );
+  }
+  return bytes;
+}
+
+
+export async function readBoundedLocalJsonFile(
+  file: BrowserJsonFile,
+): Promise<BoundedLocalJsonDocument> {
+  return decodeBoundedLocalJsonBytes(await readLocalJsonFileBytes(file));
 }

@@ -1926,6 +1926,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/local-preview/domain/limits',
       },
       {
+        entryFile: 'apps/workshop/src/modules/local-preview/domain/bounded-json.ts',
+        importPath: '@/modules/local-preview/domain/bounded-json',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/local-preview/domain/package-release-content.ts',
         importPath: '@/modules/local-preview/domain/package-release-content',
@@ -3130,6 +3134,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/shell/ui',
     additionalEntries: [
       {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopFailureDetails.tsx',
+        importPath: '@/modules/shell/ui/WorkshopFailureDetails',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopOverlay.tsx',
         importPath: '@/modules/shell/ui/WorkshopOverlay',
@@ -3437,6 +3445,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/observability',
     entryFile: 'apps/workshop/src/platform/observability/index.ts',
     importPath: '@/platform/observability',
+    additionalEntries: [{
+      entryFile: 'apps/workshop/src/platform/observability/support.ts',
+      importPath: '@/platform/observability/support',
+    }],
     runtimeKind: 'browser-safe',
   },
   {
@@ -5198,6 +5210,12 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
     to: 'workshop.observability.server',
   },
   { from: 'workshop.shell.ui', to: 'workshop.observability' },
+  { from: 'workshop.authoring.server', to: 'workshop.observability' },
+  { from: 'workshop.authoring.ui', to: 'workshop.observability' },
+  { from: 'workshop.client-data', to: 'workshop.observability' },
+  { from: 'workshop.local-preview.client', to: 'workshop.client-data' },
+  { from: 'workshop.local-preview.session', to: 'workshop.local-preview.domain' },
+  { from: 'workshop.local-preview.session', to: 'workshop.observability' },
   {
     from: 'workshop.shell.ui',
     to: 'workshop.observability.client',

@@ -25,7 +25,7 @@ describe('Auth failure presenter', () => {
     ],
     [
       { kind: 'terminal', stage: 'oauth-callback', reason: 'invalid-credential' },
-      '没能连接 Discord，请再试一次',
+      '登录未能完成，请稍后重新登录。',
     ],
   ] satisfies readonly [AuthAdapterFailure, string][])(
     'keeps %o distinct',

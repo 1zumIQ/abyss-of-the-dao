@@ -1618,7 +1618,7 @@ describe('Workshop Tavern controller', () => {
       .not.toMatch(/secret|正文|Private Regex/u);
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('capture'),
+      expect.stringContaining('action_capture_diagnostic_01'),
       adapterError,
     );
   });
@@ -1903,7 +1903,7 @@ describe('Workshop Tavern controller', () => {
     });
     expect(harness.adapter.calls).toEqual([]);
     expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('apply preparation'),
+      expect.stringContaining('action_prepare_incompatible_worldbook_01'),
       expect.objectContaining({
         findings: [expect.objectContaining({
           code: 'worldbook_primary_keywords_out_of_range',
@@ -3357,6 +3357,118 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.calls).toEqual([]);
   });
 
+  it.each([false, true])('keeps Regex submission evidence (submitted=%s)', async (submitted) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const target = builtinRegex(0, 'ordinary-target');
+    adapter.state = { ...adapter.state, regexes: [target] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, withCardRegexes(
+      plan(snapshot.snapshotId, { installed: false }),
+      [ordinaryRegexChange(snapshot, target, false)],
+    ), []);
+    const hostAdapter = createSillyTavernWorkshopAdapter({
+      createOrReplaceWorldbook() {}, getCurrentCharacterId() {},
+      getCurrentCharacterName() {}, getWorldbookNames() {}, getCharWorldbookNames() {},
+      getWorldbook() {}, readWorkshopWorldbookSnapshot() {},
+      captureWorkshopCharacterRegexes() {}, captureWorkshopRegexExecution() {},
+      getWorkshopGlobalRegexes() {}, getWorkshopPresetRegexes() {},
+      setWorkshopWorldbookEntriesEnabled() {}, rebindWorkshopCharacterWorldbooks() {},
+      mutateWorkshopCharacterRegexes() {
+        throw Object.assign(new Error('private read failure'), submitted ? {} : {
+          owner: 'daoyuan-workshop-tavern-owner',
+          code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+        });
+      },
+    });
+    adapter.mutateCharacterRegexes = mutation => hostAdapter.mutateCharacterRegexes({
+      ...mutation,
+      expectedRawRegexes: [{ ...target, disabled: false, placement: [1, 2, 5],
+        markdownOnly: true, promptOnly: true }],
+    });
+    await harness.send({ ...frameBase(), type: 'apply-prepared',
+      actionId: 'action_regex_submission_01', previewId: prepared.previewId });
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure',
+      code: submitted ? 'partial-apply' : 'write-failed', partial: submitted,
+      diagnostic: { stage: submitted ? 'apply-write' : 'apply-preflight', field: 'regexes' } });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_regex_submission_01'), expect.any(Error),
+    );
+    expect(adapter.state.regexes).toEqual([target]);
+  });
+
+  it.each(['duplicate-binding', 'missing-ledger', 'invalid-ledger', 'character-mismatch',
+    'installation-mismatch', 'name-mismatch'] as const)(
+    'retains the reason and local evidence for %s without allowing writes', async failure => {
+      const adapter = new FakeAdapter();
+      const harness = createHarness(adapter);
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), 'action_install_refusal_01');
+      const scan = await adapter.scanOwnership();
+      const worldbook = scan.ownershipWorldbooks[0]!;
+      const binding = worldbook.controls.find(value => value.kind === 'binding')!;
+      const ledger = worldbook.controls.find(value => value.kind === 'ledger')!;
+      if (binding.status !== 'valid' || ledger.status !== 'valid') throw new Error('Expected installed controls');
+      const controls = failure === 'duplicate-binding' ? [binding, binding, ledger]
+        : failure === 'missing-ledger' ? [binding]
+          : failure === 'invalid-ledger' ? [binding, { ...ledger, entry: {
+            ...ledger.entry, extra: {}, content: 'private damaged ledger',
+          } }] : [binding, ledger];
+      const renamed = failure === 'name-mismatch';
+      const mismatch = failure === 'character-mismatch' || failure === 'installation-mismatch';
+      if (mismatch) {
+        const record = binding.entry.extra![WORKSHOP_TAVERN_EXTRA_KEY] as {
+          data: { characterId: string; installationId: string };
+        };
+        if (failure === 'character-mismatch') record.data.characterId = 'other.png';
+        else record.data.installationId = '223e4567-e89b-42d3-a456-426614174000';
+      }
+      adapter.scanOwnership = async () => ({ ...scan,
+        bindings: renamed ? { primary: null, additional: [] } : scan.bindings,
+        ownershipWorldbooks: [{ ...worldbook, name: renamed ? '改名世界书' : worldbook.name, controls }],
+      });
+      adapter.calls.length = 0;
+      const snapshot = await capture(harness);
+      const expectedReason = failure === 'duplicate-binding' ? 'binding-count'
+        : failure === 'missing-ledger' ? 'ledger-count' : failure;
+      expect(snapshot.diagnostics).toContainEqual(expect.objectContaining({
+        code: 'ownership-ambiguous', ownership: expect.objectContaining({
+          candidates: [expect.objectContaining({ reasons: expect.arrayContaining([expectedReason]) })],
+        }),
+      }));
+      await expect(prepare(harness, plan(snapshot.snapshotId))).rejects.toThrow('Expected prepared');
+      expect(adapter.calls).toEqual([]);
+      expect(JSON.stringify(snapshot.diagnostics)).not.toContain('private damaged ledger');
+    },
+  );
+
+  it('retains bounded candidates when duplicate installations cannot be selected', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const initial = await capture(harness);
+    await apply(harness, plan(initial.snapshotId), 'action_install_evidence_01');
+    const installed = adapter.state.worldbooks[0]!;
+    const names = Array.from({ length: 20 }, (_, i) => `${i}-${'长'.repeat(200)}`);
+    adapter.state = { ...adapter.state,
+      bindings: { ...adapter.state.bindings, additional: names },
+      worldbooks: names.map(name => ({ ...installed, name })),
+    };
+    const snapshot = await capture(harness);
+    expect(snapshot.installation).toBeNull();
+    const diagnostic = snapshot.diagnostics.find(value => value.code === 'ownership-ambiguous');
+    expect(diagnostic).toMatchObject({ ownership: {
+      omittedCandidateCount: 4,
+      candidates: Array.from({ length: 16 }, () => expect.objectContaining({
+        nameTruncated: true, bound: true, bindingCount: 1, ledgerCount: 1,
+        characterMatches: true, installationMatches: true,
+        reasons: ['multiple-candidates'],
+      })),
+    } });
+    expect(JSON.stringify(diagnostic)).not.toContain('managed content');
+    expect(JSON.stringify(diagnostic)).not.toContain(installationId);
+  });
+
   it('treats owner-write Regex drift as stale before any mutation', async () => {
     const adapter = new FakeAdapter();
     const target = builtinRegex(0, 'ordinary-target');
@@ -4190,6 +4302,30 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.worldbooks).toHaveLength(1);
   });
 
+  it('keeps the actual write stage when a later operation was not submitted', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    adapter.rebindCurrentCharacter = async () => {
+      throw new WorkshopTavernAdapterError(
+        { stage: 'apply-preflight', field: 'worldbook-bindings' },
+        { cause: new Error('binding read failed') },
+        'not-submitted',
+      );
+    };
+    await harness.send({
+      ...frameBase(), type: 'apply-prepared',
+      actionId: 'action_later_not_submitted_01', previewId: prepared.previewId,
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'partial-apply', partial: true,
+      diagnostic: { stage: 'apply-write', field: 'worldbook-bindings' },
+    });
+    expect(adapter.state.worldbooks).toHaveLength(1);
+    expect(adapter.state.bindings.additional).toEqual([]);
+  });
+
   it('does not replace a same-name local Worldbook created at the owner boundary', async () => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
@@ -4285,7 +4421,7 @@ describe('Workshop Tavern controller', () => {
     const restarted = createHarness(adapter);
     const restartedSnapshot = await capture(restarted);
     expect(restartedSnapshot.diagnostics).toEqual(expect.arrayContaining([
-      { code: 'orphan-binding-marker' },
+      expect.objectContaining({ code: 'orphan-binding-marker' }),
       { code: 'installation-recovery-required' },
     ]));
     expect(restartedSnapshot.installation).toMatchObject({

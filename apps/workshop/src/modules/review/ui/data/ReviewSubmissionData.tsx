@@ -157,6 +157,7 @@ export function ReviewSubmissionData({
           ))}
         </nav>
         <ReviewStaleData
+          error={staleError}
           active={mutationsDisabled}
           onRetry={() => {
             void detailState.mutate();

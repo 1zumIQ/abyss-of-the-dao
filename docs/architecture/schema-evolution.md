@@ -348,7 +348,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v3，data 保持 v2 形状，受管世界书通过 `managed` 识别可读名称；Worldbook/Regex 完整行为投影、source CAS、target readback、terminal ACK 和角色池 carrier 不变 | host 读 v1/v2/v3；snapshot 读 raw v1 和 Envelope v2/v3，v1 行为按历史默认值归一化；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 拒绝 v3，回滚 Scripts 必须保留 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v4，snapshot data v3 增加有界 ownership 候选与原因；v3 受管世界书 `managed` 身份、行为投影、source CAS、target readback 与 terminal ACK 保持 | host 读 v1/v2/v3/v4；snapshot 读 raw v1 和 Envelope v2/v3/v4，历史值不伪造缺失诊断证据；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 需刷新，回滚必须保留已发新版本及 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Workshop Tavern parent runtime live capability | frozen lifecycle ABI v1；owner、不可变 registration 与 getState；含方法/引用，不是 JSON Envelope | 识别三种 historical API shape 并要求整页恢复；仅复用同 release/channel/origin 及可选本地 buildId 的 active 当前 runtime；disposing、孤立 bridge 与不确定 load 阻断新 writer | `apps/scripts/src/modules/workshop/tavern/runtime/contracts.ts` / `runtime/host.ts` / `entrypoint/bootstrap.ts` |
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 写 Envelope v2，data 精确库存不变；独立 component selection 仍写 v1 | ledger 读 v1/v2，下一次 apply 原位迁移；selection 读 v1，缺键 bootstrap、空值有效；损坏与未知版本失败关闭，旧 Scripts 拒绝 ledger v2 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Workshop Tavern 世界书/人物条目身份 extra | `daoyuanWorkshopEntry` Envelope v1，名称只展示包名、版本和真实条目名 | 新 lineage 只读 v1；缺键读取 shipped 五段名称，已存在的坏 metadata 不可 fallback；校验 ledger、完整 hash、kind 和唯一库存 | `apps/scripts/src/modules/workshop/tavern/domain/managed-worldbook-entry.ts` |
@@ -399,7 +399,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
 | Workshop dependency Resolver request / response | shipped baseline Envelope v1；请求直接携带精确 canonical `coreVersion`，以及 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | 当前不读取未发布的 pre-v1；后续版本须按页面/Worker mixed lifecycle 保留 v1 reader，不通过卡名解析版本，未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
-| Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | 四者均为 shipped Envelope v1；当前 writer 只发 v1；Preview Projection v1 原子携带 graph/diff/overlay、repair/Tavern apply capabilities、规范化 package action selections 与按 activation/role-pool switch 判别的 component choices；graph node 同版本新增 nullable `availableUpdateVersion`，当前 writer 完整发出，历史缺失值归一为 null，旧 reader 忽略新增字段；Tavern apply 为所有响应携带 plan 所需的唯一 evidence ReleaseDocument closure；detail 携带 node runtime status；resolver 携带稳定 solver stage | reader 支持各自 v1；当前无已发布 pre-v1；后续版本须覆盖旧页面、iframe、缓存/CDN asset 与 Worker 的 mixed lifecycle，未知、损坏或未来版本失败关闭 | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
+| Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | Local Preview 写 Envelope v2，保留输入原因/资源限制及已有本地报告编号；apply/detail/resolver 三条 lineage 仍写 v1。Preview Projection 仍拥有 graph/diff/overlay、repair/Tavern apply capabilities 与 selections；历史缺失的 availableUpdateVersion 归一为 null | Local Preview 读 v1/v2，历史失败不伪造具体原因；其余各读 v1。旧页面、iframe、缓存/CDN asset 与 Worker 仍可能混用，未知/损坏/未来版本失败关闭；部署与回滚必须保留已发版本 reader | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 
@@ -456,6 +456,11 @@ Tavern localStorage 草稿、世界书所有权和消息完成标记是三条独
 原生 `swipe_info[].extra` 包装；持久化仍使用 Tavern 保存锁和完整服务端消息读回。恢复分支
 读取完成标记后禁止再次初始化，但仍须只读确认当前聊天绑定和专用世界书的完整正文／所有权，
 确认失败保留 pending，不用完成标记掩盖尚未确认的设定状态。
+
+Workshop 错误反馈沿现有 HTTP 响应附加可选 `X-Workshop-Failure-Id`，编号取自已生成的安全日志事件；
+不更改 HTTP JSON envelope、status、缓存或 HEAD 语义。旧客户端忽略该头，新客户端允许历史响应
+没有编号。浏览器本地日志与安全远端事件复用同一编号，预期输入错误仅保留本地原因与操作证据；
+不把原始异常、正文或凭据加入响应。参见 [可处理错误反馈规格](../compose/spec/actionable-error-feedback.md)。
 
 ## 4. Decoder 与 Encoder
 
