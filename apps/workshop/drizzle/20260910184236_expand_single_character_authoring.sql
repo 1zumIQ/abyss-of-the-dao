@@ -1,0 +1,2 @@
+ALTER TABLE "workshop_packages" ADD COLUMN "authoring_mode" text DEFAULT 'full' NOT NULL;--> statement-breakpoint
+ALTER TABLE "workshop_packages" ADD CONSTRAINT "workshop_packages_authoring_mode" CHECK ("workshop_packages"."authoring_mode" in ('full', 'single_character'));

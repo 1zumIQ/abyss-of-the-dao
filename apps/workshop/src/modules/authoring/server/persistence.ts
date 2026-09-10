@@ -14,6 +14,7 @@ import {
 import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import type { EncodedAuthoringDraft } from '@/modules/content/server/draft-storage';
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain/quick-character-contracts';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
 export type PersistenceFailure = Readonly<{
@@ -72,7 +73,9 @@ export type CreatePackageDraftRecord = Readonly<{
   packageRecordId: string;
   workItemId: string;
   draftId: string;
-  encodedDraft: EncodedAuthoringDraft;
+  authoringMode?: WorkshopAuthoringMode;
+  /** Lazy initialization runs only after the creation replay lock misses. */
+  encodedDraft: EncodedAuthoringDraft | (() => Promise<EncodedAuthoringDraft>);
 }>;
 
 export type CreateNextVersionDraftRecord = Readonly<{

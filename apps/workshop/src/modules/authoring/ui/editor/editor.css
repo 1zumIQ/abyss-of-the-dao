@@ -688,3 +688,8 @@
     padding-block-start: var(--space-5);
   }
 }
+
+.c-quick-character {
+  display: grid;
+  gap: var(--space-6);
+}

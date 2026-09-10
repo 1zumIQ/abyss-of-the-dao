@@ -12,6 +12,7 @@ import type { z } from 'zod';
 
 import type { DraftEntryV1 } from './draft';
 import { regexEntrySchemaV1, worldbookEntitySchemaV1 } from './entries';
+import { isValidCharacterName } from './character-name';
 
 export type AuthoringEntryFinding = Readonly<{
   code: string;
@@ -32,7 +33,7 @@ export const characterNameRule = defineRule<DraftEntryV1, AuthoringEntryFinding>
   ruleVersion: '1',
   target: 'entries',
   evaluate(entry) {
-    return entry.type === 'character' && /[:：_]/u.test(entry.content.displayName)
+    return entry.type === 'character' && !isValidCharacterName(entry.content.displayName)
       ? [{
         code: 'character_name_contains_forbidden_character',
         message: '角色名称不能包含中英文冒号（:、：）或英文下划线（_），请直接填写姓名，可使用「·」。',

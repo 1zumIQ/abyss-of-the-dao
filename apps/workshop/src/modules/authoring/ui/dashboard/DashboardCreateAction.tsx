@@ -11,7 +11,7 @@ import {
   WorkshopNavigationLink,
 } from '@/modules/shell/ui/WorkshopNavigationLink';
 
-import { createDlcPath, createModPath } from '../routes';
+import { createCharacterPath, createDlcPath, createModPath } from '../routes';
 import { PlusIcon } from './DashboardIcons';
 
 type CreatePermission = Readonly<{
@@ -20,12 +20,13 @@ type CreatePermission = Readonly<{
 }>;
 
 type CreateOption = Readonly<{
-  key: 'mod' | 'dlc';
+  key: 'character' | 'mod' | 'dlc';
   label: string;
   href: Route;
 }>;
 
 const CREATE_OPTIONS: readonly CreateOption[] = [
+  { key: 'character', label: '快速上传角色', href: createCharacterPath },
   { key: 'mod', label: '创建 MOD', href: createModPath },
   { key: 'dlc', label: '创建官方 DLC', href: createDlcPath },
 ];
@@ -35,7 +36,7 @@ function createOptions({
   canCreateMod,
 }: CreatePermission): readonly CreateOption[] {
   return CREATE_OPTIONS.filter((option) => (
-    option.key === 'mod' ? canCreateMod : canCreateDlc
+    option.key === 'dlc' ? canCreateDlc : canCreateMod
   ));
 }
 

@@ -19,6 +19,7 @@ import { jsSafeNonnegativeIntegerCheck, uuidV7Check } from './shared';
 export const workshopPackages = pgTable('workshop_packages', {
   packageRecordId: uuid('package_record_id').primaryKey(),
   type: workshopPackageType('type').notNull(),
+  authoringMode: text('authoring_mode').$type<'full' | 'single_character'>().notNull().default('full'),
   slug: text('slug').notNull(),
   ownerProfileId: uuid('owner_profile_id'),
   publisherId: text('publisher_id'),
@@ -48,6 +49,7 @@ export const workshopPackages = pgTable('workshop_packages', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
+  check('workshop_packages_authoring_mode', sql`${table.authoringMode} in ('full', 'single_character')`),
   check('workshop_packages_package_record_id_v7', uuidV7Check(table.packageRecordId)),
   check(
     'workshop_packages_slug_format',

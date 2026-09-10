@@ -684,6 +684,7 @@ export async function readAuthoringEditorPageBundle(
   );
   if (!context) return null;
   return Object.freeze({
+    authoringMode: context.row.authoringMode,
     editor: readEditorShell(context),
     assets: await readAssets(transaction, context),
     getBasic: () => readEditorBasic(context),
