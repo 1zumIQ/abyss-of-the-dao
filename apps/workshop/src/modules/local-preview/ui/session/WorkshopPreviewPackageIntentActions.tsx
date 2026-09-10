@@ -217,6 +217,7 @@ export function DirectoryPackageIntentAction({
       >
         <button
           className="c-button"
+          title={primary?.label}
           type="button"
           disabled={primaryDisabled}
           onClick={() => {
@@ -224,7 +225,7 @@ export function DirectoryPackageIntentAction({
           }}
         >
           <ActionGlyph icon={primary?.icon ?? null} />
-          {primary?.label}
+          <span className="c-pub-split-action__label">{primary?.label}</span>
         </button>
         {secondaryActions.map((action) => (
           <button
@@ -239,7 +240,7 @@ export function DirectoryPackageIntentAction({
             onClick={() => void command.execute(action.intent)}
           >
             <ActionGlyph icon={action.icon} />
-            {action.label}
+            <span className="c-pub-split-action__label">{action.label}</span>
           </button>
         ))}
         <PinVersionSelect
