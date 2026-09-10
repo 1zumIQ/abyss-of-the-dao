@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -55,6 +56,26 @@ export function useWorkshopEmbedMode(): WorkshopEmbedMode {
     noOpSubscribe,
     getWorkshopEmbedMode,
     getServerWorkshopEmbedMode,
+  );
+}
+
+/**
+ * The persistent Workshop layout retains the initial iframe layout hint across
+ * navigation. SSR still renders system insets, then reconciles after hydration.
+ * This hint controls spacing only; it is not an authentication/bridge signal.
+ */
+export function useWorkshopSafeAreaOwner(): 'host' | 'system' {
+  const owner = useRef<'host' | 'system' | undefined>(undefined);
+  return useSyncExternalStore(
+    noOpSubscribe,
+    () => {
+      owner.current ??= getWorkshopEmbedMode() === 'embed'
+        && new URLSearchParams(window.location.search).get('tavernSafeArea') === 'host'
+        ? 'host'
+        : 'system';
+      return owner.current;
+    },
+    () => 'system',
   );
 }
 

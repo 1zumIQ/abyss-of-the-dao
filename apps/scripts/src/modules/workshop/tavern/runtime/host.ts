@@ -199,14 +199,22 @@ function ensureStyles(document: Document): void {
     .daoyuan-workshop-host-modal {
       box-sizing: border-box;
       position: fixed;
-      inset: 0;
+      --daoyuan-workshop-inset-top: var(--tt-inset-top, env(safe-area-inset-top, 0px));
+      --daoyuan-workshop-inset-bottom: var(--tt-viewport-bottom-inset, var(--tt-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      top: var(--daoyuan-workshop-inset-top);
+      right: var(--tt-inset-right, env(safe-area-inset-right, 0px));
+      bottom: var(--daoyuan-workshop-inset-bottom);
+      left: var(--tt-inset-left, env(safe-area-inset-left, 0px));
+      /* Tavern's transformed html can have zero height around its fixed body. */
+      height: max(0px, calc(100dvh - var(--daoyuan-workshop-inset-top) - var(--daoyuan-workshop-inset-bottom)));
       z-index: 2147483001;
       display: grid;
       /* The host may inset this surface for safe areas or the keyboard. */
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr);
       place-items: center;
-      padding: clamp(0.5rem, 2vw, 1.5rem);
+      /* Preferred dialog height supplies vertical breathing room when it fits. */
+      padding: 0 clamp(0.5rem, 2vw, 1.5rem);
       background: rgb(0 0 0 / 56%);
     }
     .daoyuan-workshop-host-modal[hidden] { display: none; }
@@ -319,8 +327,26 @@ function createModal(document: Document, state: HostState): ModalElements {
   const root = document.createElement('div');
   root.id = WORKSHOP_TAVERN_MODAL_ID;
   root.className = 'daoyuan-workshop-host-modal';
+  root.setAttribute('data-tt-mobile-surface', 'fullscreen-window');
   root.dataset.theme = state.theme;
   root.hidden = true;
+
+  const viewport = document.defaultView?.visualViewport;
+  const updateVisibleHeight = (): void => {
+    if (!viewport) return;
+    // iOS can shrink only the parent's visual viewport for the keyboard; the
+    // cross-origin iframe keeps its layout height. Preserve native insets while
+    // capping its bottom at the visible edge (offsetTop is layout-relative).
+    root.style.setProperty(
+      'max-height',
+      `max(0px, calc(${viewport.offsetTop + viewport.height}px - var(--daoyuan-workshop-inset-top)))`,
+      // Tauri's fullscreen-window ABI resets max-height with !important.
+      'important',
+    );
+  };
+  updateVisibleHeight();
+  viewport?.addEventListener('resize', updateVisibleHeight);
+  viewport?.addEventListener('scroll', updateVisibleHeight);
 
   const dialog = document.createElement('div');
   dialog.className = 'daoyuan-workshop-host-dialog';
@@ -402,7 +428,11 @@ function createModal(document: Document, state: HostState): ModalElements {
     diagnostics,
     frameSlot,
     reloadButton,
-    dispose: () => document.removeEventListener('keydown', onKeyDown),
+    dispose: () => {
+      document.removeEventListener('keydown', onKeyDown);
+      viewport?.removeEventListener('resize', updateVisibleHeight);
+      viewport?.removeEventListener('scroll', updateVisibleHeight);
+    },
   };
 }
 
@@ -1641,7 +1671,7 @@ function startSession(state: HostState): void {
     failConnection(state, session, 'frame loading', event);
   }, { once: true });
   iframe.src = withEmbedThemeQuery(
-    `${state.registration.workshopOrigin}/workshop/configurations?tavernSurface=1`,
+    `${state.registration.workshopOrigin}/workshop/configurations?tavernSurface=1&tavernSafeArea=host`,
     state.theme,
   );
   modal.frameSlot.replaceChildren(iframe);

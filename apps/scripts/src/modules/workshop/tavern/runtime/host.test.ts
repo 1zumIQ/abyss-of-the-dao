@@ -465,6 +465,8 @@ describe('Workshop Tavern parent host', () => {
       const frameBeforeConnection = modalBeforeConnection.querySelector('iframe')!;
       expect(modalBeforeConnection.getAttribute('data-theme')).toBe('light');
       expect(new URL(frameBeforeConnection.src).searchParams.get('theme')).toBe('light');
+      expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSurface')).toBe('1');
+      expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSafeArea')).toBe('host');
 
       const { modal, childPort } = await connectOpenModal();
       const receivedThemes: string[] = [];

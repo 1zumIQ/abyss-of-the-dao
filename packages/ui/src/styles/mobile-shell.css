@@ -9,6 +9,8 @@
    ========================================================================== */
 
 :root {
+  --mobile-shell-safe-area-top: env(safe-area-inset-top, 0rem);
+  --mobile-shell-safe-area-bottom: env(safe-area-inset-bottom, 0rem);
   --mobile-shell-z: 40;
   --mobile-shell-topbar-size: 4rem;
   /* 浮动标签栏顶边到视口底部的距离（不含 safe area）。 */
@@ -41,8 +43,8 @@
   isolation: isolate;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: calc(var(--mobile-shell-topbar-size) + env(safe-area-inset-top, 0rem));
-  padding: env(safe-area-inset-top, 0rem) 0.75rem 0;
+  min-block-size: calc(var(--mobile-shell-topbar-size) + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem)));
+  padding: var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem)) 0.75rem 0;
   background: transparent;
   border-block-end: 0;
 }
@@ -401,7 +403,7 @@
 .c-mobile-tabbar {
   position: fixed;
   inset-inline: 0.75rem;
-  inset-block-end: calc(0.5rem + env(safe-area-inset-bottom, 0rem));
+  inset-block-end: calc(0.5rem + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)));
   z-index: var(--mobile-shell-z, 40);
   container-type: inline-size;
   align-items: stretch;

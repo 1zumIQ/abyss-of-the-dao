@@ -37,7 +37,7 @@
   letter-spacing: 0.025em;
   scroll-margin-block-start: calc(
     var(--mobile-shell-topbar-size, 4rem)
-    + env(safe-area-inset-top, 0rem)
+    + var(--mobile-shell-safe-area-top, env(safe-area-inset-top, 0rem))
     + 1rem
   );
 }
