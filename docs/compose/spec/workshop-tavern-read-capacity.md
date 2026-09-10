@@ -1,9 +1,9 @@
 ---
 feature: workshop-tavern-read-capacity
-status: in-progress
+status: delivered
 updated: 2026-09-11
 branch: codex/tavern-read-capacity
-commits: f2e1c0fd9b58b593eac7fb6a56f217562e418d29..e54e53b83d8f91ef64cac94930d0ccaaba56fafa
+commits: f2e1c0fd9b58b593eac7fb6a56f217562e418d29..b8e4ee7fe72f117a5085742ab8a6a86a195f90ce
 ---
 
 # Workshop Tavern 读取容量与边界一致性
@@ -43,8 +43,13 @@ Worker 删除已验证 Tavern 快照的重复 stringify/通用 JSON 解析，只
 - `pnpm build:vercel`：PASS，5/5任务，3 cached，exit0。
 - `git diff --check`：PASS；实现提交的pre-commit `pnpm check:affected`：PASS，
   42/42 cached任务，exit0。
-- 全新上下文GPT-6 Astra独立审查上述commit range：规格、正确性、仓库一致性、
+- 全新上下文GPT-6 Astra独立审查初始范围f2e1c0fd9..e54e53b83：规格、正确性、仓库一致性、
   新增复杂度四项PASS，无actionable或critical。审查只读，没有重复已通过检查。
+- 30秒期限修订（ed8e2e37..b8e4ee7f）：定向计时回归先3失败/33通过，修改后36通过；
+  `pnpm check:affected --concurrency=2` PASS，42/42任务、23 cached；`pnpm build:script`
+  与实现提交pre-commit PASS。新上下文独立复审规格、正确性、一致性、复杂度四项PASS。
+  本次仅统一常量及等待期限，不改变平台/构建/schema边界；上列双平台构建是初始容量实现的
+  验证，本次数值修订没有重复运行。
 - 未验证真实Tavern写入、线上浏览器部署或部署E2E；没有push、发布CDN、部署或合并。
 
 **Journey log** —
@@ -52,7 +57,7 @@ Worker 删除已验证 Tavern 快照的重复 stringify/通用 JSON 解析，只
 1. 把观察容量与持久写入配额分开；避免修改一个通用常量就连带扩大ledger/发布物。
 2. 复用专用codec作为Tavern入口，删除重复文件JSON检查；没有为节点统计另造遍历器。
 3. 可选预算按完整作用域接纳，实际编码字节与CAS状态同步；回归证明安装后覆盖变化
-   不影响已确认的目标状态。
+   不影响已确认的目标状态。期限按用户修订统一为30秒，删除分操作配置及取消专用分支。
 4. 首次高并发全仓检查触发两个5秒测试期限；大容量应用回归明确允许30秒，随后以
    `--concurrency=2`完成全部检查。T4测试曾因深比较大型Uint8Array耗尽内存，改为验证
    传输引用后通过；生产逻辑未为这些测试问题放宽保护。
@@ -136,5 +141,5 @@ coverage=false。不截断集合，不伪称完整，不用可选数据阻断合
 - [x] T1: 收窄 settings 解码并并发完成归属发现 — acceptance: 无关归档/其他角色不阻断当前绑定；大名称集合和并发扫描完整且失败不被吞掉 (covers: S2.1)
 - [x] T2: 建立读取容量与 v5 兼容边界 — acceptance: 新容量可编码/解码，历史版本可读，未知版本拒绝，持久写入预算不被连带扩大 (covers: S2.2)
 - [x] T3: 统一必需/可选快照预算 — acceptance: 可选数量或文本过大仅使该 scope coverage=false，必需内容超限仍拒绝，前后 capture 与 CAS 一致 (covers: S2.3; depends: T2)
-- [ ] T4: 对齐 Worker 入口、期限与诊断 — acceptance: 合法大快照可投影，原文件限额保留，慢读取成功窗口扩大且 apply 超时仍未知，文本单位准确 (covers: S2.4; depends: T2)
-- [ ] T5: 完成集成验证与独立复杂度审查 — acceptance: 记录 fresh 检查结果，修复 critical，四项审查通过并整理交付报告 (covers: S2.5; depends: T1,T2,T3,T4)
+- [x] T4: 对齐 Worker 入口、期限与诊断 — acceptance: 合法大快照可投影，原文件限额保留，慢读取成功窗口扩大且 apply 超时仍未知，文本单位准确 (covers: S2.4; depends: T2)
+- [x] T5: 完成集成验证与独立复杂度审查 — acceptance: 记录 fresh 检查结果，修复 critical，四项审查通过并整理交付报告 (covers: S2.5; depends: T1,T2,T3,T4)
