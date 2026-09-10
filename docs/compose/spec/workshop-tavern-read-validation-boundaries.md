@@ -1,13 +1,50 @@
 ---
 feature: workshop-tavern-read-validation-boundaries
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: ui
+commits: b0d3a098ac504af38a344b964a4794308c0285e9..f984deb3ff7b06db8e4a80b6c58e13a11245a5e9
 ---
 
 # Workshop Tavern 读取边界简化
 
 ## Report
+
+**What was built** — 只读 Regex capture 现在直接核对持久数据和当前角色，不再依赖
+编辑器 DOM 或整份 JSON。世界书完整读取对缺省显示排序使用 UID 默认值；归属扫描
+通过既有桥接的可选 ownership scope 跳过普通正文，并发现改名且解绑的控制标记。
+名称枚举与当前角色绑定按各自消费目标解码，同一次 capture 仍共享持久请求。
+
+现有角色／目标冲突、控制词条和持久写入确认保持。生产修改只在两个既有文件，
+净增 26 行；主要新增是局部 ownership 分支和既有限额的控制记录计数，没有新包、
+依赖、reader 层、公开协议或重试／状态系统。旧默认调用保留；缓存旧 bridge 仍有
+其原本读取限制。A1／U1 未扩展为本次功能。
+
+**Verification** — 本轮命令均退出后才进行独立实现审查：
+
+- Test-first：修改 owner 前，`capture-read-scope.test.ts` 10 failed / 18 passed，
+  失败均对应编辑器、显示排序和全量设置前提；adapter 子任务先 6 failed / 27 passed，
+  修改后 33/33 passed。集成后三文件定向测试 100/100 passed。
+- `cd apps/scripts && node_modules/.bin/vitest run --config vitest.config.ts`：PASS，
+  63 files / 767 tests。随后 `pnpm check` 又对最终源码和正常应用测试执行 fresh 单测。
+- `pnpm check`：PASS，56/56 tasks，52 cached；Scripts fresh 63 files / 767 tests，
+  `tsc` + `vue-tsc`、全 Scripts lint 通过，模块边界检查 3988 production sources 通过。
+- `pnpm build:script`：PASS，exit 0，只生成本地脚本产物，没有发布。
+- Chrome localhost 只读对照：旧生产 bridge 仍报 editor 不同步；隔离加载的新 owner
+  成功读取同一角色的 23 条 Regex。编辑器差异保留、原全局 bridge 未替换，未调用 mutation。
+- `git diff --check`、文档相对链接：PASS；实现提交 pre-commit 的
+  `pnpm check:affected`：PASS，23/23 cached tasks。
+- 独立上下文 reviewer 对上述 commit range 的规格、正确性、代码库一致性和复杂度
+  四项审查均通过，无未解决 critical。没有重跑真实 Tavern 写入、完整应用构建或 E2E，
+  不将只读现场结果描述成生产发布或真实安装验证。
+
+**Journey log** —
+
+1. 以收敛后的四项读取修正为范围；没有把未知组件语义和可能的恢复风险变成前置工程。
+2. 组合回归先复现错误，保留真实 owner 与 adapter，避免仅 mock 已投影条目掩盖正文耦合。
+3. 在原桥接增加可选读取用途，旧默认行为保留；设置请求继续复用，解码按目标延后。
+4. Chrome 原现场在不改数据、不替换运行实例的条件下完成旧失败／新成功对照。
+5. 独立审查确认局部分支和预算计数有直接用途，未要求增加额外防御或抽象。
 
 ## [S1] Problem
 
@@ -75,4 +112,4 @@ Workshop 运行源码。独立 review 必须分别评估规格符合性、正确
 - [x] T1: 分离只读 Regex 与写后 UI 确认 — acceptance: 无关 UI 状态不阻断读取，真实身份／Regex 冲突仍拒绝，正常应用保持持久确认 (covers: S2.1, S2.4)
 - [x] T2: 按用途收窄世界书投影和归属扫描 — acceptance: 缺省排序可读，普通正文不阻断控制发现，改名孤儿可发现，旧调用和既有资源失败语义保留 (covers: S2.2, S2.4)
 - [x] T3: 收窄名称与当前角色绑定解码 — acceptance: 无关角色记录不牵连当前读取，当前目标非法／重复／漂移仍拒绝，共享请求继续复用 (covers: S2.3, S2.4)
-- [ ] T4: 完成集成验证与独立复杂度审查 — acceptance: 相关测试、类型、lint、边界和构建完成，review 无未解决 critical，更新 ADR 和稳定规范的已实施事实 (covers: S2.1, S2.2, S2.3, S2.4; depends: T1, T2, T3)
+- [x] T4: 完成集成验证与独立复杂度审查 — acceptance: 相关测试、类型、lint、边界和构建完成，review 无未解决 critical，更新 ADR 和稳定规范的已实施事实 (covers: S2.1, S2.2, S2.3, S2.4; depends: T1, T2, T3)
