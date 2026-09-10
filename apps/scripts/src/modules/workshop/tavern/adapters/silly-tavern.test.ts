@@ -777,7 +777,7 @@ describe('SillyTavern Workshop adapter', () => {
       .not.toMatch(/secret|正文|Private Worldbook/u);
   });
 
-  it('captures global/preset Regex and declared helper installation state', async () => {
+  it('captures global/preset Regex while retiring helper metadata observations', async () => {
     const readGlobalRegexes = vi.fn(() => [rawRegex()]);
     const readPresetRegexes = vi.fn(() => [rawRegex()]);
     const getExtensionStatus = vi.fn(() => {
@@ -820,23 +820,13 @@ describe('SillyTavern Workshop adapter', () => {
     expect(presetRegexes).toHaveLength(1);
     expect(environment).toEqual({
       coverage: {
-        runtime: true,
-        extensions: true,
+        runtime: false,
+        extensions: false,
         regexExecution: true,
       },
       environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
-        extensions: [{
-          id: 'JS-Slash-Runner',
-          versionRange: '>=4.8.14',
-          installed: true,
-          enabled: true,
-          type: 'local',
-          version: '4.8.19',
-        }],
+        runtime: null,
+        extensions: [],
         regexExecution: {
           extensionEnabled: true,
           characterAllowed: false,
@@ -851,7 +841,7 @@ describe('SillyTavern Workshop adapter', () => {
     expect(getExtensionStatus).not.toHaveBeenCalled();
   });
 
-  it('reports unavailable optional environment probes as partial capability', async () => {
+  it('captures Regex execution when optional metadata APIs are absent', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({ Current: [] }));
 
     await expect(adapter.readEnvironment()).resolves.toEqual({
@@ -872,7 +862,7 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it('keeps a failed Regex execution probe unknown without hiding other facets', async () => {
+  it('keeps a failed Regex execution probe unknown', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
       getTavernVersion: () => '1.18.0',
@@ -885,38 +875,38 @@ describe('SillyTavern Workshop adapter', () => {
 
     await expect(adapter.readEnvironment()).resolves.toEqual({
       coverage: {
-        runtime: true,
-        extensions: true,
+        runtime: false,
+        extensions: false,
         regexExecution: false,
       },
       environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
+        runtime: null,
         extensions: [],
         regexExecution: null,
       },
     });
   });
 
-  it('captures a declared helper as missing without requiring version probes', async () => {
+  it.each([
+    ['missing installation', () => false, () => 'local'],
+    ['renamed installation', () => false, () => { throw new Error('Unknown extension directory'); }],
+    ['unavailable metadata', () => { throw new Error('Installation metadata unavailable'); }, () => null],
+  ])('captures a working host with %s', async (_label, isInstalledExtension, getExtensionType) => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
-      getCharacter: () => ({
-        data: { extensions: { tavern_helper: {} } },
-      }),
-      isInstalledExtension: () => false,
+      getCharacter: () => ({ data: { extensions: { tavern_helper: {} } } }),
+      getTavernVersion: () => '1.0.0',
+      getTavernHelperVersion: () => '1.0.0',
+      isInstalledExtension,
+      getExtensionType,
     });
 
-    await expect(adapter.readEnvironment()).resolves.toMatchObject({
-      coverage: { extensions: true },
+    await expect(adapter.readEnvironment()).resolves.toEqual({
+      coverage: { runtime: false, extensions: false, regexExecution: true },
       environment: {
-        extensions: [{
-          id: 'JS-Slash-Runner',
-          versionRange: '>=4.8.14',
-          installed: false,
-        }],
+        runtime: null,
+        extensions: [],
+        regexExecution: { extensionEnabled: true, characterAllowed: true, activePreset: null },
       },
     });
   });

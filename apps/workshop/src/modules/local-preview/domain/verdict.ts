@@ -265,7 +265,8 @@ function proposedPackageSupersedesActualDiagnostics(
 /**
  * Package findings describe the imported baseline. They stop affecting the
  * proposed verdict once that exact target has been removed, replaced, or
- * rebuilt from authenticated release defaults. Card/component facts remain.
+ * rebuilt from authenticated release defaults. Optional component findings
+ * apply only while selected; required-component and global facts remain.
  */
 function scopedActualDiagnostics(
   state: LocalPreviewProposalStateV1,
@@ -285,8 +286,11 @@ function scopedActualDiagnostics(
     !nodeDiagnosticCodes.has(code)
   ));
   const proposedPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
+  const proposedComponentIds = new Set(state.components.map(({ id }) => id));
   const componentDiagnostics = state.actual.components.flatMap(
-    ({ diagnostics }) => diagnostics,
+    ({ id, required, diagnostics }) => (
+      required || proposedComponentIds.has(id) ? diagnostics : []
+    ),
   );
   const packageDiagnostics = state.actual.packages.flatMap((pkg) => (
     proposedPackageSupersedesActualDiagnostics(pkg, proposedPackages.get(pkg.id))

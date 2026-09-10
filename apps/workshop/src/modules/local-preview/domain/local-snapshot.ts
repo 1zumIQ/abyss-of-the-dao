@@ -186,7 +186,12 @@ export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
 export function isLocalSnapshotCoverageComplete(
   coverage: WorkshopTavernSnapshotCoverageV1,
 ): boolean {
-  return Object.values(coverage).every((available) => available);
+  return coverage.primaryWorldbook
+    && coverage.managedWorldbooks
+    && coverage.characterRegexes
+    && coverage.globalRegexes
+    && coverage.presetRegexes
+    && coverage.regexExecution;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

@@ -1379,6 +1379,148 @@ async function unmanagedRegexRemovalScenario() {
 }
 
 describe('Workshop Tavern built-in Regex replacement plan', () => {
+  it('applies an unrelated package while leaving ambiguous optional entries and an unavailable Regex group untouched', async () => {
+    const release = entityReleaseFixture('worldbook');
+    const base = fixture(false, null, 'source', release);
+    if (base.binding.status !== 'exact') throw new TypeError('Expected exact fixture');
+    const componentId = 'daoyuan.optional_lore';
+    const entryId = 'daoyuan.worldbook.optional_lore';
+    const binding: LocalCardManifestBindingV1 = {
+      ...base.binding,
+      manifest: {
+        ...base.manifest,
+        components: [...base.manifest.components, {
+          id: componentId,
+          displayName: 'Optional lore',
+          description: '',
+          required: false,
+          memberEntryIds: [entryId],
+          dependencies: {},
+          conflicts: {},
+        }],
+        entries: [...base.manifest.entries, {
+          entryId,
+          kind: 'worldbook',
+          provenance: 'source-backed',
+          defaultEnabled: false,
+          sourceBinding: {
+            sourceType: 'worldbook',
+            sourceId: 42,
+            sourceName: 'Optional lore',
+            contentHash: `sha256:${'f'.repeat(64)}`,
+          },
+        }],
+      },
+      entries: [...base.binding.entries, {
+        entryId,
+        kind: 'worldbook',
+        status: 'ambiguous',
+        sourceIndex: null,
+        enabled: null,
+        diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
+      }],
+    };
+    const actual = createLocalPreviewActualStateV1({
+      ...base,
+      binding,
+    });
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual),
+      {
+        actionId: 'install-with-unrelated-unavailable-builtins',
+        action: { kind: 'select-exact-release', release: release.exactRelease },
+        resolver: {
+          resolve: async () => ({
+            status: 'resolved',
+            components: [],
+            packages: [{
+              packageId: CHARACTER_PACKAGE_ID,
+              packageType: 'dlc',
+              version: CHARACTER_VERSION,
+              artifactSha256: CHARACTER_ARTIFACT_HASH,
+            }],
+            diagnosticCodes: [],
+          }),
+        },
+        releaseDefaults: {
+          hydrate: async () => ({ status: 'complete', releases: [release.exactRelease] }),
+        },
+      },
+    );
+
+    expect(evaluateLocalPreviewVerdictV1({
+      state: proposal,
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({ status: 'verdict', verdict: 'valid-with-warnings' });
+    const input = planInput({ ...base, binding, manifest: binding.manifest }, proposal);
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...input,
+      index: { ...input.index, packages: [release.indexPackage] } as RegistryIndex,
+      packageContent: new Map([[
+        `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
+        entityPackageContentState(release),
+      ]]),
+    });
+    expect(result.plan.target.packages).toEqual([expect.objectContaining({
+      release: expect.objectContaining({ packageId: CHARACTER_PACKAGE_ID }),
+      entries: [expect.objectContaining({ entryId: CHARACTER_ENTRY_ID, enabled: true })],
+    })]);
+    expect(result.plan.source.cardRegexes).toEqual([]);
+    expect(result.plan.target.cardRegexes).toEqual([]);
+    expect(result.plan.source.primaryWorldbooks).toEqual([]);
+    expect(result.plan.target.primaryWorldbooks).toEqual([]);
+
+    for (const required of [false, true]) {
+      const unavailableActual = createLocalPreviewActualStateV1({
+        ...base,
+        binding: {
+          ...binding,
+          manifest: {
+            ...binding.manifest,
+            components: binding.manifest.components.map((component) => (
+              component.id === componentId ? { ...component, required } : component
+            )),
+          },
+        },
+        snapshot: {
+          ...base.snapshot,
+          tavern: {
+            ...base.snapshot.tavern!,
+            componentSelection: {
+              kind: 'component-selection',
+              installationId: '01890d57-02d8-4cc1-98a1-123456789998',
+              revision: 1,
+              planHash: 'e'.repeat(64),
+              coreVersion: binding.coreVersion,
+              cardManifestHash: binding.cardManifestHash,
+              selectedComponentIds: required ? [] : [componentId],
+            },
+          },
+        },
+      });
+      const unsafeProposal = createLocalPreviewProposalStateV1(unavailableActual);
+      expect(evaluateLocalPreviewVerdictV1({
+        state: unsafeProposal,
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+      expect(() => createWorkshopTavernApplyPlanDraft({
+        ...input,
+        proposal: unsafeProposal,
+      })).toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+    }
+  });
+
+  it('rejects omission of an available Regex implementation instead of leaving it active', () => {
+    const input = fixture(true, null, 'source');
+    const baseline = createLocalPreviewProposalStateV1(input.actual);
+    expect(() => createWorkshopTavernApplyPlanDraft(planInput(input, {
+      ...baseline,
+      components: [],
+    }))).toThrow(expect.objectContaining({ reason: 'builtin-regex-change-invalid' }));
+  });
+
   it('keeps one locally modified source carrier until Workshop is selected', async () => {
     const input = fixture();
     const baseline = createLocalPreviewProposalStateV1(input.actual);

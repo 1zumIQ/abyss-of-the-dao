@@ -4,6 +4,7 @@ import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   decodeLocalSnapshotBytes,
   decodeLocalSnapshotFile,
+  isLocalSnapshotCoverageComplete,
 } from './local-snapshot';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
 
@@ -53,6 +54,27 @@ function emptyCard() {
 }
 
 describe('V1 local snapshot adapter', () => {
+  it('reports complete content and Regex inspection without retired metadata coverage', () => {
+    const coverage = {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: false,
+      extensions: false,
+      regexExecution: true,
+    };
+    expect(isLocalSnapshotCoverageComplete(coverage)).toBe(true);
+    for (const facet of [
+      'primaryWorldbook', 'managedWorldbooks', 'characterRegexes',
+      'globalRegexes', 'presetRegexes', 'regexExecution',
+    ] as const) {
+      expect(isLocalSnapshotCoverageComplete({ ...coverage, [facet]: false })).toBe(false);
+    }
+    expect(isLocalSnapshotCoverageComplete(LOCAL_FILE_SNAPSHOT_COVERAGE_V1)).toBe(false);
+  });
+
   it('preserves the complete raw card and builds an immutable partial projection', () => {
     const snapshot = decodeLocalSnapshotBytes(encode(createCard()));
 

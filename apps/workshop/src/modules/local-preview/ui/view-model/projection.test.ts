@@ -211,9 +211,9 @@ describe('local preview projection historical diagnostics', () => {
     },
   );
 
-  it('projects global locator evidence that has no selected graph node', () => {
+  it('preserves unselected locator evidence without blocking unrelated apply', () => {
     const actual = { ...characterActual(), diagnostics: [{
-      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const, effect: 'blocking' as const,
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' as const, effect: 'warning' as const,
       subjects: [{
         kind: 'entry-locator' as const, entryId: 'daoyuan.worldbook.optional',
         sourceType: 'worldbook' as const,
@@ -226,14 +226,15 @@ describe('local preview projection historical diagnostics', () => {
       proposalState: createLocalPreviewProposalStateV1(actual),
       closure: null, packageContent: new Map(), packageIntents: new Map(),
       sessionRevision: 1, checking: false, readOnly: false,
-      tavernInstallationPackageIds: null, tavernSourcePlanReady: true,
+      tavernInstallationPackageIds: [], tavernSourcePlanReady: true,
       missingActualReason: 'pending-card-context',
     });
     const item = projection.overlay.items.find(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS')!;
     expect(item.nodeIds).toEqual([]);
     expect(item.details?.join('\n')).toContain('未选中的可选设定');
     expect(item.details?.join('\n')).toContain('已改名的设定');
-    expect(projection.capabilities.tavernApply).toBeNull();
+    expect(item.severity).toBe('warning');
+    expect(projection.capabilities.tavernApply).not.toBeNull();
   });
 
   it('projects repair capability for an unchecked invalid baseline', () => {

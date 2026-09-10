@@ -178,7 +178,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const listener = vi.fn();
     const eventOn = vi.fn();
     const eventRemoveListener = vi.fn();
-    const getTavernVersion = vi.fn(() => '1.18.0');
     const getCurrentCharacterId = vi.fn(() => 'character.png');
     const currentBindings = { primary: 'Primary', additional: ['Existing'] };
     const targetBindings = {
@@ -215,7 +214,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const source = {
       fetch,
       eventOn,
-      getTavernVersion,
       getCurrentCharacterId,
       getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(),
@@ -253,9 +251,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
       'chat_id_changed',
       listener,
     );
-    expect(bridge.getTavernVersion).toEqual(expect.any(Function));
-    expect((bridge.getTavernVersion as () => string)()).toBe('1.18.0');
-    expect(getTavernVersion).toHaveBeenCalledOnce();
     expect(bridge).not.toHaveProperty('eventOn');
     expect(bridge).not.toHaveProperty('setCurrentCharLorebooks');
     expect(bridge).not.toHaveProperty('saveSettings');

@@ -344,6 +344,37 @@ describe('local preview verdict', () => {
     }
   });
 
+  it.each([
+    ['retained optional', false, true, 'invalid'],
+    ['removed optional', false, false, 'valid-with-warnings'],
+    ['retained required', true, true, 'invalid'],
+    ['omitted required', true, false, 'invalid'],
+  ] as const)('keeps unavailable-component findings for %s components', (
+    _label, required, retained, verdict,
+  ) => {
+    const diagnostic = {
+      code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE' as const,
+      effect: 'blocking' as const,
+    };
+    const baseline = createLocalPreviewProposalStateV1(actual({
+      components: [{
+        kind: 'component',
+        id: 'daoyuan.unavailable',
+        version: '5.2.0',
+        required,
+        entries: [],
+        diagnostics: [diagnostic],
+      }],
+      diagnostics: [diagnostic],
+    }));
+
+    expect(evaluateLocalPreviewVerdictV1({
+      state: retained ? baseline : { ...baseline, components: [] },
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({ status: 'verdict', verdict });
+  });
+
   it('scopes obsolete package findings after repair, removal, or replacement', async () => {
     const baseline = createLocalPreviewProposalStateV1(actualWithBrokenPackage());
     expect(evaluateLocalPreviewVerdictV1({

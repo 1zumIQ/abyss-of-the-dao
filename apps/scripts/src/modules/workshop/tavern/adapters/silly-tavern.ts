@@ -1,6 +1,4 @@
 import {
-  WORKSHOP_TAVERN_HELPER_EXTENSION_ID,
-  WORKSHOP_TAVERN_HELPER_VERSION_RANGE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernObservedRegexSchemaV1,
@@ -220,11 +218,6 @@ type SillyTavernHost = Readonly<{
   setWorkshopWorldbookEntriesEnabled: HostFunction;
   createOrReplaceWorldbook: HostFunction;
   rebindWorkshopCharacterWorldbooks: HostFunction;
-  getCharacter?: HostFunction;
-  getTavernVersion?: HostFunction;
-  getTavernHelperVersion?: HostFunction;
-  getExtensionType?: HostFunction;
-  isInstalledExtension?: HostFunction;
 }>;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -260,11 +253,6 @@ function requireHost(value: unknown): SillyTavernHost {
   }
   const optionalFunctionNames = [
     'createWorkshopReadScope',
-    'getCharacter',
-    'getTavernVersion',
-    'getTavernHelperVersion',
-    'getExtensionType',
-    'isInstalledExtension',
   ] as const;
   return Object.freeze({
     ...Object.fromEntries(functionNames.map((name) => [name, value[name]])),
@@ -607,70 +595,6 @@ async function readRegexCollection(
   );
 }
 
-function declaresTavernHelper(input: unknown): boolean {
-  const character = recordOrEmpty(input);
-  const body = isRecord(character.data) ? character.data : character;
-  const extensions = recordOrEmpty(body.extensions);
-  return Object.prototype.hasOwnProperty.call(extensions, 'tavern_helper');
-}
-
-async function readRuntimeEnvironment(
-  host: SillyTavernHost,
-): Promise<WorkshopTavernEnvironmentV1['runtime']> {
-  if (!host.getTavernVersion || !host.getTavernHelperVersion) return null;
-  try {
-    return workshopTavernEnvironmentSchemaV1.shape.runtime.unwrap().parse({
-      sillyTavernVersion: await withDeadline(host.getTavernVersion()),
-      tavernHelperVersion: await withDeadline(host.getTavernHelperVersion()),
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function readDeclaredExtensions(
-  host: SillyTavernHost,
-): Promise<WorkshopTavernEnvironmentV1['extensions'] | null> {
-  if (!host.getCharacter) return null;
-  try {
-    const character = await withDeadline(host.getCharacter('current'));
-    if (!declaresTavernHelper(character)) return [];
-    if (!host.isInstalledExtension) return null;
-    const installed = z.boolean().parse(await withDeadline(
-      host.isInstalledExtension(WORKSHOP_TAVERN_HELPER_EXTENSION_ID),
-    ));
-    if (!installed) {
-      return workshopTavernEnvironmentSchemaV1.shape.extensions.parse([{
-        id: WORKSHOP_TAVERN_HELPER_EXTENSION_ID,
-        versionRange: WORKSHOP_TAVERN_HELPER_VERSION_RANGE,
-        installed: false,
-      }]);
-    }
-    if (
-      !host.getExtensionType
-      || !host.getTavernHelperVersion
-    ) {
-      return null;
-    }
-    const [type, version] = await Promise.all([
-      withDeadline(host.getExtensionType(WORKSHOP_TAVERN_HELPER_EXTENSION_ID)),
-      withDeadline(host.getTavernHelperVersion()),
-    ]);
-    return workshopTavernEnvironmentSchemaV1.shape.extensions.parse([{
-      id: WORKSHOP_TAVERN_HELPER_EXTENSION_ID,
-      versionRange: WORKSHOP_TAVERN_HELPER_VERSION_RANGE,
-      installed: true,
-      // This adapter is executing inside JS-Slash-Runner, so an installed
-      // declaration is necessarily active for this capture.
-      enabled: true,
-      type: z.enum(['local', 'global', 'system']).parse(type),
-      version,
-    }]);
-  } catch {
-    return null;
-  }
-}
-
 async function readRegexExecution(
   host: SillyTavernHost,
 ): Promise<WorkshopTavernEnvironmentV1['regexExecution']> {
@@ -987,20 +911,16 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
     },
 
     async readEnvironment(): Promise<WorkshopTavernEnvironmentCapture> {
-      const [runtime, extensions, regexExecution] = await Promise.all([
-        readRuntimeEnvironment(host),
-        readDeclaredExtensions(host),
-        readRegexExecution(host),
-      ]);
+      const regexExecution = await readRegexExecution(host);
       return Object.freeze({
         environment: workshopTavernEnvironmentSchemaV1.parse({
-          runtime,
-          extensions: extensions ?? [],
+          runtime: null,
+          extensions: [],
           regexExecution,
         }),
         coverage: Object.freeze({
-          runtime: runtime !== null,
-          extensions: extensions !== null,
+          runtime: false,
+          extensions: false,
           regexExecution: regexExecution !== null,
         }),
       });
