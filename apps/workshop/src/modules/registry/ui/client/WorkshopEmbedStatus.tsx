@@ -14,6 +14,7 @@ export type WorkshopEmbedStatusProps = Readonly<{
   description: string;
   busy?: boolean;
   action?: ReactNode;
+  presentation?: 'modal' | 'page';
 }>;
 
 export function WorkshopEmbedStatus({
@@ -22,21 +23,31 @@ export function WorkshopEmbedStatus({
   canonicalPath,
   description,
   title,
+  presentation = 'modal',
 }: WorkshopEmbedStatusProps) {
+  const content = (
+    <div className="c-workshop-embed-status__content">
+      <h1 className="c-workshop-embed-status__title">{title}</h1>
+      <p className="c-workshop-embed-status__description">{description}</p>
+      {action}
+    </div>
+  );
   return (
     <EmbedModalBridge canonicalPath={canonicalPath}>
-      <ModalFrame
-        ariaLabel={title}
-        ariaBusy={busy || undefined}
-        dialogClassName="c-workshop-embed-status"
-        onRequestClose={postEmbedClose}
-      >
-        <div className="c-workshop-embed-status__content">
-          <h1 className="c-workshop-embed-status__title">{title}</h1>
-          <p className="c-workshop-embed-status__description">{description}</p>
-          {action}
-        </div>
-      </ModalFrame>
+      {presentation === 'page' ? (
+        <main className="c-workshop-embed-status c-workshop-embed-status--page" aria-label={title} aria-busy={busy || undefined}>
+          {content}
+        </main>
+      ) : (
+        <ModalFrame
+          ariaLabel={title}
+          ariaBusy={busy || undefined}
+          dialogClassName="c-workshop-embed-status"
+          onRequestClose={postEmbedClose}
+        >
+          {content}
+        </ModalFrame>
+      )}
     </EmbedModalBridge>
   );
 }

@@ -9,6 +9,7 @@ import ConflictDialog from './ConflictDialog.vue';
 import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import type { OpeningDirectoryClientState } from '../directory/client';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).reverse().forEach((dispose) => dispose()));
@@ -121,6 +122,46 @@ async function clickAndRender(element: HTMLElement) {
 }
 
 describe('character creator secondary preset pages', () => {
+  it('returns from access verification with search, focus and the mounted iframe preserved', async () => {
+    let state: OpeningDirectoryClientState = { status: 'access-required', directory: null, error: { code: 'unauthenticated', message: '请登录' } };
+    let notify = (_state: OpeningDirectoryClientState) => {};
+    const frame = document.createElement('iframe');
+    frame.title = '工坊预设访问';
+    const view = render(CharacterCreatorApp, { options: {
+      workshopOrigin: 'https://workshop.example',
+      host: {
+        target: null, initialDraft: null, initialError: null,
+        pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+      },
+      directoryClient: {
+        getSnapshot: () => state,
+        subscribe: (listener: typeof notify) => { notify = listener; return () => undefined; },
+        mountAccess: (container: HTMLElement) => { container.append(frame); return () => frame.remove(); },
+        load: async () => directory,
+      },
+    } });
+    await clickAndRender(view.getByRole('button', { name: '选择种族预设' }));
+    fireEvent.input(view.getByRole('searchbox'), { target: { value: '狐族' } });
+    await nextTick();
+    const trigger = view.getByRole('button', { name: '去验证' });
+    await clickAndRender(trigger);
+    expect(view.queryByRole('searchbox')).toBeNull();
+    expect(document.activeElement).toBe(view.getByRole('button', { name: '返回预设' }));
+    expect(frame.isConnected).toBe(true);
+    await clickAndRender(view.getByRole('button', { name: '返回预设' }));
+    expect(view.getByRole('searchbox')).toHaveProperty('value', '狐族');
+    expect(document.activeElement).toBe(trigger);
+    expect(view.getByTitle('工坊预设访问')).toBe(frame);
+    await clickAndRender(trigger);
+    state = { status: 'ready', directory, error: null };
+    notify(state);
+    await nextTick();
+    await nextTick();
+    expect(view.queryByRole('button', { name: '返回预设' })).toBeNull();
+    expect(view.getByRole('searchbox')).toHaveProperty('value', '狐族');
+    expect(document.activeElement).toBe(view.getByRole('heading', { name: '种族预设' }));
+  });
+
   it('mounts the directory bridge once so preset pages can load the directory', () => {
     const mountAccess = vi.fn((_container: HTMLElement) => () => undefined);
     const container = document.createElement('div'); document.body.append(container);
