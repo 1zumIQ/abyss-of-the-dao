@@ -450,6 +450,45 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it.each([
+    'file-input', 'no-recovery', 'blocking-diagnostic', 'unavailable-release',
+    'unknown-artifact', 'invalid-entry',
+  ] as const)('keeps unknown switches uneditable for %s', (condition) => {
+    const baseline = actual();
+    const damaged = deepFreezeLocalPreviewValue({
+      ...baseline,
+      coverage: condition === 'file-input'
+        ? LOCAL_FILE_SNAPSHOT_COVERAGE_V1
+        : COMPLETE_TAVERN_COVERAGE,
+      diagnostics: condition === 'no-recovery' ? [] : [
+        { code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED', effect: 'warning' },
+        ...(condition === 'blocking-diagnostic' ? [{
+          code: 'TAVERN_OWNERSHIP_AMBIGUOUS', effect: 'blocking',
+        }] : []),
+      ],
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        selectedRelease: {
+          ...pkg.selectedRelease!,
+          availability: condition === 'unavailable-release' ? 'yanked' : 'available',
+          artifactSha256: condition === 'unknown-artifact' ? null : HASH_A,
+        },
+        entries: pkg.entries.map((entry) => ({
+          ...entry,
+          enabled: null,
+          effectiveEnabled: null,
+          diagnostics: condition === 'invalid-entry' ? [{
+            code: 'PACKAGE_RELEASE_ENTRY_ENABLED_INVALID', effect: 'blocking',
+          }] : [],
+        })),
+      })),
+    }) as LocalPreviewActualStateV1;
+    expect(createLocalPreviewProposalStateV1(damaged).packages[0]?.entries)
+      .toEqual(damaged.packages[0]?.entries.map((entry) => expect.objectContaining({
+        entryId: entry.entryId, enabled: null, editable: false, source: 'actual',
+      })));
+  });
+
   it('resolves ordinary component close as logical removal and can restore defaults', async () => {
     const before = createLocalPreviewProposalStateV1(actualWithStructuralCore());
     const closed = await executeLocalPreviewProposalActionV1(before, {

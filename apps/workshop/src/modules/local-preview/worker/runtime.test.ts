@@ -6,6 +6,7 @@ import semver from 'semver';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   encodeWorkshopTavernSnapshotBytesV1,
@@ -69,6 +70,8 @@ const packageId = 'dlc:daoyuan.worker_fixture';
 const version = '2.0.0';
 const artifactSha256 = '2'.repeat(64);
 const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+const missingEntryId = 'entry_018f0000-0000-7000-8000-000000000099';
+const missingRegexId = '00000000-0000-4000-8000-000000000099';
 const stylePath = 'assets/worker-fixture.css';
 const packageRecordId = '018f0000-0000-7000-8000-000000000002';
 const keyId = 'workshop-preview-worker-v1';
@@ -405,11 +408,20 @@ async function installedPackageTavernSnapshotBytes(
           artifactSha256: installedArtifactSha256,
           releaseDocumentSha256: await sha256(releaseDocumentBytes),
           installationOwnership: 'manual' as const,
-          entries: [{
+          entries: [...(releaseDocument.entries[missingEntryId]?.type === 'worldbook'
+            ? [{
+                entryId: missingEntryId,
+                kind: 'worldbook' as const,
+                displayName: 'Deleted managed Worldbook',
+                images: [],
+              }]
+            : []), {
             entryId: installedEntryId,
             kind: 'regex' as const,
             regexId,
-          }, ...(hasUnrecognizedLedgerEntry
+          }, ...(releaseDocument.entries[missingEntryId]?.type === 'regex'
+            ? [{ entryId: missingEntryId, kind: 'regex' as const, regexId: missingRegexId }]
+            : []), ...(hasUnrecognizedLedgerEntry
             ? [{
                 entryId: unrecognizedEntryId,
                 kind: 'regex' as const,
@@ -532,6 +544,9 @@ async function installedPackageTavernSnapshotBytes(
     },
     diagnostics: (
       options.unrecognizedLedgerEntryPackageIndex !== undefined
+      || fixturePackages.some(({ ledger }) => ledger.entries.some(
+        (entry) => entry.entryId === missingEntryId,
+      ))
       || (
         ledgerBound
         && fixturePackageIndexes.some((packageIndex) => (
@@ -551,6 +566,7 @@ async function createSignedFixture(
   options: Readonly<{
     withdrawnPackageIndexes?: readonly number[];
     presetOnly?: boolean;
+    missingEntryKind?: 'worldbook' | 'regex';
     releases?: readonly Readonly<{
       packageIndex: number;
       version: string;
@@ -637,6 +653,32 @@ async function createSignedFixture(
         styles: { [stylePath]: 'PRIVATE_STYLE_BODY' },
         assets: {},
       } as const;
+      const missingEntryKind = packageIndex === 0 ? options.missingEntryKind : undefined;
+      if (missingEntryKind) {
+        Object.assign(releaseDocumentInput.entries, {
+          [missingEntryId]: missingEntryKind === 'regex'
+            ? {
+                ...releaseDocumentInput.entries[indexedEntryId],
+                content: {
+                  ...releaseDocumentInput.entries[indexedEntryId]!.content,
+                  id: missingRegexId,
+                  scriptName: 'Deleted managed Regex',
+                },
+              }
+            : {
+                type: 'worldbook',
+                defaultEnabled: true,
+                content: {
+                  displayName: 'Deleted managed Worldbook',
+                  images: [],
+                  worldbook: createDymodTestWorldbook(),
+                },
+              },
+        });
+        Object.assign(releaseDocumentInput.ordering, missingEntryKind === 'regex'
+          ? { regexOrder: [indexedEntryId, missingEntryId] }
+          : { worldbookOrder: [missingEntryId] });
+      }
       const content = options.presetOnly ? {...releaseDocumentInput, schemaVersion: 2, dependencies: {}, entries: {}, openingPresets: {[indexedEntryId]: {displayName: '开局姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [indexedEntryId]}, styles: {}} : releaseDocumentInput;
       const encoded = options.presetOnly
         ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, content)
@@ -692,9 +734,9 @@ async function createSignedFixture(
             counts: {
               dependencies: Object.keys(releaseDocument.input.dependencies).length,
               conflicts: Object.keys(releaseDocument.input.conflicts).length,
-              worldbookEntries: 0,
+              worldbookEntries: packageIndex === 0 && options.missingEntryKind === 'worldbook' ? 1 : 0,
               characterEntries: 0,
-              regexEntries: options.presetOnly ? 0 : 1,
+              regexEntries: options.presetOnly ? 0 : packageIndex === 0 && options.missingEntryKind === 'regex' ? 2 : 1,
               openingPresets: options.presetOnly ? 1 : 0,
               styles: options.presetOnly ? 0 : 1,
               assets: 0,
@@ -996,6 +1038,7 @@ function createHarness(options: Readonly<{
     },
     async detailNode(
       ownerId: string,
+      nodeKind: 'component' | 'package' = 'component',
     ): Promise<readonly WorkshopLocalPreviewDetailResponseV1[]> {
       detailResponses.length = 0;
       await runtime.handleMessage(encodeWorkshopLocalPreviewDetailRequest({
@@ -1003,7 +1046,7 @@ function createHarness(options: Readonly<{
         requestId: `detail_${revision}`,
         sessionRevision: revision,
         kind: 'node',
-        nodeKind: 'component',
+        nodeKind,
         ownerId,
       }));
       return [...detailResponses];
@@ -2036,6 +2079,62 @@ describe('Workshop preview Worker runtime', () => {
     }));
   });
 
+  it('prepares signed recovery for a retained package when removing another on an unsupported card', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(2, '', false, card.manifest, {
+      missingEntryKind: 'regex',
+    });
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const snapshotId = 'snapshot_unsupported_retained_recovery';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card, fixture, snapshotId, 'PRIVATE_UNSUPPORTED_CARD', false, [0, 1],
+      ),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'prepare-actual-release-documents',
+    }));
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, actualPlan),
+    });
+    await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(1),
+      intent: { operation: 'remove' },
+    });
+
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({
+        type: 'apply-plan',
+        plan: expect.objectContaining({
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId, version }),
+              installationOwnership: 'manual',
+              entries: [
+                { entryId, kind: 'regex', enabled: false, body: { mode: 'preserve-current' } },
+                { entryId: missingEntryId, kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
+              ],
+            })],
+          }),
+          evidence: [expect.objectContaining({ packageId, version })],
+        }),
+        releaseDocuments: [expect.objectContaining({
+          release: expect.objectContaining({ packageId, version }),
+        })],
+      }),
+    );
+  });
+
   it('rejects unsupported removal while a retained package is changing', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(2, '', false, card.manifest);
@@ -2940,6 +3039,85 @@ describe('Workshop preview Worker runtime', () => {
       plan: expect.objectContaining({ snapshotId: appliedSnapshotId }),
     }));
   });
+
+  it.each(['worldbook', 'regex'] as const)(
+    'prepares initial recovery of a deleted managed %s without resetting switches',
+    async (missingEntryKind) => {
+      const card = await customRegexCardFixture();
+      const fixture = await createSignedFixture(1, '', false, card.manifest, {
+        missingEntryKind,
+      });
+      const harness = createHarness({ fixture, resolverKernel });
+      await harness.send({
+        kind: 'bootstrap-registry',
+        descriptorBytes: fixture.descriptorBytes,
+        indexBytes: fixture.indexBytes,
+      });
+      const snapshotId = `snapshot_deleted_managed_${missingEntryKind}`;
+      await harness.send({
+        kind: 'import-tavern-snapshot',
+        snapshotId,
+        snapshotBytes: await installedPackageTavernSnapshotBytes(
+          card, fixture, snapshotId, card.manifest.source.formalName, false,
+        ),
+      });
+      const actualPlan = releaseDocumentFetchPlan(await harness.send({
+        kind: 'prepare-actual-release-documents',
+      }));
+      await harness.send({
+        kind: 'complete-actual-release-documents',
+        requestId: actualPlan.requestId,
+        documents: fixtureDocumentsForPlan(fixture, actualPlan),
+      });
+
+      expect(await harness.detailNode(packageId, 'package')).toContainEqual(
+        expect.objectContaining({
+          status: 'success',
+          result: expect.objectContaining({
+            kind: 'node',
+            node: expect.objectContaining({
+              entries: expect.arrayContaining([
+                expect.objectContaining({
+                  entryId: missingEntryId,
+                  enabled: { installed: null, next: true, default: true },
+                  editable: true,
+                }),
+                expect.objectContaining({
+                  entryId,
+                  enabled: { installed: false, next: false, default: true },
+                }),
+              ]),
+            }),
+          }),
+        }),
+      );
+      const responses = await harness.createTavernApplyPlan(snapshotId);
+      expect(responses).toContainEqual(expect.objectContaining({
+        type: 'apply-plan',
+        plan: expect.objectContaining({
+          source: expect.objectContaining({
+            packages: [expect.objectContaining({
+              entries: [expect.objectContaining({ entryId })],
+            })],
+          }),
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId, version }),
+              installationOwnership: 'manual',
+              entries: expect.arrayContaining([
+                { entryId, kind: 'regex', enabled: false, body: { mode: 'preserve-current' } },
+                { entryId: missingEntryId, kind: missingEntryKind, enabled: true, body: { mode: 'restore-signed' } },
+              ]),
+            })],
+          }),
+          evidence: [expect.objectContaining({ packageId, version })],
+        }),
+        releaseDocuments: [expect.objectContaining({
+          release: expect.objectContaining({ packageId, version }),
+        })],
+      }));
+    },
+  );
 
   it('carries Worker-owned package body provenance into Tavern planning', async () => {
     const card = await customRegexCardFixture();
