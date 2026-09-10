@@ -1,11 +1,11 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { StatePanel } from '@/modules/shell/static-ui';
-import { reportWorkshopClientFailure } from '@/platform/observability/client';
-import type { WorkshopFailureSubsystem } from '@/platform/observability';
+import { reportCaughtWorkshopBrowserFailure, type WorkshopFailureSubsystem } from '@/platform/observability';
+import { WorkshopFailureDetails } from './WorkshopFailureDetails';
 
 export interface WorkshopRouteErrorProps {
   title: string;
@@ -26,8 +26,15 @@ export function WorkshopRouteError({
   subsystem,
   operation,
 }: Readonly<WorkshopRouteErrorProps>) {
+  const [report, setReport] = useState<Readonly<{ error: Error; failureId: string | null }> | null>(null);
   useEffect(() => {
-    reportWorkshopClientFailure(error, { subsystem, operation });
+    let active = true;
+    // Keep the reporting SDK out of the error screen's initial render path.
+    void import('@/platform/observability/client')
+      .then(({ reportWorkshopClientFailure }) => reportWorkshopClientFailure(error, { subsystem, operation }))
+      .catch(() => reportCaughtWorkshopBrowserFailure(error, { subsystem, operation }))
+      .then((failureId) => { if (active) setReport({ error, failureId }); });
+    return () => { active = false; };
   }, [error, operation, subsystem]);
 
   return (
@@ -41,6 +48,7 @@ export function WorkshopRouteError({
           </Button>
         )}
       />
+      <WorkshopFailureDetails failureId={report?.error === error ? report.failureId : null} operation={operation} />
     </div>
   );
 }

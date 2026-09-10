@@ -1878,7 +1878,7 @@ describe('AuthProvider', () => {
 
     renderProvider();
 
-    const toast = await screen.findByText('没能连接 Discord，请再试一次');
+    const toast = await screen.findByText('登录未能完成，请稍后重新登录。');
     expect(toast).toHaveAttribute('data-tone', 'error');
     expect(window.sessionStorage.getItem(AUTH_PENDING_REDIRECT_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(AUTH_SESSION_STORAGE_RESULT_KEY)).toBeNull();

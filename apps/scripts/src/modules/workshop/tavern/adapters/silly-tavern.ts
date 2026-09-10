@@ -187,6 +187,7 @@ export class WorkshopTavernAdapterError extends Error {
   constructor(
     readonly diagnostic: WorkshopTavernFailureDiagnosticV1,
     options?: ErrorOptions,
+    readonly submission: 'not-submitted' | 'unknown' = 'unknown',
   ) {
     super('Workshop Tavern host data is incompatible', options);
     this.name = 'WorkshopTavernAdapterError';
@@ -727,7 +728,12 @@ async function withDiagnostic<Value>(
       error instanceof WorkshopTavernAdapterError
       || error instanceof WorkshopTavernMutationConflictError
     ) throw error;
-    throw new WorkshopTavernAdapterError(diagnostic, { cause: error });
+    const notSubmitted = z.object({
+      code: z.literal('DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED'),
+      owner: z.literal(HOST_MUTATION_CONFLICT_OWNER),
+    }).safeParse(error).success;
+    throw new WorkshopTavernAdapterError(diagnostic, { cause: error },
+      notSubmitted ? 'not-submitted' : 'unknown');
   }
 }
 

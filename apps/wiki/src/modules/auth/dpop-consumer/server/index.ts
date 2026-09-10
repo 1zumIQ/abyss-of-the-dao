@@ -41,6 +41,7 @@ export type {
 export {
   authenticateDpopConsumerRequest,
   type DpopConsumerAuthentication,
+  type DpopSecurityFailure,
 } from './resource-verifier';
 export {
   exchangeDpopConsumerToken,

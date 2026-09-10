@@ -12,8 +12,17 @@ describe('Tavern action failure presentation', () => {
     expect(message).toContain('运行环境未能完成安全校验');
     expect(message).toContain('本次尚未应用');
     expect(message).toContain('请重试');
-    expect(message).toContain('更新浏览器');
+    expect(message).not.toContain('更新浏览器');
     expect(message).not.toContain('安装内容或应用计划验证失败');
+  });
+
+  it('distinguishes a confirmed pre-write failure from a possibly partial write', () => {
+    const before = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight', field: 'regexes' }));
+    expect(before).toContain('尚未修改');
+    expect(before).not.toContain('部分改变');
+    const partial = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('write-failed', true, { stage: 'apply-write', field: 'regexes' }));
+    expect(partial).toContain('可能已部分改变');
+    expect(partial).not.toContain('尚未修改');
   });
 
   it('keeps invalid content and unreadable Tavern data distinct', () => {

@@ -1,5 +1,6 @@
 import {
   type WorkshopTavernRegexExecutionV1,
+  type WorkshopTavernOwnershipEvidence,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -80,6 +81,7 @@ export type LocalPreviewActualDiagnosticEffect =
 
 /** Safe local evidence; bodies, hashes, and raw snapshots never enter diagnostics. */
 export type LocalPreviewDiagnosticSubjectV1 =
+  | (Readonly<{ kind: 'ownership' }> & WorkshopTavernOwnershipEvidence)
   | (Readonly<{ kind: 'entry-locator' }> & LocalCardManifestLocatorEvidenceV1)
   | Readonly<{
     kind: 'extension';
@@ -915,9 +917,10 @@ const tavernCaptureDiagnosticCode = {
 
 function tavernCaptureDiagnosticCodes(
   snapshot: LocalSnapshotV1,
-): readonly LocalPreviewActualDiagnosticCode[] {
+): readonly LocalPreviewActualDiagnosticV1[] {
   return Object.freeze((snapshot.tavern?.diagnostics ?? []).map(
-    ({ code }) => tavernCaptureDiagnosticCode[code],
+    ({ code, ownership }) => diagnostic(tavernCaptureDiagnosticCode[code],
+      ownership === undefined ? [] : [{ kind: 'ownership', ...ownership }]),
   ));
 }
 

@@ -930,3 +930,22 @@ button.c-stat:hover {
     box-shadow: none;
   }
 }
+/* Optional diagnostic detail, shared by query, mutation and preview feedback. */
+.c-workshop-failure-details {
+  margin-block-start: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: var(--text-sm);
+}
+
+.c-workshop-failure-details__text {
+  margin-block: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.c-workshop-failure-details__result {
+  display: block;
+  margin-block-start: var(--space-1);
+}

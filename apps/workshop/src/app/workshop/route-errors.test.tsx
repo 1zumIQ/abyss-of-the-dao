@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -88,7 +88,7 @@ describe.each(cases)('$name route error', ({
   actionLabel,
   renderBoundary,
 }) => {
-  it('renders a safe accessible state and retries its own segment', () => {
+  it('renders a safe accessible state and retries its own segment', async () => {
     const retry = vi.fn();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -105,9 +105,9 @@ describe.each(cases)('$name route error', ({
     fireEvent.click(screen.getByRole('button', { name: actionLabel }));
 
     expect(retry).toHaveBeenCalledOnce();
-    expect(consoleError).toHaveBeenCalledWith(
+    await waitFor(() => expect(consoleError).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ digest: 'private-digest' }),
-    );
+    ));
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
@@ -1491,6 +1491,26 @@ describe('Workshop preview client session', () => {
     expect(fake.requests.filter(({ kind }) => kind === 'import-card')).toHaveLength(0);
   });
 
+  it('retains file preflight limits and local read causes before Worker startup', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: null });
+    const limit = LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes;
+    const read = vi.fn();
+    await expect(session.importCardFile({ size: limit + 1, arrayBuffer: read })).rejects.toMatchObject({
+      failure: { reason: 'LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED', resourceViolation: { limit, actual: limit + 1 } },
+    });
+    expect(read).not.toHaveBeenCalled();
+    const cause = new Error('private file path');
+    await expect(session.importCardFile({ size: 1, arrayBuffer: async () => { throw cause; } })).rejects.toMatchObject({
+      failure: { reason: 'LOCAL_SNAPSHOT_FILE_READ_FAILED' }, cause: { cause },
+    });
+    await expect(session.importCardFile({ size: 1, arrayBuffer: async () => new ArrayBuffer(limit + 1) })).rejects.toMatchObject({
+      failure: { reason: 'LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED', resourceViolation: { limit, actual: limit + 1 } },
+    });
+    expect(fake.requests).toHaveLength(0);
+  });
+
   it('lets an invalid newer file selection supersede a pending file read', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
@@ -1601,4 +1621,8 @@ describe('Workshop preview client session', () => {
       expect(session.getSnapshot().analysis.reason).toBe('ended-reload-required');
     },
   );
+});
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });

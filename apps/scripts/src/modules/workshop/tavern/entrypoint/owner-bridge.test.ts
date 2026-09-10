@@ -937,6 +937,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
   );
 
   it.each([
+    ['request headers rejection', 'headers' as const, 'persistence was not confirmed'],
+    ['pre-write read rejection', 'before-write' as const, 'persistence was not confirmed'],
     ['merge rejection', 'merge' as const, 'persistence was not confirmed'],
     ['readback rejection', 'readback' as const, 'persistence was not confirmed'],
     ['readback mismatch', 'readback-mismatch' as const, 'persistence was not confirmed'],
@@ -972,6 +974,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }
       expect(pathname).toBe('/api/characters/get');
       readCount += 1;
+      if (failure === 'before-write' && readCount === 2) return { ok: false };
       if (readCount <= 2) {
         return {
           ok: true,
@@ -1021,7 +1024,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
         disabledExtensions: [],
         character_allowed_regex: ['target.png'],
       },
-      getRequestHeaders: () => ({}),
+      getRequestHeaders: () => {
+        if (failure === 'headers' && readCount === 2) throw new Error('headers failed');
+        return {};
+      },
     };
     const getOneCharacter = vi.fn(async (avatar: string) => {
       expect(avatar).toBe('target.png');
@@ -1089,7 +1095,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }>
     )();
 
-    await expect((bridge.mutateWorkshopCharacterRegexes as (
+    const mutationResult = (bridge.mutateWorkshopCharacterRegexes as (
       input: unknown,
     ) => Promise<void>)({
       target: capture.target,
@@ -1104,7 +1110,20 @@ describe('Workshop Tavern lifecycle bridge', () => {
         fields: { disabled: true },
       }],
       managedOrderIds: ['managed'],
-    })).rejects.toThrow(expectedError);
+    });
+    await expect(mutationResult).rejects.toThrow(expectedError);
+    if (failure === 'before-write' || failure === 'headers') {
+      await expect(mutationResult).rejects.toMatchObject({
+        code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+        owner: 'daoyuan-workshop-tavern-owner',
+      });
+      expect(fetch.mock.calls.some(([path]) => path === '/api/characters/merge-attributes')).toBe(false);
+      expect(getOneCharacter).not.toHaveBeenCalled();
+      return;
+    }
+    await expect(mutationResult).rejects.not.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+    });
 
     expect(fetch.mock.calls.filter(([pathname]) => (
       pathname === '/api/characters/merge-attributes'

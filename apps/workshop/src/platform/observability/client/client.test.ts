@@ -21,6 +21,17 @@ import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-cr
 import { sanitizeWorkshopSentryEvent } from '../sentry-privacy';
 
 describe('Workshop client failure capture', () => {
+  it('returns the same identity that is available in the local and remote report', () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('private state');
+    const context = { subsystem: 'session', operation: 'preview_start', failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26' } as const;
+    const failureId = reportWorkshopClientFailure(error, context);
+    expect(failureId).toBe(context.failureId);
+    expect(output.mock.calls[0]?.[0]).toContain(failureId);
+    expect(sentry.scope.setContext.mock.calls[0]?.[1].failureId).toBe(failureId);
+    expect(reportWorkshopClientFailure(error, context)).toBe(failureId);
+    expect(output).toHaveBeenCalledOnce();
+  });
   it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
     'preserves %s through the outgoing privacy filter without crypto', (reason) => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);

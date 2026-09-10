@@ -85,7 +85,7 @@ export function normalizeSanitizedWorkshopError(
   return normalizeErrorProjection(value, 0, new Set());
 }
 
-function createFailureId(): string {
+export function createWorkshopFailureId(): string {
   try {
     return globalThis.crypto.randomUUID();
   } catch {
@@ -103,7 +103,7 @@ export function createSanitizedWorkshopFailure(
     const candidate = {
       schemaVersion: WORKSHOP_FAILURE_SCHEMA_VERSION,
       event: 'workshop.failure',
-      failureId: createFailureId(),
+      failureId: context.failureId ?? createWorkshopFailureId(),
       level: context.level ?? (
         context.httpStatus !== undefined && context.httpStatus < 500
           ? 'warning'

@@ -98,6 +98,7 @@ import {
 } from './local-preview-detail-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
+  mapLocalSnapshotDecodeErrorToWorkerFailure,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewPackageIntentDirection,
@@ -443,12 +444,13 @@ export class WorkshopPreviewWorkerRuntime {
       if (!this.#isCurrent(request)) return true;
       this.#restoreActionCheckpoint(checkpoint);
       this.#expireIfNecessary(true);
-      const failure = this.#classifyError(error);
-      if (failure.category === 'internal' || failure.category === 'resolver') {
-        reportCaughtWorkshopBrowserFailure(error, {
+      let failure = this.#classifyError(error);
+      if (failure.category === 'internal' || failure.category === 'resolver' || failure.category === 'input') {
+        const failureId = reportCaughtWorkshopBrowserFailure(error, {
           subsystem: 'local-preview',
           operation: 'worker action',
         });
+        if (failureId) failure = { ...failure, failureId };
       }
       this.#emit({
         kind: 'error',
@@ -1889,7 +1891,7 @@ export class WorkshopPreviewWorkerRuntime {
       return { category: 'lifecycle', code: 'READ_ONLY', stage: null };
     }
     if (isLocalSnapshotDecodeError(error)) {
-      return { category: 'input', code: 'CARD_INVALID', stage: null };
+      return mapLocalSnapshotDecodeErrorToWorkerFailure(error);
     }
     if (error instanceof LocalPreviewSolverFailureError) {
       return {

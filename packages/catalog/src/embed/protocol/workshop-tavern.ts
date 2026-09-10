@@ -26,8 +26,8 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-r
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 3 as const;
-export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 3 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 4 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 4 as const;
 /**
  * Historical environment metadata retained for existing consumers. Current
  * admission checks the owner bridge capabilities, not this version range.
@@ -901,6 +901,36 @@ export const workshopTavernSnapshotSchemaV2 =
       .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   });
 
+/** Safe local locator facts only: no ledger payload, identifiers, or entry bodies. */
+export const workshopTavernOwnershipEvidenceSchema = z.strictObject({
+  candidates: z.array(z.strictObject({
+    worldbookName: z.string().max(160).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
+    nameTruncated: z.boolean(),
+    bound: z.boolean(),
+    bindingCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    ledgerCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    validBindingCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    validLedgerCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    characterMatches: z.boolean().nullable(),
+    installationMatches: z.boolean().nullable(),
+    expectedNameMatches: z.boolean().nullable(),
+    reasons: z.array(z.enum([
+      'unbound', 'binding-count', 'ledger-count', 'invalid-binding', 'invalid-ledger',
+      'character-mismatch', 'installation-mismatch', 'name-mismatch', 'multiple-candidates',
+    ])).max(9),
+  })).max(16),
+  omittedCandidateCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks),
+});
+export type WorkshopTavernOwnershipEvidence = z.infer<typeof workshopTavernOwnershipEvidenceSchema>;
+
+/** Envelope v4 adds evidence; the shipped v1/v2 data schemas remain strict and unchanged. */
+export const workshopTavernSnapshotSchemaV3 = workshopTavernSnapshotSchemaV2.safeExtend({
+  diagnostics: z.array(workshopTavernSnapshotSchemaV1.shape.diagnostics.element.extend({
+    ownership: workshopTavernOwnershipEvidenceSchema.optional(),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics),
+});
+export type WorkshopTavernSnapshotV3 = z.infer<typeof workshopTavernSnapshotSchemaV3>;
+
 function migrateWorkshopTavernSnapshotV1(
   input: WorkshopTavernSnapshotV1,
 ): WorkshopTavernSnapshotV2 {
@@ -914,11 +944,11 @@ function migrateWorkshopTavernSnapshotV1(
   });
 }
 
-/** Normalizes in-memory V1 or V2 snapshot data to the current V2 shape. */
+/** Normalizes all shipped in-memory snapshot shapes without inventing evidence. */
 export function normalizeWorkshopTavernSnapshot(
   input: unknown,
-): WorkshopTavernSnapshotV2 {
-  const current = workshopTavernSnapshotSchemaV2.safeParse(input);
+): WorkshopTavernSnapshotV3 {
+  const current = workshopTavernSnapshotSchemaV3.safeParse(input);
   return current.success
     ? current.data
     : migrateWorkshopTavernSnapshotV1(
@@ -930,18 +960,23 @@ const workshopTavernSnapshotCodecV2 = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: workshopTavernSnapshotSchemaV2,
 });
-const workshopTavernSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(
+const workshopTavernSnapshotCodecV3 = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 3,
+  dataSchema: workshopTavernSnapshotSchemaV2,
+});
+const workshopTavernSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-  workshopTavernSnapshotSchemaV2,
+  workshopTavernSnapshotSchemaV3,
 );
 const workshopTavernSnapshotPersistedSchema = z.union([
-  workshopTavernSnapshotEnvelopeSchemaV3,
+  workshopTavernSnapshotEnvelopeSchemaV4,
+  workshopTavernSnapshotCodecV3.currentSchema,
   workshopTavernSnapshotCodecV2.currentSchema,
   createUnversionedLegacySchema(workshopTavernSnapshotSchemaV1),
 ]);
 const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-  dataSchema: workshopTavernSnapshotSchemaV2,
+  dataSchema: workshopTavernSnapshotSchemaV3,
   persistedSchema: workshopTavernSnapshotPersistedSchema,
   migrate: (persisted) => (
     'schemaVersion' in persisted
@@ -1002,20 +1037,27 @@ export function encodeWorkshopTavernSnapshotBytesV2(
 }
 
 /**
- * Writes the current Envelope, whose reader must use managed Worldbook
+ * Historical v3 writer fixture, whose reader must use managed Worldbook
  * identities independently of readable display names. Its data shape is V2.
  */
 export function encodeWorkshopTavernSnapshotBytesV3(
   input: unknown,
 ): Uint8Array {
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
-  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(snapshot));
+  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV3.encode(snapshot));
 }
 
-/** Reads shipped raw V1 and Envelope V2/V3 bytes into the V2 data shape. */
+/** The only runtime writer: Envelope v4 with bounded ownership evidence. */
+export function encodeWorkshopTavernSnapshotBytesV4(input: unknown): Uint8Array {
+  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(
+    workshopTavernSnapshotSchemaV3.parse(input),
+  ));
+}
+
+/** Reads shipped raw V1 and Envelope V2/V3/V4 bytes into the current data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
-): WorkshopTavernSnapshotV2 {
+): WorkshopTavernSnapshotV3 {
   const bytes = transferableSnapshotBytesSchema.parse(input);
   let raw: unknown;
   let canonical: string;
@@ -1758,6 +1800,11 @@ const workshopTavernHostMessageEnvelopeSchemaV2 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV1,
 );
 const workshopTavernHostMessageEnvelopeSchemaV3 = createEnvelopeSchema(
+  3,
+  workshopTavernHostMessageDataSchemaV1,
+);
+
+const workshopTavernHostMessageEnvelopeSchemaV4 = createEnvelopeSchema(
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
@@ -1769,6 +1816,7 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
     workshopTavernHostMessageEnvelopeSchemaV3,
+    workshopTavernHostMessageEnvelopeSchemaV4,
   ]),
   migrate: (persisted) => persisted.data,
 });

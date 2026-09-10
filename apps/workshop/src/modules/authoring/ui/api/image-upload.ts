@@ -2,6 +2,7 @@
 
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
 
 import {
   attachedNormalizedImageSchemaV1,
@@ -139,10 +140,13 @@ function normalizeImageUpload(
       true,
     )));
     request.addEventListener('load', () => {
+      const failureId = readWorkshopFailureId(new Headers({
+        [WORKSHOP_FAILURE_ID_HEADER]: request.getResponseHeader(WORKSHOP_FAILURE_ID_HEADER) ?? '',
+      }));
       if (request.status >= 200 && request.status < 300) {
         const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);
         if (!parsed.success) {
-          reject(new DraftMutationRequestError('服务器返回了不兼容的图片响应', true));
+          reject(new DraftMutationRequestError('服务器返回了不兼容的图片响应', true, failureId));
           return;
         }
         onProgress?.(100);
@@ -155,10 +159,10 @@ function normalizeImageUpload(
         ? error.data.data.message
         : 'Workshop 图片服务暂时不可用';
       if (request.status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE') {
-        reject(new DraftMutationRequestError(message, true));
+        reject(new DraftMutationRequestError(message, true, failureId, code));
         return;
       }
-      reject(new WorkshopAuthoringApiError(request.status, code, message));
+      reject(new WorkshopAuthoringApiError(request.status, code, message, failureId));
     });
     request.send(file);
   });

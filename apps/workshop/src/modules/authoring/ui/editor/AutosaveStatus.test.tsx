@@ -9,6 +9,7 @@ import {
   DraftEditorProvider,
   useDraftSection,
 } from '../state';
+import { WorkshopAuthoringApiError } from '../api/request';
 import { AutosaveStatus } from './AutosaveStatus';
 
 function EditableSections({ saveBasic, saveReadme }: Readonly<{
@@ -45,6 +46,26 @@ function EditableSections({ saveBasic, saveReadme }: Readonly<{
 }
 
 describe('AutosaveStatus', () => {
+  it('opens quota recovery guidance instead of immediately retrying the same save', async () => {
+    let attempts = 0;
+    render(<DraftEditorProvider draftId="draft-1" revision={1}>
+      <EditableSections saveBasic={async () => {
+        attempts += 1;
+        throw new WorkshopAuthoringApiError(413, 'MUTABLE_DRAFT_QUOTA_EXCEEDED', 'private usage', '01890d57-02d8-7cc1-98a1-123456789aff');
+      }} saveReadme={async (_value, revision) => ({ revision, changed: false })} />
+      <AutosaveStatus compact />
+    </DraftEditorProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '修改基本信息' }));
+    fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
+    fireEvent.click(await screen.findByRole('button', { name: /额度/u }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('未发布内容额度');
+    expect(screen.getByRole('dialog')).toHaveTextContent(/缩减|删除/u);
+    expect(screen.getByRole('dialog')).toHaveTextContent('未保存');
+    expect(screen.getByRole('dialog')).toHaveTextContent('01890d57-02d8-7cc1-98a1-123456789aff');
+    expect(screen.queryByText('private usage')).not.toBeInTheDocument();
+    expect(attempts).toBe(1);
+  });
+
   it('uses the dirty status itself to save every pending section immediately', async () => {
     let savedBasic = 'basic-initial';
     let savedReadme = 'readme-initial';

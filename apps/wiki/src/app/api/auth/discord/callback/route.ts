@@ -38,16 +38,42 @@ function toNextResponse(response: Response): NextResponse {
   });
 }
 
+type CallbackFailureStage =
+  | 'discord-exchange'
+  | 'session-token'
+  | 'dpop-config'
+  | 'dpop-grant'
+  | 'dpop-relay'
+  | 'external-relay'
+  | 'embed-grant'
+  | 'callback-response';
+
 export async function GET(request: NextRequest) {
   let config: ReturnType<typeof readDiscordOAuthRuntimeConfig>;
   try {
     config = readDiscordOAuthRuntimeConfig();
   } catch {
+    console.error(JSON.stringify({ event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config' }));
     return authServiceUnavailable();
   }
   const context = await readOAuthCallbackContext(request, config);
   if (!context) return createOAuthRecoveryResponse(config);
   const { cookieName, query, state } = context;
+  // The shipped `failed` result cannot identify which operation failed. Keep
+  // stage diagnostics local; never log the code, state, tokens or exception text.
+  function reportFailure(
+    stage: CallbackFailureStage,
+    reason: 'operation-failed' | 'attempt-unavailable' = 'operation-failed',
+  ) {
+    console.error(JSON.stringify({
+      event: 'oauth_callback_failure',
+      environment: config.environment,
+      mode: state.mode,
+      stage,
+      reason,
+      ...('requestId' in state && state.requestId ? { requestId: state.requestId } : {}),
+    }));
+  }
 
   if (query.kind !== 'success') {
     const callbackResult = {
@@ -63,8 +89,12 @@ export async function GET(request: NextRequest) {
           callbackResult,
           createRuntimeExternalEmbedAttemptRepository(config.environment),
         );
-        if (!completed) callbackResult.error = 'failed';
+        if (!completed) {
+          callbackResult.error = 'failed';
+          reportFailure('external-relay', 'attempt-unavailable');
+        }
       } catch {
+        reportFailure('external-relay');
         callbackResult.error = 'failed';
       }
     }
@@ -75,8 +105,12 @@ export async function GET(request: NextRequest) {
           callbackResult,
           createRuntimeDpopAttemptRepository(config.environment),
         );
-        if (!completed) callbackResult.error = 'failed';
+        if (!completed) {
+          callbackResult.error = 'failed';
+          reportFailure('dpop-relay', 'attempt-unavailable');
+        }
       } catch {
+        reportFailure('dpop-relay');
         callbackResult.error = 'failed';
       }
     }
@@ -89,26 +123,33 @@ export async function GET(request: NextRequest) {
     return response;
   }
 
+  let stage: CallbackFailureStage = 'discord-exchange';
   try {
     const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
     if (state.mode === 'dpop') {
+      stage = 'dpop-config';
       const applauseConfig = readApplauseRuntimeConfig();
       const subject = getApplauseAccountIdentifier(identity.id, applauseConfig);
       let completed = false;
       try {
+        stage = 'dpop-grant';
         const grant = await mintDpopConsumerGrant(
           state.attempt,
           subject,
           config,
         );
+        stage = 'dpop-relay';
         completed = await completeDpopConsumerAttempt(
           state.attempt,
           { ok: true, grant },
           createRuntimeDpopAttemptRepository(config.environment),
         );
+        if (!completed) reportFailure(stage, 'attempt-unavailable');
       } catch {
+        reportFailure(stage);
         completed = false;
       }
+      stage = 'callback-response';
       const response = toNextResponse(createOAuthCallbackResponse(
         config,
         state,
@@ -117,18 +158,23 @@ export async function GET(request: NextRequest) {
       clearOAuthStateCookie(response, cookieName, config);
       return response;
     }
+    stage = 'session-token';
     const created = await createDiscordSessionToken(identity, config, state.legalVersion);
     if (state.mode === 'external') {
       let completed = false;
       try {
+        stage = 'external-relay';
         completed = await completeExternalEmbedAuthAttempt(
           state.attemptId,
           { ok: true, sessionToken: created.token },
           createRuntimeExternalEmbedAttemptRepository(config.environment),
         );
+        if (!completed) reportFailure(stage, 'attempt-unavailable');
       } catch {
+        reportFailure(stage);
         completed = false;
       }
+      stage = 'callback-response';
       const response = toNextResponse(createOAuthCallbackResponse(
         config,
         state,
@@ -138,17 +184,20 @@ export async function GET(request: NextRequest) {
       clearOAuthStateCookie(response, cookieName, config);
       return response;
     }
+    stage = 'embed-grant';
     const grant = state.surface === 'embed'
       ? await createEmbedGrant(
         created.token,
         createRuntimeEmbedGrantRepository(config.environment),
       )
       : undefined;
+    stage = 'callback-response';
     const response = toNextResponse(createOAuthCallbackResponse(config, state, { ok: true, grant }));
     setPrimarySessionCookie(response, created.token, config);
     clearOAuthStateCookie(response, cookieName, config);
     return response;
   } catch {
+    reportFailure(stage);
     if (state.mode === 'external') {
       try {
         await completeExternalEmbedAuthAttempt(
@@ -157,7 +206,7 @@ export async function GET(request: NextRequest) {
           createRuntimeExternalEmbedAttemptRepository(config.environment),
         );
       } catch {
-        // The callback page remains fail-closed when the short-lived relay is unavailable.
+        reportFailure('external-relay');
       }
     }
     if (state.mode === 'dpop') {
@@ -168,7 +217,7 @@ export async function GET(request: NextRequest) {
           createRuntimeDpopAttemptRepository(config.environment),
         );
       } catch {
-        // The callback page remains fail-closed when the short-lived relay is unavailable.
+        reportFailure('dpop-relay');
       }
     }
     const response = toNextResponse(createOAuthCallbackResponse(

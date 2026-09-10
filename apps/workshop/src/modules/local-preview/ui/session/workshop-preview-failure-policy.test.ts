@@ -107,3 +107,62 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     expect(result.report).toBeNull();
   });
 });
+
+
+describe('local input and download recovery', () => {
+  it('keeps the Worker report reference when startup wraps its failure', () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const error = new WorkshopPreviewBootstrapError('worker-bootstrap', {
+      workerFailure: { category: 'internal', code: 'INTERNAL', stage: null, failureId },
+    });
+    expect(classifyWorkshopPreviewFailure(error).ui?.error.failureId).toBe(failureId);
+  });
+  it.each([
+    ['LOCAL_SNAPSHOT_INVALID_UTF8', 'UTF-8'],
+    ['LOCAL_SNAPSHOT_INVALID_JSON', 'JSON'],
+    ['LOCAL_SNAPSHOT_FILE_READ_FAILED', '重新选择'],
+    ['LOCAL_SNAPSHOT_CARD_INVALID', '导出'],
+  ] as const)('keeps %s actionable without remote reporting', (reason, fragment) => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'input', code: 'CARD_INVALID', stage: null, reason,
+    }));
+    expect(result.ui?.error.message).toContain(fragment);
+    expect(result.ui?.error.code).toBe(reason);
+    expect(result.report).toBeNull();
+  });
+
+  it('states the resource bound and preserves its safe diagnostic', () => {
+    const resourceViolation = { resource: 'local-entries', limit: 4096, actual: 4097, stage: 'json-structure' } as const;
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'input', code: 'CARD_INVALID', stage: null, reason: 'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED', resourceViolation,
+    }));
+    expect(result.ui?.error).toMatchObject({ resourceViolation, retryable: false });
+    expect(result.ui?.error.message).toContain('4,096');
+    expect(result.report).toBeNull();
+  });
+
+  it.each([
+    ['permission-denied', '权限'],
+    ['release-unavailable', '目录'],
+    ['rate-limited', '12 秒'],
+    ['download-expired', '重新下载'],
+  ] as const)('retains %s recovery and response diagnostics', (reason, fragment) => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError(reason, 'capability', {
+      status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4',
+    }));
+    expect(result.ui?.error).toMatchObject({ status: 429, retryAfterMilliseconds: 12_000, failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4', stage: 'capability' });
+    expect(result.ui?.error.message).toContain(fragment);
+    expect(result.report).toBeNull();
+  });
+});
+
+
+it('preserves HTTP correlation without duplicate reporting and still reports unreported failures', () => {
+  const options = { failureId: '42ca120c-fc08-44f1-9654-1885ccf2fed4', status: 503, detail: 'http' } as const;
+  const existing = classifyWorkshopPreviewFailure(new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'capability', options));
+  expect(existing.ui?.error.failureId).toBe(options.failureId);
+  expect(existing.report).toBeNull();
+  const local = new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'artifact', { status: 503, detail: 'http' });
+  local.failureId = options.failureId;
+  expect(classifyWorkshopPreviewFailure(local).report).not.toBeNull();
+});

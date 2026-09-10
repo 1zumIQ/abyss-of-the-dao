@@ -2,10 +2,11 @@ import 'server-only';
 
 import { after } from 'next/server';
 import { readAuthPrincipal } from '@/modules/auth/server/principal';
-import { readDpopConsumerRuntimeConfig } from '@/modules/auth/server';
+import { AuthConfigError, readDpopConsumerRuntimeConfig } from '@/modules/auth/server';
 import {
   RedisDpopSecurityRepository,
   authenticateDpopConsumerRequest,
+  type DpopSecurityFailure,
 } from '@/modules/auth/dpop-consumer/server';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 import {
@@ -44,7 +45,7 @@ export type ApplauseRuntimeServices = {
   authenticateAccount(request: Request): Promise<
     | { identifier: string }
     | { rateLimited: true; retryAfterSeconds: number }
-    | { unavailable: true }
+    | ({ unavailable: true } & (DpopSecurityFailure | { stage: 'config'; reason: 'invalid-config' }))
     | null
   >;
 };
@@ -113,7 +114,7 @@ export function getApplauseRuntimeServices(
         try {
           authConfig = readDpopConsumerRuntimeConfig();
         } catch {
-          return { unavailable: true };
+          return { unavailable: true, stage: 'config', reason: 'invalid-config' };
         }
         const authentication = await authenticateDpopConsumerRequest(
           request,
@@ -131,13 +132,20 @@ export function getApplauseRuntimeServices(
               retryAfterSeconds: authentication.retryAfterSeconds,
             };
           case 'unavailable':
-            return { unavailable: true };
+            return { unavailable: true, stage: authentication.stage, reason: authentication.reason };
         }
       }
-      const principal = await readAuthPrincipal(request);
-      return principal
-        ? { identifier: getApplauseAccountIdentifier(principal.subject, config) }
-        : null;
+      try {
+        const principal = await readAuthPrincipal(request);
+        return principal
+          ? { identifier: getApplauseAccountIdentifier(principal.subject, config) }
+          : null;
+      } catch (error) {
+        if (error instanceof AuthConfigError) {
+          return { unavailable: true, stage: 'config', reason: 'invalid-config' };
+        }
+        throw error;
+      }
     },
   };
   cachedSignature = signature;

@@ -355,7 +355,7 @@ describe('applause API handlers', () => {
     const unavailable = createApplauseHandlers({
       getRuntimeServices: () => runtime({
         repository: { readQuota },
-        authenticateAccount: async () => ({ unavailable: true }),
+        authenticateAccount: async () => ({ unavailable: true, stage: 'config', reason: 'invalid-config' }),
       }),
       logFailure: (record) => logs.push(record),
     });
@@ -364,6 +364,27 @@ describe('applause API handlers', () => {
     expect(readQuota).not.toHaveBeenCalled();
     expect(logs).toEqual([expect.objectContaining({ stage: 'config', errorCode: 'SERVICE_UNAVAILABLE' })]);
   });
+
+  it.each(['auth-replay-store', 'auth-rate-limit'] as const)(
+    'reports %s failures without leaking credentials or performing a write', async (stage) => {
+      const logs: ApplauseFailureLog[] = [];
+      const apply = vi.fn();
+      const handlers = createApplauseHandlers({
+        getRuntimeServices: () => runtime({
+          repository: { apply },
+          authenticateAccount: async () => ({ unavailable: true, stage, reason: 'timeout' }),
+        }),
+        logFailure: (record) => logs.push(record),
+      });
+      const response = await handlers.post(writePost('{}', { Authorization: 'DPoP private-token' }));
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Retry-After')).toBe('60');
+      expect(logs).toEqual([expect.objectContaining({ stage, reason: 'timeout', errorCode: 'SERVICE_UNAVAILABLE' })]);
+      expect(JSON.stringify(logs)).not.toContain('private-token');
+      expect(await response.text()).not.toContain(stage);
+      expect(apply).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects missing or foreign Origin before body parse and Redis', async () => {
     const getRuntimeServices = vi.fn(() => runtime());

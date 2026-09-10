@@ -1,6 +1,7 @@
 'use client';
 
 import { z } from 'zod';
+import { readWorkshopFailureId } from '@/platform/observability/support';
 
 const errorEnvelopeSchema = z.object({
   schemaVersion: z.literal(1),
@@ -29,6 +30,7 @@ export class WorkshopDataError extends Error {
     readonly status: number | null = null,
     readonly code: string | null = null,
     readonly retryAfterMilliseconds: number | null = null,
+    readonly failureId: string | null = null,
   ) {
     super(message);
     this.name = 'WorkshopDataError';
@@ -62,6 +64,9 @@ async function readUnknownJson(response: Response): Promise<unknown> {
       'decode',
       '服务器返回了无法识别的 Workshop 数据',
       response.status,
+      null,
+      null,
+      readWorkshopFailureId(response.headers),
     );
   }
 }
@@ -97,6 +102,7 @@ export async function requestWorkshopData<Value>(
       response.status,
       parsed.success ? parsed.data.data.code : null,
       parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+      readWorkshopFailureId(response.headers),
     );
   }
 
@@ -107,6 +113,9 @@ export async function requestWorkshopData<Value>(
       'decode',
       '服务器返回了不兼容的 Workshop 数据',
       response.status,
+      null,
+      null,
+      readWorkshopFailureId(response.headers),
     );
   }
   return parsed.data;

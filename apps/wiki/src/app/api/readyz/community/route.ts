@@ -5,6 +5,7 @@ import {
 
 import {
   probeWikiCommunityReadiness,
+  projectWikiReadinessFailure,
 } from '@/modules/community-monitoring/server';
 
 export const runtime = 'nodejs';
@@ -15,4 +16,11 @@ export const GET = createProductionReadinessHandler({
   component: 'community',
   zone: 'wiki',
   probe: probeWikiCommunityReadiness,
+  onProbeFailure(error) {
+    console.error(JSON.stringify({
+      event: 'wiki_readiness_failure',
+      component: 'community',
+      ...projectWikiReadinessFailure(error),
+    }));
+  },
 });

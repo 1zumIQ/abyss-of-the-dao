@@ -159,6 +159,7 @@ function isObject(value: unknown): value is object {
 export function reportWorkshopTavernFailure(
   operation: WorkshopTavernFailureOperation,
   error: unknown,
+  actionId?: string,
 ): void {
   if (isObject(error)) {
     if (reportedFailures.has(error)) return;
@@ -166,7 +167,9 @@ export function reportWorkshopTavernFailure(
   }
 
   try {
-    console.error(`[DaoYuan Workshop] Tavern ${operation} failed`, error);
+    const correlation = actionId !== undefined && /^[a-zA-Z0-9_-]{8,128}$/u.test(actionId)
+      ? ` [actionId=${actionId}]` : '';
+    console.error(`[DaoYuan Workshop] Tavern ${operation} failed${correlation}`, error);
   } catch {
     // Diagnostics must not replace the already-handled Tavern failure.
   }

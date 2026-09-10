@@ -14,6 +14,7 @@ import {
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV2,
   encodeWorkshopTavernSnapshotBytesV3,
+  encodeWorkshopTavernSnapshotBytesV4,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   projectWorkshopTavernRegexObservableV1,
@@ -219,16 +220,36 @@ describe('Workshop Tavern protocol codecs', () => {
       schemaVersion: 3,
     });
     expect(decodeWorkshopTavernSnapshotBytes(v3Bytes)).toEqual(currentSnapshot);
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(3);
+    const ownership = { candidates: [{
+      worldbookName: '测试世界书', nameTruncated: false, bound: true,
+      bindingCount: 2, ledgerCount: 0, validBindingCount: 0, validLedgerCount: 0,
+      characterMatches: null, installationMatches: null, expectedNameMatches: null,
+      reasons: ['binding-count', 'ledger-count', 'invalid-binding'],
+    }], omittedCandidateCount: 0 };
+    const withEvidence = { ...currentSnapshot,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership }] };
+    const v4Bytes = encodeWorkshopTavernSnapshotBytesV4(withEvidence);
+    expect(JSON.parse(new TextDecoder().decode(v4Bytes)).schemaVersion).toBe(4);
+    expect(decodeWorkshopTavernSnapshotBytes(v4Bytes)).toEqual(withEvidence);
+    for (const encode of [encodeWorkshopTavernSnapshotBytesV2, encodeWorkshopTavernSnapshotBytesV3]) {
+      expect(() => encode(withEvidence)).toThrow();
+    }
+    expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
+        candidates: Array.from({ length: 17 }, () => ownership.candidates[0]) } }] })).toThrow();
+    expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
+        candidates: [{ ...ownership.candidates[0], body: 'private' }] } }] })).toThrow();
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(4);
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 4, data: currentSnapshot }),
+      JSON.stringify({ schemaVersion: 5, data: currentSnapshot }),
     ))).toThrow();
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
     ))).toThrow('not canonical');
   });
 
-  it('writes host messages as V3 while reading the shipped V1 and V2 envelopes', () => {
+  it('writes host messages as V4 while reading the shipped V1/V2/V3 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -239,16 +260,16 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(3);
-    expect(current.schemaVersion).toBe(3);
-    for (const schemaVersion of [1, 2, 3]) {
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(4);
+    expect(current.schemaVersion).toBe(4);
+    for (const schemaVersion of [1, 2, 3, 4]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data,
     }).success).toBe(false);
   });

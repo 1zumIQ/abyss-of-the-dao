@@ -7,6 +7,7 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernSnapshotV1,
+  type WorkshopTavernSnapshotV3,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
@@ -159,7 +160,7 @@ export type LocalSnapshotV1 = Readonly<{
     snapshotId: string;
     installation: WorkshopTavernCapturedInstallationSummaryV1 | null;
     componentSelection: WorkshopTavernCapturedComponentSelectionV1 | null;
-    diagnostics: readonly WorkshopTavernSnapshotV1['diagnostics'][number][];
+    diagnostics: readonly WorkshopTavernSnapshotV3['diagnostics'][number][];
     worldbookSources: readonly Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';

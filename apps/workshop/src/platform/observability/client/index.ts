@@ -27,25 +27,26 @@ export function reportWorkshopClientFailure(
   error: unknown,
   context: Omit<WorkshopFailureContext, 'boundary' | 'level'>,
   options: WorkshopClientFailureReportOptions = {},
-): void {
-  reportCaughtWorkshopBrowserFailure(error, context);
+): string | null {
+  const localFailureId = reportCaughtWorkshopBrowserFailure(error, context);
 
   const capturedError = options.capture === undefined
     ? error instanceof Error ? error : null
     : options.capture === false ? null : options.capture;
-  if (capturedError === null) return;
+  if (capturedError === null) return localFailureId;
 
   try {
     if (hasServerDigest(capturedError) || capturedErrors.has(capturedError)) {
-      return;
+      return localFailureId;
     }
     capturedErrors.add(capturedError);
     const failure = createSanitizedWorkshopFailure(capturedError, 'browser', {
       ...context,
+      ...(localFailureId === null ? {} : { failureId: localFailureId }),
       level: 'error',
       boundary: 'react',
     });
-    if (failure === null) return;
+    if (failure === null) return localFailureId;
     Sentry.withScope((scope) => {
       scope.setTag('workshop.failure_id', failure.failureId);
       scope.setTag('workshop.subsystem', failure.subsystem);
@@ -62,4 +63,5 @@ export function reportWorkshopClientFailure(
   } catch {
     // Error UI must remain usable when observability is unavailable.
   }
+  return localFailureId;
 }

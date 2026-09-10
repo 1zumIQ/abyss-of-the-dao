@@ -1,7 +1,7 @@
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  encodeWorkshopTavernSnapshotBytesV3,
+  encodeWorkshopTavernSnapshotBytesV4,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
@@ -18,7 +18,8 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
-  type WorkshopTavernSnapshotV2,
+  type WorkshopTavernSnapshotV3,
+  type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/catalog/images';
@@ -132,7 +133,7 @@ type Source = WorldbookSource | RegexSource;
 type CaptureRecord = Readonly<{
   state: CapturedWorkshopTavernState;
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
-  snapshot: WorkshopTavernSnapshotV2;
+  snapshot: WorkshopTavernSnapshotV3;
   characterId: string;
   installationId: string;
   expectedRevision: number;
@@ -325,7 +326,7 @@ function unavailableTavernEnvironment(): CapturedWorkshopTavernState['environmen
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV2['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshotV3['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -403,12 +404,26 @@ function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV2['diagnostics'];
+  diagnostics: WorkshopTavernSnapshotV3['diagnostics'];
   blocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV2['diagnostics'][number]> = [];
+  const diagnostics: Array<WorkshopTavernSnapshotV3['diagnostics'][number]> = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let blocked = false;
+  const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
+  const addOwnershipDiagnostic = (
+    code: 'orphan-binding-marker' | 'ownership-ambiguous',
+    candidate: WorkshopTavernOwnershipEvidence['candidates'][number],
+  ) => {
+    let diagnostic = diagnostics.find(value => value.code === code);
+    if (diagnostic === undefined) {
+      diagnostic = { code, ownership: { candidates: [], omittedCandidateCount: 0 } };
+      diagnostics.push(diagnostic);
+    }
+    const evidence = diagnostic.ownership!;
+    if (evidence.candidates.length < 16) evidence.candidates.push(candidate);
+    else evidence.omittedCandidateCount += 1;
+  };
 
   for (const worldbook of state.ownershipWorldbooks) {
     const namedBindings = worldbook.controls.filter(
@@ -442,11 +457,22 @@ function inspectManagedWorldbook(
       ({ data }) => data.characterId === state.characterId,
     );
     const bound = state.bindings.additional.includes(worldbook.name);
-    if (
-      claimsCurrentCharacter
-      && !bound
-    ) {
-      diagnostics.push({ code: 'orphan-binding-marker' });
+    const characterMatches = decodedBindings.length === 1
+      ? decodedBindings[0].data.characterId === state.characterId : null;
+    const installationMatches = decodedBindings.length === 1 && decodedLedgers.length === 1
+      ? decodedBindings[0].data.installationId === decodedLedgers[0].data.installationId : null;
+    const expectedNameMatches = decodedLedgers.length === 1
+      ? worldbook.name === workshopTavernWorldbookName(decodedLedgers[0].data.installationId) : null;
+    // Slice by code point first so a truncated name never contains a lone surrogate.
+    const name = Array.from(worldbook.name).slice(0, 80).join('');
+    const evidence: WorkshopTavernOwnershipEvidence['candidates'][number] = {
+      worldbookName: name, nameTruncated: name !== worldbook.name, bound,
+      bindingCount: namedBindings.length, ledgerCount: namedLedgers.length,
+      validBindingCount: decodedBindings.length, validLedgerCount: decodedLedgers.length,
+      characterMatches, installationMatches, expectedNameMatches, reasons: [],
+    };
+    if (claimsCurrentCharacter && !bound) {
+      addOwnershipDiagnostic('orphan-binding-marker', { ...evidence, reasons: ['unbound'] });
     }
     if (!bound && !claimsCurrentCharacter) continue;
 
@@ -456,22 +482,15 @@ function inspectManagedWorldbook(
     ) {
       continue;
     }
-    if (
-      namedBindings.length !== 1
-      || namedLedgers.length !== 1
-      || decodedBindings.length !== 1
-      || decodedLedgers.length !== 1
-      || decodedBindings[0].data.characterId !== state.characterId
-      || decodedBindings[0].data.installationId
-        !== decodedLedgers[0].data.installationId
-      || (
-        !bound
-        && worldbook.name !== workshopTavernWorldbookName(
-          decodedLedgers[0]?.data.installationId ?? '',
-        )
-      )
-    ) {
-      diagnostics.push({ code: 'ownership-ambiguous' });
+    if (namedBindings.length !== 1) evidence.reasons.push('binding-count');
+    if (namedLedgers.length !== 1) evidence.reasons.push('ledger-count');
+    if (decodedBindings.length !== namedBindings.length) evidence.reasons.push('invalid-binding');
+    if (decodedLedgers.length !== namedLedgers.length) evidence.reasons.push('invalid-ledger');
+    if (characterMatches === false) evidence.reasons.push('character-mismatch');
+    if (installationMatches === false) evidence.reasons.push('installation-mismatch');
+    if (!bound && expectedNameMatches === false) evidence.reasons.push('name-mismatch');
+    if (evidence.reasons.length > 0) {
+      addOwnershipDiagnostic('ownership-ambiguous', evidence);
       blocked = true;
       continue;
     }
@@ -496,6 +515,7 @@ function inspectManagedWorldbook(
       blocked = true;
     }
 
+    candidateEvidence.push(evidence);
     ownershipCandidates.push({
       name: worldbook.name,
       bound,
@@ -510,7 +530,9 @@ function inspectManagedWorldbook(
   }
 
   if (ownershipCandidates.length > 1) {
-    diagnostics.push({ code: 'ownership-ambiguous' });
+    for (const candidate of candidateEvidence) {
+      addOwnershipDiagnostic('ownership-ambiguous', { ...candidate, reasons: ['multiple-candidates'] });
+    }
     blocked = true;
   }
 
@@ -814,9 +836,9 @@ function createSnapshotProjection(
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV2['diagnostics'],
-): WorkshopTavernSnapshotV2 {
-  const worldbookEntries: WorkshopTavernSnapshotV2['worldbookEntries'][number][] = [];
+  diagnostics: WorkshopTavernSnapshotV3['diagnostics'],
+): WorkshopTavernSnapshotV3 {
+  const worldbookEntries: WorkshopTavernSnapshotV3['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -2502,7 +2524,7 @@ export class WorkshopTavernController {
         type: 'snapshot',
         actionId: message.actionId,
         snapshotId: capture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV3(capture.snapshot),
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV4(capture.snapshot),
       });
     } catch (error) {
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -2514,7 +2536,7 @@ export class WorkshopTavernController {
         );
         return;
       }
-      reportWorkshopTavernFailure('snapshot capture', error);
+      reportWorkshopTavernFailure('snapshot capture', error, message.actionId);
       this.#emitFailure(
         emit,
         message.actionId,
@@ -2621,7 +2643,7 @@ export class WorkshopTavernController {
         );
         return;
       }
-      reportWorkshopTavernFailure('apply preparation', error);
+      reportWorkshopTavernFailure('apply preparation', error, message.actionId);
       this.#prepared = null;
       const diagnostic: WorkshopTavernFailureDiagnosticV1 =
         error instanceof WorkshopDymodVerificationError
@@ -2696,7 +2718,10 @@ export class WorkshopTavernController {
         await operation();
         mutated = true;
       } catch (error) {
-        if (!(error instanceof WorkshopTavernMutationConflictError)) {
+        if (
+          !(error instanceof WorkshopTavernMutationConflictError)
+          && !(error instanceof WorkshopTavernAdapterError && error.submission === 'not-submitted')
+        ) {
           mutated = true;
         }
         throw error;
@@ -2843,7 +2868,7 @@ export class WorkshopTavernController {
         kind: 'result',
         sourceSnapshotId: prepared.capture.snapshot.snapshotId,
         snapshotId: finalCapture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV3(finalCapture.snapshot),
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV4(finalCapture.snapshot),
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#emit(emit, {
@@ -2863,11 +2888,15 @@ export class WorkshopTavernController {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
       if (!conflict) {
-        reportWorkshopTavernFailure('prepared apply', error);
+        reportWorkshopTavernFailure('prepared apply', error, message.actionId);
       }
       const diagnostic = safeFailureDiagnostic(
         error,
-        failureDiagnostic,
+        !mutated
+          && error instanceof WorkshopTavernAdapterError
+          && error.submission === 'not-submitted'
+          ? { ...failureDiagnostic, stage: 'apply-preflight' }
+          : failureDiagnostic,
         false,
       );
       const outcome: ApplyOutcome = {

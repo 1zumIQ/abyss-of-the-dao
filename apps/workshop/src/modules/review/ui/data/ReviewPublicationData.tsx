@@ -43,7 +43,7 @@ export function ReviewPublicationData({
         : '发布记录'}
     >
       {data ? (
-        <ReviewStaleData active={Boolean(error)} onRetry={mutate}>
+        <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
           <PublicationStatus publication={data}>
             {data.canRetry ? (
               <PublicationRetry

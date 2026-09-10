@@ -2,6 +2,8 @@ import type {
   SanitizedWorkshopError,
   WorkshopFailureSubsystem,
 } from './contract';
+import { sanitizedWorkshopFailureSchema } from './contract';
+import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from './support';
 
 export type WorkshopHttpFailureOutcome = Readonly<{
   response: Response;
@@ -32,7 +34,7 @@ export function reportWorkshopHttpFailure(
   request?: Request,
 ): Response {
   try {
-    reporter(error, {
+    const result = reporter(error, {
       boundary: 'http',
       subsystem,
       operation,
@@ -42,6 +44,18 @@ export function reportWorkshopHttpFailure(
         ? {}
         : { errorProjection: outcome.errorProjection }),
     }, request);
+    const reported = sanitizedWorkshopFailureSchema.safeParse(result);
+    if (reported.success) {
+      const headers = new Headers(outcome.response.headers);
+      headers.set(WORKSHOP_FAILURE_ID_HEADER, reported.data.failureId);
+      if (readWorkshopFailureId(headers) !== null) {
+        return new Response(outcome.response.body, {
+          status: outcome.response.status,
+          statusText: outcome.response.statusText,
+          headers,
+        });
+      }
+    }
   } catch {
     // Reporter dependencies are user-provided seams and remain best-effort.
   }

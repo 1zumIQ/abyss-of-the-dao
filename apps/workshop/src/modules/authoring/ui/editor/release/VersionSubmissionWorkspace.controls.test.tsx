@@ -19,6 +19,7 @@ import { WorkshopDataProvider } from '@/modules/client-data';
 import type { ValidationFindingV1 } from '@/modules/content/domain';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
+import { WorkshopAuthoringApiError } from '../../api/request';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { DraftEditorShell } from '../DraftEditorShell';
 import { DraftEditorProvider } from '../../state';
@@ -440,6 +441,21 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.getByText('提交时校验通过')).toBeInTheDocument();
   });
 
+
+  it('keeps a rejected submission editable and exposes its safe diagnostic id', async () => {
+    api.submitDraft.mockRejectedValue(new WorkshopAuthoringApiError(
+      422, 'SOURCE_BINDING_INVALID', 'private image location',
+      '01890d57-02d8-7cc1-98a1-123456789aff',
+    ));
+    renderWorkspace(editorModel({ validation: readModelRun() }));
+    fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
+    expect(await screen.findByText(/图片来源未通过检查/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    expect(screen.queryByText(/操作结果尚未确认/u)).not.toBeInTheDocument();
+    expect(screen.queryByText('private image location')).not.toBeInTheDocument();
+    expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
+  });
+
   it('reports a failed submission with an error tone in the notice slot', async () => {
     api.submitDraft.mockResolvedValue({
       outcome: 'validation_failed',
@@ -479,10 +495,10 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
-    const notice = await screen.findByText('校验服务无法完成本次检查。');
+    const notice = await screen.findByText(/本次未提交审核/u);
     expect(notice).toHaveAttribute('data-tone', 'error');
     expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
-    expect(screen.getByText(/重新校验/u)).toBeInTheDocument();
+    expect(notice).toHaveTextContent('重新校验');
   });
 
   it('renders the reserved notice slot without a message by default', () => {

@@ -97,6 +97,10 @@ export class WorkshopPreviewSessionTerminatedError extends Error {
 
 export type WorkshopPrivateArtifactReadFailureReason =
   | 'authorization-required'
+  | 'permission-denied'
+  | 'release-unavailable'
+  | 'rate-limited'
+  | 'download-expired'
   | 'temporarily-unavailable'
   | 'verification-failed';
 export type WorkshopPrivateArtifactReadStage =
@@ -105,7 +109,19 @@ export type WorkshopPrivateArtifactReadStage =
   | 'artifact'
   | 'verification';
 
+export type WorkshopPrivateArtifactReadErrorOptions = ErrorOptions & Readonly<{
+  status?: number | null;
+  failureId?: string | null;
+  retryAfterMilliseconds?: number | null;
+  detail?: 'http' | 'response-format' | 'byte-length' | 'digest' | 'release-mismatch' | 'response-decode';
+}>;
+
 export class WorkshopPrivateArtifactReadError extends Error {
+  readonly status: number | null;
+  readonly reportedByServer: boolean;
+  failureId: string | null;
+  readonly retryAfterMilliseconds: number | null;
+  readonly detail: WorkshopPrivateArtifactReadErrorOptions['detail'];
   readonly code = 'WORKSHOP_PRIVATE_ARTIFACT_READ_FAILED' as const;
 
   constructor(
@@ -113,8 +129,14 @@ export class WorkshopPrivateArtifactReadError extends Error {
       'verification-failed',
     readonly stage: WorkshopPrivateArtifactReadStage =
       reason === 'verification-failed' ? 'verification' : 'transport',
+    options: WorkshopPrivateArtifactReadErrorOptions = {},
   ) {
-    super(`Workshop artifact could not be read: ${stage}`);
+    super(`Workshop artifact could not be read: ${stage}`, options);
+    this.status = options.status ?? null;
+    this.reportedByServer = options.detail === 'http' && options.failureId != null;
+    this.failureId = options.failureId ?? null;
+    this.retryAfterMilliseconds = options.retryAfterMilliseconds ?? null;
+    this.detail = options.detail;
     this.name = 'WorkshopPrivateArtifactReadError';
   }
 }
@@ -131,6 +153,7 @@ export class WorkshopTavernBridgeActionError extends Error {
       | 'apply-outcome-unknown',
     readonly partial: boolean,
     readonly diagnostic?: WorkshopTavernFailureDiagnosticV1,
+    readonly actionId?: string,
   ) {
     super('Workshop Tavern controller action failed');
     this.name = 'WorkshopTavernBridgeActionError';
@@ -180,11 +203,13 @@ export class WorkshopTavernSessionTerminatedError extends Error {
 }
 
 export class WorkshopPreviewWorkerActionError extends Error {
+  failureId: string | null;
   readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
 
-  constructor(readonly failure: WorkshopPreviewWorkerFailure) {
-    super('Workshop preview check could not be completed');
+  constructor(readonly failure: WorkshopPreviewWorkerFailure, options?: ErrorOptions) {
+    super('Workshop preview check could not be completed', options);
     this.name = 'WorkshopPreviewWorkerActionError';
+    this.failureId = failure.failureId ?? null;
   }
 }
 

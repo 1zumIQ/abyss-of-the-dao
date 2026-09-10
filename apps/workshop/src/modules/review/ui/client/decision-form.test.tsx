@@ -3,23 +3,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
 import { ReviewDecisionForm } from './decision-form';
 
 const mocks = vi.hoisted(() => {
-  class MutationError extends Error {
-    constructor(
-      message: string,
-      readonly status: number | null = null,
-      readonly code: string | null = null,
-      readonly outcomeUnknown = false,
-    ) {
-      super(message);
-      this.name = 'WorkshopMutationError';
-    }
-  }
-
   return {
-    MutationError,
     mutate: vi.fn(),
     sendMutation: vi.fn(),
   };
@@ -31,7 +19,6 @@ vi.mock('swr', () => ({
 vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
-  WorkshopMutationError: mocks.MutationError,
 }));
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -50,8 +37,27 @@ beforeEach(() => {
 });
 
 describe('ReviewDecisionForm command outcome', () => {
+  it.each([
+    ['REVIEW_DEPENDENCY_INVALID', '依赖', '驳回'],
+    ['REVIEW_FEEDBACK_LOCATOR_INVALID', '反馈', '重新选择'],
+  ])('gives actionable guidance for %s and retains the entered note', async (code, cause, action) => {
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('private server detail', 422, code, false, '01890d57-02d8-7cc1-98a1-123456789aff'));
+    render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
+      submissionId={submissionId} targetLabel={targetLabel} />);
+    fireEvent.change(screen.getByRole('textbox', { name: '审核备注（可选）' }), {
+      target: { value: '保留这段审核备注' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '批准并发布' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认批准并发布' }));
+    expect(await screen.findByText(new RegExp(`${cause}.*${action}`, 'u'))).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '审核备注（可选）' })).toHaveValue('保留这段审核备注');
+    expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
+    expect(screen.queryByText('private server detail')).not.toBeInTheDocument();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
   it('explains that a fresh approval is blocked by the current MOD owner state', async () => {
-    mocks.sendMutation.mockRejectedValueOnce(new mocks.MutationError(
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError(
       'private server detail',
       409,
       'REVIEW_OWNER_INELIGIBLE',

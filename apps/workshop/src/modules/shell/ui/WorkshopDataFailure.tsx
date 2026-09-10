@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   workshopDataFailureKind,
+  WorkshopDataError,
   type WorkshopDataFailureKind,
 } from '@/modules/client-data';
 
@@ -11,6 +12,7 @@ import { StatePanel } from './StatePanel';
 import { RefreshActionButton } from './RefreshActionButton';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
+import { WorkshopFailureDetails } from './WorkshopFailureDetails';
 
 type ReconciliationState =
   | 'checking'
@@ -193,6 +195,7 @@ export function WorkshopDataFailure({
           returnTo={returnTo}
           scopeLabel={scopeLabel}
         />
+        {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
       </div>
     );
   } else if (kind === 'forbidden') {
@@ -223,6 +226,7 @@ export function WorkshopDataFailure({
         description={description}
         action={action}
       />
+      {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
     </div>
   );
 }

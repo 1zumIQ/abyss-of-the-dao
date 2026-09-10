@@ -28,6 +28,7 @@ export async function postTavern(
   pathname: string,
   body: Readonly<Record<string, unknown>>,
   signal?: AbortSignal,
+  onSubmissionStarted?: () => void,
 ): Promise<Record<string, unknown>> {
   const fetch = (sourceWindow as Window & Record<string, unknown>).fetch;
   const getRequestHeaders = context.getRequestHeaders;
@@ -45,17 +46,17 @@ export async function postTavern(
     string,
     string
   >;
-  const response: unknown = await fetch.call(
-    sourceWindow,
-    pathname,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      cache: 'no-cache',
-      ...(signal ? { signal } : {}),
-    },
-  );
+  const request: RequestInit = {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    cache: 'no-cache',
+    ...(signal ? { signal } : {}),
+  };
+  // Preparation can still fail without submitting. Once fetch is invoked its
+  // failure cannot prove that the server did not commit the mutation.
+  onSubmissionStarted?.();
+  const response: unknown = await fetch.call(sourceWindow, pathname, request);
   if (
     !isRecord(response)
     || response.ok !== true

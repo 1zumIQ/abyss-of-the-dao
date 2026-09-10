@@ -4,7 +4,7 @@ import {
   calculateJwkThumbprint,
   exportJWK,
 } from 'jose';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -21,6 +21,14 @@ import { WIKI_APPLAUSE_CONSUMER_POLICY } from './consumer-policy';
 import {
   authenticateDpopConsumerRequest,
 } from './resource-verifier';
+
+import {
+  createApplauseHandlers,
+  getApplauseRuntimeServices,
+  resetApplauseRuntimeForTests,
+  type ApplauseFailureLog,
+} from '@/modules/catalog/applause/server';
+import { RedisDpopSecurityRepository } from './redis/redis-dpop-security-repository';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
 const CONFIG = {
@@ -217,6 +225,86 @@ describe('DPoP protected applause resource verifier', () => {
       CONFIG,
       unavailable,
       NOW,
-    )).resolves.toEqual({ kind: 'unavailable' });
+    )).resolves.toEqual({ kind: 'unavailable', stage: 'auth-replay-store', reason: 'store-unavailable' });
   });
+  it.each([
+    ['claimProof', 'auth-replay-store'],
+    ['consumeRequest', 'auth-rate-limit'],
+  ] as const)('retains safe diagnostics when %s fails', async (operation, stage) => {
+    const value = await credential();
+    const repository = securityRepository();
+    const privateMessage = 'https://private.redis.test/token-secret';
+    vi.mocked(repository[operation]).mockRejectedValueOnce(new DOMException(privateMessage, 'TimeoutError'));
+    const result = await authenticateDpopConsumerRequest(
+      request(value, await proof(value)), CONFIG, repository, NOW,
+    );
+    expect(result).toEqual({ kind: 'unavailable', stage, reason: 'timeout' });
+    expect(JSON.stringify(result)).not.toContain(privateMessage);
+  });
+
+});
+
+
+describe('Applause authentication diagnostics through runtime composition', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    vi.stubEnv('VERCEL_ENV', 'development');
+    vi.stubEnv('DAOYUAN_DEPLOYMENT_ENV', 'development');
+    vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', CONFIG.sessionSecret.toString('base64'));
+    vi.stubEnv('DAOYUAN_AUTH_ORIGIN', CONFIG.authOrigin);
+    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('KV_REST_API_URL', 'https://private.redis.test');
+    vi.stubEnv('KV_REST_API_TOKEN', 'private-redis-token');
+    resetApplauseRuntimeForTests();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    resetApplauseRuntimeForTests();
+  });
+
+  function services() {
+    return getApplauseRuntimeServices({
+      publishedVersionKeys: [],
+      featuredTopDatasetFingerprint: 'test',
+      loadFeaturedTopDataset: async () => ({ characters: [] }),
+    });
+  }
+
+  it.each([
+    ['claimProof', 'auth-replay-store'],
+    ['consumeRequest', 'auth-rate-limit'],
+  ] as const)('carries %s failures to safe API diagnostics', async (operation, stage) => {
+    vi.spyOn(RedisDpopSecurityRepository.prototype, 'claimProof').mockResolvedValue(true);
+    vi.spyOn(RedisDpopSecurityRepository.prototype, operation).mockRejectedValue(
+      new DOMException('private-redis-token', 'TimeoutError'),
+    );
+    const runtime = services();
+    const readQuota = vi.spyOn(runtime.repository, 'readQuota');
+    const logs: ApplauseFailureLog[] = [];
+    const handler = createApplauseHandlers({
+      getRuntimeServices: () => runtime,
+      logFailure: (record) => logs.push(record),
+    });
+    const value = await credential();
+    const response = await handler.quotaGet(request(value, await proof(value), {
+      path: '/api/v1/characters/applause/quota',
+    }));
+    expect(response.status).toBe(503);
+    expect(logs).toEqual([expect.objectContaining({ stage, reason: 'timeout' })]);
+    expect(JSON.stringify(logs)).not.toContain('private');
+    expect(JSON.stringify(logs)).not.toContain(value.accessToken);
+    expect(readQuota).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'DPoP invalid-token'])(
+    'classifies missing authentication config before cookie or DPoP verification', async (authorization) => {
+      vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', undefined);
+      await expect(services().authenticateAccount(new Request('https://wiki.example/api/v1/characters/applause/quota', {
+        headers: authorization ? { Authorization: authorization } : {},
+      }))).resolves.toEqual({ unavailable: true, stage: 'config', reason: 'invalid-config' });
+    },
+  );
 });

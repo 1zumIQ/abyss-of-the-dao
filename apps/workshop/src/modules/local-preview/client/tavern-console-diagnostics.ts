@@ -40,8 +40,8 @@ export class WorkshopTavernClientRuntimeError extends Error {
 export function reportWorkshopTavernClientFailure(
   error: unknown,
   operation: WorkshopTavernClientFailureOperation,
-): void {
-  reportCaughtWorkshopBrowserFailure(error, {
+): string | null {
+  return reportCaughtWorkshopBrowserFailure(error, {
     subsystem: 'tavern_bridge',
     operation,
   });

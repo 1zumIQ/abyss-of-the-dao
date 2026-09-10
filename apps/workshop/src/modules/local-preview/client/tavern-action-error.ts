@@ -116,10 +116,12 @@ export function presentWorkshopTavernActionError(
     && error.controllerCode !== 'apply-outcome-unknown'
     ? ' 本地状态可能已部分改变。'
     : '';
-  const message = error.controllerCode === 'host-incompatible'
+  const message = error.controllerCode === 'write-failed' && !error.partial
+    ? '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。'
+    : error.controllerCode === 'host-incompatible'
     && error.diagnostic?.stage === 'artifact-verification'
     ? '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，'
-      + '若仍失败，请更新浏览器或改用独立浏览器。'
+      + '若仍失败，请提供诊断信息反馈问题。'
     : controllerCodeMessages[error.controllerCode];
   return `${actionLabel}失败：${message}`
     + formatDiagnostic(error.diagnostic)

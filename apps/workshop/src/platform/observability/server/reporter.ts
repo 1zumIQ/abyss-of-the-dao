@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   normalizeSanitizedWorkshopError,
+  reportWorkshopHttpFailure,
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
   type WorkshopHttpFailureOutcome,
@@ -69,15 +70,7 @@ export function mapAndReportWorkshopHttpFailure(
   const outcome = mapped instanceof Response
     ? { response: mapped, status: mapped.status }
     : mapped;
-  reportWorkshopFailure(error, {
-    boundary: 'http',
-    subsystem,
-    operation,
-    httpStatus: outcome.status,
-    ...(outcome.code === undefined ? {} : { httpCode: outcome.code }),
-    ...(outcome.errorProjection === undefined
-      ? {}
-      : { errorProjection: outcome.errorProjection }),
-  }, request);
-  return outcome.response;
+  return reportWorkshopHttpFailure(
+    reportWorkshopFailure, error, subsystem, operation, outcome, request,
+  );
 }
