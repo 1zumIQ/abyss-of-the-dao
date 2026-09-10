@@ -58,7 +58,7 @@ export function getTavernSourceWindow(frameWindow: Window): Window {
     catch { break; }
   }
   if (owner) return owner;
-  throw new Error('未找到当前酒馆宿主。');
+  throw new Error('无法连接酒馆，请在酒馆聊天中重新打开创建器。');
 }
 
 export async function createTavernOpeningAdapter(frameWindow: Window) {

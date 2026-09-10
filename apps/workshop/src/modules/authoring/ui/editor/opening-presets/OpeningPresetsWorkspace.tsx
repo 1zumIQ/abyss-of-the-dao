@@ -120,7 +120,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
       <p className="c-opening-workspace__notice" role="status" aria-live="polite">{notice}</p>
       {controller.snapshot.message ? <p role="alert" className="c-opening-workspace__error">{controller.snapshot.message}</p> : null}
       {collection.openingPresetOrder.length === 0 ? (
-        <div className="c-opening-empty c-panel"><h3>从一份预设开始</h3><p>完整开局会载入一整套人物配置；局部组合只应用你明确提供的字段。</p><p>仅含开局预设的作品也可以保存并提交，无需添加运行条目或占位依赖。</p></div>
+        <div className="c-opening-empty c-panel"><h3>从一份预设开始</h3><p>完整开局会载入一整套人物配置；局部组合只应用你明确提供的字段。</p><p>只分享开局预设也可以提交作品，无需额外添加世界书、角色或正则。</p></div>
       ) : (
         <>
           <ol className="c-opening-list" aria-label="预设顺序">

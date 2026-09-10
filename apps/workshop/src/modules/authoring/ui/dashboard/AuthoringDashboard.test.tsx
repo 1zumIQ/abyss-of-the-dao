@@ -176,8 +176,8 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('未发布内容');
     expect(markup).toContain('图片空间');
     expect(markup).toContain('图片空间明细');
-    expect(markup).toContain('规范图片');
-    expect(markup).toContain('上传预留');
+    expect(markup).toContain('已保存图片');
+    expect(markup).toContain('上传暂占空间');
     expect(markup).toContain('雪景增强');
     expect(markup).toContain('作品名称 / 作品编号');
     expect(markup).toContain('正式版本');

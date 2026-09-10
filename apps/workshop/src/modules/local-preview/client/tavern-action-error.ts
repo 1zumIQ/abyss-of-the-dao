@@ -28,13 +28,13 @@ const controllerCodeMessages: Record<
   string
 > = {
   'apply-outcome-unknown':
-    '控制器未在期限内确认结果；本地状态结果未知，可能已部分应用。'
-    + ' 为避免重复写入，本次会话已失效。',
+    '等待酒馆确认超时，内容可能已部分应用。'
+    + ' 请重新打开工坊并读取当前角色，确认结果后再操作。',
   busy: '另一个本地操作仍在进行。',
   cancelled: '本地操作已取消。',
   'host-incompatible': '本地 Tavern 数据无法安全读取。',
-  'input-invalid': '提交给本地控制器的数据无效。',
-  'ownership-ambiguous': '无法唯一确认 DaoYuan 管理的本地内容。',
+  'input-invalid': '本次操作的数据不完整或格式不受支持，请重新读取当前角色后重试。',
+  'ownership-ambiguous': '无法确认哪些本地内容由道渊工坊管理。',
   'partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
   replay: '本次操作已失效，不能重复执行。',
   'session-invalid': '本地 Tavern 会话已失效。',
@@ -48,13 +48,13 @@ const stageLabels: Record<
   string
 > = {
   'character-session': '角色会话',
-  'ownership-scan': '全局 ownership 扫描',
-  'content-projection': '当前角色内容投影',
+  'ownership-scan': '检查工坊安装记录',
+  'content-projection': '读取当前角色内容',
   'action-input': '操作输入校验',
   'artifact-verification': '安装内容验证',
   'apply-preflight': '应用前复核',
   'apply-write': '本地写入',
-  'apply-readback': '写入回读',
+  'apply-readback': '读取保存结果',
   'apply-final-verification': '最终状态核对',
 };
 
@@ -66,7 +66,7 @@ const fieldLabels: Record<
   'card-name': '角色名称',
   'worldbook-bindings': '角色世界书绑定',
   'worldbook-names': '世界书索引',
-  'worldbook-control-entry': 'ownership 控制词条',
+  'worldbook-control-entry': '世界书中的工坊记录',
   'worldbook-entry': '世界书词条',
   'worldbook-entry.strategy.keys-secondary.logic': '世界书副关键词逻辑',
   'character-regex': '当前角色 Regex',
@@ -78,8 +78,8 @@ const fieldLabels: Record<
   'character-regex.depth': '当前角色 Regex 深度',
   plan: '应用计划',
   artifacts: '安装内容',
-  'registry-snapshot': '版本目录证明',
-  snapshot: '本地快照',
+  'registry-snapshot': '版本目录校验信息',
+  snapshot: '读取的角色数据',
   worldbook: '世界书',
   regexes: '角色 Regex',
 };

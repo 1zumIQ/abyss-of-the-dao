@@ -17,6 +17,7 @@ import {
 } from '@/modules/content/domain';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
+import { prepareTemplateMarkdown, TemplateCodeBlock } from '@/modules/registry/ui/template-markdown';
 
 function SafeLink({ href, children, ...props }: ComponentProps<'a'>) {
   const opensNewContext = href?.startsWith('https://') || href?.startsWith('http://');
@@ -50,7 +51,9 @@ export function AuthoringMarkdownPreview({
     () => new Map(assets.map((asset) => [asset.path, asset])),
     [assets],
   );
+  const template = useMemo(() => prepareTemplateMarkdown(value), [value]);
   const components = useMemo<MarkdownComponents>(() => ({
+    pre: TemplateCodeBlock,
     a: ({ href, children, ...props }) => {
       if (href && isSafeWorkshopMarkdownExternalLink(href)) {
         return <SafeLink {...props} href={href}>{children}</SafeLink>;
@@ -120,7 +123,8 @@ export function AuthoringMarkdownPreview({
       components={components}
       label={label}
       skipHtml
-      source={value}
+      source={template.source}
+      remarkPlugins={template.remarkPlugins}
     />
   );
 }

@@ -687,7 +687,7 @@ describe('consumer package intent actions', () => {
     );
 
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('目录快照已过期');
+    expect(status).toHaveTextContent('已过期');
     expect(status).toHaveTextContent('请刷新页面后再调整安装方案。');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();

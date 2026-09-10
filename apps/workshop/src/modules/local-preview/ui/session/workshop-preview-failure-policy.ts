@@ -107,7 +107,7 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   presetOnlyPackage: Object.freeze({
     code: 'preset-only-package',
     category: 'action',
-    message: '仅含预设，无可安装内容；请在开局界面选用。',
+    message: '这个作品只包含开局预设，无需安装，请在开局创建器中选用。',
     retryable: false,
     stage: null,
   }),
@@ -128,7 +128,7 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   snapshotExpired: Object.freeze({
     code: 'snapshot-expired',
     category: 'lifecycle',
-    message: '内容已更新，请刷新页面后重试。',
+    message: '当前预览已过期，请刷新页面后重试。',
     retryable: false,
     stage: null,
   }),
@@ -184,7 +184,7 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   tavernPlanInvalid: Object.freeze({
     code: 'tavern-plan-invalid',
     category: 'action',
-    message: '当前角色卡条目无法形成精确的 Tavern 修改计划；请重新读取角色后检查重复或已变化的条目。',
+    message: '无法确认要修改的角色卡条目。请重新读取当前角色，并检查是否有重复或已变化的条目。',
     retryable: true,
     stage: null,
   }),

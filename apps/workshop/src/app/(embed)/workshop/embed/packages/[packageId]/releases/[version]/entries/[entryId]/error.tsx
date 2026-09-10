@@ -24,7 +24,7 @@ export default function WorkshopModalEntryEmbedError({
     <WorkshopEmbedStatus
       canonicalPath="/workshop/embed/error"
       title="Workshop 词条暂时无法打开"
-      description="宿主页面仍可继续浏览。"
+      description="原页面仍可继续浏览。"
       action={(
         <button
           className="c-workshop-embed-status__action"

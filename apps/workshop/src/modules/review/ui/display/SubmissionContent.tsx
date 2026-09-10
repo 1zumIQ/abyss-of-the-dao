@@ -192,10 +192,10 @@ function SelectedSection({
           ) : (
             <>
               {section.preview === '' ? (
-                <p className="c-review-empty">首个 Markdown 块超过预览上限，请打开原文检查。</p>
+                <p className="c-review-empty">内容较长，暂时无法预览，请打开完整原文查看。</p>
               ) : <pre className="c-review-source"><code>{section.preview}</code></pre>}
               {section.truncated ? (
-                <p className="c-review-note">预览已在 Markdown 块边界截断。</p>
+                <p className="c-review-note">这里只显示部分内容，请打开完整原文查看。</p>
               ) : null}
               <div>
                 <a
@@ -238,11 +238,11 @@ function SelectedSection({
         <article className="c-review-card" id={`review-file-${section.path}`}>
           <header className="c-review-card__head">
             <code className="c-mono">{section.path}</code>
-            <Badge variant="destructive">不执行 CSS</Badge>
+            <Badge variant="outline">样式原文</Badge>
           </header>
           <pre className="c-review-source"><code>{section.preview}</code></pre>
           {section.truncated ? (
-            <p className="c-review-note">CSS 预览已按内容大小上限截断。</p>
+            <p className="c-review-note">这里只显示部分样式，请打开完整原文查看。</p>
           ) : null}
           <div>
             <a

@@ -75,7 +75,7 @@ async function createOwnedWorldbook(pending: OpeningPending): Promise<OpeningWor
   // With no previous pending result there is no safe ownership/input recovery.
   for (const entry of Object.values(entries)) {
     const extra = jsonObjectSchema.parse(entry.extra ?? {});
-    if (extra[OPENING_OWNERSHIP_KEY] !== undefined) throw new Error('源世界书含有未完成的开局所有权，请保留此聊天并新建聊天。');
+    if (extra[OPENING_OWNERSHIP_KEY] !== undefined) throw new Error('当前世界书已有开局记录，请保留此聊天并新建聊天。');
   }
   const retainedHash = await hash(source);
   const content = createOpeningSetting(pending.values);
@@ -119,7 +119,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     store = createOpeningDraftStore(adapter.sourceWindow.localStorage, target);
     initialDraft = store.load(); currentDraft = initialDraft;
   } catch (error) {
-    initialError = error instanceof Error && error.name !== 'ZodError' ? error.message : '当前宿主消息无法读取，请保存聊天并刷新后重试。';
+    initialError = error instanceof Error && error.name !== 'ZodError' ? error.message : '无法读取当前聊天消息，请保存聊天并刷新后重试。';
   }
   const assertCurrent = () => {
     if (storageConflict) throw new Error('另一窗口修改了草稿，请重新载入后继续。');
@@ -153,7 +153,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         requireBaseline(operationGuard.write, adapter.capture());
       } else if (operationGuard?.kind === 'preparing'
         && !jsonEqual(adapter.capture(), operationGuard.baseline)) {
-        throw new Error('准备期间聊天已改变，未执行后续开局写入。');
+        throw new Error('准备开局时聊天发生了变化，本次开局已停止。请检查当前聊天后重试。');
       }
     };
     check();
@@ -256,7 +256,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       await bounded(() => adapter.writeWorldbook(pending.worldbookName, desired));
       actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
     }
-    if (!actual || !jsonEqual(actual, desired)) throw new Error('目标世界书缺少可验证的本次所有权或正文，请换一本书重试。');
+    if (!actual || !jsonEqual(actual, desired)) throw new Error('目标世界书的开局记录或正文无法核对，请换世界书重试。');
     requireBaseline(write, adapter.capture());
     await checkSource(pending);
     if (adapter.capture().worldbookName !== pending.worldbookName) {
@@ -334,7 +334,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
             worldbookHash: source ? await hash(source) : null, worldbook: source },
           values: frozen, firstText, worldbookName: `道渊开局 · ${attemptId}` });
         // Generation and injection cleanup may have caused host events/saves.
-        if (!jsonEqual(adapter.capture(), baseline)) throw new Error('准备期间聊天已改变，未执行开局写入。');
+        if (!jsonEqual(adapter.capture(), baseline)) throw new Error('准备开局时聊天发生了变化，本次开局已停止。请检查当前聊天后重试。');
         await createOwnedWorldbook(pending);
         save({ values: frozen, step, pending });
         await commit(pending);
@@ -355,7 +355,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       await checkSource(old);
       const existing = await bounded((signal) => adapter.readWorldbook(old.worldbookName, signal));
       if (existing && Object.values(existing.entries).some((entry) => jsonObjectSchema.parse(entry.extra ?? {})[OPENING_OWNERSHIP_KEY] !== undefined)) {
-        throw new Error('目标书已有开局所有权，请继续提交同一结果。');
+        throw new Error('目标世界书已有开局记录，请选择“继续开局”，保留同一份开场内容。');
       }
       const attemptId = uuidv4();
       const next = openingPendingSchema.parse({ ...old, attemptId, worldbookName: `道渊开局 · ${attemptId}` });

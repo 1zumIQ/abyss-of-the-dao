@@ -93,7 +93,7 @@ export function ReviewSubmissionData({
     return (
       <ReviewPage
         busy
-        lead="核对本次提交内容、校验报告与版本差异；作者文本只会展示，不会执行。"
+        lead="核对本次提交内容、校验报告与版本差异。"
         title="审核提交"
       >
         <StatePanel
@@ -141,7 +141,7 @@ export function ReviewSubmissionData({
   return (
     <ReviewPage
       busy={busy}
-      lead="核对本次提交内容、校验报告与版本差异；作者文本只会展示，不会执行。"
+      lead="核对本次提交内容、校验报告与版本差异。"
       title={`${submission.displayName} v${submission.version}`}
     >
       <div className="c-review-detail">

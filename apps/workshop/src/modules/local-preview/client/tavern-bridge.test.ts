@@ -1690,11 +1690,10 @@ describe('Workshop Tavern iframe bridge', () => {
       reason: 'apply-outcome-unknown',
       dismissible: false,
     });
-    expect(presentWorkshopTavernActionError('apply', error)).toBe(
-      '应用到 Tavern失败：控制器未在期限内确认结果；'
-      + '本地状态结果未知，可能已部分应用。'
-      + ' 为避免重复写入，本次会话已失效。',
-    );
+    const message = presentWorkshopTavernActionError('apply', error);
+    expect(message).toContain('可能已部分应用');
+    expect(message).toContain('重新打开工坊');
+    expect(message).toContain('确认结果后再操作');
 
     channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

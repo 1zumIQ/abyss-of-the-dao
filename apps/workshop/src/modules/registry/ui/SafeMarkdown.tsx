@@ -6,6 +6,7 @@ import {
 import type { PluggableList } from 'unified';
 
 import { MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES } from '@/modules/registry/domain/contracts';
+import { prepareTemplateMarkdown, TemplateCodeBlock } from './template-markdown';
 
 function isExternalLink(href: string | undefined): boolean {
   return /^(?:https?:)?\/\//iu.test(href ?? '');
@@ -248,9 +249,11 @@ export function SafeMarkdown({
     allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
   );
   const components: MarkdownComponents = {
+    pre: TemplateCodeBlock,
     a: SafeLink,
     img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
   };
+  const template = prepareTemplateMarkdown(source);
   const remarkPlugins: PluggableList = fragmentIdPrefix === undefined
     ? [remarkLimitMarkdownNodes]
     : [
@@ -262,9 +265,9 @@ export function SafeMarkdown({
     <Markdown
       className={className}
       components={components}
-      remarkPlugins={remarkPlugins}
+      remarkPlugins={[...template.remarkPlugins, ...remarkPlugins]}
       skipHtml
-      source={source}
+      source={template.source}
     />
   );
 }
