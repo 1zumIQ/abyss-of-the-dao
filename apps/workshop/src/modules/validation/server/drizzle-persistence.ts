@@ -509,7 +509,7 @@ async function consumeValidationPreparationAdmission(
   });
   return admitted
     ? success(undefined)
-    : failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+    : failure('VALIDATION_RATE_LIMITED', 60);
 }
 
 async function admitValidationPreparation(
@@ -555,9 +555,16 @@ async function admitValidationPreparation(
     payloadBytes: sql<number>`
       coalesce(sum(${workshopValidationSnapshots.payloadBytes}), 0)::double precision
     `,
-  }).from(workshopValidationSnapshots).where(eq(
-    workshopValidationSnapshots.createdByProfileId,
-    actor.profileId,
+  }).from(workshopValidationSnapshots).innerJoin(
+    workshopAuthoringDrafts,
+    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
+  ).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(workshopPackageVersionWorkflows.workItemId, workshopValidationSnapshots.workItemId),
+  ).where(and(
+    eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
+    isNull(workshopAuthoringDrafts.frozenAt),
+    eq(workshopPackageVersionWorkflows.status, 'draft'),
   ));
   let retainedCount = retention?.count ?? 0;
   let retainedBytes = retention?.payloadBytes ?? 0;
@@ -641,11 +648,15 @@ async function admitValidationPreparation(
   if (
     (active?.count ?? WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE)
       >= WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE
-    || retainedCount >= WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE
+  ) {
+    return failure('VALIDATION_CAPACITY_EXCEEDED', 60);
+  }
+  if (
+    retainedCount >= WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE
     || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
       WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE
   ) {
-    return failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+    return failure('VALIDATION_SNAPSHOT_QUOTA_EXCEEDED');
   }
 
   const admissionWindow = sql.raw(
@@ -670,7 +681,7 @@ async function admitValidationPreparation(
         expectedRevision: identity.expectedRevision,
         rulesetVersion: identity.rulesetVersion,
       }))
-    : failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+    : failure('VALIDATION_RATE_LIMITED', 60);
 }
 
 export function createDrizzleWorkshopValidationPersistence(
@@ -890,7 +901,7 @@ export function createDrizzleWorkshopValidationPersistence(
       }
       const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
       if (snapshotPayloadBytes > WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES) {
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+        return failure('VALIDATION_SNAPSHOT_QUOTA_EXCEEDED');
       }
 
       const [existingSnapshot] = await transaction.select({

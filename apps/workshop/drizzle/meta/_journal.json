@@ -36,6 +36,13 @@
       "when": 1788686318251,
       "tag": "20260906091838_contract_opening_presets",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1789027485386,
+      "tag": "20260910080445_expand_validation_draft_quota",
+      "breakpoints": true
     }
   ]
 }

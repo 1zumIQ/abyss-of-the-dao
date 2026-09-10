@@ -62,6 +62,12 @@ export function presentWorkshopAuthoringFailure(
       return '这个作品 ID 已被占用，请换一个后重试。';
     case 'CREATE_REQUEST_CONFLICT':
       return '创建请求与当前输入不一致；请修改输入后重试。';
+    case 'VALIDATION_RATE_LIMITED':
+      return '校验请求过于频繁，请稍后再试。';
+    case 'VALIDATION_CAPACITY_EXCEEDED':
+      return '账号已有校验任务正在排队或运行，请等待任务完成后再试。';
+    case 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED':
+      return '账号可编辑草稿的校验快照额度不足；请缩减内容、提交已通过校验的草稿，或删除不再需要的未发布工作项。';
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
       return '账号的未发布内容额度已用尽；请缩减内容，或先发布、删除其它未发布工作项。';
     case 'PRIVATE_BLOB_QUOTA_EXCEEDED':
