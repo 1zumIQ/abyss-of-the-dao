@@ -146,7 +146,10 @@ async function requestDecodedData<Value>(
     ) {
       throw new DraftMutationRequestError(message, true, failureId, code);
     }
-    throw new WorkshopAuthoringApiError(response.status, code, message, failureId);
+    throw new WorkshopAuthoringApiError(
+      response.status, code, message, failureId,
+      parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+    );
   }
   if (!mutating) {
     throw new WorkshopDataError(

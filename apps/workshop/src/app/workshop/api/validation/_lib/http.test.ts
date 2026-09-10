@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopValidationError } from '@/modules/validation/domain';
+import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';
 
 import {
   WORKSHOP_VALIDATION_NO_STORE_HEADERS,
@@ -75,4 +76,31 @@ describe('Workshop validation HTTP errors', () => {
       data: { code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' },
     });
   });
+});
+
+describe('Workshop validation admission failure projection', () => {
+  it.each([
+    ['VALIDATION_RATE_LIMITED', 59.2, 429, '60'],
+    ['VALIDATION_CAPACITY_EXCEEDED', 0.2, 429, '1'],
+    ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', undefined, 409, null],
+  ] as const)(
+    'projects %s with the appropriate status and retry guidance',
+    async (code, retryAfterSeconds, status, retryAfter) => {
+      const error = code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED'
+        ? new WorkshopValidationError(code, 'private server detail')
+        : new WorkshopValidationAdmissionError(retryAfterSeconds, code);
+
+      const outcome = projectWorkshopValidationHttpError(error);
+
+      expect(outcome.code).toBe(code);
+      expect(outcome.status).toBe(status);
+      expect(outcome.response.status).toBe(status);
+      expect(outcome.response.headers.get('Retry-After')).toBe(retryAfter);
+      expect(outcome.response.headers.get('Cache-Control')).toContain('no-store');
+      await expect(outcome.response.json()).resolves.toMatchObject({
+        schemaVersion: 1,
+        data: { code, message: expect.any(String) },
+      });
+    },
+  );
 });

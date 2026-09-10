@@ -445,6 +445,36 @@ describe('VersionSubmissionWorkspace release controls', () => {
   });
 
 
+  describe.each([
+    ['开始校验', 'startValidation'],
+    ['提交审核', 'submitDraft'],
+  ] as const)('%s admission feedback', (label, clientOperation) => {
+    it.each([
+      ['VALIDATION_RATE_LIMITED', 429, 60_000, '校验请求过于频繁'],
+      ['VALIDATION_CAPACITY_EXCEEDED', 429, 60_000, '校验任务正在排队或运行'],
+      ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, null, '校验额度不足'],
+    ] as const)('presents %s without losing the diagnostic reference or editable state', async (code, status, retryAfterMilliseconds, guidance) => {
+      const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+      api[clientOperation].mockRejectedValue(new WorkshopAuthoringApiError(
+        status, code, 'private admission detail', failureId, retryAfterMilliseconds,
+      ));
+      renderWorkspace(editorModel({ validation: readModelRun() }));
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      const message = await screen.findByText(new RegExp(guidance, 'u'));
+      expect(screen.queryByText(/操作结果尚未确认|服务器状态已经变化/u)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: label })).toBeEnabled();
+      expect(screen.queryByText('private admission detail')).not.toBeInTheDocument();
+      if (code === 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED') {
+        expect(message).not.toHaveTextContent(/稍后|等待|频繁/u);
+        expect(message).toHaveTextContent(/缩减|提交|删除/u);
+        expect(message).toHaveTextContent('复制诊断信息');
+      }
+      fireEvent.click(screen.getByText('诊断信息', { exact: true }));
+      expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(code);
+      expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
+    });
+  });
+
   it.each([
     ['提交审核', 'submitDraft'],
     ['开始校验', 'startValidation'],

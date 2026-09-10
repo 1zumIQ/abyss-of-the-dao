@@ -126,6 +126,18 @@ const validationErrors: Readonly<Record<
     message: 'The Workshop validation run could not be completed',
     status: 503,
   },
+  VALIDATION_RATE_LIMITED: {
+    message: 'Workshop validation requests are too frequent',
+    status: 429,
+  },
+  VALIDATION_CAPACITY_EXCEEDED: {
+    message: 'Too many Workshop validation runs are queued or running',
+    status: 429,
+  },
+  VALIDATION_SNAPSHOT_QUOTA_EXCEEDED: {
+    message: 'The Workshop editable draft validation snapshot quota would be exceeded',
+    status: 409,
+  },
   VALIDATION_BLOCKED: {
     message: 'The Workshop draft does not pass the submission gate',
     status: 422,
@@ -229,6 +241,12 @@ export function projectWorkshopValidationHttpError(
   let code: WorkshopValidationHttpErrorCode = 'SERVICE_UNAVAILABLE';
   let status: number | undefined;
   if (error instanceof WorkshopValidationAdmissionError) {
+    if (
+      error.code === 'VALIDATION_RATE_LIMITED'
+      || error.code === 'VALIDATION_CAPACITY_EXCEEDED'
+    ) {
+      code = error.code;
+    }
     status = 429;
     const response = workshopValidationHttpError(code, status);
     response.headers.set(

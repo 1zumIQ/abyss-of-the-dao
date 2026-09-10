@@ -149,3 +149,9 @@ Tavern host/snapshot 当前写 Envelope v4，保留规定的历史 reader；Loca
 - [x] T4: 修复 Wiki 登录/点赞/readiness 与出口提示 — acceptance: 登录归因诚实、存储失败阶段可查、探针异常有日志、未知地区不显示通过 (covers: S2.1, S2.2, S2.3)
 - [x] T5: 贯通 Workshop 错误编号和共享诊断反馈 — acceptance: 同一次失败的日志编号可从 UI 复制，历史无编号响应仍工作，信息脱敏与错误恢复不受影响 (covers: S2.2, S2.3; depends: T2, T3)
 - [x] T6: 集成验证和独立技术/文案审查 — acceptance: 规定检查有最终结果，两个独立审查通过，复杂度无不合理增长 (covers: S2.4; depends: T1, T2, T3, T4, T5)
+
+## 后续集成
+
+[可编辑草稿校验快照额度](./workshop-validation-draft-quota.md)的 S4 记录后续分支合并：
+容量、频率和活动任务三类拒绝沿本规格的错误模型、报告编号和反馈组件传递；新增前向迁移
+属于该额度修复，本报告的原始交付范围与验证记录不变。
