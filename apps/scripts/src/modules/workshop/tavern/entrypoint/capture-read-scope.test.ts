@@ -189,6 +189,27 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern capture read scope', () => {
+  it.each([
+    [true, 1],
+    [false, null],
+    [0, null],
+    [1, 1],
+    [3, 3],
+  ] as const)('reads persisted recursion delay %s as %s without rewriting it', async (
+    delayUntilRecursion,
+    delayUntil,
+  ) => {
+    const tavern = createTavern();
+    const original = persistedWorldbookEntry({ delayUntilRecursion });
+    tavern.state.worldbooks.get('First')!.entries = { 1: original };
+
+    const result = await tavern.adapter.createReadScope().readWorldbook('First');
+
+    expect(result.entries).toMatchObject([{ recursion: { delayUntil } }]);
+    expect(JSON.parse(result.rawFingerprint)).toMatchObject({ entries: { 1: original } });
+    expect(tavern.writes).toEqual([]);
+  });
+
   it.each(['chat', 'notes', 'format', 'missing editor', 'empty Regex', 'stale character JSON'])(
     'reads persisted Regex despite unrelated %s state', async (change) => {
       const tavern = createTavern();
