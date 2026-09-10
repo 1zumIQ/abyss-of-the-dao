@@ -1,13 +1,67 @@
 ---
 feature: actionable-error-feedback
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: ui
+commits: 79412b35296579b787af85296ce8eb088189b707..ed214d8144859052bcfb7359ad42ea620ab0fd28
 ---
 
 # 可定位、可处理的错误反馈
 
 ## Report
+
+**What was built** — 已审计的 13 类问题完成统一修复。酒馆保留 ownership 候选与实际拒绝原因，
+确定未提交的失败不再报告部分应用；输入错误保留编码、语法及资源限制事实。作者保存、校验、
+提交审核、审核决定与下载反馈区分实际原因和操作结果，不再把明确拒绝变成结果未知，也不让
+用户刷新无法更新的历史检查结果。登录、点赞、readiness 和出口诊断分别保留真实阶段或未知状态。
+
+Workshop 沿既有 HTTP、客户端、会话、coordinator 与反馈组件传递同一个诊断编号，覆盖运行时
+初始化、公开目录、创建作品、保存失败、操作成功后的刷新失败及过期数据提示。公开目录只采纳
+Workshop current 响应的编号；已由服务端报告的失败不重复远端上报，本地异常保留原有报告途径。
+共享诊断组件支持复制和手动复制回退，未加入原始正文、凭据或签名 URL。作者请求解析与错误映射
+收敛到现有 owner；没有新增依赖、遥测服务、通知框架或恢复状态机。
+
+Tavern host/snapshot 当前写 Envelope v4，保留规定的历史 reader；Local Preview Worker 写 v2、
+读 v1/v2，其余 apply/detail/resolver lineage 保持 v1。Installation Ledger、数据库迁移、签名、
+鉴权、配额、CAS 和持久化确认规则不变。后续发布先交付 Workshop，再发布 Scripts；旧页面需刷新，
+回滚必须保留已经写出的版本读取能力。本次未执行真实酒馆写入、远程数据操作、push、部署或发布。
+
+**Verification** — 最终技术与文案复审均针对上列提交范围；全部验证命令完成后才开始复审。
+
+- `pnpm check`：PASS，56/56 tasks；最终执行复用了同一源码的已验证缓存。实现与修复提交的
+  `pnpm check:affected` pre-commit 均完成，最终 48/48 tasks（43 cached）；其中 fresh Workshop
+  为 558 files / 4,718 tests，Workflow 为 8 files / 9 tests，Cloudflare Workflow 为 7 files / 41 tests。
+  根 gate 包含主源码和测试 typecheck、lint、resolver WASM、module boundaries（3,988 production sources）。
+- 同轮完整检查验证了 Scripts 63 files / 749 tests、Wiki 247 files / 1,737 tests（既有 5 files /
+  34 tests skipped）、Catalog 48 files / 335 tests、Auth 22 files / 261 tests；Catalog Data 为
+  36 files / 379 tests（既有 1 file / 1 test skipped）。
+- `pnpm build:cloudflare`：PASS，5/5 tasks（3 cached），存在非阻断的 chunk-size 与路由分类提示。
+  `pnpm build:vercel`：PASS，5/5 tasks（3 cached）。两者均在最终实现提交后重新验证，无额外
+  受版本控制的生成物漂移。
+- 聚焦回归先确认旧行为失败，再验证修复。覆盖真实 HTTP handler 返回编号、Registry
+  client → session → UI → clipboard、明确 422 拒绝、结构操作成功后的刷新失败、创建请求重放、
+  输入保留、旧协议、主动取消静默和实际超时诊断。最终 Workshop 测试类型检查、完整 lint 与
+  `git diff --check` 均通过。
+- `node /tmp/actionable-error-feedback-visual.mjs`：PASS。使用实际生产组件和样式的临时本地场景，
+  验证 1280×1000 与 390×844 的共享反馈、ownership 详情、复制/手动复制回退、过期表单禁用、
+  额度弹窗及已完成操作的刷新失败弹窗。6 张截图均经过查看；无横向溢出、console error/warning
+  或 page error。这是组件与本地交互验收，不等同于真实酒馆或线上端到端验收。
+- 独立技术复审：规格、正确性、代码库一致性、复杂度/复用四项 PASS，首轮 3 项 Critical 已关闭。
+  额外独立产品文案复审：PASS，首轮 2 项 P2 已关闭，没有剩余必须修改的发现。
+
+**Journey log**
+
+1. 错误码比具体原因更宽：来源绑定错误也覆盖草稿分片，审核依赖拒绝也覆盖目录完整性。
+   文案必须按实际 producer 能证明的事实表述，不能从名称推断用户应检查的对象。
+2. 同时追踪 producer、HTTP、客户端、状态与 UI。仅修共享 helper 会漏掉初始化异常，
+   仅增加响应头仍会被目录客户端或字符串状态丢掉；实际 handler 与完整消费链回归补齐了证据。
+3. 以实际提交开始为界保留操作事实。写前读取失败、主动取消、已完成后的刷新失败和结果未知
+   分别处理；刷新异常复用读取错误映射，阻断状态不再一概宣称版本冲突或仍可继续编辑。
+4. 只呈现适用于当前目标的失败原因。已绑定世界书的可读名称无需等于生成名称，不能因显示
+   正常差异制造排障干扰；有界原始定位事实与历史 reader 仍保留。
+5. 完整检查发现并修正了新增测试类型、异步报告时序及新增 method 的旧断言。未改动的 Wiki
+   收藏迁移测试曾单次失败，定向 6 项及后续完整套件通过，没有为此修改生产或测试代码。
+   两路独立审查之后再次验证并复审，所有必须修复项闭环。
 
 ## [S1] Problem
 
@@ -94,4 +148,4 @@ branch: ui
 - [x] T3: 保留本地输入和制品下载诊断 — acceptance: 限制/语法/编码原因可辨，版本不可用与校验失败分开，旧协议兼容 (covers: S2.1, S2.2, S2.3)
 - [x] T4: 修复 Wiki 登录/点赞/readiness 与出口提示 — acceptance: 登录归因诚实、存储失败阶段可查、探针异常有日志、未知地区不显示通过 (covers: S2.1, S2.2, S2.3)
 - [x] T5: 贯通 Workshop 错误编号和共享诊断反馈 — acceptance: 同一次失败的日志编号可从 UI 复制，历史无编号响应仍工作，信息脱敏与错误恢复不受影响 (covers: S2.2, S2.3; depends: T2, T3)
-- [ ] T6: 集成验证和独立技术/文案审查 — acceptance: 规定检查有最终结果，两个独立审查通过，复杂度无不合理增长 (covers: S2.4; depends: T1, T2, T3, T4, T5)
+- [x] T6: 集成验证和独立技术/文案审查 — acceptance: 规定检查有最终结果，两个独立审查通过，复杂度无不合理增长 (covers: S2.4; depends: T1, T2, T3, T4, T5)
