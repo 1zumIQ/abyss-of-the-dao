@@ -1051,13 +1051,9 @@ function createTargetPackage(
 
   const installedInventoryIsExact = installed !== null
     && installedReleaseInventoryMatchesDocument(installed, document);
-  if (
-    installed !== null
-    && entries.some(({ body }) => body.mode === 'preserve-current')
-    && !installedInventoryIsExact
-  ) {
+  if (installed !== null && !installedInventoryIsExact) {
     throw new TypeError(
-      'Workshop Tavern preserve intent does not match installed inventory',
+      'Workshop Tavern installed inventory does not match the target release',
     );
   }
   for (const entry of entries) {
