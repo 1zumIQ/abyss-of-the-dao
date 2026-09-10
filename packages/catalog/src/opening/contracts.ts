@@ -56,13 +56,18 @@ export const companionFieldsSchema = z.object({
   realm: line.optional(),
 }).strict();
 export const companionSchema = companionFieldsSchema.extend({ name: openingNameSchema });
-export function validateOpeningFirstText(text: string): string[] {
+export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): string[] {
   const issues: string[] = [];
   if (!text.trim()) issues.push('开场正文不能为空');
   if (text.length > 16384) issues.push('开场正文超过 16384 字符');
-  if (/<\/?[A-Za-z!][^>]*>/u.test(text)) issues.push('开场正文不能包含原始 HTML 或变量控制块');
-  if (/`{3,}|~{3,}/u.test(text)) issues.push('开场正文不能包含代码围栏');
-  if (/\{\{|\[重塑仙缘\]/u.test(text)) issues.push('开场正文不能包含变量控制或创建器占位标记');
+  // Generated replies follow the player's Tavern preset and World Info rules.
+  // Keep the shipped fixed-preset contract separate from those runtime replies.
+  if (kind === 'fixed') {
+    if (/<\/?[A-Za-z!][^>]*>/u.test(text)) issues.push('开场正文不能包含原始 HTML 或变量控制块');
+    if (/`{3,}|~{3,}/u.test(text)) issues.push('开场正文不能包含代码围栏');
+    if (/\{\{/u.test(text)) issues.push('开场正文不能包含变量控制或创建器占位标记');
+  }
+  if (/\[重塑仙缘\]/u.test(text)) issues.push('开场正文不能包含创建器占位标记');
   return issues;
 }
 
