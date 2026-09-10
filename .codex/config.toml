@@ -5,7 +5,7 @@ model_verbosity = "high"
 max_concurrent_threads_per_session = 6
 
 [features]
-goals = false
+goals = true
 
 [sandbox_workspace_write]
 network_access = true
