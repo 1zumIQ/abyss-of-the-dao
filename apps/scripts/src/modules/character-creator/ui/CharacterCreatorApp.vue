@@ -36,6 +36,9 @@ let returnScroll = 0;
 const saveDialog = ref(false);
 const accessExpanded = ref(false);
 const accessContainer = ref<HTMLElement>();
+const accessClose = ref<HTMLButtonElement>();
+const accessVisible = computed(() => accessExpanded.value && directory.value.status === 'access-required');
+let accessTrigger: HTMLElement | null = null;
 const editorHeading = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 const stepNavigation = ref<HTMLElement>();
@@ -44,10 +47,22 @@ const saveLabel = computed(() => targetChanged.value ? '聊天已切换' : exter
 let unmountAccess: (() => void) | undefined;
 onMounted(() => { if (accessContainer.value) unmountAccess = directoryClient.mountAccess(accessContainer.value); });
 onBeforeUnmount(() => unmountAccess?.());
-watch(() => directory.value.status, (value) => { if (value === 'ready') accessExpanded.value = false; });
+watch(() => directory.value.status, (value) => { if (value === 'ready' && accessExpanded.value) void closeAccess(); });
 function sourceUrl(packageId: string, releaseVersion: string) { return new URL(`/workshop/packages/${encodeURIComponent(packageId)}/releases/${encodeURIComponent(releaseVersion)}`, props.options.workshopOrigin).href; }
 function refreshDirectory() { void directoryClient.refresh().catch(() => undefined); }
-function showAccess() { flush(); accessExpanded.value = true; nextTick(() => accessContainer.value?.scrollIntoView({ block: 'nearest' })); }
+async function showAccess() {
+  flush();
+  accessTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  accessExpanded.value = true;
+  await nextTick();
+  if (content.value) content.value.scrollTop = 0;
+  accessClose.value?.focus({ preventScroll: true });
+}
+async function closeAccess() {
+  accessExpanded.value = false;
+  await nextTick();
+  (accessTrigger?.isConnected ? accessTrigger : presetHeading.value)?.focus({ preventScroll: true });
+}
 async function goToStep(index: number, problemField?: string) {
   step.value = index; presetPage.value = null; accessExpanded.value = false;
   await nextTick();
@@ -203,6 +218,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
     <div
       ref="content"
       class="cc-content"
+      :class="{ 'cc-content--access': accessVisible }"
     >
       <div
         v-if="!host.target"
@@ -281,19 +297,21 @@ function switchOpening(kind: 'fixed' | 'generated') {
       <main
         v-show="presetPage"
         class="cc-preset-page"
+        :class="{ 'cc-preset-page--access': accessVisible }"
         :aria-labelledby="presetTitleId"
       >
         <div
-          v-show="accessExpanded && directory.status === 'access-required'"
+          v-show="accessVisible"
           class="cc-access"
         >
           <div class="cc-section-heading">
             <h2>工坊访问验证</h2>
             <button
+              ref="accessClose"
               type="button"
               class="cc-icon-button"
-              aria-label="收起访问验证"
-              @click="accessExpanded = false"
+              aria-label="返回预设"
+              @click="closeAccess"
             >
               <CcIcon name="close" />
             </button>
@@ -303,28 +321,30 @@ function switchOpening(kind: 'fixed' | 'generated') {
             class="cc-access__frame"
           />
         </div>
-        <PresetGallery
-          v-if="presetPage?.kind === 'gallery'"
-          :state="directory"
-          :disabled="!canEdit"
-          :source-url="sourceUrl"
-          @select="selectPreset"
-          @refresh="refreshDirectory"
-          @access="showAccess"
-        />
-        <AtomicPicker
-          v-else-if="presetPage?.kind === 'atomic'"
-          :state="directory"
-          :step="step"
-          :mode="draft.mode"
-          :field="presetPage.field"
-          :target-name="presetPage.apply ? '正在编辑的道侣' : selectedCompanion === undefined ? undefined : draft.companions[selectedCompanion]?.name"
-          :disabled="!canEdit"
-          :source-url="sourceUrl"
-          @select="selectAtom"
-          @refresh="refreshDirectory"
-          @access="showAccess"
-        />
+        <div v-show="!accessVisible">
+          <PresetGallery
+            v-if="presetPage?.kind === 'gallery'"
+            :state="directory"
+            :disabled="!canEdit"
+            :source-url="sourceUrl"
+            @select="selectPreset"
+            @refresh="refreshDirectory"
+            @access="showAccess"
+          />
+          <AtomicPicker
+            v-else-if="presetPage?.kind === 'atomic'"
+            :state="directory"
+            :step="step"
+            :mode="draft.mode"
+            :field="presetPage.field"
+            :target-name="presetPage.apply ? '正在编辑的道侣' : selectedCompanion === undefined ? undefined : draft.companions[selectedCompanion]?.name"
+            :disabled="!canEdit"
+            :source-url="sourceUrl"
+            @select="selectAtom"
+            @refresh="refreshDirectory"
+            @access="showAccess"
+          />
+        </div>
       </main>
       <div
         v-show="!presetPage"

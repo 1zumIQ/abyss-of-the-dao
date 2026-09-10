@@ -34,7 +34,9 @@ export function WorkshopEmbedAccessGate({
   const content = state === 'unauthenticated'
     ? {
         title: openingDirectory ? '登录后继续浏览开局预设' : '登录后继续查看 Workshop 词条',
-        description: '这个嵌入窗口还没有当前宿主分区的 Workshop 登录会话。',
+        description: openingDirectory
+          ? '使用 Discord 登录工坊后即可选用预设，已填写的开局内容会保留。'
+          : '请在当前窗口登录工坊后继续查看。',
         loginLabel: '使用 Discord 登录',
       }
     : state === 'denied'
@@ -54,6 +56,7 @@ export function WorkshopEmbedAccessGate({
       <WorkshopAccessGateRefreshBridge />
       {openingDirectory && <OpeningDirectoryBridge accessError={state === 'denied' ? 'forbidden' : state} />}
       <WorkshopEmbedStatus
+        presentation={openingDirectory ? 'page' : 'modal'}
         canonicalPath={canonicalPath}
         title={content.title}
         description={content.description}

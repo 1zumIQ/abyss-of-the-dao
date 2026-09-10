@@ -44,7 +44,7 @@ export function createOpeningDirectoryClient({
   frame.title = '工坊预设访问';
   frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
   frame.hidden = true;
-  frame.style.cssText = 'width:100%;min-height:22rem;border:0;color-scheme:dark;';
+  frame.style.cssText = 'width:100%;height:100%;border:0;color-scheme:dark;';
   let state: OpeningDirectoryClientState = { status: 'idle', directory: null, error: null };
   let nonce = frameWindow.crypto.randomUUID();
   let ready = false;

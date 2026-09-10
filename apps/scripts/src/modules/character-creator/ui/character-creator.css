@@ -224,9 +224,12 @@
 .cc-footer__navigation { display: flex; align-items: center; gap: 1.25rem; }
 .cc-footer__progress { color: var(--muted-foreground); font-size: .8rem; white-space: nowrap; }
 .cc-footer .cc-button--primary { min-inline-size: 6rem; font-family: var(--cc-serif); font-size: 1rem; }
-.cc-access { margin-block: 1.5rem; }
-.cc-access__frame { inline-size: 100%; min-block-size: 18rem; }
-.cc-access__frame iframe { inline-size: 100%; min-block-size: 28rem; border: 0; }
+.cc-content--access { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; }
+.cc-content--access > .cc-global-note { flex: 0 0 auto; }
+.cc-preset-page--access { display: flex; flex-direction: column; flex: 1; min-block-size: 0; }
+.cc-access { display: flex; flex-direction: column; flex: 1; min-block-size: 0; gap: .75rem; }
+.cc-access__frame { flex: 1; inline-size: 100%; min-block-size: 0; }
+.cc-access__frame iframe { inline-size: 100%; block-size: 100%; border: 0; }
 .cc-directory-status { margin-block: 1rem; color: var(--muted-foreground); font-size: .9rem; }
 .cc-directory-status .cc-button { margin-block-start: .75rem; }
 .cc-skeleton { block-size: 1.15rem; inline-size: 85%; margin-block-start: .8rem; border-radius: .3rem; background: var(--muted); }
