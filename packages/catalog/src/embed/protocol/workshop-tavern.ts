@@ -29,8 +29,8 @@ export const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 3 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 3 as const;
 /**
- * The current host contract depends on SillyTavern's single-character
- * merge/readback, character refresh, editor projection, and chat reload.
+ * Historical environment metadata retained for existing consumers. Current
+ * admission checks the owner bridge capabilities, not this version range.
  */
 export const WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE =
   '>=1.17.0' as const;
@@ -460,6 +460,7 @@ export const WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1 =
   'daoyuan.workshop.tavern-observable.v1' as const;
 export const WORKSHOP_TAVERN_HELPER_EXTENSION_ID =
   'JS-Slash-Runner' as const;
+/** Historical metadata; the running helper is not probed for installation. */
 export const WORKSHOP_TAVERN_HELPER_VERSION_RANGE =
   '>=4.8.14' as const;
 

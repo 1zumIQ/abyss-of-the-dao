@@ -1484,10 +1484,13 @@ iframe，并由 Workshop Worker 只在当前消费者 modal session 内存中处
 不得进入 HTTP、持久存储、日志、错误上报或遥测。
 
 每次 capture 同时按实际成功采集的 facet 生成 capability coverage：主世界书、
-受控额外世界书、角色/全局/预设 Regex、Tavern 运行时和已声明扩展状态分别
-记录，不用固定 `partial` 代替证据。全局/预设 Regex 只传递冲突检查需要的
-有界投影；角色卡声明的扩展只传递可由本地证明的安装、启用、类型与版本，
-不触发远端更新检查。Regex 条目同时保留原始开关与结合扩展总开关、角色授权、
+受控额外世界书、角色/全局/预设 Regex 与实际 Regex 执行门禁分别记录，不用固定
+`partial` 代替证据。全局/预设 Regex 只传递冲突检查需要的有界投影。
+准入依赖现有 owner bridge 的实际能力和操作数据，不再探测酒馆助手安装目录、
+扩展类型或运行时版本字符串。为保留独立发布的历史快照契约，writer 继续发送
+`runtime: null`、`extensions: []` 及对应的 false coverage；reader 接受旧值但不据此
+产生准入诊断或覆盖范围告警。Workshop reader 必须先于 Scripts writer 发布。
+Regex 条目同时保留原始开关与结合扩展总开关、角色授权、
 真实当前 API/preset 授权得到的实际执行状态；门禁读取失败时
 `environment.regexExecution = null` 且 `coverage.regexExecution = false`，所有相关
 `effectiveEnabled` 保持未知，不产生“已关闭”或“未授权”的确定性诊断。未知门禁不得默认授权。某个可选 host

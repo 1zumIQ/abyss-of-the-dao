@@ -29,11 +29,11 @@ describe('actionable local preview diagnostics', () => {
   it('shows a single partial match and its evidence even without a graph node', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
       code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-      effect: 'blocking',
+      effect: 'warning',
       subjects: [locator],
     }]));
     const item = result.items[0]!;
-    expect(item.severity).toBe('blocked');
+    expect(item.severity).toBe('warning');
     expect(item.title).toContain('ID 与名称不一致');
     expect(item.details.join('\n')).toContain('世界设定');
     expect(item.details.join('\n')).toContain('改名后的设定');
@@ -46,7 +46,7 @@ describe('actionable local preview diagnostics', () => {
 
   it('distinguishes multiple candidates without declaring one safe to edit', () => {
     const result = overlay([{
-      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'blocking',
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'warning',
       subjects: [{ ...locator, candidates: [
         ...locator.candidates,
         { sourceIndex: 4, sourceId: 8, sourceName: '世界设定' },

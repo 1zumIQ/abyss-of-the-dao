@@ -371,6 +371,11 @@ function builtinRegexImplementationChanges(
   for (const group of groups) {
     const sourceProposal = proposalComponents.get(group.sourceComponentId);
     const generatedProposal = proposalComponents.get(group.generatedComponentId);
+    if (
+      group.observation.kind === 'unavailable'
+      && sourceProposal === undefined
+      && generatedProposal === undefined
+    ) continue;
     const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
       component !== undefined
       && component.implementation !== null

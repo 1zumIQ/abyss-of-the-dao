@@ -58,26 +58,15 @@ const requiredBridgeFunctions = [
   'getCurrentCharacterId',
   'getCurrentCharacterName',
   'getCharWorldbookNames',
-  'createOrReplaceWorldbook',
 ] as const;
 
 const requiredOwnerFunctions = [
   ...requiredBridgeFunctions,
-  'eventRemoveListener',
   'setCurrentCharLorebooks',
-] as const;
-
-const optionalBridgeFunctions = [
-  'getCharacter',
-  'getTavernVersion',
-  'getTavernHelperVersion',
-  'getExtensionType',
-  'isInstalledExtension',
 ] as const;
 
 const requiredOwnerContextFunctions = [
   'getRequestHeaders',
-  'getPresetManager',
   'getOneCharacter',
   'selectCharacterById',
   'reloadCurrentChat',
@@ -1634,12 +1623,7 @@ export function createWorkshopTavernOwnerBridge(
       bridge[name] = candidate.bind(sourceWindow);
     }
   }
-  for (const name of optionalBridgeFunctions) {
-    const candidate = source[name];
-    if (typeof candidate === 'function') {
-      bridge[name] = candidate.bind(sourceWindow);
-    }
-  }
+
   const eventOnCandidate = source.eventOn;
   if (typeof eventOnCandidate !== 'function') {
     throw new TypeError('JS-Slash-Runner capability is missing: eventOn');

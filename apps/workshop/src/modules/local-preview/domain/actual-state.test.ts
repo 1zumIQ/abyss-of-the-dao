@@ -1109,12 +1109,12 @@ describe('local preview actual state', () => {
     expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
     expect(actual.diagnostics.filter(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'))
       .toEqual([{
-        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'blocking',
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', effect: 'warning',
         subjects: entries.map(({ diagnostics }) => ({ kind: 'entry-locator', ...diagnostics[0]!.locatorEvidence })),
       }]);
   });
 
-  it('retains multiple extension and both sides of external Regex conflicts without bodies', () => {
+  it('retains both sides of external Regex conflicts without bodies or retired metadata diagnostics', () => {
     const base = tavernSnapshot(null);
     const extensions = ['first-extension', 'second-extension'].map((id) => ({
       id, versionRange: '>=4.8.14', installed: true as const,
@@ -1131,13 +1131,7 @@ describe('local preview actual state', () => {
       } as unknown as LocalSnapshotV1,
       binding: exactBinding(), recognition: recognition(), closure: closure(),
     });
-    for (const code of ['TAVERN_EXTENSION_DISABLED', 'TAVERN_EXTENSION_VERSION_UNSUPPORTED']) {
-      expect(actual.diagnostics.find((diagnostic) => diagnostic.code === code)).toEqual({
-        code, effect: 'blocking', subjects: extensions.map(({ id, version, versionRange }) => ({
-          kind: 'extension', id, version, versionRange,
-        })),
-      });
-    }
+    expect(actual.diagnostics.filter(({ code }) => code.startsWith('TAVERN_EXTENSION_'))).toEqual([]);
     expect(actual.diagnostics.find(({ code }) => code === 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT'))
       .toEqual({
         code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
@@ -1148,7 +1142,7 @@ describe('local preview actual state', () => {
     expect(JSON.stringify(actual.diagnostics)).not.toContain('PRIVATE_BODY');
   });
 
-  it('turns declared extension and external Regex observations into stable diagnostics', () => {
+  it('ignores historical helper metadata while retaining Regex execution diagnostics', () => {
     const environmentSnapshot = Object.freeze({
       ...tavernSnapshot(null),
       coverage: COMPLETE_COVERAGE,
@@ -1194,11 +1188,6 @@ describe('local preview actual state', () => {
 
     expect(actual.diagnostics).toEqual(expect.arrayContaining([
       {
-        code: 'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
-        effect: 'blocking',
-        subjects: [{ kind: 'extension', id: 'JS-Slash-Runner', version: '4.7.0', versionRange: '>=4.8.14' }],
-      },
-      {
         code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
         effect: 'warning',
         subjects: [{ kind: 'regex-conflict', id: 'private', characterNames: ['private'], externalName: 'Global filter', scope: 'global' }],
@@ -1225,11 +1214,7 @@ describe('local preview actual state', () => {
       recognition: recognition(),
       closure: closure(),
     });
-    expect(missing.diagnostics).toContainEqual({
-      code: 'TAVERN_EXTENSION_MISSING',
-      effect: 'blocking',
-      subjects: [{ kind: 'extension', id: 'JS-Slash-Runner', version: null, versionRange: '>=4.8.14' }],
-    });
+    expect(missing.diagnostics.filter(({ code }) => code.startsWith('TAVERN_EXTENSION_'))).toEqual([]);
 
     const gated = createLocalPreviewActualStateV1({
       snapshot: Object.freeze({
@@ -1271,21 +1256,14 @@ describe('local preview actual state', () => {
   });
 
   it.each([
-    ['accepts the exact lower bound', '1.17.0', true, []],
-    ['blocks the previous minor', '1.16.9', true, [
-      'TAVERN_RUNTIME_VERSION_UNSUPPORTED',
-    ]],
-    ['blocks an invalid version', 'invalid-version', true, [
-      'TAVERN_RUNTIME_VERSION_UNVERIFIED',
-    ]],
-    ['blocks an unobserved runtime', null, false, [
-      'TAVERN_RUNTIME_VERSION_UNVERIFIED',
-    ]],
-  ])('%s for SillyTavern', (
+    ['current runtime', '1.18.0', true],
+    ['historical runtime', '1.16.9', true],
+    ['invalid runtime metadata', 'invalid-version', true],
+    ['unobserved runtime', null, false],
+  ])('ignores %s for Tavern admission', (
     _caseName,
     sillyTavernVersion,
     runtimeCovered,
-    expectedDiagnostics,
   ) => {
     const baseline = tavernSnapshot(null);
     const actual = createLocalPreviewActualStateV1({
@@ -1312,13 +1290,7 @@ describe('local preview actual state', () => {
 
     expect(actual.diagnostics
       .filter(({ code }) => code.startsWith('TAVERN_RUNTIME_VERSION_')))
-      .toEqual(expectedDiagnostics.map((code) => ({
-        code,
-        effect: 'blocking',
-        ...(code === 'TAVERN_RUNTIME_VERSION_UNSUPPORTED' ? {
-          subjects: [{ kind: 'runtime', version: sillyTavernVersion, versionRange: '>=1.17.0' }],
-        } : {}),
-      })));
+      .toEqual([]);
   });
 
   it('keeps an unobserved Regex execution gate unknown', () => {

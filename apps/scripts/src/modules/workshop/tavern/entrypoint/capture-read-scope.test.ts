@@ -67,6 +67,7 @@ function persistedWorldbookEntry(
 
 function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string) => Promise<void>;
+  presetApiAvailable?: boolean;
 }> = {}) {
   const state = {
     primary: 'First',
@@ -107,7 +108,7 @@ function createTavern(fixtureOptions: Readonly<{
       regex: [],
     },
     getRequestHeaders: () => ({}),
-    getPresetManager: () => null,
+    ...(fixtureOptions.presetApiAvailable === false ? {} : { getPresetManager: () => null }),
     getOneCharacter: async () => undefined,
     selectCharacterById: async () => undefined,
     reloadCurrentChat: async () => undefined,
@@ -399,8 +400,8 @@ describe('Workshop Tavern capture read scope', () => {
     }
   });
 
-  it('creates a fresh scope for each Controller capture-snapshot action', async () => {
-    const tavern = createTavern();
+  it.each([true, false])('captures fresh content with preset API available: %s', async (presetApiAvailable) => {
+    const tavern = createTavern({ presetApiAvailable });
     const channelId = 'channel_0123456789';
     const sessionNonce = 'session_0123456789';
     let nextId = 0;
@@ -436,6 +437,26 @@ describe('Workshop Tavern capture read scope', () => {
       expect(snapshot.worldbookEntries).toEqual([
         expect.objectContaining({ entry: expect.objectContaining({ content }) }),
       ]);
+      expect(snapshot.regexes).toEqual([
+        expect.objectContaining({ regex: expect.objectContaining({ scriptName: 'Character rule' }) }),
+      ]);
+      expect(snapshot.coverage).toEqual({
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: presetApiAvailable,
+        runtime: false,
+        extensions: false,
+        regexExecution: presetApiAvailable,
+      });
+      expect(snapshot.environment).toEqual({
+        runtime: null,
+        extensions: [],
+        regexExecution: presetApiAvailable
+          ? { extensionEnabled: true, characterAllowed: true, activePreset: null }
+          : null,
+      });
       expect(tavern.count('settings')).toBe(round);
       expect(tavern.count('characters')).toBe(round);
       expect(tavern.count('worldinfo', 'First')).toBe(round);

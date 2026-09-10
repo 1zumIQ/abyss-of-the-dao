@@ -1,10 +1,8 @@
 import {
-  WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
-import semver from 'semver';
 
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
@@ -205,7 +203,7 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: 'warning',
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: 'warning',
-  CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'blocking',
+  CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
   CARD_COMPONENT_SELECTION_INVALID: 'blocking',
@@ -927,47 +925,6 @@ function tavernEnvironmentDiagnostics(
   snapshot: LocalSnapshotV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
   const diagnostics: LocalPreviewActualDiagnosticV1[] = [];
-  if (snapshot.format === 'workshop-tavern-snapshot') {
-    const sillyTavernVersion = snapshot.environment.runtime?.sillyTavernVersion;
-    if (
-      !snapshot.coverage.runtime
-      || sillyTavernVersion === undefined
-      || semver.valid(sillyTavernVersion) === null
-    ) {
-      diagnostics.push(diagnostic('TAVERN_RUNTIME_VERSION_UNVERIFIED'));
-    } else if (!semver.satisfies(
-      sillyTavernVersion,
-      WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
-    )) {
-      diagnostics.push(diagnostic('TAVERN_RUNTIME_VERSION_UNSUPPORTED', [{
-        kind: 'runtime',
-        version: sillyTavernVersion,
-        versionRange: WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
-      }]));
-    }
-  }
-
-  if (snapshot.coverage.extensions) {
-    for (const extension of snapshot.environment.extensions) {
-      const subject: LocalPreviewDiagnosticSubjectV1 = Object.freeze({
-        kind: 'extension', id: extension.id,
-        version: extension.installed ? extension.version : null,
-        versionRange: extension.versionRange,
-      });
-      if (!extension.installed) {
-        diagnostics.push(diagnostic('TAVERN_EXTENSION_MISSING', [subject]));
-        continue;
-      }
-      if (!extension.enabled) diagnostics.push(diagnostic('TAVERN_EXTENSION_DISABLED', [subject]));
-      if (
-        semver.valid(extension.version) === null
-        || !semver.satisfies(extension.version, extension.versionRange)
-      ) {
-        diagnostics.push(diagnostic('TAVERN_EXTENSION_VERSION_UNSUPPORTED', [subject]));
-      }
-    }
-  }
-
   const regexExecution = snapshot.environment.regexExecution;
   const hasEnabledCharacterRegex = snapshot.projection.regexes.some(
     ({ enabled }) => enabled === true,

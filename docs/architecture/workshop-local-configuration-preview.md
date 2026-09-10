@@ -102,9 +102,11 @@ identity，并把 `.dymod` bytes 改为登录后从 private Store 取得短期�
 
 - 文件输入固定为 `partial`：能够看到角色卡内的主世界书与卡内 Regex，但无法
   证明 SillyTavern 中独立存储的额外世界书、全局 Regex、预设 Regex 或执行门禁。
-- Tavern snapshot 为每个 facet 独立记录 coverage；主世界书、受控额外世界书、
-  各 Regex 作用域、runtime、extensions 与 `regexExecution` 全部为 `true` 时才是
-  `complete`，任一 facet 为 `false` 都是合法 `partial`，对应值保持未知语义。
+- Tavern snapshot 为每个内容 facet 独立记录 coverage；主世界书、受控额外世界书、
+  各 Regex 作用域与 `regexExecution` 全部为 `true` 时是 `complete`，其中任一
+  facet 为 `false` 都是合法 `partial`，对应值保持未知语义。历史 `runtime`、
+  `extensions` 字段继续解码，但不参与准入、覆盖范围或告警；已运行的 owner bridge
+  不再通过安装目录和版本字符串重复证明自身可用性。
 
 V1 的测试角色卡 JSON 约定已经内嵌本次检查涉及的全量 Worldbook 与 Regex；因此，只要 Registry 对已识别 PackageRelease 提供 ReleaseDocument，它声明的条目闭包就必须在文件中完整出现。`partial` 只表示 V1 不能证明真实 SillyTavern 外部运行环境中是否还存在额外世界书、全局 Regex 或预设 Regex，不能用来容忍测试文件内的 PackageRelease 条目缺失。withdrawn tombstone 不提供 ReleaseDocument 的特殊降级见 4.5 节；它直接不能形成有效方案。
 
