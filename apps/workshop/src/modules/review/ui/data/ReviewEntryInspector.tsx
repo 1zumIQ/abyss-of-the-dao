@@ -50,7 +50,7 @@ export function ReviewEntryInspector({
             role={failed ? 'alert' : 'status'}
           >
             {failed
-              ? '条目内容暂时不可用,可重新读取;不会执行条目内容。'
+              ? '条目内容暂时无法加载，请重新读取。'
               : '正在读取条目内容…'}
           </p>
           {failed ? (

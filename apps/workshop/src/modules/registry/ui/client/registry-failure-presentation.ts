@@ -32,7 +32,7 @@ const PRESENTATIONS = Object.freeze({
   freshness: Object.freeze({
     category: 'freshness',
     title: '公开目录版本暂不可用',
-    description: '当前目录快照已过期或尚未生效。请稍后重新加载。',
+    description: '当前目录已过期或暂时不可用，请稍后重新加载。',
   }),
   integrity: Object.freeze({
     category: 'integrity',
@@ -42,7 +42,7 @@ const PRESENTATIONS = Object.freeze({
   trust: Object.freeze({
     category: 'trust',
     title: '公开目录安全校验未通过',
-    description: '当前页面与公开目录的信任配置不一致，或目录凭据未通过校验。请等待站点更新后重试。',
+    description: '暂时无法确认目录来源，请稍后重试；若仍失败，请提供诊断信息反馈问题。',
   }),
   unknown: Object.freeze({
     category: 'unknown',

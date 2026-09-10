@@ -2756,6 +2756,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile: 'apps/workshop/src/modules/registry/ui/SafeMarkdown.tsx',
         importPath: '@/modules/registry/ui/SafeMarkdown',
       },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/template-markdown.tsx',
+        importPath: '@/modules/registry/ui/template-markdown',
+      },
     ],
     runtimeKind: 'browser-safe',
   },

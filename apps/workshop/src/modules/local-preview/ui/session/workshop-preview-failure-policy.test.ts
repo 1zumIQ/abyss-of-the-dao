@@ -39,7 +39,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       target: 'action',
       error: { code: 'preset-only-package', category: 'action', retryable: false },
     });
-    expect(current.ui?.error.message).toContain('无可安装内容');
+    expect(current.ui?.error.message).toContain('开局创建器');
     expect(current.report).toBeNull();
   });
 

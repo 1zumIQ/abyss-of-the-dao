@@ -86,7 +86,7 @@ export function PackageIntentRegistryStatus({
     <>
       <WorkshopNotice
         role="status"
-        title={loading ? '正在加载公开目录' : '目录快照已过期'}
+        title={loading ? '正在加载公开目录' : '当前目录已过期'}
         tone={loading ? 'info' : 'warning'}
       >
         {loading

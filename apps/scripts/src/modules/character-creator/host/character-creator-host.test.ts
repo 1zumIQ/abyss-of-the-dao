@@ -299,7 +299,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const old = f.host.pending()!; expect(f.books.get(old.worldbookName)).toEqual({ entries: {} });
     expect(f.context.chatMetadata.world_info).toBe('shared');
     f.state.failWorldWrite = false;
-    await expect(f.host.resume()).rejects.toThrow('换一本书');
+    await expect(f.host.resume()).rejects.toThrow('换世界书');
     await f.host.retryWithNewWorldbook();
     expect(f.state.generated).toBe(1); expect(f.context.chatMetadata.world_info).not.toBe(old.worldbookName);
     expect(f.books.get(old.worldbookName)).toEqual({ entries: {} }); f.host.dispose();

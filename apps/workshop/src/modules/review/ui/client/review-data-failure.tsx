@@ -37,7 +37,7 @@ export function ReviewDataFailure({
             <Link href="/workshop">返回 Workshop</Link>
           </Button>
         )}
-        forbiddenDescription="社区 MOD 需要 moderator 或 admin；官方 DLC 仅限当前有效的 admin。"
+        forbiddenDescription="社区 MOD 需要审核员或管理员权限；官方 DLC 仅限管理员审核。"
         forbiddenTitle="当前账号没有审核权限"
         onRetry={onRetry}
         returnTo={returnTo}

@@ -29,7 +29,7 @@ export const localPreviewNoVerdictPresentationV1 = Object.freeze({
     '请刷新页面后重新选择角色卡。',
   ),
   'snapshot-expired': presentation(
-    '内容已更新',
+    '当前预览已过期',
     '请刷新页面后重新选择角色卡。',
   ),
   cancelled: presentation('检查已取消', '上一次结果仍然保留。'),

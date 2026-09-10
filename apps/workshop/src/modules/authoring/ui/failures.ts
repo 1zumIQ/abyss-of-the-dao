@@ -106,15 +106,15 @@ export function presentWorkshopAuthoringFailure(
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
       return '账号的未发布内容额度不足；请缩减内容，或先发布或删除其他未发布作品。';
     case 'PRIVATE_BLOB_QUOTA_EXCEEDED':
-      return '账号的图片空间已用尽；请移除未使用图片，或等待上传预留释放后再试。';
+      return '账号的图片空间已用尽，请移除未使用的图片，或稍后重试。';
     case 'SOURCE_SIZE_EXCEEDED':
       return '原始图片文件超过上传大小限制，请压缩后再试。';
     case 'NORMALIZED_SIZE_EXCEEDED':
-      return '图片规范化后的文件仍超过大小限制，请降低尺寸或复杂度后再试。';
+      return '处理后的图片仍然过大，请降低图片分辨率后重试。';
     case 'NORMALIZATION_FAILED':
-      return '服务端未能完成图片规范化；上传预留会自动回收，请稍后重试。';
+      return '图片处理未完成，请稍后重试。';
     case 'NORMALIZATION_PROVIDER_UNAVAILABLE':
-      return '图片处理服务暂时不可用；本次上传预留会自动回收，请稍后重新上传。';
+      return '图片处理服务暂时不可用，请稍后重新上传。';
   }
   switch (error.status) {
     case 401:

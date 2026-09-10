@@ -105,7 +105,7 @@ export function DashboardOverview({
           label="未发布内容"
           usedBytes={dashboard.usage.unpublishedContentBytes}
           quotaBytes={dashboard.usage.unpublishedContentQuotaBytes}
-          detail="草稿、审核中、发布中及发布失败的当前工作项都会计入。"
+          detail="草稿以及审核中、发布中、发布失败的内容都会计入。"
         />
         <QuotaMeter
           compact
@@ -113,8 +113,8 @@ export function DashboardOverview({
           usedBytes={dashboard.usage.privateBlobUsedBytes}
           quotaBytes={dashboard.usage.privateBlobQuotaBytes}
           breakdown={[
-            { label: '规范图片', bytes: dashboard.usage.unpublishedPrivateBlobBytes },
-            { label: '上传预留', bytes: dashboard.usage.privateBlobReservedBytes },
+            { label: '已保存图片', bytes: dashboard.usage.unpublishedPrivateBlobBytes },
+            { label: '上传暂占空间', bytes: dashboard.usage.privateBlobReservedBytes },
           ]}
           detail="当前未发布内容在审核与发布期间仍占用图片额度。"
         />
