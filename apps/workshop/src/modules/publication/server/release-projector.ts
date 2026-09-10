@@ -9,9 +9,8 @@ import {
 } from '@/modules/resolution/domain';
 import {
   packageReleaseAuthoringSnapshotCodec,
-  packageReleasePrivateDataSchemaV2,
-  publicationBuildCodec,
-  type PackageReleasePrivateDataV2,
+  packageReleasePrivateDataSchemaV3,
+  type PackageReleasePrivateData,
   type PackageReleaseEntryV1,
   type PackageReleaseRelationV1,
 } from '@/modules/publication/domain';
@@ -115,7 +114,7 @@ function projectEntries(
 export function projectPackageRelease(
   read: PublicationFinalizationRead,
   publishedAt: string,
-): PackageReleasePrivateDataV2 {
+): PackageReleasePrivateData {
   try {
     const build = read.build.data;
     const plan = build.buildPlan.data;
@@ -178,12 +177,12 @@ export function projectPackageRelease(
       };
     });
 
-    return packageReleasePrivateDataSchemaV2.parse({
+    return packageReleasePrivateDataSchemaV3.parse({
       releaseId: plan.plannedReleaseId,
       releasePublicationId: lineage.releasePublicationId,
       sourceLineage: lineage,
       environment: plan.environment,
-      build: publicationBuildCodec.encode(build),
+      build: read.build.envelope,
       authoringSnapshot,
       authoringSnapshotHash: sha256Canonical(authoringSnapshot),
       relations: projectRelations(read),

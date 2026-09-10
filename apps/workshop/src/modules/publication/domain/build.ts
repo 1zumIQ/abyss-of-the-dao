@@ -16,7 +16,7 @@ import {
   dymodManifestWireSchema,
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
-import { publicationBuildPlanEnvelopeSchemaV1 } from './build-plan';
+import { publicationBuildPlanEnvelopeSchemaV1, publicationBuildPlanWireSchema } from './build-plan';
 import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_ASSET_OBJECTS,
@@ -24,7 +24,7 @@ import {
   publicationObjectIdSchema,
 } from './shared';
 
-export const PublicationBuildSchemaVersion = 2 as const;
+export const PublicationBuildSchemaVersion = 3 as const;
 
 export const publicationSignedManifestSchemaV1 = z.strictObject({
   manifest: dymodManifestSchemaV1,
@@ -70,7 +70,10 @@ const publicationBuildDataSchemaV1Base = z.object({
   builtAt: z.iso.datetime({ offset: true }),
 });
 const publicationBuildDataSchemaV2Base = z.object({ ...publicationBuildDataSchemaV1Base.shape, signedManifest: publicationSignedManifestSchemaV2 });
-function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base>, context: z.RefinementCtx): void {
+const publicationBuildDataSchemaV3Base = publicationBuildDataSchemaV2Base.extend({
+  buildPlan: publicationBuildPlanWireSchema,
+});
+function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBuildDataSchemaV1Base> | z.infer<typeof publicationBuildDataSchemaV2Base> | z.infer<typeof publicationBuildDataSchemaV3Base>, context: z.RefinementCtx): void {
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
   if (build.releasePublicationId !== lineage.releasePublicationId) {
@@ -128,10 +131,17 @@ export const publicationBuildEnvelopeSchemaV1 = createEnvelopeSchema(
 
 export const publicationBuildEnvelopeSchemaV2 = createEnvelopeSchema(2, publicationBuildDataSchemaV2);
 
+export const publicationBuildDataSchemaV3 = publicationBuildDataSchemaV3Base.superRefine(refinePublicationBuildDataSchemaV1);
+export const publicationBuildEnvelopeSchemaV3 = createEnvelopeSchema(3, publicationBuildDataSchemaV3);
+export const publicationBuildWireSchema = z.union([
+  publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildEnvelopeSchemaV3,
+]);
+export type PublicationBuildData = z.infer<typeof publicationBuildDataSchemaV3>;
+
 export const publicationBuildCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildSchemaVersion,
-  dataSchema: publicationBuildDataSchemaV2,
-  persistedSchema: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]),
+  dataSchema: publicationBuildDataSchemaV3,
+  persistedSchema: publicationBuildWireSchema,
   migrate: (persisted) => persisted.data,
 });
 

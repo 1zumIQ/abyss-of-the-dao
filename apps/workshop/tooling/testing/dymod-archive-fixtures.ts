@@ -148,7 +148,7 @@ export function createDymodTestArchiveOptions(input: Readonly<{
 export function createDymodTestBuild(
   options: Readonly<{ assetCount?: number }> = {},
 ): Readonly<{
-  input: BuildDymodArchiveInput;
+  input: BuildDymodArchiveInput & { manifestVersion?: 2; manifestPayloadSource: Omit<ManifestPayloadV2, 'files'> };
   options: Readonly<
     Omit<BuildDymodArchiveOptions, 'verificationContext'>
     & { verificationContext: DymodArchiveVerificationContextV1 }

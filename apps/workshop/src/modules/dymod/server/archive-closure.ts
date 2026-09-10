@@ -21,9 +21,7 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   validateManifestSemanticsV1,
-  type ManifestPayloadV2,
   type DymodManifestWire,
-  manifestPayloadSchemaV2,
 } from '@/modules/content/domain';
 import {
   inspectCssResourceReferences,
@@ -34,7 +32,6 @@ import {
   dymodEntryDocumentSchemasV1,
   dymodManifestCodec,
   getDymodEntryByteLimit,
-  DymodManifestSchemaVersion,
   type DymodEntryDocumentV1,
   type DymodEntryDocumentsV1,
 } from '@/modules/dymod/domain';
@@ -542,23 +539,4 @@ export function assertDymodArchiveClosure(
   );
   assertDependencyClosure(semanticResult.manifest, verificationContext);
   return semanticResult.manifest;
-}
-
-/** Executes the complete V1 closure before any platform signing key is used. */
-export function assertUnsignedDymodPayloadClosureV1(
-  payload: ManifestPayloadV2,
-  files: readonly DymodArchiveContentFile[],
-  verificationContext: DymodArchiveVerificationContextV1,
-): ManifestPayloadV2 {
-  const manifest = dymodManifestCodec.encode({
-    schemaVersion: DymodManifestSchemaVersion,
-    payload,
-    signature: {
-      algorithm: 'Ed25519',
-      keyId: 'closure-preflight-v1',
-      value: 'A'.repeat(86),
-    },
-  });
-  const verified = assertDymodArchiveClosure(manifest, files, verificationContext);
-  return manifestPayloadSchemaV2.parse(verified.payload);
 }

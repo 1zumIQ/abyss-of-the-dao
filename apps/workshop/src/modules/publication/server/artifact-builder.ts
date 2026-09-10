@@ -13,6 +13,8 @@ import {
 import { assetIdSchema } from '@/modules/content/domain';
 import {
   buildDymodArchive,
+  rebuildSignedDymodArchive,
+  requireSignedCompiledDymodContent,
   compileDymodContent,
   decodeDymodArchiveVerificationContext,
   type DymodArchiveVerificationContextV1,
@@ -21,7 +23,7 @@ import {
 } from '@/modules/dymod/server';
 import {
   dymodManifestCodec,
-  type DymodManifestV2,
+  type DymodManifestWire,
 } from '@/modules/dymod/domain';
 import {
   trustedCatalogSnapshotCodec,
@@ -37,10 +39,12 @@ import {
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   releaseAssetPathname,
-  type FrozenPublicationPlanV1,
+  type FrozenPublicationPlan,
+  type PublicationBuildData,
 } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
+  decodePersistedPublicationBuild,
   publicationCanonicalIdentity,
 } from './canonical';
 import type {
@@ -63,7 +67,8 @@ export type PlannedPublicationAsset = z.infer<
 >;
 
 export type BuildPublicationArtifactInput = Readonly<{
-  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV1>;
+  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
+  sealedBuild?: VerifiedPublicationEnvelope<PublicationBuildData>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PlannedPublicationAsset[];
@@ -76,7 +81,7 @@ export type BuildPublicationArtifactInput = Readonly<{
 export type BuiltPublicationArtifact = Readonly<{
   artifactSha256: string;
   artifactByteLength: number;
-  manifest: DymodManifestV2;
+  manifest: DymodManifestWire;
   manifestSha256: string;
   manifestByteLength: number;
   get artifactBytes(): Uint8Array;
@@ -105,7 +110,7 @@ function matchesSourceMetadata(
 }
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
-  buildPlan: FrozenPublicationPlanV1;
+  buildPlan: FrozenPublicationPlan;
   submissionContent: SubmissionContentDataV2;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PlannedPublicationAsset[];
@@ -202,24 +207,39 @@ export async function buildPublicationArtifact(
     height: metadata.height,
     byteLength: metadata.byteLength,
   }));
-  const compiled = compileDymodContent({
-    submissionContent: frozen.submissionContent,
-    verifiedPublicBlobs,
-  }, {
-    profile: frozen.buildPlan.buildProfile.contentCompiler,
-  });
-  const built = await buildDymodArchive(compiled, {
+  const sealed = input.sealedBuild === undefined ? undefined
+    : decodePersistedPublicationBuild(input.sealedBuild.envelope, input.sealedBuild.hash).data;
+  if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
+    throw new PublicationArtifactInputError();
+  }
+  const compilerInput = { submissionContent: frozen.submissionContent, verifiedPublicBlobs };
+  const profile = frozen.buildPlan.buildProfile.contentCompiler;
+  const sourceVersion = z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
+    .parse(input.submissionContent.envelope).schemaVersion;
+  const compiled = sealed === undefined
+    ? compileDymodContent(compilerInput, {
+        profile,
+        manifestVersion: profile.schemaVersion === 1 ? sourceVersion : 2,
+      })
+    : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
+  const verificationOptions = {
     expectedSigningKeyId: frozen.buildPlan.keyId,
-    manifestSigner: input.manifestSigner,
     signatureVerifier: input.signatureVerifier,
     verificationContext: frozen.verificationContext,
     signal: input.signal,
-  });
+  };
+  const built = sealed === undefined
+    ? await buildDymodArchive(compiled, { ...verificationOptions, manifestSigner: input.manifestSigner })
+    : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files: compiled.files }, verificationOptions);
   const artifactBytes = Uint8Array.from(built.artifactBytes);
   const manifestBytes = utf8Encoder.encode(
-    dymodManifestCodec.encodeCanonicalJson(built.manifest),
+    requireCanonicalJson(dymodManifestCodec.decodeWire(built.manifest)),
   );
-  if (!sameHash(sha256(artifactBytes), built.artifactSha256)) {
+  if (!sameHash(sha256(artifactBytes), built.artifactSha256)
+    || (sealed !== undefined && (sealed.artifact.sha256 !== built.artifactSha256
+      || sealed.artifact.byteLength !== artifactBytes.byteLength
+      || sealed.signedManifest.sha256 !== sha256(manifestBytes)
+      || sealed.signedManifest.byteLength !== manifestBytes.byteLength))) {
     throw new PublicationArtifactInputError();
   }
   return Object.freeze({

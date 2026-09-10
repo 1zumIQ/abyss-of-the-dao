@@ -51,11 +51,15 @@ function createHarness() {
   return { client, iframe, container, unmount, sent, message, ready, latestLoad, result };
 }
 
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+});
 afterEach(() => {
   for (const client of clients.splice(0)) client.dispose();
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -91,8 +95,8 @@ describe('Opening directory client', () => {
     document.body.append(otherFrame);
     harness.message(response, 'https://elsewhere.example');
     harness.message(response, workshopOrigin, otherFrame.contentWindow);
-    harness.message({ ...response, nonce: crypto.randomUUID() });
-    harness.message({ ...response, requestId: crypto.randomUUID() });
+    harness.message({ ...response, nonce: '00000000-0000-4000-8000-000000000001' });
+    harness.message({ ...response, requestId: '00000000-0000-4000-8000-000000000002' });
     window.dispatchEvent(new MessageEvent('message', { data: { schemaVersion: 2, data: response }, origin: workshopOrigin, source: harness.iframe.contentWindow }));
     expect(harness.client.getSnapshot()).toMatchObject({ status: 'loading', directory: null });
     harness.result(directory());

@@ -11,7 +11,7 @@ import {
 } from '@/modules/review/domain';
 import {
   publicationBuildPlanCodec,
-  type FrozenPublicationPlanV1,
+  type FrozenPublicationPlan,
 } from '@/modules/publication/domain';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain';
 
@@ -42,6 +42,6 @@ export function encodeReviewFeedback(feedback: ReviewFeedbackV1) {
   return encodeCanonicalEnvelope(reviewFeedbackCodec.encode(feedback));
 }
 
-export function encodePublicationBuildPlan(plan: FrozenPublicationPlanV1) {
+export function encodePublicationBuildPlan(plan: FrozenPublicationPlan) {
   return encodeCanonicalEnvelope(publicationBuildPlanCodec.encode(plan));
 }

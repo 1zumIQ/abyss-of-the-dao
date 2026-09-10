@@ -27,7 +27,7 @@ import {
 
 import {
   publicationBuildPlanCodec,
-  type FrozenPublicationPlanV1,
+  type FrozenPublicationPlan,
 } from '@/modules/publication/domain';
 
 export const publicationArtifactTestCoverAssetId =
@@ -43,7 +43,7 @@ export const publicationArtifactTestPayloadBytes = (value: unknown) => Buffer.by
   'utf8',
 );
 
-export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublicationPlanV1) {
+export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublicationPlan) {
   const envelope = publicationBuildPlanCodec.encode(data);
   return Object.freeze({
     data,
@@ -94,7 +94,7 @@ export function createPublicationArtifactTestFixture() {
     assets: {},
   });
   const catalog = dymod.options.verificationContext.trustedCatalog;
-  const buildPlan: FrozenPublicationPlanV1 = {
+  const buildPlan: FrozenPublicationPlan = {
     configuration: 'configured',
     plannedReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab7',
     sourceLineage: {
