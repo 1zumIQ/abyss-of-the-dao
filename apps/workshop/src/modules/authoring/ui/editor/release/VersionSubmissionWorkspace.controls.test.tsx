@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
@@ -22,7 +22,8 @@ import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validatio
 import { WorkshopAuthoringApiError } from '../../api/request';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { DraftEditorShell } from '../DraftEditorShell';
-import { DraftEditorProvider } from '../../state';
+import { DraftEditorProvider, useDraftCoordinator, type DraftMutationCoordinator } from '../../state';
+import { AutosaveStatus } from '../AutosaveStatus';
 import { VersionSubmissionWorkspace } from './VersionSubmissionWorkspace';
 
 const api = vi.hoisted(() => ({
@@ -270,6 +271,8 @@ beforeEach(() => {
   api.deleteUnpublishedPackage.mockReset();
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('VersionSubmissionWorkspace release controls', () => {
   it('opens a published package as an edit outside dangerous operations and restores the action', async () => {
     const nextDraftId = '01890d57-02d8-7cc1-98a1-123456789a05';
@@ -442,18 +445,67 @@ describe('VersionSubmissionWorkspace release controls', () => {
   });
 
 
-  it('keeps a rejected submission editable and exposes its safe diagnostic id', async () => {
-    api.submitDraft.mockRejectedValue(new WorkshopAuthoringApiError(
-      422, 'SOURCE_BINDING_INVALID', 'private image location',
+  it.each([
+    ['提交审核', 'submitDraft'],
+    ['开始校验', 'startValidation'],
+  ] as const)('gives integrity guidance for %s without blaming images or discarding input', async (label, operation) => {
+    api[operation].mockRejectedValue(new WorkshopAuthoringApiError(
+      422, 'SOURCE_BINDING_INVALID', 'private materialized draft integrity detail',
       '01890d57-02d8-7cc1-98a1-123456789aff',
     ));
     renderWorkspace(editorModel({ validation: readModelRun() }));
-    fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
-    expect(await screen.findByText(/图片来源未通过检查/u)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    const message = await screen.findByText(/无法确认草稿内容及引用资源是否完整/u);
+    expect(message).toHaveTextContent(/本次操作未完成/u);
+    expect(message).toHaveTextContent(/保留当前输入.*稍后重试/u);
+    expect(message).toHaveTextContent(/复制诊断信息反馈/u);
+    expect(message).not.toHaveTextContent(/图片|重新读取/u);
+    expect(screen.getByRole('button', { name: label })).toBeEnabled();
     expect(screen.queryByText(/操作结果尚未确认/u)).not.toBeInTheDocument();
-    expect(screen.queryByText('private image location')).not.toBeInTheDocument();
+    expect(screen.queryByText('private materialized draft integrity detail')).not.toBeInTheDocument();
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    await waitFor(() => expect(api[operation]).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the same reload failure ID as the coordinator after validation was accepted', async () => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    api.startValidation.mockResolvedValue({ ...queuedTransportRun(), revision: 8 });
+    const actual = await vi.importActual<typeof import('../../api/editor-shell')>('../../api/editor-shell');
+    api.getEditorShell.mockImplementation(actual.getEditorShell);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
+      schemaVersion: 1,
+      data: { code: 'SERVICE_UNAVAILABLE', message: 'private read detail' },
+    }, { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } })));
+    let coordinator!: DraftMutationCoordinator;
+    function CoordinatorProbe() {
+      coordinator = useDraftCoordinator();
+      return null;
+    }
+    const editor = editorModel();
+    render(
+      <WorkshopDataProvider>
+        <DraftEditorProvider draftId={draftId} editor={editor} revision={editor.draft.revision}>
+          <CoordinatorProbe />
+          <AutosaveStatus />
+          <AuthoringIssuesProvider editor={editor}>
+            <VersionSubmissionWorkspace editor={editor} />
+          </AuthoringIssuesProvider>
+        </DraftEditorProvider>
+      </WorkshopDataProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '开始校验' }));
+    fireEvent.click(await screen.findByRole('button', { name: '查看保存失败详情' }));
+
+    const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
+    expect(diagnostic).toHaveTextContent('SERVICE_UNAVAILABLE');
+    expect(screen.getByRole('dialog')).toHaveTextContent(/操作已经完成.*无法刷新.*服务暂时不可用/u);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/操作未完成|操作结果尚未确认/u);
+    expect(screen.queryByText('private read detail')).not.toBeInTheDocument();
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 8, blocked: true });
+    expect(coordinator.read('release')).toMatchObject({ failureId, code: 'SERVICE_UNAVAILABLE' });
+    expect(api.startValidation).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed submission with an error tone in the notice slot', async () => {

@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createSanitizedWorkshopFailure,
+  type SanitizedWorkshopFailure,
+} from '@/platform/observability';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import type {
   WorkshopBlobRead,
@@ -224,4 +230,35 @@ describe('Workshop Registry current pointer Route Handler', () => {
       expect(response.headers.get('content-type')).toBeNull();
     }
   });
+});
+
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+});
+
+it.each(['GET', 'HEAD'] as const)('correlates a static pointer %s failure with one sanitized report', async (method) => {
+  const events: SanitizedWorkshopFailure[] = [];
+  installWorkshopFailureReporter((error, context) => {
+    const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
+    if (event) events.push(event);
+    return event;
+  });
+  const handlers = enabledHandlers(async () => {
+    throw new Error('private pointer provider detail');
+  });
+
+  const response = await (method === 'GET' ? handlers.get : handlers.head)(request(method));
+
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    boundary: 'http', subsystem: 'registry', operation: 'read_registry_current_pointer', method, httpStatus: 503,
+  });
+  expect(response.headers.get('X-Workshop-Failure-Id')).toBe(events[0]?.failureId);
+  expect(response.status).toBe(503);
+  expect(response.body).toBeNull();
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('retry-after')).toBe('60');
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(JSON.stringify({ events, headers: [...response.headers] })).not.toContain('private pointer provider detail');
 });

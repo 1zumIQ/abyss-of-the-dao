@@ -46,6 +46,7 @@ export function ConsumerExactReleasePage({
       <ConsumerMissingContent
         checking={pinned.status === 'loading'}
         failureReason={pinned.failureReason}
+        failureId={pinned.failureId}
         onRetry={pinned.retry}
         unavailable={pinned.unavailable}
       />
@@ -58,6 +59,7 @@ export function ConsumerExactReleasePage({
       <div className="l-container">
         <RegistryStatus
           failureCategory={pinned.failureCategory}
+          failureId={pinned.failureId}
           interactive={pinned.interactive}
           onRetry={pinned.retry}
           status={pinned.status}

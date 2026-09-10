@@ -63,6 +63,7 @@ export function ConsumerDirectoryPage({
         <ConsumerMissingContent
           checking={pinned.status === 'loading'}
           failureReason={pinned.failureReason}
+          failureId={pinned.failureId}
           onRetry={pinned.retry}
           unavailable={pinned.unavailable}
         />
@@ -86,6 +87,7 @@ export function ConsumerDirectoryPage({
       />
       <RegistryStatus
         failureCategory={pinned.failureCategory}
+        failureId={pinned.failureId}
         interactive={pinned.interactive}
         onRetry={pinned.retry}
         status={pinned.status}

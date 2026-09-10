@@ -18,18 +18,22 @@ export type WorkshopRegistrySnapshotFailureReason =
 
 /**
  * Privacy-safe failure identity for the browser Registry acceptance path.
- * Only the stable reason is projected to UI and remote reports. The optional
+ * Only the stable reason and diagnostic identity are projected to UI and reports. The optional
  * cause retains the original failure for local Console inspection.
  */
 export class WorkshopRegistrySnapshotUnavailableError extends Error {
   readonly code = 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' as const;
+  failureId?: string;
+  readonly reportedByServer: boolean;
 
   constructor(
     readonly reason: WorkshopRegistrySnapshotFailureReason = 'UNKNOWN',
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ failureId?: string | null }>,
   ) {
     super('Workshop Registry content is temporarily unavailable', options);
     this.name = 'WorkshopRegistrySnapshotUnavailableError';
+    this.failureId = options?.failureId ?? undefined;
+    this.reportedByServer = Boolean(options?.failureId);
   }
 }
 

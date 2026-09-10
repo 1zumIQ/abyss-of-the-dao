@@ -187,6 +187,7 @@ export type WorkshopConsumerRegistrySessionStatus =
 export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
+  failureId?: string | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
   readOnly: boolean;
 }>;

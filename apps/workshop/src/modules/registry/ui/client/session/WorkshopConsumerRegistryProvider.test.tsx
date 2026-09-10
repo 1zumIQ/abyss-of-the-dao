@@ -260,3 +260,42 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     );
   });
 });
+
+
+it('publishes a changed failure identity even when the failure status and reason are unchanged', () => {
+  const firstId = '69a0ae69-c45e-4e80-9e12-06e81c594f08';
+  const nextId = 'cd8d11b8-32c3-4834-9d40-dbb828695e0b';
+  let snapshot: WorkshopConsumerRegistrySessionSnapshot = {
+    status: 'failed', failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
+    failureId: firstId, registrySnapshotSource: null, readOnly: true,
+  };
+  const listeners = new Set<() => void>();
+  const session: WorkshopConsumerRegistrySessionPort = {
+    consumerRegistry: { query: vi.fn() },
+    releaseContent: { open: vi.fn(), query: vi.fn() },
+    getSnapshot: () => snapshot,
+    getServerSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    connect: () => () => undefined,
+    retry: vi.fn(),
+    copyPinnedBytesForPreview: vi.fn(),
+  };
+  function FailureIdentity() {
+    return <output>{useWorkshopConsumerRegistry().failureId}</output>;
+  }
+  render(
+    <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
+      <FailureIdentity />
+    </WorkshopConsumerRegistrySessionBoundary>,
+  );
+  expect(screen.getByText(firstId)).toBeInTheDocument();
+  act(() => {
+    snapshot = { ...snapshot, failureId: nextId };
+    listeners.forEach((listener) => listener());
+  });
+  expect(screen.getByText(nextId)).toBeInTheDocument();
+  expect(screen.queryByText(firstId)).not.toBeInTheDocument();
+});

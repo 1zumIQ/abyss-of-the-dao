@@ -17,6 +17,7 @@ import {
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 
 import {
   describePackageInstallState,
@@ -56,6 +57,7 @@ function secondaryActionClassName(
 
 export function PackageIntentRegistryStatus({
   failureCategory,
+  failureId,
   interactive,
   onRetry,
   status,
@@ -75,6 +77,7 @@ export function PackageIntentRegistryStatus({
         tone="error"
       >
         {failure.description} 安装调整已暂停。
+        <WorkshopFailureDetails failureId={failureId} code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE" />
       </WorkshopNotice>
     );
   }

@@ -1,3 +1,5 @@
+import { readWorkshopFailureId } from '@/platform/observability/support';
+
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -455,6 +457,7 @@ async function fetchCurrentSnapshot(
     if (response.status !== 200) {
       throw new WorkshopRegistrySnapshotUnavailableError(
         'DESCRIPTOR_SOURCE_UNAVAILABLE',
+        { failureId: readWorkshopFailureId(response.headers) },
       );
     }
 

@@ -45,6 +45,7 @@ export type PinnedConsumerProjection<Value> = Readonly<{
   projection: Value | null;
   failureCategory: WorkshopRegistryFailureCategory;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
+  failureId?: string | null;
   source: 'server' | 'registry' | 'none';
   status: PinnedConsumerProjectionStatus;
   interactive: boolean;
@@ -115,6 +116,7 @@ function usePinnedConsumerProjection<Value>({
   const {
     consumerRegistry,
     failureReason,
+    failureId,
     readOnly,
     retry: retryRegistry,
     status: registryStatus,
@@ -214,6 +216,7 @@ function usePinnedConsumerProjection<Value>({
       projection: current.projection,
       failureCategory,
       failureReason,
+      failureId,
       source: current.projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
@@ -233,6 +236,7 @@ function usePinnedConsumerProjection<Value>({
         projection: null,
         failureCategory,
         failureReason,
+        failureId,
         source: 'none',
         status: retrying ? 'loading' : 'failed',
         interactive: false,
@@ -245,6 +249,7 @@ function usePinnedConsumerProjection<Value>({
       projection,
       failureCategory,
       failureReason,
+      failureId,
       source: projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
@@ -261,6 +266,7 @@ function usePinnedConsumerProjection<Value>({
       projection: null,
       failureCategory,
       failureReason,
+      failureId,
       source: 'none',
       status: supersededServerFailure && !retrying ? 'failed' : 'loading',
       interactive: false,
@@ -274,11 +280,12 @@ function usePinnedConsumerProjection<Value>({
       projection: current.projection,
       failureCategory,
       failureReason,
+      failureId,
       source: current.projection === null ? 'none' : 'server',
       status: retrying ? 'loading' : current.status,
       interactive: false,
       retry,
-      unavailable: false,
+      unavailable: current.projection === null && registryStatus === 'failed' && !retrying,
     });
   }
 
@@ -286,6 +293,7 @@ function usePinnedConsumerProjection<Value>({
     projection: serverProjection,
     failureCategory,
     failureReason,
+    failureId,
     source: serverProjection === null ? 'none' : 'server',
     status: 'loading',
     interactive: false,

@@ -1,3 +1,4 @@
+import { WorkshopDataError } from '@/modules/client-data';
 import { WorkshopAuthoringApiError } from '../api/request';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -488,6 +489,46 @@ describe('DraftMutationCoordinator', () => {
       state: 'conflict',
       message: expect.stringContaining('操作已经完成'),
     });
+  });
+
+  it.each([
+    ['http', /服务暂时不可用/u],
+    ['network', /网络.*读取/u],
+    ['decode', /读取.*无法识别/u],
+    ['unknown', /稍后.*重新读取/u],
+  ] as const)('keeps acknowledged structural results and attributes %s reload diagnostics to the failing section', async (kind, guidance) => {
+    const failureId = '01890d57-02d8-7cc1-98a1-123456789aff';
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: '已更新' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    coordinator.register('readme', { revision: 3, value: { title: '保留说明' } }, {
+      load: async () => {
+        if (kind === 'unknown') throw new Error('private read detail');
+        throw new WorkshopDataError(kind, 'private read detail', kind === 'http' ? 503 : null, 'SERVICE_UNAVAILABLE', undefined, failureId);
+      },
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+
+    await expect(coordinator.agentStructural({
+      sectionId: 'basic',
+      expectedRevision: 3,
+      mutate: async (revision) => ({ revision: revision + 1 }),
+      reloadSectionIds: ['basic', 'readme'],
+    })).rejects.toMatchObject({ code: 'DRAFT_RELOAD_REQUIRED', committed: true });
+
+    expect(coordinator.getSnapshot()).toMatchObject({ revision: 4, blocked: true });
+    expect(coordinator.read('basic')).toMatchObject({ code: null, failureId: null });
+    expect(coordinator.read('readme')).toMatchObject({
+      value: { title: '保留说明' },
+      state: 'conflict',
+      message: expect.stringContaining('操作已经完成'),
+      code: kind === 'unknown' ? null : 'SERVICE_UNAVAILABLE',
+      failureId: kind === 'unknown' ? null : failureId,
+    });
+    const message = coordinator.read('readme').message;
+    expect(message).toMatch(guidance);
+    expect(message).not.toMatch(/操作未完成|操作结果尚未确认|private read detail/u);
   });
 
   it('flushes retained human input without reloading its unmounted section', async () => {

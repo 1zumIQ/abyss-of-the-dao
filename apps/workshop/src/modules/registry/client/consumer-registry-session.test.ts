@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   decodeRegistryIndexWire,
@@ -20,6 +20,13 @@ import type {
   WorkshopRegistrySnapshotAcceptance,
   WorkshopRegistrySnapshotHandle,
 } from './snapshot-client';
+
+import { WorkshopRegistrySnapshotUnavailableError } from './snapshot-failure';
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
 
 const descriptorBytes = new Uint8Array([1, 2, 3]);
 const indexBytes = new Uint8Array([4, 5, 6]);
@@ -94,6 +101,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(session.getSnapshot()).toEqual({
       status: 'ready',
       failureReason: null,
+      failureId: null,
       registrySnapshotSource: 'current',
       readOnly: false,
     });
@@ -124,6 +132,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(session.getSnapshot()).toEqual({
       status: 'expired',
       failureReason: null,
+      failureId: null,
       registrySnapshotSource: 'current',
       readOnly: true,
     });
@@ -320,4 +329,36 @@ describe('WorkshopConsumerRegistrySession', () => {
     );
     expect(loadReleaseContentModule).toHaveBeenCalledTimes(1);
   });
+});
+
+
+it.each(['factory', 'load'] as const)('attaches a local report identity at the final %s failure owner', async (stage) => {
+  const failure = new WorkshopRegistrySnapshotUnavailableError('CRYPTO_OPERATION_FAILED');
+  const session = createWorkshopConsumerRegistrySession({
+    createSnapshotClient: () => {
+      if (stage === 'factory') throw failure;
+      return { load: async () => { throw failure; } };
+    },
+  });
+  expect(await session.retry()).toBe(false);
+  expect(failure.failureId).toEqual(expect.any(String));
+  expect(failure.reportedByServer).toBe(false);
+  expect(session.getSnapshot().failureId).toBe(failure.failureId);
+  expect(console.error).toHaveBeenCalledOnce();
+  expect(console.error).toHaveBeenCalledWith(expect.stringContaining(failure.failureId!), failure);
+});
+
+it('does not report normal cancellation or successful last-known-good acceptance', async () => {
+  const session = createWorkshopConsumerRegistrySession({
+    createSnapshotClient: () => ({ load: async () => { throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED'); } }),
+  });
+  expect(await session.retry()).toBe(false);
+  expect(session.getSnapshot().status).toBe('loading');
+  const degraded = createWorkshopConsumerRegistrySession({
+    createSnapshotClient: () => ({ load: async () => acceptance('last-known-good') }),
+    now: () => createdAt + 1,
+  });
+  expect(await degraded.retry()).toBe(true);
+  expect(degraded.getSnapshot().failureId).toBeNull();
+  expect(console.error).not.toHaveBeenCalled();
 });

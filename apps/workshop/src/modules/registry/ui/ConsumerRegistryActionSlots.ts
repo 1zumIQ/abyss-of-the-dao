@@ -36,6 +36,7 @@ export type ConsumerUnavailablePackageActionProps = Readonly<{
 
 export type ConsumerRegistryStatusProps = Readonly<{
   failureCategory: WorkshopRegistryFailureCategory;
+  failureId?: string | null;
   interactive: boolean;
   onRetry(): void;
   status: ConsumerRegistryProjectionStatus;

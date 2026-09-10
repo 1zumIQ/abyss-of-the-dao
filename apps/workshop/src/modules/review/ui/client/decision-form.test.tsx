@@ -37,11 +37,11 @@ beforeEach(() => {
 });
 
 describe('ReviewDecisionForm command outcome', () => {
-  it.each([
-    ['REVIEW_DEPENDENCY_INVALID', '依赖', '驳回'],
-    ['REVIEW_FEEDBACK_LOCATOR_INVALID', '反馈', '重新选择'],
-  ])('gives actionable guidance for %s and retains the entered note', async (code, cause, action) => {
-    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('private server detail', 422, code, false, '01890d57-02d8-7cc1-98a1-123456789aff'));
+  it('distinguishes current approval failure from historical dependency evidence and retains the note', async () => {
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError(
+      'private catalog hash detail', 422, 'REVIEW_DEPENDENCY_INVALID', false,
+      '01890d57-02d8-7cc1-98a1-123456789aff',
+    ));
     render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
       submissionId={submissionId} targetLabel={targetLabel} />);
     fireEvent.change(screen.getByRole('textbox', { name: '审核备注（可选）' }), {
@@ -49,11 +49,60 @@ describe('ReviewDecisionForm command outcome', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '批准并发布' }));
     fireEvent.click(screen.getByRole('button', { name: '确认批准并发布' }));
-    expect(await screen.findByText(new RegExp(`${cause}.*${action}`, 'u'))).toBeInTheDocument();
+
+    const message = await screen.findByText(/当前发布检查未通过/u);
+    expect(message).toHaveTextContent(/本次未能批准/u);
+    expect(message).toHaveTextContent(/依赖结果来自提交时/u);
+    expect(message).toHaveTextContent(/复制诊断信息反馈/u);
+    expect(message).toHaveTextContent(/确认需要调整依赖后.*驳回.*作者修订/u);
+    expect(message).not.toHaveTextContent(/重新读取|刷新/u);
     expect(screen.getByRole('textbox', { name: '审核备注（可选）' })).toHaveValue('保留这段审核备注');
+    expect(screen.getByRole('button', { name: '批准并发布' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '确认驳回' })).toBeEnabled();
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
-    expect(screen.queryByText('private server detail')).not.toBeInTheDocument();
+    expect(screen.queryByText('private catalog hash detail')).not.toBeInTheDocument();
     expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it('preserves rejected feedback and lets the reviewer remove an invalid locator before retrying', async () => {
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError(
+      'private locator detail', 422, 'REVIEW_FEEDBACK_LOCATOR_INVALID', false,
+      '01890d57-02d8-7cc1-98a1-123456789aff',
+    )).mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate.mockResolvedValue(undefined);
+    render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
+      submissionId={submissionId} targetLabel={targetLabel} />);
+    fireEvent.change(screen.getByRole('textbox', { name: '整版驳回原因' }), {
+      target: { value: '请补充作品简介' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加定位问题' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '问题说明' }), {
+      target: { value: '这个字段需要补充' },
+    });
+    fireEvent.click(screen.getByText('精确定位（可选）'));
+    fireEvent.change(screen.getByRole('textbox', { name: '字段路径' }), {
+      target: { value: '/missing_field' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+
+    const message = await screen.findByText(/反馈指向的内容或位置无效/u);
+    expect(message).toHaveTextContent(/未保存.*重新选择反馈目标/u);
+    expect(message).toHaveTextContent(/移除.*整版驳回原因/u);
+    expect(screen.getByRole('textbox', { name: '整版驳回原因' })).toHaveValue('请补充作品简介');
+    expect(screen.getByRole('textbox', { name: '问题说明' })).toHaveValue('这个字段需要补充');
+    expect(screen.getByRole('textbox', { name: '字段路径' })).toHaveValue('/missing_field');
+    expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
+    expect(screen.queryByText('private locator detail')).not.toBeInTheDocument();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '移除第 1 个定位问题' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认驳回' }));
+    expect(await screen.findByRole('button', { name: '驳回决定已保存' })).toBeDisabled();
+    expect(mocks.sendMutation.mock.calls[1]?.[0].body).toMatchObject({
+      data: { action: 'reject', reason: '请补充作品简介', feedback: [] },
+    });
   });
 
   it('explains that a fresh approval is blocked by the current MOD owner state', async () => {

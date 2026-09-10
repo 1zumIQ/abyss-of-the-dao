@@ -93,6 +93,23 @@ describe('actionable local preview diagnostics', () => {
     expect(item.description).not.toContain('ownership');
   });
 
+  it('does not blame a supported display name when bound installations conflict', () => {
+    const result = overlay([{
+      code: 'TAVERN_OWNERSHIP_AMBIGUOUS', effect: 'blocking', subjects: [{
+        kind: 'ownership', omittedCandidateCount: 0,
+        candidates: [{ worldbookName: '我的扩展备份', nameTruncated: false, bound: true,
+          bindingCount: 1, ledgerCount: 1, validBindingCount: 1, validLedgerCount: 1,
+          characterMatches: true, installationMatches: true, expectedNameMatches: false,
+          reasons: ['multiple-candidates'] }],
+      }],
+    }]);
+    const text = (result.items[0]?.details ?? []).join('\n');
+    expect(text).toContain('我的扩展备份');
+    expect(text).toContain('已绑定');
+    expect(text).toContain('多个世界书');
+    expect(text).not.toContain('书名不匹配');
+  });
+
   it('bounds long and numerous evidence with explicit omission counts', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
       code: 'TAVERN_EXTENSION_MISSING', effect: 'blocking',

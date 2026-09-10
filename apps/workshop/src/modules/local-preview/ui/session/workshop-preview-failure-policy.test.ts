@@ -117,6 +117,20 @@ describe('local input and download recovery', () => {
     });
     expect(classifyWorkshopPreviewFailure(error).ui?.error.failureId).toBe(failureId);
   });
+
+  it('keeps an already reported Registry failure linked without sending a second remote event', () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewBootstrapError('registry-load', {
+      failureId, reportedByServer: true, registryFailureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
+    }));
+    expect(result.ui).toMatchObject({ target: 'registry', error: { failureId } });
+    expect(result.report).toBeNull();
+    const local = classifyWorkshopPreviewFailure(new WorkshopPreviewBootstrapError('registry-load', {
+      failureId, registryFailureReason: 'DESCRIPTOR_SIGNATURE_INVALID',
+    }));
+    expect(local.ui?.error.failureId).toBe(failureId);
+    expect(local.report).not.toBeNull();
+  });
   it.each([
     ['LOCAL_SNAPSHOT_INVALID_UTF8', 'UTF-8'],
     ['LOCAL_SNAPSHOT_INVALID_JSON', 'JSON'],

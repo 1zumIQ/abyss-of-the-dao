@@ -39,7 +39,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   createWorkshopPrivateArtifactHttpHandlers,
@@ -158,14 +158,13 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
           ...createWorkshopProviderCacheHeaders('no-store'),
         },
       });
-      reportWorkshopFailure(error, {
-        boundary: 'http',
-        subsystem: 'registry',
-        operation: 'initialize_private_artifact_download',
-        httpStatus: response.status,
-        method: 'GET',
-      }, request);
-      return Promise.resolve(response);
+      return Promise.resolve(mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'initialize_private_artifact_download',
+        () => response,
+        request,
+      ));
     }
   },
   HEAD(request: Request, params: Promise<Readonly<Record<string, string>>>) {
@@ -186,14 +185,13 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
           ...createWorkshopProviderCacheHeaders('no-store'),
         },
       });
-      reportWorkshopFailure(error, {
-        boundary: 'http',
-        subsystem: 'registry',
-        operation: 'initialize_private_artifact_download',
-        httpStatus: response.status,
-        method: 'HEAD',
-      }, request);
-      return Promise.resolve(response);
+      return Promise.resolve(mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'initialize_private_artifact_download',
+        () => response,
+        request,
+      ));
     }
   },
 });

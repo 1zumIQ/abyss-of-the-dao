@@ -19,6 +19,8 @@ import {
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
 } from '@/modules/authoring/domain/contracts';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
 import { createWorkshopPackage } from '../api/create-package';
 import {
   presentWorkshopAuthoringFailure,
@@ -38,6 +40,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   const [slugConflict, setSlugConflict] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
   const slugResult = workshopPackageSlugSchema.safeParse(slug);
   // 公开 ID 的形态与服务端创建语义一致:DLC 固定在官方命名空间，
@@ -51,6 +54,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
+    setFailure(null);
     setSlugConflict(null);
     if (!displayNameResult.success || !slugResult.success) {
       setMessage('请先修正表单中的问题。');
@@ -74,6 +78,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
         }),
       );
     } catch (error) {
+      setFailure(getWorkshopAuthoringFailureDetails(error));
       if (
         error instanceof WorkshopAuthoringApiError
         && error.code === 'PACKAGE_SLUG_CONFLICT'
@@ -135,6 +140,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             onChange={(event) => {
               setSlug(event.currentTarget.value.toLowerCase());
               setSlugConflict(null);
+              if (slugConflict) setFailure(null);
             }}
             aria-describedby={slugConflict ? 'package-slug-conflict' : undefined}
             aria-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}
@@ -166,6 +172,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       {message ? (
         <p className="c-inline-message c-inline-message--error" role="alert">{message}</p>
       ) : null}
+      {failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}
     </form>
   );
 }

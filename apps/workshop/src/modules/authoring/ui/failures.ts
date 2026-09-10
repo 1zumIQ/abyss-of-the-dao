@@ -80,10 +80,18 @@ export function presentWorkshopAuthoringFailure(
     return '操作结果尚未确认，请重新读取最新状态后再继续。';
   }
   if (error instanceof WorkshopAuthoringValidationError) return error.message;
-  if (!(error instanceof WorkshopAuthoringApiError)) return fallback;
+  if (error instanceof WorkshopDataError) {
+    if (error.kind === 'network') {
+      return '网络连接中断，未能读取最新草稿，请稍后重新读取。';
+    }
+    if (error.kind === 'decode') {
+      return '读取草稿时收到无法识别的数据，请稍后重新读取；若仍失败，请复制诊断信息反馈问题。';
+    }
+  }
+  if (!(error instanceof WorkshopAuthoringApiError || error instanceof WorkshopDataError)) return fallback;
   switch (error.code) {
     case 'SOURCE_BINDING_INVALID':
-      return '草稿中的图片来源未通过检查，本次操作未完成。请重新读取草稿并检查图片；若仍无法提交，请携带诊断信息反馈。';
+      return '无法确认草稿内容及引用资源是否完整，本次操作未完成。请保留当前输入，稍后重试；若仍失败，请复制诊断信息反馈问题。';
     case 'PACKAGE_SLUG_CONFLICT':
       return '这个作品 ID 已被占用，请换一个后重试。';
     case 'CREATE_REQUEST_CONFLICT':
