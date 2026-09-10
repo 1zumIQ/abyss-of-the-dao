@@ -1,13 +1,60 @@
 ---
 feature: workshop-tavern-viewport-containment
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: codex/workshop-tavern-viewport
+commits: eff1a0e79598a6440a188a8cfc62a11a0c82dbac..648a8a7376bdbd61c3db2e2895c419a7898da8b6
 ---
 
 # Workshop Tavern 视口与容器尺寸约束
 
 ## Report
+
+**What was built** — Workshop 的 Scripts host 现在以外层实际可用空间约束 dialog、iframe
+和恢复卡。移动端填满宿主分配的容器；桌面保留原有首选尺寸、居中、圆角和阴影，并在空间
+不足时收缩。恢复卡继续复用既有滚动与关闭/重载流程。生产变更仅为现有 CSS 的 11 行新增、
+3 行替换，没有新增运行时依赖、监听器、设备分支、协议或抽象层。
+
+浏览器回归复用真实 bootstrap/controller、桥接客户端与共享 MobileShell，在本地小型宿主
+边界中验证安全区、横屏、动态高度缩小/恢复、普通手机/桌面和受限恢复操作。测试随既有
+`pnpm test:e2e:workshop-runtime` 执行，不依赖第三方 checkout 或远端服务。
+
+**Verification** — 以下命令均读取到最终退出状态：
+
+- 修复前 `pnpm exec playwright test --config e2e/workshop-runtime.playwright.config.ts workshop-tavern-viewport --project chromium -g 'safe-area'`
+  — 预期失败 1/1；真实 bridge 已 ready，iframe 可见范围断言失败。
+- `pnpm test:e2e:workshop-runtime` — PASS，32/32，Chromium 与 WebKit；包括既有运行时升级回归。
+- `pnpm exec playwright test --config e2e/workshop-runtime.playwright.config.ts workshop-tavern-viewport`
+  — 最终测试代码 PASS，8/8；导航切换、页面关闭、恢复重载/关闭可用，成功场景无 pageerror。
+- `pnpm --filter @daoyuan/scripts exec vitest run --config vitest.config.ts src/modules/workshop/tavern/runtime/host.test.ts`
+  — PASS，52/52。
+- `pnpm --filter @daoyuan/scripts typecheck`、`pnpm --filter @daoyuan/workshop typecheck`、
+  `pnpm --filter @daoyuan/e2e typecheck` — PASS。
+- `pnpm --filter @daoyuan/scripts exec eslint src/modules/workshop/tavern/runtime/host.ts --max-warnings=0`
+  及 `pnpm exec eslint e2e/cross-zone/workshop-tavern-viewport.acceptance.ts e2e/workshop-runtime.playwright.config.ts apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx --max-warnings=0`
+  — PASS。
+- 实现提交的 `pnpm check:affected` 钩子 — PASS，37/37 tasks（23 cached）；Scripts 733 tests / 63 files、
+  Workshop 4608 tests / 552 files、Workflow 9 tests / 8 files、Cloudflare Workers 41 tests / 7 files。
+- 本地 `/tmp/daoyuan-ios-layout-probe.cjs` 补充实验 — PASS，真实 TauriTavern
+  `3a8c5401c859ac15ac11f3339846360615232896` 接管代码 + 当前 host/shared-shell CSS。
+  两种浏览器的受控 402×874 视口、62/34 安全区下，iframe 从 874 高、底边 936 收敛至
+  778 高、底边 840，与宿主可用边界一致。测试截图完成目视检查。
+- 独立审查完整实现区间 — PASS；规格符合性、正确性、代码一致性和新增复杂度均通过，
+  无可操作问题。`git diff --check` — PASS。
+
+未执行整站 Cloudflare/Vercel 构建；本次没有改动部署、路由或跨单元协议，实际 Scripts
+bootstrap/controller 在浏览器套件中构建并执行。未在原生 iOS 26.5 模拟器现场复验，
+未推送、部署或发布 CDN；测试截图为隔离边界页面，不代表完整产品视觉验收。
+
+**Journey log**
+
+1. 先以真实 bridge ready 后的 iframe 越界建立失败回归，再修改 owning host 的尺寸关系。
+2. `third-party/TauriTavern` 为忽略的本地 checkout；提交测试仅模拟宿主可用矩形，真实
+   接管代码作为独立本地补充证据，避免引入不稳定的测试依赖。
+3. React fixture 放在 Workshop 自有 tooling，复用已声明依赖与类型检查；现有 shell CSS
+   由测试服务器读取，不为测试扩张生产 public-entry 策略。
+4. 独立审查确认浏览器/iframe 测试设施的规模与缺陷机制相称，无需提取通用框架或重复
+   CSS 文本单元测试。
 
 ## [S1] Problem
 
@@ -40,4 +87,4 @@ Playwright 模拟结果替代；独立页面和 iframe 的额外安全区留白�
 
 - [x] T1: 增加宿主布局回归 — acceptance: 修复前浏览器测试因 iframe/导航越界失败，覆盖安全区与受限容器 (covers: S2)
 - [x] T2: 统一容器尺寸约束 — acceptance: 移动端与桌面 dialog/iframe 不超出可用空间，恢复操作可达，保留既有外观和会话行为 (covers: S2; depends: T1)
-- [ ] T3: 验证并独立审查 — acceptance: 两种浏览器通过布局/交互回归，相关静态与单元检查通过；审查分别判断规格、正确性、一致性与复杂度 (covers: S2; depends: T2)
+- [x] T3: 验证并独立审查 — acceptance: 两种浏览器通过布局/交互回归，相关静态与单元检查通过；审查分别判断规格、正确性、一致性与复杂度 (covers: S2; depends: T2)
