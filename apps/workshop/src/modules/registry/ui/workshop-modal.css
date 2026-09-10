@@ -115,7 +115,24 @@
 }
 
 .c-workshop-embed-status__content {
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: clamp(4.5rem, 12vw, 5.25rem) clamp(1.25rem, 5vw, 2rem) 2rem;
+}
+
+.c-workshop-embed-status--page {
+  inline-size: 100%;
+  min-block-size: 100dvh;
+  color: var(--text);
+  background: var(--panel-strong);
+}
+
+.c-workshop-embed-status--page .c-workshop-embed-status__content {
+  box-sizing: border-box;
+  max-inline-size: 32rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
 }
 
 .c-workshop-embed-status__title {

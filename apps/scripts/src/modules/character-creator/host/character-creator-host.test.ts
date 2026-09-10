@@ -263,6 +263,34 @@ describe('real Tavern boundary opening flow', () => {
     expect([...f.books.keys()]).toEqual(['shared']); expect(f.context.chat[0]?.mes).toBe('[重塑仙缘]');
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
+  it.each([
+    '林青在山门前停下脚步。',
+    '<content>林青在山门前停下脚步。</content>\n<UpdateVariable>[]</UpdateVariable>\n```html\n<StatusPlaceHolder/>\n```',
+  ])('preserves the generated Tavern reply when only a name is filled', async (output) => {
+    const f = await hostFixture();
+    f.adapter.generate = async () => output;
+    const draft = createOpeningDraft('simple');
+    draft.protagonist.name = '林青';
+    await f.host.start(draft, 4);
+    expect(f.server()[1]).toMatchObject({ mes: output });
+    expect(f.host.pending()).toBeNull();
+    f.host.dispose();
+  });
+  it('resumes a saved generated reply with Tavern markup without regenerating it', async () => {
+    const f = await hostFixture();
+    const output = '<content>林青在山门前停下脚步。</content>\n<UpdateVariable>[]</UpdateVariable>';
+    f.adapter.generate = async () => output;
+    f.draft.opening = { kind: 'generated', scene: '' };
+    f.state.dropSaves = true;
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    expect(f.host.pending()?.firstText).toBe(output);
+    f.state.dropSaves = false;
+    f.adapter.generate = async () => { throw new Error('Must reuse the prepared reply'); };
+    await f.host.resume();
+    expect(f.server()[1]).toMatchObject({ mes: output });
+    expect(f.host.pending()).toBeNull();
+    f.host.dispose();
+  });
   it('leaves interrupted empty books unbound and retries frozen text with a new identity', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' }; f.state.failWorldWrite = true;
     await expect(f.host.start(f.draft, 4)).rejects.toThrow();

@@ -90,6 +90,14 @@ describe('Workshop embedded access gate', () => {
       .toBeInTheDocument();
   });
 
+  it('presents opening login as a page without a nested modal close control', () => {
+    render(<WorkshopEmbedAccessGate state="unauthenticated" returnTo="/workshop/embed/opening-presets" />);
+    expect(screen.getByRole('main', { name: '登录后继续浏览开局预设' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '关闭详情' })).not.toBeInTheDocument();
+  });
+
   it('offers an honest retry when access providers are unavailable', () => {
     Object.defineProperty(window, 'parent', {
       configurable: true,
