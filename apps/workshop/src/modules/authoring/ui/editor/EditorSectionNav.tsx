@@ -86,9 +86,9 @@ export function EditorSectionNav({ draftId, groups = EDITOR_SECTION_GROUPS }: Ed
         <section className="c-ed-nav__group" key={group.label}>
           <h2 className="c-section-label">{group.label}</h2>
           <ul className="c-ed-nav__list">
-            {group.sections.map(({ id, label }) => {
-              const count = issueCounts[id] ?? 0;
-              const unsaved = unsavedSections.has(id);
+            {group.sections.map(({ id, label, statusSections = [id] }) => {
+              const count = statusSections.reduce((total, section) => total + (issueCounts[section] ?? 0), 0);
+              const unsaved = statusSections.some((section) => unsavedSections.has(section));
               return (
                 <li key={id}>
                   <EditorSectionLink
