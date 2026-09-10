@@ -9,6 +9,89 @@ branch: codex/workshop-tavern-safe-area
 
 ## Report
 
+**What was built** — Scripts host 显式采用 Tauri 既有 fullscreen-window ABI，并在普通
+Tavern 中以系统/宿主 inset 和明确视口高度约束外层，保留 transformed html + fixed body
+下的可用窗口。初始 URL 的 `tavernSafeArea=host` 只传递展示归属；Workshop 在该 iframe
+文档内保留这一选择，shared shell、主内容与抽屉入口复用同一组有效 inset。独立页面、
+缺失/未知提示和旧宿主继续使用系统 inset。没有增加认证能力、消息格式、监听器或轮询。
+
+测试保留决定布局的根条件，分别验证窗口占用、单次安全区和首尾内容可达；同一个编译
+fixture server 供桌面浏览器与原生 WKWebView 使用。检查与调整采用真实 WorkshopDrawer /
+Radix portal 及应用的实际 Tailwind/PostCSS 样式，覆盖打开、内部滚动、末项操作、关闭和
+焦点恢复。E2E workspace 只显式复用已有 catalog 的 PostCSS/Tailwind 编译依赖。
+
+**当前状态：实现已提交，验收尚未完成。** 独立审查与复审未发现已证实的生产正确性问题，
+一致性和新增复杂度通过；真实抽屉的替代实现问题已关闭。原生旋转、可用高度变化及真实
+用户激活下的输入/焦点行为仍缺证据，属于 critical acceptance blocker；T3/T4 保持未完成，
+不将本功能标为 delivered。实现审查范围为
+`810ad7c0826027179cf3f7909cefe9aad406d00c..fc3bb9adedd4ff7a2419781816cfb5c425726824`。
+
+**Verification** — 下列命令均读取最终退出状态，核对输出后才进入独立审查：
+
+- `pnpm check` — PASS，56/56 tasks；Workshop 562 files / 4798 tests，Workflow 9 tests，
+  Cloudflare Workers 41 tests。初次发现 tooling fixture 直接导入 app CSS 的边界 lint 错误，
+  改由测试资产服务器读取后重跑通过。
+- `pnpm test:e2e:workshop-runtime` — PASS，32/32，Chromium + 桌面 WebKit。
+- `pnpm --filter @daoyuan/e2e exec playwright test --config workshop-runtime.playwright.config.ts workshop-tavern-viewport`
+  — 最终真实抽屉版本 PASS，8/8；含受控 inset/受限高度模型、原始根布局、导航、长内容、
+  真实 portal 滚动、输入焦点、关闭后焦点恢复和恢复操作。
+- `pnpm exec turbo run typecheck lint --filter=@daoyuan/e2e --filter=@daoyuan/workshop --output-logs=new-only`
+  — 最终抽屉版本 PASS，30/30 tasks。
+- `pnpm build:cloudflare`、`pnpm build:vercel` — 生产实现均 PASS，各 5/5 tasks。
+  后续 commit 只改测试夹具/编译工具声明，没有改动生产实现。
+- 两次 implementation commit 的 `pnpm check:affected` pre-commit — PASS，各 42/42 tasks。
+- `pnpm install --frozen-lockfile`、`git diff --check` — PASS。Lockfile 仅增加 E2E importer
+  的六行声明，没有新增依赖版本或改动其他 importer。
+
+原生证据来自 **iOS 26.5 (23F77) / iPhone 17 Pro Simulator / TauriTavern 2.2.0 的真实
+WKWebView**；不是桌面 WebKit，也不是物理设备。使用单独新建的空白 simulator，保留真实
+宿主 html/body、样式、classifier/firewall 和系统 env；只替换 helper/业务数据和页面内容。
+通过 WKWebView 读取安装包中的 style.css 与 geometry-firewall.js，其 SHA-256 与
+TauriTavern `3a8c5401c859ac15ac11f3339846360615232896` checkout 一致。
+
+| 原生纵向测量（CSS px） | 修复前 | 修复后 |
+| --- | --- | --- |
+| 宿主 viewport | 402 × 874 | 402 × 874 |
+| 系统 top / bottom inset | 62 / 34 | 62 / 34 |
+| iframe | y=62，402 × 778 | y=62，402 × 778 |
+| iframe 原生 env top / bottom | 62 / 34 | 62 / 34 |
+| 内层顶栏高度 / 顶部 padding | 126 / 62 | 64 / 0 |
+| iframe 内底栏以下空间 | 42 | 8 |
+
+原生纵向的长内容末项最初不可见，滚动后在底栏之上可见且中心 hit-test 成功。SPA 导航
+移除初始查询参数后，布局选择仍保持；关闭/重开恢复正确区域。最终真实抽屉落在
+`x=16, y≈186.734, width=370, height≈591.266`，底边为 iframe 内 778；内部滚动区域从
+`scrollHeight=2125/clientHeight=508` 滚至 `scrollTop=1617`，末项操作位于
+`y≈723.734..741.734`，hit-test、程序化操作和关闭均成功。检查过程中未改原生 inset。
+
+**未验证**：Mac 锁定阻止 Simulator 的原生旋转/触摸操作；检查器程序化 focus 返回 false，
+activeElement 为 BODY，因此不将原生输入、焦点恢复、软件键盘、可用高度变化或横屏算作
+通过。桌面模型中的这些结果不能替代原生证据。真实 Discord 认证与 MOD 安装、Android
+原生键盘和物理 iPhone 也未验证，后两类本来不在本次原生验收范围。
+
+本地证据目录：`/tmp/daoyuan-tavern-native-20260910/`，包含 `actual-modal-before.json`、
+`exact-final-evidence.json`、`real-drawer-evidence.json`、前后截图、资源完整 SHA-256 和
+`geometry-transcript.jsonl`。共享服务启动命令为
+`pnpm exec tsx e2e/fixtures/workshop-viewport-server.ts <port>`；原生执行必须保持
+`modelSystemInsets=false`（CLI 默认），不能注入桌面测试的 `--fixture-system-inset-*`。
+原生 inspector 使用本机已有 appium-remote-debugger 17.4.2，重连步骤在上述目录 README。
+
+继续验收时，在 Mac 解锁后启动已保留的专用 simulator
+`BF56D2AD-04DB-41C6-BBBA-932AEA453788`，重新编译夹具并记录产物哈希，执行原生旋转、
+真实触摸打开/关闭抽屉、输入和键盘出现/收起，复测边界及焦点恢复，再复审 T3/T4。
+测试服务器、inspector 和本次专用 simulator 已停止；用户原 simulator/data 未修改。
+本轮没有 push、合并或追加远端部署/CDN 发布。
+
+**Journey log**
+
+1. 原测试保留了安全矩形，却遗漏 transformed html/fixed body 与 iframe 内非零系统 inset；
+   “未越界”不能证明面积利用或单次避让。
+2. 原生 WKWebView 实测证明 iframe 已被外层缩进时仍报告 62/34，不能假定浏览器会自动归零。
+3. 复用宿主静态 ABI 和单个初始展示提示，避免新的动态尺寸协议；提示生命周期由现有持久
+   layout 保存，缺失/未知值保持旧行为。
+4. 独立审查否定只改状态字符串的抽屉夹具；改为现有 Radix portal 和真实样式流水线后补验。
+5. 原生程序化 hit-test/点击不等于原生用户激活、键盘或旋转；环境阻塞必须留下未完成任务。
+
 ## [S1] Problem
 
 Workshop 在真实 SillyTavern 中曾因 transformed html 与 fixed body 使外层固定窗口高度
