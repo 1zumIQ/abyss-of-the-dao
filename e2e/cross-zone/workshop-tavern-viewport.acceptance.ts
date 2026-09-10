@@ -102,7 +102,7 @@ async function expectSingleSafeArea(page: Page, insets: Insets) {
   }, { message: 'Top controls and bottom navigation must not reserve a second system safe area' }).toBe(true);
 }
 
-async function expectContentReachable(page: Page) {
+async function expectContentReachable(page: Page, insets: Insets) {
   const client = page.getByTitle('道渊工坊', { exact: true }).contentFrame();
   const header = client.getByRole('banner');
   const first = client.getByRole('status', { name: '连接状态' });
@@ -117,8 +117,24 @@ async function expectContentReachable(page: Page) {
   expect(endBox.y + endBox.height).toBeLessThanOrEqual(navBox.y + 1);
   await end.click();
   await expect(client.getByText('末项操作完成', { exact: true })).toBeVisible();
-  await client.getByRole('button', { name: '打开检查与调整', exact: true }).click();
-  await expect(client.getByText('检查与调整已打开', { exact: true })).toBeVisible();
+  const handle = client.getByRole('button', { name: '打开检查与调整', exact: true });
+  await handle.click();
+  const drawer = client.getByRole('dialog', { name: '检查与调整', exact: true });
+  await expect(drawer).toBeVisible();
+  await expectContained(page, drawer, insets);
+  const notes = drawer.getByRole('textbox', { name: '检查备注', exact: true });
+  await notes.fill('可编辑');
+  await expect(notes).toBeFocused();
+  const last = drawer.getByRole('button', { name: '抽屉末项操作', exact: true });
+  await last.scrollIntoViewIfNeeded();
+  await expectContained(page, last, insets);
+  await last.click();
+  await expect(drawer.getByText('抽屉末项操作完成', { exact: true })).toBeVisible();
+  const close = drawer.getByRole('button', { name: '关闭检查与调整', exact: true });
+  await expectContained(page, close, insets);
+  await close.click();
+  await expect(drawer).toBeHidden();
+  await expect(handle).toBeFocused();
 }
 
 async function expectNavigation(page: Page, insets: Insets, mobile: boolean) {
@@ -144,7 +160,7 @@ test('controlled Tauri contract: safe area is consumed once through navigation, 
   await page.setViewportSize(portrait);
   await openWorkshop(page, systemInsets);
   await expectNavigation(page, systemInsets, true);
-  await expectContentReachable(page);
+  await expectContentReachable(page, systemInsets);
   await page.screenshot({ path: testInfo.outputPath('desktop-model-portrait.png') });
 
   const landscape = { top: 0, right: 47, bottom: 21, left: 47 };
@@ -156,7 +172,7 @@ test('controlled Tauri contract: safe area is consumed once through navigation, 
   const reduced = { ...systemInsets, bottom: 420 };
   await setInsets(page, reduced, systemInsets);
   await expectNavigation(page, reduced, true);
-  await expectContentReachable(page);
+  await expectContentReachable(page, reduced);
   await setInsets(page, systemInsets);
   await expectNavigation(page, systemInsets, true);
   await page.getByTitle('道渊工坊', { exact: true }).contentFrame()
@@ -175,7 +191,7 @@ for (const [name, viewport] of [['mobile', portrait], ['desktop', { width: 1440,
     await page.setViewportSize(viewport);
     await openWorkshop(page);
     await expectNavigation(page, zero, name === 'mobile');
-    if (name === 'mobile') await expectContentReachable(page);
+    if (name === 'mobile') await expectContentReachable(page, zero);
     expect(errors).toEqual([]);
   });
 }
