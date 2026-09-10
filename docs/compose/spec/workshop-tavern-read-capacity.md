@@ -1,13 +1,63 @@
 ---
 feature: workshop-tavern-read-capacity
-status: in-progress
+status: delivered
 updated: 2026-09-11
 branch: codex/tavern-read-capacity
+commits: 36fe2b5b352df3d9f26a46e9ed67b1c17bb8645b..f932891d05b29ab4fae5c2503ad039e28c4cd8b0
 ---
 
 # Workshop Tavern 读取容量与边界一致性
 
 ## Report
+
+**What was built** — 当前绑定读取不再受全局 settings 归档体积或其他角色 charLore
+记录数量影响，只验证当前目标并保留持久一致性检查。归属发现仍读取全部允许的名称，
+采用四本一批的有界并发和输入顺序处理；非法读取、结构及归属证据没有被当作未安装。
+
+共享的 Tavern 读取容量提高到 64 MiB / 16384 条组合记录，观察文本和关键词按本规格
+扩大。host/snapshot 只写 v5，历史 reader 保留；持久写入和上传文件保持独立配额。
+必需快照先通过实际 canonical 预算，再按完整 global/preset 作用域接纳可选内容，
+放不下时准确标记 coverage=false。编码结果复用于发送，预览与 CAS 记录保持一致，
+应用后必需内容增大导致可选覆盖降级不会把已确认安装误报为失败。
+
+Worker 删除已验证 Tavern 快照的重复 stringify/通用 JSON 解析，只记录实际传输字节
+和集合计数。单次宿主读取期限30秒、capture/prepare120秒、apply300秒；原取消、
+会话和提交结果未知语义保持。文本上限提示使用真实 UTF-16 计量单位。没有新增依赖、
+通用调度器、解析器、协商或持久缓存。
+
+**Verification** —
+
+- Test-first：root 在 controller 实现修改前运行
+  `pnpm --filter @daoyuan/scripts test:unit src/modules/workshop/tavern/controller/controller.test.ts -t 'remaining capacity|canonical byte capacity|expanded record capacity'`，
+  观察到2个预期失败、1通过、96跳过：可选集合使整体数量超限，以及可选文本使 canonical
+  快照超限。owner 子任务先35通过/6预期失败，protocol子任务先6预期失败，Workshop
+  入口子任务先54通过/7预期失败，分别对应旧容量、串行读取、旧期限和错误单位。
+- 定向测试：Scripts owner/adapter三文件129通过、controller100通过；Catalog Tavern
+  protocol/capacity28通过及相关严格内容/projector/crypto26通过；Workshop投影、文件、
+  协议、动作六文件90通过。整合基线的ByRole测试修正后32通过。
+- `pnpm check --concurrency=2`：PASS，56/56任务，48 cached，最终命令退出0。
+  本轮完整执行/此前同源缓存覆盖Scripts803、Workshop4820、Wiki1737项测试；仓库
+  原有显式跳过保留。Cloudflare workflow41、workflow9通过，类型、lint和模块边界通过。
+- `pnpm build:script`：PASS，exit0，仅构建本地脚本。
+- `pnpm build:cloudflare`：PASS，5/5任务，1 cached，exit0。
+- `pnpm build:vercel`：PASS，5/5任务，3 cached，exit0。
+- `git diff --check`：PASS；实现提交的pre-commit `pnpm check:affected`：PASS，
+  42/42 cached任务，exit0。
+- 全新上下文GPT-6 Astra独立审查上述commit range：规格、正确性、仓库一致性、
+  新增复杂度四项PASS，无actionable或critical。审查只读，没有重复已通过检查。
+- 未验证真实Tavern写入、线上浏览器部署或部署E2E；没有push、发布CDN、部署或合并。
+
+**Journey log** —
+
+1. 把观察容量与持久写入配额分开；避免修改一个通用常量就连带扩大ledger/发布物。
+2. 复用专用codec作为Tavern入口，删除重复文件JSON检查；没有为节点统计另造遍历器。
+3. 可选预算按完整作用域接纳，实际编码字节与CAS状态同步；回归证明安装后覆盖变化
+   不影响已确认的目标状态。
+4. 首次高并发全仓检查触发两个5秒测试期限；大容量应用回归明确允许30秒，随后以
+   `--concurrency=2`完成全部检查。T4测试曾因深比较大型Uint8Array耗尽内存，改为验证
+   传输引用后通过；生产逻辑未为这些测试问题放宽保护。
+5. 工作期间基线从c21b444a4推进至36fe2b5b3，保留新增界面改动；该更新已有四处ByRole
+   无效exact选项，仅修正测试选项并验证。审查范围以更新基线为起点，不包含他人界面实现。
 
 ## [S1] Problem
 
@@ -82,8 +132,8 @@ coverage=false。不截断集合，不伪称完整，不用可选数据阻断合
 
 ## Tasks
 
-- [ ] T1: 收窄 settings 解码并并发完成归属发现 — acceptance: 无关归档/其他角色不阻断当前绑定；大名称集合和并发扫描完整且失败不被吞掉 (covers: S2.1)
-- [ ] T2: 建立读取容量与 v5 兼容边界 — acceptance: 新容量可编码/解码，历史版本可读，未知版本拒绝，持久写入预算不被连带扩大 (covers: S2.2)
-- [ ] T3: 统一必需/可选快照预算 — acceptance: 可选数量或文本过大仅使该 scope coverage=false，必需内容超限仍拒绝，前后 capture 与 CAS 一致 (covers: S2.3; depends: T2)
-- [ ] T4: 对齐 Worker 入口、期限与诊断 — acceptance: 合法大快照可投影，原文件限额保留，慢读取成功窗口扩大且 apply 超时仍未知，文本单位准确 (covers: S2.4; depends: T2)
-- [ ] T5: 完成集成验证与独立复杂度审查 — acceptance: 记录 fresh 检查结果，修复 critical，四项审查通过并整理交付报告 (covers: S2.5; depends: T1,T2,T3,T4)
+- [x] T1: 收窄 settings 解码并并发完成归属发现 — acceptance: 无关归档/其他角色不阻断当前绑定；大名称集合和并发扫描完整且失败不被吞掉 (covers: S2.1)
+- [x] T2: 建立读取容量与 v5 兼容边界 — acceptance: 新容量可编码/解码，历史版本可读，未知版本拒绝，持久写入预算不被连带扩大 (covers: S2.2)
+- [x] T3: 统一必需/可选快照预算 — acceptance: 可选数量或文本过大仅使该 scope coverage=false，必需内容超限仍拒绝，前后 capture 与 CAS 一致 (covers: S2.3; depends: T2)
+- [x] T4: 对齐 Worker 入口、期限与诊断 — acceptance: 合法大快照可投影，原文件限额保留，慢读取成功窗口扩大且 apply 超时仍未知，文本单位准确 (covers: S2.4; depends: T2)
+- [x] T5: 完成集成验证与独立复杂度审查 — acceptance: 记录 fresh 检查结果，修复 critical，四项审查通过并整理交付报告 (covers: S2.5; depends: T1,T2,T3,T4)
