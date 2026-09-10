@@ -1,13 +1,39 @@
 ---
 feature: workshop-validation-draft-quota
-status: in-progress
+status: delivered
 updated: 2026-09-10
 branch: codex/workshop-validation-draft-quota
+commits: c3fcce5edef2e8aeb4d1f0859e3d90c17d6d53e3..82e2fbdb5af663eeaf53af6147b0d29606ebe3e2
 ---
 
 # 可编辑草稿校验快照额度
 
 ## Report
+
+**What was built** — 应用准入、清理目标和数据库插入触发器现在仅统计未冻结且仍为 draft 工作流的校验快照。冻结审核／打回／发布历史自然退出临时额度，保留全部记录和原有清理资格。新增 expand migration 替换额度函数，既有迁移未修改；Drizzle 新快照除 identity lineage 外与前一份关系结构相同，数据库兼容指纹同步更新。
+
+频率限制、活动任务容量和快照额度错误分开呈现；快照额度不足（含单份超限）返回 409 且不提供 Retry-After。现有 Envelope、旧错误读取及未知 code 回退保留。独立审查及定点复审在上述提交范围对规格、正确性、一致性和复杂度全部给出 PASS，无遗留阻塞。本地实现已交付；未执行远端迁移、推送、合并或部署。
+
+**Verification** — 以下均读取到命令最终退出结果：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm check:affected`（实现及补充测试提交的 pre-commit） | PASS，最终 30/30 tasks；Workshop 555 files / 4632 tests，9 workflow tests、41 Cloudflare workflow tests；四套 TypeScript 配置和 lint 通过，未变依赖使用 Turbo 缓存 |
+| `pnpm validate:module-boundaries` | PASS，3985 production sources |
+| `pnpm --filter @daoyuan/workshop db:check` | PASS，6 migrations，Drizzle metadata 和迁移契约通过 |
+| `pnpm --filter @daoyuan/workshop db:verify-current-lineage` | PASS，PGlite 完整应用 6 个迁移，第二次应用 0 个；所有触发器启用 |
+| `pnpm --filter @daoyuan/workshop exec tsx tooling/database/verify-current-lineage-postgres17.ts` | PASS，PostgreSQL 17.10；6 个迁移、重复应用无变更，PG17/PGlite catalog 等价，既有并发与草稿存储不变量通过 |
+| `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts tooling/database/current-lineage-verifier.test.ts tooling/database/migration-contract.test.ts` | PASS，2 files / 17 tests；旧 baseline 与当前 catalog 指纹验证通过 |
+| `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/validation/server/draft-snapshot-quota.integration.test.ts -t 'oversized canonical snapshot'` | PASS，真实 canonical 编码超过 16 MiB 时返回额度错误且无写入；随后完整 suite 再次通过 |
+
+新生命周期测试在全部数据库 guards 启用下，重放旧额度函数并证明拒绝，应用新增迁移后证明新草稿与打回修订可校验，并比较迁移前后 snapshots/runs/submissions/drafts/workflows 原样不变。既有发布持久化 26 项测试继续验证发布与历史读取。本次未运行双平台 build 或浏览器 E2E；未声称生产已经恢复。
+
+**Journey log**
+
+1. 生产阻塞来自永久冻结历史计入临时额度；修复统计口径即可解除，不需要删除历史或增加释放流程。
+2. 应用查询和数据库触发器必须同步调整；仅修改应用常量无法解除 SQL 插入拒绝。
+3. Drizzle custom migration 生成器移除了 journal 末尾换行；现有 metadata 测试发现后恢复，复跑通过。
+4. 独立审查发现 SQL 单份大小测试不能证明应用编码分支；补充真实大 catalog 编码测试后通过复审，生产实现无需再次修改。
 
 ## [S1] Problem
 
@@ -31,5 +57,5 @@ branch: codex/workshop-validation-draft-quota
 
 - [x] T1: 修复临时额度口径及新增数据库迁移 — acceptance: 冻结历史不占额度，可编辑草稿限制和清理资格保持有效 (covers: S2)
 - [x] T2: 区分实际准入失败原因及前端提示 — acceptance: 频率、运行容量、快照额度返回可区分原因，快照额度不足不提示稍后重试 (covers: S2)
-- [ ] T3: 生命周期与数据库回归验证 — acceptance: 上述历史、修订、数量／字节、单快照、运行限制行为都有通过的测试，旧迁移未改变 (covers: S2; depends: T1, T2)
-- [ ] T4: 独立审查与交付记录 — acceptance: 规格、正确性、一致性及复杂度审查通过，记录真实验证结果 (covers: S2; depends: T3)
+- [x] T3: 生命周期与数据库回归验证 — acceptance: 上述历史、修订、数量／字节、单快照、运行限制行为都有通过的测试，旧迁移未改变 (covers: S2; depends: T1, T2)
+- [x] T4: 独立审查与交付记录 — acceptance: 规格、正确性、一致性及复杂度审查通过，记录真实验证结果 (covers: S2; depends: T3)
