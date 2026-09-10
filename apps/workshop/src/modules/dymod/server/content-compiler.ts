@@ -25,17 +25,19 @@ import {
   transformMarkdownResourceReferences,
 } from '@/modules/content/server';
 import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V2,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_CSS_FILE_BYTES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_PAYLOAD_FILE_BYTES,
   DYMOD_MAX_README_BYTES,
-  DymodContentCompilerProfileSchemaVersion,
-  dymodContentCompilerProfileSchemaV1,
+  dymodContentCompilerProfileSchema,
+  dymodManifestPayloadSourceSchemaV1,
+  dymodManifestPayloadSourceSchemaV2,
   manifestPayloadSchemaV1,
   manifestPayloadSchemaV2,
-  type DymodContentCompilerProfileV1,
+  type DymodContentCompilerProfile,
+  type DymodContentCompilerProfileV2,
   type DymodEntryDocumentV1,
 } from '@/modules/dymod/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -52,7 +54,7 @@ const UTF8_ENCODER = new TextEncoder();
 const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
 
 export const compileDymodContentInputSchema = z.strictObject({
-  submissionContent: z.union([submissionContentDataSchemaV2, submissionContentDataSchemaV1.transform((data) => submissionContentCodec.decode({ schemaVersion: 1, data }).data)]),
+  submissionContent: z.union([submissionContentDataSchemaV2, submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => submissionContentCodec.decode({ schemaVersion: 1, data }).data)]),
   verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
 });
 
@@ -62,13 +64,12 @@ export type CompileDymodContentInput = z.input<
 
 export type CompileDymodContentOptions = Readonly<{
   /** Frozen by ReleasePublication and reused unchanged by every retry. */
-  profile?: DymodContentCompilerProfileV1;
+  profile?: DymodContentCompilerProfile;
+  /** Historical output selected from verified frozen wire evidence. */
+  manifestVersion?: 1 | 2;
 }>;
 
-export type DymodManifestPayloadSourceV1 = Omit<
-  z.infer<typeof manifestPayloadSchemaV2>,
-  'files'
->;
+
 
 export type CompiledDymodContentFile = Readonly<{
   path: string;
@@ -82,12 +83,12 @@ export type CompiledDymodPublishedEntry = Readonly<{
 }>;
 
 export type CompiledDymodContent = Readonly<{
-  manifestPayloadSource: DymodManifestPayloadSourceV1;
   files: readonly CompiledDymodContentFile[];
   entries: Readonly<Record<string, CompiledDymodPublishedEntry>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
-}>;
+}> & (Readonly<{ manifestVersion: 1; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV1>, 'files'> }>
+  | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV2>, 'files'> }>);
 
 export const dymodContentCompilerErrorCodeSchema = z.enum([
   'INPUT_INVALID',
@@ -441,7 +442,7 @@ function assertFileLimits(files: readonly CompiledDymodContentFile[]): void {
  * signer/archive builder. It performs no database, Blob, Workflow, hashing,
  * signing, or ZIP work.
  */
-function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymodContent {
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 | 2): CompiledDymodContent {
   const parsed = compileDymodContentInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
@@ -449,6 +450,10 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   const { submissionContent: content, verifiedPublicBlobs } = parsed.data;
   assertPublicBlobReleaseLimits(verifiedPublicBlobs);
   assertOrdering(content);
+  if (manifestVersion === 1 && (Object.keys(content.openingPresets).length !== 0
+    || content.ordering.openingPresetOrder.length !== 0)) {
+    throw new DymodContentCompilerError('INPUT_INVALID');
+  }
 
   const { assetsById, assetsByPath } = buildAssetClosure(content, verifiedPublicBlobs);
   const referencedAssetIds = new Set(
@@ -516,19 +521,18 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   files.sort((left, right) => compareBinaryText(left.path, right.path));
   assertFileLimits(files);
 
-  const payload = manifestPayloadSchemaV2.parse({
+  const payloadSource = {
     package: content.package,
     dependencies: sortedRecord(content.dependencies),
     conflicts: sortedRecord(content.conflicts),
     entries: entryIndexes,
-    openingPresets: sortedRecord(content.openingPresets),
+    ...(manifestVersion === 2 ? { openingPresets: sortedRecord(content.openingPresets) } : {}),
     ordering: {
       worldbookOrder: [...content.ordering.worldbookOrder],
       regexOrder: [...content.ordering.regexOrder],
       styleOrder: [...content.ordering.styleOrder],
-      openingPresetOrder: [...content.ordering.openingPresetOrder],
+      ...(manifestVersion === 2 ? { openingPresetOrder: [...content.ordering.openingPresetOrder] } : {}),
     },
-    files: [],
     assets: Object.fromEntries(sortedEntries(content.assets).map(([assetId, asset]) => [
       assetId,
       { label: asset.label, path: asset.path, blobId: asset.blobId },
@@ -536,12 +540,14 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
     blobs: [...verifiedPublicBlobs].sort((left, right) => (
       compareBinaryText(left.blobId, right.blobId)
     )),
-  });
-  const { files: ignoredFiles, ...manifestPayloadSource } = payload;
-  void ignoredFiles;
+  };
+  const projection = manifestVersion === 1
+    ? { manifestVersion: 1 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV1.parse(payloadSource) }
+    : { manifestVersion: 2 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV2.parse(payloadSource) };
 
+  Object.freeze(projection.manifestPayloadSource);
   return Object.freeze({
-    manifestPayloadSource: Object.freeze(manifestPayloadSource),
+    ...projection,
     files: Object.freeze(files),
     entries: Object.freeze(entries),
     readme,
@@ -551,8 +557,8 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
 
 function resolveContentCompilerProfile(
   profile: unknown,
-): DymodContentCompilerProfileV1 {
-  const parsed = dymodContentCompilerProfileSchemaV1.safeParse(profile);
+): DymodContentCompilerProfile {
+  const parsed = dymodContentCompilerProfileSchema.safeParse(profile);
   if (!parsed.success) {
     throw new DymodContentCompilerError(
       'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
@@ -564,18 +570,24 @@ function resolveContentCompilerProfile(
 
 /**
  * Dispatches through the exact compiler profile frozen by ReleasePublication.
- * The default preserves direct M11 callers while M12 passes its persisted
- * profile explicitly. Future profiles must retain their corresponding branch.
+ * Direct callers use current output. Publication supplies its frozen profile
+ * and historical wire evidence; a current profile cannot request old output.
  */
+export function compileDymodContent(
+  rawInput: CompileDymodContentInput,
+  options?: Readonly<{ profile?: DymodContentCompilerProfileV2; manifestVersion?: 2 }>,
+): Extract<CompiledDymodContent, { manifestVersion: 2 }>;
+export function compileDymodContent(rawInput: CompileDymodContentInput, options: CompileDymodContentOptions): CompiledDymodContent;
 export function compileDymodContent(
   rawInput: CompileDymodContentInput,
   options: CompileDymodContentOptions = {},
 ): CompiledDymodContent {
   const profile = resolveContentCompilerProfile(
-    options.profile ?? DYMOD_CONTENT_COMPILER_PROFILE_V1,
+    options.profile ?? DYMOD_CONTENT_COMPILER_PROFILE_V2,
   );
-  switch (profile.schemaVersion) {
-    case DymodContentCompilerProfileSchemaVersion:
-      return compileDymodContentV1(rawInput);
+  const manifestVersion = options.manifestVersion ?? profile.schemaVersion;
+  if (profile.schemaVersion === 2 && manifestVersion !== 2) {
+    throw new DymodContentCompilerError('CONTENT_COMPILER_PROFILE_UNSUPPORTED');
   }
+  return compileContent(rawInput, manifestVersion);
 }

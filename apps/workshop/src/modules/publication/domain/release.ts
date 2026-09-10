@@ -43,7 +43,7 @@ export {
 } from '@/modules/validation/domain/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV1 } from './build-plan';
-import { publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2 } from './build';
+import { publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildWireSchema } from './build';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
 } from './object-ledger';
@@ -66,7 +66,7 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const PackageReleaseSchemaVersion = 2 as const;
+export const PackageReleaseSchemaVersion = 3 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -204,7 +204,10 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
   publishedAt: z.iso.datetime({ offset: true }),
 });
 const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
-function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base>, context: z.RefinementCtx): void {
+const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2Base.extend({
+  build: publicationBuildWireSchema,
+});
+function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base>, context: z.RefinementCtx): void {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const plan = build.buildPlan.data;
@@ -462,10 +465,14 @@ export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
 
 export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleasePrivateDataSchemaV2);
 
+export const packageReleasePrivateDataSchemaV3 = packageReleasePrivateDataSchemaV3Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+export const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleasePrivateDataSchemaV3);
+export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchemaV3>;
+
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
-  dataSchema: packageReleasePrivateDataSchemaV2,
-  persistedSchema: z.union([packageReleaseEnvelopeSchemaV1, packageReleaseEnvelopeSchemaV2]),
+  dataSchema: packageReleasePrivateDataSchemaV3,
+  persistedSchema: z.union([packageReleaseEnvelopeSchemaV1, packageReleaseEnvelopeSchemaV2, packageReleaseEnvelopeSchemaV3]),
   migrate: (persisted) => persisted.data,
 });
 

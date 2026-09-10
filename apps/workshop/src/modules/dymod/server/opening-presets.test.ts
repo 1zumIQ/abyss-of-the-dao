@@ -8,12 +8,12 @@ import { authoringDraftCodec, authoringDraftEnvelopeSchemaV1 } from '@/modules/c
 import { encodeAuthoringDraftForStorage, decodeAuthoringDraftFromStorage } from '@/modules/content/server/draft-storage';
 import { projectAuthoringDraftToSubmissionContent, submissionContentCodec } from '@/modules/validation/domain/submission-content';
 import { createDymodTestBuild } from '../../../../tooling/testing/dymod-archive-fixtures';
-import { compileDymodContent } from './content-compiler';
+import { compileDymodContent, type CompileDymodContentInput } from './content-compiler';
 import { buildDymodArchive } from './archive-builder';
 import { readDymodArchive } from './archive-reader';
 import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from './signing';
 import { requireSignedCompiledDymodContent } from './signed-output-closure';
-import { DYMOD_CONTENT_COMPILER_PROFILE_V1 } from '@/modules/dymod/domain';
+import { DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2 } from '@/modules/dymod/domain';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab4';
 const preset = { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { fortunes: [{ name: '山中人', description: '熟悉山林' }] } } };
@@ -67,6 +67,25 @@ describe('inline opening preset publication', () => {
     const artifact = { sha256: result.artifactSha256, byteLength: result.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' };
     expect(workshopReleaseDocumentSchemaV2.safeParse({ schemaVersion: 2, package: content.package, summary: content.summary, tags: [], artifact, dependencies: {}, conflicts: {}, entries: {}, openingPresets: content.openingPresets, ordering: content.ordering, readme: null, styles: {}, assets: {} }).success).toBe(true);
     expect(() => requireSignedCompiledDymodContent({ submissionContent: { ...content, openingPresets: { [entryId]: { ...preset, displayName: '未签内容' } } }, verifiedPublicBlobs: [] }, DYMOD_CONTENT_COMPILER_PROFILE_V1, result.manifest)).toThrow();
+  });
+
+  it('refuses to discard current presets when a historical v1 projection is requested', () => {
+    const { content } = projected();
+    expect(() => compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] }, {
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V1, manifestVersion: 1,
+    })).toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    expect(() => compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] }, {
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V2, manifestVersion: 1,
+    })).toThrow(expect.objectContaining({ code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED' }));
+  });
+
+  it('does not reinterpret malformed current preset input as a historical source', () => {
+    const { content } = projected();
+    const { openingPresetOrder, ...oldOrdering } = content.ordering;
+    void openingPresetOrder;
+    expect(() => compileDymodContent({
+      submissionContent: { ...content, ordering: oldOrdering }, verifiedPublicBlobs: [],
+    } as unknown as CompileDymodContentInput)).toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
   });
 
   it('keeps mixed-package runtime entries and archive files unchanged', async () => {

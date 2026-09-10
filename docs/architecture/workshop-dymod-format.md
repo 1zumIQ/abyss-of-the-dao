@@ -733,9 +733,15 @@ type EntryOrdering = {
 
 ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独保存开始/结束时间、安全错误分类和操作者。Blob、签名或数据库最终事务发生技术失败时，只把本次尝试与 ReleasePublication 标记为 `failed`，ApprovalDecision 和 submission 保持不变。具备当前对应审核权限的操作者可以重试；重试必须复用同一版本、输入快照、资源映射、目标 pathname、parser/serializer 配置、ZIP build profile、已冻结 `keyId` 与签名输入。密钥轮换不能改变同一 ReleasePublication 的重试 artifact。
 
+当前新计划采用 content compiler profile v2；历史 profile v1 下已封存的 Manifest v1/v2
+按原签名和文件闭包重建同一 ZIP，不重新签名。未封存的历史执行根据原 SubmissionContent
+Envelope 版本选择输出；具体兼容矩阵、版本化计划和保留窗口见
+[封存产物重放规格](../compose/spec/workshop-sealed-artifact-replay.md)与
+[Schema 演进登记](./schema-evolution.md)。ZIP profile 保持 v1。
+
 Cloudflare Workflows（历史 Vercel 线为 Vercel Workflows）是发布执行引擎，不是领域事实源。审核请求在启动后保存该次 `workflowRunId`；启动失败则保留 `pending` 状态供同一入口重试。Workflow 首步必须在 Neon 中原子取得执行权，保证重复启动和自动步骤重试不会重复创建正式 release。Workflow 运行日志用于运维诊断，ApprovalDecision、ReleasePublication、每次发布尝试、PackageRelease 与审计仍以 Neon 记录为准。
 
-任何正式 public/private 对象写入前，Workflow 必须为 ReleasePublication 持久化完整 ReleasePublicationObject 清单，冻结内部 `packageRecordId` 前缀、环境/Store、pathname、对象类型及已知哈希/长度，并让每项按 `planned -> written -> verified` 推进。artifact 的哈希可以在确定性构建后补齐，但其固定 private Store/pathname 必须在首次写入前进入清单。这样写入前后崩溃都可以按相同目标继续验证，也能在未形成首个 PackageRelease 的 package 被硬删除后完整清理。
+任何正式 public/private 对象写入前，Workflow 必须为 ReleasePublication 持久化完整 ReleasePublicationObject 清单，冻结内部 `packageRecordId` 前缀、环境/Store、pathname、对象类型及已知哈希/长度，并让每项按 `planned -> written -> verified` 推进。artifact 必须先完成确定性构建及 hostile-reader 校验，再把完整哈希／长度、private Store/pathname 与 build 原子封存；不得事后补写或改变对象身份。这样写入前后崩溃都可以按相同目标继续验证，也能在未形成首个 PackageRelease 的 package 被硬删除后完整清理。
 
 步骤输入输出只传 `releasePublicationId`、数据库主键、哈希和其它小型元数据。图片、README、CSS 与 artifact 字节由步骤按冻结 binding 直接读取当前环境 Neon/Blob，不能放入 Workflow payload；人工审核也不建模为 Workflow hook。Production 与 Preview 运行只能访问各自绑定的数据库与 Blob Store/前缀。
 

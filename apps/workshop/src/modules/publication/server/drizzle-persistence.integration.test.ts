@@ -9,6 +9,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
+import { z } from 'zod';
 
 import {
   authoringDraftCodec,
@@ -26,6 +27,9 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   frozenPublicationPlanDataSchemaV1,
+  publicationBuildPlanEnvelopeSchemaV1,
+  publicationBuildEnvelopeSchemaV1,
+  publicationBuildEnvelopeSchemaV2,
   publicationBuildPlanCodec,
   publicationObjectPathnameSchema,
   publicationObjectUrl,
@@ -46,6 +50,7 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
+  submissionContentEnvelopeSchemaV1,
   validationExecutionReportCodec,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV2,
@@ -3341,6 +3346,85 @@ describe('Drizzle Workshop publication runtime', () => {
       retry_attempt_status: 'running',
     }]);
     await expect(readUnpublishedQuotaState()).resolves.toEqual(initialQuota);
+  });
+
+  it.each([1, 2] as const)('resumes a historical sealed Manifest v%s after the private upload fails', async (version) => {
+    // Model the persisted history before this repair, including v2 output under
+    // the original v1 profile. The matching ZIP bytes have independent golden coverage.
+    const { openingPresets: _presets, ordering, ...legacyContent } = submissionEnvelope.data;
+    const { openingPresetOrder: _order, ...legacyOrdering } = ordering;
+    void _presets;
+    void _order;
+    const content = version === 1
+      ? submissionContentEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...legacyContent, ordering: legacyOrdering } })
+      : submissionEnvelope;
+    const historicalContentHash = canonicalHash(content);
+    const plan = {
+      ...buildPlanEnvelope,
+      schemaVersion: 1 as const,
+      data: { ...buildPlanEnvelope.data, sourceLineage: { ...sourceLineage, contentHash: historicalContentHash } },
+    };
+    publicationBuildPlanEnvelopeSchemaV1.parse(plan);
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_validation_runs set submission_candidate_envelope = $1::jsonb,
+          submission_content_hash = $2, submission_payload_bytes = $3 where validation_run_id = $4
+      `, [JSON.stringify(content), historicalContentHash, canonicalBytes(content), ids.validationRun]);
+      await testDatabase.database.query(`update workshop_submissions set content_hash = $1 where submission_id = $2`, [historicalContentHash, ids.submission]);
+      await testDatabase.database.query(`update workshop_release_publications set input_envelope = $1::jsonb, input_hash = $2 where release_publication_id = $3`, [JSON.stringify(plan), canonicalHash(plan), ids.publication]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    let writes = 0;
+    const services = createStepService([ids.artifactObject, ids.build, publicationFixtureUuid(0x421)], undefined, () => {
+      writes += 1;
+      if (writes === 1) throw new Error('Interrupted private upload after sealing');
+    });
+    const initialFence = { releasePublicationId: ids.publication, attemptId: ids.initialAttempt, generation: 1, workflowRunId: 'historical-sealed-upload' } as const;
+    await services.registerAndClaimAttempt({ releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId: initialFence.workflowRunId });
+    await expect(services.buildAndPublishArtifact(initialFence)).rejects.toThrow();
+    expect(writes).toBe(1);
+
+    const persisted = await testDatabase.database.query<{ build_envelope: unknown }>(`select build_envelope from workshop_publication_builds where release_publication_id = $1`, [ids.publication]);
+    const current = z.object({ data: z.unknown() }).parse(persisted.rows[0]?.build_envelope);
+    const historicalWire = { schemaVersion: version, data: current.data };
+    const historicalBuild = (version === 1 ? publicationBuildEnvelopeSchemaV1 : publicationBuildEnvelopeSchemaV2).parse(historicalWire);
+    expect(historicalBuild.data.signedManifest.manifest.schemaVersion).toBe(version);
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`update workshop_publication_builds set build_envelope = $1::jsonb, build_hash = $2 where release_publication_id = $3`, [JSON.stringify(historicalWire), canonicalHash(historicalWire), ids.publication]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    const readIdentity = () => testDatabase.database.query(`
+      select build.build_id, build.build_hash, build.build_envelope, object.object_id,
+        object.pathname, object.object_inventory_hash, object.sha256, object.byte_length
+      from workshop_publication_builds build join workshop_release_publication_objects object
+        on object.object_id = build.artifact_object_id where build.release_publication_id = $1
+    `, [ids.publication]);
+    const originalIdentity = await readIdentity();
+    expect(originalIdentity.rows).toHaveLength(1);
+    const incomplete = await inTransaction((transaction) => createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, initialFence));
+    expect(incomplete).toMatchObject({ ok: true, value: { artifact: { status: 'planned' } } });
+    await services.recordExecutionFailure({ address: initialFence, failure: {
+      code: 'PUBLICATION_TEST_FAILURE', classification: 'infrastructure', retryable: true,
+      safeMessage: 'Private artifact upload was interrupted after sealing',
+    } });
+    await inTransaction((transaction) => administrationMutationService.registerManualRetry({
+      actor, transaction, releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt,
+    }));
+    const retryFence = { ...initialFence, attemptId: ids.retryAttempt, generation: 2, workflowRunId: 'historical-sealed-upload-retry' };
+    await expect(services.registerAndClaimAttempt({ releasePublicationId: ids.publication, attemptId: ids.retryAttempt, workflowRunId: retryFence.workflowRunId })).resolves.toMatchObject({ status: 'acquired', generation: 2 });
+    await expect(services.buildAndPublishArtifact(retryFence)).resolves.toMatchObject({
+      artifactSha256: historicalBuild.data.artifact.sha256,
+      byteLength: historicalBuild.data.artifact.byteLength,
+    });
+    expect(writes).toBe(2);
+    expect(await readIdentity()).toEqual(originalIdentity);
+    const completed = await inTransaction((transaction) => createDrizzleWorkshopPublicationPersistence().readSealedBuild(transaction, retryFence));
+    expect(completed).toMatchObject({ ok: true, value: { artifact: { status: 'verified' } } });
   });
 
   it('reuses the first complete build and object identity on a later manual retry', async () => {

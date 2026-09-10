@@ -1,3 +1,4 @@
+import { sha256 } from '@noble/hashes/sha2.js';
 export type WorkshopCryptoFailureReason =
   | 'CRYPTO_UNAVAILABLE'
   | 'CRYPTO_ALGORITHM_UNSUPPORTED'
@@ -53,6 +54,11 @@ function operationFailure(error: unknown, algorithm: Algorithm, operation: Opera
 
 export async function digestWorkshopSha256(bytes: Uint8Array): Promise<ArrayBuffer> {
   try {
+    // HTTP Tavern retains secure randomness but does not expose SubtleCrypto.
+    // An available native implementation must still report execution failures.
+    if (typeof globalThis.crypto?.subtle?.digest !== 'function') {
+      return sha256(bytes).buffer;
+    }
     return await requireSubtle('SHA-256', 'digest').digest(
       'SHA-256', Uint8Array.from(bytes).buffer,
     );

@@ -1,3 +1,5 @@
+import { v4 as uuidv4 } from 'uuid';
+import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { openingDraftSchema, validateOpeningFirstText, validateOpeningStart, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { z } from 'zod';
@@ -18,7 +20,7 @@ type HostEvent = { type: 'target-changed' | 'storage-conflict' | 'progress'; mes
 const locksKey = Symbol.for('daoyuan.opening.inflight.v1');
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 const hash = async (value: unknown): Promise<string> => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalizeJson(value)));
+  const digest = await digestWorkshopSha256(new TextEncoder().encode(canonicalizeJson(value)));
   return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 };
 
@@ -311,7 +313,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         if (!jsonEqual(server, baseline)) throw new Error('初始楼层与服务端记录不一致，开局已停止。请检查聊天后重试。');
         const source = baseline.worldbookName ? await bounded((signal) => adapter.readWorldbook(baseline.worldbookName!, signal)) : null;
         if (baseline.worldbookName && !source) throw new Error('原聊天世界书无法读取。');
-        const attemptId = crypto.randomUUID();
+        const attemptId = uuidv4();
         emit({ type: 'progress', message: frozen.opening.kind === 'generated' ? '正在准备首轮剧情。' : '正在准备开局。' });
         let firstText: string;
         if (frozen.opening.kind === 'fixed') firstText = frozen.opening.text;
@@ -355,7 +357,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       if (existing && Object.values(existing.entries).some((entry) => jsonObjectSchema.parse(entry.extra ?? {})[OPENING_OWNERSHIP_KEY] !== undefined)) {
         throw new Error('目标书已有开局所有权，请继续提交同一结果。');
       }
-      const attemptId = crypto.randomUUID();
+      const attemptId = uuidv4();
       const next = openingPendingSchema.parse({ ...old, attemptId, worldbookName: `道渊开局 · ${attemptId}` });
       save({ values: next.values, step: currentDraft?.step ?? 4, pending: next });
       await commit(next);

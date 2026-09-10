@@ -5,8 +5,8 @@ import {
   type WorkshopDymodSigningConfiguration,
 } from '@/modules/dymod/server/signing-config';
 import {
-  PUBLICATION_BUILD_PROFILE_V1,
-  type PublicationBuildProfileV1,
+  PUBLICATION_BUILD_PROFILE_V2,
+  type PublicationBuildProfile,
 } from '@/modules/publication/domain/build-plan';
 import {
   publicStoreIdentityForEnvironment,
@@ -33,7 +33,7 @@ export type WorkshopPublicationPlanSelection = Readonly<{
   activeKeyId: string;
   publicStoreIdentity: PublicationPublicStoreIdentity;
   publicOrigin: string;
-  buildProfile: PublicationBuildProfileV1;
+  buildProfile: PublicationBuildProfile;
 }>;
 
 export type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
@@ -73,7 +73,7 @@ export function resolveWorkshopPublicationRuntimeComponents(
       activeKeyId: signing.signingKeys.activeKeyId,
       publicStoreIdentity: publicStoreIdentityForEnvironment(publication.environment),
       publicOrigin: publication.publicOrigin,
-      buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+      buildProfile: PUBLICATION_BUILD_PROFILE_V2,
     }),
   });
 }

@@ -7,9 +7,12 @@ import {
 } from '@/modules/authoring/domain';
 import { dymodTestSigningKeyId } from '#test/dymod-archive-fixtures';
 import { trustedCatalogSnapshotDataSchemaV1 } from '@/modules/resolution/domain';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec, submissionContentDataSchemaV1 } from '@/modules/validation/domain';
 import {
   publicationBuildPlanCodec,
+  publicationBuildPlanEnvelopeSchemaV1,
+  publicationBuildCodec,
+  PUBLICATION_BUILD_PROFILE_V2,
 } from '@/modules/publication/domain';
 import type {
   WorkshopBlobPlatformPort,
@@ -96,7 +99,93 @@ function prewritePlanningRead(
   };
 }
 
+function legacyFixture(version: 1 | 2) {
+  const input = fixture();
+  const { openingPresets, ordering, ...source } = input.submissionContent.data;
+  const { openingPresetOrder, ...historicalOrdering } = ordering;
+  void openingPresets; void openingPresetOrder;
+  const envelope = version === 1
+    ? { schemaVersion: 1 as const, data: submissionContentDataSchemaV1.parse({ ...source, ordering: historicalOrdering }) }
+    : input.submissionContent.envelope;
+  const contentHash = hash(envelope);
+  const planEnvelope = publicationBuildPlanEnvelopeSchemaV1.parse({
+    schemaVersion: 1,
+    data: { ...input.buildPlan.data, sourceLineage: { ...input.buildPlan.data.sourceLineage, contentHash } },
+  });
+  return {
+    ...input,
+    buildPlan: { data: planEnvelope.data, envelope: planEnvelope, hash: hash(planEnvelope) },
+    submissionContent: { data: submissionContentCodec.decode(envelope).data, envelope, hash: contentHash, payloadBytes: payloadBytes(envelope) },
+  };
+}
+
+function sealedBuildFixture(input: ReturnType<typeof legacyFixture>, built: Awaited<ReturnType<typeof buildPublicationArtifact>>) {
+  const envelope = publicationBuildCodec.encode({
+    buildId: '019b1022-8a8e-7a86-96e8-3d458ac37222',
+    releasePublicationId: input.buildPlan.data.sourceLineage.releasePublicationId,
+    buildPlan: input.buildPlan.envelope,
+    buildPlanHash: input.buildPlan.hash,
+    buildProfileHash: hash(input.buildPlan.data.buildProfile),
+    objectInventoryHash: '7'.repeat(64),
+    artifactObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37223',
+    assetObjectIds: [],
+    signedManifest: {
+      manifest: built.manifest, sha256: built.manifestSha256, byteLength: built.manifestByteLength,
+      signature: { algorithm: 'Ed25519', keyId: built.manifest.signature.keyId, trustDomain: 'preview' },
+    },
+    artifact: { sha256: built.artifactSha256, byteLength: built.artifactByteLength },
+    verification: 'hostile_reader_verified', builtAt: '2026-08-20T00:00:00.000Z',
+  });
+  return { data: envelope.data, envelope, hash: hash(envelope) };
+}
+
 describe('publication artifact builder', () => {
+  it.each([1, 2] as const)('uses original source envelope v%i for unsealed historical plans', async (version) => {
+    const built = await buildPublicationArtifact(legacyFixture(version));
+    expect(built.manifest.schemaVersion).toBe(version);
+  });
+
+  it.each([1, 2] as const)('replays sealed legacy-profile manifest v%i without accessing a signer', async (version) => {
+    const input = legacyFixture(version);
+    const original = await buildPublicationArtifact(input);
+    const replay = await buildPublicationArtifact({
+      ...input,
+      sealedBuild: sealedBuildFixture(input, original),
+      get manifestSigner(): never { throw new Error('Sealed replay must not resolve a private key'); },
+    });
+    expect(replay.artifactBytes).toEqual(original.artifactBytes);
+    expect(replay.manifest).toEqual(original.manifest);
+    expect(replay.manifestSha256).toBe(original.manifestSha256);
+  });
+
+  it('lets an already sealed v2 manifest override historical v1 source selection', async () => {
+    const input = legacyFixture(1);
+    const current = fixture();
+    const builtV2 = await buildPublicationArtifact(current);
+    const replay = await buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, builtV2) });
+    expect(replay.artifactBytes).toEqual(builtV2.artifactBytes);
+  });
+
+  it('writes v2 from a new profile even when the frozen source envelope is v1', async () => {
+    const input = legacyFixture(1);
+    const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
+    const built = await buildPublicationArtifact({ ...input, buildPlan });
+    expect(built.manifest.schemaVersion).toBe(2);
+    expect(buildPlan.envelope.schemaVersion).toBe(2);
+  });
+
+  it('rejects sealed artifact identity drift before accessing a signer', async () => {
+    const input = legacyFixture(1);
+    const original = await buildPublicationArtifact(input);
+    const sealed = sealedBuildFixture(input, original);
+    const envelope = { ...sealed.envelope, data: { ...sealed.data, artifact: { ...sealed.data.artifact, sha256: 'f'.repeat(64) } } };
+    await expect(buildPublicationArtifact({
+      ...input,
+      sealedBuild: { data: envelope.data, envelope, hash: hash(envelope) },
+      get manifestSigner(): never { throw new Error('Unexpected signer'); },
+    })).rejects.toBeInstanceOf(PublicationArtifactInputError);
+  });
+
   it('deterministically compiles, signs, and hostile-reader verifies an artifact', async () => {
     const input = fixture();
     const first = await buildPublicationArtifact(input);

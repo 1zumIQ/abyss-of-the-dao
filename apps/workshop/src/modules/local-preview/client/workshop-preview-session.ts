@@ -1,5 +1,6 @@
 'use client';
 
+import { v4 as uuidV4 } from 'uuid';
 import { z } from 'zod';
 import type {
   WorkshopTavernRegistrySnapshotTransferV1,
@@ -384,10 +385,6 @@ function transferableBuffers(
     .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
 }
 
-function defaultActionId(): string {
-  return globalThis.crypto.randomUUID();
-}
-
 function defaultLifecycleTarget(): WorkshopPreviewLifecycleTarget | null {
   return typeof window === 'undefined' ? null : window;
 }
@@ -465,7 +462,7 @@ export class WorkshopPreviewSession {
     this.#lifecycleTarget = options.lifecycleTarget === undefined
       ? defaultLifecycleTarget()
       : options.lifecycleTarget;
-    this.#createActionId = options.createActionId ?? defaultActionId;
+    this.#createActionId = options.createActionId ?? uuidV4;
     this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
     this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
   }

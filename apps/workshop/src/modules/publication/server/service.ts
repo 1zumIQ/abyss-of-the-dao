@@ -22,7 +22,7 @@ import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
-  publicationBuildDataSchemaV2,
+  publicationBuildDataSchemaV3,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetResultSchema,
@@ -33,8 +33,8 @@ import {
   publicationObjectIdSchema,
   publicationObjectUrl,
   publicationAssetImageMetadata,
-  type FrozenPublicationPlanV1,
-  type PublicationBuildDataV2,
+  type FrozenPublicationPlan,
+  type PublicationBuildData,
   type PublicationWorkflowDispatchPreparation,
   type PublicationWorkflowFailurePhase,
   type WorkshopPublicationWorkflowStepService,
@@ -92,7 +92,7 @@ export type PublicationCryptoMaterial = Readonly<{
 }>;
 
 export type PublicationCryptoPort = Readonly<{
-  resolve(buildPlan: FrozenPublicationPlanV1): PublicationCryptoMaterial;
+  resolve(buildPlan: FrozenPublicationPlan): PublicationCryptoMaterial;
 }>;
 
 export type WorkshopPublicationAdministrationService = Readonly<{
@@ -130,9 +130,9 @@ function sha256Canonical(value: unknown): string {
 }
 
 function encodePublicationBuildWithVerifiedPlan(
-  data: PublicationBuildDataV2,
+  data: PublicationBuildData,
   buildPlanEnvelope: unknown,
-): VerifiedPublicationEnvelope<PublicationBuildDataV2> {
+): VerifiedPublicationEnvelope<PublicationBuildData> {
   const normalizedEnvelope = publicationBuildCodec.encode(data);
   const envelope = Object.freeze({
     ...normalizedEnvelope,
@@ -425,6 +425,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       }) satisfies DymodArchiveVerificationContextV1;
       const built = await buildPublicationArtifact({
         buildPlan: read.buildPlan,
+        sealedBuild: existing?.build,
         submissionContent: read.submissionContent,
         trustedCatalog: read.trustedCatalog,
         assets: planned.assets.map(({ object, pathname }) => {
@@ -450,7 +451,8 @@ export function createWorkshopPublicationStepService<Transaction>(
           };
         }),
         verificationContext,
-        ...signing,
+        signatureVerifier: signing.signatureVerifier,
+        get manifestSigner() { return signing.manifestSigner; },
       });
       const inventory = completePublicationObjectInventory(read, planned, {
         sha256: built.artifactSha256,
@@ -464,8 +466,8 @@ export function createWorkshopPublicationStepService<Transaction>(
           if (!artifact) {
             return { ok: false, code: 'data_integrity' } as const;
           }
-          const build = encodePublicationBuildWithVerifiedPlan(
-            publicationBuildDataSchemaV2.parse({
+          const build = existing?.build ?? encodePublicationBuildWithVerifiedPlan(
+            publicationBuildDataSchemaV3.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
@@ -626,9 +628,11 @@ export function createPublicationCryptoPort(input: Readonly<{
         });
       }
       return Object.freeze({
-        manifestSigner: createEd25519DymodManifestSigner(
-          input.signingKeys.requireSigningKey(buildPlan.keyId),
-        ),
+        get manifestSigner() {
+          return createEd25519DymodManifestSigner(
+            input.signingKeys.requireSigningKey(buildPlan.keyId),
+          );
+        },
         signatureVerifier: createEd25519DymodManifestVerifier(input.trustedPublicKeys),
       });
     },

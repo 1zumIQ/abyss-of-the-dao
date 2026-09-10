@@ -1,13 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
 import {
   createSanitizedWorkshopFailure,
+  createWorkshopFailureId,
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
 } from './sanitizer';
 
 describe('Workshop failure sanitizer', () => {
+  it('keeps failures distinguishable in an HTTP Tavern frame without randomUUID', () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+    });
+    try {
+      const first = createWorkshopFailureId();
+      const second = createWorkshopFailureId();
+      expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+      expect(second).not.toBe(first);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('treats raw errors as unknown without reading diagnostic fields or causes', () => {
     const cause = Object.assign(new Error('credential=secret'), {
       name: 'WorkshopDatabaseConfigurationError',

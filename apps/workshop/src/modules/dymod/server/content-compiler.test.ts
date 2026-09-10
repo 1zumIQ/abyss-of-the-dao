@@ -9,7 +9,7 @@ import {
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@/modules/assets/domain';
 import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V2,
   type DymodContentCompilerProfileV1,
 } from '@/modules/dymod/domain';
 import {
@@ -295,7 +295,7 @@ describe('dymod content compiler', () => {
 
     const first = compileDymodContent(input);
     const second = compileDymodContent(input, {
-      profile: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V2,
     });
 
     expect(first).toEqual(second);
@@ -412,7 +412,7 @@ describe('dymod content compiler', () => {
 
     expect(requireSignedCompiledDymodContent(
       input,
-      DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      DYMOD_CONTENT_COMPILER_PROFILE_V2,
       manifest,
     )).toEqual(compiled);
 
@@ -422,7 +422,7 @@ describe('dymod content compiler', () => {
     readme.byteLength += 1;
     expect(() => requireSignedCompiledDymodContent(
       input,
-      DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      DYMOD_CONTENT_COMPILER_PROFILE_V2,
       tampered,
     )).toThrow('Compiled Dymod content differs from the signed manifest');
   });
@@ -459,8 +459,8 @@ describe('dymod content compiler', () => {
 
   it('fails closed instead of dispatching an unknown frozen compiler profile', () => {
     const unsupportedProfile = {
-      ...DYMOD_CONTENT_COMPILER_PROFILE_V1,
-      schemaVersion: 2,
+      ...DYMOD_CONTENT_COMPILER_PROFILE_V2,
+      schemaVersion: 3,
     } as unknown as DymodContentCompilerProfileV1;
 
     expect(() => compileDymodContent(createInput(), {
