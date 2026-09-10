@@ -26,6 +26,17 @@ const locator = {
 };
 
 describe('actionable local preview diagnostics', () => {
+  it('explains that incomplete installation content is filled after confirming the proposal', () => {
+    const item = overlay([{
+      code: 'TAVERN_INSTALLATION_RECOVERY_REQUIRED', effect: 'warning',
+    }]).items[0]!;
+    expect(item.severity).toBe('warning');
+    expect(item.title).toContain('安装内容不完整');
+    expect(item.description).toContain('确认');
+    expect(item.description).toContain('补齐缺失');
+    expect(item.description).not.toContain('上次未完成');
+  });
+
   it('uses first-line worldbook matching when presenting a located content change', () => {
     const result = overlay([{
       code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED', effect: 'warning',

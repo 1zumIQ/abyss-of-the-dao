@@ -1,4 +1,10 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { encodeRegistryCanonicalJson, releaseDocumentWireSchemaV2 } from '@/modules/registry/domain';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from './installed-package-recognition';
@@ -11,7 +17,12 @@ import {
   createLocalPreviewActualStateV1,
   localPreviewRuntimeStatusV1,
 } from './actual-state';
-import { createLocalPreviewProposalStateV1 } from './proposal';
+import {
+  applyLocalPreviewDirectSwitchActionV1,
+  createLocalPreviewProposalStateV1,
+  hydrateLocalPreviewActualStateV1,
+  undoLocalPreviewProposalActionV1,
+} from './proposal';
 
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const DEPENDENCY_PACKAGE_ID = 'dlc:daoyuan.preview_dependency';
@@ -235,6 +246,146 @@ function closure(): HydratedReleaseDocumentClosureV1 {
 }
 
 describe('local preview actual state', () => {
+  it.each(['worldbook', 'character', 'regex'] as const)(
+    'proposes an editable signed default for a missing Tavern %s while actual stays unknown',
+    (kind) => {
+      const baseline = tavernSnapshot(null);
+      const retainedId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+      const retainedRegexId = '123e4567-e89b-42d3-a456-426614174098';
+      const missingRegexId = '123e4567-e89b-42d3-a456-426614174099';
+      const defaultEnabled = kind !== 'regex';
+      const regexContent = {
+        id: retainedRegexId, scriptName: 'Retained Regex', disabled: true,
+        runOnEdit: false, findRegex: 'RECOVERY', trimStrings: [],
+        replaceString: 'Signed Regex body', placement: [1], substituteRegex: 0,
+        minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+      };
+      const document = releaseDocumentWireSchemaV2.parse({
+        schemaVersion: 2,
+        package: {
+          type: 'dlc', id: PACKAGE_ID, name: 'daoyuan.preview_fixture',
+          version: '1.0.0', displayName: 'Recovery package',
+        },
+        summary: 'Missing ordinary entry recovery', tags: [],
+        artifact: { sha256: HASH, byteLength: 1_024, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+        dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {},
+        entries: {
+          [ENTRY_ID]: kind === 'regex'
+            ? { type: kind, defaultEnabled, content: { ...regexContent, id: missingRegexId } }
+            : {
+                type: kind, defaultEnabled,
+                content: { displayName: 'Missing entity', worldbook: createDymodTestWorldbook(), images: [] },
+              },
+          [retainedId]: { type: 'regex', defaultEnabled: false, content: regexContent },
+        },
+        ordering: {
+          worldbookOrder: kind === 'regex' ? [] : [ENTRY_ID],
+          regexOrder: kind === 'regex' ? [ENTRY_ID, retainedId] : [retainedId],
+          styleOrder: [], openingPresetOrder: [],
+        },
+        openingPresets: {}, readme: null, styles: {}, assets: {},
+      });
+      const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
+      const inputSnapshot: LocalSnapshotV1 = {
+        ...baseline,
+        projection: {
+          ...baseline.projection,
+          regexes: baseline.projection.regexes.map((entry) => ({
+            ...entry, locator: { sourceId: retainedRegexId, sourceName: 'Retained Regex' },
+          })),
+        },
+        tavern: {
+          ...baseline.tavern!,
+          diagnostics: [{ code: 'installation-recovery-required' as const }],
+          installation: workshopTavernCapturedInstallationSummarySchemaV1.parse({
+            installationId: '123e4567-e89b-42d3-a456-426614174000',
+            revision: 1,
+            registry: { trustDomain: 'preview' as const, generation: '1', indexSha256: HASH },
+            planHash: HASH,
+            packages: [{
+              packageId: PACKAGE_ID,
+              displayName: 'Recovery package',
+              installationOwnership: 'automatic' as const,
+              version: '1.0.0',
+              artifactSha256: HASH,
+              releaseDocumentSha256: createHash('sha256').update(encoded.bytes).digest('hex'),
+              entries: [
+                kind === 'regex'
+                  ? { entryId: ENTRY_ID, kind, regexId: missingRegexId }
+                  : { entryId: ENTRY_ID, kind, displayName: 'Missing entity', images: [] },
+                { entryId: retainedId, kind: 'regex', regexId: retainedRegexId },
+              ],
+            }],
+          }),
+        },
+      };
+      const retainedRecognition = {
+        ...recognition(),
+        releases: recognition().releases.map((release) => ({
+          ...release,
+          entries: release.entries.map((entry) => ({ ...entry, entryId: retainedId })),
+        })),
+      };
+      const inputClosure: HydratedReleaseDocumentClosureV1 = {
+        status: 'complete',
+        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
+        releases: [{
+          packageId: PACKAGE_ID, version: '1.0.0', availability: 'available',
+          document, canonicalBytes: encoded.bytes,
+        }],
+        withdrawn: [],
+        usage: { releases: 1, releaseDocumentBytes: encoded.bytes.byteLength, entries: 2 },
+      };
+      const input = { snapshot: inputSnapshot, binding: exactBinding(), recognition: retainedRecognition };
+      const actual = createLocalPreviewActualStateV1({ ...input, closure: inputClosure });
+      const proposed = createLocalPreviewProposalStateV1(actual);
+      expect(actual.packages[0]?.entries[0]).toMatchObject({ enabled: null, defaultEnabled });
+      expect(proposed.packages[0]).toMatchObject({
+        installationOwnership: 'automatic',
+        entries: [{ entryId: ENTRY_ID, enabled: defaultEnabled, editable: true, source: 'release-default' },
+          { entryId: retainedId, enabled: true, defaultEnabled: false, source: 'actual' }],
+      });
+      const provisional = createLocalPreviewProposalStateV1(
+        createLocalPreviewActualStateV1({ ...input, closure: null }),
+      );
+      expect(hydrateLocalPreviewActualStateV1(provisional, actual).packages).toEqual(proposed.packages);
+      const changed = applyLocalPreviewDirectSwitchActionV1(proposed, {
+        actionId: 'change-recovered-entry',
+        action: {
+          kind: 'set-entry-enabled', owner: { kind: 'package', id: PACKAGE_ID },
+          entryId: ENTRY_ID, enabled: !defaultEnabled,
+        },
+      });
+      expect(changed.packages[0]?.entries[0]?.enabled).toBe(!defaultEnabled);
+      expect(undoLocalPreviewProposalActionV1(changed).packages).toEqual(proposed.packages);
+      const reset = applyLocalPreviewDirectSwitchActionV1(changed, {
+        actionId: 'reset-recovered-entry',
+        action: {
+          kind: 'reset-entry-switch-default', owner: { kind: 'package', id: PACKAGE_ID }, entryId: ENTRY_ID,
+        },
+      });
+      expect(reset.packages).toEqual(proposed.packages);
+      expect(undoLocalPreviewProposalActionV1(reset).packages).toEqual(changed.packages);
+      expect(proposed.undoStack).toEqual([]);
+      const contradictory = createLocalPreviewActualStateV1({
+        ...input,
+        closure: inputClosure,
+        recognition: {
+          ...retainedRecognition,
+          releases: retainedRecognition.releases.map((release) => ({
+            ...release,
+            diagnostics: [{ code: 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION', effect: 'blocking' }],
+          })),
+        },
+      });
+      expect(contradictory.packages[0]?.diagnostics).toContainEqual({
+        code: 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION', effect: 'blocking',
+      });
+      expect(createLocalPreviewProposalStateV1(contradictory).packages[0]?.entries[0])
+        .toMatchObject({ enabled: null, editable: false, source: 'actual' });
+    },
+  );
+
   it('restores package order and installation ownership from the durable ledger', () => {
     const baseline = tavernSnapshot(null);
     if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');

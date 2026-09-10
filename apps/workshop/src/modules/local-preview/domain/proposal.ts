@@ -603,8 +603,18 @@ function proposedComponentFromActual(
 
 function proposedPackageFromActual(
   pkg: LocalPreviewActualPackageV1,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  actual: LocalPreviewActualStateV1,
 ): LocalPreviewProposedPackageV1 {
+  const { regexExecution } = actual;
+  // Capture's recovery diagnostic supplies the ledger provenance; recognized
+  // defaults come from the authenticated release used by actual-state.
+  const recoverMissing = actual.coverage.managedWorldbooks
+    && actual.diagnostics.some(({ code }) => (
+      code === 'TAVERN_INSTALLATION_RECOVERY_REQUIRED'
+    ))
+    && !actual.diagnostics.some(({ effect }) => effect === 'blocking')
+    && pkg.selectedRelease?.availability === 'available'
+    && pkg.selectedRelease.artifactSha256 !== null;
   return Object.freeze({
     kind: 'package',
     id: pkg.id,
@@ -613,9 +623,20 @@ function proposedPackageFromActual(
     artifactSha256: pkg.selectedRelease?.artifactSha256 ?? null,
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
     installationOwnership: pkg.installationOwnership,
-    entries: Object.freeze(pkg.entries.map((entry) => (
-      proposedEntryFromActual(entry, regexExecution)
-    ))),
+    entries: Object.freeze(pkg.entries.map((entry) => {
+      const proposed = proposedEntryFromActual(entry, regexExecution);
+      return recoverMissing
+        && entry.bindingStatus === 'recognized'
+        && entry.enabled === null
+        && entry.defaultEnabled !== null
+        && entry.diagnostics.length === 0
+        ? withProposedEntryEnabled({
+            ...proposed,
+            editable: true,
+            source: 'release-default',
+          }, entry.defaultEnabled, regexExecution)
+        : proposed;
+    })),
     provenance: 'actual',
   });
 }
@@ -661,7 +682,7 @@ export function createLocalPreviewProposalStateV1(
       proposedComponentFromActual(component, actual.regexExecution)
     )) ?? [],
     packages: actual?.packages.map((pkg) => (
-      proposedPackageFromActual(pkg, actual.regexExecution)
+      proposedPackageFromActual(pkg, actual)
     )) ?? [],
     hardPins: [],
     hardExclusions: [],
@@ -1062,8 +1083,8 @@ function applyDirectAction(
       if (actual && actual.packageType !== action.packageType) {
         fail('RESOLUTION_RESULT_INVALID');
       }
-      const included = actual
-        ? proposedPackageFromActual(actual, regexExecution)
+      const included = actual && state.actual
+        ? proposedPackageFromActual(actual, state.actual)
         : Object.freeze({
             kind: 'package' as const,
             id: action.packageId,

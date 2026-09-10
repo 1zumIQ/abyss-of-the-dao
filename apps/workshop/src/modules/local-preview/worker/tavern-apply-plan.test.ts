@@ -1016,7 +1016,7 @@ function bodyEntryMarker(entryId: string): string {
   });
 }
 
-function bodyPlanScenario() {
+function bodyPlanScenario(missingEntries: readonly string[] = []) {
   const release = bodyReleaseFixture();
   const base = fixture(true, null, 'source');
   const worldbookDefinition = release.hydrated.document.entries[
@@ -1037,7 +1037,7 @@ function bodyPlanScenario() {
     ...regexDefinition.content,
     replaceString: 'Locally modified Regex body',
   };
-  const snapshot = createLocalSnapshotFromWorkshopTavern({
+  const captured = {
     snapshotId: 'snapshot_body_intent_plan',
     cardName: base.manifest.source.formalName,
     installation: {
@@ -1133,6 +1133,18 @@ function bodyPlanScenario() {
       extensions: [],
     },
     diagnostics: [],
+  } as const;
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    ...captured,
+    worldbookEntries: captured.worldbookEntries.filter(({ managed }) => (
+      managed === null || !missingEntries.includes(managed.entryId)
+    )),
+    regexes: captured.regexes.filter(({ managed }) => (
+      managed === null || !missingEntries.includes(managed.entryId)
+    )),
+    diagnostics: missingEntries.length > 0
+      ? [{ code: 'installation-recovery-required' }]
+      : [],
   });
   const recognitionRelease = {
     packageId: BODY_PACKAGE_ID,
@@ -1154,9 +1166,13 @@ function bodyPlanScenario() {
     }],
     diagnostics: [],
   } as const;
+  const physicalRelease = {
+    ...recognitionRelease,
+    entries: recognitionRelease.entries.filter(({ entryId }) => !missingEntries.includes(entryId)),
+  };
   const recognition: InstalledPackageRecognitionV1 = {
-    markerCount: 2,
-    releases: [recognitionRelease],
+    markerCount: physicalRelease.entries.length,
+    releases: physicalRelease.entries.length === 0 ? [] : [physicalRelease],
   };
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
@@ -1177,7 +1193,9 @@ function bodyPlanScenario() {
     recognition,
     closure,
   });
-  const proposal = applyLocalPreviewDirectSwitchActionV1(
+  const proposal = missingEntries.length > 0
+    ? createLocalPreviewProposalStateV1(actual)
+    : applyLocalPreviewDirectSwitchActionV1(
     createLocalPreviewProposalStateV1(actual),
     {
       actionId: 'toggle-package-entry-with-modified-bodies',
@@ -1196,7 +1214,7 @@ function bodyPlanScenario() {
   const packageContent = synchronizeLocalPreviewPackageContentSwitchesV1(
     createLocalPreviewPackageContentStateV1({
       snapshot,
-      recognition: recognitionRelease,
+      recognition: physicalRelease,
       release: release.hydrated,
     }),
     packageProposal.entries.map(({ entryId, enabled }) => ({ entryId, enabled })),
@@ -2082,6 +2100,69 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       mode: 'restore-signed',
     }]);
     expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  const missingEntryCases = [
+    { name: 'worldbook', missing: [BODY_WORLDBOOK_ENTRY_ID], source: [BODY_REGEX_ENTRY_ID],
+      modes: ['restore-signed', 'preserve-current'] },
+    { name: 'regex', missing: [BODY_REGEX_ENTRY_ID], source: [BODY_WORLDBOOK_ENTRY_ID],
+      modes: ['preserve-current', 'restore-signed'] },
+    { name: 'all', missing: [BODY_WORLDBOOK_ENTRY_ID, BODY_REGEX_ENTRY_ID], source: [],
+      modes: ['restore-signed', 'restore-signed'] },
+  ];
+
+  it.each(missingEntryCases)('restores deleted $name entries while preserving surviving bodies', ({ missing, source, modes }) => {
+    const scenario = bodyPlanScenario(missing);
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[`${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`, scenario.packageContent]]),
+    });
+    expect(result.plan.target.packages[0]!.entries.map(({ body }) => body.mode)).toEqual(modes);
+    expect(result.plan.source.packages.flatMap(({ entries }) => entries.map(({ entryId }) => entryId)))
+      .toEqual(source);
+    expect(result.releaseDocuments).toHaveLength(1);
+  });
+
+  it.each(missingEntryCases)('restores retained missing $name entries during removal', ({ missing, modes }) => {
+    const scenario = bodyPlanScenario(missing);
+    const installation = scenario.input.snapshot.tavern!.installation!;
+    const removedPackage = { ...installation.packages[0]!, packageId: 'dlc:publisher.removed' };
+    const input = {
+      ...scenario.input,
+      mode: 'remove-packages' as const,
+      removePackageIds: [removedPackage.packageId],
+      snapshot: { ...scenario.input.snapshot, tavern: { ...scenario.input.snapshot.tavern!,
+        installation: { ...installation, packages: [...installation.packages, removedPackage] },
+      } },
+    };
+    const result = createWorkshopTavernApplyPlanDraft(input);
+    expect(result.plan.target.packages.map(({ release }) => release.packageId)).toEqual([BODY_PACKAGE_ID]);
+    expect(result.plan.target.packages[0]!.installationOwnership).toBe(installation.packages[0]!.installationOwnership);
+    expect(result.plan.target.packages[0]!.entries.map(({ body }) => body.mode)).toEqual(modes);
+    expect(result.releaseDocuments).toHaveLength(1);
+    expect(() => createWorkshopTavernApplyPlanDraft({ ...input, evidenceClosure: completeClosure() }))
+      .toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+  });
+
+  it('rejects recovery without the capture proof or with a changed surviving Regex identity', () => {
+    const scenario = bodyPlanScenario([BODY_WORLDBOOK_ENTRY_ID]);
+    const tavern = scenario.input.snapshot.tavern!;
+    const installation = tavern.installation!;
+    const input = { ...scenario.input,
+      packageContent: new Map([[`${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`, scenario.packageContent]]),
+    };
+    for (const changedTavern of [
+      { ...tavern, diagnostics: [] },
+      { ...tavern, installation: { ...installation, packages: installation.packages.map(pkg => ({
+        ...pkg, entries: pkg.entries.map(entry => entry.kind === 'regex'
+          ? { ...entry, regexId: '01890d57-02d8-4cc1-98a1-123456789399' }
+          : entry),
+      })) } },
+    ]) {
+      expect(() => createWorkshopTavernApplyPlanDraft({ ...input,
+        snapshot: { ...input.snapshot, tavern: changedTavern },
+      })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    }
   });
 
   it('restores a retained ledger package whose physical entries are all absent', () => {

@@ -29,8 +29,10 @@ import type {
 } from '@/modules/local-preview/domain/card-manifest-binding';
 import type {
   LocalPreviewProposalStateV1,
+  LocalPreviewProposedPackageV1,
 } from '@/modules/local-preview/domain/proposal';
 import {
+  createLocalPreviewPackageContentStateV1,
   projectLocalPreviewPackageBodyIntentV1,
   type LocalPreviewPackageContentStateV1,
 } from '@/modules/local-preview/domain/package-release-content';
@@ -185,10 +187,9 @@ function exactRecognizedRelease(
   return candidates[0] ?? null;
 }
 
-function installedReleaseInventoryIsExact(
+function installedReleaseInventoryMatchesDocument(
   installed: NonNullable<ReturnType<typeof exactInstalledRelease>>,
   document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
-  currentRegexIds: ReadonlyMap<string, string>,
 ): boolean {
   const orderedEntryIds = [
     ...document.ordering.worldbookOrder,
@@ -197,21 +198,9 @@ function installedReleaseInventoryIsExact(
   return installed.entries.length === orderedEntryIds.length
     && installed.entries.every((entry, index) => {
       const entryId = orderedEntryIds[index];
-      const definition = entryId === undefined
-        ? undefined
-        : document.entries[entryId];
-      if (
-        definition === undefined
-        || entry.entryId !== entryId
-        || entry.kind !== definition.type
-      ) {
-        return false;
-      }
-      if (definition.type !== 'regex') return true;
-      return entry.kind === 'regex'
-        && entry.regexId === currentRegexIds.get(
-          `${installed.packageId}\u0000${entryId}`,
-        );
+      return entryId !== undefined
+        && entry.entryId === entryId
+        && entry.kind === document.entries[entryId]?.type;
     });
 }
 
@@ -924,191 +913,188 @@ export function canCreateWorkshopTavernApplySourceV1(
   }
 }
 
-function createProposalTargetPackages(
-  input: TavernProposalPlanInput,
+type TargetPackageInput = Pick<LocalPreviewProposedPackageV1,
+  'id' | 'version' | 'artifactSha256' | 'availability' | 'installationOwnership'
+> & Readonly<{
+  entries: readonly Readonly<{ entryId: string; enabled: boolean | null }>[];
+}>;
+
+function createTargetPackage(
+  input: TavernPlanBaseInput,
+  proposed: TargetPackageInput,
+  packageContent: LocalPreviewPackageContentStateV1 | undefined,
   installedRegexIds: ReadonlyMap<string, string>,
   evidenceKeys: Set<string>,
-): readonly WorkshopTavernPlanTargetPackageV1[] {
-  const indexPackages = new Map(input.index.packages.map((pkg) => [
-    pkg.packageId,
-    pkg,
-  ]));
-  const documents = hydratedReleaseLookup(input.evidenceClosure);
-  const packages: WorkshopTavernPlanTargetPackageV1[] = [];
-
-  for (const proposed of input.proposal.packages) {
-    if (
-      proposed.version === null
-      || proposed.artifactSha256 === null
-      || proposed.availability !== 'available'
-      || proposed.entries.some(({ enabled }) => enabled === null)
-    ) {
-      throw new TypeError('Workshop Tavern package target is unresolved');
-    }
-    const registryPackage = indexPackages.get(proposed.id);
-    const indexRelease = registryPackage?.availability === 'available'
-      ? registryPackage.releases.find(
-          ({ version }) => version === proposed.version,
-        )
-      : undefined;
-    const hydrated = documents.get(releaseKey(
-      proposed.id,
-      proposed.version,
-    ));
-    if (
-      indexRelease?.availability !== 'available'
-      || indexRelease.artifact.sha256 !== proposed.artifactSha256
-      || hydrated === undefined
-    ) {
-      throw new TypeError('Workshop Tavern target release evidence is incomplete');
-    }
-    const document = workshopReleaseDocumentPersistedSchema.parse(
-      hydrated.document,
-    );
-    const release: WorkshopTavernPlanReleaseV1 = {
-      packageId: proposed.id,
-      version: proposed.version,
-      artifactSha256: indexRelease.artifact.sha256,
-      releaseDocumentSha256: indexRelease.releaseDocument.sha256,
-    };
-    const installed = exactInstalledRelease(input, release);
-    const recognized = exactRecognizedRelease(input, release);
-    const physicalEntryIds = new Set(
-      recognized?.entries.map(({ entryId }) => entryId) ?? [],
-    );
-    if (physicalEntryIds.size !== (recognized?.entries.length ?? 0)) {
-      throw new TypeError('Workshop Tavern physical entry inventory is ambiguous');
-    }
-    const packageContent = input.packageContent.get(
-      releaseKey(proposed.id, proposed.version),
-    );
-    let bodyIntent: ReturnType<
-      typeof projectLocalPreviewPackageBodyIntentV1
-    > | null = null;
-    if (recognized !== null) {
-      if (packageContent === undefined) {
-        throw new TypeError(
-          'Workshop Tavern current package body state is unavailable',
-        );
-      }
-      bodyIntent = projectLocalPreviewPackageBodyIntentV1(packageContent);
-    }
-    const intentByEntryId = new Map(bodyIntent?.entries.map((entry) => (
-      [entry.entryId, entry] as const
-    )) ?? []);
-    const enabledByEntryId = new Map(proposed.entries.map((entry) => (
-      [entry.entryId, entry.enabled] as const
-    )));
-    const orderedEntryIds = [
-      ...document.ordering.worldbookOrder,
-      ...document.ordering.regexOrder,
-    ];
-    const physicalInventoryIsExact = physicalEntryIds.size === orderedEntryIds.length
-      && orderedEntryIds.every((entryId) => physicalEntryIds.has(entryId));
-    const recoveryRequired = input.snapshot.tavern?.diagnostics.some(
-      ({ code }) => code === 'installation-recovery-required',
-    ) ?? false;
-    if (
-      installed !== null
-      && !physicalInventoryIsExact
-      && !recoveryRequired
-    ) {
+): WorkshopTavernPlanTargetPackageV1 {
+  if (
+    proposed.version === null
+    || proposed.artifactSha256 === null
+    || proposed.availability !== 'available'
+    || proposed.entries.some(({ enabled }) => enabled === null)
+  ) {
+    throw new TypeError('Workshop Tavern package target is unresolved');
+  }
+  const registryPackage = input.index.packages.find(({ packageId }) => packageId === proposed.id);
+  const indexRelease = registryPackage?.availability === 'available'
+    ? registryPackage.releases.find(
+        ({ version }) => version === proposed.version,
+      )
+    : undefined;
+  const hydrated = input.evidenceClosure?.releases.find(({ packageId, version }) => (
+    packageId === proposed.id && version === proposed.version
+  ));
+  if (
+    indexRelease?.availability !== 'available'
+    || indexRelease.artifact.sha256 !== proposed.artifactSha256
+    || hydrated === undefined
+  ) {
+    throw new TypeError('Workshop Tavern target release evidence is incomplete');
+  }
+  const document = workshopReleaseDocumentPersistedSchema.parse(
+    hydrated.document,
+  );
+  const release: WorkshopTavernPlanReleaseV1 = {
+    packageId: proposed.id,
+    version: proposed.version,
+    artifactSha256: indexRelease.artifact.sha256,
+    releaseDocumentSha256: indexRelease.releaseDocument.sha256,
+  };
+  const installed = exactInstalledRelease(input, release);
+  const recognized = exactRecognizedRelease(input, release);
+  const physicalEntryIds = new Set(
+    recognized?.entries.map(({ entryId }) => entryId) ?? [],
+  );
+  if (physicalEntryIds.size !== (recognized?.entries.length ?? 0)) {
+    throw new TypeError('Workshop Tavern physical entry inventory is ambiguous');
+  }
+  let bodyIntent: ReturnType<
+    typeof projectLocalPreviewPackageBodyIntentV1
+  > | null = null;
+  if (recognized !== null) {
+    if (packageContent === undefined) {
       throw new TypeError(
-        'Workshop Tavern incomplete physical inventory is not recoverable',
+        'Workshop Tavern current package body state is unavailable',
       );
     }
-    if (bodyIntent !== null) {
-      const bodyIntentEntryIds = new Set(
-        bodyIntent.entries.map(({ entryId }) => entryId),
-      );
-      if (
-        bodyIntent.packageId !== proposed.id
-        || bodyIntent.version !== proposed.version
-        || bodyIntentEntryIds.size !== bodyIntent.entries.length
-        || bodyIntentEntryIds.size !== physicalEntryIds.size
-        || bodyIntent.entries.some(({ entryId }) => (
-          !physicalEntryIds.has(entryId)
-          || document.entries[entryId] === undefined
-        ))
-        || [...physicalEntryIds].some((entryId) => (
-          !bodyIntentEntryIds.has(entryId)
-        ))
-      ) {
-        throw new TypeError('Workshop Tavern package body intent is not exact');
-      }
+    bodyIntent = projectLocalPreviewPackageBodyIntentV1(packageContent);
+  }
+  const intentByEntryId = new Map(bodyIntent?.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )) ?? []);
+  const enabledByEntryId = new Map(proposed.entries.map((entry) => (
+    [entry.entryId, entry.enabled] as const
+  )));
+  const orderedEntryIds = [
+    ...document.ordering.worldbookOrder,
+    ...document.ordering.regexOrder,
+  ];
+  const physicalInventoryIsExact = physicalEntryIds.size === orderedEntryIds.length
+    && orderedEntryIds.every((entryId) => physicalEntryIds.has(entryId));
+  const recoveryRequired = input.snapshot.tavern?.diagnostics.some(
+    ({ code }) => code === 'installation-recovery-required',
+  ) ?? false;
+  if (
+    installed !== null
+    && !physicalInventoryIsExact
+    && !recoveryRequired
+  ) {
+    throw new TypeError(
+      'Workshop Tavern incomplete physical inventory is not recoverable',
+    );
+  }
+  if (bodyIntent !== null) {
+    const bodyIntentEntryIds = new Set(
+      bodyIntent.entries.map(({ entryId }) => entryId),
+    );
+    if (
+      bodyIntent.packageId !== proposed.id
+      || bodyIntent.version !== proposed.version
+      || bodyIntentEntryIds.size !== bodyIntent.entries.length
+      || bodyIntentEntryIds.size !== physicalEntryIds.size
+      || bodyIntent.entries.some(({ entryId }) => (
+        !physicalEntryIds.has(entryId)
+        || document.entries[entryId] === undefined
+      ))
+      || [...physicalEntryIds].some((entryId) => (
+        !bodyIntentEntryIds.has(entryId)
+      ))
+    ) {
+      throw new TypeError('Workshop Tavern package body intent is not exact');
     }
+  }
 
-    const entries: WorkshopTavernPlanTargetPackageV1['entries'][number][] = [];
-    for (const entryId of orderedEntryIds) {
-      const definition = document.entries[entryId];
-      const enabled = enabledByEntryId.get(entryId);
-      const intent = intentByEntryId.get(entryId);
-      if (
-        definition === undefined
-        || typeof enabled !== 'boolean'
-        || (intent !== undefined && intent.kind !== definition.type)
-      ) {
-        throw new TypeError('Workshop Tavern target entry is incomplete');
-      }
-      entries.push({
-        entryId,
-        kind: definition.type,
-        enabled,
-        body: intent?.body ?? { mode: 'restore-signed' },
-      });
-    }
+  const entries: WorkshopTavernPlanTargetPackageV1['entries'][number][] = [];
+  for (const entryId of orderedEntryIds) {
+    const definition = document.entries[entryId];
+    const enabled = enabledByEntryId.get(entryId);
+    const intent = intentByEntryId.get(entryId);
     if (
-      entries.length !== proposed.entries.length
-      || new Set(entries.map(({ entryId }) => entryId)).size !== entries.length
+      definition === undefined
+      || typeof enabled !== 'boolean'
+      || (intent !== undefined && intent.kind !== definition.type)
     ) {
-      throw new TypeError('Workshop Tavern target inventory is not exact');
+      throw new TypeError('Workshop Tavern target entry is incomplete');
     }
-
-    const installedInventoryIsExact = installed !== null
-      && installedReleaseInventoryIsExact(
-        installed,
-        document,
-        installedRegexIds,
-      );
-    if (
-      installed !== null
-      && entries.some(({ body }) => body.mode === 'preserve-current')
-      && !installedInventoryIsExact
-    ) {
-      throw new TypeError(
-        'Workshop Tavern preserve intent does not match installed inventory',
-      );
-    }
-    for (const entry of entries) {
-      if (
-        entry.body.mode === 'preserve-current'
-        && !physicalEntryIds.has(entry.entryId)
-      ) {
-        throw new TypeError(
-          'Workshop Tavern preserve intent does not match physical inventory',
-        );
-      }
-    }
-    if (
-      entries.some(({ body }) => body.mode === 'restore-signed')
-      || installed === null
-      || !installedInventoryIsExact
-      || !installedReleaseMetadataIsReusable(installed, document)
-    ) {
-      evidenceKeys.add(releaseKey(release.packageId, release.version));
-    }
-    packages.push({
-      release,
-      installationOwnership: proposed.installationOwnership,
-      entries,
+    entries.push({
+      entryId,
+      kind: definition.type,
+      enabled,
+      body: intent?.body ?? { mode: 'restore-signed' },
     });
   }
-  return Object.freeze(packages);
+  if (
+    entries.length !== proposed.entries.length
+    || new Set(entries.map(({ entryId }) => entryId)).size !== entries.length
+  ) {
+    throw new TypeError('Workshop Tavern target inventory is not exact');
+  }
+
+  const installedInventoryIsExact = installed !== null
+    && installedReleaseInventoryMatchesDocument(installed, document);
+  if (
+    installed !== null
+    && entries.some(({ body }) => body.mode === 'preserve-current')
+    && !installedInventoryIsExact
+  ) {
+    throw new TypeError(
+      'Workshop Tavern preserve intent does not match installed inventory',
+    );
+  }
+  for (const entry of entries) {
+    if (entry.body.mode !== 'preserve-current') continue;
+    const installedEntry = installed?.entries.find(({ entryId }) => entryId === entry.entryId);
+    if (
+      !physicalEntryIds.has(entry.entryId)
+      || (installedEntry?.kind === 'regex'
+        && installedEntry.regexId !== installedRegexIds.get(
+          `${proposed.id}\u0000${entry.entryId}`,
+        ))
+    ) {
+      throw new TypeError(
+        'Workshop Tavern preserve intent does not match physical inventory',
+      );
+    }
+  }
+  if (
+    entries.some(({ body }) => body.mode === 'restore-signed')
+    || installed === null
+    || !installedInventoryIsExact
+    || !installedReleaseMetadataIsReusable(installed, document)
+  ) {
+    evidenceKeys.add(releaseKey(release.packageId, release.version));
+  }
+  return {
+    release,
+    installationOwnership: proposed.installationOwnership,
+    entries,
+  };
 }
 
 function removalTargetPackages(
   input: TavernRemovalPlanInput,
   sourcePackages: readonly WorkshopTavernPlanSourcePackageV1[],
+  installedRegexIds: ReadonlyMap<string, string>,
+  evidenceKeys: Set<string>,
 ): readonly WorkshopTavernPlanTargetPackageV1[] {
   const installed = input.snapshot.tavern?.installation?.packages ?? [];
   const installedById = new Map(installed.map((pkg) => (
@@ -1142,20 +1128,49 @@ function removalTargetPackages(
         [entry.entryId, entry.kind] as const
       )));
       if (
-        candidates.length !== 1
-        || source === undefined
-        || source.release.version !== installedPackage.version
-        || source.release.artifactSha256 !== installedPackage.artifactSha256
-        || source.release.releaseDocumentSha256
-          !== installedPackage.releaseDocumentSha256
-        || source.entries.length !== installedPackage.entries.length
-        || source.entries.some(({ entryId, kind }) => (
-          installedEntries.get(entryId) !== kind
+        candidates.length > 1
+        || (source !== undefined && (
+          source.release.version !== installedPackage.version
+          || source.release.artifactSha256 !== installedPackage.artifactSha256
+          || source.release.releaseDocumentSha256 !== installedPackage.releaseDocumentSha256
+          || source.entries.some(({ entryId, kind }) => installedEntries.get(entryId) !== kind)
         ))
       ) {
-        throw new TypeError(
-          'Workshop Tavern retained package source is not exact',
-        );
+        throw new TypeError('Workshop Tavern retained package source is not exact');
+      }
+      if (source === undefined || source.entries.length !== installedPackage.entries.length) {
+        const hydrated = input.evidenceClosure?.releases.find(({ packageId, version }) => (
+          packageId === installedPackage.packageId && version === installedPackage.version
+        ));
+        if (hydrated?.availability !== 'available'
+          || !installedReleaseInventoryMatchesDocument(installedPackage, hydrated.document)) {
+          throw new TypeError('Workshop Tavern retained package recovery evidence is unavailable');
+        }
+        const release = {
+          packageId: installedPackage.packageId,
+          version: installedPackage.version,
+          artifactSha256: installedPackage.artifactSha256,
+          releaseDocumentSha256: installedPackage.releaseDocumentSha256,
+        };
+        requireAvailableEvidenceRelease(input, release);
+        const recognized = exactRecognizedRelease(input, release);
+        const content = recognized === null ? undefined : createLocalPreviewPackageContentStateV1({
+          snapshot: input.snapshot,
+          recognition: recognized,
+          release: hydrated,
+        });
+        const enabledByEntryId = new Map(source?.entries.map(({ entryId, enabled }) => [entryId, enabled]));
+        return createTargetPackage(input, {
+          id: installedPackage.packageId,
+          version: installedPackage.version,
+          artifactSha256: installedPackage.artifactSha256,
+          availability: hydrated.availability,
+          installationOwnership: installedPackage.installationOwnership,
+          entries: installedPackage.entries.map(({ entryId }) => ({
+            entryId,
+            enabled: enabledByEntryId.get(entryId) ?? hydrated.document.entries[entryId]!.defaultEnabled,
+          })),
+        }, content, installedRegexIds, evidenceKeys);
       }
       return {
         release: source.release,
@@ -1232,8 +1247,14 @@ export function createWorkshopTavernApplyPlanDraft(
   const targetPackages = withPlanFailureReason(
     'package-plan-invalid',
     () => input.mode === 'proposal'
-      ? createProposalTargetPackages(input, installedRegexIds, evidenceKeys)
-      : removalTargetPackages(input, sourcePackages),
+      ? input.proposal.packages.map((proposed) => createTargetPackage(
+          input,
+          proposed,
+          input.packageContent.get(releaseKey(proposed.id, proposed.version ?? '')),
+          installedRegexIds,
+          evidenceKeys,
+        ))
+      : removalTargetPackages(input, sourcePackages, installedRegexIds, evidenceKeys),
   );
 
   const sourceSelection = capturedComponentSelection(input.snapshot);

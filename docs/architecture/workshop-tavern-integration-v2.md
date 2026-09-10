@@ -571,6 +571,15 @@ ledger 不复制 Worldbook/Regex 正文，也不把用户当前开关变成与�
 第二套状态。其 inventory 精确字段、资源上限和 plan identity 在后续协议
 细化中确定。
 
+唯一合法安装中的普通条目被删除时，capture 的 `installation-recovery-required`
+表示安装内容不完整，不推断一定发生过安装中断。actual 保留缺失条目的未知开关；
+proposal 从同版本已验证 ReleaseDocument 的默认开关生成可编辑恢复目标。现存条目
+保留实际正文和开关，缺失条目使用 `restore-signed`，统一进入现有确认、验签、CAS
+与回读链路。一个缺失 Regex 不撤销其他现存条目的正文保留权限。unsupported-card
+卸载也复用同一目标包构造：完整保留包不增加制品要求，可恢复的不完整保留包按原版本
+补齐并携带签名证据；不得通过丢弃 ledger 缺失记录使卸载“成功”。控制记录损坏、
+归属歧义或恢复原件不可用仍失败关闭。
+
 #### 8.6.1 LLM 上下文隔离
 
 绑定关系与安装 ledger **都不得进入任何 LLM prompt 或上下文**。这是 V2

@@ -250,8 +250,8 @@ export const localPreviewDiagnosticPresentationV1 = {
   },
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
     category: 'content',
-    title: '上次安装尚未完成',
-    description: '已找到上次未完成的安装记录。请检查当前方案，确认后可继续完成安装。',
+    title: 'Workshop 安装内容不完整',
+    description: '安装记录与当前状态不一致。请检查当前方案，确认后将按方案补齐缺失内容或绑定。',
   },
   TAVERN_ORPHAN_BINDING_MARKER: {
     category: 'matching',
