@@ -119,9 +119,13 @@ async function insertSnapshot(
   ]);
 }
 
-async function prepare(target: typeof current = current, revision = 7) {
+async function prepare(
+  target: typeof current = current,
+  revision = 7,
+  validationCatalog = catalog,
+) {
   return transaction(async (tx) => {
-    const trustedCatalog = await catalog.readCurrent(tx);
+    const trustedCatalog = await validationCatalog.readCurrent(tx);
     const admission = await persistence.admitRunPreparation(tx, {
       actor, draftId: target.draftId, expectedRevision: revision,
       catalogHash: trustedCatalog.catalogHash,
@@ -331,6 +335,38 @@ describe('editable Draft validation snapshot quotas', () => {
     `);
     expect(retained.rows[0].count).toBeLessThanOrEqual(32);
     expect(retained.rows[0].bytes).toBeLessThanOrEqual(256 * 1024 * 1024);
+  });
+
+  it('rejects an oversized canonical snapshot before persisting a run', async () => {
+    const largeCatalog = createValidTrustedCatalog();
+    largeCatalog.packages.push({
+      id: `mod:${actor.publisherId}.large_catalog`,
+      type: 'mod',
+      availability: 'available',
+      releases: [{
+        version: '1.0.0',
+        availability: 'available',
+        artifactSha256: 'a'.repeat(64),
+        blobIds: Array.from({ length: 230_000 }, (_, index) => (
+          `sha256:${index.toString(16).padStart(64, '0')}`
+        )),
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    });
+    const largeCatalogPort = createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
+      largeCatalog,
+    );
+    await expect(prepare(current, 7, largeCatalogPort)).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
+    });
+    await expect(testDatabase.database.query(`
+      select
+        (select count(*)::int from workshop_validation_snapshots) as snapshots,
+        (select count(*)::int from workshop_validation_runs) as runs
+    `)).resolves.toMatchObject({ rows: [{ snapshots: 0, runs: 0 }] });
   });
 
   it('preserves the SQL single-snapshot 16 MiB limit', async () => {
