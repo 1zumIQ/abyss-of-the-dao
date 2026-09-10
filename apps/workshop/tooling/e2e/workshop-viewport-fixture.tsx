@@ -8,7 +8,11 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import { createWorkshopTavernBridgeClient } from '@/modules/local-preview/client/tavern-bridge';
 import { useWorkshopSafeAreaOwner } from '@/modules/shell/ui/useWorkshopEmbedMode';
-import '@daoyuan/ui/mobile-shell.css';
+import {
+  WorkshopDrawer, WorkshopDrawerTrigger, WorkshopDrawerContent,
+  WorkshopDrawerTitle, WorkshopDrawerDescription,
+  WorkshopOverlayHeader, WorkshopOverlayBody,
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 // Only the remote application boundary is replaced. Connection, dismissal,
 // mobile chrome and its geometry use the same implementations as Workshop.
@@ -17,6 +21,12 @@ bridge.connect();
 
 function Link(props: MobileShellLinkComponentProps) {
   return <a {...props} />;
+}
+
+function ContentRows() {
+  return Array.from({ length: 24 }, (_, index) => (
+    <p key={index} style={{ minBlockSize: '4rem' }}>配置内容 {index + 1}</p>
+  ));
 }
 
 function ViewportClient() {
@@ -53,12 +63,27 @@ function ViewportClient() {
           <p role="status" aria-label="连接状态">{state.status === 'ready' ? '已连接酒馆' : '正在连接酒馆'}</p>
           <p>当前栏目：{section}</p>
           <label>配置名称<input aria-label="配置名称" /></label>
-          {Array.from({ length: 24 }, (_, index) => <p key={index}>配置内容 {index + 1}</p>)}
+          <ContentRows />
           <button type="button" onClick={() => bridge.dismissModal()}>返回酒馆</button>
           <p aria-live="polite">{action}</p>
           <button type="button" onClick={() => setAction('末项操作完成')}>末项操作</button>
-          <button type="button" className="drawerHandle"
-            aria-label="打开检查与调整" onClick={() => setAction('检查与调整已打开')}>检查与调整</button>
+          <WorkshopDrawer>
+            <WorkshopDrawerTrigger asChild>
+              <button type="button" className="drawerHandle" aria-label="打开检查与调整">检查与调整</button>
+            </WorkshopDrawerTrigger>
+            <WorkshopDrawerContent side="bottom" aria-label="检查与调整" closeLabel="关闭检查与调整">
+              <WorkshopOverlayHeader>
+                <WorkshopDrawerTitle>检查与调整</WorkshopDrawerTitle>
+                <WorkshopDrawerDescription>查看配置检查结果。</WorkshopDrawerDescription>
+              </WorkshopOverlayHeader>
+              <WorkshopOverlayBody>
+                <label>检查备注<input aria-label="检查备注" /></label>
+                <ContentRows />
+                <button type="button" onClick={() => setAction('抽屉末项操作完成')}>抽屉末项操作</button>
+                <p aria-live="polite">{action}</p>
+              </WorkshopOverlayBody>
+            </WorkshopDrawerContent>
+          </WorkshopDrawer>
         </main>
       </MobileShell>
     </div>

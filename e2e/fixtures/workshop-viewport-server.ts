@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import postcss from 'postcss';
+import tailwindcss from '@tailwindcss/postcss';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -87,12 +89,13 @@ export async function startWorkshopViewportServer(
       tsconfig: 'tsconfig.json',
     });
     for (const output of client.outputFiles) assets.set(`/${output.path.split('/').at(-1)}`, output.text);
-    // Reuse the app's mobile breakpoint and content offsets without importing
-    // its full global stylesheet or registering a test-only runtime entry.
-    assets.set('/client.css', `${assets.get('/client.css')}
-  ${await readFile(
-      `${root}apps/workshop/src/modules/shell/ui/shell.css`, 'utf8',
-    )}
+    // Sheet portals depend on the app's real utility classes and theme layers.
+    // Use its existing CSS pipeline instead of approximating their positioning.
+    const globalsPath = `${root}apps/workshop/src/app/globals.css`;
+    const globals = await postcss([tailwindcss()]).process(
+      await readFile(globalsPath, 'utf8'), { from: globalsPath },
+    );
+    assets.set('/client.css', `${globals.css}
   ${await readFile(
       `${root}apps/workshop/src/app/workshop/(consumer)/configurations/local-preview-workspace.module.css`, 'utf8',
     )}`);
