@@ -13,6 +13,7 @@ import {
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import { Button } from '@daoyuan/ui/button';
+import { CircleCheck } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -154,11 +155,19 @@ export function WorkshopAccountSettingsDialog({
         secondaryLabel: `@${session.profile.username}`,
       } : undefined}
       disconnectedDescription={hasDownloadAuthorization ? (
-        <span className="flex flex-col items-start gap-3">
-          <span role="status">已授权 Workshop 下载，仅用于下载并应用内容。</span>
-          <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>
-            {logoutPending ? '正在退出授权' : '退出授权'}
-          </Button>
+        <span className="flex flex-col gap-4">
+          <span className="flex flex-col items-start gap-3 rounded-xl border border-[var(--success)] bg-[var(--success-soft)] p-4 text-foreground">
+            <span role="status" className="flex items-start gap-3">
+              <CircleCheck aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-[var(--success)]" />
+              <span className="flex flex-col gap-1">
+                <strong className="text-base font-semibold">已授权 Workshop 下载</strong>
+                <span className="text-sm">仅用于下载并应用内容。</span>
+              </span>
+            </span>
+            <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>
+              {logoutPending ? '正在退出授权' : '退出授权'}
+            </Button>
+          </span>
           <span>登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。</span>
         </span>
       ) : consumerPolicyId
