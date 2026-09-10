@@ -2,6 +2,7 @@
 
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_OPERATION_TIMEOUTS,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
@@ -36,7 +37,7 @@ export {
   type WorkshopTavernBridgeTransportFailure,
 } from './workshop-preview-errors';
 
-const TAVERN_ACTION_TIMEOUT_MS = 20_000;
+const TAVERN_CANCEL_TIMEOUT_MS = 20_000;
 const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
 
 export type WorkshopTavernBridgeState =
@@ -355,7 +356,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       try {
         pending.timer = setTimer(() => {
           onActionDeadline(actionId, pending);
-        }, TAVERN_ACTION_TIMEOUT_MS);
+        }, operation === 'cancel'
+          ? TAVERN_CANCEL_TIMEOUT_MS
+          : WORKSHOP_TAVERN_OPERATION_TIMEOUTS[operation]);
         const delivery = createDelivery(actionId, active);
         if (delivery.transfer) {
           active.port.postMessage(delivery.message, delivery.transfer);

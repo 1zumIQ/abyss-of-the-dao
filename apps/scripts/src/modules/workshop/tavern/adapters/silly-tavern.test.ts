@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  WORKSHOP_TAVERN_READ_LIMITS,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
@@ -234,14 +235,14 @@ describe('SillyTavern Workshop adapter', () => {
 
   it('does not charge ordinary entries or empty reserved books to control budgets', async () => {
     const ordinaryBooks = Object.fromEntries(Array.from(
-      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks + 1 },
+      { length: WORKSHOP_TAVERN_READ_LIMITS.worldbooks + 1 },
       (_, index) => [`DaoYuan Workshop · ordinary ${index}`, []],
     ));
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       ...ordinaryBooks,
       'DaoYuan Workshop · managed': [
         ...Array.from(
-          { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1 },
+          { length: WORKSHOP_TAVERN_READ_LIMITS.entries + 1 },
           () => ({ name: 'Ordinary malformed entry', content: null }),
         ),
         rawWorldbookEntry({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }),
@@ -258,18 +259,18 @@ describe('SillyTavern Workshop adapter', () => {
   it.each([
     ['control entries', {
       'Renamed installation': Array.from(
-        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1 },
+        { length: WORKSHOP_TAVERN_READ_LIMITS.entries + 1 },
         () => ({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }),
       ),
     }, 'worldbook-control-entry'],
     ['control books', Object.fromEntries(Array.from(
-      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks + 1 },
+      { length: WORKSHOP_TAVERN_READ_LIMITS.worldbooks + 1 },
       (_, index) => [`Renamed installation ${index}`, [
         { name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME },
       ]],
     )), 'worldbook-names'],
     ['book names', Object.fromEntries(Array.from(
-      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1 },
+      { length: WORKSHOP_TAVERN_READ_LIMITS.worldbookNames + 1 },
       (_, index) => [`Ordinary book ${index}`, []],
     )), 'worldbook-names'],
   ] as const)('rejects ownership scans exceeding the %s limit', async (_label, books, field) => {
@@ -278,6 +279,20 @@ describe('SillyTavern Workshop adapter', () => {
     await expect(adapter.scanOwnership()).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field },
     });
+  });
+
+  it('retains complete control evidence beyond the old control count and worldbook limits', async () => {
+    const names = Array.from({ length: 257 }, (_, index) => `Renamed installation ${index}`);
+    const adapter = createSillyTavernWorkshopAdapter(createHost(Object.fromEntries(names.map((name) => [
+      name, Array.from({ length: 16 }, () => ({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME })),
+    ]))));
+
+    const scan = await adapter.scanOwnership();
+
+    expect(scan.ownershipWorldbooks).toEqual(names.map((name) => ({
+      name,
+      controls: Array.from({ length: 16 }, () => ({ kind: 'binding', status: 'invalid' })),
+    })));
   });
 
   it('does not report absence when an unbound book cannot be read', async () => {
@@ -289,6 +304,44 @@ describe('SillyTavern Workshop adapter', () => {
     await expect(adapter.scanOwnership()).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
     });
+  });
+
+  it('reports ownership ambiguity in input order even when a later read fails first', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ First: [], Second: [] }),
+      getWorldbookNames: () => ['First', 'Second', 'First'],
+      getWorldbook: async (name: unknown) => {
+        if (name === 'Second') throw new Error('Later worldbook request failed');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return [rawWorldbookEntry({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME })];
+      },
+    });
+
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-names' },
+    });
+  });
+
+  it('still rejects an unsettled ownership read at the 30 second host deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Unreadable: [] }),
+        getWorldbook: () => new Promise<never>(() => undefined),
+      });
+      const outcome = Promise.allSettled([adapter.scanOwnership()]);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(await outcome).toEqual([{
+        status: 'rejected', reason: expect.objectContaining({
+          diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+          cause: expect.objectContaining({ message: 'SillyTavern host operation timed out' }),
+        }),
+      }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps malformed reserved control entries visible to ownership checks', async () => {
@@ -504,9 +557,9 @@ describe('SillyTavern Workshop adapter', () => {
     }]);
   });
 
-  it('captures character Regex replacement text through the 1 MiB boundary', async () => {
+  it('captures character Regex replacement text through the read text boundary', async () => {
     const diagnosedReplacementLength = 656_257;
-    const textLimit = WORKSHOP_TAVERN_PROTOCOL_LIMITS.text;
+    const textLimit = WORKSHOP_TAVERN_READ_LIMITS.text;
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
       captureWorkshopCharacterRegexes: () => characterRegexCapture([
@@ -531,6 +584,83 @@ describe('SillyTavern Workshop adapter', () => {
     ]);
   });
 
+  it.each(['character', 'global', 'preset'] as const)(
+    'reads a full %s Regex collection beyond the old mutation capacity', async (scope) => {
+      const regexes = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries }, (_, index) => ({
+        ...rawRegex(), id: `observed-${index}`, disabled: true,
+      }));
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: [] }),
+        captureWorkshopCharacterRegexes: () => characterRegexCapture(regexes),
+        getWorkshopGlobalRegexes: () => regexes,
+        getWorkshopPresetRegexes: () => regexes,
+      });
+      const observed = await (scope === 'character'
+        ? adapter.readCharacterRegexes()
+        : scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+
+      expect(observed.map(({ id }) => id)).toEqual(regexes.map(({ id }) => id));
+      expect(observed.every(({ enabled }) => !enabled)).toBe(true);
+    },
+  );
+
+  it.each(['worldbook', 'character', 'global', 'preset'] as const)(
+    'rejects an over-capacity %s observed collection', async (scope) => {
+      const entries = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries + 1 }, () => ({}));
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: entries }),
+        captureWorkshopCharacterRegexes: () => characterRegexCapture(entries),
+        getWorkshopGlobalRegexes: () => entries,
+        getWorkshopPresetRegexes: () => entries,
+      });
+
+      await expect(scope === 'worldbook'
+        ? adapter.readWorldbook('Current')
+        : scope === 'character'
+          ? adapter.readCharacterRegexes()
+          : scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())
+        .rejects.toMatchObject({ diagnostic: { stage: 'content-projection' } });
+    },
+  );
+
+  it('reads large disabled worldbook observations while retaining strict control-entry limits', async () => {
+    const content = 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.text);
+    const keys = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.keywords }, (_, index) => (
+      `${index}`.padEnd(WORKSHOP_TAVERN_READ_LIMITS.keyword, 'k')
+    ));
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({
+        enabled: false, content,
+        strategy: {
+          type: 'selective', keys, keys_secondary: { keys: [] }, scan_depth: 'same_as_global',
+        },
+      })],
+      'Damaged installation': [rawWorldbookEntry({
+        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME, content,
+      })],
+    }));
+
+    expect((await adapter.readWorldbook('Current')).entries[0]).toMatchObject({
+      enabled: false, content, strategy: { keys },
+    });
+    expect((await adapter.scanOwnership()).ownershipWorldbooks).toEqual([{
+      name: 'Damaged installation', controls: [{ kind: 'binding', status: 'invalid' }],
+    }]);
+  });
+
+  it('keeps the established Worldbook mutation count limit', async () => {
+    const writes: unknown[] = [];
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      setWorkshopWorldbookEntriesEnabled: (...args: unknown[]) => { writes.push(args); },
+    });
+
+    await expect(adapter.setWorldbookEntriesEnabled('Current', Array.from({
+      length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries + 1,
+    }, (_, uid) => ({ uid, expectedEnabled: false, enabled: true })))).rejects.toBeInstanceOf(ZodError);
+    expect(writes).toEqual([]);
+  });
+
   it.each([
     ['findRegex', 'character-regex.find-regex'],
     ['replaceString', 'character-regex.replace-string'],
@@ -539,7 +669,7 @@ describe('SillyTavern Workshop adapter', () => {
     async (rawField, diagnosticField) => {
       const privatePrefix = 'secret正文';
       const overLimitText = privatePrefix + 'x'.repeat(
-        WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1 - privatePrefix.length,
+        WORKSHOP_TAVERN_READ_LIMITS.text + 1 - privatePrefix.length,
       );
       const adapter = createSillyTavernWorkshopAdapter({
         ...createHost({ Current: [] }),

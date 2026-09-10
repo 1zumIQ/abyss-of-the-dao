@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-10
+> 最近更新：2026-09-11
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -167,7 +167,15 @@ v2/v3，再把 v1 Worldbook 归一化为 Worldbook v2 的真实历史默认值�
 未知未来 host/snapshot 版本失败关闭。部署必须先扩展 Workshop reader，再切换 Scripts writer；
 恢复或回滚必须保留能够读取已迁移 Tavern ledger v2 的 Scripts，不能让旧 writer 重写新安装。
 首发前从未发布的 Envelope/message shape 仍不保留 migration、
-adapter 或 reader。当前 snapshot
+adapter 或 reader。2026-09-11 的读取容量演进把 host 与 snapshot writer 升为 Envelope v5，data 仍为
+snapshot v3 的相同字段语义，观察容量扩大到 64 MiB / 16384 条及更大的文本/关键词。
+reader 保留 host v1-v4、snapshot raw v1 和 Envelope v2-v4；历史观察按原值归一化，
+不改写持久记录或历史 artifact。新 host v5 阻止旧页面在旧16 MiB限制下进入动作；
+新 Workshop 可读旧 Scripts 的快照，但其能力仍由旧脚本实际实现决定。上线先部署
+Workshop reader 再发布 Scripts，回滚必须保留已发版本 reader，不增加能力协商或双写。
+Tavern 已验证快照直接进入 Worker 领域投影，不适用上传文件 JSON 的节点统计配额；
+原始文件仍使用其独立资源与严格解析规则。frame command/apply-plan、ledger、控制
+记录和发布物的写入配额不随观察容量改变。当前 snapshot
 显式携带 captured component selection 或 `null`、SillyTavern 本地版本、本地扩展安装状态，以及
 Regex 扩展、角色授权和真实当前 preset 的执行门禁；每项可选 facet 都携带对应 coverage，读取失败时
 `regexExecution` 为 `null`，不得伪造成已禁用或已授权。
@@ -348,7 +356,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、image v1、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、image 无历史版本、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v4，snapshot data v3 增加有界 ownership 候选与原因；v3 受管世界书 `managed` 身份、行为投影、source CAS、target readback 与 terminal ACK 保持 | host 读 v1/v2/v3/v4；snapshot 读 raw v1 和 Envelope v2/v3/v4，历史值不伪造缺失诊断证据；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 需刷新，回滚必须保留已发新版本及 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v5，沿用 data v3 字段并提高观察容量至64 MiB/16384条；v3 受管世界书 `managed` 身份、行为投影、source CAS、target readback 与 terminal ACK 保持 | host 读 v1/v2/v3/v4/v5；snapshot 读 raw v1 和 Envelope v2/v3/v4/v5，历史值不伪造缺失诊断证据；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 需刷新，回滚必须保留已发新版本及 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Workshop Tavern parent runtime live capability | frozen lifecycle ABI v1；owner、不可变 registration 与 getState；含方法/引用，不是 JSON Envelope | 识别三种 historical API shape 并要求整页恢复；仅复用同 release/channel/origin 及可选本地 buildId 的 active 当前 runtime；disposing、孤立 bridge 与不确定 load 阻断新 writer | `apps/scripts/src/modules/workshop/tavern/runtime/contracts.ts` / `runtime/host.ts` / `entrypoint/bootstrap.ts` |
 | Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 写 Envelope v2，data 精确库存不变；独立 component selection 仍写 v1 | ledger 读 v1/v2，下一次 apply 原位迁移；selection 读 v1，缺键 bootstrap、空值有效；损坏与未知版本失败关闭，旧 Scripts 拒绝 ledger v2 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Workshop Tavern 世界书/人物条目身份 extra | `daoyuanWorkshopEntry` Envelope v1，名称只展示包名、版本和真实条目名 | 新 lineage 只读 v1；缺键读取 shipped 五段名称，已存在的坏 metadata 不可 fallback；校验 ledger、完整 hash、kind 和唯一库存 | `apps/scripts/src/modules/workshop/tavern/domain/managed-worldbook-entry.ts` |

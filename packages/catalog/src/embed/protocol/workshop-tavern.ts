@@ -26,8 +26,8 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-r
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 4 as const;
-export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 4 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 5 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 5 as const;
 /**
  * Historical environment metadata retained for existing consumers. Current
  * admission checks the owner bridge capabilities, not this version range.
@@ -51,6 +51,24 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   snapshotBytes: 16 * 1_024 * 1_024,
   text: 1_024 * 1_024,
   worldbooks: 256,
+} as const);
+
+/** Host observations have their own capacity; durable and write budgets stay unchanged. */
+export const WORKSHOP_TAVERN_READ_LIMITS = Object.freeze({
+  snapshotBytes: 64 * 1_024 * 1_024,
+  entries: 16_384,
+  text: 4 * 1_024 * 1_024,
+  worldbooks: 1_024,
+  worldbookNames: 16_384,
+  keywords: 1_024,
+  keyword: 16_384,
+} as const);
+
+export const WORKSHOP_TAVERN_OPERATION_TIMEOUTS = Object.freeze({
+  host: 30_000,
+  capture: 120_000,
+  prepare: 120_000,
+  apply: 300_000,
 } as const);
 
 const safeTokenSchema = z.string()
@@ -84,6 +102,10 @@ const cardComponentIdSchema = boundedIdentifierSchema.regex(
 const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const boundedTextSchema = z.string()
   .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text);
+const observedTextSchema = z.string()
+  .max(WORKSHOP_TAVERN_READ_LIMITS.text);
+const observedKeywordsSchema = z.array(z.string().max(WORKSHOP_TAVERN_READ_LIMITS.keyword))
+  .max(WORKSHOP_TAVERN_READ_LIMITS.keywords);
 const positiveSafeIntegerSchema = z.number().int().positive().safe();
 const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
@@ -104,7 +126,7 @@ const transferableBytesSchema = z.custom<Uint8Array>(
 const transferableSnapshotBytesSchema = z.custom<Uint8Array>(
   (value) => value instanceof Uint8Array
     && value.byteLength > 0
-    && value.byteLength <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+    && value.byteLength <= WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
   'Expected bounded transferable snapshot bytes',
 );
 
@@ -341,10 +363,19 @@ export const workshopTavernWorldbookEntrySchemaV2 =
     ignoreBudget: z.boolean(),
   });
 
-/** Bounded read model for values already accepted by the Tavern runtime. */
+/**
+ * Bounded read model for values already accepted by the Tavern runtime. The
+ * current read capacity also accepts historical observations without changing
+ * their values or the strict package/write contracts above.
+ */
 export const workshopTavernObservedWorldbookEntrySchemaV1 =
   workshopTavernWorldbookEntrySchemaV1.extend({
+    content: observedTextSchema,
     strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
+      keys: observedKeywordsSchema,
+      keysSecondary: workshopTavernWorldbookEntrySchemaV1.shape.strategy.shape.keysSecondary.extend({
+        keys: observedKeywordsSchema,
+      }),
       scanDepth: z.union([
         z.literal('same_as_global'),
         finiteSafeNumberSchema,
@@ -367,8 +398,8 @@ export const workshopTavernObservedWorldbookEntrySchemaV1 =
 
 export const workshopTavernObservedWorldbookEntrySchemaV2 =
   workshopTavernObservedWorldbookEntrySchemaV1.extend({
-    outletName: boundedTextSchema,
-    group: boundedTextSchema,
+    outletName: observedTextSchema,
+    group: observedTextSchema,
     groupOverride: z.boolean(),
     groupWeight: finiteSafeNumberSchema,
     useGroupScoring: z.union([
@@ -377,7 +408,7 @@ export const workshopTavernObservedWorldbookEntrySchemaV2 =
     ]),
     matchWholeWords: z.boolean().nullable(),
     caseSensitive: z.boolean().nullable(),
-    automationId: boundedTextSchema,
+    automationId: observedTextSchema,
     matchPersonaDescription: z.boolean(),
     matchCharacterDescription: z.boolean(),
     matchCharacterPersonality: z.boolean(),
@@ -451,6 +482,9 @@ export const workshopTavernRegexSchemaV2 =
 export const workshopTavernObservedRegexSchemaV1 =
   workshopTavernRegexSchemaV1.extend({
     id: boundedIdentifierSchema,
+    findRegex: observedTextSchema,
+    replaceString: observedTextSchema,
+    trimStrings: observedKeywordsSchema,
     substituteRegex: z.number().int().min(0).max(2).default(0),
     minDepth: finiteSafeNumberSchema.nullable(),
     maxDepth: finiteSafeNumberSchema.nullable(),
@@ -863,11 +897,11 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   componentSelection:
     workshopTavernCapturedComponentSelectionSchemaV1.nullable(),
   worldbookEntries: z.array(workshopTavernSnapshotWorldbookEntrySchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   regexes: z.array(workshopTavernSnapshotRegexSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   externalRegexes: z.array(workshopTavernExternalRegexSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   coverage: workshopTavernSnapshotCoverageSchemaV1,
   environment: workshopTavernEnvironmentSchemaV1,
   diagnostics: z.array(z.strictObject({
@@ -884,6 +918,15 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics),
 }).superRefine((snapshot, context) => {
   if (
+    snapshot.worldbookEntries.length + snapshot.regexes.length
+      + snapshot.externalRegexes.length > WORKSHOP_TAVERN_READ_LIMITS.entries
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Workshop Tavern snapshot exceeds its combined record budget',
+    });
+  }
+  if (
     snapshot.coverage.regexExecution
     !== (snapshot.environment.regexExecution !== null)
   ) {
@@ -898,7 +941,7 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
 export const workshopTavernSnapshotSchemaV2 =
   workshopTavernSnapshotSchemaV1.safeExtend({
     worldbookEntries: z.array(workshopTavernSnapshotWorldbookEntrySchemaV2)
-      .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+      .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   });
 
 /** Safe local locator facts only: no ledger payload, identifiers, or entry bodies. */
@@ -907,10 +950,10 @@ export const workshopTavernOwnershipEvidenceSchema = z.strictObject({
     worldbookName: z.string().max(160).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
     nameTruncated: z.boolean(),
     bound: z.boolean(),
-    bindingCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-    ledgerCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-    validBindingCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-    validLedgerCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    bindingCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+    ledgerCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+    validBindingCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+    validLedgerCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
     characterMatches: z.boolean().nullable(),
     installationMatches: z.boolean().nullable(),
     expectedNameMatches: z.boolean().nullable(),
@@ -919,7 +962,7 @@ export const workshopTavernOwnershipEvidenceSchema = z.strictObject({
       'character-mismatch', 'installation-mismatch', 'name-mismatch', 'multiple-candidates',
     ])).max(9),
   })).max(16),
-  omittedCandidateCount: z.number().int().min(0).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks),
+  omittedCandidateCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
 });
 export type WorkshopTavernOwnershipEvidence = z.infer<typeof workshopTavernOwnershipEvidenceSchema>;
 
@@ -964,12 +1007,17 @@ const workshopTavernSnapshotCodecV3 = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 3,
   dataSchema: workshopTavernSnapshotSchemaV2,
 });
-const workshopTavernSnapshotEnvelopeSchemaV4 = createEnvelopeSchema(
+const workshopTavernSnapshotCodecV4 = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 4,
+  dataSchema: workshopTavernSnapshotSchemaV3,
+});
+const workshopTavernSnapshotEnvelopeSchemaV5 = createEnvelopeSchema(
   WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   workshopTavernSnapshotSchemaV3,
 );
 const workshopTavernSnapshotPersistedSchema = z.union([
-  workshopTavernSnapshotEnvelopeSchemaV4,
+  workshopTavernSnapshotEnvelopeSchemaV5,
+  workshopTavernSnapshotCodecV4.currentSchema,
   workshopTavernSnapshotCodecV3.currentSchema,
   workshopTavernSnapshotCodecV2.currentSchema,
   createUnversionedLegacySchema(workshopTavernSnapshotSchemaV1),
@@ -988,15 +1036,23 @@ const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
 const utf8Encoder = new TextEncoder();
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
+/** Local resource failure; malformed observations remain ordinary schema errors. */
+export class WorkshopTavernSnapshotLimitError extends TypeError {
+  readonly resource = 'snapshotBytes' as const;
+
+  constructor(readonly limit: number, readonly actual: number) {
+    super('Workshop Tavern snapshot exceeds its byte budget');
+    this.name = 'WorkshopTavernSnapshotLimitError';
+  }
+}
+
 function encodeBoundedCanonicalSnapshot(
   snapshot: unknown,
+  byteLimit: number = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
 ): Uint8Array {
   const bytes = utf8Encoder.encode(canonicalizeJson(snapshot));
-  if (
-    bytes.byteLength === 0
-    || bytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
-  ) {
-    throw new TypeError('Workshop Tavern snapshot exceeds its byte budget');
+  if (bytes.byteLength > byteLimit) {
+    throw new WorkshopTavernSnapshotLimitError(byteLimit, bytes.byteLength);
   }
   return bytes;
 }
@@ -1005,7 +1061,10 @@ function encodeBoundedCanonicalSnapshot(
 export function encodeWorkshopTavernSnapshotBytesV1(
   input: unknown,
 ): Uint8Array {
-  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotSchemaV1.parse(input));
+  return encodeBoundedCanonicalSnapshot(
+    workshopTavernSnapshotSchemaV1.parse(input),
+    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+  );
 }
 
 /** Decodes one transferred canonical snapshot exactly once at its owner. */
@@ -1033,7 +1092,10 @@ export function encodeWorkshopTavernSnapshotBytesV2(
   input: unknown,
 ): Uint8Array {
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
-  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV2.encode(snapshot));
+  return encodeBoundedCanonicalSnapshot(
+    workshopTavernSnapshotCodecV2.encode(snapshot),
+    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+  );
 }
 
 /**
@@ -1044,17 +1106,27 @@ export function encodeWorkshopTavernSnapshotBytesV3(
   input: unknown,
 ): Uint8Array {
   const snapshot = workshopTavernSnapshotSchemaV2.parse(input);
-  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV3.encode(snapshot));
+  return encodeBoundedCanonicalSnapshot(
+    workshopTavernSnapshotCodecV3.encode(snapshot),
+    WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+  );
 }
 
-/** The only runtime writer: Envelope v4 with bounded ownership evidence. */
+/** Preserves the shipped V4 Envelope for historical compatibility fixtures. */
 export function encodeWorkshopTavernSnapshotBytesV4(input: unknown): Uint8Array {
+  return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodecV4.encode(
+    workshopTavernSnapshotSchemaV3.parse(input),
+  ), WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes);
+}
+
+/** The only runtime writer: Envelope v5 admits the shared host read capacity. */
+export function encodeWorkshopTavernSnapshotBytesV5(input: unknown): Uint8Array {
   return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(
     workshopTavernSnapshotSchemaV3.parse(input),
   ));
 }
 
-/** Reads shipped raw V1 and Envelope V2/V3/V4 bytes into the current data shape. */
+/** Reads shipped raw V1 and Envelope V2/V3/V4/V5 bytes into the current data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
 ): WorkshopTavernSnapshotV3 {
@@ -1805,6 +1877,10 @@ const workshopTavernHostMessageEnvelopeSchemaV3 = createEnvelopeSchema(
 );
 
 const workshopTavernHostMessageEnvelopeSchemaV4 = createEnvelopeSchema(
+  4,
+  workshopTavernHostMessageDataSchemaV1,
+);
+const workshopTavernHostMessageEnvelopeSchemaV5 = createEnvelopeSchema(
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   workshopTavernHostMessageDataSchemaV1,
 );
@@ -1817,6 +1893,7 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV2,
     workshopTavernHostMessageEnvelopeSchemaV3,
     workshopTavernHostMessageEnvelopeSchemaV4,
+    workshopTavernHostMessageEnvelopeSchemaV5,
   ]),
   migrate: (persisted) => persisted.data,
 });

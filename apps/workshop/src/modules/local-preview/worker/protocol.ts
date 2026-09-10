@@ -3,7 +3,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  WORKSHOP_TAVERN_READ_LIMITS,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 import {
@@ -76,7 +76,7 @@ const cardBytesSchema = boundedTransferableBytesSchema(
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes,
 );
 const tavernSnapshotBytesSchema = boundedTransferableBytesSchema(
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+  WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
 );
 const releaseDocumentBytesValueSchema = boundedTransferableBytesSchema(
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,

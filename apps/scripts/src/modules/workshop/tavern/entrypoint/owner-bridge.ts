@@ -1,3 +1,4 @@
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
 import {
@@ -8,7 +9,6 @@ import { postTavern, postTavernJson } from '../shared/persistence-http';
 
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
-const SETTINGS_SNAPSHOT_MAX_BYTES = 16 * 1024 * 1024;
 const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
 const WORLD_BOOK_SECONDARY_LOGIC = [
   'and_any',
@@ -34,20 +34,22 @@ const persistedWorldbookNameSchema = z.string()
   .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
 
 const persistedWorldbookNamesResponseSchema = z.object({
-  world_names: z.array(persistedWorldbookNameSchema).max(4_096),
+  world_names: z.array(persistedWorldbookNameSchema)
+    .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
 });
 
 const persistedCharacterBindingSchema = z.object({
   name: z.string().max(1_024),
-  extraBooks: z.array(z.string().max(1_024)).max(256).optional(),
+  extraBooks: z.array(z.string().max(1_024))
+    .max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks).optional(),
 });
 const persistedCharacterBindingsSchema = z.object({
   world_info_settings: z.object({
     world_info: z.object({
-      charLore: z.array(z.unknown()).max(4_096).optional(),
-    }).passthrough(),
-  }).passthrough(),
-}).passthrough();
+      charLore: z.array(z.unknown()).optional(),
+    }),
+  }),
+});
 
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
@@ -1182,10 +1184,6 @@ function projectPersistedAdditionalBindings(
   characterId: string,
 ): readonly string[] {
   if (!isRecord(input) || typeof input.settings !== 'string') {
-    throw new TypeError('SillyTavern settings persistence was not confirmed');
-  }
-  const bytes = new TextEncoder().encode(input.settings).byteLength;
-  if (bytes === 0 || bytes > SETTINGS_SNAPSHOT_MAX_BYTES) {
     throw new TypeError('SillyTavern settings persistence was not confirmed');
   }
   let decoded: unknown;

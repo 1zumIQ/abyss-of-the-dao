@@ -6,7 +6,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-09-10
+> 最近更新：2026-09-11
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -471,10 +471,22 @@ ownership 的副世界书和当前角色 Regex。无关世界书的正文结构�
 宿主桥接的 `getWorldbook(name, { scope: 'ownership' })` 只投影固定名称的控制
 词条，不要求普通条目满足正文／展示排序合同；省略第二参数继续返回完整条目。
 旧桥接忽略可选参数时，新 adapter 仍从完整返回值筛选控制词条，保留旧读取
-能力及其限制。此调用不改变公开 Envelope。扫描名称上限沿用 4096；256 本书
-与 4096 条目限制作用于含控制词条的候选书及控制词条，普通正文不消耗该预算。
+能力及其限制。此调用不改变公开 Envelope。当前扫描名称上限为 16384，最多四本
+并发读取并按名称顺序处理结果；1024 本书与 16384 条目限制作用于含控制词条的
+候选书及控制词条，普通正文不消耗该预算。
 扫描失败不能被解释成未安装。完整条目投影对缺失／null `displayIndex` 使用
 宿主 UID 默认值，保持稳定排序且不写回。
+
+当前角色绑定仅解码 settings 中匹配 avatar 的 charLore 记录，不再把整份全局设置
+纳入快照字节或其他角色记录数配额；当前附加绑定最多 1024 本，重复、非法或未同步
+目标仍拒绝。Tavern 观察快照独立使用 64 MiB、16384 条组合记录、单段 4194304
+UTF-16 代码单元，以及每组 1024 个、每项 16384 代码单元的关键词/trimStrings 上限。
+主世界书、受管内容和当前角色 Regex 优先；全局和预设 Regex 按作用域完整纳入剩余
+记录及 canonical 字节预算，装不下的作用域沿既有 coverage=false 表达未知，不截断。
+Worker 在专用 codec 验证后直接投影，不重复套用上传文件的任意 JSON 节点限制。
+单次宿主读取最多 30 秒，capture/prepare 动作最多 120 秒，apply 最多 300 秒；
+取消与提交结果未知的处理保持。持久 ledger、artifact、写入内容和上传文件的限额
+不因观察容量扩大而改变。详见[读取容量规格](../compose/spec/workshop-tavern-read-capacity.md)。
 
 绑定关系词条与 ledger 词条使用不同的数字 UID；UID 只需在当前书内唯一并由
 adapter 创建后保留，不承担任何 identity。副世界书物理名称由 D-003e 确定，
@@ -487,7 +499,7 @@ adapter 创建后保留，不承担任何 identity。副世界书物理名称由
 > `extra.daoyuanWorkshopEntry` Envelope v1，完整身份仍与安装库存交叉验证。
 > ledger 当前写 Envelope v2、读 v1/v2；其 data 形状不变，v2 阻止旧 Scripts
 > 管理已迁移安装。读取不改名，下一次正常 apply 原位迁移，保留 UID 和当前正文。
-> Regex 保持五段名称。host/snapshot 当前写 Envelope v4，增加有界 ownership 诊断证据，reader 保留历史版本；
+> Regex 保持五段名称。host/snapshot 当前写 Envelope v5，保留 v4 的 ownership 诊断并扩大观察容量，reader 保留历史版本；
 > 先扩展 Workshop reader 再发布 Scripts，旧页面/Worker 需刷新。详见[错误反馈规格](../compose/spec/actionable-error-feedback.md)。
 > 具体生命周期与迁移验收见
 > [可读安装名称规格](../compose/spec/workshop-readable-installed-entry-names.md)。

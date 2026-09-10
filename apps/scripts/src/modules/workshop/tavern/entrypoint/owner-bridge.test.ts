@@ -1454,7 +1454,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }],
     ['invalid names', persistedTavernSettings(['Managed\u0000'])],
     ['too many names', persistedTavernSettings(
-      Array.from({ length: 4_097 }, (_, index) => `Worldbook ${index}`),
+      Array.from({ length: 16_385 }, (_, index) => `Worldbook ${index}`),
     )],
   ] as const)('rejects persisted settings with %s', async (_, responseData) => {
     const source = {

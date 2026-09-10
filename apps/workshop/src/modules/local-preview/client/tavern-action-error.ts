@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  WORKSHOP_TAVERN_READ_LIMITS,
   type WorkshopTavernFailureDiagnosticV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
@@ -84,8 +84,6 @@ const fieldLabels: Record<
   regexes: '角色 Regex',
 };
 
-const textLimitMiB = WORKSHOP_TAVERN_PROTOCOL_LIMITS.text / (1_024 * 1_024);
-
 function formatDiagnostic(
   diagnostic: WorkshopTavernFailureDiagnosticV1 | undefined,
 ): string {
@@ -94,7 +92,7 @@ function formatDiagnostic(
     ? ''
     : `，字段：${fieldLabels[diagnostic.field]}`;
   const reason = diagnostic.reason === 'size-limit-exceeded'
-    ? `，原因：单段文字超过 ${textLimitMiB} MiB 上限`
+    ? `，原因：单段文字长度超过 ${WORKSHOP_TAVERN_READ_LIMITS.text} 个 UTF-16 代码单元上限`
     : '';
   return ` 诊断阶段：${stageLabels[diagnostic.stage]}${field}${reason}。`;
 }

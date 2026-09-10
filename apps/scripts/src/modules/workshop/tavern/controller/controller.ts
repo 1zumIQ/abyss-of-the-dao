@@ -2,8 +2,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  encodeWorkshopTavernSnapshotBytesV4,
+  WORKSHOP_TAVERN_READ_LIMITS,
+  WorkshopTavernSnapshotLimitError,
+  encodeWorkshopTavernSnapshotBytesV5,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
@@ -136,6 +137,7 @@ type CaptureRecord = Readonly<{
   state: CapturedWorkshopTavernState;
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   snapshot: WorkshopTavernSnapshotV3;
+  snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
   expectedRevision: number;
@@ -2375,12 +2377,6 @@ export class WorkshopTavernController {
       throw new TypeError('Workshop Tavern session character changed');
     }
     const regexes = characterRegexCapture.regexes;
-    const globalRegexes = globalRegexCapture.status === 'fulfilled'
-      ? globalRegexCapture.value
-      : Object.freeze([]);
-    const presetRegexes = presetRegexCapture.status === 'fulfilled'
-      ? presetRegexCapture.value
-      : Object.freeze([]);
     const environment = environmentCapture.status === 'fulfilled'
       ? environmentCapture.value.environment
       : unavailableTavernEnvironment();
@@ -2391,38 +2387,18 @@ export class WorkshopTavernController {
           extensions: false,
           regexExecution: false,
         });
-    const externalRegexes = Object.freeze([
-      ...globalRegexes.map((regex) => Object.freeze({
-        scope: 'global' as const,
-        regex,
-      })),
-      ...presetRegexes.map((regex) => Object.freeze({
-        scope: 'preset' as const,
-        regex,
-      })),
-    ]);
-    const projectedEntryCount = worldbooks.reduce(
-      (count, worldbook) => count + worldbook.entries.length,
-      regexes.length + externalRegexes.length,
-    );
-    if (projectedEntryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
-      throw new WorkshopTavernAdapterError({
-        stage: 'content-projection',
-        field: 'snapshot',
-      });
-    }
-    const state: CapturedWorkshopTavernState = Object.freeze({
+    let state: CapturedWorkshopTavernState = Object.freeze({
       ...scan,
       worldbooks: Object.freeze(worldbooks),
       regexes: Object.freeze(regexes),
-      externalRegexes,
+      externalRegexes: Object.freeze([]),
       environment,
       coverage: Object.freeze({
         primaryWorldbook: true,
         managedWorldbooks: true,
         characterRegexes: true,
-        globalRegexes: globalRegexCapture.status === 'fulfilled',
-        presetRegexes: presetRegexCapture.status === 'fulfilled',
+        globalRegexes: false,
+        presetRegexes: false,
         runtime: environmentCoverage.runtime,
         extensions: environmentCoverage.extensions,
         regexExecution: environmentCoverage.regexExecution,
@@ -2458,7 +2434,7 @@ export class WorkshopTavernController {
     }
     const sources = new Map<string, Source>();
     const snapshotId = this.#createOpaqueId();
-    const snapshot = createSnapshotProjection(
+    let snapshot = createSnapshotProjection(
       state,
       ownership.managed,
       snapshotId,
@@ -2466,10 +2442,59 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
+    const requiredEntryCount = snapshot.worldbookEntries.length + snapshot.regexes.length;
+    if (requiredEntryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
+      throw new WorkshopTavernAdapterError({
+        stage: 'content-projection',
+        field: 'snapshot',
+      });
+    }
+    let snapshotBytes: Uint8Array;
+    try {
+      snapshotBytes = encodeWorkshopTavernSnapshotBytesV5(snapshot);
+    } catch (error) {
+      if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;
+      throw new WorkshopTavernAdapterError(
+        { stage: 'content-projection', field: 'snapshot' },
+        { cause: error },
+      );
+    }
+    // Keep optional scopes complete and admit them only after required content.
+    // The snapshot and CAS read set must describe the same captured coverage.
+    for (const [scope, coverageKey, result] of [
+      ['global', 'globalRegexes', globalRegexCapture],
+      ['preset', 'presetRegexes', presetRegexCapture],
+    ] as const) {
+      if (result.status !== 'fulfilled') continue;
+      if (
+        requiredEntryCount + snapshot.externalRegexes.length + result.value.length
+          > WORKSHOP_TAVERN_READ_LIMITS.entries
+      ) continue;
+      const candidate: WorkshopTavernSnapshotV3 = {
+        ...snapshot,
+        externalRegexes: [
+          ...snapshot.externalRegexes,
+          ...result.value.map((regex) => ({ scope, regex })),
+        ],
+        coverage: { ...snapshot.coverage, [coverageKey]: true },
+      };
+      try {
+        snapshotBytes = encodeWorkshopTavernSnapshotBytesV5(candidate);
+        snapshot = candidate;
+      } catch (error) {
+        if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;
+      }
+    }
+    state = Object.freeze({
+      ...state,
+      externalRegexes: Object.freeze(snapshot.externalRegexes),
+      coverage: Object.freeze(snapshot.coverage),
+    });
     return {
       state,
       characterRegexCapture,
       snapshot,
+      snapshotBytes,
       characterId: state.characterId,
       installationId,
       expectedRevision,
@@ -2513,7 +2538,7 @@ export class WorkshopTavernController {
         type: 'snapshot',
         actionId: message.actionId,
         snapshotId: capture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV4(capture.snapshot),
+        snapshotBytes: capture.snapshotBytes,
       });
     } catch (error) {
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -2857,7 +2882,7 @@ export class WorkshopTavernController {
         kind: 'result',
         sourceSnapshotId: prepared.capture.snapshot.snapshotId,
         snapshotId: finalCapture.snapshot.snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytesV4(finalCapture.snapshot),
+        snapshotBytes: finalCapture.snapshotBytes,
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#emit(emit, {

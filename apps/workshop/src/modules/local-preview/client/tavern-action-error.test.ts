@@ -4,6 +4,19 @@ import { presentWorkshopTavernActionError } from './tavern-action-error';
 import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
 
 describe('Tavern action failure presentation', () => {
+  it('reports an observed-text limit in UTF-16 code units without exposing content', () => {
+    const message = presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
+      }));
+
+    expect(message).toContain('4194304 个 UTF-16 代码单元');
+    expect(message).toContain('当前角色 Regex 替换文本');
+    expect(message).not.toContain('MiB');
+  });
+
   it('explains failed runtime security verification without blaming content', () => {
     const message = presentWorkshopTavernActionError('prepare',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {

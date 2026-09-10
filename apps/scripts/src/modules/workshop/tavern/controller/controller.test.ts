@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernHostMessageDataSchemaV1,
   type WorkshopTavernApplyPlanV1,
@@ -1574,6 +1574,95 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  it('preserves required content and the next optional scope when global count exceeds remaining capacity', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      regexes: [builtinRegex(0, 'Required character content')],
+      externalRegexes: [
+        ...Array.from({ length: 16_384 }, (_, index) => ({
+          scope: 'global' as const,
+          regex: { ...builtinRegex(1, 'Global content'), id: `global-${index}` },
+        })),
+        { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
+      ],
+    };
+
+    const snapshot = await capture(createHarness(adapter));
+
+    expect(snapshot.regexes).toMatchObject([
+      { regex: { replaceString: 'Required character content' } },
+    ]);
+    expect(snapshot.externalRegexes).toMatchObject([
+      { scope: 'preset', regex: { replaceString: 'Active preset content' } },
+    ]);
+    expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
+  });
+
+  it('omits a whole optional scope that exceeds canonical byte capacity', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      regexes: [builtinRegex(0, 'Required character content')],
+      externalRegexes: [
+        ...Array.from({ length: 65 }, (_, index) => ({
+          scope: 'global' as const,
+          regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
+        })),
+        { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
+      ],
+    };
+
+    const snapshot = await capture(createHarness(adapter));
+
+    expect(snapshot.regexes).toHaveLength(1);
+    expect(snapshot.externalRegexes).toMatchObject([
+      { scope: 'preset', regex: { replaceString: 'Active preset content' } },
+    ]);
+    expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
+  });
+
+  it('returns a successful apply when new required content displaces optional Regex coverage', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      externalRegexes: Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.entries }, (_, index) => ({
+        scope: 'global' as const,
+        regex: { ...builtinRegex(0, 'External content'), id: `global-${index}` },
+      })),
+    };
+    const harness = createHarness(adapter);
+    const before = await capture(harness);
+    expect(before.coverage.globalRegexes).toBe(true);
+
+    const result = await apply(harness, plan(before.snapshotId), 'apply_capacity_0123456789');
+    const after = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
+
+    expect(result.partial).toBe(false);
+    expect(after.installation?.packages).toHaveLength(1);
+    expect(after.worldbookEntries).toHaveLength(1);
+    expect(after.coverage.globalRegexes).toBe(false);
+    expect(after.externalRegexes).toEqual([]);
+  }, 30_000);
+
+  it('rejects required content above the expanded record capacity without writing', async () => {
+    const adapter = new FakeAdapter();
+    adapter.state = {
+      ...adapter.state,
+      regexes: Array.from({ length: 16_385 }, (_, index) => ({
+        ...builtinRegex(0, 'Required content'), id: `required-${index}`,
+      })),
+    };
+    const harness = createHarness(adapter);
+
+    await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'capture_over_capacity' });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', partial: false, diagnostic: { field: 'snapshot' },
+    });
+    expect(adapter.regexMutations).toEqual([]);
+  });
+
   it('keeps Regex execution unknown when the environment capture fails', async () => {
     const adapter = new FakeAdapter();
     adapter.failEnvironment = true;
@@ -1972,10 +2061,10 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.regexes).toEqual([ordinaryRegex]);
   });
 
-  it('rejects a 257th character Worldbook binding before any Tavern write', async () => {
+  it('rejects a binding above the current character Worldbook capacity before any write', async () => {
     const adapter = new FakeAdapter();
     const existingNames = Array.from(
-      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks },
+      { length: WORKSHOP_TAVERN_READ_LIMITS.worldbooks },
       (_, index) => `Existing ${index + 1}`,
     );
     adapter.state = {
@@ -2011,7 +2100,7 @@ describe('Workshop Tavern controller', () => {
       additional: existingNames,
     });
     expect(adapter.state.worldbooks).toHaveLength(
-      WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks,
+      WORKSHOP_TAVERN_READ_LIMITS.worldbooks,
     );
   });
 

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import {
+  decodeWorkshopTavernSnapshotBytes,
+  encodeWorkshopTavernSnapshotBytesV3,
+  encodeWorkshopTavernSnapshotBytesV5,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
+import {
+  createLocalSnapshotFromVerifiedWorkshopTavern,
+  createLocalSnapshotFromWorkshopTavern,
+} from './tavern-local-snapshot';
 
 const regexId = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -119,6 +127,90 @@ function snapshot() {
 }
 
 describe('Workshop Tavern local snapshot projection', () => {
+  it('records the actual historical transfer bytes after canonical decoding', () => {
+    const bytes = encodeWorkshopTavernSnapshotBytesV3(snapshot());
+    const local = createLocalSnapshotFromVerifiedWorkshopTavern(
+      decodeWorkshopTavernSnapshotBytes(bytes),
+      bytes.byteLength,
+    );
+
+    expect(local.resourceUsage).toEqual({
+      utf8Bytes: bytes.byteLength,
+      worldbookEntries: 1,
+      regexEntries: 1,
+      localEntries: 2,
+    });
+  });
+
+  it('projects a rich 3,500-entry snapshot without applying arbitrary JSON node limits', () => {
+    const input = snapshot();
+    const template = input.worldbookEntries[0]!;
+    input.worldbookEntries = Array.from({ length: 3_500 }, (_, index) => ({
+      ...template,
+      sourceId: `source_rich_${index}`,
+      entry: { ...template.entry, uid: index },
+    }));
+
+    const local = createLocalSnapshotFromWorkshopTavern(input);
+
+    expect(local.projection.worldbooks).toHaveLength(3_500);
+    expect(local.projection.worldbooks[3_499]?.locator?.sourceId).toBe(3_499);
+    expect(local.resourceUsage).toEqual({
+      utf8Bytes: encodeWorkshopTavernSnapshotBytesV5(input).byteLength,
+      worldbookEntries: 3_500,
+      regexEntries: 1,
+      localEntries: 3_501,
+    });
+  });
+
+  it('accepts more than the file-import byte budget through the unknown snapshot entry', () => {
+    const input = snapshot();
+    const template = input.worldbookEntries[0]!;
+    input.worldbookEntries = Array.from({ length: 24 }, (_, index) => ({
+      ...template,
+      sourceId: `source_large_${index}`,
+      entry: { ...template.entry, uid: index, content: '中'.repeat(256 * 1_024) },
+    }));
+
+    const local = createLocalSnapshotFromWorkshopTavern(input);
+
+    expect(local.resourceUsage.utf8Bytes).toBeGreaterThan(16 * 1_024 * 1_024);
+    expect(local.projection.worldbooks).toHaveLength(24);
+    expect(local.projection.worldbooks[23]?.contentIdentity.value).toMatchObject({
+      content: { content: '中'.repeat(256 * 1_024) },
+    });
+  });
+
+  it('rejects an unknown snapshot whose canonical bytes exceed the Tavern budget', () => {
+    const input = snapshot();
+    const template = input.worldbookEntries[0]!;
+    input.worldbookEntries = Array.from({ length: 24 }, (_, index) => ({
+      ...template,
+      sourceId: `source_oversized_${index}`,
+      entry: { ...template.entry, uid: index, content: '中'.repeat(1_024 * 1_024) },
+    }));
+
+    expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrow();
+  });
+
+  it('validates the current text and combined-entry limits on unknown snapshots', () => {
+    const input = snapshot();
+    const template = input.worldbookEntries[0]!;
+    template.entry.content = 'x'.repeat(4 * 1_024 * 1_024);
+    const local = createLocalSnapshotFromWorkshopTavern(input);
+    expect(local.projection.worldbooks[0]?.contentIdentity.value).toMatchObject({
+      content: { content: template.entry.content },
+    });
+
+    template.entry.content = 'body';
+    input.worldbookEntries = Array.from({ length: 16_384 }, (_, index) => ({
+      ...template,
+      sourceId: `source_aggregate_${index}`,
+      entry: { ...template.entry, uid: index },
+    }));
+    expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrow();
+  });
+
   it('keeps every current observable field in identity and compatibility content', () => {
     const local = createLocalSnapshotFromWorkshopTavern(snapshot());
 
