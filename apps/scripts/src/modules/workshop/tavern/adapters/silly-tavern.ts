@@ -1,7 +1,7 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
-  WORKSHOP_TAVERN_OPERATION_TIMEOUTS,
+  WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
@@ -697,7 +697,7 @@ async function withDeadline<Value>(
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error('SillyTavern host operation timed out')),
-          WORKSHOP_TAVERN_OPERATION_TIMEOUTS.host,
+          WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
         );
       }),
     ]);

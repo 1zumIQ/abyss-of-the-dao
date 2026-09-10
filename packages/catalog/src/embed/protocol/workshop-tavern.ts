@@ -64,12 +64,7 @@ export const WORKSHOP_TAVERN_READ_LIMITS = Object.freeze({
   keyword: 16_384,
 } as const);
 
-export const WORKSHOP_TAVERN_OPERATION_TIMEOUTS = Object.freeze({
-  host: 30_000,
-  capture: 120_000,
-  prepare: 120_000,
-  apply: 300_000,
-} as const);
+export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 30_000;
 
 const safeTokenSchema = z.string()
   .min(8)
