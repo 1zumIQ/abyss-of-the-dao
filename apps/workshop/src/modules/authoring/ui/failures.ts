@@ -53,6 +53,7 @@ export class WorkshopAuthoringApiError extends Error {
     readonly code: string,
     message: string,
     readonly failureId: string | null = null,
+    readonly retryAfterMilliseconds: number | null = null,
   ) {
     super(message);
     this.name = 'WorkshopAuthoringApiError';
@@ -96,6 +97,16 @@ export function presentWorkshopAuthoringFailure(
       return '这个作品 ID 已被占用，请换一个后重试。';
     case 'CREATE_REQUEST_CONFLICT':
       return '创建请求与当前输入不一致；请修改输入后重试。';
+    case 'VALIDATION_RATE_LIMITED': {
+      const delay = error.retryAfterMilliseconds;
+      return delay !== null && Number.isSafeInteger(delay) && delay > 0
+        ? `校验请求过于频繁，请在 ${Math.ceil(delay / 1_000)} 秒后再试。`
+        : '校验请求过于频繁，请稍后再试。';
+    }
+    case 'VALIDATION_CAPACITY_EXCEEDED':
+      return '账号已有校验任务正在排队或运行，请等待任务完成后再试。';
+    case 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED':
+      return '账号当前可编辑草稿的校验额度不足，本次操作未完成。请缩减内容，或先提交已通过校验的草稿、删除不再需要的未发布作品；仍无法校验时，请复制诊断信息反馈。';
     case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
       return '账号的未发布内容额度不足；请缩减内容，或先发布或删除其他未发布作品。';
     case 'PRIVATE_BLOB_QUOTA_EXCEEDED':

@@ -885,7 +885,7 @@ describe('Drizzle Workshop validation persistence', () => {
       admitOwnerPreparation(transaction, 8)
     ))).resolves.toEqual({
       ok: false,
-      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      code: 'VALIDATION_RATE_LIMITED',
       retryAfterSeconds: 60,
     });
   });
@@ -935,8 +935,7 @@ describe('Drizzle Workshop validation persistence', () => {
       admitOwnerPreparation(transaction)
     ))).resolves.toEqual({
       ok: false,
-      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
-      retryAfterSeconds: 60,
+      code: 'VALIDATION_SNAPSHOT_QUOTA_EXCEEDED',
     });
     const retained = await testDatabase.database.query<{
       accepted_count: number;
