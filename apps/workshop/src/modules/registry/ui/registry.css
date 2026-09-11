@@ -355,7 +355,24 @@
   height: 0.875em;
 }
 
-/* 安装状态行(hero 与目录卡片的操作区下方):单行弱化文本,瞬态命令反馈也走这里。 */
+/* 保留按钮文字的布局与可访问名,加载动画覆盖其上,不挤动操作区。 */
+.c-pub-install-action {
+  position: relative;
+}
+
+.c-pub-install-action[aria-busy="true"] > :not(.c-pub-install-action__spinner) {
+  opacity: 0;
+}
+
+.c-pub-install-action__spinner {
+  position: absolute;
+  inset: 0;
+  width: 1em;
+  height: 1em;
+  margin: auto;
+}
+
+/* 安装状态行(hero 与目录卡片的操作区下方):方案说明与失败反馈。 */
 .c-pub-action-status {
   margin: 0;
   overflow: hidden;

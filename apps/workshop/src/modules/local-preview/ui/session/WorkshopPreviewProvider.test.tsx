@@ -838,9 +838,9 @@ describe('Workshop preview React session boundary', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '正在更新安装方案',
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: '安装' }))
+      .toHaveAttribute('aria-busy', 'true'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     pendingView.unmount();
 
     render(
@@ -881,16 +881,16 @@ describe('Workshop preview React session boundary', () => {
     const install = screen.getByRole('button', { name: '安装' });
     fireEvent.click(install);
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      '正在更新安装方案',
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: '安装' }))
+      .toHaveAttribute('aria-busy', 'true'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('group', {
       name: 'Session-owned package 安装方案',
     })).toHaveAttribute('aria-busy', 'true');
     expect(install).toBeDisabled();
 
     await act(async () => resolveIntent(READY_STATE));
-    expect(screen.queryByText('正在更新安装方案…')).not.toBeInTheDocument();
+    expect(install).toHaveAttribute('aria-busy', 'false');
     expect(install).toBeEnabled();
   });
 

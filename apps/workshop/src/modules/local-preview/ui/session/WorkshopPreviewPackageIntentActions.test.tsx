@@ -582,7 +582,7 @@ describe('consumer package intent actions', () => {
     expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
   });
 
-  it('keeps controls busy with an explicit pending announcement', () => {
+  it('shows pending feedback on the install button without adding a status row', () => {
     mockedPreview.value = {
       ...mockedPreview.value,
       commandState: {
@@ -593,9 +593,11 @@ describe('consumer package intent actions', () => {
     };
     render(<DirectoryCard interactive />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '正在更新安装方案',
-    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '安装' }))
+      .toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '安装' }))
+      .toHaveAccessibleDescription('正在更新安装方案');
     expect(screen.getByRole('group', {
       name: 'Actions Fixture 安装方案',
     })).toHaveAttribute('aria-busy', 'true');
@@ -603,6 +605,38 @@ describe('consumer package intent actions', () => {
     expect(screen.getByLabelText('固定 Actions Fixture 的版本'))
       .toBeDisabled();
   });
+
+  it.each(['available', 'yanked'] as const)(
+    'keeps the %s release status while its action is busy',
+    (availability) => {
+      mockedPreview.value = {
+        ...mockedPreview.value,
+        selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
+        commandState: {
+          lastIntent: { operation: 'remove' },
+          status: 'pending',
+          successToken: 0,
+        },
+      };
+      render(
+        <ExactReleaseIntentActions
+          packageId={packageId}
+          version="2.0.0"
+          availability={availability}
+          interactive
+        />,
+      );
+
+      const action = screen.getByRole('button', {
+        name: availability === 'available' ? '切换到 v2.0.0' : '卸载',
+      });
+      expect(action).toBeDisabled();
+      expect(action).toHaveAttribute('aria-busy', 'true');
+      expect(action).toHaveAccessibleDescription('正在更新安装方案');
+      expect(screen.getByRole('status')).toHaveTextContent('已安装');
+      expect(screen.getByRole('status')).not.toHaveTextContent('正在更新');
+    },
+  );
 
   it('presents a failed command and retries its intent', async () => {
     const lastIntent = { operation: 'add-unlocked' };
