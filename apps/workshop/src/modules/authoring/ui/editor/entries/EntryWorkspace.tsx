@@ -470,6 +470,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     replaceEntryUrlParam(null);
   }
 
+  const operationError = message ?? (entryListStale ? null : listController.snapshot.message);
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
@@ -507,9 +508,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           ) : null}
           <FeedbackStatus
             className="w-0 flex-1"
-            label={message ? '条目操作' : notice?.kind === 'import' ? '导入结果' : '条目操作结果'}
-            message={message ?? notice?.message ?? listController.snapshot.message}
-            tone={message ? 'error' : entryListStale ? 'warning' : listController.snapshot.message ? 'error' : 'success'}
+            label={operationError ? '条目操作' : notice?.kind === 'import' ? '导入结果' : '条目操作结果'}
+            message={operationError ?? notice?.message ?? listController.snapshot.message}
+            tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
           />
         </div>
       </header>

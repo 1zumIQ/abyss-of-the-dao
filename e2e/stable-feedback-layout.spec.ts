@@ -84,6 +84,69 @@ for (const width of [1440, 390]) {
       expect(errors).toEqual([]);
     });
 
+    for (const kind of ['character', 'package'] as const) {
+      test(`opened ${kind} help wraps a legal unbroken value without moving controls`, async ({ page }) => {
+        await page.goto(`${server.origin}/${kind}`);
+        const input = page.getByRole('textbox', { name: kind === 'character' ? '角色名称' : '作品ID', exact: true });
+        const submit = page.getByRole('button', { name: kind === 'character' ? '开始创作' : '创建 MOD', exact: true });
+        const value = 'a'.repeat(kind === 'character' ? 100 : 64);
+        await input.fill(value);
+        await input.press('Tab');
+        await expect(input).toHaveValue(value);
+        await expect(input).toHaveAttribute('aria-invalid', 'false');
+        await settle(page);
+        const originalInput = await bounds(input);
+        const originalButton = await bounds(submit);
+        const helpLabel = kind === 'character' ? '角色作品标题说明' : '作品编号说明';
+        const help = page.getByRole('button', { name: `查看${helpLabel}`, exact: true });
+        await help.click();
+        const details = page.getByRole('dialog', { name: helpLabel, exact: true });
+        await expect(details).toContainText(value);
+        await settle(page);
+        await screenshot(page, `help-long-${kind}`, width);
+        const contentWidth = await details.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+        expect(contentWidth.scroll).toBeLessThanOrEqual(contentWidth.client);
+        const detailBounds = await bounds(details);
+        expect(detailBounds.x).toBeGreaterThanOrEqual(0);
+        // Radix rounds position to device pixels; allow a fractional CSS pixel at the edge.
+        expect(detailBounds.x + detailBounds.width).toBeLessThanOrEqual(width + 1);
+        expect(detailBounds.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+        await unchanged(input, originalInput);
+        await unchanged(submit, originalButton);
+        await noHorizontalOverflow(page);
+        await page.keyboard.press('Escape');
+        await expect(help).toBeFocused();
+      });
+    }
+
+    test('long shared help remains bounded and scrolls internally', async ({ page }) => {
+      await page.goto(`${server.origin}/long-help`);
+      const help = page.getByRole('button', { name: '查看完整帮助说明', exact: true });
+      await expect(help).toBeVisible();
+      await settle(page);
+      const originalButton = await bounds(help);
+      await help.click();
+      const details = page.getByRole('dialog', { name: '完整帮助说明', exact: true });
+      await expect(details).toBeVisible();
+      await settle(page);
+      const detailBounds = await bounds(details);
+      await screenshot(page, 'help-long-scroll', width);
+      expect(detailBounds.y).toBeGreaterThanOrEqual(0);
+      expect(detailBounds.y + detailBounds.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      const scroll = await details.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+        return { top: element.scrollTop, height: element.clientHeight, total: element.scrollHeight };
+      });
+      expect(scroll.total).toBeGreaterThan(scroll.height);
+      expect(scroll.top).toBeGreaterThan(0);
+      await expect(details.getByText('第 80 段：', { exact: false })).toBeInViewport();
+      await screenshot(page, 'help-long-scroll-end', width);
+      await unchanged(help, originalButton);
+      await noHorizontalOverflow(page);
+      await page.keyboard.press('Escape');
+      await expect(help).toBeFocused();
+    });
+
     test('input errors expose accessible pointer and keyboard details without shifting', async ({ page }) => {
       await page.goto(`${server.origin}/character`);
       const input = page.getByRole('textbox', { name: '角色名称', exact: true });
