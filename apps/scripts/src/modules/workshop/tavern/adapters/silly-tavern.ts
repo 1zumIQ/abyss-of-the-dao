@@ -796,14 +796,14 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
           field: 'worldbook-bindings',
         });
       }
-      const retainedEmptyNames = new Set(uniqueNames.filter((name) => (
+      const candidateNames = uniqueNames.filter((name) => (
         bindings.additional.includes(name)
         || name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-      )));
-      const duplicateNames = new Set(names.filter((name, index) => (
-        names.indexOf(name) !== index
-      )));
-      if ([...duplicateNames].some((name) => retainedEmptyNames.has(name))) {
+      ));
+      const candidateNameSet = new Set(candidateNames);
+      if (names.some((name, index) => (
+        candidateNameSet.has(name) && names.indexOf(name) !== index
+      ))) {
         throw new WorkshopTavernAdapterError({
           stage: 'ownership-scan',
           field: 'worldbook-names',
@@ -813,10 +813,10 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
       let entryCount = 0;
       let controlWorldbookCount = 0;
       const ownershipWorldbooks: WorkshopTavernOwnershipWorldbookScan[] = [];
-      for (let offset = 0; offset < uniqueNames.length; offset += OWNERSHIP_READ_CONCURRENCY) {
+      for (let offset = 0; offset < candidateNames.length; offset += OWNERSHIP_READ_CONCURRENCY) {
         // Settle a bounded batch before consuming results in discovery order.
         // A later fast failure must not hide earlier ownership evidence/errors.
-        const batch = await Promise.allSettled(uniqueNames
+        const batch = await Promise.allSettled(candidateNames
           .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
           .map(async (name) => ({
             name,
@@ -841,17 +841,12 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
           }
           if (rawControls.length > 0) {
             controlWorldbookCount += 1;
-            if (
-              controlWorldbookCount > WORKSHOP_TAVERN_READ_LIMITS.worldbooks
-              || duplicateNames.has(name)
-            ) {
+            if (controlWorldbookCount > WORKSHOP_TAVERN_READ_LIMITS.worldbooks) {
               throw new WorkshopTavernAdapterError({
                 stage: 'ownership-scan',
                 field: 'worldbook-names',
               });
             }
-          } else if (!retainedEmptyNames.has(name)) {
-            continue;
           }
           const controls: WorkshopTavernControlEntryScan[] = [];
           for (const rawEntry of rawControls) {
