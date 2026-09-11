@@ -1,5 +1,7 @@
 'use client';
 
+import { FeedbackHint } from '@daoyuan/ui/feedback';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
@@ -587,8 +589,8 @@ export function AssetStylesWorkspace({
             上传图片供条目与 README 引用；CSS 控制最终展示样式。
           </WorkshopHelpHint>
         </div>
+        <FeedbackHint label="图片与样式" message={workspaceMessage} />
       </header>
-      {workspaceMessage ? <p className="c-assets-message c-assets-message--error" role="alert">{workspaceMessage}</p> : null}
 
       <section className="c-panel" aria-labelledby="asset-upload-title">
         <div className="c-panel__head">

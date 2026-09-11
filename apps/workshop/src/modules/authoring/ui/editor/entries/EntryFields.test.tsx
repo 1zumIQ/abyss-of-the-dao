@@ -347,7 +347,9 @@ describe('WorldbookFields Draft numeric input', () => {
 
     fireEvent.blur(input);
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('请输入整数。')).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription('请输入整数。');
+    fireEvent.click(screen.getByRole('button', { name: '查看插入顺序错误' }));
+    expect(screen.getByRole('dialog', { name: '插入顺序错误' })).toHaveTextContent('请输入整数。');
 
     fireEvent.change(input, { target: { value: '12' } });
     expect(current.insertion_order).toBe('12');

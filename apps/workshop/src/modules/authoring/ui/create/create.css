@@ -55,18 +55,13 @@
   gap: var(--space-4);
 }
 
-.c-inline-message {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.c-inline-message--error {
-  color: var(--error);
-}
-
-.c-inline-message--warning {
-  color: var(--warning);
+.c-package-create-form__actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 @media (max-width: 40rem) {
@@ -75,7 +70,12 @@
     flex-direction: column;
   }
 
-  .c-package-create-form__footer [data-slot="button"] {
+  .c-package-create-form__actions {
     width: 100%;
+  }
+
+  .c-package-create-form__actions > button[type="submit"] {
+    min-width: 0;
+    flex: 1;
   }
 }

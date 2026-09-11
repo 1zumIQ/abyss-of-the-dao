@@ -67,6 +67,26 @@ describe('BasicInformationForm package tags', () => {
     });
   });
 
+  it('associates invalid version feedback and keeps autosaving the entered draft', async () => {
+    render(
+      <DraftEditorProvider draftId={draftId} revision={initial.revision}>
+        <BasicInformationForm editable initial={initial} initialAssets={initialAssets} />
+      </DraftEditorProvider>,
+    );
+    await act(async () => undefined);
+    const input = screen.getByRole('textbox', { name: '版本号' });
+    fireEvent.change(input, { target: { value: 'v1' } });
+    fireEvent.blur(input);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('请输入不带前缀的三段版本号。');
+    fireEvent.click(screen.getByRole('button', { name: '查看版本号错误' }));
+    expect(screen.getByRole('dialog', { name: '版本号错误' })).toHaveTextContent('三段版本号');
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
+      version: 'v1', displayName: 'Snow', summary: 'A package', tags: [],
+    });
+  });
+
   it('autosaves selected tags in catalog order with the current revision', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={initial.revision}>

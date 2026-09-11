@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { useState } from 'react';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
@@ -40,14 +41,22 @@ export function PackageCoverControl({
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const cover = controller.snapshot.value.find(
     (asset) => asset.path === WORKSHOP_COVER_ASSET_PATH,
   ) ?? null;
+
+  const statusMessage = controller.snapshot.message
+    ? message && messageTone === 'success'
+      ? `${message} ${controller.snapshot.message}`
+      : controller.snapshot.message
+    : message;
 
   async function uploadCover(
     file: File,
     onProgress: (percentage: number) => void,
   ): Promise<void> {
+    setMessage(null);
     await controller.structural(async (expectedRevision) => {
       const outcome = await uploadAndAttachImage({
         file,
@@ -64,6 +73,7 @@ export function PackageCoverControl({
       });
       return { revision: outcome.attached.revision };
     });
+    setMessageTone('success');
     setMessage('封面已更新。');
   }
 
@@ -81,8 +91,10 @@ export function PackageCoverControl({
         return { revision: result.revision };
       });
       setRemoveOpen(false);
+      setMessageTone('success');
       setMessage('显式封面已移除，公开目录将使用回退规则。');
     } catch (error) {
+      setMessageTone('error');
       setMessage(presentWorkshopAuthoringFailure(error, '无法移除封面'));
     } finally {
       setRemoving(false);
@@ -99,6 +111,12 @@ export function PackageCoverControl({
             <p>没有设置封面时，公开目录会使用第一张作品图片；没有图片时显示作品名称。</p>
           </WorkshopHelpHint>
         </div>
+        <FeedbackStatus
+          className="w-0 flex-1"
+          label="作品封面操作"
+          message={statusMessage}
+          tone={controller.snapshot.message ? 'error' : messageTone}
+        />
       </div>
       <div className={`c-basic-cover__body${cover ? '' : ' c-basic-cover__body--empty'}`}>
         <div className="c-basic-cover__preview">
@@ -150,11 +168,6 @@ export function PackageCoverControl({
           />
         </div>
       </div>
-      {message || controller.snapshot.message ? (
-        <p className="c-basic-cover__message" role="status">
-          {message ?? controller.snapshot.message}
-        </p>
-      ) : null}
 
       <ConfirmDialog
         open={removeOpen}

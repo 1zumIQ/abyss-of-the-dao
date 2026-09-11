@@ -1,8 +1,11 @@
 'use client';
 
+import { FeedbackStatus, InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput } from '@daoyuan/ui/input-group';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
@@ -415,6 +418,10 @@ export function RelationsEditor({
     controller.update({ ...value, [relationKind]: next });
   }
 
+  const customRangeError = customRange.length > 0 && !isValidRelationRange(customRange)
+    ? '请输入 semver 可以解析的范围。'
+    : null;
+
   const addForm = addingKind === null ? null : (
     <div className="c-relations-add" id={`relation-add-${addingKind}`}>
       <Field className="c-relations-add__search">
@@ -433,29 +440,41 @@ export function RelationsEditor({
             }
           }}
         >
-          <Input
-            aria-autocomplete="list"
-            aria-controls={RELATION_SEARCH_RESULTS_ID}
-            aria-expanded={searchResultsVisible}
-            aria-haspopup="listbox"
-            autoComplete="off"
-            disabled={!editable}
-            id="relation-search"
-            onChange={(event) => {
-              const nextQuery = event.currentTarget.value;
-              setQuery(nextQuery);
-              setSelected(null);
-              setResultsOpen(nextQuery.trim().length >= 2);
-            }}
-            onFocus={() => {
-              if (results.length > 0) setResultsOpen(true);
-            }}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="作品名称或编号"
-            ref={searchInputRef}
-            role="combobox"
-            value={query}
-          />
+          <InputFeedback
+            label="公开目录搜索"
+            message={searchMessage}
+            descriptionId="relation-search-error"
+            details={(
+              <Button onClick={() => { void searchState.mutate().catch(() => undefined); }} size="sm" type="button" variant="ghost">
+                重试搜索
+              </Button>
+            )}
+          >
+            <InputGroupInput
+              aria-describedby={searchMessage ? 'relation-search-error' : undefined}
+              aria-autocomplete="list"
+              aria-controls={RELATION_SEARCH_RESULTS_ID}
+              aria-expanded={searchResultsVisible}
+              aria-haspopup="listbox"
+              autoComplete="off"
+              disabled={!editable}
+              id="relation-search"
+              onChange={(event) => {
+                const nextQuery = event.currentTarget.value;
+                setQuery(nextQuery);
+                setSelected(null);
+                setResultsOpen(nextQuery.trim().length >= 2);
+              }}
+              onFocus={() => {
+                if (results.length > 0) setResultsOpen(true);
+              }}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="作品名称或编号"
+              ref={searchInputRef}
+              role="combobox"
+              value={query}
+            />
+          </InputFeedback>
           {searchResultsVisible ? (
             <div
               aria-label="公开目录搜索结果"
@@ -485,10 +504,15 @@ export function RelationsEditor({
             </div>
           ) : null}
         </div>
-        {searching ? <FieldDescription role="status">正在搜索…</FieldDescription> : null}
-        {!searching && !searchMessage && normalizedQuery.length >= 2 && results.length === 0 ? (
-          <FieldDescription role="status">没有找到匹配的已发布作品或组件，请尝试其他名称或编号。</FieldDescription>
-        ) : null}
+        <FeedbackStatus
+          label="公开目录搜索"
+          tone="info"
+          message={searching
+            ? '正在搜索…'
+            : !searchMessage && normalizedQuery.length >= 2 && results.length === 0
+              ? '没有找到匹配的已发布作品或组件，请尝试其他名称或编号。'
+              : null}
+        />
       </Field>
       {selected ? (
         <div className="c-relations-add__selection">
@@ -534,35 +558,31 @@ export function RelationsEditor({
             </Field>
           ) : null}
           {mode === 'custom' ? (
-            <Field data-invalid={customRange.length > 0 && !isValidRelationRange(customRange)}>
+            <Field data-invalid={customRangeError !== null}>
               <FieldLabel htmlFor="relation-range">适用版本范围</FieldLabel>
-              <Input
-                aria-invalid={customRange.length > 0 && !isValidRelationRange(customRange)}
-                autoCapitalize="none"
-                disabled={!editable}
-                id="relation-range"
-                onChange={(event) => setCustomRange(event.currentTarget.value)}
-                placeholder=">=1.0.0 <2.0.0"
-                spellCheck={false}
-                value={customRange}
-              />
-              {customRange.length > 0 && !isValidRelationRange(customRange) ? (
-                <FieldError>请输入 semver 可以解析的范围。</FieldError>
-              ) : null}
+              <InputFeedback
+                label="适用版本范围"
+                message={customRangeError}
+                descriptionId="relation-range-error"
+              >
+                <InputGroupInput
+                  aria-invalid={customRangeError !== null}
+                  aria-describedby={customRangeError !== null ? 'relation-range-error' : undefined}
+                  autoCapitalize="none"
+                  disabled={!editable}
+                  id="relation-range"
+                  onChange={(event) => setCustomRange(event.currentTarget.value)}
+                  placeholder=">=1.0.0 <2.0.0"
+                  spellCheck={false}
+                  value={customRange}
+                />
+              </InputFeedback>
             </Field>
           ) : (
             <p className="c-relations-add__candidate">
               将保存为 <code>{candidateRange}</code>
             </p>
           )}
-        </div>
-      ) : null}
-      {searchMessage ? (
-        <div>
-          <p className="c-relations-error" role="alert">{searchMessage}</p>
-          <Button onClick={() => { void searchState.mutate().catch(() => undefined); }} size="sm" type="button" variant="ghost">
-            重试搜索
-          </Button>
         </div>
       ) : null}
       <div className="c-relations-add__actions">

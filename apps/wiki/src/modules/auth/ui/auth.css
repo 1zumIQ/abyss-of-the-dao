@@ -242,25 +242,8 @@
   height: 1.125rem;
 }
 
-.c-auth-dialog__content--prompt :is(.c-auth-error, .c-auth-notice) {
+.c-auth-prompt__feedback {
   width: 100%;
-  padding-inline: 0.125rem;
-  text-align: left;
-}
-
-.c-auth-error {
-  --auth-error-color: var(--red);
-  margin: 0;
-  color: var(--auth-error-color);
-  font-size: 0.8rem;
-  line-height: 1.55;
-}
-
-.c-auth-notice {
-  margin: 0;
-  color: var(--jade);
-  font-size: 0.8rem;
-  line-height: 1.55;
 }
 
 .c-auth-loading {

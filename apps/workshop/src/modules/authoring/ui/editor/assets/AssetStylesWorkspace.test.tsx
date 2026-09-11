@@ -50,6 +50,20 @@ describe('AssetStylesWorkspace style ordering', () => {
     vi.useRealTimers();
   });
 
+  it('exposes reorder failure and restores the saved order', async () => {
+    api.reorderStyles.mockRejectedValue(new Error('Offline'));
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
+      </DraftEditorProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '下移 assets/a.css' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '查看图片与样式错误' })); });
+    expect(screen.getByRole('dialog', { name: '图片与样式错误' })).toHaveTextContent('已还原');
+    expect(screen.getByRole('button', { name: '上移 assets/a.css' })).toBeDisabled();
+  });
+
   it('saves only the final CSS order ten seconds after the latest move', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={1}>

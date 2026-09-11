@@ -117,6 +117,9 @@ describe('PackageCreateForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
 
+    const feedbackButton = await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? '查看作品ID错误' : '查看作品创建错误' });
+    if (code === 'PACKAGE_SLUG_CONFLICT') expect(screen.getByRole('textbox', { name: '作品ID' })).toHaveFocus();
+    fireEvent.click(feedbackButton);
     const diagnostic = await screen.findByText(new RegExp(failureId, 'u'));
     expect(diagnostic).toHaveTextContent(code);
     expect(diagnostic).not.toHaveTextContent('private conflict detail');
@@ -124,7 +127,6 @@ describe('PackageCreateForm', () => {
     const slugInput = screen.getByRole('textbox', { name: '作品ID' });
     expect(slugInput).toHaveValue('snowpack');
     if (code === 'PACKAGE_SLUG_CONFLICT') {
-      expect(slugInput).toHaveFocus();
       expect(slugInput).toHaveAccessibleDescription(/已被占用/u);
     }
     expect(navigation.push).not.toHaveBeenCalled();
@@ -132,6 +134,7 @@ describe('PackageCreateForm', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建 MOD' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(fetchMock.mock.calls[0]?.[1]?.body);
+    fireEvent.click(await screen.findByRole('button', { name: code === 'PACKAGE_SLUG_CONFLICT' ? '查看作品ID错误' : '查看作品创建错误' }));
     await screen.findByText(new RegExp(failureId, 'u'));
 
     fireEvent.change(slugInput, { target: { value: 'snowpack_next' } });

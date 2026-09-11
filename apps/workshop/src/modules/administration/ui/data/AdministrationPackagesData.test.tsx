@@ -55,7 +55,7 @@ describe('AdministrationPackagesData stale revalidation state', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '当前显示的是上次成功读取的数据',
+      /操作已暂停/u,
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('refresh unavailable');
     expect(screen.getByRole('button', { name: '下架内容包' })).toBeDisabled();

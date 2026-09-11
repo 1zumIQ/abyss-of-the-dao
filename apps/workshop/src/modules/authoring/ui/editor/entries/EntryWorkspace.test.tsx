@@ -391,8 +391,8 @@ describe('EntryWorkspace bulk deletion', () => {
     await user.click(screen.getByRole('checkbox', { name: '选择 A' }));
     await user.click(screen.getByRole('button', { name: '删除所选（1）' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除 1 个条目' }));
-    await waitFor(() => expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('删除已完成'));
-    expect(screen.getByRole('status', { name: '条目操作结果' })).toHaveTextContent('重新载入');
+    await waitFor(() => expect(screen.getByRole('alert', { name: '条目操作结果' })).toHaveTextContent('删除已完成'));
+    expect(screen.getByRole('alert', { name: '条目操作结果' })).toHaveTextContent('重新载入');
     expect(screen.getByRole('button', { name: '批量选择' })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: '新条目名称' })).toBeDisabled();
     expect(api.deleteEntries).toHaveBeenCalledTimes(1);
@@ -1010,9 +1010,9 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.click(screen.getByRole('button', { name: '追加 1 个条目' }));
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.getByRole('status', { name: '导入结果' }))
+    await waitFor(() => expect(screen.getByRole('alert', { name: '导入结果' }))
       .toHaveTextContent('导入已提交'));
-    expect(screen.getByRole('status', { name: '导入结果' }))
+    expect(screen.getByRole('alert', { name: '导入结果' }))
       .toHaveTextContent('列表刷新失败');
     expect(screen.getByTestId('coordinator')).toHaveAttribute('data-blocked', 'true');
     expect(entrySelectionButton('A')).toBeDisabled();
