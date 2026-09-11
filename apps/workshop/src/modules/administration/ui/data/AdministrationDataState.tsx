@@ -23,6 +23,7 @@ export function AdministrationStaleData({
 }>) {
   return (
     <WorkshopStaleData
+      active={Boolean(error)}
       error={error}
       description="本次刷新失败。为避免基于过期状态操作，所有管理表单已暂停。"
       legend="过期管理数据；操作已暂停"

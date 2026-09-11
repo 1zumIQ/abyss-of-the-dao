@@ -48,9 +48,10 @@ function DashboardPackageThumbnail({
 
 export interface DashboardPackageRowProps {
   item: WorkshopAuthoringDashboardPackageV1;
+  actionsDisabled?: boolean;
 }
 
-export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
+export function DashboardPackageRow({ item, actionsDisabled = false }: DashboardPackageRowProps) {
   return (
     <div
       className={item.stage === 'rejected'
@@ -126,7 +127,7 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
           <strong>{item.latestRelease ? `v${item.latestRelease.version}` : '未发布'}</strong>
         </div>
       </div>
-      <DashboardPackageActions item={item} />
+      <DashboardPackageActions disabled={actionsDisabled} item={item} />
     </div>
   );
 }

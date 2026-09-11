@@ -1,8 +1,10 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
-import { Input } from '@daoyuan/ui/input';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
+import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput } from '@daoyuan/ui/input-group';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { useState, type FormEvent } from 'react';
 
 import { quickCharacterNameSchema, quickCharacterTitle } from '@/modules/authoring/domain/quick-character-contracts';
@@ -49,31 +51,37 @@ export function CharacterCreateForm() {
     <form className="c-package-create-form" noValidate onSubmit={(event) => void submit(event)}>
       <FieldGroup>
         <Field data-invalid={invalid}>
-          <FieldLabel htmlFor="quick-character-name">角色名称</FieldLabel>
-          <Input
-            id="quick-character-name"
-            value={name}
-            autoFocus
-            autoComplete="off"
-            disabled={pending}
-            maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? 'quick-character-name-error' : undefined}
-            placeholder="填写角色姓名"
-            onBlur={() => setTouched(true)}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
+          <div className="flex items-center gap-2">
+            <FieldLabel htmlFor="quick-character-name">角色名称</FieldLabel>
+            <WorkshopHelpHint label="角色作品标题" size="compact">
+              {result.success ? `作品标题：${quickCharacterTitle(result.data)}` : '作品标题会根据角色名称自动生成，之后可以修改。'}
+            </WorkshopHelpHint>
+          </div>
+          <InputFeedback label="角色名称" message={invalid ? '请输入有效的角色姓名，不使用冒号或下划线，名称不要过长。' : null} descriptionId="quick-character-name-error">
+            <InputGroupInput
+              id="quick-character-name"
+              value={name}
+              autoFocus
+              autoComplete="off"
+              disabled={pending}
+              maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+              aria-invalid={invalid}
+              aria-describedby={invalid ? 'quick-character-name-error' : undefined}
+              placeholder="填写角色姓名"
+              onBlur={() => setTouched(true)}
+              onChange={(event) => setName(event.currentTarget.value)}
+            />
+          </InputFeedback>
           <FieldDescription>直接填写姓名，不使用冒号或下划线。之后可以继续修改。</FieldDescription>
-          {invalid ? <FieldError id="quick-character-name-error">请输入有效的角色姓名，不使用冒号或下划线，名称不要过长。</FieldError> : null}
-          {result.success ? <FieldDescription>作品标题：{quickCharacterTitle(result.data)}</FieldDescription> : null}
         </Field>
       </FieldGroup>
       <div className="c-package-create-form__footer">
         <p>接下来填写角色内容、简介和图片，完成后提交审核。</p>
-        <Button type="submit" size="lg" disabled={pending}>{pending ? '正在创建…' : '开始创作'}</Button>
+        <div className="c-package-create-form__actions">
+          <Button type="submit" size="lg" disabled={pending}>{pending ? '正在创建…' : '开始创作'}</Button>
+          <FeedbackHint label="角色创建" message={message}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_character" /> : null}</FeedbackHint>
+        </div>
       </div>
-      {message ? <p className="c-inline-message c-inline-message--error" role="alert">{message}</p> : null}
-      {failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_character" /> : null}
     </form>
   );
 }

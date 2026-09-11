@@ -1,5 +1,7 @@
 'use client';
 
+import { FeedbackHint } from '@daoyuan/ui/feedback';
+
 import { Button } from '@daoyuan/ui/button';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -150,6 +152,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
             展示在公开页的作品说明，支持 Markdown。
           </WorkshopHelpHint>
         </div>
+        <FeedbackHint label="README 保存" message={controller.snapshot.message} />
       </header>
       <div className="c-readme__toolbar">
         <MarkdownViewTabs
@@ -207,7 +210,6 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
           {readmeIssues.map((issue) => <li key={issue.id}>{issue.message}</li>)}
         </ul>
       ) : null}
-      {controller.snapshot.message ? <p className="c-readme__message" role="alert">{controller.snapshot.message}</p> : null}
     </section>
   );
 }

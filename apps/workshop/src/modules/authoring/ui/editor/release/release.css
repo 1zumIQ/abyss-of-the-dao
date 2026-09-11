@@ -349,27 +349,6 @@
   min-width: 0;
 }
 
-/* 操作结果通知消息槽 */
-.c-release-card__message {
-  min-width: 0;
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.c-release-card__message:empty {
-  display: none;
-}
-
-.c-release-card__message[data-tone="error"] {
-  color: var(--error);
-}
-
-.c-release-card__message[data-tone="success"] {
-  color: var(--success);
-}
-
 /* ---- 完整校验专属次级信息 ---- */
 .c-release-validation__body {
   display: grid;

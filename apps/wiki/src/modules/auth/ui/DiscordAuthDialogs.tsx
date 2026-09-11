@@ -6,6 +6,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   type AuthPromptState,
 } from '@daoyuan/auth/contracts';
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import {
   useState,
@@ -129,8 +130,14 @@ export function AuthPromptDialog({
           <DialogTitle>{title}</DialogTitle>
         </div>
         <DiscordDisclosure />
-        {state.notice ? <p className="c-auth-notice" role="status">{state.notice}</p> : null}
-        {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
+        <FeedbackStatus
+          className="c-auth-prompt__feedback"
+          label="登录"
+          message={state.error || state.notice}
+          tone={state.error ? 'error' : 'info'}
+        >
+          {state.error && state.notice ? <p>{state.notice}</p> : null}
+        </FeedbackStatus>
         {state.open && continuation ? (
           <button
             type="button"

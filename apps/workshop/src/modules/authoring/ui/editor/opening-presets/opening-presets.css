@@ -51,17 +51,11 @@
   justify-content: flex-end;
 }
 
-.c-opening-workspace__notice {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+.c-opening-workspace__feedback {
+  flex: 1 1 2rem;
+  min-width: 2rem;
 }
 
-.c-opening-workspace__notice:empty {
-  display: none;
-}
-
-.c-opening-workspace__error,
 .c-opening-preview__issues {
   padding: var(--space-3);
   border-radius: var(--radius-sm);

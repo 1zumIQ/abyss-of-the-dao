@@ -79,6 +79,32 @@
   border: 0;
 }
 
+.c-workshop-stale-data__status {
+  display: inline-flex;
+  min-width: 0;
+  inline-size: min(100%, 9rem);
+  height: 2rem;
+  vertical-align: middle;
+  justify-self: end;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+}
+
+.c-workshop-stale-data__status > :first-child {
+  flex: 1;
+  padding-inline-end: 0.375rem;
+}
+
+.c-workshop-stale-data__retry {
+  display: inline-flex;
+  inline-size: 2.75rem;
+  block-size: 2rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (max-width: 40rem) {
   .c-workshop-notice {
     grid-template-columns: auto minmax(0, 1fr);

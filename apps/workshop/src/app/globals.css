@@ -282,7 +282,7 @@ pre {
   background: var(--gold-bright);
 }
 
-:focus-visible {
+:focus-visible:not([data-slot="input-group-control"]) {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.1875rem;
 }
@@ -293,7 +293,9 @@ pre {
     background: Canvas;
   }
 
-  :focus-visible {
-    outline-color: Highlight;
+  :focus-visible:not([data-slot="input-group-control"]),
+  [data-slot="input-group"]:has(> [data-slot="input-group-control"]:focus-visible) {
+    outline: 0.125rem solid Highlight;
+    outline-offset: 0.1875rem;
   }
 }

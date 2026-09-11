@@ -33,14 +33,12 @@ export function AdministrationCardManifestData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        state.error ? (
-          <AdministrationStaleData
-            error={state.error}
-            reset={() => { void state.mutate(); }}
-          >
-            <CardManifestCatalog view={state.data} />
-          </AdministrationStaleData>
-        ) : <CardManifestCatalog view={state.data} />
+        <AdministrationStaleData
+          error={state.error}
+          reset={() => { void state.mutate(); }}
+        >
+          <CardManifestCatalog view={state.data} />
+        </AdministrationStaleData>
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

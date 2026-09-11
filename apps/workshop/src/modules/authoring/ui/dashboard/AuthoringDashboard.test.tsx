@@ -285,6 +285,26 @@ describe('AuthoringDashboard', () => {
       .toBeInTheDocument();
   });
 
+  it('closes a portaled delete confirmation when stale and keeps it closed on recovery', async () => {
+    const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
+    const view = render(<AuthoringDashboard dashboard={dashboard} />);
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索作品' }), { target: { value: '雪景' } });
+    fireEvent.pointerDown(screen.getByRole('button', { name: '雪景增强 的更多操作' }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除作品' }));
+    await flushPendingUpdates();
+    expect(screen.getByRole('button', { name: '确认删除' })).toBeEnabled();
+    view.rerender(<AuthoringDashboard actionsDisabled dashboard={dashboard} />);
+    await flushPendingUpdates();
+    expect(screen.queryByRole('button', { name: '确认删除' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '雪景增强 的更多操作' })).toBeDisabled();
+    view.rerender(<AuthoringDashboard dashboard={dashboard} />);
+    await flushPendingUpdates();
+    expect(screen.queryByRole('button', { name: '确认删除' })).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: '搜索作品' })).toHaveValue('雪景');
+    expect(packageApi.deleteUnpublishedPackage).not.toHaveBeenCalled();
+  });
+
   it('uses client navigation for the primary package action', () => {
     render(
       <AuthoringDashboard

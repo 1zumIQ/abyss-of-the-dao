@@ -1,5 +1,7 @@
 'use client';
 
+import { FeedbackHint } from '@daoyuan/ui/feedback';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
@@ -201,6 +203,7 @@ export function EntryEditor({
             <p className="c-entries-editor__id">条目 ID <code className="c-mono">{initial.entryId}</code></p>
           </div>
           <div className="c-entries-editor__actions">
+            <FeedbackHint label="条目保存" message={controller.snapshot.message} />
             {entry.type === 'worldbook' ? (
               <Button
                 type="button"
@@ -243,7 +246,12 @@ export function EntryEditor({
             </Button>
           </div>
         </header>
-      ) : <h3 id="entry-editor-title">角色内容</h3>}
+      ) : (
+        <div className="c-entries-editor__title-row">
+          <h3 id="entry-editor-title">角色内容</h3>
+          <FeedbackHint label="角色内容保存" message={controller.snapshot.message} />
+        </div>
+      )}
 
       {authoritativeIssues.length > 0 || localIssues.length > 0 ? (
         <WorkshopNotice
@@ -350,7 +358,6 @@ export function EntryEditor({
           <pre className="c-mono">{JSON.stringify(entry, null, 2)}</pre>
         </details>
       ) : null}
-      {controller.snapshot.message ? <p role="alert" className="c-entries-alert">{controller.snapshot.message}</p> : null}
 
       {variant === 'full' ? <ConfirmDialog
         open={deleteOpen}

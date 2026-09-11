@@ -60,9 +60,10 @@ export function authoringDashboardRefreshInterval(
 
 export interface AuthoringDashboardProps {
   dashboard: WorkshopAuthoringDashboardV1;
+  actionsDisabled?: boolean;
 }
 
-export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
+export function AuthoringDashboard({ dashboard, actionsDisabled = false }: AuthoringDashboardProps) {
   const [activeStat, setActiveStat] = useState<DashboardStatFilter | null>(null);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
@@ -120,7 +121,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
       <MobileShellChrome
         title="创作中心"
         leadingActions={(
-          <DashboardCreateTopbarAction {...dashboard.permissions} />
+          <DashboardCreateTopbarAction {...dashboard.permissions} disabled={actionsDisabled} />
         )}
         search={hasPackages ? {
           label: '搜索作品',
@@ -153,7 +154,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
           </p>
         </div>
         <div className="c-page-head__actions">
-          <DashboardCreateAction {...dashboard.permissions} />
+          <DashboardCreateAction {...dashboard.permissions} disabled={actionsDisabled} />
         </div>
       </header>
 
@@ -247,7 +248,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
                 <span>操作</span>
               </div>
               {visiblePackages.map((item) => (
-                <DashboardPackageRow item={item} key={item.packageRecordId} />
+                <DashboardPackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
               ))}
             </div>
           )}

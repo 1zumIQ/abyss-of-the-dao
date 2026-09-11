@@ -121,16 +121,9 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       });
       listeners.forEach((listener) => listener());
     });
-    const fallbackNotice = screen.getByText(
-      '正在使用上次成功读取的内容',
-    ).closest('[role="status"]');
-    expect(fallbackNotice).not.toBeNull();
-    expect(fallbackNotice).toHaveTextContent(
-      '正在使用上次成功读取的内容',
-    );
-    expect(fallbackNotice).toHaveTextContent(
-      '暂时无法检查公开目录更新。',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('正在使用上次成功读取的内容');
+    fireEvent.click(screen.getByRole('button', { name: '查看公开目录状态警告' }));
+    expect(screen.getByText(/暂时无法检查公开目录更新/)).toBeInTheDocument();
 
     view.unmount();
     await act(async () => Promise.resolve());

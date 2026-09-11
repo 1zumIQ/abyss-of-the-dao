@@ -85,26 +85,13 @@ export function AdministrationPublisherDetailData({
           returnTo={returnTo}
         />
       ) : data && nextHrefs ? (
-        state.error ? (
-          <AdministrationStaleData
-            error={state.error}
-            reset={() => { void state.mutate(); }}
-          >
-            <PublisherDetail
-              {...data}
-              actionsDisabled
-              nextHrefs={nextHrefs}
-              onReadModelChanged={() => Promise.all(
-                workshopDataInvalidations.administrationPublisherChanged(
-                  publisherId,
-                  queries,
-                ).map((key) => mutate(key)),
-              )}
-            />
-          </AdministrationStaleData>
-        ) : (
+        <AdministrationStaleData
+          error={state.error}
+          reset={() => { void state.mutate(); }}
+        >
           <PublisherDetail
             {...data}
+            actionsDisabled={Boolean(state.error)}
             nextHrefs={nextHrefs}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPublisherChanged(
@@ -113,7 +100,7 @@ export function AdministrationPublisherDetailData({
               ).map((key) => mutate(key)),
             )}
           />
-        )
+        </AdministrationStaleData>
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopFailureDetails } from './WorkshopFailureDetails';
@@ -37,10 +37,26 @@ describe('Workshop failure details', () => {
     expect(screen.queryByText('诊断信息')).not.toBeInTheDocument();
   });
 
-  it('keeps failure details usable while stale-data mutations are paused', () => {
+  it('preserves unsaved input while stale data pauses and resumes mutations', () => {
+    const retry = vi.fn();
+    const form = <><label>草稿名称<input defaultValue="原名称" /></label><button>保存草稿</button></>;
+    const view = render(<WorkshopStaleData active={false} onRetry={retry}>{form}</WorkshopStaleData>);
+    fireEvent.change(screen.getByRole('textbox', { name: '草稿名称' }), { target: { value: '尚未保存的名称' } });
+    view.rerender(<WorkshopStaleData active onRetry={retry}>{form}</WorkshopStaleData>);
+    expect(screen.getByRole('textbox', { name: '草稿名称' })).toHaveValue('尚未保存的名称');
+    expect(screen.getByRole('button', { name: '保存草稿' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '重新读取最新状态' }));
+    expect(retry).toHaveBeenCalledOnce();
+    view.rerender(<WorkshopStaleData active={false} onRetry={retry}>{form}</WorkshopStaleData>);
+    expect(screen.getByRole('textbox', { name: '草稿名称' })).toHaveValue('尚未保存的名称');
+    expect(screen.getByRole('button', { name: '保存草稿' })).toBeEnabled();
+  });
+
+  it('keeps failure details usable while stale-data mutations are paused', async () => {
     const error = new WorkshopDataError('http', 'Unavailable', 503, 'SERVICE_UNAVAILABLE', null, failureId);
     render(<WorkshopStaleData error={error} onRetry={() => undefined}><button>提交修改</button></WorkshopStaleData>);
     expect(screen.getByRole('button', { name: '提交修改' })).toBeDisabled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '查看过期数据警告' })); });
     fireEvent.click(screen.getByText('诊断信息'));
     expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
     expect(screen.getByText(new RegExp(failureId))).toBeInTheDocument();
