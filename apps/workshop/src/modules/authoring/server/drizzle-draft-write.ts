@@ -63,6 +63,7 @@ import type {
   PersistenceFailure,
   PersistenceResult,
 } from './persistence';
+import { permitsQuickCharacterUpdate } from './quick-character-policy';
 
 export type EditableDraftLockRequest = Readonly<{
   actor: WorkshopActor;
@@ -90,6 +91,7 @@ export type LockedEditableDraft = Readonly<{
   workItemId: string;
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
+  authoringMode: 'full' | 'single_character';
   revision: number;
   updatedAt: Date;
   draft: ReadonlyAuthoringDraftDataV2;
@@ -279,6 +281,7 @@ export async function lockEditableDraft(
     .select({
       packageRecordId: workshopPackages.packageRecordId,
       packageType: workshopPackages.type,
+      authoringMode: workshopPackages.authoringMode,
       ownerProfileId: workshopPackages.ownerProfileId,
     })
     .from(workshopPackages)
@@ -405,6 +408,7 @@ export async function lockEditableDraft(
       workItemId: workItem.workItemId,
       packageRecordId: lockedPackage.packageRecordId,
       packageType: lockedPackage.packageType,
+      authoringMode: lockedPackage.authoringMode,
       revision: draft.revision,
       updatedAt: draft.updatedAt,
       draft: decodedDraft.data,
@@ -435,6 +439,10 @@ export async function applyDraftUpdate<Result>(
   if (isPersistenceFailure(proposal)) return proposal;
 
   const proposedDraft = parseAuthoringDraftForStorage(proposal.draft);
+  if (locked.value.authoringMode === 'single_character'
+    && !permitsQuickCharacterUpdate(currentDraft, proposedDraft)) {
+    return failure('DRAFT_DATA_INVALID');
+  }
   const changedSlices = requireChangedSlices(proposal.changedSlices);
   requireWorkshopAuthoringChangedSliceSizes(proposedDraft, changedSlices);
   const identityDelta = requireExactIdentityDelta(

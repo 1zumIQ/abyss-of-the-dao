@@ -529,6 +529,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
 export interface WorldbookFieldsProps {
   assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
   content: WorldbookDraft;
+  variant?: 'full' | 'single_character';
   disabled: boolean;
   idPrefix: string;
   onChange: (content: WorldbookDraft) => void;
@@ -543,6 +544,7 @@ export const WorldbookFields = forwardRef<
   WorldbookFieldsProps
 >(function WorldbookFields({
   assets = [],
+  variant = 'full',
   content,
   disabled,
   idPrefix,
@@ -584,7 +586,7 @@ export const WorldbookFields = forwardRef<
             onChange={(keys) => onChange({ ...content, keys: [...keys] })}
           />
         </Field>
-        <Field>
+        {variant === 'full' ? <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
             <WorkshopHelpHint label="次要关键词" size="compact">“选择性”开启时参与组合判断。</WorkshopHelpHint>
@@ -595,12 +597,12 @@ export const WorldbookFields = forwardRef<
             disabled={disabled}
             onChange={(secondary_keys) => onChange({ ...content, secondary_keys: [...secondary_keys] })}
           />
-        </Field>
+        </Field> : null}
       </div>
-      <Field>
+      {variant === 'full' ? <Field>
         <FieldLabel htmlFor={`${idPrefix}-comment`}>条目名称 / 备注</FieldLabel>
         <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
-      </Field>
+      </Field> : null}
       <Field>
         <div className="c-entries-field-label-row c-entries-markdown__head">
           <FieldLabel id={`${idPrefix}-content-label`}>注入内容</FieldLabel>
@@ -631,6 +633,7 @@ export const WorldbookFields = forwardRef<
           />
         )}
       </Field>
+      {variant === 'full' ? <>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
         <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
         <BooleanField
@@ -993,6 +996,7 @@ export const WorldbookFields = forwardRef<
           </AdvancedSettingsGroup>
         </div>
       </details>
+      </> : null}
     </div>
   );
 });

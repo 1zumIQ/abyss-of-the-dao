@@ -13,10 +13,11 @@ import { useDraftProtectedNavigation } from '../state';
 
 export interface EditorSectionSelectProps {
   draftId: string;
+  groups?: typeof EDITOR_SECTION_GROUPS;
 }
 
 /** Compact section switcher rendered in the top bar below the 64rem breakpoint. */
-export function EditorSectionSelect({ draftId }: EditorSectionSelectProps) {
+export function EditorSectionSelect({ draftId, groups = EDITOR_SECTION_GROUPS }: EditorSectionSelectProps) {
   const pathname = usePathname();
   const router = useRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
@@ -38,7 +39,7 @@ export function EditorSectionSelect({ draftId }: EditorSectionSelectProps) {
         void navigate(event.target.value as DraftEditorSection);
       }}
     >
-      {EDITOR_SECTION_GROUPS.map((group) => (
+      {groups.map((group) => (
         <NativeSelectOptGroup key={group.label} label={group.label}>
           {group.sections.map(({ id, label }) => (
             <NativeSelectOption key={id} value={id}>

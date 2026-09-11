@@ -17,10 +17,12 @@ import {
 import {
   DraftEditorProvider,
   DraftRevisionConflictError,
+  useDraftCoordinator,
   useDraftCoordinatorSnapshot,
 } from '../../state';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
+import { EntryEditor } from './EntryEditor';
 
 const api = vi.hoisted(() => ({
   authoringIssues: [] as Array<{
@@ -1144,5 +1146,80 @@ describe('EntryWorkspace ordering coordination', () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(api.reorderEntries).not.toHaveBeenCalled();
+  });
+});
+
+function SaveEntryButton() {
+  const coordinator = useDraftCoordinator();
+  return <button type="button" onClick={() => void coordinator.flush(`entry:${entryB}`)}>保存角色</button>;
+}
+
+function renderSingleCharacter(editable = true) {
+  const initial = characterEntryReadModel(entryB, '小雪', 1);
+  return render(
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <DraftEditorProvider draftId={draftId} revision={initial.revision}>
+        <EntryEditor
+          assets={[]}
+          editable={editable}
+          focusPointer={null}
+          initial={initial}
+          onUploadImage={async () => portraitAssetId}
+          textPosition={null}
+          variant="single_character"
+        />
+        <SaveEntryButton />
+      </DraftEditorProvider>
+    </SWRConfig>,
+  );
+}
+
+describe('EntryEditor single character', () => {
+  it('edits name, primary keywords and Markdown with the existing draft save', async () => {
+    const user = userEvent.setup();
+    renderSingleCharacter();
+
+    const name = screen.getByRole('textbox', { name: '角色名称' });
+    await user.clear(name);
+    await user.type(name, '白露');
+    await user.tab();
+    expect(screen.getByRole('button', { name: '删除关键词 白露' })).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: '主要关键词' }), '旅人{Enter}');
+    const content = screen.getByRole('textbox', { name: '注入内容' });
+    await user.click(content);
+    await user.paste('她是一位远行的旅人。');
+    await user.click(screen.getByRole('button', { name: '保存角色' }));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      draftId,
+      entryId: entryB,
+      entry: expect.objectContaining({
+        type: 'character',
+        content: expect.objectContaining({
+          displayName: '白露',
+          worldbook: expect.objectContaining({
+            keys: expect.arrayContaining(['白露', '旅人']),
+            content: '她是一位远行的旅人。',
+          }),
+        }),
+      }),
+    })));
+    expect(screen.getByRole('button', { name: '添加条目图片' })).toBeEnabled();
+    expect(screen.queryByText(/条目 ID/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除条目' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '转为世界书' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '次要关键词' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '条目名称 / 备注' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '始终激活' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '插入位置' })).not.toBeInTheDocument();
+    expect(screen.queryByText('高级设置')).not.toBeInTheDocument();
+    expect(screen.queryByText('查看条目数据（只读）')).not.toBeInTheDocument();
+  });
+
+  it('keeps character fields and image changes read-only when editing is unavailable', () => {
+    renderSingleCharacter(false);
+    expect(screen.getByRole('textbox', { name: '角色名称' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '主要关键词' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '注入内容' })).toHaveAttribute('aria-readonly', 'true');
+    expect(screen.getByRole('button', { name: '添加条目图片' })).toBeDisabled();
   });
 });

@@ -1317,6 +1317,14 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/authoring/domain/blank-draft',
       },
       {
+        entryFile: 'apps/workshop/src/modules/authoring/domain/quick-character-contracts.ts',
+        importPath: '@/modules/authoring/domain/quick-character-contracts',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/authoring/domain/quick-character.ts',
+        importPath: '@/modules/authoring/domain/quick-character',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/authoring/domain/section-mutations.ts',
         importPath: '@/modules/authoring/domain/section-mutations',
@@ -1376,6 +1384,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/authoring/server/package-create.ts',
         importPath: '@/modules/authoring/server/package-create',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/authoring/server/quick-character-create.ts',
+        importPath: '@/modules/authoring/server/quick-character-create',
       },
       {
         entryFile:
@@ -1441,6 +1453,14 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/authoring/ui/create/PackageCreateForm.tsx',
         importPath:
           '@/modules/authoring/ui/create/PackageCreateForm',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/authoring/ui/editor/QuickCharacterWorkspace.tsx',
+        importPath: '@/modules/authoring/ui/editor/QuickCharacterWorkspace',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm.tsx',
+        importPath: '@/modules/authoring/ui/create/CharacterCreateForm',
       },
       {
         entryFile:
@@ -1591,6 +1611,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/content/domain/entry-rules.ts',
         importPath: '@/modules/content/domain/entry-rules',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/content/domain/character-name.ts',
+        importPath: '@/modules/content/domain/character-name',
       },
       {
         entryFile:

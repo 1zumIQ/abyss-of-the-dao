@@ -183,9 +183,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/(private)/dashboard/page.tsx',
       'apps/workshop/src/app/workshop/(private)/create/page.tsx',
       'apps/workshop/src/app/workshop/(private)/create/dlc/page.tsx',
+      'apps/workshop/src/app/workshop/(private)/create/character/page.tsx',
       'apps/workshop/src/app/workshop/api/authoring/dashboard/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/dlcs/route.ts',
       'apps/workshop/src/app/workshop/api/authoring/mods/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/characters/route.ts',
     ],
     forbiddenFiles: [
       'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',

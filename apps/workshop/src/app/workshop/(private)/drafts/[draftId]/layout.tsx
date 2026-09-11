@@ -20,5 +20,5 @@ export default async function DraftLayout({ children, params }: { children: Reac
   if (!bundle) notFound();
   const { editor } = bundle;
   const props = assertWorkshopBrowserJsonSize({ editor });
-  return <DraftEditorShell {...props}>{children}</DraftEditorShell>;
+  return <DraftEditorShell {...props} authoringMode={bundle.authoringMode}>{children}</DraftEditorShell>;
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
@@ -30,6 +30,9 @@ export default async function DraftRelationsPage({
   ]);
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
+  if (bundle.authoringMode === 'single_character') {
+    redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
+  }
   const { editor } = bundle;
   const props = assertWorkshopBrowserJsonSize({
     initial: bundle.getRelations(),
