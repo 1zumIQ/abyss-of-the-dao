@@ -5,6 +5,7 @@ import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -645,25 +646,29 @@ export function VersionSubmissionWorkspace({
               actions={(
                 <>
                   <Button
+                    className="c-action-button"
+                    aria-busy={pending === 'validation' || validationRunning}
+                    title={pending === 'validation' || validationRunning ? '正在校验…' : undefined}
                     disabled={!editor.permissions.canValidate || mutationLocked || validationRunning}
                     onClick={() => void validate()}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    {pending === 'validation'
-                      ? '正在校验…'
-                      : validationState.validation?.status === 'queued'
-                        ? '重试启动'
-                        : '开始校验'}
+                    <span>{validationState.validation?.status === 'queued' ? '重试启动' : '开始校验'}</span>
+                    {pending === 'validation' || validationRunning ? <LoadingIcon className="c-action-button__pending" /> : null}
                   </Button>
                   <Button
+                    className="c-action-button"
+                    aria-busy={pending === 'submit'}
+                    title={pending === 'submit' ? '正在提交…' : undefined}
                     disabled={!editor.permissions.canSubmit || submissionLocked || !submitReady}
                     onClick={() => void submit()}
                     size="sm"
                     type="button"
                   >
-                    {pending === 'submit' ? '正在提交…' : '提交审核'}
+                    <span>提交审核</span>
+                    {pending === 'submit' ? <LoadingIcon className="c-action-button__pending" /> : null}
                   </Button>
                 </>
               )}

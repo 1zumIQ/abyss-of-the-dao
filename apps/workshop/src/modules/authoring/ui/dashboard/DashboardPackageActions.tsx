@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 import { useState } from 'react';
@@ -178,6 +179,9 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
         <Button
           type="button"
           size="sm"
+          className="c-action-button"
+          aria-busy={isPending}
+          title={isPending ? '正在打开…' : undefined}
           disabled={disabled || pending !== null}
           onClick={() => {
             if (action.kind === 'next_version') {
@@ -187,7 +191,8 @@ export function DashboardPackageActions({ item, disabled = false }: DashboardPac
             void revise(action.submissionId);
           }}
         >
-          {isPending ? '正在打开…' : ACTION_LABELS[action.kind]}
+          <span>{ACTION_LABELS[action.kind]}</span>
+          {isPending ? <LoadingIcon className="c-action-button__pending" /> : null}
         </Button>
       );
     }

@@ -801,6 +801,31 @@ button.c-stat:hover {
   pointer-events: none;
 }
 
+/* 保留按钮文字的布局与可访问名,加载动画覆盖其上,不挤动操作区。 */
+.c-action-button {
+  position: relative;
+}
+
+.c-action-button[aria-busy="true"] > :not(.c-action-button__pending) {
+  opacity: 0;
+}
+
+.c-action-button__pending {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  margin: auto;
+  pointer-events: none;
+}
+
+.c-action-button__pending:is(svg) {
+  width: 1em;
+  height: 1em;
+}
+
 .c-badge {
   display: inline-flex;
   min-height: 1.25rem;
