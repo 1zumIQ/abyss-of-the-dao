@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
@@ -254,12 +254,19 @@ async function section(heading: string): Promise<HTMLElement> {
 }
 
 describe('ConsumerReleaseShowcase', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     releaseContent.open.mockReset();
     releaseContent.query.mockReset();
   });
 
   it('loads on mount and pages bounded verified views', async () => {
+    // JSDOM has no layout; give the virtual gallery a visible viewport.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1024);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160);
     releaseContent.open.mockResolvedValue(overview());
     releaseContent.query.mockImplementation(async (
       _packageId: string,
@@ -313,7 +320,21 @@ describe('ConsumerReleaseShowcase', () => {
         { signal: expect.any(AbortSignal) },
       );
     });
-    await screen.findByText('Asset 50');
+    fireEvent.click(await within(assetsSection).findByRole('button', {
+      name: 'Asset 0',
+    }));
+    const imageDialog = await screen.findByRole('dialog', { name: 'Asset 0' });
+    // The final thumbnail is outside the virtual window, but its loaded image
+    // must still be reachable through the gallery's lightbox.
+    for (let index = 0; index < 50; index += 1) {
+      fireEvent.keyDown(imageDialog, { key: 'ArrowRight' });
+    }
+    expect(imageDialog).toHaveAccessibleName('Asset 50');
+    expect(within(imageDialog).getByRole('button', { name: '下一张图片' }))
+      .toBeDisabled();
+    fireEvent.click(within(imageDialog).getByRole('button', {
+      name: '关闭图片预览',
+    }));
     expect(within(assetsSection).queryByRole('button', { name: '下一页' }))
       .not.toBeInTheDocument();
 
