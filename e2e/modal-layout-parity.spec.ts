@@ -1,0 +1,314 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import sharp from 'sharp';
+import { startModalLayoutServer } from './fixtures/modal-layout-server';
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+let fixture: Awaited<ReturnType<typeof startModalLayoutServer>>;
+let runtimeErrors: string[] = [];
+let consoleMessages: string[] = [];
+
+test.beforeAll(async () => { fixture = await startModalLayoutServer(); });
+test.afterAll(async () => { await fixture?.close(); });
+test.beforeEach(async ({ context }) => {
+  runtimeErrors = [];
+  consoleMessages = [];
+  const observe = (page: Page) => {
+    page.on('pageerror', (error) => runtimeErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning') consoleMessages.push(message.text());
+    });
+  };
+  context.pages().forEach(observe);
+  context.on('page', observe);
+});
+test.afterEach(async ({}, testInfo) => {
+  if (consoleMessages.length) await testInfo.attach('browser-console', {
+    body: consoleMessages.join('\n'), contentType: 'text/plain',
+  });
+  expect(runtimeErrors, 'both real modal surfaces render without browser runtime errors').toEqual([]);
+});
+
+async function openWiki(page: Page, name: string) {
+  await page.goto('/v53');
+  const button = page.getByRole('button', { name: '搜索人物' });
+  const search = page.getByRole('searchbox', { name: '搜索人物' });
+  await button.or(search).first().waitFor({ state: 'visible' });
+  if (await button.isVisible()) await button.click();
+  await search.fill(name);
+  await page.waitForURL(`**/v53?q=${encodeURIComponent(name)}`);
+  await page.getByRole('link', { name: `查看 ${name} 详情`, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function openWorkshop(page: Page, name: string, kind = 'character', options: { metadata?: boolean; elongated?: boolean } = {}) {
+  await page.route('https://modal-layout.example/**', async (route) => {
+    const match = /\/(\d+)x(\d+)-/.exec(route.request().url());
+    if (!match) return route.abort();
+    const body = await sharp({ create: {
+      width: Number(match[1]), height: Number(match[2]), channels: 3, background: '#a9bdad',
+    } }).webp().toBuffer();
+    await route.fulfill({ contentType: 'image/webp', body });
+  });
+  const query = new URLSearchParams({ name, kind });
+  if (options.metadata) query.set('metadata', 'true');
+  if (options.elongated) query.set('elongated', 'true');
+  await page.goto(`${fixture.origin}/?${query}`);
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function geometry(dialog: Locator, name: string) {
+  const image = dialog.getByRole('img', { name, exact: true });
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+  // Observe settled rendered geometry; this is not a copy of the CSS sizing rule.
+  await image.evaluate(async (node) => {
+    await Promise.all(node.ownerDocument.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+      .map((animation) => animation.finished.catch(() => undefined)));
+  });
+  // A progressive renderer can replace its decoded thumbnail with the original
+  // at animation completion. Wait for the currently accessible layer as well.
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+  return {
+    frame: (await dialog.boundingBox())!,
+    media: (await dialog.getByRole('button', { name: `预览 ${name} 大图` }).boundingBox())!,
+    pixels: await image.evaluate((node: HTMLImageElement) => {
+      const box = node.getBoundingClientRect();
+      const fit = getComputedStyle(node).objectFit;
+      if (fit === 'fill') return { width: box.width, height: box.height };
+      const scale = (fit === 'cover' ? Math.max : Math.min)(box.width / node.naturalWidth, box.height / node.naturalHeight);
+      return { width: node.naturalWidth * scale, height: node.naturalHeight * scale };
+    }),
+  };
+}
+
+function inside(box: Box, viewport: { width: number; height: number }) {
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+}
+
+test('sparse mobile summary ends near its visible title and action', async ({ page }, testInfo) => {
+  const viewport = { width: 390, height: 844 };
+  await page.setViewportSize(viewport);
+  const name = '霖仙怡';
+  const dialog = await openWorkshop(page, name);
+  const { frame } = await geometry(dialog, name);
+  const title = (await dialog.getByRole('heading', { name, exact: true }).boundingBox())!;
+  const action = (await dialog.getByRole('button', { name: '展开词条正文' }).boundingBox())!;
+  const trailingSpace = frame.y + frame.height - Math.max(title.y + title.height, action.y + action.height);
+  const visibleRowHeight = Math.max(title.height, action.height);
+  await testInfo.attach('summary-spacing', {
+    body: JSON.stringify({ frame, title, action, trailingSpace, visibleRowHeight }, null, 2), contentType: 'application/json',
+  });
+  await page.screenshot({ path: '/tmp/modal-layout-sparse-summary.png' });
+  expect(trailingSpace, 'space below the summary is no taller than its visible content row').toBeLessThanOrEqual(visibleRowHeight);
+  inside(frame, viewport);
+});
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 720 }, { width: 1280, height: 900 }]) {
+  for (const portrait of [{ name: '霖仙怡', tall: false }, { name: '李铭', tall: true }]) {
+    test(`character layout matches Wiki: ${portrait.name} at ${viewport.width}x${viewport.height}`, async ({ page, context }, testInfo) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize(viewport);
+      const wiki = await openWiki(page, portrait.name);
+      if (portrait.tall) await wiki.getByRole('button', { name: '第 3 张立绘' }).click();
+      const baseline = await geometry(wiki, portrait.name);
+      const workshopPage = await context.newPage();
+      await workshopPage.setViewportSize(viewport);
+      const workshop = await openWorkshop(workshopPage, portrait.name);
+      if (portrait.tall) await workshop.getByRole('button', { name: '第 2 张立绘' }).click();
+      const actual = await geometry(workshop, portrait.name);
+      await testInfo.attach('rendered-geometry', { body: JSON.stringify({ viewport, baseline, actual }, null, 2), contentType: 'application/json' });
+      await page.screenshot({ path: `/tmp/modal-layout-wiki-${portrait.name}-${viewport.width}x${viewport.height}.png` });
+      await workshopPage.screenshot({ path: `/tmp/modal-layout-workshop-${portrait.name}-${viewport.width}x${viewport.height}.png` });
+      inside(baseline.frame, viewport);
+      inside(actual.frame, viewport);
+      if (viewport.width > 390 || (!portrait.tall && viewport.height === 844)) {
+        expect(actual.frame.width, 'with available budget both apps share the frame width').toBeCloseTo(baseline.frame.width, 0);
+        expect(actual.media.width, 'with available budget both apps share the media width').toBeCloseTo(baseline.media.width, 0);
+        expect(actual.media.height, 'natural portrait size matches at equal media width').toBeCloseTo(baseline.media.height, 0);
+        expect(actual.pixels.width).toBeCloseTo(baseline.pixels.width, 0);
+      } else {
+        expect(actual.frame.width, 'a sparse summary does not reserve the larger Wiki metadata budget').toBeGreaterThanOrEqual(baseline.frame.width - 1);
+        expect(actual.media.height, 'less summary content leaves at least as much room for the image').toBeGreaterThanOrEqual(baseline.media.height - 1);
+      }
+      expect(actual.pixels.width, 'the entire portrait remains inside its stage').toBeLessThanOrEqual(actual.media.width + 1);
+      expect(actual.pixels.height, 'the entire portrait remains inside its stage').toBeLessThanOrEqual(actual.media.height + 1);
+      if (!portrait.tall && viewport.width === 390) {
+        expect(Math.abs(actual.pixels.width - actual.media.width), 'ordinary portrait fills available width').toBeLessThanOrEqual(2);
+      }
+    });
+  }
+
+  for (const lore of [
+    { name: '大周仙朝', path: '/embed/v53/lore/势力/77-大周仙朝', kind: 'lore' },
+    { name: '化神期', path: '/embed/v53/lore/境界体系/102-化神期', kind: 'text' },
+  ]) {
+    test(`lore layout matches Wiki: ${lore.kind} at ${viewport.width}x${viewport.height}`, async ({ page, context }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize(viewport);
+      await page.goto(lore.path);
+      const wiki = page.getByRole('dialog', { name: lore.name, exact: true });
+      await expect(wiki).toBeVisible();
+      const workshopPage = await context.newPage();
+      await workshopPage.setViewportSize(viewport);
+      const workshop = await openWorkshop(workshopPage, lore.name, lore.kind);
+      if (lore.kind === 'lore') {
+        const baseline = await geometry(wiki, lore.name);
+        const actual = await geometry(workshop, lore.name);
+        expect(actual.frame.width).toBeCloseTo(baseline.frame.width, 0);
+        expect(actual.media.width).toBeCloseTo(baseline.media.width, 0);
+        expect(actual.media.height).toBeCloseTo(baseline.media.height, 0);
+        await workshop.getByRole('button', { name: '第 2 张图片' }).click();
+        await expect(workshop.getByRole('button', { name: '第 2 张图片' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(workshop.getByRole('switch')).toHaveCount(0);
+        await workshop.getByRole('button', { name: '展开词条正文' }).click();
+      } else {
+        const baseline = (await wiki.boundingBox())!;
+        const actual = (await workshop.boundingBox())!;
+        expect(actual.width).toBeCloseTo(baseline.width, 0);
+        expect(actual.height).toBeCloseTo(baseline.height, 0);
+        await expect(workshop.getByRole('button', { name: '展开词条正文' })).toHaveCount(0);
+      }
+      await expect(workshop.getByRole('heading', { name: '正文起点' })).toBeVisible();
+      inside((await wiki.boundingBox())!, viewport);
+      inside((await workshop.boundingBox())!, viewport);
+      const lastParagraph = workshop.getByText('第 35 段：沿山路前行，记录山川和人物的故事。', { exact: true });
+      await lastParagraph.scrollIntoViewIfNeeded();
+      inside((await lastParagraph.boundingBox())!, viewport);
+      await workshopPage.keyboard.press('Escape');
+      await expect(workshop).toBeHidden();
+      await expect(workshopPage.getByRole('status')).toContainText('已关闭');
+    });
+  }
+}
+
+test('mobile summary grows with long title and metadata without reserving empty rows', async ({ page }) => {
+  const viewport = { width: 390, height: 844 };
+  await page.setViewportSize(viewport);
+  const shortName = '霖仙怡';
+  const sparse = await geometry(await openWorkshop(page, shortName), shortName);
+  const longName = '行经北境雪山与南方海岸的云海访客';
+  const titleOnlyDialog = await openWorkshop(page, longName);
+  const titleOnly = await geometry(titleOnlyDialog, longName);
+  expect(titleOnly.frame.height, 'wrapping title occupies real summary space').toBeGreaterThan(sparse.frame.height);
+  const populatedDialog = await openWorkshop(page, longName, 'character', { metadata: true });
+  const populated = await geometry(populatedDialog, longName);
+  expect(populated.frame.height, 'metadata grows the card instead of filling reserved empty space').toBeGreaterThan(titleOnly.frame.height);
+  await expect(populatedDialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true })).toBeVisible();
+  for (const { frame } of [sparse, titleOnly, populated]) inside(frame, viewport);
+  inside((await populatedDialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true }).boundingBox())!, viewport);
+  await page.setViewportSize({ width: 390, height: 600 });
+  const shortViewport = await geometry(populatedDialog, longName);
+  inside(shortViewport.frame, { width: 390, height: 600 });
+});
+
+test('a very tall portrait uses the remaining viewport budget and retains side space', async ({ page }) => {
+  const viewport = { width: 390, height: 600 };
+  await page.setViewportSize(viewport);
+  const name = '长图词条';
+  const dialog = await openWorkshop(page, name, 'character', { elongated: true });
+  await dialog.getByRole('button', { name: '第 2 张立绘' }).click();
+  const actual = await geometry(dialog, name);
+  expect(actual.pixels.width, 'height-capped image remains uncropped with side space').toBeLessThan(actual.media.width - 2);
+  expect(actual.pixels.height).toBeLessThanOrEqual(actual.media.height + 1);
+  inside(actual.frame, viewport);
+  inside((await dialog.getByRole('heading', { name, exact: true }).boundingBox())!, viewport);
+});
+
+test('mobile portrait switching preserves the reading intent and can expand again', async ({ page }) => {
+  const viewport = { width: 390, height: 844 };
+  await page.setViewportSize(viewport);
+  const name = '霖仙怡';
+  const dialog = await openWorkshop(page, name);
+  const first = await geometry(dialog, name);
+  const secondButton = dialog.getByRole('button', { name: '第 2 张立绘' });
+  await secondButton.click();
+  await expect(secondButton).toHaveAttribute('aria-pressed', 'true');
+  const second = await geometry(dialog, name);
+  expect(Math.abs(second.media.height - first.media.height)).toBeGreaterThan(2);
+  const body = dialog.getByRole('heading', { name: '正文起点' });
+  await expect(body).toBeHidden();
+  await dialog.getByRole('button', { name: '展开词条正文' }).click();
+  await expect(body).toBeVisible();
+  const compact = await geometry(dialog, name);
+  expect(compact.media.height).toBeLessThan(second.media.height);
+  await dialog.getByRole('button', { name: '第 1 张立绘' }).click();
+  await expect(body).toBeVisible();
+  const switchedCompact = await geometry(dialog, name);
+  expect(switchedCompact.media.height).toBeCloseTo(compact.media.height, 0);
+  inside((await body.boundingBox())!, viewport);
+
+  // A fresh downward reading gesture at the top expands the cover again.
+  // Locate the scrollable ancestor from visible body semantics, not app classes.
+  const compactBox = (await dialog.boundingBox())!;
+  await page.mouse.move(compactBox.x + compactBox.width / 2, compactBox.y + 20);
+  await expect.poll(async () => {
+    if (await dialog.getByRole('button', { name: '展开词条正文' }).isVisible()) return true;
+    // During expansion the body is already inert while its reveal control is
+    // still waiting for the transition to settle. Let that transition finish.
+    if (!(await body.isVisible())) return false;
+    await body.evaluate((heading) => {
+      let node = heading.parentElement;
+      while (node && (!/auto|scroll/.test(getComputedStyle(node).overflowY)
+        || node.scrollHeight <= node.clientHeight)) node = node.parentElement;
+      if (!node) throw new Error('Missing readable scroll container');
+      node.scrollTop = 0;
+    });
+    await page.mouse.wheel(0, -100);
+    return dialog.getByRole('button', { name: '展开词条正文' }).isVisible();
+  }).toBe(true);
+  const expanded = await geometry(dialog, name);
+  expect(expanded.media.height).toBeCloseTo(first.media.height, 0);
+  await expect(body).toBeHidden();
+  inside(expanded.frame, viewport);
+});
+
+test('missing portrait keeps a visible fallback and readable body', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const dialog = await openWorkshop(page, '缺图词条', 'missing');
+  const fallback = dialog.getByRole('img', { name: '缺图词条 图片不可用' });
+  await expect(fallback).toBeVisible();
+  inside((await fallback.boundingBox())!, { width: 390, height: 720 });
+  await dialog.getByRole('button', { name: '展开词条正文' }).click();
+  await expect(dialog.getByRole('heading', { name: '正文起点' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
+for (const tall of [false, true]) {
+  test(`server rendered portrait reserves known geometry before pixels load: ${tall ? 'tall' : 'ordinary'}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('https://modal-layout.example/**', async (route) => {
+      await ready;
+      const body = await sharp({ create: {
+        width: tall ? 941 : 1000, height: tall ? 1672 : 1500, channels: 3, background: '#a9bdad',
+      } }).webp().toBuffer();
+      await route.fulfill({ contentType: 'image/webp', body });
+    });
+    try {
+      await page.goto(`${fixture.origin}/ssr${tall ? '?tall' : ''}`, { waitUntil: 'domcontentloaded' });
+      const dialog = page.getByRole('dialog', { name: '服务端画像' });
+      const image = dialog.getByRole('img', { name: '服务端画像' });
+      const trigger = dialog.getByRole('button', { name: '预览 服务端画像 大图' });
+      await expect(dialog).toBeVisible();
+      expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(0);
+      const pendingFrame = (await dialog.boundingBox())!;
+      const pendingMedia = (await trigger.boundingBox())!;
+      expect(pendingMedia.height).toBeGreaterThan(pendingMedia.width);
+      release();
+      const loaded = await geometry(dialog, '服务端画像');
+      expect(loaded.frame).toEqual(pendingFrame);
+      expect(loaded.media).toEqual(pendingMedia);
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  });
+}

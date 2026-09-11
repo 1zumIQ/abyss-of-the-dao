@@ -8,16 +8,6 @@ export {
   type ModalInteractionState,
   type ModalInteractionVariant,
 } from './ModalInteractionProvider';
-export {
-  clampModalMediaAspect,
-  formatModalMediaAspect,
-  getInitialModalImageAspect,
-  getInitialModalMediaAspect,
-  getModalImageAspect,
-  getModalMediaStyle,
-  isValidModalImageSize,
-  type ModalMediaStyle,
-} from './modal-media';
 export type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 export {
   prefetchFullModalRoute,

@@ -16,10 +16,6 @@
   color: var(--gold-bright);
 }
 
-.c-workshop-modal .c-modal-entry__content {
-  padding-block-start: clamp(0.75rem, 2vw, 1.25rem);
-}
-
 .c-workshop-modal__image-fallback {
   display: grid;
   place-items: center;

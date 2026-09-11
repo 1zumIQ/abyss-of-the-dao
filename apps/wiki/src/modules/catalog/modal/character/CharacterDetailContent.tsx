@@ -160,7 +160,7 @@ function CharacterPortraitMedia({
           className="c-character-modal__media-image c-text-avatar--large"
         />
       )}
-      className="c-character-modal__media"
+      className="c-character-modal__media c-modal-portrait__media"
       imageClassName="c-character-modal__media-image"
       action={mediaAction}
       previewCloseSignal={mediaPreviewCloseSignal}
@@ -265,7 +265,7 @@ export function CharacterDetailContent({
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
 
   return (
-    <div className={['c-character-detail-content', className].filter(Boolean).join(' ')}>
+    <div className={['c-character-detail-content', 'c-modal-portrait__layout', className].filter(Boolean).join(' ')}>
       {showDesktopActions ? (
         <div className="c-character-detail-content__actions">
           <ShareButton characterName={character.name} version={version} portrait={sharePortraitVariant} />
@@ -296,11 +296,11 @@ export function CharacterDetailContent({
 
       <div
         ref={contentRef}
-        className={['c-character-modal__content', 'c-scroll-region', contentClassName]
+        className={['c-character-modal__content', 'c-modal-portrait__content', 'c-scroll-region', contentClassName]
           .filter(Boolean)
           .join(' ')}
       >
-        <div ref={summaryRef} className="c-character-modal__summary">
+        <div ref={summaryRef} className="c-character-modal__summary c-modal-portrait__summary">
           <div className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row">
@@ -328,7 +328,7 @@ export function CharacterDetailContent({
         </div>
         <div
           ref={bodyRef}
-          className="c-character-modal__body c-modal-cover__body"
+          className="c-modal-portrait__body c-modal-cover__body"
           inert={isBodyHidden || undefined}
           aria-hidden={isBodyHidden || undefined}
         >

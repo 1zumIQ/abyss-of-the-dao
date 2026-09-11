@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -609,47 +608,6 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
-  it('tracks the active image aspect as a dialog styling variable', () => {
-    render(
-      <ModalEntryLayout
-        ariaLabel="多图词条"
-        resetKey="multi-image-entry"
-        onRequestClose={() => undefined}
-        media={mediaProp([
-          { url: 'https://assets.example/a.webp', label: '竖图', width: 800, height: 1600 },
-          { url: 'https://assets.example/b.webp', label: '横图', width: 1600, height: 800 },
-        ])}
-        summary={<h1>多图词条</h1>}
-      >
-        <p>正文内容</p>
-      </ModalEntryLayout>,
-    );
-
-    const dialog = screen.getByRole('dialog', { name: '多图词条' });
-    expect(dialog.style.getPropertyValue('--modal-entry-image-aspect')).toBe('0.5');
-
-    fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
-    expect(dialog.style.getPropertyValue('--modal-entry-image-aspect')).toBe('2');
-  });
-
-  it('uses known first-image dimensions in the server-rendered layout', () => {
-    const html = renderToStaticMarkup(
-      <ModalEntryLayout
-        ariaLabel="首屏比例"
-        resetKey="ssr-aspect-entry"
-        onRequestClose={() => undefined}
-        media={mediaProp([
-          { url: 'https://assets.example/portrait.webp', width: 800, height: 1600 },
-        ])}
-        summary={<h1>首屏比例</h1>}
-      >
-        <p>正文内容</p>
-      </ModalEntryLayout>,
-    );
-    const host = document.createElement('div');
-    host.innerHTML = html;
-
-    const dialog = host.querySelector<HTMLElement>('[role="dialog"]');
-    expect(dialog?.style.getPropertyValue('--modal-entry-image-aspect')).toBe('0.5');
-  });
+  // Active-image geometry and SSR space reservation are covered in the browser
+  // by e2e/modal-layout-parity.spec.ts, where the owning CSS actually runs.
 });

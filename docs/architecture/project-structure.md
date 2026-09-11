@@ -633,6 +633,7 @@ Data、环境变量或任一 app source，也不成为通用 URL fetcher。
 @daoyuan/catalog/agent-knowledge
 @daoyuan/catalog/modal/asset
 @daoyuan/catalog/modal/entry
+@daoyuan/catalog/modal/layout
 @daoyuan/catalog/modal/frame
 @daoyuan/catalog/modal/media
 @daoyuan/catalog/modal/portrait-controls
@@ -650,6 +651,11 @@ Data、环境变量或任一 app source，也不成为通用 URL fetcher。
 @daoyuan/catalog/applause/domain/registry
 @daoyuan/catalog/applause/protocol
 ```
+
+`modal/layout` 只拥有 Wiki/Workshop 共用的图片比例与人物尺寸输入计算；`modal/styles.css`
+唯一拥有人物和 Lore 两类 modal 几何。Wiki 人物的业务 composition 和 loading 直接消费共享
+人物布局语义，`ModalEntryLayout` 的 side/top 分别选择人物/Lore；app 样式保留业务内容与皮肤。
+
 
 ModalAsset v4、Frame、Media、共享样式与 EmbedModalBridge 由 Wiki 和 Workshop 两个交付单元
 共同消费。Frame 只拥有 dialog/backdrop/关闭、focus/Escape 与 overlay scope；Media 只拥有图片

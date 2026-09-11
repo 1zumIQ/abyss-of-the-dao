@@ -4,10 +4,10 @@ import {
   useCallback,
   useId,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from 'react';
 
+import { getModalImageAspect, getModalMediaStyle } from '@daoyuan/catalog/modal/layout';
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import {
   ModalMedia,
@@ -61,31 +61,6 @@ export type ModalEntrySummaryActions = {
   revealContent(): void;
 };
 
-function getImageAspect(image: ModalMediaImage | undefined): number | null {
-  if (
-    image?.width === undefined
-    || image.height === undefined
-    || !Number.isFinite(image.width)
-    || !Number.isFinite(image.height)
-    || image.width <= 0
-    || image.height <= 0
-  ) {
-    return null;
-  }
-  return image.width / image.height;
-}
-
-function getInitialImageAspect<Image extends ModalMediaImage>(
-  media: ModalEntryMedia<Image> | undefined,
-): number | null {
-  const initialGroup = media?.groups.find((group) => group.images.length > 0);
-  return getImageAspect(initialGroup?.images[0]);
-}
-
-function formatAspect(aspect: number): string {
-  return aspect.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
-}
-
 function joinClassNames(...values: Array<string | false | undefined>): string {
   return values.filter(Boolean).join(' ');
 }
@@ -114,8 +89,9 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
   summaryClassName,
 }: ModalEntryLayoutProps<Image>) {
   const scrollCueId = useId();
-  const [imageAspect, setImageAspect] = useState<number | null>(() => (
-    getInitialImageAspect(media)
+  const isPortrait = Boolean(media && media.placement !== 'top');
+  const [activeImage, setActiveImage] = useState(() => (
+    media?.groups.find((group) => group.images.length > 0)?.images[0]
   ));
 
   const {
@@ -139,15 +115,13 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
     resetKey,
   });
   const handleActiveImageChange = useCallback((image: Image) => {
-    setImageAspect(getImageAspect(image));
+    setActiveImage(image);
     requestLayoutSync();
   }, [requestLayoutSync]);
 
-  const dialogStyle: CSSProperties | undefined = (
-    media && imageAspect !== null
-      ? { '--modal-entry-image-aspect': formatAspect(imageAspect) } as CSSProperties
-      : undefined
-  );
+  const dialogStyle = media && (isPortrait || getModalImageAspect(activeImage) !== undefined)
+    ? getModalMediaStyle(activeImage)
+    : undefined;
   const scrollCue = media
     && isMobileViewport
     && !mobileRevealInSummary
@@ -196,6 +170,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
         'c-modal-entry',
         'c-modal-cover',
         media && 'c-modal-entry--media',
+        isPortrait && 'c-modal-portrait',
         media?.placement === 'top' && 'c-modal-entry--media-top',
         isCoverViewport && 'c-modal-entry--cover-active',
         isCollapsed && 'is-collapsed',
@@ -208,7 +183,10 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
     >
       {media ? (
         <ModalMedia
-          className="c-modal-entry__media c-modal-cover__media"
+          className={joinClassNames(
+            'c-modal-entry__media c-modal-cover__media',
+            isPortrait && 'c-modal-portrait__media',
+          )}
           label={media.label}
           groups={media.groups}
           renderImage={media.renderImage}
@@ -227,6 +205,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
         ref={contentRef}
         className={joinClassNames(
           'c-modal-entry__content c-modal-cover__content',
+          isPortrait && 'c-modal-portrait__content',
           contentClassName,
         )}
       >
@@ -234,6 +213,7 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
           ref={summaryRef}
           className={joinClassNames(
             'c-modal-entry__summary c-modal-cover__summary',
+            isPortrait && 'c-modal-portrait__summary',
             summaryClassName,
           )}
         >
@@ -241,7 +221,10 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
         </div>
         <div
           ref={bodyRef}
-          className="c-modal-entry__body c-modal-cover__body"
+          className={joinClassNames(
+            'c-modal-entry__body c-modal-cover__body',
+            isPortrait && 'c-modal-portrait__body',
+          )}
           inert={isBodyHidden || undefined}
           aria-hidden={isBodyHidden || undefined}
         >

@@ -9,12 +9,6 @@
   pointer-events: none;
 }
 
-.c-modal-frame__wrapper:has(> .c-character-modal) {
-  inline-size: min(77.5rem, 100%);
-  block-size: var(--modal-desktop-height);
-  pointer-events: none;
-}
-
 .c-character-modal,
 .c-modal-wrapper__desktop-nav-btn,
 .c-modal-wrapper__mobile-nav-row {
@@ -108,14 +102,6 @@
     flex-shrink: 0;
   }
 
-  .c-modal-frame__wrapper:has(> .c-character-modal) {
-    flex-direction: column;
-    gap: 0.5rem;
-    inline-size: 100%;
-    block-size: auto;
-    flex-shrink: 0;
-  }
-
   .c-modal-wrapper__desktop-nav-btn {
     display: none;
   }
@@ -140,39 +126,6 @@
 
   .c-modal-wrapper__mobile-nav-overlay-btn--next {
     right: 0.5rem;
-  }
-}
-
-/* Card slide transition animations. */
-.c-character-modal {
-  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.16s ease;
-}
-
-@media (max-width: 45rem) {
-  /* Portrait changes interpolate one typed length consumed by the frame and
-   * its direct media child; responsive.css stops inheritance at that edge. */
-  .c-character-modal {
-    transition: --modal-mobile-active-media-height var(--modal-media-motion),
-      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-      border-color 0.16s ease;
-  }
-
-  /* Collapse/expand also changes the viewport-capped outer frame. */
-  .c-character-modal:is(.is-collapsed, .is-expanding) {
-    transition: --modal-mobile-active-media-height var(--modal-media-motion),
-      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-      height var(--modal-media-motion),
-      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-      border-color 0.16s ease;
   }
 }
 
