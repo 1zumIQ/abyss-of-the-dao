@@ -1,12 +1,18 @@
 ---
 feature: workshop-cloudflare-flagship-access
 status: delivered
-updated: 2026-08-14
+updated: 2026-09-11
 branch: compose/workshop-cloudflare-flagship
 commits: 3c0246d6c..198390066
 ---
 
 # Workshop Cloudflare Flagship Access
+
+> 2026-09-11 状态补充：生产 Worker binding 与 Flagship flag 的只读核验确认，当前
+> `workshop-production-access` 已启用、默认 `on=true`、无 targeting rule，生产已全量
+> 放行有效 Discord 会话。下文 S4 与 T4 的默认 false/allowlist 是迁移交付时的历史
+> 配置，不代表当前线上限制；代码的 `false` fallback 仍保留。完整证据与排查规则见
+> [当前准入规格](../../architecture/workshop-production-access-gate.md#0-当前线上状态与核验依据)。
 
 ## Report
 

@@ -325,7 +325,7 @@ contract 负责。
 | :--- | :--- |
 | Cache | rankings 的 provider-neutral port 使用 `caches.default`、canonical synthetic Request、versioned JSON Response 与现有短 TTL；Cache API 每 colo 且非 authority |
 | Background | `waitUntil()` 只执行已有 best-effort rankings cache write，并保留 deadline/observability；关键写入不得脱离响应 |
-| Access flag | Preview/Production 使用 `WORKSHOP_ACCESS_FLAGS` 原生 Flagship binding；共享 app 与兼容 key `workshop-production-access`，以 verified raw Discord ID 作为 `userId`；默认 false，details error/异常失败关闭；Development 无 I/O 放行 |
+| Access flag | Preview/Production 使用 `WORKSHOP_ACCESS_FLAGS` 原生 Flagship binding；共享 app 与兼容 key `workshop-production-access`，以 verified raw Discord ID 作为 `userId`；代码 fallback 为 false，details error/异常失败关闭；2026-09-11 核验生产控制面默认 `on=true`、无定向规则，已全量放行有效 Discord 会话，证据见[准入规格 §0](./workshop-production-access-gate.md#0-当前线上状态与核验依据)；Development 无 I/O 放行 |
 | Scheduler | Preview/Production 各配置同一 `10 */2 * * *` Cron Trigger；单个 `scheduled()` 并发调用三项现有 maintenance services 并记录各自结果 |
 | Manual maintenance | 保留精确 route 与公开命令；每环境使用独立应用 secret，命令显式选环境；删除 Production-to-Preview relay 和 Protection bypass |
 | WAF | Rulesets API 管理 exact artifact route/method、50/10s rate limit 和默认关闭的 emergency block；JA4 可用时与 IP 组合，否则使用 IP，应用 subject limiter 保持 |
