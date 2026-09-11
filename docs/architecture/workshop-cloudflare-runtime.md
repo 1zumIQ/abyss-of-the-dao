@@ -512,6 +512,9 @@ Registry HTTP 缓存按数据用途区分，完整契约见
   `{ userId }` evaluation context，调用 `getBooleanDetails(key, false, context)`；合法
   `false` 拒绝，任意 `errorCode` 或异常进入 `unavailable` 并失败关闭。两环境共享
   `daoyuan-workshop-access` app；Development 在 session/Flagship I/O 前短路放行。
+  2026-09-11 只读核验确认生产 Worker 绑定该 app，控制面为 enabled、默认 `on=true`、
+  无 targeting rule，已全量放行有效 Discord 会话；调用参数 `false` 仅为代码侧失败
+  兜底，不代表线上默认拒绝。核验范围与证据见下述准入规格第 0 节。
   Flagship 不替代 Auth/RBAC；紧急全局停服继续走 zone/WAF emergency stop，不能把
   target 删除当同步 kill switch。完整隐私与 HTTP 契约见
   [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。

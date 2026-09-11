@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-30
+> 最近更新：2026-09-11
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -71,8 +71,11 @@ Workshop 的临时 access gate 同时覆盖 Preview 与 Production。业务 poli
 Cloudflare adapter 通过 `WORKSHOP_ACCESS_FLAGS` Flagship binding 的 `userId`，两者都
 直接使用当前请求已验证的 raw Discord ID 和兼容 key
 `workshop-production-access`。Cloudflare Preview/Production 共用一个 Flagship app，
+2026-09-11 只读核验确认生产 Worker 绑定该 app，flag 已启用、默认 `on=true`、无
+targeting rule，生产已向所有有效 Discord 会话全量放行，无 Discord 身份组或测试名单
+要求。代码仍保留 session + flag 判断和 `false` 失败兜底；全量放行不替代业务 RBAC。
 Development/未设置环境在 Auth 与 flag I/O 前放行；不存在 KV 兼容读取、双写或运行时
-provider fallback。完整边界见
+provider fallback。核验证据、适用范围与完整边界见
 [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
 
 ## 1. 架构原则

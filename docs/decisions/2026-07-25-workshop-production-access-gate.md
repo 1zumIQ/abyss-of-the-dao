@@ -10,6 +10,11 @@
 >
 > 认证事实源：[`../architecture/discord-auth-spec.md`](../architecture/discord-auth-spec.md)
 
+> 2026-09-11 状态补充：Cloudflare 生产已全量放行有效 Discord 会话；只读核验的 flag
+> 默认 `on=true`，无账户定向规则。本文内测名单与默认拒绝描述保留为历史背景，不能用于
+> 判断当前线上权限。核验依据与仍保留的认证/准入机制见
+> [当前准入规格 §0](../architecture/workshop-production-access-gate.md#0-当前线上状态与核验依据)。
+
 > 2026-08-10 修订：当前门禁同时覆盖 Preview 与 Production；Vercel 继续使用
 > Vercel Flags，Cloudflare 使用原生 Flagship binding，两端都直接以 verified raw
 > Discord ID targeting。当前事实源见

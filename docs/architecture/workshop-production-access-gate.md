@@ -1,10 +1,10 @@
-# Workshop Preview / Production 内测准入规格
+# Workshop Preview / Production 访问准入规格
 
-> 状态：Stable；2026-08-10 已扩展为双 Provider、Preview/Production 门禁
+> 状态：Stable；Cloudflare 生产已全量放行，保留 session + flag 准入机制
 >
 > 创建日期：2026-07-25
 >
-> 最近更新：2026-09-10
+> 最近更新：2026-09-11
 >
 > 历史 ADR：[`../decisions/2026-07-25-workshop-production-access-gate.md`](../decisions/2026-07-25-workshop-production-access-gate.md)
 >
@@ -18,12 +18,35 @@
 不替代 Discord authentication、Workshop profile/RBAC、资源 ownership、DPoP、
 Registry 或 private artifact authorization。
 
+## 0. 当前线上状态与核验依据
+
+2026-09-11 通过 Cloudflare API 只读核验：
+
+- 生产 Worker `daoyuan-workshop` 的 `DAOYUAN_ENVIRONMENT` 为 `production`，
+  `WORKSHOP_ACCESS_FLAGS` 绑定 app `8e5d3f69-8436-4373-8fe5-d87c714ee576`；
+- 该 app 的 `workshop-production-access` 为 `enabled=true`，
+  `default_variation=on`，variations 为 `on=true`、`off=false`，`rules=[]`；
+- flag 的 `updated_at` 为 `2026-08-29T12:59:03.177Z`。这是控制面返回的最后更新时间，
+  本次没有通过变更历史推断更早的配置；
+- 核验来源为 Workers script settings GET 与 Flagship flag GET；本次没有完成
+  受影响用户的浏览器登录复现或 Worker binding 端到端评估。
+
+因此，当前生产控制面不限制 Discord 账户名单，所有通过会话验证的 Discord 账户均可
+通过此 flag 准入。Discord OAuth 只申请 `identify`，不检查服务器成员资格或 Discord
+身份组。公开页面/接口仍按第 6 节匿名放行；受保护用户面仍要求有效 session，具体操作
+继续执行 Workshop 自身的 RBAC、账号状态与 ownership 检查。
+
+仓库中的 Preview 与 Production 配置共用上述 app，因此共享这一控制面配置；本次只读
+核验确认了生产 Worker 的实际 binding，没有单独核验线上 Preview Worker。线上配置可能
+独立于代码变更，后续诊断应重新读取对应 Worker binding 与 flag，不能把本节快照当作
+永久配置，也不能把历史内测描述或代码中的 `false` fallback 当作线上默认值。
+
 ## 1. 目标与边界
 
 - Preview 与 Production 的受保护用户面要求经 flags 控制面获准的 verified Discord ID；公开 consumer 页面/读接口和已登记 artifact consumer 按第 6 节各自的边界准入；
 - 未登录页面保留 Workshop shell、设置入口和 preparing 主体；
 - 已登录但未获准页面显示 denied 主体，并可退出或切换账户；
-- 名单变更不要求重新构建或部署，下一次新的受保护服务端请求重新评估；
+- flag 配置变更不要求重新构建或部署，下一次新的受保护服务端请求重新评估；
 - 准入与 profile、role、status、ownership、CAS 和 audit 完全独立；
 - Development 与未设置部署环境的本地运行保持开放，且不读取 session 或 flag；
 - 不建立数据库 entitlement、通用 feature framework、双写或跨 Provider fallback。
@@ -76,9 +99,10 @@ flags.getBooleanDetails(
 
 - Preview、Production 与 top-level development 配置显式绑定同一个
   `daoyuan-workshop-access` Flagship app；named environments 不依赖 binding 继承；
-- boolean flag 启用，默认 variation 为 `off=false`；targeting rule 只按
-  `userId` 精确匹配；
-- `false` 是安全 fallback，但 details 包含任意 `errorCode` 时 adapter 必须抛错，
+- 当前已核验的 boolean flag 启用，默认 variation 为 `on=true`，无 targeting rule；
+  历史内测配置为默认 `off=false`，按 `userId` 精确匹配放行；
+- 调用参数 `false` 是代码侧安全 fallback，与控制面正常评估的默认 `on=true` 不同。
+  details 包含任意 `errorCode` 时 adapter 必须抛错，
   让 policy 把 provider failure 映射为 `unavailable`，而不是普通 denied；
 - 不记录 evaluation details、Discord ID、rule 或 variant；
 - Cloudflare artifact 不包含 Vercel Flags runtime。
@@ -98,8 +122,9 @@ Vercel adapter 保持既有安全边界：
 - `reportValue=false`，不开放客户端 discovery；
 - Vercel artifact 不包含 `cloudflare:workers` 或 Flagship adapter。
 
-Vercel Preview 与 Production 控制面都使用同一个兼容 key，boolean 默认拒绝。
-仓库不拥有 target 列表，也不在本次迁移中修改 Vercel 控制面。
+Vercel 历史配置要求 Preview 与 Production 使用同一个兼容 key，boolean 默认拒绝。
+Vercel 已不承接正式域名流量；2026-09-11 核验没有查询或修改其控制面，不能由
+Cloudflare 全量放行推断 Vercel 的当前值。仓库不拥有 target 列表。
 
 ## 4. 身份与隐私
 
@@ -228,12 +253,13 @@ role。Proxy 与高风险 Route Handler 各自验证 session，不通过内部 h
   `WORKSHOP_ACCESS_FLAGS` Flagship binding；
 - 三处 binding 指向同一个真实 app ID，并生成必需的 `Flagship` Worker 类型；
 - app `daoyuan-workshop-access` 中存在启用的 boolean
-  `workshop-production-access`，默认 `off=false`；
-- targeting ID 只能在 Cloudflare Dashboard 或受控 Wrangler 操作中维护，不经过仓库、
-  日志或对话；
+  `workshop-production-access`；当前全量放行配置为默认 `on=true`、无 targeting rule，
+  核验时间与证据见第 0 节；
+- 若经授权重新启用账户定向，targeting ID 只能在 Cloudflare Dashboard 或受控 Wrangler
+  操作中维护，不经过仓库、日志或对话；
 - Flagship binding 是 Wrangler resource binding，不是 secret 或 environment variable。
 
-### Vercel
+### Vercel（历史部署要求，本次未核验控制面）
 
 - Preview 与 Production deployment 都必须注入有效 `FLAGS`；
 - 两环境都必须存在同 key、默认拒绝的 boolean flag；
@@ -241,6 +267,16 @@ role。Proxy 与高风险 Route Handler 各自验证 session，不通过内部 h
 
 应用不缓存某个用户的准入 boolean。控制面的传播与 provider 内部缓存遵循平台语义；
 需要紧急全局停服时使用现有 zone/WAF 边界，不能把 target 删除描述成同步 kill switch。
+
+### 登录后“无权限”的排查
+
+- 先确认用户访问的域名、路径和完整提示，区分入口准入与具体业务操作的权限拒绝；
+- 普通入口的“当前账户暂无访问权限 / 尚未加入测试名单”是现存 `denied` 分支文案，
+  表示该请求的会话已验证、flag 返回 `false`，不能据此认定生产仍按测试名单开放；
+- 当前全量放行配置下若出现该入口提示，应核对请求实际部署、Worker binding 与当时
+  flag 的值及规则，再检查运行时评估；不要直接要求用户补 Discord 身份组或添加名单；
+- 用户准入 API 的 `401` 表示没有有效 session，`403` 表示 flag 拒绝，`503` 表示
+  环境/session/provider 故障。业务 handler 也可能返回 `403`，必须结合具体入口定位；
 
 ## 9. 验证要求
 
@@ -257,8 +293,10 @@ role。Proxy 与高风险 Route Handler 各自验证 session，不通过内部 h
 - Cloudflare/Vercel build artifact 只包含各自 adapter；
 - 主域合成检查分别覆盖未登录、获准、未获准与 provider unavailable，不打印 target ID。
 
-## 10. 稳定公开后的清理
+## 10. 后续门禁清理（尚未实施）
 
-公开发布时整体删除集中 access policy、preparing/denied 主体、refresh bridge、两端 flags
-adapters 与控制面 flag/targets，并恢复公开 indexing policy。不得为清理迁移 Workshop
+Workshop 已公开发布，当前通过控制面全量放行；集中 access policy、preparing/denied
+主体、refresh bridge 与两端 flags adapters 仍在代码中。公开发布不代表这些机制已被删除。
+后续如决定退役临时门禁，应单独确认各路由的登录要求与 indexing policy，再整体清理
+对应实现和控制面 flag/targets；不能因 flag 全量放行就绕过既有认证。不得为清理迁移 Workshop
 profile、role、Registry、R2 或数据库数据；这些事实从未属于临时准入模型。
