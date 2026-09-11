@@ -48,22 +48,22 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
   const [atScrollStart, setAtScrollStart] = useState(true);
   const [atScrollEnd, setAtScrollEnd] = useState(true);
   const [scrollable, setScrollable] = useState(false);
+  const isVirtualizing = images.length > VIRTUALIZATION_THRESHOLD;
 
   const virtualizer = useWorkshopElementVirtualizer<
     HTMLDivElement,
     HTMLDivElement | HTMLButtonElement
   >({
     count: images.length,
+    enabled: isVirtualizing,
+    // SSR 和首次测量前也只挂载首屏窗口,不回退到加载全集。
+    initialRect: { width: 1024, height: 160 },
     getScrollElement: () => viewportRef.current,
     estimateSize: () => ESTIMATED_THUMB_WIDTH_REM * rootFontSize(),
     overscan: 4,
     horizontal: true,
     gap: GALLERY_GAP_REM * rootFontSize(),
   });
-  // 与目录栅格相同的首屏策略:视口测量完成前保持整条静态渲染,
-  // 避免 SSR/测试环境在零尺寸视口里渲染出空条带。
-  const isVirtualizing = images.length > VIRTUALIZATION_THRESHOLD
-    && virtualizer.getVirtualItems().length > 0;
 
   const syncScrollState = useCallback(() => {
     const viewport = viewportRef.current;
@@ -122,7 +122,19 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
       >
         {/* 不可变 CDN URL,plain img 即可;可访问名由 label 浮层提供。 */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={image.url} alt="" loading="lazy" decoding="async" />
+        <img
+          src={image.url}
+          width={image.width}
+          height={image.height}
+          style={{
+            aspectRatio: `auto ${image.width && image.height
+              ? `${image.width} / ${image.height}`
+              : '4 / 3'}`,
+          }}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
         <span className="c-pub-gallery__label">{image.label}</span>
       </button>
     );
@@ -133,7 +145,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
       <div className="c-pub-gallery">
         <button
           aria-label="向前滚动图片"
-          className="c-pub-gallery__nav"
+          className="c-pub-gallery__nav c-pub-gallery__nav--previous"
           type="button"
           hidden={!scrollable || atScrollStart}
           onClick={() => scrollByViewport(-1)}
@@ -175,7 +187,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
         </div>
         <button
           aria-label="向后滚动图片"
-          className="c-pub-gallery__nav"
+          className="c-pub-gallery__nav c-pub-gallery__nav--next"
           type="button"
           hidden={!scrollable || atScrollEnd}
           onClick={() => scrollByViewport(1)}
