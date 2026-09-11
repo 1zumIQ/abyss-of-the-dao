@@ -272,7 +272,12 @@ for (const width of [1440, 390]) {
       const originalButton = await bounds(save);
       await screenshot(page, 'stale-initial', width);
       await page.getByRole('button', { name: '模拟刷新失败' }).click();
-      await expect(page.getByRole('alert').filter({ hasText: '数据已过期' })).toBeVisible();
+      const warning = page.getByRole('alert', { name: '过期数据' }).filter({ hasText: '已暂停' });
+      await expect(warning).toBeVisible();
+      const triggerBounds = await bounds(page.getByRole('button', { name: '模拟刷新失败' }));
+      const warningBounds = await bounds(warning);
+      expect(warningBounds.y).toBeLessThan(triggerBounds.y + triggerBounds.height);
+      expect(warningBounds.y + warningBounds.height).toBeGreaterThan(triggerBounds.y);
       await expect(input).toBeDisabled();
       await expect(save).toBeDisabled();
       await expect(input).toHaveValue('尚未保存的本地编辑');
@@ -286,6 +291,8 @@ for (const width of [1440, 390]) {
       await unchanged(input, originalInput);
       await screenshot(page, 'stale-open', width);
       await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: '过期数据警告', exact: true })).toBeHidden();
+      await expect(page.getByRole('button', { name: '查看过期数据警告', exact: true })).toBeFocused();
       const retry = page.getByRole('button', { name: '重新读取最新状态', exact: true });
       await expect(retry).toBeEnabled();
       await retry.focus();
@@ -305,3 +312,27 @@ for (const width of [1440, 390]) {
     });
   });
 }
+
+
+test('compact stale feedback shares a narrow toolbar without clipping its actions', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(`${server.origin}/stale`);
+  const trigger = page.getByRole('button', { name: '模拟刷新失败' });
+  const input = page.getByLabel('正在编辑的名称', { exact: true });
+  await expect(input).toBeVisible();
+  await settle(page);
+  const originalInput = await bounds(input);
+  await trigger.click();
+  const warning = page.getByRole('alert', { name: '过期数据' });
+  await expect(warning).toContainText('已暂停');
+  const triggerBounds = await bounds(trigger);
+  const warningBounds = await bounds(warning);
+  expect(warningBounds.y).toBeLessThan(triggerBounds.y + triggerBounds.height);
+  await unchanged(input, originalInput);
+  const hint = await bounds(page.getByRole('button', { name: '查看过期数据警告' }));
+  const retry = await bounds(page.getByRole('button', { name: '重新读取最新状态' }));
+  expect(hint.x + hint.width).toBeLessThanOrEqual(retry.x);
+  expect(retry.x + retry.width).toBeLessThanOrEqual(320);
+  await noHorizontalOverflow(page);
+  await screenshot(page, 'stale-compact', 320);
+});
