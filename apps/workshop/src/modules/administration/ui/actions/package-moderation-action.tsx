@@ -54,6 +54,11 @@ export function PackageModerationAction({
   const pendingSubmission = useRef(false);
   const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
   const [open, setOpen] = useState(false);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && open) setOpen(false);
+  }
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ModerationActionNoticeState | null>(null);

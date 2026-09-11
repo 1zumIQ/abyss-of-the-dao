@@ -72,8 +72,9 @@ export function ReviewDiffData({
   }
 
   if (state.data && metadataMatches(metadata, state.data)) {
-    return state.error ? (
+    return (
       <WorkshopStaleData
+        active={Boolean(state.error)}
         error={state.error}
         description="完整差异刷新失败，当前显示上次成功读取的只读结果。"
         legend="过期审核差异；交互已暂停"
@@ -81,8 +82,6 @@ export function ReviewDiffData({
       >
         <ReviewDiff diff={state.data} submissionId={submissionId} />
       </WorkshopStaleData>
-    ) : (
-      <ReviewDiff diff={state.data} submissionId={submissionId} />
     );
   }
 

@@ -54,25 +54,12 @@ export function AdministrationPackageReleasesData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        state.error ? (
-          <AdministrationStaleData
-            error={state.error}
-            reset={() => { void state.mutate(); }}
-          >
-            <ReleaseGovernance
-              actionsDisabled
-              nextHref={nextHref}
-              onReadModelChanged={() => Promise.all(
-                workshopDataInvalidations.administrationPackageReleaseChanged(
-                  packageRecordId,
-                  query,
-                ).map((key) => mutate(key)),
-              )}
-              releases={state.data}
-            />
-          </AdministrationStaleData>
-        ) : (
+        <AdministrationStaleData
+          error={state.error}
+          reset={() => { void state.mutate(); }}
+        >
           <ReleaseGovernance
+            actionsDisabled={Boolean(state.error)}
             nextHref={nextHref}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPackageReleaseChanged(
@@ -82,7 +69,7 @@ export function AdministrationPackageReleasesData({
             )}
             releases={state.data}
           />
-        )
+        </AdministrationStaleData>
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

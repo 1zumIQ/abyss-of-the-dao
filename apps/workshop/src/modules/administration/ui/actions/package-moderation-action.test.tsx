@@ -112,6 +112,18 @@ describe('PackageModerationAction', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: `下架 ${packageId}` })).toBeDisabled();
+    view.rerender(
+      <PackageModerationAction
+        availability="available"
+        availabilityRevision={8}
+        availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
+        onReadModelChanged={mocks.readModelChanged}
+        packageId={packageId}
+        packageRecordId={packageRecordId}
+      />,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `下架 ${packageId}` })).toBeEnabled();
   });
 
   it('reuses the v1 mutation ID only while an exact retry outcome is unknown', async () => {
