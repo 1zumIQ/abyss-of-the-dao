@@ -147,6 +147,12 @@
     padding-block-end: 0;
   }
 
+  /* 页面容器位于 main 与 viewport 之间，必须接续剩余高度的分配。 */
+  :global(.c-workshop-main) > :global(.l-container):has(> .viewport) {
+    flex: 1;
+    min-block-size: 0;
+  }
+
   .viewport {
     display: flex;
     flex: 1;
