@@ -938,7 +938,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
         settings.push({ field: '性别', oldValue: prevChar.gender, newValue: c.gender });
       }
 
-      const textFields = ['description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
+      const textFields = ['rawText', 'description', 'identity', 'position', 'appearance', 'personality', 'ability', 'deeds'] as const;
       const textUpdatedFields = textFields.filter((f) => (prevChar[f] || '') !== (c[f] || ''));
 
       if (hasImageChange || settings.length > 0 || textUpdatedFields.length > 0) {
