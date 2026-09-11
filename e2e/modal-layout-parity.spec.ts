@@ -250,6 +250,56 @@ for (const initialHeight of [600, 844]) {
   });
 }
 
+for (const input of ['wheel', 'touch'] as const) {
+  test(`oversized summary can be read to the end before a new ${input} gesture reveals the body`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    const name = '行经北境雪山与南方海岸的云海访客'.repeat(5);
+    const dialog = await openWorkshop(page, name, 'character', { metadata: true });
+    const { frame } = await geometry(dialog, name);
+    const end = dialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true });
+    const reveal = dialog.getByRole('button', { name: '展开词条正文' });
+    const body = dialog.getByRole('heading', { name: '正文起点' });
+    const x = frame.x + frame.width / 2;
+    const y = frame.y + frame.height * 0.8;
+    const session = input === 'touch' ? await page.context().newCDPSession(page) : null;
+    try {
+      if (session) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 150 }] });
+        await page.waitForTimeout(30);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 200 }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await page.mouse.move(x, y);
+        // One wheel burst must stop at the summary end, including its trailing events.
+        for (const delta of [10, 10, 400, 40]) {
+          await page.mouse.wheel(0, delta);
+          await page.waitForTimeout(30);
+        }
+      }
+      await expect(reveal).toBeVisible();
+      await expect(end).toBeInViewport({ ratio: 0.99 });
+      await expect(body).toHaveCount(0);
+      await page.waitForTimeout(200);
+      await expect(end).toBeInViewport({ ratio: 0.99 });
+
+      if (session) {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 80 }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await page.mouse.wheel(0, 80);
+      }
+      await expect(reveal).toBeHidden();
+      await expect(body).toBeInViewport({ ratio: 1 });
+      await dialog.getByRole('button', { name: '关闭详情' }).click();
+      await expect(dialog).toBeHidden();
+    } finally {
+      await session?.detach();
+    }
+  });
+}
+
 test('a very tall portrait uses the remaining viewport budget and retains side space', async ({ page }) => {
   const viewport = { width: 390, height: 600 };
   await page.setViewportSize(viewport);

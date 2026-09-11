@@ -268,42 +268,46 @@ export function useModalVerticalCover({
     if (mode === 'compact') {
       expandedIntentRef.current = 0;
       updatePhase('collapsing');
-      scheduleLayoutSync(true);
     } else {
       snapToExpandedAnchor();
       updatePhase('expanding');
     }
     beginTransition(mode);
-  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, resetWheelGesture, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
+  }, [beginTransition, focusDialogBeforeHidingContent, isCoverViewport, resetWheelGesture, snapToExpandedAnchor, updatePhase]);
 
   const collapse = useCallback(() => changeMode('compact'), [changeMode]);
   const expand = useCallback(() => changeMode('expanded'), [changeMode]);
 
-  const getCollapseThreshold = useCallback(() => {
+  const getSummaryOverflow = useCallback(() => {
     const content = contentRef.current;
-    if (!content) return 15;
+    if (!content) return 0;
     const anchor = anchorRef.current || measureSummaryAnchor();
-    return Math.max(15, anchor - content.clientHeight);
+    return Math.max(0, anchor - content.clientHeight);
   }, [measureSummaryAnchor]);
 
   const hasReachedCompactAnchor = useCallback((scrollTop: number) => (
-    scrollTop >= getCollapseThreshold() - COLLAPSE_SCROLL_EPSILON
-  ), [getCollapseThreshold]);
+    scrollTop >= Math.max(15, getSummaryOverflow()) - COLLAPSE_SCROLL_EPSILON
+  ), [getSummaryOverflow]);
 
-  const moveExpandedContent = useCallback((deltaY: number) => {
+  const moveExpandedContent = useCallback((deltaY: number, gestureStartScrollTop: number) => {
     const content = contentRef.current;
     const anchor = anchorRef.current || measureSummaryAnchor();
     if (!content || deltaY === 0 || anchor <= 0) return false;
     const previousProgress = Math.max(content.scrollTop, expandedIntentRef.current);
+    const summaryOverflow = getSummaryOverflow();
+    // A gesture that starts within a long summary only reads that summary.
+    // Its trailing wheel/touch events stop at the end; a new gesture may reveal the body.
+    const isReadingSummary = content.scrollHeight > content.clientHeight
+      && summaryOverflow > 0 && gestureStartScrollTop < summaryOverflow;
     const progress = Math.min(
-      anchor,
+      isReadingSummary ? summaryOverflow : anchor,
       Math.max(0, previousProgress + deltaY),
     );
     expandedIntentRef.current = progress;
     content.scrollTop = progress;
-    if (deltaY > 0 && hasReachedCompactAnchor(progress)) collapse();
+    if (!isReadingSummary && deltaY > 0 && hasReachedCompactAnchor(progress)) collapse();
     return deltaY > 0 || progress !== previousProgress;
-  }, [collapse, hasReachedCompactAnchor, measureSummaryAnchor]);
+  }, [collapse, getSummaryOverflow, hasReachedCompactAnchor, measureSummaryAnchor]);
 
   const handleWheel = useCallback((event: WheelEvent) => {
     if (!isCoverViewport) return;
@@ -311,13 +315,15 @@ export function useModalVerticalCover({
       if (event.cancelable) event.preventDefault();
       return;
     }
-    if (modeRef.current === 'expanded' && moveExpandedContent(event.deltaY)) {
+    const scrollTop = contentRef.current?.scrollTop ?? 0;
+    const gestureStartScrollTop = event.deltaY === 0
+      ? scrollTop
+      : trackWheelGesture(scrollTop, event.deltaY);
+    if (modeRef.current === 'expanded' && moveExpandedContent(event.deltaY, gestureStartScrollTop)) {
       if (event.cancelable) event.preventDefault();
       return;
     }
     if (modeRef.current === 'compact' && event.deltaY !== 0) {
-      const scrollTop = contentRef.current?.scrollTop ?? 0;
-      const gestureStartScrollTop = trackWheelGesture(scrollTop, event.deltaY);
       if (
         event.deltaY < 0
         && scrollTop <= EXPAND_SCROLL_TOLERANCE
@@ -367,12 +373,12 @@ export function useModalVerticalCover({
       if (event.cancelable) event.preventDefault();
       return;
     }
-    if (modeRef.current === 'expanded' && moveExpandedContent(deltaY)) {
+    if (modeRef.current === 'expanded' && moveExpandedContent(deltaY, start.scrollTop)) {
       if (event.cancelable) event.preventDefault();
       touchStartRef.current = {
         x: touch.clientX,
         y: touch.clientY,
-        scrollTop: contentRef.current?.scrollTop ?? 0,
+        scrollTop: modeRef.current === 'expanded' ? start.scrollTop : contentRef.current?.scrollTop ?? 0,
       };
       return;
     }
@@ -405,10 +411,15 @@ export function useModalVerticalCover({
     if (!(content instanceof HTMLDivElement)) return;
     if (modeRef.current === 'expanded') {
       expandedIntentRef.current = content.scrollTop;
-      if (hasReachedCompactAnchor(content.scrollTop)) collapse();
+      // Native/programmatic scrolling of oversized metadata is reading, not
+      // an instruction to skip it. Wheel/touch origins own the next-gesture handoff.
+      if (
+        (content.scrollHeight <= content.clientHeight || getSummaryOverflow() === 0)
+        && hasReachedCompactAnchor(content.scrollTop)
+      ) collapse();
       return;
     }
-  }, [collapse, hasReachedCompactAnchor, isCoverViewport]);
+  }, [collapse, getSummaryOverflow, hasReachedCompactAnchor, isCoverViewport]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -481,6 +492,12 @@ export function useModalVerticalCover({
   }, [clearTransition, resetWheelGesture]);
 
   const isCollapsed = phase === 'collapsing' || phase === 'compact';
+  useLayoutEffect(() => {
+    // Commit the compact DOM before measuring: removing the reveal action can
+    // change summary height. A rAF scheduled by the native input may run earlier.
+    if (isCoverViewport && isCollapsed) snapToCompactAnchor(true);
+  }, [isCollapsed, isCoverViewport, snapToCompactAnchor]);
+
   const isCollapsing = phase === 'collapsing';
   const isExpanding = phase === 'expanding';
 
