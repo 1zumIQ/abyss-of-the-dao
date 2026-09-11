@@ -796,11 +796,17 @@
     --modal-mobile-content-gap: 0.75rem;
     --modal-mobile-action-gap: 0.375rem;
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
-    --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
+    /* Keep the Wiki width envelope independent of content wrapping. The 13rem
+       reference only sizes this envelope; it does not reserve summary space. */
+    --modal-mobile-height-budget-width: calc((94dvh - 13rem - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
     --modal-mobile-width: var(--modal-mobile-width-max);
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
-    --modal-mobile-media-height-cap: calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width));
+    /* Oversized summaries scroll beside the same compact cover used for reading. */
+    --modal-mobile-media-height-cap: max(
+      var(--modal-mobile-collapsed-media-height),
+      calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width))
+    );
     --modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
     --modal-mobile-active-media-height: var(--modal-mobile-expanded-media-height);
