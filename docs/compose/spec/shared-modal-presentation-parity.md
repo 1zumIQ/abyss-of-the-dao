@@ -1,13 +1,62 @@
 ---
 feature: shared-modal-presentation-parity
-status: in-progress
+status: delivered
 updated: 2026-09-11
 branch: codex/modal-wiki-layout-baseline
+commits: f5f075089dc55f49caea4fb74f77889d0aa960d2..949feb8158f210b3768a723848889d7030155de5
 ---
 
 # Wiki / Workshop 四类 Modal 呈现统一
 
 ## Report
+
+**What was built** — Catalog 统一拥有以 Wiki 为基准的人物与 Lore 两类布局。Wiki 人物
+resolved/loading 和 Workshop 人物共用图片比例、桌面分栏、移动宽度与高度预算及高度动画；
+旧 Wiki 私有比例 helper、几何/动画 CSS 和 Entry 人物独立的 58dvh/24rem 分支已删除。
+Lore 保留现有 Wiki 的 top cover，无图条目的阅读尺寸也归到共享 owner。各 app 保留实际字段、
+图片 renderer、业务 action 与皮肤，没有增加 app 布局开关或依赖。
+
+人物摘要由实际标题、徽章、按钮与 metadata 撑高，工坊不再预留不存在的 info-grid。
+宽度采用稳定的 Wiki 参考，实际摘要高度仅分配垂直空间，避免换行反馈；有真实预算时画像
+完整填宽，长图/矮视口允许 contain 留白。超预算摘要可以先读到末尾并停留，再由新 wheel/touch
+手势进入正文；复用既有手势起点与 idle 生命周期。compact DOM 提交后的 layout effect 唯一
+负责首次正文锚点定位，动画完成不补跳，未增加几何 React state、第二 controller 或补偿 timer。
+
+**Verification** — 最终审查 head 为 `949feb8158f210b3768a723848889d7030155de5`。
+
+| 命令 / 检查 | 最终观察结果 |
+| --- | --- |
+| `pnpm check --concurrency=1` | PASS，56/56 tasks；包含类型、lint、unit、workflow、WASM 和模块边界检查 |
+| `pnpm --filter @daoyuan/catalog test:unit` | PASS，49 files / 341 tests |
+| `pnpm --filter @daoyuan/verification exec vitest run tests/module-boundaries.test.ts tests/eslint-module-boundaries.test.ts` | PASS，53 tests；后续完整 check 再次覆盖 |
+| `pnpm validate:module-boundaries` | PASS，4004 production sources；后续完整 check 再次覆盖 |
+| `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm exec playwright test e2e/modal-layout-parity.spec.ts e2e/modal-opening-layout.spec.ts e2e/modal-portrait-switch.spec.ts e2e/modal-paint-stability.spec.ts --workers=1` | PASS，最终完整批次 40/40，2.5m，无重跑 |
+| `pnpm build:cloudflare` | PASS，5/5 tasks |
+| `pnpm build:vercel` | PASS，5/5 tasks |
+| 实现提交的 pre-commit `pnpm check:affected` | PASS，44/44 tasks |
+| 独立审查及复审 | Spec compliance / correctness / codebase consistency / complexity 全部 PASS，两项 critical 均已关闭 |
+
+浏览器覆盖 390×844、390×720、390×600、1280×900：普通/长图、稀疏/长标题/metadata、
+直接矮屏打开与 resize、真实 wheel/touch 摘要阅读、正文/焦点/关闭、Lore 有图/无图、
+SSR 已知尺寸、图片失败、Wiki loading handoff 与绘制稳定性；降速性能仍按原阈值验收。
+这是本地 Chromium 与触摸模拟的证据，未执行原 Android/TauriTavern 真机显示验证。
+
+早期检查曾出现 Scripts 5s timeout、未改动的 Registry 过期测试 `act(...)` warning，以及
+浏览器页面加载超时/一次图片贡献采样断言失败；未放宽阈值或改动这些用例，独立重跑及最新
+完整门禁均通过。最终工作树交付只包含本地代码与文档提交，没有 push、deploy 或 release。
+
+**Journey log**
+
+1. 旧实现真实对照显示相同 2:3 图片在 Wiki 为 348px 卡片，在 Workshop 为 370px；后者受
+   独立 58dvh 上限限制而留白。几何必须由共同 owner 决定，不能靠 app 覆盖修补。
+2. 用户指出 Workshop 没有 info-grid，固定摘要窗口造成 167px 空白；对齐应共享规则而非
+   复制不存在的内容占位，因此改为实测摘要参与垂直预算。
+3. 独立审查发现摘要高度反向控制宽度的反馈，以及超长摘要末尾被跳过；分别通过稳定宽度、
+   既有手势起点和提交后锚点定位修复，没有新增控制层。
+4. 保留既有渐进图片同 stage 叠层、loading handoff 与动画完成不二次改写锚点的约束；
+   图片 readiness、DOM commit 与用户已看到的画面属于不同边界。
+5. 两条私有 CSS 变量单测迁到真实浏览器几何/SSR 验证。仅检查外框 inside 不证明内容可读，
+   新回归同时验证 intersection、最后 metadata、正文、焦点和实际操作。
 
 ## [S1] Problem
 
@@ -272,4 +321,4 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
 - [x] T17: 固定 Wiki 基线与失败回归 — acceptance: 真实组件浏览器回归在旧 Workshop 人物上因几何分叉失败，并覆盖普通图片填宽、预算允许的长图留白以及稀疏摘要无空白回归 (covers: S2.8)
 - [x] T18: 收敛两类共享布局 — acceptance: Wiki 人物 resolved/loading 与 Workshop 人物共用几何及比例计算、摘要自然高度参与预算；Lore 的有图/无图基线共用；旧重复规则删除，业务行为保持 (covers: S2.8; depends: T17)
 - [x] T19: 完成行为、工程与视觉验证 — acceptance: focused tests、Wiki loading/portrait E2E、相关 typecheck/lint、module boundaries、根 check 与双平台 build 均完成并如实记录；浏览器覆盖移动/桌面、Lore 与 fallback (covers: S2.8; depends: T18)
-- [ ] T20: 独立审查并交付 — acceptance: fresh reviewer 分别审查规格、正确性、一致性和复杂度，关键问题关闭，最终文档记录验证与提交范围 (covers: S2.8; depends: T19)
+- [x] T20: 独立审查并交付 — acceptance: fresh reviewer 分别审查规格、正确性、一致性和复杂度，关键问题关闭，最终文档记录验证与提交范围 (covers: S2.8; depends: T19)
