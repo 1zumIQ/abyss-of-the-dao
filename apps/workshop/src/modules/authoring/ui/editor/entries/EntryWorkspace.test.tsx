@@ -991,6 +991,38 @@ describe('EntryWorkspace ordering coordination', () => {
       .toHaveTextContent('已覆盖并导入 1 个条目');
   });
 
+  it('shows a later ordering failure instead of an earlier successful import', async () => {
+    const user = userEvent.setup();
+    api.reorderEntries.mockRejectedValueOnce(new DraftRevisionConflictError());
+    renderWorkspace();
+
+    await user.click(screen.getByRole('button', { name: '导入 Tavern JSON' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), {
+      target: {
+        value: JSON.stringify({
+          id: '123e4567-e89b-42d3-a456-426614174001',
+          scriptName: 'Imported regex',
+          findRegex: 'snow',
+          placement: [2],
+        }),
+      },
+    });
+    await user.click(screen.getByRole('button', { name: '预览转换结果' }));
+    await user.click(screen.getByRole('button', { name: '追加 1 个条目' }));
+    expect(await screen.findByRole('status', { name: '导入结果' })).toHaveTextContent('已追加导入');
+
+    await user.click(screen.getByRole('button', { name: '下移 A' }));
+    await user.click(screen.getByRole('button', { name: '立即保存更改' }));
+
+    const workspace = screen.getByRole('region', { name: '内容条目' });
+    const error = await within(workspace).findByRole('alert');
+    expect(error).toHaveTextContent(/其它页面更新.*重新读取/u);
+    expect(error).not.toHaveTextContent('已追加导入');
+    await user.click(within(workspace).getByRole('button', { name: /查看.*错误/u }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/其它页面更新.*重新读取/u);
+    await user.keyboard('{Escape}');
+  });
+
   it('reports a committed import separately when its authoritative list refresh fails', async () => {
     api.getEntryList.mockRejectedValue(new Error('读取失败'));
     renderWorkspace();
