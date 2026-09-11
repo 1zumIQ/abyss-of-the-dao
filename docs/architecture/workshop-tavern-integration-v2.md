@@ -454,19 +454,21 @@ controller 只有在以下两项同时成立时才授予 ownership：
 实际绑定缺失，都不算成功，也不授予覆盖或删除权限。世界书名称只用于展示和
 API 寻址，不承担 ownership；可选缓存不能成为事实源。
 
-capture 时，controller 可以通过 `getWorldbookNames()` 在本地枚举、读取并
-识别声明当前 character/installation、但不在当前 `additional[]` 中的关系
-词条世界书，将其报告为 `orphan-binding-marker` 诊断。它不自动绑定、认领、
-修复或删除这类孤儿世界书；名称前缀至多用于枚举排序，不能缩小扫描范围，
-也永远不能代替关系 Envelope 或实际绑定。原始关系 Envelope、character ID
-与无关宿主字段留在 controller；识别、内容 diff 和冲突检查所需的规范
-Worldbook 字段只按 D-015a 的有界 `LocalSnapshot` 投影进入 iframe/Worker。
+capture 时，controller 通过 `getWorldbookNames()` 枚举名称，只读取当前角色
+`additional[]` 中的书和名称以 `DaoYuan Workshop · ` 开头的书。已改名但仍绑定
+的工坊书继续由实际绑定与控制凭据识别；首次安装中断留下的前缀书仍可报告为
+`orphan-binding-marker`。不支持同时改名且解绑后的孤儿查找，也不增加单独查找、
+恢复流程或全库扫描。名称只限定发现范围，永远不能代替关系 Envelope 或实际
+绑定授予写权限；controller 不自动绑定、认领、修复或删除孤儿书。
+原始关系 Envelope、character ID 与无关宿主字段留在 controller；识别、内容 diff
+和冲突检查所需的规范 Worldbook 字段只按 D-015a 的有界 `LocalSnapshot` 投影
+进入 iframe/Worker。
 
-全局 ownership 扫描与当前角色内容投影是两个独立阶段：前者仍读取全部
-世界书，但只严格解码固定名称的绑定关系/ledger 控制词条，并把同名但损坏的
-控制词条保留为 ownership 歧义证据；后者只严格投影当前主世界书、已证明
-ownership 的副世界书和当前角色 Regex。无关世界书的正文结构或合法历史默认
-字段不能阻断当前角色读取，也不能因为内容投影收窄而漏掉孤儿 marker。
+ownership 扫描与当前角色内容投影是两个阶段：前者只读取上述候选书中的固定
+名称绑定关系/ledger 控制词条，并把同名但损坏的控制词条保留为 ownership
+歧义证据；后者只严格投影当前主世界书、已证明 ownership 的副世界书和当前
+角色 Regex。未绑定且无工坊前缀的书不发起读取，其请求失败或结构异常不影响
+归属扫描。候选书中的普通正文结构或合法历史默认字段不阻断控制词条发现。
 
 宿主桥接的 `getWorldbook(name, { scope: 'ownership' })` 只投影固定名称的控制
 词条，不要求普通条目满足正文／展示排序合同；省略第二参数继续返回完整条目。
@@ -474,7 +476,7 @@ ownership 的副世界书和当前角色 Regex。无关世界书的正文结构�
 能力及其限制。此调用不改变公开 Envelope。当前扫描名称上限为 16384，最多四本
 并发读取并按名称顺序处理结果；1024 本书与 16384 条目限制作用于含控制词条的
 候选书及控制词条，普通正文不消耗该预算。
-扫描失败不能被解释成未安装。完整条目投影对缺失／null `displayIndex` 使用
+候选书读取失败不能被解释成未安装。完整条目投影对缺失／null `displayIndex` 使用
 宿主 UID 默认值，保持稳定排序且不写回。
 
 当前角色绑定仅解码 settings 中匹配 avatar 的 charLore 记录，不再把整份全局设置
@@ -829,7 +831,7 @@ V2 不为 Tavern 跨资源写入增加 durable transaction journal：
 
 - 硬中断后不能保证恢复用户手工修改过的旧正文或精确开关组合；
 - 首次安装若中断在副世界书创建与角色绑定之间，会留下关系词条正确但未绑定
-  的孤儿 marker 世界书。下一次当前角色 capture 可通过本地世界书枚举自行
+  的孤儿 marker 世界书。保留工坊前缀时，下一次当前角色 capture 可自行
   报告；根据 D-003c 它不满足 ownership，controller 不自动绑定、认领或删除；
 - 所有资源可能已经达到目标但 ledger 未提交时，仍需重新 capture/preview，
   不能凭表面相同静默补记成功。
@@ -1319,8 +1321,8 @@ installation 的 ledger 字面上是最后一个 Tavern API 写入”。采用�
 这意味着首次安装中，ledger-bearing 世界书创建是最后一个**内容写入**，角色
 绑定是最后一个 Tavern mutation。若创建成功而绑定失败，会留下带正确关系
 词条和最终 ledger、但不满足 ownership 的孤儿 marker 世界书。controller 在
-本次失败与后续当前角色 capture 中自行报告它，但继续按 D-007 不自动绑定、
-认领、删除或续跑。`installationId` 会在这个部分失败状态中物理存在，但不会
+本次失败与保留工坊前缀的后续当前角色 capture 中自行报告它，但继续按 D-007
+不自动绑定、认领、删除或续跑。`installationId` 会在这个部分失败状态中物理存在，但不会
 被后续 capture 当作当前角色的有效 installation。
 
 该方案不创建 revision `0` 的空 ledger、不先绑定没有正确关系词条的世界书，
