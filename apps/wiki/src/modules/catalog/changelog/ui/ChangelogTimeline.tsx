@@ -60,6 +60,7 @@ type RowMeasureOptions = {
 };
 
 const TEXT_FIELD_LABELS: Record<string, string> = {
+  rawText: '角色设定发生了改变',
   description: '基本描述',
   identity: '身份设定',
   position: '所处位置',

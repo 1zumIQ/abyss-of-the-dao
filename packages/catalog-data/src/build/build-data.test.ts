@@ -372,6 +372,21 @@ describe('image manifest projection', () => {
 });
 
 describe('changelog generation', () => {
+  it('detects worldbook-only changes without including their contents', () => {
+    const datasets = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [
+      version,
+      canonicalData(version, image('https://cdn.example/portrait.webp')),
+    ])) as Record<ConcreteVersionKey, CharacterData>;
+    datasets.v53.characters[0].rawText += '\n关系：新增的世界书设定';
+
+    const entries = buildChangelog(datasets);
+    expect(entries.find((entry) => entry.version === 'v52')?.updated).toEqual([]);
+    const updated = entries.find((entry) => entry.version === 'v53')?.updated;
+    expect(updated).toHaveLength(1);
+    expect(updated?.[0]).toMatchObject({ textUpdatedFields: ['rawText'], settings: [] });
+    expect(JSON.stringify(updated)).not.toContain('新增的世界书设定');
+  });
+
   it('writes complete canonical portraits for current and changed images', () => {
     const datasets = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [
       version,

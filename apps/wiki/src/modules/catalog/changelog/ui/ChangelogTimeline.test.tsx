@@ -152,6 +152,26 @@ describe('ChangelogTimeline', () => {
     }));
   });
 
+  it('adds a worldbook change notice while preserving existing setting details', async () => {
+    const character = makeUpdatedCharacter(0);
+    character.textUpdatedFields = ['rawText', 'description'];
+    character.settings = [
+      { field: '宗门/势力', oldValue: '旧势力', newValue: '新势力' },
+      { field: '境界', oldValue: '筑基期', newValue: '金丹期' },
+    ];
+    renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
+
+    expect(screen.getByRole('heading', { name: '设定与图片更迭' })).toBeInTheDocument();
+    expect(screen.getByText('角色设定发生了改变')).toBeInTheDocument();
+    expect(screen.getByText('基本描述')).toBeInTheDocument();
+    expect(screen.getByText('旧势力')).toBeInTheDocument();
+    expect(screen.getByText('新势力')).toBeInTheDocument();
+    expect(screen.getByText('筑基期')).toBeInTheDocument();
+    expect(screen.getByText('金丹期')).toBeInTheDocument();
+    expect(screen.queryByText('rawText')).not.toBeInTheDocument();
+    await flushPendingUpdates();
+  });
+
   it('renders long changelog character lists through virtual rows', async () => {
     const added = Array.from({ length: 30 }, (_, index) => makeAddedCharacter(index));
     const updated = Array.from({ length: 14 }, (_, index) => makeUpdatedCharacter(index));
