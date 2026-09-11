@@ -174,14 +174,17 @@
 
   .c-review-detail__aside {
     position: sticky;
-    top: var(--space-6);
+    top: calc(var(--workshop-header-block-size) + var(--space-6));
     align-self: start;
   }
 }
 
 /* ---- 分区面板 ---- */
-.c-review-section {
-  scroll-margin-block-start: var(--space-6);
+.c-review-section,
+.c-review-section [id^="review-"] {
+  scroll-margin-block-start: calc(
+    var(--workshop-mobile-shell-top-offset, var(--workshop-header-block-size)) + var(--space-6)
+  );
 }
 
 .c-review-section:target {
@@ -189,10 +192,6 @@
 }
 
 /* 校验发现 / 精确反馈的定位锚点 */
-.c-review-section [id^="review-"] {
-  scroll-margin-block-start: var(--space-16);
-}
-
 .c-review-section [id^="review-"]:target {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: var(--space-1);
