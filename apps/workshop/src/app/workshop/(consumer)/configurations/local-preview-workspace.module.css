@@ -138,6 +138,10 @@
   /* 固定视口页面接管 main 的纵向空间:移除 shell 为常规文档页保留的底部留白,
      并把后续内容变化约束在工作台内部,避免根文档产生滚动条。 */
   :global(.c-workshop-main):has(.viewport) {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    block-size: calc(100dvh - var(--workshop-header-block-size));
     min-block-size: 0;
     overflow-y: hidden;
     padding-block-end: 0;
@@ -145,9 +149,9 @@
 
   .viewport {
     display: flex;
+    flex: 1;
     min-height: 0;
     flex-direction: column;
-    block-size: calc(100dvh - var(--workshop-header-block-size));
   }
 
   .workspace {
