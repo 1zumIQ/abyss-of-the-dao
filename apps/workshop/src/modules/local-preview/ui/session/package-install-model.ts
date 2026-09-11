@@ -83,13 +83,12 @@ function pendingInstallLabel(selection: ConsumerPackageSelection): string {
   });
 }
 
-/** 状态行文案:命令进行中/失败时给出瞬态反馈,其余展示安装方案状态。 */
+/** 状态行保留安装方案与失败反馈;进行中的反馈由操作按钮承担。 */
 export function installStatusText(
   statusText: string,
   selection: Readonly<{ unsupportedCard?: boolean }>,
   commandStatus: 'idle' | 'pending' | 'failed',
 ): string {
-  if (commandStatus === 'pending') return '正在更新安装方案…';
   if (commandStatus === 'failed') return '上次调整没有成功，可重试。';
   const note = selection.unsupportedCard
     ? '当前角色卡版本暂不支持安装扩展'

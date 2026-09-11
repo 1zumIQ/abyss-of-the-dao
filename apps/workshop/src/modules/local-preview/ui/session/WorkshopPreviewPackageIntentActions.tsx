@@ -16,6 +16,7 @@ import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 
@@ -39,10 +40,17 @@ const ACTION_GLYPHS = {
   update: ArrowUpCircle,
 } as const;
 
-function ActionGlyph({ icon }: Readonly<{ icon: PackageInstallActionIcon | null }>) {
-  if (icon === null) return null;
-  const Glyph = ACTION_GLYPHS[icon];
-  return <Glyph aria-hidden className="c-button__glyph" />;
+function ActionGlyph({ icon, pending = false }: Readonly<{
+  icon: PackageInstallActionIcon | null;
+  pending?: boolean;
+}>) {
+  const Glyph = icon === null ? null : ACTION_GLYPHS[icon];
+  return (
+    <>
+      {Glyph === null ? null : <Glyph aria-hidden className="c-button__glyph" />}
+      {pending ? <LoadingIcon className="c-pub-install-action__spinner" /> : null}
+    </>
+  );
 }
 
 function secondaryActionClassName(
@@ -107,7 +115,7 @@ export function PackageIntentRegistryStatus({
 /**
  * 卡片操作区下方的安装状态。与操作区组件共享同一命令状态存储;
  * 「未安装」等已被主按钮完整表达的稳定态不再重复渲染,
- * 仅在命令进行中/失败、方案存在切换/卸载/固定或不支持提示时呈现。
+ * 仅在命令失败、方案存在切换/卸载/固定或不支持提示时呈现。
  */
 export function DirectoryPackageIntentStatus({
   item,
@@ -116,7 +124,7 @@ export function DirectoryPackageIntentStatus({
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection, item.latestRelease.version);
-  if (command.state.status === 'idle' && !selection.unsupportedCard) {
+  if (command.state.status !== 'failed' && !selection.unsupportedCard) {
     // 复合方案(将切换/将卸载)不被主按钮完整表达,始终保留状态行。
     const simple = !model.statusText.includes('，');
     const mirroredByPrimary = model.primary !== null
@@ -126,7 +134,7 @@ export function DirectoryPackageIntentStatus({
       return null;
     }
   }
-  const text = command.state.status === 'idle' && model.statusText === '未安装'
+  const text = command.state.status !== 'failed' && model.statusText === '未安装'
     ? '当前角色卡版本暂不支持安装扩展'
     : installStatusText(model.statusText, selection, command.state.status);
   return (
@@ -216,15 +224,16 @@ export function DirectoryPackageIntentAction({
         aria-busy={pending}
       >
         <button
-          className="c-button"
-          title={primary?.label}
+          className="c-button c-pub-install-action"
+          aria-busy={pending}
+          title={pending ? '正在更新安装方案' : primary?.label}
           type="button"
           disabled={primaryDisabled}
           onClick={() => {
             if (primary?.intent != null) void command.execute(primary.intent);
           }}
         >
-          <ActionGlyph icon={primary?.icon ?? null} />
+          <ActionGlyph icon={primary?.icon ?? null} pending={pending} />
           <span className="c-pub-split-action__label">{primary?.label}</span>
         </button>
         {secondaryActions.map((action) => (
@@ -295,21 +304,25 @@ export function ExactReleaseIntentActions({
       >
         {primary === null ? null : (
           <button
-            className="c-button c-button--lg"
+            className="c-button c-button--lg c-pub-install-action"
+            aria-busy={pending}
+            title={pending ? '正在更新安装方案' : undefined}
             type="button"
             disabled={primaryDisabled}
             onClick={() => {
               if (primary.intent != null) void command.execute(primary.intent);
             }}
           >
-            <ActionGlyph icon={primary.icon} />
-            {primary.label}
+            <ActionGlyph icon={primary.icon} pending={pending} />
+            <span>{primary.label}</span>
           </button>
         )}
         {model.secondary.map((action) => (
           <button
             key={action.label}
-            className={secondaryActionClassName(action, 'md')}
+            className={`${secondaryActionClassName(action, 'md')} c-pub-install-action`}
+            aria-busy={pending && primary === null}
+            title={pending && primary === null ? '正在更新安装方案' : undefined}
             type="button"
             disabled={
               packageInstallIntentNeedsSupportedCard(action.intent)
@@ -318,8 +331,8 @@ export function ExactReleaseIntentActions({
             }
             onClick={() => void command.execute(action.intent)}
           >
-            <ActionGlyph icon={action.icon} />
-            {action.label}
+            <ActionGlyph icon={action.icon} pending={pending && primary === null} />
+            <span>{action.label}</span>
           </button>
         ))}
       </div>
@@ -356,7 +369,9 @@ export function UnavailablePackageIntentActions({
     >
       {selection.actual ? (
         <button
-          className="c-button c-button--ghost"
+          className="c-button c-button--ghost c-pub-install-action"
+          aria-busy={pending}
+          title={pending ? '正在更新安装方案' : undefined}
           type="button"
           disabled={!interactive || pending}
           onClick={() => {
@@ -369,7 +384,8 @@ export function UnavailablePackageIntentActions({
             });
           }}
         >
-          {retrying ? '重试' : (removing ? '撤销卸载' : '卸载')}
+          <ActionGlyph icon={null} pending={pending} />
+          <span>{retrying ? '重试' : (removing ? '撤销卸载' : '卸载')}</span>
         </button>
       ) : null}
       <p className="c-pub-action-status" role="status">
