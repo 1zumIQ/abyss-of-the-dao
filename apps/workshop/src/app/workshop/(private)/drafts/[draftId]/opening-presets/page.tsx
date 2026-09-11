@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain/editor-navigation';
 import { OpeningPresetsWorkspace } from '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
@@ -20,6 +20,9 @@ export default async function DraftOpeningPresetsPage({ params, searchParams }: 
   const navigation = decodeEditorNavigationSearchParams(navigationParams);
   const bundle = await loadEditorPageBundle(draftId);
   if (!bundle) notFound();
+  if (bundle.authoringMode === 'single_character') {
+    redirect(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`);
+  }
   const basic = bundle.getBasic();
   const props = assertWorkshopBrowserJsonSize({
     initial: bundle.getOpeningPresets(),

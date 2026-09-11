@@ -1,0 +1,374 @@
+'use client';
+
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { Input } from '@daoyuan/ui/input';
+import { BookOpen } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
+
+import type {
+  EditorTextPosition,
+  WorkshopAuthoringAssetsReadModelV1,
+  WorkshopAuthoringEntryReadModelV1,
+} from '@/modules/authoring/domain';
+import { withDefaultCharacterNameKey } from '@/modules/authoring/domain/entry-mutations';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@/modules/content/domain';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+
+import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
+import { ConfirmDialog } from '../../components/confirm-dialog';
+import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
+import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
+import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
+import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { localEntryIssues } from '../local-validation';
+import { entryFieldIdForPointer, focusEditorElement, focusTextPosition } from '../navigation';
+import { CharacterDependencyNotice } from './CharacterDependencyNotice';
+import { RegexFields, WorldbookFields, type WorldbookFieldsHandle } from './EntryFields';
+import { EntryImagesEditor } from './EntryImagesEditor';
+import { ENTRY_TYPE_COPY as TYPE_COPY } from './EntryOrderGroup';
+
+export interface EntryEditorProps {
+  assets: WorkshopAuthoringAssetsReadModelV1['assets'];
+  editable: boolean;
+  focusPointer: string | null;
+  initial: WorkshopAuthoringEntryReadModelV1;
+  onDeleted?: (entryId: string) => void;
+  onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
+  onUploadImage: (
+    file: File,
+    onProgress: (percentage: number) => void,
+  ) => Promise<string>;
+  textPosition: EditorTextPosition | null;
+  variant?: 'full' | 'single_character';
+}
+
+export function EntryEditor({
+  assets,
+  editable,
+  focusPointer,
+  initial,
+  onDeleted,
+  onEntryCollectionMutationPendingChange,
+  onUploadImage,
+  textPosition,
+  variant = 'full',
+}: EntryEditorProps) {
+  const coordinator = useDraftCoordinator();
+  const adapter = useMemo(() => ({
+    load: async () => {
+      const loaded = await getEntry(initial.draftId, initial.entryId);
+      return { revision: loaded.revision, value: loaded.entry };
+    },
+    save: (entry: DraftEntryV1, expectedRevision: number) => updateEntry({
+      draftId: initial.draftId,
+      entryId: initial.entryId,
+      expectedRevision,
+      entry,
+    }),
+  }), [initial.draftId, initial.entryId]);
+  const controller = useDraftSection<DraftEntryV1>(`entry:${initial.entryId}`, {
+    revision: initial.revision,
+    value: initial.entry,
+  }, adapter);
+  useAutosave(controller);
+  useDraftWebMcpSectionPort({
+    sectionId: `entry:${initial.entryId}`,
+    target: {
+      kind: 'entry',
+      identity: initial.entryId,
+      label: initial.entry.type === 'regex'
+        ? initial.entry.content.scriptName
+        : initial.entry.content.displayName,
+    },
+    valueSchema: workshopDraftWebMcpValueSchemas.entry,
+    editable,
+    onTargetRemoved: () => onDeleted?.(initial.entryId),
+  });
+  const entry = controller.snapshot.value;
+  const entryLabel = entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
+  const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
+  const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
+  const idPrefix = `entry-${initial.entryId}`;
+  const focusTargetId = entryFieldIdForPointer(entry, idPrefix, focusPointer);
+  const authoritativeIssues = useAuthoringFieldIssues({
+    area: 'entries',
+    entryId: initial.entryId,
+  }).map((issue) => ({
+    message: issue.message,
+    pointer: 'pointer' in issue.locator ? issue.locator.pointer ?? '' : '',
+  }));
+  const localIssues = localEntryIssues(entry)
+    .map((issue) => ({
+      ...issue,
+      fieldId: entryFieldIdForPointer(entry, idPrefix, issue.pointer),
+    }))
+    .filter((issue) => issue.fieldId && touchedFieldIds.has(issue.fieldId));
+
+  const focusEntryField = useCallback((
+    fieldId: string | null,
+    position: EditorTextPosition | null = null,
+  ) => {
+    if (fieldId === `${idPrefix}-worldbook-content`) {
+      worldbookFieldsRef.current?.focusContent(position);
+      return;
+    }
+    const target = fieldId ? document.getElementById(fieldId) : null;
+    if (target instanceof HTMLTextAreaElement && position) {
+      focusTextPosition(target, position);
+      return;
+    }
+    focusEditorElement(fieldId);
+  }, [idPrefix]);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      focusEntryField(focusTargetId, textPosition);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusEntryField, focusTargetId, textPosition]);
+
+  async function removeEntry() {
+    if (pending) return;
+    setPending('delete');
+    onEntryCollectionMutationPendingChange?.(true);
+    try {
+      // Ordering is a real Draft section. Flush it before deleting so the
+      // structural mutation cannot invalidate an unsaved ordering document.
+      await coordinator.flush('entries');
+      await controller.structural(
+        (expectedRevision) => deleteEntry({ draftId: initial.draftId, entryId: initial.entryId, expectedRevision }),
+        ['entries'],
+      );
+      setDeleteOpen(false);
+      onDeleted?.(initial.entryId);
+    } finally {
+      onEntryCollectionMutationPendingChange?.(false);
+      setPending(null);
+    }
+  }
+
+  async function convert(targetType: 'worldbook' | 'character') {
+    if (pending) return;
+    setPending('convert');
+    onEntryCollectionMutationPendingChange?.(true);
+    try {
+      await coordinator.flush('entries');
+      await controller.structural(
+        (expectedRevision) => convertEntry({
+          draftId: initial.draftId,
+          entryId: initial.entryId,
+          expectedRevision,
+          targetType,
+        }),
+        [`entry:${initial.entryId}`, 'entries'],
+      );
+    } finally {
+      onEntryCollectionMutationPendingChange?.(false);
+      setPending(null);
+    }
+  }
+
+  function touchField(event: FocusEvent<HTMLElement>) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.id) return;
+    setTouchedFieldIds((current) => (
+      current.has(target.id) ? current : new Set(current).add(target.id)
+    ));
+  }
+
+  return (
+    <article
+      className="c-entries-editor c-panel"
+      aria-labelledby="entry-editor-title"
+      onBlurCapture={touchField}
+    >
+      {variant === 'full' ? (
+        <header className="c-entries-editor__head">
+          <div className="c-entries-editor__title">
+            <div className="c-entries-editor__title-row">
+              <h3 id="entry-editor-title" tabIndex={-1} title={entryLabel}>
+                {entryLabel}
+              </h3>
+              <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
+            </div>
+            <p className="c-entries-editor__id">条目 ID <code className="c-mono">{initial.entryId}</code></p>
+          </div>
+          <div className="c-entries-editor__actions">
+            {entry.type === 'worldbook' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!editable || pending !== null}
+                onClick={() => void convert('character').catch(() => undefined)}
+              >
+                {pending === 'convert' ? '正在转换…' : '转换为角色'}
+              </Button>
+            ) : null}
+            {entry.type === 'character' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!editable || pending !== null}
+                onClick={() => void convert('worldbook').catch(() => undefined)}
+              >
+                {pending === 'convert' ? (
+                  <LoadingIcon data-icon="inline-start" />
+                ) : (
+                  <BookOpen aria-hidden="true" data-icon="inline-start" />
+                )}
+                {pending === 'convert' ? '转换中' : '转为世界书'}
+              </Button>
+            ) : null}
+            {entry.type === 'regex' ? (
+              <p className="c-entries-editor__note">Regex 条目不能转换为其他类型。</p>
+            ) : null}
+            <Button
+              ref={deleteButtonRef}
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={!editable || pending !== null}
+              onClick={() => setDeleteOpen(true)}
+            >
+              删除条目
+            </Button>
+          </div>
+        </header>
+      ) : <h3 id="entry-editor-title">角色内容</h3>}
+
+      {authoritativeIssues.length > 0 || localIssues.length > 0 ? (
+        <WorkshopNotice
+          role="status"
+          title={authoritativeIssues.length > 0 ? '当前条目问题' : '需要修正的字段'}
+          tone="error"
+        >
+          <ul className="c-entries-issues">
+            {authoritativeIssues.map((issue) => {
+              const fieldId = entryFieldIdForPointer(entry, idPrefix, issue.pointer);
+              return (
+                <li key={`authoritative:${issue.pointer}:${issue.message}`}>
+                  <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(fieldId)}>{issue.message}</button>
+                </li>
+              );
+            })}
+            {localIssues.map((issue) => (
+              <li key={`${issue.pointer}:${issue.message}`}>
+                <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(issue.fieldId)}>{issue.message}</button>
+              </li>
+            ))}
+          </ul>
+          {localIssues.length > 0 ? (
+            <p className="c-entries-issues__help">
+              点击问题可跳到对应字段。修正后，请在「版本与提交」运行完整校验。
+            </p>
+          ) : null}
+        </WorkshopNotice>
+      ) : null}
+
+      {variant === 'full' && editable && entry.type === 'character' && entry.content.worldbook.enabled ? (
+        <CharacterDependencyNotice draftId={initial.draftId} />
+      ) : null}
+
+      {entry.type === 'regex' ? (
+        <RegexFields
+          idPrefix={idPrefix}
+          content={entry.content}
+          disabled={!editable}
+          focusTargetId={focusTargetId}
+          textPosition={textPosition}
+          onChange={(content) => controller.update({ type: 'regex', content })}
+        />
+      ) : (
+        <div className="c-entries-entity">
+          <Field>
+            <div className="c-entries-field-label-row">
+              <FieldLabel htmlFor={`${idPrefix}-display-name`}>
+                {entry.type === 'character' ? '角色名称' : '世界书名称'}
+              </FieldLabel>
+              {entry.type === 'character' ? (
+                <WorkshopHelpHint label="角色名称" size="compact">
+                  请直接填写角色姓名，不允许使用中英文冒号（:、：）或英文下划线（_），如「扩展角色：…」「角色详情：…」。姓名中可以使用「·」。
+                  名称编辑完成后会默认加入主要关键词并去重。
+                </WorkshopHelpHint>
+              ) : null}
+            </div>
+            <Input
+              id={`${idPrefix}-display-name`}
+              value={entry.content.displayName}
+              maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+              disabled={!editable}
+              onBlur={() => {
+                if (editable) controller.update(withDefaultCharacterNameKey(entry));
+              }}
+              onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
+            />
+          </Field>
+          <EntryImagesEditor
+            assets={assets}
+            disabled={!editable}
+            idPrefix={idPrefix}
+            images={entry.content.images}
+            onQuickUpload={onUploadImage}
+            onChange={(images) => controller.update({
+              ...entry,
+              content: { ...entry.content, images: [...images] },
+            })}
+            onDirectUploadChange={controller.flush}
+          />
+          <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
+            <div className="c-entries-subheading">
+              <div className="c-entries-field-label-row">
+                <h4 id={`entry-${initial.entryId}-worldbook`}>{variant === 'single_character' ? '角色设定' : '世界书正文'}</h4>
+                <WorkshopHelpHint label={variant === 'single_character' ? '角色设定' : '世界书正文'} size="compact">{variant === 'single_character' ? '写下角色的身份、性格、经历和其他设定。' : '这些内容按世界书规则参与关键词匹配并注入对话。'}</WorkshopHelpHint>
+              </div>
+            </div>
+            <WorldbookFields
+              ref={worldbookFieldsRef}
+              variant={variant}
+              assets={assets}
+              idPrefix={`${idPrefix}-worldbook`}
+              content={entry.content.worldbook}
+              disabled={!editable}
+              onChange={(worldbook) => controller.update({ ...entry, content: { ...entry.content, worldbook } })}
+            />
+          </section>
+        </div>
+      )}
+
+      {variant === 'full' ? (
+        <details className="c-entries-json">
+          <summary>查看条目数据（只读）</summary>
+          <pre className="c-mono">{JSON.stringify(entry, null, 2)}</pre>
+        </details>
+      ) : null}
+      {controller.snapshot.message ? <p role="alert" className="c-entries-alert">{controller.snapshot.message}</p> : null}
+
+      {variant === 'full' ? <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (deleteButtonRef.current?.isConnected) {
+            deleteButtonRef.current.focus({ preventScroll: true });
+          }
+        }}
+        title="删除条目？"
+        description="删除后当前草稿不再包含此条目；已发布的历史版本不会改变。"
+        confirmLabel="删除条目"
+        destructive
+        busy={pending === 'delete'}
+        onConfirm={() => void removeEntry().catch(() => undefined)}
+      /> : null}
+    </article>
+  );
+}
+

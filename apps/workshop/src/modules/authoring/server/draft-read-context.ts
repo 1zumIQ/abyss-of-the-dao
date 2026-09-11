@@ -41,6 +41,7 @@ export type AuthoringDraftContextRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
   packageType: AuthoringPackageType;
+  authoringMode: 'full' | 'single_character';
   slug: string;
   ownerProfileId: string | null;
   firstPublishedAt: Date | null;
@@ -187,6 +188,7 @@ export async function loadAuthoringDraftContext(
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
+    authoringMode: workshopPackages.authoringMode,
     slug: workshopPackages.slug,
     ownerProfileId: workshopPackages.ownerProfileId,
     firstPublishedAt: workshopPackages.firstPublishedAt,

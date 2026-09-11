@@ -165,7 +165,7 @@ describe('AuthoringDashboard', () => {
     const markup = renderToStaticMarkup(<AuthoringDashboard dashboard={dashboard} />);
 
     expect(markup).toContain('创作中心');
-    expect(markup).toContain('/workshop/create');
+    expect(markup).toContain('新建作品');
     expect(markup).toContain('>MOD</span>');
     expect(markup).toContain('>DLC</span>');
     expect(markup).toContain('草稿中');

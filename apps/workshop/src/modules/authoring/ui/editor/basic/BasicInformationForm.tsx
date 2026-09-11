@@ -40,11 +40,13 @@ export interface BasicInformationFormProps {
   initial: WorkshopAuthoringEditorBasicV1;
   initialAssets: WorkshopAuthoringAssetsReadModelV1;
   editable: boolean;
+  variant?: 'full' | 'single_character';
   focusPointer?: string | null;
 }
 
 export function BasicInformationForm({
   editable,
+  variant = 'full',
   focusPointer = null,
   initial,
   initialAssets,
@@ -153,23 +155,25 @@ export function BasicInformationForm({
         </div>
       </header>
       <div className="c-panel c-basic__panel">
-        <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
-          <div className="c-meter__head">
-            <span className="c-meter__label">基本信息内容大小</span>
-            <span className="c-meter__value">
-              {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节
-            </span>
-          </div>
-          <div className="c-meter__track">
-            <div
-              className="c-meter__fill"
-              style={{ width: `${Math.min(100, (bytes / WORKSHOP_EDITOR_BASIC_MAX_BYTES) * 100)}%` }}
-            />
-          </div>
-          {bytesExceeded ? (
-            <p className="c-basic__usage-error" role="alert">已超过体积上限，请精简内容。</p>
+        {variant === 'full' ? (
+          <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
+            <div className="c-meter__head">
+              <span className="c-meter__label">基本信息内容大小</span>
+              <span className="c-meter__value">
+                {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节
+              </span>
+            </div>
+            <div className="c-meter__track">
+              <div
+                className="c-meter__fill"
+                style={{ width: `${Math.min(100, (bytes / WORKSHOP_EDITOR_BASIC_MAX_BYTES) * 100)}%` }}
+              />
+            </div>
+            {bytesExceeded ? (
+              <p className="c-basic__usage-error" role="alert">已超过体积上限，请精简内容。</p>
           ) : null}
         </div>
+        ) : null}
         <div className="c-basic__grid">
           <Field data-invalid={versionError !== null}>
             <div className="c-basic__label-group">
@@ -193,34 +197,36 @@ export function BasicInformationForm({
             />
             {versionError ? <FieldError id="draft-version-error">{versionError}</FieldError> : null}
           </Field>
-          <Field data-invalid={displayNameError !== null}>
-            <div className="c-basic__label-row">
-              <div className="c-basic__label-group">
-                <FieldLabel htmlFor="draft-display-name">作品名称</FieldLabel>
-                <WorkshopHelpHint label="作品名称" size="compact">
-                  可以随版本调整的公开标题。
-                </WorkshopHelpHint>
+          {variant === 'full' ? (
+            <Field data-invalid={displayNameError !== null}>
+              <div className="c-basic__label-row">
+                <div className="c-basic__label-group">
+                  <FieldLabel htmlFor="draft-display-name">作品名称</FieldLabel>
+                  <WorkshopHelpHint label="作品名称" size="compact">
+                    可以随版本调整的公开标题。
+                  </WorkshopHelpHint>
+                </div>
+                <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
               </div>
-              <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
-            </div>
-            <Input
-              id="draft-display-name"
-              value={value.displayName}
-              disabled={!editable}
-              maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
-              aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
-              aria-invalid={displayNameError !== null}
-              onChange={(event) => change('displayName', event.currentTarget.value)}
-              onBlur={() => blur('displayName')}
-            />
-            {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
-          </Field>
+              <Input
+                id="draft-display-name"
+                value={value.displayName}
+                disabled={!editable}
+                maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
+                aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
+                aria-invalid={displayNameError !== null}
+                onChange={(event) => change('displayName', event.currentTarget.value)}
+                onBlur={() => blur('displayName')}
+              />
+              {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
+            </Field>
+          ) : null}
           <Field data-invalid={summaryError !== null} className="c-basic__field--full">
             <div className="c-basic__label-row">
               <div className="c-basic__label-group">
                 <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
                 <WorkshopHelpHint label="短简介" size="compact">
-                  用于目录卡片；README 可以承载更完整的说明。
+                  {variant === 'full' ? '用于目录卡片；README 可以承载更完整的说明。' : '用一句话向读者介绍这个角色。'}
                 </WorkshopHelpHint>
               </div>
               <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
@@ -238,16 +244,18 @@ export function BasicInformationForm({
             />
             {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
           </Field>
-          <Field data-invalid={tagsError !== null} className="c-basic__field--full">
-            <PackageTagSelector
-              disabled={!editable}
-              value={value.tags}
-              onChange={(tags) => change('tags', tags)}
-            />
-            {tagsError ? <FieldError>{tagsError}</FieldError> : null}
-          </Field>
+          {variant === 'full' ? (
+            <Field data-invalid={tagsError !== null} className="c-basic__field--full">
+              <PackageTagSelector
+                disabled={!editable}
+                value={value.tags}
+                onChange={(tags) => change('tags', tags)}
+              />
+              {tagsError ? <FieldError>{tagsError}</FieldError> : null}
+            </Field>
+          ) : null}
         </div>
-        <PackageCoverControl editable={editable} initial={initialAssets} />
+        {variant === 'full' ? <PackageCoverControl editable={editable} initial={initialAssets} /> : null}
         {controller.snapshot.message ? <p role="alert" className="c-basic__alert">{controller.snapshot.message}</p> : null}
       </div>
     </section>

@@ -20,12 +20,14 @@ import { useDraftProtectedNavigation } from '../state';
 
 export interface DraftEditorMobileChromeProps {
   draftId: string;
+  groups?: typeof EDITOR_SECTION_GROUPS;
   title: string;
 }
 
 /** Mobile-only editor navigation registered into the shared Workshop shell. */
 export function DraftEditorMobileChrome({
   draftId,
+  groups = EDITOR_SECTION_GROUPS,
   title,
 }: DraftEditorMobileChromeProps) {
   const pathname = usePathname();
@@ -49,7 +51,7 @@ export function DraftEditorMobileChrome({
         onSelect: () => void navigate(authoringDashboardPath),
       },
       { kind: 'separator', key: 'editor-navigation' },
-      ...EDITOR_SECTION_GROUPS.flatMap((group) => [
+      ...groups.flatMap((group) => [
         { kind: 'label' as const, key: `group-${group.label}`, label: group.label },
         ...group.sections.map(({ id, label }) => {
           const href = draftEditorPath(draftId, id);
@@ -64,7 +66,7 @@ export function DraftEditorMobileChrome({
         }),
       ]),
     ];
-  }, [draftId, prepareProtectedNavigation, router, selectedSection]);
+  }, [draftId, groups, prepareProtectedNavigation, router, selectedSection]);
 
   return (
     <MobileShellChrome

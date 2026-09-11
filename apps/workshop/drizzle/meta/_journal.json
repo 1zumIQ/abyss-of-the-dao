@@ -50,6 +50,13 @@
       "when": 1789040882854,
       "tag": "20260910114802_contract_publication_compiler_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789065756596,
+      "tag": "20260910184236_expand_single_character_authoring",
+      "breakpoints": true
     }
   ]
 }

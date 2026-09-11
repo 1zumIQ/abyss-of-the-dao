@@ -8,6 +8,7 @@ import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 
+import { CHARACTER_EDITOR_SECTION_GROUPS, EDITOR_SECTION_GROUPS } from '../routes';
 import { DraftEditorProvider, useDraftEditorLifecycle } from '../state';
 import { AuthoringIssuesProvider } from './AuthoringIssues';
 import { AuthoringIssuesDrawer } from './AuthoringIssuesDrawer';
@@ -31,27 +32,30 @@ const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], 
 export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
   children: ReactNode;
+  authoringMode?: 'full' | 'single_character';
 }
 
-export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
+export function DraftEditorShell({ children, editor, authoringMode = 'full' }: DraftEditorShellProps) {
   return (
     <DraftEditorProvider
       draftId={editor.draft.draftId}
       editor={editor}
       revision={editor.draft.revision}
     >
-      <DraftEditorShellContent>{children}</DraftEditorShellContent>
+      <DraftEditorShellContent authoringMode={authoringMode}>{children}</DraftEditorShellContent>
     </DraftEditorProvider>
   );
 }
 
-function DraftEditorShellContent({ children }: Readonly<{ children: ReactNode }>) {
+function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: 'full' | 'single_character' }>) {
+  const groups = authoringMode === 'single_character' ? CHARACTER_EDITOR_SECTION_GROUPS : EDITOR_SECTION_GROUPS;
   const { editor } = useDraftEditorLifecycle();
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   const title = editor.draft.displayName;
   return (
     <AuthoringIssuesProvider editor={editor}>
       <DraftEditorMobileChrome
+        groups={groups}
         draftId={editor.draft.draftId}
         title={title}
       />
@@ -68,7 +72,7 @@ function DraftEditorShellContent({ children }: Readonly<{ children: ReactNode }>
         <aside className="c-ed-side">
           <div className="c-ed-topbar">
             <EditorBackLink appearance="ghost" className="c-ed-topbar__back" />
-            <EditorSectionSelect draftId={editor.draft.draftId} />
+            <EditorSectionSelect groups={groups} draftId={editor.draft.draftId} />
             <AuthoringIssuesDrawer
               draftId={editor.draft.draftId}
               appearance="compact"
@@ -95,7 +99,7 @@ function DraftEditorShellContent({ children }: Readonly<{ children: ReactNode }>
                 当前状态不允许修改这份草稿；你仍可以查看内容与状态。
               </p>
             ) : null}
-            <EditorSectionNav draftId={editor.draft.draftId} />
+            <EditorSectionNav groups={groups} draftId={editor.draft.draftId} />
             <footer className="c-ed-side__footer">
               <AutosaveStatus />
               <AuthoringIssuesDrawer draftId={editor.draft.draftId} />

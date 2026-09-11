@@ -11,7 +11,7 @@ import {
   workshopPackageCreationIntents,
   workshopPackageVersionWorkflows,
 } from '@/platform/database/schema/authoring';
-import { workshopPackages } from '@/platform/database/schema/packages';
+import { workshopPackageEntryIdentities, workshopPackages } from '@/platform/database/schema/packages';
 import {
   workshopProfileUsage,
 } from '@/platform/database/schema/profiles';
@@ -44,7 +44,7 @@ export async function persistWorkshopPackageDraft(
   transaction: WorkshopDatabaseTransaction,
   record: CreatePackageDraftRecord,
 ): Promise<PersistenceResult<CreatedPackageDraft>> {
-  const { actor, encodedDraft } = record;
+  const { actor } = record;
   try {
     return await transaction.transaction(async (savepoint) => {
       const replay = await lockAndReadWorkshopCreationReplay(
@@ -82,6 +82,9 @@ export async function persistWorkshopPackageDraft(
           },
         };
       }
+      const encodedDraft = typeof record.encodedDraft === 'function'
+        ? await record.encodedDraft()
+        : record.encodedDraft;
       /*
        * Package deletion locks package -> usage. Insert first here as well: the
        * uncommitted package row and slug unique-index entry establish the same
@@ -90,6 +93,7 @@ export async function persistWorkshopPackageDraft(
       const [createdPackage] = await savepoint.insert(workshopPackages).values({
         packageRecordId: record.packageRecordId,
         type: record.type,
+        authoringMode: record.authoringMode ?? 'full',
         slug: record.slug,
         ownerProfileId: record.type === 'mod' ? actor.profileId : null,
         publisherId: record.type === 'mod' ? actor.publisherId : null,
@@ -97,6 +101,14 @@ export async function persistWorkshopPackageDraft(
       }).returning({ packageId: workshopPackages.packageId });
       if (!createdPackage?.packageId) {
         throw new Error('Workshop package insert did not return its generated identity');
+      }
+
+      const initialEntryIds = Object.keys(encodedDraft.envelope.data.entries);
+      if (initialEntryIds.length > 0) {
+        await savepoint.insert(workshopPackageEntryIdentities).values(initialEntryIds.map((entryId) => ({
+          entryId: entryId.slice('entry_'.length),
+          packageRecordId: record.packageRecordId,
+        })));
       }
 
       if (record.type === 'mod') {

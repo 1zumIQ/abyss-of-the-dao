@@ -114,6 +114,7 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
 }
 
 type SeedOptions = Readonly<{
+  authoringMode?: 'full' | 'single_character';
   packageType?: 'dlc' | 'mod';
   decisionOutcome?: 'approved' | 'rejected';
   workItemStatus?: 'awaiting_review' | 'rejected';
@@ -309,14 +310,14 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     await testDatabase.database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at
+        created_by_profile_id, first_published_at, authoring_mode
       ) values (
         $1, $2::workshop_package_type, 'snow',
         case when $2 = 'mod' then $3::uuid else null end,
         case when $2 = 'mod' then $4 else null end,
-        $3, '2026-07-18T00:00:00Z'
+        $3, '2026-07-18T00:00:00Z', $5
       )
-    `, [packageRecordId, packageType, ownerProfileId, publisherId]);
+    `, [packageRecordId, packageType, ownerProfileId, publisherId, options.authoringMode ?? 'full']);
     await testDatabase.database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
@@ -664,6 +665,20 @@ afterEach(async () => {
 });
 
 describe('rejected submission authoring revision persistence', () => {
+  it('retains the single-character authoring mode on a rejected revision draft', async () => {
+    await seedRejectedSubmission({ authoringMode: 'single_character' });
+    const created = await createRevision();
+    if (!created.ok) throw new Error('Expected rejected revision creation');
+    const result = await testDatabase.database.query<{ authoring_mode: string }>(`
+      select package.authoring_mode
+      from workshop_authoring_drafts draft
+      join workshop_package_version_workflows workflow on workflow.work_item_id = draft.work_item_id
+      join workshop_packages package on package.package_record_id = workflow.package_record_id
+      where draft.draft_id = $1
+    `, [created.value.draftId]);
+    expect(result.rows).toEqual([{ authoring_mode: 'single_character' }]);
+  });
+
   it('clones immutable content and lineage while restoring only private mutable refs', async () => {
     const envelope = await seedRejectedSubmission();
 

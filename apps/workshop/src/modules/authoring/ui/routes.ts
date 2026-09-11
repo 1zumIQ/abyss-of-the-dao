@@ -8,6 +8,7 @@ import type { ValidationLocatorV1 } from '@/modules/content/domain';
 
 export const authoringDashboardPath = '/workshop/dashboard' as Route;
 export const createModPath = '/workshop/create' as Route;
+export const createCharacterPath = '/workshop/create/character' as Route;
 export const createDlcPath = '/workshop/create/dlc' as Route;
 
 export type DraftEditorSection = WorkshopDraftEditorSection;
@@ -16,6 +17,8 @@ export type DraftEditorSectionDescriptor = Readonly<{
   id: DraftEditorSection;
   label: string;
   group: string;
+  /** Sections whose edits and findings are presented at this destination. */
+  statusSections?: readonly DraftEditorSection[];
 }>;
 
 /** Canonical editor sections in sidebar order, grouped for navigation. */
@@ -36,6 +39,13 @@ export const EDITOR_SECTION_GROUPS: readonly Readonly<{
   label,
   sections: EDITOR_SECTIONS.filter((section) => section.group === label),
 }));
+
+export const CHARACTER_EDITOR_SECTION_GROUPS: typeof EDITOR_SECTION_GROUPS = [
+  { label: '创作', sections: [
+    { id: 'basic', label: '角色内容', group: '创作', statusSections: ['basic', 'entries', 'assets'] },
+    { id: 'release', label: '版本与提交', group: '创作' },
+  ] },
+];
 
 export function draftEditorPath(draftId: string, section: DraftEditorSection): Route {
   return workshopDraftEditorPath(draftId, section) as Route;
