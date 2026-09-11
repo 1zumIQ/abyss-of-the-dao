@@ -40,7 +40,7 @@ function LocalPreviewPageHeader({
 }>) {
   return (
     <header
-      className={`c-page-head c-page-head--mobile-hidden ${styles.pageHead}`}
+      className={`c-page-head c-page-head--compact c-page-head--mobile-hidden ${styles.pageHead}`}
     >
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
         <div className={styles.pageHeading}>
@@ -88,6 +88,12 @@ function LocalPreviewWorkspaceLayout({
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
   const { projection } = preview.state;
+  const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
+    <WorkshopPreviewFailureNotices
+      actionError={preview.actionError}
+      registry={preview.registry}
+    />
+  ) : null;
   const hasSetupContent = setup !== null && setup !== undefined;
   const setupBarContent = repairFeedback.message === null ? setup : (
     <p className={styles.setupBarMessage} role="status">
@@ -98,12 +104,13 @@ function LocalPreviewWorkspaceLayout({
   return (
     <div className={styles.viewport}>
       <MobileShellChrome
-        leadingActions={mobileAction}
+        leadingActions={<>{previewFeedback}{mobileAction}</>}
         title="配置"
       />
       <LocalPreviewPageHeader
         action={(
           <>
+            {previewFeedback}
             {headerAction}
             <WorkshopPreviewActions
               bare
@@ -126,12 +133,6 @@ function LocalPreviewWorkspaceLayout({
             {setupBarContent}
           </div>
         ) : null}
-        <div className={styles.noticeColumn}>
-          <WorkshopPreviewFailureNotices
-            actionError={preview.actionError}
-            registry={preview.registry}
-          />
-        </div>
         {/* 诊断卡收进抽屉后,主区以隐藏 live 区继续播报检查结论变化。 */}
         <p
           aria-live={projection.overlay.ariaLive}
