@@ -347,7 +347,8 @@ describe('AuthoringDashboard', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
-    expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '编辑' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '编辑' })).toHaveAttribute('aria-busy', 'true');
     expect(packageApi.createNextVersionDraft).toHaveBeenCalledWith(
       '019b1022-8a8e-7a86-96e8-3d458ac39003',
       expect.stringMatching(
@@ -391,7 +392,8 @@ describe('AuthoringDashboard', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '处理驳回' }));
-    expect(screen.getByRole('button', { name: '正在打开…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '处理驳回' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '处理驳回' })).toHaveAttribute('aria-busy', 'true');
 
     created.resolve({ draftId: nextDraftId });
 

@@ -30,6 +30,7 @@ import {
   type WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain';
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
@@ -666,27 +667,30 @@ export function AssetStylesWorkspace({
               <p className="c-assets-drop__hint">拖拽图片到这里，点击选择，或直接粘贴。</p>
             )}
           </div>
-          {progress !== null && file ? (
-            <div className="c-assets-progress" role="status">
-              <div className="c-meter">
-                <div className="c-meter__head">
-                  <span className="c-meter__label">{file.name}</span>
-                  <span className="c-meter__value">{Math.round(progress)}%</span>
-                </div>
-                <div className="c-meter__track" role="progressbar" aria-label="上传进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-                  <div className="c-meter__fill" style={{ width: `${progress}%` }} />
-                </div>
-              </div>
-              {progress >= 100 ? <p className="c-assets-progress__stage">正在处理图片…</p> : null}
-            </div>
-          ) : null}
           <Button
             type="button"
-            className="c-assets-upload__submit"
+            className="c-assets-upload__submit c-action-button"
+            aria-busy={pendingAction === 'upload'}
+            aria-label="上传图片"
+            title={pendingAction === 'upload'
+              ? progress !== null && progress < 100
+                ? `正在上传 ${Math.round(progress)}%`
+                : '正在处理图片…'
+              : undefined}
             disabled={!editable || pendingAction !== null || !uploadReady}
             onClick={() => void attachImage()}
           >
-            {pendingAction === 'upload' ? '正在上传…' : '上传图片'}
+            <span>上传图片</span>
+            {pendingAction === 'upload' ? (
+              <span className="c-action-button__pending" role="status">
+                <LoadingIcon />
+                {progress !== null && progress < 100 ? (
+                  <span aria-label={`上传进度 ${Math.round(progress)}%`}>
+                    {Math.round(progress)}%
+                  </span>
+                ) : <span className="sr-only">正在处理图片…</span>}
+              </span>
+            ) : null}
           </Button>
           {uploadOutcome ? (
             <p

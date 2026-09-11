@@ -335,7 +335,8 @@ describe('VersionSubmissionWorkspace release controls', () => {
     await waitFor(() => {
       expect(api.getEditorShell).toHaveBeenCalledWith(draftId);
     });
-    expect(screen.getByRole('button', { name: '正在校验…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /开始校验|重试启动/u })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /开始校验|重试启动/u })).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       editorReload.resolve(editorModel({ validation: queuedReadModelRun() }));

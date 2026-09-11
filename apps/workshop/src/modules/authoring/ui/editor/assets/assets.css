@@ -141,17 +141,6 @@
   overflow-wrap: anywhere;
 }
 
-.c-assets-progress {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.c-assets-progress__stage {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
 .c-assets-upload__submit {
   align-self: flex-start;
   justify-self: start;

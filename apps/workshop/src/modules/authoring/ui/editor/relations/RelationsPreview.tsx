@@ -4,6 +4,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 
 import type { WorkshopDraftResolutionPreviewAttemptV1 } from '@/modules/authoring/domain';
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { WorkshopDataError } from '@/modules/client-data';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';
@@ -97,7 +98,10 @@ export function RelationsPreview({
   const previewState = useDraftResolutionPreviewProjection(draftId, revision);
   const projectionSafe = revision !== null;
   const checking = previewState.isLoading || previewState.isValidating;
-  const preview = projectionSafe && !previewState.error && !checking ? previewState.data : undefined;
+  const preview = projectionSafe && !previewState.error
+    && previewState.data?.revision === revision
+    ? previewState.data
+    : undefined;
   const status = !projectionSafe ? '等待保存'
     : checking ? '检查中'
       : previewState.error ? '检查暂不可用'
@@ -114,14 +118,17 @@ export function RelationsPreview({
     <section aria-labelledby="relations-preview-title" className="c-panel c-relations-preview">
       <div className="c-panel__head">
         <h3 className="c-panel__title" id="relations-preview-title">依赖检查</h3>
-        <Badge variant={preview?.resolvable ? 'default' : 'outline'}>{status}</Badge>
+        <Badge variant={preview?.resolvable ? 'default' : 'outline'} aria-busy={checking}>
+          {checking ? <LoadingIcon data-icon="inline-start" /> : null}
+          {status}
+        </Badge>
       </div>
       <div className="c-panel__body c-relations-preview__body">
         <p className="c-relations-preview__summary">
           当前直接声明 {dependencyCount} 项依赖、{conflictCount} 项冲突。
           保存后自动检查依赖是否齐全、版本是否兼容。
         </p>
-        {previewMessage ? (
+        {previewMessage && !preview ? (
           <p className="c-relations-preview__summary" role="status">{previewMessage}</p>
         ) : null}
         {projectionSafe && previewState.error ? (

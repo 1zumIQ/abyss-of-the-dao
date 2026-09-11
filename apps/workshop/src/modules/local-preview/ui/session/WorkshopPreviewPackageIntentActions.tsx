@@ -48,7 +48,7 @@ function ActionGlyph({ icon, pending = false }: Readonly<{
   return (
     <>
       {Glyph === null ? null : <Glyph aria-hidden className="c-button__glyph" />}
-      {pending ? <LoadingIcon className="c-pub-install-action__spinner" /> : null}
+      {pending ? <LoadingIcon className="c-action-button__pending" /> : null}
     </>
   );
 }
@@ -224,7 +224,7 @@ export function DirectoryPackageIntentAction({
         aria-busy={pending}
       >
         <button
-          className="c-button c-pub-install-action"
+          className="c-button c-action-button"
           aria-busy={pending}
           title={pending ? '正在更新安装方案' : primary?.label}
           type="button"
@@ -304,7 +304,7 @@ export function ExactReleaseIntentActions({
       >
         {primary === null ? null : (
           <button
-            className="c-button c-button--lg c-pub-install-action"
+            className="c-button c-button--lg c-action-button"
             aria-busy={pending}
             title={pending ? '正在更新安装方案' : undefined}
             type="button"
@@ -320,7 +320,7 @@ export function ExactReleaseIntentActions({
         {model.secondary.map((action) => (
           <button
             key={action.label}
-            className={`${secondaryActionClassName(action, 'md')} c-pub-install-action`}
+            className={`${secondaryActionClassName(action, 'md')} c-action-button`}
             aria-busy={pending && primary === null}
             title={pending && primary === null ? '正在更新安装方案' : undefined}
             type="button"
@@ -369,7 +369,7 @@ export function UnavailablePackageIntentActions({
     >
       {selection.actual ? (
         <button
-          className="c-button c-button--ghost c-pub-install-action"
+          className="c-button c-button--ghost c-action-button"
           aria-busy={pending}
           title={pending ? '正在更新安装方案' : undefined}
           type="button"
