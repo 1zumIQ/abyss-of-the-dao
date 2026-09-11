@@ -60,7 +60,6 @@ type RowMeasureOptions = {
 };
 
 const TEXT_FIELD_LABELS: Record<string, string> = {
-  rawText: '角色设定发生了改变',
   description: '基本描述',
   identity: '身份设定',
   position: '所处位置',
@@ -75,7 +74,7 @@ const VIRTUALIZATION_THRESHOLD = 12;
 const DEFAULT_GAP_REM = 1;
 const ADDED_CARD_MIN_REM = 13.75;
 const ADDED_ROW_HEIGHT_REM = 6;
-const UPDATED_CARD_MIN_REM = 24;
+const UPDATED_CARD_MIN_REM = 20;
 const UPDATED_ROW_HEIGHT_REM = 10.5;
 const MAX_UPDATED_COLUMNS = 2;
 const METRIC_DELTA = 0.5;
@@ -468,10 +467,10 @@ function UpdatedCharacterCard({
             {character.textUpdatedFields.length > 0 && (
               <div className="c-changelog__text-updated">
                 <span className="c-changelog__setting-label">
-                  人物设定更新:
+                  人物设定更新{character.textUpdatedFields.some((field) => field !== 'rawText') ? ':' : ''}
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  {character.textUpdatedFields.map((field) => (
+                  {character.textUpdatedFields.filter((field) => field !== 'rawText').map((field) => (
                     <span className="c-changelog__text-tag" key={field}>
                       {TEXT_FIELD_LABELS[field] || field}
                     </span>
@@ -566,7 +565,6 @@ function VirtualizedUpdatedList({
     defaultCardMinRem: UPDATED_CARD_MIN_REM,
     rowHeightProperty: '--changelog-update-row-height',
     defaultRowHeightRem: UPDATED_ROW_HEIGHT_REM,
-    forceSingleColumnBelowRem: 55,
     maxColumns: MAX_UPDATED_COLUMNS,
     getItemKey: (row, index) => row[0]?.name ?? index,
   }), []);
@@ -589,7 +587,7 @@ function VirtualizedUpdatedList({
       : characters.slice(0, INITIAL_STATIC_CHARACTER_COUNT);
 
     return (
-      <div ref={containerRef} className="c-changelog__update-list">
+      <div ref={containerRef} className="c-changelog__update-list" style={listStyle}>
         {staticCharacters.map((character) => (
           <UpdatedCharacterCard
             key={character.name}

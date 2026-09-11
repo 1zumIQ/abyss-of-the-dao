@@ -162,13 +162,24 @@ describe('ChangelogTimeline', () => {
     renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
 
     expect(screen.getByRole('heading', { name: '设定与图片更迭' })).toBeInTheDocument();
-    expect(screen.getByText('角色设定发生了改变')).toBeInTheDocument();
+    expect(screen.getByText('人物设定更新:')).toBeInTheDocument();
+    expect(screen.queryByText('角色设定发生了改变')).not.toBeInTheDocument();
     expect(screen.getByText('基本描述')).toBeInTheDocument();
     expect(screen.getByText('旧势力')).toBeInTheDocument();
     expect(screen.getByText('新势力')).toBeInTheDocument();
     expect(screen.getByText('筑基期')).toBeInTheDocument();
     expect(screen.getByText('金丹期')).toBeInTheDocument();
     expect(screen.queryByText('rawText')).not.toBeInTheDocument();
+    await flushPendingUpdates();
+  });
+
+  it('shows only a short notice for worldbook-only changes', async () => {
+    const character = makeUpdatedCharacter(0);
+    character.textUpdatedFields = ['rawText'];
+    renderChangelogTimeline([makeChangelogItem({ updated: [character] })]);
+
+    expect(screen.getByText('人物设定更新')).toBeInTheDocument();
+    expect(screen.queryByText('角色设定发生了改变')).not.toBeInTheDocument();
     await flushPendingUpdates();
   });
 
