@@ -50,11 +50,6 @@
   line-height: 1.55;
 }
 
-.noticeColumn {
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
 .projections {
   display: grid;
   min-height: 0;
