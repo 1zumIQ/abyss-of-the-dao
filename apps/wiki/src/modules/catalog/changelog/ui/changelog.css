@@ -282,7 +282,7 @@
   --changelog-virtual-gap: 1rem;
   --changelog-added-card-min: 13.75rem;
   --changelog-added-row-height: 6rem;
-  --changelog-update-card-min: 24rem;
+  --changelog-update-card-min: 20rem;
   --changelog-update-row-height: 10.5rem;
   width: 100%;
 }
@@ -428,8 +428,8 @@
 }
 
 .c-changelog__update-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--changelog-virtual-columns, 1), minmax(0, 1fr));
   gap: 1rem;
 }
 
