@@ -1560,6 +1560,7 @@
     top: calc(var(--workshop-header-block-size) + var(--space-6));
     max-height: var(--ed-viewport-content-block-size);
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     scrollbar-width: thin;
   }
 

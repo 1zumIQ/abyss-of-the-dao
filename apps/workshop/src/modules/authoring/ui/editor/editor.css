@@ -648,6 +648,11 @@
 
 /* ---- 桌面(>=64rem):侧栏 + 内容双列 ---- */
 @media (min-width: 64rem) {
+  /* 编辑器自身已保留底部间距；额外的外层留白会在页尾将 sticky 侧栏向上推。 */
+  .c-workshop-main:has(.c-ed-shell) {
+    padding-block-end: 0;
+  }
+
   .c-ed-shell {
     grid-template-columns: 16rem minmax(0, 1fr);
   }
@@ -666,6 +671,7 @@
     display: block;
     max-height: var(--ed-viewport-content-block-size);
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     scrollbar-width: thin;
   }
 
