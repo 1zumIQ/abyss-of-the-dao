@@ -226,6 +226,10 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
   图片 cap 和同步 frame/media 高度。宽度沿用 Wiki 的稳定 envelope（原 13rem 参考只约束
   宽度，不保留任何摘要空白），不读取实测摘要高度，避免宽度与换行形成反馈。
   超出视口预算的摘要在内容区滚动，并保留既有 compact cover 高度作为媒体预算下限。
+  从摘要内部开始的滚轮 burst / touch gesture 只负责读到摘要末尾，尾随事件不能跳过最后内容；
+  在末尾开始的新继续向下手势才进入正文。复用既有 wheel origin/idle 与 touch start origin，
+  不新增 state/timer/observer；原有短摘要及显式展开按钮保持现状。正文锚点在真实 compact DOM
+  提交后的 layout effect 一次定位，不能在提交前的 rAF 读取旧摘要高度，也不能在动画结束时补跳。
   长标题、折行与字体/视口变化自动重测，不添加
   app 开关、另一观察控制器或 React 几何状态。Loading 复用同一尺寸写入 primitive，
   保留 SSR 的保守尺寸后在首次客户端布局同步到真实 skeleton；图片解码不改变尺寸。
@@ -244,6 +248,8 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
   保留 Wiki loading 与现有画像交互回归。断言可见区域、画面比例、焦点/正文与滚动位置，
   不断言 CSS 文本、私有类名或重复高度公式。长摘要覆盖 390×600 直接打开及从 844 缩短，
   同时验证标题、图片、预览、展开正文与关闭可见可操作，不以外框 inside 代替可读性。
+  合法的极长标题加 metadata 还要通过真实 wheel/touch 读到最后一个 metadata 值并停留，
+  再以新手势进入正文，不只验证外框稳定。
 - 独立审查额外给出复杂度结论：抽取确有两 app 消费、旧几何实现已删除、未添加重叠层，
   且每项新增接口都有具体消费者。
 
