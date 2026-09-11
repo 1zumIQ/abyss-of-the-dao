@@ -1152,17 +1152,14 @@ a.c-pub-byline:hover strong {
 
 /* ---- 图片画廊(横向虚拟条带) ---- */
 .c-pub-gallery {
-  display: flex;
+  position: relative;
   min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .c-pub-gallery__viewport {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   min-width: 0;
-  flex: 1;
   /* 隐藏滚动条:步进由左右按钮承担,条带本身保持干净。 */
   scrollbar-width: none;
 }
@@ -1255,6 +1252,10 @@ a.c-pub-byline:hover strong {
 }
 
 .c-pub-gallery__nav {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
   display: grid;
   width: 2.25rem;
   height: 2.25rem;
@@ -1266,6 +1267,14 @@ a.c-pub-byline:hover strong {
   cursor: pointer;
   background: var(--panel-soft);
   transition: border-color 160ms ease, color 160ms ease;
+}
+
+.c-pub-gallery__nav--previous {
+  inset-inline-start: var(--space-2);
+}
+
+.c-pub-gallery__nav--next {
+  inset-inline-end: var(--space-2);
 }
 
 .c-pub-gallery__nav:hover {
@@ -1745,7 +1754,6 @@ a.c-pub-byline:hover strong {
 
 /* ---- 响应式 ---- */
 @media (max-width: 40rem) {
-  .c-pub-gallery__nav,
   .c-pub-lightbox__nav {
     position: relative;
   }

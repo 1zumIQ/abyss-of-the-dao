@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ReleaseImageGallery } from './ReleaseImageGallery';
@@ -31,6 +32,28 @@ afterEach(() => {
 });
 
 describe('ReleaseImageGallery', () => {
+  it('bounds thumbnail resources before the viewport can be measured', () => {
+    const largeGallery = Array.from({ length: 1000 }, (_, index) => ({
+      ...images[0],
+      url: `https://workshop-content.example/${index}.webp`,
+      label: `图片 ${index + 1}`,
+    }));
+    const initialDocument = new DOMParser().parseFromString(
+      renderToString(<ReleaseImageGallery images={largeGallery} />),
+      'text/html',
+    );
+    const thumbnails = initialDocument.querySelectorAll('img');
+
+    expect(thumbnails.length).toBeGreaterThan(0);
+    expect(thumbnails.length).toBeLessThan(25);
+    expect(initialDocument.body.textContent).toContain('图片 1');
+    expect(initialDocument.body.textContent).not.toContain('图片 1000');
+
+    // 零尺寸的隐藏视口也不能回退到挂载全集图片。
+    const { container } = render(<ReleaseImageGallery images={largeGallery} />);
+    expect(container.querySelectorAll('img').length).toBeLessThan(25);
+  });
+
   it('opens the lightbox from a thumbnail and browses with buttons', () => {
     render(<ReleaseImageGallery images={[...images]} />);
 
