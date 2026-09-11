@@ -202,10 +202,53 @@ test('mobile summary grows with long title and metadata without reserving empty 
   await expect(populatedDialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true })).toBeVisible();
   for (const { frame } of [sparse, titleOnly, populated]) inside(frame, viewport);
   inside((await populatedDialog.getByText('行过北境雪山与南方海岸，仍在寻找归途', { exact: true }).boundingBox())!, viewport);
-  await page.setViewportSize({ width: 390, height: 600 });
-  const shortViewport = await geometry(populatedDialog, longName);
-  inside(shortViewport.frame, { width: 390, height: 600 });
 });
+
+for (const initialHeight of [600, 844]) {
+  test(`long mobile summary remains readable and operable at 600px: ${initialHeight === 600 ? 'direct open' : 'resize from 844px'}`, async ({ page }, testInfo) => {
+    const viewport = { width: 390, height: 600 };
+    const name = '行经北境雪山与南方海岸的云海访客';
+    await page.setViewportSize({ width: viewport.width, height: initialHeight });
+    const dialog = await openWorkshop(page, name, 'character', { metadata: true });
+    await geometry(dialog, name);
+    if (initialHeight !== viewport.height) await page.setViewportSize(viewport);
+    const actual = await geometry(dialog, name);
+    await testInfo.attach('long-summary-geometry', {
+      body: JSON.stringify(actual, null, 2), contentType: 'application/json',
+    });
+    await page.screenshot({ path: `/tmp/modal-layout-long-summary-${initialHeight}-to-600.png` });
+
+    const title = dialog.getByRole('heading', { name, exact: true });
+    const image = dialog.getByRole('img', { name, exact: true });
+    const preview = dialog.getByRole('button', { name: `预览 ${name} 大图` });
+    const reveal = dialog.getByRole('button', { name: '展开词条正文' });
+    const close = dialog.getByRole('button', { name: '关闭详情' });
+    // Intersection checks include clipping by the modal and its scroll region,
+    // so a nominally in-viewport element in a zero-width card cannot pass.
+    // Allow subpixel clipping at the media border; all controls are also exercised.
+    for (const content of [title, image, preview, reveal, close]) {
+      await expect(content).toBeVisible();
+      await expect(content).toBeInViewport({ ratio: 0.99 });
+    }
+    inside(actual.frame, viewport);
+
+    await preview.click();
+    const previewDialog = page.getByRole('dialog', { name: `${name} 图片预览` });
+    await expect(previewDialog.getByRole('img', { name, exact: true })).toBeVisible();
+    await previewDialog.getByRole('button', { name: '关闭预览' }).click();
+    await expect(previewDialog).toBeHidden();
+    await expect(preview).toBeFocused();
+
+    await reveal.click();
+    const body = dialog.getByRole('heading', { name: '正文起点' });
+    await expect(body).toBeVisible();
+    await expect(body).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('status')).toContainText('已关闭');
+  });
+}
 
 test('a very tall portrait uses the remaining viewport budget and retains side space', async ({ page }) => {
   const viewport = { width: 390, height: 600 };
