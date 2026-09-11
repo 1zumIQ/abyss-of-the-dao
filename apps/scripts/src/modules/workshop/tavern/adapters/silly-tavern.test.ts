@@ -183,37 +183,42 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it('discovers unbound renamed controls through a legacy full-content host', async () => {
+  it.each([false, true])('only discovers renamed controls when still bound: %s', async (bound) => {
     const binding = workshopTavernCharacterBindingCodec.encode({
       kind: 'character-binding',
       installationId: '123e4567-e89b-42d3-a456-426614174000',
       characterId: 'character.png',
     });
-    const adapter = createSillyTavernWorkshopAdapter(createHost({
-      Current: [],
-      'Renamed installation': [rawWorldbookEntry({
-        uid: 12,
-        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
-        extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: binding },
-      })],
-    }));
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({
+        Current: [],
+        'Renamed installation': [rawWorldbookEntry({
+          uid: 12,
+          name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+          extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: binding },
+        })],
+      }),
+      getCharWorldbookNames: () => ({
+        primary: 'Current', additional: bound ? ['Renamed installation'] : [],
+      }),
+    });
 
     await expect(adapter.scanOwnership()).resolves.toMatchObject({
-      bindings: { primary: 'Current', additional: [] },
-      ownershipWorldbooks: [{
+      bindings: { primary: 'Current', additional: bound ? ['Renamed installation'] : [] },
+      ownershipWorldbooks: bound ? [{
         name: 'Renamed installation',
         controls: [{
           kind: 'binding',
           status: 'valid',
           entry: { uid: 12, extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: binding } },
         }],
-      }],
+      }] : [],
     });
   });
 
   it('requests ownership projection without requiring ordinary content', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
-      ...createHost({ Current: [], 'Renamed installation': [] }),
+      ...createHost({ Current: [], 'DaoYuan Workshop · installation': [] }),
       getWorldbook: (name: unknown, options: unknown) => {
         if (
           typeof options !== 'object' || options === null
@@ -227,7 +232,7 @@ describe('SillyTavern Workshop adapter', () => {
 
     await expect(adapter.scanOwnership()).resolves.toMatchObject({
       ownershipWorldbooks: [{
-        name: 'Renamed installation',
+        name: 'DaoYuan Workshop · installation',
         controls: [{ kind: 'binding', status: 'valid' }],
       }],
     });
@@ -258,14 +263,14 @@ describe('SillyTavern Workshop adapter', () => {
 
   it.each([
     ['control entries', {
-      'Renamed installation': Array.from(
+      'DaoYuan Workshop · installation': Array.from(
         { length: WORKSHOP_TAVERN_READ_LIMITS.entries + 1 },
         () => ({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }),
       ),
     }, 'worldbook-control-entry'],
     ['control books', Object.fromEntries(Array.from(
       { length: WORKSHOP_TAVERN_READ_LIMITS.worldbooks + 1 },
-      (_, index) => [`Renamed installation ${index}`, [
+      (_, index) => [`DaoYuan Workshop · installation ${index}`, [
         { name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME },
       ]],
     )), 'worldbook-names'],
@@ -282,7 +287,7 @@ describe('SillyTavern Workshop adapter', () => {
   });
 
   it('retains complete control evidence beyond the old control count and worldbook limits', async () => {
-    const names = Array.from({ length: 257 }, (_, index) => `Renamed installation ${index}`);
+    const names = Array.from({ length: 257 }, (_, index) => `DaoYuan Workshop · installation ${index}`);
     const adapter = createSillyTavernWorkshopAdapter(createHost(Object.fromEntries(names.map((name) => [
       name, Array.from({ length: 16 }, () => ({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME })),
     ]))));
@@ -295,9 +300,9 @@ describe('SillyTavern Workshop adapter', () => {
     })));
   });
 
-  it('does not report absence when an unbound book cannot be read', async () => {
+  it('rejects an unreadable reserved orphan book', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
-      ...createHost({ 'Unbound book': [] }),
+      ...createHost({ 'DaoYuan Workshop · unbound': [] }),
       getWorldbook: () => Promise.reject(new Error('Worldbook request failed')),
     });
 
@@ -306,15 +311,11 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it('reports ownership ambiguity in input order even when a later read fails first', async () => {
+  it('rejects duplicate candidate names', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ First: [], Second: [] }),
+      getCharWorldbookNames: () => ({ primary: 'Current', additional: ['First'] }),
       getWorldbookNames: () => ['First', 'Second', 'First'],
-      getWorldbook: async (name: unknown) => {
-        if (name === 'Second') throw new Error('Later worldbook request failed');
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        return [rawWorldbookEntry({ name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME })];
-      },
     });
 
     await expect(adapter.scanOwnership()).rejects.toMatchObject({
@@ -326,7 +327,7 @@ describe('SillyTavern Workshop adapter', () => {
     vi.useFakeTimers();
     try {
       const adapter = createSillyTavernWorkshopAdapter({
-        ...createHost({ Unreadable: [] }),
+        ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
         getWorldbook: () => new Promise<never>(() => undefined),
       });
       const outcome = Promise.allSettled([adapter.scanOwnership()]);
@@ -635,7 +636,7 @@ describe('SillyTavern Workshop adapter', () => {
           type: 'selective', keys, keys_secondary: { keys: [] }, scan_depth: 'same_as_global',
         },
       })],
-      'Damaged installation': [rawWorldbookEntry({
+      'DaoYuan Workshop · damaged installation': [rawWorldbookEntry({
         name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME, content,
       })],
     }));
@@ -644,7 +645,7 @@ describe('SillyTavern Workshop adapter', () => {
       enabled: false, content, strategy: { keys },
     });
     expect((await adapter.scanOwnership()).ownershipWorldbooks).toEqual([{
-      name: 'Damaged installation', controls: [{ kind: 'binding', status: 'invalid' }],
+      name: 'DaoYuan Workshop · damaged installation', controls: [{ kind: 'binding', status: 'invalid' }],
     }]);
   });
 
