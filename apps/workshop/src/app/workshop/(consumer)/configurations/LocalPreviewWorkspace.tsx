@@ -89,8 +89,6 @@ function LocalPreviewWorkspaceLayout({
   const repairFeedback = useRepairFeedback();
   const { projection } = preview.state;
   const hasSetupContent = setup !== null && setup !== undefined;
-  const hasFailure = preview.registry.status === 'unavailable'
-    || preview.actionError !== null;
   const setupBarContent = repairFeedback.message === null ? setup : (
     <p className={styles.setupBarMessage} role="status">
       {repairFeedback.message}
@@ -128,14 +126,12 @@ function LocalPreviewWorkspaceLayout({
             {setupBarContent}
           </div>
         ) : null}
-        {hasFailure ? (
-          <div className={styles.noticeColumn}>
-            <WorkshopPreviewFailureNotices
-              actionError={preview.actionError}
-              registry={preview.registry}
-            />
-          </div>
-        ) : null}
+        <div className={styles.noticeColumn}>
+          <WorkshopPreviewFailureNotices
+            actionError={preview.actionError}
+            registry={preview.registry}
+          />
+        </div>
         {/* 诊断卡收进抽屉后,主区以隐藏 live 区继续播报检查结论变化。 */}
         <p
           aria-live={projection.overlay.ariaLive}

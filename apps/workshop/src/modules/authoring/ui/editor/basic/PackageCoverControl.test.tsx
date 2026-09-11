@@ -14,6 +14,7 @@ const mockedApi = vi.hoisted(() => ({
 }));
 const mockedController = vi.hoisted(() => ({
   structural: vi.fn(),
+  message: null as string | null,
 }));
 const mockedImage = vi.hoisted(() => ({
   props: null as Readonly<Record<string, unknown>> | null,
@@ -39,7 +40,7 @@ vi.mock('../use-draft-assets', () => ({
   useDraftAssets: (initial: WorkshopAuthoringAssetsReadModelV1) => ({
     snapshot: {
       value: initial.assets,
-      message: null,
+      message: mockedController.message,
     },
     structural: mockedController.structural,
   }),
@@ -105,6 +106,7 @@ function uploadCover() {
 describe('PackageCoverControl', () => {
   beforeEach(() => {
     mockedImage.props = null;
+    mockedController.message = null;
     mockedController.structural.mockReset();
     mockedController.structural.mockImplementation(async (
       mutation: (expectedRevision: number) => Promise<unknown>,
@@ -143,6 +145,26 @@ describe('PackageCoverControl', () => {
     expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
       expect.not.objectContaining({ purpose: expect.anything() }),
     );
+    expect(await screen.findByRole('status', { name: '作品封面操作' })).toHaveTextContent('封面已更新');
+    expect(screen.getByRole('button', { name: '查看作品封面操作反馈' })).toBeEnabled();
+  });
+
+  it('keeps the completed upload explicit when refreshing the cover fails', async () => {
+    mockedController.structural.mockImplementation(async (
+      mutation: (expectedRevision: number) => Promise<unknown>,
+    ) => {
+      await mutation(7);
+      mockedController.message = '封面列表刷新失败，请重新载入草稿。';
+    });
+    render(<PackageCoverControl editable initial={assets(false)} />);
+
+    uploadCover();
+
+    const feedback = await screen.findByRole('alert', { name: '作品封面操作' });
+    expect(feedback).toHaveTextContent('封面已更新');
+    expect(feedback).toHaveTextContent('刷新失败');
+    expect(feedback).toHaveTextContent('重新载入');
+    expect(screen.getByRole('button', { name: '查看作品封面操作错误' })).toBeEnabled();
   });
 
   it('previews privately without optimization and replaces or removes the same asset', async () => {

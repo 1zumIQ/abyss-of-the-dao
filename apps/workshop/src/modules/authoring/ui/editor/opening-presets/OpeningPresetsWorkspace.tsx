@@ -4,6 +4,7 @@ import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan
 import type { DirectorySource } from '@daoyuan/catalog/opening/directory';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
@@ -115,10 +116,15 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
       <div className="c-opening-workspace__create">
         <Button ref={createButton} type="button" disabled={!editable || atLimit} onClick={() => add('complete')}><Plus aria-hidden="true" data-icon="inline-start" />新建完整开局</Button>
         <Button type="button" variant="outline" disabled={!editable || atLimit} onClick={() => add('partial')}>新建局部组合</Button>
+        <FeedbackStatus
+          className="c-opening-workspace__feedback"
+          label="开局预设操作"
+          message={controller.snapshot.message || (atLimit ? '已达到每个作品的预设数量上限。' : notice)}
+          summary={controller.snapshot.message ? '保存失败' : atLimit ? '已达上限' : '已完成'}
+          tone={controller.snapshot.message ? 'error' : atLimit ? 'info' : 'success'}
+        />
       </div>
-      {atLimit ? <p className="c-opening-note">已达到每个作品的预设数量上限。</p> : null}
-      <p className="c-opening-workspace__notice" role="status" aria-live="polite">{notice}</p>
-      {controller.snapshot.message ? <p role="alert" className="c-opening-workspace__error">{controller.snapshot.message}</p> : null}
+
       {collection.openingPresetOrder.length === 0 ? (
         <div className="c-opening-empty c-panel"><h3>从一份预设开始</h3><p>完整开局会载入一整套人物配置；局部组合只应用你明确提供的字段。</p><p>只分享开局预设也可以提交作品，无需额外添加世界书、角色或正则。</p></div>
       ) : (

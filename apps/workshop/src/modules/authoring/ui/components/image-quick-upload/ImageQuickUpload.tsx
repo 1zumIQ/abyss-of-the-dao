@@ -1,5 +1,6 @@
 'use client';
 
+import { FeedbackHint } from '@daoyuan/ui/feedback';
 import { Button } from '@daoyuan/ui/button';
 import {
   useEffect,
@@ -170,6 +171,7 @@ export function ImageQuickUpload({
         </span>
       </div>
       <div className="c-image-upload__action">
+        <FeedbackHint label={ariaLabel} message={message} />
         <Button
           type="button"
           variant={size === 'compact' ? 'outline' : 'default'}
@@ -180,9 +182,6 @@ export function ImageQuickUpload({
           {uploadLabel}
         </Button>
       </div>
-      {message ? (
-        <p className="c-image-upload__message" role="alert">{message}</p>
-      ) : null}
     </section>
   );
 }

@@ -10,7 +10,9 @@
 }
 
 .c-basic-head {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   max-width: 46rem;
 }
 
@@ -36,13 +38,6 @@
   padding: var(--space-5);
 }
 
-.c-basic__usage-error {
-  margin: 0;
-  color: var(--error);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
 .c-basic__grid {
   display: grid;
   align-content: start;
@@ -64,6 +59,7 @@
 
 .c-basic__summary {
   min-height: 6rem;
+  resize: vertical;
 }
 
 .c-basic-tags {
@@ -76,6 +72,7 @@
 }
 
 .c-basic-tags legend {
+  width: 100%;
   padding: 0;
   font-size: var(--text-sm);
   font-weight: 600;
@@ -133,8 +130,7 @@
   gap: var(--space-4);
 }
 
-.c-basic-cover__head h3,
-.c-basic-cover__message {
+.c-basic-cover__head h3 {
   margin: 0;
 }
 
@@ -150,8 +146,7 @@
   font-weight: 650;
 }
 
-.c-basic-cover__metadata,
-.c-basic-cover__message {
+.c-basic-cover__metadata {
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.6;
@@ -231,21 +226,6 @@
   white-space: nowrap;
 }
 
-.c-basic-cover__message {
-  color: var(--text);
-}
-
-.c-basic__alert {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--error);
-  border-radius: var(--radius-sm);
-  color: var(--error);
-  background: var(--error-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
 @media (min-width: 40rem) {
   .c-basic__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -283,4 +263,12 @@
   .c-basic-cover__body:not(.c-basic-cover__body--empty) {
     grid-template-columns: 5.5rem minmax(0, 1fr);
   }
+}
+
+.c-basic-tags__heading,
+.c-basic__usage-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }

@@ -1,8 +1,8 @@
 'use client';
 
-import { Field, FieldError, FieldLabel } from '@daoyuan/ui/field';
-import { Input } from '@daoyuan/ui/input';
-import { Textarea } from '@daoyuan/ui/textarea';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput, InputGroupTextarea } from '@daoyuan/ui/input-group';
 import { useEffect, useMemo, useState } from 'react';
 
 import {
@@ -153,14 +153,16 @@ export function BasicInformationForm({
             版本号、标题与简介会展示在公开目录。
           </WorkshopHelpHint>
         </div>
+        <FeedbackHint label="基本信息保存" message={controller.snapshot.message} />
       </header>
       <div className="c-panel c-basic__panel">
         {variant === 'full' ? (
           <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
             <div className="c-meter__head">
               <span className="c-meter__label">基本信息内容大小</span>
-              <span className="c-meter__value">
+              <span className="c-meter__value c-basic__usage-value">
                 {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节
+                <FeedbackHint label="基本信息内容大小" message={bytesExceeded ? '已超过体积上限，请精简内容。' : null} />
               </span>
             </div>
             <div className="c-meter__track">
@@ -169,10 +171,7 @@ export function BasicInformationForm({
                 style={{ width: `${Math.min(100, (bytes / WORKSHOP_EDITOR_BASIC_MAX_BYTES) * 100)}%` }}
               />
             </div>
-            {bytesExceeded ? (
-              <p className="c-basic__usage-error" role="alert">已超过体积上限，请精简内容。</p>
-          ) : null}
-        </div>
+          </div>
         ) : null}
         <div className="c-basic__grid">
           <Field data-invalid={versionError !== null}>
@@ -182,20 +181,21 @@ export function BasicInformationForm({
                 格式：主.次.修，如 1.2.0；续版必须高于最新正式版本。
               </WorkshopHelpHint>
             </div>
-            <Input
-              id="draft-version"
-              value={value.version}
-              disabled={!editable}
-              placeholder="1.2.0"
-              inputMode="text"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-describedby={versionError ? 'draft-version-error' : undefined}
-              aria-invalid={versionError !== null}
-              onChange={(event) => change('version', event.currentTarget.value)}
-              onBlur={() => blur('version')}
-            />
-            {versionError ? <FieldError id="draft-version-error">{versionError}</FieldError> : null}
+            <InputFeedback label="版本号" message={versionError} descriptionId="draft-version-error">
+              <InputGroupInput
+                id="draft-version"
+                value={value.version}
+                disabled={!editable}
+                placeholder="1.2.0"
+                inputMode="text"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby={versionError ? 'draft-version-error' : undefined}
+                aria-invalid={versionError !== null}
+                onChange={(event) => change('version', event.currentTarget.value)}
+                onBlur={() => blur('version')}
+              />
+            </InputFeedback>
           </Field>
           {variant === 'full' ? (
             <Field data-invalid={displayNameError !== null}>
@@ -208,17 +208,18 @@ export function BasicInformationForm({
                 </div>
                 <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
               </div>
-              <Input
-                id="draft-display-name"
-                value={value.displayName}
-                disabled={!editable}
-                maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
-                aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
-                aria-invalid={displayNameError !== null}
-                onChange={(event) => change('displayName', event.currentTarget.value)}
-                onBlur={() => blur('displayName')}
-              />
-              {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
+              <InputFeedback label="作品名称" message={displayNameError} descriptionId="draft-display-name-error">
+                <InputGroupInput
+                  id="draft-display-name"
+                  value={value.displayName}
+                  disabled={!editable}
+                  maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
+                  aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
+                  aria-invalid={displayNameError !== null}
+                  onChange={(event) => change('displayName', event.currentTarget.value)}
+                  onBlur={() => blur('displayName')}
+                />
+              </InputFeedback>
             </Field>
           ) : null}
           <Field data-invalid={summaryError !== null} className="c-basic__field--full">
@@ -231,32 +232,32 @@ export function BasicInformationForm({
               </div>
               <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
             </div>
-            <Textarea
-              id="draft-summary"
-              className="c-basic__summary"
-              value={value.summary}
-              disabled={!editable}
-              maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
-              aria-describedby={summaryError ? 'draft-summary-error' : undefined}
-              aria-invalid={summaryError !== null}
-              onChange={(event) => change('summary', event.currentTarget.value)}
-              onBlur={() => blur('summary')}
-            />
-            {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
+            <InputFeedback label="短简介" message={summaryError} descriptionId="draft-summary-error">
+              <InputGroupTextarea
+                id="draft-summary"
+                className="c-basic__summary"
+                value={value.summary}
+                disabled={!editable}
+                maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
+                aria-describedby={summaryError ? 'draft-summary-error' : undefined}
+                aria-invalid={summaryError !== null}
+                onChange={(event) => change('summary', event.currentTarget.value)}
+                onBlur={() => blur('summary')}
+              />
+            </InputFeedback>
           </Field>
           {variant === 'full' ? (
             <Field data-invalid={tagsError !== null} className="c-basic__field--full">
               <PackageTagSelector
+                feedback={<FeedbackHint label="主题标签" message={tagsError} />}
                 disabled={!editable}
                 value={value.tags}
                 onChange={(tags) => change('tags', tags)}
               />
-              {tagsError ? <FieldError>{tagsError}</FieldError> : null}
             </Field>
           ) : null}
         </div>
         {variant === 'full' ? <PackageCoverControl editable={editable} initial={initialAssets} /> : null}
-        {controller.snapshot.message ? <p role="alert" className="c-basic__alert">{controller.snapshot.message}</p> : null}
       </div>
     </section>
   );

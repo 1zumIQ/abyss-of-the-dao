@@ -1,7 +1,9 @@
 'use client';
 
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldError, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
@@ -101,13 +103,11 @@ function AdvancedFieldControl({
   boolean = false,
   children,
   controlId,
-  feedback = null,
   field,
 }: Readonly<{
   boolean?: boolean;
   children: ReactNode;
   controlId: string;
-  feedback?: ReactNode;
   field: WorldbookAdvancedFieldKey;
 }>) {
   return (
@@ -123,7 +123,6 @@ function AdvancedFieldControl({
       >
         默认：{WORLDBOOK_ADVANCED_FIELD_METADATA[field].defaultValue}
       </span>
-      {feedback}
     </div>
   );
 }
@@ -206,21 +205,23 @@ function NumberField({ advancedField, className, disabled, label, max, min, name
     .join(' ') || undefined;
 
   const input = (
-    <Input
-      id={name}
-      aria-describedby={describedBy}
-      aria-invalid={error ? true : undefined}
-      type="text"
-      inputMode={min !== undefined && min < 0 ? 'text' : 'numeric'}
-      value={value === null ? '' : String(value)}
-      disabled={disabled}
-      onChange={(event) => {
-        const next = event.currentTarget.value;
-        if (next === '' && onClear) onClear();
-        else onChange(next);
-      }}
-      onBlur={() => setTouched(true)}
-    />
+    <InputFeedback label={label} message={error} descriptionId={errorId}>
+      <InputGroupInput
+        id={name}
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : undefined}
+        type="text"
+        inputMode={min !== undefined && min < 0 ? 'text' : 'numeric'}
+        value={value === null ? '' : String(value)}
+        disabled={disabled}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          if (next === '' && onClear) onClear();
+          else onChange(next);
+        }}
+        onBlur={() => setTouched(true)}
+      />
+    </InputFeedback>
   );
 
   if (advancedField) {
@@ -229,7 +230,6 @@ function NumberField({ advancedField, className, disabled, label, max, min, name
         <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
         <AdvancedFieldControl
           controlId={name}
-          feedback={error ? <FieldError id={errorId}>{error}</FieldError> : null}
           field={advancedField}
         >
           {input}
@@ -242,7 +242,6 @@ function NumberField({ advancedField, className, disabled, label, max, min, name
     <Field className={className} data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
       {input}
-      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </Field>
   );
 }

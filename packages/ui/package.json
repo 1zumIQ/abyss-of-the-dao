@@ -11,6 +11,7 @@
     "./checkbox": "./src/components/checkbox.tsx",
     "./dialog": "./src/components/dialog.tsx",
     "./field": "./src/components/field.tsx",
+    "./feedback": "./src/components/feedback.tsx",
     "./input": "./src/components/input.tsx",
     "./input-group": "./src/components/input-group.tsx",
     "./intent-prefetch-link": "./src/components/intent-prefetch-link.tsx",

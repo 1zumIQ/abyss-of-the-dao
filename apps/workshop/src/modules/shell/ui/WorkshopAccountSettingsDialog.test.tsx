@@ -14,7 +14,7 @@ import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
@@ -178,8 +178,9 @@ describe('Workshop account settings consumer authorization', () => {
     expect(screen.queryByText(/已授权 Workshop 下载/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
 
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '查看账户错误' })); });
     fixture.allowStorageClear();
-    fireEvent.click(screen.getByRole('button', { name: '重试退出授权' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重试退出授权' })); });
 
     await waitFor(() => expect(fixture.readStoredCredential()).toBeNull());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

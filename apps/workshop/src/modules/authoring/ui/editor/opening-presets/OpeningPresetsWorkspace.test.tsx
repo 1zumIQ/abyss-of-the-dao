@@ -138,6 +138,8 @@ describe('OpeningPresetsWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制预设' }));
     fireEvent.change(screen.getByRole('textbox', { name: '姓名' }), { target: { value: '林白' } });
     fireEvent.click(screen.getByRole('button', { name: '下移预设 青丘 副本' }));
+    expect(screen.getByRole('status', { name: '开局预设操作' })).toHaveTextContent('已完成');
+    expect(screen.getByRole('button', { name: '查看开局预设操作反馈' })).toBeEnabled();
     await save();
     const copiedId = persisted.openingPresetOrder[2]!;
     expect(persisted.openingPresetOrder).toEqual([firstId, secondId, copiedId]);
@@ -157,7 +159,8 @@ describe('OpeningPresetsWorkspace', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '姓名' }), { target: { value: '尚未提交的人物' } });
     rejectSave = true;
     fireEvent.click(screen.getByRole('button', { name: '立即保存更改' }));
-    await screen.findByText(/草稿已在其它页面更新/u);
+    fireEvent.click(await screen.findByRole('button', { name: '查看开局预设操作错误' }));
+    expect(await screen.findByRole('dialog', { name: '开局预设操作错误' })).toHaveTextContent(/草稿已在其它页面更新/u);
     expect(screen.getByRole('textbox', { name: '姓名' })).toHaveValue('尚未提交的人物');
     expect(persisted.openingPresetOrder).toEqual([]);
   });

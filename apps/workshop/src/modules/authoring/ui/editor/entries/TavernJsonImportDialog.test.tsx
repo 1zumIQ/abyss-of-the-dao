@@ -33,6 +33,23 @@ function renderDialog(overrides: Partial<{
 }
 
 describe('TavernJsonImportDialog', () => {
+  it('associates unreadable file feedback and recovers when valid JSON is pasted', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const file = new File(['invalid bytes'], 'invalid.json', { type: 'application/json' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => { throw new Error('read failed'); } });
+    const input = screen.getByLabelText('选择 Tavern JSON 文件');
+    await user.upload(input, file);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('无法按 UTF-8 读取所选 JSON 文件。');
+    await user.click(screen.getByRole('button', { name: '查看Tavern JSON 文件错误' }));
+    expect(screen.getByRole('dialog', { name: 'Tavern JSON 文件错误' })).toHaveTextContent('UTF-8');
+    await user.keyboard('{Escape}');
+    fireEvent.change(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' }), { target: { value: '{}' } });
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: '预览转换结果' })).toBeEnabled();
+  });
+
   it('uses a selected JSON file in the shared preview and appends only after confirmation', async () => {
     const user = userEvent.setup();
     const { onImport } = renderDialog();
@@ -54,7 +71,7 @@ describe('TavernJsonImportDialog', () => {
     await user.upload(screen.getByLabelText('选择 Tavern JSON 文件'), file);
 
     expect(screen.getByRole('textbox', { name: '粘贴 Tavern JSON' })).toHaveValue(source);
-    expect(screen.getByText('north.json')).toBeInTheDocument();
+    expect((screen.getByLabelText('选择 Tavern JSON 文件') as HTMLInputElement).files?.[0]).toBe(file);
     await user.click(screen.getByRole('button', { name: '预览转换结果' }));
 
     expect(screen.getByText('完整世界书')).toBeInTheDocument();

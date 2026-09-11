@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import {
@@ -358,9 +359,10 @@ export function AccountSettingsDialog({
                   providerLabel={providerLabel}
                 />
               )}
-              {notice ? <p role="status">{notice}</p> : null}
-              {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
-              {errorAction}
+              <FeedbackStatus label="账户" message={error || notice} tone={error ? 'error' : 'info'}>
+                {error && notice ? <p>{notice}</p> : null}
+                {errorAction}
+              </FeedbackStatus>
             </section>
           )}
         </div>

@@ -436,7 +436,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
     const notice = await screen.findByText('已提交审核；当前草稿已冻结为只读。');
-    expect(notice).toHaveAttribute('data-tone', 'success');
+    expect(notice).toHaveAttribute('role', 'status');
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
@@ -469,9 +469,15 @@ describe('VersionSubmissionWorkspace release controls', () => {
         expect(message).toHaveTextContent(/缩减|提交|删除/u);
         expect(message).toHaveTextContent('复制诊断信息');
       }
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '查看发布操作错误' }));
+      });
       fireEvent.click(screen.getByText('诊断信息', { exact: true }));
       expect(screen.getByText(new RegExp(failureId, 'u'))).toHaveTextContent(code);
       expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
+      await act(async () => {
+        fireEvent.keyDown(screen.getByRole('button', { name: '复制诊断信息' }), { key: 'Escape' });
+      });
     });
   });
 
@@ -493,9 +499,21 @@ describe('VersionSubmissionWorkspace release controls', () => {
     expect(screen.getByRole('button', { name: label })).toBeEnabled();
     expect(screen.queryByText(/操作结果尚未确认/u)).not.toBeInTheDocument();
     expect(screen.queryByText('private materialized draft integrity detail')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '查看发布操作错误' }));
+    });
     expect(screen.getByText(/01890d57-02d8-7cc1-98a1-123456789aff/u)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: label }));
-    await waitFor(() => expect(api[operation]).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole('button', { name: '查看发布操作错误' }), { key: 'Escape' });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: label }));
+    });
+    await waitFor(() => {
+      expect(api[operation]).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('alert', { name: '发布操作' })).toHaveTextContent(/无法确认草稿内容及引用资源是否完整/u);
+      expect(screen.getByRole('button', { name: label })).toBeEnabled();
+    });
   });
 
   it('shows the same reload failure ID as the coordinator after validation was accepted', async () => {
@@ -578,15 +596,15 @@ describe('VersionSubmissionWorkspace release controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
 
     const notice = await screen.findByText(/本次未提交审核/u);
-    expect(notice).toHaveAttribute('data-tone', 'error');
+    expect(notice).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
     expect(notice).toHaveTextContent('重新校验');
   });
 
-  it('renders the reserved notice slot without a message by default', () => {
+  it('does not announce an empty operation result by default', () => {
     renderWorkspace();
 
-    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('renders no findings section before a validation report exists', () => {
