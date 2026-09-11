@@ -51,25 +51,12 @@ export function AdministrationPackagesData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        state.error ? (
-          <AdministrationStaleData
-            error={state.error}
-            reset={() => { void state.mutate(); }}
-          >
-            <PackageGovernance
-              actionsDisabled
-              deletion={query.deletion}
-              nextHref={nextHref}
-              onReadModelChanged={() => Promise.all(
-                workshopDataInvalidations.administrationPackageChanged(query)
-                  .map((key) => mutate(key)),
-              )}
-              packageType={query.packageType}
-              packages={state.data}
-            />
-          </AdministrationStaleData>
-        ) : (
+        <AdministrationStaleData
+          error={state.error}
+          reset={() => { void state.mutate(); }}
+        >
           <PackageGovernance
+            actionsDisabled={Boolean(state.error)}
             deletion={query.deletion}
             nextHref={nextHref}
             onReadModelChanged={() => Promise.all(
@@ -79,7 +66,7 @@ export function AdministrationPackagesData({
             packageType={query.packageType}
             packages={state.data}
           />
-        )
+        </AdministrationStaleData>
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

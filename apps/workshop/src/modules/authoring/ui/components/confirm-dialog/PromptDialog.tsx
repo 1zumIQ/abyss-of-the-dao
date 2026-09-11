@@ -1,7 +1,8 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { Input } from '@daoyuan/ui/input';
+import { InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { useId, useRef, useState } from 'react';
 
 import {
@@ -73,30 +74,27 @@ function PromptDialogContent({
           <label className="c-ed-dialog__label" htmlFor={inputId}>
             {label}
           </label>
-          <Input
-            ref={inputRef}
-            id={inputId}
-            defaultValue={initialValue}
-            placeholder={placeholder}
-            maxLength={maxLength}
-            disabled={busy}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            onChange={() => {
-              if (error) setError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                confirm();
-              }
-            }}
-          />
-          {error ? (
-            <p className="c-ed-dialog__error" id={errorId} role="alert">
-              {error}
-            </p>
-          ) : null}
+          <InputFeedback label={label} message={error} descriptionId={errorId}>
+            <InputGroupInput
+              ref={inputRef}
+              id={inputId}
+              defaultValue={initialValue}
+              placeholder={placeholder}
+              maxLength={maxLength}
+              disabled={busy}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              onChange={() => {
+                if (error) setError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  confirm();
+                }
+              }}
+            />
+          </InputFeedback>
         </div>
       </WorkshopOverlayBody>
       <WorkshopOverlayFooter>

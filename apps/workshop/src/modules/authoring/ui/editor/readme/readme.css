@@ -11,7 +11,9 @@
 }
 
 .c-readme__head {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   max-width: 46rem;
 }
 
@@ -176,13 +178,6 @@
   color: var(--error);
   font-size: var(--text-xs);
   line-height: 1.6;
-}
-
-.c-readme__message {
-  margin: 0;
-  color: var(--error);
-  font-size: var(--text-sm);
-  line-height: 1.7;
 }
 
 /* ---- 并排(仅 ≥64rem;以下退化为源文) ---- */

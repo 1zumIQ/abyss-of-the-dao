@@ -1,4 +1,4 @@
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 
 import type {
@@ -18,20 +18,17 @@ export function WorkshopPreviewFailureNotices({
     ? registry.error
     : null;
 
+  const errors = [registryError, actionError].filter((error) => error !== null);
   return (
-    <>
-      {registryError ? (
-        <WorkshopNotice role="alert" tone="warning">
-          {registryError.message}
-          <WorkshopFailureDetails failureId={registryError.failureId} code={registryError.code} stage={registryError.stage} />
-        </WorkshopNotice>
-      ) : null}
-      {actionError ? (
-        <WorkshopNotice role="alert" tone="warning">
-          {actionError.message}
-          <WorkshopFailureDetails failureId={actionError.failureId} code={actionError.code} stage={actionError.stage} />
-        </WorkshopNotice>
-      ) : null}
-    </>
+    <FeedbackStatus
+      label="预览状态"
+      message={errors.length ? errors.map((error) => error.message).join('；') : null}
+      summary={registryError ? '预览目录暂不可用' : '预览操作未完成'}
+      tone="warning"
+    >
+      {errors.map((error, index) => (
+        <WorkshopFailureDetails key={index} failureId={error.failureId} code={error.code} stage={error.stage} />
+      ))}
+    </FeedbackStatus>
   );
 }

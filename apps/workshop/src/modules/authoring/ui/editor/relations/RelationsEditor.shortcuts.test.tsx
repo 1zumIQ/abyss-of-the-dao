@@ -212,6 +212,28 @@ describe('manual relation input', () => {
     expect(screen.getByRole('textbox', { name: /daoyuan.extra.*适用版本范围/u })).toHaveValue(expected);
   });
 
+  it('opens search failure details with a retry that restores results', async () => {
+    const user = userEvent.setup();
+    let failed = true;
+    api.searchRegistryTargets.mockImplementation(async (query: string) => {
+      if (query === 'retry.target' && failed) throw new Error('Offline');
+      return [component(query)];
+    });
+    renderEditor();
+    const dependencies = screen.getByRole('region', { name: '依赖' });
+    await user.click(within(dependencies).getByRole('button', { name: '添加依赖' }));
+    const search = within(dependencies).getByRole('combobox', { name: '搜索公开目录' });
+    fireEvent.change(search, { target: { value: 'retry.target' } });
+    await user.click(await screen.findByRole('button', { name: '查看公开目录搜索错误' }));
+    expect(search).toHaveAccessibleDescription();
+    failed = false;
+    await user.click(screen.getByRole('button', { name: '重试搜索' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '查看公开目录搜索错误' })).not.toBeInTheDocument());
+    await user.click(search);
+    expect(await screen.findByRole('option', { name: /retry.target/u })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '查看公开目录搜索错误' })).not.toBeInTheDocument();
+  });
+
   it('explains a repeated declaration without treating a valid custom range as invalid', async () => {
     renderEditor({ dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} });
     const dependencies = screen.getByRole('region', { name: '依赖' });
@@ -222,6 +244,11 @@ describe('manual relation input', () => {
     fireEvent.click(await within(dependencies).findByRole('option', { name: /daoyuan.core/u }));
     fireEvent.change(within(dependencies).getByRole('combobox', { name: '适用版本方式' }), { target: { value: 'custom' } });
     const range = within(dependencies).getByRole('textbox', { name: '适用版本范围' });
+    fireEvent.change(range, { target: { value: 'invalid-range' } });
+    expect(range).toBeInvalid();
+    expect(range).toHaveAccessibleDescription('请输入 semver 可以解析的范围。');
+    fireEvent.click(screen.getByRole('button', { name: '查看适用版本范围错误' }));
+    expect(screen.getByRole('dialog', { name: '适用版本范围错误' })).toHaveTextContent('semver');
     fireEvent.change(range, { target: { value: '>=5.2.0 <7.0.0' } });
     expect(range).not.toBeInvalid();
     expect(within(dependencies).getByText(/已在此列表中声明/u)).toBeVisible();

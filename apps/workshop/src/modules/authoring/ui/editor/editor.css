@@ -561,12 +561,6 @@
   font-weight: 600;
 }
 
-.c-ed-dialog__error {
-  margin: 0;
-  color: var(--error);
-  font-size: var(--text-sm);
-}
-
 /* ---- 非桌面(<64rem):顶条与标题形成一个紧凑区域 ---- */
 @media (max-width: 63.999rem) {
   .c-ed-shell {

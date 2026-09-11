@@ -318,14 +318,6 @@
   animation: c-settings-account-spin 900ms linear infinite;
 }
 
-.c-settings-account__error {
-  --settings-error-color: var(--red);
-  margin: 1rem 0 0;
-  color: var(--settings-error-color);
-  font-size: 0.8rem;
-  line-height: 1.55;
-}
-
 @keyframes c-settings-account-spin {
   to { transform: rotate(1turn); }
 }

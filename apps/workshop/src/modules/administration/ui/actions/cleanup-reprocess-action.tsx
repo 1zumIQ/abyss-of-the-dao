@@ -46,6 +46,11 @@ export function CleanupReprocessAction({
   const submitting = useRef(false);
   const clientRequestId = useRef<string | null>(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && confirmationOpen) setConfirmationOpen(false);
+  }
   const [pending, setPending] = useState(false);
   const [committed, setCommitted] = useState(false);
   const [message, setMessage] = useState<string | null>(null);

@@ -36,19 +36,11 @@
 
 .c-entries-head__actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
-}
-
-.c-entries-notice {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--success);
-  border-radius: var(--radius-sm);
-  background: var(--success-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
 }
 
 /* ---- Tavern JSON 导入 ---- */
@@ -154,8 +146,7 @@
   overflow-wrap: anywhere;
 }
 
-.c-entries-import__ready,
-.c-entries-import__error {
+.c-entries-import__ready {
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
@@ -166,12 +157,6 @@
 .c-entries-import__ready {
   border-inline-start: 0.1875rem solid var(--success);
   background: var(--success-soft);
-}
-
-.c-entries-import__error {
-  border-inline-start: 0.1875rem solid var(--error);
-  color: var(--error);
-  background: var(--error-soft);
 }
 
 /* ---- 主从布局 ---- */
@@ -432,17 +417,6 @@
 }
 
 /* ---- 错误提示 ---- */
-.c-entries-alert {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--error);
-  border-radius: var(--radius-sm);
-  color: var(--error);
-  background: var(--error-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
 /* ---- 条目编辑器 ---- */
 .c-entries-editor {
   display: grid;
@@ -647,7 +621,7 @@
 }
 
 .c-entries-advanced-field__control > [data-slot="input"],
-.c-entries-advanced-field__control > [data-slot="field-error"] {
+.c-entries-advanced-field__control > [data-slot="input-group"] {
   width: 100%;
 }
 
@@ -1478,10 +1452,6 @@
     display: grid;
     align-items: center;
     grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .c-entries-fields__number > [data-slot="field-error"] {
-    grid-column: 1 / -1;
   }
 
   .c-entries-fields__position {

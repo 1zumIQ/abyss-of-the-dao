@@ -1,5 +1,7 @@
 'use client';
 
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
@@ -468,6 +470,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     replaceEntryUrlParam(null);
   }
 
+  const operationError = message ?? (entryListStale ? null : listController.snapshot.message);
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
@@ -487,8 +490,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             管理世界书、角色与正则条目，拖拽调整顺序。
           </WorkshopHelpHint>
         </div>
-        {!batchMode ? (
-          <div className="c-entries-head__actions">
+        <div className="c-entries-head__actions">
+          {!batchMode ? (
             <Button
               type="button"
               size="sm"
@@ -502,13 +505,15 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             >
               导入 Tavern JSON
             </Button>
-          </div>
-        ) : null}
+          ) : null}
+          <FeedbackStatus
+            className="w-0 flex-1"
+            label={operationError ? '条目操作' : notice?.kind === 'import' ? '导入结果' : '条目操作结果'}
+            message={operationError ?? notice?.message ?? listController.snapshot.message}
+            tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
+          />
+        </div>
       </header>
-      {notice ? (
-        <p className="c-entries-notice" role="status" aria-label={notice.kind === 'import' ? '导入结果' : '条目操作结果'}>{notice.message}</p>
-      ) : null}
-      {message ? <p role="alert" className="c-entries-alert">{message}</p> : null}
       <div className={cn('c-entries-layout', (selected || loading) && 'has-selection')}>
         <aside id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           {!batchMode ? (
@@ -625,7 +630,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 </div>
               </>
             )}
-            {listController.snapshot.message ? <p role="alert" className="c-entries-alert">{listController.snapshot.message}</p> : null}
           </div>
         </aside>
         <div className="c-entries-detail">

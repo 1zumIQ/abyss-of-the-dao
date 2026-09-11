@@ -47,26 +47,17 @@ export function AdministrationPublishersData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        state.error ? (
-          <AdministrationStaleData
-            error={state.error}
-            reset={() => { void state.mutate(); }}
-          >
-            <PublisherList
-              nextHref={nextHref}
-              publishers={state.data}
-              role={query.role}
-              status={query.status}
-            />
-          </AdministrationStaleData>
-        ) : (
+        <AdministrationStaleData
+          error={state.error}
+          reset={() => { void state.mutate(); }}
+        >
           <PublisherList
             nextHref={nextHref}
             publishers={state.data}
             role={query.role}
             status={query.status}
           />
-        )
+        </AdministrationStaleData>
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

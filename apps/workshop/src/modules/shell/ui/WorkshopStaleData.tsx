@@ -2,8 +2,9 @@
 
 import { useId, type ReactNode } from 'react';
 
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
+
 import { RefreshActionButton } from './RefreshActionButton';
-import { WorkshopNotice } from './WorkshopNotice';
 import { WorkshopFailureDetails } from './WorkshopFailureDetails';
 import { WorkshopDataError } from '@/modules/client-data';
 
@@ -23,34 +24,32 @@ export function WorkshopStaleData({
   onRetry: () => void | Promise<unknown>;
 }>) {
   const descriptionId = useId();
-  if (!active) return children;
 
   return (
     <>
-      <div id={descriptionId}>
-        <WorkshopNotice
-          action={(
-            <RefreshActionButton
-              label="重新读取最新状态"
-              onClick={onRetry}
-            />
-          )}
-          role="alert"
-          title="当前显示的是上次成功读取的数据"
+      <div className="c-workshop-stale-data__status">
+        <FeedbackStatus
+          className="gap-1"
+          label="过期数据"
+          message={active ? description : null}
+          summary="已暂停"
           tone="warning"
+          descriptionId={descriptionId}
         >
-          {description}
           {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
-        </WorkshopNotice>
+        </FeedbackStatus>
+        <div className="c-workshop-stale-data__retry">
+          {active ? <RefreshActionButton label="重新读取最新状态" size="icon-sm" variant="ghost" onClick={onRetry} /> : null}
+        </div>
       </div>
       <fieldset
-        aria-describedby={descriptionId}
-        aria-disabled="true"
+        aria-describedby={active ? descriptionId : undefined}
+        aria-disabled={active || undefined}
         className="c-workshop-stale-data"
-        disabled
-        inert
+        disabled={active}
+        inert={active}
       >
-        <legend className="sr-only">{legend}</legend>
+        <legend className="sr-only">{active ? legend : null}</legend>
         {children}
       </fieldset>
     </>

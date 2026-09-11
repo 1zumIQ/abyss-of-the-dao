@@ -15,12 +15,24 @@ beforeEach(() => {
 });
 
 describe('quick character creation', () => {
+  it('opens associated validation details from the input without submitting', async () => {
+    render(<CharacterCreateForm />);
+    const input = screen.getByRole('textbox', { name: '角色名称' });
+    fireEvent.change(input, { target: { value: '小_雪' } });
+    fireEvent.blur(input);
+    expect(input).toHaveAccessibleDescription(/有效的角色姓名/u);
+    fireEvent.click(screen.getByRole('button', { name: '查看角色名称错误' }));
+    expect(await screen.findByRole('dialog', { name: '角色名称错误' })).toHaveTextContent('不使用冒号或下划线');
+    expect(api.createWorkshopCharacter).not.toHaveBeenCalled();
+  });
   it('only requires a character name and opens its draft', async () => {
     api.createWorkshopCharacter.mockResolvedValue({ draftId: '01890d57-02d8-7cc1-98a1-123456789a01' });
     render(<CharacterCreateForm />);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     fireEvent.change(screen.getByRole('textbox', { name: '角色名称' }), { target: { value: '小雪' } });
-    expect(screen.getByText('作品标题：工坊角色：小雪')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看角色作品标题说明' }));
+    expect(screen.getByText('作品标题：工坊角色：小雪')).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: '开始创作' }));
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/workshop/drafts/01890d57-02d8-7cc1-98a1-123456789a01/basic'));
     expect(api.createWorkshopCharacter).toHaveBeenCalledWith({ characterName: '小雪', clientRequestId: expect.any(String) });

@@ -65,11 +65,11 @@ function LaneState({
     );
   }
   if (data) {
-    return error ? (
+    return (
       <AdministrationStaleData error={error} reset={reset}>
-        {children(true)}
+        {children(Boolean(error))}
       </AdministrationStaleData>
-    ) : children(false);
+    );
   }
   if (error) {
     return (

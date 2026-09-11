@@ -83,21 +83,13 @@ function ReviewQueueDataPage({
       title="审核队列"
     >
       {data ? (
-        error ? (
-          <ReviewStaleData error={error} onRetry={mutate}>
-            <ReviewQueue
-              nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
-              packageType={query.data.packageType}
-              queue={data}
-            />
-          </ReviewStaleData>
-        ) : (
+        <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
           <ReviewQueue
             nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
             packageType={query.data.packageType}
             queue={data}
           />
-        )
+        </ReviewStaleData>
       ) : (
         <StatePanel
           eyebrow="审核队列"

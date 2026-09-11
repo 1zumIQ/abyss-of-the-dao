@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
       items: [],
       nextCursor: null,
     },
-    error: new Error('refresh unavailable'),
+    error: new Error('refresh unavailable') as Error | undefined,
   },
 }));
 
@@ -32,16 +32,32 @@ vi.mock('../admin-page', () => ({
 vi.mock('../package-governance', () => ({
   PackageGovernance: (props: unknown) => {
     mocks.governance(props);
-    return <button type="button">下架内容包</button>;
+    return <><input aria-label="管理筛选" defaultValue="" /><button type="button">下架内容包</button></>;
   },
 }));
 
 beforeEach(() => {
+  mocks.state.error = new Error('refresh unavailable');
   mocks.governance.mockReset();
   mocks.mutate.mockReset();
 });
 
 describe('AdministrationPackagesData stale revalidation state', () => {
+  it('preserves the mounted controls across fresh, stale, and recovered data', () => {
+    mocks.state.error = undefined;
+    const query = { packageType: 'all', deletion: 'all', cursor: null, limit: 50 } as const;
+    const view = render(<AdministrationPackagesData query={query} />);
+    fireEvent.change(screen.getByRole('textbox', { name: '管理筛选' }), { target: { value: '保留筛选' } });
+    mocks.state.error = new Error('refresh unavailable');
+    view.rerender(<AdministrationPackagesData query={query} />);
+    expect(screen.getByRole('textbox', { name: '管理筛选' })).toHaveValue('保留筛选');
+    expect(screen.getByRole('button', { name: '下架内容包' })).toBeDisabled();
+    mocks.state.error = undefined;
+    view.rerender(<AdministrationPackagesData query={query} />);
+    expect(screen.getByRole('textbox', { name: '管理筛选' })).toHaveValue('保留筛选');
+    expect(screen.getByRole('button', { name: '下架内容包' })).toBeEnabled();
+  });
+
   it('keeps stale data visible, announces the error, and disables dangerous controls', () => {
     render(
       <AdministrationPackagesData
@@ -55,7 +71,7 @@ describe('AdministrationPackagesData stale revalidation state', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '当前显示的是上次成功读取的数据',
+      /已暂停/u,
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('refresh unavailable');
     expect(screen.getByRole('button', { name: '下架内容包' })).toBeDisabled();

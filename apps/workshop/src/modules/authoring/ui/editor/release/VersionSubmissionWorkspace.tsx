@@ -1,5 +1,7 @@
 'use client';
 
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
+
 import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
@@ -305,23 +307,21 @@ function ReleaseActionRow({
       <div className="c-release-card__copy">
         {title ? <strong>{title}</strong> : null}
         <p>{description}</p>
-        {notice !== undefined ? (
-          <>
-            <p
-              className="c-release-card__message"
-              data-tone={notice?.tone}
-              role="alert"
-            >
-              {notice?.text}
-            </p>
-            {notice?.tone === 'error' ? (
-              <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
-            ) : null}
-          </>
-        ) : null}
       </div>
       <div className="c-release-card__actions">
         {actions}
+        {notice !== undefined ? (
+          <FeedbackStatus
+            className="w-full"
+            label="发布操作"
+            message={notice?.text}
+            tone={notice?.tone ?? 'error'}
+          >
+            {notice?.tone === 'error' ? (
+              <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
+            ) : null}
+          </FeedbackStatus>
+        ) : null}
       </div>
     </div>
   );

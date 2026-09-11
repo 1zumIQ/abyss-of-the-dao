@@ -3,6 +3,8 @@
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useRef, useState, type ChangeEvent } from 'react';
 
@@ -59,7 +61,6 @@ function TavernJsonImportSession({
 }: TavernJsonImportSessionProps) {
   const [mode, setMode] = useState<TavernJsonImportModeV1>('append');
   const [source, setSource] = useState('');
-  const [sourceFileName, setSourceFileName] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [preview, setPreview] = useState<TavernJsonImportPreview | null>(null);
   const [replaceConfirmationOpen, setReplaceConfirmationOpen] = useState(false);
@@ -73,7 +74,6 @@ function TavernJsonImportSession({
     if (!file) return;
     const sequence = ++fileReadSequence.current;
     setSourceError(null);
-    setSourceFileName(file.name);
     if (file.size > WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES) {
       setSource('');
       setSourceError('所选 Tavern JSON 超过 16 MiB 导入上限。');
@@ -154,15 +154,18 @@ function TavernJsonImportSession({
 
             <Field>
               <FieldLabel htmlFor="tavern-json-import-file">选择 Tavern JSON 文件</FieldLabel>
-              <input
-                id="tavern-json-import-file"
-                className="c-entries-import__file"
-                type="file"
-                accept=".json,application/json"
-                disabled={busy}
-                onChange={(event) => void readFile(event)}
-              />
-              {sourceFileName ? <FieldDescription>{sourceFileName}</FieldDescription> : null}
+              <InputFeedback label="Tavern JSON 文件" message={sourceError} descriptionId="tavern-json-source-error">
+                <InputGroupInput
+                  id="tavern-json-import-file"
+                  className="c-entries-import__file"
+                  type="file"
+                  accept=".json,application/json"
+                  aria-invalid={sourceError ? true : undefined}
+                  aria-describedby={sourceError ? 'tavern-json-source-error' : undefined}
+                  disabled={busy}
+                  onChange={(event) => void readFile(event)}
+                />
+              </InputFeedback>
             </Field>
 
             <Field>
@@ -177,13 +180,11 @@ function TavernJsonImportSession({
                 onChange={(event) => {
                   fileReadSequence.current += 1;
                   setSource(event.currentTarget.value);
-                  setSourceFileName(null);
                   setSourceError(null);
                 }}
               />
               <FieldDescription>最多 16 MiB；预览前不会修改当前草稿。</FieldDescription>
             </Field>
-            {sourceError ? <p className="c-entries-import__error" role="alert">{sourceError}</p> : null}
           </div>
         ) : (
           <div className="c-entries-import__preview">
@@ -236,12 +237,12 @@ function TavernJsonImportSession({
             {preview.canImport && warnings.length === 0 ? (
               <p className="c-entries-import__ready" role="status">没有发现需要人工处理的字段。</p>
             ) : null}
-            {submitError ? <p className="c-entries-import__error" role="alert">{submitError}</p> : null}
           </div>
         )}
       </WorkshopOverlayBody>
 
       <WorkshopOverlayFooter>
+        <FeedbackHint label="Tavern JSON 导入" message={submitError} />
         {preview === null ? (
           <>
             <WorkshopModalClose asChild>

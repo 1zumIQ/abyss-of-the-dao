@@ -94,7 +94,7 @@ describe('PromptDialog', () => {
     expect(onConfirm).toHaveBeenCalledWith('assets/theme.css');
   });
 
-  it('shows the validation error in place and blocks confirmation', () => {
+  it('exposes associated validation details and blocks confirmation', () => {
     const onConfirm = vi.fn();
     render(
       <PromptDialog
@@ -115,5 +115,12 @@ describe('PromptDialog', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('路径需要以 .css 结尾。');
     expect(onConfirm).not.toHaveBeenCalled();
+    const input = screen.getByRole('textbox', { name: '文件路径' });
+    expect(input).toHaveAccessibleDescription('路径需要以 .css 结尾。');
+    fireEvent.click(screen.getByRole('button', { name: '查看文件路径错误' }));
+    expect(screen.getByRole('dialog', { name: '文件路径错误' })).toHaveTextContent('路径需要以 .css 结尾。');
+    fireEvent.change(input, { target: { value: 'assets/theme.css' } });
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('button', { name: '查看文件路径错误' })).not.toBeInTheDocument();
   });
 });

@@ -17,6 +17,7 @@ import { PlusIcon } from './DashboardIcons';
 type CreatePermission = Readonly<{
   canCreateMod: boolean;
   canCreateDlc: boolean;
+  disabled?: boolean;
 }>;
 
 type CreateOption = Readonly<{
@@ -52,7 +53,7 @@ export function DashboardCreateAction(permissions: CreatePermission) {
   if (options.length === 1) {
     return (
       <Button asChild>
-        <WorkshopNavigationLink href={options[0].href}>
+        <WorkshopNavigationLink href={options[0].href} aria-disabled={permissions.disabled} onClick={(event) => { if (permissions.disabled) event.preventDefault(); }}>
           {options[0].label}
           <PlusIcon data-icon="inline-end" />
         </WorkshopNavigationLink>
@@ -61,9 +62,9 @@ export function DashboardCreateAction(permissions: CreatePermission) {
   }
 
   return (
-    <DropdownMenuPrimitive.Root>
+    <DropdownMenuPrimitive.Root key={permissions.disabled ? 'paused' : 'active'}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <Button type="button">
+        <Button type="button" disabled={permissions.disabled}>
           新建作品
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </Button>
@@ -78,8 +79,9 @@ export function DashboardCreateAction(permissions: CreatePermission) {
           {options.map((option) => (
             <DropdownMenuPrimitive.Item
               key={option.key}
+              disabled={permissions.disabled}
               className="c-menu__item"
-              onSelect={() => router.push(option.href)}
+              onSelect={() => { if (!permissions.disabled) router.push(option.href); }}
             >
               {option.label}
             </DropdownMenuPrimitive.Item>
@@ -102,6 +104,8 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
         aria-label={options[0].label}
         className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
         href={options[0].href}
+        aria-disabled={permissions.disabled}
+        onClick={(event) => { if (permissions.disabled) event.preventDefault(); }}
         title={options[0].label}
       >
         <PlusIcon aria-hidden="true" />
@@ -110,10 +114,11 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
   }
 
   return (
-    <DropdownMenuPrimitive.Root>
+    <DropdownMenuPrimitive.Root key={permissions.disabled ? 'paused' : 'active'}>
       <DropdownMenuPrimitive.Trigger asChild>
         <button
           type="button"
+          disabled={permissions.disabled}
           className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           aria-label="新建作品"
           title="新建作品"
@@ -134,8 +139,9 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
           {options.map((option) => (
             <DropdownMenuPrimitive.Item
               key={option.key}
+              disabled={permissions.disabled}
               className="c-mobile-menu__item"
-              onSelect={() => router.push(option.href)}
+              onSelect={() => { if (!permissions.disabled) router.push(option.href); }}
             >
               <span className="c-mobile-menu__item-label">{option.label}</span>
             </DropdownMenuPrimitive.Item>

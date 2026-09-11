@@ -255,7 +255,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(rendered.container.querySelectorAll('main')).toHaveLength(1);
   });
 
-  it('shows Registry and action failures independently', () => {
+  it('keeps Registry and action failure details available from the stable warning', async () => {
     const preview = createPreview();
     const degradedPreview = {
       ...preview.value,
@@ -281,10 +281,11 @@ describe('LocalPreviewWorkspace', () => {
 
     render(<LocalPreviewWorkspaceView preview={degradedPreview} />);
 
-    const alerts = screen.getAllByRole('alert');
-    expect(alerts).toHaveLength(2);
-    expect(screen.getByText('公开目录内容校验未通过。')).toBeInTheDocument();
-    expect(screen.getByText('自动检查引擎运行异常。')).toBeInTheDocument();
+    expect(screen.getByRole('alert', { name: '预览状态' })).toHaveTextContent('目录暂不可用');
+    fireEvent.click(screen.getByRole('button', { name: '查看预览状态警告' }));
+    const details = await screen.findByRole('dialog', { name: '预览状态警告' });
+    expect(details).toHaveTextContent('公开目录内容校验未通过。');
+    expect(details).toHaveTextContent('自动检查引擎运行异常。');
   });
 
   it('passes the selected File directly to the shared local session', async () => {

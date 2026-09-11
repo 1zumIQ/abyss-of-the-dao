@@ -65,6 +65,20 @@ describe('DashboardCreateAction', () => {
     expect(mockPush).toHaveBeenCalledWith('/workshop/create/dlc');
   });
 
+  it('closes creation choices when stale and does not reopen them after recovery', async () => {
+    const view = render(<DashboardCreateAction canCreateDlc canCreateMod />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: '新建作品' }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    view.rerender(<DashboardCreateAction canCreateDlc canCreateMod disabled />);
+    await flushPendingUpdates();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建作品' })).toBeDisabled();
+    view.rerender(<DashboardCreateAction canCreateDlc canCreateMod />);
+    await flushPendingUpdates();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('offers quick character and full MOD creation with MOD permission', async () => {
     render(<DashboardCreateAction canCreateDlc={false} canCreateMod />);
     fireEvent.pointerDown(screen.getByRole('button', { name: '新建作品' }), { button: 0, ctrlKey: false });

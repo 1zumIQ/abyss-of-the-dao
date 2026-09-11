@@ -4,11 +4,12 @@ import { Button } from '@daoyuan/ui/button';
 import {
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
 } from '@daoyuan/ui/field';
-import { Input } from '@daoyuan/ui/input';
+import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
+import { InputGroupInput } from '@daoyuan/ui/input-group';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { useRef, useState, type FormEvent } from 'react';
 
 import {
@@ -96,6 +97,13 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
     }
   }
 
+  const displayNameError = displayName.length > 0 && !displayNameResult.success
+    ? `显示名称不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。`
+    : null;
+  const slugError = slugConflict ?? (slug.length > 0 && !slugResult.success
+    ? '只用小写字母、数字和下划线，必须以字母开头。'
+    : null);
+
   return (
     <form className="c-package-create-form" onSubmit={(event) => void submit(event)} noValidate>
       <div className="c-package-create-form__identity">
@@ -107,72 +115,68 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       <FieldGroup>
         <Field data-invalid={displayName.length > 0 && !displayNameResult.success}>
           <FieldLabel htmlFor="package-display-name">作品名称</FieldLabel>
-          <Input
-            id="package-display-name"
-            name="displayName"
-            autoComplete="off"
-            autoFocus
-            value={displayName}
-            onChange={(event) => setDisplayName(event.currentTarget.value)}
-            aria-invalid={displayName.length > 0 && !displayNameResult.success}
-            placeholder={type === 'dlc' ? '例如：凛冬篇' : '例如：雪景增强'}
-            maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
-            required
-          />
+          <InputFeedback label="作品名称" message={displayNameError} descriptionId="package-display-name-error">
+            <InputGroupInput
+              id="package-display-name"
+              name="displayName"
+              autoComplete="off"
+              autoFocus
+              value={displayName}
+              onChange={(event) => setDisplayName(event.currentTarget.value)}
+              aria-invalid={displayName.length > 0 && !displayNameResult.success}
+              aria-describedby={displayNameError ? 'package-display-name-error' : undefined}
+              placeholder={type === 'dlc' ? '例如：凛冬篇' : '例如：雪景增强'}
+              maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
+              required
+            />
+          </InputFeedback>
           <FieldDescription>
             读者看到的标题，之后可以修改（最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 字符）。
           </FieldDescription>
-          {displayName.length > 0 && !displayNameResult.success ? (
-            <FieldError>显示名称不能为空、首尾不能包含空格，且最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。</FieldError>
-          ) : null}
         </Field>
         <Field data-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}>
-          <FieldLabel htmlFor="package-slug">作品ID</FieldLabel>
-          <Input
-            ref={slugInput}
-            id="package-slug"
-            name="slug"
-            inputMode="text"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={slug}
-            onChange={(event) => {
-              setSlug(event.currentTarget.value.toLowerCase());
-              setSlugConflict(null);
-              if (slugConflict) setFailure(null);
-            }}
-            aria-describedby={slugConflict ? 'package-slug-conflict' : undefined}
-            aria-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}
-            placeholder="snowpack"
-            maxLength={WORKSHOP_PACKAGE_SLUG_MAX_LENGTH}
-            required
-          />
+          <div className="flex items-center gap-2">
+            <FieldLabel htmlFor="package-slug">作品ID</FieldLabel>
+            <WorkshopHelpHint label="作品编号" size="compact">
+              {publicIdPreview ? <>作品编号：<code className="c-mono">{publicIdPreview}</code></> : '填写有效的作品 ID 后可在这里查看编号格式。'}
+            </WorkshopHelpHint>
+          </div>
+          <InputFeedback label="作品ID" message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}>
+            <InputGroupInput
+              ref={slugInput}
+              id="package-slug"
+              name="slug"
+              inputMode="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={slug}
+              onChange={(event) => {
+                setSlug(event.currentTarget.value.toLowerCase());
+                setSlugConflict(null);
+                if (slugConflict) setFailure(null);
+              }}
+              aria-describedby={slugError ? 'package-slug-conflict' : undefined}
+              aria-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}
+              placeholder="snowpack"
+              maxLength={WORKSHOP_PACKAGE_SLUG_MAX_LENGTH}
+              required
+            />
+          </InputFeedback>
           <FieldDescription>
             只用小写字母、数字和下划线，必须以字母开头。创建后不可修改。
           </FieldDescription>
-          {publicIdPreview ? (
-            <FieldDescription>
-              作品编号：<code className="c-mono">{publicIdPreview}</code>
-            </FieldDescription>
-          ) : null}
-          {slugConflict ? (
-            <FieldError id="package-slug-conflict">{slugConflict}</FieldError>
-          ) : slug.length > 0 && !slugResult.success ? (
-            <FieldError>只用小写字母、数字和下划线，必须以字母开头。</FieldError>
-          ) : null}
         </Field>
       </FieldGroup>
       <div className="c-package-create-form__footer">
         <p>创建后会建立草稿并直接进入编辑器。</p>
-        <Button type="submit" size="lg" disabled={pending}>
-          {pending ? '正在创建…' : `创建${type === 'dlc' ? '官方 DLC' : ' MOD'}`}
-        </Button>
+        <div className="c-package-create-form__actions">
+          <Button type="submit" size="lg" disabled={pending}>
+            {pending ? '正在创建…' : `创建${type === 'dlc' ? '官方 DLC' : ' MOD'}`}
+          </Button>
+          <FeedbackHint label="作品创建" message={message}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
+        </div>
       </div>
-      {message ? (
-        <p className="c-inline-message c-inline-message--error" role="alert">{message}</p>
-      ) : null}
-      {failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}
     </form>
   );
 }

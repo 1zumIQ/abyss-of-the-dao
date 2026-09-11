@@ -7,11 +7,12 @@ import type { ComponentProps, ReactNode } from 'react';
 interface DashboardActionMenuProps {
   children: ReactNode;
   label: string;
+  disabled?: boolean;
 }
 
-export function DashboardActionMenu({ children, label }: DashboardActionMenuProps) {
+export function DashboardActionMenu({ children, label, disabled = false }: DashboardActionMenuProps) {
   return (
-    <DropdownMenuPrimitive.Root>
+    <DropdownMenuPrimitive.Root key={disabled ? 'paused' : 'active'}>
       <DropdownMenuPrimitive.Trigger asChild>
         <Button
           className="c-dashboard-menu-trigger"
@@ -19,6 +20,7 @@ export function DashboardActionMenu({ children, label }: DashboardActionMenuProp
           size="icon"
           variant="ghost"
           aria-label={label}
+          disabled={disabled}
         >
           <span className="c-dashboard-menu-trigger__dots" aria-hidden="true">
             <span />
