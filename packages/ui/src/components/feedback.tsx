@@ -38,7 +38,7 @@ export function FeedbackHint({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`查看${label}${toneLabels[tone]}`}
-                className={cn(tone === 'error' && 'text-destructive', tone === 'warning' && 'text-warning-foreground')}
+                className={cn(tone === 'error' && 'text-destructive')}
               >
                 <Icon aria-hidden="true" />
               </Button>

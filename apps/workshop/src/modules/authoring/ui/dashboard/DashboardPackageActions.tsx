@@ -74,14 +74,20 @@ const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'],
 
 export interface DashboardPackageActionsProps {
   item: WorkshopAuthoringDashboardPackageV1;
+  disabled?: boolean;
 }
 
-export function DashboardPackageActions({ item }: DashboardPackageActionsProps) {
+export function DashboardPackageActions({ item, disabled = false }: DashboardPackageActionsProps) {
   const { mutate } = useSWRConfig();
   const { openCreatedDraft, openReplayableCreatedDraft } = useOpenCreatedDraft();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && deleteOpen) setDeleteOpen(false);
+  }
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showProfileId, setShowProfileId] = useState(false);
@@ -100,6 +106,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
   const primaryInRejection = rejection !== null && primaryAction?.kind === 'revise';
 
   async function nextVersion(packageRecordId: string) {
+    if (disabled) return;
     setPending('next_version');
     setMessage(null);
     try {
@@ -115,6 +122,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
   }
 
   async function revise(submissionId: string) {
+    if (disabled) return;
     setPending('revise');
     setMessage(null);
     try {
@@ -131,6 +139,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
   }
 
   async function removePackage() {
+    if (disabled) return;
     setPending('delete');
     setDeleteError(null);
     try {
@@ -169,7 +178,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
         <Button
           type="button"
           size="sm"
-          disabled={pending !== null}
+          disabled={disabled || pending !== null}
           onClick={() => {
             if (action.kind === 'next_version') {
               void nextVersion(action.packageRecordId);
@@ -195,7 +204,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     <>
       <div className="c-dashboard-row__actions">
         {primaryAction && !primaryInRejection ? renderPrimary(primaryAction) : null}
-        <DashboardActionMenu label={`${item.displayName || item.slug} 的更多操作`}>
+        <DashboardActionMenu disabled={disabled} label={`${item.displayName || item.slug} 的更多操作`}>
           {item.latestRelease ? (
             <DashboardActionMenuItem asChild>
               <WorkshopNavigationLink href={packagePageRoute(item.packageId)}>
@@ -209,7 +218,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
           )}
           {nextVersionAction && item.stage === 'published' ? (
             <DashboardActionMenuItem
-              disabled={pending !== null}
+              disabled={disabled || pending !== null}
               onSelect={() => {
                 void nextVersion(nextVersionAction.packageRecordId);
               }}
@@ -262,7 +271,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
           <p className="c-dashboard-rejection__reason">{rejection.reasonExcerpt}</p>
         </div>
       ) : null}
-      <WorkshopModal open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <WorkshopModal open={!disabled && deleteOpen} onOpenChange={setDeleteOpen}>
         <WorkshopModalContent>
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>删除作品？</WorkshopModalTitle>
@@ -285,7 +294,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
             <Button
               type="button"
               variant="destructive"
-              disabled={pending === 'delete'}
+              disabled={disabled || pending === 'delete'}
               onClick={() => void removePackage()}
             >
               {pending === 'delete' ? '正在删除…' : '确认删除'}

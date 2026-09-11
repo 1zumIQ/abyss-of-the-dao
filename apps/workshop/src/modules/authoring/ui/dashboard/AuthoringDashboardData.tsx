@@ -104,14 +104,15 @@ export function AuthoringDashboardData({
     );
   }
 
-  return error ? (
+  return (
     <WorkshopStaleData
+      active={Boolean(error)}
       error={error}
       description="本次刷新失败。作品仍可查看，但创建、编辑与删除操作已暂停。"
       legend="过期创作数据；相关操作已暂停"
       onRetry={mutate}
     >
-      <AuthoringDashboard dashboard={data} />
+      <AuthoringDashboard actionsDisabled={Boolean(error)} dashboard={data} />
     </WorkshopStaleData>
-  ) : <AuthoringDashboard dashboard={data} />;
+  );
 }

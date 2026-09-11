@@ -44,6 +44,8 @@ branch: codex/stable-feedback-layout
   诊断可以在浮层中查看。布局预先拥有稳定的告警入口，不插入告警块挤走已有内容。
 - WorkshopStaleData 保持子树稳定，disabled/inert 和 fail-closed 行为不变；不以隐藏错误
   或恢复操作权限换取布局稳定，恢复按钮不得落在 disabled/inert 子树中。
+- 实际创作/审核/管理调用方常驻同一过期状态包装；Portal 操作显式接收暂停状态，
+  暂停时关闭确认弹窗但保留正在执行的请求引用，不重建页面或业务操作组件。
 - Preview 失败提示、Wiki 登录提示采用相同的稳定位置原则，保留各自错误事实及认证行为。
 
 ### [S2.4] 覆盖与证据
