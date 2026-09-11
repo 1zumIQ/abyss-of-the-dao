@@ -29,16 +29,17 @@ export function WorkshopStaleData({
     <>
       <div className="c-workshop-stale-data__status">
         <FeedbackStatus
+          className="gap-1"
           label="过期数据"
           message={active ? description : null}
-          summary="操作已暂停 · 数据已过期"
+          summary="已暂停"
           tone="warning"
           descriptionId={descriptionId}
         >
           {error instanceof WorkshopDataError ? <WorkshopFailureDetails failureId={error.failureId} code={error.code} /> : null}
         </FeedbackStatus>
         <div className="c-workshop-stale-data__retry">
-          {active ? <RefreshActionButton label="重新读取最新状态" size="icon-sm" onClick={onRetry} /> : null}
+          {active ? <RefreshActionButton label="重新读取最新状态" size="icon-sm" variant="ghost" onClick={onRetry} /> : null}
         </div>
       </div>
       <fieldset
