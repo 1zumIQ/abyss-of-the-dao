@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
 import { ModalBackdrop } from '@/modules/catalog/modal/client/ModalBackdrop';
 import {
   useRouteModalOpeningState,
   type ModalOpeningImage,
 } from '@/modules/catalog/modal/client/RouteModalCoordinator';
-import { getModalMediaStyle } from '@/modules/catalog/modal/client/modal-media';
+import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/catalog/modal/layout';
 import {
   deferModalCleanup,
   lockModalPageScrollWithReplayGuard,
@@ -50,6 +50,19 @@ export function CharacterModalLoadingState({
     ? { width: portrait.width, height: portrait.height }
     : undefined;
   const mediaStyle = getModalMediaStyle(imageSize);
+  const dialogRef = useRef<HTMLElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const summary = summaryRef.current;
+    if (!dialog || !summary) return;
+    const sync = () => syncModalSummaryHeight(dialog, summary);
+    sync();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
+    observer?.observe(summary);
+    return () => observer?.disconnect();
+  }, []);
+
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
   useEffect(() => {
@@ -63,7 +76,8 @@ export function CharacterModalLoadingState({
     <ModalBackdrop onDismiss={onCancel}>
       <div className="l-modal-wrapper">
         <section
-          className="c-character-modal c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
+          ref={dialogRef}
+          className="c-character-modal c-modal-portrait c-character-modal--fg c-character-modal--route c-character-modal--loading is-idle"
           style={mediaStyle}
           role="dialog"
           aria-modal="true"
@@ -91,6 +105,7 @@ export function CharacterModalLoadingState({
             data-testid="modal-loading-portrait"
             className={[
               'c-character-modal__media',
+              'c-modal-portrait__media',
               'c-character-modal__media--loading',
               portrait ? 'c-character-modal__media--opening' : '',
             ].filter(Boolean).join(' ')}
@@ -111,8 +126,8 @@ export function CharacterModalLoadingState({
             )}
           </div>
 
-          <div className="c-character-modal__content c-scroll-region">
-            <div className="c-character-modal__summary">
+          <div className="c-character-modal__content c-modal-portrait__content c-scroll-region">
+            <div ref={summaryRef} className="c-character-modal__summary c-modal-portrait__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">
@@ -136,7 +151,7 @@ export function CharacterModalLoadingState({
               </div>
             </div>
 
-            <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
+            <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading c-modal-portrait__loading-body" aria-hidden="true">
               {modalLoadingSections.map((index) => (
                 <div className="c-markdown c-markdown--loading" key={index}>
                   <LoadingSkeleton className="c-loading-skeleton--markdown-heading" />
@@ -186,7 +201,7 @@ export function LoreModalLoadingState({
     <ModalBackdrop onDismiss={onCancel}>
       <div className="l-modal-wrapper">
         <section
-          className="c-character-modal c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
+          className="c-character-modal c-modal-frame__dialog c-modal-entry c-character-modal--fg c-character-modal--route c-lore-modal c-lore-modal--loading is-idle"
           role="dialog"
           aria-modal="true"
           aria-label={label}
@@ -207,8 +222,8 @@ export function LoreModalLoadingState({
             )}
           </div>
 
-          <div className="c-character-modal__content c-lore-modal__content c-scroll-region">
-            <div className="c-character-modal__summary c-lore-modal__summary">
+          <div className="c-character-modal__content c-modal-entry__content c-lore-modal__content c-scroll-region">
+            <div className="c-character-modal__summary c-modal-entry__summary c-lore-modal__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">

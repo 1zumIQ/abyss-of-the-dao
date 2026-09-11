@@ -1,81 +1,13 @@
 ---
 feature: shared-modal-presentation-parity
 status: in-progress
-updated: 2026-08-28
-branch: dev-cf
-commits: 5916186a3..b03639fc3
+updated: 2026-09-11
+branch: codex/modal-wiki-layout-baseline
 ---
 
 # Wiki / Workshop 四类 Modal 呈现统一
 
 ## Report
-
-**What was built** — Catalog 现在唯一拥有 character/default-only 图片投影、portrait controls、无状态
-action chrome、Media selection 与一个 vertical cover controller。Wiki/Workshop Character 在桌面保持
-portrait side layout；Wiki Lore/Workshop Worldbook 使用 landscape top layout，并在桌面和移动端复用
-同一套滚动收缩、回顶放大、锚点、reduced-motion 与 focus/inert 生命周期。四类 adapter 只保留数据、
-renderer、业务 action 与克制的 skin 分叉；旧 Wiki controls/preview、旧 Entry collapse hook 和重复 CSS
-均已删除。
-
-Wiki Lore 的 sect 图片已接入既有 managed-image source → R2 manifest → Lore artifact → modal renderer
-闭环；渐进图片层固定叠放在同一 stage，关闭了一张横图被拆成两半的问题。无图 Lore 不再误入 cover
-隐藏态。Workshop 外链回到 badge/title header 同行，新增的金色反色右箭头与外置 cue 调用同一个
-`revealContent`；稀疏摘要为 intrinsic 紧凑高度，不引入 Workshop 私有 anchor 或第二状态机。
-
-Wiki Lore 的 Wiki 外链与展开动作也已收敛到词条 header 的 inline-end action group，稳定保持外链在前、
-展开在后；Frame 绝对 controls 只保留 close。Lore 与 Workshop Worldbook 共用 Catalog 的金色反色
-展开 modifier，两个 adapter 只做语义组合，没有新增 action 组件、prop、状态或按钮 DSL。
-
-**Verification** — `pnpm check:affected` 最终 40/40 tasks PASS，其中 Catalog 38 files / 238 tests、Wiki
-237 passed + 5 skipped files / 1571 passed + 34 skipped tests、Workshop 516 files / 3930 tests、Catalog
-Data 32 passed + 1 skipped files / 309 passed + 1 skipped tests，module boundaries 覆盖 3495 production
-sources。`pnpm check`、`pnpm build:cloudflare`（5/5）与 `pnpm build:vercel`（5/5）PASS；相关 package
-typecheck/lint 与 `git diff --check` PASS。真实浏览器在 393×852 与 1280×720 验收四类 modal：Workshop
-首屏紧凑居中且 header action 同行；有图 Lore 点击键盘可达的展开 action 后顶部媒体从 416px 收缩到
-201.6px、正文解除 `inert/aria-hidden`，回顶恢复；无图 Lore 正文直接显示。独立 reviewer 最终确认
-spec、correctness/accessibility、codebase consistency 与 complexity 均无剩余 blocker。
-
-本轮 Lore header amendment 的 Wiki 9/9 与 Workshop 4/4 聚焦测试 PASS，Catalog/Wiki/Workshop
-typecheck + lint 24/24 tasks PASS，`pnpm check:affected` 38/38 tasks PASS，`git diff --check` PASS。
-真实浏览器在 1280×720 与 390×844 验证外链和金色展开 action 同行靠右、DOM/Tab 顺序稳定、
-focus ring 可见；展开后媒体收缩、正文显示、展开 action 消失而 Wiki 外链保留，console clean。
-fresh reviewer 对 spec、correctness/accessibility/regression、codebase consistency 与新增复杂度均判定通过。
-
-录屏中的 transition 尾部跳动已在 shared vertical-cover owner 根修：compact phase 先提交最终 DOM，既有
-rAF scheduler 在首次绘制前一次落到 summary anchor，840ms completion 只收束 phase/guard，不再二次
-改写 `scrollTop`。desktop landscape cover 同时收敛为 media 唯一的可见 block-size animation owner，
-父 dialog 不再与子 media 竞争 intrinsic/fixed 高度；reduced-motion 用同 specificity 的 shared selector
-关闭该 transition，没有 app-local fallback、第二 controller 或新 timer。
-
-逐帧分析确认旧跳动发生在 reveal 后约 850ms，正文 scroll layer 单帧整体上移 74px，而 media/dialog
-逐像素稳定。修复后 Catalog 13/13、Wiki Lore 9/9、Workshop 4/4 聚焦测试及三 workspace typecheck/lint
-24/24 tasks PASS；最终 `pnpm check:affected` 38/38 tasks PASS，其中 Catalog 38 files / 238 tests、Wiki
-237 passed + 5 skipped files / 1571 passed + 34 skipped tests、Workshop 516 files / 3930 tests。真实浏览器
-中 Workshop mobile `scrollTop=42`、Wiki Lore mobile `scrollTop=141`、Wiki Lore desktop
-`scrollTop=124` 均跨过 840ms 后保持不变并可回顶展开；desktop media 单调由 416px 收缩至 201.6px，
-无尾部回弹。Chromium reduced-motion 下 computed transition 为 `none / 0s`，16ms、100ms、1000ms
-位置均稳定。fresh reviewer 提出的 reduced-motion specificity finding 已关闭，最终无剩余 finding，
-并确认复杂度合理且比基线更低。
-
-经显式授权执行 v53 managed image apply：665 sources，48 objects uploaded，641 sources skipped，最终
-manifest 745 entries；随后相同 `--dry-run --verify-content` 为零计划上传，`pnpm build:data` 二次生成
-hash 不变，24/24 sect 图片闭合。未 push、deploy 或 release。
-
-**Journey log**
-
-- Lore “一图两半”不是数据重复，而是 progressive thumbnail/original 被 grid 当成并列子项；让 layers
-  共享同一 grid cell 才是 renderer 根修复。
-- 无图 Lore 空白来自隐藏 body 的 selector 生效域过宽；以 controller-active 能力限定比 app-local
-  无图覆盖更安全。
-- desktop landscape 不需要第二 controller；给既有 controller 一个窄 `desktopEnabled` 能力即可复用
-  phase、anchor、gesture 与 scroll lifecycle，同时让 desktop side Character 保持静态。
-- 卡片外 cue/nav 必须同时进入 focus trap 和 dialog 的可访问性关系；稳定 ID + `aria-owns` 关闭该边界，
-  且 mobile-only cue 不应仅靠 CSS 在 desktop 隐藏。
-- 词条业务 actions 只需要共享无状态 flex 布局组和视觉 modifier；提升为 React header 组件、controls
-  slot 或按钮 DSL 会增加传递层，不能带来新的行为复用。
-- transition timeout 只能拥有 phase/guard 完成语义，不能兼任延迟几何 correction；最终 DOM 提交后的
-  单次 rAF anchor 与 ResizeObserver 已足以覆盖首次落位和后续真实 reflow。desktop landscape 也必须只有
-  一个可见 block-size animation owner，避免父子 flex 在各自 duration 结束时再次分配空间。
 
 ## [S1] Problem
 
@@ -201,7 +133,7 @@ Frame/Entry shared CSS 是四类 modal 窄屏几何的唯一 owner：
 - backdrop 在 desktop/mobile 都把未超过可用高度的 dialog 置于可见区域中心，并保留安全 viewport
   inset；移除 Wiki `mobile-backdrop.css` 对该行为的 app-local复刻。dialog 超过可用高度时仍完整受
   viewport/root-relative 上限约束，不靠固定 top/bottom pixel offset。
-- 展开态 summary 采用内容驱动的 intrinsic block size：隐藏 body 不参与首屏高度，badge/title/
+- 展开态 summary 采用内容驱动的 intrinsic block size（人物按 S2.8 以实际摘要参与预算）：隐藏 body 不参与首屏高度，badge/title/
   1–2 行 metadata 只占自身所需空间；cue 通过 Frame 既有 `outsideDialog` slot 位于卡片之外，不参与
   summary/card 高度。删除固定 12rem summary window/min-height。Workshop 的稀疏内容因此紧凑，
   无人为大空白。
@@ -266,8 +198,8 @@ public renderer：
   portrait URL、compressed preview/handoff、normal route/embed 同构、人物横向导航、分享/收藏/点赞/
   popover 等全部可观察行为与视觉。
 - **Workshop character**：从 exact signed ReleaseDocument entry 的现有图片投影 male/female/special，
-  使用共享 variant/index/preview、chrome 与 vertical controller；底部摘要使用 Workshop-owned 的紧凑
-  内容 skin，在同一共享几何中追求更短且视觉平衡的文字空间；正文仍为 SafeMarkdown 及精确
+  使用共享 variant/index/preview、chrome 与 vertical controller；摘要字段由 Workshop 提供，外部
+  摘要窗口按 S2.8 的实际内容高度参与统一预算，不预留不存在的 Wiki 字段；正文仍为 SafeMarkdown 及精确
   `allowedImageUrls`。
 - **Wiki lore**：接收受管 Lore images，全部进入 default group，只显示 index switch；desktop 横图
   置顶，移动端继续使用共享 cover；route modal 与 embed 继续共用 `LoreModalShell`，保留 info-grid、
@@ -279,9 +211,41 @@ public renderer：
 projection。公共入口只登记跨 workspace 真实需要的叶子，修改后以完整静态 import closure 验证没有
 把 Wiki/Workshop runtime 拉入 Catalog client graph。
 
+### [S2.8] Wiki baseline layout ownership amendment
+
+本节取代 S2.5 中实际仍按 app 分叉的尺寸与动画策略，并以现有 Wiki 为基线。人物与 lore
+可以具有不同布局；同一类型不得因 Wiki/Workshop 而选择另一套几何实现。
+
+- 人物：提取现有 Wiki 的桌面图文分配、移动宽度/摘要预算、自然画像高度与视口 cap、
+  普通换图/收起/展开的共享高度时间线。Wiki resolved/loading 与 Workshop character 共同消费；
+  删除 Entry side 的独立 58dvh cap、24rem 宽度与独立 block-size 动画路径。
+  普通 2:3 画像在有预算时占满媒体宽度且不裁切；长图或矮视口触及 Wiki 高度预算后的 contain
+  留白是允许行为。摘要使用实际标题、徽章、按钮及 metadata 的自然高度：Wiki info-grid 自然
+  撑高，Workshop 没有 info-grid 时只包裹真实内容，不保留固定 13/14rem 窗口或 summary min-height。
+  复用现有 summary ResizeObserver/锚点测量，在绘制前发布共享摘要尺寸；CSS 仍唯一计算
+  宽度、图片 cap 和同步 frame/media 高度。长标题、折行与字体/视口变化自动重测，不添加
+  app 开关、另一观察控制器或 React 几何状态。Loading 复用同一尺寸写入 primitive，
+  保留 SSR 的保守尺寸后在首次客户端布局同步到真实 skeleton；图片解码不改变尺寸。
+  不同摘要内容的移动端卡片/图片可用高度允许不同，同一规则和同一内容必须得到相同几何。
+- Lore：以现有 Wiki Lore 有图 top cover / 无图单列阅读作为共享基线；有图的既有比例和高度上限
+  保留（本次拒绝的是人物额外的 58dvh cap），无图宽高规则从 Wiki 移至共享 owner，Workshop
+  同步消费。各 app 的实际字段、标题、徽章、业务 action 和内容密度可以不同。
+- Catalog 拥有两类布局 CSS 与人物图片比例计算。复用现有 ModalFrame、ModalMedia、
+  ModalPortraitControls、useModalVerticalCover 和 ModalEntryLayout。Wiki 人物可保留业务 composition，
+  但不再保留另一套几何算法。不引入第二控制器、通用配置 DSL、传递组件或依赖。
+- Wiki 人物路由/loading/图片 handoff、横向人物导航、点赞/收藏、分享、偏好，Workshop
+  发布图片与正文安全处理，以及 frame focus/Escape/关闭、立绘切换、正文锚点行为保持。
+  JSON/API/存储/发布与独立部署契约不变；图片 renderer 仍在 app。
+- 验证用真实组件和 owning CSS 对比人物布局，在普通/矮移动视口及桌面验证图片、外框、
+  长图 cap、切图与收起/展开；覆盖 Lore 有图/无图、无图正文可读和缺图 fallback。
+  保留 Wiki loading 与现有画像交互回归。断言可见区域、画面比例、焦点/正文与滚动位置，
+  不断言 CSS 文本、私有类名或重复高度公式。
+- 独立审查额外给出复杂度结论：抽取确有两 app 消费、旧几何实现已删除、未添加重叠层，
+  且每项新增接口都有具体消费者。
+
 ## [S3] Out of Scope
 
-- 不改变 Wiki character 的视觉设计、业务动作、人物横向导航、URL/偏好语义；不重做 standalone
+- 除 S2.8 的内容驱动摘要与统一尺寸预算外，不改变 Wiki character 的视觉设计、业务动作、人物横向导航、URL/偏好语义；不重做 standalone
   character page，也不把 Wiki 产品系统搬进 Catalog。
 - 不修改 Workshop Authoring theme 输入、DYMOD、ReleaseDocument、签名、Registry、ModalAsset 或
   iframe message contract；theme 只在 presentation 投影。
@@ -295,71 +259,7 @@ projection。公共入口只登记跨 workspace 真实需要的叶子，修改�
 
 ## Tasks
 
-- [x] T1: 以失败测试冻结共享呈现与 Lore 图片契约 — acceptance: Catalog 测试覆盖两种图片投影、
-  portrait index/variant/hover-or-tap preview、唯一 vertical controller 五项核心行为与 action 语义；
-  Workshop fixture 覆盖 `default/nai/wedding/female/special` character 和 default-only worldbook；Lore
-  artifact/manifest 测试要求跨领域 canonical owner collision 失败关闭与 managed images；先保存 Wiki
-  character desktop/mobile 视觉基线，新增行为测试在当前代码上按预期失败 (covers: S2.1-S2.7)
-- [x] T2: 完成通用 managed image 与 Wiki Lore 数据闭环 — acceptance: sect 按 Lore title 精确唯一
-  解析；sync/build 共用分 kind source closure，跨领域 canonical owner collision 在写 v6 usage 前失败；
-  既有 character URL/key 不变；LoreData/Lore file 当前 schema 携带 managed images，index 不膨胀；
-  未知/歧义/stale/missing usage 失败关闭，相关 consumer 与生成测试通过 (covers: S2.6; depends: T1)
-- [x] T3: 提取 shared image projection 与 portrait controls — acceptance: 四类 modal 只调用一个
-  mapper/controls owner；Character 非 female/special 全归 male，default-only 无 variant；ModalMedia
-  仍是唯一 selection，Wiki 原有 preview/drag/tap 行为与 adapter 保留，app-local 重复实现和通用 CSS
-  已删除且 focused Catalog/Wiki/Workshop 测试通过 (covers: S2.1, S2.2, S2.7; depends: T1)
-- [x] T4: 统一 action chrome — acceptance: Frame close 和四类 app actions 使用同一无状态圆形 primitive；
-  Wiki character 可见 chrome 不变；Workshop 外链为 icon-only 且 href/target/rel/accessible name 正确；
-  没有新增状态层、button DSL 或 app-local 基础按钮皮肤 (covers: S2.3, S2.7; depends: T1)
-- [x] T5: 提取唯一 vertical controller 并修复共享几何 — acceptance: Character/Entry 直接使用同一
-  45rem controller，旧 entry hook 与 Character 重复纵向逻辑删除；collapse/expand、最终几何重钉、
-  media gesture、reduced motion、focus/inert 通过；shared backdrop 居中且 intrinsic summary 删除固定
-  12rem 空白，Wiki app 不再复刻 centering (covers: S2.4, S2.5, S2.7; depends: T1)
-- [x] T6: 接通四类 modal adapter — acceptance: Wiki character normal/embed 输出保持基线；Workshop
-  character 显示 character controls；Wiki lore 与 Workshop worldbook 只显示 index switch；无图/单图
-  回退、正文滚动、term links、SafeMarkdown allowlist、路由与业务 action 均保持；Workshop 的紧凑摘要
-  在共享 intrinsic 几何上实现且没有第二套 breakpoint/anchor，完整 import closure 没有跨 app 依赖
-  (covers: S2.1-S2.7; depends: T2-T5)
-- [x] T7: 执行受管资源 preflight 与显式 apply gate — acceptance:
-  `pnpm sync:images:r2 --version v53 --dry-run --verify-content` 记录精确新增/复用/修复计划且不写远端，
-  v49-v52 usages 保持；取得单独授权后才执行不带 `--force` 的 v53 R2/manifest apply，随后同参数
-  dry-run 为零计划上传，24/24 sect 图片均有 v6 managed closure、既有 character keys/URLs 不变、
-  生成 artifact deterministic；若未授权则记录为阻塞且不勾选本任务
-  (covers: S2.6, S3; depends: T2)
-- [x] T8: 完整工程与浏览器验证 — acceptance: focused tests/typecheck/lint、module boundaries、根
-  `pnpm check`、Cloudflare/Vercel builds 记录 PASS/FAIL/PRE-EXISTING；390×844 与 1280×720 验收四类
-  surface，Wiki character 与实施前截图一致，Workshop 稀疏 summary 居中/contained 且无固定空白，
-  portrait preview/index/variant 与 anchor 手势可用；未执行未授权 deploy/push (covers: S2.1-S3;
-  depends: T6, T7)
-- [x] T9: 独立审查交付范围 — acceptance: fresh reviewer 对 `<base>..<head>` 分别给出 spec compliance、
-  correctness/security/data integrity、codebase consistency 与 complexity 结论；明确证明 owner 数减少，
-  未以 adapter/props/facade/第二状态机换取表面复用；所有 finding 在 finalize 前关闭
-  (covers: S2.1-S3; depends: T8)
-- [x] T10: 修复无图 Lore 正文空白 — acceptance: cover body 隐藏只作用于 controller 激活的媒体词条；
-  无图 Wiki Lore/Workshop entry 在 mobile/desktop 都直接显示正文且不出现无效 cue
-  (covers: S2.5, S2.7; depends: T6)
-- [x] T11: 扩展 desktop landscape cover — acceptance: Wiki Lore/Workshop Worldbook 复用唯一 controller，
-  向下滚动缩小顶部横图、正文回顶恢复；desktop Character side 不激活，reduced motion/focus/inert/preview
-  保持同一语义；Workshop header 的金色反色右箭头调用同一个 reveal action
-  (covers: S2.3-S2.5, S2.7; depends: T5, T10)
-- [x] T12: 跟进验证与独立复杂度审查 — acceptance: 无图 Lore、Workshop header arrow、Wiki Lore 和
-  Workshop Worldbook desktop scroll lifecycle 通过组件与真实浏览器验收；fresh reviewer 确认没有第二
-  controller、第二 anchor、app-local gesture 或不合理 render API，所有 finding 在 finalize 前关闭
-  (covers: S2.1-S3; depends: T11)
-- [x] T13: 对齐 Lore header 业务动作 — acceptance: embed Lore 的 Wiki 外链与可用时的展开动作均位于
-  词条 header inline end，顺序稳定、可访问名称及外链安全属性不变；展开动作与 Workshop Worldbook
-  共用 Catalog 金色反色强调态，Frame 绝对 controls 只保留 close，Wiki Character 不变
-  (covers: S2.3, S2.7; depends: T12)
-- [x] T14: 验证 amendment 并独立审查复杂度 — acceptance: Lore 组件测试以 heading/header、link/button
-  角色证明组合和 reveal 行为；desktop/mobile embed 浏览器验收位置、视觉与 focus；fresh reviewer
-  确认没有新增 action 状态、wrapper、DSL 或重复皮肤，所有 finding 在 finalize 前关闭
-  (covers: S2.3, S2.7, S3; depends: T13)
-- [x] T15: 消除 cover transition 尾部二次跳动 — acceptance: compact DOM 首次绘制前即落在最终 summary
-  anchor，840ms completion 不再改写 `scrollTop`；Wiki Lore 与 Workshop entry 共用同一修复，expand、
-  reduced-motion、reset/image re-anchor 与横向媒体手势保持既有语义；desktop top cover 只由 media
-  block size 承担纵向动画，父 dialog 不再与子 media 形成两条相互竞争的 transition timeline
-  (covers: S2.4-S2.5, S2.7; depends: T14)
-- [x] T16: 验证滚动稳定性并独立审查复杂度 — acceptance: 共享组件回归测试证明 compact anchor 一次到位
-  且 transition 结束后不移动；真实 Wiki Lore 与 Workshop modal 在 desktop/mobile 验收 collapse、回顶
-  expand、console 与逐帧/几何稳定性；fresh reviewer 确认没有新增 controller、timer 或 app-local workaround
-  (covers: S2.4, S2.7, S3; depends: T15)
+- [x] T17: 固定 Wiki 基线与失败回归 — acceptance: 真实组件浏览器回归在旧 Workshop 人物上因几何分叉失败，并覆盖普通图片填宽、预算允许的长图留白以及稀疏摘要无空白回归 (covers: S2.8)
+- [x] T18: 收敛两类共享布局 — acceptance: Wiki 人物 resolved/loading 与 Workshop 人物共用几何及比例计算、摘要自然高度参与预算；Lore 的有图/无图基线共用；旧重复规则删除，业务行为保持 (covers: S2.8; depends: T17)
+- [x] T19: 完成行为、工程与视觉验证 — acceptance: focused tests、Wiki loading/portrait E2E、相关 typecheck/lint、module boundaries、根 check 与双平台 build 均完成并如实记录；浏览器覆盖移动/桌面、Lore 与 fallback (covers: S2.8; depends: T18)
+- [ ] T20: 独立审查并交付 — acceptance: fresh reviewer 分别审查规格、正确性、一致性和复杂度，关键问题关闭，最终文档记录验证与提交范围 (covers: S2.8; depends: T19)

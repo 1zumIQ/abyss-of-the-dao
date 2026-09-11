@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { syncModalSummaryHeight } from '@daoyuan/catalog/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/catalog/modal/media';
 
 const MOBILE_MODAL_QUERY = '(max-width: 45rem)';
@@ -128,8 +129,9 @@ export function useModalVerticalCover({
 
   const measureSummaryAnchor = useCallback(() => {
     const summary = summaryRef.current;
-    if (!summary) return 0;
-    const anchor = summary.offsetTop + summary.offsetHeight;
+    const dialog = dialogRef.current;
+    if (!summary || !dialog) return 0;
+    const anchor = summary.offsetTop + syncModalSummaryHeight(dialog, summary);
     anchorRef.current = anchor;
     return anchor;
   }, []);
@@ -426,7 +428,7 @@ export function useModalVerticalCover({
     };
   }, [enabled, handleScroll, handleTouchEnd, handleTouchMove, handleTouchStart, handleWheel]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isCoverViewport) return undefined;
     const summary = summaryRef.current;
     if (!summary) return undefined;

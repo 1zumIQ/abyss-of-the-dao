@@ -19,6 +19,7 @@
     "./images": "./src/images/index.ts",
     "./images/limits": "./src/images/limits.ts",
     "./modal/asset": "./src/modal/asset/index.ts",
+    "./modal/layout": "./src/modal/layout/index.ts",
     "./modal/entry": "./src/modal/entry/index.tsx",
     "./modal/frame": "./src/modal/frame/index.tsx",
     "./modal/media": "./src/modal/media/index.tsx",

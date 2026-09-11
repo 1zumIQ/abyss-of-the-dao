@@ -41,7 +41,7 @@ import {
   resolvePreferredPortraitVariant,
 } from '@/modules/catalog/preferences/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
-import { getModalMediaStyle } from '@/modules/catalog/modal/client';
+import { getModalMediaStyle } from '@daoyuan/catalog/modal/layout';
 import {
   cleanModalRoutePath,
 } from '@/modules/catalog/modal/routes';
@@ -140,7 +140,7 @@ export function MissingCharacterModalShell({
     <ModalFrame
       ariaLabel={name}
       onRequestClose={closeModal}
-      dialogClassName="c-character-modal c-character-modal--state c-character-modal--fg c-character-modal--route"
+      dialogClassName="c-character-modal c-modal-portrait c-character-modal--state c-character-modal--fg c-character-modal--route"
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
       closeIcon={<X aria-hidden="true" className="size-5" />}
@@ -157,7 +157,7 @@ export function MissingCharacterModalShell({
             </Button>
       ) : null}
     >
-      <div className="c-character-modal__content c-character-modal__content--state c-scroll-region">
+      <div className="c-character-modal__content c-modal-portrait__content c-character-modal__content--state c-scroll-region">
             <section className="c-character-modal__state" role="status" data-tone="muted">
               <div className="c-character-modal__title-row">
                 <h2>{name}</h2>
@@ -708,6 +708,7 @@ function CharacterModalShellContent({
     : {};
   const modalClassName = [
     'c-character-modal',
+    'c-modal-portrait',
     'c-modal-cover',
     'c-character-modal--fg',
     'c-character-modal--route',
