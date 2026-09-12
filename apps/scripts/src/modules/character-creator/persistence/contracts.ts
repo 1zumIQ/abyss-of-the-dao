@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import { openingDraftSchema } from '@daoyuan/catalog/opening/rules';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
-import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 export const openingTargetSchema = z.object({
   avatar: z.string().min(1).max(1024), chatId: z.string().min(1).max(1024),
   characterName: z.string().min(1).max(1024), coreVersion: z.enum(OPENING_CORE_VERSIONS),
-  cardManifestHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
   messageId: z.literal(0), swipeId: z.number().int().min(0).max(1000),
 });
 export type OpeningTarget = z.infer<typeof openingTargetSchema>;
@@ -37,8 +36,23 @@ export const openingChatDraftSchema = z.object({
   pending: openingPendingSchema.nullable().default(null),
 });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
-export const openingChatDraftCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1, dataSchema: openingChatDraftSchema,
+const openingChatDraftSchemaV1 = openingChatDraftSchema.extend({
+  pending: openingPendingSchema.safeExtend({
+    target: openingTargetSchema.extend({
+      cardManifestHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
+    }),
+  }).nullable().default(null),
+});
+export const openingChatDraftCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: openingChatDraftSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(1, openingChatDraftSchemaV1),
+    createEnvelopeSchema(2, openingChatDraftSchema),
+  ]),
+  // Validate the shipped v1 hash first. The codec's current-schema parse then
+  // drops it without changing the frozen attempt, content or chat identity.
+  migrate: (persisted) => persisted.data,
 });
 export const OPENING_OWNERSHIP_KEY = 'daoyuanOpening';
 export const openingOwnershipCodec = createCurrentVersionedEnvelopeCodec({

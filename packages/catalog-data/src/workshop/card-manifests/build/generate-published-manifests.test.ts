@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { PRE_CLASSIFICATION_FIX } from './testing/pre-classification-fix.fixture';
 import type { RegisteredVersionKey } from '@daoyuan/catalog/versioning';
 
 import {
+  cardManifestCodec,
+  computeCardManifestHash,
   CARD_MANIFEST_CORE_VERSIONS,
   isPublishedCardCoreVersion,
   loadPublishedCardManifestSnapshot,
@@ -25,7 +28,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 9,
     entryCount: 279,
-    cardManifestHash: 'sha256:7618d827f62976f348f910d0485b49ab168c91d21ae014d330673b91d63d143c',
+    cardManifestHash: 'sha256:2804bab074f5714deb289c6e4b091ded779a5fc9b5320eeca4a50e5b305a99ff',
     sourceContentHash: 'sha256:2f4cfd3c16aa111b7e83f86f1247b327105b5303e57b147155839808853489ff',
   },
   '5.0.0': {
@@ -34,7 +37,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 10,
     entryCount: 294,
-    cardManifestHash: 'sha256:810775ea5c95e49c7e2b6ec13e900795dfa8af34704c9024c1346d00cf839468',
+    cardManifestHash: 'sha256:e3d687eeea9ba8760f5f62232a88d69064f55d6908b02d8aed78312d41fddcc1',
     sourceContentHash: 'sha256:414afc0f3e12d99e17833943147d2da32b0858b59a4dbf4fa9d4d59d267a65d7',
   },
   '5.1.0': {
@@ -43,7 +46,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 10,
     entryCount: 294,
-    cardManifestHash: 'sha256:b8751d26a59aed886c6fc7dd4d85c8bce52da5e2915b93e3db88733bd659a858',
+    cardManifestHash: 'sha256:68f759aef55c617c7bb0c3627888418b34752fd6d21287ba0a2ab36462db8b14',
     sourceContentHash: 'sha256:9d84fb9d8fd8104710cc2cb7d0b4084846dd2f3bd3cbe9f2b196bcb2cb075065',
   },
   '5.2.0': {
@@ -52,7 +55,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 332,
-    cardManifestHash: 'sha256:99676ef39ef004c2ce69e3a24387d7935997ee926e09728fc9ba5d20ad3ad903',
+    cardManifestHash: 'sha256:8c68b5d4e1163545ba9268e65904330d427122453c44cd473d68dce315c1f8bb',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
   '5.3.0': {
@@ -61,7 +64,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: ['《道渊》v5.31'],
     componentCount: 15,
     entryCount: 345,
-    cardManifestHash: 'sha256:b0e572247d3465f25805ef16b275fc2fe7f027965645d522162f37a1eaeba9cd',
+    cardManifestHash: 'sha256:b43c55c768ac28a80967990dcaf9c77b508c6427a20b34aa8887ba7a4ab3fdc3',
     sourceContentHash: 'sha256:b05ca8ec958705010c1534e82bd42b9c691e717385795584e0e734fc915f2968',
   },
   '5.4.0': {
@@ -70,7 +73,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:a575e760c146aafc50c06504e1d9dd40a4aa40664e0c1d910b284b13186a0a1f',
+    cardManifestHash: 'sha256:46b3bb14751e3d55e1d5d12179ea4740dddb2e021936ba2ab1c5d8d357ee3063',
     sourceContentHash: 'sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d',
   },
   '5.4.2': {
@@ -79,7 +82,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:fb1561a63ef483da207779a08130be49f499187ed022d17bea40315ba4dbb8ab',
+    cardManifestHash: 'sha256:6ac1f3d47302fd04dbfb115d4a5366d93219520dcc0127d3d3b73c7a6c845fe3',
     sourceContentHash: 'sha256:09cd4f80e75a6c2bd9ae45fba8df8cf8e5b0395528a09aa752798e866194d1fd',
   },
 } as const satisfies Partial<Record<CardManifestCoreVersion, Readonly<{
@@ -205,6 +208,39 @@ describe('published built-in CardManifests', () => {
       ))).toBe(true);
       expect(Object.isFrozen(snapshot.manifest)).toBe(true);
       expect(Object.isFrozen(snapshot.manifest.entries)).toBe(true);
+    },
+  );
+
+  it.each(CARD_MANIFEST_CORE_VERSIONS)(
+    'preserves all shipped facts outside the reviewed membership correction for %s',
+    async (coreVersion) => {
+      const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
+      const historical = structuredClone(cardManifestCodec.encode(snapshot.manifest));
+      const fixture = PRE_CLASSIFICATION_FIX[coreVersion];
+      const movedEntryIds = new Set<string>(fixture.members.map(([entryId]) => entryId));
+      for (const component of historical.data.components) {
+        component.memberEntryIds = component.memberEntryIds.filter(
+          (entryId) => !movedEntryIds.has(entryId),
+        );
+        if (component.id === 'daoyuan.worldbook.core.mvu') {
+          component.description = 'MVU 变量、初始化与更新协议 Worldbook 与 Regex 条目。';
+        }
+        if (component.id === 'daoyuan.logic_review') {
+          component.description = '约束回复合理性并隐藏内部思考内容。';
+        }
+      }
+      for (const [entryId, componentId, position] of fixture.members) {
+        const component = historical.data.components.find(({ id }) => id === componentId);
+        if (!component) throw new Error(`Missing historical component ${componentId}`);
+        component.memberEntryIds.splice(position, 0, entryId);
+      }
+
+      // The old signed Index embeds these original v1 bytes. Its reader must
+      // retain the old grouping and exact identity, without normalizing it.
+      const decoded = cardManifestCodec.decode(historical);
+      expect(decoded).toEqual(historical);
+      expect(await computeCardManifestHash(decoded)).toBe(fixture.hash);
+      expect(snapshot.cardManifestHash).not.toBe(fixture.hash);
     },
   );
 

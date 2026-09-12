@@ -221,7 +221,7 @@ LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardM
 
 打开预览后的三类状态必须分开：
 
-- `actual`：刚读取的真实 package 安装、普通 CardComponent 逻辑 membership 与条目开关状态，是临时方案的唯一基线。Package 由严格 marker/ledger 恢复；普通组件由精确匹配当前角色卡的 sidecar 恢复，sidecar 缺失时执行一次无阻断 bootstrap，core/hash 不匹配时清空旧的可选组件选择；角色池 implementation 由物理 carrier 识别。
+- `actual`：刚读取的真实 package 安装、普通 CardComponent 逻辑 membership 与条目开关状态，是临时方案的唯一基线。Package 由严格 marker/ledger 恢复；普通组件由精确匹配当前角色卡的 sidecar 恢复，sidecar 缺失时执行一次无阻断 bootstrap，同一卡版本 hash 变化时保留旧选择并补入有实际启用条目的组件，维持实际开关；coreVersion 变化时才清空旧的可选组件选择；角色池 implementation 由物理 carrier 识别。
 - `default`：精确 CardManifest 或 PackageRelease 声明的官方默认，只用于对照、显式恢复默认以及新加入包的初始状态。
 - `proposed`：把 `actual` 与用户通过 Workshop 发起的新增、移除、换版、版本锁定和开关操作合并求解后的目标状态；没有预先选择 package 时初始与 `actual` 完全一致。
 
@@ -233,7 +233,7 @@ LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardM
 
 尚未应用的当前会话可以为了说明与撤销，临时区分“用户本次直接加入”和“求解器本次自动加入”。这只是 action provenance，不是 package 类型或可持久化安装属性。只有本次会话中自动加入、尚未真实存在于 `actual` 且后来不再被需要的 package 可以自动从 `proposed` 清理；一旦未来 V2 真正应用并重新读取，本次来源信息必须消失，该 package 与其它已安装 package 完全相同。
 
-导入阶段通常原样检查投影后的 `actual`，`proposed` 初始与其完全一致，resolver 不得仅为了得到有效结果静默改写节点。导入期只在三种已有意图要求协调时自动复用一次普通“修复依赖”求解：component-selection sidecar 的 core/hash 不匹配并已清空旧可选组件、导入前已有 package intent，或 Projection 已根据当前依赖事实给出 final unchecked repair capability。这样缺失 sidecar/空 ledger 不需要特殊升级器，现有 package 也会先尝试当前 Registry 中与新 core 兼容的版本；网络或 closure 未完成仍保留为显式重试，不会立即自旋。除此之外，只有用户主动添加、删除、升级 DLC/MOD、停用/激活普通 CardComponent，或点击“修复依赖”后，才进入拟议求解；这些动作本身就是授权，不再增加一层“接受方案”状态。求解成功时，直接在一次原子内存变更中更新 `proposed`，把所有自动依赖、package 版本变化和普通组件停用写入统一差异视图，并提供整次撤销。无解时保留清空后的组件基线与原 package 事实，只记录当前图的依赖解析失败，不写入任何部分求解结果。
+导入阶段通常原样检查投影后的 `actual`，`proposed` 初始与其完全一致，resolver 不得仅为了得到有效结果静默改写节点。导入期只在三种已有意图要求协调时自动复用一次普通“修复依赖”求解：component-selection sidecar 的 coreVersion 不匹配并已清空旧可选组件、导入前已有 package intent，或 Projection 已根据当前依赖事实给出 final unchecked repair capability。这样缺失 sidecar/空 ledger 不需要特殊升级器，现有 package 也会先尝试当前 Registry 中与新 core 兼容的版本；网络或 closure 未完成仍保留为显式重试，不会立即自旋。除此之外，只有用户主动添加、删除、升级 DLC/MOD、停用/激活普通 CardComponent，或点击“修复依赖”后，才进入拟议求解；这些动作本身就是授权，不再增加一层“接受方案”状态。求解成功时，直接在一次原子内存变更中更新 `proposed`，把所有自动依赖、package 版本变化和普通组件停用写入统一差异视图，并提供整次撤销。无解时保留清空后的组件基线与原 package 事实，只记录当前图的依赖解析失败，不写入任何部分求解结果。
 
 用户明确删除 package 会在当前会话形成 hard exclusion：resolver 不得把它作为依赖偷偷加回。resolver 可以为其它已选包尝试不再依赖它的可用版本；无解时保留删除意图并列出依赖者，不自动级联删除。
 
@@ -458,7 +458,7 @@ Package/Release 详情都针对同一固定 Index 读取；它不加载 Solver�
 用户专属结果；只在正式发布门禁和 RegistrySnapshot 构建中针对公共目录运行
 同语义验证，不在用户打开或调整时现场求解。
 
-导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，通常不运行会改变选择的版本搜索；core/hash 不匹配导致组件选择清空、导入前已有 package intent，或当前投影已证明需要 repair 时，hydrate 后自动复用同一拟议求解流程一次。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。其余情况下，只有用户添加、删除、升级、锁定/解锁版本、停用/激活普通 CardComponent、选择受评审 implementation 或触发“修复依赖”后，才执行下面的拟议求解流程。Package owner 与单个条目的运行激活动作直接编辑既有 proposal；普通 CardComponent owner 必须调用 resolver：
+导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，通常不运行会改变选择的版本搜索；coreVersion 不匹配导致组件选择清空、导入前已有 package intent，或当前投影已证明需要 repair 时，hydrate 后自动复用同一拟议求解流程一次。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。其余情况下，只有用户添加、删除、升级、锁定/解锁版本、停用/激活普通 CardComponent、选择受评审 implementation 或触发“修复依赖”后，才执行下面的拟议求解流程。Package owner 与单个条目的运行激活动作直接编辑既有 proposal；普通 CardComponent owner 必须调用 resolver：
 
 一次调整依次经过：
 

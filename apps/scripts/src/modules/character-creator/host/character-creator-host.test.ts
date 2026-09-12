@@ -4,7 +4,10 @@ import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/cata
 import { createCharacterCreatorSession } from './character-creator-host';
 import { createTavernOpeningAdapter, messageValues, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
-import { OPENING_OWNERSHIP_KEY } from '../persistence/contracts';
+import { OPENING_OWNERSHIP_KEY, openingChatDraftCodec } from '../persistence/contracts';
+import { openingDraftKey } from '../persistence/chat-draft';
+import rawPendingV52 from '../persistence/fixtures/chat-draft-v1-pending-5.2.0.json';
+import rawPendingV53 from '../persistence/fixtures/chat-draft-v1-pending-5.3.0.json';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 // A non-loopback HTTP Tavern exposes CSPRNG bytes, but no UUID or SubtleCrypto.
@@ -103,6 +106,18 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
   await expect(f.host.start(f.draft, 4)).rejects.toThrow('空间不足');
   expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
   storageFailure.mockRestore();
+}
+
+function persistAsV1(f: Awaited<ReturnType<typeof hostFixture>>, cardManifestHash: string) {
+  const data = openingChatDraftCodec.decodeJson(f.host.rawDraft()!).data;
+  const pending = data.pending!;
+  // Use the shipped v1 shape and historical hash with this Tavern fixture's
+  // real frozen message/worldbook, so resume exercises the full commit path.
+  const raw = JSON.stringify({ schemaVersion: 1, data: { ...data,
+    pending: { ...pending, target: { ...pending.target, cardManifestHash } },
+  } });
+  localStorage.setItem(openingDraftKey(pending.target), raw);
+  return raw;
 }
 
 describe('real Tavern boundary opening flow without secure-context crypto APIs', () => {
@@ -345,6 +360,50 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await resumed.resume(); expect(resumed.pending()).toBeNull();
     expect(f.state.generated).toBe(1); expect(f.state.reloads).toBe(1); resumed.dispose();
   });
+  it.each([rawPendingV52, rawPendingV53])('resumes a v1 $data.pending.target.coreVersion attempt after classification changes', async (fixture) => {
+    const f = await hostFixture(fixture.data.pending.target.coreVersion);
+    f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.state.dropSaves = true;
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    const pending = f.host.pending()!;
+    const raw = persistAsV1(f, fixture.data.pending.target.cardManifestHash);
+    f.host.dispose(); f.state.dropSaves = false;
+    const resumed = createCharacterCreatorSession(f.adapter, window);
+    expect(resumed.rawDraft()).toBe(raw);
+    expect(resumed.pending()).toEqual(pending);
+    await resumed.resume();
+    expect(f.server()[1]).toMatchObject({ mes: pending.firstText, extra: {
+      [OPENING_OWNERSHIP_KEY]: { schemaVersion: 1, data: {
+        attemptId: pending.attemptId, worldbookName: pending.worldbookName,
+      } },
+    } });
+    expect(f.state.generated).toBe(1);
+    expect(f.context.chatMetadata.world_info).toBe(pending.worldbookName);
+    expect(f.books.get('shared')).toEqual(f.shared);
+    expect(resumed.pending()).toBeNull();
+    expect(JSON.parse(resumed.rawDraft()!)).toMatchObject({ schemaVersion: 2, data: { pending: null } });
+    resumed.dispose();
+  });
+  it.each([
+    { avatar: 'other.png' }, { chatId: 'other-chat' }, { characterName: '其它角色' },
+    { coreVersion: '5.2.0' }, { swipeId: 1 },
+  ] as const)('rejects a v1 pending target mismatch %j without writes', async (changed) => {
+    const f = await hostFixture();
+    f.state.dropSaves = true;
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    const raw = persistAsV1(f, rawPendingV53.data.pending.target.cardManifestHash);
+    f.host.dispose(); f.state.dropSaves = false;
+    const identifyTarget = f.adapter.identifyTarget;
+    f.adapter.identifyTarget = () => ({ ...identifyTarget(), ...changed });
+    // Keep the same storage lookup to test all identity fields at commit time.
+    const changedTarget = f.adapter.identifyTarget();
+    localStorage.setItem(openingDraftKey(changedTarget), raw);
+    const resumed = createCharacterCreatorSession(f.adapter, window);
+    const server = f.server(); const books = clone([...f.books.entries()]);
+    await expect(resumed.resume()).rejects.toThrow('不属于当前聊天');
+    expect(f.server()).toEqual(server); expect([...f.books.entries()]).toEqual(books);
+    expect(resumed.rawDraft()).toBe(raw); resumed.dispose();
+  });
   it('stops before creating a book when the shared source changes during generation', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
     f.adapter.generate = async () => {
@@ -383,9 +442,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.host.start(f.draft, 4);
     expect(f.state.reloads).toBe(1); f.host.dispose();
   });
-  it('clears stale pending after its durable completion marker without rewriting MVU postprocessing', async () => {
+  it.each([1, 2])('clears stale v%s pending after its durable completion marker without rewriting MVU postprocessing', async (version) => {
     const f = await hostFixture();
     await leaveCompletedPending(f);
+    if (version === 1) persistAsV1(f, rawPendingV53.data.pending.target.cardManifestHash);
     const message = f.context.chat[0]!;
     message.mes += '\n\n<StatusPlaceHolderImpl/>'; message.swipes[0] = message.mes;
     message.variables[0]!.stat_data.主角.生命 = 87;

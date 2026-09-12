@@ -473,12 +473,15 @@ function componentCatalogAndStates(
     ({ id }) => !implementationComponentIds.has(id),
   );
   const componentSelection = snapshot.tavern?.componentSelection ?? null;
-  const selectionIsCurrent = componentSelection !== null
-    && componentSelection.coreVersion === binding.coreVersion
-    && componentSelection.cardManifestHash === binding.cardManifestHash;
+  const selectionMatchesCore = componentSelection !== null
+    && componentSelection.coreVersion === binding.coreVersion;
+  const membershipChanged = selectionMatchesCore
+    && componentSelection.cardManifestHash !== binding.cardManifestHash;
   const selectedOptionalIds = new Set<string>();
   const selectionDiagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  if (componentSelection === null) {
+  // A same-card regrouping preserves physical switches. Include their new
+  // owners as well as the saved selection, including selected all-off owners.
+  if (componentSelection === null || membershipChanged) {
     for (const candidate of ordinaryCandidates) {
       if (
         !candidate.required
@@ -488,7 +491,8 @@ function componentCatalogAndStates(
         selectedOptionalIds.add(candidate.id);
       }
     }
-  } else if (selectionIsCurrent) {
+  }
+  if (selectionMatchesCore) {
     const optionalById = new Map(ordinaryCandidates
       .filter(({ required }) => !required)
       .map((candidate) => [candidate.id, candidate] as const));
@@ -499,11 +503,9 @@ function componentCatalogAndStates(
       }
       selectedOptionalIds.add(componentId);
     }
-  } else {
-    // A component selection belongs to one exact CardManifest. Once either
-    // identity changes, old optional membership has no authority in the new
-    // graph: start from required components and let the current resolver
-    // select only what the new package closure requires.
+  } else if (componentSelection !== null) {
+    // A different card version still starts from required components and
+    // lets the current resolver select what the new package closure requires.
     selectionDiagnosticCodes.push('CARD_COMPONENT_SELECTION_RESET');
   }
 

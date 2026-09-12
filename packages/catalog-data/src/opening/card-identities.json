@@ -1,13 +1,13 @@
 [
   {
     "coreVersion": "5.2.0",
-    "cardManifestHash": "sha256:99676ef39ef004c2ce69e3a24387d7935997ee926e09728fc9ba5d20ad3ad903",
+    "cardManifestHash": "sha256:8c68b5d4e1163545ba9268e65904330d427122453c44cd473d68dce315c1f8bb",
     "formalName": "《道渊》v5.2",
     "aliases": []
   },
   {
     "coreVersion": "5.3.0",
-    "cardManifestHash": "sha256:b0e572247d3465f25805ef16b275fc2fe7f027965645d522162f37a1eaeba9cd",
+    "cardManifestHash": "sha256:b43c55c768ac28a80967990dcaf9c77b508c6427a20b34aa8887ba7a4ab3fdc3",
     "formalName": "《道渊》v5.3",
     "aliases": [
       "《道渊》v5.31"
@@ -15,13 +15,13 @@
   },
   {
     "coreVersion": "5.4.0",
-    "cardManifestHash": "sha256:a575e760c146aafc50c06504e1d9dd40a4aa40664e0c1d910b284b13186a0a1f",
+    "cardManifestHash": "sha256:46b3bb14751e3d55e1d5d12179ea4740dddb2e021936ba2ab1c5d8d357ee3063",
     "formalName": "《道渊》v5.4",
     "aliases": []
   },
   {
     "coreVersion": "5.4.2",
-    "cardManifestHash": "sha256:fb1561a63ef483da207779a08130be49f499187ed022d17bea40315ba4dbb8ab",
+    "cardManifestHash": "sha256:6ac1f3d47302fd04dbfb115d4a5366d93219520dcc0127d3d3b73c7a6c845fe3",
     "formalName": "《道渊》v5.4.2",
     "aliases": []
   }

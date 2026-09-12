@@ -13,15 +13,71 @@ describe('chat-scoped drafts and read-only legacy import', () => {
   it.each([rawPendingV52, rawPendingV53])('reads frozen v1 pending for $data.pending.target.coreVersion without rewriting stored bytes', (fixture) => {
     const raw = JSON.stringify(fixture);
     localStorage.setItem(openingDraftKey(target), raw);
-    const restored = createOpeningDraftStore(localStorage, target).load();
-    expect(restored).toEqual(fixture.data);
+    const store = createOpeningDraftStore(localStorage, target);
+    const restored = store.load();
+    const expected = structuredClone(fixture.data);
+    Reflect.deleteProperty(expected.pending.target, 'cardManifestHash');
+    expect(restored).toEqual(expected);
     expect(restored?.pending).not.toBeNull();
     const pending = restored!.pending!;
-    expect(getOpeningCardIdentity(pending.target.characterName)).toEqual({
-      coreVersion: pending.target.coreVersion, cardManifestHash: pending.target.cardManifestHash,
+    expect(getOpeningCardIdentity(pending.target.characterName)).toMatchObject({
+      coreVersion: pending.target.coreVersion,
     });
     expect(validateOpeningRandomState(pending.target.coreVersion, pending.values)).toEqual([]);
     expect(localStorage.getItem(openingDraftKey(target))).toBe(raw);
+    store.save(restored!);
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 2, data: expected });
+    expect(createOpeningDraftStore(localStorage, target).load()).toEqual(restored);
+  });
+  it.each([undefined, null, 42, 'sha256:invalid'])('rejects an invalid shipped v1 hash (%s) before normalization', (cardManifestHash) => {
+    const fixture = structuredClone(rawPendingV53);
+    Object.assign(fixture.data.pending.target, { cardManifestHash });
+    const raw = JSON.stringify(fixture);
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    expect(() => store.load()).toThrow('无法读取');
+    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
+    expect(store.raw()).toBe(raw);
+  });
+  it.each([1, 2])('retains pending ownership and baseline checks for v%s', (schemaVersion) => {
+    const fixture = { ...structuredClone(rawPendingV53), schemaVersion };
+    fixture.data.pending.worldbookName = '其它世界书';
+    localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
+    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('无法读取');
+    fixture.data.pending.worldbookName = rawPendingV53.data.pending.worldbookName;
+    Object.assign(fixture.data.pending.baseline, { worldbookName: null });
+    localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
+    expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('无法读取');
+  });
+  it('reads a v1 draft without pending and writes only v2 on the next save', () => {
+    const data = { values: createOpeningDraft(), step: 2, pending: null };
+    const raw = JSON.stringify({ schemaVersion: 1, data });
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    expect(store.load()).toEqual(data);
+    expect(store.raw()).toBe(raw);
+    store.save(data);
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 2, data });
+  });
+  it('rejects a future envelope even with otherwise valid pending data', () => {
+    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 3 });
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    expect(() => store.load()).toThrow('较新版本');
+    expect(() => store.save({ values: createOpeningDraft(), step: 0, pending: null })).toThrow();
+    expect(store.raw()).toBe(raw);
+  });
+  it('accepts v2 extension metadata without retaining it in the chat identity', () => {
+    const data = structuredClone(rawPendingV53.data);
+    Reflect.deleteProperty(data.pending.target, 'cardManifestHash');
+    const raw = JSON.stringify({ schemaVersion: 2, extension: true, data: {
+      ...data, extension: true,
+      pending: { ...data.pending, target: { ...data.pending.target, extension: true } },
+    } });
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    expect(store.load()).toEqual(data);
+    expect(store.raw()).toBe(raw);
   });
   it.each(['5.1.0', '5.4.1', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
     const fixture = structuredClone(rawPendingV53);
