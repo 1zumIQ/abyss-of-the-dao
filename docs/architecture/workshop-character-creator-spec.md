@@ -584,7 +584,9 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 ## [S11] 聊天草稿与旧预设
 
-草稿存于 Tavern origin 的 localStorage，键由版本化前缀加当前角色卡稳定身份与聊天文件 ID 的编码元组组成；不使用展示名、当前楼层序号或目录坐标代替聊天身份。使用一个 Envelope v1 保存规范化配置、当前步骤、本地抽取状态及可选未完成提交记录；不保存目录正文或 MOD 安装状态。
+草稿存于 Tavern origin 的 localStorage，键继续使用 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`；不使用展示名、当前楼层序号或目录坐标代替聊天身份。当前写 Envelope v3，读取 v1/v2/v3，保存规范化配置、当前步骤、本地抽取状态及可选未完成提交记录；不保存目录正文或 MOD 安装状态。
+
+合并后的 v3 target 只保留 avatar、chatId、characterName、coreVersion、messageId、swipeId；`cardManifestHash` 是构建时分类结果，不验证当前用户卡内容，不再参与聊天身份。v1 仍先验证历史哈希字段形状，读取时在内存移除，不能与最新分类哈希比较。两条分支曾各自写出 v2：main-cf 的 v2 去掉目标哈希但保留旧全量 baseline/JSON 正文；dev-cf 的 v2 带目标哈希、简化 baseline 和 settingEntries。reader 显式保留两种 v2 pending 形状，已有 settingEntries 原样保留，其余历史输入恢复一条 JSON 设定。正常保存只写 v3，同 key 的旧 reader 会拒绝新版本并保留原文；回滚须保留 v3 reader。没有历史存储清理或到期证明，继续保留 v1/v2 readers。
 
 输入约 400ms 防抖保存，模式／预设应用后立即保存；进入授权、导出、开始前主动 flush。保存成功才显示“已保存到当前聊天”。配额不足、浏览器拒绝保存、损坏或未知版本分别显示错误；不把坏值默认为空草稿后覆盖原键。允许导出可读取原文作备份，并由用户明确重置；无可靠聊天身份时只允许内存编辑与导出，暂停自动保存和开始。
 
@@ -608,7 +610,7 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 ### 固定顺序与有限进度
 
-2026-09-13 可编辑条目修正：聊天草稿新写 Envelope v2，pending 冻结 `settingEntries: [{comment, content}]`，不再保存或核对整本源书快照和 hash。v1 reader 从旧冻结 values 恢复一条原 JSON “开局设定”，旧尝试不强制拆分，已有书不改写。同一 localStorage key 读 v1/v2、只写 v2；旧客户端拒绝 v2并保留原文。上一轮 `settingText` 方案只在本地构建，未发布，不建立额外历史 reader。
+2026-09-13 可编辑条目修正：聊天草稿新写 Envelope v3，pending 冻结 `settingEntries: [{comment, content}]`，不再保存或核对整本源书快照和 hash。v1 reader 从旧冻结 values 恢复一条原 JSON “开局设定”，旧尝试不强制拆分，已有书不改写。同一 localStorage key 读 v1/v2/v3、只写 v3；旧客户端拒绝 v3 并保留原文。上一轮 `settingText` 方案只在本地构建，未发布，不建立额外历史 reader。
 
 新书根 `extra.daoyuanOpening` 使用独立 v1 写入凭据，仅含 attemptId、avatar、chatId，与正文无关；旧版条目上的 v1 ownership 仅保留识别 reader。新版普通条目不含 ownership 或内容 hash。完整写入凭据或当前聊天已绑定目标书，可以证明写入已完成；之后用户修改标题、正文、开关、条目数量和元数据都不做全文比对或补写。尚未绑定且没有任何写入证明的空书仍按中断处理，可换书重试，不增加持久阶段字段。
 
@@ -624,7 +626,7 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 恢复时读取到同 attempt/worldbookName 的完成标记即清理 pending，不再读取世界书、验证绑定或自动刷新页面。该标记与首轮及初始 MVU 同消息保存，已经证明开局提交；此后用户删条目、重写正文、删除整本书或重绑世界书都不影响完成恢复，也不重置 MVU。
 
-初始 MVU 由草稿决定，创建器不主动调用 `Mvu.parseMessage()` 覆盖玩家配置。生成首轮继续遵循当前酒馆预设和世界书规则，HTML、变量块、代码围栏及宏原样保存，仅检查非空、16384 字符上限和创建器占位标记；开始与 pending 恢复使用同一规则。固定开场预设仍保留已发布的普通文字／基础 Markdown 契约，未改变其存储或发布格式。上述生成格式放宽当时未改变 pending 形状；2026-09-13 的正文冻结升级为草稿 v2，保留 v1 reader，旧创建器遇到 v2 应升级并保留原记录。文本不进入创建器自己的 slash 拼接、`eval` 或 Vue `v-html`；提交后的格式处理及变量更新交给酒馆既有规则。
+初始 MVU 由草稿决定，创建器不主动调用 `Mvu.parseMessage()` 覆盖玩家配置。生成首轮继续遵循当前酒馆预设和世界书规则，HTML、变量块、代码围栏及宏原样保存，仅检查非空、16384 字符上限和创建器占位标记；开始与 pending 恢复使用同一规则。固定开场预设仍保留已发布的普通文字／基础 Markdown 契约，未改变其存储或发布格式。上述生成格式放宽当时未改变 pending 形状；2026-09-13 的正文冻结与身份修复合并为草稿 v3，保留 v1/v2 readers，旧创建器遇到 v3 应升级并保留原记录。文本不进入创建器自己的 slash 拼接、`eval` 或 Vue `v-html`；提交后的格式处理及变量更新交给酒馆既有规则。
 
 `generate()` 会发宿主事件，清理注入也可能触发已有保存；它不等于隔离事务。冻结目标和阶段后复核必须保留。生成失败或取消时保留可编辑草稿；进入设定写入后配置冻结，重试只提交同一冻结结果，不重新生成或回到任意编辑后覆盖；无标记空书的重试仅更换 attempt 身份与目标书名。
 

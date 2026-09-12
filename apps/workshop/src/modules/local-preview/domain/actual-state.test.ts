@@ -770,6 +770,59 @@ describe('local preview actual state', () => {
     }));
   });
 
+  it('keeps same-card selections and live switches when entries change owners', () => {
+    const binding = structuredClone(exactBinding());
+    if (binding.status !== 'exact') throw new Error('Expected exact binding');
+    // The optional Regex moves into a new owner. Its old owner stays selected
+    // even though its remaining Worldbook member is locally off.
+    const oldOwner = binding.manifest.components.find(({ id }) => id === 'daoyuan.optional')!;
+    const movedOwnerId = 'daoyuan.regex.core';
+    const manifest = {
+      ...binding.manifest,
+      components: [
+        ...binding.manifest.components.map((component) => component.id === oldOwner.id
+          ? { ...component, memberEntryIds: ['daoyuan.worldbook.core'] }
+          : { ...component, memberEntryIds: [] }),
+        { ...oldOwner, id: movedOwnerId },
+      ],
+    };
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection',
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 9,
+        planHash: 'a'.repeat(64),
+        coreVersion: binding.coreVersion,
+        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.optional'],
+      }),
+      binding: { ...binding, manifest },
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components.map(({ id }) => id)).toContain('daoyuan.optional');
+    expect(actual.components.map(({ id }) => id)).toContain(movedOwnerId);
+    expect(actual.components.find(({ id }) => id === movedOwnerId)?.entries)
+      .toEqual(expect.arrayContaining([expect.objectContaining({
+        entryId: 'daoyuan.regex.optional', enabled: true,
+      })]));
+    expect(actual.components.find(({ id }) => id === 'daoyuan.optional')?.entries)
+      .toEqual(expect.arrayContaining([expect.objectContaining({
+        entryId: 'daoyuan.worldbook.core', enabled: false,
+      })]));
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
+      code: 'CARD_COMPONENT_SELECTION_RESET',
+    }));
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    expect(proposal.components.flatMap(({ entries }) => entries).map(({ entryId, enabled }) => (
+      { entryId, enabled }
+    ))).toEqual(expect.arrayContaining([
+      { entryId: 'daoyuan.worldbook.core', enabled: false },
+      { entryId: 'daoyuan.regex.optional', enabled: true },
+    ]));
+  });
+
   it('keeps a required zero-member component aggregate empty', () => {
     const baseline = exactBinding();
     if (baseline.status !== 'exact') throw new TypeError('Expected exact binding');

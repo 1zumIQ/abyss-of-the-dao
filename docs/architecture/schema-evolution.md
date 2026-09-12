@@ -401,7 +401,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop 其余 review / validation / publication contracts | 未嵌入本次新增内容的合同保持 shipped v1：WorkItem 仍为 `draft \| awaiting_review \| rejected \| approved \| published`，review mutation 仍是 `approve \| reject`，ValidationExecutionReport 仍为 v1，以 `rulesetVersion` 标识规则集 | 读各自 shipped v1；上列已单独登记的内容／快照／build／release／transport 不适用此行。后续演进仍须覆盖 HTTP、Workflow、PostgreSQL 和旧 UI，不补回未发布 pre-v1 | `review/domain` / `validation/domain` / `publication/domain` |
 | Workshop assets / 其余 publication persistence | image protocol 为 shipped v1：3 分钟 same-origin bounded source admission、无 Raw/grant/callback、plan-owned exact canonical allocation 与短期 ready owner；Dymod archive verification context、Workflow failure input、cleanup batch/item 仍写 v1；publication build plan 按上列独立版本读取；Registry publish step output 与 failure-record result 写 v2 | Registry publish/failure-record 读 shipped v1 并归一化为 v2 以恢复旧 Workflow；其余读各自 shipped v1。PublicationBuild／PackageRelease 按上列独立版本读取；不补回未发布的旧 5h/24h/2h shape | `assets/domain/contracts.ts` / `dymod/server/archive-closure.ts` / `publication/domain` |
 | 开局单项／集合导出文件与旧预设输入 | `OpeningPreset`、`OpeningPresetCollection` 两条新 Envelope v1；导出只含可共享配置，不含聊天身份、抽取证明、pending 或宿主状态 | 当前 Envelope 只读 v1；独立 importer 只读原版无版本单项／数组／保存集合及 `daoyuanCharacterPresets` 键，未知或损坏 Envelope 不 fallback。旧键不改写；用户文件与旧 Regex 长期独立存活，未来需保留仍可达 reader | `@daoyuan/catalog/opening/contracts` / `apps/scripts/src/modules/character-creator/persistence/legacy-presets.ts` |
-| Tavern 开局聊天草稿／pending | 新写 Envelope v2，同一 localStorage 键 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`。pending 冻结 settingEntries，baseline 仅保留原消息与源书名 | 读 v1/v2；v1 恢复一条历史 JSON 设定，丢弃不再用于锁定正文的源书快照/hash；读取不主动重写。旧客户端拒绝 v2，存储原文 CAS 防止旧窗口覆盖。旧存储无过期证明，保留 v1 reader | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `chat-draft.ts` |
+| Tavern 开局聊天草稿／pending | 新写 Envelope v3，同一 localStorage 键 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`。target 不含分类哈希，pending 冻结 settingEntries，baseline 只保留原消息与源书名 | 读 v1/v2/v3；v1 严格验证历史哈希后移除。v2 同时保留 main-cf 无哈希/完整 baseline 和 dev-cf 有哈希/settingEntries 两种形状，后者原样保留条目，前者恢复历史 JSON 条目。读取不主动写回，新保存只写 v3，旧端拒绝未来版本。存储无过期证明，保留全部历史 reader | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `chat-draft.ts` |
 | Tavern 历史开局条目所有权 | shipped entry.extra.daoyuanOpening Envelope v1 含 attemptId、avatar、chatId、retainedHash、settingHash；不再生成 | 保留只读识别以恢复旧 pending，不按 hash 锁定用户正文或删除条目。历史世界书仍可到达新 reader，无清理证明 | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
 | Tavern 开局世界书写入凭据 | 新独立 lineage：book.extra.daoyuanOpening Envelope v1，仅含 attemptId、avatar、chatId，随新条目一起保存 | 根凭据只证明已完成首次写入，与可编辑条目和旧 entry ownership 分离。当前读 v1；用户世界书与旧 Regex 独立存活，未来需保留可达 reader | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
 | Tavern 开局完成标记 | 初始消息 `extra.daoyuanOpening` 写另一条 Envelope v1：attemptId、worldbookName；与首轮文本及 MVU 一同保存 | 当前 v1；新提交通过服务端完整读回确认，恢复时读取同 attempt／worldbook 完成标记以避免再次初始化；未知／损坏标记不当作本次成功或空白聊天。消息、pending 和旧 Regex 版本窗口均需纳入未来迁移 | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
@@ -462,14 +462,14 @@ metadata drainer 复用同一 mutation 规则重建历史 Index，并要求 cano
 与持久 plan 完全一致；不能丢弃预设内容来匹配旧格式。原 request、snapshot、Index object
 身份及 source hash 保留，新建计划仍只写 v2，不能用删除或重规划旧 plan 绕过身份校验。
 
-游戏版本登记集中不改变开局三条 durable v1 lineage。私有构建输入从 base/差异补丁改为按
+此前游戏版本登记集中时未改变开局三条 durable v1 lineage。私有构建输入从 base/差异补丁改为按
 精确版本的完整快照，数据与读取代码仍同一 Regex bundle 交付，不单独发布这些 JSON；
 当前两版开局池、精确名称、Manifest hash、初始化和 pending 内容语义保持等价，
 不增加历史 JSON 输入 reader。未来删除支持版本仍需先证明其 durable pending 已不可达。
 
 Tavern localStorage 草稿、旧条目所有权、新书根写入凭据和消息完成标记是独立 durable lineage，不能因同用 `extra.daoyuanOpening` 就共用语义。pending 用于重试同一次提交，不是内容管理 ledger；共享文件只恢复配置，不恢复抽取资格或提交事实。历史 reader 的移除仍需库存、引用、保留期、清理和部署证据，本次未建立存储过期或清空机制。
 
-2026-09-13 按用户要求改为可编辑的中文分条目设定。草稿 v2 用 settingEntries 冻结待写条目，删除源书快照与内容 hash；v1 原始形状仍按历史 schema 解码，正文恢复为一条 JSON 设定用于尚未建书的旧尝试，已存在的书不重写。之前的 settingText v2 仅是本任务未发布的本地构建，无线上引用，不保留该中间形状。新端只写当前 v2；旧端遇到同 key 的 v2 必须升级，不以清空草稿或回滚旧 writer 恢复。
+2026-09-13 可编辑设定与 main-cf 身份修复合并为草稿 v3：settingEntries 冻结待写条目，移除分类 hash 和完整源书快照。分类 hash 来自构建时 CardManifest，不是当前用户卡内容的验证结果，不能因分类调整阻断旧开局。v1 验证历史 hash 形状后丢弃；两种实际出现的 v2 分别保留 main-cf 的无哈希完整 baseline、dev-cf 的有哈希简化 baseline/settingEntries reader。合并 reader 优先识别带 settingEntries 的 v2，保留冻结文本；旧 JSON 变体仍恢复一条“开局设定”，不强制拆分既有世界书。v2 的单字符串 settingText 仅是此前未发布的本地中间构建，不登记历史 reader。新 writer 只输出 v3，存储 key 不变；旧 reader 拒绝未来版本，回滚须保留 v3 reader，不清空草稿或重做首轮。
 
 新书普通条目不写 ownership；根级独立 v1 凭据证明本 attempt 的首次条目保存，用户增删改正文无需更新任何 hash。恢复旧书仍识别历史 entry ownership，已绑定目标书也可证明旧流程已写入。源书变化不阻止新建目标书，复制读取时的最新内容；不覆盖已有目标书或原源书。首次写入未确认的空书保留并允许换书重试。
 

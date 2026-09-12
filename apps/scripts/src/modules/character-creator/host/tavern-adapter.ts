@@ -89,7 +89,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const chatId = z.string().parse(functionSchema.parse(context.getCurrentChatId).call(context));
     if (chatId !== character.chat) throw new Error('当前聊天身份不一致，请重新载入。');
     return openingTargetSchema.parse({ avatar: character.avatar, chatId, characterName: character.name,
-      coreVersion: identity.coreVersion, cardManifestHash: identity.cardManifestHash,
+      coreVersion: identity.coreVersion,
       messageId: 0, swipeId: message.swipe_id ?? 0 });
   };
   const capture = (): OpeningCapture => {

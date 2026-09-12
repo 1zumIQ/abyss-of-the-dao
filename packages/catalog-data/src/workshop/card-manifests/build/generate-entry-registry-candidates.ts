@@ -38,12 +38,6 @@ const MVU_WORLD_BOOK_NAMES = new Set([
   '[initvar] 初始',
 ]);
 
-const MVU_REGEX_NAMES = new Set([
-  '[美化]变量更新中',
-  '[不发送]去除变量更新',
-  '[美化]完整变量更新',
-]);
-
 const XUANTIAN_REALM_WORLD_BOOK_NAMES = new Set([
   '-内容控制开关-玄天界 (二选一)',
   '玄天界介绍',
@@ -128,7 +122,7 @@ function classifyWorldBook(sourceName: string): Readonly<{
   if (MVU_WORLD_BOOK_NAMES.has(sourceName)) {
     return { kind, componentId: 'daoyuan.worldbook.core.mvu' };
   }
-  if (sourceName === '合理性审查') {
+  if (['合理性审查', '天道战斗审查', '防全知'].includes(sourceName)) {
     return { kind, componentId: 'daoyuan.logic_review' };
   }
   if (XUANTIAN_REALM_WORLD_BOOK_NAMES.has(sourceName)) {
@@ -155,12 +149,6 @@ function classifyWorldBook(sourceName: string): Readonly<{
 function classifyRegex(sourceName: string): string {
   if (sourceName === 'MVU状态栏') {
     return 'daoyuan.regex.core.mvu.statusbar';
-  }
-  if (MVU_REGEX_NAMES.has(sourceName)) {
-    return 'daoyuan.worldbook.core.mvu';
-  }
-  if (sourceName === '不输出思考') {
-    return 'daoyuan.logic_review';
   }
   if (sourceName === '开局创造人物2') {
     return 'daoyuan.character_creator';

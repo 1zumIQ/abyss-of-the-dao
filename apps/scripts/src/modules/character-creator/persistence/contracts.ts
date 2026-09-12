@@ -7,7 +7,6 @@ import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema, createVersio
 export const openingTargetSchema = z.object({
   avatar: z.string().min(1).max(1024), chatId: z.string().min(1).max(1024),
   characterName: z.string().min(1).max(1024), coreVersion: z.enum(OPENING_CORE_VERSIONS),
-  cardManifestHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
   messageId: z.literal(0), swipeId: z.number().int().min(0).max(1000),
 });
 export type OpeningTarget = z.infer<typeof openingTargetSchema>;
@@ -18,7 +17,7 @@ export const openingMessageSchema = z.object({
   variables: z.union([z.array(jsonObjectSchema), z.record(z.string(), jsonObjectSchema)]).optional(),
   extra: jsonObjectSchema.optional(),
 }).catchall(z.json());
-const openingPendingSchemaV1 = z.object({
+const openingPendingLegacySchema = z.object({
   attemptId: z.uuid(), target: openingTargetSchema,
   baseline: z.object({
     message: openingMessageSchema,
@@ -32,10 +31,14 @@ const openingPendingSchemaV1 = z.object({
   ? value.baseline.worldbook === null && value.baseline.worldbookHash === null
   : value.baseline.worldbook !== null && value.baseline.worldbookHash !== null,
   '原世界书快照不完整');
+const openingPendingSchemaV1 = openingPendingLegacySchema.safeExtend({
+  target: openingTargetSchema.extend({ cardManifestHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u) }),
+});
 export const openingSettingEntrySchema = z.object({ comment: z.string().min(1), content: z.string().min(1) });
 export type OpeningSettingEntry = z.infer<typeof openingSettingEntrySchema>;
 export const openingPendingSchema = z.object({
   ...openingPendingSchemaV1.shape,
+  target: openingTargetSchema,
   baseline: z.object({ message: openingMessageSchema, worldbookName: z.string().nullable() }),
   settingEntries: z.array(openingSettingEntrySchema).min(1),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, '待提交世界书身份不一致');
@@ -48,15 +51,26 @@ export const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchema.nullable().default(null),
 });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
+// Both branches produced v2 before convergence: main-cf removed the classification
+// hash; dev-cf froze editable entries. Preserve their actual pending shapes.
+const openingPendingSchemaV2 = z.union([
+  openingPendingSchema.safeExtend({ target: openingPendingSchemaV1.shape.target }),
+  openingPendingLegacySchema,
+]);
+const openingChatDraftSchemaV2 = openingChatDraftSchemaV1.extend({
+  pending: openingPendingSchemaV2.nullable().default(null),
+});
 export const openingChatDraftCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2, dataSchema: openingChatDraftSchema,
+  schemaVersion: 3, dataSchema: openingChatDraftSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
-    createEnvelopeSchema(1, openingChatDraftSchemaV1), createEnvelopeSchema(2, openingChatDraftSchema),
+    createEnvelopeSchema(1, openingChatDraftSchemaV1),
+    createEnvelopeSchema(2, openingChatDraftSchemaV2), createEnvelopeSchema(3, openingChatDraftSchema),
   ]),
   migrate: (stored): OpeningChatDraft => {
-    if (stored.schemaVersion === 2) return stored.data;
+    if (stored.schemaVersion === 3) return stored.data;
     if (!stored.data.pending) return { ...stored.data, pending: null };
     const pending = stored.data.pending;
+    if ('settingEntries' in pending) return { ...stored.data, pending };
     const draft = pending.values;
     // Shipped v1 reconstructed this exact JSON prose on every retry. Retain it only
     // for historical attempts, including books committed before pending cleanup.

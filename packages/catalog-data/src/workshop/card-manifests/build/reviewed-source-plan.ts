@@ -44,7 +44,7 @@ const COMPONENT_DEFINITIONS = {
   'daoyuan.worldbook.core.mvu': {
     id: 'daoyuan.worldbook.core.mvu',
     displayName: 'MVU 数据协议',
-    description: 'MVU 变量、初始化与更新协议 Worldbook 与 Regex 条目。',
+    description: 'MVU 变量、初始化与更新协议 Worldbook 条目。',
     required: false,
     dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
     conflicts: {},
@@ -52,7 +52,7 @@ const COMPONENT_DEFINITIONS = {
   'daoyuan.logic_review': {
     id: 'daoyuan.logic_review',
     displayName: '逻辑审查',
-    description: '约束回复合理性并隐藏内部思考内容。',
+    description: '约束回复合理性、战斗审查与角色认知边界。',
     required: false,
     dependencies: { 'daoyuan.core': '>=4.9.0 <6.0.0' },
     conflicts: {},
