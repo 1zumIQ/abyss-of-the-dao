@@ -369,6 +369,9 @@
 }
 
 .c-pub-card__media-meta {
+  --package-meta-font-size: 0.75rem;
+  --package-meta-icon-size: 1rem;
+  --package-meta-gap: 0.375rem;
   --text: #fff;
   --text-muted: #f2f2f4;
   --text-faint: #e5e5e9;
@@ -390,14 +393,13 @@
 .c-pub-card__media-meta .c-pub-card__meta {
   margin: 0;
   padding: 0;
-  gap: 0.25rem;
+  gap: var(--package-meta-gap);
   flex-wrap: nowrap;
-  font-size: 0.6875rem;
+  align-items: center;
+  font-size: var(--package-meta-font-size);
+  line-height: var(--package-meta-icon-size);
 }
 
-.c-pub-card__media-meta time {
-  font-size: 0.625rem;
-}
 
 .c-pub-card--gallery .c-pub-card__header {
   align-items: baseline;
@@ -480,7 +482,11 @@
 .c-directory-sort { margin-inline-start: auto; }
 
 @media (width > 40rem) {
-  .c-icon-segment.c-directory-sort { --sort-control-height: 2.25rem; }
+  .c-icon-segment.c-directory-sort--desktop {
+    --sort-control-height: 2.25rem;
+    width: 8rem;
+    max-width: 100%;
+  }
 }
 
 .c-directory-sort--mobile { display: none; }
@@ -552,48 +558,42 @@
   overflow: hidden;
 }
 
-.c-pub-card__media-meta :is(time, .c-package-download-count) {
-  flex: none;
+.c-pub-card__media-meta .c-pub-byline strong,
+.c-pub-card__media-meta .c-package-download-count,
+.c-pub-card__media-meta .c-pub-card__meta time {
+  font-size: var(--package-meta-font-size);
+  line-height: var(--package-meta-icon-size);
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.c-pub-card__media-meta time { margin-inline-start: auto; }
+.c-pub-card__media-meta .c-pub-byline .c-pub-byline__avatar,
+.c-pub-card__media-meta .c-package-download-count svg {
+  width: var(--package-meta-icon-size);
+  height: var(--package-meta-icon-size);
+  flex: none;
+}
 
-/* Size metadata for the card's actual width, including two-column phone layouts. */
+.c-pub-card__media-meta .c-pub-byline .c-pub-byline__avatar {
+  font-size: var(--package-meta-font-size);
+  line-height: var(--package-meta-icon-size);
+}
+
+.c-pub-card__media-meta .c-package-download-count {
+  flex: none;
+  gap: 0.25rem;
+}
+
+.c-pub-card__media-meta .c-pub-card__meta time {
+  flex: none;
+  margin-inline-start: 0;
+}
+
+/* Narrow cards only change these shared measurements, not individual elements. */
 @container package-card (max-width: 13rem) {
   .c-pub-card__media-meta {
+    --package-meta-font-size: 0.625rem;
+    --package-meta-icon-size: 0.875rem;
     padding: 1.125rem 0.5rem 0.375rem;
-  }
-
-  .c-pub-card__media-meta .c-pub-card__meta {
-    gap: 0.375rem;
-    font-size: 0.625rem;
-    line-height: 1.2;
-  }
-
-  .c-pub-card__media-meta .c-pub-byline {
-    gap: 0.1875rem;
-  }
-
-  .c-pub-card__media-meta .c-pub-byline .c-pub-byline__avatar {
-    width: 1rem;
-    height: 1rem;
-    font-size: 0.5625rem;
-    line-height: 1;
-  }
-
-  .c-pub-card__media-meta .c-pub-byline strong,
-  .c-pub-card__media-meta .c-pub-card__meta time {
-    font-size: 0.625rem;
-    line-height: 1.2;
-  }
-
-  .c-pub-card__media-meta .c-package-download-count {
-    gap: 0.1875rem;
-  }
-
-  .c-pub-card__media-meta .c-package-download-count svg {
-    width: 0.75rem;
-    height: 0.75rem;
   }
 }
