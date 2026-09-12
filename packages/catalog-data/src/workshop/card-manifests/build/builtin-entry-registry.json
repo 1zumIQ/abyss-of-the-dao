@@ -3902,7 +3902,7 @@
     {
       "entryId": "daoyuan.worldbook.防全知",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.logic_review",
       "bindings": [
         {
           "coreVersions": [
@@ -6577,7 +6577,7 @@
     {
       "entryId": "daoyuan.regex.不输出思考",
       "kind": "regex",
-      "componentId": "daoyuan.logic_review",
+      "componentId": "daoyuan.regex.core",
       "bindings": [
         {
           "coreVersions": [
@@ -6627,7 +6627,7 @@
     {
       "entryId": "daoyuan.regex.美化_变量更新中",
       "kind": "regex",
-      "componentId": "daoyuan.worldbook.core.mvu",
+      "componentId": "daoyuan.regex.core",
       "bindings": [
         {
           "coreVersions": [
@@ -6647,7 +6647,7 @@
     {
       "entryId": "daoyuan.regex.不发送_去除变量更新",
       "kind": "regex",
-      "componentId": "daoyuan.worldbook.core.mvu",
+      "componentId": "daoyuan.regex.core",
       "bindings": [
         {
           "coreVersions": [
@@ -6667,7 +6667,7 @@
     {
       "entryId": "daoyuan.regex.美化_完整变量更新",
       "kind": "regex",
-      "componentId": "daoyuan.worldbook.core.mvu",
+      "componentId": "daoyuan.regex.core",
       "bindings": [
         {
           "coreVersions": [
@@ -8172,7 +8172,7 @@
     {
       "entryId": "daoyuan.worldbook.天道战斗审查",
       "kind": "worldbook",
-      "componentId": "daoyuan.worldbook.core",
+      "componentId": "daoyuan.logic_review",
       "bindings": [
         {
           "coreVersions": [

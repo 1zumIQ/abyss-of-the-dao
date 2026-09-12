@@ -12,7 +12,7 @@ afterEach(() => { mounted.splice(0).forEach((dispose) => dispose()); vi.useRealT
 function setup(initialDraft: OpeningChatDraft | null = null, initialError: string | null = null) {
   let listener: Parameters<CharacterCreatorHost['subscribe']>[0] | undefined;
   const host: CharacterCreatorHost = {
-    target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', cardManifestHash: `sha256:${'0'.repeat(64)}`, messageId: 0, swipeId: 0 },
+    target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
     initialDraft, initialError,
     saveDraft: vi.fn(), start: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), retryWithNewWorldbook: vi.fn(async () => undefined),
     pending: () => null, rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),

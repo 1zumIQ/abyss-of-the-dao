@@ -182,7 +182,6 @@ const manifest: unknown = {
           "daoyuan.worldbook.详细人物_红蝶",
           "daoyuan.worldbook.详细人物_王林",
           "daoyuan.worldbook.详细人物_楚星绾",
-          "daoyuan.worldbook.防全知",
           "daoyuan.worldbook.详细人物_灵玥",
           "daoyuan.worldbook.详细人物_上官玥",
           "daoyuan.worldbook.秘境详情_蓬莱仙岛",
@@ -319,17 +318,14 @@ const manifest: unknown = {
       {
         "id": "daoyuan.worldbook.core.mvu",
         "displayName": "MVU 数据协议",
-        "description": "MVU 变量、初始化与更新协议 Worldbook 与 Regex 条目。",
+        "description": "MVU 变量、初始化与更新协议 Worldbook 条目。",
         "required": false,
         "memberEntryIds": [
           "daoyuan.worldbook.mvu_update",
           "daoyuan.worldbook.变量列表",
           "daoyuan.worldbook.mvu_update_变量输出格式",
           "daoyuan.worldbook.mvu_update_变量输出格式强调",
-          "daoyuan.worldbook.initvar_初始",
-          "daoyuan.regex.美化_变量更新中",
-          "daoyuan.regex.不发送_去除变量更新",
-          "daoyuan.regex.美化_完整变量更新"
+          "daoyuan.worldbook.initvar_初始"
         ],
         "dependencies": {
           "daoyuan.core": ">=4.9.0 <6.0.0"
@@ -339,11 +335,11 @@ const manifest: unknown = {
       {
         "id": "daoyuan.logic_review",
         "displayName": "逻辑审查",
-        "description": "约束回复合理性并隐藏内部思考内容。",
+        "description": "约束回复合理性、战斗审查与角色认知边界。",
         "required": false,
         "memberEntryIds": [
           "daoyuan.worldbook.合理性审查",
-          "daoyuan.regex.不输出思考"
+          "daoyuan.worldbook.防全知"
         ],
         "dependencies": {
           "daoyuan.core": ">=4.9.0 <6.0.0"
@@ -412,6 +408,10 @@ const manifest: unknown = {
         "description": "除 MVU 状态栏以外的内建 Regex 条目。",
         "required": false,
         "memberEntryIds": [
+          "daoyuan.regex.美化_变量更新中",
+          "daoyuan.regex.不发送_去除变量更新",
+          "daoyuan.regex.美化_完整变量更新",
+          "daoyuan.regex.不输出思考",
           "daoyuan.regex.仅输出最后三条状态栏",
           "daoyuan.regex.xml状态栏"
         ],

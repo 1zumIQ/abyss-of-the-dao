@@ -145,13 +145,10 @@ describe('reviewed built-in entry registry', () => {
       'daoyuan.worldbook.mvu_update_变量输出格式',
       'daoyuan.worldbook.mvu_update_变量输出格式强调',
       'daoyuan.worldbook.initvar_初始',
-      'daoyuan.regex.美化_变量更新中',
-      'daoyuan.regex.不发送_去除变量更新',
-      'daoyuan.regex.美化_完整变量更新',
     ]);
     const logicReviewEntries = new Set([
       'daoyuan.worldbook.合理性审查',
-      'daoyuan.regex.不输出思考',
+      'daoyuan.worldbook.防全知',
     ]);
     const xuantianRealmEntries = new Set([
       'daoyuan.worldbook.内容控制开关_玄天界_二选一',
@@ -189,7 +186,20 @@ describe('reviewed built-in entry registry', () => {
       expect(members(coreVersion, 'daoyuan.worldbook.core.mvu'))
         .toEqual(mvuEntries);
       expect(members(coreVersion, 'daoyuan.logic_review'))
-        .toEqual(logicReviewEntries);
+        .toEqual(new Set([
+          ...logicReviewEntries,
+          ...(coreVersion === '5.4.0' || coreVersion === '5.4.2'
+            ? ['daoyuan.worldbook.天道战斗审查']
+            : []),
+        ]));
+      for (const entryId of [
+        'daoyuan.regex.美化_变量更新中',
+        'daoyuan.regex.不发送_去除变量更新',
+        'daoyuan.regex.美化_完整变量更新',
+        'daoyuan.regex.不输出思考',
+      ]) {
+        expect(members(coreVersion, 'daoyuan.regex.core').has(entryId)).toBe(true);
+      }
       expect(members(coreVersion, 'daoyuan.realm.xuantian'))
         .toEqual(new Set([
           ...xuantianRealmEntries,
