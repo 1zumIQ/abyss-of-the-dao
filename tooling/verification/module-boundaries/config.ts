@@ -4013,6 +4013,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'ui.select', to: 'ui.select-control-styles' },
   { from: 'ui.topbar', to: 'ui.popover' },
   { from: 'ui.topbar', to: 'ui.cn' },
+  { from: 'ui.topbar', to: 'ui.grid-reflow' },
   { from: 'catalog.gallery.client', to: 'ui.topbar' },
   { from: 'catalog.gallery.client', to: 'ui.grid-reflow' },
   { from: 'catalog.gallery.client', to: 'ui.page-scroll-progress' },

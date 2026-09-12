@@ -1,5 +1,10 @@
 let activeTransition: ViewTransition | undefined;
 
+/** Layout-driven scroll corrections are not user scroll intent. */
+export function isGridReflowActive(): boolean {
+  return activeTransition !== undefined;
+}
+
 /** Stable CSS identifiers let cards retain their identity across regrouped rows. */
 export function gridItemTransitionName(scope: string, key: string): string {
   return `${scope}-${Array.from(key, (character) => character.codePointAt(0)!.toString(36)).join('-')}`;
