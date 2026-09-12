@@ -20,9 +20,9 @@ type HostEvent = { type: 'target-changed' | 'storage-conflict' | 'progress'; mes
 const locksKey = Symbol.for('daoyuan.opening.inflight.v1');
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 function sameOpeningBaseline(a: OpeningCapture, b: OpeningCapture): boolean {
-  const aMetadata = { ...a.metadata }; delete aMetadata.world_info;
-  const bMetadata = { ...b.metadata }; delete bMetadata.world_info;
-  return jsonEqual(a.target, b.target) && jsonEqual(a.message, b.message) && jsonEqual(aMetadata, bMetadata);
+  // Generation updates live host metadata (for example timedWorldInfo). We only
+  // own the initial message; its identity and contents must remain unchanged.
+  return jsonEqual(a.target, b.target) && jsonEqual(a.message, b.message);
 }
 
 function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'>): void {
@@ -200,7 +200,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     map.set(key, pending); return pending;
   };
   const requireBaseline = ({ pending, message }: PendingCommit, capture: OpeningCapture) => {
-    if (!jsonEqual(capture.target, pending.target)
+    if (capture.messageCount !== 1 || !jsonEqual(capture.target, pending.target)
       || !jsonEqual(capture.message, pending.baseline.message) && !isCommittedMessage(capture.message, message)) {
       throw new Error('目标聊天消息已被外部修改，请保留当前记录并检查。');
     }
@@ -229,6 +229,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     }
     const write = { pending, message: createCommittedMessage(pending) };
     operationGuard = { kind: 'committing', write };
+    requireBaseline(write, server);
     requireInitial({ target: pending.target, message: pending.baseline.message });
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new Error('待提交开局内容无法验证，请保留原文并更新创建器。');
@@ -338,7 +339,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       const old = currentDraft?.pending;
       if (!old) throw new Error('当前聊天没有待提交开局。');
       const server = await bounded((signal) => adapter.readChat(old.target, signal));
-      if (!jsonEqual(server.message, old.baseline.message)
+      if (server.messageCount !== 1 || !jsonEqual(server.message, old.baseline.message)
         || !jsonEqual(adapter.capture().message, old.baseline.message)) {
         throw new Error('原聊天消息已改变，请继续检查同一开局，不能更换目标书。');
       }

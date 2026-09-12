@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { appendFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { FIRST_TEXT, prepareTavernFixture, seedTavernFixture } from './fixture';
+import { FIRST_TEXT, OPENING_TAVERN_PORT, prepareTavernFixture, seedTavernFixture } from './fixture';
 
 const dependencies = process.env.OPENING_TAVERN_NODE_MODULES;
 if (!dependencies) throw new Error('Set OPENING_TAVERN_NODE_MODULES to the verified SillyTavern 1.18.0 node_modules.');
@@ -41,7 +41,7 @@ const fixture = await prepareTavernFixture(dependencies, `http://127.0.0.1:${mod
 modelState.requestLog = path.join(fixture.root, 'model-requests.jsonl');
 if (process.env.OPENING_REGEX_HTML) await seedTavernFixture(fixture, await readFile(process.env.OPENING_REGEX_HTML, 'utf8'));
 const child = spawn(process.execPath, ['server.js', '--configPath', fixture.config, '--dataRoot', fixture.data,
-  '--port', '18765', '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: fixture.runtime, stdio: ['ignore', 'pipe', 'pipe'] });
+  '--port', String(OPENING_TAVERN_PORT), '--listen', 'false', '--browserLaunchEnabled', 'false'], { cwd: fixture.runtime, stdio: ['ignore', 'pipe', 'pipe'] });
 child.stdout?.on('data', (chunk) => { process.stdout.write(chunk); });
 child.stderr?.on('data', (chunk) => { process.stderr.write(chunk); });
 console.log(JSON.stringify({ fixture: path.join(fixture.root, 'fixture.json'), url: fixture.url, modelUrl: fixture.modelUrl, pid: child.pid }));

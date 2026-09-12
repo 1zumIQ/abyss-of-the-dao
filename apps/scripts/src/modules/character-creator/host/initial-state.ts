@@ -5,7 +5,7 @@ import {
   type OpeningDraft,
 } from '@daoyuan/catalog/opening/rules';
 
-// v52/v53 share this ZOD initialization. Only absent default fields normalize;
+// Supported core versions share this verified ZOD initialization. Only absent default fields normalize;
 // coercions, unknown fields and progressed values are never accepted as a new chat.
 export function createUnstartedStatData() {
   const craft = () => ({ 阶级: '未入门', 熟练度: 0, 成功率: 0, 次数: 0 });

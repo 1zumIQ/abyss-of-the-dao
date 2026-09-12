@@ -34,6 +34,7 @@
     "./embed/ui/modal-bridge": "./src/embed/ui/modal-bridge/index.tsx",
     "./embed/protocol/workshop-crypto": "./src/embed/protocol/workshop-crypto.ts",
     "./embed/protocol/workshop-tavern": "./src/embed/protocol/workshop-tavern.ts",
+    "./embed/protocol/workshop-tavern-read-limits": "./src/embed/protocol/workshop-tavern-read-limits.ts",
     "./embed/protocol/workshop-registry-authority": "./src/embed/protocol/workshop-registry-authority.ts",
     "./embed/protocol/workshop-entry-index": "./src/embed/protocol/workshop-entry-index.ts",
     "./embed/protocol/workshop-package-tags": "./src/embed/protocol/workshop-package-tags.ts",

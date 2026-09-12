@@ -112,6 +112,22 @@ describe('original random behavior', () => {
     draft.random.candidates = [{ fortune: { name: 'MOD 气运', description: '玩家内容' }, kind: 'normal', isTrue: false }];
     expect(validateOpeningRandomState('5.3.0', draft).some((issue) => issue.reason.includes('非当前角色卡'))).toBe(true);
   });
+  it.each(['cheat', 'customSelection', 'spiritRootRolls'] as const)('reports the %s rule once when composing start and pool validation', (field) => {
+    const draft = drawOpeningSpiritRoot(createOpeningDraft('hard'), '5.3.0', () => 0);
+    draft.protagonist.name = '林青';
+    if (field === 'spiritRootRolls') draft.random.spiritRootRolls = 4;
+    else draft.random[field] = true;
+    const issues = [...validateOpeningStart(draft), ...validateOpeningRandomState('5.3.0', draft)];
+    expect(issues.filter((issue) => issue.field === `random.${field}`)).toHaveLength(1);
+  });
+  it('rejects a hard-mode locked true fortune before consuming another draw', () => {
+    const draft = createOpeningDraft('hard');
+    const fortune = getOpeningBuiltinData('5.3.0').trueFortunePresets[0]!;
+    const locked = { fortune: { name: fortune.name, description: fortune.desc }, kind: 'normal' as const, isTrue: true };
+    draft.random.candidates = [locked]; draft.random.selected = [locked]; draft.random.fortuneRolls = 1;
+    expect(() => drawOpeningFortunes(draft, '5.3.0')).toThrow('真气运');
+    expect(draft.random.fortuneRolls).toBe(1);
+  });
   it('does not grant a never-reachable true-pool index the status of a random result', () => {
     const data = getOpeningBuiltinData('5.3.0');
     const fortune = data.trueFortunePresets[data.restrictedFortunePresets.length + 1]!;

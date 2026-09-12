@@ -293,3 +293,40 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   await writeEvidence(info, 'recovered-readback.json', { beforeChat, rejectedBook, orphan, chat });
   await page.screenshot({ path: info.outputPath('recovered-opening.png') });
 });
+
+
+test('native timed worldbook metadata can change while generating the opening', async ({ page }, info) => {
+  const descriptor = fixture.cards.find((card) => card.version === '5.3.0')!;
+  const chatName = 'opening-timed-metadata';
+  await prepareCard(page, descriptor.avatar, descriptor.primaryWorldbook, chatName);
+  const worldbook = object.parse(await post(page.request, '/api/worldinfo/get', { name: descriptor.primaryWorldbook }));
+  const entries = z.record(z.string(), object).parse(worldbook.entries);
+  entries['100000'] = { uid: 100000, comment: 'E2E 计时条目', content: '开局期间保持激活。',
+    constant: true, disable: false, selective: false, key: [], keysecondary: [], position: 0, depth: 4,
+    order: 100, sticky: 2, cooldown: 0, delay: 0, probability: 100, useProbability: true,
+    excludeRecursion: true, preventRecursion: true };
+  await page.evaluate<void, { name: string; worldbook: unknown }>(async ({ name, worldbook }) => {
+    const wi: { saveWorldInfo(name: string, data: unknown, immediate: boolean): Promise<void> } =
+      await import(new URL('/scripts/world-info.js', location.href).href);
+    await wi.saveWorldInfo(name, worldbook, true);
+    const global = window as unknown as { SillyTavern: { getContext(): {
+      chatMetadata: Record<string, unknown>; saveChat(): Promise<void>;
+    } } };
+    const context = global.SillyTavern.getContext();
+    context.chatMetadata.timedWorldInfo = { sticky: {}, cooldown: {} };
+    await context.saveChat();
+  }, { name: descriptor.primaryWorldbook, worldbook: { ...worldbook, entries } });
+  const creator = await creatorFrame(page);
+  await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
+  await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
+  await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
+  await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
+  await expect(page.getByText(FIRST_TEXT, { exact: true }).filter({ visible: true })).toBeVisible();
+  const chat = z.array(object).parse(await post(page.request, '/api/chats/get', {
+    ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar,
+  }));
+  const timed = object.parse(object.parse(chat[0]?.chat_metadata).timedWorldInfo);
+  expect(Object.keys(object.parse(timed.sticky)).length).toBeGreaterThan(0);
+  expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();
+  await writeEvidence(info, 'native-timed-metadata.json', chat);
+});

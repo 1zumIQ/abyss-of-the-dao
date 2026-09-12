@@ -1,3 +1,4 @@
+import { WORKSHOP_TAVERN_READ_LIMITS } from './workshop-tavern-read-limits';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -19,6 +20,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
 } from './workshop-registry-authority';
 
+export { WORKSHOP_TAVERN_READ_LIMITS } from './workshop-tavern-read-limits';
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This published v1 protocol is a compatibility boundary shared by the
@@ -51,17 +53,6 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   snapshotBytes: 16 * 1_024 * 1_024,
   text: 1_024 * 1_024,
   worldbooks: 256,
-} as const);
-
-/** Host observations have their own capacity; durable and write budgets stay unchanged. */
-export const WORKSHOP_TAVERN_READ_LIMITS = Object.freeze({
-  snapshotBytes: 64 * 1_024 * 1_024,
-  entries: 16_384,
-  text: 4 * 1_024 * 1_024,
-  worldbooks: 1_024,
-  worldbookNames: 16_384,
-  keywords: 1_024,
-  keyword: 16_384,
 } as const);
 
 export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 30_000;

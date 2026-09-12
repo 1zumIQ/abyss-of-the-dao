@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/catalog-data/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
+import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern-read-limits';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-http';
 import { jsonObjectSchema, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
@@ -15,7 +16,7 @@ export const worldbookSchema = z.object({
 export type OpeningWorldbook = z.infer<typeof worldbookSchema>;
 export type OpeningMessage = z.infer<typeof openingMessageSchema>;
 export type OpeningCapture = {
-  target: OpeningTarget; message: OpeningMessage;
+  target: OpeningTarget; message: OpeningMessage; messageCount: number;
   metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null;
 };
 
@@ -83,9 +84,9 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       const supported = OPENING_CORE_VERSIONS.map((version) => `v${formatCardCoreVersionLabel(version)}`).join('／');
       throw new Error(`仅支持已核对的道渊 ${supported} 备用开局，请使用受支持角色卡。`);
     }
-    const chat = z.array(openingMessageSchema).parse(openingMemoryJsonSchema.parse(context.chat));
-    const message = chat[0];
-    if (!message) throw new Error('当前聊天尚无初始楼层。');
+    const chat = z.array(z.unknown()).parse(context.chat);
+    if (!chat.length) throw new Error('当前聊天尚无初始楼层。');
+    const message = openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[0]));
     const chatId = z.string().parse(functionSchema.parse(context.getCurrentChatId).call(context));
     if (chatId !== character.chat) throw new Error('当前聊天身份不一致，请重新载入。');
     return openingTargetSchema.parse({ avatar: character.avatar, chatId, characterName: character.name,
@@ -102,21 +103,22 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     }
     const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
-    return { target, message, metadata, worldbookName };
+    return { target, message, messageCount: 1, metadata, worldbookName };
   };
   const readChat = async (target: OpeningTarget, signal: AbortSignal): Promise<OpeningCapture> => {
     const raw = await postTavernJson(sourceWindow, getContext(), '/api/chats/get', {
       ch_name: target.characterName, file_name: target.chatId, avatar_url: target.avatar,
     }, signal);
-    const list = z.array(z.unknown()).length(2).parse(raw);
+    const list = z.array(z.unknown()).min(2).parse(raw);
     const header = chatHeaderSchema.parse(list[0]);
     const metadata = persistedChatMetadata(header.chat_metadata);
     const message = openingMessageSchema.parse(list[1]);
     if (message.is_user || message.is_system || (message.swipe_id ?? 0) !== target.swipeId) throw new Error('服务端聊天目标已改变。');
-    return { target, message, metadata, worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
+    return { target, message, messageCount: list.length - 1, metadata,
+      worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
   };
   const readWorldbook = async (name: string, signal: AbortSignal): Promise<OpeningWorldbook | null> => {
-    const settings = z.object({ world_names: z.array(z.string()).max(4096) }).parse(
+    const settings = z.object({ world_names: z.array(z.string()).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames) }).parse(
       await postTavernJson(sourceWindow, getContext(), '/api/settings/get', {}, signal));
     if (!settings.world_names.includes(name)) return null;
     return worldbookSchema.parse(await postTavernJson(sourceWindow, getContext(), '/api/worldinfo/get', { name }, signal));

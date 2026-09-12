@@ -9,6 +9,7 @@ import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
+export const OPENING_TAVERN_PORT = 18765;
 const cards = OPENING_CORE_VERSIONS.map((version) => {
   const label = formatCardCoreVersionLabel(version);
   return { version, avatar: `opening-v${label.replaceAll('.', '')}.png`,
@@ -17,7 +18,7 @@ const cards = OPENING_CORE_VERSIONS.map((version) => {
 export const fixtureManifestSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
-  url: z.literal('http://127.0.0.1:18765'), modelUrl: z.url().refine((value) => {
+  url: z.literal(`http://127.0.0.1:${OPENING_TAVERN_PORT}`), modelUrl: z.url().refine((value) => {
     const url = new URL(value); return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/v1';
   }), instanceId: z.uuid(),
   cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.string().regex(/^opening-v\d+\.png$/u),
@@ -36,7 +37,7 @@ export async function loadFixtureManifest(manifestPath: string): Promise<Fixture
   return fixture;
 }
 
-export async function prepareTavernFixture(dependencies: string, modelUrl: string, port = 18765): Promise<FixtureManifest> {
+export async function prepareTavernFixture(dependencies: string, modelUrl: string): Promise<FixtureManifest> {
   const source = path.resolve(process.env.OPENING_TAVERN_SOURCE ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
   const pkg = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')));
   const dependencyOwner = z.object({ version: z.string() }).parse(JSON.parse(await readFile(path.join(dependencies, '../package.json'), 'utf8')));
@@ -60,7 +61,7 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   await writeFile(path.join(user, 'extensions/JS-Slash-Runner/manifest.json'), JSON.stringify(helperManifest));
   const config = path.join(root, 'config.yaml');
   await writeFile(config, JSON.stringify({
-    dataRoot: data, port, listen: false, protocol: { ipv4: true, ipv6: false },
+    dataRoot: data, port: OPENING_TAVERN_PORT, listen: false, protocol: { ipv4: true, ipv6: false },
     browserLaunch: { enabled: false }, enableUserAccounts: false, enableServerPlugins: false,
     extensions: { enabled: true, autoUpdate: false, models: { autoDownload: false } },
     requestProxy: { enabled: false }, thumbnails: { enabled: false },
@@ -78,7 +79,7 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   };
   await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
   const fixture = fixtureManifestSchema.parse({ kind: 'daoyuan-opening-isolated-tavern', root, runtime, data, config,
-    url: `http://127.0.0.1:${port}`, modelUrl, instanceId: randomUUID(), cards,
+    url: `http://127.0.0.1:${OPENING_TAVERN_PORT}`, modelUrl, instanceId: randomUUID(), cards,
     sharedWorldbook: '开局 E2E 共享原书', externalScriptUrls: [
       'https://fastly.jsdelivr.net/gh/MagicalAstrogy/MagVarUpdate/artifact/bundle.js',
       'https://testingcf.jsdelivr.net/gh/NLKASHEI/MVU-offline@v1.0.2/mvu_bundle_full.js',
@@ -121,7 +122,7 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
     await writeFile(path.join(user, 'characters', descriptor.avatar), writeCard(image, JSON.stringify(card)));
     const directory = path.join(user, 'chats', descriptor.avatar.replace(/\.png$/u, ''));
     await mkdir(directory, { recursive: true });
-    for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery']) {
+    for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery', 'opening-timed-metadata']) {
       const header = { user_name: 'unused', character_name: 'unused', chat_metadata: { integrity: randomUUID(), world_info: fixture.sharedWorldbook } };
       const extra = { e2e_preserved: '保留消息扩展' };
       const message = { name: descriptor.name, is_user: false, is_system: false, send_date: '2026-09-06T00:00:00.000Z',
