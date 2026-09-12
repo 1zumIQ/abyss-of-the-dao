@@ -6,4 +6,4 @@ if (!manifest || !html) throw new Error('Usage: seed-fixture.ts <isolated fixtur
 const fixture = await loadFixtureManifest(manifest);
 const raw = await readFile(html, 'utf8');
 await seedTavernFixture(fixture, html.endsWith('.json') ? z.record(z.string(), z.json()).parse(JSON.parse(raw)) : raw);
-console.log(`Seeded v52/v53 cards in ${fixture.root}. Reload the isolated Tavern to discover them.`);
+console.log(`Seeded ${fixture.cards.map((card) => card.version).join(', ')} cards in ${fixture.root}. Reload the isolated Tavern to discover them.`);

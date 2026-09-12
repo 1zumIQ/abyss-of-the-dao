@@ -4,19 +4,24 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
+const cards = OPENING_CORE_VERSIONS.map((version) => {
+  const label = formatCardCoreVersionLabel(version);
+  return { version, avatar: `opening-v${label.replaceAll('.', '')}.png`,
+    name: `《道渊》v${label}`, primaryWorldbook: `道渊原书 v${label.replaceAll('.', '')} E2E` };
+});
 export const fixtureManifestSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
   url: z.literal('http://127.0.0.1:18765'), modelUrl: z.url().refine((value) => {
     const url = new URL(value); return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/v1';
   }), instanceId: z.uuid(),
-  cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.enum(['opening-v52.png', 'opening-v53.png']),
-    name: z.enum(['《道渊》v5.2', '《道渊》v5.3']), primaryWorldbook: z.enum(['道渊原书 v52 E2E', '道渊原书 v53 E2E']) })).length(2),
+  cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.string().regex(/^opening-v\d+\.png$/u),
+    name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
   sharedWorldbook: z.literal('开局 E2E 共享原书'), externalScriptUrls: z.array(z.url()),
 });
 export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
@@ -32,7 +37,7 @@ export async function loadFixtureManifest(manifestPath: string): Promise<Fixture
 }
 
 export async function prepareTavernFixture(dependencies: string, modelUrl: string, port = 18765): Promise<FixtureManifest> {
-  const source = path.join(repositoryRoot, 'third-party/SillyTavern');
+  const source = path.resolve(process.env.OPENING_TAVERN_SOURCE ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
   const pkg = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')));
   const dependencyOwner = z.object({ version: z.string() }).parse(JSON.parse(await readFile(path.join(dependencies, '../package.json'), 'utf8')));
   if (pkg.version !== '1.18.0' || dependencyOwner.version !== pkg.version) throw new Error('Expected the verified SillyTavern 1.18.0 dependency installation.');
@@ -60,10 +65,6 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
     extensions: { enabled: true, autoUpdate: false, models: { autoDownload: false } },
     requestProxy: { enabled: false }, thumbnails: { enabled: false },
   }, null, 2));
-  const cards = [
-    { version: '5.2.0', avatar: 'opening-v52.png', name: '《道渊》v5.2', primaryWorldbook: '道渊原书 v52 E2E' },
-    { version: '5.3.0', avatar: 'opening-v53.png', name: '《道渊》v5.3', primaryWorldbook: '道渊原书 v53 E2E' },
-  ] as const;
   const settings = object.parse(JSON.parse(await readFile(path.join(source, 'default/content/settings.json'), 'utf8')));
   settings.firstRun = false; settings.main_api = 'openai'; settings.username = '开局验证';
   settings.power_user = { ...object.parse(settings.power_user), world_import_dialog: false };

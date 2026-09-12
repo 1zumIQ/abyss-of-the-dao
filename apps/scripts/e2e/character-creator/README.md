@@ -1,15 +1,19 @@
 # Isolated real Tavern acceptance
 
-This suite runs the checked-in SillyTavern 1.18.0 server and the checked-in
-JS-Slash-Runner 4.9.3 distribution. It does not replace `window.SillyTavern`,
+This suite runs a SillyTavern 1.18.0 server and the checked-in
+JS-Slash-Runner distribution. It does not replace `window.SillyTavern`,
 `TavernHelper`, `Mvu`, `fetch`, message writes, or worldbook writes. Playwright is
 an automatic test runner here; it is distinct from a separate CUA visual review.
 
 Use commands from `apps/scripts`. Supply an existing, matching SillyTavern 1.18.0
 `node_modules` installation. Only dependencies are linked; no existing Tavern
 configuration, users, chats, cards, secrets, backups, or extensions are copied.
+When this checkout does not contain `third-party/SillyTavern`, set
+`OPENING_TAVERN_SOURCE` to a local SillyTavern 1.18.0 source checkout. The fixture
+copies only program files and default settings from it and verifies its version.
 
 ```sh
+OPENING_TAVERN_SOURCE=/absolute/path/to/SillyTavern \
 OPENING_TAVERN_NODE_MODULES=/absolute/path/to/SillyTavern/node_modules \
   ./node_modules/.bin/tsx e2e/character-creator/serve-fixture.ts
 ```
@@ -53,7 +57,8 @@ local model stub serves both ordinary and streaming completion responses and
 records requests under the temporary fixture root; generation still crosses the
 real helper and Tavern backend APIs.
 
-The matrix exercises v52/v53 fixed and generated openings. Each case uses the
+The fixture and matrix both use `OPENING_CORE_VERSIONS`; every supported version
+gets fixed and generated opening cases (currently v5.2, v5.3, v5.4 and v5.4.2). Each case uses the
 actual compiled Regex and visible editor controls, independently reads
 `/api/chats/get` and `/api/worldinfo/get`, verifies source-book and control-chat
 preservation, waits for the native chat refresh, checks the active chat identity,
