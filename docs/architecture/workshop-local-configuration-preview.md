@@ -521,6 +521,13 @@ canonical bytes 并在 Worker 内重新接受，随后拥有本地原始
 内部 consumer 导航复用已经建立的 Worker；authoring、review 和 admin 路由
 不在该 provider 下，不得获得 LocalSnapshot 或用户调整。
 
+浏览器 `WorkshopPreviewSession` 在 Worker state/progress/expiry 输入处完成版本化
+解码和递归冻结。此后本地 checking/incomplete 转换复用已验证的不可变 projection/card，
+只新建并冻结 analysis 与顶层 state，不重复完整 Schema、投影交叉引用检查或整树冻结。
+初始／终止状态和跨线程详情响应继续保留原验证；新 Worker 结果仍完整验证后替换状态。
+这项同进程复用不改变通知、只读、取消、过期或历史 wire 兼容语义，详见
+[本地状态转换决策](../decisions/2026-09-13-preview-session-local-state-transitions.md)。
+
 公开 Server Component 仍可从服务端 RegistrySnapshot 输出首屏只读投影；
 `RegistrySession` 验签完成后，浏览器从同一固定 Index 生成目录、筛选与
 Package/Release 详情的有界 view model，替换首屏交互投影。不得把服务端

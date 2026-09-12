@@ -316,16 +316,16 @@ function createEndedState(): WorkshopPreviewWorkerViewState {
 function checkingState(
   current: WorkshopPreviewWorkerViewState,
 ): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return Object.freeze({
     ...current,
-    analysis: {
+    analysis: Object.freeze({
       ...current.analysis,
       status: 'checking',
       verdict: null,
       reason: 'checking',
-    },
+    }),
     packageIntentDirection: null,
-  }));
+  } satisfies WorkshopPreviewWorkerViewState);
 }
 
 function shouldReconcileAfterImport(
@@ -346,16 +346,16 @@ function incompleteState(
   failure: WorkshopPreviewWorkerFailure,
 ): WorkshopPreviewWorkerViewState {
   const expired = failure.category === 'lifecycle';
-  return freezeTree(workshopPreviewWorkerCurrentViewStateSchema.parse({
+  return Object.freeze({
     ...current,
-    analysis: {
+    analysis: Object.freeze({
       status: 'no-verdict',
       verdict: null,
       reason: expired ? 'snapshot-expired' : 'check-incomplete',
-    },
+    }),
     readOnly: expired || current.readOnly,
     packageIntentDirection: null,
-  }));
+  } satisfies WorkshopPreviewWorkerViewState);
 }
 
 function workerFailureFromErrorCode(
