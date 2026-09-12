@@ -17,6 +17,7 @@ import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useDirectoryCollection } from './use-directory-collection';
+import { useDirectoryEntrySearch, DirectoryEntrySearchStatus } from './use-directory-entry-search';
 
 export function ConsumerDirectoryPage({
   actionSlots,
@@ -32,25 +33,28 @@ export function ConsumerDirectoryPage({
   } = actionSlots;
   const {
     query,
-    isDefault,
     setCursor,
     setQuery,
     setTag,
     setType,
   } = useDirectoryQueryState();
+  const { type, tag } = query;
+  // Legacy search cursors describe metadata-only results, not the expanded entry search.
+  const cursor = query.query === null ? query.cursor : null;
   const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
-    query: packageListQueryCodec.encode({ ...query, limit: 60 }),
-  }), [query]);
-  const routeKey = workshopDirectoryPath(query);
+    query: packageListQueryCodec.encode({ cursor, type, tag, query: null, limit: 60 }),
+  }), [cursor, tag, type]);
+  const routeKey = workshopDirectoryPath({ ...query, cursor, query: null });
   const pinned = usePinnedDirectoryProjection({
-    initialProjection: isDefault ? initialProjection : null,
+    initialProjection: cursor === null && type === 'all' && tag === null ? initialProjection : null,
     query: registryQuery,
     routeKey,
   });
   const result = pinned.projection;
   const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['latest', 'downloads'] as const).withDefault('latest'));
   const collection = useDirectoryCollection(result, registryQuery);
+  const entrySearch = useDirectoryEntrySearch(collection.items, query.query);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null;
 
   return (
@@ -77,11 +81,14 @@ export function ConsumerDirectoryPage({
           </button> : null}
         </div>
       ) : (
+      <>
+      <DirectoryEntrySearchStatus search={entrySearch} />
       <ConsumerPackageDirectory
-        items={collection.items}
+        items={entrySearch.items}
         sortable
         sort={sort}
         onSortChange={(value) => { if (value === 'downloads') setCursor(null); void setSort(value); }}
+        emptyPending={entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
         layout="gallery"
         headingActions={<DirectoryTypeFilters query={query} setType={setType} />}
@@ -104,6 +111,7 @@ export function ConsumerDirectoryPage({
           />
         )}
       />
+      </>
       )}
       <span aria-atomic="true" aria-live="polite" className="sr-only">
         {`${collection.items.length} 项目录结果已加载`}

@@ -414,7 +414,7 @@ export function SortModeControl({
         variant="outline"
         size="sm"
         spacing={0}
-        className="c-filter-panel__sort-control"
+        className="c-filter-panel__sort-control c-icon-segment"
         aria-label="人物排序方式"
         data-sort-mode={mode}
         data-ranking-state={rankingState}
@@ -433,7 +433,7 @@ export function SortModeControl({
               key={option.value}
               value={option.value}
               className={cn(
-                'c-filter-panel__sort-option',
+                'c-filter-panel__sort-option c-icon-segment__option',
                 isWeekly && rankingState === 'failed' && 'is-unavailable',
               )}
               aria-label={option.label}

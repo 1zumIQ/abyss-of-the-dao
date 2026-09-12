@@ -30,6 +30,7 @@ const lifecycle = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(),
   usePathname: () => '/workshop/configurations',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock('@/modules/authoring/ui/state/workshop-history-tracker', () => ({

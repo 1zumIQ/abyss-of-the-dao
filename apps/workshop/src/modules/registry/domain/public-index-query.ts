@@ -998,19 +998,20 @@ function compareDirectoryCandidates(left: DirectoryCandidate, right: DirectoryCa
     : compareBinaryText(left.package.packageId, right.package.packageId);
 }
 
+/** Shared metadata matching for the signed index and browser entry-search results. */
+export function publicPackageMatchesQuery(item: PublicPackageListItemV1, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  return [item.packageId, item.latestRelease.displayName, item.latestRelease.summary, item.publisher?.currentDisplayName]
+    .some((value) => value?.toLowerCase().includes(needle) === true);
+}
+
 function directoryCandidateMatchesQuery(
   candidate: DirectoryCandidate,
   query: string | null,
 ): boolean {
   if (query === null) return true;
-  const normalizedQuery = query.toLowerCase();
-  const publisher = candidate.package.publisher;
-  return [
-    candidate.package.packageId,
-    candidate.latestRelease.displayName,
-    candidate.latestRelease.summary,
-    publisher?.currentDisplayName,
-  ].some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
+  return publicPackageMatchesQuery(candidate.item, query);
+
 }
 
 const WORKSHOP_REGISTRY_SEARCH_MATCH_TIER = Object.freeze({

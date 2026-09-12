@@ -1959,17 +1959,18 @@ a.c-pub-byline:hover strong {
   }
 
   .c-pub-hero {
-    grid-template-areas:
-      "heading actions"
-      "meta meta";
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 23rem);
-    column-gap: clamp(var(--space-10), 6vw, var(--space-16));
+    grid-template-areas: "heading heading" "meta actions";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+    padding-block: 1.25rem;
   }
 
   .c-pub-hero__actions {
-    inline-size: 100%;
-    padding-inline-start: clamp(var(--space-6), 3vw, var(--space-10));
-    border-inline-start: 0.0625rem solid var(--line);
+    inline-size: max-content;
+    max-inline-size: 28rem;
+    padding: 0;
+    border: 0;
+    align-self: center;
   }
 
   .c-pub-release__layout {
@@ -2013,4 +2014,10 @@ a.c-pub-byline:hover strong {
   .c-pub-history__item {
     transition: none;
   }
+}
+
+@media (min-width: 64rem) {
+  .c-pub-hero__meta { border: 0; padding-block-start: 0; }
+  .c-pub-hero__actions .c-pub-release-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .c-pub-hero__actions .c-pub-action-status { margin: 0; }
 }

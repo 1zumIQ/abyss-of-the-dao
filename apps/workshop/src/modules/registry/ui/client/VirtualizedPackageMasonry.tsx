@@ -47,7 +47,8 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
       if (width <= 0) return;
       const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const minimumWidth = (Number.parseFloat(style.getPropertyValue('--directory-card-min')) || 15) * rootFontSize;
-      const columns = Math.max(1, Math.floor((width + gap) / (minimumWidth + gap)));
+      const fixedColumns = Number.parseInt(style.getPropertyValue('--directory-columns'), 10);
+      const columns = fixedColumns > 0 ? fixedColumns : Math.max(1, Math.floor((width + gap) / (minimumWidth + gap)));
       const next: MasonryMetrics = {
         columns,
         columnWidth: (width - gap * (columns - 1)) / columns,

@@ -66,7 +66,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     const connect = vi.fn(() => cleanup);
     const session = {
       consumerRegistry: { query: vi.fn() },
-      releaseContent: { open: vi.fn(), query: vi.fn() },
+      releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
       getSnapshot: () => snapshot,
       getServerSnapshot: () => snapshot,
       subscribe(listener: () => void) {
@@ -141,7 +141,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     });
     const session = {
       consumerRegistry: { query: vi.fn() },
-      releaseContent: { open: vi.fn(), query: vi.fn() },
+      releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
       getSnapshot: () => snapshot,
       getServerSnapshot: () => snapshot,
       subscribe: () => () => undefined,
@@ -196,7 +196,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       const connect = connects[index] ?? connects[1];
       return {
         consumerRegistry: { query: vi.fn() },
-        releaseContent: { open: vi.fn(), query: vi.fn() },
+        releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
         getSnapshot: () => snapshot,
         getServerSnapshot: () => snapshot,
         subscribe: () => () => undefined,
@@ -265,7 +265,7 @@ it('publishes a changed failure identity even when the failure status and reason
   const listeners = new Set<() => void>();
   const session: WorkshopConsumerRegistrySessionPort = {
     consumerRegistry: { query: vi.fn() },
-    releaseContent: { open: vi.fn(), query: vi.fn() },
+    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     getSnapshot: () => snapshot,
     getServerSnapshot: () => snapshot,
     subscribe: (listener) => {

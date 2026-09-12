@@ -15,6 +15,7 @@ import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { useDirectoryCollection } from './use-directory-collection';
+import { useDirectoryEntrySearch, DirectoryEntrySearchStatus } from './use-directory-entry-search';
 
 type ConsumerPublisherPageProps = Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
@@ -26,12 +27,13 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
   const { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus } = actionSlots;
   const { query, setQuery, setTag, setType, setCursor } = useDirectoryQueryState();
   const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['latest', 'downloads'] as const).withDefault('latest'));
+  const cursor = query.query === null ? query.cursor : null;
   const registryQuery = useMemo(() => ({
     kind: 'publisher' as const, publisherId,
-    query: publisherPackageListQueryCodec.encode({ cursor: query.cursor, limit: 60, query: query.query }),
-  }), [publisherId, query.cursor, query.query]);
+    query: publisherPackageListQueryCodec.encode({ cursor, limit: 60, query: null }),
+  }), [publisherId, cursor]);
   const pinned = usePinnedPublisherProjection({
-    initialProjection: query.cursor === null && query.query === null ? initialProjection : null,
+    initialProjection: cursor === null ? initialProjection : null,
     query: registryQuery,
     routeKey: `publisher:${publisherId}?${JSON.stringify(registryQuery.query.data)}`,
   });
@@ -41,6 +43,7 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     (query.type === 'all' || item.type === query.type)
     && (query.tag === null || item.latestRelease.tags.includes(query.tag))
   )), [collection.items, query.tag, query.type]);
+  const entrySearch = useDirectoryEntrySearch(items, query.query);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null;
 
   return <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
@@ -54,8 +57,10 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
-      <ConsumerPackageDirectory items={items} layout="gallery" sortable sort={sort}
+      <DirectoryEntrySearchStatus search={entrySearch} />
+      <ConsumerPackageDirectory items={entrySearch.items} layout="gallery" sortable sort={sort}
         onSortChange={(value) => { if (value === 'downloads') setCursor(null); void setSort(value); }}
+        emptyPending={entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
         headingActions={<DirectoryTypeFilters query={query} setType={setType} />}
         title="公开作品" titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters}

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { decodeReleaseDocumentWire } from './release-document';
 import {
+  releaseDocumentMatchesEntryQuery,
   consumerReleaseAssetPageCodec,
   consumerReleaseContentCodec,
   consumerReleaseEntryDetailPageCodec,
@@ -246,6 +247,22 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(keys).not.toContain('completeArtifactUrl');
     expect(keys).not.toContain('signingKeyId');
     expect(keys).not.toContain('provider');
+  });
+
+  it('matches character labels and primary/secondary keywords without searching injected bodies', () => {
+    const current = fixture();
+    const id = entryId(1);
+    const document = decodeReleaseDocumentWire({ ...current.document,
+      entries: { [id]: { type: 'character', defaultEnabled: true, content: {
+        displayName: '隐月', worldbook: worldbookContent(11, 'Invisible injected body'), images: [],
+      } } },
+      ordering: { ...current.document.ordering, worldbookOrder: [id], regexOrder: [] },
+    });
+    for (const text of ['隐月', '道源', 'TAVERN', 'secondary scope']) {
+      expect(releaseDocumentMatchesEntryQuery(document, text)).toBe(true);
+    }
+    expect(releaseDocumentMatchesEntryQuery(document, 'Invisible injected body')).toBe(false);
+    expect(releaseDocumentMatchesEntryQuery(document, '   ')).toBe(false);
   });
 
   it('projects entry display labels from verified content', () => {

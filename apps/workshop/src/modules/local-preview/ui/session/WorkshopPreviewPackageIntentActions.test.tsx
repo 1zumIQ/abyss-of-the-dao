@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -741,6 +742,23 @@ describe('consumer package intent actions', () => {
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('正在加载');
     expect(status).not.toHaveTextContent('JavaScript');
+  });
+
+  it('dismisses loading manually or automatically without hiding subsequent failures', () => {
+    vi.useFakeTimers();
+    try {
+      const props = { failureCategory: 'unknown' as const, interactive: false, onRetry: vi.fn() };
+      const view = render(<PackageIntentRegistryStatus {...props} status="loading" />);
+      fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      view.rerender(<PackageIntentRegistryStatus {...props} status="failed" />);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      view.rerender(<PackageIntentRegistryStatus {...props} status="loading" />);
+      act(() => { vi.advanceTimersByTime(6500); });
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      view.rerender(<PackageIntentRegistryStatus {...props} interactive status="ready" />);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it('offers JavaScript guidance in the server-rendered noscript fallback', () => {

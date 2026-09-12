@@ -1,13 +1,15 @@
 'use client';
 
 import type { ComponentProps, ReactNode } from 'react';
+import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { Boxes, Crown, Puzzle, X } from 'lucide-react';
 import { workshopPackageTagLabel } from '@/modules/content/domain/package-tags';
+import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
 
-type DirectoryControls = ComponentProps<typeof DirectoryFilters>;
+type DirectoryControls = Omit<ComponentProps<typeof DirectoryFilters>, 'links'>;
 
 /** Shared directory chrome; each page owns its catalogue scope and banner. */
 export function ConsumerDirectoryLayout({ banner, children, mobileChrome, navigation, source, ...controls }: DirectoryControls & {
@@ -18,11 +20,14 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
   source: string;
 }) {
   const { query, setQuery, setTag } = controls;
-  return <div className="c-directory" data-registry-source={source}>
+  return <DirectorySortMenuProvider><div className="c-directory" data-registry-source={source}>
     <PageScrollProgress label="目录浏览进度" />
     {navigation}
     {mobileChrome}
-    <DirectoryFilters {...controls} />
+    <DirectoryFilters {...controls} links={<>
+      <WorkshopNavigationLink href="/workshop/configurations">本地预览 <span aria-hidden="true">↗</span></WorkshopNavigationLink>
+      <WorkshopNavigationLink href="/workshop/dashboard">创作中心 <span aria-hidden="true">↗</span></WorkshopNavigationLink>
+    </>} />
     <div className="c-directory__main">
       {banner}
       {query.tag || query.query ? <div className="c-directory__filters" aria-label="当前筛选">
@@ -31,7 +36,7 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
       </div> : null}
       {children}
     </div>
-  </div>;
+  </div></DirectorySortMenuProvider>;
 }
 
 export function DirectoryTypeFilters({ query, setType }: Pick<DirectoryControls, 'query' | 'setType'>) {

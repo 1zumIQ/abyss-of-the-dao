@@ -152,7 +152,7 @@ export function WorkshopHeader({
             {!creatorActive ? (
               <Button asChild size="sm">
                 <WorkshopNavigationLink
-                  href={{ pathname: '/workshop/dashboard' }}
+                  href="/workshop/dashboard"
                 >
                   创作中心
                 </WorkshopNavigationLink>

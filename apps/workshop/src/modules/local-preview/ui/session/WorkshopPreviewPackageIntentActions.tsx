@@ -3,7 +3,7 @@
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
 import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   useWorkshopPreviewPackage,
@@ -63,6 +63,18 @@ function secondaryActionClassName(
   return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
+function RegistryLoadingNotice() {
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDismissed(true), 6000);
+    return () => window.clearTimeout(timeout);
+  }, []);
+  if (dismissed) return null;
+  return <div className="c-registry-loading-notice"><WorkshopNotice role="status" title="正在加载公开目录" onDismiss={() => setDismissed(true)}>
+    当前目录内容可以浏览，加载完成后即可检查并调整安装方案。
+  </WorkshopNotice></div>;
+}
+
 export function PackageIntentRegistryStatus({
   failureCategory,
   failureId,
@@ -92,15 +104,13 @@ export function PackageIntentRegistryStatus({
   const loading = status === 'loading';
   return (
     <>
-      <WorkshopNotice
+      {loading ? <RegistryLoadingNotice /> : <WorkshopNotice
         role="status"
-        title={loading ? '正在加载公开目录' : '当前目录已过期'}
-        tone={loading ? 'info' : 'warning'}
+        title="当前目录已过期"
+        tone="warning"
       >
-        {loading
-          ? '当前目录内容可以浏览，加载完成后即可检查并调整安装方案。'
-          : '请刷新页面后再调整安装方案。'}
-      </WorkshopNotice>
+        请刷新页面后再调整安装方案。
+      </WorkshopNotice>}
       {loading ? (
         <noscript>
           <WorkshopNotice title="当前目录内容可以浏览">

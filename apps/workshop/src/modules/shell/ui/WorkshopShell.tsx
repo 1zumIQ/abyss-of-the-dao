@@ -8,6 +8,7 @@ import { cn } from '@daoyuan/ui/cn';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
 import { WorkshopHeader } from './WorkshopHeader';
+import { WorkshopNavigationProgress } from './WorkshopNavigationLink';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
 import { useWorkshopSafeAreaOwner } from './useWorkshopEmbedMode';
 
@@ -34,7 +35,7 @@ export function WorkshopShell({
       <a className="c-workshop-skip-link" href="#workshop-main-content">
         跳到主要内容
       </a>
-      <WorkshopMobileShell>
+      <WorkshopNavigationProgress><WorkshopMobileShell>
         <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={directory ? () => animateGridReflow(() => flushSync(() => setSidebarOpen((open) => !open))) : undefined} />
@@ -45,7 +46,7 @@ export function WorkshopShell({
         >
           {children}
         </main>
-      </WorkshopMobileShell>
+      </WorkshopMobileShell></WorkshopNavigationProgress>
     </div>
     </WorkshopHeaderLeadingContext.Provider>
   );

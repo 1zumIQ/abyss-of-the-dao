@@ -1,7 +1,9 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 
+import { DirectorySortMenuContent } from './DirectorySortMenuSlot';
+import { Clock3, Download } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 
@@ -20,6 +22,7 @@ export interface ConsumerPackageDirectoryProps<
   title: string;
   titleId: string;
   hasActiveFilters?: boolean;
+  emptyPending?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
   pagination?: ReactNode;
@@ -28,6 +31,22 @@ export interface ConsumerPackageDirectoryProps<
   renderAction?: (item: Item) => ReactNode;
   /** 卡片操作区下方的安装状态。 */
   renderStatus?: (item: Item) => ReactNode;
+}
+
+function DirectorySortControl({ sort, onSortChange, disabled, title, mobile = false }: {
+  sort: 'latest' | 'downloads';
+  onSortChange?: (sort: 'latest' | 'downloads') => void;
+  disabled: boolean;
+  title: string;
+  mobile?: boolean;
+}) {
+  return <ToggleGroup type="single" value={sort} aria-label="目录排序"
+    style={{ '--sort-control-count': 2, '--sort-control-index': sort === 'latest' ? 0 : 1 } as CSSProperties}
+    className={`c-icon-segment c-directory-sort c-directory-sort--${mobile ? 'mobile' : 'desktop'}`}
+    onValueChange={(value) => { if (value === 'latest' || value === 'downloads') onSortChange?.(value); }}>
+    <ToggleGroupItem value="latest" className="c-icon-segment__option" aria-label="最新发布" title="最新发布"><Clock3 aria-hidden="true" /></ToggleGroupItem>
+    <ToggleGroupItem value="downloads" className="c-icon-segment__option" aria-label="下载量" disabled={disabled} title={title}><Download aria-hidden="true" /></ToggleGroupItem>
+  </ToggleGroup>;
 }
 
 /**
@@ -46,6 +65,7 @@ export function ConsumerPackageDirectory<
   title,
   titleId,
   hasActiveFilters = false,
+  emptyPending = false,
   emptyTitle = '公开目录还没有内容',
   emptyDescription = '首个通过审核并完成发布的版本会出现在这里。',
   pagination,
@@ -65,7 +85,7 @@ export function ConsumerPackageDirectory<
     : items, [downloadCounts, items, sort, sortable]);
 
   const content = items.length === 0
-    ? (
+    ? emptyPending ? null : (
       <section className="c-empty">
         <p className="c-empty__title">
           {hasActiveFilters ? '没有找到匹配的内容' : emptyTitle}
@@ -93,18 +113,20 @@ export function ConsumerPackageDirectory<
       />
     );
 
+  const sortControlProps = {
+    sort, onSortChange,
+    disabled: collectionPending || (downloadCounts === null && !countsFailed),
+    title: collectionPending ? '完整目录加载后可排序' : downloadCounts === null ? '下载量暂不可用' : '按下载量从高到低',
+  };
+
   return (
     <section className="l-stack" aria-labelledby={titleId}>
       <div className={layout === 'gallery' ? 'c-pub-list-head c-pub-list-head--gallery' : 'c-pub-list-head'}>
         {headingActions}
         <h2 className={sortable ? 'sr-only' : undefined} id={titleId} tabIndex={-1}>{title}</h2>
-        {sortable ? <ToggleGroup type="single" value={sort} aria-label="目录排序" className="c-directory-sort"
-          onValueChange={(value) => { if (value === 'latest' || value === 'downloads') onSortChange?.(value); }}>
-          <ToggleGroupItem value="latest">最新发布</ToggleGroupItem>
-          <ToggleGroupItem value="downloads" disabled={collectionPending || (downloadCounts === null && !countsFailed)}
-            title={collectionPending ? '完整目录加载后可排序' : downloadCounts === null ? '下载量暂不可用' : '按下载量从高到低'}>下载量</ToggleGroupItem>
-        </ToggleGroup> : <span className="c-pub-list-head__count">{items.length} 项</span>}
+        {sortable ? <DirectorySortControl {...sortControlProps} /> : <span className="c-pub-list-head__count">{items.length} 项</span>}
       </div>
+      {sortable ? <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent> : null}
       {content}
       {pagination}
     </section>
