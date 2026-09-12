@@ -90,6 +90,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     },
     {
       key: 'wiki',
+      standalone: true,
       label: 'WIKI',
       icon: BookOpen,
       href: '/',

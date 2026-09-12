@@ -76,15 +76,17 @@ describe('WikiMobileShell', () => {
     });
   });
 
-  it('renders the five iOS tabs with version-aware wiki links', () => {
+  it('renders four section tabs and a separate Workshop destination', () => {
     render(<WikiMobileShell />);
 
     const tabBar = getTabBar();
+    expect(within(tabBar).getAllByRole('link')).toHaveLength(4);
+    expect(within(tabBar).queryByRole('link', { name: '工坊' })).not.toBeInTheDocument();
     expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
     expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v52/lore');
     expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v52/fortunes');
     expect(within(tabBar).getByRole('link', { name: '变更' })).toHaveAttribute('href', '/changelog');
-    expect(within(tabBar).getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
 
     expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: '设定' })).not.toHaveAttribute('aria-current');
@@ -94,7 +96,7 @@ describe('WikiMobileShell', () => {
       expect(link).toHaveAttribute('data-next-link', 'true');
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
-    expect(within(tabBar).getByRole('link', { name: '工坊' }))
+    expect(screen.getByRole('link', { name: '工坊' }))
       .not.toHaveAttribute('data-next-link');
   });
 

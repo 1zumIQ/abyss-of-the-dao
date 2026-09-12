@@ -2,6 +2,7 @@
 
 import {
   ArrowUpToLine,
+  ArrowUpRight,
   Check,
   ChevronRight,
   Ellipsis,
@@ -45,6 +46,8 @@ export type MobileShellTab = {
   active?: boolean;
   /** Render as a plain anchor (full navigation) instead of the injected link component. */
   external?: boolean;
+  /** A separate, emphasized destination beside the section tabs. */
+  standalone?: boolean;
   target?: string;
   rel?: string;
   hidden?: boolean;
@@ -870,46 +873,55 @@ type MobileTabBarProps = {
 function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabBarProps) {
   const visibleTabs = tabs.filter((tab) => !tab.hidden);
 
+  const renderTab = (tab: MobileShellTab) => {
+    const Icon = tab.icon;
+    const className = tab.standalone
+      ? 'c-mobile-tabbar__item c-mobile-tabbar__item--destination'
+      : 'c-mobile-tabbar__item';
+    const content = (
+      <>
+        <Icon aria-hidden="true" className="c-mobile-tabbar__item-icon" />
+        <span className="c-mobile-tabbar__item-label">{tab.label}</span>
+        {tab.standalone ? <ArrowUpRight aria-hidden="true" className="c-mobile-tabbar__destination-arrow" /> : null}
+      </>
+    );
+
+    if (tab.external) {
+      return (
+        <a
+          key={tab.key}
+          className={className}
+          href={tab.href}
+          aria-label={tab.ariaLabel ?? tab.label}
+          aria-current={tab.active ? 'page' : undefined}
+          target={tab.target}
+          rel={tab.rel}
+        >
+          {content}
+        </a>
+      );
+    }
+
+    return (
+      <Link
+        key={tab.key}
+        href={tab.href}
+        className={className}
+        aria-label={tab.ariaLabel ?? tab.label}
+        aria-current={tab.active ? 'page' : undefined}
+      >
+        {content}
+      </Link>
+    );
+  };
+
   return (
-    <nav className="c-mobile-tabbar" aria-label={navigationLabel}>
-      {visibleTabs.map((tab) => {
-        const Icon = tab.icon;
-        const content = (
-          <>
-            <Icon aria-hidden="true" className="c-mobile-tabbar__item-icon" />
-            <span className="c-mobile-tabbar__item-label">{tab.label}</span>
-          </>
-        );
-
-        if (tab.external) {
-          return (
-            <a
-              key={tab.key}
-              className="c-mobile-tabbar__item"
-              href={tab.href}
-              aria-label={tab.ariaLabel ?? tab.label}
-              aria-current={tab.active ? 'page' : undefined}
-              target={tab.target}
-              rel={tab.rel}
-            >
-              {content}
-            </a>
-          );
-        }
-
-        return (
-          <Link
-            key={tab.key}
-            href={tab.href}
-            className="c-mobile-tabbar__item"
-            aria-label={tab.ariaLabel ?? tab.label}
-            aria-current={tab.active ? 'page' : undefined}
-          >
-            {content}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="c-mobile-navigation">
+      <nav className="c-mobile-tabbar" aria-label={navigationLabel}>
+        {visibleTabs.filter((tab) => !tab.standalone).map(renderTab)}
+      </nav>
+      {visibleTabs.filter((tab) => tab.standalone).map(renderTab)}
+    </div>
   );
 }
 

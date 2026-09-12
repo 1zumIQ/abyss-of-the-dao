@@ -12,34 +12,20 @@
   }
 
   .c-mobile-topbar,
-  .c-mobile-tabbar {
+  .c-mobile-navigation {
     display: flex;
   }
 
   .c-mobile-tabbar__item.c-wiki-main-navigation-link {
     opacity: 1;
-    transition:
-      background-color 180ms ease,
-      color 180ms ease,
-      opacity 180ms ease,
-      transform 100ms ease;
   }
 
   .c-mobile-tabbar__item.c-wiki-main-navigation-link:has(
     > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
   ) {
-    color: var(--mobile-tabbar-active-text, var(--primary-foreground, #15110a));
+    color: var(--mobile-tabbar-selected-text);
     opacity: 1;
-    background: linear-gradient(
-      180deg,
-      var(--gold-bright, #e4c878),
-      var(--gold, #c8a45a)
-    );
-    box-shadow: 0 0.125rem 0.5rem color-mix(
-      in oklab,
-      var(--gold, #c8a45a) 40%,
-      transparent
-    );
+    background-color: var(--mobile-tabbar-selected-surface);
   }
 
   .c-mobile-tabbar:has(
@@ -49,7 +35,7 @@
   )) {
     color: var(--text-muted, #a89f8a);
     opacity: 1;
-    background: transparent;
+    background-color: transparent;
     box-shadow: none;
   }
 

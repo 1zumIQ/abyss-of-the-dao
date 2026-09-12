@@ -3,7 +3,7 @@
    默认隐藏;各 app 在自己的移动端断点内启用:
      @media (max-width: <app-breakpoint>) {
        .c-mobile-topbar { display: flex; }
-       .c-mobile-tabbar { display: flex; }
+       .c-mobile-navigation { display: flex; }
      }
    配色仅引用宿主 app 已有的同名 token(--bg/--panel/--text/--gold 等)。
    ========================================================================== */
@@ -29,7 +29,7 @@
 }
 
 .c-mobile-topbar,
-.c-mobile-tabbar {
+.c-mobile-navigation {
   display: none;
 }
 
@@ -400,20 +400,30 @@
 
 /* ---- 底部分段控件标签栏(iOS Segmented Control) ---- */
 
-.c-mobile-tabbar {
+.c-mobile-navigation {
   position: fixed;
   inset-inline: 0.75rem;
   inset-block-end: calc(0.5rem + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem)));
   z-index: var(--mobile-shell-z, 40);
-  container-type: inline-size;
+  align-items: stretch;
+  gap: 0.625rem;
+  --mobile-tabbar-selected-surface: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --mobile-tabbar-selected-text: var(--foreground);
+  --mobile-navigation-motion: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.c-mobile-tabbar {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
   align-items: stretch;
   padding: 0.25rem;
-  background: var(--mobile-shell-glass);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
   -webkit-backdrop-filter: var(--mobile-shell-blur);
   backdrop-filter: var(--mobile-shell-blur);
-  border: 1px solid var(--mobile-shell-line);
+  border: 0.0625rem solid color-mix(in srgb, var(--foreground) 9%, transparent);
   border-radius: 999rem;
-  box-shadow: 0 0.5rem 2rem color-mix(in srgb, var(--shadow-color, #000) 35%, transparent);
+  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
 }
 
 .c-mobile-tabbar__item {
@@ -429,19 +439,31 @@
   color: var(--text-muted, #a89f8a);
   text-decoration: none;
   border-radius: 999rem;
-  transition: background-color 180ms ease, color 180ms ease, transform 100ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 
+.c-mobile-navigation .c-mobile-tabbar__item {
+  transition: background-color var(--mobile-navigation-motion), color var(--mobile-navigation-motion),
+    box-shadow var(--mobile-navigation-motion), transform var(--mobile-navigation-motion);
+}
+
 .c-mobile-tabbar__item:active {
-  transform: scale(0.96);
+  transform: scale(0.94);
+  transition-duration: 90ms;
 }
 
 .c-mobile-tabbar__item[aria-current="page"] {
-  --mobile-tabbar-active-text: var(--primary-foreground, #15110a);
-  color: var(--mobile-tabbar-active-text);
-  background: linear-gradient(180deg, var(--gold-bright, #e4c878), var(--gold, #c8a45a));
-  box-shadow: 0 0.125rem 0.5rem color-mix(in oklab, var(--gold, #c8a45a) 40%, transparent);
+  color: var(--mobile-tabbar-selected-text);
+  background-color: var(--mobile-tabbar-selected-surface);
+}
+
+.c-mobile-tabbar__item[aria-current="page"] .c-mobile-tabbar__item-label {
+  font-weight: 650;
+}
+
+.c-mobile-tabbar__item:focus-visible {
+  outline: 0.125rem solid var(--primary);
+  outline-offset: 0.1875rem;
 }
 
 .c-mobile-tabbar__item-icon {
@@ -459,10 +481,33 @@
   white-space: nowrap;
 }
 
-@container (max-width: 22rem) {
-  .c-mobile-tabbar__item-label {
-    display: none;
-  }
+/* The destination is a separate surface, with the same footprint as the tabbar. */
+.c-mobile-tabbar__item--destination {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: center;
+  inline-size: 3.625rem;
+  block-size: 3.625rem;
+  min-block-size: 3.625rem;
+  color: var(--primary-foreground, #15110a);
+  background: color-mix(in srgb, var(--primary, #c8a45a) 82%, var(--foreground));
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color, #000) 24%, transparent);
+}
+
+.c-mobile-tabbar__item--destination .c-mobile-tabbar__item-label {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.c-mobile-tabbar__destination-arrow {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  opacity: 0.75;
 }
 
 /* ---- 折叠菜单(iOS 局部 popover 菜单) ---- */
@@ -695,7 +740,8 @@
 }
 
 @media (forced-colors: active) {
-  .c-mobile-tabbar__item[aria-current="page"] {
+  .c-mobile-tabbar__item[aria-current="page"],
+  .c-mobile-tabbar__item--destination {
     color: HighlightText;
     background: Highlight;
     box-shadow: none;
@@ -727,10 +773,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .c-mobile-navigation {
+    --mobile-navigation-motion: 0s;
+  }
+
   .c-mobile-shell-title__mark,
   .c-mobile-shell-title__context,
   .c-mobile-topbar__action,
-  .c-mobile-tabbar__item,
+  .c-mobile-navigation .c-mobile-tabbar__item,
   .c-mobile-menu__switch,
   .c-mobile-menu__switch::after,
   .c-mobile-menu__filter-reset {

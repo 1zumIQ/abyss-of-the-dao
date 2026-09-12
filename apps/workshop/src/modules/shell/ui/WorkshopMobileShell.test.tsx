@@ -63,15 +63,17 @@ describe('WorkshopMobileShell', () => {
     });
   });
 
-  it('renders the five iOS tabs with the directory active on /workshop', () => {
+  it('renders four section tabs and a separate Wiki destination', () => {
     render(<WorkshopMobileShell />);
 
     const tabBar = getTabBar();
+    expect(within(tabBar).getAllByRole('link')).toHaveLength(4);
+    expect(within(tabBar).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
     expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('href', '/workshop');
     expect(within(tabBar).getByRole('link', { name: '本地配置' })).toHaveAttribute('href', '/workshop/configurations');
     expect(within(tabBar).getByRole('link', { name: '创作' })).toHaveAttribute('href', '/workshop/dashboard');
     expect(within(tabBar).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(within(tabBar).getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
 
     expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', {
