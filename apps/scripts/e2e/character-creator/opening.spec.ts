@@ -200,7 +200,7 @@ for (const version of OPENING_CORE_VERSIONS) {
       const privateBook = object.parse(await post(page.request, '/api/worldinfo/get', { name: metadata.world_info }));
       const entries = z.record(z.string(), object).parse(privateBook.entries);
       expect(entries['9']).toEqual(z.record(z.string(), object).parse(object.parse(source).entries)['9']);
-      const own = Object.values(entries).filter((entry) => entry.comment === '开局设定');
+      const own = Object.values(entries).filter((entry) => entry.comment === '青禾-人物设定');
       expect(own).toHaveLength(1); expect(own[0]?.content).toContain('山门前的游方散修');
       expect(await readFile(path.join(fixture.data, 'default-user/chats', descriptor.avatar.replace(/\.png$/u, ''), 'opening-control.jsonl'), 'utf8')).toBe(beforeControl);
       await writeEvidence(testInfo, 'durable-readback.json', { chat, privateBook, errors });
@@ -257,7 +257,7 @@ test('failed worldbook persistence resumes after refresh without regenerating th
     const body = object.parse(route.request().postDataJSON());
     const entries = z.record(z.string(), object).safeParse(object.safeParse(body.data).data?.entries);
     if (!rejectedBook && typeof body.name === 'string' && body.name.startsWith('道渊开局 · ')
-      && entries.success && Object.values(entries.data).some((entry) => entry.comment === '开局设定')) {
+      && entries.success && Object.values(entries.data).some((entry) => entry.comment === '青禾-人物设定')) {
       rejectedBook = body.name;
       await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Isolated write failure' }) });
     } else await route.continue();

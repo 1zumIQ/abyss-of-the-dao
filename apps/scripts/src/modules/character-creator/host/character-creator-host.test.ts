@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { createCharacterCreatorSession } from './character-creator-host';
 import { createTavernOpeningAdapter, messageValues, type OpeningMessage, type OpeningWorldbook } from './tavern-adapter';
 import { createUnstartedStatData } from './initial-state';
 import { OPENING_OWNERSHIP_KEY } from '../persistence/contracts';
+import { openingDraftKey } from '../persistence/chat-draft';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 // A non-loopback HTTP Tavern exposes CSPRNG bytes, but no UUID or SubtleCrypto.
@@ -106,6 +109,71 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
 }
 
 describe('real Tavern boundary opening flow without secure-context crypto APIs', () => {
+  it('injects the same Chinese setting into generation and the persisted worldbook', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    f.draft.protagonist.techniques = [{ name: '长春诀', description: '运转周天' }];
+    f.draft.protagonist.fortunes = [{ name: '天缘', description: '缘法深厚' }];
+    f.draft.companions = [{ name: '明月' }, { name: '清霜' }];
+    let injected = '';
+    f.adapter.generate = async (_id, _input, setting) => { injected = setting; return '山门开启。'; };
+    await f.host.start(f.draft, 4);
+    const book = f.books.get(f.context.chatMetadata.world_info)!;
+    expect(injected).toContain('身份: 游方散修');
+    expect(injected).toContain('容貌: 青衫');
+    expect(injected).not.toContain('"protagonist"');
+    expect(Object.values(book.entries).filter((entry) => entry.uid !== 9).map((entry) => entry.comment)).toEqual([
+      '青.禾-人物设定', '青.禾-功法设定-长春诀', '青.禾-气运命格-天缘', '天命道侣-明月', '天命道侣-清霜',
+    ]);
+    expect(Object.values(book.entries).filter((entry) => entry.uid !== 9).map((entry) => entry.content).join('\n\n')).toBe(injected); f.host.dispose();
+  });
+  it.each(['before book', 'after book', 'completed'])('resumes shipped v1 JSON prose %s without rewriting existing data', async (stage) => {
+    const f = await hostFixture();
+    const create = f.adapter.createEmptyWorldbook;
+    const setMessage = f.adapter.setMessage;
+    if (stage === 'completed') await leaveCompletedPending(f);
+    else {
+      const interrupt = async () => { throw new Error('Interrupted'); };
+      if (stage === 'before book') f.adapter.createEmptyWorldbook = interrupt;
+      else f.adapter.setMessage = interrupt;
+      await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    }
+    const pending = f.host.pending()!;
+    // Exact shipped v1 output for hostFixture's simple-mode draft. No current formatter is used.
+    const legacyText = '本聊天开局设定（人物事实）：\n{"companions":[],"protagonist":{"appearance":"青衫","fortunes":[],"gender":"女","identity":"游方散修","name":"青.禾","race":"人族","realm":"凡人（DC:0）","spiritRoot":"","techniques":[]}}';
+    const book = f.books.get(pending.worldbookName);
+    if (book) {
+      const own = Object.values(book.entries).find((entry) => entry.comment === '青.禾-人物设定')!;
+      own.comment = '开局设定'; own.content = legacyText; delete book.extra;
+      own.extra = { daoyuanOpening: { schemaVersion: 1, data: {
+        attemptId: pending.attemptId, avatar: pending.target.avatar, chatId: pending.target.chatId,
+        retainedHash: `sha256:${createHash('sha256').update(canonicalizeJson(f.shared)).digest('hex')}`,
+        settingHash: `sha256:${createHash('sha256').update(JSON.stringify(legacyText)).digest('hex')}`,
+      } } };
+    }
+    const old = JSON.parse(f.host.rawDraft()!);
+    old.schemaVersion = 1; delete old.data.pending.settingEntries;
+    old.data.pending.baseline.worldbook = clone(f.shared);
+    old.data.pending.baseline.worldbookHash = `sha256:${createHash('sha256').update(canonicalizeJson(f.shared)).digest('hex')}`;
+    localStorage.setItem(openingDraftKey(pending.target), JSON.stringify(old));
+    if (stage === 'completed') {
+      f.context.chat[0]!.variables[0]!.stat_data.主角.生命 = 87;
+      await f.context.saveChat();
+    }
+    f.host.dispose();
+    const persisted = f.server(); const books = clone([...f.books.entries()]);
+    f.adapter.createEmptyWorldbook = create; f.adapter.setMessage = setMessage;
+    f.adapter.generate = async () => { throw new Error('Must not regenerate'); };
+    const resumed = createCharacterCreatorSession(f.adapter, window);
+    await resumed.resume();
+    expect(resumed.pending()).toBeNull(); expect(f.state.reloads).toBe(stage === 'completed' ? 0 : 1);
+    expect(f.books.get('shared')).toEqual(f.shared);
+    if (stage === 'before book') {
+      expect(Object.values(f.books.get(pending.worldbookName)!.entries).find((entry) => entry.comment === '开局设定')?.content).toBe(legacyText);
+    } else expect([...f.books.entries()]).toEqual(books);
+    if (stage === 'completed') expect(f.server()).toEqual(persisted);
+    else expect(f.server()[1]).toMatchObject({ mes: pending.firstText });
+    resumed.dispose();
+  });
   it.each([0, 1])('persists the rendered EJS flag on swipe %s before generating the first turn', async (swipeId) => {
     const f = await hostFixture('5.3.0', swipeId);
     const processed = Array.from({ length: swipeId }, () => true);
@@ -250,8 +318,8 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.books.get('shared')).toEqual(f.shared);
     const book = f.books.get(f.context.chatMetadata.world_info)!;
     expect(book.entries['9']).toEqual(f.shared.entries['9']); expect(book.customRoot).toEqual({ keep: true });
-    const own = Object.values(book.entries).find((entry) => entry.comment === '开局设定')!;
-    expect(own.extra).toHaveProperty(OPENING_OWNERSHIP_KEY);
+    const own = Object.values(book.entries).find((entry) => entry.comment === '青.禾-人物设定')!;
+    expect(book.extra).toHaveProperty(OPENING_OWNERSHIP_KEY);
     expect(own.content).toContain('游方散修');
     const saved = f.server()[1] as typeof f.context.chat[0];
     expect(saved.mes).toBe(f.draft.opening.kind === 'fixed' ? f.draft.opening.text : '');
@@ -345,14 +413,16 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await resumed.resume(); expect(resumed.pending()).toBeNull();
     expect(f.state.generated).toBe(1); expect(f.state.reloads).toBe(1); resumed.dispose();
   });
-  it('stops before creating a book when the shared source changes during generation', async () => {
+  it('copies current user edits to the source worldbook without changing the original', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
     f.adapter.generate = async () => {
       f.books.get('shared')!.entries['9']!.content = '另一窗口的改动';
       return '山门开启。';
     };
-    await expect(f.host.start(f.draft, 4)).rejects.toThrow('原聊天世界书已被修改');
-    expect([...f.books.keys()]).toEqual(['shared']); expect(f.state.reloads).toBe(0); f.host.dispose();
+    await f.host.start(f.draft, 4);
+    expect(f.books.get('shared')!.entries['9']!.content).toBe('另一窗口的改动');
+    expect(f.books.get(f.context.chatMetadata.world_info)!.entries['9']!.content).toBe('另一窗口的改动');
+    expect(f.state.reloads).toBe(1); f.host.dispose();
   });
   it('does not start host writes when saving the local pending record fails', async () => {
     const f = await hostFixture();
@@ -395,45 +465,92 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await resumed.resume();
     expect(resumed.pending()).toBeNull();
     expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books);
-    expect(f.state.reloads).toBe(1); resumed.dispose();
+    expect(f.state.reloads).toBe(0); resumed.dispose();
   });
-  it.each(['missing', 'content', 'ownership', 'retained content'])('keeps completed pending when its worldbook has %s damage', async (damage) => {
+  it.each(['missing', 'content', 'ownership', 'retained content', 'delete entries'])('finishes completed pending after user edits: %s', async (edit) => {
     const f = await hostFixture(); await leaveCompletedPending(f);
     const pending = f.host.pending()!;
     const book = f.books.get(pending.worldbookName)!;
-    const owned = Object.values(book.entries).find((entry) => entry.comment === '开局设定')!;
-    if (damage === 'missing') f.books.delete(pending.worldbookName);
-    else if (damage === 'content') owned.content = '外部修改的开局';
-    else if (damage === 'ownership') owned.extra = {};
-    else book.entries['9']!.content = '外部修改的原书条目';
+    const owned = Object.values(book.entries).find((entry) => entry.comment === '青.禾-人物设定')!;
+    if (edit === 'missing') f.books.delete(pending.worldbookName);
+    else if (edit === 'content') Object.assign(owned, { comment: '自定义标题', content: '自定义开局', disable: true });
+    else if (edit === 'ownership') book.extra = {};
+    else if (edit === 'delete entries') book.entries = {};
+    else book.entries['9']!.content = '用户修改的原书条目';
     const persisted = f.server(); const books = clone([...f.books.entries()]);
     f.host.dispose();
+    // A completed opening no longer depends on worldbook availability or contents.
+    f.adapter.readWorldbook = async () => { throw new Error('Worldbook unavailable'); };
     const resumed = createCharacterCreatorSession(f.adapter, window);
-    await expect(resumed.resume()).rejects.toThrow('世界书或聊天绑定无法确认');
-    expect(resumed.pending()).toEqual(pending); expect(f.state.reloads).toBe(0);
+    await resumed.resume();
+    expect(resumed.pending()).toBeNull(); expect(f.state.reloads).toBe(0);
     expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books); resumed.dispose();
   });
-  it.each(['persisted', 'unsaved', 'during worldbook read'])('keeps completed pending after an external %s rebinding', async (timing) => {
+  it.each(['persisted', 'unsaved'])('finishes completed pending after the user changes the %s binding', async (timing) => {
     const f = await hostFixture(); await leaveCompletedPending(f);
-    const pending = f.host.pending()!;
-    if (timing === 'during worldbook read') {
-      const readWorldbook = f.adapter.readWorldbook;
-      f.adapter.readWorldbook = async (...args) => {
-        const book = await readWorldbook(...args);
-        f.context.chatMetadata.world_info = 'shared'; await f.context.saveChat();
-        return book;
-      };
-    } else {
-      f.context.chatMetadata.world_info = 'shared';
-      if (timing === 'persisted') await f.context.saveChat();
-    }
-    const persistedMessage = f.server()[1]; const books = clone([...f.books.entries()]);
+    f.context.chatMetadata.world_info = 'shared';
+    if (timing === 'persisted') await f.context.saveChat();
+    const persisted = f.server(); const books = clone([...f.books.entries()]);
     f.host.dispose();
+    f.adapter.reload = async () => {
+      f.state.reloads += 1;
+      f.context.chatMetadata.world_info = (f.server()[0] as { chat_metadata: { world_info: string } }).chat_metadata.world_info;
+    };
     const resumed = createCharacterCreatorSession(f.adapter, window);
-    await expect(resumed.resume()).rejects.toThrow('世界书或聊天绑定无法确认');
-    expect(resumed.pending()).toEqual(pending); expect(f.state.reloads).toBe(0);
+    await resumed.resume();
+    expect(resumed.pending()).toBeNull(); expect(f.state.reloads).toBe(0);
     expect(f.context.chatMetadata.world_info).toBe('shared');
-    expect(f.server()[1]).toEqual(persistedMessage); expect([...f.books.entries()]).toEqual(books); resumed.dispose();
+    expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books); resumed.dispose();
+  });
+  it.each(['content and title', 'delete entries', 'remove receipt'])('preserves %s while resuming a book already bound to this chat', async (edit) => {
+    const f = await hostFixture(); const setMessage = f.adapter.setMessage;
+    f.adapter.setMessage = async () => { throw new Error('Interrupted'); };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    const pending = f.host.pending()!; const book = f.books.get(pending.worldbookName)!;
+    if (edit === 'delete entries') book.entries = {};
+    else if (edit === 'remove receipt') delete book.extra;
+    else Object.assign(book.entries['0']!, { comment: '自定义角色', content: '用户重写全文', disable: true });
+    book.entries['42'] = { uid: 42, comment: '用户新增', content: '新的设定' };
+    const books = clone([...f.books.entries()]);
+    f.host.dispose(); f.adapter.setMessage = setMessage;
+    const resumed = createCharacterCreatorSession(f.adapter, window);
+    await resumed.resume();
+    expect(resumed.pending()).toBeNull(); expect([...f.books.entries()]).toEqual(books);
+    expect(f.server()[1]).toMatchObject({ mes: pending.firstText }); resumed.dispose();
+  });
+  it.each([false, true])('keeps a user-selected third book (saved=%s) when retrying an interrupted empty worldbook', async (saved) => {
+    const f = await hostFixture(); f.state.failWorldWrite = true;
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    const old = f.host.pending()!;
+    f.books.set('玩家选定', { entries: { '2': { uid: 2, comment: '自定义', content: '保留' } } });
+    f.context.chatMetadata.world_info = '玩家选定'; if (saved) await f.context.saveChat();
+    const selected = clone(f.books.get('玩家选定'));
+    f.state.failWorldWrite = false;
+    await f.host.retryWithNewWorldbook();
+    expect(f.host.pending()).toBeNull();
+    expect(f.context.chatMetadata.world_info).toBe('玩家选定');
+    expect(f.books.get('玩家选定')).toEqual(selected);
+    expect(f.books.get(old.worldbookName)).toEqual({ entries: {} });
+    expect(f.server()[1]).toMatchObject({ mes: old.firstText }); f.host.dispose();
+  });
+  it('continues from a deleted source book without recreating it', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '' };
+    f.adapter.generate = async () => { f.books.delete('shared'); return '山门开启。'; };
+    await f.host.start(f.draft, 4);
+    expect(f.books.has('shared')).toBe(false);
+    expect(Object.values(f.books.get(f.context.chatMetadata.world_info)!.entries).map((entry) => entry.comment))
+      .toEqual(['青.禾-人物设定']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('allows deleting all entries before binding once the book write is confirmed', async () => {
+    const f = await hostFixture(); const bind = f.adapter.bindWorldbook;
+    f.adapter.bindWorldbook = async () => { throw new Error('Interrupted'); };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('绑定');
+    const book = f.books.get(f.host.pending()!.worldbookName)!;
+    book.entries = {};
+    f.adapter.bindWorldbook = bind;
+    await f.host.resume();
+    expect(book.entries).toEqual({}); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it('uses the outer Tavern owner and shares one submission across real nested message frames', async () => {
     const f = await hostFixture();
