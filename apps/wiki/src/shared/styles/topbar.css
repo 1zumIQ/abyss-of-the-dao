@@ -30,6 +30,15 @@
   .c-gallery-topbar__version .c-image-version-control__select {
     border-radius: 999rem;
     min-height: 2.375rem;
+    padding-block: 0.375rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .c-gallery-topbar__version [data-slot='select-value'] {
+    display: block;
+    overflow: visible;
+    text-box: trim-both cap alphabetic;
   }
 
   .c-gallery-topbar__version .c-image-version-control {

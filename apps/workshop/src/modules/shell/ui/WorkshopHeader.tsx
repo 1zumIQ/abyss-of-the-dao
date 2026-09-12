@@ -144,7 +144,7 @@ export function WorkshopHeader({
               onClick={(event) => openAccountSettings(event.currentTarget)}>
               <Settings aria-hidden="true" />
             </button>
-            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label="返回道渊 WIKI">WIKI<ArrowUpRight aria-hidden="true" /></a> : null}
+            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label="返回道渊 WIKI"><span>WIKI</span><ArrowUpRight aria-hidden="true" /></a> : null}
             {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
           </div>
 
