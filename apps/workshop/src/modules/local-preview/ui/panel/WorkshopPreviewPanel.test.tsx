@@ -23,6 +23,10 @@ import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-pre
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
 import { workshopPreviewHeaderStats } from './presentation';
 
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
 const testState = vi.hoisted(() => ({
   pathname: '/workshop',
   embedMode: 'embed' as 'embed' | 'independent',
@@ -218,7 +222,7 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('loads details on first expansion and shares the Worker projection', async () => {
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
 
     expect(screen.getByRole('region', { name: '预览' })).toBeInTheDocument();
@@ -258,7 +262,7 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('expands only when a package intent broadcast installs something', async () => {
-    const rendered = render(<WorkshopPreviewPanel />);
+    const rendered = renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
     expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
       'aria-expanded',
@@ -311,7 +315,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it('runs dependency repair from the dock header without duplicating the action', async () => {
     testState.preview = createPreview('resolution-incomplete');
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
 
     fireEvent.click(screen.getByRole('button', { name: '自动处理' }));
@@ -333,7 +337,7 @@ describe('WorkshopPreviewPanel', () => {
         projection: invalidVerdictProjection(),
       },
     };
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
 
     expect(screen.queryByRole('button', { name: '自动处理' }))
@@ -349,7 +353,7 @@ describe('WorkshopPreviewPanel', () => {
         repair: vi.fn(async () => 'unchanged' as const),
       },
     };
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
     const expand = screen.queryByRole('button', { name: '展开预览' });
     if (expand) fireEvent.click(expand);
@@ -363,7 +367,7 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('preserves expanded state across consumer client navigations', async () => {
-    const rendered = render(<WorkshopPreviewPanel />);
+    const rendered = renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
     fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
 
@@ -380,7 +384,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it('hides the duplicate dock on the full configuration route', () => {
     testState.pathname = '/workshop/configurations';
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
 
     expect(screen.queryByRole('region', { name: '预览' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
@@ -397,7 +401,7 @@ describe('WorkshopPreviewPanel', () => {
         analysis: { status: 'no-verdict', verdict: null, reason: 'initializing' },
       },
     };
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
     expect(preview.actions.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
@@ -426,7 +430,7 @@ describe('WorkshopPreviewPanel', () => {
           },
         },
       };
-      render(<WorkshopPreviewPanel />);
+      renderWithNotices(<WorkshopPreviewPanel />);
       await screen.findByRole('region', { name: '预览' });
       fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
       fireEvent.click(screen.getByRole('button', { name: '收起预览' }));
@@ -452,7 +456,7 @@ describe('WorkshopPreviewPanel', () => {
         analysis: { status: 'no-verdict', verdict: null, reason: 'initializing' },
       },
     };
-    const view = render(<WorkshopPreviewPanel />);
+    const view = renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
     expect(preview.actions.start).toHaveBeenCalledOnce();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
@@ -468,7 +472,7 @@ describe('WorkshopPreviewPanel', () => {
 
   it('keeps standalone previews available without activating Tavern capture', async () => {
     testState.embedMode = 'independent';
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
 
     expect(screen.getByRole('button', { name: '展开预览' })).toBeEnabled();
@@ -486,7 +490,7 @@ describe('WorkshopPreviewPanel', () => {
         operation: { status: 'failed', action: 'prepare', message: '安装内容暂时无法读取，请重试。' },
       },
     };
-    render(<WorkshopPreviewPanel />);
+    renderWithNotices(<WorkshopPreviewPanel />);
     await screen.findByRole('region', { name: '预览' });
 
     expect(screen.getByRole('button', { name: '展开预览' }))
@@ -522,7 +526,7 @@ describe('WorkshopPreviewPanel', () => {
         <WorkshopPreviewPanel />
       </MobileShell>
     );
-    const view = render(renderPanel());
+    const view = renderWithNotices(renderPanel());
     const mobile = within(screen.getByRole('banner'));
     fireEvent.click(await mobile.findByRole('button', { name: '应用到 SillyTavern' }));
     expect(preview.actions.prepareTavernApply).toHaveBeenCalledOnce();

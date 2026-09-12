@@ -7,8 +7,61 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@daoyuan/ui/button';
+
+const NoticeTarget = createContext<HTMLDivElement | null>(null);
+
+/** One shared, flow-free stack; callers keep ownership of their notice lifecycle. */
+export function WorkshopNoticeRegion({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const feedback = target;
+    if (!feedback) return;
+    const headerSelector = '.c-workshop-header, .c-mobile-topbar, .c-page-head';
+    let headers = document.querySelectorAll<HTMLElement>(headerSelector);
+    const positionBelowHeaders = () => {
+      const bottom = Math.max(0, ...Array.from(headers, (header) => (
+        header.getBoundingClientRect().bottom
+      )));
+      feedback.style.setProperty('--workshop-feedback-header-bottom', `${bottom}px`);
+    };
+    positionBelowHeaders();
+    const observer = typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(positionBelowHeaders);
+    headers.forEach((header) => observer?.observe(header, { box: 'border-box' }));
+    // The shared notice region survives navigation while page headers are replaced.
+    const mutations = new MutationObserver((records) => {
+      const headersChanged = records.some((record) => (
+        [...record.addedNodes, ...record.removedNodes].some((node) => (
+          node instanceof Element
+          && (node.matches(headerSelector) || node.querySelector(headerSelector))
+        ))
+      ));
+      if (!headersChanged) return;
+      observer?.disconnect();
+      headers = document.querySelectorAll<HTMLElement>(headerSelector);
+      headers.forEach((header) => observer?.observe(header, { box: 'border-box' }));
+      positionBelowHeaders();
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', positionBelowHeaders);
+    window.addEventListener('scroll', positionBelowHeaders, { passive: true });
+    return () => {
+      observer?.disconnect();
+      mutations.disconnect();
+      window.removeEventListener('resize', positionBelowHeaders);
+      window.removeEventListener('scroll', positionBelowHeaders);
+    };
+  }, [target]);
+
+  return <NoticeTarget.Provider value={target}>
+    {children}
+    <div className="c-workshop-notices" ref={setTarget} role="region" aria-label="页面通知" />
+  </NoticeTarget.Provider>;
+}
 
 export type WorkshopNoticeTone = 'error' | 'info' | 'warning';
 
@@ -20,6 +73,9 @@ const NOTICE_ICONS = {
 
 export interface WorkshopNoticeProps {
   action?: ReactNode;
+  floating?: boolean;
+  label?: string;
+  dismissLabel?: string;
   onDismiss?: () => void;
   children: ReactNode;
   role?: 'alert' | 'status';
@@ -29,6 +85,9 @@ export interface WorkshopNoticeProps {
 
 export function WorkshopNotice({
   action,
+  floating = false,
+  label,
+  dismissLabel = '关闭提示',
   onDismiss,
   children,
   role,
@@ -36,9 +95,11 @@ export function WorkshopNotice({
   tone = 'info',
 }: WorkshopNoticeProps) {
   const Icon = NOTICE_ICONS[tone];
+  const target = useContext(NoticeTarget);
 
-  return (
+  const notice = (
     <section
+      aria-label={label}
       aria-atomic="true"
       aria-live={role === 'status' ? 'polite' : undefined}
       className="c-workshop-notice"
@@ -54,10 +115,11 @@ export function WorkshopNotice({
       </div>
       {action || onDismiss ? <div className="c-workshop-notice__action">
         {action}
-        {onDismiss ? <Button type="button" variant="ghost" size="icon-sm" aria-label="关闭提示" onClick={onDismiss}>
+        {onDismiss ? <Button type="button" variant="ghost" size="icon-sm" aria-label={dismissLabel} onClick={onDismiss}>
           <X aria-hidden="true" />
         </Button> : null}
       </div> : null}
     </section>
   );
+  return floating ? (target ? createPortal(notice, target) : null) : notice;
 }

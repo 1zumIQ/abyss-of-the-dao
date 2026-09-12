@@ -34,7 +34,6 @@
     background: var(--bg);
   }
 
-
   .c-directory {
     --directory-sidebar-width: 15rem;
     display: grid;
@@ -240,7 +239,6 @@
   }
 
 
-
   .c-workshop-shell--sidebar-collapsed .c-directory {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -264,11 +262,6 @@
   display: none;
 }
 
-.c-registry-session-notice[data-visible='false'] {
-  height: 0;
-  overflow: clip;
-  padding-block: 0;
-}
 
 @media (min-width: 40.001rem) {
 
@@ -347,7 +340,6 @@
   padding-top: 0.25rem;
 }
 
-
 .c-pub-card--gallery .c-pub-split-action > .c-button {
   border-radius: 999rem;
 }
@@ -401,6 +393,17 @@
   line-height: var(--package-meta-icon-size);
 }
 
+/* Reveal decorative cover metadata from the whole card, including keyboard focus.
+   Keep installation status visible; touch layouts always show the metadata. */
+@media (width > 40rem) and (hover: hover) and (pointer: fine) {
+  .c-pub-card:not(:hover):not(:focus-within) :is(
+    .c-pub-card__type,
+    .c-pub-card__media-version,
+    .c-pub-card__media-meta
+  ) {
+    opacity: 0;
+  }
+}
 
 .c-pub-card--gallery .c-pub-card__header {
   align-items: baseline;
@@ -528,14 +531,6 @@
   line-height: 1.25;
 }
 
-.c-registry-loading-notice {
-  position: fixed;
-  z-index: var(--z-overlay, 40);
-  inset-block-start: calc(var(--workshop-header-block-size) + 0.5rem);
-  inset-inline-end: 1rem;
-  width: min(36rem, calc(100% - 2rem));
-  filter: drop-shadow(0 0.25rem 0.75rem color-mix(in srgb, var(--text) 10%, transparent));
-}
 
 .c-pub-card--gallery .c-pub-card__type .c-badge,
 .c-pub-card__media-version {

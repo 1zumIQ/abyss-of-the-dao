@@ -7,6 +7,7 @@ import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { cn } from '@daoyuan/ui/cn';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
+import { WorkshopNoticeRegion } from './WorkshopNotice';
 import { WorkshopHeader } from './WorkshopHeader';
 import { WorkshopNavigationProgress } from './WorkshopNavigationLink';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
@@ -32,6 +33,7 @@ export function WorkshopShell({
       safeAreaOwner === 'host' && 'c-workshop-shell--host-safe-area',
       directory && 'c-workshop-shell--directory',
       !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
+      <WorkshopNoticeRegion>
       <a className="c-workshop-skip-link" href="#workshop-main-content">
         跳到主要内容
       </a>
@@ -47,6 +49,7 @@ export function WorkshopShell({
           {children}
         </main>
       </WorkshopMobileShell></WorkshopNavigationProgress>
+      </WorkshopNoticeRegion>
     </div>
     </WorkshopHeaderLeadingContext.Provider>
   );

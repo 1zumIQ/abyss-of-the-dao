@@ -34,6 +34,10 @@ import {
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
@@ -210,7 +214,7 @@ describe('LocalPreviewWorkspace', () => {
 
   it('starts as an anonymous in-memory file shell without saved configuration UI', async () => {
     const preview = createPreview();
-    const rendered = render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    const rendered = renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     await waitFor(() => {
       expect(preview.actions.start).toHaveBeenCalledTimes(1);
@@ -241,7 +245,7 @@ describe('LocalPreviewWorkspace', () => {
 
   it('uses one accessible page heading without nesting another main landmark', () => {
     const preview = createPreview();
-    const rendered = render(
+    const rendered = renderWithNotices(
       <main>
         <LocalPreviewWorkspaceView preview={preview.value} />
       </main>,
@@ -279,18 +283,17 @@ describe('LocalPreviewWorkspace', () => {
       },
     } satisfies WorkshopPreviewContextValue;
 
-    render(<LocalPreviewWorkspaceView preview={degradedPreview} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={degradedPreview} />);
 
     expect(screen.getByRole('alert', { name: '预览状态' })).toHaveTextContent('目录暂不可用');
-    fireEvent.click(screen.getByRole('button', { name: '查看预览状态警告' }));
-    const details = await screen.findByRole('dialog', { name: '预览状态警告' });
+    const details = screen.getByRole('alert', { name: '预览状态' });
     expect(details).toHaveTextContent('公开目录内容校验未通过。');
     expect(details).toHaveTextContent('自动检查引擎运行异常。');
   });
 
   it('passes the selected File directly to the shared local session', async () => {
     const preview = createPreview();
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
     const input = screen.getByLabelText('选择 JSON 文件');
     const file = new File(['{}'], '桃幽.json', { type: 'application/json' });
     Object.defineProperty(input, 'files', {
@@ -315,7 +318,7 @@ describe('LocalPreviewWorkspace', () => {
       .mockImplementationOnce(() => new Promise<boolean>((resolve) => {
         finishPendingImport = resolve;
       }));
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
     const input = screen.getByLabelText('选择 JSON 文件') as HTMLInputElement;
     const selectFile = (file: File) => {
       Object.defineProperty(input, 'files', {
@@ -349,7 +352,7 @@ describe('LocalPreviewWorkspace', () => {
 
   it('renders only the bounded Worker graph and diff without inventing a verdict', async () => {
     const preview = createPreview(cardState);
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     // 画布布局(ELK)是异步的,先等画布出现再断言节点内容;门禁并发负载下
     // 放宽等待超时。
@@ -371,7 +374,7 @@ describe('LocalPreviewWorkspace', () => {
 
   it('undoes through the shared session without duplicating Registry notices', () => {
     const preview = createPreview(cardState, 'last-known-good');
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /撤销调整/ }));
@@ -388,7 +391,7 @@ describe('LocalPreviewWorkspace', () => {
       },
       readOnly: true,
     }));
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
     expect(screen.getByRole('button', { name: /撤销调整/ })).toBeDisabled();
@@ -406,7 +409,7 @@ describe('LocalPreviewWorkspace', () => {
     });
     try {
       const preview = createPreview();
-      render(<LocalPreviewWorkspaceView preview={preview.value} />);
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
       expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
       expect(screen.queryByText('尚未选择文件')).not.toBeInTheDocument();
@@ -429,7 +432,7 @@ describe('LocalPreviewWorkspace', () => {
     });
     try {
       const preview = createPreview();
-      render(<LocalPreviewWorkspaceView preview={{
+      renderWithNotices(<LocalPreviewWorkspaceView preview={{
         ...preview.value,
         tavern: {
           ...preview.value.tavern,
@@ -468,7 +471,7 @@ describe('LocalPreviewWorkspace', () => {
         },
       },
     });
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     // 平时 setupBar 显示 picker 的 detail 行。
     expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
@@ -497,7 +500,7 @@ describe('LocalPreviewWorkspace', () => {
           capabilities: { repair: true, tavernApply: null },
         },
       });
-      render(<LocalPreviewWorkspaceView preview={preview.value} />);
+      renderWithNotices(<LocalPreviewWorkspaceView preview={preview.value} />);
 
       // 此用例只验证反馈计时；等待懒加载图面完成后再启用假定时器，避免
       // 将无关的动态导入更新遗留到 act 之外。
@@ -528,7 +531,7 @@ describe('LocalPreviewWorkspace', () => {
 
   it('renders the mobile file action in MobileShell and delegates click to the file input', async () => {
     const preview = createPreview();
-    const rendered = render(
+    const rendered = renderWithNotices(
       <WorkshopBrowserAuthProvider>
         <WorkshopMobileShell>
           <LocalPreviewWorkspaceView preview={preview.value} />
@@ -558,7 +561,7 @@ describe('LocalPreviewWorkspace', () => {
       ...cardState,
       readOnly: true,
     }));
-    render(
+    renderWithNotices(
       <WorkshopBrowserAuthProvider>
         <WorkshopMobileShell>
           <LocalPreviewWorkspaceView preview={preview.value} />

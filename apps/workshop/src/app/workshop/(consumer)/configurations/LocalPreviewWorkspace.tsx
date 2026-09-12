@@ -103,14 +103,14 @@ function LocalPreviewWorkspaceLayout({
 
   return (
     <div className={styles.viewport}>
+      {previewFeedback}
       <MobileShellChrome
-        leadingActions={<>{previewFeedback}{mobileAction}</>}
+        leadingActions={mobileAction}
         title="配置"
       />
       <LocalPreviewPageHeader
         action={(
           <>
-            {previewFeedback}
             {headerAction}
             <WorkshopPreviewActions
               bare

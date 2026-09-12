@@ -16,6 +16,9 @@ import {
   useWorkshopConsumerRegistry,
 } from './WorkshopConsumerRegistryContext';
 
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
 function Probe() {
   const registry = useWorkshopConsumerRegistry();
   return (
@@ -77,7 +80,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       retry: vi.fn(async () => true),
       copyPinnedBytesForPreview: vi.fn(),
     } satisfies WorkshopConsumerRegistrySessionPort;
-    const view = render(
+    const view = renderWithNotices(
       <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
         <Probe />
       </WorkshopConsumerRegistrySessionBoundary>,
@@ -122,7 +125,6 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       listeners.forEach((listener) => listener());
     });
     expect(screen.getByRole('alert')).toHaveTextContent('正在使用上次成功读取的内容');
-    fireEvent.click(screen.getByRole('button', { name: '查看公开目录状态警告' }));
     expect(screen.getByText(/暂时无法检查公开目录更新/)).toBeInTheDocument();
 
     view.unmount();
@@ -150,7 +152,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       copyPinnedBytesForPreview: vi.fn(),
     } satisfies WorkshopConsumerRegistrySessionPort;
     const createSession = vi.fn(() => session);
-    const view = render(
+    const view = renderWithNotices(
       <StrictMode>
         <WorkshopConsumerRegistrySessionBoundary
           createSession={createSession}
@@ -220,7 +222,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
         <PreservedConsumerProbe onIdentity={recordIdentity} />
       </WorkshopConsumerRegistrySessionBoundary>
     );
-    const view = render(<Activity mode="visible">{content}</Activity>);
+    const view = renderWithNotices(<Activity mode="visible">{content}</Activity>);
     await act(async () => Promise.resolve());
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(connects[0]).toHaveBeenCalledTimes(1);
@@ -248,7 +250,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
   });
 
   it('fails clearly outside the consumer Registry boundary', () => {
-    expect(() => render(<Probe />)).toThrow(
+    expect(() => renderWithNotices(<Probe />)).toThrow(
       'useWorkshopConsumerRegistry must be used within',
     );
   });
@@ -279,7 +281,7 @@ it('publishes a changed failure identity even when the failure status and reason
   function FailureIdentity() {
     return <output>{useWorkshopConsumerRegistry().failureId}</output>;
   }
-  render(
+  renderWithNotices(
     <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
       <FailureIdentity />
     </WorkshopConsumerRegistrySessionBoundary>,

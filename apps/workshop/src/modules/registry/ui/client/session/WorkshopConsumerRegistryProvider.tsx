@@ -19,7 +19,7 @@ import {
 import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@/modules/registry/client/consumer-session';
-import { FeedbackStatus } from '@daoyuan/ui/feedback';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 import {
   WorkshopConsumerRegistryContext,
   type WorkshopConsumerRegistryContextValue,
@@ -219,14 +219,11 @@ export function WorkshopConsumerRegistrySessionBoundary({
   return (
     <WorkshopConsumerRegistryContext.Provider value={value}>
       <Fragment key={snapshot.sessionRevision}>
-        <div className="l-container c-registry-session-notice" data-visible={snapshot.registrySnapshotSource === 'last-known-good'}>
-          <FeedbackStatus
-            label="公开目录状态"
-            message={snapshot.registrySnapshotSource === 'last-known-good' ? '暂时无法检查公开目录更新。正在使用上次成功读取的内容。' : null}
-            summary="正在使用上次成功读取的内容"
-            tone="warning"
-          />
-        </div>
+        {snapshot.registrySnapshotSource === 'last-known-good' ? (
+          <WorkshopNotice floating label="公开目录状态" role="alert" tone="warning" title="正在使用上次成功读取的内容">
+            暂时无法检查公开目录更新。正在使用上次成功读取的内容。
+          </WorkshopNotice>
+        ) : null}
         {children}
       </Fragment>
     </WorkshopConsumerRegistryContext.Provider>

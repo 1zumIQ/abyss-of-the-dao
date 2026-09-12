@@ -7,6 +7,9 @@ import {
 import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
 const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
 }));
@@ -740,7 +743,7 @@ describe('Workshop preview React session boundary', () => {
       createActionId: () => 'provider_bootstrap',
     }));
 
-    const view = render(
+    const view = renderWithNotices(
       <StrictMode>
         <WorkshopPreviewSessionBoundary createSession={createSession}>
           <PreviewProbe location="directory" />
@@ -786,7 +789,7 @@ describe('Workshop preview React session boundary', () => {
 
   it('starts the same package idle after a failed Boundary is replaced', async () => {
     const item = packageItem('dlc:daoyuan.session_failed');
-    const failedView = render(
+    const failedView = renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           setPackageIntent: async () => {
@@ -806,7 +809,7 @@ describe('Workshop preview React session boundary', () => {
     await screen.findByRole('button', { name: '重试' });
     failedView.unmount();
 
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort()}
       >
@@ -827,7 +830,7 @@ describe('Workshop preview React session boundary', () => {
         rejectIntent = reject;
       },
     );
-    const pendingView = render(
+    const pendingView = renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           setPackageIntent: () => pendingIntent,
@@ -843,7 +846,7 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     pendingView.unmount();
 
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort()}
       >
@@ -868,7 +871,7 @@ describe('Workshop preview React session boundary', () => {
         resolveIntent = resolve;
       },
     );
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           setPackageIntent: () => pendingIntent,
@@ -903,7 +906,7 @@ describe('Workshop preview React session boundary', () => {
         stage: null,
       }))
       .mockResolvedValueOnce(READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
       >
@@ -934,7 +937,7 @@ describe('Workshop preview React session boundary', () => {
         stage: null,
       }))
       .mockResolvedValueOnce(READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
       >
@@ -964,7 +967,7 @@ describe('Workshop preview React session boundary', () => {
         stage: null,
       }))
       .mockResolvedValueOnce(READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
       >
@@ -1008,7 +1011,7 @@ describe('Workshop preview React session boundary', () => {
         createActionId: () => `provider_${source}`,
       });
 
-      render(
+      renderWithNotices(
         <WorkshopPreviewSessionBoundary createSession={createSession}>
           <PreviewProbe location="directory" />
         </WorkshopPreviewSessionBoundary>,
@@ -1038,7 +1041,7 @@ describe('Workshop preview React session boundary', () => {
       lifecycleTarget: null,
     });
 
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <PreviewProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
@@ -1082,7 +1085,7 @@ describe('Workshop preview React session boundary', () => {
       },
       getRegistrySnapshotSource: () => null,
     });
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={() => session}>
         <RegistryFailurePersistenceProbe />
       </WorkshopPreviewSessionBoundary>,
@@ -1136,7 +1139,7 @@ describe('Workshop preview React session boundary', () => {
       importCardFile,
       getRegistrySnapshotSource: () => null,
     });
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={() => session}>
         <RegistryFailurePersistenceProbe />
       </WorkshopPreviewSessionBoundary>,
@@ -1191,7 +1194,7 @@ describe('Workshop preview React session boundary', () => {
         return READY_STATE;
       },
     });
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={() => session}>
         <PreviewProbe location="retry" />
       </WorkshopPreviewSessionBoundary>,
@@ -1266,7 +1269,7 @@ describe('Workshop preview React session boundary', () => {
       const createSession = () => {
         throw new WorkshopPreviewBootstrapError(stage);
       };
-      render(
+      renderWithNotices(
         <WorkshopPreviewSessionBoundary createSession={createSession}>
           <PreviewProbe location="directory" />
         </WorkshopPreviewSessionBoundary>,
@@ -1323,7 +1326,7 @@ describe('Workshop preview React session boundary', () => {
       createActionId: () => 'coalesced_bootstrap',
     }));
 
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <PreviewProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
@@ -1360,7 +1363,7 @@ describe('Workshop preview React session boundary', () => {
     const packageARender = vi.fn();
     const packageBRender = vi.fn();
 
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <StableClientProbe onRender={clientRender} />
         <PackageSelectionProbe
@@ -1419,7 +1422,7 @@ describe('Workshop preview React session boundary', () => {
     const createSession = vi.fn<WorkshopPreviewSessionFactory>()
       .mockRejectedValueOnce(new Error('chunk unavailable'))
       .mockResolvedValue(session);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <PreviewIntentProbe />
       </WorkshopPreviewSessionBoundary>,
@@ -1453,7 +1456,7 @@ describe('Workshop preview React session boundary', () => {
         resolveSession = resolve;
       },
     );
-    const view = render(
+    const view = renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <PreviewIntentProbe />
       </WorkshopPreviewSessionBoundary>,
@@ -1491,7 +1494,7 @@ describe('Workshop preview React session boundary', () => {
       dispose,
       start,
     });
-    const view = render(
+    const view = renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={() => session}>
         <PreviewProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
@@ -1538,7 +1541,7 @@ describe('Workshop preview React session boundary', () => {
       })
     ));
 
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <RepairOutcomeProbe />
       </WorkshopPreviewSessionBoundary>,
@@ -1557,7 +1560,7 @@ describe('Workshop preview React session boundary', () => {
 
   it('routes reset through one session action', async () => {
     const resetChanges = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({ resetChanges })}
       >
@@ -1573,7 +1576,7 @@ describe('Workshop preview React session boundary', () => {
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
     resetTavernBridgeTestClient();
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -1616,7 +1619,7 @@ describe('Workshop preview React session boundary', () => {
     ));
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
     const resetChanges = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           importTavernSnapshot,
@@ -1658,7 +1661,7 @@ describe('Workshop preview React session boundary', () => {
         resolveCapture = resolve;
       })
     ));
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort()}
       >
@@ -1704,7 +1707,7 @@ describe('Workshop preview React session boundary', () => {
     const createSession = () => createTestPreviewSessionPort({
       createTavernApplyPlan: async () => tavernApplyDraft(),
     });
-    const view = render(
+    const view = renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <TavernOperationRouteProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
@@ -1773,7 +1776,7 @@ describe('Workshop preview React session boundary', () => {
     observability.reportWorkshopClientFailure.mockClear();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort()}
       >
@@ -1820,7 +1823,7 @@ describe('Workshop preview React session boundary', () => {
     tavernBridge.client.connect.mockImplementationOnce(() => {
       throw new Error(privateDetail);
     });
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort()}
       >
@@ -1863,7 +1866,7 @@ describe('Workshop preview React session boundary', () => {
       };
     });
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -1897,7 +1900,7 @@ describe('Workshop preview React session boundary', () => {
         { stage: 'action-input', field: 'plan' },
       ),
     );
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -1926,7 +1929,7 @@ describe('Workshop preview React session boundary', () => {
     resetTavernBridgeTestClient();
     privateArtifacts.download.mockReset();
     privateArtifacts.download.mockRejectedValue(new WorkshopPrivateArtifactReadError(reason));
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         artifactAuthorization={{
           require: vi.fn(async () => true),
@@ -1955,7 +1958,7 @@ describe('Workshop preview React session boundary', () => {
 
   it('projects local plan validation into the same Tavern feedback', async () => {
     resetTavernBridgeTestClient();
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => {
@@ -1995,7 +1998,7 @@ describe('Workshop preview React session boundary', () => {
           return new Promise(() => undefined);
         });
       const requireAuthorization = vi.fn(async () => true);
-      const view = render(
+      const view = renderWithNotices(
         <WorkshopPreviewSessionBoundary
           artifactAuthorization={{
             require: requireAuthorization,
@@ -2045,7 +2048,7 @@ describe('Workshop preview React session boundary', () => {
       stalledSignal = input.signal;
       return new Promise(() => undefined);
     });
-    const view = render(
+    const view = renderWithNotices(
       <WorkshopPreviewSessionBoundary
         artifactAuthorization={{
           require: vi.fn(async () => true),
@@ -2090,7 +2093,7 @@ describe('Workshop preview React session boundary', () => {
       ),
     );
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -2121,7 +2124,7 @@ describe('Workshop preview React session boundary', () => {
       new Error('controller failed'),
     );
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -2154,7 +2157,7 @@ describe('Workshop preview React session boundary', () => {
       })
     ));
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -2208,7 +2211,7 @@ describe('Workshop preview React session boundary', () => {
       }
       return READY_STATE;
     });
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -2247,7 +2250,7 @@ describe('Workshop preview React session boundary', () => {
       revision += 1;
       return READY_STATE;
     });
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort({
           createTavernApplyPlan: async () => tavernApplyDraft(),
@@ -2297,7 +2300,7 @@ describe('Workshop preview React session boundary', () => {
         },
       })
     ));
-    render(
+    renderWithNotices(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <RepairOutcomeProbe />
       </WorkshopPreviewSessionBoundary>,
