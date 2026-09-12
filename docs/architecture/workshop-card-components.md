@@ -351,7 +351,7 @@ daoyuan.聚宝乾坤
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
 - 构图：`proposal.components` 是组件选择事实，`proposal.packages` 是 Package 安装事实。只有拟议 membership 中的节点进入依赖、冲突和加载图；组件成员即使全部停用，只要 owner 仍在 membership 中就继续满足依赖。`actual` 只提供真实 before 对照；actual-only 普通组件表示将停用，actual-only package 表示将物理卸载，proposal-only 节点按类型表示准备激活组件或准备安装 Package。
 - 物理可寻址性：普通 source-backed 组件只有在全部受评审成员可安全定位且开关可观测时才可被停用或激活；物理 locator 证明可操作性，不再单独证明逻辑 membership。零成员 `daoyuan.core` 由精确 CardManifest 身份确认为必选激活根。
-- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 shipped strict v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目；当前 writer/reader 均支持 v1。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；core/hash 不匹配时不迁移旧 ID，普通可选组件直接从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
+- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 shipped strict v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目；当前 writer/reader 均支持 v1。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；同一 coreVersion 的 Manifest hash 变化时保留已有组件选择，并补入当前有启用条目的可寻址组件，条目开关沿用实际值，避免重新分类导致停用或恢复默认；coreVersion 变化时普通可选组件从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
 - 实现组例外：角色池 Legacy/Workshop 两个 implementation candidates 不进入普通组件 sidecar。只要八个物理 locator 唯一且可观测，整组正文即使 modified、mixed 或 custom 也归到内容最接近的受评审 carrier；距离相同稳定选择 Legacy。只有 locator 缺失、重复、矛盾或状态不可观测才不可应用。
 - 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有两个独立的 shipped strict v1 schema；它不进入 Neon、Redis、浏览器存储或服务端 session，却会持久留在 Tavern。当前 reader 分别支持各自 v1；不补回从未发布的旧 package ledger / sidecar 形状，后续版本必须迁移仍可到达的 v1 bytes。
 - 冲突：所有已激活组件都参与依赖与冲突解析；`mixed` 或 `disabled` 都不能绕过组件级关系。
@@ -376,7 +376,7 @@ daoyuan.聚宝乾坤
 ### D9：Regex 按独立功能与物理生命周期拆分
 
 - 状态：已确认
-- 归属：三条变量更新 Regex 归入 `daoyuan.worldbook.core.mvu`；`不输出思考` 归入 `daoyuan.logic_review`；两个动态相遇 Regex 分别归入对应 encounter 组件；`开局创造人物2` 归入 `daoyuan.character_creator`；角色池八条 Regex 由 Legacy/Workshop 实现组拥有；只有剩余非专项 Regex 归入 `daoyuan.regex.core`。MVU 状态栏保持独立且不在本次拆分范围。
+- 归属：三条变量更新 Regex（`[不发送]去除变量更新`、`[美化]变量更新中`、`[美化]完整变量更新`）及 `不输出思考` 归入 `daoyuan.regex.core`；`合理性审查`、`天道战斗审查`、`防全知` Worldbook 条目归入 `daoyuan.logic_review`（以各版本实际存在条目为准）；两个动态相遇 Regex 分别归入对应 encounter 组件；`开局创造人物2` 归入 `daoyuan.character_creator`；角色池八条 Regex 由 Legacy/Workshop 实现组拥有；只有剩余非专项 Regex 归入 `daoyuan.regex.core`。MVU 状态栏保持独立且不在本次拆分范围。
 - 激活：`daoyuan.regex.core` 只有在全部受评审成员从实际快照中唯一定位且 selection authority 选择该 owner 时才进入依赖图；运行摘要不参与该判断。
 - 条目默认：每次执行 owner 激活动作时，每条 Regex 独立读取目标 core 的 `source.json.disabled`，归一化为 `enabled = !disabled`；源禁用条目保持禁用。
 - 摘要：各组件的默认运行摘要从自身成员默认值派生，不参与 activation membership 解析。
@@ -507,7 +507,7 @@ daoyuan.core
 - 状态：已确认
 - 当前受支持版本按实际条目存在性最多定义十五个组件：七个既有基础/内容组件、`daoyuan.logic_review`、两个 realm、两个 encounter、`daoyuan.character_creator`，以及 Legacy/Workshop 两个角色注入实现。
 - Worldbook 兜底：除 MVU、logic review、realm、聚宝乾坤与桃花灼灼的已确认成员外，其余内置 Worldbook/Character 条目归入 `daoyuan.worldbook.core`。
-- Regex 兜底：除 MVU 状态栏、MVU 变量更新、logic review、encounter、character creator 与角色注入实现的已确认成员外，其余内置 Regex 归入 `daoyuan.regex.core`。
+- Regex 兜底：除 MVU 状态栏、encounter、character creator 与角色注入实现的已确认成员外，其余内置 Regex 归入 `daoyuan.regex.core`。
 - 禁止猜测：V1 不再根据势力、角色关系、条目名称或同版本新增批次自动拆出更多组件。
 - 后续拆分：只有出现明确的独立停用、依赖或冲突需求时，才在新版本 `CardManifest` 中人工建立稳定组件并调整该版本成员归属；不得在运行时动态分组。
 
@@ -519,6 +519,8 @@ daoyuan.core
 - 组件引用：每个版本的 `CardManifest` 只通过 `entryId` 声明成员归属；把条目从兜底组件人工拆入专项组件时，`entryId` 保持不变。
 - 源定位：Worldbook 数字 ID、原始 comment，Regex UUID、scriptName 和内容哈希都属于该 core 版本的 `SourceBinding`，不替代 `entryId`。
 - 临时方案边界：稳定 `entryId` 用于官方映射、资源关联和当前 Manifest 内的 `actual -> proposed` 引用；它不授权把不同 core 版本的临时方案互相迁移。
+
+2026-09-12 分类修正：上述六项移动仅改变组件归属及说明，保留条目 ID、来源绑定、正文、实际开关、默认值和组件依赖冲突。重新生成当前 Manifest 与开局身份引用；历史签名 Index 中的旧 Manifest 保持原始内容和哈希。发布沿用现有 Registry 兼容重算与 generation 原子切换。酒馆同一卡版本的旧选择按 D6 保留，应用时仅更新选择记录中的 Manifest 身份，不因重新分类产生条目开关修改；不增加 schema、哈希别名或迁移登记表。
 
 ### D23：Worldbook Image 直接对齐上游契约
 

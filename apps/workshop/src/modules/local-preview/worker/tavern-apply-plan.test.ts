@@ -2525,35 +2525,38 @@ function structuralCorePlan(
   regexEnabled: boolean,
   resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
   removedComponentId: string | null = null,
-  selectionCoreVersion: string | null = null,
+  selection: {
+    coreVersion: string;
+    cardManifestHash: `sha256:${string}`;
+    selectedComponentIds: string[];
+    sourceEnabled?: boolean;
+  } | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
     installation: null,
-    componentSelection: selectionCoreVersion === null
+    componentSelection: selection === null
       ? null
       : {
           kind: 'component-selection',
           installationId: '01890d57-02d8-4cc1-98a1-123456789998',
           revision: 1,
           planHash: 'e'.repeat(64),
-          coreVersion: selectionCoreVersion,
-          cardManifestHash: selectionCoreVersion === '5.3.0'
-            ? `sha256:${'f'.repeat(64)}`
-            : `sha256:${'9'.repeat(64)}`,
-          selectedComponentIds: [],
+          coreVersion: selection.coreVersion,
+          cardManifestHash: selection.cardManifestHash,
+          selectedComponentIds: selection.selectedComponentIds,
         },
     worldbookEntries: [{
       sourceId: SOURCE_ID,
       source: 'primary',
       managed: null,
-      entry: structuralCoreWorldbookEntry(true),
+      entry: structuralCoreWorldbookEntry(selection?.sourceEnabled ?? true),
     }],
     regexes: [{
       sourceId: REGEX_SOURCE_ID,
       managed: null,
-      regex: structuralCoreRegex(true),
+      regex: structuralCoreRegex(selection?.sourceEnabled ?? true),
     }],
     externalRegexes: [],
     coverage: {
@@ -2650,14 +2653,14 @@ function structuralCorePlan(
       kind: 'character',
       status: 'exact',
       sourceIndex: 0,
-      enabled: true,
+      enabled: selection?.sourceEnabled ?? true,
       diagnostics: [],
     }, {
       entryId: REGEX_ENTRY_ID,
       kind: 'regex',
       status: 'exact',
       sourceIndex: 0,
-      enabled: true,
+      enabled: selection?.sourceEnabled ?? true,
       diagnostics: [],
     }],
     regexImplementationGroups: [],
@@ -2758,7 +2761,11 @@ describe('Workshop Tavern structural-component apply plan', () => {
       true,
       'resolved',
       null,
-      selectionCoreVersion,
+      {
+        coreVersion: selectionCoreVersion,
+        cardManifestHash: `sha256:${(selectionCoreVersion === '5.3.0' ? 'f' : '9').repeat(64)}`,
+        selectedComponentIds: [],
+      },
     );
 
     expect(plan.source.primaryWorldbooks).toEqual([{
@@ -2787,6 +2794,31 @@ describe('Workshop Tavern structural-component apply plan', () => {
       selectedComponentIds: [],
     });
   });
+
+  it.each([true, false])(
+    'preserves observed switches (%s) across a same-card Manifest change',
+    (sourceEnabled) => {
+      const plan = structuralCorePlan(true, true, 'unchecked', null, {
+        coreVersion: '5.3.0',
+        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        // An enabled entry brings its new owner into the selection. An all-off
+        // owner must remain selected from the saved record, without defaults.
+        selectedComponentIds: sourceEnabled ? [] : [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(),
+        sourceEnabled,
+      });
+
+      expect(plan.source.primaryWorldbooks).toEqual([]);
+      expect(plan.target.primaryWorldbooks).toEqual([]);
+      expect(plan.source.cardRegexes).toEqual([]);
+      expect(plan.target.cardRegexes).toEqual([]);
+      expect(plan.target.packages).toEqual([]);
+      expect(plan.target.componentSelection).toEqual({
+        coreVersion: '5.3.0',
+        cardManifestHash: `sha256:${'f'.repeat(64)}`,
+        selectedComponentIds: [REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort(),
+      });
+    },
+  );
 
   it('creates no built-in writes for an unchanged v5.3-shaped card', () => {
     const plan = structuralCorePlan(true, true, 'unchecked');
