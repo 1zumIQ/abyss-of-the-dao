@@ -32,15 +32,15 @@
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 
   /* ---- Workshop 扩展表面 ---- */
-  --panel-raised: #1c2015;
-  --panel-hover: #232819;
+  --panel-raised: var(--panel-strong);
+  --panel-hover: #262626;
 
   /* ---- 线条(中性发丝线为主,金色仅用于品牌强调) ---- */
   --line-gold: rgba(194, 163, 91, 0.34);
 
   /* ---- 文字 ---- */
-  /* 4.54:1 against the lightest interactive panel (#232819). */
-  --text-faint: #958c78;
+  /* Keep secondary copy readable on the hover surface. */
+  --text-faint: #939393;
 
   /* ---- 品牌与语义色 ---- */
   --gold-soft: rgba(200, 164, 90, 0.14);
@@ -155,7 +155,7 @@ body {
   margin: 0;
   color: var(--text);
   background:
-    radial-gradient(circle at 50% -12%, rgba(200, 164, 90, 0.07), transparent 36rem),
+    radial-gradient(circle at 50% -12%, rgba(255, 255, 255, 0.025), transparent 36rem),
     var(--bg);
   font-family: var(--font-sans);
   font-size: var(--text-md);
