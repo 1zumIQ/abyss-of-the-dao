@@ -3819,6 +3819,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
+    id: 'workshop.http.if-none-match',
+    sourceRoot: 'apps/workshop/src/platform/http/if-none-match.ts',
+    entryFile: 'apps/workshop/src/platform/http/if-none-match.ts',
+    importPath: '@/platform/http/if-none-match',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.browser-json',
     sourceRoot: 'apps/workshop/src/platform/browser-json',
     entryFile: 'apps/workshop/src/platform/browser-json/index.ts',
