@@ -259,7 +259,8 @@ describe('WorkshopHeader', () => {
     expect(desktopGovernanceLink).not.toHaveAttribute('rel');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
-    expect(within(desktopNavigation).getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
+    expect(within(desktopNavigation).queryByRole('link', { name: '返回道渊 WIKI' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回道渊 WIKI' })).toHaveAttribute('href', '/');
     closeDesktopNavigation();
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
 

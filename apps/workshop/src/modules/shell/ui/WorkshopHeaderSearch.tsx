@@ -4,14 +4,15 @@ import { Search } from 'lucide-react';
 import { Suspense, type FormEventHandler } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
 
-function SearchForm({ value = '', type, tag, onSubmit }: Readonly<{
+function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop' }: Readonly<{
+  action?: string;
   value?: string;
   type?: string | null;
   tag?: string | null;
   onSubmit?: FormEventHandler<HTMLFormElement>;
 }>) {
   return (
-    <form action="/workshop" role="search" className="c-topbar__search" onSubmit={onSubmit}>
+    <form action={action} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <Search aria-hidden="true" />
       <input key={value} type="search" name="query" maxLength={256}
         aria-label="搜索公开内容" placeholder="搜索标题、简介或作者" defaultValue={value} />
@@ -22,7 +23,7 @@ function SearchForm({ value = '', type, tag, onSubmit }: Readonly<{
 }
 
 /** The directory owns decoding; the header only edits its public URL keys. */
-function DirectorySearch() {
+function DirectorySearch({ action }: { action: string }) {
   const [query, setQuery] = useQueryStates({
     query: parseAsString,
     cursor: parseAsString,
@@ -31,7 +32,7 @@ function DirectorySearch() {
   }, { shallow: true, history: 'replace' });
 
   return (
-    <SearchForm value={query.query ?? ''} type={query.type} tag={query.tag} onSubmit={(event) => {
+    <SearchForm action={action} value={query.query ?? ''} type={query.type} tag={query.tag} onSubmit={(event) => {
       event.preventDefault();
       const value = new FormData(event.currentTarget).get('query');
       void setQuery({ query: typeof value === 'string' ? value.trim() || null : null, cursor: null });
@@ -39,8 +40,8 @@ function DirectorySearch() {
   );
 }
 
-export function WorkshopHeaderSearch({ directory }: { directory: boolean }) {
+export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: string }) {
   return directory
-    ? <Suspense fallback={<SearchForm />}><DirectorySearch /></Suspense>
+    ? <Suspense fallback={<SearchForm action={action} />}><DirectorySearch action={action} /></Suspense>
     : <SearchForm />;
 }

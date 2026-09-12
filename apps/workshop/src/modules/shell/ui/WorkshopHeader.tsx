@@ -137,7 +137,7 @@ export function WorkshopHeader({
               ))}
             </nav>
           </TopbarMenu>
-          <WorkshopHeaderSearch directory={pathname === '/workshop' || pathname.startsWith('/workshop/publishers/')} />
+          <WorkshopHeaderSearch action={pathname} directory={pathname === '/workshop' || pathname.startsWith('/workshop/publishers/')} />
           <div className="c-topbar__actions">
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label="设置" aria-haspopup="dialog"

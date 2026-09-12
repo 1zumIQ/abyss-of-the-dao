@@ -22,6 +22,12 @@ describe('WorkshopHeaderSearch', () => {
     expect(params.has('cursor')).toBe(false);
   });
 
+  it('keeps publisher search on the publisher route even before hydration', () => {
+    const action = '/workshop/publishers/pub_v1_example';
+    render(<NuqsTestingAdapter><WorkshopHeaderSearch directory action={action} /></NuqsTestingAdapter>);
+    expect(screen.getByRole('search')).toHaveAttribute('action', action);
+  });
+
   it('offers a directory search from other Workshop routes', () => {
     render(<NuqsTestingAdapter><WorkshopHeaderSearch directory={false} /></NuqsTestingAdapter>);
     expect(screen.getByRole('search')).toHaveAttribute('action', '/workshop');
