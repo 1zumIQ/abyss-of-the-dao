@@ -90,7 +90,7 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
           <Search aria-hidden="true" />
           <input type="search" name="q" aria-label="搜索人物" placeholder="搜索人物、别名、宗门或设定" />
         </form>
-        <div className="c-topbar__actions"><ThemeToggle /><a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" />工坊<ArrowUpRight aria-hidden="true" /></a></div>
+        <div className="c-topbar__actions"><ThemeToggle /><a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" /><span>工坊</span><ArrowUpRight aria-hidden="true" /></a></div>
       </Topbar>
       {!hasSidebar && section !== 'changelog' ? <div className="c-header__row c-header__row--breadcrumbs">
         <div className="c-header__container">
