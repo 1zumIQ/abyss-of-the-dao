@@ -781,7 +781,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
         ),
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-names' },
-          async () => z.array(worldbookNameSchema)
+          async () => z.array(z.string())
             .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
             .parse(await withDeadline(host.getWorldbookNames())),
         ),
@@ -796,13 +796,16 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
           field: 'worldbook-bindings',
         });
       }
-      const candidateNames = uniqueNames.filter((name) => (
-        bindings.additional.includes(name)
-        || name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
-      ));
+      const candidateNames = await withDiagnostic(
+        { stage: 'ownership-scan', field: 'worldbook-names' },
+        async () => z.array(worldbookNameSchema).parse(uniqueNames.filter((name) => (
+          name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+        ))),
+      );
       const candidateNameSet = new Set(candidateNames);
       if (names.some((name, index) => (
-        candidateNameSet.has(name) && names.indexOf(name) !== index
+        (name === bindings.primary || candidateNameSet.has(name))
+        && names.indexOf(name) !== index
       ))) {
         throw new WorkshopTavernAdapterError({
           stage: 'ownership-scan',

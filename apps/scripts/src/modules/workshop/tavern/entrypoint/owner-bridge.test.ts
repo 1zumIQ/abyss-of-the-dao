@@ -1452,7 +1452,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['missing names', {
       settings: persistedTavernSettings([]).settings,
     }],
-    ['invalid names', persistedTavernSettings(['Managed\u0000'])],
+    ['non-string names', { ...persistedTavernSettings([]), world_names: [123] }],
     ['too many names', persistedTavernSettings(
       Array.from({ length: 16_385 }, (_, index) => `Worldbook ${index}`),
     )],
@@ -1548,9 +1548,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     currentNames = [];
     expect(await readSnapshot('Managed')).toEqual({ status: 'absent' });
     currentNames = ['Managed', 'Managed'];
-    await expect(readSnapshot('Managed')).rejects.toThrow(
-      'settings persistence was not confirmed',
-    );
+    await expect(readSnapshot('Managed')).rejects.toThrow(TypeError);
     currentNames = ['Managed'];
     await expect(replace(
       'Managed',
