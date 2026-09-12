@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+
+const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
+
+async function openMainNavigation(page: Page) {
+  await page.mouse.wheel(0, -120);
+  const trigger = page.getByRole('button', { name: /^切换栏目/u });
+  await expect(trigger).toBeInViewport();
+  await trigger.click();
+  return page.getByRole('navigation', { name: '道渊 WIKI 主导航' });
+}
 
 type BackgroundRect = {
   x: number;
@@ -56,7 +67,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
 }) => {
   let navigationStarted = false;
   await page.route((url) => (
-    url.pathname === '/v53' && url.searchParams.has('_rsc')
+    url.pathname === defaultGalleryPath && url.searchParams.has('_rsc')
   ), async (route) => {
     if (!navigationStarted) {
       await route.abort();
@@ -75,7 +86,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
   });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
 
-  const mainNavigation = page.getByRole('navigation', { name: 'Main' });
+  const mainNavigation = await openMainNavigation(page);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
   await cdp.send('Network.emulateNetworkConditions', {
@@ -85,9 +96,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
     uploadThroughput: 48 * 1_024,
   });
   navigationStarted = true;
-  await mainNavigation.getByRole('link', { name: '人物列表' }).evaluate((link) => {
-    (link as HTMLAnchorElement).click();
-  });
+  await mainNavigation.getByRole('link', { name: '人物列表', exact: true }).click();
   const loadingFilter = page.locator('.c-filter-panel--loading');
   await expect(loadingFilter).toBeVisible();
 
@@ -142,7 +151,7 @@ test('gallery loading stays viewport-aligned without replaying the previous scro
     uploadThroughput: -1,
   });
 
-  await page.waitForURL(/\/v53$/u);
+  await page.waitForURL((url) => url.pathname === defaultGalleryPath);
   await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
@@ -362,9 +371,12 @@ test('route modal preserves changelog background geometry and sticky chrome', as
   await expect(page.locator('.c-changelog__virtual-row').first()).toBeAttached();
 
   const opening = await page.evaluate(async () => {
+    await document.fonts.ready;
     document.documentElement.style.scrollBehavior = 'auto';
     window.scrollTo({ top: 1_600, left: 0, behavior: 'instant' });
     document.documentElement.style.scrollBehavior = '';
+    // Let ResizeObserver settle the newly mounted virtual rows before taking a baseline.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
     const anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>('.c-changelog__content a'))
@@ -489,11 +501,36 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
 
   // 切换到 changelog:该 push 截断 modal 的 forward 条目,history.length 持平,
   // 但 Navigation API 能识别新条目 → 必须滚回顶部
-  await page.locator('a[href="/changelog"]').first().evaluate((link) => {
-    (link as HTMLAnchorElement).click();
-  });
+  const mainNavigation = await openMainNavigation(page);
+  await mainNavigation.getByRole('link', { name: '更新日志', exact: true }).click();
   await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('sidebar reflow preserves the reading position and navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1730, height: 855 });
+  await page.goto('/v54');
+  const sidebar = page.getByRole('region', { name: '人物筛选', exact: true });
+  await expect(sidebar).toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索人物', exact: true }).focus();
+  await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  const initialY = await page.evaluate(() => window.scrollY);
+
+  for (let index = 0; index < 4; index += 1) {
+    const closing = index % 2 === 0;
+    const toggle = page.getByRole('button', { name: closing ? '收起人物筛选栏' : '展开人物筛选栏' });
+    await toggle.click();
+    if (closing) await expect(sidebar).toBeHidden();
+    else await expect(sidebar).toBeVisible();
+    // Wait for the real browser animations, including virtualized row reflow.
+    await page.evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    });
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - initialY)).toBeLessThan(2);
+    const search = page.getByRole('searchbox', { name: '搜索人物', exact: true });
+    await expect(search).toBeInViewport();
+  }
 });

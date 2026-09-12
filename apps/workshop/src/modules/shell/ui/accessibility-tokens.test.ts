@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 
 const globals = readFileSync(
@@ -8,11 +10,23 @@ const globals = readFileSync(
   'utf8',
 );
 
+const sharedTokens = readFileSync(
+  createRequire(import.meta.url).resolve('@daoyuan/ui/tokens.css'),
+  'utf8',
+);
+const tokens = new Map<string, string>();
+for (const source of [sharedTokens, globals]) {
+  postcss.parse(source).walkRules(':root', (rule) => {
+    rule.walkDecls(/^--/, ({ prop, value }) => { tokens.set(prop, value); });
+  });
+}
+
 function colorToken(name: string): string {
-  const value = globals.match(
-    new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`, 'iu'),
-  )?.[1];
-  if (!value) throw new Error(`Missing solid color token --${name}`);
+  const value = tokens.get(name);
+  if (!value) throw new Error(`Missing color token ${name}`);
+  const alias = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+  if (alias) return colorToken(alias);
+  if (!/^#[0-9a-f]{6}$/iu.test(value)) throw new Error(`Expected solid color token ${name}`);
   return value;
 }
 
@@ -40,7 +54,7 @@ function contrastRatio(foreground: string, background: string): number {
 
 describe('Workshop accessibility color tokens', () => {
   it('keeps faint text at 4.5:1 across every solid interactive surface', () => {
-    const faint = colorToken('text-faint');
+    const faint = colorToken('--text-faint');
     for (const surface of [
       'bg',
       'panel',
@@ -49,7 +63,7 @@ describe('Workshop accessibility color tokens', () => {
       'panel-hover',
     ]) {
       expect(
-        contrastRatio(faint, colorToken(surface)),
+        contrastRatio(faint, colorToken(`--${surface}`)),
         `--text-faint on --${surface}`,
       ).toBeGreaterThanOrEqual(4.5);
     }

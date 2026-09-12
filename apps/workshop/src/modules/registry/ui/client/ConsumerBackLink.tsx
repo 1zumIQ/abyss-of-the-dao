@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { WorkshopHeaderLeading } from '@/modules/shell/ui/WorkshopHeaderActions';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import type { MouseEvent, ReactNode } from 'react';
@@ -42,9 +43,9 @@ export function ConsumerBackLink({
     router.back();
   };
   return (
-    <Link className="c-pub-back" href={fallbackHref} onClick={onClick}>
+    <WorkshopHeaderLeading><Link className="c-pub-back" href={fallbackHref} onClick={onClick}>
       <span aria-hidden="true" className="c-pub-back__icon">←</span>
       {children}
-    </Link>
+    </Link></WorkshopHeaderLeading>
   );
 }

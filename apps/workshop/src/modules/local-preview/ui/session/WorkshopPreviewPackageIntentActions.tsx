@@ -2,8 +2,8 @@
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { ArrowUpCircle, Pin, PinOff } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import {
   useWorkshopPreviewPackage,
@@ -63,6 +63,18 @@ function secondaryActionClassName(
   return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
+function RegistryLoadingNotice() {
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDismissed(true), 6000);
+    return () => window.clearTimeout(timeout);
+  }, []);
+  if (dismissed) return null;
+  return <div className="c-registry-loading-notice"><WorkshopNotice role="status" title="正在加载公开目录" onDismiss={() => setDismissed(true)}>
+    当前目录内容可以浏览，加载完成后即可检查并调整安装方案。
+  </WorkshopNotice></div>;
+}
+
 export function PackageIntentRegistryStatus({
   failureCategory,
   failureId,
@@ -92,15 +104,13 @@ export function PackageIntentRegistryStatus({
   const loading = status === 'loading';
   return (
     <>
-      <WorkshopNotice
+      {loading ? <RegistryLoadingNotice /> : <WorkshopNotice
         role="status"
-        title={loading ? '正在加载公开目录' : '当前目录已过期'}
-        tone={loading ? 'info' : 'warning'}
+        title="当前目录已过期"
+        tone="warning"
       >
-        {loading
-          ? '当前目录内容可以浏览，加载完成后即可检查并调整安装方案。'
-          : '请刷新页面后再调整安装方案。'}
-      </WorkshopNotice>
+        请刷新页面后再调整安装方案。
+      </WorkshopNotice>}
       {loading ? (
         <noscript>
           <WorkshopNotice title="当前目录内容可以浏览">
@@ -113,9 +123,8 @@ export function PackageIntentRegistryStatus({
 }
 
 /**
- * 卡片操作区下方的安装状态。与操作区组件共享同一命令状态存储;
- * 「未安装」等已被主按钮完整表达的稳定态不再重复渲染,
- * 仅在命令失败、方案存在切换/卸载/固定或不支持提示时呈现。
+ * 紧凑安装状态徽章。与操作区共享命令状态;完整版本与失败说明保留在
+ * 可访问名称及悬停提示中,位置由卡片布局决定。
  */
 export function DirectoryPackageIntentStatus({
   item,
@@ -124,22 +133,23 @@ export function DirectoryPackageIntentStatus({
 }>) {
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection, item.latestRelease.version);
-  if (command.state.status !== 'failed' && !selection.unsupportedCard) {
-    // 复合方案(将切换/将卸载)不被主按钮完整表达,始终保留状态行。
-    const simple = !model.statusText.includes('，');
-    const mirroredByPrimary = model.primary !== null
-      && model.primary.intent === null
-      && model.primary.disabled;
-    if (simple && (model.statusText === '未安装' || mirroredByPrimary)) {
-      return null;
-    }
+  if (command.state.status !== 'failed' && !selection.unsupportedCard && model.statusText === '未安装') {
+    return null;
   }
   const text = command.state.status !== 'failed' && model.statusText === '未安装'
     ? '当前角色卡版本暂不支持安装扩展'
     : installStatusText(model.statusText, selection, command.state.status);
+  const switching = selection.actual && selection.proposed && selection.proposedVersion !== null
+    && selection.actualVersion !== selection.proposedVersion;
+  const planned = selection.actual !== selection.proposed || switching;
+  const failed = command.state.status === 'failed';
+  const Icon = failed || selection.unsupportedCard ? CircleAlert : planned ? Clock3 : CircleCheck;
+  const shortText = failed ? '操作失败' : selection.unsupportedCard ? '暂不支持'
+    : !selection.actual ? '待安装' : !selection.proposed ? '待卸载' : switching ? '待切换' : '已安装';
   return (
-    <p className="c-pub-action-status" role="status" title={text}>
-      {text}
+    <p className="c-pub-action-status" data-state={failed ? 'failed' : planned ? 'planned' : 'installed'} role="status" title={text} aria-label={text}>
+      <Icon aria-hidden="true" className="c-pub-action-status__icon" />
+      <span>{shortText}</span>
     </p>
   );
 }
@@ -223,7 +233,8 @@ export function DirectoryPackageIntentAction({
         aria-label={`${item.latestRelease.displayName} 安装方案`}
         aria-busy={pending}
       >
-        <button
+        {pending && primary?.intent == null ? <LoadingIcon className="c-pub-card-action__spinner" /> : null}
+        {primary?.intent != null ? <button
           className="c-button c-action-button"
           aria-busy={pending}
           title={pending ? '正在更新安装方案' : primary?.label}
@@ -235,7 +246,7 @@ export function DirectoryPackageIntentAction({
         >
           <ActionGlyph icon={primary?.icon ?? null} pending={pending} />
           <span className="c-pub-split-action__label">{primary?.label}</span>
-        </button>
+        </button> : null}
         {secondaryActions.map((action) => (
           <button
             key={action.label}
@@ -302,9 +313,9 @@ export function ExactReleaseIntentActions({
         aria-label="此版本的安装方案"
         aria-busy={pending}
       >
-        {primary === null ? null : (
+        {primary?.intent == null ? null : (
           <button
-            className="c-button c-button--lg c-action-button"
+            className="c-button c-action-button"
             aria-busy={pending}
             title={pending ? '正在更新安装方案' : undefined}
             type="button"
@@ -321,8 +332,8 @@ export function ExactReleaseIntentActions({
           <button
             key={action.label}
             className={`${secondaryActionClassName(action, 'md')} c-action-button`}
-            aria-busy={pending && primary === null}
-            title={pending && primary === null ? '正在更新安装方案' : undefined}
+            aria-busy={pending && primary?.intent == null}
+            title={pending && primary?.intent == null ? '正在更新安装方案' : undefined}
             type="button"
             disabled={
               packageInstallIntentNeedsSupportedCard(action.intent)
@@ -331,7 +342,7 @@ export function ExactReleaseIntentActions({
             }
             onClick={() => void command.execute(action.intent)}
           >
-            <ActionGlyph icon={action.icon} pending={pending && primary === null} />
+            <ActionGlyph icon={action.icon} pending={pending && primary?.intent == null} />
             <span>{action.label}</span>
           </button>
         ))}

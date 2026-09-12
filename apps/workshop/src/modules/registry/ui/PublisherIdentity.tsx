@@ -41,7 +41,7 @@ export function PublisherIdentity({
         {publisherInitial(publisher.currentDisplayName)}
       </span>
       <span className="c-pub-byline__text">
-        <strong>{publisher.currentDisplayName}</strong>
+        <strong title={publisher.currentDisplayName}>{publisher.currentDisplayName}</strong>
         {compact ? null : <small>{publisher.publisherId}</small>}
       </span>
     </>

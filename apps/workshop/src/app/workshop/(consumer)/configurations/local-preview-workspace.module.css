@@ -187,3 +187,8 @@
     gap: var(--space-4);
   }
 }
+
+@media (width > 40rem) {
+  .page { width: calc(100% - 2rem); }
+  .workspace { gap: 0.75rem; }
+}

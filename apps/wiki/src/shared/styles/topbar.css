@@ -1,0 +1,202 @@
+.c-gallery-topbar {
+  display: none;
+}
+
+@media (min-width: 45.001rem) {
+  .c-gallery-topbar {
+    display: block;
+    position: fixed;
+    inset: 0.5rem 0 auto;
+    z-index: var(--z-sticky);
+  }
+
+  .c-gallery-page {
+    --desktop-filter-width: 24.5rem;
+    --desktop-content-top: 4.5rem;
+    width: 100%;
+    margin: 0;
+    transition: none;
+    padding: var(--desktop-content-top) 1rem 3.375rem calc(var(--desktop-filter-width) + 2rem);
+  }
+
+  .c-gallery-topbar__version {
+    flex: 0 0 auto;
+  }
+
+  .c-gallery-topbar__version .c-image-version-control__heading {
+    display: none;
+  }
+
+  .c-gallery-topbar__version .c-image-version-control__select {
+    border-radius: 999rem;
+    min-height: 2.375rem;
+  }
+
+  .c-gallery-topbar__version .c-image-version-control {
+    gap: 0;
+  }
+}
+
+.c-gallery-topbar__version .c-image-version-control {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+@media (max-width: 45rem) {
+  .c-gallery-title {
+    display: none;
+  }
+}
+
+@media (width > 45rem) {
+  .c-gallery-page.is-filter-panel-collapsed {
+    padding-inline-start: 1rem;
+  }
+
+  .c-filter-panel {
+    position: fixed;
+    top: var(--topbar-sidebar-top, var(--desktop-content-top));
+    bottom: 1rem;
+    left: 1rem;
+    width: var(--desktop-filter-width);
+    margin: 0;
+    transition: top var(--topbar-scroll-motion);
+    border-radius: 1rem;
+    overscroll-behavior: contain;
+  }
+
+  .c-filter-panel__desktop {
+    display: grid;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .c-filter-panel__toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-filter-panel__toolbar-status {
+    flex-wrap: wrap;
+  }
+
+  .c-filter-panel__mobile-filter-trigger {
+    display: none;
+  }
+
+  .c-gallery-filter-toggle {
+    display: none;
+  }
+
+  .c-filter-panel.is-collapsed {
+    display: none;
+  }
+}
+
+@media (width > 45rem) {
+  .c-filter-panel__desktop .c-filter-group__realm-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-filter-panel__desktop .c-filter-option [data-slot="field-label"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (width > 45rem) {
+  .c-wiki-route-shell > .c-header--catalog {
+    position: fixed;
+    inset: 0.5rem 0 auto;
+    padding: 0;
+  }
+
+  .c-lore-page, .c-fortune-page, .c-changelog-page {
+    width: 100%;
+    margin: 0;
+    padding: 4.5rem 1rem 3rem;
+  }
+
+  .c-lore-page, .c-fortune-page {
+    --catalog-sidebar-width: 20rem;
+    padding-inline-start: calc(var(--catalog-sidebar-width) + 2rem);
+  }
+
+  .c-lore-page__shell, .c-fortune-page__shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-lore-directory--desktop, .c-fortune-directory--desktop {
+    position: fixed;
+    inset: var(--topbar-sidebar-top, 4.5rem) auto 1rem 1rem;
+    width: var(--catalog-sidebar-width);
+    height: calc(100dvh - var(--topbar-sidebar-top, 4.5rem) - 1rem);
+    transition: top var(--topbar-scroll-motion), height var(--topbar-scroll-motion);
+    align-content: start;
+    background: var(--panel);
+    box-shadow: 0 0.125rem 0.75rem color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    max-height: none;
+    border-radius: 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .c-lore-page__reader, .c-fortune-page__reader {
+    border-radius: 1rem;
+  }
+
+  .c-wiki-route-shell--sidebar-collapsed .c-lore-directory--desktop,
+  .c-wiki-route-shell--sidebar-collapsed .c-fortune-directory--desktop {
+    display: none;
+  }
+
+  .c-wiki-route-shell--sidebar-collapsed .c-lore-page,
+  .c-wiki-route-shell--sidebar-collapsed .c-fortune-page {
+    padding-inline-start: 1rem;
+  }
+
+  .c-changelog-page {
+    max-width: 76rem;
+    margin-inline: auto;
+  }
+
+  .c-fortune-group {
+    scroll-margin-top: 5rem;
+  }
+}
+
+@media (width > 45rem) {
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__reader-panel {
+    align-content: start;
+    border-radius: 1rem;
+    background: var(--panel);
+    box-shadow: 0 0.125rem 0.75rem color-mix(in srgb, var(--shadow-color) 8%, transparent);
+  }
+
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__title-row h1 {
+    font-size: clamp(1.5rem, 2vw, 2.25rem);
+    line-height: 1.25;
+  }
+
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__separator {
+    margin-block: 0.5rem;
+  }
+
+  :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__reader-panel::after,
+  .c-lore-directory--desktop::after, .c-fortune-directory--desktop::after {
+    display: none;
+  }
+}
+
+@media (width > 45rem) {
+  .c-gallery-page:has(.c-topbar[data-scroll-hidden='true']),
+  .c-wiki-route-shell:has(.c-topbar[data-scroll-hidden='true']) {
+    --topbar-sidebar-top: 0.5rem;
+  }
+
+  .c-gallery-topbar:has(.c-topbar[data-scroll-hidden='true']),
+  .c-header--catalog:has(.c-topbar[data-scroll-hidden='true']) {
+    pointer-events: none;
+  }
+}

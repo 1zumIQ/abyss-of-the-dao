@@ -122,6 +122,10 @@ implements WorkshopConsumerRegistrySessionPort {
   });
 
   readonly releaseContent: WorkshopConsumerReleaseContentClient = Object.freeze({
+    matchesEntries: async (packageId, version, text, signal) => {
+      const acceptance = await this.#ensureLoaded();
+      return (await this.#getReleaseContentSession(acceptance)).matchesEntries(packageId, version, text, signal);
+    },
     open: (packageId, version, options) => (
       this.#openReleaseContent(packageId, version, options)
     ),

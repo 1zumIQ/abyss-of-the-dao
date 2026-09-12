@@ -330,11 +330,13 @@ describe('ConsumerReleaseShowcase', () => {
       fireEvent.keyDown(imageDialog, { key: 'ArrowRight' });
     }
     expect(imageDialog).toHaveAccessibleName('Asset 50');
+    expect(within(imageDialog).getByRole('img', { name: 'Asset 50' })).toBeInTheDocument();
     expect(within(imageDialog).getByRole('button', { name: '下一张图片' }))
       .toBeDisabled();
     fireEvent.click(within(imageDialog).getByRole('button', {
       name: '关闭图片预览',
     }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(within(assetsSection).queryByRole('button', { name: '下一页' }))
       .not.toBeInTheDocument();
 

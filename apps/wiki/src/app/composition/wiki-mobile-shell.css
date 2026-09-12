@@ -144,17 +144,6 @@
     border-block-start: 0.0625rem solid var(--mobile-shell-hairline);
   }
 
-  /* 折叠菜单内的排序分段控件拉满宽度 */
-  .c-mobile-menu__custom .c-filter-panel__sort-control {
-    --sort-control-height: 2.5rem;
-    --sort-control-indicator-height: 2rem;
-    --sort-control-indicator-width: max(
-      2rem,
-      calc((100% / 3) - 0.5rem)
-    );
-
-    width: 100%;
-  }
 
   /* 属性网格(角色/词条)→ iOS 式连续列表:去小卡片,细分隔线 */
   .c-character-detail__reader-panel .c-info-grid,

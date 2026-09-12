@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock('./DirectoryMobileChrome', () => ({ DirectoryMobileChrome: () => null }));
-vi.mock('./use-package-download-counts', () => ({ usePackageDownloadCounts: () => new Map() }));
+vi.mock('./use-package-download-counts', () => ({ usePackageDownloadCounts: () => ({ counts: new Map(), failed: false, retry: vi.fn() }) }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -71,7 +71,7 @@ it.each([
     status: 'failed', failureId: displayedId, failureReason: 'DESCRIPTOR_SOURCE_UNAVAILABLE', readOnly: true,
   });
   if (content === 'server') {
-    expect(screen.getByRole('heading', { name: '公开目录' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '公开目录', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('安装调整已暂停');
   } else {
     expect(screen.getByRole('alert')).toHaveTextContent('公开目录');

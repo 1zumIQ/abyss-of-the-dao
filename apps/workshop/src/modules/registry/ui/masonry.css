@@ -1,0 +1,39 @@
+.c-directory-masonry {
+  --directory-card-min: 15;
+  min-width: 0;
+  column-gap: 0.75rem;
+}
+
+.c-directory-masonry__canvas {
+  position: relative;
+  width: 100%;
+}
+
+.c-directory-masonry__item {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--masonry-item-width);
+  transform: translate(var(--masonry-item-x), var(--masonry-item-y));
+}
+
+.c-directory-masonry__initial {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--directory-card-min) * 1rem)), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.c-directory-masonry__initial-item {
+  min-width: 0;
+}
+
+@media (width <= 40rem) {
+  .c-directory-masonry {
+    --directory-columns: 2;
+    column-gap: 0.625rem;
+  }
+  .c-directory-masonry__initial {
+    grid-template-columns: repeat(var(--directory-columns), minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+}

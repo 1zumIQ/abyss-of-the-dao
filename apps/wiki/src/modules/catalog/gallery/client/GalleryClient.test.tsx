@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -1256,12 +1256,23 @@ describe('GalleryClient', () => {
     expect(window.location.search).not.toContain('portrait');
   });
 
-  it('folds page header utility links behind one action menu', async () => {
+  it('keeps the topbar and sidebar expansion controls synchronized', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+    const topbar = screen.getByRole('button', { name: '收起人物筛选栏' });
+    await user.click(topbar);
+    expect(screen.getByRole('button', { name: '展开人物筛选栏' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: '展开筛选栏' })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByRole('button', { name: '展开筛选栏' }));
+    expect(screen.getByRole('button', { name: '收起人物筛选栏' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('opens topbar navigation while retaining direct settings and ranking actions', async () => {
     const user = userEvent.setup();
 
     renderGallery();
 
-    const trigger = screen.getByRole('button', { name: '打开页面操作菜单' });
+    const trigger = screen.getByRole('button', { name: '切换栏目：人物列表' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
     const rankingsLink = screen.getByRole('link', { name: '排行榜' });
@@ -1270,8 +1281,10 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '道渊工坊' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument();
+    const workshopLink = screen.getByRole('link', { name: '道渊工坊' });
+    expect(workshopLink).toHaveAttribute('href', '/workshop');
+    expect(workshopLink).not.toHaveAttribute('data-next-link');
+    expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
 
     await user.click(trigger);
 
@@ -1288,20 +1301,19 @@ describe('GalleryClient', () => {
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
-    const workshopLink = screen.getByRole('link', { name: '道渊工坊' });
-    expect(workshopLink).toHaveAttribute('href', '/workshop');
-    expect(workshopLink).not.toHaveAttribute('data-next-link');
+    expect(within(screen.getByRole('navigation', { name: '道渊 WIKI 主导航' }))
+      .queryByRole('link', { name: '道渊工坊' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
   });
 
-  it('opens the action drawer while a main destination is pending', async () => {
+  it('opens topbar navigation while a main destination is pending', async () => {
     const user = userEvent.setup();
     pendingMainNavigationHref.current = '/v51/fortunes';
 
     renderGallery();
-    await user.click(screen.getByRole('button', { name: '打开页面操作菜单' }));
+    await user.click(screen.getByRole('button', { name: '切换栏目：人物列表' }));
 
-    const trigger = screen.getByRole('button', { name: '关闭页面操作菜单' });
+    const trigger = screen.getByRole('button', { name: '切换栏目：人物列表' });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });

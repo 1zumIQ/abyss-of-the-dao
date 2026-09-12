@@ -1,35 +1,15 @@
 import type { ReactNode } from 'react';
+import type { PublicPublisherDetailV1 } from '@/modules/registry/domain/contracts';
 
-import type {
-  PublicPublisherDetailV1,
-} from '@/modules/registry/domain/contracts';
-
-export interface PublisherProfileProps {
+export function PublisherProfile({ publisher, avatar }: Readonly<{
   publisher: PublicPublisherDetailV1;
-  packageDirectory: ReactNode;
-  /** 页头头像(含加载失败回退),由 client 页面组合传入。 */
   avatar: ReactNode;
-  /** 页顶导航(返回目录链接),由 client 页面组合传入。 */
-  backLink?: ReactNode;
-}
-
-export function PublisherProfile({
-  publisher,
-  packageDirectory,
-  avatar,
-  backLink,
-}: PublisherProfileProps) {
-  return (
-    <div className="l-container l-stack">
-      {backLink}
-      <header className="c-pub-profile">
-        {avatar}
-        <div className="c-pub-profile__text">
-          <h1 className="c-pub-profile__name">{publisher.currentDisplayName}</h1>
-          <code className="c-pub-profile__id">@{publisher.publisherId}</code>
-        </div>
-      </header>
-      {packageDirectory}
+}>) {
+  return <header className="c-directory__banner c-directory__banner--publisher">
+    {avatar}
+    <div className="c-pub-profile__text">
+      <h1>{publisher.currentDisplayName}</h1>
+      <p>浏览该作者的官方 DLC 与社区 MOD</p>
     </div>
-  );
+  </header>;
 }

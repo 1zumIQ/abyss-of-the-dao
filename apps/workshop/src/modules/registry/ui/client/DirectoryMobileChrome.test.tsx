@@ -7,6 +7,9 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { useState } from 'react';
+import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
+import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +19,19 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
+
+vi.mock('./use-package-download-counts', () => ({
+  usePackageDownloadCounts: () => ({ counts: new Map(), failed: false, retry: vi.fn() }),
+}));
+
+function SortMenuHarness() {
+  const [sort, setSort] = useState<'latest' | 'downloads'>('latest');
+  return <DirectorySortMenuProvider>
+    <DirectoryMobileChrome />
+    <ConsumerPackageDirectory items={[]} sortable sort={sort} onSortChange={setSort}
+      title="公开内容" titleId="sort-test-title" />
+  </DirectorySortMenuProvider>;
+}
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
@@ -34,6 +50,24 @@ function renderChrome(searchParams: string, onUrlUpdate = vi.fn()) {
 describe('DirectoryMobileChrome', () => {
   beforeEach(() => {
     document.documentElement.removeAttribute('data-workshop-directory-enhanced');
+  });
+
+  it('keeps the segmented sort inside the menu and retains selection when reopening it', async () => {
+    render(<NuqsTestingAdapter><MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+      <SortMenuHarness />
+    </MobileShell></NuqsTestingAdapter>);
+    expect(within(screen.getByRole('banner')).queryByRole('group', { name: '目录排序' })).not.toBeInTheDocument();
+    const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    openMenu();
+    const menu = await screen.findByRole('menu');
+    const downloads = within(menu).getByRole('radio', { name: '下载量' });
+    fireEvent.click(downloads);
+    expect(downloads).toHaveAttribute('aria-checked', 'true');
+    expect(menu).toBeInTheDocument();
+    fireEvent.keyDown(downloads, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    openMenu();
+    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '下载量' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('resets search, type, and tag through the shared mobile menu action', async () => {

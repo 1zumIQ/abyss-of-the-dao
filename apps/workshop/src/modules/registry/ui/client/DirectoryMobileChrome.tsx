@@ -27,6 +27,7 @@ import {
 } from '@/modules/shell/ui/WorkshopOverlay';
 
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
 
 const DIRECTORY_TYPE_OPTIONS = [
@@ -104,7 +105,8 @@ function DirectoryFilterRadioGroup<Value extends string>({
  * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
  * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
-export function DirectoryMobileChrome() {
+export function DirectoryMobileChrome({ title = '公开目录' }: { title?: string }) {
+  const setSortMenuTarget = useDirectorySortMenuTarget();
   const {
     query,
     setQuery,
@@ -207,7 +209,7 @@ export function DirectoryMobileChrome() {
   return (
     <>
       <MobileShellChrome
-        title="公开目录"
+        title={title}
         search={{
           label: '搜索公开内容',
           value: searchDraft,
@@ -217,7 +219,7 @@ export function DirectoryMobileChrome() {
         menu={{
           label: '目录筛选与设置',
           badgeCount: activeFilterCount,
-          items: menuItems,
+          items: [{ kind: 'custom', key: 'directory-sort', content: <div ref={setSortMenuTarget} /> }, ...menuItems],
         }}
       />
       <WorkshopDrawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>

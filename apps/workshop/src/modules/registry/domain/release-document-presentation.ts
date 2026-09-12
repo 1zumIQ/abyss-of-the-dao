@@ -61,6 +61,23 @@ export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
 export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
 export const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
+/** Search only entry labels and trigger keywords, never injected bodies or assets. */
+export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return false;
+  const matches = (value: string) => value.toLowerCase().includes(needle);
+  for (const entry of Object.values(document.entries)) {
+    if (entry.type === 'regex') {
+      if (matches(entry.content.scriptName)) return true;
+    } else {
+      const { displayName, worldbook } = entry.content;
+      if ([displayName, worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
+    }
+  }
+  return 'openingPresets' in document
+    && Object.values(document.openingPresets).some((preset) => matches(preset.displayName));
+}
+
 const utf8Encoder = new TextEncoder();
 
 const materializedReleaseRelationItemsSchemaV1 = z.array(
