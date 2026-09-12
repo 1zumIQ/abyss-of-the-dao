@@ -71,6 +71,9 @@ function createTavern(fixtureOptions: Readonly<{
   presetApiAvailable?: boolean;
   charLore?: readonly unknown[];
   settings?: string;
+  worldbookNames?: readonly string[];
+  extensionSettings?: Readonly<Record<string, unknown>>;
+  preset?: Readonly<Record<string, unknown>>;
 }> = {}) {
   const state = {
     primary: 'First',
@@ -112,9 +115,10 @@ function createTavern(fixtureOptions: Readonly<{
       character_allowed_regex: ['character.png'],
       preset_allowed_regex: {},
       regex: [],
+      ...fixtureOptions.extensionSettings,
     },
     getRequestHeaders: () => ({}),
-    ...(fixtureOptions.presetApiAvailable === false ? {} : { getPresetManager: () => null }),
+    ...(fixtureOptions.presetApiAvailable === false ? {} : { getPresetManager: () => fixtureOptions.preset ?? null }),
     getOneCharacter: async () => undefined,
     selectCharacterById: async () => undefined,
     reloadCurrentChat: async () => undefined,
@@ -137,7 +141,7 @@ function createTavern(fixtureOptions: Readonly<{
           settings: fixtureOptions.settings ?? JSON.stringify({ world_info_settings: { world_info: {
             charLore: fixtureOptions.charLore ?? [{ name: 'character', extraBooks: state.additional }],
           } } }),
-          world_names: [...state.worldbooks.keys()],
+          world_names: fixtureOptions.worldbookNames ?? [...state.worldbooks.keys()],
         };
       } else if (pathname === '/api/characters/get') {
         payload = { data: { extensions: {
@@ -189,6 +193,76 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern capture read scope', () => {
+  it('reads current content despite unrelated unusable or duplicate index names', async () => {
+    const tavern = createTavern({
+      worldbookNames: ['First', 'Second', 'Third party\u0000', 'Duplicate', 'Duplicate'],
+    });
+    const reader = tavern.adapter.createReadScope();
+    expect((await reader.scanOwnership()).bindings.primary).toBe('First');
+    expect((await reader.readWorldbook('First')).entries[0])
+      .toMatchObject({ content: 'First content' });
+    expect(tavern.count('worldinfo')).toBe(1);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it.each(['First', 'DaoYuan Workshop · duplicate'])(
+    'rejects duplicate names for a current read target: %s', async (name) => {
+      const tavern = createTavern({ worldbookNames: ['First', name, name] });
+      await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+        diagnostic: { stage: 'ownership-scan', field: 'worldbook-names' },
+      });
+      await expect(tavern.adapter.readWorldbook(name)).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+      expect(tavern.count('worldinfo')).toBe(0);
+      expect(tavern.writes).toEqual([]);
+    },
+  );
+
+  it.each(['', 'Invalid\u0000'])(
+    'rejects an invalid directly addressed worldbook name: %j', async (name) => {
+      const tavern = createTavern({ worldbookNames: [name] });
+      const read = tavern.bridge.readWorkshopWorldbookSnapshot as (name: string) => Promise<unknown>;
+      await expect(read(name)).rejects.toThrow();
+      expect(tavern.count('worldinfo')).toBe(0);
+    },
+  );
+
+  it('reads global Regex without requiring unrelated execution settings', async () => {
+    const tavern = createTavern({ extensionSettings: {
+      disabledExtensions: null, character_allowed_regex: null, preset_allowed_regex: null,
+      regex: [{ id: 'global', scriptName: 'Global', placement: [1] }],
+    } });
+    expect(await tavern.adapter.readGlobalRegexes()).toMatchObject([{ id: 'global' }]);
+    expect((await tavern.adapter.readEnvironment()).coverage.regexExecution).toBe(false);
+  });
+
+  it('reads active preset Regex independently of global Regex and execution settings', async () => {
+    const tavern = createTavern({
+      extensionSettings: { regex: 'invalid', preset_allowed_regex: null },
+      preset: {
+        apiId: 'test-api', getSelectedPresetName: () => 'Active',
+        readPresetExtensionField: () => [{ id: 'preset', scriptName: 'Preset', placement: [2] }],
+      },
+    });
+    expect(await tavern.adapter.readPresetRegexes()).toMatchObject([{ id: 'preset' }]);
+    await expect(tavern.adapter.readGlobalRegexes()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+  });
+
+  it('captures execution without global Regex content or an inactive preset allowlist', async () => {
+    const tavern = createTavern({ extensionSettings: { regex: 'invalid', preset_allowed_regex: null } });
+    expect(await tavern.adapter.readEnvironment()).toMatchObject({
+      environment: { regexExecution: { extensionEnabled: true, characterAllowed: true, activePreset: null } },
+      coverage: { regexExecution: true },
+    });
+  });
+
+  it('keeps an invalid active preset allowlist unknown', async () => {
+    const tavern = createTavern({
+      extensionSettings: { preset_allowed_regex: null },
+      preset: { apiId: 'test-api', getSelectedPresetName: () => 'Active' },
+    });
+    expect((await tavern.adapter.readEnvironment()).coverage.regexExecution).toBe(false);
+  });
+
   it.each([
     [true, 1],
     [false, null],
@@ -249,7 +323,10 @@ describe('Workshop Tavern capture read scope', () => {
     expect(tavern.writes).toEqual([]);
   });
 
-  it('reads renamed bound controls without projecting ordinary supplemental content', async () => {
+  it.each([
+    ['DaoYuan Workshop · renamed', true],
+    ['Renamed installation', false],
+  ] as const)('discovers a renamed bound installation only within the prefix: %s', async (name, discoverable) => {
     const tavern = createTavern();
     const control = createWorkshopTavernControlEntry('binding', 7, {
       kind: 'character-binding',
@@ -261,9 +338,9 @@ describe('Workshop Tavern capture read scope', () => {
       displayIndex: undefined, disable: true, content: '', probability: 0,
       excludeRecursion: true, preventRecursion: true,
     });
-    tavern.state.additional.push('Renamed installation');
-    tavern.memory.additional.push('Renamed installation');
-    tavern.state.worldbooks.set('Renamed installation', {
+    tavern.state.additional.push(name);
+    tavern.memory.additional.push(name);
+    tavern.state.worldbooks.set(name, {
       entries: { control: rawControl }, hostOnly: { revision: 1 },
     });
     tavern.state.worldbooks.set('Second', {
@@ -272,10 +349,12 @@ describe('Workshop Tavern capture read scope', () => {
     });
     const reader = tavern.adapter.createReadScope();
     const scan = await reader.scanOwnership();
-    expect(scan.ownershipWorldbooks).toContainEqual({
-      name: 'Renamed installation',
+    expect(scan.ownershipWorldbooks).toEqual(discoverable ? [{
+      name,
       controls: [{ kind: 'binding', status: 'valid', entry: expect.objectContaining({ uid: 7 }) }],
-    });
+    }] : []);
+    expect(tavern.count('worldinfo', name)).toBe(discoverable ? 1 : 0);
+    expect(tavern.count('worldinfo', 'Second')).toBe(0);
     await expect(reader.readWorldbook('Second')).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
     expect(tavern.writes).toEqual([]);
   });
@@ -331,7 +410,8 @@ describe('Workshop Tavern capture read scope', () => {
     const scan = await tavern.adapter.createReadScope().scanOwnership();
 
     expect(scan.bindings.additional).toEqual(names);
-    expect(scan.ownershipWorldbooks.map(({ name }) => name)).toEqual(names);
+    expect(scan.ownershipWorldbooks).toEqual([]);
+    expect(tavern.count('worldinfo')).toBe(0);
     expect(tavern.writes).toEqual([]);
   });
 
@@ -383,7 +463,8 @@ describe('Workshop Tavern capture read scope', () => {
   });
 
   it('overlaps at most four ownership reads and retains input order after out-of-order responses', async () => {
-    const names = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
+    const names = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth']
+      .map((name) => `DaoYuan Workshop · ${name}`);
     const pending = new Map<string, () => void>();
     const completed: string[] = [];
     let active = 0;
@@ -435,10 +516,7 @@ describe('Workshop Tavern capture read scope', () => {
 
       const reader = tavern.adapter.createReadScope();
       await expect(reader.scanOwnership()).resolves.toMatchObject({
-        ownershipWorldbooks: [
-          { name: 'First', controls: [] },
-          { name: 'Second', controls: [] },
-        ],
+        ownershipWorldbooks: [],
       });
       await expect(reader.readWorldbook('First')).resolves.toMatchObject({
         entries: [expect.objectContaining({ content: 'First content' })],
@@ -459,13 +537,14 @@ describe('Workshop Tavern capture read scope', () => {
           await new Promise((resolve) => setTimeout(resolve, 25_000));
         }
       } });
+      tavern.state.worldbooks.set('DaoYuan Workshop · slow', { entries: {}, hostOnly: { revision: 1 } });
       const result = Promise.allSettled([tavern.adapter.createReadScope().scanOwnership()]);
 
       await vi.advanceTimersByTimeAsync(25_000);
 
       expect(await result).toEqual([{
         status: 'fulfilled', value: expect.objectContaining({
-          worldbookNames: ['First', 'Second'],
+          worldbookNames: ['First', 'Second', 'DaoYuan Workshop · slow'],
         }),
       }]);
       expect(tavern.writes).toEqual([]);
@@ -492,6 +571,8 @@ describe('Workshop Tavern capture read scope', () => {
 
   it('shares persisted requests across ownership scan and concurrent content projections', async () => {
     const tavern = createTavern();
+    const managedName = 'DaoYuan Workshop · shared';
+    tavern.state.worldbooks.set(managedName, { entries: {}, hostOnly: { revision: 1 } });
     const reader = tavern.adapter.createReadScope();
     for (const mutation of [
       'replaceWorldbook',
@@ -501,21 +582,21 @@ describe('Workshop Tavern capture read scope', () => {
       expect(reader).not.toHaveProperty(mutation);
     }
     const scan = await reader.scanOwnership();
-    const [first, repeatedFirst, second, regexCapture] = await Promise.all([
+    const [first, repeatedFirst, second, regexCapture, managed] = await Promise.all([
       reader.readWorldbook('First'),
       reader.readWorldbook('First'),
       reader.readWorldbook('Second'),
       reader.captureCharacterRegexes(),
+      reader.readWorldbook(managedName),
     ]);
 
     expect(scan).toMatchObject({
       characterId: 'character.png',
       bindings: { primary: 'First', additional: ['First', 'Second'] },
-      ownershipWorldbooks: [
-        { name: 'First', controls: [] },
-        { name: 'Second', controls: [] },
-      ],
+      ownershipWorldbooks: [{ name: managedName, controls: [] }],
     });
+    expect(managed.entries).toEqual([]);
+    expect(tavern.count('worldinfo', managedName)).toBe(1);
     expect(first.entries).toEqual([expect.objectContaining({ content: 'First content' })]);
     expect(repeatedFirst).toEqual(first);
     expect(second.entries).toEqual([expect.objectContaining({ content: 'Second content' })]);
@@ -535,6 +616,8 @@ describe('Workshop Tavern capture read scope', () => {
 
   it('starts each new scope from fresh persisted settings, worldbooks and character data', async () => {
     const tavern = createTavern();
+    const managedName = 'DaoYuan Workshop · shared';
+    tavern.state.worldbooks.set(managedName, { entries: {}, hostOnly: { revision: 1 } });
     const firstScope = tavern.adapter.createReadScope();
     await firstScope.scanOwnership();
     const before = await firstScope.readWorldbook('First');
@@ -554,7 +637,7 @@ describe('Workshop Tavern capture read scope', () => {
     const after = await nextScope.readWorldbook('First');
     const regexes = await nextScope.captureCharacterRegexes();
 
-    expect(scan.worldbookNames).toEqual(['First']);
+    expect(scan.worldbookNames).toEqual(['First', managedName]);
     expect(scan.bindings.additional).toEqual(['First']);
     expect(after.entries[0]).toMatchObject({ content: 'Updated content' });
     expect(after.rawFingerprint).not.toBe(before.rawFingerprint);
@@ -562,7 +645,8 @@ describe('Workshop Tavern capture read scope', () => {
     expect(tavern.count('settings')).toBe(2);
     expect(tavern.count('characters')).toBe(2);
     expect(tavern.count('worldinfo', 'First')).toBe(2);
-    expect(tavern.count('worldinfo', 'Second')).toBe(1);
+    expect(tavern.count('worldinfo', 'Second')).toBe(0);
+    expect(tavern.count('worldinfo', managedName)).toBe(2);
   });
 
   it.each(['settings', 'characters', 'worldinfo'])(
@@ -704,8 +788,8 @@ describe('Workshop Tavern capture read scope', () => {
       expect(await readWorkshopTavernRuntimeEntities(tavern.adapter)).toEqual([]);
       expect(tavern.count('settings')).toBe(round);
       expect(tavern.count('characters')).toBe(round);
-      expect(tavern.count('worldinfo', 'First')).toBe(round);
-      expect(tavern.count('worldinfo', 'Second')).toBe(round);
+      expect(tavern.count('worldinfo', 'First')).toBe(0);
+      expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
   });
 
@@ -713,12 +797,12 @@ describe('Workshop Tavern capture read scope', () => {
     const tavern = createTavern({
       presetApiAvailable,
       beforeResponse: async (pathname, body) => {
-        if (pathname === '/api/worldinfo/get' && body.name === 'Unrelated') {
+        if (pathname === '/api/worldinfo/get' && body.name === 'Second') {
           throw new Error('Unrelated worldbook request failed');
         }
       },
     });
-    tavern.state.worldbooks.set('Unrelated', { entries: {}, hostOnly: { revision: 1 } });
+    tavern.state.worldbooks.get('Second')!.entries = null as never;
     const channelId = 'channel_0123456789';
     const sessionNonce = 'session_0123456789';
     let nextId = 0;
@@ -777,7 +861,7 @@ describe('Workshop Tavern capture read scope', () => {
       expect(tavern.count('settings')).toBe(round);
       expect(tavern.count('characters')).toBe(round);
       expect(tavern.count('worldinfo', 'First')).toBe(round);
-      expect(tavern.count('worldinfo', 'Second')).toBe(round);
+      expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
   });
 });

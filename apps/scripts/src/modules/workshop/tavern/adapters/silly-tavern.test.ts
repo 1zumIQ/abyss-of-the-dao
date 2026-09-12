@@ -183,7 +183,7 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it.each([false, true])('only discovers renamed controls when still bound: %s', async (bound) => {
+  it.each([false, true])('does not discover non-prefix renamed controls even when bound: %s', async (bound) => {
     const binding = workshopTavernCharacterBindingCodec.encode({
       kind: 'character-binding',
       installationId: '123e4567-e89b-42d3-a456-426614174000',
@@ -205,14 +205,7 @@ describe('SillyTavern Workshop adapter', () => {
 
     await expect(adapter.scanOwnership()).resolves.toMatchObject({
       bindings: { primary: 'Current', additional: bound ? ['Renamed installation'] : [] },
-      ownershipWorldbooks: bound ? [{
-        name: 'Renamed installation',
-        controls: [{
-          kind: 'binding',
-          status: 'valid',
-          entry: { uid: 12, extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: binding } },
-        }],
-      }] : [],
+      ownershipWorldbooks: [],
     });
   });
 
@@ -314,8 +307,8 @@ describe('SillyTavern Workshop adapter', () => {
   it('rejects duplicate candidate names', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({ First: [], Second: [] }),
-      getCharWorldbookNames: () => ({ primary: 'Current', additional: ['First'] }),
-      getWorldbookNames: () => ['First', 'Second', 'First'],
+      getCharWorldbookNames: () => ({ primary: 'Current', additional: [] }),
+      getWorldbookNames: () => ['DaoYuan Workshop · duplicate', 'Second', 'DaoYuan Workshop · duplicate'],
     });
 
     await expect(adapter.scanOwnership()).rejects.toMatchObject({

@@ -34,7 +34,7 @@ const persistedWorldbookNameSchema = z.string()
   .refine((value) => !/[\p{Cc}\p{Cs}]/u.test(value));
 
 const persistedWorldbookNamesResponseSchema = z.object({
-  world_names: z.array(persistedWorldbookNameSchema)
+  world_names: z.array(z.string())
     .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
 });
 
@@ -464,8 +464,13 @@ async function readWorkshopWorldbookState(
   store: PersistedWorldbookStore,
   worldbookName: string,
 ): Promise<WorkshopWorldbookState> {
+  persistedWorldbookNameSchema.parse(worldbookName);
   const names = await store.listNames();
-  if (!names.includes(worldbookName)) return { status: 'absent' };
+  const matches = names.filter((name) => name === worldbookName).length;
+  if (matches === 0) return { status: 'absent' };
+  if (matches > 1) {
+    throw new TypeError('SillyTavern Worldbook target is ambiguous');
+  }
   return {
     status: 'present',
     raw: await store.read(worldbookName),
@@ -847,38 +852,14 @@ async function captureWorkshopCharacterRegexes(
   });
 }
 
-function getRegexSettings(
+function getExtensionSettings(
   context: SillyTavernContext,
-): Readonly<{
-  disabledExtensions: readonly string[];
-  characterAllowedRegex: readonly string[];
-  presetAllowedRegex: Readonly<Record<string, unknown>>;
-  globalRegexes: readonly unknown[];
-}> {
+): Readonly<Record<string, unknown>> {
   const extensionSettings = context.extensionSettings;
   if (!isRecord(extensionSettings)) {
     throw new TypeError('SillyTavern Regex execution state is unavailable');
   }
-  const disabledExtensions = extensionSettings.disabledExtensions;
-  const characterAllowedRegex = extensionSettings.character_allowed_regex;
-  const presetAllowedRegex = extensionSettings.preset_allowed_regex;
-  const globalRegexes = extensionSettings.regex ?? [];
-  if (
-    !Array.isArray(disabledExtensions)
-    || disabledExtensions.some((id) => typeof id !== 'string')
-    || !Array.isArray(characterAllowedRegex)
-    || characterAllowedRegex.some((id) => typeof id !== 'string')
-    || !isRecord(presetAllowedRegex)
-    || !Array.isArray(globalRegexes)
-  ) {
-    throw new TypeError('SillyTavern Regex execution state is unavailable');
-  }
-  return {
-    disabledExtensions,
-    characterAllowedRegex,
-    presetAllowedRegex,
-    globalRegexes,
-  };
+  return extensionSettings;
 }
 
 function getActivePresetManager(context: SillyTavernContext): Readonly<{
@@ -911,17 +892,18 @@ function captureWorkshopRegexExecution(
   sourceWindow: Window,
 ): RegexExecutionCapture {
   const { context, avatar } = getCurrentCharacterRegexState(sourceWindow);
-  const settings = getRegexSettings(context);
+  const settings = getExtensionSettings(context);
+  const disabledExtensions = z.array(z.string()).parse(settings.disabledExtensions);
+  const characterAllowedRegex = z.array(z.string()).parse(settings.character_allowed_regex);
   const activePreset = getActivePresetManager(context);
   let capturedPreset: RegexExecutionCapture['activePreset'] = null;
   if (activePreset !== null) {
-    const allowedNames = settings.presetAllowedRegex[activePreset.apiId] ?? [];
-    if (
-      !Array.isArray(allowedNames)
-      || allowedNames.some((name) => typeof name !== 'string')
-    ) {
+    if (!isRecord(settings.preset_allowed_regex)) {
       throw new TypeError('SillyTavern Regex execution state is unavailable');
     }
+    const allowedNames = z.array(z.string()).parse(
+      settings.preset_allowed_regex[activePreset.apiId] ?? [],
+    );
     capturedPreset = Object.freeze({
       apiId: activePreset.apiId,
       name: activePreset.name,
@@ -929,23 +911,23 @@ function captureWorkshopRegexExecution(
     });
   }
   return Object.freeze({
-    extensionEnabled: !settings.disabledExtensions.includes('regex'),
-    characterAllowed: settings.characterAllowedRegex.includes(avatar),
+    extensionEnabled: !disabledExtensions.includes('regex'),
+    characterAllowed: characterAllowedRegex.includes(avatar),
     activePreset: capturedPreset,
   });
 }
 
 function readWorkshopGlobalRegexes(sourceWindow: Window): readonly unknown[] {
   const context = getSillyTavernContext(sourceWindow);
+  const globalRegexes = z.array(z.unknown()).parse(getExtensionSettings(context).regex ?? []);
   return Object.freeze(cloneHostValue(
     sourceWindow,
-    getRegexSettings(context).globalRegexes,
+    globalRegexes,
   ));
 }
 
 function readWorkshopPresetRegexes(sourceWindow: Window): readonly unknown[] {
   const context = getSillyTavernContext(sourceWindow);
-  getRegexSettings(context);
   const activePreset = getActivePresetManager(context);
   if (activePreset === null) return Object.freeze([]);
   const readPresetExtensionField = activePreset.manager.readPresetExtensionField;
@@ -1162,9 +1144,6 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
     throw new TypeError('SillyTavern settings persistence was not confirmed');
   }
   const response = responseResult.data;
-  if (new Set(response.world_names).size !== response.world_names.length) {
-    throw new TypeError('SillyTavern settings persistence was not confirmed');
-  }
   return Object.freeze([...response.world_names]);
 }
 
