@@ -104,7 +104,7 @@ function DirectoryFilterRadioGroup<Value extends string>({
  * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
  * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
-export function DirectoryMobileChrome() {
+export function DirectoryMobileChrome({ title = '公开目录' }: { title?: string }) {
   const {
     query,
     setQuery,
@@ -207,7 +207,7 @@ export function DirectoryMobileChrome() {
   return (
     <>
       <MobileShellChrome
-        title="公开目录"
+        title={title}
         search={{
           label: '搜索公开内容',
           value: searchDraft,

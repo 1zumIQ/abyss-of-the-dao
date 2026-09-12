@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
@@ -254,12 +254,15 @@ async function section(heading: string): Promise<HTMLElement> {
 }
 
 describe('ConsumerReleaseShowcase', () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     releaseContent.open.mockReset();
     releaseContent.query.mockReset();
   });
 
   it('loads on mount and pages bounded verified views', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1024);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160);
     releaseContent.open.mockResolvedValue(overview());
     releaseContent.query.mockImplementation(async (
       _packageId: string,
@@ -313,7 +316,17 @@ describe('ConsumerReleaseShowcase', () => {
         { signal: expect.any(AbortSignal) },
       );
     });
-    await screen.findByText('Asset 50');
+    // The thumbnail strip is virtualized; verify the loaded final slot through
+    // the public lightbox rather than requiring an offscreen thumbnail in DOM.
+    fireEvent.click(within(assetsSection).getByRole('button', { name: 'Asset 0' }));
+    await screen.findByRole('dialog', { name: 'Asset 0' });
+    for (let index = 0; index < 50; index += 1) {
+      fireEvent.click(screen.getByRole('button', { name: '下一张图片' }));
+    }
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Asset 50');
+    expect(screen.getByRole('img', { name: 'Asset 50' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '关闭图片预览' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(within(assetsSection).queryByRole('button', { name: '下一页' }))
       .not.toBeInTheDocument();
 

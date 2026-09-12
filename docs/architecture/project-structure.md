@@ -535,6 +535,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 - shadcn/Radix 基础组件。
 - `cn()`。
 - semantic tokens。
+- Wiki 与 Workshop 共用的中性 topbar 外观与栏目弹出控件（`@daoyuan/ui/topbar`、`@daoyuan/ui/topbar.css`）；品牌、链接、搜索、账户动作与页面布局仍由各 app 组合。共享的 `@daoyuan/ui/grid-reflow` 只处理浏览器布局过渡，`@daoyuan/ui/page-scroll-progress` 只读取页面滚动进度；各 app 持有侧栏状态与列表数据。
 - Wiki 正文、Workshop 公开内容与 README 编辑预览共用的中性 Markdown
   renderer、页面安全标题映射、GFM 基线与品牌排版；各 app/package 继续拥有链接、
   图片、词条、高亮、复制、资源上限与 raw HTML 等信任和业务策略。

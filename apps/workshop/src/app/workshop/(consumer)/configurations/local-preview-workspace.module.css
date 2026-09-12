@@ -182,3 +182,9 @@
     gap: var(--space-4);
   }
 }
+
+@media (width > 40rem) {
+  .page { width: calc(100% - 2rem); }
+  .pageHead { padding-block: 0.5rem 0.75rem; }
+  .workspace { gap: 0.75rem; }
+}

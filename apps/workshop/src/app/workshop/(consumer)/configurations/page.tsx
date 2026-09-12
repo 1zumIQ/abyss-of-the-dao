@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import styles from './local-preview-workspace.module.css';
 import { LocalPreviewWorkspace } from './LocalPreviewWorkspace';
 
 export const dynamic = 'force-static';
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
  */
 export default function WorkshopConfigurationsPage() {
   return (
-    <div className="l-container l-stack l-stack--lg">
+    <div className={`l-container l-stack ${styles.page}`}>
       <LocalPreviewWorkspace />
     </div>
   );

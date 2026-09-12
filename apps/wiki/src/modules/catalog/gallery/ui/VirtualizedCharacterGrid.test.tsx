@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
@@ -148,9 +148,9 @@ function installLayoutMocks(initialGridWidth = 1248) {
   });
 
   return {
-    setGridWidth(width: number) {
+    setGridWidth(width: number, notify = true) {
       gridWidth = width;
-      window.dispatchEvent(new Event('resize'));
+      if (notify) window.dispatchEvent(new Event('resize'));
     },
   };
 }
@@ -207,6 +207,18 @@ describe('VirtualizedCharacterGrid', () => {
       expect(onColumnCountChange).toHaveBeenLastCalledWith(2);
     });
     expect(onColumnCountChange.mock.calls.map(([columns]) => columns)).toEqual([6, 2]);
+  });
+
+  it('remeasures synchronously for a sidebar layout change before resize observers run', async () => {
+    const layout = installLayoutMocks();
+    const onColumnCountChange = vi.fn();
+    const props = { characters: makeCharacters(24), version: 'v52' as const, favoriteNames: new Set<string>(),
+      onToggleFavorite: () => undefined, onOpen: () => undefined, onColumnCountChange };
+    const view = render(<VirtualizedCharacterGrid {...props} layoutKey="expanded" />);
+    layout.setGridWidth(2000, false);
+    view.rerender(<VirtualizedCharacterGrid {...props} layoutKey="collapsed" />);
+    expect(onColumnCountChange).toHaveBeenLastCalledWith(10);
+    await flushPendingUpdates();
   });
 
   it('keeps static characters visible and the grid busy while featured data loads', async () => {
@@ -293,6 +305,17 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
+  });
+
+  it('limits the weekly group to ranked characters when a row has more than seven columns', async () => {
+    installLayoutMocks(2200);
+    render(<VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
+      favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
+      featuredRow={{ state: 'ready', count: 7, source: 'previous' }} />);
+    const group = await screen.findByRole('group', { name: '上周 Top 7，共 7 位人物' });
+    expect(within(group).getAllByRole('link')).toHaveLength(7);
+    expect(within(group).queryByRole('link', { name: /测试角色08/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /测试角色08/ })).toBeInTheDocument();
   });
 
   it('keeps first-screen cards visible until the virtualizer publishes visible rows', async () => {

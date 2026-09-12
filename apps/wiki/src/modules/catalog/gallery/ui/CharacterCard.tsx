@@ -34,6 +34,7 @@ export type CharacterCardRouteTarget = {
 };
 
 interface CharacterCardProps {
+  transitionName?: string;
   character: GalleryCharacter;
   version: VersionKey;
   favorite: boolean;
@@ -60,6 +61,7 @@ const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
 
 function CharacterCardComponent({
   character,
+  transitionName,
   version,
   favorite,
   onToggleFavorite,
@@ -80,7 +82,7 @@ function CharacterCardComponent({
   const resolvedRouteTarget = { href, displayPath: displayHref };
 
   return (
-    <article className="c-character-card" data-testid={`character-card-${character.name}`}>
+    <article style={transitionName ? { viewTransitionName: transitionName } : undefined} className="c-character-card" data-testid={`character-card-${character.name}`}>
       <IntentLink
         href={displayHref}
         prefetch={false}

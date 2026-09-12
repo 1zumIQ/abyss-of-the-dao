@@ -84,9 +84,9 @@ diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
 new file mode 100644
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +{
-+  "schemaVersion": 6,
++  "schemaVersion": 7,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.0.0-beta.9",
@@ -95,7 +95,8 @@ new file mode 100644
 +      "prefetch-interception-context",
 +      "route-group-interception-ownership",
 +      "browser-route-manifest-projection",
-+      "cache-control-no-transform"
++      "cache-control-no-transform",
++      "active-request-scope-exit"
 +    ]
 +  }
 +}
@@ -346,3 +347,17 @@ index d6a33553cd29ff975fe288fe0d995b4bfa0fc673..ca26ad20324b53eab61cdfa5973950b2
  		if (sourceMiddlewareResult.kind === "response") {
  			options.clearRequestContext();
  			return sourceMiddlewareResult.response;
+diff --git a/dist/shims/internal/als-registry.js b/dist/shims/internal/als-registry.js
+index 20cef33636395a32f4d337bb2f968a445ada3911..92cdcf517f76c3c22746c7712c3241461ec662e7 100644
+--- a/dist/shims/internal/als-registry.js
++++ b/dist/shims/internal/als-registry.js
+@@ -119,6 +119,9 @@ function registerAlsForScopeExit(als) {
+ function runOutsideRequestScopes(fn) {
+ 	let run = fn;
+ 	for (const als of _registry) {
++		// HMR leaves inactive module-local stores in the shared registry.
++		// Only entered scopes need an exit; nesting all historical stores overflows.
++		if (als.getStore() === void 0) continue;
+ 		const inner = run;
+ 		run = () => als.exit(inner);
+ 	}

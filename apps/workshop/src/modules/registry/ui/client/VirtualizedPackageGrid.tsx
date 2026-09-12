@@ -7,24 +7,16 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type ReactNode,
 } from 'react';
 
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 
+import type { PackageGridProps } from './package-grid-props';
+import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
+
 import { PackageCard } from '@/modules/registry/ui/PackageCard';
 
-export interface VirtualizedPackageGridProps<
-  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
-> {
-  items: readonly Item[];
-  downloadCounts: ReadonlyMap<string, number> | null;
-  showPublisher?: boolean;
-  renderAction?: (item: Item) => ReactNode;
-  /** 卡片操作区下方的安装状态。 */
-  renderStatus?: (item: Item) => ReactNode;
-}
 
 type VirtualGridStyle = CSSProperties & {
   '--virtual-grid-columns'?: string;
@@ -96,7 +88,7 @@ function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
  * rows are windowed with absolute positioning inside a spacer. Lists at or
  * below the threshold always stay on the plain grid.
  */
-export function VirtualizedPackageGrid<
+function VirtualizedPackageRows<
   Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 >({
   items,
@@ -104,7 +96,7 @@ export function VirtualizedPackageGrid<
   showPublisher = true,
   renderAction,
   renderStatus,
-}: VirtualizedPackageGridProps<Item>) {
+}: PackageGridProps<Item>) {
   const gridRef = useRef<HTMLElement | null>(null);
   const [estimatedRowHeightPx] = useState(
     () => DEFAULT_ROW_HEIGHT_REM * getRootFontSize(),
@@ -216,4 +208,10 @@ export function VirtualizedPackageGrid<
       </div>
     </section>
   );
+}
+
+export function VirtualizedPackageGrid<Item extends PublicPackageListItemV1>(props: PackageGridProps<Item>) {
+  return props.layout === 'gallery'
+    ? <VirtualizedPackageMasonry {...props} />
+    : <VirtualizedPackageRows {...props} />;
 }

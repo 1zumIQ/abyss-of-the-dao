@@ -1,3 +1,5 @@
+@import "./directory.css";
+
 /* ==========================================================================
    Workshop 公开区(目录 / 包详情 / 版本页 / 发布者页)
    命名:.c-pub-<块>__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem/clamp/dvh。
@@ -283,9 +285,10 @@
   gap: var(--space-2);
 }
 
-/* 操作保持单行;过长的版本文字截断,为取消和 Pin 控件保留空间。 */
+/* 动作保持完整短文案;窄卡片换行,不把按钮压缩成状态标签。 */
 .c-pub-split-action {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: var(--space-1);
@@ -299,7 +302,7 @@
 }
 
 .c-pub-split-action > .c-button:first-child {
-  flex: 1 1 0;
+  flex: 0 0 auto;
 }
 
 .c-pub-split-action__label {
@@ -372,6 +375,12 @@
   margin: auto;
 }
 
+.c-pub-card-action__spinner {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+}
+
 /* 安装状态行(hero 与目录卡片的操作区下方):方案说明与失败反馈。 */
 .c-pub-action-status {
   margin: 0;
@@ -380,8 +389,8 @@
   color: var(--text-faint);
   font-size: var(--text-xs);
   line-height: 1.55;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .c-pub-release-actions__buttons {
@@ -692,11 +701,11 @@ a.c-pub-byline:hover strong {
 }
 
 .c-pub-hero__actions .c-pub-release-actions__buttons {
-  justify-content: stretch;
+  justify-content: flex-start;
 }
 
 .c-pub-hero__actions .c-pub-release-actions__buttons > .c-button {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
 
 /* ---- 内容索引:一条开放式目录带,不是一组独立 card。 ---- */

@@ -23,14 +23,14 @@ export interface RegistryPaginationFocusOptions {
   ready: boolean;
   targetId: string;
   /** Advances keyset pagination through the client registry session. */
-  onSelectPage: (cursor: string) => void;
+  onSelectPage: (cursor: string | null) => void;
 }
 
 /**
  * Hands keyboard and assistive-technology users to replacement keyset results.
  * A plain left click intercepts the annotated pagination anchor and advances
  * the page through the client registry session; the anchor itself stays a
- * complete navigation path for middle-click or no-JavaScript use.
+ * complete navigation path for opening the client-owned results in a new tab.
  */
 export function useRegistryPaginationFocus({
   announcement,
@@ -63,7 +63,7 @@ export function useRegistryPaginationFocus({
   const onClickCapture: MouseEventHandler<HTMLElement> = (event) => {
     const clicked = event.target;
     if (!(clicked instanceof Element)) return;
-    const nextLink = clicked.closest('[data-registry-pagination-next]');
+    const nextLink = clicked.closest('[data-registry-pagination-next], [data-registry-pagination]');
     if (!(nextLink instanceof HTMLAnchorElement)) return;
     if (
       event.defaultPrevented
@@ -74,7 +74,6 @@ export function useRegistryPaginationFocus({
       || event.altKey
     ) return;
     const cursor = readCursorFromPath(nextLink.href);
-    if (cursor === null) return;
     event.preventDefault();
     pendingPathRef.current = routeIdentity(nextLink.href);
     onSelectPage(cursor);

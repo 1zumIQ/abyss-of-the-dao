@@ -1,5 +1,7 @@
 'use client';
 
+import { gridItemTransitionName } from '@daoyuan/ui/grid-reflow';
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterCardRouteTarget } from './CharacterCard';
@@ -25,6 +27,7 @@ interface VirtualizedCharacterGridProps {
   onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   freezeMeasurements?: boolean;
+  layoutKey?: string;
   portraitPreferences?: PortraitPreferences;
   getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
   featuredRow?: GalleryFeaturedRow;
@@ -223,37 +226,28 @@ function CharacterRowGrid({
     isFeatured ? 'c-character-virtual-grid__row-grid--featured' : '',
   ].filter(Boolean).join(' ');
 
-  return (
-    <div
-      className={className}
-      role={isFeatured ? 'group' : undefined}
-      aria-label={isFeatured ? `${featuredLabel}，共 ${confirmedFeaturedCount} 位人物` : undefined}
-      aria-hidden={isLoading ? 'true' : undefined}
-    >
-      {isFeatured && featuredRow ? (
-        <FeaturedRowMarker source={featuredRow.source} count={confirmedFeaturedCount} />
-      ) : null}
+  const renderCard = (character: GalleryCharacter) => (
+    <CharacterCard key={character.id} character={character}
+      transitionName={gridItemTransitionName('wiki-card', `${version}:${character.id}`)}
+      version={version} favorite={favoriteNames.has(character.name)}
+      onToggleFavorite={onToggleFavorite} onOpen={onOpen} onRouteIntent={onRouteIntent}
+      portraitPreferences={portraitPreferences} routeTarget={getRouteTarget?.(character)}
+      imageLoading={!isLoading && row.characterRowIndex === 0 ? 'eager' : 'lazy'} />
+  );
 
-      {isLoading
-        ? Array.from({
-            length: columnsMeasured ? columns : RESPONSIVE_SKELETON_CARD_COUNT,
-          }, (_, index) => (
-            <CharacterCardSkeleton key={index} index={index} />
-          ))
-        : characters.map((character) => (
-            <CharacterCard
-              key={character.id}
-              character={character}
-              version={version}
-              favorite={favoriteNames.has(character.name)}
-              onToggleFavorite={onToggleFavorite}
-              onOpen={onOpen}
-              onRouteIntent={onRouteIntent}
-              portraitPreferences={portraitPreferences}
-              routeTarget={getRouteTarget?.(character)}
-              imageLoading={row.characterRowIndex === 0 ? 'eager' : 'lazy'}
-            />
-          ))}
+  return (
+    <div className={className} aria-hidden={isLoading ? 'true' : undefined}>
+      {isLoading ? Array.from({ length: columnsMeasured ? columns : RESPONSIVE_SKELETON_CARD_COUNT },
+        (_, index) => <CharacterCardSkeleton key={index} index={index} />)
+        : <>
+          {isFeatured && featuredRow ? <div className="c-character-virtual-grid__featured-group"
+            role="group" aria-label={`${featuredLabel}，共 ${confirmedFeaturedCount} 位人物`}
+            style={{ gridColumn: `span ${confirmedFeaturedCount}`, '--featured-columns': confirmedFeaturedCount } as CSSProperties}>
+            <FeaturedRowMarker source={featuredRow.source} count={confirmedFeaturedCount} />
+            {characters.slice(0, confirmedFeaturedCount).map(renderCard)}
+          </div> : null}
+          {characters.slice(confirmedFeaturedCount).map(renderCard)}
+        </>}
     </div>
   );
 }
@@ -300,6 +294,7 @@ export function VirtualizedCharacterGrid({
   onOpen,
   onRouteIntent,
   freezeMeasurements = false,
+  layoutKey,
   portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
   getRouteTarget,
   featuredRow,
@@ -354,7 +349,7 @@ export function VirtualizedCharacterGrid({
       observer?.disconnect();
       window.removeEventListener('resize', updateMetrics);
     };
-  }, [cachedMetrics, characters.length, freezeMeasurements, hydrated, onColumnCountChange, version]);
+  }, [cachedMetrics, characters.length, freezeMeasurements, hydrated, layoutKey, metrics.columns, onColumnCountChange, version]);
 
   const isFeaturedRowLoading = featuredRow?.state === 'loading';
   const hasFeaturedCharacterRow = featuredRow?.state === 'ready' && featuredRow.count > 0;

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import ChangelogPage from './page';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 vi.mock('@/modules/catalog/changelog/ui', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
@@ -55,6 +56,7 @@ async function renderChangelogPage() {
 describe('Changelog route chrome', () => {
   it('keeps intent-only top navigation in the page chrome', async () => {
     await renderChangelogPage();
+    fireEvent.click(screen.getByRole('button', { name: '切换栏目：Changelog' }));
 
     expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
 
@@ -75,6 +77,9 @@ describe('Changelog route chrome', () => {
     );
     expect(screen.getByRole('link', { name: '道渊工坊' }))
       .not.toHaveAttribute('data-next-link');
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('button', { name: '切换栏目：Changelog' }));
+    await flushPendingUpdates();
   });
 
   it('renders the changelog shell with sidebar and timeline from the page', async () => {

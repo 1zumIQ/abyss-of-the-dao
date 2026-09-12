@@ -50,6 +50,20 @@ describe('package download count hooks', () => {
     vi.unstubAllGlobals();
   });
 
+  it('loads every count across API batch boundaries', async () => {
+    const packageIds = Array.from({ length: 125 }, (_, index) => `dlc:daoyuan.item${String(index).padStart(3, '0')}`);
+    fetch.mockImplementation(async (input) => {
+      const ids = new URL(String(input), 'http://localhost').searchParams.getAll('packageId');
+      expect(ids.length).toBeLessThanOrEqual(60);
+      return Response.json(packageDownloadCountsCodec.encode({
+        asOf, items: ids.map((id) => ({ packageId: id, downloadCount: 4 })),
+      }));
+    });
+    const view = renderHook(() => usePackageDownloadCounts(packageIds), { wrapper: createWrapper() });
+    await waitFor(() => expect(view.result.current.counts?.size).toBe(125));
+    expect(view.result.current.counts?.get(packageIds[124])).toBe(4);
+  });
+
   it('withdraws a stale package count when revalidation fails', async () => {
     fetch
       .mockResolvedValueOnce(Response.json(packageDownloadCountCodec.encode({
@@ -92,7 +106,7 @@ describe('package download count hooks', () => {
       })))
       .mockRejectedValueOnce(new TypeError('Network unavailable'));
     const view = renderHook(() => {
-      const counts = usePackageDownloadCounts([packageId]);
+      const { counts } = usePackageDownloadCounts([packageId]);
       const { mutate } = useSWRConfig();
       return {
         counts,

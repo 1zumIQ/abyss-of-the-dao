@@ -2,10 +2,10 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
@@ -87,7 +87,7 @@ vi.mock(
 
 vi.mock('@/modules/registry/ui/client/use-package-download-counts', () => ({
   usePackageDownloadCount: () => mockedDownloadCounts.packageCount,
-  usePackageDownloadCounts: () => mockedDownloadCounts.counts,
+  usePackageDownloadCounts: () => ({ counts: mockedDownloadCounts.counts, failed: false, retry: vi.fn() }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -251,6 +251,7 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
 };
 
 describe('consumer directory Registry takeover', () => {
+  afterEach(() => flushPendingUpdates());
   beforeEach(() => {
     mockedNavigation.pathname = '/workshop';
     mockedRegistry.query.mockReset();
@@ -492,7 +493,7 @@ describe('consumer directory Registry takeover', () => {
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the directory filters as a client-side search form', async () => {
+  it('keeps directory filters available while registry data is loading', async () => {
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     renderPage(
       <ConsumerDirectoryPage
@@ -505,12 +506,59 @@ describe('consumer directory Registry takeover', () => {
     // that deferred update inside act before asserting.
     await flushPendingUpdates();
 
-    const search = screen.getByRole('search');
-    expect(search).not.toHaveAttribute('action');
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' }))
-      .toHaveValue('');
-    expect(screen.getByRole('button', { name: '搜索' }))
-      .toHaveAttribute('type', 'submit');
+    expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary', { name: '目录筛选' })).getByRole('radio', { name: '全部类型' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '全部主题' })).toBeChecked();
+  });
+
+  it('keeps filters and existing cards while completing the directory, then sorts the full collection', async () => {
+    const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
+    const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
+    mockedDownloadCounts.counts = new Map([['dlc:daoyuan.first', 1], ['dlc:daoyuan.second', 9]]);
+    let resolveNext!: (value: unknown) => void;
+    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
+      input.query.data.cursor === 'page_two'
+        ? new Promise((resolve) => { resolveNext = resolve; })
+        : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(first) })
+    ));
+    render(
+      <NuqsTestingAdapter searchParams="?tag=story" hasMemory>
+        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
+      </NuqsTestingAdapter>,
+    );
+    await screen.findByRole('heading', { name: /^First Page/ });
+    await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
+    expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '下载量' })).toBeDisabled();
+    await act(async () => resolveNext({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) }));
+    await screen.findByRole('heading', { name: /^Second Page/ });
+    const titles = () => within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading').map((heading) => heading.textContent);
+    expect(titles()).toEqual(['First Page', 'Second Page']);
+    fireEvent.click(screen.getByRole('radio', { name: '下载量' }));
+    await waitFor(() => expect(titles()).toEqual(['Second Page', 'First Page']));
+    fireEvent.click(screen.getByRole('radio', { name: '最新发布' }));
+    await waitFor(() => expect(titles()).toEqual(['First Page', 'Second Page']));
+    expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
+  });
+
+  it('retains readable cards after a continuation fails and retries without duplicates', async () => {
+    const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
+    const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
+    let unavailable = true;
+    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => {
+      if (input.query.data.cursor !== 'page_two') return Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(first) });
+      return unavailable ? Promise.reject(new Error('Temporarily unavailable'))
+        : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) });
+    });
+    render(<NuqsTestingAdapter><ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} /></NuqsTestingAdapter>);
+    await screen.findByRole('button', { name: '重试加载' });
+    expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '下载量' })).toBeDisabled();
+    unavailable = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试加载' }));
+    await screen.findByRole('heading', { name: 'Second Page' });
+    expect(screen.getAllByRole('heading', { name: 'First Page' })).toHaveLength(1);
   });
 
   it('recovers an RSC 404 from the older Registry-pinned publisher Index', async () => {
@@ -574,7 +622,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
+      expect(screen.getByRole('status', { name: /当前角色卡版本暂不支持安装扩展/ }))
         .toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();

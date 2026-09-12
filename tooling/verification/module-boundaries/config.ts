@@ -2721,11 +2721,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/ui/DirectoryFilters',
       },
       {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/DirectoryPagination.tsx',
-        importPath: '@/modules/registry/ui/DirectoryPagination',
-      },
-      {
         entryFile: 'apps/workshop/src/modules/registry/ui/PackageCard.tsx',
         importPath: '@/modules/registry/ui/PackageCard',
       },
@@ -2752,11 +2747,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/registry/ui/PublisherProfile.tsx',
         importPath: '@/modules/registry/ui/PublisherProfile',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/PublisherPagination.tsx',
-        importPath: '@/modules/registry/ui/PublisherPagination',
       },
       {
         entryFile:
@@ -3205,6 +3195,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopNavigationLink.tsx',
         importPath: '@/modules/shell/ui/WorkshopNavigationLink',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopHeaderActions.tsx',
+        importPath: '@/modules/shell/ui/WorkshopHeaderActions',
       },
       {
         entryFile:
@@ -4017,6 +4011,17 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'workshop.registry.ui.client', to: 'catalog.opening.contracts' },
   { from: 'ui.native-select', to: 'ui.select-control-styles' },
   { from: 'ui.select', to: 'ui.select-control-styles' },
+  { from: 'ui.topbar', to: 'ui.popover' },
+  { from: 'ui.topbar', to: 'ui.cn' },
+  { from: 'catalog.gallery.client', to: 'ui.topbar' },
+  { from: 'catalog.gallery.client', to: 'ui.grid-reflow' },
+  { from: 'catalog.gallery.client', to: 'ui.page-scroll-progress' },
+  { from: 'catalog.gallery.ui', to: 'ui.grid-reflow' },
+  { from: 'workshop.registry.ui.client', to: 'ui.grid-reflow' },
+  { from: 'workshop.registry.ui.client', to: 'ui.page-scroll-progress' },
+  { from: 'workshop.shell.ui', to: 'ui.grid-reflow' },
+  { from: 'workshop.shell.ui', to: 'ui.topbar' },
+  { from: 'workshop.registry.ui.client', to: 'ui.toggle-group' },
   { from: 'catalog.preferences.domain', to: 'catalog.versioning' },
   { from: 'catalog.preferences.domain', to: 'catalog.character.domain' },
   { from: 'catalog.preferences.migration', to: 'catalog.versioning' },

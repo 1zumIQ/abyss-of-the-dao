@@ -14,6 +14,7 @@ import { PublisherIdentity } from './PublisherIdentity';
 
 export interface PackageCardProps {
   item: PublicPackageListItemV1;
+  layout?: 'list' | 'gallery';
   downloadCount: number | null;
   action?: ReactNode;
   /** 操作区下方的安装状态;与操作区共享状态,由页面组合传入。 */
@@ -25,29 +26,41 @@ export interface PackageCardProps {
   showPublisher?: boolean;
 }
 
-/**
- * 横向紧凑卡片:左侧加宽封面(类型徽章悬浮其左下角),右侧依次为标题与
- * 右对齐版本号、固定两行摘要、可折行的单行元信息与操作区;安装状态
- * 仅在持有实质信息时呈现于操作区下方。不展示 packageId,
- * 点击标题外区域同样进入详情。
- */
+/** Gallery cards put metadata and installation status over the portrait;
+ * legacy list consumers keep their horizontal presentation. */
 export function PackageCard({
   item,
+  layout = 'list',
   action,
   downloadCount,
   status,
   showPublisher = true,
 }: PackageCardProps) {
+  const metadata = (
+    <div className="c-pub-card__meta">
+      {showPublisher ? <PublisherIdentity publisher={item.publisher} variant="compact" /> : null}
+      <PackageDownloadCount count={downloadCount} />
+      <time dateTime={item.latestRelease.publishedAt}>
+        {formatPublishedDateCompact(item.latestRelease.publishedAt)}
+      </time>
+    </div>
+  );
   return (
-    <article className="c-pub-card">
+    <article className={layout === 'gallery' ? 'c-pub-card c-pub-card--gallery' : 'c-pub-card'}>
       <PackageCardMedia
         packageId={item.packageId}
+        sizes={layout === 'gallery' ? '(min-width: 100rem) 15vw, (min-width: 80rem) 18vw, (min-width: 64rem) 22vw, (min-width: 40rem) 45vw, 92vw' : undefined}
         thumbnail={item.thumbnail}
         title={item.latestRelease.displayName}
       >
         <span className="c-pub-card__type">
           <PackageTypeBadge type={item.type} />
         </span>
+        {layout === 'gallery' ? <div className="c-pub-card__media-state">
+          <span className="c-pub-card__media-version" title={`v${item.latestRelease.version}`}>v{item.latestRelease.version}</span>
+          {status}
+        </div> : null}
+        {layout === 'gallery' ? <div className="c-pub-card__media-meta">{metadata}</div> : null}
       </PackageCardMedia>
       <div className="c-pub-card__body">
         <div className="c-pub-card__header">
@@ -56,21 +69,15 @@ export function PackageCard({
               {item.latestRelease.displayName}
             </Link>
           </h2>
-          <span className="c-pub-card__version">v{item.latestRelease.version}</span>
+          {layout !== 'gallery' ? <span className="c-pub-card__version">v{item.latestRelease.version}</span> : null}
         </div>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
         <PackageTags tags={item.latestRelease.tags} />
-        <div className="c-pub-card__meta">
-          {showPublisher ? (
-            <PublisherIdentity publisher={item.publisher} variant="compact" />
-          ) : null}
-          <PackageDownloadCount count={downloadCount} />
-          <time dateTime={item.latestRelease.publishedAt}>
-            {formatPublishedDateCompact(item.latestRelease.publishedAt)}
-          </time>
+        <div className="c-pub-card__footer">
+          {layout !== 'gallery' ? metadata : null}
+          {action ? <div className="c-pub-card__actions">{action}</div> : null}
         </div>
-        {action ? <div className="c-pub-card__actions">{action}</div> : null}
-        {status}
+        {layout !== 'gallery' ? status : null}
       </div>
     </article>
   );
