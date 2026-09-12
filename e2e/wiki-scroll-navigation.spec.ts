@@ -497,3 +497,29 @@ test('opening and closing a route modal does not leak the gallery scroll into ch
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+test('sidebar reflow preserves the reading position and navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1730, height: 855 });
+  await page.goto('/v54');
+  const sidebar = page.getByRole('region', { name: '人物筛选', exact: true });
+  await expect(sidebar).toBeVisible();
+  await page.getByRole('searchbox', { name: '搜索人物', exact: true }).focus();
+  await page.evaluate(() => window.scrollTo({ top: 2000, behavior: 'instant' }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  const initialY = await page.evaluate(() => window.scrollY);
+
+  for (let index = 0; index < 4; index += 1) {
+    const closing = index % 2 === 0;
+    const toggle = page.getByRole('button', { name: closing ? '收起人物筛选栏' : '展开人物筛选栏' });
+    await toggle.click();
+    if (closing) await expect(sidebar).toBeHidden();
+    else await expect(sidebar).toBeVisible();
+    // Wait for the real browser animations, including virtualized row reflow.
+    await page.evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    });
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - initialY)).toBeLessThan(2);
+    const search = page.getByRole('searchbox', { name: '搜索人物', exact: true });
+    await expect(search).toBeInViewport();
+  }
+});

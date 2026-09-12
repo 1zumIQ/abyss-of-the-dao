@@ -1,5 +1,6 @@
 'use client';
 
+import { isGridReflowActive } from '@daoyuan/ui/grid-reflow';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@daoyuan/ui/cn';
@@ -22,6 +23,10 @@ export function Topbar({ children, className }: Readonly<{
       setHidden(false);
     };
     const onScroll = () => {
+      if (isGridReflowActive()) {
+        anchor = window.scrollY;
+        return;
+      }
       // Ignore rubber-band overscroll and tiny direction changes from a trackpad.
       const y = Math.max(0, Math.min(window.scrollY,
         document.documentElement.scrollHeight - window.innerHeight));

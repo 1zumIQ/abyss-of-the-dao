@@ -1,6 +1,6 @@
 'use client';
 
-import { gridItemTransitionName } from '@daoyuan/ui/grid-reflow';
+import { gridItemTransitionName, isGridReflowActive } from '@daoyuan/ui/grid-reflow';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Flame } from 'lucide-react';
@@ -392,7 +392,7 @@ export function VirtualizedCharacterGrid({
     _delta,
     instance,
   ) => {
-    if (item.index === 0) return false;
+    if (item.index === 0 || isGridReflowActive()) return false;
     return item.start < (instance.scrollOffset ?? 0)
       && instance.scrollDirection !== 'backward';
   };

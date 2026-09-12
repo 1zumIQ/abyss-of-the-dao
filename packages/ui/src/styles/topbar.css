@@ -225,6 +225,26 @@
 
 :root.is-grid-reflow {
   view-transition-name: none;
+  overflow-anchor: none;
+}
+
+/* Keep fixed navigation above the card snapshots without cross-fading its chrome. */
+:root.is-grid-reflow .c-topbar {
+  view-transition-name: grid-topbar;
+}
+
+::view-transition-group(grid-topbar) {
+  z-index: 1;
+  animation: none;
+}
+
+::view-transition-old(grid-topbar) {
+  display: none;
+}
+
+::view-transition-new(grid-topbar) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 .c-grid-reflow-sidebar {
