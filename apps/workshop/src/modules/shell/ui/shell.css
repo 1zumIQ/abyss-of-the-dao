@@ -300,6 +300,7 @@
 }
 
 @media (width > 40rem) {
+  .c-workshop-main .c-page-head { padding-block: 0.5rem 1rem; }
   .c-workshop-main nav:has(> .c-workshop-mobile-back) { display: none; }
   .c-workshop-header__leading .c-ed-back {
     display: inline-flex;

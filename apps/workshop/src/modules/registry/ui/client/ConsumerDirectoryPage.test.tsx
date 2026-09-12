@@ -350,6 +350,39 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
   });
 
+  it('filters and sorts the full publisher collection without leaving the author scope', async () => {
+    const publisherId = `pub_v1_${'d'.repeat(32)}`;
+    const publisher = { publisherId, currentDisplayName: 'Scoped Author', currentAvatarUrl: null };
+    const alpha = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Story', '1.0.0');
+    const beta = directoryPage(`mod:${publisherId}.beta`, 'Beta Character', '1.0.0');
+    alpha.items[0] = { ...alpha.items[0], type: 'mod', publisher };
+    beta.items[0] = { ...beta.items[0], type: 'mod', publisher,
+      latestRelease: { ...beta.items[0].latestRelease, tags: ['character'] } };
+    const first = { ...alpha, nextCursor: 'publisher_next' };
+    mockedRegistry.query.mockImplementation((input: { kind: string; publisherId?: string; query: { data: { cursor: string | null } } }) => {
+      if (input.kind !== 'publisher' || input.publisherId !== publisherId) return Promise.reject(new Error('Wrong scope'));
+      return Promise.resolve({ kind: 'publisher', projection: consumerPublisherPageCodec.encode({
+        publisher, packages: input.query.data.cursor === 'publisher_next' ? beta : first,
+      }) });
+    });
+    mockedDownloadCounts.counts = new Map([[alpha.items[0].packageId, 1], [beta.items[0].packageId, 10]]);
+    render(<NuqsTestingAdapter hasMemory><ConsumerPublisherPage publisherId={publisherId}
+      initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} /></NuqsTestingAdapter>);
+    await screen.findByRole('heading', { name: 'Beta Character' });
+    expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '下载量' }));
+    await waitFor(() => expect(within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading')
+      .map((heading) => heading.textContent)).toEqual(['Beta Character', 'Alpha Story']));
+    const filters = within(screen.getByRole('complementary', { name: '目录筛选' }));
+    fireEvent.click(filters.getByRole('radio', { name: '角色' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alpha Story' })).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
+    fireEvent.click(filters.getByRole('radio', { name: '官方 DLC' }));
+    await screen.findByText('没有找到匹配的内容');
+    fireEvent.click(filters.getByRole('radio', { name: '全部类型' }));
+    await screen.findByRole('heading', { name: 'Beta Character' });
+  });
+
   it('atomically replaces the complete SSR A page with Registry B', async () => {
     const serverPage = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
     const registryPage = directoryPage('dlc:daoyuan.beta', 'Beta', '2.0.0');

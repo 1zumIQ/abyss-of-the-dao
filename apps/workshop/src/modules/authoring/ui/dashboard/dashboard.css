@@ -1041,7 +1041,3 @@
     grid-column: 1 / -1;
   }
 }
-
-@media (width > 40rem) {
-  .c-dashboard__page-head { padding-block: 0.5rem 1rem; }
-}

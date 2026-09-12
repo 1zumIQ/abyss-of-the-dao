@@ -417,7 +417,7 @@ function GalleryClientContent({
             <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label="排行榜"><Trophy aria-hidden="true" /></WikiMainNavigationLink>
             <ThemeToggle />
             <button type="button" className="c-topbar__icon" aria-label="设置" onClick={openSettings}><Settings aria-hidden="true" /></button>
-            <a href="/workshop" className="c-topbar__exit"><Store aria-hidden="true" />工坊<ArrowUpRight aria-hidden="true" /></a>
+            <a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" />工坊<ArrowUpRight aria-hidden="true" /></a>
           </div>
         </Topbar>
       </header>

@@ -495,7 +495,7 @@
 }
 
 .c-pub-card__media-state .c-pub-action-status[data-state="failed"] {
-  color: var(--destructive-foreground);
+  color: var(--primary-foreground);
   background: var(--destructive);
   border-color: var(--destructive);
 }
