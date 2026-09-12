@@ -340,3 +340,13 @@
 }
 
 .c-workshop-navigation-progress svg { width: 1rem; height: 1rem; }
+
+@media (width > 40rem) {
+  .c-workshop-shell:has(.c-topbar[data-scroll-hidden='true']) {
+    --topbar-sidebar-top: 0.5rem;
+  }
+
+  .c-workshop-header:has(.c-topbar[data-scroll-hidden='true']) {
+    pointer-events: none;
+  }
+}
