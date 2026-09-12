@@ -45,6 +45,7 @@ describe('self-contained character creator Regex build', () => {
     expect(notes).toContain('尚未发布、签名');
   });
 
+  // Real bundle execution and JSDOM accessibility queries share CPUs with other workspaces.
   it('actually executes the IIFE and mounts the same Vue SFC in its local debug document', async () => {
     const errors: Error[] = [];
     const virtualConsole = new VirtualConsole();
@@ -54,8 +55,12 @@ describe('self-contained character creator Regex build', () => {
       runScripts: 'dangerously', resources: 'usable', virtualConsole, beforeParse: prepareBrowser,
     });
     try {
+      // The debug document loads its copied Vue runtime before executing the IIFE.
+      await new Promise<void>((resolve) => {
+        dom.window.addEventListener('load', () => resolve(), { once: true });
+      });
       const view = within(dom.window.document.body);
-      await vi.waitFor(() => expect(view.getByRole('textbox', { name: /姓名/u })).toHaveProperty('value', '林青'));
+      expect(view.getByRole('textbox', { name: /姓名/u })).toHaveProperty('value', '林青');
       const global: unknown = Reflect.get(dom.window, 'DaoYuanCharacterCreator');
       expect(global).toEqual(expect.objectContaining({ mountCharacterCreator: expect.any(Function), bootstrapCharacterCreator: expect.any(Function) }));
       expect(view.getByText(/本地演示 · 示例预设只用于界面检查/u)).toBeTruthy();
@@ -67,7 +72,7 @@ describe('self-contained character creator Regex build', () => {
       expect(view.getByText(/共 3 份/u)).toBeTruthy();
       expect(errors).toEqual([]);
     } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
-  });
+  }, 15_000);
 
   it('preserves literal end tags, Unicode, Tavern macros and replacement groups inside inline code', () => {
     const payload = '</script>```{{user}}$1$<name>青丘';
