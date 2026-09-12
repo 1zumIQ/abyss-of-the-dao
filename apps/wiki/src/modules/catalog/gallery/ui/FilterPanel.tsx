@@ -48,6 +48,7 @@ import {
 import { GalleryFilterPanelToggle } from './GalleryFilterPanelToggle';
 
 export interface FilterPanelProps {
+  showSearch?: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   onSearchIntent?: () => void;
@@ -151,17 +152,17 @@ export function FilterPanel(props: FilterPanelProps) {
     <>
       <section
         id="gallery-filter-panel"
-        className={cn('c-filter-panel', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
+        className={cn('c-filter-panel', 'c-grid-reflow-sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
         aria-label="人物筛选"
       >
         <div className="c-filter-panel__toolbar">
-          <SearchField
+          {props.showSearch !== false ? <SearchField
             query={props.query}
             onQueryChange={props.onQueryChange}
             onSearchIntent={props.onSearchIntent}
             onReset={props.onResetFilters}
             showReset={activeFilterCount > 0}
-          />
+          /> : null}
 
           <div className="c-filter-panel__toolbar-status" aria-label="筛选状态与快捷操作">
             <div className="c-filter-panel__toolbar-meta" aria-label="筛选状态">

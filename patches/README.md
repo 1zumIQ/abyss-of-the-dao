@@ -2,8 +2,11 @@
 
 ## Vinext beta9
 
-`vinext@1.0.0-beta.9` retains five repository-owned capabilities:
+`vinext@1.0.0-beta.9` retains six repository-owned capabilities:
 
+- Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
+  vinext’s global registry; nesting exits for every historical instance overflows the call stack.
+  The regression registers 20,000 inactive stores and verifies async isolation and caller restoration.
 - Resolve interception ownership from committed App Elements layout IDs.
 - Resolve prefetch interception through the browser runtime; return no context until available.
 - Reuse prepared prefetch payloads whose mounted slots match the committed state.

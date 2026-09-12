@@ -8,8 +8,8 @@ export interface RegistryPaginationProps {
 
 /**
  * Browser-safe keyset pagination markup. The owning client page observes the
- * annotated link to restore focus after navigation; the link remains complete
- * and usable in the server-rendered, no-JavaScript fallback.
+ * annotated link to restore focus after navigation. A full URL also allows
+ * opening the client-owned page position in another tab.
  */
 export function RegistryPagination({
   ariaLabel,

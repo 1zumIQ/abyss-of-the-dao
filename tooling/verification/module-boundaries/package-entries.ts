@@ -96,6 +96,7 @@ const sources: ExportSource[] = [
       './markdown.css': 'ui.markdown-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',
+      './topbar.css': 'ui.topbar-styles',
     },
     grouping: 'file',
   },

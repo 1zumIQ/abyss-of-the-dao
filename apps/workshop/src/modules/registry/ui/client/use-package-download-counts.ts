@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import {
   packageDownloadCountCodec,
   packageDownloadCountEnvelopeSchemaV1,
+  PackageDownloadCountsMaxItems,
   packageDownloadCountsCodec,
   packageDownloadCountsEnvelopeSchemaV1,
   registryPackageDownloadCountApiPath,
@@ -17,12 +18,16 @@ import {
 } from '@/modules/client-data';
 
 async function readPackageDownloadCounts(packageIds: readonly string[]) {
-  const envelope = await requestWorkshopData(
-    registryPackageDownloadCountsApiUrl(packageIds),
-    packageDownloadCountsEnvelopeSchemaV1,
-    { cache: 'default', credentials: 'omit' },
-  );
-  return packageDownloadCountsCodec.decode(envelope).data;
+  const items = [];
+  for (let offset = 0; offset < packageIds.length; offset += PackageDownloadCountsMaxItems) {
+    const envelope = await requestWorkshopData(
+      registryPackageDownloadCountsApiUrl(packageIds.slice(offset, offset + PackageDownloadCountsMaxItems)),
+      packageDownloadCountsEnvelopeSchemaV1,
+      { cache: 'default', credentials: 'omit' },
+    );
+    items.push(...packageDownloadCountsCodec.decode(envelope).data.items);
+  }
+  return { items };
 }
 
 async function readPackageDownloadCount(packageId: string) {
@@ -42,7 +47,11 @@ function dataWithoutError<Data>(
 
 export function usePackageDownloadCounts(
   packageIds: readonly string[],
-): ReadonlyMap<string, number> | null {
+) : Readonly<{
+  counts: ReadonlyMap<string, number> | null;
+  failed: boolean;
+  retry: () => void;
+}> {
   const canonicalPackageIds = useMemo(
     () => [...packageIds].sort(),
     [packageIds],
@@ -54,11 +63,12 @@ export function usePackageDownloadCounts(
     () => readPackageDownloadCounts(canonicalPackageIds),
   );
   const data = dataWithoutError(state);
-  return useMemo(() => (
+  const counts = useMemo(() => (
     data
       ? new Map(data.items.map((item) => [item.packageId, item.downloadCount]))
       : null
   ), [data]);
+  return { counts, failed: state.error !== undefined, retry: () => { void state.mutate().catch(() => undefined); } };
 }
 
 export function usePackageDownloadCount(packageId: string): number | null {

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import type { PublicThumbnailV1 } from '@/modules/registry/domain/contracts';
 import { Image } from '#workshop/image';
@@ -80,15 +80,19 @@ export function PackageCardMedia({
   thumbnail,
   title,
   children,
+  sizes = PACKAGE_CARD_IMAGE_SIZES,
 }: Readonly<{
   packageId: string;
   thumbnail: PublicThumbnailV1 | null;
   title: string;
   /** 封面左下角的悬浮内容(类型徽章),盖在图片与占位之上。 */
   children?: ReactNode;
+  sizes?: string;
 }>) {
   return (
-    <div className="c-pub-card__media">
+    <div className="c-pub-card__media" style={{
+      '--package-media-ratio': thumbnail ? `${thumbnail.width} / ${thumbnail.height}` : '2 / 3',
+    } as CSSProperties}>
       {thumbnail === null ? null : (
         <Image
           alt=""
@@ -101,7 +105,7 @@ export function PackageCardMedia({
           }}
           placeholder="blur"
           quality={75}
-          sizes={PACKAGE_CARD_IMAGE_SIZES}
+          sizes={sizes}
           src={thumbnail.url}
         />
       )}

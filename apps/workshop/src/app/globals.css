@@ -2,6 +2,7 @@
 @import "../modules/shell/ui/tailwind-theme.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
+@import "@daoyuan/ui/topbar.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/catalog/modal/styles.css";
 @import "@daoyuan/catalog/modal/portrait-controls.css";

@@ -6,6 +6,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import { NuqsAdapter as BrowserQueryAdapter } from 'nuqs/adapters/react';
 import {
+  ArrowUpRight,
+  Users,
   BookOpen,
   History,
   ImageIcon,
@@ -14,9 +16,12 @@ import {
   Sparkles,
   Store,
   Trophy,
-  X,
+  Search,
 } from 'lucide-react';
-import { ActionDrawer } from '@/shared/ui/ActionDrawer';
+import { flushSync } from 'react-dom';
+import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
+import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
+import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
 import { useHydrated } from '@/shared/ui/useHydrated';
 import { useToast } from '@/shared/ui/ToastProvider';
@@ -238,6 +243,9 @@ function GalleryClientContent({
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useState(false);
+  const changeSidebar = (collapsed: boolean | ((current: boolean) => boolean)) => animateGridReflow(() => flushSync(() => {
+    setIsFilterPanelCollapsed(collapsed);
+  }));
   const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
@@ -259,7 +267,8 @@ function GalleryClientContent({
   }
 
   return (
-    <main className={`l-app-shell${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}`}>
+    <main className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}`}>
+      <PageScrollProgress label="人物列表浏览进度" />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
         title="人物小全"
@@ -381,88 +390,42 @@ function GalleryClientContent({
           />
         </SheetContent>
       </Sheet>
-      <header className="c-page-header">
-        <div className="c-page-header__copy">
-          <h1>《道渊》人物小全</h1>
-        </div>
-        <div className="c-page-header__version-control">
-          <div className="c-page-header__version-select-wrapper">
-            <VersionControl version={version} onVersionChange={changeVersion} />
+      <header className="c-gallery-topbar">
+        <Topbar>
+          <button type="button" className="c-topbar__icon" aria-label={isFilterPanelCollapsed ? '展开人物筛选栏' : '收起人物筛选栏'}
+            aria-controls="gallery-filter-panel" aria-expanded={!isFilterPanelCollapsed}
+            onClick={() => changeSidebar((collapsed) => !collapsed)}>
+            <Menu aria-hidden="true" />
+          </button>
+          <a className="c-topbar__brand" href="/">道渊 <em>WIKI</em></a>
+          <TopbarMenu label="人物列表">
+            <nav aria-label="道渊 WIKI 主导航">
+              <WikiMainNavigationLink href={versionPath(version) as Route} aria-current="page"><Users aria-hidden="true" />人物列表</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={resolveLoreIndexPath(version)}><BookOpen aria-hidden="true" />设定集</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={resolveFortuneIndexPath(version)}><Sparkles aria-hidden="true" />气运库</WikiMainNavigationLink>
+              <WikiMainNavigationLink href="/changelog"><History aria-hidden="true" />更新日志</WikiMainNavigationLink>
+            </nav>
+          </TopbarMenu>
+          <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>
+          <div className="c-topbar__search" role="search">
+            <Search aria-hidden="true" />
+            <input id="character-search" type="search" aria-label="搜索人物" value={query}
+              onFocus={preloadSearchIndex} onChange={(event) => setQuery(event.target.value)}
+              placeholder="搜索姓名、别名、宗门/势力、设定..." />
           </div>
-          <WikiMainNavigationLink
-            href={rankingsHref}
-            className="c-page-header__utility-link"
-            title="排行榜"
-            aria-label="排行榜"
-          >
-            <Trophy className="h-4.5 w-4.5" />
-          </WikiMainNavigationLink>
-          <ThemeToggle className="shrink-0" />
-          <ActionDrawer
-            className="c-page-header__action-menu"
-            drawerClassName="c-page-header__action-drawer"
-            expandDirection="left"
-            triggerClassName="c-icon-button c-page-header__action-menu-trigger"
-            triggerLabel="打开页面操作菜单"
-            closeLabel="关闭页面操作菜单"
-            triggerIcon={<Menu className="size-5" />}
-            closeIcon={<X className="size-5" />}
-          >
-            {({ closeDrawer }) => (
-              <>
-                <WikiMainNavigationLink
-                  href={resolveLoreIndexPath(version)}
-                  className="c-page-header__utility-link"
-                  title="设定集"
-                  aria-label="设定集"
-                >
-                  <BookOpen className="h-4.5 w-4.5" />
-                </WikiMainNavigationLink>
-                <WikiMainNavigationLink
-                  href={resolveFortuneIndexPath(version)}
-                  className="c-page-header__utility-link"
-                  title="气运库"
-                  aria-label="气运库"
-                >
-                  <Sparkles className="h-4.5 w-4.5" />
-                </WikiMainNavigationLink>
-                <WikiMainNavigationLink
-                  href="/changelog"
-                  className="c-page-header__utility-link"
-                  title="更新日志"
-                  aria-label="更新日志"
-                >
-                  <History className="h-4.5 w-4.5" />
-                </WikiMainNavigationLink>
-                <a
-                  href="/workshop"
-                  className="c-page-header__utility-link"
-                  title="道渊工坊"
-                  aria-label="道渊工坊"
-                  onClick={closeDrawer}
-                >
-                  <Store className="h-4.5 w-4.5" />
-                </a>
-                <button
-                  type="button"
-                  className="c-page-header__utility-link"
-                  title="设置"
-                  aria-label="设置"
-                  onClick={() => {
-                    closeDrawer();
-                    openSettings();
-                  }}
-                >
-                  <Settings className="h-4.5 w-4.5" />
-                </button>
-              </>
-            )}
-          </ActionDrawer>
-        </div>
+          <div className="c-topbar__actions">
+            <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label="排行榜"><Trophy aria-hidden="true" /></WikiMainNavigationLink>
+            <ThemeToggle />
+            <button type="button" className="c-topbar__icon" aria-label="设置" onClick={openSettings}><Settings aria-hidden="true" /></button>
+            <a href="/workshop" className="c-topbar__exit"><Store aria-hidden="true" />工坊<ArrowUpRight aria-hidden="true" /></a>
+          </div>
+        </Topbar>
       </header>
+      <h1 className="c-gallery-title sr-only">《道渊》人物小全</h1>
 
       <div className="l-content-layout">
         <FilterPanel
+          showSearch={false}
           query={query}
           onQueryChange={setQuery}
           onSearchIntent={preloadSearchIndex}
@@ -489,7 +452,7 @@ function GalleryClientContent({
           activeFilterCount={activeFilterCount}
           onResetFilters={resetFilters}
           isCollapsed={isFilterPanelCollapsed}
-          onCollapsedChange={setIsFilterPanelCollapsed}
+          onCollapsedChange={changeSidebar}
         />
 
         <div
@@ -519,6 +482,7 @@ function GalleryClientContent({
               onRouteIntent={prefetchCharacterRoute}
               portraitPreferences={portraitPreferences}
               getRouteTarget={buildCharacterRouteTarget}
+              layoutKey={isFilterPanelCollapsed ? 'collapsed' : 'expanded'}
               freezeMeasurements={freezeGridMeasurements}
             />
           )}
