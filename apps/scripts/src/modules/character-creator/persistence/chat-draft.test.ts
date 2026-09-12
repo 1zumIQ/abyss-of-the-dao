@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
 import { createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
+import { openingChatDraftCodec, openingChatDraftSchema } from './contracts';
 import rawPendingV52 from './fixtures/chat-draft-v1-pending-5.2.0.json';
 import rawPendingV53 from './fixtures/chat-draft-v1-pending-5.3.0.json';
 
@@ -14,14 +17,48 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const raw = JSON.stringify(fixture);
     localStorage.setItem(openingDraftKey(target), raw);
     const restored = createOpeningDraftStore(localStorage, target).load();
-    expect(restored).toEqual(fixture.data);
+    expect(restored).toMatchObject({ ...fixture.data, pending: {
+      ...fixture.data.pending, baseline: {
+        message: fixture.data.pending.baseline.message, worldbookName: fixture.data.pending.baseline.worldbookName,
+      },
+    } });
     expect(restored?.pending).not.toBeNull();
     const pending = restored!.pending!;
+    // Golden hashes of the shipped v1 formatter's UTF-8 output for these fixtures.
+    expect(createHash('sha256').update(pending.settingEntries[0]!.content).digest('hex')).toBe(
+      pending.target.coreVersion === '5.2.0'
+        ? '1b272aa4adcfbc04d2b55cae43b58d517320c0943132afddaee222c3c1826819'
+        : 'ddf03ab426155c9958db476a614c41135800829c128dc49087ded849dfc81a32',
+    );
     expect(getOpeningCardIdentity(pending.target.characterName)).toEqual({
       coreVersion: pending.target.coreVersion, cardManifestHash: pending.target.cardManifestHash,
     });
     expect(validateOpeningRandomState(pending.target.coreVersion, pending.values)).toEqual([]);
     expect(localStorage.getItem(openingDraftKey(target))).toBe(raw);
+  });
+  it('saves migrated pending as v2 without changing frozen bytes and makes old readers reject it', () => {
+    localStorage.setItem(openingDraftKey(target), JSON.stringify(rawPendingV53));
+    const store = createOpeningDraftStore(localStorage, target);
+    const restored = store.load()!;
+    store.save(restored);
+    const wire = JSON.parse(store.raw()!);
+    expect(wire.schemaVersion).toBe(2);
+    expect(openingChatDraftCodec.decode(wire).data).toEqual(restored);
+    const oldReader = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: openingChatDraftSchema });
+    expect(oldReader.safeDecode(wire).success).toBe(false);
+    expect(createOpeningDraftStore(localStorage, target).load()?.pending?.settingEntries).toEqual(restored.pending!.settingEntries);
+  });
+  it('recognizes future drafts and prevents an already open v1 writer from overwriting v2', () => {
+    const key = openingDraftKey(target);
+    localStorage.setItem(key, JSON.stringify(rawPendingV53));
+    const stale = createOpeningDraftStore(localStorage, target); const previous = stale.load()!;
+    const current = createOpeningDraftStore(localStorage, target); current.save(current.load()!);
+    expect(() => stale.save(previous)).toThrow('另一窗口');
+    const future = JSON.stringify({ ...rawPendingV53, schemaVersion: 3 });
+    localStorage.setItem(key, future);
+    expect(() => current.load()).toThrow('较新版本');
+    expect(() => current.save(previous)).toThrow();
+    expect(current.raw()).toBe(future);
   });
   it.each(['5.1.0', '5.4.1', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
     const fixture = structuredClone(rawPendingV53);

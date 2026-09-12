@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-11
+> 最近更新：2026-09-13
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -401,8 +401,9 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop 其余 review / validation / publication contracts | 未嵌入本次新增内容的合同保持 shipped v1：WorkItem 仍为 `draft \| awaiting_review \| rejected \| approved \| published`，review mutation 仍是 `approve \| reject`，ValidationExecutionReport 仍为 v1，以 `rulesetVersion` 标识规则集 | 读各自 shipped v1；上列已单独登记的内容／快照／build／release／transport 不适用此行。后续演进仍须覆盖 HTTP、Workflow、PostgreSQL 和旧 UI，不补回未发布 pre-v1 | `review/domain` / `validation/domain` / `publication/domain` |
 | Workshop assets / 其余 publication persistence | image protocol 为 shipped v1：3 分钟 same-origin bounded source admission、无 Raw/grant/callback、plan-owned exact canonical allocation 与短期 ready owner；Dymod archive verification context、Workflow failure input、cleanup batch/item 仍写 v1；publication build plan 按上列独立版本读取；Registry publish step output 与 failure-record result 写 v2 | Registry publish/failure-record 读 shipped v1 并归一化为 v2 以恢复旧 Workflow；其余读各自 shipped v1。PublicationBuild／PackageRelease 按上列独立版本读取；不补回未发布的旧 5h/24h/2h shape | `assets/domain/contracts.ts` / `dymod/server/archive-closure.ts` / `publication/domain` |
 | 开局单项／集合导出文件与旧预设输入 | `OpeningPreset`、`OpeningPresetCollection` 两条新 Envelope v1；导出只含可共享配置，不含聊天身份、抽取证明、pending 或宿主状态 | 当前 Envelope 只读 v1；独立 importer 只读原版无版本单项／数组／保存集合及 `daoyuanCharacterPresets` 键，未知或损坏 Envelope 不 fallback。旧键不改写；用户文件与旧 Regex 长期独立存活，未来需保留仍可达 reader | `@daoyuan/catalog/opening/contracts` / `apps/scripts/src/modules/character-creator/persistence/legacy-presets.ts` |
-| Tavern 开局聊天草稿／pending | Envelope v1 存于 Tavern origin localStorage，键为 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`；保存配置／本地抽取状态、步骤及 nullable frozen pending | 当前只读 v1；损坏／未来版本保留原文并阻止覆盖，外部更新报冲突。旧 Regex、用户存储与 pending 跨页面生命周期，不是 current-only；后续迁移不能把共享预设当作已抽取或已提交证明 | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `chat-draft.ts` |
-| Tavern 开局世界书所有权 | 世界书设定条目 `extra.daoyuanOpening` 写独立 Envelope v1：attemptId、avatar、chatId、retainedHash、settingHash | 当前 v1；重试按确定书名和完整预期正文／所有权读回比对，未知、损坏或缺失所有权不能猜测覆盖／删除。数据库世界书与旧创建器独立存活；不存在随部署清空证明 | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
+| Tavern 开局聊天草稿／pending | 新写 Envelope v2，同一 localStorage 键 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`。pending 冻结 settingEntries，baseline 仅保留原消息与源书名 | 读 v1/v2；v1 恢复一条历史 JSON 设定，丢弃不再用于锁定正文的源书快照/hash；读取不主动重写。旧客户端拒绝 v2，存储原文 CAS 防止旧窗口覆盖。旧存储无过期证明，保留 v1 reader | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `chat-draft.ts` |
+| Tavern 历史开局条目所有权 | shipped entry.extra.daoyuanOpening Envelope v1 含 attemptId、avatar、chatId、retainedHash、settingHash；不再生成 | 保留只读识别以恢复旧 pending，不按 hash 锁定用户正文或删除条目。历史世界书仍可到达新 reader，无清理证明 | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
+| Tavern 开局世界书写入凭据 | 新独立 lineage：book.extra.daoyuanOpening Envelope v1，仅含 attemptId、avatar、chatId，随新条目一起保存 | 根凭据只证明已完成首次写入，与可编辑条目和旧 entry ownership 分离。当前读 v1；用户世界书与旧 Regex 独立存活，未来需保留可达 reader | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
 | Tavern 开局完成标记 | 初始消息 `extra.daoyuanOpening` 写另一条 Envelope v1：attemptId、worldbookName；与首轮文本及 MVU 一同保存 | 当前 v1；新提交通过服务端完整读回确认，恢复时读取同 attempt／worldbook 完成标记以避免再次初始化；未知／损坏标记不当作本次成功或空白聊天。消息、pending 和旧 Regex 版本窗口均需纳入未来迁移 | `apps/scripts/src/modules/character-creator/persistence/contracts.ts` / `host/character-creator-host.ts` |
 | Workshop deployment artifact manifest | current-only Envelope v1，携带 provider、target 与 build configuration SHA-256 | build 在隔离 `dist`/`.vercel` 目录生成完整文件，deploy 只读取同次 provider/target/fingerprint，失配即拒绝；文件不发布、不进入 runtime/reference closure，下一次 build 安全重建，因此旧无指纹 shape 与未知未来版本失败关闭 | `apps/workshop/tooling/deployment/contracts.ts` |
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
@@ -466,16 +467,14 @@ metadata drainer 复用同一 mutation 规则重建历史 Index，并要求 cano
 当前两版开局池、精确名称、Manifest hash、初始化和 pending 内容语义保持等价，
 不增加历史 JSON 输入 reader。未来删除支持版本仍需先证明其 durable pending 已不可达。
 
-Tavern localStorage 草稿、世界书所有权和消息完成标记是三条独立 durable lineage，不能因为
-同用 `extra.daoyuanOpening` 或由同一 Regex 创建就共用迁移语义。pending 保存冻结输入、原消息／
-源书快照与指纹及已准备首轮，以便重试同一次提交；它不是目录或安装 ledger。共享文件只恢复
-配置，不恢复抽取资格或提交事实。任何历史 reader 的删除仍需第 2.2 节要求的库存、引用、保留期、
-清理／backfill、部署顺序与失败行为证明；本次没有建立自动过期或清空上述存储的路径。
+Tavern localStorage 草稿、旧条目所有权、新书根写入凭据和消息完成标记是独立 durable lineage，不能因同用 `extra.daoyuanOpening` 就共用语义。pending 用于重试同一次提交，不是内容管理 ledger；共享文件只恢复配置，不恢复抽取资格或提交事实。历史 reader 的移除仍需库存、引用、保留期、清理和部署证据，本次未建立存储过期或清空机制。
 
-开局提交在原生消息槽位一次合并当前 swipe 的正文、变量和完成标记，并保留其它 swipe 与
-原生 `swipe_info[].extra` 包装；持久化仍使用 Tavern 保存锁和完整服务端消息读回。恢复分支
-读取完成标记后禁止再次初始化，但仍须只读确认当前聊天绑定和专用世界书的完整正文／所有权，
-确认失败保留 pending，不用完成标记掩盖尚未确认的设定状态。
+2026-09-13 按用户要求改为可编辑的中文分条目设定。草稿 v2 用 settingEntries 冻结待写条目，删除源书快照与内容 hash；v1 原始形状仍按历史 schema 解码，正文恢复为一条 JSON 设定用于尚未建书的旧尝试，已存在的书不重写。之前的 settingText v2 仅是本任务未发布的本地构建，无线上引用，不保留该中间形状。新端只写当前 v2；旧端遇到同 key 的 v2 必须升级，不以清空草稿或回滚旧 writer 恢复。
+
+新书普通条目不写 ownership；根级独立 v1 凭据证明本 attempt 的首次条目保存，用户增删改正文无需更新任何 hash。恢复旧书仍识别历史 entry ownership，已绑定目标书也可证明旧流程已写入。源书变化不阻止新建目标书，复制读取时的最新内容；不覆盖已有目标书或原源书。首次写入未确认的空书保留并允许换书重试。
+
+开局提交仍将当前 swipe 的正文、初始 MVU 和完成标记一起保存，保留其他 swipe 和原生元数据；保存后核对服务端消息。完成标记仍为原独立 v1；命中同 attempt/worldbookName 即清 pending，不自动刷新覆盖尚未保存的用户编辑，不再检查世界书存在、正文、所有权或当前绑定。玩家完成后删书、改书、换绑定都不导致恢复失败，也不触发 MVU 重置。
+
 
 Workshop 错误反馈沿现有 HTTP 响应附加可选 `X-Workshop-Failure-Id`，编号取自已生成的安全日志事件；
 不更改 HTTP JSON envelope、status、缓存或 HEAD 语义。旧客户端忽略该头，新客户端允许历史响应

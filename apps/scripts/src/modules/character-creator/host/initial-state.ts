@@ -1,4 +1,3 @@
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import {
   getOpeningEffectiveFortunes,
@@ -71,12 +70,4 @@ export function createOpeningStatData(draft: OpeningDraft): Record<string, unkno
       身高: '未知', 心声: '无',
     }])),
   };
-}
-
-export function createOpeningSetting(draft: OpeningDraft): string {
-  return `本聊天开局设定（人物事实）：\n${canonicalizeJson({
-    protagonist: { ...draft.protagonist, spiritRoot: getOpeningEffectiveSpiritRoot(draft),
-      fortunes: getOpeningEffectiveFortunes(draft) },
-    companions: draft.companions,
-  })}`;
 }

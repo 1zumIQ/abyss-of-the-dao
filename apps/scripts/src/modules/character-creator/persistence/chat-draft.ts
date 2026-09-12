@@ -31,7 +31,7 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
       const result = openingChatDraftCodec.safeDecode(input);
       if (!result.success) {
         const future = typeof input === 'object' && input !== null
-          && 'schemaVersion' in input && typeof input.schemaVersion === 'number' && input.schemaVersion > 1;
+          && 'schemaVersion' in input && typeof input.schemaVersion === 'number' && input.schemaVersion > openingChatDraftCodec.schemaVersion;
         throw new OpeningStorageError(future ? 'future' : 'corrupt', future
           ? '此草稿来自较新版本，请更新创建器；原文已保留。' : '当前聊天草稿无法读取，请导出原文后明确重置。');
       }

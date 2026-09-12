@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { openingDraftSchema } from '@daoyuan/catalog/opening/rules';
+import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, openingDraftSchema } from '@daoyuan/catalog/opening/rules';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
-import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 export const openingTargetSchema = z.object({
   avatar: z.string().min(1).max(1024), chatId: z.string().min(1).max(1024),
@@ -17,7 +18,7 @@ export const openingMessageSchema = z.object({
   variables: z.union([z.array(jsonObjectSchema), z.record(z.string(), jsonObjectSchema)]).optional(),
   extra: jsonObjectSchema.optional(),
 }).catchall(z.json());
-export const openingPendingSchema = z.object({
+const openingPendingSchemaV1 = z.object({
   attemptId: z.uuid(), target: openingTargetSchema,
   baseline: z.object({
     message: openingMessageSchema,
@@ -31,20 +32,54 @@ export const openingPendingSchema = z.object({
   ? value.baseline.worldbook === null && value.baseline.worldbookHash === null
   : value.baseline.worldbook !== null && value.baseline.worldbookHash !== null,
   '原世界书快照不完整');
+export const openingSettingEntrySchema = z.object({ comment: z.string().min(1), content: z.string().min(1) });
+export type OpeningSettingEntry = z.infer<typeof openingSettingEntrySchema>;
+export const openingPendingSchema = z.object({
+  ...openingPendingSchemaV1.shape,
+  baseline: z.object({ message: openingMessageSchema, worldbookName: z.string().nullable() }),
+  settingEntries: z.array(openingSettingEntrySchema).min(1),
+}).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, '待提交世界书身份不一致');
 export type OpeningPending = z.infer<typeof openingPendingSchema>;
-export const openingChatDraftSchema = z.object({
+const openingChatDraftSchemaV1 = z.object({
   values: openingDraftSchema, step: z.number().int().min(0).max(4),
+  pending: openingPendingSchemaV1.nullable().default(null),
+});
+export const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchema.nullable().default(null),
 });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
-export const openingChatDraftCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1, dataSchema: openingChatDraftSchema,
+export const openingChatDraftCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2, dataSchema: openingChatDraftSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(1, openingChatDraftSchemaV1), createEnvelopeSchema(2, openingChatDraftSchema),
+  ]),
+  migrate: (stored): OpeningChatDraft => {
+    if (stored.schemaVersion === 2) return stored.data;
+    if (!stored.data.pending) return { ...stored.data, pending: null };
+    const pending = stored.data.pending;
+    const draft = pending.values;
+    // Shipped v1 reconstructed this exact JSON prose on every retry. Retain it only
+    // for historical attempts, including books committed before pending cleanup.
+    const settingText = `本聊天开局设定（人物事实）：\n${canonicalizeJson({
+      protagonist: { ...draft.protagonist, spiritRoot: getOpeningEffectiveSpiritRoot(draft),
+        fortunes: getOpeningEffectiveFortunes(draft) },
+      companions: draft.companions,
+    })}`;
+    return { ...stored.data, pending: { ...pending, settingEntries: [{ comment: '开局设定', content: settingText }] } };
+  },
 });
 export const OPENING_OWNERSHIP_KEY = 'daoyuanOpening';
+const openingOwnershipSchema = z.object({
+  attemptId: z.uuid(), avatar: z.string().min(1), chatId: z.string().min(1),
+});
+// New book-level receipt survives normal entry editing and deletion.
+export const openingWorldbookReceiptCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1, dataSchema: openingOwnershipSchema,
+});
+// Shipped entry-level ownership is read only for pending recovery; hashes no longer lock user content.
 export const openingOwnershipCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
-  dataSchema: z.object({
-    attemptId: z.uuid(), avatar: z.string().min(1), chatId: z.string().min(1),
+  dataSchema: openingOwnershipSchema.extend({
     retainedHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
     settingHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
   }),
