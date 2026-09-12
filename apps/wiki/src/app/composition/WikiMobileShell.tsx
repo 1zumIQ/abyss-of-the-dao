@@ -97,6 +97,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
     },
     {
       key: 'workshop',
+      standalone: true,
       label: '工坊',
       icon: Store,
       href: '/workshop',
