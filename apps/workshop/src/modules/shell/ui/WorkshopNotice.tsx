@@ -4,9 +4,11 @@ import {
   CircleAlert,
   Info,
   TriangleAlert,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Button } from '@daoyuan/ui/button';
 
 export type WorkshopNoticeTone = 'error' | 'info' | 'warning';
 
@@ -18,6 +20,7 @@ const NOTICE_ICONS = {
 
 export interface WorkshopNoticeProps {
   action?: ReactNode;
+  onDismiss?: () => void;
   children: ReactNode;
   role?: 'alert' | 'status';
   title?: ReactNode;
@@ -26,6 +29,7 @@ export interface WorkshopNoticeProps {
 
 export function WorkshopNotice({
   action,
+  onDismiss,
   children,
   role,
   title,
@@ -48,9 +52,12 @@ export function WorkshopNotice({
         ) : null}
         <div className="c-workshop-notice__description">{children}</div>
       </div>
-      {action ? (
-        <div className="c-workshop-notice__action">{action}</div>
-      ) : null}
+      {action || onDismiss ? <div className="c-workshop-notice__action">
+        {action}
+        {onDismiss ? <Button type="button" variant="ghost" size="icon-sm" aria-label="关闭提示" onClick={onDismiss}>
+          <X aria-hidden="true" />
+        </Button> : null}
+      </div> : null}
     </section>
   );
 }

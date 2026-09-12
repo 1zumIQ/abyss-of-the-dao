@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -136,8 +137,8 @@ describe('consumer package intent actions', () => {
     };
     render(<DirectoryCard interactive />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('已安装 v1.0.0');
-    const update = screen.getByRole('button', { name: '更新至 v3.0.0' });
+    expect(screen.getByRole('status')).toHaveAccessibleName(/已安装 v1\.0\.0/);
+    const update = screen.getByRole('button', { name: '更新' });
     expect(update).toBeEnabled();
     expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
     if (hardPinned) expect(screen.getByRole('button', { name: '取消固定' })).toBeEnabled();
@@ -158,7 +159,7 @@ describe('consumer package intent actions', () => {
   ])('does not offer an update for a non-upgradable selection: %j', (selection) => {
     mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
     render(<DirectoryCard interactive />);
-    expect(screen.queryByRole('button', { name: /更新至/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /更新/ })).not.toBeInTheDocument();
   });
 
   it.each(['pending', 'unsupported', 'read-only'])('disables updates while %s', (gate) => {
@@ -174,7 +175,7 @@ describe('consumer package intent actions', () => {
       }),
     };
     render(<DirectoryCard interactive={gate !== 'read-only'} />);
-    expect(screen.getByRole('button', { name: '更新至 v3.0.0' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '更新' })).toBeDisabled();
   });
 
   it('keeps directory + unlocked and exact pin paths separate', async () => {
@@ -199,7 +200,8 @@ describe('consumer package intent actions', () => {
       selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('button', { name: '已安装' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('已安装');
+    expect(screen.queryByRole('button', { name: '已安装' })).not.toBeInTheDocument();
 
     mockedPreview.value = {
       ...mockedPreview.value,
@@ -227,7 +229,7 @@ describe('consumer package intent actions', () => {
     };
     const view = render(<DirectoryCard interactive />);
 
-    expect(screen.getByRole('button', { name: 'v3.0.0' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveAccessibleName('将安装 v3.0.0');
     const cancelInstall = screen.getByRole('button', { name: '取消' });
     expect(screen.getByRole('group', {
       name: 'Actions Fixture 安装方案',
@@ -294,7 +296,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '安装 v2.0.0' }));
+    fireEvent.click(screen.getByRole('button', { name: '安装' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'pin', version: '2.0.0' },
@@ -313,7 +315,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    expect(screen.getByRole('button', { name: '切换到 v2.0.0' }))
+    expect(screen.getByRole('button', { name: '切换版本' }))
       .toBeInTheDocument();
 
     mockedPreview.value = {
@@ -415,7 +417,7 @@ describe('consumer package intent actions', () => {
       />,
     );
     expect(screen.getByRole('button', { name: '撤销卸载' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: '切换到 v3.0.0' }));
+    fireEvent.click(screen.getByRole('button', { name: '切换版本' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
       { operation: 'pin', version: '3.0.0' },
@@ -439,7 +441,7 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '将安装 v2.0.0' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('将安装 v2.0.0');
     fireEvent.click(screen.getByRole('button', { name: '取消安装' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
@@ -525,7 +527,7 @@ describe('consumer package intent actions', () => {
         interactive
       />,
     );
-    expect(screen.getByRole('button', { name: '切换到 v2.0.0' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '切换版本' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '卸载' })).toBeEnabled();
     expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
       .toBeInTheDocument();
@@ -542,21 +544,21 @@ describe('consumer package intent actions', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('hides stable card status already conveyed by the primary action', () => {
+  it('keeps installation information in status text and reserves buttons for actions', () => {
     const view = render(<DirectoryCard interactive />);
 
     // 未安装:可用的「安装」按钮已表达状态,不再渲染状态行。
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '安装' })).toBeEnabled();
 
-    // 稳定已安装:主按钮表达安装态,版本由卡片标题展示,状态行保持隐藏。
+    // 已安装版本由状态行表达;按钮只保留可执行的动作。
     mockedPreview.value = {
       ...mockedPreview.value,
       selection: packageSelection({ actual: '3.0.0', proposed: '3.0.0' }),
     };
     view.rerender(<DirectoryCard interactive />);
-    expect(screen.getByRole('button', { name: '已安装' })).toBeDisabled();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('已安装');
+    expect(screen.queryByRole('button', { name: '已安装' })).not.toBeInTheDocument();
 
     // 复合方案(切换/卸载)不被按钮完整表达,状态行保留完整文案。
     mockedPreview.value = {
@@ -565,7 +567,7 @@ describe('consumer package intent actions', () => {
     };
     view.rerender(<DirectoryCard interactive />);
     expect(screen.getByRole('status'))
-      .toHaveTextContent('已安装 v2.0.0，将切换到 v3.0.0');
+      .toHaveAccessibleName('已安装 v2.0.0，将切换到 v3.0.0');
   });
 
   it('shows only the unsupported-card note without the redundant 未安装 prefix', () => {
@@ -577,7 +579,7 @@ describe('consumer package intent actions', () => {
 
     const status = screen.getByRole('status');
     expect(status)
-      .toHaveTextContent('当前角色卡版本暂不支持安装扩展');
+      .toHaveAccessibleName('当前角色卡版本暂不支持安装扩展');
     expect(status).not.toHaveTextContent('未安装');
     expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
   });
@@ -628,7 +630,7 @@ describe('consumer package intent actions', () => {
       );
 
       const action = screen.getByRole('button', {
-        name: availability === 'available' ? '切换到 v2.0.0' : '卸载',
+        name: availability === 'available' ? '切换版本' : '卸载',
       });
       expect(action).toBeDisabled();
       expect(action).toHaveAttribute('aria-busy', 'true');
@@ -740,6 +742,23 @@ describe('consumer package intent actions', () => {
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('正在加载');
     expect(status).not.toHaveTextContent('JavaScript');
+  });
+
+  it('dismisses loading manually or automatically without hiding subsequent failures', () => {
+    vi.useFakeTimers();
+    try {
+      const props = { failureCategory: 'unknown' as const, interactive: false, onRetry: vi.fn() };
+      const view = render(<PackageIntentRegistryStatus {...props} status="loading" />);
+      fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      view.rerender(<PackageIntentRegistryStatus {...props} status="failed" />);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      view.rerender(<PackageIntentRegistryStatus {...props} status="loading" />);
+      act(() => { vi.advanceTimersByTime(6500); });
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      view.rerender(<PackageIntentRegistryStatus {...props} interactive status="ready" />);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it('offers JavaScript guidance in the server-rendered noscript fallback', () => {

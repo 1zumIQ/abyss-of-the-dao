@@ -1,7 +1,11 @@
 'use client';
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
-import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from '@daoyuan/ui/navigation-menu';
+import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
+import { ArrowUpRight, BookOpen, History, Menu, Search, Sparkles, Store, Users } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
@@ -18,6 +22,7 @@ import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 type WikiRouteHeaderProps = {
   version: VersionKey;
   section: 'character' | 'lore' | 'fortune' | 'changelog';
+  children?: ReactNode;
 };
 
 type BreadcrumbEntry = {
@@ -25,72 +30,69 @@ type BreadcrumbEntry = {
   href?: string;
 };
 
-export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
+export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderProps) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const hasSidebar = section === 'lore' || section === 'fortune';
   const breadcrumbs = buildBreadcrumbs(version, section, pathname ?? '');
   const mainNavigationItems = [
     {
+      icon: Users,
       section: 'character',
       label: '人物列表',
       href: versionPath(version),
     },
     {
+      icon: BookOpen,
       section: 'lore',
       label: '设定集',
       href: loreIndexPath(version),
     },
     {
+      icon: Sparkles,
       section: 'fortune',
       label: '气运库',
       href: fortuneIndexPath(version),
     },
     {
+      icon: History,
       section: 'changelog',
       label: 'Changelog',
       href: '/changelog',
     },
   ] as const satisfies readonly {
+    icon: typeof Users;
     section: WikiRouteHeaderProps['section'];
     label: string;
     href: string;
   }[];
 
   return (
-    <header className="c-header">
-      <div className="c-header__row c-header__row--nav">
-        <div className="c-header__container">
-          <span className="c-header__title">道渊 WIKI</span>
-          <NavigationMenu>
-            <NavigationMenuList className="gap-2">
-              {mainNavigationItems.map((item) => (
-                <NavigationMenuItem key={item.section}>
-                  <NavigationMenuLink asChild>
-                    <WikiMainNavigationLink
-                      href={item.href as Route}
-                      aria-current={section === item.section ? 'page' : undefined}
-                      className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
-                    >
-                      {item.label}
-                    </WikiMainNavigationLink>
-                  </NavigationMenuLink>
-                </NavigationMenuItem>
-              ))}
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <a
-                    href="/workshop"
-                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
-                  >
-                    道渊工坊
-                  </a>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            </NavigationMenuList>
-          </NavigationMenu>
-          <ThemeToggle className="shrink-0" />
-        </div>
-      </div>
-      <div className="c-header__row c-header__row--breadcrumbs">
+    <div className={`c-wiki-route-shell${collapsed ? ' c-wiki-route-shell--sidebar-collapsed' : ''}`}>
+    <header className={section === 'character' ? 'c-header' : 'c-header c-header--catalog'}>
+
+      <Topbar>
+        {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? '展开目录侧栏' : '收起目录侧栏'}
+          aria-expanded={!collapsed} aria-controls={`${section}-directory`}
+          onClick={() => animateGridReflow(() => flushSync(() => setCollapsed((value) => !value)))}><Menu aria-hidden="true" /></button> : null}
+        <a href="/" className="c-topbar__brand">道渊 <em>WIKI</em></a>
+        <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
+          <nav aria-label="道渊 WIKI 主导航">
+            {mainNavigationItems.map((item) => (
+              <WikiMainNavigationLink key={item.section} href={item.href as Route}
+                aria-current={section === item.section ? 'page' : undefined}>
+                <item.icon aria-hidden="true" />{item.label}
+              </WikiMainNavigationLink>
+            ))}
+          </nav>
+        </TopbarMenu>
+        <form action={versionPath(version)} className="c-topbar__search" role="search">
+          <Search aria-hidden="true" />
+          <input type="search" name="q" aria-label="搜索人物" placeholder="搜索人物、别名、宗门或设定" />
+        </form>
+        <div className="c-topbar__actions"><ThemeToggle /><a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" />工坊<ArrowUpRight aria-hidden="true" /></a></div>
+      </Topbar>
+      {!hasSidebar && section !== 'changelog' ? <div className="c-header__row c-header__row--breadcrumbs">
         <div className="c-header__container">
           <Breadcrumb>
             <BreadcrumbList>
@@ -103,8 +105,10 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
             </BreadcrumbList>
           </Breadcrumb>
         </div>
-      </div>
+      </div> : null}
     </header>
+    {children}
+    </div>
   );
 }
 

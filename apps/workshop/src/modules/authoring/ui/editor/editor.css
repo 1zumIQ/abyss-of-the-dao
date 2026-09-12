@@ -693,3 +693,13 @@
   display: grid;
   gap: var(--space-6);
 }
+
+@media (width > 40rem) {
+  .c-ed-shell {
+    --ed-viewport-content-block-size: calc(100dvh - var(--workshop-header-block-size) - 1rem);
+    width: calc(100% - 2rem);
+    padding-block: 0 1rem;
+  }
+  .c-ed-topbar__back { display: none; }
+  .c-ed-side { top: var(--workshop-header-block-size); }
+}

@@ -1,5 +1,5 @@
 .c-workshop-shell {
-  --workshop-header-block-size: 3.8125rem;
+  --workshop-header-block-size: 4.5rem;
 
   display: flex;
   min-height: 100dvh;
@@ -20,20 +20,7 @@
   z-index: 20;
   top: 0;
   width: 100%;
-  border-bottom: 0.0625rem solid var(--line);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  -webkit-backdrop-filter: blur(0.875rem);
-  backdrop-filter: blur(0.875rem);
-}
-
-.c-workshop-header__inner {
-  display: flex;
-  width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
-  min-height: calc(var(--workshop-header-block-size) - 0.0625rem);
-  margin-inline: auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-6);
+  padding-block: 0.5rem;
 }
 
 /* 品牌标识 + Tavern 连接状态徽标：iframe 中埋点 */
@@ -42,19 +29,6 @@
   min-width: 0;
   align-items: center;
   gap: var(--space-3);
-}
-
-.c-workshop-brand {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.c-workshop-brand strong {
-  color: var(--text);
-  font-size: var(--text-md);
-  font-weight: 650;
-  letter-spacing: 0.04em;
 }
 
 /* ---- Tavern 会话控件(只有 embed 模式才出现) ---- */
@@ -113,66 +87,9 @@
   color: var(--error);
 }
 
-/* ---- 桌面导航 ---- */
-.c-workshop-header__nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-}
-
-.c-workshop-header__nav > .c-theme-toggle {
-  margin-left: var(--space-3);
-}
-
 .c-workshop-header__actions {
   display: inline-flex;
   align-items: center;
-}
-
-.c-workshop-nav-link {
-  position: relative;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  transition: color 140ms ease, background 140ms ease;
-}
-
-.c-workshop-nav-action {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-}
-
-.c-workshop-nav-link:hover {
-  color: var(--text);
-  background: var(--accent);
-}
-
-.c-workshop-nav-link[aria-current="page"] {
-  color: var(--gold-bright);
-}
-
-.c-workshop-nav-link--wiki {
-  color: var(--gold-bright);
-  font-weight: 650;
-}
-
-.c-workshop-nav-link--wiki:hover {
-  color: var(--primary-foreground);
-  background: var(--gold);
-}
-
-.c-workshop-nav-link[aria-current="page"]::after {
-  position: absolute;
-  inset-inline: var(--space-3);
-  bottom: -0.6875rem;
-  height: 0.125rem;
-  border-radius: var(--radius-full);
-  background: var(--gold-bright);
-  content: "";
 }
 
 /* ---- 移动端导航(汉堡 + 抽屉) ---- */
@@ -370,4 +287,66 @@
 
 .c-workshop-skip-link:focus-visible {
   transform: translateY(0);
+}
+
+.c-workshop-header__leading:empty { display: none; }
+.c-workshop-header__leading { display: flex; align-items: center; flex: none; }
+.c-workshop-header__leading .c-pub-back { margin: 0; font-size: 0.8125rem; }
+.c-workshop-mobile-back { display: none; }
+
+@media (width <= 40rem) {
+  .c-workshop-header__leading { display: none; }
+  .c-workshop-mobile-back { display: block; }
+}
+
+@media (width > 40rem) {
+  .c-workshop-main .c-page-head { padding-block: 0.5rem 1rem; }
+  .c-workshop-main nav:has(> .c-workshop-mobile-back) { display: none; }
+  .c-workshop-header__leading .c-ed-back {
+    display: inline-flex;
+    margin: 0;
+    padding: 0;
+    min-height: 2.375rem;
+    align-items: center;
+    font-size: 0.8125rem;
+  }
+}
+
+.c-workshop-header__leading .c-pub-back {
+  min-height: 2.375rem;
+  align-items: center;
+}
+
+.c-workshop-navigation-progress {
+  position: fixed;
+  z-index: var(--z-overlay, 40);
+  inset: var(--workshop-header-block-size) 0 auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.c-workshop-navigation-progress__notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 999rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--text) 10%, transparent);
+  font-size: 0.8125rem;
+}
+
+.c-workshop-navigation-progress svg { width: 1rem; height: 1rem; }
+
+@media (width > 40rem) {
+  .c-workshop-shell:has(.c-topbar[data-scroll-hidden='true']) {
+    --topbar-sidebar-top: 0.5rem;
+  }
+
+  .c-workshop-header:has(.c-topbar[data-scroll-hidden='true']) {
+    pointer-events: none;
+  }
 }

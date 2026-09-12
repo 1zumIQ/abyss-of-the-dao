@@ -2,10 +2,10 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
@@ -87,7 +87,7 @@ vi.mock(
 
 vi.mock('@/modules/registry/ui/client/use-package-download-counts', () => ({
   usePackageDownloadCount: () => mockedDownloadCounts.packageCount,
-  usePackageDownloadCounts: () => mockedDownloadCounts.counts,
+  usePackageDownloadCounts: () => ({ counts: mockedDownloadCounts.counts, failed: false, retry: vi.fn() }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -103,9 +103,10 @@ vi.mock('next/form', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, ...props }: Readonly<{
+  default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
     children: ReactNode;
     href: string;
+    prefetch?: boolean;
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
@@ -251,6 +252,7 @@ const emptyReleaseContent: ConsumerReleaseContentV1 = {
 };
 
 describe('consumer directory Registry takeover', () => {
+  afterEach(() => flushPendingUpdates());
   beforeEach(() => {
     mockedNavigation.pathname = '/workshop';
     mockedRegistry.query.mockReset();
@@ -316,6 +318,40 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
   });
 
+  it.each([
+    ['?query=Alpha&cursor=legacy_cursor', true],
+    ['?query=Alpha', true],
+    ['?query=Alpha&cursor=legacy_cursor&type=dlc', false],
+    ['?query=Alpha&cursor=legacy_cursor&tag=story', false],
+    ['?cursor=legacy_cursor', false],
+  ] as const)('reuses the directory SSR first page only for its effective scope: %s', async (searchParams, reusable) => {
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    render(<NuqsTestingAdapter searchParams={searchParams}>
+      <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
+        directoryPage('dlc:daoyuan.alpha', 'Alpha SSR', '1.0.0'),
+      )} />
+    </NuqsTestingAdapter>);
+    expect(screen.queryByRole('heading', { name: 'Alpha SSR' }) !== null).toBe(reusable);
+    await flushPendingUpdates();
+  });
+
+  it.each([
+    ['?query=Alpha&cursor=legacy_cursor&type=mod&tag=story', true],
+    ['?cursor=legacy_cursor', false],
+  ] as const)('reuses the publisher SSR first page for the effective cursor: %s', async (searchParams, reusable) => {
+    const publisherId = `pub_v1_${'e'.repeat(32)}`;
+    const publisher = { publisherId, currentDisplayName: 'SSR Author', currentAvatarUrl: null };
+    const packages = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Published', '1.0.0');
+    packages.items[0] = { ...packages.items[0], type: 'mod', publisher };
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    render(<NuqsTestingAdapter searchParams={searchParams}>
+      <ConsumerPublisherPage publisherId={publisherId}
+        initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
+    </NuqsTestingAdapter>);
+    expect(screen.queryByRole('heading', { name: 'Alpha Published' }) !== null).toBe(reusable);
+    await flushPendingUpdates();
+  });
+
   it('shows the same download metric on publisher directory cards', async () => {
     const publisherId = `pub_v1_${'c'.repeat(32)}`;
     const packageId = `mod:${publisherId}.alpha`;
@@ -347,6 +383,39 @@ describe('consumer directory Registry takeover', () => {
     await flushPendingUpdates();
 
     expect(screen.getByLabelText('下载量 12,345')).toHaveTextContent('1.2万');
+  });
+
+  it('filters and sorts the full publisher collection without leaving the author scope', async () => {
+    const publisherId = `pub_v1_${'d'.repeat(32)}`;
+    const publisher = { publisherId, currentDisplayName: 'Scoped Author', currentAvatarUrl: null };
+    const alpha = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Story', '1.0.0');
+    const beta = directoryPage(`mod:${publisherId}.beta`, 'Beta Character', '1.0.0');
+    alpha.items[0] = { ...alpha.items[0], type: 'mod', publisher };
+    beta.items[0] = { ...beta.items[0], type: 'mod', publisher,
+      latestRelease: { ...beta.items[0].latestRelease, tags: ['character'] } };
+    const first = { ...alpha, nextCursor: 'publisher_next' };
+    mockedRegistry.query.mockImplementation((input: { kind: string; publisherId?: string; query: { data: { cursor: string | null } } }) => {
+      if (input.kind !== 'publisher' || input.publisherId !== publisherId) return Promise.reject(new Error('Wrong scope'));
+      return Promise.resolve({ kind: 'publisher', projection: consumerPublisherPageCodec.encode({
+        publisher, packages: input.query.data.cursor === 'publisher_next' ? beta : first,
+      }) });
+    });
+    mockedDownloadCounts.counts = new Map([[alpha.items[0].packageId, 1], [beta.items[0].packageId, 10]]);
+    render(<NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false}><ConsumerPublisherPage publisherId={publisherId}
+      initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} /></NuqsTestingAdapter>);
+    await screen.findByRole('heading', { name: 'Beta Character' });
+    expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '下载量' }));
+    await waitFor(() => expect(within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading')
+      .map((heading) => heading.textContent)).toEqual(['Beta Character', 'Alpha Story']));
+    const filters = within(screen.getByRole('complementary', { name: '目录筛选' }));
+    fireEvent.click(filters.getByRole('radio', { name: '角色' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alpha Story' })).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Beta Character' })).toBeInTheDocument();
+    fireEvent.click(filters.getByRole('radio', { name: '官方 DLC' }));
+    await screen.findByText('没有找到匹配的内容');
+    fireEvent.click(filters.getByRole('radio', { name: '全部类型' }));
+    await screen.findByRole('heading', { name: 'Beta Character' });
   });
 
   it('atomically replaces the complete SSR A page with Registry B', async () => {
@@ -383,9 +452,9 @@ describe('consumer directory Registry takeover', () => {
   it('fails closed instead of exposing a new SSR generation after takeover', async () => {
     let rejectNextRoute!: (reason: unknown) => void;
     mockedRegistry.query.mockImplementation((
-      registryQuery: { query: { data?: { query?: string | null } } },
+      registryQuery: { query: { data?: { type?: string } } },
     ) => (
-      registryQuery.query.data?.query === 'next'
+      registryQuery.query.data?.type === 'dlc'
         ? new Promise<never>((_, reject) => {
           rejectNextRoute = reject;
         })
@@ -409,7 +478,7 @@ describe('consumer directory Registry takeover', () => {
     });
 
     view.rerender(
-      <NuqsTestingAdapter searchParams="query=next" hasMemory>
+      <NuqsTestingAdapter searchParams="type=dlc" hasMemory>
         <ConsumerDirectoryPage
           initialProjection={consumerDirectoryPageCodec.encode(
             directoryPage('dlc:daoyuan.server_next', 'Server Next', '3.0.0'),
@@ -428,7 +497,7 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => {
       expect(mockedRegistry.query).toHaveBeenCalledWith(
         expect.objectContaining({
-          query: expect.objectContaining({ data: expect.objectContaining({ query: 'next' }) }),
+          query: expect.objectContaining({ data: expect.objectContaining({ type: 'dlc' }) }),
         }),
       );
     });
@@ -492,7 +561,7 @@ describe('consumer directory Registry takeover', () => {
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the directory filters as a client-side search form', async () => {
+  it('keeps directory filters available while registry data is loading', async () => {
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     renderPage(
       <ConsumerDirectoryPage
@@ -505,12 +574,59 @@ describe('consumer directory Registry takeover', () => {
     // that deferred update inside act before asserting.
     await flushPendingUpdates();
 
-    const search = screen.getByRole('search');
-    expect(search).not.toHaveAttribute('action');
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' }))
-      .toHaveValue('');
-    expect(screen.getByRole('button', { name: '搜索' }))
-      .toHaveAttribute('type', 'submit');
+    expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary', { name: '目录筛选' })).getByRole('radio', { name: '全部类型' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '全部主题' })).toBeChecked();
+  });
+
+  it('keeps filters and existing cards while completing the directory, then sorts the full collection', async () => {
+    const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
+    const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
+    mockedDownloadCounts.counts = new Map([['dlc:daoyuan.first', 1], ['dlc:daoyuan.second', 9]]);
+    let resolveNext!: (value: unknown) => void;
+    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
+      input.query.data.cursor === 'page_two'
+        ? new Promise((resolve) => { resolveNext = resolve; })
+        : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(first) })
+    ));
+    render(
+      <NuqsTestingAdapter searchParams="?tag=story" hasMemory resetUrlUpdateQueueOnMount={false}>
+        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
+      </NuqsTestingAdapter>,
+    );
+    await screen.findByRole('heading', { name: /^First Page/ });
+    await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
+    expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '下载量' })).toBeDisabled();
+    await act(async () => resolveNext({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) }));
+    await screen.findByRole('heading', { name: /^Second Page/ });
+    const titles = () => within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading').map((heading) => heading.textContent);
+    expect(titles()).toEqual(['First Page', 'Second Page']);
+    fireEvent.click(screen.getByRole('radio', { name: '下载量' }));
+    await waitFor(() => expect(titles()).toEqual(['Second Page', 'First Page']));
+    fireEvent.click(screen.getByRole('radio', { name: '最新发布' }));
+    await waitFor(() => expect(titles()).toEqual(['First Page', 'Second Page']));
+    expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
+  });
+
+  it('retains readable cards after a continuation fails and retries without duplicates', async () => {
+    const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
+    const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
+    let unavailable = true;
+    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => {
+      if (input.query.data.cursor !== 'page_two') return Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(first) });
+      return unavailable ? Promise.reject(new Error('Temporarily unavailable'))
+        : Promise.resolve({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) });
+    });
+    render(<NuqsTestingAdapter><ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} /></NuqsTestingAdapter>);
+    await screen.findByRole('button', { name: '重试加载' });
+    expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '下载量' })).toBeDisabled();
+    unavailable = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试加载' }));
+    await screen.findByRole('heading', { name: 'Second Page' });
+    expect(screen.getAllByRole('heading', { name: 'First Page' })).toHaveLength(1);
   });
 
   it('recovers an RSC 404 from the older Registry-pinned publisher Index', async () => {
@@ -574,7 +690,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/当前角色卡版本暂不支持安装扩展/))
+      expect(screen.getByRole('status', { name: /当前角色卡版本暂不支持安装扩展/ }))
         .toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: '安装' })).toBeDisabled();
@@ -680,9 +796,9 @@ describe('consumer directory Registry takeover', () => {
     let resolveFirst!: (value: unknown) => void;
     let resolveSecond!: (value: unknown) => void;
     mockedRegistry.query.mockImplementation((
-      registryQuery: { query: { data?: { query?: string | null } } },
+      registryQuery: { query: { data?: { type?: string } } },
     ) => (
-      registryQuery.query.data?.query === 'Beta'
+      registryQuery.query.data?.type === 'dlc'
         ? new Promise((resolve) => {
           resolveSecond = resolve;
         })
@@ -698,7 +814,7 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
     view.rerender(
-      <NuqsTestingAdapter searchParams="query=Beta" hasMemory>
+      <NuqsTestingAdapter searchParams="type=dlc" hasMemory>
         <ConsumerDirectoryPage
           initialProjection={consumerDirectoryPageCodec.encode(
             directoryPage('dlc:daoyuan.server_beta', 'Server Beta', '1.0.0'),
@@ -709,7 +825,7 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => {
       expect(mockedRegistry.query).toHaveBeenCalledWith(
         expect.objectContaining({
-          query: expect.objectContaining({ data: expect.objectContaining({ query: 'Beta' }) }),
+          query: expect.objectContaining({ data: expect.objectContaining({ type: 'dlc' }) }),
         }),
       );
     });

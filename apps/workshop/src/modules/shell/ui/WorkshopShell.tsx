@@ -1,8 +1,14 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import { flushSync } from 'react-dom';
+import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
+import { cn } from '@daoyuan/ui/cn';
 
+import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
 import { WorkshopHeader } from './WorkshopHeader';
+import { WorkshopNavigationProgress } from './WorkshopNavigationLink';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
 import { useWorkshopSafeAreaOwner } from './useWorkshopEmbedMode';
 
@@ -16,15 +22,23 @@ export function WorkshopShell({
   headerAccessory,
 }: WorkshopShellProps) {
   const safeAreaOwner = useWorkshopSafeAreaOwner();
+  const pathname = usePathname() ?? '';
+  const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [leadingTarget, setLeadingTarget] = useState<HTMLDivElement | null>(null);
   return (
-    <div className={safeAreaOwner === 'host'
-      ? 'c-workshop-shell c-workshop-shell--host-safe-area'
-      : 'c-workshop-shell'}>
+    <WorkshopHeaderLeadingContext.Provider value={leadingTarget}>
+    <div className={cn('c-workshop-shell',
+      safeAreaOwner === 'host' && 'c-workshop-shell--host-safe-area',
+      directory && 'c-workshop-shell--directory',
+      !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
       <a className="c-workshop-skip-link" href="#workshop-main-content">
         跳到主要内容
       </a>
-      <WorkshopMobileShell>
-        <WorkshopHeader brandAccessory={headerAccessory} />
+      <WorkshopNavigationProgress><WorkshopMobileShell>
+        <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={directory ? () => animateGridReflow(() => flushSync(() => setSidebarOpen((open) => !open))) : undefined} />
         <main
           className="c-workshop-main"
           id="workshop-main-content"
@@ -32,7 +46,8 @@ export function WorkshopShell({
         >
           {children}
         </main>
-      </WorkshopMobileShell>
+      </WorkshopMobileShell></WorkshopNavigationProgress>
     </div>
+    </WorkshopHeaderLeadingContext.Provider>
   );
 }

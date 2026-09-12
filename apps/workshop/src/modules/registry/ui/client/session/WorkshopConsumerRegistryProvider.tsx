@@ -150,6 +150,7 @@ implements WorkshopConsumerRegistrySessionPort {
 
   #createReleaseContentClient(): WorkshopConsumerReleaseContentClient {
     return Object.freeze({
+      matchesEntries: (packageId, version, text, signal) => this.#ensureSession().releaseContent.matchesEntries(packageId, version, text, signal),
       open: (packageId, version, options) => (
         this.#ensureSession().releaseContent.open(packageId, version, options)
       ),
@@ -218,7 +219,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   return (
     <WorkshopConsumerRegistryContext.Provider value={value}>
       <Fragment key={snapshot.sessionRevision}>
-        <div className="l-container">
+        <div className="l-container c-registry-session-notice" data-visible={snapshot.registrySnapshotSource === 'last-known-good'}>
           <FeedbackStatus
             label="公开目录状态"
             message={snapshot.registrySnapshotSource === 'last-known-good' ? '暂时无法检查公开目录更新。正在使用上次成功读取的内容。' : null}

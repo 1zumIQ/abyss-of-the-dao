@@ -14,9 +14,8 @@ export default async function FortuneLayout({
   if (!version) notFound();
 
   return (
-    <>
-      <WikiRouteHeader version={version} section="fortune" />
+    <WikiRouteHeader version={version} section="fortune">
       {children}
-    </>
+    </WikiRouteHeader>
   );
 }

@@ -24,7 +24,7 @@ export function FortuneDirectory() {
       : `${data.stats.fortuneCount} 条`;
 
   return (
-    <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
+    <aside id="fortune-directory" className="c-grid-reflow-sidebar c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
       <div className="c-fortune-directory__heading">
         <span>气运分类</span>
         <small>{countLabel}</small>

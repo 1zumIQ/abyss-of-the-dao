@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkshopHeaderLeading } from '@/modules/shell/ui/WorkshopHeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
@@ -80,7 +81,7 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
             <AutosaveStatus compact />
           </div>
           <div className="c-ed-side__body">
-            <EditorBackLink className="c-ed-back" />
+            <WorkshopHeaderLeading><EditorBackLink className="c-ed-back" /></WorkshopHeaderLeading>
             <header className="c-ed-heading">
               <div className="c-ed-heading__line">
                 <h1 className="c-ed-heading__title">{title}</h1>

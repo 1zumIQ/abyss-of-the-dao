@@ -2,12 +2,35 @@
 
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import Link from 'next/link';
-import type { ComponentPropsWithoutRef } from 'react';
+import { createContext, useContext, useTransition, type ReactNode, type ComponentPropsWithoutRef } from 'react';
+import { useRouter } from 'next/navigation';
+import type { Route } from 'next';
+import { LoadingIcon } from './LoadingIcon';
 
 type WorkshopNavigationLinkProps = Omit<
   ComponentPropsWithoutRef<typeof IntentPrefetchLink>,
   'prefetchMode'
 >;
+
+const MAIN_DESTINATIONS = new Set(['/workshop', '/workshop/configurations', '/workshop/dashboard', '/workshop/admin/packages']);
+type Navigate = (href: Route, options: { replace?: boolean; scroll?: boolean }) => void;
+const NavigationContext = createContext<Navigate | null>(null);
+
+/** A React transition stays mounted when the topbar menu closes. */
+export function WorkshopNavigationProgress({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const navigate: Navigate = (href, { replace, scroll }) => startTransition(() => {
+    if (replace) router.replace(href, { scroll });
+    else router.push(href, { scroll });
+  });
+  return <NavigationContext.Provider value={navigate}>
+    {children}
+    {pending ? <div className="c-workshop-navigation-progress" role="status" aria-live="polite">
+      <span className="c-workshop-navigation-progress__notice"><LoadingIcon />正在切换页面…</span>
+    </div> : null}
+  </NavigationContext.Provider>;
+}
 
 const PROTECTED_WORKSHOP_ROUTE_PREFIXES = [
   '/workshop/admin',
@@ -38,15 +61,26 @@ function isProtectedWorkshopRoute(
  */
 export function WorkshopNavigationLink({
   href,
+  onNavigate,
   ...props
 }: WorkshopNavigationLinkProps) {
+  const navigate = useContext(NavigationContext);
+  const handleNavigate: WorkshopNavigationLinkProps['onNavigate'] = (event) => {
+    let cancelled = false;
+    onNavigate?.({ preventDefault: () => { cancelled = true; event.preventDefault(); } });
+    if (cancelled || !navigate || typeof href !== 'string' || !MAIN_DESTINATIONS.has(href)) return;
+    event.preventDefault();
+    navigate(href as Route, { replace: props.replace, scroll: props.scroll });
+  };
+  const navigationProps = navigate ? { onNavigate: handleNavigate } : onNavigate ? { onNavigate } : {};
   if (isProtectedWorkshopRoute(href)) {
-    return <Link {...props} href={href} prefetch={false} />;
+    return <Link {...props} {...navigationProps} href={href} prefetch={false} />;
   }
 
   return (
     <IntentPrefetchLink
       {...props}
+      {...navigationProps}
       href={href}
       prefetchMode="full"
     />

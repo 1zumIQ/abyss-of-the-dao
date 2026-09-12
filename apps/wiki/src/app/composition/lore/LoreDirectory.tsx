@@ -86,7 +86,7 @@ export function LoreDirectory({
     ?? (normalizedQuery ? `${resultCount} / ${totalCount} 条` : VERSION_LABELS[version]);
 
   return (
-    <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
+    <aside id="lore-directory" className="c-grid-reflow-sidebar c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
       <div className="c-lore-directory__heading">
         <span>设定目录</span>
         <small>{statusLabel}</small>

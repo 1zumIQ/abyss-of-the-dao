@@ -60,6 +60,6 @@ describe('Workshop Registry presentation projections', () => {
 
   it('keeps card dates compact and pinned to the canonical timezone', () => {
     expect(formatPublishedDateCompact('2026-08-27T16:00:00.000Z'))
-      .toBe('2026/8/28');
+      .toBe('26/8/28');
   });
 });

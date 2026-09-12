@@ -322,6 +322,19 @@ describe('Workshop consumer ReleaseDocument session', () => {
     });
   });
 
+  it('searches verified entry labels through the existing document cache', async () => {
+    const fixture = await registryFixture(1);
+    const release = fixture.releases[0];
+    const fetchDocument = vi.fn(async () => exactJsonResponse(release.bytes));
+    const session = createWorkshopConsumerReleaseContentSession({ handle: fixture.handle, fetch: fetchDocument, now: () => createdAt + 1 });
+    const signal = new AbortController().signal;
+    expect(await session.matchesEntries(release.packageId, version, 'CONSUMER', signal)).toBe(true);
+    expect(await session.matchesEntries(release.packageId, version, 'verified', signal)).toBe(false);
+    expect(fetchDocument).toHaveBeenCalledTimes(1);
+    session.dispose();
+    await expect(session.matchesEntries(release.packageId, version, 'CONSUMER', signal)).rejects.toThrow();
+  });
+
   it('lets one singleflight consumer abort without cancelling the other', async () => {
     const fixture = await registryFixture(1);
     const response = deferred<Response>();

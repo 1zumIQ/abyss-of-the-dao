@@ -5,8 +5,8 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import {
   afterEach,
@@ -30,6 +30,7 @@ const lifecycle = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(),
   usePathname: () => '/workshop/configurations',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock('@/modules/authoring/ui/state/workshop-history-tracker', () => ({
@@ -116,11 +117,11 @@ describe('Workshop root layout lifecycle', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <WorkshopLayout>
+      <NuqsTestingAdapter><WorkshopLayout>
         <WorkshopConsumerLayout>
           <AuthRevisionProbe />
         </WorkshopConsumerLayout>
-      </WorkshopLayout>,
+      </WorkshopLayout></NuqsTestingAdapter>,
     );
 
     expect(screen.getByTestId('auth-revision')).toHaveTextContent('0');
@@ -129,10 +130,7 @@ describe('Workshop root layout lifecycle', () => {
     }));
     expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
 
-    const desktopNavigation = screen.getByRole('navigation', {
-      name: '道渊工坊主导航',
-    });
-    fireEvent.click(within(desktopNavigation).getByRole('button', {
+    fireEvent.click(screen.getByRole('button', {
       name: '设置',
     }));
 

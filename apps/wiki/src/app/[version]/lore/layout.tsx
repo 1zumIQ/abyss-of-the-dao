@@ -14,13 +14,12 @@ export default async function LoreRoutesLayout({
   if (!version) notFound();
 
   return (
-    <>
-      <WikiRouteHeader version={version} section="lore" />
+    <WikiRouteHeader version={version} section="lore">
       <main className="l-app-shell c-character-detail c-lore-page" aria-label="设定集">
         <div className="c-character-detail__stage">
           {children}
         </div>
       </main>
-    </>
+    </WikiRouteHeader>
   );
 }

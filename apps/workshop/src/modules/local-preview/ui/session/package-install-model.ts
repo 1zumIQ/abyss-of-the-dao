@@ -171,7 +171,7 @@ export function presentDirectoryPackageInstall(
     };
   } else if (updateVersion !== null) {
     primary = {
-      label: `更新至 v${updateVersion}`,
+      label: '更新',
       icon: 'update',
       intent: Object.freeze({ operation: 'pin' as const, version: updateVersion }),
       disabled: false,
@@ -285,8 +285,8 @@ export function presentReleasePackageInstall(
     } else {
       primary = {
         label: selection.actual || selection.proposed
-          ? `切换到 ${versionLabel(context.version)}`
-          : `安装 ${versionLabel(context.version)}`,
+          ? '切换版本'
+          : '安装',
         icon: null,
         intent: Object.freeze({ operation: 'pin' as const, version: context.version }),
         disabled: false,

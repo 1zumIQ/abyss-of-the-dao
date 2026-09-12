@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopShell } from './WorkshopShell';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/workshop', useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+
 vi.mock('./WorkshopHeader', () => ({
   WorkshopHeader: () => <header>创意工坊导航</header>,
 }));

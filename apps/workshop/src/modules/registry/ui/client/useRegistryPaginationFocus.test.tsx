@@ -16,7 +16,7 @@ function PaginationHarness({
   ready = true,
 }: {
   currentPath: string;
-  onSelectPage?: (cursor: string) => void;
+  onSelectPage?: (cursor: string | null) => void;
   ready?: boolean;
 }) {
   const pagination = useRegistryPaginationFocus({

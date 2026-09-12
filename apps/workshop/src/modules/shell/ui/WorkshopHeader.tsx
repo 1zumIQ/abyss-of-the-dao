@@ -3,11 +3,14 @@
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
-import { Moon, Sun } from 'lucide-react';
+import { ArrowUpRight, Menu, Moon, Settings, Sun } from 'lucide-react';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 
+import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
+
+import { WorkshopHeaderSearch } from './WorkshopHeaderSearch';
 import { WorkshopHeaderActionsContext } from './WorkshopHeaderActions';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopNavigationLink } from './WorkshopNavigationLink';
@@ -68,8 +71,14 @@ const NAV_ITEMS: readonly NavItem[] = [
 
 export function WorkshopHeader({
   brandAccessory,
+  leadingRef,
+  sidebarOpen,
+  onToggleSidebar,
 }: Readonly<{
   brandAccessory?: ReactNode;
+  leadingRef?: (element: HTMLDivElement | null) => void;
+  sidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
 }>) {
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
@@ -99,67 +108,51 @@ export function WorkshopHeader({
   return (
     <WorkshopHeaderActionsContext.Provider value={headerActionsTarget}>
       <header className="c-workshop-header">
-        <div className="c-workshop-header__inner">
+        <Topbar>
+          <div ref={leadingRef} className="c-workshop-header__leading" />
+          {onToggleSidebar ? (
+            <button type="button" className="c-topbar__icon" aria-label="切换目录侧栏"
+              aria-expanded={sidebarOpen} aria-controls="workshop-directory-sidebar" onClick={onToggleSidebar}>
+              <Menu aria-hidden="true" />
+            </button>
+          ) : null}
           <div className="c-workshop-header__brand">
-            <WorkshopNavigationLink
-              className="c-workshop-brand"
-              href="/workshop"
-            >
-              <strong>道渊工坊</strong>
+            <WorkshopNavigationLink className="c-topbar__brand" href="/workshop">
+              道渊<em>工坊</em>
             </WorkshopNavigationLink>
             {brandAccessory}
           </div>
-
-          <nav className="c-workshop-header__nav" aria-label="道渊工坊主导航">
-            {NAV_ITEMS.map((item) => (
-              <WorkshopNavigationLink
-                key={item.href}
-                className="c-workshop-nav-link"
-                href={item.href}
-                aria-current={item.isActive(pathname) ? 'page' : undefined}
-                {...(
-                  item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
-                    ? { target: '_blank', rel: 'noopener noreferrer' }
-                    : {}
-                )}
-              >
-                {item.label}
-                {item.href.startsWith('/workshop/admin') &&
-                openAdministrationInNewWindow ? (
-                  <span className="sr-only">（在新窗口打开）</span>
-                ) : null}
-              </WorkshopNavigationLink>
-            ))}
-            <button
-              type="button"
-              className="c-workshop-nav-link c-workshop-nav-action"
-              aria-haspopup="dialog"
-              onClick={(event) => openAccountSettings(event.currentTarget)}
-            >
-              设置
-            </button>
-            {embedMode === 'independent' ? (
-              <a
-                className="c-workshop-nav-link c-workshop-nav-link--wiki"
-                href="/"
-              >
-                返回道渊 WIKI
-              </a>
-            ) : null}
+          <TopbarMenu label={NAV_ITEMS.find((item) => item.isActive(pathname))?.label ?? '道渊工坊'}>
+            <nav aria-label="道渊工坊主导航">
+              {NAV_ITEMS.map((item) => (
+                <WorkshopNavigationLink key={item.href} href={item.href}
+                  aria-current={item.isActive(pathname) ? 'page' : undefined}
+                  {...(item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
+                    ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                  <WorkshopNavIcon name={item.icon} aria-hidden="true" />
+                  {item.label}
+                  {item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
+                    ? <span className="sr-only">（在新窗口打开）</span> : null}
+                </WorkshopNavigationLink>
+              ))}
+            </nav>
+          </TopbarMenu>
+          <WorkshopHeaderSearch action={pathname} directory={pathname === '/workshop' || pathname.startsWith('/workshop/publishers/')} />
+          <div className="c-topbar__actions">
             <ThemeToggle />
-            {brandAccessory ? (
-              <div
-                ref={setHeaderActionsTarget}
-                className="c-workshop-header__actions"
-              />
-            ) : null}
-          </nav>
+            <button type="button" className="c-topbar__icon" aria-label="设置" aria-haspopup="dialog"
+              onClick={(event) => openAccountSettings(event.currentTarget)}>
+              <Settings aria-hidden="true" />
+            </button>
+            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label="返回道渊 WIKI">WIKI<ArrowUpRight aria-hidden="true" /></a> : null}
+            {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
+          </div>
 
           <div className="c-workshop-header__mobile">
             {!creatorActive ? (
               <Button asChild size="sm">
                 <WorkshopNavigationLink
-                  href={{ pathname: '/workshop/dashboard' }}
+                  href="/workshop/dashboard"
                 >
                   创作中心
                 </WorkshopNavigationLink>
@@ -295,7 +288,7 @@ export function WorkshopHeader({
               </WorkshopDrawerContent>
             </WorkshopDrawer>
           </div>
-        </div>
+        </Topbar>
         {auth.dialog ? (
           <WorkshopAccountSettingsDialog
             key={auth.dialog.kind === 'consumer'

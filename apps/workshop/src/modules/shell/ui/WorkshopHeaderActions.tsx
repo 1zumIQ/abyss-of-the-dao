@@ -18,3 +18,15 @@ export function WorkshopHeaderActions({ children }: { children?: ReactNode }) {
   if (target) return createPortal(children, target);
   return null;
 }
+
+export const WorkshopHeaderLeadingContext = createContext<HTMLDivElement | null | undefined>(undefined);
+
+/** Page-owned navigation occupies the desktop topbar; mobile keeps its inline back link. */
+export function WorkshopHeaderLeading({ children }: { children: ReactNode }) {
+  const target = useContext(WorkshopHeaderLeadingContext);
+  if (target === undefined) return children;
+  return <>
+    {target ? createPortal(children, target) : null}
+    <div className="c-workshop-mobile-back">{children}</div>
+  </>;
+}

@@ -155,6 +155,7 @@ export class WorkshopConsumerReleaseContentCancelledError extends Error {
 }
 
 export type WorkshopConsumerReleaseContentClient = Readonly<{
+  matchesEntries(packageId: string, version: string, query: string, signal: AbortSignal): Promise<boolean>;
   open(
     packageId: string,
     version: string,

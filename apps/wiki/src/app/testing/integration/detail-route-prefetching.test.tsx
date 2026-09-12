@@ -446,10 +446,11 @@ const baseCharacter = {
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage detail route navigation', () => {
-  it('prefetches fixed header links and breadcrumbs only after intent', () => {
+  it('prefetches fixed header links and breadcrumbs only after intent', async () => {
     mockUsePathname.mockReturnValue('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
     render(<WikiRouteHeader version="v51" section="character" />);
+    fireEvent.click(screen.getByRole('button', { name: '切换栏目：人物列表' }));
 
     expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
 
@@ -486,6 +487,9 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     expect(breadcrumbLink).toHaveAttribute('data-prefetch', 'null');
 
     expect(screen.getByText('林若悠')).toBeInTheDocument();
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('button', { name: '切换栏目：人物列表' }));
+    await flushPendingUpdates();
   });
 
   it('uses document navigation for neighboring character detail links', () => {
