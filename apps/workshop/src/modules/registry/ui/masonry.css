@@ -26,3 +26,14 @@
 .c-directory-masonry__initial-item {
   min-width: 0;
 }
+
+@media (width <= 40rem) {
+  .c-directory-masonry {
+    --directory-columns: 2;
+    column-gap: 0.625rem;
+  }
+  .c-directory-masonry__initial {
+    grid-template-columns: repeat(var(--directory-columns), minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+}

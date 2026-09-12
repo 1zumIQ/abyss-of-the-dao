@@ -15,7 +15,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop' }: R
     <form action={action} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <Search aria-hidden="true" />
       <input key={value} type="search" name="query" maxLength={256}
-        aria-label="搜索公开内容" placeholder="搜索标题、简介或作者" defaultValue={value} />
+        aria-label="搜索公开内容" placeholder="搜索作品、作者或条目名称、关键词" defaultValue={value} />
       {type ? <input type="hidden" name="type" value={type} /> : null}
       {tag ? <input type="hidden" name="tag" value={tag} /> : null}
     </form>

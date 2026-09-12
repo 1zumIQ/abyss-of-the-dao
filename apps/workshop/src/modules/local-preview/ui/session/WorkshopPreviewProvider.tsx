@@ -1,5 +1,10 @@
 'use client';
 
+import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
+  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewReleaseSelections, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernOperation, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
+} from './WorkshopPreviewContexts';
+export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewReleaseSelections, WorkshopPreviewDirectSwitchAction, WorkshopPreviewSelectComponent, WorkshopPreviewPackageContentAction, WorkshopPreviewActions, WorkshopPreviewTavernOperation, WorkshopPreviewTavernState, WorkshopLocalPreviewDetailsClient, WorkshopPreviewContextValue, WorkshopPreviewRegistryAvailability, WorkshopPreviewClient } from './WorkshopPreviewContexts';
+
 import {
   isWorkshopTavernApplyPhaseDismissible,
   type WorkshopTavernArtifactTransferV1,
@@ -10,7 +15,6 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { BrowserAuthFacade } from '@daoyuan/auth/browser';
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -25,7 +29,6 @@ import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
 import type {
-  WorkshopTavernApplyStateV1,
   WorkshopTavernApplyResultV1,
   WorkshopTavernBridgeClient,
   WorkshopTavernBridgeState,
@@ -91,90 +94,6 @@ export type {
 } from './workshop-preview-failure-policy';
 export { isWorkshopTavernApplyPhaseDismissible };
 
-/** 「尝试自动处理」的可见结果:是否真正改变了预览。 */
-export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
-
-export type WorkshopPreviewPackageIntent = Parameters<
-  WorkshopPreviewSession['setPackageIntent']
->[1];
-
-type WorkshopPreviewPackageIntentCommandState = Readonly<{
-  lastIntent: WorkshopPreviewPackageIntent | null;
-  status: 'idle' | 'pending' | 'failed';
-  /** Successful commands reset package-local controls such as the pin picker. */
-  successToken: number;
-}>;
-
-export type WorkshopPreviewReleaseSelections = Parameters<
-  WorkshopPreviewSession['hydrateReleaseDocuments']
->[0];
-
-export type WorkshopPreviewDirectSwitchAction = Parameters<
-  WorkshopPreviewSession['applyDirectSwitch']
->[0];
-
-export type WorkshopPreviewSelectComponent = Parameters<
-  WorkshopPreviewSession['selectComponent']
->[0];
-
-export type WorkshopPreviewPackageContentAction = Parameters<
-  WorkshopPreviewSession['applyPackageContent']
->[2];
-
-export type WorkshopPreviewActions = Readonly<{
-  activateTavernBridge(): Promise<void>;
-  start(): Promise<boolean>;
-  importCardFile(file: WorkshopPreviewCardFile): Promise<boolean>;
-  captureTavernSnapshot(): Promise<boolean>;
-  setPackageIntent(
-    packageId: string,
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<boolean>;
-  selectComponent(componentId: WorkshopPreviewSelectComponent): Promise<boolean>;
-  repair(): Promise<WorkshopPreviewRepairOutcome>;
-  undo(): Promise<boolean>;
-  resetChanges(): Promise<boolean>;
-  hydrateReleaseDocuments(
-    selections: WorkshopPreviewReleaseSelections,
-  ): Promise<boolean>;
-  applyDirectSwitch(action: WorkshopPreviewDirectSwitchAction): Promise<boolean>;
-  applyPackageContent(
-    packageId: string,
-    version: string,
-    operation: WorkshopPreviewPackageContentAction,
-  ): Promise<boolean>;
-  prepareTavernApply(): Promise<WorkshopTavernPreparedApplyV1 | null>;
-  applyTavernPrepared(previewId: string): Promise<boolean>;
-  cancelTavernPrepared(): Promise<void>;
-}>;
-
-export type WorkshopPreviewTavernOperation =
-  | Readonly<{ status: 'idle' }>
-  | Readonly<{ status: 'capturing' }>
-  | Readonly<{ status: 'preparing' }>
-  | Readonly<{
-      status: 'prepared';
-      preview: WorkshopTavernPreparedApplyV1;
-    }>
-  | Readonly<{
-      status: 'applying';
-      preview: WorkshopTavernPreparedApplyV1;
-      state: WorkshopTavernApplyStateV1 | null;
-    }>
-  | Readonly<{
-      /** All Tavern operation failures, including local validation and readback. */
-      status: 'failed';
-      action: WorkshopTavernAction;
-      message: string;
-      diagnostic?: WorkshopFailureDetailsData;
-    }>;
-
-export type WorkshopPreviewTavernState = Readonly<{
-  bridge: WorkshopTavernBridgeState;
-  operation: WorkshopPreviewTavernOperation;
-  snapshotAvailable: boolean;
-}>;
-
 type TavernFailureOperation = Extract<
   WorkshopTavernClientFailureOperation,
   `tavern_${string}`
@@ -232,43 +151,6 @@ const TAVERN_FAILURE_OPERATIONS: Record<
   capture: 'tavern_capture_snapshot',
   prepare: 'tavern_prepare_apply',
 };
-
-export type WorkshopLocalPreviewDetailsClient = Readonly<{
-  loadNode: WorkshopPreviewSession['loadLocalPreviewNodeDetail'];
-  loadEntryContent: WorkshopPreviewSession['loadLocalPreviewEntryContentDetail'];
-}>;
-
-export type WorkshopPreviewContextValue = Readonly<{
-  state: WorkshopPreviewWorkerViewState;
-  revision: number;
-  registry: WorkshopPreviewRegistryAvailability;
-  actionError: WorkshopPreviewUiError | null;
-  tavern: WorkshopPreviewTavernState;
-  actions: WorkshopPreviewActions;
-  localDetails: WorkshopLocalPreviewDetailsClient;
-}>;
-
-export type WorkshopPreviewRegistryAvailability =
-  | Readonly<{
-      status: 'idle';
-      source: null;
-      error: null;
-    }>
-  | Readonly<{
-      status: 'available';
-      source: WorkshopPreviewRegistrySnapshotSourceV1;
-      error: null;
-    }>
-  | Readonly<{
-      status: 'unavailable';
-      source: null;
-      error: WorkshopPreviewUiError;
-    }>;
-
-export type WorkshopPreviewClient = Readonly<{
-  actions: WorkshopPreviewActions;
-  localDetails: WorkshopLocalPreviewDetailsClient;
-}>;
 
 type WorkshopPreviewSessionPort = Readonly<{
   getSnapshot(): WorkshopPreviewWorkerViewState;
@@ -373,11 +255,6 @@ type WorkshopPreviewReactSnapshot = Readonly<{
   registry: WorkshopPreviewRegistryAvailability;
   actionError: WorkshopPreviewUiError | null;
   tavern: WorkshopPreviewTavernState;
-}>;
-
-type WorkshopPreviewPackageStoreSnapshot = Readonly<{
-  selection: WorkshopPreviewPackageSelection;
-  command: WorkshopPreviewPackageIntentCommandState;
 }>;
 
 type ActivePackageIntentCommand = Readonly<{
@@ -1810,14 +1687,6 @@ class WorkshopPreviewReactStore {
     }
   }
 }
-
-const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>(
-  null,
-);
-const WorkshopPreviewClientContext =
-  createContext<WorkshopPreviewClient | null>(null);
-const WorkshopPreviewPackageStoreContext =
-  createContext<WorkshopPreviewReactStore | null>(null);
 
 type WorkshopPreviewSessionBoundaryProps = Readonly<{
   children: ReactNode;

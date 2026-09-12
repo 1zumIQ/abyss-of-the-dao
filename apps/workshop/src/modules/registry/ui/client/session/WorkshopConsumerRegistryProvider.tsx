@@ -150,6 +150,7 @@ implements WorkshopConsumerRegistrySessionPort {
 
   #createReleaseContentClient(): WorkshopConsumerReleaseContentClient {
     return Object.freeze({
+      matchesEntries: (packageId, version, text, signal) => this.#ensureSession().releaseContent.matchesEntries(packageId, version, text, signal),
       open: (packageId, version, options) => (
         this.#ensureSession().releaseContent.open(packageId, version, options)
       ),

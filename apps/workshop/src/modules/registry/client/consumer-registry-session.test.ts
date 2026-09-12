@@ -237,6 +237,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     }) as WorkshopConsumerReleaseContentViewResultV1);
     const releaseSession = {
       open,
+      matchesEntries: vi.fn(async () => false),
       query,
       dispose,
     } satisfies WorkshopConsumerReleaseContentSessionPort;
@@ -302,6 +303,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     const loadReleaseContentModule = vi.fn(async () => ({
       createWorkshopConsumerReleaseContentSession: () => ({
         open,
+        matchesEntries: vi.fn(async () => false),
         query: vi.fn(),
         dispose: vi.fn(),
       }) satisfies WorkshopConsumerReleaseContentSessionPort,

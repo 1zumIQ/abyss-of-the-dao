@@ -9,6 +9,7 @@ import {
   type RegistryAvailablePackageV1,
 } from '@/modules/registry/domain';
 import {
+  releaseDocumentMatchesEntryQuery,
   consumerReleaseEntryIdSchemaV1,
   consumerReleaseStylePathSchemaV1,
   projectConsumerReleaseAssetPage,
@@ -318,6 +319,15 @@ implements WorkshopConsumerReleaseContentSessionPort {
     });
     this.#inFlight.set(key, pending);
     return this.#awaitInFlight(pending, options.signal);
+  };
+
+  readonly matchesEntries = async (packageId: string, version: string, query: string, signal: AbortSignal): Promise<boolean> => {
+    await this.open(packageId, version, { signal });
+    this.#assertActive();
+    if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
+    const cached = this.#cache.get(releaseContentKey(packageId, version));
+    if (!cached) throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
+    return releaseDocumentMatchesEntryQuery(cached.document, query);
   };
 
   readonly query = async (

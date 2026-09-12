@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Boxes, SlidersHorizontal } from 'lucide-react';
 import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
 import type { PackageListQueryScopeV1 } from '@/modules/registry/domain/contracts';
@@ -12,8 +12,9 @@ const DIRECTORY_TYPE_OPTIONS = [
   { value: 'mod', label: '社区 MOD' },
 ] as const;
 
-export function DirectoryFilters({ query, setQuery, setTag, setType, title = '公开目录' }: Readonly<{
+export function DirectoryFilters({ query, setQuery, setTag, setType, links, title = '公开目录' }: Readonly<{
   title?: string;
+  links?: ReactNode;
   query: PublicDirectoryQuery;
   setQuery: (query: string | null) => void;
   setTag: (tag: WorkshopPackageTagId | null) => void;
@@ -50,10 +51,7 @@ export function DirectoryFilters({ query, setQuery, setTag, setType, title = '�
       {active ? <button type="button" className="c-directory-sidebar__reset" onClick={() => {
         setQuery(null); setType('all'); setTag(null);
       }}><SlidersHorizontal aria-hidden="true" />清除筛选</button> : null}
-      <nav className="c-directory-sidebar__links" aria-label="工坊快捷入口">
-        <Link href="/workshop/configurations">本地预览 <span aria-hidden="true">↗</span></Link>
-        <Link href="/workshop/dashboard">创作中心 <span aria-hidden="true">↗</span></Link>
-      </nav>
+      {links ? <nav className="c-directory-sidebar__links" aria-label="工坊快捷入口">{links}</nav> : null}
     </aside>
   );
 }
