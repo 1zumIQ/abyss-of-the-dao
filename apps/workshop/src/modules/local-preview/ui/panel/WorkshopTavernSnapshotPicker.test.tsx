@@ -15,6 +15,10 @@ import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/
 
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
 
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
 const READY_BRIDGE = Object.freeze({
   status: 'ready' as const,
   releaseId: 'release-1',
@@ -92,7 +96,7 @@ function createPreview(input: Readonly<{
 }
 
 function renderPicker(preview: WorkshopPreviewContextValue) {
-  return render(
+  return renderWithNotices(
     <WorkshopTavernSnapshotPicker preview={preview}>
       {({ action, details, mobileAction, previewAction }) => (
         <>
@@ -108,7 +112,7 @@ function renderPicker(preview: WorkshopPreviewContextValue) {
 describe('WorkshopTavernSnapshotPicker', () => {
   it('delegates bridge activation to the Provider lifecycle', async () => {
     const preview = createPreview();
-    render(
+    renderWithNotices(
       <StrictMode>
         <WorkshopTavernSnapshotPicker preview={preview}>
           {({ action }) => action}
@@ -129,7 +133,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
         reason: 'initializing',
       },
     });
-    const view = render(
+    const view = renderWithNotices(
       <StrictMode>
         <WorkshopTavernSnapshotPicker preview={starting}>
           {({ action }) => action}
@@ -194,7 +198,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(starting.actions.captureTavernSnapshot).toHaveBeenCalledTimes(1);
 
     view.unmount();
-    render(
+    renderWithNotices(
       <StrictMode>
         <WorkshopTavernSnapshotPicker preview={settled}>
           {({ action }) => action}
@@ -431,7 +435,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
         {({ previewAction }) => previewAction}
       </WorkshopTavernSnapshotPicker>
     );
-    const view = render(renderFeedback(failed));
+    const view = renderWithNotices(renderFeedback(failed));
     fireEvent.click(screen.getByRole('button', { name: '关闭应用提示' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     view.rerender(renderFeedback({

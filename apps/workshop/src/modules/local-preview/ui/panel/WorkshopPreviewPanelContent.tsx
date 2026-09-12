@@ -4,18 +4,21 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
+import dynamic from 'next/dynamic';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { WorkshopPreviewFailureNotices, type WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { workshopPreviewSessionStatus } from './presentation';
 import { WorkshopPreviewActions } from './WorkshopPreviewActions';
 import { WorkshopPreviewFullPreviewLink } from './WorkshopPreviewFullPreviewLink';
-import {
-  WorkshopPreviewPanelDetailsLazy,
-} from './WorkshopPreviewPanelDetailsLazy';
 import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
+
+const WorkshopPreviewGraphExplorer = dynamic(
+  () => import('./WorkshopPreviewGraphExplorer').then((module) => module.WorkshopPreviewGraphExplorer),
+  { loading: () => <p role="status">正在加载预览…</p>, ssr: false },
+);
 
 export interface WorkshopPreviewPanelContentProps {
   applyAction?: ReactNode;
@@ -42,6 +45,7 @@ export function WorkshopPreviewPanelContent({
       data-expanded={expanded}
       role="region"
     >
+      <WorkshopPreviewFailureNotices actionError={preview.actionError} registry={preview.registry} />
       <WorkshopSectionHead
         actions={
           <>
@@ -80,7 +84,7 @@ export function WorkshopPreviewPanelContent({
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
-          <WorkshopPreviewPanelDetailsLazy preview={preview} />
+          <WorkshopPreviewGraphExplorer compact preview={preview} />
         ) : null}
       </div>
     </section>

@@ -27,6 +27,10 @@ import {
   PackageIntentRegistryStatus,
 } from './WorkshopPreviewPackageIntentActions';
 
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
+
+const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wrapper: WorkshopNoticeRegion });
+
 const mockedPreview = vi.hoisted(() => ({
   setPackageIntent: vi.fn(),
   value: {} as Record<string, unknown>,
@@ -135,7 +139,7 @@ describe('consumer package intent actions', () => {
         intent: hardPinned ? { operation: 'pin', version: '1.0.0' } : null,
       }),
     };
-    render(<DirectoryCard interactive />);
+    renderWithNotices(<DirectoryCard interactive />);
 
     expect(screen.getByRole('status')).toHaveAccessibleName(/已安装 v1\.0\.0/);
     const update = screen.getByRole('button', { name: '更新' });
@@ -158,7 +162,7 @@ describe('consumer package intent actions', () => {
     { proposed: '1.0.0' },
   ])('does not offer an update for a non-upgradable selection: %j', (selection) => {
     mockedPreview.value = { ...mockedPreview.value, selection: packageSelection(selection) };
-    render(<DirectoryCard interactive />);
+    renderWithNotices(<DirectoryCard interactive />);
     expect(screen.queryByRole('button', { name: /更新/ })).not.toBeInTheDocument();
   });
 
@@ -174,12 +178,12 @@ describe('consumer package intent actions', () => {
         actual: '1.0.0', proposed: '1.0.0', unsupportedCard: gate === 'unsupported',
       }),
     };
-    render(<DirectoryCard interactive={gate !== 'read-only'} />);
+    renderWithNotices(<DirectoryCard interactive={gate !== 'read-only'} />);
     expect(screen.getByRole('button', { name: '更新' })).toBeDisabled();
   });
 
   it('keeps directory + unlocked and exact pin paths separate', async () => {
-    const view = render(<DirectoryCard interactive />);
+    const view = renderWithNotices(<DirectoryCard interactive />);
 
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
@@ -227,7 +231,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'add-unlocked', version: null },
       }),
     };
-    const view = render(<DirectoryCard interactive />);
+    const view = renderWithNotices(<DirectoryCard interactive />);
 
     expect(screen.getByRole('status')).toHaveAccessibleName('将安装 v3.0.0');
     const cancelInstall = screen.getByRole('button', { name: '取消' });
@@ -288,7 +292,7 @@ describe('consumer package intent actions', () => {
   });
 
   it('offers exact install, switch, pin and unpin without a version menu', async () => {
-    const view = render(
+    const view = renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="2.0.0"
@@ -388,7 +392,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'remove', version: null },
       }),
     };
-    const view = render(
+    const view = renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="2.0.0"
@@ -432,7 +436,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'pin', version: '2.0.0' },
       }),
     };
-    render(
+    renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="2.0.0"
@@ -454,7 +458,7 @@ describe('consumer package intent actions', () => {
       ...mockedPreview.value,
       selection: packageSelection({ actual: '1.0.0', proposed: '1.0.0' }),
     };
-    render(
+    renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="1.0.0"
@@ -480,7 +484,7 @@ describe('consumer package intent actions', () => {
         intent: { operation: 'remove', version: null },
       }),
     };
-    render(
+    renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="1.0.0"
@@ -498,7 +502,7 @@ describe('consumer package intent actions', () => {
   });
 
   it('offers no action for an uninstalled yanked release', () => {
-    render(
+    renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="1.0.0"
@@ -519,7 +523,7 @@ describe('consumer package intent actions', () => {
         unsupportedCard: true,
       }),
     };
-    const view = render(
+    const view = renderWithNotices(
       <ExactReleaseIntentActions
         packageId={packageId}
         version="2.0.0"
@@ -545,7 +549,7 @@ describe('consumer package intent actions', () => {
   });
 
   it('keeps installation information in status text and reserves buttons for actions', () => {
-    const view = render(<DirectoryCard interactive />);
+    const view = renderWithNotices(<DirectoryCard interactive />);
 
     // 未安装:可用的「安装」按钮已表达状态,不再渲染状态行。
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -575,7 +579,7 @@ describe('consumer package intent actions', () => {
       ...mockedPreview.value,
       selection: packageSelection({ unsupportedCard: true }),
     };
-    render(<DirectoryCard interactive />);
+    renderWithNotices(<DirectoryCard interactive />);
 
     const status = screen.getByRole('status');
     expect(status)
@@ -593,7 +597,7 @@ describe('consumer package intent actions', () => {
         successToken: 0,
       },
     };
-    render(<DirectoryCard interactive />);
+    renderWithNotices(<DirectoryCard interactive />);
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '安装' }))
@@ -620,7 +624,7 @@ describe('consumer package intent actions', () => {
           successToken: 0,
         },
       };
-      render(
+      renderWithNotices(
         <ExactReleaseIntentActions
           packageId={packageId}
           version="2.0.0"
@@ -650,7 +654,7 @@ describe('consumer package intent actions', () => {
         successToken: 0,
       },
     };
-    render(<DirectoryCard interactive />);
+    renderWithNotices(<DirectoryCard interactive />);
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent)
@@ -666,7 +670,7 @@ describe('consumer package intent actions', () => {
         successToken: 0,
       },
     };
-    const view = render(<DirectoryCard interactive />);
+    const view = renderWithNotices(<DirectoryCard interactive />);
     const select = screen.getByLabelText('固定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
     expect(select).toHaveValue('2.0.0');
@@ -693,7 +697,7 @@ describe('consumer package intent actions', () => {
         successToken: 0,
       },
     };
-    const view = render(<DirectoryCard interactive />);
+    const view = renderWithNotices(<DirectoryCard interactive />);
     const select = screen.getByLabelText('固定 Actions Fixture 的版本');
     fireEvent.change(select, { target: { value: '2.0.0' } });
     fireEvent.click(screen.getByRole('button', { name: '安装' }));
@@ -713,7 +717,7 @@ describe('consumer package intent actions', () => {
 
   it('explains an expired readonly snapshot without offering a retry command', () => {
     const onRetry = vi.fn();
-    render(
+    renderWithNotices(
       <PackageIntentRegistryStatus
         failureCategory="unknown"
         interactive={false}
@@ -730,7 +734,7 @@ describe('consumer package intent actions', () => {
   });
 
   it('describes ordinary registry loading without asking to enable JavaScript', () => {
-    render(
+    renderWithNotices(
       <PackageIntentRegistryStatus
         failureCategory="unknown"
         interactive={false}
@@ -748,7 +752,7 @@ describe('consumer package intent actions', () => {
     vi.useFakeTimers();
     try {
       const props = { failureCategory: 'unknown' as const, interactive: false, onRetry: vi.fn() };
-      const view = render(<PackageIntentRegistryStatus {...props} status="loading" />);
+      const view = renderWithNotices(<PackageIntentRegistryStatus {...props} status="loading" />);
       fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
       view.rerender(<PackageIntentRegistryStatus {...props} status="failed" />);
@@ -770,7 +774,7 @@ describe('consumer package intent actions', () => {
         status="loading"
       />,
     );
-    const document = new DOMParser().parseFromString(markup, 'text/html');
+    const document = new DOMParser().parseFromString(`<html><body>${markup}</body></html>`, 'text/html');
     const guidance = within(document.body).getByText(/启用 JavaScript/u);
 
     expect(guidance.closest('noscript')).not.toBeNull();
@@ -778,7 +782,7 @@ describe('consumer package intent actions', () => {
 
   it('keeps a classified integrity failure and offers the shared retry action', () => {
     const onRetry = vi.fn();
-    render(
+    renderWithNotices(
       <PackageIntentRegistryStatus
         failureCategory="integrity"
         failureId="e34c4d4a-44fe-4396-b124-946c000d6f26"

@@ -3,6 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -154,7 +155,7 @@ function previewSelection(
 }
 
 function renderPage(element: ReactNode) {
-  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>);
+  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: WorkshopNoticeRegion });
 }
 
 const detailPackageId = 'dlc:daoyuan.recovery';

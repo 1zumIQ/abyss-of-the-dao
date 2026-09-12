@@ -1000,3 +1000,31 @@ button.c-stat:hover {
   display: block;
   margin-block-start: var(--space-1);
 }
+
+/* Shared page notices are portalled out of panels and never reserve content space. */
+.c-workshop-notices {
+  position: fixed;
+  z-index: 45;
+  inset-block-start: calc(var(--workshop-feedback-header-bottom, var(--workshop-header-block-size, 4rem)) + var(--space-3));
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-inline: auto;
+  width: min(30rem, calc(100% - 2 * var(--workshop-gutter)));
+  max-height: calc(100dvh - var(--workshop-feedback-header-bottom, 4rem) - 2 * var(--space-3));
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.c-workshop-notices > .c-workshop-notice {
+  flex: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  pointer-events: auto;
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.c-workshop-notices .c-workshop-notice__action {
+  grid-column: auto;
+}

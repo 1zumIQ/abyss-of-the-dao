@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -61,6 +62,7 @@ it.each([
         />
       </WorkshopConsumerRegistrySessionBoundary>
     </NuqsTestingAdapter>,
+    { wrapper: WorkshopNoticeRegion },
   );
 
   await waitFor(() => expect(session.getSnapshot().status).toBe('failed'));
