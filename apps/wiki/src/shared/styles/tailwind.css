@@ -125,17 +125,8 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --font-sans: "Noto Sans SC",
-  "PingFang SC",
-  "Microsoft YaHei",
-  system-ui,
-  sans-serif;
-  --font-serif: "Noto Serif SC",
-  "Songti SC",
-  "STSong",
-  "Noto Serif CJK SC",
-  "SimSun",
-  serif;
+  --font-sans: var(--font-family-sans);
+  --font-serif: var(--font-family-serif);
 
   /* Z-Index Stacking Context Layers */
   --z-filter-panel: 5;
