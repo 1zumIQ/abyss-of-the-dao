@@ -101,3 +101,17 @@ describe('mode and start rules', () => {
     expect(undoOpeningChange(history).draft?.protagonist.name).toBe('24');
   });
 });
+
+
+describe('random candidate constraints', () => {
+  it.each(['too many', 'duplicate', 'without a draw'] as const)('rejects candidates %s independently of version data', (kind) => {
+    const draft = createOpeningDraft(kind === 'without a draw' ? 'simple' : 'hard');
+    draft.protagonist.name = '林青';
+    draft.random.fortuneRolls = kind === 'without a draw' ? 0 : 1;
+    draft.random.customSelection = kind === 'without a draw';
+    draft.random.candidates = Array.from({ length: kind === 'too many' ? 6 : kind === 'duplicate' ? 2 : 1 }, (_, index) => ({
+      fortune: { name: kind === 'duplicate' ? '重复气运' : `气运-${index}`, description: '' }, kind: 'normal', isTrue: false,
+    }));
+    expect(validateOpeningStart(draft).filter((issue) => issue.field === 'random.candidates')).toHaveLength(1);
+  });
+});

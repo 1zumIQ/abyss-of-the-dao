@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import {
-  OPENING_MODE_RULES, openingDraftSchema, openingFortuneCandidateSchema, sameOpeningFortuneCandidate,
+  OPENING_MODE_RULES, openingDraftSchema, openingFortuneCandidateSchema, sameOpeningFortuneCandidate, validateOpeningRandomRules,
   type OpeningDraft, type OpeningFortuneCandidate, type OpeningIssue,
 } from '@daoyuan/catalog/opening/rules';
 import rawSnapshot from './builtin-data.json';
@@ -79,7 +79,7 @@ export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rn
   if (next.random.customSelection) throw new Error('请先退出自选气运');
   if (limit !== null && next.random.fortuneRolls >= limit) throw new Error('气运抽取次数已用完');
   const data = getOpeningBuiltinData(coreVersion);
-  const stateIssues = validateOpeningRandomState(coreVersion, next);
+  const stateIssues = [...validateOpeningRandomRules(next), ...validateOpeningRandomState(coreVersion, next)];
   if (stateIssues.length) throw new Error(stateIssues[0]!.reason);
   const generated: OpeningFortuneCandidate[] = [];
   const names = new Set<string>();
@@ -156,23 +156,20 @@ export function setOpeningRandomOptions(draft: OpeningDraft, options: Partial<Pi
   return openingDraftSchema.parse(next);
 }
 
-/** Validate restored local state against the exact card-version pool before starting. */
+/** Check membership in the exact card-version pools; mode/state rules live in validateOpeningRandomRules. */
 export function validateOpeningRandomState(coreVersion: string, draft: OpeningDraft): OpeningIssue[] {
   const data = getOpeningBuiltinData(coreVersion);
   const issues: OpeningIssue[] = [];
   const add = (field: string, reason: string) => issues.push({ field, reason });
-  const { random: state, mode } = draft;
-  const rules = OPENING_MODE_RULES[mode];
+  const { random: state } = draft;
   const all = [...data.restrictedFortunePresets.map((fortune) => candidate(fortune, 'normal')), ...data.trueFortunePresets.map((fortune) => candidate(fortune, 'normal', true)), ...allEro(data).map((fortune) => candidate(fortune, 'ero'))];
-  for (const item of [...state.candidates, ...state.selected]) {
-    if (!all.some((entry) => sameOpeningFortuneCandidate(entry, item))) add('random', '抽取状态含非当前角色卡原版气运');
-    if (mode === 'hard' && item.isTrue) add('random', '困难模式不能取得真气运');
+  if ([...state.candidates, ...state.selected].some((item) => !all.some((entry) => sameOpeningFortuneCandidate(entry, item)))) {
+    add('random', '抽取状态含非当前角色卡原版气运');
   }
   const randomTruePool = data.trueFortunePresets.slice(0, data.restrictedFortunePresets.length);
-  for (const item of [...state.candidates, ...(state.customSelection ? [] : state.selected)]) {
-    if (item.isTrue && !randomTruePool.some((fortune) => sameOpeningFortuneCandidate(candidate(fortune, 'normal', true), item))) {
-      add('random', '该真气运不属于原版随机抽取索引范围');
-    }
+  if ([...state.candidates, ...(state.customSelection ? [] : state.selected)].some((item) =>
+    item.isTrue && !randomTruePool.some((fortune) => sameOpeningFortuneCandidate(candidate(fortune, 'normal', true), item)))) {
+    add('random', '该真气运不属于原版随机抽取索引范围');
   }
   const spiritRootValues = data.spiritRootConfig.grades.flatMap((grade) => {
     const attributes = grade.name === '天品' ? data.spiritRootConfig.attributes
@@ -180,13 +177,6 @@ export function validateOpeningRandomState(coreVersion: string, draft: OpeningDr
     return attributes.map((attribute) => `${grade.name} · ${attribute} (${grade.desc})`);
   });
   if (state.spiritRootResult !== null && !spiritRootValues.includes(state.spiritRootResult)) add('random.spiritRootResult', '灵根不是原版抽取结果');
-  if (state.spiritRootRolls > rules.spiritRootRolls || (state.spiritRootResult !== null && state.spiritRootRolls === 0)) add('random.spiritRootRolls', '灵根抽取次数无效');
-  if (rules.fortuneRolls !== null && state.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', '气运抽取次数超限');
-  if (state.candidates.length > (state.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', '气运候选数量超限');
-  if (state.candidates.length && state.fortuneRolls === 0) add('random.candidates', '气运候选缺少抽取状态');
-  if (new Set(state.candidates.map((item) => item.fortune.name)).size !== state.candidates.length) add('random.candidates', '气运候选重复');
-  if (!rules.cheat && state.cheat) add('random.cheat', '困难模式不允许逆天改命');
-  if (!rules.customSelection && state.customSelection) add('random.customSelection', '当前模式不允许自选气运');
   return issues;
 }
 

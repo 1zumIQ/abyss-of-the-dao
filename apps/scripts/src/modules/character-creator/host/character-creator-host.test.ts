@@ -126,6 +126,54 @@ function persistAsV1(f: Awaited<ReturnType<typeof hostFixture>>, cardManifestHas
 }
 
 describe('real Tavern boundary opening flow without secure-context crypto APIs', () => {
+  it('preserves metadata updated by native generation without discarding the first turn', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    const generate = f.adapter.generate;
+    const timedWorldInfo = { sticky: { event: { start: 0, end: 2, protected: true } }, cooldown: {} };
+    f.adapter.generate = async (...args) => {
+      Object.assign(f.context.chatMetadata, { timedWorldInfo, authorNote: '玩家补充的设定' });
+      await f.context.saveChat();
+      return generate(...args);
+    };
+    await f.host.start(f.draft, 4);
+    expect(f.server()[0]).toMatchObject({ chat_metadata: { timedWorldInfo, authorNote: '玩家补充的设定' } });
+    expect(f.server()[1]).toMatchObject({ mes: '晨光映入山门，你踏上新的旅途。' });
+    expect(f.state.generated).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('still stops when generation replaces the target message', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '' };
+    f.adapter.generate = async () => { f.context.chat[0]!.mes = '玩家改写的首楼'; return '生成的开局'; };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('聊天发生了变化');
+    expect(f.context.chat[0]!.mes).toBe('玩家改写的首楼');
+    expect([...f.books.keys()]).toEqual(['shared']); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('does not start over a server-side continuation missing from the current window', async () => {
+    const f = await hostFixture();
+    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '另一窗口的后续消息', is_user: true });
+    await f.context.saveChat(); f.context.chat.pop();
+    const persisted = f.server();
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('初始楼层');
+    expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']); f.host.dispose();
+  });
+  it.each(['resume', 'retryWithNewWorldbook'] as const)('does not overwrite new server messages during %s', async (action) => {
+    const f = await hostFixture(); const createBook = f.adapter.createEmptyWorldbook;
+    f.adapter.createEmptyWorldbook = async () => { throw new Error('Interrupted'); };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow();
+    f.adapter.createEmptyWorldbook = createBook;
+    f.context.chat.push({ ...clone(f.context.chat[0]!), mes: '后来发送的消息', is_user: true });
+    await f.context.saveChat(); f.context.chat.pop();
+    const persisted = f.server(); const books = clone([...f.books.entries()]);
+    await expect(f.host[action]()).rejects.toThrow('消息已');
+    expect(f.server()).toEqual(persisted); expect([...f.books.entries()]).toEqual(books);
+    expect(f.host.pending()).not.toBeNull(); f.host.dispose();
+  });
+  it('reads the target book when the name directory exceeds the former opening-only cap', async () => {
+    const f = await hostFixture();
+    for (let index = 0; index < 4096; index += 1) f.books.set(`其它书-${index}`, { entries: {} });
+    const signal = new AbortController().signal;
+    expect(await f.adapter.readWorldbook('shared', signal)).toEqual(f.shared);
+    expect(await f.adapter.readWorldbook('不存在的书', signal)).toBeNull(); f.host.dispose();
+  });
   it('injects the same Chinese setting into generation and the persisted worldbook', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
     f.draft.protagonist.techniques = [{ name: '长春诀', description: '运转周天' }];
@@ -453,7 +501,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.context.chatMetadata.world_info).toBe(pending.worldbookName);
     expect(f.books.get('shared')).toEqual(f.shared);
     expect(resumed.pending()).toBeNull();
-    expect(JSON.parse(resumed.rawDraft()!)).toMatchObject({ schemaVersion: 3, data: { pending: null } });
+    expect(JSON.parse(resumed.rawDraft()!)).toMatchObject({ schemaVersion: 2, data: { pending: null } });
     resumed.dispose();
   });
   it.each([
@@ -516,13 +564,15 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await f.host.start(f.draft, 4);
     expect(f.state.reloads).toBe(1); f.host.dispose();
   });
-  it.each([1, 3])('clears stale v%s pending after its durable completion marker without rewriting MVU postprocessing', async (version) => {
+  it.each([1, 2])('clears completed v%s pending after the story continues without rewriting messages or MVU', async (version) => {
     const f = await hostFixture();
     await leaveCompletedPending(f);
     if (version === 1) persistAsV1(f, rawPendingV53.data.pending.target.cardManifestHash);
     const message = f.context.chat[0]!;
     message.mes += '\n\n<StatusPlaceHolderImpl/>'; message.swipes[0] = message.mes;
     message.variables[0]!.stat_data.主角.生命 = 87;
+    f.context.chat.push({ ...clone(message), mes: '我继续前往山门。', is_user: true });
+    f.context.chat.push({ ...clone(message), mes: '山门缓缓开启。' });
     await f.context.saveChat(); f.host.dispose();
     const persisted = f.server(); const books = [...f.books.entries()];
     const resumed = createCharacterCreatorSession(f.adapter, window);

@@ -125,7 +125,7 @@ flowchart LR
 | 所有者 | 责任与具体边界 |
 | --- | --- |
 | `packages/catalog` 的开局具体入口 | Workshop 与 Scripts 两个交付单元共同消费的字段、Envelope、引用解析和模式无关校验；不依赖 Vue、React、宿主或发布执行代码 |
-| `packages/catalog-data` | 从 v52/v53 真实源卡提取的内置数据、模式基线及差异校验；不改写源卡 JSON 或已发布 CardManifest |
+| `packages/catalog-data` | 从已登记支持版本的真实源卡提取的内置数据、模式基线及差异校验；不改写源卡 JSON 或已发布 CardManifest |
 | Workshop content／authoring | 独立 `openingPresets` 集合、表单、草稿保存、预览；复用现有提交、审核、版本与资源边界 |
 | Workshop registry／publication | 唯一目录投影函数、不可变对象发布、Index 引用与读取；作者预览调用同一纯投影函数 |
 | Scripts 开局模块 | Vue 页面、目录消费、原子取值、应用规则、聊天草稿、宿主提交；不导入 Workshop app source |
@@ -137,7 +137,7 @@ Vue 和 React 共享数据、校验及纯函数，不跨框架共享组件；两
 
 当前复用证据：[项目结构](./project-structure.md)、[Monorepo 决策](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[原组件归属](../../packages/catalog-data/src/workshop/card-manifests/build/reviewed-source-plan.ts)、[安装预览投影](../../apps/workshop/src/modules/local-preview/worker/tavern-apply-plan.ts)、[Scripts 安装公共 API](../../apps/scripts/src/modules/workshop/tavern/runtime/public-api.ts)。现有 `getEntry()` 仅覆盖已安装且启用的角色／世界书名称，不能作为未安装预设的数据源。
 
-宿主核对还需要记录几个容易被实现细节掩盖的事实：两张源卡的 `[initvar]` 会先把
+宿主核对还需要记录几个容易被实现细节掩盖的事实：已登记的源卡的 `[initvar]` 会先把
 `世界.遭遇冷却` 写成 20，随后共享 ZOD 初始化将其限制为 15；未开局门槛接受这两种
 精确源卡初始形状及重置后的 0，不接受其它冷却值或已推进数据；提交的干净初始状态使用 0。
 成功的宿主刷新可能在正文后追加 `<StatusPlaceHolderImpl/>`，生成和
@@ -459,6 +459,8 @@ export type OpeningDirectoryV1 = {
 
 ### 随机算法边界
 
+通用随机状态约束由 Catalog 的 `validateOpeningRandomRules` 统一实现，开始校验和抽取操作复用；Catalog Data 的 `validateOpeningRandomState` 只核对版本池成员与可达索引，不重复模式、次数或候选结构校验。
+
 将真实原版数据和算法从巨型字符串中有限提取为可验证的纯函数，不重新设计概率。灵根品级比例保留凡／黄／玄／地／天的 `45/30/15/8/2`，属性池保留其原品级分组。
 
 气运保留非合欢时简单／普通 10 个候选、困难 5 个候选及单项锁定；合欢时普通和合欢各 5 个，每类最多选一个。简单自选面板允许原版多选。逆天改命保留原先按普通池索引进行 5% 替换的行为，不改为从全部真气运均匀抽取。未识别性别分支的原始合欢池及重口追加行为也沿原版，不额外承诺该开关是严格的内容过滤器。
@@ -467,7 +469,7 @@ export type OpeningDirectoryV1 = {
 
 ### 草稿到初始 MVU／设定
 
-初始 MVU 以 v52/v53 共同的 ZOD 结构为准。以受支持的初始楼层 MVU 结构建立本次干净的 `stat_data`，保留 MVU envelope 中并非开局负责的元数据；不对旧存档执行此转换。名字作为记录的字面键，不拼进动态点路径。
+初始 MVU 以 当前 `OPENING_CORE_VERSIONS` 已核对共享的 ZOD 结构为准。以受支持的初始楼层 MVU 结构建立本次干净的 `stat_data`，保留 MVU envelope 中并非开局负责的元数据；不对旧存档执行此转换。名字作为记录的字面键，不拼进动态点路径。
 
 | 输入 | 初始状态目标 |
 | --- | --- |
@@ -584,9 +586,9 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 ## [S11] 聊天草稿与旧预设
 
-草稿存于 Tavern origin 的 localStorage，键继续使用 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`；不使用展示名、当前楼层序号或目录坐标代替聊天身份。当前写 Envelope v3，读取 v1/v2/v3，保存规范化配置、当前步骤、本地抽取状态及可选未完成提交记录；不保存目录正文或 MOD 安装状态。
+草稿存于 Tavern origin 的 localStorage，键继续使用 `daoyuan.opening.draft.v1:<encoded avatar>:<encoded chatId>`；不使用展示名、当前楼层序号或目录坐标代替聊天身份。当前写 Envelope v2，读取 v1/v2，保存规范化配置、当前步骤、本地抽取状态及可选未完成提交记录；不保存目录正文或 MOD 安装状态。
 
-合并后的 v3 target 只保留 avatar、chatId、characterName、coreVersion、messageId、swipeId；`cardManifestHash` 是构建时分类结果，不验证当前用户卡内容，不再参与聊天身份。v1 仍先验证历史哈希字段形状，读取时在内存移除，不能与最新分类哈希比较。两条分支曾各自写出 v2：main-cf 的 v2 去掉目标哈希但保留旧全量 baseline/JSON 正文；dev-cf 的 v2 带目标哈希、简化 baseline 和 settingEntries。reader 显式保留两种 v2 pending 形状，已有 settingEntries 原样保留，其余历史输入恢复一条 JSON 设定。正常保存只写 v3，同 key 的旧 reader 会拒绝新版本并保留原文；回滚须保留 v3 reader。没有历史存储清理或到期证明，继续保留 v1/v2 readers。
+当前开发中的 v2 target 只保留 avatar、chatId、characterName、coreVersion、messageId、swipeId；`cardManifestHash` 是构建时分类结果，不验证当前用户卡内容，不再参与聊天身份。线上 v1 仍先验证历史哈希字段形状，读取时在内存移除，不能与最新分类哈希比较；旧 pending 恢复一条 JSON 设定。正常保存只写 v2，同 key 的旧 reader 会拒绝新版本并保留原文。线上 v1 尚无清理或到期证明，保留其 reader。
 
 输入约 400ms 防抖保存，模式／预设应用后立即保存；进入授权、导出、开始前主动 flush。保存成功才显示“已保存到当前聊天”。配额不足、浏览器拒绝保存、损坏或未知版本分别显示错误；不把坏值默认为空草稿后覆盖原键。允许导出可读取原文作备份，并由用户明确重置；无可靠聊天身份时只允许内存编辑与导出，暂停自动保存和开始。
 
@@ -606,11 +608,11 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 源卡默认 greeting 是其它 HTML，备用 greeting 才是该标记；新 Regex 沿原方式渲染该入口，不接管所有 greeting。已经游玩的聊天、群聊、未知角色卡、旧版完成开局、被手工改造成类似标记的非初始数据或无法证明初始状态的目标，均只允许查看／导出草稿并提示新建聊天。不能通过“覆盖存档”按钮绕过此门槛。
 
-冻结卡／聊天／楼层／swipe 身份、原消息、源世界书名称、配置和 attempt ID。每个异步阶段后重新核对当前目标及预期消息状态；目标改变、用户继续对话或外部改写时立即停止，不向新聊天落结果。
+冻结卡／聊天／楼层／swipe 身份、原消息、源世界书名称、配置和 attempt ID。开始前读回核对服务端与当前初始状态。生成期间只核对聊天目标和首楼内容，保留宿主更新的计时世界书等元数据，不维护元数据字段白名单。未完成初始化的读回还必须确认服务端只有首楼，避免覆盖另一窗口新增的消息；这些消息数量只是本次观察结果，不写入 pending。目标改变或首楼被改写时停止，不向新聊天落结果。
 
 ### 固定顺序与有限进度
 
-2026-09-13 可编辑条目修正：聊天草稿新写 Envelope v3，pending 冻结 `settingEntries: [{comment, content}]`，不再保存或核对整本源书快照和 hash。v1 reader 从旧冻结 values 恢复一条原 JSON “开局设定”，旧尝试不强制拆分，已有书不改写。同一 localStorage key 读 v1/v2/v3、只写 v3；旧客户端拒绝 v3 并保留原文。上一轮 `settingText` 方案只在本地构建，未发布，不建立额外历史 reader。
+2026-09-13 可编辑条目修正：聊天草稿新写 Envelope v2，pending 冻结 `settingEntries: [{comment, content}]`，不再保存或核对整本源书快照和 hash。v1 reader 从旧冻结 values 恢复一条原 JSON “开局设定”，旧尝试不强制拆分，已有书不改写。同一 localStorage key 读 v1/v2、只写 v2；旧客户端拒绝 v2 并保留原文。
 
 新书根 `extra.daoyuanOpening` 使用独立 v1 写入凭据，仅含 attemptId、avatar、chatId，与正文无关；旧版条目上的 v1 ownership 仅保留识别 reader。新版普通条目不含 ownership 或内容 hash。完整写入凭据或当前聊天已绑定目标书，可以证明写入已完成；之后用户修改标题、正文、开关、条目数量和元数据都不做全文比对或补写。尚未绑定且没有任何写入证明的空书仍按中断处理，可换书重试，不增加持久阶段字段。
 
@@ -624,9 +626,9 @@ Manifest v2 的签名 `payload` 新增内联 `openingPresets`，按稳定 entry 
 
 已固定酒馆助手的 `setChatMessages` 单消息重载会重建 `swipe_info`，其多 swipe 重载又会把整个分支元数据当作消息 extra；二者都不能满足原生分支数据保留。上述小型宿主适配负责同步构造并写入完整消息，持久化仍由原生保存锁完成；不修改酒馆助手，也不引入第二个聊天保存器。
 
-恢复时读取到同 attempt/worldbookName 的完成标记即清理 pending，不再读取世界书、验证绑定或自动刷新页面。该标记与首轮及初始 MVU 同消息保存，已经证明开局提交；此后用户删条目、重写正文、删除整本书或重绑世界书都不影响完成恢复，也不重置 MVU。
+恢复读回允许聊天已有后续消息；读取到首楼同 attempt/worldbookName 的完成标记即清理 pending，不再读取世界书、验证绑定或自动刷新页面。该标记与首轮及初始 MVU 同消息保存，已经证明开局提交；此后用户删条目、重写正文、删除整本书或重绑世界书都不影响完成恢复，也不重置 MVU。
 
-初始 MVU 由草稿决定，创建器不主动调用 `Mvu.parseMessage()` 覆盖玩家配置。生成首轮继续遵循当前酒馆预设和世界书规则，HTML、变量块、代码围栏及宏原样保存，仅检查非空、16384 字符上限和创建器占位标记；开始与 pending 恢复使用同一规则。固定开场预设仍保留已发布的普通文字／基础 Markdown 契约，未改变其存储或发布格式。上述生成格式放宽当时未改变 pending 形状；2026-09-13 的正文冻结与身份修复合并为草稿 v3，保留 v1/v2 readers，旧创建器遇到 v3 应升级并保留原记录。文本不进入创建器自己的 slash 拼接、`eval` 或 Vue `v-html`；提交后的格式处理及变量更新交给酒馆既有规则。
+初始 MVU 由草稿决定，创建器不主动调用 `Mvu.parseMessage()` 覆盖玩家配置。生成首轮继续遵循当前酒馆预设和世界书规则，HTML、变量块、代码围栏及宏原样保存，仅检查非空、16384 字符上限和创建器占位标记；开始与 pending 恢复使用同一规则。固定开场预设仍保留已发布的普通文字／基础 Markdown 契约，未改变其存储或发布格式。文本不进入创建器自己的 slash 拼接、`eval` 或 Vue `v-html`；提交后的格式处理及变量更新交给酒馆既有规则。
 
 `generate()` 会发宿主事件，清理注入也可能触发已有保存；它不等于隔离事务。冻结目标和阶段后复核必须保留。生成失败或取消时保留可编辑草稿；进入设定写入后配置冻结，重试只提交同一冻结结果，不重新生成或回到任意编辑后覆盖；无标记空书的重试仅更换 attempt 身份与目标书名。
 

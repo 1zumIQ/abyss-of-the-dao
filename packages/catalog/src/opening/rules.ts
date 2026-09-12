@@ -210,36 +210,46 @@ export function getOpeningEffectiveSpiritRoot(draft: OpeningDraft): string {
 export function getOpeningEffectiveFortunes(draft: OpeningDraft): Fortune[] {
   return [...(draft.mode === 'simple' ? draft.protagonist.fortunes : []), ...draft.random.selected.map((item) => item.fortune)].map(clone);
 }
+/** Shared by start validation and draws; it does not require completed character fields. */
+export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>): OpeningIssue[] {
+  const issues: OpeningIssue[] = [];
+  const add = (field: string, reason: string) => issues.push({ field, reason });
+  const rules = OPENING_MODE_RULES[mode];
+  if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', '灵根抽取状态无效');
+  if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', '气运抽取次数超限');
+  if (!rules.cheat && random.cheat) add('random.cheat', '困难模式不允许逆天改命');
+  if (!rules.customSelection && random.customSelection) add('random.customSelection', '当前模式不允许自选气运');
+  if (mode === 'hard' && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', '困难模式不能取得真气运');
+  if (random.candidates.length > (random.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', '气运候选数量超限');
+  if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', '气运候选重复');
+  if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', '候选缺少抽取状态');
+  if (random.heavy && !random.ero) add('random.heavy', '重口选项须启用合欢');
+  if (!random.customSelection) {
+    if (random.selected.some((selected) => !random.candidates.some((candidate) => sameOpeningFortuneCandidate(candidate, selected)))) add('random.selected', '选中的气运必须来自当前抽取候选');
+    const normal = random.selected.filter((item) => item.kind === 'normal').length;
+    const ero = random.selected.filter((item) => item.kind === 'ero').length;
+    if (normal > 1 || ero > (random.ero ? 1 : 0)) add('random.selected', '每类气运最多选择一项');
+  }
+  return issues;
+}
+
 export function validateOpeningStart(draft: OpeningDraft): OpeningIssue[] {
   const result = openingDraftSchema.safeParse(draft);
   if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), reason: issue.message }));
   const issues: OpeningIssue[] = [];
   const add = (field: string, reason: string) => issues.push({ field, reason });
   const { mode, protagonist, random } = draft;
-  const rules = OPENING_MODE_RULES[mode];
   if (!protagonist.name.trim()) add('protagonist.name', '请填写主角姓名');
   if (draft.opening.kind === 'fixed') for (const reason of validateOpeningFirstText(draft.opening.text)) add('opening', reason);
   if (!realmAllowed(mode, protagonist.realm)) add('protagonist.realm', '境界不符合当前模式');
-  if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', '灵根抽取状态无效');
-  if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', '气运抽取次数超限');
   if (mode !== 'simple') {
     if (!random.spiritRootResult?.trim() || !random.spiritRootRolls) add('protagonist.spiritRoot', '请先抽取本次灵根');
     if (protagonist.spiritRoot) add('protagonist.spiritRoot', '当前模式不允许手动灵根');
     if (protagonist.fortunes.length) add('protagonist.fortunes', '当前模式不允许手动气运');
     if (draft.companions.length) add('companions', '当前模式不允许道侣');
   }
-  if (!rules.cheat && random.cheat) add('random.cheat', '困难模式不允许逆天改命');
-  if (!rules.customSelection && random.customSelection) add('random.customSelection', '当前模式不允许自选气运');
-  if (random.heavy && !random.ero) add('random.heavy', '重口选项须启用合欢');
-  if (!random.customSelection) {
-    if (random.selected.some((selected) => !random.candidates.some((candidate) => sameOpeningFortuneCandidate(candidate, selected)))) add('random.selected', '选中的气运必须来自当前抽取候选');
-    if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', '候选缺少抽取状态');
-    const normal = random.selected.filter((item) => item.kind === 'normal').length;
-    const ero = random.selected.filter((item) => item.kind === 'ero').length;
-    if (normal > 1 || ero > (random.ero ? 1 : 0)) add('random.selected', '每类气运最多选择一项');
-  }
   if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', '选中的气运与手动气运名称重复');
-  return issues;
+  return [...issues, ...validateOpeningRandomRules(draft)];
 }
 
 /** Snapshots are deliberately in memory; callers do not record ordinary typing or draws. */

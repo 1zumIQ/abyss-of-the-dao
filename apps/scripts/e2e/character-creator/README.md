@@ -44,7 +44,7 @@ OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
 ```
 
 Seeding recreates only the fixture cards and their `opening-fixed`,
-`opening-generated`, `opening-control`, `opening-visual`, and `opening-recovery` chats. Reseed before
+`opening-generated`, `opening-control`, `opening-visual`, `opening-recovery`, and `opening-timed-metadata` chats. Reseed before
 rerunning the matrix because a successfully started chat must refuse a second
 opening. Previously created private books are retained in this disposable
 instance; the creator never deletes or overwrites them to make a test pass.
@@ -101,3 +101,8 @@ checks that the inactive swipe's text, variables and native metadata survive
 initialization, and that the active swipe retains its metadata wrapper while
 merging the completion marker into its nested extra. This catches helper API
 behavior that a single-swipe fixture cannot reveal.
+
+The timed-metadata case adds a sticky entry to the isolated primary worldbook and
+starts a generated opening through the real UI. Native World Info scanning must
+update `chat_metadata.timedWorldInfo`, and that update must survive alongside the
+committed first turn. It does not mock generation or the metadata update itself.
