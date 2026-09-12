@@ -1,14 +1,52 @@
 ---
 feature: workshop-tavern-read-validation-boundaries
-status: in-progress
+status: delivered
 updated: 2026-09-12
 branch: ui
-commits:
+commits: 224043c3ba1ba7e8a8b4a4a8e72035a8c4be0cf3..ce066f3be0f1bc5508c106164d61a8364811aa30
 ---
 
 # Workshop Tavern 读取边界简化
 
 ## Report
+
+**What was built** — 工坊归属发现及 runtime 只扫描保留 `DaoYuan Workshop · ` 前缀的
+世界书，普通附加书请求失败或外层结构异常不再阻断当前角色。保留前缀的改名继续
+由实际绑定和控制凭据识别；去掉前缀的历史安装须先由用户恢复前缀及原绑定后操作，
+没有自动查找、迁移或改名。架构 D-003c／D-003e、原 ADR 与容量规格已同步修订。
+
+相邻修复包括名称索引按实际寻址目标验证，以及全局 Regex、当前预设 Regex、执行
+环境各自校验消费字段。主书缺失、前缀候选失败、角色身份、完整绑定 CAS、实际目标
+唯一性、持久确认和历史 reader 保留。生产改动只在两个既有文件，新增 30 行、删除
+48 行；没有新依赖、接口层、状态机或兼容框架。
+
+独立审查对规格符合性、正确性、仓库一致性及新增复杂度四项均通过，无未解决关键
+问题。以上为本地交付，不代表 Scripts CDN 已发布或用户现场已经更新。
+
+**Verification** — 本轮命令均完整退出后才进行独立审查：
+
+- 基线：`pnpm --filter @daoyuan/scripts test:unit src/modules/workshop/tavern/adapters/silly-tavern.test.ts src/modules/workshop/tavern/entrypoint/capture-read-scope.test.ts`：PASS，2 文件／91 tests。
+- Test-first：`pnpm --filter @daoyuan/scripts test:unit src/modules/workshop/tavern/entrypoint/capture-read-scope.test.ts -t 'reads current content despite|reads global Regex|reads active preset Regex|captures execution without|captures fresh content'`：修改生产代码前 6 failed／49 skipped，分别复现非前缀附加书、无关名称和可选 Regex 之间的误阻断／降级。
+- `pnpm --filter @daoyuan/scripts test:unit src/modules/workshop/tavern`：PASS，15 文件／354 tests。
+- `pnpm --filter @daoyuan/scripts test:unit`：PASS，63 文件／814 tests。
+- `pnpm --filter @daoyuan/scripts typecheck`：PASS，`tsc` + `vue-tsc`。
+- `pnpm --filter @daoyuan/scripts lint`：PASS。
+- `pnpm --filter @daoyuan/scripts build:script --channel preview`：PASS，仅本地脚本产物。
+- `pnpm validate:module-boundaries`：PASS，4005 production sources。
+- `git diff --check` 与修改文档的 39 个相对链接：PASS。
+- 实现提交正常 pre-commit / `pnpm check:affected`：PASS，23 tasks／20 cached；Scripts fresh 63 文件／814 tests。
+- 独立审查核对完整 reviewed range、读写入口及测试证据，四项结论均 PASS，没有重复已通过检查。
+
+未运行真实 Tavern 浏览器安装／更新／卸载、全站 Cloudflare/Vercel 构建或 E2E；本次
+没有 UI、公共协议或部署边界变更。没有推送、部署、发布 CDN 或修改用户 Tavern 数据。
+
+**Journey log** —
+
+1. 延续此前真实 owner + adapter 的组合回归；只 mock 已投影条目会掩盖外层结构与请求失败。
+2. 先明确取消非前缀任意改名的产品能力，再删除扫描依赖，避免用别名表或迁移状态机替代它。
+3. 只改候选筛选不足以隔离第三方故障：原名称索引仍校验无关名称，因此将严格校验归回实际寻址目标。
+4. Regex 范围原已通过 `Promise.allSettled` 隔离，但聚合设置校验仍传播失败；直接收窄各消费入口即可保留既有 coverage 语义。
+5. 原有主书、角色和持久写入保护具有实际用途，未把“减少防御”扩大为静默忽略必需数据。
 
 ## [S1] Problem
 
@@ -104,7 +142,7 @@ bindings，以保留完整绑定的写前比较和写后确认。
 
 ## Tasks
 
-- [ ] T1: 收窄工坊发现范围并同步设计 — acceptance: 非前缀附加书不被归属／runtime 读取，保留前缀改名与孤儿检查，取消任意改名承诺并记录旧安装操作边界 (covers: S2.2, S2.4)
-- [ ] T2: 校验只作用于实际寻址名称 — acceptance: 无关非法／重复名称不阻断有效目标，主书／前缀／写入目标非法或重复仍拒绝，索引形状与资源限额保留 (covers: S2.5, S2.4)
-- [ ] T3: 隔离可选 Regex 读取前提 — acceptance: 一个可选范围异常不牵连其他有效范围，各自目标异常仍如实表现为未知或失败 (covers: S2.6, S2.4)
-- [ ] T4: 完成验证、独立审查及交付记录 — acceptance: 相关测试、类型、lint、边界、本地脚本构建完成，审查无未解决关键问题，明确复杂度收益及未验证事项 (covers: S2.4; depends: T1, T2, T3)
+- [x] T1: 收窄工坊发现范围并同步设计 — acceptance: 非前缀附加书不被归属／runtime 读取，保留前缀改名与孤儿检查，取消任意改名承诺并记录旧安装操作边界 (covers: S2.2, S2.4)
+- [x] T2: 校验只作用于实际寻址名称 — acceptance: 无关非法／重复名称不阻断有效目标，主书／前缀／写入目标非法或重复仍拒绝，索引形状与资源限额保留 (covers: S2.5, S2.4)
+- [x] T3: 隔离可选 Regex 读取前提 — acceptance: 一个可选范围异常不牵连其他有效范围，各自目标异常仍如实表现为未知或失败 (covers: S2.6, S2.4)
+- [x] T4: 完成验证、独立审查及交付记录 — acceptance: 相关测试、类型、lint、边界、本地脚本构建完成，审查无未解决关键问题，明确复杂度收益及未验证事项 (covers: S2.4; depends: T1, T2, T3)
