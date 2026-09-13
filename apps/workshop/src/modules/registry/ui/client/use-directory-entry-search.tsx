@@ -9,10 +9,10 @@ import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 // Each explicit batch reads at most four documents (48 MiB at the existing per-document cap).
 const SEARCH_BATCH_SIZE = 4;
 
-export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null) {
+export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true) {
   const { releaseContent } = useWorkshopConsumerRegistry();
   const query = text?.trim() ?? '';
-  const candidates = useMemo(() => query ? items.filter((item) => !publicPackageMatchesQuery(item, query)) : [], [items, query]);
+  const candidates = useMemo(() => includeEntries && query ? items.filter((item) => !publicPackageMatchesQuery(item, query)) : [], [includeEntries, items, query]);
   const [state, setState] = useState<{
     source: readonly Item[];
     client: typeof releaseContent;
@@ -23,7 +23,7 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     failures: Set<number>;
     retrying: boolean;
   } | null>(null);
-  const current = state?.source === items && state.query === query && state.client === releaseContent ? state : null;
+  const current = includeEntries && state?.source === items && state.query === query && state.client === releaseContent ? state : null;
   const limit = Math.min(current?.limit ?? SEARCH_BATCH_SIZE, candidates.length);
   const checked = current?.checked ?? 0;
   const loading = current?.retrying === true || checked < limit;

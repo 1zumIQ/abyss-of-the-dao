@@ -18,6 +18,7 @@ import {
   waitForSearchResource,
   type SearchOutcome,
   type SearchProvider,
+  type SearchOptions,
 } from '@daoyuan/search/provider';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
@@ -192,6 +193,7 @@ export function createOramaSearchProvider<
   matchDocuments?(
     documents: readonly OramaSearchDocument<TKey>[],
     query: string,
+    options?: SearchOptions,
   ): readonly Pick<SearchHit<TKey, TProvider>, 'key' | 'matchTier'>[];
 }>): SearchProvider<TKey, TProvider> {
   let loadPromise: Promise<RestoredOramaSearchIndex<TKey>> | null = null;
@@ -209,6 +211,7 @@ export function createOramaSearchProvider<
     async search(
       query: string,
       signal: AbortSignal,
+      options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TProvider>> {
       try {
         const index = await waitForSearchResource(ensureLoaded(), signal);
@@ -226,11 +229,11 @@ export function createOramaSearchProvider<
             properties: ['pinyin'],
             matchTier: tiers.pinyin,
           }]),
-          {
+          ...(options?.includeContent === false ? [] : [{
             term: raw,
             properties: ['content'],
             matchTier: tiers.content,
-          },
+          }]),
           ...(pinyin?.useInitials ? [{
             term: pinyin.compact,
             properties: ['pinyinInitials'],
@@ -292,7 +295,7 @@ export function createOramaSearchProvider<
 
         // Reuse the owning domain's complete matches on the verified documents.
         // Engine scores only rank engine matches; legacy fixed scores are not BM25.
-        for (const match of matchDocuments?.(index.documents, raw) ?? []) {
+        for (const match of matchDocuments?.(index.documents, raw, options) ?? []) {
           const existing = bestByKey.get(match.key);
           if (!existing || match.matchTier < existing.matchTier) {
             bestByKey.set(match.key, { ...match, score: 0, provider });

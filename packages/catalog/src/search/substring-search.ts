@@ -1,5 +1,6 @@
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type { SubstringSearchMatch } from '@daoyuan/search/substring';
+import type { SearchOptions } from '@daoyuan/search/provider';
 
 export { normalizeSearchQuery };
 
@@ -57,6 +58,7 @@ export function matchCatalogSearchDocumentsSubstring(
     content: string;
   }>[],
   query: string,
+  options?: SearchOptions,
 ): readonly SubstringSearchMatch<string>[] {
   const normalizedQuery = normalizeSearchQuery(query);
   if (!normalizedQuery) return [];
@@ -66,7 +68,7 @@ export function matchCatalogSearchDocumentsSubstring(
     const priority = searchMatchPriority(normalizedQuery, {
       primaryText: document.title,
       importantParts: [...document.aliases, ...document.keywords],
-      fullText: document.content,
+      fullText: options?.includeContent === false ? undefined : document.content,
     });
     switch (priority) {
       case 1:

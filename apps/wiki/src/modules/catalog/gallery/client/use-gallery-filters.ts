@@ -43,6 +43,12 @@ type UseGalleryFiltersInput = {
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 
+export const GALLERY_SEARCH_MODES = [
+  { value: 'keywords', label: '关键词', description: '搜索姓名、别名和基础关键词，支持拼音' },
+  { value: 'fulltext', label: '全文', description: '同时检索人物正文内容' },
+] as const;
+type GallerySearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
+
 function useQueryStateSet<T extends string>(
   key: string,
   defaultValue: readonly T[],
@@ -140,6 +146,7 @@ function appendNonDefaultSearchSet<T extends string>(
 
 function buildGalleryBackgroundSearchFromFilters({
   query,
+  searchMode,
   genders,
   worlds,
   realms,
@@ -148,6 +155,7 @@ function buildGalleryBackgroundSearchFromFilters({
   orderMode,
 }: {
   query: string;
+  searchMode: GallerySearchMode;
   genders: Set<Gender>;
   worlds: Set<World>;
   realms: Set<RealmTier>;
@@ -158,6 +166,7 @@ function buildGalleryBackgroundSearchFromFilters({
   const params = new URLSearchParams();
 
   if (query) params.set('q', query);
+  if (searchMode !== 'fulltext') params.set('searchMode', searchMode);
   appendNonDefaultSearchSet(params, 'gender', genders, GENDERS);
   appendNonDefaultSearchSet(params, 'world', worlds, WORLDS);
   appendNonDefaultSearchSet(params, 'realm', realms, REALM_TIERS);
@@ -170,11 +179,13 @@ function buildGalleryBackgroundSearchFromFilters({
 
 function buildGalleryBackgroundSearchAfterFilterReset(
   orderMode: GalleryOrderMode,
+  searchMode: GallerySearchMode,
 ): string | undefined {
-  if (orderMode === 'discovery') return undefined;
+  if (orderMode === 'discovery' && searchMode === 'fulltext') return undefined;
 
   const params = new URLSearchParams();
-  params.set('sort', orderMode);
+  if (orderMode !== 'discovery') params.set('sort', orderMode);
+  if (searchMode !== 'fulltext') params.set('searchMode', searchMode);
   return buildGalleryModalBackgroundSearch(params);
 }
 
@@ -195,6 +206,9 @@ export function useGalleryFilters({
     limitUrlUpdates: QUERY_URL_UPDATES,
   });
   const [genders, setGenders] = useQueryStateSet('gender', GENDERS);
+  const [searchMode, setSearchModeState] = useQueryState('searchMode',
+    parseAsStringLiteral(GALLERY_SEARCH_MODES.map((mode) => mode.value)).withDefault('fulltext'));
+  const setSearchMode = useCallback((mode: GallerySearchMode) => { void setSearchModeState(mode); }, [setSearchModeState]);
   const [worlds, setWorlds] = useQueryStateSet('world', WORLDS);
   const [realms, setRealms] = useQueryStateSet('realm', REALM_TIERS);
   const [affiliations, setAffiliations] = useQueryStateSet('affiliation', AFFILIATIONS);
@@ -218,13 +232,14 @@ export function useGalleryFilters({
   const canReadCurrentGallerySearch = canReadGallerySearchFromPath(pathname, version);
   const currentGalleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
     query,
+    searchMode,
     genders,
     worlds,
     realms,
     affiliations,
     favoritesOnly,
     orderMode,
-  }), [affiliations, favoritesOnly, genders, orderMode, query, realms, worlds]);
+  }), [affiliations, favoritesOnly, genders, orderMode, query, realms, searchMode, worlds]);
   const backgroundSearchSource = useMemo(() => (
     canReadCurrentGallerySearch
       ? currentGalleryBackgroundSearch
@@ -247,6 +262,9 @@ export function useGalleryFilters({
   }), [preservedBackgroundSearchParams]);
 
   const effectiveQuery = preservedFilters.query ?? query;
+  const effectiveSearchMode = preservedBackgroundSearchParams
+    ? preservedBackgroundSearchParams.get('searchMode') === 'keywords' ? 'keywords' : 'fulltext'
+    : searchMode;
   const effectiveGenders = preservedFilters.genders ?? genders;
   const effectiveWorlds = preservedFilters.worlds ?? worlds;
   const effectiveRealms = preservedFilters.realms ?? realms;
@@ -265,6 +283,7 @@ export function useGalleryFilters({
     expectedCharacterIds,
     query: effectiveQuery,
     enabled: searchActive,
+    includeContent: effectiveSearchMode === 'fulltext',
   });
   const searchedCharacters = useMemo(
     () => searchIndex.state.status === 'ready'
@@ -278,6 +297,7 @@ export function useGalleryFilters({
   );
   const galleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
     query: effectiveQuery,
+    searchMode: effectiveSearchMode,
     genders: effectiveGenders,
     worlds: effectiveWorlds,
     realms: effectiveRealms,
@@ -290,6 +310,7 @@ export function useGalleryFilters({
     effectiveGenders,
     effectiveOrderMode,
     effectiveQuery,
+    effectiveSearchMode,
     effectiveRealms,
     effectiveWorlds,
   ]);
@@ -337,7 +358,7 @@ export function useGalleryFilters({
 
   const resetFilters = useCallback(() => {
     onResetModalBackgroundFilters?.(
-      buildGalleryBackgroundSearchAfterFilterReset(effectiveOrderMode),
+      buildGalleryBackgroundSearchAfterFilterReset(effectiveOrderMode, effectiveSearchMode),
     );
     void setQueryState('', { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
     setGenders(new Set(GENDERS));
@@ -347,6 +368,7 @@ export function useGalleryFilters({
     void setFavoritesOnlyState(false);
   }, [
     effectiveOrderMode,
+    effectiveSearchMode,
     onResetModalBackgroundFilters,
     setAffiliations,
     setFavoritesOnlyState,
@@ -359,6 +381,8 @@ export function useGalleryFilters({
   return {
     query: effectiveQuery,
     setQuery,
+    searchMode: effectiveSearchMode,
+    setSearchMode,
     genders: effectiveGenders,
     setGenders,
     worlds: effectiveWorlds,

@@ -15,12 +15,14 @@ export function useGallerySearchIndex({
   expectedCharacterIds,
   query,
   enabled,
+  includeContent = true,
 }: {
   version: VersionKey;
   generatedAt: string;
   expectedCharacterIds: readonly number[];
   query: string;
   enabled: boolean;
+  includeContent?: boolean;
 }): {
   state: GallerySearchIndexState;
   preload: () => void;
@@ -35,5 +37,6 @@ export function useGallerySearchIndex({
     expectedKeys,
     query,
     enabled,
+    includeContent,
   });
 }

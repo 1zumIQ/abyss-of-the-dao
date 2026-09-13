@@ -53,6 +53,8 @@ export type MobileShellTab = {
 };
 
 export type MobileShellSearchRegistration = {
+  /** Optional scope control sharing the input's visual surface. */
+  prefix?: ReactNode;
   /** Accessible label of the search input, e.g. "搜索人物". */
   label: string;
   value: string;
@@ -593,7 +595,7 @@ function MobileSearchField({
   return (
     <div className="c-mobile-topbar__search" role="search">
       <div className="c-mobile-topbar__search-field">
-        <Search aria-hidden="true" className="c-mobile-topbar__search-icon" />
+        {search.prefix ?? <Search aria-hidden="true" className="c-mobile-topbar__search-icon" />}
         <input
           ref={setInputRef}
           autoFocus

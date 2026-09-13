@@ -14,6 +14,8 @@ export type SearchOutcome<
       reason: 'stale-resource' | 'provider-failed';
     }>;
 
+export type SearchOptions = Readonly<{ includeContent?: boolean }>;
+
 export interface SearchProvider<
   TKey extends string,
   TProvider extends string,
@@ -22,6 +24,7 @@ export interface SearchProvider<
   search(
     query: string,
     signal: AbortSignal,
+    options?: SearchOptions,
   ): Promise<SearchOutcome<TKey, TProvider>>;
 }
 
@@ -87,9 +90,10 @@ export function createFallbackSearchProvider<
   async function searchFallback(
     query: string,
     signal: AbortSignal,
+    options?: SearchOptions,
   ): Promise<SearchOutcome<TKey, TPrimary | TFallback>> {
     throwIfSearchAborted(signal);
-    return fallback.search(query, signal);
+    return fallback.search(query, signal, options);
   }
 
   return Object.freeze({
@@ -104,18 +108,19 @@ export function createFallbackSearchProvider<
     async search(
       query: string,
       signal: AbortSignal,
+      options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TPrimary | TFallback>> {
       throwIfSearchAborted(signal);
-      if (degraded) return searchFallback(query, signal);
+      if (degraded) return searchFallback(query, signal, options);
 
-      const outcome = await primary.search(query, signal);
+      const outcome = await primary.search(query, signal, options);
       throwIfSearchAborted(signal);
       if (outcome.status === 'success' || outcome.reason === 'stale-resource') {
         return outcome;
       }
 
       degraded = true;
-      return searchFallback(query, signal);
+      return searchFallback(query, signal, options);
     },
   });
 }

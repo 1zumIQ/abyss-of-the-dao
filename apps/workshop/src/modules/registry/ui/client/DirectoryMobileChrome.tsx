@@ -1,6 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import {
   type KeyboardEvent,
   useEffect,
@@ -30,6 +31,7 @@ import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryScopeFilters';
+import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -107,6 +109,7 @@ function DirectoryFilterRadioGroup<Value extends string>({
  * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
 export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', onScopeChange }: { title?: string } & Partial<DirectoryScopeControls>) {
+  const { searchMode, setSearchMode } = useDirectorySearchMode();
   const setSortMenuTarget = useDirectorySortMenuTarget();
   const {
     query,
@@ -214,10 +217,11 @@ export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', o
       <MobileShellChrome
         title={title}
         search={{
+          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={DIRECTORY_SEARCH_MODES} />,
           label: '搜索公开内容',
           value: searchDraft,
           onValueChange: setSearchDraft,
-          placeholder: '搜索标题、简介或作者',
+          placeholder: searchMode === 'brief' ? '搜索标题、简介或作者' : '搜索作品、作者或条目',
         }}
         menu={{
           label: '目录筛选与设置',

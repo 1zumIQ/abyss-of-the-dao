@@ -2155,6 +2155,10 @@ const workshopEntries: PublicEntryDefinition[] = [
           '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
       },
       {
+        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewFailureNotices.tsx',
+        importPath: '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewRegistryPages.tsx',
         importPath:
@@ -3241,6 +3245,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/shell/ui/roving-focus',
       },
       {
+        entryFile: 'apps/workshop/src/modules/shell/ui/use-directory-search-mode.ts',
+        importPath: '@/modules/shell/ui/use-directory-search-mode',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopShell.tsx',
         importPath: '@/modules/shell/ui/WorkshopShell',
@@ -4019,6 +4027,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'ui.native-select', to: 'ui.select-control-styles' },
   { from: 'ui.select', to: 'ui.select-control-styles' },
   { from: 'ui.topbar', to: 'ui.popover' },
+  { from: 'ui.search-mode', to: 'ui.button' },
+  { from: 'catalog.gallery.client', to: 'ui.search-mode' },
+  { from: 'workshop.registry.ui.client', to: 'ui.search-mode' },
+  { from: 'workshop.shell.ui', to: 'ui.search-mode' },
   { from: 'ui.topbar', to: 'ui.cn' },
   { from: 'ui.topbar', to: 'ui.grid-reflow' },
   { from: 'catalog.gallery.client', to: 'ui.topbar' },
