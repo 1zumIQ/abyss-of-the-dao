@@ -444,6 +444,10 @@ UUID 以跨导出/导入追踪的方案均已拒绝。
 包裹的 `kind: "character-binding" + installationId + characterId`。它只声明
 “这本书预期属于哪个本地角色 installation”，不替代 Tavern 的实际绑定。
 
+绑定／ledger 控制词条的读取要求名称正确、处于禁用状态、正文为空且 Envelope 有效。
+概率、触发策略、关键词和递归开关是创建时的默认设置，不参与身份校验；其合法变化
+不使安装记录失效。启用控制词条、加入正文或破坏 Envelope 仍不能授予写入权限。
+
 controller 只有在以下两项同时成立时才授予 ownership：
 
 1. 当前角色 `additional[]` 中恰好绑定这本世界书；
@@ -604,10 +608,11 @@ proposal 从同版本已验证 ReleaseDocument 的默认开关生成可编辑恢
   （Tavern 原始 `comment`）、`content`、主/副关键词、分组、automation ID
   或其它可能参与扫描、激活、展示性 prompt 拼装的字段。两个控制词条的
   `name` 只能是彼此不同、固定且不含安装信息的非敏感标识。
-- 两个控制词条都必须设置 `enabled: false`（原始 Tavern
+- controller 创建／重写两个控制词条时设置 `enabled: false`（原始 Tavern
   `disable: true`）、`content: ""`、selective 策略、空主/副关键词、
   `probability: 0`，并禁止 incoming/outgoing recursion。即使单一保护因宿主
-  回归失效，也没有关系或 ledger 文本可被注入。
+  回归失效，也没有关系或 ledger 文本可被注入。读取身份只要求禁用、空正文与合法控制凭据，
+  不因其余合法默认设置被调整而拒绝已有安装。
 - 支持矩阵的兼容测试必须覆盖原始 Tavern 数据与 JS-Slash-Runner
   `WorldbookEntry` 的双向 round-trip，以及 `world_info_include_names` 开启和
   关闭时的 prompt 构造；使用唯一哨兵值断言两个 Envelope 及其中任何标识值
@@ -922,8 +927,8 @@ locator 或 `planHash`。这样既不会猜测并改错主世界书条目，也�
 
 空副世界书不是缺失安装，也不重新初始化 ownership。后续 capture 将其识别为
 当前角色已有、零 package 的 DaoYuan installation；再次安装直接复用既有书和
-`installationId`。两个控制词条继续服从 D-004 的空正文、空关键词、禁用、
-零概率和禁止递归要求，因此保留空书不会把关系或 ledger 带入 LLM 上下文。
+`installationId`。两个控制词条保持禁用、空正文，重写时使用 D-004 的默认设置；
+关系和 ledger 只保存在 extra，因此保留空书不会把它们带入 LLM 上下文。
 
 普通“卸载最后一个 package”不提供隐式解绑或删除 DaoYuan integration。已
 拒绝自动从 `additional[]` 解绑并删除副世界书：这会增加两个无事务写入点，
@@ -1645,6 +1650,9 @@ Workshop managed Character / Worldbook 只投影
 binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys` 只来自当前受控物理 entry 的主
 keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
 ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
+组件选择偏好独立于上述内容库存：损坏、未知版本或与 ledger revision／planHash 不一致的
+selection 仍阻断安装写入，但不阻断通过归属和库存校验的人物／图片读取。读取不修复、
+删除或重写 selection；归属歧义、账本损坏和实际库存不闭合仍拒绝内容发布。
 合法空集合成功返回 `entries: []`；非法 entry 状态与宿主读取失败分别拒绝
 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`。
 

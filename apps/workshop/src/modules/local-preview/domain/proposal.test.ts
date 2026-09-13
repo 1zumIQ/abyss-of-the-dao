@@ -533,6 +533,32 @@ describe('local preview proposal state', () => {
       });
   });
 
+  it('resets only editable switches in a component with missing members', () => {
+    const baseline = actualWithStructuralCore();
+    const partial: LocalPreviewActualStateV1 = { ...baseline,
+      components: baseline.components.map((component) => component.id !== PEACH_COMPONENT_ID ? component : {
+        ...component, entries: [{ ...component.entries[0]!, enabled: false, effectiveEnabled: false }, {
+          ...component.entries[0]!, entryId: 'daoyuan.character.added_after_install',
+          enabled: null, effectiveEnabled: null, bindingStatus: 'unmatched',
+        }],
+      }),
+    };
+    const before = createLocalPreviewProposalStateV1(partial);
+    const reset = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'reset-partial-component',
+      action: { kind: 'reset-node-switch-defaults', target: { kind: 'component', id: PEACH_COMPONENT_ID } },
+    });
+    expect(reset.components.find(({ id }) => id === PEACH_COMPONENT_ID)?.entries).toEqual([
+      expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true, editable: true }),
+      expect.objectContaining({ entryId: 'daoyuan.character.added_after_install', enabled: null, editable: false }),
+    ]);
+    expect(reset.components.map(({ id }) => id)).toEqual(before.components.map(({ id }) => id));
+    expect(() => applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'reject-reset-empty-root',
+      action: { kind: 'reset-node-switch-defaults', target: { kind: 'component', id: 'daoyuan.core' } },
+    })).toThrow(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
+  });
+
   it('activates and removes a partial component without inventing a missing member switch', async () => {
     const baseline = actualWithStructuralCore();
     const missingId = 'daoyuan.character.added_after_install';

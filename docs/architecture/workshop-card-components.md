@@ -356,7 +356,7 @@ daoyuan.聚宝乾坤
 - 实现组例外：角色池 Legacy/Workshop 两个 implementation candidates 不进入普通组件 sidecar。只要八个物理 locator 唯一且可观测，整组正文即使 modified、mixed 或 custom 也归到内容最接近的受评审 carrier；距离相同稳定选择 Legacy。只有 locator 缺失、重复、矛盾或状态不可观测才不可应用。
 - 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有两个独立的 shipped strict v1 schema；它不进入 Neon、Redis、浏览器存储或服务端 session，却会持久留在 Tavern。当前 reader 分别支持各自 v1；不补回从未发布的旧 package ledger / sidecar 形状，后续版本必须迁移仍可到达的 v1 bytes。
 - 冲突：所有已激活组件都参与依赖与冲突解析；`mixed` 或 `disabled` 都不能绕过组件级关系。
-- 官方激活：普通 owner 的“激活组件”同时加入 membership 并按 Manifest 默认初始化成员；单个成员的“恢复默认”只重置该条目，不改变 membership。
+- 官方激活：普通 owner 的“激活组件”同时加入 membership 并按 Manifest 默认初始化成员；单个成员的“恢复默认”只重置该条目，不改变 membership。整组恢复默认复用相同的条目可编辑规则，只处理可编辑成员，缺失／未知成员保持原状态；至少一个成员可恢复时提供批量操作，只读或过期快照不提供。
 
 ### D7：条目开关不改变组件选择集合
 

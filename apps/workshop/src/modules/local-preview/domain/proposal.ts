@@ -991,15 +991,15 @@ function selectAvailableComponent(
   ].sort((left, right) => compareBinaryText(left.id, right.id)));
 }
 
+function isEntrySwitchEditable(entry: LocalPreviewProposedEntryV1): boolean {
+  return entry.editable && entry.enabled !== null
+    && entry.defaultEnabled !== null && entry.kind !== 'unknown';
+}
+
 function requireEditableEntries(
   entries: readonly LocalPreviewProposedEntryV1[],
 ): void {
-  if (
-    entries.length === 0
-    || entries.some(({ defaultEnabled, editable, kind }) => (
-      defaultEnabled === null || !editable || kind === 'unknown'
-    ))
-  ) {
+  if (entries.length === 0 || !entries.every(isEntrySwitchEditable)) {
     fail('NODE_NOT_EDITABLE');
   }
 }
@@ -1247,7 +1247,7 @@ function applyDirectAction(
       if (!owner) fail('NODE_UNKNOWN');
       const entry = owner.entries.find(({ entryId }) => entryId === action.entryId);
       if (!entry) fail('ENTRY_UNKNOWN');
-      if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
+      if (!isEntrySwitchEditable(entry)) {
         fail('ENTRY_NOT_EDITABLE');
       }
       ({ components, packages } = replaceOwnerEntries(
@@ -1270,15 +1270,15 @@ function applyDirectAction(
       const collection = owner.kind === 'component' ? components : packages;
       const current = collection.find(({ id }) => id === owner.id);
       if (!current) fail('NODE_UNKNOWN');
-      requireEditableEntries(current.entries);
+      if (!current.entries.some(isEntrySwitchEditable)) fail('NODE_NOT_EDITABLE');
       ({ components, packages } = replaceOwnerEntries(
         { components, packages },
         owner,
-        (entries) => entries.map((entry) => withProposedEntryEnabled(
+        (entries) => entries.map((entry) => isEntrySwitchEditable(entry) ? withProposedEntryEnabled(
           entry,
           entry.defaultEnabled,
           regexExecution,
-        )),
+        ) : entry),
       ));
       break;
     }
@@ -1289,7 +1289,7 @@ function applyDirectAction(
       if (!current) fail('NODE_UNKNOWN');
       const entry = current.entries.find(({ entryId }) => entryId === action.entryId);
       if (!entry) fail('ENTRY_UNKNOWN');
-      if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
+      if (!isEntrySwitchEditable(entry)) {
         fail('ENTRY_NOT_EDITABLE');
       }
       ({ components, packages } = replaceOwnerEntries(

@@ -105,6 +105,21 @@ describe('Workshop Tavern durable state', () => {
     })).toEqual({ status: 'invalid' });
   });
 
+  it.each(['binding', 'ledger'] as const)('reads %s identity independently of inactive prompt settings', (kind) => {
+    const entry = kind === 'binding'
+      ? createWorkshopTavernControlEntry('binding', 10, { kind: 'character-binding', installationId, characterId })
+      : createWorkshopTavernControlEntry('ledger', 11, exactLedger());
+    const decode = kind === 'binding' ? decodeWorkshopTavernBindingEntry : decodeWorkshopTavernLedgerEntry;
+    const edited = { ...entry, probability: 100,
+      strategy: { ...entry.strategy, type: 'constant' as const, keys: ['user keyword'] },
+      recursion: { ...entry.recursion, preventIncoming: false, preventOutgoing: false },
+    };
+    expect(decode(edited)).toEqual(decode(entry));
+    expect(decode({ ...edited, enabled: true })).toBeNull();
+    expect(decode({ ...edited, content: 'active prompt text' })).toBeNull();
+    expect(decode({ ...edited, extra: {} })).toBeNull();
+  });
+
   it('keeps relation and ledger controls separate and outside prompt fields', () => {
     const binding = createWorkshopTavernControlEntry('binding', 10, {
       kind: 'character-binding',

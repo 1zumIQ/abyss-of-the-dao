@@ -396,11 +396,12 @@ function inspectManagedWorldbook(
 ): Readonly<{
   managed: ManagedWorldbook | null;
   diagnostics: WorkshopTavernSnapshotV3['diagnostics'];
-  blocked: boolean;
+  ownershipBlocked: boolean;
+  writeBlocked: boolean;
 }> {
   const diagnostics: Array<WorkshopTavernSnapshotV3['diagnostics'][number]> = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
-  let blocked = false;
+  let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
   const addOwnershipDiagnostic = (
     code: 'orphan-binding-marker' | 'ownership-ambiguous',
@@ -482,7 +483,7 @@ function inspectManagedWorldbook(
     if (!bound && expectedNameMatches === false) evidence.reasons.push('name-mismatch');
     if (evidence.reasons.length > 0) {
       addOwnershipDiagnostic('ownership-ambiguous', evidence);
-      blocked = true;
+      ownershipBlocked = true;
       continue;
     }
 
@@ -491,7 +492,6 @@ function inspectManagedWorldbook(
     );
     if (componentSelection.status === 'invalid') {
       diagnostics.push({ code: 'component-selection-invalid' });
-      blocked = true;
     }
     if (
       componentSelection.status === 'valid'
@@ -503,7 +503,6 @@ function inspectManagedWorldbook(
       )
     ) {
       diagnostics.push({ code: 'installation-drift' });
-      blocked = true;
     }
 
     candidateEvidence.push(evidence);
@@ -524,13 +523,16 @@ function inspectManagedWorldbook(
     for (const candidate of candidateEvidence) {
       addOwnershipDiagnostic('ownership-ambiguous', { ...candidate, reasons: ['multiple-candidates'] });
     }
-    blocked = true;
+    ownershipBlocked = true;
   }
 
   return {
     managed: ownershipCandidates.length === 1 ? ownershipCandidates[0] : null,
     diagnostics,
-    blocked,
+    ownershipBlocked,
+    writeBlocked: ownershipBlocked || diagnostics.some(({ code }) => (
+      code === 'component-selection-invalid' || code === 'installation-drift'
+    )),
   };
 }
 
@@ -737,7 +739,7 @@ export async function readWorkshopTavernRuntimeEntities(
   const reader = adapter.createReadScope();
   const scan = await reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
-  if (ownership.blocked) {
+  if (ownership.ownershipBlocked) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const managed = ownership.managed;
@@ -2405,7 +2407,7 @@ export class WorkshopTavernController {
       }),
     });
     const diagnostics = [...ownership.diagnostics];
-    let blocked = ownership.blocked;
+    let blocked = ownership.writeBlocked;
     if (ownership.managed) {
       const exactInventory = validateExistingInventory(
         state,
