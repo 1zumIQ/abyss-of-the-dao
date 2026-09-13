@@ -36,6 +36,7 @@ export async function installWorkshopBootstrap(
     waitForPublicApiBeforeLoad?: boolean;
     newRunner?: boolean;
     jsSlashRunnerCleanup?: boolean;
+    nativeCharacterRefresh?: boolean;
   }> = {},
 ): Promise<void> {
   const cleanupProtectorSource = options.jsSlashRunnerCleanup
@@ -52,11 +53,13 @@ export async function installWorkshopBootstrapInDocument({
   waitForPublicApiBeforeLoad,
   newRunner,
   cleanupProtectorSource,
+  nativeCharacterRefresh,
 }: Readonly<{
   bundleUrl: string;
   waitForPublicApiBeforeLoad?: boolean;
   newRunner?: boolean;
   cleanupProtectorSource?: string;
+  nativeCharacterRefresh?: boolean;
 }>): Promise<void> {
   type Subscription = Readonly<{ stop(): void }>;
   type FixtureState = TavernFixture & {
@@ -266,7 +269,7 @@ export async function installWorkshopBootstrapInDocument({
           },
           getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
           getPresetManager: () => null,
-          getOneCharacter: async () => undefined,
+          getOneCharacter: nativeCharacterRefresh ? undefined : async () => undefined,
           selectCharacterById: async () => undefined,
           reloadCurrentChat: async () => undefined,
         };
