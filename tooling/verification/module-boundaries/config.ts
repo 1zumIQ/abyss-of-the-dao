@@ -2774,6 +2774,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/client/index.ts',
     importPath: '@/modules/registry/ui/client',
     additionalEntries: [
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/client/VirtualizedPackageMasonry.tsx',
+        importPath: '@/modules/registry/ui/client/VirtualizedPackageMasonry',
+      },
       { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
       {
         entryFile:

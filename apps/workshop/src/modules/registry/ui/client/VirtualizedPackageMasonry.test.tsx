@@ -54,5 +54,13 @@ describe('VirtualizedPackageMasonry', () => {
     view.rerender(<VirtualizedPackageMasonry items={items.slice(-1)} downloadCounts={new Map()} />);
     await screen.findByRole('heading', { name: 'Masonry 199' });
     expect(screen.queryByRole('heading', { name: 'Masonry 0' })).not.toBeInTheDocument();
+    const updated = { ...items[199], latestRelease: { ...items[199].latestRelease, displayName: 'Updated package' } };
+    view.rerender(<VirtualizedPackageMasonry items={[updated]} downloadCounts={new Map()}
+      renderAction={() => <button type="button">Install update</button>} />);
+    await screen.findByRole('heading', { name: 'Updated package' });
+    expect(screen.getByRole('button', { name: 'Install update' })).toBeEnabled();
+    view.rerender(<VirtualizedPackageMasonry items={[updated]} downloadCounts={new Map()}
+      renderAction={() => <button type="button" disabled>Installed</button>} />);
+    expect(screen.getByRole('button', { name: 'Installed' })).toBeDisabled();
   });
 });
