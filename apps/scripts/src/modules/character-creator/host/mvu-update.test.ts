@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { prepareOpeningMvu } from './mvu-update';
+import { createMvuValidator } from './fixtures/mvu-validator';
+
+const technique = z.object({ 描述: z.string().prefault(''), 类型: z.string().prefault('未知'),
+  境界: z.string().prefault('未入门'), 熟练度: z.number().min(0).max(100).prefault(0) });
+const schema = z.looseObject({
+  主角: z.looseObject({ 姓名: z.string(), 性别: z.enum(['男', '女', '未知']),
+    境界: z.string(), 灵根: z.string(), 功法: z.record(z.string(), technique),
+    气运: z.record(z.string(), z.object({ 效果: z.string().prefault(''), 类型: z.string().prefault('被动') })) }),
+  道侣: z.record(z.string(), z.looseObject({ 性别: z.string().prefault('未知'),
+    境界: z.string().prefault('未知'), 亲密: z.number().prefault(100),
+    外观: z.object({ 整体: z.string().prefault('') }).prefault({}) })),
+});
+function fixture() {
+  const draft = createOpeningDraft('simple');
+  draft.protagonist.name = '青禾'; draft.protagonist.appearance = '青衫';
+  const variables = { initialized_lorebooks: { 原卡: [] }, stat_data: {
+    世界: { 遭遇冷却: 15 }, 主角: { 姓名: '未知', 性别: '未知', 境界: '凡人（DC:0）', 灵根: '未知',
+      种族: '人族', 外貌: { 形态模式: '人形', 整体: '' }, 衣着: {}, 饰品: {}, 体质: {},
+      修为: 0, 功法: {}, 气运: {} }, 道侣: {} } };
+  return { draft, variables };
+}
+
+describe('opening MVU same-path updates', () => {
+  it('accepts the reported extended shape and preserves it without mapping appearance', async () => {
+    const { draft, variables } = fixture();
+    const original = structuredClone(variables);
+    const result = await prepareOpeningMvu(variables, draft, createMvuValidator(schema));
+    expect(result.statData).toEqual({ ...original.stat_data, 主角: { ...original.stat_data.主角, 姓名: '青禾' } });
+    expect(result.skipped).toEqual([expect.stringContaining('主角.容貌')]);
+    expect(variables).toEqual(original);
+  });
+  it('skips wrong types, rejected enum values, and catch/coercion replacements', async () => {
+    const { draft, variables } = fixture();
+    draft.protagonist.gender = '自定义'; draft.protagonist.realm = '不可用';
+    const input = { ...variables, stat_data: { ...variables.stat_data,
+      主角: { ...variables.stat_data.主角, 容貌: {} } } };
+    const currentSchema = schema.extend({ 主角: schema.shape.主角.extend({ 境界: z.literal('凡人（DC:0）').catch('凡人（DC:0）') }) });
+    const result = await prepareOpeningMvu(input, draft, createMvuValidator(currentSchema));
+    expect(result.statData.主角).toMatchObject({ 姓名: '青禾', 性别: '未知', 境界: '凡人（DC:0）', 容貌: {} });
+    expect(result.skipped).toEqual(expect.arrayContaining([
+      expect.stringContaining('主角.性别'), expect.stringContaining('主角.容貌'), expect.stringContaining('主角.境界'),
+    ]));
+  });
+  it('uses schema defaults for new literal-name entries and preserves existing progress and extensions', async () => {
+    const { draft, variables } = fixture();
+    const name = '月.[明]"';
+    draft.protagonist.techniques = [{ name: '太.初诀', description: '运转周天', proficiency: 0 }];
+    draft.companions = [{ name, realm: '筑基', appearance: '青衫' }, { name: '新人', realm: '金丹' }];
+    const input = { ...variables, stat_data: { ...variables.stat_data,
+      道侣: { [name]: { 性别: '女', 境界: '炼气', 亲密: 23, 外观: { 整体: '原有外观' }, 扩展: true } } } };
+    const result = await prepareOpeningMvu(input, draft, createMvuValidator(schema));
+    expect(result.statData).toHaveProperty(['主角', '功法', '太.初诀'], { 描述: '运转周天', 类型: '未知', 境界: '未入门', 熟练度: 0 });
+    expect(result.statData).toHaveProperty(['道侣', name], { 性别: '女', 境界: '筑基', 亲密: 23, 外观: { 整体: '原有外观' }, 扩展: true });
+    expect(result.statData).toHaveProperty(['道侣', '新人'], { 性别: '未知', 境界: '金丹', 亲密: 100, 外观: { 整体: '' } });
+    expect(result.skipped).toContainEqual(expect.stringContaining(`${name}.外观`));
+  });
+  it('does not write unvalidated fields when no Zod command listener accepts them', async () => {
+    const { draft, variables } = fixture();
+    const result = await prepareOpeningMvu(variables, draft, async () => {});
+    expect(result.statData).toEqual(variables.stat_data);
+    expect(result.skipped).toContainEqual(expect.stringContaining('主角.姓名'));
+  });
+  it('reports missing MVU separately from an already opened chat', async () => {
+    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema))).rejects.toThrow('尚未初始化');
+  });
+});
