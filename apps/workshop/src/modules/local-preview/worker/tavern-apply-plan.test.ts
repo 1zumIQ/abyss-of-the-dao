@@ -1517,16 +1517,17 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           },
         },
       });
-      const unsafeProposal = createLocalPreviewProposalStateV1(unavailableActual);
+      const retainedProposal = createLocalPreviewProposalStateV1(unavailableActual);
       expect(evaluateLocalPreviewVerdictV1({
-        state: unsafeProposal,
+        state: retainedProposal,
         phase: 'complete',
         closureComplete: true,
       })).toMatchObject({ status: 'verdict', verdict: 'invalid' });
-      expect(() => createWorkshopTavernApplyPlanDraft({
-        ...input,
-        proposal: unsafeProposal,
-      })).toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+      expect(() => createWorkshopTavernApplyPlanDraft({ ...input, proposal: retainedProposal }))
+        .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+      const omitted = { ...retainedProposal, components: retainedProposal.components.filter(({ id }) => id !== componentId) };
+      expect(() => createWorkshopTavernApplyPlanDraft({ ...input, proposal: omitted }))
+        .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
     }
   });
 
@@ -2530,6 +2531,7 @@ function structuralCorePlan(
     cardManifestHash: `sha256:${string}`;
     selectedComponentIds: string[];
     sourceEnabled?: boolean;
+    missingMember?: boolean;
   } | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
@@ -2641,6 +2643,14 @@ function structuralCorePlan(
       },
     }],
   };
+  if (selection?.missingMember) {
+    const entryId = 'daoyuan.character.added_after_install';
+    const component = manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!;
+    component.memberEntryIds = [...component.memberEntryIds, entryId];
+    manifest.entries.push({ entryId, kind: 'character', provenance: 'source-backed', defaultEnabled: true,
+      sourceBinding: { sourceType: 'worldbook', sourceId: 999, sourceName: '新增人物', contentHash: `sha256:${'e'.repeat(64)}` },
+    });
+  }
   const binding = {
     status: 'exact',
     coverage: snapshot.coverage,
@@ -2819,6 +2829,31 @@ describe('Workshop Tavern structural-component apply plan', () => {
       });
     },
   );
+
+  it.each(['preserve', 'switch', 'deselect'] as const)('can %s existing members when a catalog update adds an absent entry', (operation) => {
+    const plan = structuralCorePlan(operation !== 'switch', true, 'unchecked',
+      operation === 'deselect' ? PEACH_COMPONENT_ID : null, {
+        coreVersion: '5.3.0', cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        selectedComponentIds: [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(), missingMember: true,
+      });
+    expect(plan.target.primaryWorldbooks).toEqual(operation === 'preserve' ? [] : [{
+      sourceId: SOURCE_ID, enabled: false,
+    }]);
+    expect(plan.target.cardRegexes).toEqual([]);
+    expect(plan.target.componentSelection?.selectedComponentIds.includes(PEACH_COMPONENT_ID))
+      .toBe(operation !== 'deselect');
+  });
+
+  it('replaces retired saved component IDs without changing installed content', () => {
+    const plan = structuralCorePlan(true, true, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'9'.repeat(64)}`,
+      selectedComponentIds: ['daoyuan.retired'],
+    });
+    expect(plan.source.componentSelection?.selectedComponentIds).toEqual(['daoyuan.retired']);
+    expect(plan.target.componentSelection?.selectedComponentIds).toEqual([REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort());
+    expect(plan.target.primaryWorldbooks).toEqual([]);
+    expect(plan.target.cardRegexes).toEqual([]);
+  });
 
   it('creates no built-in writes for an unchanged v5.3-shaped card', () => {
     const plan = structuralCorePlan(true, true, 'unchecked');

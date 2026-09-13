@@ -681,6 +681,34 @@ describe('local preview actual state', () => {
       .toMatchObject({ addressable: true });
   });
 
+  it.each(['retired', 'required', 'empty'] as const)('normalizes a saved %s component choice after a catalog update', (change) => {
+    const binding = structuredClone(exactBinding());
+    if (binding.status !== 'exact') throw new Error('Expected exact binding');
+    const manifest = {
+      ...binding.manifest,
+      components: binding.manifest.components.map((component) => component.id !== 'daoyuan.optional'
+        ? component : { ...component,
+          id: change === 'retired' ? 'daoyuan.reclassified' : component.id,
+          required: change === 'required',
+          memberEntryIds: change === 'empty' ? [] : component.memberEntryIds,
+        }),
+    };
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection', installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1, planHash: 'a'.repeat(64), coreVersion: binding.coreVersion,
+        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.optional', 'daoyuan.deleted'],
+      }),
+      binding: { ...binding, manifest }, recognition: recognition(), closure: closure(),
+    });
+    expect(actual.components.map(({ id }) => id)).toEqual([
+      'daoyuan.core', change === 'retired' ? 'daoyuan.reclassified' : 'daoyuan.optional',
+    ]);
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
+    if (change === 'required') expect(actual.components[1]).toMatchObject({ required: true });
+  });
+
   it('keeps an all-off optional component selected by the exact sidecar', () => {
     const baseline = exactBinding();
     const binding = {
@@ -708,7 +736,36 @@ describe('local preview actual state', () => {
       .toMatchObject({ entries: [{ enabled: false }] });
   });
 
-  it('blocks when the current closure selects an unaddressable component', () => {
+  it.each(['ambiguous', 'unverified', 'invalid-switch'] as const)('does not treat a partial component with %s evidence as missing catalog content', (condition) => {
+    const baseline = exactBinding();
+    if (baseline.status !== 'exact') throw new Error('Expected exact binding');
+    const binding: LocalCardManifestBindingV1 = {
+      ...baseline,
+      manifest: { ...baseline.manifest, components: baseline.manifest.components.map((component) => ({
+        ...component,
+        memberEntryIds: component.required ? [] : ['daoyuan.worldbook.core', 'daoyuan.regex.optional'],
+      })) },
+      entries: baseline.entries.map((entry) => {
+        if (entry.entryId !== 'daoyuan.regex.optional') return entry;
+        return condition === 'ambiguous'
+          ? { ...entry, status: 'ambiguous' as const, sourceIndex: null, enabled: null }
+          : { ...entry, status: condition === 'invalid-switch' ? 'exact' as const : 'unverified' as const,
+              sourceIndex: 0, enabled: condition === 'unverified' ? true : null };
+      }),
+    };
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: tavernSnapshot({
+        kind: 'component-selection', installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 1, planHash: 'a'.repeat(64), coreVersion: binding.coreVersion,
+        cardManifestHash: `sha256:${'9'.repeat(64)}`, selectedComponentIds: ['daoyuan.optional'],
+      }),
+      binding, recognition: recognition(), closure: closure(),
+    });
+    expect(actual.components.find(({ id }) => id === 'daoyuan.optional')).toBeDefined();
+    expect(actual.diagnostics).toContainEqual({ code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE', effect: 'blocking' });
+  });
+
+  it('drops an unavailable saved optional choice without blocking other components', () => {
     const baseline = exactBinding();
     const binding = {
       ...baseline,
@@ -737,11 +794,10 @@ describe('local preview actual state', () => {
       closure: closure(),
     });
 
-    expect(actual.components.map(({ id }) => id)).toContain('daoyuan.optional');
-    expect(actual.diagnostics).toContainEqual({
-      code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE',
-      effect: 'blocking',
-    });
+    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
+    expect(actual.availableComponents.find(({ id }) => id === 'daoyuan.optional')?.entries[0]?.diagnostics)
+      .toContainEqual(expect.objectContaining({ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' }));
   });
 
   it('resets an older-core selection before resolving the current Manifest', () => {
