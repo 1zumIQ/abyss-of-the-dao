@@ -9,6 +9,16 @@ import {
 } from './sanitizer';
 
 describe('Workshop failure sanitizer', () => {
+  it('preserves optional stage duration and rejects invalid timing values', () => {
+    const historical = { kind: 'ArtifactDownloadStepError', phase: 'counting' };
+    expect(normalizeSanitizedWorkshopError(historical)).toEqual(historical);
+    expect(normalizeSanitizedWorkshopError({ ...historical, durationMs: 2_003 }))
+      .toEqual({ ...historical, durationMs: 2_003 });
+    for (const durationMs of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(normalizeSanitizedWorkshopError({ ...historical, durationMs })).toBeNull();
+    }
+  });
+
   it('keeps failures distinguishable in an HTTP Tavern frame without randomUUID', () => {
     vi.stubGlobal('crypto', {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
