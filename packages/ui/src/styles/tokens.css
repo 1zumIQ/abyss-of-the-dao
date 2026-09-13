@@ -11,8 +11,10 @@
 }
 
 :root {
-  --font-family-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-family-serif: "Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  /* App-owned next/font variables feed every shared font consumer. */
+  --font-family-sans: var(--font-noto-sans, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  --font-family-serif: var(--font-noto-serif, "Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif);
+  font-synthesis: weight style;
   /* Neutral near-black surfaces; gold is reserved for brand and active controls. */
   color-scheme: dark;
   --bg: #0a0a0a;
