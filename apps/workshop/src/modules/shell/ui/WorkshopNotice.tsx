@@ -10,6 +10,7 @@ import {
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@daoyuan/ui/button';
+import { cn } from '@daoyuan/ui/cn';
 
 const NoticeTarget = createContext<HTMLDivElement | null>(null);
 
@@ -72,6 +73,7 @@ const NOTICE_ICONS = {
 } satisfies Record<WorkshopNoticeTone, LucideIcon>;
 
 export interface WorkshopNoticeProps {
+  className?: string;
   action?: ReactNode;
   floating?: boolean;
   label?: string;
@@ -84,6 +86,7 @@ export interface WorkshopNoticeProps {
 }
 
 export function WorkshopNotice({
+  className,
   action,
   floating = false,
   label,
@@ -102,7 +105,7 @@ export function WorkshopNotice({
       aria-label={label}
       aria-atomic="true"
       aria-live={role === 'status' ? 'polite' : undefined}
-      className="c-workshop-notice"
+      className={cn('c-workshop-notice', className)}
       data-tone={tone}
       role={role}
     >

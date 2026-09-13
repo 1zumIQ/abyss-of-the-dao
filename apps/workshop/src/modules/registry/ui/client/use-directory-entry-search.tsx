@@ -73,7 +73,8 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
 
 export function DirectoryEntrySearchStatus({ search }: { search: ReturnType<typeof useDirectoryEntrySearch> }) {
   if (!search.loading && !search.remaining && !search.failed) return null;
-  return <WorkshopNotice role="status" title={search.loading ? '正在检索条目' : '条目检索进度'}
+  return <WorkshopNotice role="status" className={search.items.length === 0 ? 'c-directory-search-state' : undefined}
+    title={search.loading ? '正在检索条目' : '条目检索进度'}
     action={!search.loading ? <>
       {search.remaining > 0 ? <button type="button" className="c-button c-button--outline c-button--sm" onClick={search.continueSearch}>继续检索条目</button> : null}
       {search.failed > 0 ? <button type="button" className="c-button c-button--ghost c-button--sm" onClick={search.retry}>重试条目检索</button> : null}

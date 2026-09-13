@@ -223,7 +223,7 @@ export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', o
           label: '目录筛选与设置',
           badgeCount: activeFilterCount,
           items: [
-            ...(onScopeChange ? [{ kind: 'custom' as const, key: 'directory-scope', content: <DirectoryScopeFilters scope={scope} onScopeChange={onScopeChange} /> }] : []),
+            ...(onScopeChange ? [{ kind: 'custom' as const, key: 'directory-scope', content: <DirectoryScopeFilters compact scope={scope} onScopeChange={onScopeChange} /> }] : []),
             { kind: 'custom', key: 'directory-sort', content: <div ref={setSortMenuTarget} /> },
             ...menuItems,
           ],
