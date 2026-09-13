@@ -29,6 +29,7 @@ import {
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
+import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryScopeFilters';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -105,7 +106,7 @@ function DirectoryFilterRadioGroup<Value extends string>({
  * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
  * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
-export function DirectoryMobileChrome({ title = '公开目录' }: { title?: string }) {
+export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', onScopeChange }: { title?: string } & Partial<DirectoryScopeControls>) {
   const setSortMenuTarget = useDirectorySortMenuTarget();
   const {
     query,
@@ -155,7 +156,8 @@ export function DirectoryMobileChrome({ title = '公开目录' }: { title?: stri
 
   const activeFilterCount = (query.query ? 1 : 0)
     + (query.type !== 'all' ? 1 : 0)
-    + (query.tag !== null ? 1 : 0);
+    + (query.tag !== null ? 1 : 0)
+    + (scope !== 'all' ? 1 : 0);
 
   function selectType(
     type: (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
@@ -185,6 +187,7 @@ export function DirectoryMobileChrome({ title = '公开目录' }: { title?: stri
     setQuery(null);
     setType('all');
     setTag(null);
+    onScopeChange?.('all');
   }
 
   const menuItems: readonly MobileShellMenuItem[] = [{
@@ -219,7 +222,11 @@ export function DirectoryMobileChrome({ title = '公开目录' }: { title?: stri
         menu={{
           label: '目录筛选与设置',
           badgeCount: activeFilterCount,
-          items: [{ kind: 'custom', key: 'directory-sort', content: <div ref={setSortMenuTarget} /> }, ...menuItems],
+          items: [
+            ...(onScopeChange ? [{ kind: 'custom' as const, key: 'directory-scope', content: <DirectoryScopeFilters scope={scope} onScopeChange={onScopeChange} /> }] : []),
+            { kind: 'custom', key: 'directory-sort', content: <div ref={setSortMenuTarget} /> },
+            ...menuItems,
+          ],
         }}
       />
       <WorkshopDrawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
