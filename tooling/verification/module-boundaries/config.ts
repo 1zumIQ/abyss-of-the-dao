@@ -2704,7 +2704,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/index.ts',
     importPath: '@/modules/registry/ui',
     additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/registry/ui/PackageCardMedia.tsx', importPath: '@/modules/registry/ui/PackageCardMedia' },
       { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
         entryFile:
@@ -3454,7 +3453,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/image/client',
     entryFile: 'apps/workshop/src/platform/image/client/index.ts',
     importPath: '#workshop/image',
-    runtimeKind: 'browser-safe',
+    runtimeKind: 'client',
   },
   {
     id: 'workshop.image.components',
@@ -3718,6 +3717,11 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/platform/providers/client/index.ts',
     importPath: '@/platform/providers/client',
     additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/client/cloudflare/image.ts',
+        importPath: '#workshop/provider/image',
+      },
       {
         entryFile:
           'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
@@ -5143,7 +5147,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.ui', to: 'ui.markdown' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.ui.client' },
-  { from: 'workshop.registry.ui', to: 'workshop.image.client' },
   { from: 'workshop.registry.ui', to: 'workshop.shell.static-ui' },
   {
     from: 'workshop.registry.ui.client',
@@ -5302,9 +5305,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   },
   { from: 'workshop.dymod.server', to: 'workshop.providers.server' },
   { from: 'workshop.image.client', to: 'ui.image' },
-  { from: 'workshop.image.client', to: 'ui.image-next' },
+  { from: 'workshop.image.client', to: 'workshop.providers.client' },
   { from: 'workshop.image.components', to: 'ui.image-components' },
   { from: 'workshop.image.components', to: 'workshop.image.client' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.image.client' },
   { from: 'workshop.dymod.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
   {
@@ -5317,6 +5321,8 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
     to: 'workshop.local-preview.resolver-wasm',
   },
   { from: 'workshop.providers.client', to: 'workshop.local-preview.worker' },
+  { from: 'workshop.providers.client', to: 'ui.image-client' },
+  { from: 'workshop.providers.client', to: 'ui.image-next' },
   { from: 'workshop.providers.server', to: 'workshop.access.server' },
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },
