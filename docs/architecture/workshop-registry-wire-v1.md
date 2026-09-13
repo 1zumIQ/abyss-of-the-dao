@@ -1,5 +1,7 @@
 # Workshop Registry wire v1
 
+> 本文保留历史 v1 wire 事实。后续开局预设 v2 及 Discord 头像 v3 的演进分别见 schema-evolution.md 与 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)；v1 的 null 头像约束保持不变。
+
 > 发布状态修订（2026-08-30）：Workshop 已发布。v1 是 shipped baseline；后续版本必须遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
 
 > 状态：Registry Index、CardManifest 与 ReleaseDocument 当前 v1 精确 wire 事实源；发布与 build trust-root acceptance 已实施

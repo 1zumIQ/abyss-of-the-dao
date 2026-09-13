@@ -44,8 +44,8 @@ const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 
 export const GALLERY_SEARCH_MODES = [
-  { value: 'keywords', label: '关键词', description: '搜索姓名、别名和基础关键词，支持拼音' },
-  { value: 'fulltext', label: '＋正文', description: '在关键词搜索基础上增加正文，仍包含姓名、别名和基础关键词，支持拼音' },
+  { value: 'keywords', label: '简要', description: '搜索姓名、别名和基础关键词，支持拼音' },
+  { value: 'fulltext', label: '＋正文', description: '在简要搜索基础上增加正文，仍包含姓名、别名和基础关键词，支持拼音' },
 ] as const;
 type GallerySearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
 
@@ -166,7 +166,7 @@ function buildGalleryBackgroundSearchFromFilters({
   const params = new URLSearchParams();
 
   if (query) params.set('q', query);
-  if (searchMode !== 'fulltext') params.set('searchMode', searchMode);
+  if (searchMode !== 'keywords') params.set('searchMode', searchMode);
   appendNonDefaultSearchSet(params, 'gender', genders, GENDERS);
   appendNonDefaultSearchSet(params, 'world', worlds, WORLDS);
   appendNonDefaultSearchSet(params, 'realm', realms, REALM_TIERS);
@@ -181,11 +181,11 @@ function buildGalleryBackgroundSearchAfterFilterReset(
   orderMode: GalleryOrderMode,
   searchMode: GallerySearchMode,
 ): string | undefined {
-  if (orderMode === 'discovery' && searchMode === 'fulltext') return undefined;
+  if (orderMode === 'discovery' && searchMode === 'keywords') return undefined;
 
   const params = new URLSearchParams();
   if (orderMode !== 'discovery') params.set('sort', orderMode);
-  if (searchMode !== 'fulltext') params.set('searchMode', searchMode);
+  if (searchMode !== 'keywords') params.set('searchMode', searchMode);
   return buildGalleryModalBackgroundSearch(params);
 }
 
@@ -207,7 +207,7 @@ export function useGalleryFilters({
   });
   const [genders, setGenders] = useQueryStateSet('gender', GENDERS);
   const [searchMode, setSearchModeState] = useQueryState('searchMode',
-    parseAsStringLiteral(GALLERY_SEARCH_MODES.map((mode) => mode.value)).withDefault('fulltext'));
+    parseAsStringLiteral(GALLERY_SEARCH_MODES.map((mode) => mode.value)).withDefault('keywords'));
   const setSearchMode = useCallback((mode: GallerySearchMode) => { void setSearchModeState(mode); }, [setSearchModeState]);
   const [worlds, setWorlds] = useQueryStateSet('world', WORLDS);
   const [realms, setRealms] = useQueryStateSet('realm', REALM_TIERS);
@@ -263,7 +263,7 @@ export function useGalleryFilters({
 
   const effectiveQuery = preservedFilters.query ?? query;
   const effectiveSearchMode = preservedBackgroundSearchParams
-    ? preservedBackgroundSearchParams.get('searchMode') === 'keywords' ? 'keywords' : 'fulltext'
+    ? preservedBackgroundSearchParams.get('searchMode') === 'fulltext' ? 'fulltext' : 'keywords'
     : searchMode;
   const effectiveGenders = preservedFilters.genders ?? genders;
   const effectiveWorlds = preservedFilters.worlds ?? worlds;

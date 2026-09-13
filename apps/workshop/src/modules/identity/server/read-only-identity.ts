@@ -3,6 +3,7 @@ import 'server-only';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   verifiedAuthSessionSchema,
+  createDiscordPublicAvatarUrl,
   type VerifiedAuthSession,
 } from '@daoyuan/auth/contracts';
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
@@ -100,6 +101,7 @@ export function createWorkshopIdentityLookup(
     lookup: Object.freeze({
       candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
       identitySnapshot: session.identitySnapshot,
+      publicAvatarUrl: createDiscordPublicAvatarUrl(session.principal.subject, session.identitySnapshot.avatarHash),
       identitySnapshotObservedAt: new Date(session.issuedAt * 1_000),
       requestObservedAt: now(),
     }),
