@@ -1000,7 +1000,6 @@ export function createSillyTavernWorkshopAdapter(
             const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
             const indexes = capture.regexes.flatMap((candidate, index) => (
               candidate.id === expected.id
-                || candidate.scriptName === expected.scriptName
                 ? [index]
                 : []
             ));
@@ -1048,7 +1047,6 @@ export function createSillyTavernWorkshopAdapter(
               target === null
               && capture.regexes.some((candidate) => (
                 candidate.id === regex.id
-                || candidate.scriptName === regex.scriptName
               ))
             ) {
               throw new WorkshopTavernMutationConflictError();

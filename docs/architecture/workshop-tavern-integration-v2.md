@@ -517,7 +517,7 @@ adapter 创建后保留，不承担任何 identity。副世界书物理名称由
 > `extra.daoyuanWorkshopEntry` Envelope v1，完整身份仍与安装库存交叉验证。
 > ledger 当前写 Envelope v2、读 v1/v2；其 data 形状不变，v2 阻止旧 Scripts
 > 管理已迁移安装。读取不改名，下一次正常 apply 原位迁移，保留 UID 和当前正文。
-> Regex 保持五段名称。host/snapshot 当前写 Envelope v5，保留 v4 的 ownership 诊断并扩大观察容量，reader 保留历史版本；
+> Regex 新建／恢复签名内容时仍写五段名称；已有安装按 ledger regexId 认领，普通改名不改变身份。host/snapshot 当前写 Envelope v5，保留 v4 的 ownership 诊断并扩大观察容量，reader 保留历史版本；
 > 先扩展 Workshop reader 再发布 Scripts，旧页面/Worker 需刷新。详见[错误反馈规格](../compose/spec/actionable-error-feedback.md)。
 > 具体生命周期与迁移验收见
 > [可读安装名称规格](../compose/spec/workshop-readable-installed-entry-names.md)。
@@ -1486,6 +1486,8 @@ entries in worldbookOrder followed by regexOrder:
   Regex: { entryId, kind: "regex", regexId }
 ```
 
+已登记 Regex 用 ledger 内唯一 `regexId` 与实际 UUID 认领；普通可读名称可替代历史 marker。名称若仍是可解析 marker 却与 ledger 的 package/entry/version/artifact 身份矛盾，继续拒绝，不猜测改绑。没有 ledger 的历史导入仍依赖完整 marker。Workshop 保留快照已有的 Regex managed 身份，与 Worldbook 复用同一账本交叉核对；字段缺失的旧内存投影继续使用历史 marker 路径。`preserve-current` 保留名称和正文，`restore-signed` 才恢复签名内容与规范 marker。所有写入层都按 UUID 唯一定位，并继续核对捕获到的名称、正文和完整原始数组以防并发覆盖。
+
 该数组精确登记最后成功方案应存在的完整受控 entry 集合；即使 Registry cache
 丢失，也能发现世界书/Regex 条目缺失、重复或多余。数组顺序复用
 ReleaseDocument 的两组规范顺序，不增加第二个 order 字段。
@@ -1647,7 +1649,7 @@ entry metadata snapshot 与其不透明 `revision` 保持不变。
 Workshop managed Character / Worldbook 只投影
 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`；
 `packageDisplayName` 来自同一受信 Ledger package 保存的签名 mod / DLC 作品名。当前角色关联、
-binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys` 只来自当前受控物理 entry 的主
+binding、ledger 与 Worldbook/Character 物理 inventory 必须完整闭合。人物／图片读取不读取或要求 Regex 库存完整；Regex 缺失、改名或读取失败不否定这些独立验证的内容。完整 capture/apply 仍验证全部库存。`primaryKeys` 只来自当前受控物理 entry 的主
 keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
 ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
 组件选择偏好独立于上述内容库存：损坏、未知版本或与 ledger revision／planHash 不一致的

@@ -134,8 +134,8 @@ describe('Workshop Tavern durable state', () => {
 
   it.each([
     { coreVersion: '' }, { installationId: 'invalid' }, { revision: 0 }, { planHash: 'invalid' },
-    { selectedComponentIds: ['invalid'] }, { selectedComponentIds: ['daoyuan.b', 'daoyuan.a'] },
-    { selectedComponentIds: ['daoyuan.a', 'daoyuan.a'] }, { unexpected: true },
+    { selectedComponentIds: ['invalid'] },
+ { unexpected: true },
   ])('does not recover invalid identity or transaction fields: %j', (patch) => {
     const { entry, selection } = selectionFixture();
     expect(inspectWorkshopTavernComponentSelectionEntry({ ...entry, extra: { ...entry.extra,
@@ -143,6 +143,24 @@ describe('Workshop Tavern durable state', () => {
         schemaVersion: 1, data: { ...selection, cardManifestHash: undefined, ...patch },
       },
     } })).toEqual({ status: 'invalid' });
+  });
+
+  it.each([true, false])('uses the same canonical component set for read and write (validHash=%s)', (validHash) => {
+    const { entry, selection } = selectionFixture();
+    const data = { ...selection, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'],
+      cardManifestHash: validHash ? selection.cardManifestHash : undefined };
+    const stored = { ...entry, extra: { ...entry.extra,
+      [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: { schemaVersion: 1, data },
+    } };
+    const before = JSON.stringify(stored);
+    const read = inspectWorkshopTavernComponentSelectionEntry(stored);
+    expect(read).toMatchObject({ status: 'valid', data: { selectedComponentIds: ['daoyuan.a', 'daoyuan.b'] } });
+    if (read.status !== 'valid') throw new Error('Expected normalized selection');
+    const written = createWorkshopTavernControlEntry('ledger', 11, exactLedger(), {
+      ...read.data, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.a'],
+    });
+    expect(inspectWorkshopTavernComponentSelectionEntry(written)).toEqual(read);
+    expect(JSON.stringify(stored)).toBe(before);
   });
 
   it('never treats a future selection envelope as recoverable hash damage', () => {

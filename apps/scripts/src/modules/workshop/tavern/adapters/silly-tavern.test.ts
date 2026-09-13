@@ -799,7 +799,7 @@ describe('SillyTavern Workshop adapter', () => {
     })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
   });
 
-  it('requires both managed Regex ID and ownership marker to be absent', async () => {
+  it('allows a new UUID beside an existing same-name Regex', async () => {
     const marker = 'DaoYuan Workshop · package · entry · 1';
     const mutate = vi.fn(() => undefined);
     const adapter = createSillyTavernWorkshopAdapter({
@@ -842,8 +842,8 @@ describe('SillyTavern Workshop adapter', () => {
         preserveUnknownFields: false,
       }],
       managedOrderIds: ['123e4567-e89b-42d3-a456-426614174000'],
-    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
-    expect(mutate).not.toHaveBeenCalled();
+    })).resolves.toBeUndefined();
+    expect(mutate).toHaveBeenCalledOnce();
   });
 
   it('carries exact managed Worldbook and binding preconditions to the owner', async () => {

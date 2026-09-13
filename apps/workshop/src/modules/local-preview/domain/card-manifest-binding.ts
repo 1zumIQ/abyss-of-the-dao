@@ -34,7 +34,6 @@ import {
   requireVerifiedPinnedRegistryIndexV1,
   type VerifiedPinnedRegistryIndexV1,
 } from './pinned-registry';
-import { matchesCardEntrySourceName } from './card-entry-name';
 
 export const localManagedEntryBindingStatuses = [
   'exact',
@@ -187,7 +186,6 @@ type LocalSourceCandidate = Readonly<{
 
 type LocalSourceCandidateIndex = Readonly<{
   byId: ReadonlyMap<number | string, readonly LocalSourceCandidate[]>;
-  byName: ReadonlyMap<string, readonly LocalSourceCandidate[]>;
 }>;
 
 type SourceBackedManagedEntryDefinitionV1 = Extract<
@@ -314,14 +312,11 @@ function indexCandidates(
   candidates: readonly LocalSourceCandidate[],
 ): LocalSourceCandidateIndex {
   const byId = new Map<number | string, LocalSourceCandidate[]>();
-  const byName = new Map<string, LocalSourceCandidate[]>();
   for (const candidate of candidates) {
     appendCandidate(byId, candidate.sourceId, candidate);
-    appendCandidate(byName, candidate.sourceName, candidate);
   }
   for (const values of byId.values()) Object.freeze(values);
-  for (const values of byName.values()) Object.freeze(values);
-  return Object.freeze({ byId, byName });
+  return Object.freeze({ byId });
 }
 
 async function computeLocalIdentityHash(
@@ -355,19 +350,9 @@ function locateCandidate(
   status: 'ambiguous' | 'unmatched';
 }>) & Readonly<{ locatorEvidence: LocalCardManifestLocatorEvidenceV1 }> {
   const binding = definition.sourceBinding;
-  const evidenceBySourceIndex = new Map<number, LocalSourceCandidate>();
-  for (const candidate of candidates.byId.get(binding.sourceId) ?? []) {
-    evidenceBySourceIndex.set(candidate.sourceIndex, candidate);
-  }
-  // Worldbook writes address a UID, so other UIDs cannot compete by name.
-  // Regex retains its existing joint UUID/full-name evidence contract.
-  if (binding.sourceType === 'regex') {
-    for (const candidate of candidates.byName.get(binding.sourceName) ?? []) {
-      evidenceBySourceIndex.set(candidate.sourceIndex, candidate);
-    }
-  }
-  const evidenceCandidates = [...evidenceBySourceIndex.values()]
-    .sort((left, right) => left.sourceIndex - right.sourceIndex);
+  // Physical IDs locate entries within the already identified card version.
+  // Display names are observable content, not additional identity evidence.
+  const evidenceCandidates = candidates.byId.get(binding.sourceId) ?? [];
   const locatorEvidence: LocalCardManifestLocatorEvidenceV1 = Object.freeze({
     entryId: definition.entryId,
     sourceType: binding.sourceType,
@@ -376,13 +361,8 @@ function locateCandidate(
       Object.freeze({ sourceIndex, sourceId, sourceName })
     ))),
   });
-  const exactCandidates = evidenceCandidates.filter((candidate) => (
-    candidate.sourceId === binding.sourceId
-    && matchesCardEntrySourceName(binding.sourceType, candidate.sourceName, binding.sourceName)
-  ));
-
-  if (exactCandidates.length === 1 && evidenceCandidates.length === 1) {
-    return { status: 'located', candidate: exactCandidates[0]!, locatorEvidence };
+  if (evidenceCandidates.length === 1) {
+    return { status: 'located', candidate: evidenceCandidates[0]!, locatorEvidence };
   }
   if (evidenceCandidates.length > 0) return { status: 'ambiguous', locatorEvidence };
   return { status: 'unmatched', locatorEvidence };

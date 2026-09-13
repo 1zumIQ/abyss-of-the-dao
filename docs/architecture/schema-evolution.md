@@ -430,9 +430,11 @@ SubmissionContent Envelope v1/v2 选择历史输出版本，未知版本或与�
 已登记 codec/primitive 不等于完整 publisher、build trust root、浏览器会话 acceptance 或
 页面读路径已经装配；仍标记为“目标”或“尚未实施”的行只锁定架构边界。
 
-CardComponent selection 的 hash 降级不修改已发布的 V1 schema 或 codec：正常合法字节仍按原规则解码、传输和写入；仅持久 sidecar 中原本不符合 V1 的 hash 缺失／损坏值，由专用恢复 reader 验证剩余身份与事务字段后，在内存归一化为 `sha256:` 加 64 个 `0` 的保留值。该值只表示内容基准未知，不是实际 CardManifest 摘要，禁止用于组件身份、选择或许可判断。新 snapshot／plan 仍满足旧严格 shape，旧记录不因读取被回写；成功 apply 才由现有 writer 写 target 元数据；有精确当前 Manifest 的 proposal apply 使用当前摘要，只卸载模式保留来源占位值，不伪造缺失的内容基准。未知未来版本、非法组件 ID、错误事务字段不进入恢复路径。包签名、Registry 完整性、事务 planHash 和实际写入前的物理状态 CAS 保持原语义。
+CardComponent 选择集合的归一化属于共享 `selectedComponentIds` 字段 schema：先验证原数组数量预算和每个 ID，再去重、排序。state、captured、持久 codec、snapshot、apply source/target 通过同一字段组合，因此读取和写入不会因 `.shape` 丢失对象级规则而漂移。V1 输出形状不变，旧规范数据结果不变；历史乱序／重复合法 ID 表达同一集合，读入后归一化，读取不回写。非法 ID、超预算数组和未知协议版本仍拒绝。旧客户端只收到既有 canonical 数组，不增加存储版本或迁移任务。
 
-部署顺序：先更新 Workshop 的 hash 无关选择与 source 身份逻辑，再更新 Scripts 读取／执行逻辑。两边仍收发原 V1 selection shape，旧有效记录可以跨版本读取。已经损坏的 hash 必须由新版 Scripts 本地 reader 恢复，单独更新 Workshop 无法修复旧 Scripts 的拒绝；不得通过清空用户记录解决。没有历史数据过期证明，V1 reader 继续保留。
+CardComponent selection 的 hash 降级不修改已发布的 V1 schema 或 codec：规范的合法字节保持原形状和含义；仅持久 sidecar 中原本不符合 V1 的 hash 缺失／损坏值，由专用恢复 reader 验证剩余身份与事务字段后，在内存归一化为 `sha256:` 加 64 个 `0` 的保留值。该值只表示内容基准未知，不是实际 CardManifest 摘要，禁止用于组件身份、选择或许可判断。新 snapshot／plan 仍满足旧严格 shape，旧记录不因读取被回写；成功 apply 才由现有 writer 写 target 元数据；有精确当前 Manifest 的 proposal apply 使用当前摘要，只卸载模式保留来源占位值，不伪造缺失的内容基准。未知未来版本、非法组件 ID、错误事务字段不进入恢复路径。包签名、Registry 完整性、事务 planHash 和实际写入前的物理状态 CAS 保持原语义。
+
+部署顺序：先更新 Scripts 的归一化、UUID 定位／执行与 hash 损坏恢复，再更新 Workshop 的相关操作能力。两边仍收发原 V1 shape，旧合法命令与旧规范记录继续可读；新的同名不同 UUID 多目标操作需要新版 Scripts，旧执行端会在写入前拒绝该新增能力，不产生部分写入。已经损坏的 hash 必须由新版 Scripts 本地 reader 恢复，单独更新 Workshop 无法修复旧 Scripts 的拒绝；不得通过清空用户记录解决。没有历史数据过期证明，V1 reader 继续保留。
 
 ### 3.1 开局预设的生命周期与发布顺序
 
