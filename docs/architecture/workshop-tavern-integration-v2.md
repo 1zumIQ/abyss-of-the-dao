@@ -1651,7 +1651,7 @@ binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys`
 keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
 ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
 组件选择偏好独立于上述内容库存：损坏、未知版本或与 ledger revision／planHash 不一致的
-selection 仍阻断安装写入，但不阻断通过归属和库存校验的人物／图片读取。读取不修复、
+selection 仍阻断安装写入，但不阻断通过归属和库存校验的人物／图片读取。仅 v1 的非身份 hash 损坏按 schema-evolution 中的持久边界恢复规则处理，不将合法组件身份判为损坏。读取不修复、
 删除或重写 selection；归属歧义、账本损坏和实际库存不闭合仍拒绝内容发布。
 合法空集合成功返回 `entries: []`；非法 entry 状态与宿主读取失败分别拒绝
 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`。

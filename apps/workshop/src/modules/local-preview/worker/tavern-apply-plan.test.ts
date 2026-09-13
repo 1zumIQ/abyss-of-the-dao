@@ -2532,6 +2532,7 @@ function structuralCorePlan(
     selectedComponentIds: string[];
     sourceEnabled?: boolean;
     missingMember?: boolean;
+    missingContentHash?: boolean;
   } | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
@@ -2661,14 +2662,14 @@ function structuralCorePlan(
     entries: [{
       entryId: PEACH_ENTRY_ID,
       kind: 'character',
-      status: 'exact',
+      status: selection?.missingContentHash ? 'unverified' : 'exact',
       sourceIndex: 0,
       enabled: selection?.sourceEnabled ?? true,
       diagnostics: [],
     }, {
       entryId: REGEX_ENTRY_ID,
       kind: 'regex',
-      status: 'exact',
+      status: selection?.missingContentHash ? 'unverified' : 'exact',
       sourceIndex: 0,
       enabled: selection?.sourceEnabled ?? true,
       diagnostics: [],
@@ -2759,13 +2760,8 @@ describe('Workshop Tavern structural-component apply plan', () => {
     });
   });
 
-  it.each([
-    ['old-core', '5.2.0'],
-    ['current', '5.3.0'],
-  ])('re-closes %s unselected components after physical re-enable', (
-    _selectionKind,
-    selectionCoreVersion,
-  ) => {
+  it('resets physical switches only when moving to a different core version', () => {
+    const selectionCoreVersion = '5.2.0';
     const plan = structuralCorePlan(
       true,
       true,
@@ -2773,7 +2769,7 @@ describe('Workshop Tavern structural-component apply plan', () => {
       null,
       {
         coreVersion: selectionCoreVersion,
-        cardManifestHash: `sha256:${(selectionCoreVersion === '5.3.0' ? 'f' : '9').repeat(64)}`,
+        cardManifestHash: `sha256:${'9'.repeat(64)}`,
         selectedComponentIds: [],
       },
     );
@@ -2805,12 +2801,15 @@ describe('Workshop Tavern structural-component apply plan', () => {
     });
   });
 
-  it.each([true, false])(
-    'preserves observed switches (%s) across a same-card Manifest change',
-    (sourceEnabled) => {
+  it.each([
+    { sourceEnabled: true, hash: '9' }, { sourceEnabled: false, hash: '9' },
+    { sourceEnabled: true, hash: 'f' }, { sourceEnabled: false, hash: 'f' },
+  ])(
+    'preserves same-card switches ($sourceEnabled) independently of hash ($hash)',
+    ({ sourceEnabled, hash }) => {
       const plan = structuralCorePlan(true, true, 'unchecked', null, {
         coreVersion: '5.3.0',
-        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        cardManifestHash: `sha256:${hash.repeat(64)}`,
         // An enabled entry brings its new owner into the selection. An all-off
         // owner must remain selected from the saved record, without defaults.
         selectedComponentIds: sourceEnabled ? [] : [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(),
@@ -2842,6 +2841,15 @@ describe('Workshop Tavern structural-component apply plan', () => {
     expect(plan.target.cardRegexes).toEqual([]);
     expect(plan.target.componentSelection?.selectedComponentIds.includes(PEACH_COMPONENT_ID))
       .toBe(operation !== 'deselect');
+  });
+
+  it('writes located switches without requiring a content baseline hash', () => {
+    const plan = structuralCorePlan(false, false, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [], missingContentHash: true,
+    });
+    expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
+    expect(plan.target.cardRegexes).toEqual([expect.objectContaining({ sourceId: REGEX_SOURCE_ID, enabled: false })]);
   });
 
   it('replaces retired saved component IDs without changing installed content', () => {

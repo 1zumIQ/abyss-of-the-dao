@@ -1160,14 +1160,13 @@ function verifiedEvidenceLookup(
   return result;
 }
 
-function componentSelectionState(
-  selection: WorkshopTavernComponentSelection | null,
-): WorkshopTavernApplyPlanV1['source']['componentSelection'] {
+function componentSelectionIdentity(
+  selection: WorkshopTavernApplyPlanV1['source']['componentSelection'],
+) {
   return selection === null
     ? null
     : {
         coreVersion: selection.coreVersion,
-        cardManifestHash: selection.cardManifestHash,
         selectedComponentIds: [...selection.selectedComponentIds],
       };
 }
@@ -1194,8 +1193,8 @@ function materializeApplySource(
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
   if (!sameJson(
-    componentSelectionState(capture.managedWorldbook?.componentSelection ?? null),
-    plan.source.componentSelection,
+    componentSelectionIdentity(capture.managedWorldbook?.componentSelection ?? null),
+    componentSelectionIdentity(plan.source.componentSelection),
   )) {
     throw new TypeError('Plan source component selection is stale');
   }

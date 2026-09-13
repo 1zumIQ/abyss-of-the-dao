@@ -655,7 +655,7 @@ describe('local preview actual state', () => {
     });
   });
 
-  it('uses an exact empty component selection instead of entry activation', () => {
+  it.each(['b', '9'])('recognizes native activation independently of saved manifest hash (%s)', (hash) => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: tavernSnapshot({
         kind: 'component-selection',
@@ -663,7 +663,7 @@ describe('local preview actual state', () => {
         revision: 1,
         planHash: 'a'.repeat(64),
         coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'b'.repeat(64)}`,
+        cardManifestHash: `sha256:${hash.repeat(64)}`,
         selectedComponentIds: [],
       }),
       binding: exactBinding(),
@@ -676,7 +676,7 @@ describe('local preview actual state', () => {
       characterAllowed: true,
       activePreset: null,
     });
-    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+    expect(actual.components.map(({ id }) => id)).toEqual(['daoyuan.core', 'daoyuan.optional']);
     expect(actual.availableComponents.find(({ id }) => id === 'daoyuan.optional'))
       .toMatchObject({ addressable: true });
   });
@@ -736,7 +736,7 @@ describe('local preview actual state', () => {
       .toMatchObject({ entries: [{ enabled: false }] });
   });
 
-  it.each(['ambiguous', 'unverified', 'invalid-switch'] as const)('does not treat a partial component with %s evidence as missing catalog content', (condition) => {
+  it.each(['ambiguous', 'invalid-switch'] as const)('does not treat a partial component with %s evidence as missing catalog content', (condition) => {
     const baseline = exactBinding();
     if (baseline.status !== 'exact') throw new Error('Expected exact binding');
     const binding: LocalCardManifestBindingV1 = {
@@ -749,8 +749,7 @@ describe('local preview actual state', () => {
         if (entry.entryId !== 'daoyuan.regex.optional') return entry;
         return condition === 'ambiguous'
           ? { ...entry, status: 'ambiguous' as const, sourceIndex: null, enabled: null }
-          : { ...entry, status: condition === 'invalid-switch' ? 'exact' as const : 'unverified' as const,
-              sourceIndex: 0, enabled: condition === 'unverified' ? true : null };
+          : { ...entry, status: 'exact' as const, sourceIndex: 0, enabled: null };
       }),
     };
     const actual = createLocalPreviewActualStateV1({
@@ -826,7 +825,7 @@ describe('local preview actual state', () => {
     }));
   });
 
-  it('keeps same-card selections and live switches when entries change owners', () => {
+  it.each(['b', '9'])('keeps same-card selections and live switches when entries change owners (hash=%s)', (hash) => {
     const binding = structuredClone(exactBinding());
     if (binding.status !== 'exact') throw new Error('Expected exact binding');
     // The optional Regex moves into a new owner. Its old owner stays selected
@@ -849,7 +848,7 @@ describe('local preview actual state', () => {
         revision: 9,
         planHash: 'a'.repeat(64),
         coreVersion: binding.coreVersion,
-        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        cardManifestHash: `sha256:${hash.repeat(64)}`,
         selectedComponentIds: ['daoyuan.optional'],
       }),
       binding: { ...binding, manifest },
@@ -1321,6 +1320,14 @@ describe('local preview actual state', () => {
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
       code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
     }));
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
+    const changed = applyLocalPreviewDirectSwitchActionV1(createLocalPreviewProposalStateV1(actual), {
+      actionId: 'toggle-without-content-baseline',
+      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: actual.components[0]!.id },
+        entryId: actual.components[0]!.entries[0]!.entryId, enabled: true },
+    });
+    expect(changed.components[0]?.entries[0]).toMatchObject({ enabled: true, editable: true });
+
   });
 
   it('fails closed when an identified release lacks its authenticated document', () => {

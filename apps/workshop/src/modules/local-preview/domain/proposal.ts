@@ -565,10 +565,12 @@ function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnaps
 function proposedEntryFromActual(
   entry: LocalPreviewActualEntryV1,
   regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  owner: 'component' | 'package',
 ): LocalPreviewProposedEntryV1 {
   const editable = entry.enabled !== null && (entry.bindingStatus === 'exact'
     || entry.bindingStatus === 'modified'
-    || entry.bindingStatus === 'recognized');
+    || entry.bindingStatus === 'recognized'
+    || (owner === 'component' && entry.bindingStatus === 'unverified'));
   return Object.freeze({
     entryId: entry.entryId,
     kind: entry.kind,
@@ -596,7 +598,7 @@ function proposedComponentFromActual(
     required: component.required,
     implementation: component.implementation ?? null,
     entries: Object.freeze(component.entries.map((entry) => (
-      proposedEntryFromActual(entry, regexExecution)
+      proposedEntryFromActual(entry, regexExecution, 'component')
     ))),
   });
 }
@@ -624,7 +626,7 @@ function proposedPackageFromActual(
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
     installationOwnership: pkg.installationOwnership,
     entries: Object.freeze(pkg.entries.map((entry) => {
-      const proposed = proposedEntryFromActual(entry, regexExecution);
+      const proposed = proposedEntryFromActual(entry, regexExecution, 'package');
       return recoverMissing
         && entry.bindingStatus === 'recognized'
         && entry.enabled === null
@@ -956,7 +958,7 @@ function proposedComponentFromAvailable(
     required: candidate.required,
     implementation: null,
     entries: Object.freeze(candidate.entries.map((entry) => {
-      const observed = proposedEntryFromActual(entry, regexExecution);
+      const observed = proposedEntryFromActual(entry, regexExecution, 'component');
       if (!observed.editable) return observed;
       return Object.freeze({
         ...observed,
