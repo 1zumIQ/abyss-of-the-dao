@@ -97,6 +97,7 @@ const sources: ExportSource[] = [
       './mobile-shell.css': 'ui.mobile-shell-styles',
       './theme.css': 'ui.theme-styles',
       './topbar.css': 'ui.topbar-styles',
+      './live-grid-reflow.css': 'ui.live-grid-reflow-styles',
       './icon-segment.css': 'ui.icon-segment-styles',
     },
     grouping: 'file',

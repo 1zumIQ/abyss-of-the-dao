@@ -1,14 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { gridItemTransitionName, holdGridReflow, isGridReflowActive, registerGridReflowLayout } from '@daoyuan/ui/grid-reflow';
+import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } from '@daoyuan/ui/grid-reflow';
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { MasonryPackageCard } from './MasonryPackageCard';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
-import { animateMasonryFrames, captureMasonryFrames, MASONRY_REFLOW_DURATION, MASONRY_REFLOW_INTERVAL, type MasonryFrame, type MasonryMotion } from './masonry-motion';
+import { animateGridFrames, captureGridFrames, observeGridResize, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const INITIAL_VISIBLE_ITEMS = 12;
@@ -37,8 +37,8 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
 }: PackageGridProps<Item>) {
   const gridRef = useRef<HTMLElement>(null);
   const measureGridRef = useRef<() => void>(() => undefined);
-  const previousFrames = useRef<Map<HTMLElement, MasonryFrame> | null>(null);
-  const motions = useRef(new Map<HTMLElement, MasonryMotion>());
+  const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+  const motions = useRef(new Map<HTMLElement, GridMotion>());
   const retainedIndices = useRef<number[]>([]);
   const [reflowing, setReflowing] = useState(false);
   const [metrics, setMetrics] = useState<MasonryMetrics>({
@@ -64,66 +64,37 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
         scrollMargin: grid.getBoundingClientRect().top + window.scrollY,
         textHeight: rootFontSize * 8,
       };
-      if (animate) previousFrames.current = captureMasonryFrames(grid);
+      if (animate) previousFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>('.c-directory-masonry__item'));
       setMetrics((current) => Object.keys(next).some((key) => (
         Math.abs(current[key as keyof MasonryMetrics] - next[key as keyof MasonryMetrics]) > 0.5
       )) ? next : current);
     };
     measureGridRef.current = measure;
     measure();
-    let lastWidth = grid.getBoundingClientRect().width;
-    let measureTimer: number | undefined;
-    let settleTimer: number | undefined;
-    let releaseMotion: (() => void) | undefined;
     const activeMotions = motions.current;
-    const resize = () => {
-      const width = grid.getBoundingClientRect().width;
-      if (Math.abs(width - lastWidth) < 0.5) {
-        if (!releaseMotion) measure();
-        return;
-      }
-      lastWidth = width;
-      if (!window.matchMedia?.('(min-width: 40.001rem) and (prefers-reduced-motion: no-preference)').matches) {
-        measure();
-        return;
-      }
-      if (!releaseMotion) {
-        releaseMotion = holdGridReflow();
+    const disconnect = observeGridResize(grid, {
+      mediaQuery: '(min-width: 40.001rem) and (prefers-reduced-motion: no-preference)',
+      measure: (animate) => {
+        if (animate) flushSync(() => measure(true));
+        else measure();
+      },
+      onStart: () => {
         retainedIndices.current = Array.from(grid.querySelectorAll<HTMLElement>('[data-index]'), (item) => Number(item.dataset.index));
         setReflowing(true);
-      }
-      // Coalesce animated container widths. Cards keep their existing columns
-      // during the lead-in instead of rerendering/measuring every CSS frame.
-      if (measureTimer === undefined) {
-        measureTimer = window.setTimeout(() => {
-          measureTimer = undefined;
-          flushSync(() => measure(true));
-        }, MASONRY_REFLOW_INTERVAL);
-      }
-      window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(() => {
+      },
+      onEnd: () => {
         for (const motion of activeMotions.values()) motion.animation.cancel();
         activeMotions.clear();
         previousFrames.current = null;
         retainedIndices.current = [];
         setReflowing(false);
-        releaseMotion?.();
-        releaseMotion = undefined;
-      }, MASONRY_REFLOW_INTERVAL + MASONRY_REFLOW_DURATION + 80);
-    };
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
-    observer?.observe(grid);
-    if (grid.parentElement) observer?.observe(grid.parentElement);
-    window.addEventListener('resize', resize);
+      },
+    });
     return () => {
       measureGridRef.current = () => undefined;
-      observer?.disconnect();
-      window.removeEventListener('resize', resize);
-      window.clearTimeout(measureTimer);
-      window.clearTimeout(settleTimer);
+      disconnect();
       for (const motion of activeMotions.values()) motion.animation.cancel();
       activeMotions.clear();
-      releaseMotion?.();
     };
   }, []);
 
@@ -188,7 +159,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
     if (!reflowing || !grid) return;
-    animateMasonryFrames(grid, entries.flatMap((entry) => {
+    animateGridFrames(grid, entries.flatMap((entry) => {
       const element = virtualizer.elementsCache.get(entry.key);
       return element ? [{ element, width: metrics.columnWidth,
         x: entry.lane * (metrics.columnWidth + metrics.gap), y: entry.start - metrics.scrollMargin }] : [];
