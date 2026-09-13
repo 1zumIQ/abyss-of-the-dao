@@ -23,6 +23,16 @@
   padding-block: 0.5rem;
 }
 
+@media (width > 40rem) {
+  .c-workshop-shell {
+    --workshop-header-block-size: 4.75rem;
+  }
+
+  .c-workshop-header {
+    padding-block-end: 0.75rem;
+  }
+}
+
 /* 品牌标识 + Tavern 连接状态徽标：iframe 中埋点 */
 .c-workshop-header__brand {
   display: inline-flex;

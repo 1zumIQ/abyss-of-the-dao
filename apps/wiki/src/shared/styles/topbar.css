@@ -23,6 +23,12 @@
     padding: var(--desktop-content-top) 1rem 3.375rem calc(var(--desktop-filter-width) + 2rem);
   }
 
+  .c-gallery-page .l-results-panel--empty {
+    display: grid;
+    min-block-size: calc(100dvh - var(--desktop-content-top) - 3.375rem);
+    align-items: stretch;
+  }
+
   .c-gallery-topbar__version {
     flex: 0 0 auto;
   }

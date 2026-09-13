@@ -11,7 +11,7 @@
 
   .l-results-panel--empty {
     display: grid;
-    place-items: center;
+    place-items: stretch;
     min-block-size: calc(
       100dvh
       - var(--mobile-shell-topbar-size, 4rem)

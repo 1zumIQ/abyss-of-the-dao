@@ -2,8 +2,9 @@
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, Star } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, Star, ChevronLeft } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
   useWorkshopPreviewPackage,
@@ -156,6 +157,14 @@ export function DirectoryPackageIntentStatus({
   );
 }
 
+function CardPlaceholderButtons() {
+  return <>
+    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="反馈" title="反馈功能暂未开放"><CircleAlert aria-hidden="true" /></button>
+    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="分享" title="分享功能暂未开放"><Share2 aria-hidden="true" /></button>
+    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="收藏" title="收藏功能暂未开放"><Star aria-hidden="true" /></button>
+  </>;
+}
+
 /** 目录卡片的版本固定控件:Pin 图标按钮点开原生下拉,选中即固定该版本。 */
 function PinVersionSelect({
   candidateDisabled,
@@ -231,15 +240,54 @@ export function DirectoryPackageIntentAction({
   ];
   const revealInstallOnHover = !selection.actual && !selection.proposed && !selection.hardPinned
     && primary?.intent?.operation === 'add-unlocked' && command.state.status === 'idle';
+  const actionBarRef = useRef<HTMLDivElement>(null);
+  const leadingRef = useRef<HTMLDivElement>(null);
+  const fullUtilitiesRef = useRef<HTMLSpanElement>(null);
+  const pinRef = useRef<HTMLSpanElement>(null);
+  const [utilitiesCollapsed, setUtilitiesCollapsed] = useState(false);
+  const [utilitiesOpen, setUtilitiesOpen] = useState(false);
+  const actionLayoutKey = [primary?.label, ...secondaryActions.map((action) => action.label)].join('|');
+
+  useEffect(() => {
+    const bar = actionBarRef.current;
+    const leading = leadingRef.current;
+    const full = fullUtilitiesRef.current;
+    const pin = pinRef.current;
+    if (!bar || !leading || !full || !pin || typeof ResizeObserver === 'undefined') return;
+    const desktop = window.matchMedia('(width > 40rem)');
+    const measure = () => {
+      if (bar.clientWidth === 0) return;
+      const actions = Array.from(leading.children);
+      const leadingGap = Number.parseFloat(getComputedStyle(leading).columnGap) || 0;
+      const barGap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
+      const utilityGap = Number.parseFloat(getComputedStyle(pin.parentElement!).columnGap) || 0;
+      const leadingWidth = actions.reduce((width, action) => width + action.getBoundingClientRect().width, 0)
+        + Math.max(0, actions.length - 1) * leadingGap;
+      const utilityWidth = full.getBoundingClientRect().width + pin.getBoundingClientRect().width + utilityGap;
+      const collapsed = desktop.matches && leadingWidth + utilityWidth + barGap > bar.clientWidth;
+      setUtilitiesCollapsed(collapsed);
+      if (!collapsed) setUtilitiesOpen(false);
+    };
+    const observer = new ResizeObserver(measure);
+    [bar, leading, full, pin, ...Array.from(leading.children)].forEach((element) => observer.observe(element));
+    desktop.addEventListener('change', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      desktop.removeEventListener('change', measure);
+    };
+  }, [actionLayoutKey]);
 
   return (
     <div className="c-pub-card-action">
       <div
-        className="c-pub-split-action"
+        ref={actionBarRef}
+        className="c-pub-split-action c-pub-card-action-row"
         role="group"
         aria-label={`${item.latestRelease.displayName} 安装方案`}
         aria-busy={pending}
       >
+        <div className="c-pub-card-leading" ref={leadingRef}>
         {pending && primary?.intent == null ? <LoadingIcon className="c-pub-card-action__spinner" /> : null}
         {primary?.intent != null ? <button
           className="c-button c-action-button"
@@ -271,18 +319,32 @@ export function DirectoryPackageIntentAction({
             <span className="c-pub-split-action__label">{action.label}</span>
           </button>
         ))}
+        </div>
         <span className="c-pub-card-utilities">
-          <PinVersionSelect
+          <span className="c-pub-card-placeholders" ref={fullUtilitiesRef}
+            data-collapsed={utilitiesCollapsed || undefined} aria-hidden={utilitiesCollapsed || undefined}>
+            <CardPlaceholderButtons />
+          </span>
+          <Popover open={utilitiesCollapsed && utilitiesOpen} onOpenChange={setUtilitiesOpen}>
+            {utilitiesCollapsed ? <PopoverTrigger asChild>
+              <button className="c-button c-button--ghost c-pub-card-utility-toggle" type="button"
+                aria-label={utilitiesOpen ? '收起更多卡片操作' : '展开更多卡片操作'}>
+                <ChevronLeft aria-hidden="true" />
+              </button>
+            </PopoverTrigger> : null}
+            <PopoverContent side="left" align="center" sideOffset={4}
+              className="c-pub-card-utility-menu" aria-label="更多卡片操作">
+              <CardPlaceholderButtons />
+            </PopoverContent>
+          </Popover>
+          <span className="c-pub-card-pin" ref={pinRef}>
+            <PinVersionSelect
             candidateDisabled={candidateDisabled}
             pinned={selection.hardPinned}
             item={item}
             key={command.state.successToken}
             onPin={(version) => command.execute({ operation: 'pin', version })}
-          />
-          <span className="c-pub-card-placeholders">
-            <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="反馈" title="反馈功能暂未开放"><CircleAlert aria-hidden="true" /></button>
-            <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="分享" title="分享功能暂未开放"><Share2 aria-hidden="true" /></button>
-            <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="收藏" title="收藏功能暂未开放"><Star aria-hidden="true" /></button>
+            />
           </span>
         </span>
       </div>

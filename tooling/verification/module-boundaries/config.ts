@@ -5228,6 +5228,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.button' },
   { from: 'workshop.shell.ui', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.feedback' },
+  { from: 'workshop.local-preview.session', to: 'ui.popover' },
   { from: 'workshop.registry.session', to: 'ui.feedback' },
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
