@@ -3,13 +3,14 @@
 import { Suspense, useState, type FormEventHandler } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
 import Form from 'next/form';
+import type { Route } from 'next';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode, type DirectorySearchMode } from './use-directory-search-mode';
 
 function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', searchMode, onSearchModeChange }: Readonly<{
   searchMode?: DirectorySearchMode;
   onSearchModeChange?(mode: DirectorySearchMode): void;
-  action?: string;
+  action?: Route;
   value?: string;
   type?: string | null;
   tag?: string | null;
@@ -30,7 +31,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', sea
 }
 
 /** The directory owns decoding; the header only edits its public URL keys. */
-function DirectorySearch({ action }: { action: string }) {
+function DirectorySearch({ action }: { action: Route }) {
   const { searchMode, setSearchMode } = useDirectorySearchMode();
   const [query, setQuery] = useQueryStates({
     query: parseAsString,
@@ -48,7 +49,7 @@ function DirectorySearch({ action }: { action: string }) {
   );
 }
 
-export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: string }) {
+export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: Route }) {
   return directory
     ? <Suspense fallback={<SearchForm action={action} />}><DirectorySearch action={action} /></Suspense>
     : <SearchForm />;
