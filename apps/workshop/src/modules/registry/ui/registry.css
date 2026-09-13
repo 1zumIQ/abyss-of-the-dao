@@ -577,6 +577,7 @@ a.c-pub-byline:hover strong {
   font-weight: 700;
 }
 
+.c-pub-byline__avatar img,
 .c-pub-profile__avatar img {
   width: 100%;
   height: 100%;

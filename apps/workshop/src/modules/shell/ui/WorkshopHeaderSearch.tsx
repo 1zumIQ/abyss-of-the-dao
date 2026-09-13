@@ -14,7 +14,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', sea
   tag?: string | null;
   onSubmit?: FormEventHandler<HTMLFormElement>;
 }>) {
-  const [localMode, setLocalMode] = useState<DirectorySearchMode>('detailed');
+  const [localMode, setLocalMode] = useState<DirectorySearchMode>('brief');
   const mode = searchMode ?? localMode;
   return (
     <form action={action} role="search" className="c-topbar__search" onSubmit={onSubmit}>

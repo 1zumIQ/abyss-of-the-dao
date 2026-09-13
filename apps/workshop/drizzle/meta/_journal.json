@@ -57,6 +57,27 @@
       "when": 1789065756596,
       "tag": "20260910184236_expand_single_character_authoring",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1789292187373,
+      "tag": "20260913093627_expand_registry_discord_avatars",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1789292188373,
+      "tag": "20260913093628_validate_registry_discord_avatars",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1789292189373,
+      "tag": "20260913093629_contract_registry_discord_avatars",
+      "breakpoints": true
     }
   ]
 }

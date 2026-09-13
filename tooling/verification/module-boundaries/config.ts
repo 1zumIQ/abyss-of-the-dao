@@ -2704,6 +2704,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/index.ts',
     importPath: '@/modules/registry/ui',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/ui/PackageCardMedia.tsx', importPath: '@/modules/registry/ui/PackageCardMedia' },
       { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
         entryFile:
@@ -2725,10 +2726,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/ui/DirectoryFilters',
       },
       {
-        entryFile: 'apps/workshop/src/modules/registry/ui/PackageCard.tsx',
-        importPath: '@/modules/registry/ui/PackageCard',
-      },
-      {
         entryFile: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
         importPath: '@/modules/registry/ui/PackageTags',
       },
@@ -2741,11 +2738,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/registry/ui/PackageTypeBadge.tsx',
         importPath: '@/modules/registry/ui/PackageTypeBadge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/PublisherIdentity.tsx',
-        importPath: '@/modules/registry/ui/PublisherIdentity',
       },
       {
         entryFile:
@@ -5100,6 +5092,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.workflow', to: 'workshop.publication.domain' },
   { from: 'workshop.publication.workflow', to: 'workshop.publication.server' },
   { from: 'workshop.registry.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.registry.domain', to: 'shared-auth.contracts' },
   {
     from: 'workshop.registry.domain',
     to: 'catalog.modal.embed.protocol',

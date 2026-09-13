@@ -183,6 +183,7 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       set last_known_username = 'current-publisher',
         last_known_display_name = 'Current Publisher',
         public_display_name = 'Current Publisher',
+        public_avatar_url = 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
         public_projection_revision = 1,
         public_projection_changed_at = $2,
         identity_snapshot_observed_at = $2,
@@ -367,6 +368,7 @@ describe('Drizzle Registry availability authority', () => {
         publisher: {
           publisherId,
           currentDisplayName: 'Current Publisher',
+          currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
         },
       },
       availability: 'available',
@@ -403,6 +405,7 @@ describe('Drizzle Registry availability authority', () => {
           publisher: {
             publisherId,
             currentDisplayName: 'Current Publisher',
+          currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
           },
           releases: [{ version, availability: 'yanked' }],
         },

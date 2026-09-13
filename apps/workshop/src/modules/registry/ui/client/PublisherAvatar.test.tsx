@@ -8,10 +8,10 @@ import { PublisherAvatar } from './PublisherAvatar';
 const avatarUrl = 'https://cdn.discordapp.com/avatars/123/abc.webp';
 const anotherAvatarUrl = 'https://cdn.discordapp.com/avatars/123/def.webp';
 
-describe('PublisherAvatar', () => {
+describe.each(['profile', 'byline'] as const)('PublisherAvatar %s', (variant) => {
   it('renders the avatar image without leaking referrer', () => {
     const view = render(
-      <PublisherAvatar avatarUrl={avatarUrl} displayName="雪坊" />,
+      <PublisherAvatar variant={variant} avatarUrl={avatarUrl} displayName="雪坊" />,
     );
 
     const image = view.container.querySelector('img');
@@ -22,7 +22,7 @@ describe('PublisherAvatar', () => {
 
   it('falls back to the monogram after an image load error', () => {
     const view = render(
-      <PublisherAvatar avatarUrl={avatarUrl} displayName="雪坊" />,
+      <PublisherAvatar variant={variant} avatarUrl={avatarUrl} displayName="雪坊" />,
     );
     const image = view.container.querySelector('img');
     if (!image) throw new TypeError('Expected avatar image');
@@ -35,7 +35,7 @@ describe('PublisherAvatar', () => {
 
   it('tries the image again when the avatar URL changes after a failure', () => {
     const view = render(
-      <PublisherAvatar avatarUrl={avatarUrl} displayName="雪坊" />,
+      <PublisherAvatar variant={variant} avatarUrl={avatarUrl} displayName="雪坊" />,
     );
     const image = view.container.querySelector('img');
     if (!image) throw new TypeError('Expected avatar image');
@@ -43,7 +43,7 @@ describe('PublisherAvatar', () => {
     expect(view.container.querySelector('img')).toBeNull();
 
     view.rerender(
-      <PublisherAvatar avatarUrl={anotherAvatarUrl} displayName="雪坊" />,
+      <PublisherAvatar variant={variant} avatarUrl={anotherAvatarUrl} displayName="雪坊" />,
     );
 
     expect(view.container.querySelector('img'))
@@ -52,7 +52,7 @@ describe('PublisherAvatar', () => {
 
   it('renders the monogram when the publisher has no avatar', () => {
     const view = render(
-      <PublisherAvatar avatarUrl={null} displayName="雪坊" />,
+      <PublisherAvatar variant={variant} avatarUrl={null} displayName="雪坊" />,
     );
 
     expect(view.container.querySelector('img')).toBeNull();

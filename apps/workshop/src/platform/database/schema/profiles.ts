@@ -27,6 +27,7 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   lastKnownDisplayName: text('last_known_display_name').notNull(),
   lastKnownAvatarHash: text('last_known_avatar_hash'),
   publicDisplayName: text('public_display_name').notNull(),
+  publicAvatarUrl: text('public_avatar_url'),
   publicProjectionRevision: bigint('public_projection_revision', { mode: 'number' })
     .notNull()
     .default(0),
