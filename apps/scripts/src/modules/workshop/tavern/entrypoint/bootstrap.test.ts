@@ -132,7 +132,7 @@ describe('Workshop Tavern bootstrap URL', () => {
       await vi.waitFor(() => {
         expect(consoleError).toHaveBeenCalledWith(
           expect.stringContaining('bootstrap'),
-          expect.any(TypeError),
+          expect.objectContaining({ reason: 'helper-api-missing', message: 'JS-Slash-Runner initializeGlobal is unavailable' }),
         );
       });
     } finally {
