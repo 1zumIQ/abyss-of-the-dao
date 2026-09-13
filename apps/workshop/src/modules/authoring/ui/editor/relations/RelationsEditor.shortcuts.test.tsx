@@ -73,7 +73,7 @@ describe('common relation shortcuts', () => {
     expect(core).toBeDisabled();
   });
 
-  it('adds the latest exact component version by keyboard and focuses the editable range', async () => {
+  it('adds the latest compatible component version by keyboard and focuses the editable range', async () => {
     api.searchRegistryTargets.mockImplementation(async (query: string) => [
       component(`${query}.similar`, '9.0.0'), component(query, '6.4.2'),
     ]);
@@ -85,11 +85,11 @@ describe('common relation shortcuts', () => {
     await userEvent.setup().keyboard('{Enter}');
 
     const range = screen.getByRole('textbox', { name: /道渊核心.*适用版本范围/u });
-    expect(range).toHaveValue('6.4.2');
+    expect(range).toHaveValue('^6.4.2');
     await waitFor(() => expect(range).toHaveFocus());
   });
 
-  it('autosaves both the character component exact version and all statusbar versions', async () => {
+  it('autosaves the latest compatible character component version and all statusbar versions', async () => {
     renderEditor();
     const character = screen.getByRole('button', { name: /Workshop 角色池注入/u });
     const statusbar = screen.getByRole('button', { name: /自带 MVU 状态栏/u });
@@ -101,7 +101,7 @@ describe('common relation shortcuts', () => {
     await act(() => vi.advanceTimersByTimeAsync(WORKSHOP_AUTOSAVE_DEBOUNCE_MS));
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
-      dependencies: { [characterId]: '5.3.0' }, conflicts: { [statusbarId]: '*' },
+      dependencies: { [characterId]: '^5.3.0' }, conflicts: { [statusbarId]: '*' },
     });
   });
 
@@ -167,7 +167,7 @@ describe('common relation shortcuts', () => {
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByRole('button', { name: /^道渊核心/u })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /^道渊核心/u }));
-    expect(screen.getByRole('textbox', { name: /道渊核心.*适用版本范围/u })).toHaveValue('6.5.1');
+    expect(screen.getByRole('textbox', { name: /道渊核心.*适用版本范围/u })).toHaveValue('^6.5.1');
   });
 });
 
