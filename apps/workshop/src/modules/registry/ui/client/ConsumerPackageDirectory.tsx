@@ -26,6 +26,7 @@ export interface ConsumerPackageDirectoryProps<
   emptyTitle?: string;
   emptyDescription?: string;
   pagination?: ReactNode;
+  status?: ReactNode;
   headingActions?: ReactNode;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
@@ -69,6 +70,7 @@ export function ConsumerPackageDirectory<
   emptyTitle = '公开目录还没有内容',
   emptyDescription = '首个通过审核并完成发布的版本会出现在这里。',
   pagination,
+  status,
   headingActions,
   showPublisher = true,
   renderAction,
@@ -127,6 +129,7 @@ export function ConsumerPackageDirectory<
         {sortable ? <DirectorySortControl {...sortControlProps} /> : <span className="c-pub-list-head__count">{items.length} 项</span>}
       </div>
       {sortable ? <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent> : null}
+      {status}
       {content}
       {pagination}
     </section>

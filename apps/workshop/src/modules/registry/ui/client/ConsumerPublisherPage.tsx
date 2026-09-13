@@ -17,7 +17,8 @@ import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { useDirectoryCollection } from './use-directory-collection';
-import { useDirectoryEntrySearch, DirectoryEntrySearchStatus } from './use-directory-entry-search';
+import { useDirectoryEntrySearch } from './use-directory-entry-search';
+import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
 
 type ConsumerPublisherPageProps = Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
@@ -62,8 +63,7 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
-      <DirectoryEntrySearchStatus search={entrySearch} />
-      <ConsumerPackageDirectory items={visibleItems} layout="gallery" sortable sort={sort}
+      <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} layout="gallery" sortable sort={sort}
         onSortChange={(value) => { if (value === 'downloads') setCursor(null); void setSort(value); }}
         emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
