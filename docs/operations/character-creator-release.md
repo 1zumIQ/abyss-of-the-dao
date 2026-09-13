@@ -4,6 +4,7 @@
 
 - **访问地址**：生产用 `https://daoyuan.mayuworld.com`，预览用 `https://preview.daoyuan.mayuworld.com`。不要使用历史 Workshop 子域名；当前配置见 [路由与域名](../architecture/project-structure.md#5-zone-路由与域名)。
 - **版本支持**：以 [版本注册](../../packages/catalog/src/versioning/definitions.ts) 的 `opening` 标记为准；修改后运行 `pnpm generate:versions`，再构建。当前支持 5.2.0、5.3.0、5.4.0、5.4.2，仍仅提供玄天界开局。放宽依赖范围不会自动支持新卡版本。
+- **角色卡识别**：使用与 CardManifest 共用的版本登记中的正式名称／别名映射 coreVersion，并检查 `[重塑仙缘]` 备用开局标记。opening 卡身份生成物不包含 manifest hash，也不执行组件分类构建；调整组件分类、成员和 hash 不会使 opening 身份投影过期。改正式名称／别名或新增支持版本仍须重新生成、构建创建器。线上旧 Regex 是否仍绑定 hash 取决于其发布版本，仓库更新不会自动替换已安装脚本。
 - **导入与发布**：导入完整 Regex JSON，避免向大文本编辑器直接粘贴替换代码。保存后及发布后，应分别读回条目和实际 `.dymod` 包，确认 `replaceString` 与本地文件一致、没有重复 HTML。构建不会自动发布。
 - **预设为空**：目录接口返回 200 且 `presets: []` 时，应显示“还没有已发布的预设”。页面连接失败、登录失败或握手超时是另一类问题，不能归因于没有预设。
 - **手机登录**：访问验证使用剩余页面高度，登录表单采用可滚动的页面布局；保留同一个 iframe 和预设搜索状态。此布局同时涉及创建器产物与 Workshop 页面，两侧更新后才完整生效。

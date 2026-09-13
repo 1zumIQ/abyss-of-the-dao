@@ -1,9 +1,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { getCardManifestRegistration, OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/catalog-data/paths';
-import { buildReviewedCardManifestEnvelope } from '../../workshop/card-manifests/build/generate-published-manifests';
-import { computeCardManifestHash } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import { extractOpeningSourceData } from './extract';
 import { openingBuiltinSnapshotSchema } from '@daoyuan/catalog-data/opening/contracts';
 
@@ -13,15 +11,15 @@ const cardIdentitiesPath = fileURLToPath(new URL('../card-identities.json', impo
 async function renderOpeningArtifacts(): Promise<readonly (readonly [string, string])[]> {
   const versions = await Promise.all(OPENING_CORE_VERSIONS.map(async (coreVersion) => {
     const source: unknown = JSON.parse(await fs.readFile(catalogDataCardSourcePath(coreVersion), 'utf8'));
-    const envelope = buildReviewedCardManifestEnvelope(coreVersion);
+    const registration = getCardManifestRegistration(coreVersion);
+    if (!registration) throw new Error(`Opening card registration is missing: ${coreVersion}`);
     return {
       coreVersion,
       data: extractOpeningSourceData(source),
       identity: {
         coreVersion,
-        cardManifestHash: await computeCardManifestHash(envelope),
-        formalName: envelope.data.source.formalName,
-        aliases: envelope.data.source.aliases,
+        formalName: registration.formalName,
+        aliases: registration.aliases,
       },
     };
   }));

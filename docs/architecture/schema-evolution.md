@@ -436,7 +436,8 @@ SubmissionContent Envelope v1/v2 选择历史输出版本，未知版本或与�
 ReleaseDocument 内联的是以 entry ID 为键的 content map，value 不重复 ID；共享文件与目录数组
 使用带 entry ID 的正文。目录坐标仅服务于本次目录实例，选用后复制配置，不将坐标、目录正文、
 安装状态或来源版本当成聊天草稿的 durable identity。源码内的原版池和卡身份 JSON 由
-`packages/catalog-data/src/opening/build` 按统一游戏版本登记、完整卡源和 CardManifest 定义生成，
+`packages/catalog-data/src/opening/build` 生成：原版池读取完整卡源，卡身份仅读取与 CardManifest 共用的
+统一版本登记（coreVersion、formalName、aliases），不包含或计算 manifest／组件／条目 hash。
 经 contracts 在模块边界校验并嵌入同一 Regex 产物，不形成独立远端
 JSON 或目录缓存 lineage。预设不成为 Tavern inventory、apply plan、snapshot 或 Installation Ledger
 的成员；这些运行安装协议不因预设集合新增版本。
