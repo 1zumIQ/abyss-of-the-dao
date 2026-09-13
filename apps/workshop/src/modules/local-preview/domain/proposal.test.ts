@@ -533,6 +533,45 @@ describe('local preview proposal state', () => {
       });
   });
 
+  it('activates and removes a partial component without inventing a missing member switch', async () => {
+    const baseline = actualWithStructuralCore();
+    const missingId = 'daoyuan.character.added_after_install';
+    const partial: LocalPreviewActualStateV1 = {
+      ...baseline,
+      components: baseline.components.filter(({ required }) => required),
+      availableComponents: baseline.availableComponents.map((component) => component.id !== PEACH_COMPONENT_ID
+        ? component : { ...component, entries: [...component.entries, {
+          ...component.entries[0]!, entryId: missingId, enabled: null, effectiveEnabled: null,
+          bindingStatus: 'unmatched',
+        }] }),
+    };
+    const selected = await executeLocalPreviewProposalActionV1(createLocalPreviewProposalStateV1(partial), {
+      actionId: 'select-partial-component',
+      action: { kind: 'select-component', componentId: PEACH_COMPONENT_ID },
+      ...resolvedPorts([], [
+        { componentId: 'daoyuan.core', version: '5.3.0' },
+        { componentId: PEACH_COMPONENT_ID, version: '5.3.0' },
+      ]),
+    });
+    expect(selected.resolution.status).toBe('resolved');
+    expect(selected.components.find(({ id }) => id === PEACH_COMPONENT_ID)?.entries).toEqual([
+      expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true, editable: true }),
+      expect.objectContaining({ entryId: missingId, enabled: null, editable: false }),
+    ]);
+    expect(() => applyLocalPreviewDirectSwitchActionV1(selected, {
+      actionId: 'do-not-write-missing-member',
+      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: PEACH_COMPONENT_ID },
+        entryId: missingId, enabled: true },
+    })).toThrow(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
+    const removed = await executeLocalPreviewProposalActionV1(selected, {
+      actionId: 'remove-partial-component',
+      action: { kind: 'set-component-selection', componentId: PEACH_COMPONENT_ID, selected: false },
+      ...resolvedPorts([], [{ componentId: 'daoyuan.core', version: '5.3.0' }]),
+    });
+    expect(removed.resolution.status).toBe('resolved');
+    expect(removed.components.map(({ id }) => id)).toEqual(['daoyuan.core']);
+  });
+
   it('changes runtime activation without invoking installation resolution', () => {
     const resolve = vi.fn();
     const before = createLocalPreviewProposalStateV1(actualWithStructuralCore());

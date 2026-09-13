@@ -350,8 +350,9 @@ daoyuan.聚宝乾坤
 - 条目摘要：已激活组件按成员条目的有效开关派生为 `enabled`、`mixed`、`disabled` 或 `unknown`；它只描述运行状态。
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
 - 构图：`proposal.components` 是组件选择事实，`proposal.packages` 是 Package 安装事实。只有拟议 membership 中的节点进入依赖、冲突和加载图；组件成员即使全部停用，只要 owner 仍在 membership 中就继续满足依赖。`actual` 只提供真实 before 对照；actual-only 普通组件表示将停用，actual-only package 表示将物理卸载，proposal-only 节点按类型表示准备激活组件或准备安装 Package。
-- 物理可寻址性：普通 source-backed 组件只有在全部受评审成员可安全定位且开关可观测时才可被停用或激活；物理 locator 证明可操作性，不再单独证明逻辑 membership。零成员 `daoyuan.core` 由精确 CardManifest 身份确认为必选激活根。
-- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 shipped strict v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目；当前 writer/reader 均支持 v1。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；同一 coreVersion 的 Manifest hash 变化时保留已有组件选择，并补入当前有启用条目的可寻址组件，条目开关沿用实际值，避免重新分类导致停用或恢复默认；coreVersion 变化时普通可选组件从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
+- 物理可寻址性按条目判断：普通组件有可安全定位且开关可观测的成员时即可操作这些成员；新增但本地没有匹配候选的成员保留诊断，不恢复默认、不生成写入。重复候选、定位矛盾或已有条目的开关不可读仍不能当作缺失跳过，否则会把仍在运行的内容误报为已停用。零成员组件和必选根可参与逻辑选择，角色池实现组仍使用下述整体定位规则。
+- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 shipped strict v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目；当前 writer/reader 均支持 v1。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；同一 coreVersion 的 Manifest hash 变化时保留仍可用的已有选择，并补入当前有启用条目的组件，条目开关沿用实际值，避免重新分类导致停用或恢复默认。退役、改名、合并后消失的 ID 和已变成必选的 ID 不再阻断，必选状态以当前 Manifest 为准；coreVersion 变化时普通可选组件从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
+- 更新后的应用：停用普通 owner 只停用可安全定位的条目。非空但全部成员确实缺失的普通可选组件不继承旧选择，也不作为可激活依赖；不能靠选择记录伪造物理内容。成功 apply 沿用现有 sidecar v1 写入当前有效选择，不新增映射表、迁移版本或后台写回。
 - 实现组例外：角色池 Legacy/Workshop 两个 implementation candidates 不进入普通组件 sidecar。只要八个物理 locator 唯一且可观测，整组正文即使 modified、mixed 或 custom 也归到内容最接近的受评审 carrier；距离相同稳定选择 Legacy。只有 locator 缺失、重复、矛盾或状态不可观测才不可应用。
 - 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有两个独立的 shipped strict v1 schema；它不进入 Neon、Redis、浏览器存储或服务端 session，却会持久留在 Tavern。当前 reader 分别支持各自 v1；不补回从未发布的旧 package ledger / sidecar 形状，后续版本必须迁移仍可到达的 v1 bytes。
 - 冲突：所有已激活组件都参与依赖与冲突解析；`mixed` 或 `disabled` 都不能绕过组件级关系。
