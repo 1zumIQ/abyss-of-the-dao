@@ -104,7 +104,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
     workshopOrigin: 'https://workshop.example',
     host: {
       target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null,
-      pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+      pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       ...hostOverrides,
     },
     directoryClient: {
@@ -131,7 +131,7 @@ describe('character creator secondary preset pages', () => {
       workshopOrigin: 'https://workshop.example',
       host: {
         target: null, initialDraft: null, initialError: null,
-        pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+        pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       },
       directoryClient: {
         getSnapshot: () => state,
@@ -169,7 +169,7 @@ describe('character creator secondary preset pages', () => {
       workshopOrigin: 'https://workshop.example',
       host: {
         target: null, initialDraft: null, initialError: null,
-        pending: () => null, subscribe: () => () => undefined, legacyPresets: () => ({ presets: [], warning: null }),
+        pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
       },
       directoryClient: {
         getSnapshot: () => ({ status: 'idle' as const, directory: null, error: null }),

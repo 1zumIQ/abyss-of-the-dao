@@ -4,7 +4,7 @@ import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/cata
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern-read-limits';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-http';
-import { jsonObjectSchema, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
+import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import { openingMemoryJsonSchema } from './memory-json';
 
 const functionSchema = z.custom<(...args: unknown[]) => unknown>((value) => typeof value === 'function');
@@ -125,6 +125,31 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
   };
   return {
     sourceWindow, identifyTarget: identity, capture, readChat, readWorldbook,
+    completedOpening: () => {
+      const message = z.array(z.unknown()).parse(getContext().chat)[0];
+      const memory = openingMemoryJsonSchema.safeParse(message);
+      const parsed = openingMessageSchema.safeParse(memory.success ? memory.data : undefined);
+      const completion = openingCompletionCodec.safeDecode(parsed.success ? parsed.data.extra?.[OPENING_OWNERSHIP_KEY] : undefined);
+      return completion.success ? completion.data.data : null;
+    },
+    unbindOpeningWorldbook: async (name: string): Promise<void> => {
+      const context = getContext();
+      if (recordSchema.parse(context.chatMetadata).world_info === name) {
+        await helper('setChatLorebook', null);
+        await functionSchema.parse(context.saveChat).call(context);
+      }
+      // Inspect bindings only, never load the other books' contents.
+      const globalBooks = z.array(z.string()).parse(helper('getGlobalWorldbookNames'));
+      if (globalBooks.includes(name)) await helper('rebindGlobalWorldbooks', globalBooks.filter((book) => book !== name));
+      const characterBooks = z.object({ primary: z.string().nullable(), additional: z.array(z.string()) })
+        .parse(helper('getCharWorldbookNames', 'current'));
+      if (characterBooks.primary === name || characterBooks.additional.includes(name)) {
+        await helper('rebindCharWorldbooks', 'current', {
+          primary: characterBooks.primary === name ? null : characterBooks.primary,
+          additional: characterBooks.additional.filter((book) => book !== name),
+        });
+      }
+    },
     generate: async (attemptId: string, userInput: string, setting: string): Promise<string> => z.string().parse(await helper('generate', {
       preset_name: 'in_use', generation_id: attemptId, overrides: { chat_history: { prompts: [] } },
       user_input: userInput, injects: [{ position: 'in_chat', depth: 0, role: 'system', content: setting, should_scan: false }],
@@ -139,7 +164,6 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       // worldinfo_updated event. A separate HTTP read still proves persistence.
       await functionSchema.parse(context.saveWorldInfo).call(context, name, worldbook, true);
     },
-    bindWorldbook: async (name: string): Promise<void> => { await helper('rebindChatWorldbook', 'current', name); },
     setMessage: async (target: OpeningTarget, message: OpeningMessage): Promise<void> => {
       if (canonicalizeJson(capture().target) !== canonicalizeJson(target)) throw new Error('当前聊天目标已改变。');
       const chat = z.custom<unknown[]>(Array.isArray).parse(getContext().chat);
