@@ -194,12 +194,13 @@ for (const version of OPENING_CORE_VERSIONS) {
         daoyuanOpening: object.parse(message.extra).daoyuanOpening,
       } });
       expect(message.extra).toEqual({ ...object.parse(baselineChat[1]?.extra), daoyuanOpening: expect.objectContaining({ schemaVersion: 1 }) });
-      expect(metadata.world_info).not.toBe(fixture.sharedWorldbook);
+      expect(metadata.world_info).toBe(fixture.sharedWorldbook);
       const source = await post(page.request, '/api/worldinfo/get', { name: fixture.sharedWorldbook });
       expect(source).toEqual(JSON.parse(await readFile(path.join(fixture.root, 'shared-baseline.json'), 'utf8')));
-      const privateBook = object.parse(await post(page.request, '/api/worldinfo/get', { name: metadata.world_info }));
+      const completion = object.parse(object.parse(object.parse(message.extra).daoyuanOpening).data);
+      const privateBook = object.parse(await post(page.request, '/api/worldinfo/get', { name: z.string().parse(completion.worldbookName) }));
       const entries = z.record(z.string(), object).parse(privateBook.entries);
-      expect(entries['9']).toEqual(z.record(z.string(), object).parse(object.parse(source).entries)['9']);
+      expect(entries['9']).toBeUndefined();
       const own = Object.values(entries).filter((entry) => entry.comment === '青禾-人物设定');
       expect(own).toHaveLength(1); expect(own[0]?.content).toContain('山门前的游方散修');
       expect(await readFile(path.join(fixture.data, 'default-user/chats', descriptor.avatar.replace(/\.png$/u, ''), 'opening-control.jsonl'), 'utf8')).toBe(beforeControl);

@@ -60,7 +60,7 @@ real helper and Tavern backend APIs.
 The fixture and matrix both use `OPENING_CORE_VERSIONS`; every supported version
 gets fixed and generated opening cases (currently v5.2, v5.3, v5.4 and v5.4.2). Each case uses the
 actual compiled Regex and visible editor controls, independently reads
-`/api/chats/get` and `/api/worldinfo/get`, verifies source-book and control-chat
+`/api/chats/get` and `/api/worldinfo/get`, verifies the reference book through its completion marker, unchanged chat binding, source-book and control-chat
 preservation, waits for the native chat refresh, checks the active chat identity,
 and reads the completion marker again after refresh. It saves creator profile,
 overview and completed-chat screenshots plus initial and final service readbacks.

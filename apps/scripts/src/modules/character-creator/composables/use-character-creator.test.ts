@@ -16,7 +16,7 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: strin
     initialDraft, initialError,
     saveDraft: vi.fn(), start: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), retryWithNewWorldbook: vi.fn(async () => undefined),
     pending: () => null, rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
-    reloadDraft: vi.fn(() => initialDraft), legacyPresets: () => ({ presets: [], warning: null }),
+    reloadDraft: vi.fn(() => initialDraft), maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
     subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
   };
   const directory: OpeningDirectoryV1 = { schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } };

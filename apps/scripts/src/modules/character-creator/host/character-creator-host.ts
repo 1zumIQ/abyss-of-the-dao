@@ -11,6 +11,7 @@ import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
 import { createOpeningStatData, isUnstartedMvu } from './initial-state';
 import { createOpeningSettingEntries } from './opening-setting';
+import { convertLegacyOpeningSetting, convertLegacyOpeningWorldbook } from './legacy-worldbook';
 import {
   canSaveOpeningRenderState, createTavernOpeningAdapter, messageValues, worldbookSchema,
   type OpeningCapture, type OpeningMessage, type OpeningWorldbook, type TavernOpeningAdapter,
@@ -79,12 +80,10 @@ function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boole
   });
 }
 
-function createOwnedWorldbook(pending: OpeningPending, source: OpeningWorldbook): OpeningWorldbook {
-  const entries = { ...source.entries };
-  const used = new Set(Object.values(entries).map((entry) => entry.uid));
-  let uid = 0;
-  for (const setting of pending.settingEntries) {
-    while (used.has(uid) || Object.hasOwn(entries, String(uid))) uid += 1;
+function createOwnedWorldbook(pending: OpeningPending): OpeningWorldbook {
+  const entries: OpeningWorldbook['entries'] = {};
+  const settings = pending.settingEntries.flatMap((entry) => convertLegacyOpeningSetting(entry.content) ?? [entry]);
+  for (const [uid, setting] of settings.entries()) {
     entries[String(uid)] = {
       uid, displayIndex: Object.keys(entries).length, ...setting,
       disable: false, constant: true, vectorized: false, selective: false,
@@ -93,10 +92,9 @@ function createOwnedWorldbook(pending: OpeningPending, source: OpeningWorldbook)
       useProbability: true, probability: 100, excludeRecursion: true, preventRecursion: true,
       delayUntilRecursion: false, sticky: null, cooldown: null, delay: null,
     };
-    uid += 1;
   }
-  return worldbookSchema.parse({ ...source, entries,
-    extra: { ...jsonObjectSchema.parse(source.extra ?? {}), [OPENING_OWNERSHIP_KEY]: openingWorldbookReceiptCodec.encode({
+  return worldbookSchema.parse({ entries,
+    extra: { [OPENING_OWNERSHIP_KEY]: openingWorldbookReceiptCodec.encode({
       attemptId: pending.attemptId, avatar: pending.target.avatar, chatId: pending.target.chatId,
     }) },
   });
@@ -104,7 +102,10 @@ function createOwnedWorldbook(pending: OpeningPending, source: OpeningWorldbook)
 
 /** Real entrypoint; the session also accepts a boundary adapter for contract tests. */
 export async function createCharacterCreatorHost(frameWindow: Window) {
-  return createCharacterCreatorSession(await createTavernOpeningAdapter(frameWindow), frameWindow);
+  const adapter = await createTavernOpeningAdapter(frameWindow);
+  const host = createCharacterCreatorSession(adapter, frameWindow);
+  await host.maintainCompletedOpening();
+  return host;
 }
 
 export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, frameWindow: Window) {
@@ -205,6 +206,21 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       throw new Error('目标聊天消息已被外部修改，请保留当前记录并检查。');
     }
   };
+  // Best-effort migration is limited to the exact book referenced by this chat.
+  // Deleted, unfamiliar or unavailable books must not block opening/recovery.
+  const maintainBook = async (name: string, existing?: OpeningWorldbook) => {
+    try { await bounded(() => adapter.unbindOpeningWorldbook(name)); }
+    catch { console.warn('开局说明书解绑未完成，下次恢复时重试。'); }
+    try {
+      const actual = existing ?? await bounded((signal) => adapter.readWorldbook(name, signal));
+      if (!actual) return;
+      const result = convertLegacyOpeningWorldbook(actual);
+      if (!result.converted) return;
+      await bounded(() => adapter.writeWorldbook(name, result.worldbook));
+      const saved = await bounded((signal) => adapter.readWorldbook(name, signal));
+      if (!jsonEqual(saved, result.worldbook)) console.warn('旧开局说明书转换保存待确认。');
+    } catch { /* Keep the old book usable; conversion is not a submission gate. */ }
+  };
   const finish = async (pending: OpeningPending, reload = true) => {
     save({ values: pending.values, step: currentDraft?.step ?? 4, pending: null });
     emit({ type: 'progress', message: reload ? '开局已保存，正在刷新聊天。' : '开局已保存，恢复记录已清理。' });
@@ -224,7 +240,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     // Once present in the persisted target, never initialize it again: native
     // MVU may already have added its status bar or changed that message's state.
     if (hasOwnCompletion(server.message, pending)) {
-      // The user owns the book after submission, including edits, deletion and rebinding.
+      await maintainBook(pending.worldbookName);
       await finish(pending, false); return;
     }
     const write = { pending, message: createCommittedMessage(pending) };
@@ -236,11 +252,9 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     assertCurrent();
     let actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
     requireBaseline(write, server); requireBaseline(write, adapter.capture());
-    emit({ type: 'progress', message: '正在保存当前聊天的开局设定。' });
+    emit({ type: 'progress', message: '正在保存开局说明世界书。' });
     if (!actual) {
-      const source = pending.baseline.worldbookName
-        ? await bounded((signal) => adapter.readWorldbook(pending.baseline.worldbookName!, signal)) : null;
-      const desired = createOwnedWorldbook(pending, source ?? { entries: {} });
+      const desired = createOwnedWorldbook(pending);
       await bounded(() => adapter.createEmptyWorldbook(pending.worldbookName));
       // Creation and content persistence are two distinct writes. An interruption
       // here leaves an unowned object; retries must select a new attempt/name.
@@ -252,19 +266,12 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       && server.worldbookName !== pending.worldbookName && adapter.capture().worldbookName !== pending.worldbookName) {
       throw new Error('目标世界书尚未确认写入，请换世界书重试。');
     }
+    await maintainBook(pending.worldbookName, actual);
     requireBaseline(write, adapter.capture());
-    const shouldBind = adapter.capture().worldbookName === pending.baseline.worldbookName;
-    if (shouldBind) {
-      try { await bounded(() => adapter.bindWorldbook(pending.worldbookName)); }
-      catch { assertCurrent(); }
-    }
-    // saveMetadata can return without proving the chat write. Flush through the
-    // host's save lock, then read only the frozen file using its complete identity.
-    try { await bounded(() => adapter.saveChat()); }
-    catch { assertCurrent(); }
+    // The book is reference material; never bind or activate it automatically.
+    // Recheck the server after book I/O before replacing the initial message.
     server = await bounded((signal) => adapter.readChat(pending.target, signal));
     requireBaseline(write, server);
-    if (shouldBind && server.worldbookName === pending.baseline.worldbookName) throw new Error('聊天世界书绑定保存结果待确认，请重试。');
     requireBaseline(write, adapter.capture());
     emit({ type: 'progress', message: '正在保存首轮并检查服务端结果。' });
     try {
@@ -283,6 +290,12 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
 
   return {
     target, initialDraft, initialError,
+    maintainCompletedOpening: async (): Promise<void> => {
+      if (!target || initialError || currentDraft?.pending) return;
+      const completion = adapter.completedOpening();
+      if (!completion || completion.worldbookName !== `道渊开局 · ${completion.attemptId}`) return;
+      await single(() => maintainBook(completion.worldbookName));
+    },
     saveDraft(values: OpeningDraft, step: number): void {
       if (currentDraft?.pending) throw new Error('已有待提交开局，请先完成同一份首轮。');
       save({ values: openingDraftSchema.parse(values), step, pending: null });
