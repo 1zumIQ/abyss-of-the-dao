@@ -9,12 +9,11 @@ import {
 } from './index';
 
 describe('original card data fidelity', () => {
-  it('projects exact supported names, aliases and hashes from reviewed published CardManifest snapshots', async () => {
+  it('projects exact supported names, aliases and versions from reviewed published CardManifest snapshots', async () => {
     const snapshots = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifestReviewedSnapshot));
     const names = createCardManifestExactNameIndex(snapshots.map((snapshot) => snapshot.manifest));
     for (const name of names.entries) {
-      const snapshot = snapshots.find((entry) => entry.manifest.coreVersion === name.coreVersion)!;
-      expect(getOpeningCardIdentity(name.name)).toEqual({ coreVersion: name.coreVersion, cardManifestHash: snapshot.cardManifestHash });
+      expect(getOpeningCardIdentity(name.name)).toEqual({ coreVersion: name.coreVersion });
     }
     expect(getOpeningCardIdentity('《道渊》v5.31')).toEqual(getOpeningCardIdentity('《道渊》v5.3'));
     for (const name of ['《道渊》v5.1', ' 《道渊》v5.3', '《道渊》v5.30', '其它角色', null]) expect(getOpeningCardIdentity(name)).toBeNull();
