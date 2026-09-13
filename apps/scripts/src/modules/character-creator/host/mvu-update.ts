@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { jsonObjectSchema, openingMvuResultSchema } from '../persistence/contracts';
+
+type JsonObject = z.infer<typeof jsonObjectSchema>;
+type JsonValue = z.infer<ReturnType<typeof z.json>>;
+export type OpeningMvuCommand = { type: 'set'; full_match: string; args: [string, string]; reason: string };
+export type ValidateOpeningMvu = (variables: JsonObject, commands: OpeningMvuCommand[]) => Promise<void>;
+const equal = (a: JsonValue, b: JsonValue) => canonicalizeJson(a) === canonicalizeJson(b);
+const object = (value: unknown): JsonObject | undefined => {
+  const parsed = jsonObjectSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+};
+const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
+  path.reduce<JsonValue | undefined>((value, key) => object(value)?.[key], data);
+
+/** Same paths only. Native MVU Zod validates copies; no live message is changed here. */
+export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu) {
+  const variables = jsonObjectSchema.parse(input);
+  const parsed = jsonObjectSchema.safeParse(variables.stat_data);
+  if (!parsed.success) throw new Error('当前开场的 MVU 变量尚未初始化，请检查 MVU 和变量脚本后重试。');
+  const statData = parsed.data;
+  const skipped: string[] = [];
+  const skip = (path: string[], reason: string) => { skipped.push(`${path.join('.')}：${reason}，已跳过变量写入。`); };
+
+  async function apply(path: string[], value: JsonValue, newEntry = false) {
+    const parent = path.slice(0, -1).reduce<JsonObject | undefined>((data, key) => data && object(data[key]), statData);
+    const key = path.at(-1)!;
+    if (!parent || (!newEntry && !Object.hasOwn(parent, key))) { skip(path, '当前变量没有此字段'); return; }
+    const old = read(statData, path);
+    if (old !== undefined && (typeof old !== typeof value || Array.isArray(old) !== Array.isArray(value)
+      || (old === null) !== (value === null))) { skip(path, '当前字段类型不匹配'); return; }
+    if (old !== undefined && equal(old, value)) return;
+    const candidate = jsonObjectSchema.parse({ ...variables, stat_data: statData });
+    // Bracket paths preserve literal names containing dots, brackets or quotes.
+    const commandPath = path.map((part) => `[${JSON.stringify(part)}]`).join('');
+    const commands: OpeningMvuCommand[] = [{ type: 'set', full_match: `开局设定 ${path.join('.')}`,
+      args: [commandPath, JSON.stringify(value)], reason: '开局人物设定' }];
+    await validate(candidate, commands);
+    const accepted = object(candidate.stat_data);
+    const result = accepted && read(accepted, path);
+    if (commands.length || result === undefined) { skip(path, '未通过当前 MVU Schema 校验'); return; }
+    if (newEntry) {
+      if (!object(result)) { skip(path, '当前 MVU Schema 未接受该类型'); return; }
+    } else if (!equal(result, value)) {
+      // Zod catch/coercion must not silently replace the user's requested value.
+      skip(path, '当前 MVU Schema 未接受该值'); return;
+    }
+    set(path, result);
+  }
+
+  function set(path: string[], value: JsonValue) {
+    let parent = statData;
+    for (const key of path.slice(0, -1)) {
+      const child = jsonObjectSchema.parse(parent[key]);
+      parent[key] = child; parent = child;
+    }
+    Object.defineProperty(parent, path.at(-1)!, { value, enumerable: true, writable: true, configurable: true });
+  }
+
+  const p = draft.protagonist;
+  for (const [key, value] of Object.entries({ 姓名: p.name, 性别: p.gender, 容貌: p.appearance,
+    境界: p.realm, 灵根: getOpeningEffectiveSpiritRoot(draft) })) {
+    if (value) await apply(['主角', key], value);
+  }
+  async function entry(path: string[], fields: Record<string, JsonValue | undefined>) {
+    if (read(statData, path) === undefined) {
+      // Let the actual schema create a new named record's defaults. We do not
+      // invent an extension's shape or fill absent properties ourselves.
+      await apply(path, {}, true);
+      if (read(statData, path) === undefined) return;
+    }
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined && value !== '') await apply([...path, key], value);
+    }
+  }
+  for (const technique of p.techniques) {
+    await entry(['主角', '功法', technique.name], {
+      描述: technique.description, 类型: technique.type, 境界: technique.realm, 熟练度: technique.proficiency,
+    });
+  }
+  for (const fortune of getOpeningEffectiveFortunes(draft)) {
+    await entry(['主角', '气运', fortune.name], { 效果: fortune.description });
+  }
+  for (const companion of draft.companions) {
+    await entry(['道侣', companion.name], {
+      性别: companion.gender, 种族: companion.race, 境界: companion.realm,
+      性格: companion.personality, 外观: companion.appearance,
+      神通: companion.abilities, 背景: companion.backstory,
+    });
+  }
+  return openingMvuResultSchema.parse({ statData, skipped });
+}

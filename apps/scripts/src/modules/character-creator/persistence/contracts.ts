@@ -35,29 +35,40 @@ const openingPendingSchemaV1 = z.object({
   '原世界书快照不完整');
 export const openingSettingEntrySchema = z.object({ comment: z.string().min(1), content: z.string().min(1) });
 export type OpeningSettingEntry = z.infer<typeof openingSettingEntrySchema>;
-export const openingPendingSchema = z.object({
+const openingPendingSchemaV2 = z.object({
   ...openingPendingSchemaV1.shape,
   target: openingTargetSchema,
   baseline: z.object({ message: openingMessageSchema, worldbookName: z.string().nullable() }),
   settingEntries: z.array(openingSettingEntrySchema).min(1),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, '待提交世界书身份不一致');
+export const openingMvuResultSchema = z.object({ statData: jsonObjectSchema, skipped: z.array(z.string()) });
+export const openingPendingSchema = openingPendingSchemaV2.extend({
+  // null retains the shipped v1/v2 replacement semantics when recovering old attempts.
+  mvu: openingMvuResultSchema.nullable(),
+});
 export type OpeningPending = z.infer<typeof openingPendingSchema>;
 const openingChatDraftSchemaV1 = z.object({
   values: openingDraftSchema, step: z.number().int().min(0).max(4),
   pending: openingPendingSchemaV1.nullable().default(null),
+});
+const openingChatDraftSchemaV2 = openingChatDraftSchemaV1.extend({
+  pending: openingPendingSchemaV2.nullable().default(null),
 });
 export const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchema.nullable().default(null),
 });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
 export const openingChatDraftCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2, dataSchema: openingChatDraftSchema,
+  schemaVersion: 3, dataSchema: openingChatDraftSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(1, openingChatDraftSchemaV1),
-    createEnvelopeSchema(2, openingChatDraftSchema),
+    createEnvelopeSchema(2, openingChatDraftSchemaV2),
+    createEnvelopeSchema(3, openingChatDraftSchema),
   ]),
   migrate: (stored): OpeningChatDraft => {
-    if (stored.schemaVersion === 2) return stored.data;
+    if (stored.schemaVersion === 3) return stored.data;
+    if (stored.schemaVersion === 2) return { ...stored.data,
+      pending: stored.data.pending ? { ...stored.data.pending, mvu: null } : null };
     if (!stored.data.pending) return { ...stored.data, pending: null };
     const pending = stored.data.pending;
     const draft = pending.values;
@@ -68,7 +79,7 @@ export const openingChatDraftCodec = createVersionedEnvelopeCodec({
         fortunes: getOpeningEffectiveFortunes(draft) },
       companions: draft.companions,
     })}`;
-    return { ...stored.data, pending: { ...pending, settingEntries: [{ comment: '开局设定', content: settingText }] } };
+    return { ...stored.data, pending: { ...pending, mvu: null, settingEntries: [{ comment: '开局设定', content: settingText }] } };
   },
 });
 export const OPENING_OWNERSHIP_KEY = 'daoyuanOpening';
