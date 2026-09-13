@@ -5163,6 +5163,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui.client', to: 'catalog.modal.portrait-controls' },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
   { from: 'workshop.registry.ui.client', to: 'ui.dialog' },
+  { from: 'workshop.registry.ui.client', to: 'ui.button' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },
   { from: 'workshop.registry.ui.client', to: 'ui.window-virtualizer' },
   { from: 'workshop.registry.ui.client', to: 'workshop.client-data' },
