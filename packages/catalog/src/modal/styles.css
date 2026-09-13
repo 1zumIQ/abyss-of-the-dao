@@ -488,6 +488,14 @@
   gap: 1rem;
 }
 
+.c-modal-entry:not(.c-modal-entry--media) .c-modal-entry__content {
+  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+}
+
+.c-modal-entry:not(.c-modal-entry--media) .c-modal-frame__controls {
+  inset-block-start: clamp(1.25rem, 3vw, 2rem);
+}
+
 .c-modal-entry__summary-actions {
   display: flex;
   flex: 0 0 auto;

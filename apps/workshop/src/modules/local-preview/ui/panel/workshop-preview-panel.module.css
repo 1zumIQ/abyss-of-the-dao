@@ -1,4 +1,5 @@
 .dock {
+  --preview-graph-block-size: clamp(16rem, 40dvh, 26rem);
   position: fixed;
   z-index: 18;
   inset-inline-end: var(--workshop-gutter);
@@ -27,7 +28,7 @@
 
 .dock[data-expanded="true"] {
   width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
-  height: min(44rem, calc(100dvh - 5.25rem));
+  height: min(calc(var(--preview-graph-block-size) + 15rem), calc(100dvh - 5.25rem));
 }
 
 .dockHead {
