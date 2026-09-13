@@ -42,6 +42,7 @@ interface CharacterCardProps {
   onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   routeTarget?: CharacterCardRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
   portraitPreferences?: PortraitPreferences;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
@@ -67,11 +68,13 @@ function CharacterCardComponent({
   onToggleFavorite,
   onOpen,
   onRouteIntent,
-  routeTarget,
+  routeTarget: providedRouteTarget,
+  getRouteTarget,
   portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
   deferImage = false,
   imageLoading = 'lazy',
 }: CharacterCardProps) {
+  const routeTarget = providedRouteTarget ?? getRouteTarget?.(character);
   const portraitVariant = galleryPreferredPortraitVariant(character, portraitPreferences);
   const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
   const affiliation = character.affiliation || '宗门/势力未知';

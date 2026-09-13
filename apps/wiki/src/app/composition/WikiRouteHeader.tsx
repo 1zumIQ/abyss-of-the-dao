@@ -3,9 +3,8 @@
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { ArrowUpRight, BookOpen, History, Menu, Search, Sparkles, Store, Users } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
-import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
+import { type ReactNode } from 'react';
+import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
@@ -32,7 +31,7 @@ type BreadcrumbEntry = {
 
 export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderProps) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
   const breadcrumbs = buildBreadcrumbs(version, section, pathname ?? '');
   const mainNavigationItems = [
@@ -74,7 +73,7 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
       <Topbar>
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? '展开目录侧栏' : '收起目录侧栏'}
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
-          onClick={() => animateGridReflow(() => flushSync(() => setCollapsed((value) => !value)))}><Menu aria-hidden="true" /></button> : null}
+          onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
         <a href="/" className="c-topbar__brand">道渊 <em>WIKI</em></a>
         <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
           <nav aria-label="道渊 WIKI 主导航">

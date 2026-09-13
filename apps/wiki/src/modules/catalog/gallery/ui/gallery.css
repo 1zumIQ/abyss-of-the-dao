@@ -1115,10 +1115,18 @@
   will-change: transform;
 }
 
+/* Stable card hosts keep images and controls mounted when row membership changes. */
+.c-character-virtual-grid__item,
+.c-character-virtual-grid__featured-group.c-character-virtual-grid__featured-group--virtual {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
 .c-character-virtual-grid__row-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--virtual-grid-columns), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--virtual-grid-columns), var(--virtual-card-width, minmax(0, 1fr)));
   gap: var(--character-grid-gap);
 }
 
@@ -1202,6 +1210,7 @@
 }
 
 .c-character-card {
+  transform-origin: top left;
   --character-card-action-inline-shift: -0.25rem;
   --character-card-applause-inline-end: calc(0.5rem + var(--character-card-action-inline-shift));
   --character-card-favorite-inline-center: calc(1.4375rem + var(--character-card-action-inline-shift));
