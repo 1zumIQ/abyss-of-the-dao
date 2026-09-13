@@ -430,7 +430,6 @@ function builtinRegexImplementationChanges(
         || member.currentContent === null
         || typeof targetEntry?.enabled !== 'boolean'
         || projection.locator.sourceId !== sourceDefinition.sourceBinding.sourceId
-        || projection.locator.sourceName !== sourceDefinition.sourceBinding.sourceName
         || packageRegexIds.has(projection.locator.sourceId)
       ) {
         throw new TypeError('Workshop Tavern Regex replacement member is not exact');
@@ -578,7 +577,6 @@ function createBuiltinCardChanges(
           || observable?.kind !== 'regex'
           || !source
           || projection.locator.sourceId !== definition.sourceBinding.sourceId
-          || projection.locator.sourceName !== definition.sourceBinding.sourceName
           || installedPhysicalRegexIds.has(projection.locator.sourceId)
           || sourceIds.has(source.sourceId)
         ) {

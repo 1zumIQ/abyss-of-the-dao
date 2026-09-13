@@ -28,6 +28,8 @@ import {
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
+  workshopTavernCapturedComponentSelectionSchemaV1,
+  workshopTavernComponentSelectionStateSchemaV1,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernObservedRegexSchemaV1,
@@ -100,6 +102,33 @@ const emptySourceTargetPlan = {
 } as const;
 
 describe('Workshop Tavern protocol codecs', () => {
+  it('normalizes component ID sets identically in state, captured records and both plan sides', () => {
+    const input = { ...emptyComponentSelection, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'] };
+    const before = JSON.stringify(input);
+    const expected = ['daoyuan.a', 'daoyuan.b'];
+    const state = workshopTavernComponentSelectionStateSchemaV1.parse(input);
+    const captured = workshopTavernCapturedComponentSelectionSchemaV1.parse({ ...input,
+      kind: 'component-selection', installationId: '123e4567-e89b-42d3-a456-426614174000', revision: 1,
+      planHash: 'a'.repeat(64),
+    });
+    const plan = workshopTavernApplyPlanSchemaV1.parse({ ...emptySourceTargetPlan,
+      source: { ...emptySourceTargetPlan.source, componentSelection: input },
+      target: { ...emptySourceTargetPlan.target, componentSelection: input },
+    });
+    expect(state.selectedComponentIds).toEqual(expected);
+    expect(captured.selectedComponentIds).toEqual(expected);
+    expect(plan.source.componentSelection).toEqual(state);
+    expect(plan.target.componentSelection).toEqual(state);
+    expect(workshopTavernComponentSelectionStateSchemaV1.parse(state)).toEqual(state);
+    expect(JSON.stringify(input)).toBe(before);
+  });
+
+  it('checks component ID validity and input limits before set normalization', () => {
+    for (const selectedComponentIds of [['invalid'], Array(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages + 1).fill('daoyuan.a')]) {
+      expect(workshopTavernComponentSelectionStateSchemaV1.safeParse({ ...emptyComponentSelection, selectedComponentIds }).success).toBe(false);
+    }
+  });
+
   it('round-trips current declarative messages', () => {
     const encoded = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,

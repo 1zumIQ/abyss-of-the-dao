@@ -352,7 +352,7 @@ daoyuan.聚宝乾坤
 - 构图：`proposal.components` 是组件选择事实，`proposal.packages` 是 Package 安装事实。只有拟议 membership 中的节点进入依赖、冲突和加载图；组件成员即使全部停用，只要 owner 仍在 membership 中就继续满足依赖。`actual` 只提供真实 before 对照；actual-only 普通组件表示将停用，actual-only package 表示将物理卸载，proposal-only 节点按类型表示准备激活组件或准备安装 Package。
 - 物理可寻址性按条目判断：普通组件有可安全定位且开关可观测的成员时即可操作这些成员；新增但本地没有匹配候选的成员保留诊断，不恢复默认、不生成写入。重复候选、定位矛盾或已有条目的开关不可读仍不能当作缺失跳过，否则会把仍在运行的内容误报为已停用。零成员组件和必选根可参与逻辑选择，角色池实现组仍使用下述整体定位规则。
 - 普通组件身份由 `CardComponent.id + coreVersion` 唯一确定；`cardManifestHash` 不参与身份比较或选择决策。Scripts 继续在既有 v1 sidecar 中保存普通可选组件 ID。同一 coreVersion 下，读取时合并当前可定位且有启用成员的组件与仍有效的历史选择，保留原生编辑、重新分类后的物理开关，以及旧选择中已选但全关闭的组件。退役 ID 被忽略，必选状态按当前 Manifest；此过程不依赖 hash 是否变化。显式停用仍通过原子 apply 关闭安全成员并移除选择，因此下次读取不会自行加回；用户随后在 Tavern 原生启用条目时，会重新识别其当前组件。不同 coreVersion 保留现有从必选根重新求解规则。
-- 旧格式兼容：有效 v1 sidecar 原样读取，snapshot/apply plan 继续携带 `cardManifestHash` 供旧解码器接受；新 source selection 比较只使用 null 状态、coreVersion 和组件 ID 集合。仅 hash 损坏的已知 v1 记录可在持久读取边界恢复，其它身份／事务字段仍须有效。恢复时 hash 使用全零 SHA-256 格式的保留占位值，表示内容未知，不是实际摘要，也不用于选择；读取不写回，成功 apply 沿用现有 writer；普通 proposal 使用当前 Manifest 元数据，只卸载保留来源元数据／占位值。未知未来 schema 不回退。
+- 旧格式兼容：规范的 v1 sidecar 原样读取，历史 ID 数组在共享字段 schema 内排序、去重，snapshot/apply plan 继续携带 `cardManifestHash` 供旧解码器接受；新 source selection 比较只使用 null 状态、coreVersion 和组件 ID 集合。仅 hash 损坏的已知 v1 记录可在持久读取边界恢复，其它身份／事务字段仍须有效。恢复时 hash 使用全零 SHA-256 格式的保留占位值，表示内容未知，不是实际摘要，也不用于选择；读取不写回，成功 apply 沿用现有 writer；普通 proposal 使用当前 Manifest 元数据，只卸载保留来源元数据／占位值。未知未来 schema 不回退。
 - 更新后的应用：停用普通 owner 只停用可安全定位的条目。非空但全部成员确实缺失的普通可选组件不继承旧选择，也不作为可激活依赖；不能靠选择记录伪造物理内容。成功 apply 沿用现有 sidecar v1 写入当前有效选择，不新增映射表、迁移版本或后台写回。
 - 实现组例外：角色池 Legacy/Workshop 两个 implementation candidates 不进入普通组件 sidecar。只要八个物理 locator 唯一且可观测，整组正文即使 modified、mixed 或 custom 也归到内容最接近的受评审 carrier；距离相同稳定选择 Legacy。只有 locator 缺失、重复、矛盾或状态不可观测才不可应用。
 - 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有两个独立的 shipped strict v1 schema；它不进入 Neon、Redis、浏览器存储或服务端 session，却会持久留在 Tavern。当前 reader 分别支持各自 v1；不补回从未发布的旧 package ledger / sidecar 形状，后续版本必须迁移仍可到达的 v1 bytes。
@@ -552,13 +552,13 @@ type SourceImage = {
 ### D24：SourceBinding 容忍正文修改但拒绝模糊定位
 
 - 状态：已确认
-- Worldbook：在已确定 Manifest 内，仅在当前主世界书中按该版本 binding 的源数字 `id` 收集候选。该 ID 恰好对应一个条目，且本地 `comment` 首行严格等于官方完整标题时才建立稳定候选；UID 唯一性先于名称过滤，不同 UID 的同名条目不参与定位。首行以 LF/CRLF 分隔，不 trim、不忽略大小写、不跳过空行；后续行允许附加信息，完整原文始终保留。此规则同样覆盖来源为 Worldbook 的内置人物条目。
-- Regex：在已确定 Manifest 内，以该版本 binding 的 UUID `id` 定位，并校验原始 `scriptName`；结果必须唯一。
+- Worldbook：在已确定 Manifest 内，仅在当前主世界书中按该版本 binding 的数字 UID 定位。UID 唯一即可建立稳定候选，名称、备注、大小写和后续行变化不参与定位；不同 UID 的同名条目不竞争。此规则同样覆盖来源为 Worldbook 的内置人物条目。
+- Regex：在已确定 Manifest 内，仅以该版本 binding 的 UUID 定位；同名不同 UUID 不竞争，重复 UUID 仍是歧义。应用计划使用捕获到的实际名称和正文做写前比较，不再要求名称与 Manifest 相同。
 - Workshop inject Regex：通过构建期显式关联的原版 `entryId` 定位同一组角色 Regex，
   再以整组规范内容区分原版、Workshop 版或未可靠识别；不得现场推断关联。
 - 内容修改：定位唯一后，正文、当前开关、注入深度和其它非定位字段变化不会丢失稳定身份；该条目标记为 `modified` 并继续保留真实内容。
 - 内容哈希：`contentHash` 既用于官方 `source.json`、`CardManifest` 与 binding 的构建期漂移校验，也用于运行期把已定位条目区分为 `exact` 或 `modified`；哈希不承担组件或条目的操作身份。缺少 Tavern 比较基准只将内容状态标为未知；只要 locator 唯一且开关可读，`unverified` 的内置条目仍可操作，不能因此把整个组件判为不可用。包的未验证库存不受此放宽影响。
-- 失败处理：Worldbook 没有所需 UID 为 `unmatched`，重复 UID 或唯一 UID 的首行不匹配为 `ambiguous`；Regex 维持 UUID/完整名称联合证据的唯一性判断。相关条目原样保留并停止自动控制，不能按相似名称、近似正文或数组位置自动回退。领域绑定与诊断展示复用同一名称比较规则；文件导入和 Tavern 读取共用绑定入口，保留各自既有内容哈希口径。
+- 失败处理：不存在目标 UID／UUID 为 `unmatched`，同一个物理 ID 有多个候选为 `ambiguous`；名称相似度和数组位置不用于补猜身份。文件导入和 Tavern 读取共用 ID 定位入口，诊断可展示名称差异，内容哈希仍保留各自原有口径。
 - 候选提示：名称或正文相似度只能向用户展示人工确认候选；未经确认不能转换为官方身份。
 
 ### D25：内置条目默认只拥有开关；inject component 是窄例外

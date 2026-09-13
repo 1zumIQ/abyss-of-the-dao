@@ -1,7 +1,6 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernCapturedComponentSelectionSchemaV1,
-  workshopTavernComponentSelectionStateSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
@@ -87,11 +86,7 @@ const recoverableComponentSelectionV1 = createEnvelopeSchema(1,
   workshopTavernCapturedComponentSelectionSchemaV1.extend({
     cardManifestHash: workshopTavernCapturedComponentSelectionSchemaV1.shape.cardManifestHash
       .catch(UNKNOWN_CARD_MANIFEST_HASH),
-  }).refine((selection) => workshopTavernComponentSelectionStateSchemaV1.safeParse({
-    coreVersion: selection.coreVersion,
-    cardManifestHash: selection.cardManifestHash,
-    selectedComponentIds: selection.selectedComponentIds,
-  }).success, { path: ['selectedComponentIds'], message: 'Component IDs must be unique and sorted' }),
+  }),
 );
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<

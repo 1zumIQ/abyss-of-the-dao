@@ -2533,6 +2533,7 @@ function structuralCorePlan(
     sourceEnabled?: boolean;
     missingMember?: boolean;
     missingContentHash?: boolean;
+    renamed?: boolean;
   } | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
@@ -2559,7 +2560,9 @@ function structuralCorePlan(
     regexes: [{
       sourceId: REGEX_SOURCE_ID,
       managed: null,
-      regex: structuralCoreRegex(selection?.sourceEnabled ?? true),
+      regex: { ...structuralCoreRegex(selection?.sourceEnabled ?? true),
+        ...(selection?.renamed ? { scriptName: 'My renamed filter' } : {}),
+      },
     }],
     externalRegexes: [],
     coverage: {
@@ -2841,6 +2844,19 @@ describe('Workshop Tavern structural-component apply plan', () => {
     expect(plan.target.cardRegexes).toEqual([]);
     expect(plan.target.componentSelection?.selectedComponentIds.includes(PEACH_COMPONENT_ID))
       .toBe(operation !== 'deselect');
+  });
+
+  it('uses the observed Regex name for a renamed built-in switch plan', () => {
+    const plan = structuralCorePlan(true, false, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [], renamed: true,
+    });
+    expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
+      sourceIdentity: { id: REGEX_ID, scriptName: 'My renamed filter' }, enabled: true,
+    })]);
+    expect(plan.target.cardRegexes).toEqual([expect.objectContaining({
+      sourceIdentity: { id: REGEX_ID, scriptName: 'My renamed filter' }, enabled: false,
+    })]);
   });
 
   it('writes located switches without requiring a content baseline hash', () => {
