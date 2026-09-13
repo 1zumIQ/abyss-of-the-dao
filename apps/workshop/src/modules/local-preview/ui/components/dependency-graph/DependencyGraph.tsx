@@ -24,7 +24,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -46,7 +45,6 @@ import {
   type DependencyGraphFocus,
 } from './dependency-graph-focus';
 import {
-  dependencyGraphNodeSize,
   type DependencyGraphFlowEdge,
   type DependencyGraphFlowNode,
   type DependencyGraphLayout,
@@ -150,7 +148,8 @@ function DependencyGraphFlow({
     DependencyGraphFlowEdge
   >();
   const nodesInitialized = useNodesInitialized();
-  const viewportMeasured = useStore((state) => state.width > 0 && state.height > 0);
+  const viewportWidth = useStore((state) => state.width);
+  const viewportHeight = useStore((state) => state.height);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
@@ -238,24 +237,28 @@ function DependencyGraphFlow({
   })), [currentSelection, highlightedLayout.edges, neighborhood]);
 
   // 静态节点会同步提供完整几何;容器与 pan/zoom 挂载完成后,首次和真实
-  // 结构变化共用一条下一帧取景路径。高亮、悬停与选择不重置用户视口。
+  // 结构或容器尺寸变化共用一条下一帧取景路径。高亮、悬停与选择不重置用户视口。
   const structureSignature = useMemo(() => (
     `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
   ), [layout]);
-  const viewportReady = viewportInitialized && viewportMeasured;
-  const fittedStructureSignature = useRef<string | null>(null);
+  const viewportReady = viewportInitialized && viewportWidth > 0 && viewportHeight > 0;
+  const fittedViewport = useRef<{ structure: string; width: number; height: number } | null>(null);
   useEffect(() => {
     if (
       !nodesInitialized
       || !viewportReady
-      || fittedStructureSignature.current === structureSignature
+      || (
+        fittedViewport.current?.structure === structureSignature
+        && fittedViewport.current.width === viewportWidth
+        && fittedViewport.current.height === viewportHeight
+      )
     ) return;
     const frame = window.requestAnimationFrame(() => {
-      fittedStructureSignature.current = structureSignature;
+      fittedViewport.current = { structure: structureSignature, width: viewportWidth, height: viewportHeight };
       void fitView(fitViewOptions);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [fitView, nodesInitialized, structureSignature, viewportReady]);
+  }, [fitView, nodesInitialized, structureSignature, viewportReady, viewportWidth, viewportHeight]);
 
   const handleNodesChange: OnNodesChange<DependencyGraphFlowNode> = useCallback((changes) => {
     const selected = [...changes].reverse().find((change) => (
@@ -473,28 +476,10 @@ export function DependencyGraph({
 }: DependencyGraphProps) {
   const layout = useDependencyGraphLayout(graph);
 
-  // 画布高度随布局内容收缩:包围盒 × 1.36 作为紧凑目标,上下限由 CSS clamp 控制。
-  const canvasBlockSize = useMemo(() => {
-    if (!layout || layout.nodes.length === 0) return null;
-    let top = Infinity;
-    let bottom = -Infinity;
-    for (const node of layout.nodes) {
-      const height = node.height ?? dependencyGraphNodeSize.height;
-      top = Math.min(top, node.position.y);
-      bottom = Math.max(bottom, node.position.y + height);
-    }
-    return Math.ceil((bottom - top) * 1.36);
-  }, [layout]);
-
-  const canvasStyle = canvasBlockSize === null
-    ? undefined
-    : ({ '--dependency-graph-canvas-block': `${canvasBlockSize}px` } as CSSProperties);
-
   return (
     <div
       className={styles.dependencyGraph__canvas}
       data-compact={compact || undefined}
-      style={canvasStyle}
     >
       {layout ? (
         <ReactFlowProvider>

@@ -147,7 +147,7 @@
 }
 
 .c-topbar__icon:hover, .c-topbar .c-theme-toggle:hover, .c-topbar__section:hover {
-  background: var(--accent);
+  background: var(--muted);
 }
 
 .c-topbar-menu nav {
@@ -308,7 +308,7 @@
 }
 
 .c-topbar__exit:hover {
-  background: var(--primary);
+  background: color-mix(in oklab, var(--primary) 80%, transparent);
   color: var(--primary-foreground);
 }
 

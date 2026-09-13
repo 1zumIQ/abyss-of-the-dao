@@ -762,7 +762,7 @@ button.c-stat:hover {
 }
 
 .c-button:hover {
-  background: color-mix(in srgb, var(--primary) 82%, transparent);
+  background: color-mix(in oklab, var(--primary) 80%, transparent);
 }
 
 .c-button--outline {

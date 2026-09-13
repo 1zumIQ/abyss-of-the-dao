@@ -154,7 +154,10 @@ vi.mock('@xyflow/react', async () => {
       fitView: mocks.fitView,
       viewportInitialized: mocks.viewportInitialized,
     }),
-    useStore: () => mocks.viewportMeasured,
+    useStore: (selector: (state: { width: number; height: number }) => unknown) => selector({
+      width: mocks.viewportMeasured ? 900 : 0,
+      height: mocks.viewportMeasured ? 600 : 0,
+    }),
   };
 });
 
