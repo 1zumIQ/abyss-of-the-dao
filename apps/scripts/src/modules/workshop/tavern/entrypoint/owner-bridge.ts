@@ -1293,7 +1293,7 @@ async function mutateWorkshopCharacterRegexes(
     const removedIds = new Set(mutation.removals.map(({ id }) => id));
     for (const removal of mutation.removals) {
       const matches = currentRaw.filter((raw) => (
-        raw.id === removal.id || raw.scriptName === removal.scriptName
+        raw.id === removal.id
       ));
       if (
         matches.length !== 1
@@ -1310,7 +1310,6 @@ async function mutateWorkshopCharacterRegexes(
     for (const update of mutation.updates) {
       const indexes = retainedRaw.flatMap((raw, index) => (
         raw.id === update.id
-          || raw.scriptName === (update.expectedScriptName ?? update.scriptName)
           ? [index]
           : []
       ));
@@ -1323,7 +1322,6 @@ async function mutateWorkshopCharacterRegexes(
       if (update.expected === null) {
         if (
           existing !== undefined
-          || retainedRaw.some((raw) => raw.scriptName === update.scriptName)
         ) {
           throwMutationConflict('Workshop character Regex mutation is incompatible');
         }

@@ -151,7 +151,7 @@ export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     category: 'matching',
     title: '无法唯一定位条目',
-    description: '请根据下方 ID、名称和候选位置核对条目。主世界书要求 ID 唯一且标题首行与预期名称相等；角色 Regex 要求 ID 与完整名称唯一匹配。修正后重新读取，导入文件请重新选择文件。',
+    description: '请根据下方 ID、名称和候选位置核对条目。主世界书要求 UID 唯一；角色 Regex 要求 UUID 唯一。名称变化不会改变条目身份。修正后重新读取，导入文件请重新选择文件。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
     category: 'matching',

@@ -38,6 +38,7 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
+  // Retained for historical Worker projections; current selection normalization does not emit this code.
   'CARD_COMPONENT_SELECTION_INVALID',
   'CARD_COMPONENT_SELECTED_UNAVAILABLE',
   'CARD_COMPONENT_SELECTION_RESET',
@@ -150,6 +151,7 @@ export type LocalPreviewAvailableComponentV1 = Readonly<{
   id: string;
   version: string;
   required: boolean;
+  /** Ordinary components expose safe members; implementation groups require the complete carrier. */
   addressable: boolean;
   implementation?: LocalPreviewComponentImplementationV1 | null;
   entries: readonly LocalPreviewAvailableEntryV1[];
@@ -447,13 +449,13 @@ function componentCatalogAndStates(
             diagnostics: entryDiagnostics,
           });
         }));
+      const observedEntries = entries.filter(({ bindingStatus }) => bindingStatus !== 'unmatched');
       const addressable = implementationProjection === undefined
-        ? entries.length === 0
-          ? component.required
-          : entries.every(({ enabled, entryId }) => (
-              typeof enabled === 'boolean'
-              && bindings.get(entryId)?.sourceIndex !== null
-            ))
+        ? (component.required || entries.length === 0 || observedEntries.length > 0)
+          && observedEntries.every(({ enabled, bindingStatus }) => (
+            typeof enabled === 'boolean'
+            && (bindingStatus === 'exact' || bindingStatus === 'modified' || bindingStatus === 'unverified')
+          ))
         : implementationProjection.group.observation.kind !== 'unavailable';
       return Object.freeze({
         kind: 'component',
@@ -475,13 +477,11 @@ function componentCatalogAndStates(
   const componentSelection = snapshot.tavern?.componentSelection ?? null;
   const selectionMatchesCore = componentSelection !== null
     && componentSelection.coreVersion === binding.coreVersion;
-  const membershipChanged = selectionMatchesCore
-    && componentSelection.cardManifestHash !== binding.cardManifestHash;
   const selectedOptionalIds = new Set<string>();
   const selectionDiagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  // A same-card regrouping preserves physical switches. Include their new
-  // owners as well as the saved selection, including selected all-off owners.
-  if (componentSelection === null || membershipChanged) {
+  // Live enabled entries identify their current owners after regrouping or
+  // native edits. Saved IDs additionally retain selected all-off components.
+  if (componentSelection === null || selectionMatchesCore) {
     for (const candidate of ordinaryCandidates) {
       if (
         !candidate.required
@@ -494,14 +494,13 @@ function componentCatalogAndStates(
   }
   if (selectionMatchesCore) {
     const optionalById = new Map(ordinaryCandidates
-      .filter(({ required }) => !required)
+      .filter(({ required, addressable, entries }) => !required
+        && (addressable || entries.some(({ bindingStatus }) => bindingStatus !== 'unmatched')))
       .map((candidate) => [candidate.id, candidate] as const));
     for (const componentId of componentSelection.selectedComponentIds) {
-      if (!optionalById.has(componentId)) {
-        selectionDiagnosticCodes.push('CARD_COMPONENT_SELECTION_INVALID');
-        continue;
-      }
-      selectedOptionalIds.add(componentId);
+      // Persisted choices are preferences: retired IDs and newly required
+      // components need no migration. Missing members do not invalidate a choice.
+      if (optionalById.has(componentId)) selectedOptionalIds.add(componentId);
     }
   } else if (componentSelection !== null) {
     // A different card version still starts from required components and
@@ -525,11 +524,8 @@ function componentCatalogAndStates(
       ));
       const diagnostics = stableDiagnostics([
         ...entries.flatMap(({ diagnostics }) => diagnostics),
-        ...(
-          implementationProjection === undefined && !candidate.addressable
-            ? ['CARD_COMPONENT_SELECTED_UNAVAILABLE' as const]
-            : []
-        ),
+        ...(implementationProjection === undefined && !candidate.addressable
+          ? ['CARD_COMPONENT_SELECTED_UNAVAILABLE' as const] : []),
       ]);
       return [Object.freeze({
         kind: 'component',

@@ -50,6 +50,7 @@ import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
   type WorkshopTavernHostWorldbookEntry,
@@ -526,7 +527,6 @@ class FakeAdapter implements WorkshopTavernAdapter {
     const removeIds = new Set(mutation.removals.map(({ expected }) => {
       const matches = this.state.regexes.filter((candidate) => (
         candidate.id === expected.id
-        || candidate.scriptName === expected.scriptName
       ));
       if (matches.length !== 1 || !sameFixtureJson(matches[0], expected)) {
         throw new WorkshopTavernMutationConflictError();
@@ -545,7 +545,6 @@ class FakeAdapter implements WorkshopTavernAdapter {
       const locator = expected ?? { id: targetId, scriptName: targetName };
       const matches = regexes.filter((candidate) => (
         candidate.id === locator.id
-        || candidate.scriptName === locator.scriptName
       ));
       if (
         (expected === null && matches.length !== 0)
@@ -2715,6 +2714,109 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.calls).toEqual([]);
   });
 
+  it.each(['hash', 'core', 'ids'] as const)('compares source component identity independently of hash (%s)', async (change) => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, characterPlan(initial.snapshotId), 'install-component-identity');
+    const captured = await capture(harness);
+    const next = characterPlan(captured.snapshotId, '林雪', 'preserve-current');
+    if (!next.source.componentSelection) throw new Error('Expected source selection');
+    const source = { ...next.source.componentSelection,
+      ...(change === 'hash' ? { cardManifestHash: `sha256:${'9'.repeat(64)}` }
+        : change === 'core' ? { coreVersion: '5.4.0' } : { selectedComponentIds: ['daoyuan.other'] }),
+    };
+    const changed = { ...next, source: { ...next.source, componentSelection: source } };
+    if (change === 'hash') {
+      await expect(apply(harness, changed, 'apply-component-hash-metadata')).resolves.toMatchObject({ type: 'result' });
+    } else {
+      await expect(prepare(harness, changed)).rejects.toThrow('Expected prepared');
+    }
+  });
+
+  it('recovers old hash-only damage and writes the current target metadata on successful apply', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, characterPlan(initial.snapshotId), 'install-before-hash-damage');
+    const installed = managedComponentSelection(harness.adapter);
+    harness.adapter.state = { ...harness.adapter.state, worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+      ...book, entries: book.entries.map((entry) => entry.name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? entry : {
+        ...entry, extra: { ...entry.extra, [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
+          schemaVersion: 1, data: { ...installed, cardManifestHash: 'invalid' },
+        } },
+      }),
+    })) };
+    const captured = await capture(harness);
+    expect(captured.diagnostics).not.toContainEqual({ code: 'component-selection-invalid' });
+    expect(captured.componentSelection).toMatchObject({ coreVersion: installed.coreVersion, selectedComponentIds: installed.selectedComponentIds });
+    const next = characterPlan(captured.snapshotId, '林雪', 'preserve-current');
+    await apply(harness, next, 'apply-after-hash-damage');
+    expect(managedComponentSelection(harness.adapter)).toMatchObject(next.target.componentSelection!);
+    expect(managedComponentSelection(harness.adapter).revision).toBe(installed.revision + 1);
+  });
+
+  it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences while rejecting writes', async (condition) => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    await apply(harness, characterPlan(snapshot.snapshotId), 'action_install_before_selection_damage');
+    const entities = await readWorkshopTavernRuntimeEntities(adapter);
+    expect(entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
+    adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
+      ...book, entries: book.entries.map((entry) => entry.name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? entry : {
+        ...entry, extra: { ...entry.extra, [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
+          schemaVersion: condition === 'future' ? 999 : 1,
+          data: condition === 'invalid' ? { selectedComponentIds: 'invalid' } : {
+            kind: 'component-selection', installationId, revision: 999, planHash: 'a'.repeat(64),
+            coreVersion: '5.3.0', cardManifestHash: `sha256:${'b'.repeat(64)}`, selectedComponentIds: [],
+          },
+        } },
+      }),
+    })) };
+    expect(await readWorkshopTavernRuntimeEntities(adapter)).toEqual(entities);
+    const captured = await capture(harness);
+    expect(captured.diagnostics).toContainEqual({ code: condition === 'different-revision' ? 'installation-drift' : 'component-selection-invalid' });
+    await expect(prepare(harness, characterPlan(captured.snapshotId))).rejects.toThrow('Expected prepared');
+  });
+
+  it.each(['renamed', 'missing', 'unreadable'] as const)('keeps verified character images available when package Regex is %s', async (condition) => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    const characters = characterPlan(initial.snapshotId);
+    const regexes = managedRegexPlan(initial.snapshotId, [0]);
+    const mixed = workshopTavernApplyPlanSchemaV1.parse({ ...characters,
+      target: { ...characters.target, packages: [{ ...characters.target.packages[0]!,
+        entries: [...characters.target.packages[0]!.entries, ...regexes.target.packages[0]!.entries],
+      }] },
+    });
+    await apply(harness, mixed, 'install-character-and-regex');
+    const expected = await readWorkshopTavernRuntimeEntities(harness.adapter);
+    expect(expected).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
+    if (condition === 'unreadable') {
+      vi.spyOn(harness.adapter, 'readCharacterRegexes').mockRejectedValue(new Error('Regex unavailable'));
+    } else {
+      harness.adapter.state = { ...harness.adapter.state,
+        regexes: condition === 'missing' ? [] : harness.adapter.state.regexes.map(regex => ({ ...regex, scriptName: 'My readable filter' })),
+      };
+    }
+    expect(await readWorkshopTavernRuntimeEntities(harness.adapter)).toEqual(expected);
+    if (condition === 'renamed') {
+      const updated = await capture(harness);
+      expect(updated.diagnostics).toEqual([]);
+      expect(updated.regexes[0]?.managed).toMatchObject({ packageId, entryId: managedRegexEntryIds[0] });
+      const retained = characterPlan(updated.snapshotId, '林雪', 'preserve-current');
+      const retainedRegex = managedRegexPlan(updated.snapshotId, [0], { bodyMode: 'preserve-current', enabled: false });
+      const next = { ...retained, target: { ...retained.target, packages: [{ ...retained.target.packages[0]!,
+        entries: [...retained.target.packages[0]!.entries, ...retainedRegex.target.packages[0]!.entries],
+      }] } };
+      await apply(harness, next, 'preserve-renamed-package-regex', []);
+      expect(harness.adapter.state.regexes[0]).toMatchObject({ scriptName: 'My readable filter', enabled: false });
+      expect(await readWorkshopTavernRuntimeEntities(harness.adapter)).toEqual(expected);
+      const removal = await capture(harness);
+      await apply(harness, removalPlan(removal.snapshotId, [packageId]), 'remove-renamed-package-regex', []);
+      expect(harness.adapter.state.regexes).toEqual([]);
+    }
+  });
+
   it('reads enabled entity images only from valid current ownership', async () => {
     await expect(readWorkshopTavernRuntimeEntities(new FakeAdapter()))
       .resolves.toEqual([]);
@@ -4087,7 +4189,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it.each(['id', 'scriptName'] as const)(
-    'rejects a built-in Regex change when the physical %s is duplicated',
+    'checks built-in Regex uniqueness by UUID when %s is duplicated',
     async (duplicateField) => {
       const adapter = new FakeAdapter();
       const target = builtinRegex(0, 'ordinary-target');
@@ -4104,23 +4206,32 @@ describe('Workshop Tavern controller', () => {
         [ordinaryRegexChange(snapshot, target, false)],
       );
 
-      await harness.send({
-        ...frameBase(),
-        type: 'prepare-apply',
-        actionId: `action_prepare_duplicate_${duplicateField}`,
-        plan: selectedPlan,
-        registrySnapshot: registrySnapshotTransfer(),
-        artifacts: [],
-      });
-
-      expect(harness.emitted.at(-1)).toMatchObject({
-        type: 'failure',
-        code: 'verification-failed',
-        partial: false,
-      });
-      expect(adapter.calls).toEqual([]);
+      if (duplicateField === 'id') {
+        await expect(prepare(harness, selectedPlan, [])).rejects.toThrow('Expected prepared');
+        expect(adapter.calls).toEqual([]);
+      } else {
+        await apply(harness, selectedPlan, 'apply-same-name-distinct-id', []);
+        expect(adapter.state.regexes.find(({ id }) => id === target.id)?.enabled).toBe(false);
+        expect(adapter.state.regexes.find(({ id }) => id === duplicate.id)).toEqual(duplicate);
+      }
     },
   );
+
+  it('applies two same-name built-in Regex changes by their distinct UUIDs', async () => {
+    const adapter = new FakeAdapter();
+    const first = builtinRegex(0, 'first');
+    const second = { ...builtinRegex(1, 'second'), scriptName: first.scriptName };
+    adapter.state = { ...adapter.state, regexes: [first, second] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selected = withCardRegexes(plan(snapshot.snapshotId, { installed: false }), [
+      ordinaryRegexChange(snapshot, first, false), ordinaryRegexChange(snapshot, second, false),
+    ]);
+    await apply(harness, selected, 'apply-two-same-name-regexes', []);
+    expect(adapter.state.regexes).toEqual([
+      { ...first, enabled: false }, { ...second, enabled: false },
+    ]);
+  });
 
   it('atomically replaces the exact built-in group from the fresh Regex list', async () => {
     const adapter = new FakeAdapter();

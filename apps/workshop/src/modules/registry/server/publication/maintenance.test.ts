@@ -365,6 +365,58 @@ describe('Workshop Registry maintenance', () => {
     });
   });
 
+  it.each(['available', 'yanked', 'withdrawn'] as const)('allows retired conflict targets in %s history but still rejects missing dependencies', async (availability) => {
+    const current = await loadPublishedCardManifest('5.1.0');
+    const targetId = 'daoyuan.retired_component';
+    const before = { ...current, components: [...current.components, {
+      id: targetId, displayName: 'Retired component', description: '', required: false,
+      memberEntryIds: [], dependencies: {}, conflicts: {},
+    }] };
+    const fixture = await packageFixture();
+    for (const relation of ['conflicts', 'dependencies'] as const) {
+      const release = { ...fixture.releases[0],
+        availability: availability === 'yanked' ? 'yanked' as const : 'available' as const,
+        counts: { ...fixture.releases[0].counts, dependencies: relation === 'dependencies' ? 2 : 1,
+          conflicts: relation === 'conflicts' ? 1 : 0 },
+        dependencies: { ...fixture.releases[0].dependencies, ...(relation === 'dependencies' ? { [targetId]: '^5.1.0' } : {}) },
+        conflicts: relation === 'conflicts' ? { [targetId]: '^5.1.0' } : {},
+      };
+      const pkg = availability === 'withdrawn'
+        ? { packageId: fixture.packageId, availability, releases: [{
+            version: release.version, artifact: { sha256: release.artifact.sha256 },
+            dependencies: release.dependencies, conflicts: release.conflicts,
+          }] }
+        : { ...fixture, releases: [release] };
+      const base = await composeRegistryBootstrapBaseV1({ cardManifests: [before], packages: [pkg] });
+      const port = createPort({ base: await currentBase(base.verifiedIndex),
+        drainResults: [{ status: 'empty' }, succeeded()] });
+      const execution = createWorkshopRegistryMaintenanceService({ publication: port,
+        loadCardManifests: async () => [current], now: () => NOW,
+      }).runCardManifestReconciliation();
+      if (relation === 'conflicts') {
+        await expect(execution).resolves.toMatchObject({ action: { kind: 'card_manifests_changed', generation: '2' } });
+      } else {
+        await expect(execution).rejects.toMatchObject({ code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID' });
+      }
+    }
+  });
+
+  it('allows a historical conflict range to stop matching the retained component', async () => {
+    const [v51, v52] = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
+    const componentId = v51.components.find((component) => !component.required
+      && v52.components.some(({ id }) => id === component.id))?.id;
+    if (!componentId) throw new Error('Expected a shared optional component');
+    const fixture = await packageFixture();
+    const pkg = { ...fixture, releases: [{ ...fixture.releases[0],
+      counts: { ...fixture.releases[0].counts, conflicts: 1 }, conflicts: { [componentId]: '5.1.0' },
+    }] };
+    const base = await composeRegistryBootstrapBaseV1({ cardManifests: [v51, v52], packages: [pkg] });
+    const port = createPort({ base: await currentBase(base.verifiedIndex), drainResults: [{ status: 'empty' }, succeeded()] });
+    await expect(createWorkshopRegistryMaintenanceService({ publication: port,
+      loadCardManifests: async () => [v52], now: () => NOW,
+    }).runCardManifestReconciliation()).resolves.toMatchObject({ action: { kind: 'card_manifests_changed' } });
+  });
+
   it('recomputes compatibility before upgrading a nonempty package directory', async () => {
     const [v51, v52] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),

@@ -1,4 +1,4 @@
-/** Worldbook annotations follow the first LF/CRLF; Regex names stay exact. */
+/** Presentation-only comparison for current and historical diagnostic details. */
 export function matchesCardEntrySourceName(
   sourceType: 'worldbook' | 'regex',
   localName: string | null,

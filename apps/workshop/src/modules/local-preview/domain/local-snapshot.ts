@@ -172,6 +172,7 @@ export type LocalSnapshotV1 = Readonly<{
     }>[];
     regexSources: readonly Readonly<{
       sourceId: string;
+      managed?: WorkshopTavernSnapshotV1['regexes'][number]['managed'];
     }>[];
   }> | null;
 }>;

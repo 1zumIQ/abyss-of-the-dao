@@ -79,6 +79,16 @@ export const workshopTavernComponentSelectionCodec =
     dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
   });
 
+// Reserved legacy wire placeholder, not a CardManifest digest or component identity.
+// It lets old V1 snapshot/plan readers carry recovered preferences unchanged.
+const UNKNOWN_CARD_MANIFEST_HASH = `sha256:${'0'.repeat(64)}`;
+const recoverableComponentSelectionV1 = createEnvelopeSchema(1,
+  workshopTavernCapturedComponentSelectionSchemaV1.extend({
+    cardManifestHash: workshopTavernCapturedComponentSelectionSchemaV1.shape.cardManifestHash
+      .catch(UNKNOWN_CARD_MANIFEST_HASH),
+  }),
+);
+
 export type WorkshopTavernCharacterBindingV1 = z.infer<
   typeof workshopTavernCharacterBindingDataSchemaV1
 >;
@@ -221,13 +231,7 @@ function controlEntryBaseMatches(
   return parsed.success
     && entry.name === controlEntryName(kind)
     && entry.enabled === false
-    && entry.content === ''
-    && entry.strategy.type === 'selective'
-    && entry.strategy.keys.length === 0
-    && entry.strategy.keysSecondary.keys.length === 0
-    && entry.probability === 0
-    && entry.recursion.preventIncoming
-    && entry.recursion.preventOutgoing;
+    && entry.content === ''; // Other prompt settings do not identify a disabled, empty control.
 }
 
 function readWorkshopExtra(
@@ -298,8 +302,12 @@ export function inspectWorkshopTavernComponentSelectionEntry(
     return { status: 'invalid' };
   }
   const decoded = workshopTavernComponentSelectionCodec.safeDecode(raw);
-  return decoded.success
-    ? { status: 'valid', data: decoded.data.data }
+  if (decoded.success) return { status: 'valid', data: decoded.data.data };
+  // Recover only non-authoritative hash damage in known V1 storage. No write
+  // occurs here; the next successful apply uses the existing canonical writer.
+  const recovered = recoverableComponentSelectionV1.safeParse(raw);
+  return recovered.success
+    ? { status: 'valid', data: recovered.data.data }
     : { status: 'invalid' };
 }
 
