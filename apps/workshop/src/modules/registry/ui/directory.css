@@ -52,6 +52,8 @@
     height: calc(100dvh - var(--topbar-sidebar-top, var(--workshop-header-block-size)) - 1rem);
     transition: top var(--topbar-scroll-motion), height var(--topbar-scroll-motion);
     overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
     padding: 1.25rem 0.875rem;
     border: 0.0625rem solid var(--line);
     border-radius: 1.125rem;

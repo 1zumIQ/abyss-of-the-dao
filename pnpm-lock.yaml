@@ -72,6 +72,9 @@ catalogs:
     '@playwright/test':
       specifier: ^1.61.1
       version: 1.61.1
+    '@radix-ui/react-dismissable-layer':
+      specifier: 1.1.12
+      version: 1.1.12
     '@radix-ui/react-dropdown-menu':
       specifier: ^2.1.17
       version: 2.1.17
@@ -963,6 +966,9 @@ importers:
       '@neondatabase/serverless':
         specifier: 'catalog:'
         version: 1.1.0
+      '@radix-ui/react-dismissable-layer':
+        specifier: 'catalog:'
+        version: 1.1.12(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@radix-ui/react-dropdown-menu':
         specifier: 'catalog:'
         version: 2.1.17(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

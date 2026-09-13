@@ -6,13 +6,13 @@
   width: 100%;
   height: clamp(10rem, var(--dependency-graph-canvas-block, 22rem), 22rem);
   overflow: hidden;
-  border: 0.0625rem solid var(--line-strong);
+  border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel-soft);
 }
 
 .dependencyGraph__canvas[data-compact="true"] {
-  height: clamp(16rem, 40dvh, 26rem);
+  height: var(--dependency-graph-compact-height, clamp(16rem, 40dvh, 26rem));
 }
 
 @media (min-width: 64rem) {

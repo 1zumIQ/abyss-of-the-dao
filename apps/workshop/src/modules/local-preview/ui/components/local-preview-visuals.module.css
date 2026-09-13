@@ -1,6 +1,7 @@
 .previewGraph,
 .unifiedDiff {
   display: grid;
+  min-width: 0;
   gap: var(--space-4);
 }
 
@@ -55,6 +56,7 @@
 }
 
 .previewGraph__componentChoices ul {
+  scrollbar-gutter: stable;
   display: grid;
   max-height: min(12rem, 32dvh);
   gap: var(--space-1);
@@ -112,6 +114,19 @@
 
 .previewGraph__empty {
   position: relative;
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--panel-soft);
+}
+
+.previewGraph[data-compact="true"] {
+  --dependency-graph-compact-height: clamp(16rem, 40dvh, 26rem);
+  gap: var(--space-3);
+}
+
+.previewGraph[data-compact="true"] .previewGraph__empty {
+  min-height: 0;
+  height: var(--dependency-graph-compact-height);
 }
 
 .previewGraph__empty h3,
@@ -288,10 +303,6 @@
     flex: 1;
     flex-direction: column;
   }
-}
-
-.previewGraph[data-compact="true"] {
-  gap: var(--space-3);
 }
 
 .unifiedDiff__groups {

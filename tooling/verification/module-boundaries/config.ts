@@ -4988,6 +4988,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.panel', to: 'workshop.observability.client' },
   { from: 'workshop.local-preview.panel', to: 'ui.badge' },
   { from: 'workshop.local-preview.panel', to: 'ui.button' },
+  { from: 'workshop.local-preview.panel', to: 'ui.grid-reflow' },
   { from: 'workshop.local-preview.panel', to: 'ui.mobile-shell' },
   { from: 'workshop.local-preview.panel', to: 'workshop.shell.ui' },
   { from: 'workshop.administration.routes', to: 'workshop.content.domain' },

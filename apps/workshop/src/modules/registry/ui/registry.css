@@ -336,18 +336,44 @@
   flex: 0 0 auto;
   min-height: 2.25rem;
   place-items: center;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-muted);
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 .c-pub-pin-select__glyph {
   width: 1rem;
   height: 1rem;
-  color: var(--text-muted);
+  color: inherit;
   pointer-events: none;
-  transition: color 160ms ease;
+  fill: transparent;
+  transition: transform 180ms ease, fill 160ms ease;
 }
 
-.c-pub-pin-select:hover .c-pub-pin-select__glyph {
+.c-pub-pin-select[data-pinned="true"] {
   color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-pub-pin-select[data-pinned="true"] .c-pub-pin-select__glyph {
+  fill: var(--gold-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-pub-pin-select:hover:not(:has(select:disabled)) {
+    color: var(--gold-bright);
+    background: var(--gold-softer);
+  }
+}
+
+.c-pub-pin-select:active:not(:has(select:disabled)) .c-pub-pin-select__glyph {
+  transform: scale(0.97);
+}
+
+.c-pub-pin-select:has(select:disabled) {
+  opacity: 0.45;
 }
 
 .c-pub-pin-select__control {
@@ -358,13 +384,30 @@
   opacity: 0;
 }
 
+.c-pub-pin-select__control:disabled {
+  cursor: not-allowed;
+}
+
 .c-pub-pin-select__control:focus-visible {
   outline: none;
 }
 
-.c-pub-pin-select:focus-within {
-  border-radius: var(--radius-md);
-  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+.c-pub-pin-select:has(:focus-visible) {
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-pub-pin-select,
+  .c-pub-pin-select .c-pub-pin-select__glyph {
+    transition: none;
+  }
+
+  .c-pub-pin-select:is(:hover, :active, [data-pinned], :has(:focus-visible)):not(:has(select:disabled)) .c-pub-pin-select__glyph {
+    transform: none;
+  }
 }
 
 /* 按钮内的小图标(Pin 固定/取消固定)。 */

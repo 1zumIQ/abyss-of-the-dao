@@ -1,9 +1,12 @@
 'use client';
 
+import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 
 import { WorkshopPreviewFailureNotices, type WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
@@ -35,10 +38,18 @@ export function WorkshopPreviewPanelContent({
 }: WorkshopPreviewPanelContentProps) {
   const headingId = useId();
   const contentId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const status = workshopPreviewSessionStatus(preview.state);
   const repairFeedback = useRepairFeedback();
 
-  return (
+  const changeExpanded = (nextExpanded: boolean, restoreFocus = false) => {
+    animateGridReflow(() => {
+      flushSync(() => onExpandedChange(nextExpanded));
+      if (restoreFocus) toggleRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  const content = (
     <section
       aria-labelledby={headingId}
       className={styles.dock}
@@ -57,12 +68,13 @@ export function WorkshopPreviewPanelContent({
             />
             <WorkshopPreviewFullPreviewLink />
             <Button
+              ref={toggleRef}
               aria-label={expanded ? '收起预览' : '展开预览'}
               title={expanded ? '收起预览' : '展开预览'}
               size="icon"
               aria-controls={contentId}
               aria-expanded={expanded}
-              onClick={() => onExpandedChange(!expanded)}
+              onClick={() => changeExpanded(!expanded, true)}
               type="button"
               variant="outline"
             >
@@ -89,4 +101,18 @@ export function WorkshopPreviewPanelContent({
       </div>
     </section>
   );
+
+  return expanded ? (
+    <DismissableLayer
+      asChild
+      onDismiss={() => changeExpanded(false)}
+      onEscapeKeyDown={(event) => {
+        event.preventDefault();
+        changeExpanded(false, true);
+      }}
+      onFocusOutside={(event) => event.preventDefault()}
+    >
+      {content}
+    </DismissableLayer>
+  ) : content;
 }

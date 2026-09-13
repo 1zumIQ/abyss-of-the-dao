@@ -4,7 +4,9 @@
   inset-inline-end: var(--workshop-gutter);
   inset-block-end: var(--space-4);
   display: grid;
+  min-width: 0;
   grid-template-rows: auto minmax(0, 1fr);
+  view-transition-name: workshop-preview-dock;
   width: min(34rem, calc(100% - 2 * var(--workshop-gutter)));
   max-height: calc(100dvh - 5.25rem);
   overflow: hidden;
@@ -18,13 +20,14 @@
 
 @media (width > 40rem) {
   .dock {
-    border-color: var(--line);
+    border-color: var(--border-content-card);
     box-shadow: var(--shadow-surface);
   }
 }
 
 .dock[data-expanded="true"] {
   width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
+  height: min(44rem, calc(100dvh - 5.25rem));
 }
 
 .dockHead {
@@ -32,8 +35,12 @@
 }
 
 .dockBody {
+  composes: c-scroll-region from global;
   display: grid;
+  grid-auto-rows: max-content;
+  min-width: 0;
   min-height: 0;
+  align-content: start;
   padding: var(--space-3);
   overflow-y: auto;
   gap: var(--space-3);

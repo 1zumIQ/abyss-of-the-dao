@@ -159,10 +159,12 @@ export function DirectoryPackageIntentStatus({
 /** 目录卡片的版本固定控件:Pin 图标按钮点开原生下拉,选中即固定该版本。 */
 function PinVersionSelect({
   candidateDisabled,
+  pinned,
   item,
   onPin,
 }: Readonly<{
   candidateDisabled: boolean;
+  pinned: boolean;
   item: ConsumerDirectoryItemV1;
   onPin(version: string): Promise<boolean>;
 }>) {
@@ -172,7 +174,8 @@ function PinVersionSelect({
       <label className="sr-only" htmlFor={`package-version-${item.packageId}`}>
         固定 {item.latestRelease.displayName} 的版本
       </label>
-      <span className="c-pub-pin-select">
+      <span className="c-pub-pin-select" data-pinned={pinned}
+        title={pinned ? '已固定版本，选择其他版本' : '固定版本'}>
         <Pin aria-hidden="true" className="c-pub-pin-select__glyph" />
         <select
           className="c-pub-pin-select__control"
@@ -267,6 +270,7 @@ export function DirectoryPackageIntentAction({
         ))}
         <PinVersionSelect
           candidateDisabled={candidateDisabled}
+          pinned={selection.hardPinned}
           item={item}
           key={command.state.successToken}
           onPin={(version) => command.execute({ operation: 'pin', version })}
