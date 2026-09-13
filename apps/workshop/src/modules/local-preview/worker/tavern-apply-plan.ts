@@ -555,7 +555,7 @@ function createBuiltinCardChanges(
       if ((binding?.enabled ?? null) === targetEnabled) continue;
       if (
         !binding
-        || (binding.status !== 'exact' && binding.status !== 'modified')
+        || (binding.status !== 'exact' && binding.status !== 'modified' && binding.status !== 'unverified')
         || typeof binding.sourceIndex !== 'number'
         || typeof binding.enabled !== 'boolean'
         || typeof targetEnabled !== 'boolean'

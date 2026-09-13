@@ -2716,6 +2716,46 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.calls).toEqual([]);
   });
 
+  it.each(['hash', 'core', 'ids'] as const)('compares source component identity independently of hash (%s)', async (change) => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, characterPlan(initial.snapshotId), 'install-component-identity');
+    const captured = await capture(harness);
+    const next = characterPlan(captured.snapshotId, '林雪', 'preserve-current');
+    if (!next.source.componentSelection) throw new Error('Expected source selection');
+    const source = { ...next.source.componentSelection,
+      ...(change === 'hash' ? { cardManifestHash: `sha256:${'9'.repeat(64)}` }
+        : change === 'core' ? { coreVersion: '5.4.0' } : { selectedComponentIds: ['daoyuan.other'] }),
+    };
+    const changed = { ...next, source: { ...next.source, componentSelection: source } };
+    if (change === 'hash') {
+      await expect(apply(harness, changed, 'apply-component-hash-metadata')).resolves.toMatchObject({ type: 'result' });
+    } else {
+      await expect(prepare(harness, changed)).rejects.toThrow('Expected prepared');
+    }
+  });
+
+  it('recovers old hash-only damage and writes the current target metadata on successful apply', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, characterPlan(initial.snapshotId), 'install-before-hash-damage');
+    const installed = managedComponentSelection(harness.adapter);
+    harness.adapter.state = { ...harness.adapter.state, worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+      ...book, entries: book.entries.map((entry) => entry.name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? entry : {
+        ...entry, extra: { ...entry.extra, [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
+          schemaVersion: 1, data: { ...installed, cardManifestHash: 'invalid' },
+        } },
+      }),
+    })) };
+    const captured = await capture(harness);
+    expect(captured.diagnostics).not.toContainEqual({ code: 'component-selection-invalid' });
+    expect(captured.componentSelection).toMatchObject({ coreVersion: installed.coreVersion, selectedComponentIds: installed.selectedComponentIds });
+    const next = characterPlan(captured.snapshotId, '林雪', 'preserve-current');
+    await apply(harness, next, 'apply-after-hash-damage');
+    expect(managedComponentSelection(harness.adapter)).toMatchObject(next.target.componentSelection!);
+    expect(managedComponentSelection(harness.adapter).revision).toBe(installed.revision + 1);
+  });
+
   it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences while rejecting writes', async (condition) => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);

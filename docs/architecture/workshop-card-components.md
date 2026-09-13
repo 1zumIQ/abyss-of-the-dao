@@ -249,7 +249,7 @@ DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 
 
 `daoyuan.core` 代表目标版本中 Worldbook 与 Regex 之外的基础角色卡本体，包括角色卡元数据、description、system prompt、first message 等源字段。它仍使用统一 `CardComponent` 模型，但不要求为了填满条目数组而复制这些基础字段。
 
-官方 `CardManifest` 只为 `daoyuan.core` 记录目标 core 版本、源角色卡定位和规范源内容哈希，用于兼容门禁与构建验证。V1 浏览器可以从本地快照只读预览基础角色卡字段，但不得把它们复制到服务端、编辑模型或临时方案写集。
+官方 `CardManifest` 只为 `daoyuan.core` 记录目标 core 版本、源角色卡定位和规范源内容哈希，用于内容变化提示与构建验证。V1 浏览器可以从本地快照只读预览基础角色卡字段，但不得把它们复制到服务端、编辑模型或临时方案写集。
 
 ### 6.10 `daoyuan.桃花灼灼`
 
@@ -351,7 +351,8 @@ daoyuan.聚宝乾坤
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
 - 构图：`proposal.components` 是组件选择事实，`proposal.packages` 是 Package 安装事实。只有拟议 membership 中的节点进入依赖、冲突和加载图；组件成员即使全部停用，只要 owner 仍在 membership 中就继续满足依赖。`actual` 只提供真实 before 对照；actual-only 普通组件表示将停用，actual-only package 表示将物理卸载，proposal-only 节点按类型表示准备激活组件或准备安装 Package。
 - 物理可寻址性按条目判断：普通组件有可安全定位且开关可观测的成员时即可操作这些成员；新增但本地没有匹配候选的成员保留诊断，不恢复默认、不生成写入。重复候选、定位矛盾或已有条目的开关不可读仍不能当作缺失跳过，否则会把仍在运行的内容误报为已停用。零成员组件和必选根可参与逻辑选择，角色池实现组仍使用下述整体定位规则。
-- 普通组件事实：Scripts 把普通可选组件的选中 ID 作为 shipped strict v1 sidecar 写入禁用的 `DaoYuan Workshop · Installation Ledger` 世界书条目；当前 writer/reader 均支持 v1。精确匹配当前 `coreVersion + cardManifestHash` 的 sidecar（包括空数组）是权威 membership；sidecar 缺失时从当前 Manifest 中“可寻址且至少一个成员启用”的组件无阻断引导；同一 coreVersion 的 Manifest hash 变化时保留仍可用的已有选择，并补入当前有启用条目的组件，条目开关沿用实际值，避免重新分类导致停用或恢复默认。退役、改名、合并后消失的 ID 和已变成必选的 ID 不再阻断，必选状态以当前 Manifest 为准；coreVersion 变化时普通可选组件从空集开始，并复用当前 resolver 自动协调 package 兼容版本与新 Manifest 依赖。
+- 普通组件身份由 `CardComponent.id + coreVersion` 唯一确定；`cardManifestHash` 不参与身份比较或选择决策。Scripts 继续在既有 v1 sidecar 中保存普通可选组件 ID。同一 coreVersion 下，读取时合并当前可定位且有启用成员的组件与仍有效的历史选择，保留原生编辑、重新分类后的物理开关，以及旧选择中已选但全关闭的组件。退役 ID 被忽略，必选状态按当前 Manifest；此过程不依赖 hash 是否变化。显式停用仍通过原子 apply 关闭安全成员并移除选择，因此下次读取不会自行加回；用户随后在 Tavern 原生启用条目时，会重新识别其当前组件。不同 coreVersion 保留现有从必选根重新求解规则。
+- 旧格式兼容：有效 v1 sidecar 原样读取，snapshot/apply plan 继续携带 `cardManifestHash` 供旧解码器接受；新 source selection 比较只使用 null 状态、coreVersion 和组件 ID 集合。仅 hash 损坏的已知 v1 记录可在持久读取边界恢复，其它身份／事务字段仍须有效。恢复时 hash 使用全零 SHA-256 格式的保留占位值，表示内容未知，不是实际摘要，也不用于选择；读取不写回，成功 apply 沿用现有 writer；普通 proposal 使用当前 Manifest 元数据，只卸载保留来源元数据／占位值。未知未来 schema 不回退。
 - 更新后的应用：停用普通 owner 只停用可安全定位的条目。非空但全部成员确实缺失的普通可选组件不继承旧选择，也不作为可激活依赖；不能靠选择记录伪造物理内容。成功 apply 沿用现有 sidecar v1 写入当前有效选择，不新增映射表、迁移版本或后台写回。
 - 实现组例外：角色池 Legacy/Workshop 两个 implementation candidates 不进入普通组件 sidecar。只要八个物理 locator 唯一且可观测，整组正文即使 modified、mixed 或 custom 也归到内容最接近的受评审 carrier；距离相同稳定选择 Legacy。只有 locator 缺失、重复、矛盾或状态不可观测才不可应用。
 - 存储：普通组件 sidecar 与 package ledger 使用同一控制条目和相同 `installationId + revision + planHash` 原子写入，但拥有两个独立的 shipped strict v1 schema；它不进入 Neon、Redis、浏览器存储或服务端 session，却会持久留在 Tavern。当前 reader 分别支持各自 v1；不补回从未发布的旧 package ledger / sidecar 形状，后续版本必须迁移仍可到达的 v1 bytes。
@@ -521,7 +522,7 @@ daoyuan.core
 - 源定位：Worldbook 数字 ID、原始 comment，Regex UUID、scriptName 和内容哈希都属于该 core 版本的 `SourceBinding`，不替代 `entryId`。
 - 临时方案边界：稳定 `entryId` 用于官方映射、资源关联和当前 Manifest 内的 `actual -> proposed` 引用；它不授权把不同 core 版本的临时方案互相迁移。
 
-2026-09-12 分类修正：上述六项移动仅改变组件归属及说明，保留条目 ID、来源绑定、正文、实际开关、默认值和组件依赖冲突。重新生成当前 Manifest 与开局身份引用；历史签名 Index 中的旧 Manifest 保持原始内容和哈希。发布沿用现有 Registry 兼容重算与 generation 原子切换。酒馆同一卡版本的旧选择按 D6 保留，应用时仅更新选择记录中的 Manifest 身份，不因重新分类产生条目开关修改；不增加 schema、哈希别名或迁移登记表。
+2026-09-12 分类修正：上述六项移动仅改变组件归属及说明，保留条目 ID、来源绑定、正文、实际开关、默认值和组件依赖冲突。重新生成当前 Manifest 与开局身份引用；历史签名 Index 中的旧 Manifest 保持原始内容和哈希。发布沿用现有 Registry 兼容重算与 generation 原子切换。酒馆同一卡版本的旧选择按 D6 保留，应用时仅更新选择记录中的旧格式 Manifest 元数据，不因重新分类产生条目开关修改；不增加 schema、哈希别名或迁移登记表。
 
 ### D23：Worldbook Image 直接对齐上游契约
 
@@ -556,7 +557,7 @@ type SourceImage = {
 - Workshop inject Regex：通过构建期显式关联的原版 `entryId` 定位同一组角色 Regex，
   再以整组规范内容区分原版、Workshop 版或未可靠识别；不得现场推断关联。
 - 内容修改：定位唯一后，正文、当前开关、注入深度和其它非定位字段变化不会丢失稳定身份；该条目标记为 `modified` 并继续保留真实内容。
-- 内容哈希：`contentHash` 既用于官方 `source.json`、`CardManifest` 与 binding 的构建期漂移校验，也用于运行期把已定位条目区分为 `exact` 或 `modified`；哈希不单独承担定位身份。
+- 内容哈希：`contentHash` 既用于官方 `source.json`、`CardManifest` 与 binding 的构建期漂移校验，也用于运行期把已定位条目区分为 `exact` 或 `modified`；哈希不承担组件或条目的操作身份。缺少 Tavern 比较基准只将内容状态标为未知；只要 locator 唯一且开关可读，`unverified` 的内置条目仍可操作，不能因此把整个组件判为不可用。包的未验证库存不受此放宽影响。
 - 失败处理：Worldbook 没有所需 UID 为 `unmatched`，重复 UID 或唯一 UID 的首行不匹配为 `ambiguous`；Regex 维持 UUID/完整名称联合证据的唯一性判断。相关条目原样保留并停止自动控制，不能按相似名称、近似正文或数组位置自动回退。领域绑定与诊断展示复用同一名称比较规则；文件导入和 Tavern 读取共用绑定入口，保留各自既有内容哈希口径。
 - 候选提示：名称或正文相似度只能向用户展示人工确认候选；未经确认不能转换为官方身份。
 

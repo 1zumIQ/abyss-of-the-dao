@@ -454,7 +454,7 @@ function componentCatalogAndStates(
         ? (component.required || entries.length === 0 || observedEntries.length > 0)
           && observedEntries.every(({ enabled, bindingStatus }) => (
             typeof enabled === 'boolean'
-            && (bindingStatus === 'exact' || bindingStatus === 'modified')
+            && (bindingStatus === 'exact' || bindingStatus === 'modified' || bindingStatus === 'unverified')
           ))
         : implementationProjection.group.observation.kind !== 'unavailable';
       return Object.freeze({
@@ -477,13 +477,11 @@ function componentCatalogAndStates(
   const componentSelection = snapshot.tavern?.componentSelection ?? null;
   const selectionMatchesCore = componentSelection !== null
     && componentSelection.coreVersion === binding.coreVersion;
-  const membershipChanged = selectionMatchesCore
-    && componentSelection.cardManifestHash !== binding.cardManifestHash;
   const selectedOptionalIds = new Set<string>();
   const selectionDiagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  // A same-card regrouping preserves physical switches. Include their new
-  // owners as well as the saved selection, including selected all-off owners.
-  if (componentSelection === null || membershipChanged) {
+  // Live enabled entries identify their current owners after regrouping or
+  // native edits. Saved IDs additionally retain selected all-off components.
+  if (componentSelection === null || selectionMatchesCore) {
     for (const candidate of ordinaryCandidates) {
       if (
         !candidate.required
