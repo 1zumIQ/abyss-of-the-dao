@@ -1,4 +1,11 @@
 let activeTransition: ViewTransition | undefined;
+const layoutPreparers = new Set<() => void>();
+
+/** Virtual layouts must commit their measurements before the new snapshot. */
+export function registerGridReflowLayout(prepare: () => void): () => void {
+  layoutPreparers.add(prepare);
+  return () => { layoutPreparers.delete(prepare); };
+}
 
 /** Layout-driven scroll corrections are not user scroll intent. */
 export function isGridReflowActive(): boolean {
@@ -11,6 +18,10 @@ export function gridItemTransitionName(scope: string, key: string): string {
 }
 
 function settleLayout(): Promise<void> {
+  if (layoutPreparers.size > 0) {
+    for (const prepare of layoutPreparers) prepare();
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
     // ResizeObserver-driven virtualizers need a layout frame before the new snapshot.
     const timeout = window.setTimeout(resolve, 100);

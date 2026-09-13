@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { gridItemTransitionName } from '@daoyuan/ui/grid-reflow';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } from '@daoyuan/ui/grid-reflow';
+import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { PackageCard } from './PackageCard';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
@@ -33,6 +34,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   renderStatus,
 }: PackageGridProps<Item>) {
   const gridRef = useRef<HTMLElement>(null);
+  const measureGridRef = useRef<() => void>(() => undefined);
   const [metrics, setMetrics] = useState<MasonryMetrics>({
     columns: 1, columnWidth: 280, gap: 12, scrollMargin: 0, textHeight: 128,
   });
@@ -60,12 +62,14 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
         Math.abs(current[key as keyof MasonryMetrics] - next[key as keyof MasonryMetrics]) > 0.5
       )) ? next : current);
     };
+    measureGridRef.current = measure;
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     observer?.observe(grid);
     if (grid.parentElement) observer?.observe(grid.parentElement);
     window.addEventListener('resize', measure);
     return () => {
+      measureGridRef.current = () => undefined;
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
@@ -86,9 +90,37 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     scrollMargin: metrics.scrollMargin,
   });
 
+  // A sidebar reflow is not newly loaded content above the reading position.
+  // Configure TanStack before refs/layout effects perform synchronous measures.
+  // eslint-disable-next-line react-hooks/immutability -- TanStack Virtual instance config API
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => (
+    !isGridReflowActive() && item.start < (instance.scrollOffset ?? 0)
+      && instance.scrollDirection !== 'backward'
+  );
+
+  const measureCard = useCallback((element: HTMLDivElement | null) => {
+    virtualizer.measureElement(element);
+    // TanStack defers measureElement to ResizeObserver while scrolling. A
+    // transition still needs real sizes now, including newly mounted cards.
+    if (element && isGridReflowActive()) {
+      virtualizer.resizeItem(virtualizer.indexFromElement(element), element.offsetHeight);
+    }
+  }, [virtualizer]);
+
   useBrowserLayoutEffect(() => {
     virtualizer.measure();
-  }, [metrics.columnWidth, metrics.columns, virtualizer]);
+    // Existing keyed cards keep their refs when width/lanes change. Re-read
+    // their actual heights now instead of waiting for ResizeObserver.
+    for (const element of virtualizer.elementsCache.values()) {
+      measureCard(element);
+    }
+  }, [metrics.columnWidth, metrics.columns, virtualizer, measureCard]);
+
+  useBrowserLayoutEffect(() => registerGridReflowLayout(() => {
+    // View Transition suppresses rendering, including ResizeObserver delivery.
+    // Commit columns and card measurements synchronously inside its callback.
+    flushSync(() => measureGridRef.current());
+  }), []);
 
   const card = (item: Item) => (
     <PackageCard item={item} layout="gallery"
@@ -102,7 +134,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
       {isActive ? (
         <div className="c-directory-masonry__canvas" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((entry) => items[entry.index] ? (
-            <div key={entry.key} data-index={entry.index} ref={virtualizer.measureElement}
+            <div key={entry.key} data-index={entry.index} ref={measureCard}
               className="c-directory-masonry__item"
               style={{
                 viewTransitionName: gridItemTransitionName('workshop-card', items[entry.index].packageId),
