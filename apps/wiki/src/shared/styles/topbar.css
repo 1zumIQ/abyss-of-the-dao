@@ -1,3 +1,5 @@
+@import "@daoyuan/ui/live-grid-reflow.css";
+
 .c-gallery-topbar {
   display: none;
 }
@@ -19,7 +21,7 @@
     --desktop-filter-width: 24.5rem;
     width: 100%;
     margin: 0;
-    transition: none;
+    transition: padding-inline-start var(--grid-sidebar-motion);
     padding: var(--desktop-content-top) 1rem 3.375rem calc(var(--desktop-filter-width) + 2rem);
   }
 
@@ -97,7 +99,8 @@
     left: 1rem;
     width: var(--desktop-filter-width);
     margin: 0;
-    transition: top var(--topbar-scroll-motion);
+    transition: var(--grid-sidebar-transition);
+    clip-path: inset(0 round 1rem);
     border-radius: 1rem;
     overscroll-behavior: contain;
   }
@@ -133,7 +136,13 @@
   }
 
   .c-filter-panel.is-collapsed {
-    display: none;
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 100% 0 0 round 1rem);
+    transition: var(--grid-sidebar-transition);
+    transition-delay: var(--grid-sidebar-hide-delay);
   }
 }
 
@@ -163,6 +172,7 @@
 
   .c-lore-page, .c-fortune-page {
     --catalog-sidebar-width: 20rem;
+    transition: padding-inline-start var(--grid-sidebar-motion);
     padding-inline-start: calc(var(--catalog-sidebar-width) + 2rem);
   }
 
@@ -175,7 +185,8 @@
     inset: var(--topbar-sidebar-top, var(--desktop-content-top)) auto 1rem 1rem;
     width: var(--catalog-sidebar-width);
     height: calc(100dvh - var(--topbar-sidebar-top, var(--desktop-content-top)) - 1rem);
-    transition: top var(--topbar-scroll-motion), height var(--topbar-scroll-motion);
+    transition: var(--grid-sidebar-transition);
+    clip-path: inset(0 round 1rem);
     align-content: start;
     background: var(--panel);
     box-shadow: var(--shadow-surface);
@@ -191,7 +202,10 @@
 
   .c-wiki-route-shell--sidebar-collapsed .c-lore-directory--desktop,
   .c-wiki-route-shell--sidebar-collapsed .c-fortune-directory--desktop {
-    display: none;
+    visibility: hidden;
+    pointer-events: none;
+    clip-path: inset(0 100% 0 0 round 1rem);
+    transition-delay: var(--grid-sidebar-hide-delay);
   }
 
   .c-wiki-route-shell--sidebar-collapsed .c-lore-page,
@@ -241,5 +255,20 @@
   .c-gallery-topbar:has(.c-topbar[data-scroll-hidden='true']),
   .c-header--catalog:has(.c-topbar[data-scroll-hidden='true']) {
     pointer-events: none;
+  }
+}
+
+@media (width > 45rem) {
+  .c-gallery-page {
+    overflow-x: clip;
+    overflow-clip-margin: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-gallery-page, .c-filter-panel, .c-filter-panel.is-collapsed,
+  .c-lore-page, .c-fortune-page,
+  .c-lore-directory--desktop, .c-fortune-directory--desktop {
+    transition: none;
   }
 }

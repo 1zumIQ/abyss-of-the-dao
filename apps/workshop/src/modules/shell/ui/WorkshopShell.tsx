@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { cn } from '@daoyuan/ui/cn';
+import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
 import { WorkshopNoticeRegion } from './WorkshopNotice';
@@ -25,7 +26,7 @@ export function WorkshopShell({
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
   const workspace = ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
     .some((root) => pathname === root || pathname.startsWith(`${root}/`));
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
   const [leadingTarget, setLeadingTarget] = useState<HTMLDivElement | null>(null);
   return (
     <WorkshopHeaderLeadingContext.Provider value={leadingTarget}>

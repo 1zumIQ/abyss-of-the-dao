@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Menu } from 'lucide-react';
 import { Topbar } from '@daoyuan/ui/topbar';
+import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
 import { VirtualizedPackageMasonry } from '@/modules/registry/ui/client/VirtualizedPackageMasonry';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
@@ -27,7 +28,7 @@ const items: PublicPackageListItemV1[] = Array.from({ length: 120 }, (_, index) 
 });
 
 function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
   const [query, setQuery] = useState<PublicDirectoryQuery>({ query: null, type: 'all', tag: null, cursor: null, limit: 24 });
   return <div className={`c-workshop-shell c-workshop-shell--directory${sidebarOpen ? '' : ' c-workshop-shell--sidebar-collapsed'}`}>
     <Topbar><button type="button" className="c-topbar__icon" aria-label="切换目录侧栏"

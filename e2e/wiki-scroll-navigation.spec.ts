@@ -233,7 +233,7 @@ test('route modal keeps the mounted gallery background through open and close', 
   await expect(page.locator('main[data-modal-background-anchor]')).toBeAttached();
 });
 
-test('closing a Gallery route modal preserves virtual row geometry', async ({ browser }, testInfo) => {
+test('closing a Gallery route modal preserves the visible character position', async ({ browser }, testInfo) => {
   const context = await browser.newContext({
     baseURL: testInfo.project.use.baseURL,
     deviceScaleFactor: 1,
@@ -245,7 +245,7 @@ test('closing a Gallery route modal preserves virtual row geometry', async ({ br
   await page.goto('/v53');
   await expect(page.getByRole('link', { name: /^查看 .+ 详情$/u }).first()).toBeVisible();
 
-  await page.evaluate(async () => {
+  const anchorLabel = await page.evaluate(async () => {
     document.documentElement.style.scrollBehavior = 'auto';
     window.scrollTo({ top: 5_000, left: 0, behavior: 'instant' });
     document.documentElement.style.scrollBehavior = '';
@@ -253,28 +253,27 @@ test('closing a Gallery route modal preserves virtual row geometry', async ({ br
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
     const anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>(
-      '.c-character-card__open-btn',
+      'section[aria-label="人物列表"] a[aria-label^="查看 "]',
     )).find((link) => {
       const rect = link.getBoundingClientRect();
       return rect.top >= 100 && rect.bottom <= window.innerHeight - 100;
     });
-    const row = anchor?.closest<HTMLElement>('.c-character-virtual-grid__row');
-    if (!anchor || !row) throw new Error('No fully visible virtual Gallery row found');
-
-    row.dataset.modalBackgroundAnchor = '';
+    if (!anchor) throw new Error('No fully visible Gallery character found');
+    const label = anchor.getAttribute('aria-label');
     anchor.click();
+    return label;
   });
 
   await expect(page.locator(
     '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
   )).toBeVisible();
 
-  const closing = await page.evaluate(async () => {
+  const closing = await page.evaluate(async (label) => {
     const capture = (): GalleryBackgroundGeometry => ({
       dialog: document.querySelector('[role="dialog"]') !== null,
       scrollY: window.scrollY,
-      anchorTop: document.querySelector('[data-modal-background-anchor]')
-        ?.getBoundingClientRect().top ?? null,
+      anchorTop: Array.from(document.querySelectorAll('section[aria-label="人物列表"] a[aria-label]'))
+        .find((link) => link.getAttribute('aria-label') === label)?.closest('article')?.getBoundingClientRect().top ?? null,
     });
 
     const baseline = capture();
@@ -291,7 +290,7 @@ test('closing a Gallery route modal preserves virtual row geometry', async ({ br
     }
 
     return { baseline, frames };
-  });
+  }, anchorLabel);
 
   const finalUrl = page.url();
   await context.close();

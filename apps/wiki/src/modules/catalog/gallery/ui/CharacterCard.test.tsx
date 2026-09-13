@@ -312,8 +312,12 @@ describe('CharacterCard', () => {
     expectPortraitSource('林若悠', character.portrait.url);
   });
 
-  it('reports hidden modal routes while preserving the canonical browser href', () => {
+  it.each(['value', 'factory'] as const)('reports hidden modal routes while preserving the canonical browser href (%s)', (source) => {
     const onRouteIntent = vi.fn();
+    const target = {
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    } as const;
     render(
       <CharacterCard
         character={character}
@@ -322,10 +326,7 @@ describe('CharacterCard', () => {
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
         onRouteIntent={onRouteIntent}
-        routeTarget={{
-          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-          displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-        }}
+        {...(source === 'factory' ? { getRouteTarget: () => target } : { routeTarget: target })}
       />,
     );
 
