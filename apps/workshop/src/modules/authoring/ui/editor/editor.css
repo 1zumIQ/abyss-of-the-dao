@@ -709,3 +709,13 @@
   .c-ed-topbar__back { display: none; }
   .c-ed-side { top: var(--workshop-header-block-size); }
 }
+
+/* First navigation uses the same shell as the mounted editor. */
+.c-ed-loading__title {
+  inline-size: min(12rem, 80%);
+  block-size: 1.75rem;
+}
+
+.c-ed-loading__panel {
+  min-block-size: var(--ed-viewport-content-block-size);
+}

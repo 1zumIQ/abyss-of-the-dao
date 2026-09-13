@@ -122,19 +122,23 @@ export function CatalogReaderLoadingState({ section }: CatalogLoadingProps) {
       aria-busy="true"
     >
       <div aria-hidden="true">
-        <div className="c-catalog-loading__hero">
-          <div className="c-catalog-loading__badges">
-            <LoadingSkeleton className="c-catalog-loading__badge" />
-            <LoadingSkeleton className="c-catalog-loading__badge c-catalog-loading__badge--wide" />
+        <div className="c-character-detail__hero">
+          <div className="c-character-detail__title-stack">
+            <div className="c-character-detail__meta-badges">
+              <LoadingSkeleton className="c-catalog-loading__badge" />
+              <LoadingSkeleton className="c-catalog-loading__badge c-catalog-loading__badge--wide" />
+            </div>
+            <div className="c-character-detail__title-row">
+              <h1><LoadingSkeleton className="c-catalog-loading__title" /></h1>
+            </div>
+            <LoadingSkeleton className="c-catalog-loading__intro" />
           </div>
-          <LoadingSkeleton className="c-catalog-loading__title" />
-          <LoadingSkeleton className="c-catalog-loading__intro" />
         </div>
 
-        <div className="c-catalog-loading__separator">
-          <span />
-          <i>✦</i>
-          <span />
+        <div className="c-character-detail__separator">
+          <div className="c-character-detail__separator-line" />
+          <span className="c-character-detail__separator-icon">✦</span>
+          <div className="c-character-detail__separator-line" />
         </div>
 
         <div className="c-catalog-loading__tiles">

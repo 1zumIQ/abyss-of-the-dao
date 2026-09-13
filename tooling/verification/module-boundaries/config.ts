@@ -1574,13 +1574,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client',
   },
   {
-    id: 'workshop.local-preview.styles',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/local-preview.css',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/local-preview.css',
-    importPath: '@/modules/local-preview/ui/local-preview.css',
-    runtimeKind: 'browser-safe',
-  },
-  {
     id: 'workshop.content.domain',
     sourceRoot: 'apps/workshop/src/modules/content/domain',
     entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
@@ -1855,6 +1848,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/administration/ui/index.ts',
     importPath: '@/modules/administration/ui',
     additionalEntries: [
+      {
+        entryFile: 'apps/workshop/src/modules/administration/ui/administration.css',
+        importPath: '@/modules/administration/ui/administration.css',
+      },
       {
         entryFile:
           'apps/workshop/src/modules/administration/ui/administration-navigation.tsx',
@@ -5576,7 +5573,6 @@ const schemaEntryFamilySourceIds = [
   'workshop.authoring.ui',
   'workshop.authoring.styles',
   'workshop.client-data',
-  'workshop.local-preview.styles',
   'workshop.content.domain',
   'workshop.content.server',
   'workshop.content-diff.domain',

@@ -1,17 +1,3 @@
-.c-image-version-control--loading {
-  justify-content: flex-start;
-}
-
-.c-image-version-control--loading .c-loading-skeleton--select {
-  margin-left: auto;
-}
-
-.c-filter-panel__search--loading {
-  display: flex;
-  align-items: center;
-  padding: 0 0.75rem;
-}
-
 .c-filter-group--loading {
   display: grid;
   gap: 0.625rem;
@@ -45,28 +31,6 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
 }
 
-.c-loading-skeleton--changelog-btn {
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 999rem;
-}
-
-.c-loading-skeleton--icon {
-  width: 0.95rem;
-  height: 0.95rem;
-  border-radius: 999rem;
-}
-
-.c-loading-skeleton--label {
-  width: 2.5rem;
-  height: 0.875rem;
-}
-
-.c-loading-skeleton--select {
-  width: 4.875rem;
-  height: 1.75rem;
-}
-
 .c-loading-skeleton--search {
   width: 100%;
   height: 1rem;
@@ -93,9 +57,10 @@
   border-radius: 999rem;
 }
 
-.c-loading-skeleton--filter-button {
-  width: 5rem;
-  height: 2rem;
+.c-loading-skeleton--quick-toggle {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999rem;
 }
 
 .c-loading-skeleton--group-title {
