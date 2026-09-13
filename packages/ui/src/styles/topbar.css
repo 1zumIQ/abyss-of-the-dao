@@ -23,6 +23,12 @@
 }
 
 
+@media (width > 40rem) {
+  .c-topbar {
+    box-shadow: var(--shadow-surface);
+  }
+}
+
 .c-topbar__brand {
   flex: 0 0 auto;
   font-family: var(--font-family-serif);

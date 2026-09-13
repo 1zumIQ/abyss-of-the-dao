@@ -56,7 +56,7 @@
     border: 0.0625rem solid var(--line);
     border-radius: 1.125rem;
     background: var(--panel);
-    box-shadow: 0 0.25rem 1.5rem rgb(20 24 40 / 0.035);
+    box-shadow: var(--shadow-surface);
     inset-inline-start: 1rem;
     width: var(--directory-sidebar-width);
     overscroll-behavior: contain;
@@ -182,7 +182,7 @@
     border: 0.0625rem solid var(--line);
     border-radius: 1.125rem;
     background: var(--panel);
-    box-shadow: 0 0.125rem 0.25rem rgb(20 24 40 / 0.04);
+    box-shadow: var(--shadow-surface);
   }
 
   .c-directory__banner > svg {

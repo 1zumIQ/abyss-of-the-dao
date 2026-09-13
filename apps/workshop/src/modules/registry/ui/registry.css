@@ -91,12 +91,26 @@
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
 .c-pub-card:hover {
   border-color: var(--line-strong);
   background: var(--panel-raised);
+}
+
+@media (width > 40rem) {
+  .c-pub-card {
+    border-color: var(--border-content-card);
+    box-shadow: var(--shadow-surface);
+  }
+}
+
+@media (width > 40rem) and (hover: hover) and (pointer: fine) {
+  .c-pub-card:hover {
+    border-color: var(--border-content-card-hover);
+    box-shadow: var(--shadow-surface-hover);
+  }
 }
 
 /* 封面列:约占卡片三分之一宽,高度随卡片伸缩,封面裁切填满,不留大色块。 */

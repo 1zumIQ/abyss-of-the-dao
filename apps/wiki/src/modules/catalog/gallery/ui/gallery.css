@@ -1205,10 +1205,10 @@
   --character-card-favorite-inline-center: calc(1.4375rem + var(--character-card-action-inline-shift));
   position: relative;
   overflow: visible;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.22);
+  border: 0.0625rem solid var(--border-content-card);
   border-radius: 0.375rem;
   background: var(--panel);
-  box-shadow: 0 0.625rem 1.75rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
+  box-shadow: var(--character-card-shadow, 0 0.625rem 1.75rem color-mix(in srgb, var(--shadow-color) 18%, transparent));
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease,
@@ -1217,9 +1217,16 @@
 
 @media (hover: hover) and (pointer: fine) {
   .c-character-card:hover {
-    border-color: rgba(228, 200, 120, 0.48);
-    box-shadow: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 26%, transparent);
+    border-color: var(--border-content-card-hover);
+    box-shadow: var(--character-card-shadow-hover, 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 26%, transparent));
     transform: translateY(-0.125rem);
+  }
+}
+
+@media (width > 45rem) {
+  .c-character-card {
+    --character-card-shadow: var(--shadow-surface);
+    --character-card-shadow-hover: var(--shadow-surface-hover);
   }
 }
 

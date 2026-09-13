@@ -16,6 +16,13 @@
   backdrop-filter: blur(0.875rem);
 }
 
+@media (width > 40rem) {
+  .dock {
+    border-color: var(--line);
+    box-shadow: var(--shadow-surface);
+  }
+}
+
 .dock[data-expanded="true"] {
   width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
 }
