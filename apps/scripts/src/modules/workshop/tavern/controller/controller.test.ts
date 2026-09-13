@@ -50,6 +50,7 @@ import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
   type WorkshopTavernHostWorldbookEntry,
@@ -2713,6 +2714,30 @@ describe('Workshop Tavern controller', () => {
       partial: false,
     });
     expect(harness.adapter.calls).toEqual([]);
+  });
+
+  it.each(['invalid', 'future', 'different-revision'] as const)('keeps installed entities readable with %s component preferences while rejecting writes', async (condition) => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    await apply(harness, characterPlan(snapshot.snapshotId), 'action_install_before_selection_damage');
+    const entities = await readWorkshopTavernRuntimeEntities(adapter);
+    expect(entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
+    adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
+      ...book, entries: book.entries.map((entry) => entry.name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? entry : {
+        ...entry, extra: { ...entry.extra, [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
+          schemaVersion: condition === 'future' ? 999 : 1,
+          data: condition === 'invalid' ? { selectedComponentIds: 'invalid' } : {
+            kind: 'component-selection', installationId, revision: 999, planHash: 'a'.repeat(64),
+            coreVersion: '5.3.0', cardManifestHash: `sha256:${'b'.repeat(64)}`, selectedComponentIds: [],
+          },
+        } },
+      }),
+    })) };
+    expect(await readWorkshopTavernRuntimeEntities(adapter)).toEqual(entities);
+    const captured = await capture(harness);
+    expect(captured.diagnostics).toContainEqual({ code: condition === 'different-revision' ? 'installation-drift' : 'component-selection-invalid' });
+    await expect(prepare(harness, characterPlan(captured.snapshotId))).rejects.toThrow('Expected prepared');
   });
 
   it('reads enabled entity images only from valid current ownership', async () => {

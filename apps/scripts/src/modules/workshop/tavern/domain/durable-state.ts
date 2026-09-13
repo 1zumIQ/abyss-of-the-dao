@@ -221,13 +221,7 @@ function controlEntryBaseMatches(
   return parsed.success
     && entry.name === controlEntryName(kind)
     && entry.enabled === false
-    && entry.content === ''
-    && entry.strategy.type === 'selective'
-    && entry.strategy.keys.length === 0
-    && entry.strategy.keysSecondary.keys.length === 0
-    && entry.probability === 0
-    && entry.recursion.preventIncoming
-    && entry.recursion.preventOutgoing;
+    && entry.content === ''; // Other prompt settings do not identify a disabled, empty control.
 }
 
 function readWorkshopExtra(
