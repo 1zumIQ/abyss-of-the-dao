@@ -9,7 +9,7 @@ import { regexEntrySchemaV1 } from '@/modules/content/domain';
 import { buildDymodArchive, compileDymodContent } from '@/modules/dymod/server';
 import { createLocalPreviewResolverV1 } from '@/modules/local-preview/domain/resolver/adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain/resolver/kernel';
-import { identifyOpeningDirectory, identifyReleaseDocument, identifyRegistryIndex, openingDirectoryLocator, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@/modules/registry/domain';
+import { identifyOpeningDirectory, identifyReleaseDocument, identifyRegistryIndex, openingDirectoryLocator, registryIndexWireSchemaV3, verifyRegistryIndexCanonicalBytes } from '@/modules/registry/domain';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@/modules/registry/server/publication/signer';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@/modules/resolution/server';
 import { submissionContentCodec } from '@/modules/validation/domain';
@@ -41,7 +41,7 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
 }));
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
-const index = registryIndexWireSchemaV2.parse({ schemaVersion: 2, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
+const index = registryIndexWireSchemaV3.parse({ schemaVersion: 3, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
   packageId: pkg.content.package.id, type: 'mod', publisher: { publisherId: pkg.content.package.type === 'mod' ? pkg.content.package.publisherId : '', currentDisplayName: 'Local acceptance', currentAvatarUrl: null }, availability: 'available',
   releases: [{ version: '1.0.0', availability: 'available', displayName: pkg.content.package.displayName, summary: pkg.content.summary, tags: pkg.content.tags, publishedAt: new Date(now - 1000).toISOString(),
     artifact: { sha256: pkg.built.artifactSha256, byteLength: pkg.built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: pkg.content.dependencies, conflicts: pkg.content.conflicts, thumbnail: null,

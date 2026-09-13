@@ -1,3 +1,4 @@
+import { registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
 import { brotliDecompressSync } from 'node:zlib';
@@ -11,7 +12,7 @@ import {
   encodeRegistryCanonicalJson,
   identifyRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV2,
+  registryIndexWireSchemaV3,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV2,
@@ -142,7 +143,7 @@ function withdrawnPackage(available = modPackage({})) {
 
 function currentIndexPackage(pkg: RegistryAvailablePackageV2) {
   const current = decodeRegistryIndexWire({
-    schemaVersion: 2,
+    schemaVersion: 3,
     openingDirectory: emptyDirectoryLocator,
     cardManifests: [],
     packages: [pkg],
@@ -215,7 +216,7 @@ async function verifiedIndex(
   cardManifests: readonly unknown[] = [],
 ) {
   const index = decodeRegistryIndexWire({
-    schemaVersion: 2,
+    schemaVersion: 3,
     openingDirectory: emptyDirectoryLocator,
     cardManifests: [...cardManifests].sort((left, right) => semver.compare(
       (left as { coreVersion: string }).coreVersion,
@@ -227,7 +228,7 @@ async function verifiedIndex(
       )
     )),
   });
-  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
+  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
   return verifyRegistryIndexCanonicalBytes(canonical.bytes);
 }
 
@@ -270,7 +271,23 @@ async function composeMutation(
 }
 
 describe('Registry Index publication composer v1', () => {
-  it('recovers a frozen V1 metadata plan while new compositions still write V2', async () => {
+  it('replays a frozen V2 plan byte-for-byte and uses V3 for a new plan', async () => {
+    const historical = await identifyRegistryCanonicalJson(registryIndexWireSchemaV2, {
+      schemaVersion: 2, cardManifests: [], packages: [], openingDirectory: emptyDirectoryLocator,
+    });
+    const base = { kind: 'previous' as const, verifiedIndex: await verifyRegistryIndexCanonicalBytes(historical.bytes) };
+    const sourceEnvelope = { schemaVersion: 2, data: { kind: 'card_manifests_changed', cardManifests: [] } };
+    const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
+    const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: historical });
+    expect(recovered.verifiedIndex.sourceSchemaVersion).toBe(2);
+    expect(recovered.verifiedIndex.identity.bytes).toEqual(historical.bytes);
+    const fresh = await composeRegistryIndexPublicationV1(input);
+    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(3);
+    const retried = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: fresh.verifiedIndex.identity });
+    expect(retried.verifiedIndex.identity.bytes).toEqual(fresh.verifiedIndex.identity.bytes);
+  });
+
+  it('recovers a frozen V1 metadata plan while new compositions still write V3', async () => {
     const initial = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1, cardManifests: [], packages: [],
     });
@@ -282,21 +299,21 @@ describe('Registry Index publication composer v1', () => {
     });
     const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
 
-    const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenV1IndexIdentity: frozen });
+    const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: frozen });
     expect(recovered).toMatchObject({
       kind: 'card_manifests_changed', openingDirectory: null,
       verifiedIndex: { sourceSchemaVersion: 1, identity: { sha256: frozen.sha256, byteLength: frozen.byteLength } },
     });
     expect(recovered.verifiedIndex.identity.bytes).toEqual(frozen.bytes);
     const fresh = await composeRegistryIndexPublicationV1(input);
-    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(2);
+    expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(3);
     expect(fresh.verifiedIndex.current.openingDirectory).not.toBeNull();
 
     await expect(composeRegistryIndexPublicationV1({
       ...input,
       sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({ kind: 'card_manifests_changed', cardManifests }),
-      frozenV1IndexIdentity: frozen,
-    })).rejects.toMatchObject({ reason: 'invalid-source-envelope' });
+      frozenIndexIdentity: frozen,
+    })).rejects.toMatchObject({ reason: 'composed-index-invalid' });
   });
 
   it.each(['sha256', 'byteLength'] as const)('rejects a frozen V1 plan with mismatched %s', async (field) => {
@@ -310,7 +327,7 @@ describe('Registry Index publication composer v1', () => {
       base: { kind: 'previous', verifiedIndex: await verifyRegistryIndexCanonicalBytes(initial.bytes) },
       sourceEnvelope: { schemaVersion: 1, data: { kind: 'card_manifests_changed', cardManifests: [] } },
       expectedReleaseExecutionIdentity: null,
-      frozenV1IndexIdentity: identity,
+      frozenIndexIdentity: identity,
     })).rejects.toMatchObject({ reason: 'composed-index-invalid' });
   });
 
@@ -774,7 +791,7 @@ describe('Registry Index publication composer v1', () => {
 
     expect(result.verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 2, openingDirectory: null },
+      current: { schemaVersion: 3, openingDirectory: null },
       identity: {
         sha256: previous.identity.sha256,
         canonicalJson: historical.canonicalJson,

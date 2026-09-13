@@ -580,3 +580,7 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 密码学 strict 例外把第 3 项替换为“当前版本任意层级未知字段都拒绝”，并额外覆盖 protected 字段篡改、非 canonical JSON/Base64URL、unknown key/trust domain、历史验签后迁移和未知未来版本 fail closed。
 
 架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。
+
+## Registry Discord 公开头像（2026-09-13）
+
+Index 与 PublicationSource 新 writer 升级为 v3，保留原 v1/v2 reader。descriptor v1、ReleaseDocument v2 和 HTTP DTO envelope 不变。原始签名/hash 校验先于归一化；building 历史计划按原 identity 恢复，续期保留原 bytes。可达性、迁移顺序、独立 Scripts 发布与回滚限制见 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)。本节是上述开局预设 v2 基线之后的增量演进，不重定义 v2。

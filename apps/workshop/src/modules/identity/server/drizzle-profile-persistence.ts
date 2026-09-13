@@ -103,12 +103,22 @@ async function lockMatchingProfiles(
   return queryWorkshopMatchingProfiles(transaction, candidates).for('update');
 }
 
-function hasNewIdentityObservation(
+function needsAvatarRepair(
+  profile: WorkshopProfileRow,
+  lookup: ReturnType<typeof validateWorkshopProfileLookup>,
+): boolean {
+  return lookup.identitySnapshotObservedAt.getTime() === profile.identitySnapshotObservedAt.getTime()
+    && lookup.identitySnapshot.avatarHash === profile.lastKnownAvatarHash
+    && lookup.publicAvatarUrl !== profile.publicAvatarUrl;
+}
+
+function needsProfileRefresh(
   profile: WorkshopProfileRow,
   lookup: ReturnType<typeof validateWorkshopProfileLookup>,
 ): boolean {
   return (
     profile.discordSubjectKey !== lookup.activeDiscordSubjectKey
+    || needsAvatarRepair(profile, lookup)
     || lookup.identitySnapshotObservedAt.getTime()
       > profile.identitySnapshotObservedAt.getTime()
   );
@@ -163,9 +173,12 @@ async function resolveExistingProfile(
     publicProjectionRevision: profile.publicProjectionRevision,
     publicProjectionChangedAt: profile.publicProjectionChangedAt,
   });
+  // A pre-avatar writer may already have observed this exact session. Repair
+  // only its matching snapshot; an older session must never restore an old URL.
   const refreshPublicProjection = (
-    refreshSnapshot
-    && lookup.publicDisplayName !== publicProjection.publicDisplayName
+    (refreshSnapshot && (lookup.publicDisplayName !== publicProjection.publicDisplayName
+      || lookup.publicAvatarUrl !== profile.publicAvatarUrl))
+    || needsAvatarRepair(profile, lookup)
   );
   if (
     refreshPublicProjection
@@ -185,8 +198,8 @@ async function resolveExistingProfile(
   const advanceLastSeen = shouldAdvanceLastSeen(profile, lookup.requestObservedAt);
   const refreshIdentityObservation = lookupKeyRotated || refreshSnapshot;
   let resolvedProfile: WorkshopActorProfileRow = profile;
-  if (refreshIdentityObservation || advanceLastSeen) {
-    const updatedAt = identityChanged
+  if (refreshIdentityObservation || refreshPublicProjection || advanceLastSeen) {
+    const updatedAt = (identityChanged || refreshPublicProjection)
       ? new Date(Math.max(
           profile.updatedAt.getTime(),
           lookup.requestObservedAt.getTime(),
@@ -207,10 +220,11 @@ async function resolveExistingProfile(
         } : {}),
         ...(refreshPublicProjection ? {
           publicDisplayName: lookup.publicDisplayName,
+          publicAvatarUrl: lookup.publicAvatarUrl,
           publicProjectionRevision: publicProjection.publicProjectionRevision + 1,
           publicProjectionChangedAt,
         } : {}),
-        ...(identityChanged ? { updatedAt } : {}),
+        ...((identityChanged || refreshPublicProjection) ? { updatedAt } : {}),
         ...(advanceLastSeen ? { lastSeenAt: lookup.requestObservedAt } : {}),
       })
       .where(eq(workshopPublisherProfiles.profileId, profile.profileId))
@@ -278,7 +292,7 @@ async function maintainReadProfile(
   lookupKeyRotated: boolean;
   registryRequestId: string | null;
 }> | null> {
-  if (hasNewIdentityObservation(resolution.profile, lookup)) {
+  if (needsProfileRefresh(resolution.profile, lookup)) {
     const refreshed = await execute((database) => database.transaction(
       (transaction) => resolveExistingProfile(
         transaction,
@@ -475,6 +489,7 @@ export function createDrizzleProfilePersistence(
                   lastKnownDisplayName: lookup.identitySnapshot.displayName,
                   lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
                   publicDisplayName: lookup.publicDisplayName,
+          publicAvatarUrl: lookup.publicAvatarUrl,
                   publicProjectionRevision: 0,
                   publicProjectionChangedAt: lookup.requestObservedAt,
                   identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,

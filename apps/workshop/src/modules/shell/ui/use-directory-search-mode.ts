@@ -12,7 +12,7 @@ export type DirectorySearchMode = (typeof DIRECTORY_SEARCH_MODES)[number]['value
 
 export function useDirectorySearchMode() {
   const [searchMode, setMode] = useQueryState('searchMode',
-    parseAsStringLiteral(['brief', 'detailed'] as const).withDefault('detailed'));
+    parseAsStringLiteral(['brief', 'detailed'] as const).withDefault('brief'));
   const setSearchMode = useCallback((mode: DirectorySearchMode) => { void setMode(mode); }, [setMode]);
   return { searchMode, setSearchMode };
 }
