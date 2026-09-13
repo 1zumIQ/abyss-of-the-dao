@@ -24,6 +24,9 @@
   --button-border: rgba(255, 255, 255, 0.16);
   --border-content-card: rgba(194, 163, 91, 0.22);
   --border-content-card-hover: rgba(228, 200, 120, 0.48);
+  --content-card-hover-bg: #101010;
+  --content-card-hover-transform: translateY(-0.125rem);
+  --content-card-transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
   --text: #ededed;
   --text-muted: #a3a3a3;
   --gold: #c8a45a;
@@ -78,6 +81,7 @@
    提亮古金并去土黄调,保持纸面上的金属光泽与对比度。
    ========================================================================== */
 :root[data-theme='light'] {
+  --content-card-hover-bg: #ffffff;
   color-scheme: light;
   --bg: #f5f4f0;
   --panel: #fcfbf7;
@@ -131,4 +135,11 @@
   --sidebar-accent-foreground: var(--text);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --content-card-hover-transform: none;
+    --content-card-transition: none;
+  }
 }
