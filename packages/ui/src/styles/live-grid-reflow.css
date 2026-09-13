@@ -1,0 +1,13 @@
+:root {
+  --grid-sidebar-motion: 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  --grid-sidebar-duration: 300ms;
+}
+
+.c-grid-reflow-sidebar {
+  --grid-sidebar-transition:
+    top var(--topbar-scroll-motion),
+    height var(--topbar-scroll-motion),
+    clip-path var(--grid-sidebar-motion),
+    visibility 0s;
+  --grid-sidebar-hide-delay: 0s, 0s, 0s, var(--grid-sidebar-duration);
+}

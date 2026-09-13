@@ -17,10 +17,9 @@ import {
   Store,
   Trophy,
 } from 'lucide-react';
-import { flushSync } from 'react-dom';
-import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
+import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
 import { useHydrated } from '@/shared/ui/useHydrated';
 import { useToast } from '@/shared/ui/ToastProvider';
@@ -244,10 +243,8 @@ function GalleryClientContent({
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useState(false);
-  const changeSidebar = (collapsed: boolean | ((current: boolean) => boolean)) => animateGridReflow(() => flushSync(() => {
-    setIsFilterPanelCollapsed(collapsed);
-  }));
+  const [isFilterPanelCollapsed, setIsFilterPanelCollapsed] = useSidebarState(false);
+  const changeSidebar = setIsFilterPanelCollapsed;
   const canResetFilters = activeFilterCount > 0;
   const searchProgress = getCatalogSearchProgress(searchIndexState);
   const searchStatusLabel = searchProgress === 'initial-loading'
@@ -485,7 +482,6 @@ function GalleryClientContent({
               onRouteIntent={prefetchCharacterRoute}
               portraitPreferences={portraitPreferences}
               getRouteTarget={buildCharacterRouteTarget}
-              layoutKey={isFilterPanelCollapsed ? 'collapsed' : 'expanded'}
               freezeMeasurements={freezeGridMeasurements}
             />
           )}
