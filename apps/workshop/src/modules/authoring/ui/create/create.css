@@ -79,3 +79,34 @@
     flex: 1;
   }
 }
+
+.c-create-loading__title {
+  inline-size: 12rem;
+  max-inline-size: 100%;
+  block-size: 1.75rem;
+}
+
+.c-create-loading__description {
+  inline-size: min(28rem, 65vw);
+  max-inline-size: 100%;
+  block-size: 1rem;
+}
+
+.c-create-loading__identity {
+  block-size: 5rem;
+}
+
+.c-create-loading__label {
+  inline-size: 6rem;
+  block-size: 1rem;
+}
+
+.c-create-loading__input,
+.c-create-loading__action {
+  block-size: 2.5rem;
+}
+
+.c-create-loading__action {
+  flex: 0 0 auto;
+  inline-size: 6rem;
+}

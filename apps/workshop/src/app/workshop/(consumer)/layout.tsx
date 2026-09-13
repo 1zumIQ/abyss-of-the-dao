@@ -10,7 +10,6 @@ import {
   WorkshopConsumerRegistryProvider,
 } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
-import '@/modules/local-preview/ui/local-preview.css';
 import '@/modules/registry/ui/registry.css';
 import '@/modules/registry/ui/workshop-modal.css';
 
