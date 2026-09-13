@@ -45,6 +45,7 @@ import {
   type WorkshopBlobPlatformPort,
 } from '@/platform/blob';
 import { buildPublicationArtifact } from './artifact-builder';
+import { unwrapPublicationPersistenceResult } from './publication-error';
 import {
   classifyPublicationFailure,
   publicationError,
@@ -68,7 +69,6 @@ import type {
   PublicationFence,
   PublicationOperationsRead,
   PublicationOperationsReadQuery,
-  PublicationPersistenceFailureCode,
   PublicationPersistenceResult,
   PublicationStatusRead,
   VerifiedPublicationEnvelope,
@@ -149,48 +149,6 @@ function encodePublicationBuildWithVerifiedPlan(
   });
 }
 
-function failureForPersistenceCode(
-  code: PublicationPersistenceFailureCode,
-): ReturnType<typeof publicationError> {
-  switch (code) {
-    case 'not_found':
-      return publicationError('PUBLICATION_NOT_FOUND', {
-        classification: 'publication_terminated',
-        retryable: false,
-      });
-    case 'fence_lost':
-      return publicationError('PUBLICATION_FENCE_LOST', {
-        classification: 'publication_terminated',
-        retryable: false,
-      });
-    case 'state_conflict':
-      return publicationError('PUBLICATION_STATE_CONFLICT', {
-        classification: 'publication_terminated',
-        retryable: false,
-      });
-    case 'data_integrity':
-      return publicationError('PUBLICATION_INPUT_INVALID', {
-        classification: 'source_integrity',
-        retryable: false,
-      });
-    case 'object_conflict':
-      return publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
-        classification: 'object_verification',
-        retryable: false,
-      });
-    case 'infrastructure':
-      return publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
-        classification: 'infrastructure',
-        retryable: true,
-      });
-  }
-}
-
-function unwrap<Value>(result: PublicationPersistenceResult<Value>): Value {
-  if (result.ok) return result.value;
-  throw failureForPersistenceCode(result.code);
-}
-
 /**
  * Renews and mutates under one database transaction. This closes the lease
  * window between a long external operation and its fenced durable write.
@@ -206,8 +164,8 @@ export async function runFencedPublicationPersistenceOperation<Transaction, Valu
   }>,
 ): Promise<Value> {
   return options.runTransaction(async (transaction) => {
-    unwrap(await options.persistence.renewLease(transaction, options.fence));
-    return unwrap(await options.operation(transaction));
+    unwrapPublicationPersistenceResult(await options.persistence.renewLease(transaction, options.fence));
+    return unwrapPublicationPersistenceResult(await options.operation(transaction));
   });
 }
 
@@ -235,7 +193,7 @@ export function createWorkshopPublicationStepService<Transaction>(
 
   async function renewFence(fence: PublicationFence): Promise<void> {
     await runTransaction(async (transaction) => {
-      unwrap(await persistence.renewLease(transaction, fence));
+      unwrapPublicationPersistenceResult(await persistence.renewLease(transaction, fence));
     });
   }
 
@@ -364,7 +322,7 @@ export function createWorkshopPublicationStepService<Transaction>(
   const stepService = Object.freeze<WorkshopPublicationWorkflowStepService>({
     async registerAndClaimAttempt(rawAddress) {
       const address = publicationWorkflowRunAddressSchemaV1.parse(rawAddress);
-      const claimed = unwrap(await runTransaction((transaction) => persistence.claimAttempt(
+      const claimed = unwrapPublicationPersistenceResult(await runTransaction((transaction) => persistence.claimAttempt(
         transaction,
         address,
       )));
@@ -588,9 +546,9 @@ export function createWorkshopPublicationStepService<Transaction>(
       await runTransaction(async (transaction) => {
         if (parsed.address.generation !== null) {
           const fence = publicationExecutionFenceSchemaV1.parse(parsed.address);
-          unwrap(await persistence.renewLease(transaction, fence));
+          unwrapPublicationPersistenceResult(await persistence.renewLease(transaction, fence));
         }
-        unwrap(await persistence.recordFailure(transaction, {
+        unwrapPublicationPersistenceResult(await persistence.recordFailure(transaction, {
           releasePublicationId: parsed.address.releasePublicationId,
           attemptId: parsed.address.attemptId,
           generation: parsed.address.generation,

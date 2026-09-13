@@ -7,6 +7,7 @@ import {
 } from './errors';
 import { PublicationObjectStorageError } from './object-storage';
 import { PublicationPlanningError } from './planner';
+import { unwrapPublicationPersistenceResult } from './publication-error';
 
 describe('publication failure boundary', () => {
   it('persists only a stable safe publication error', () => {
@@ -95,5 +96,23 @@ describe('publication failure boundary', () => {
       retryable: false,
       safeMessage: 'Publication content could not be compiled safely',
     });
+  });
+});
+
+describe('publication persistence failures', () => {
+  it.each([
+    ['not_found', 'PUBLICATION_NOT_FOUND', 'publication_terminated', false],
+    ['fence_lost', 'PUBLICATION_FENCE_LOST', 'publication_terminated', false],
+    ['state_conflict', 'PUBLICATION_STATE_CONFLICT', 'publication_terminated', false],
+    ['data_integrity', 'PUBLICATION_INPUT_INVALID', 'source_integrity', false],
+    ['object_conflict', 'PUBLICATION_OBJECT_IDENTITY_CONFLICT', 'object_verification', false],
+    ['infrastructure', 'PUBLICATION_INFRASTRUCTURE_FAILED', 'infrastructure', true],
+  ] as const)('preserves retry and durable classification for %s', (input, code, classification, retryable) => {
+    expect(() => unwrapPublicationPersistenceResult({ ok: false, code: input })).toThrowError(
+      expect.objectContaining({
+        code,
+        failure: expect.objectContaining({ code, classification, retryable }),
+      }),
+    );
   });
 });
