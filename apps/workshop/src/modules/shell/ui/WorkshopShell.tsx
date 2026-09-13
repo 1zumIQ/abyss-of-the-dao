@@ -2,8 +2,6 @@
 
 import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { flushSync } from 'react-dom';
-import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { cn } from '@daoyuan/ui/cn';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
@@ -43,7 +41,7 @@ export function WorkshopShell({
       <WorkshopNavigationProgress><WorkshopMobileShell>
         <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}
-          onToggleSidebar={directory ? () => animateGridReflow(() => flushSync(() => setSidebarOpen((open) => !open))) : undefined} />
+          onToggleSidebar={directory ? () => setSidebarOpen((open) => !open) : undefined} />
         <main
           className="c-workshop-main"
           id="workshop-main-content"

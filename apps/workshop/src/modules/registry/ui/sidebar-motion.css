@@ -1,0 +1,23 @@
+/* Live CSS transitions can reverse from their current position on every click.
+ * The topbar remains a real, hit-testable element throughout the animation. */
+@media (width > 40rem) and (prefers-reduced-motion: no-preference) {
+  .c-directory {
+    transition:
+      grid-template-columns 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      column-gap 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .c-directory-sidebar {
+    clip-path: inset(0 round 1.125rem);
+    transition:
+      top var(--topbar-scroll-motion),
+      height var(--topbar-scroll-motion),
+      clip-path 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s;
+  }
+
+  .c-workshop-shell--sidebar-collapsed .c-directory-sidebar {
+    clip-path: inset(0 100% 0 0 round 1.125rem);
+    transition-delay: 0s, 0s, 0s, 300ms;
+  }
+}

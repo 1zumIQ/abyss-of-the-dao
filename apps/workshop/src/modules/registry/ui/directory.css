@@ -1,4 +1,5 @@
 @import "./masonry.css";
+@import "./sidebar-motion.css";
 
 .c-directory {
   flex: 1;
@@ -149,11 +150,16 @@
 
   .c-directory {
     --directory-sidebar-width: 15rem;
+    --directory-layout-gap: 1rem;
     display: grid;
     grid-template-columns: var(--directory-sidebar-width) minmax(0, 1fr);
     width: calc(100% - 2rem);
-    gap: 1rem;
+    gap: var(--directory-layout-gap);
     align-items: stretch;
+    /* Old columns may extend past the shrinking main track for one frame
+     * before ResizeObserver runs. Clip at the page gutter, including shadows. */
+    overflow-x: clip;
+    overflow-clip-margin: var(--directory-layout-gap);
   }
 
   .c-directory-sidebar {
@@ -163,7 +169,6 @@
     flex-direction: column;
     gap: 1.25rem;
     height: calc(100dvh - var(--topbar-sidebar-top, var(--workshop-header-block-size)) - 1rem);
-    transition: top var(--topbar-scroll-motion), height var(--topbar-scroll-motion);
     overflow-y: auto;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
@@ -355,11 +360,13 @@
 
 
   .c-workshop-shell--sidebar-collapsed .c-directory {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 0 minmax(0, 1fr);
+    column-gap: 0;
   }
 
   .c-workshop-shell--sidebar-collapsed .c-directory-sidebar {
-    display: none;
+    visibility: hidden;
+    pointer-events: none;
   }
 }
 
@@ -614,10 +621,6 @@
 @media (width > 40rem) {
   .c-directory__main {
     grid-column: 2;
-  }
-
-  .c-workshop-shell--sidebar-collapsed .c-directory__main {
-    grid-column: 1;
   }
 }
 

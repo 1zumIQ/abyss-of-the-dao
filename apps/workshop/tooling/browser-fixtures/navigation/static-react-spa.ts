@@ -11,24 +11,27 @@ export type StaticReactSpa = Readonly<{
   close: () => Promise<void>;
 }>;
 
-const fixtureDirectory = fileURLToPath(new URL('.', import.meta.url));
-
 function contentType(path: string): string {
   if (extname(path) === '.css') return 'text/css; charset=utf-8';
   return 'text/javascript; charset=utf-8';
 }
 
-export async function startStaticReactSpa(): Promise<StaticReactSpa> {
+export async function startStaticReactSpa({
+  directory = new URL('.', import.meta.url),
+  conditions,
+  stylesheet,
+}: { directory?: URL; conditions?: string[]; stylesheet?: URL } = {}): Promise<StaticReactSpa> {
   const [buildResult, html] = await Promise.all([
     build({
-      absWorkingDir: fixtureDirectory,
+      absWorkingDir: fileURLToPath(directory),
+      conditions,
       bundle: true,
       define: {
         'process.env': '{}',
         'process.env.NODE_ENV': JSON.stringify('test'),
       },
-      entryNames: 'bundle',
-      entryPoints: ['app.tsx'],
+      entryNames: '[name]',
+      entryPoints: { bundle: 'app.tsx', ...(stylesheet ? { styles: fileURLToPath(stylesheet) } : {}) },
       format: 'esm',
       jsx: 'automatic',
       outdir: 'out',
@@ -37,14 +40,14 @@ export async function startStaticReactSpa(): Promise<StaticReactSpa> {
       target: 'es2022',
       write: false,
     }),
-    readFile(new URL('./index.html', import.meta.url)),
+    readFile(new URL('index.html', directory)),
   ]);
   const assets = new Map(buildResult.outputFiles.map((output) => [
     `/${output.path.split('/').at(-1)}`,
     output.contents,
   ]));
   if (!assets.has('/bundle.js')) {
-    throw new Error('Workshop navigation fixture did not produce bundle.js');
+    throw new Error('React browser fixture did not produce bundle.js');
   }
 
   const server = createServer((request, response) => {
@@ -79,7 +82,7 @@ export async function startStaticReactSpa(): Promise<StaticReactSpa> {
   const address = server.address();
   if (!address || typeof address === 'string') {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw new Error('Workshop navigation fixture did not bind a TCP port');
+    throw new Error('React browser fixture did not bind a TCP port');
   }
 
   return {
