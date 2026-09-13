@@ -483,7 +483,6 @@
 
 /* The destination is a separate surface, with the same footprint as the tabbar. */
 .c-mobile-tabbar__item--destination {
-  position: relative;
   flex: 0 0 auto;
   align-self: center;
   inline-size: 3.625rem;
@@ -501,14 +500,6 @@
   letter-spacing: 0.04em;
 }
 
-.c-mobile-tabbar__destination-arrow {
-  position: absolute;
-  inset-block-start: 0.5rem;
-  inset-inline-end: 0.5rem;
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
-  opacity: 0.75;
-}
 
 /* ---- 折叠菜单(iOS 局部 popover 菜单) ---- */
 

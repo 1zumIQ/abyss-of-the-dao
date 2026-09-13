@@ -12,7 +12,6 @@
 
 html {
   background: var(--bg);
-  scrollbar-gutter: stable;
   scroll-padding-top: 5.75rem;
   scroll-behavior: auto;
 }
@@ -31,18 +30,6 @@ html {
 }
 
 
-@supports (scrollbar-gutter: stable) {
-
-  html:has([data-scroll-locked]),
-  html[data-scroll-locked],
-  html[data-scroll-locked][data-scroll-locked],
-  body[data-scroll-locked],
-  body[data-scroll-locked][data-scroll-locked] {
-    --removed-body-scroll-bar-size: 0px !important;
-    padding-right: 0 !important;
-    margin-right: 0 !important;
-  }
-}
 
 body {
   margin: 0;

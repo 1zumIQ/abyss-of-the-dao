@@ -2,7 +2,6 @@
 
 import {
   ArrowUpToLine,
-  ArrowUpRight,
   Check,
   ChevronRight,
   Ellipsis,
@@ -882,7 +881,6 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
       <>
         <Icon aria-hidden="true" className="c-mobile-tabbar__item-icon" />
         <span className="c-mobile-tabbar__item-label">{tab.label}</span>
-        {tab.standalone ? <ArrowUpRight aria-hidden="true" className="c-mobile-tabbar__destination-arrow" /> : null}
       </>
     );
 

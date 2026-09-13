@@ -147,7 +147,7 @@ export function WorkshopDrawerDescription({
 }
 
 export function WorkshopOverlayBody({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('c-workshop-overlay__body', className)} {...props} />;
+  return <div className={cn('c-workshop-overlay__body c-scroll-region', className)} {...props} />;
 }
 
 export function WorkshopOverlayFooter({ className, ...props }: ComponentProps<'div'>) {

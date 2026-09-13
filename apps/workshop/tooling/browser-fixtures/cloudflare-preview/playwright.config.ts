@@ -48,6 +48,8 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         baseURL: CLOUDFLARE_PREVIEW_ORIGIN,
+        // Headless Chromium hides native scrollbars by default, masking layout shifts.
+        launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
       },
     },
   ],

@@ -1,3 +1,18 @@
+/* Reserve the native document gutter; modal locking must not reserve it twice.
+   Embedded modal canvases keep their existing edge-to-edge viewport. */
+html {
+  scrollbar-gutter: stable;
+}
+
+@supports (scrollbar-gutter: stable) {
+  html:not([data-embed]):not(:has(.c-embed-modal-root, .c-applause-embed)):is([data-scroll-locked], :has(body[data-scroll-locked])),
+  html:not([data-embed]):not(:has(.c-embed-modal-root, .c-applause-embed)) body[data-scroll-locked] {
+    --removed-body-scroll-bar-size: 0px !important;
+    padding-right: 0 !important;
+    margin-right: 0 !important;
+  }
+}
+
 :root {
   --scrollbar-size: 0.5rem;
   --scrollbar-track: transparent;
@@ -10,7 +25,8 @@
 }
 
 html,
-.c-scroll-region {
+.c-scroll-region,
+.c-dialog__content {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   scrollbar-width: thin;
 }
