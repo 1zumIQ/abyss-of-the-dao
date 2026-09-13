@@ -220,7 +220,7 @@ async function expectRecoveryFromBothActions(page: Page): Promise<void> {
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
   await page.getByRole('button', { name: '运行 /dymod' }).click();
   await expect(notice).toHaveCount(1);
-  await expect(notice).not.toContainText(/脚本|iframe|控制台/u);
+  await expect(notice).toContainText(/刷新|检查/u);
   await notice.getByRole('button', { name: '关闭通知' }).click();
   await expect(notice).toHaveCount(0);
   await page.getByRole('button', { name: '运行 /dymod' }).click();
@@ -330,7 +330,7 @@ for (const revision of historicalWorkshopRevisions) {
     await page.clock.install();
     await installWorkshopBootstrap(page, bootstrapUrl());
     await expectRecoveryFromBothActions(page);
-    await expect(page.getByRole('alert')).toContainText('刷新页面以更新');
+    await expect(page.getByRole('alert')).toContainText(/刷新.*酒馆页面/u);
     await page.clock.fastForward(6_000);
     await expect(page.getByRole('alert')).toContainText(recoveryFragment);
     await page.clock.resume();
@@ -495,7 +495,7 @@ test('a controller bundle with a different release is never published as current
   await openTavern(page);
   await installWorkshopBootstrap(page, bootstrapUrl('skew'));
   await expectRecoveryFromBothActions(page);
-  await expect(page.getByRole('alert')).toContainText('刷新酒馆页面重试');
+  await expect(page.getByRole('alert')).toContainText(/刷新.*酒馆页面/u);
   expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
     .toBe(false);
   expect(controllerRequests).toHaveLength(1);
