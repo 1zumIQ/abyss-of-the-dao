@@ -22,7 +22,7 @@ describe('script public headers', () => {
     expect(Object.fromEntries(
       applause?.headers.map(({ key, value }) => [key, value]) ?? [],
     )).toEqual({
-      'Content-Security-Policy': 'frame-ancestors *',
+      'Content-Security-Policy': 'frame-ancestors * tauri://localhost',
       'X-Content-Type-Options': 'nosniff',
     });
   });

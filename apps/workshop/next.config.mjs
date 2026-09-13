@@ -103,7 +103,8 @@ const nextConfig = {
       {
         source: '/workshop/embed/:path*',
         headers: [
-          { key: 'Content-Security-Policy', value: 'frame-ancestors *' },
+          // CSP's wildcard does not include the iOS/macOS Tauri custom scheme.
+          { key: 'Content-Security-Policy', value: 'frame-ancestors * tauri://localhost' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
         ],
       },
