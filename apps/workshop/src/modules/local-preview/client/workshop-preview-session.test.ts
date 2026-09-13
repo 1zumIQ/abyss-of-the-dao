@@ -343,6 +343,55 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
 }
 
 describe('Workshop preview client session', () => {
+  it.each([false, true])('keeps published projection content through local transitions (expiry: %s)', async (expired) => {
+    const fake = createFakeWorker();
+    const { options } = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...options, lifecycleTarget: null });
+    const initial = viewState({ projection: projectionWithComponentSelectionReset() });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!, initial));
+    const previous = await start;
+    const savedPrevious = structuredClone(previous);
+
+    const action = session.setPackageIntent('dlc:daoyuan.fixture', { operation: 'add-unlocked' });
+    await nextMicrotask();
+    const checking = session.getSnapshot();
+    expect(checking.analysis.status).toBe('checking');
+    expect(checking.projection).toEqual(initial.projection);
+    expect(() => { checking.analysis.reason = 'checking'; }).toThrow(TypeError);
+    const savedChecking = structuredClone(checking);
+    const request = fake.requests.at(-1)!;
+    fake.emit({
+      kind: 'error',
+      sessionRevision: request.sessionRevision,
+      actionId: request.actionId,
+      failure: expired
+        ? { category: 'lifecycle', code: 'SNAPSHOT_EXPIRED', stage: null }
+        : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null },
+    });
+    await expect(action).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
+    const failed = session.getSnapshot();
+    expect(failed.analysis.reason).toBe(expired ? 'snapshot-expired' : 'check-incomplete');
+    expect(failed.readOnly).toBe(expired);
+    expect(failed.projection).toEqual(initial.projection);
+    expect(previous).toEqual(savedPrevious);
+    expect(checking).toEqual(savedChecking);
+
+    if (!expired) {
+      const retry = session.setPackageIntent('dlc:daoyuan.fixture', { operation: 'add-unlocked' });
+      await nextMicrotask();
+      const updated = viewState({ packageIntents: [{
+        packageId: 'dlc:daoyuan.fixture', operation: 'add-unlocked', version: null,
+      }] });
+      fake.emit(responseFor(fake.requests.at(-1)!, updated));
+      await expect(retry).resolves.toEqual(updated);
+      expect(session.getSnapshot().projection.packages).toEqual(updated.projection.packages);
+      expect(failed.projection).toEqual(initial.projection);
+    }
+    session.dispose();
+  });
+
   it('starts with a correlatable action in an HTTP frame without randomUUID', async () => {
     vi.stubGlobal('crypto', {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
