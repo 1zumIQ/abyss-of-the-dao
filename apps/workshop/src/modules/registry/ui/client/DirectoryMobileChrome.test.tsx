@@ -70,6 +70,28 @@ describe('DirectoryMobileChrome', () => {
     expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '下载量' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('offers installed scope in the menu, preserves it on reopen, and leaves favorites disabled', async () => {
+    function ScopeMenuHarness() {
+      const [scope, setScope] = useState<'all' | 'installed'>('all');
+      return <DirectoryMobileChrome scope={scope} onScopeChange={setScope} />;
+    }
+    render(<NuqsTestingAdapter><MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+      <ScopeMenuHarness />
+    </MobileShell></NuqsTestingAdapter>);
+    const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    openMenu();
+    const menu = await screen.findByRole('menu');
+    const installed = within(menu).getByRole('radio', { name: '已安装' });
+    expect(within(menu).getByRole('radio', { name: '已收藏' })).toBeDisabled();
+    fireEvent.click(installed);
+    expect(installed).toHaveAttribute('aria-checked', 'true');
+    fireEvent.keyDown(installed, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    openMenu();
+    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '已安装' }))
+      .toHaveAttribute('aria-checked', 'true');
+  });
+
   it('resets search, type, and tag through the shared mobile menu action', async () => {
     const onUrlUpdate = vi.fn();
     renderChrome('?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod&tag=character', onUrlUpdate);

@@ -3,8 +3,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
-import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
-import { Boxes, Crown, Puzzle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { workshopPackageTagLabel } from '@/modules/content/domain/package-tags';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
@@ -37,13 +36,4 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
       {children}
     </div>
   </div></DirectorySortMenuProvider>;
-}
-
-export function DirectoryTypeFilters({ query, setType }: Pick<DirectoryControls, 'query' | 'setType'>) {
-  return <ToggleGroup className="c-directory-types" type="single" value={query.type} aria-label="目录类型"
-    onValueChange={(value) => { if (value === 'all' || value === 'dlc' || value === 'mod') setType(value); }}>
-    <ToggleGroupItem value="all"><Boxes aria-hidden="true" />全部类型</ToggleGroupItem>
-    <ToggleGroupItem value="dlc"><Crown aria-hidden="true" />官方 DLC</ToggleGroupItem>
-    <ToggleGroupItem value="mod"><Puzzle aria-hidden="true" />社区 MOD</ToggleGroupItem>
-  </ToggleGroup>;
 }

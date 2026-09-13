@@ -32,6 +32,7 @@ import type {
 } from '@/modules/local-preview/ui/session';
 
 const mockedPreview = vi.hoisted(() => ({
+  packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],
   query: vi.fn(),
   setPackageIntent: vi.fn(),
   value: {} as Record<string, unknown>,
@@ -59,6 +60,7 @@ const mockedDownloadCounts = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
+  useWorkshopPreview: () => ({ state: { projection: { packages: mockedPreview.packages } } }),
   useWorkshopPreviewPackage: (packageId: string) => ({
     command: {
       execute: (intent: unknown) => (
@@ -276,8 +278,31 @@ describe('consumer directory Registry takeover', () => {
       actions: { setPackageIntent: mockedPreview.setPackageIntent },
       selection: previewSelection(),
     };
+    mockedPreview.packages = [];
     mockedDownloadCounts.packageCount = 12_345;
     mockedDownloadCounts.counts = new Map();
+  });
+
+  it('filters actual installations while excluding pending installs and keeping favorites unavailable', async () => {
+    const installed = directoryPage('dlc:daoyuan.installed', 'Installed item', '1.0.0');
+    const pending = directoryPage('dlc:daoyuan.pending', 'Pending item', '1.0.0');
+    mockedPreview.packages = [
+      { packageId: installed.items[0]!.packageId, actual: true, proposed: false },
+      { packageId: pending.items[0]!.packageId, actual: false, proposed: true },
+    ];
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode({
+      items: [...installed.items, ...pending.items], nextCursor: null,
+    })} />);
+
+    const scope = screen.getByRole('group', { name: '目录范围' });
+    expect(within(scope).getByRole('radio', { name: '已收藏' })).toBeDisabled();
+    fireEvent.click(within(scope).getByRole('radio', { name: '已安装' }));
+    expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
+    fireEvent.click(within(scope).getByRole('radio', { name: '全部类型' }));
+    expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
+    await flushPendingUpdates();
   });
 
   it('shows the same compact download metric across directory and detail routes', async () => {

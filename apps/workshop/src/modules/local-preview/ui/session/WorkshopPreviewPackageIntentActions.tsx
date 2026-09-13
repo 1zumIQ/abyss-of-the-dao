@@ -2,7 +2,7 @@
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
-import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff } from 'lucide-react';
+import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import {
@@ -229,6 +229,8 @@ export function DirectoryPackageIntentAction({
     ...retryAlternates(model, primary?.intent ?? null),
     ...model.secondary,
   ];
+  const revealInstallOnHover = !selection.actual && !selection.proposed && !selection.hardPinned
+    && primary?.intent?.operation === 'add-unlocked' && command.state.status === 'idle';
 
   return (
     <div className="c-pub-card-action">
@@ -241,6 +243,7 @@ export function DirectoryPackageIntentAction({
         {pending && primary?.intent == null ? <LoadingIcon className="c-pub-card-action__spinner" /> : null}
         {primary?.intent != null ? <button
           className="c-button c-action-button"
+          data-reveal-on-hover={revealInstallOnHover || undefined}
           aria-busy={pending}
           title={pending ? '正在更新安装方案' : primary?.label}
           type="button"
@@ -268,13 +271,20 @@ export function DirectoryPackageIntentAction({
             <span className="c-pub-split-action__label">{action.label}</span>
           </button>
         ))}
-        <PinVersionSelect
-          candidateDisabled={candidateDisabled}
-          pinned={selection.hardPinned}
-          item={item}
-          key={command.state.successToken}
-          onPin={(version) => command.execute({ operation: 'pin', version })}
-        />
+        <span className="c-pub-card-utilities">
+          <PinVersionSelect
+            candidateDisabled={candidateDisabled}
+            pinned={selection.hardPinned}
+            item={item}
+            key={command.state.successToken}
+            onPin={(version) => command.execute({ operation: 'pin', version })}
+          />
+          <span className="c-pub-card-placeholders">
+            <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="反馈" title="反馈功能暂未开放"><CircleAlert aria-hidden="true" /></button>
+            <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="分享" title="分享功能暂未开放"><Share2 aria-hidden="true" /></button>
+            <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label="收藏" title="收藏功能暂未开放"><Star aria-hidden="true" /></button>
+          </span>
+        </span>
       </div>
     </div>
   );

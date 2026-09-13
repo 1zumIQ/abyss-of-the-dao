@@ -9,7 +9,8 @@ import type { ConsumerRegistryActionSlots } from '@/modules/registry/ui/Consumer
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
-import { ConsumerDirectoryLayout, DirectoryTypeFilters } from './ConsumerDirectoryLayout';
+import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
+import { DirectoryScopeFilters, useDirectoryScope } from './DirectoryScopeFilters';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
@@ -21,9 +22,10 @@ type ConsumerPublisherPageProps = Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown | null;
   publisherId: string;
+  installedPackageIds?: ReadonlySet<string>;
 }>;
 
-export function ConsumerPublisherPage({ actionSlots, initialProjection, publisherId }: ConsumerPublisherPageProps) {
+export function ConsumerPublisherPage({ actionSlots, initialProjection, publisherId, installedPackageIds }: ConsumerPublisherPageProps) {
   const { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus } = actionSlots;
   const { query, setQuery, setTag, setType, setCursor } = useDirectoryQueryState();
   const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['latest', 'downloads'] as const).withDefault('latest'));
@@ -44,12 +46,13 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     && (query.tag === null || item.latestRelease.tags.includes(query.tag))
   )), [collection.items, query.tag, query.type]);
   const entrySearch = useDirectoryEntrySearch(items, query.query);
-  const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null;
+  const { scope, onScopeChange, visibleItems } = useDirectoryScope(entrySearch.items, installedPackageIds, setCursor);
+  const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
 
   return <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
     title="作者作品" source={pinned.source}
     navigation={<ConsumerBackLink fallbackHref={workshopDirectoryPath({ query: null, type: 'all', tag: null })}>返回目录</ConsumerBackLink>}
-    mobileChrome={<DirectoryMobileChrome title={page?.publisher.currentDisplayName ?? '作者作品'} />}
+    mobileChrome={<DirectoryMobileChrome title={page?.publisher.currentDisplayName ?? '作者作品'} scope={scope} onScopeChange={onScopeChange} />}
     banner={page ? <PublisherProfile publisher={page.publisher}
       avatar={<PublisherAvatar avatarUrl={page.publisher.currentAvatarUrl} displayName={page.publisher.currentDisplayName} />} />
       : <div className="c-directory__banner"><h1>作者作品</h1></div>}>
@@ -58,13 +61,14 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
       <DirectoryEntrySearchStatus search={entrySearch} />
-      <ConsumerPackageDirectory items={entrySearch.items} layout="gallery" sortable sort={sort}
+      <ConsumerPackageDirectory items={visibleItems} layout="gallery" sortable sort={sort}
         onSortChange={(value) => { if (value === 'downloads') setCursor(null); void setSort(value); }}
-        emptyPending={entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
-        headingActions={<DirectoryTypeFilters query={query} setType={setType} />}
-        title="公开作品" titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters}
-        emptyTitle="该作者还没有公开发布的作品" emptyDescription="通过审核并完成发布的版本会出现在这里。"
+        headingActions={<DirectoryScopeFilters scope={scope} onScopeChange={onScopeChange} />}
+        title="公开作品" titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope !== 'installed'}
+        emptyTitle={scope === 'installed' ? '当前筛选下没有已安装的内容' : '该作者还没有公开发布的作品'}
+        emptyDescription={scope === 'installed' ? '待安装的内容在应用到角色卡后才会出现在这里。' : '通过审核并完成发布的版本会出现在这里。'}
         pagination={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多作品…</p>
           : collection.failed ? <div role="alert">其余作品暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
           : query.cursor ? <button type="button" className="c-button c-button--outline" onClick={() => setCursor(null)}>回到作品开头</button> : null}
