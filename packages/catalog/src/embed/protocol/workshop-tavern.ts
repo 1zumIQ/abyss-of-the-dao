@@ -146,25 +146,17 @@ export const workshopTavernRegistrySnapshotTransferSchemaV1 = z.strictObject({
   indexBytes: transferableRegistryIndexBytesSchema,
 });
 
+// Normalize the field itself so .shape/.extend composition cannot drop the rule.
+// Apply the input budget before deduplication; all readers and writers emit the
+// same V1 representation while accepting equivalent historical ID sets.
+const workshopTavernSelectedComponentIdsSchemaV1 = z.array(cardComponentIdSchema)
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages)
+  .transform((ids) => [...new Set(ids)].sort());
+
 export const workshopTavernComponentSelectionStateSchemaV1 = z.strictObject({
   coreVersion: boundedIdentifierSchema,
   cardManifestHash: sourceContentHashSchema,
-  selectedComponentIds: z.array(cardComponentIdSchema)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
-}).superRefine((selection, context) => {
-  const stableIds = [...new Set(selection.selectedComponentIds)].sort();
-  if (
-    stableIds.length !== selection.selectedComponentIds.length
-    || stableIds.some((componentId, index) => (
-      componentId !== selection.selectedComponentIds[index]
-    ))
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['selectedComponentIds'],
-      message: 'Selected CardComponent IDs must be unique and sorted',
-    });
-  }
+  selectedComponentIds: workshopTavernSelectedComponentIdsSchemaV1,
 });
 
 export const workshopTavernCapturedComponentSelectionSchemaV1 =
@@ -1196,12 +1188,10 @@ function addDuplicateCardRegexIdentityIssues(
 ): void {
   const sourceIds = new Set<string>();
   const regexIds = new Set<string>();
-  const scriptNames = new Set<string>();
   for (const [index, state] of states.entries()) {
     for (const [set, value, fieldPath] of [
       [sourceIds, state.sourceId, ['sourceId']],
       [regexIds, state.sourceIdentity.id, ['sourceIdentity', 'id']],
-      [scriptNames, state.sourceIdentity.scriptName, ['sourceIdentity', 'scriptName']],
     ] as const) {
       if (set.has(value)) {
         context.addIssue({

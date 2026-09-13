@@ -1,3 +1,4 @@
+import { discordPublicAvatarUrlSchema } from '@daoyuan/auth/contracts';
 import 'server-only';
 
 import {
@@ -45,6 +46,7 @@ export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
   lastKnownAvatarHash: string | null;
   identitySnapshotObservedAt: Date;
   publicDisplayName: string;
+  publicAvatarUrl: string | null;
   publicProjectionRevision: number;
   publicProjectionChangedAt: Date;
   updatedAt: Date;
@@ -56,6 +58,7 @@ export type ValidatedWorkshopProfileLookup = Readonly<{
   activeDiscordSubjectKey: string;
   identitySnapshot: AuthIdentitySnapshot;
   publicDisplayName: string;
+  publicAvatarUrl: string | null;
   identitySnapshotObservedAt: Date;
   requestObservedAt: Date;
 }>;
@@ -102,6 +105,7 @@ export function validateWorkshopProfileLookup(
     activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
     identitySnapshot,
     publicDisplayName: deriveDiscordPublicDisplayName(identitySnapshot),
+    publicAvatarUrl: discordPublicAvatarUrlSchema.nullable().parse(lookup.publicAvatarUrl),
     identitySnapshotObservedAt: new Date(lookup.identitySnapshotObservedAt),
     requestObservedAt: new Date(lookup.requestObservedAt),
   });
@@ -122,6 +126,7 @@ export function queryWorkshopMatchingProfiles(
       lastKnownAvatarHash: workshopPublisherProfiles.lastKnownAvatarHash,
       identitySnapshotObservedAt: workshopPublisherProfiles.identitySnapshotObservedAt,
       publicDisplayName: workshopPublisherProfiles.publicDisplayName,
+      publicAvatarUrl: workshopPublisherProfiles.publicAvatarUrl,
       publicProjectionRevision: workshopPublisherProfiles.publicProjectionRevision,
       publicProjectionChangedAt: workshopPublisherProfiles.publicProjectionChangedAt,
       updatedAt: workshopPublisherProfiles.updatedAt,

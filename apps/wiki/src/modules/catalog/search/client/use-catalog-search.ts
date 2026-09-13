@@ -68,11 +68,13 @@ export function useCatalogSearch({
   expectedKeys,
   query,
   enabled,
+  includeContent = true,
 }: Readonly<{
   identity: CatalogSearchIdentity;
   expectedKeys: readonly string[];
   query: string;
   enabled: boolean;
+  includeContent?: boolean;
 }>): Readonly<{
   state: CatalogSearchState;
   preload(): void;
@@ -82,6 +84,7 @@ export function useCatalogSearch({
   const [result, setResult] = useState<Readonly<{
     loader: CatalogSearchProviderLoader;
     query: string;
+    includeContent: boolean;
     state: Extract<CatalogSearchState, { status: 'ready' | 'error' }>;
   }> | null>(null);
   const providerLoader = useMemo(
@@ -103,13 +106,14 @@ export function useCatalogSearch({
     const controller = new AbortController();
     void providerLoader.load().then((provider) => {
       if (controller.signal.aborted) return undefined;
-      return provider.search(query, controller.signal);
+      return provider.search(query, controller.signal, { includeContent });
     }).then((outcome) => {
       if (!outcome || controller.signal.aborted) return;
       if (outcome.status === 'success') {
         setResult({
           loader: providerLoader,
           query,
+          includeContent,
           state: {
             status: 'ready',
             hits: outcome.hits,
@@ -122,6 +126,7 @@ export function useCatalogSearch({
       setResult({
         loader: providerLoader,
         query,
+        includeContent,
         state: {
           status: 'error',
           reason: outcome.reason,
@@ -133,6 +138,7 @@ export function useCatalogSearch({
         setResult({
           loader: providerLoader,
           query,
+          includeContent,
           state: {
             status: 'error',
             reason: 'provider-failed',
@@ -142,7 +148,7 @@ export function useCatalogSearch({
       }
     });
     return () => controller.abort();
-  }, [enabled, providerLoader, query]);
+  }, [enabled, includeContent, providerLoader, query]);
 
   const preload = useCallback(() => {
     void providerLoader.load()
@@ -158,14 +164,14 @@ export function useCatalogSearch({
 
   const state = useMemo<CatalogSearchState>(() => {
     if (!enabled) return { status: 'idle' };
-    if (result?.loader === providerLoader && result.query === query) {
+    if (result?.loader === providerLoader && result.query === query && result.includeContent === includeContent) {
       return result.state;
     }
-    if (result?.loader === providerLoader && result.state.status === 'ready') {
+    if (result?.loader === providerLoader && result.includeContent === includeContent && result.state.status === 'ready') {
       return { ...result.state, isUpdating: true };
     }
     return { status: 'loading' };
-  }, [enabled, providerLoader, query, result]);
+  }, [enabled, includeContent, providerLoader, query, result]);
 
   return { state, preload, retry };
 }

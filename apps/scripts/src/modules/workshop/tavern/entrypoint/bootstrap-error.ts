@@ -1,0 +1,13 @@
+/** Local bootstrap diagnostics; never persisted or sent across the bridge. */
+export class WorkshopBootstrapError extends Error {
+  constructor(readonly reason: WorkshopBootstrapFailureReason, message: string) {
+    super(message);
+    this.name = 'WorkshopBootstrapError';
+  }
+}
+
+export type WorkshopBootstrapFailureReason =
+  | 'helper-api-missing' | 'host-unavailable' | 'context-unavailable'
+  | 'character-refresh-unavailable' | 'character-refresh-timeout'
+  | 'controller-timeout' | 'public-api-conflict' | 'public-api-publication-failed'
+  | 'button-api-missing' | 'slash-command-unavailable' | 'slash-command-registration-failed';

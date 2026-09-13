@@ -756,7 +756,7 @@ async function createSignedFixture(
   )) satisfies RegistryIndex['packages'];
   const emptyDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const index = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     openingDirectory: openingDirectoryLocator(emptyDirectory),
     cardManifests: cardManifest === null
       ? includeCardManifest ? [{

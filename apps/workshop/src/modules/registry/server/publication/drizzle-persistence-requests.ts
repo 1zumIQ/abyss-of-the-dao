@@ -11,7 +11,7 @@ import {
 import type { z } from 'zod';
 
 import {
-  registryAvailablePackageSchemaV2,
+  registryAvailablePackageSchemaV3,
 } from '@/modules/registry/domain/snapshot-index';
 import type {
   RegistrySnapshotPublicationSourceReadData,
@@ -359,7 +359,7 @@ export async function prepareRequest(
       type: current.type,
       publisher: current.publisher,
     };
-    const normalizedTarget = registryAvailablePackageSchemaV2.parse(
+    const normalizedTarget = registryAvailablePackageSchemaV3.parse(
       source.targetPackage,
     );
     const normalizedRelease = normalizedTarget.releases.find(
@@ -371,7 +371,7 @@ export async function prepareRequest(
         'Registry release target does not contain its frozen release',
       );
     }
-    const currentTarget = registryAvailablePackageSchemaV2.parse({
+    const currentTarget = registryAvailablePackageSchemaV3.parse({
       packageId: current.packageId,
       type: current.type,
       availability: 'available',

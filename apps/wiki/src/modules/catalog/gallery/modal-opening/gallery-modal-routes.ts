@@ -16,6 +16,7 @@ const GALLERY_BACKGROUND_QUERY_KEYS = new Set([
   'affiliation',
   'favorites',
   'sort',
+  'searchMode',
 ]);
 
 export function buildGalleryModalBackgroundSearch(

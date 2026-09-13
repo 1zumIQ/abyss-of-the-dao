@@ -178,16 +178,21 @@ function readMarkerText(
   return typeof value[field] === 'string' ? value[field] : null;
 }
 
-function readManagedWorldbookObservation(
+function readManagedObservation(
   snapshot: LocalSnapshotV1,
+  kind: MarkerSourceKind,
   sourceIndex: number,
 ): MarkerObservation | null {
-  const source = snapshot.tavern?.worldbookSources[sourceIndex];
-  if (source === undefined || source.managed === null) return null;
+  const worldbookSource = kind === 'worldbook' ? snapshot.tavern?.worldbookSources[sourceIndex] : undefined;
+  const regexSource = kind === 'regex' ? snapshot.tavern?.regexSources[sourceIndex] : undefined;
+  const source = worldbookSource ?? regexSource;
+  if (source?.managed === undefined || source.managed === null) return null;
   const managed = source.managed;
 
   const diagnosticCodes: InstalledPackageReleaseRecognitionDiagnosticCode[] = [];
-  if (source.source !== 'managed-additional' || managed.kind === 'regex') {
+  if (kind === 'worldbook'
+    ? worldbookSource?.source !== 'managed-additional' || managed.kind === 'regex'
+    : managed.kind !== 'regex') {
     diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
   }
   const installedPackages = snapshot.tavern?.installation?.packages.filter(
@@ -204,7 +209,10 @@ function readManagedWorldbookObservation(
     const entries = installed.entries.filter(({ entryId }) => entryId === managed.entryId);
     if (entries.length !== 1) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_CONTRADICTION');
-    } else if (entries[0]!.kind !== managed.kind) {
+    } else if (entries[0]!.kind !== managed.kind
+      || (kind === 'regex' && (entries[0]!.kind !== 'regex'
+        || entries[0]!.regexId !== regexSource?.managed?.regexId
+        || entries[0]!.regexId !== snapshot.projection.regexes[sourceIndex]?.locator?.sourceId))) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
     }
   }
@@ -216,7 +224,7 @@ function readManagedWorldbookObservation(
     }),
     artifactSha256: managed.artifactSha256,
     entryId: managed.entryId,
-    source: Object.freeze({ kind: 'worldbook', sourceIndex }),
+    source: Object.freeze({ kind, sourceIndex }),
     diagnosticCodes: Object.freeze(diagnosticCodes),
   });
 }
@@ -232,12 +240,10 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
     field: 'comment' | 'scriptName',
   ): void => {
     for (const projection of projections) {
-      if (kind === 'worldbook') {
-        const managed = readManagedWorldbookObservation(snapshot, projection.sourceIndex);
-        if (managed !== null) {
-          observations.push(managed);
-          continue;
-        }
+      const managed = readManagedObservation(snapshot, kind, projection.sourceIndex);
+      if (managed !== null) {
+        observations.push(managed);
+        continue;
       }
       const markerText = readMarkerText(entries[projection.sourceIndex], field);
       if (markerText === null) continue;

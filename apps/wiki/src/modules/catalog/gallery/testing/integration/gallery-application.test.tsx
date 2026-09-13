@@ -755,4 +755,19 @@ describe('Gallery application integration', () => {
 
     await flushPendingUpdates();
   });
+
+  it('defaults to brief search mode and toggles to full-text mode', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    const modeSwitch = screen.getAllByRole('button', { name: '搜索模式：简要' })[0]!;
+    expect(modeSwitch).toBeInTheDocument();
+    const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    expect(searchbox).toHaveAttribute('placeholder', '搜索姓名、别名、关键词…');
+
+    await user.click(modeSwitch);
+    expect(screen.getAllByRole('button', { name: '搜索模式：＋正文' })[0]!).toBeInTheDocument();
+    expect(searchbox).toHaveAttribute('placeholder', '搜索姓名、别名、关键词及正文…');
+  });
 });

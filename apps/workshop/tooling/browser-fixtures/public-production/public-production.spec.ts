@@ -131,14 +131,20 @@ async function expectDirectoryCardsSeparated(
   const bounds = await cards.evaluateAll((elements) => (
     elements.map((card) => {
       const box = card.getBoundingClientRect();
-      return { bottom: box.bottom, top: box.top };
+      return { bottom: box.bottom, top: box.top, left: box.left, right: box.right };
     }).sort((left, right) => left.top - right.top)
   ));
 
   expect(bounds.length).toBeGreaterThan(1);
-  const gaps = bounds.slice(1).map((card, index) => (
-    card.top - bounds[index].bottom
-  ));
+  // Masonry can have multiple columns even on mobile; compare vertical
+  // neighbours only when their horizontal ranges overlap.
+  const gaps = bounds.flatMap((card, index) => {
+    const next = bounds.slice(index + 1).find((candidate) => (
+      candidate.left < card.right && candidate.right > card.left
+    ));
+    return next ? [next.top - card.bottom] : [];
+  });
+  expect(gaps.length).toBeGreaterThan(0);
   const referenceGap = expectedGap ?? gaps[0];
   gaps.forEach((gap, index) => {
     expect(
@@ -158,10 +164,6 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     level: 1,
     name: /HTTP semantics fixture/u,
   });
-  const registryStatus = page.getByRole('status').filter({
-    hasText: '当前目录内容可以浏览',
-  });
-  const backNavigation = page.getByRole('navigation', { name: '返回' });
   const hero = page.locator('header').filter({ has: title });
   const packageId = page.getByText(
     `作品编号：${FIXTURE_PACKAGE_ID}`,
@@ -180,8 +182,11 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
     name: '正在读取版本内容',
   });
 
-  await expect(registryStatus).toBeVisible();
-  await expect(backNavigation).toBeVisible();
+  // Desktop back navigation is projected into the topbar after hydration.
+  // Without JavaScript, the server-rendered Wiki link remains available.
+  const wikiNavigation = page.getByRole('link', { name: '返回道渊 WIKI' });
+  await expect(wikiNavigation).toBeVisible();
+  await expect(wikiNavigation).toHaveAttribute('href', '/');
   await expect(hero).toBeVisible();
   await expect(title).toBeVisible();
   await expect(packageId).toBeVisible();
@@ -329,7 +334,7 @@ test('the mobile directory keeps variable-height cards separated while scrolling
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/公开目录/u);
-  await expect(page.getByText('13 项', { exact: true })).toBeVisible();
+  await expect(page.getByText('13 项目录结果已加载', { exact: true })).toBeVisible();
   await expectHealthyViewport(page);
   const expectedGap = await expectDirectoryCardsSeparated(page);
 

@@ -1,0 +1,1 @@
+ALTER TABLE "workshop_registry_publication_requests" VALIDATE CONSTRAINT "workshop_registry_requests_source_v3";

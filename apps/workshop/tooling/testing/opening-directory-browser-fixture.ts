@@ -17,7 +17,7 @@ import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@/modules
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
-import { identifyRegistryIndex, registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
+import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@/modules/registry/domain/snapshot-index';
 import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
 import { createMaterializedOpeningDirectoryReader } from '@/modules/registry/server/materialized-opening-directory';
 import { createWorkshopOpeningDirectoryHttpHandler } from '@/modules/registry/server/opening-directory-http';
@@ -62,8 +62,8 @@ async function main(): Promise<void> {
   const directory = await identifyOpeningDirectory(buildOpeningDirectory(releases));
   const locator = openingDirectoryLocator(directory);
   const now = Date.now();
-  const index = registryIndexWireSchemaV2.parse({
-    schemaVersion: 2, openingDirectory: locator, cardManifests: [],
+  const index = registryIndexWireSchemaV3.parse({
+    schemaVersion: 3, openingDirectory: locator, cardManifests: [],
     packages: [...releases].sort((left, right) => left.packageId < right.packageId ? -1 : 1).map((release, index) => ({
       packageId: release.packageId, type: 'mod', availability: 'available',
       publisher: {publisherId, currentDisplayName: '本地目录集成 fixture', currentAvatarUrl: null},

@@ -1,5 +1,7 @@
 # Workshop Registry wire v1
 
+> 本文保留历史 v1 wire 事实。后续开局预设 v2 及 Discord 头像 v3 的演进分别见 schema-evolution.md 与 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)；v1 的 null 头像约束保持不变。
+
 > 发布状态修订（2026-08-30）：Workshop 已发布。v1 是 shipped baseline；后续版本必须遵循 [`schema-evolution.md`](./schema-evolution.md) 与 [`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
 
 > 状态：Registry Index、CardManifest 与 ReleaseDocument 当前 v1 精确 wire 事实源；发布与 build trust-root acceptance 已实施
@@ -110,6 +112,10 @@ type RegistryCardManifestV1 = {
 ```
 
 `components` 与 `entries` 的精确嵌套字段和语义由 `@daoyuan/catalog-data/workshop-card-manifests` 当前公开 schema 固定，包括 SourceBinding、稳定 entry ID、默认开关、成员、依赖与冲突。一个 Index 内所有 `formalName + aliases` 必须全局唯一。
+
+CardManifest 更新维护对不可变历史 release 区分依赖与冲突：依赖目标仍须存在并有版本满足范围；
+冲突目标退役或范围不再命中时，该历史冲突自然失效，不阻断新 Registry generation。
+available、yanked、withdrawn 历史遵循同一规则；新作者输入的目标合法性验证和实际依赖／冲突重算保持。
 
 ### 3.2 Available package 与 release
 

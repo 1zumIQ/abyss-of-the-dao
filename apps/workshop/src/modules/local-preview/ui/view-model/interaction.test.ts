@@ -448,6 +448,31 @@ describe('local preview interaction projection', () => {
     });
   });
 
+  it.each([false, true])('offers partial component reset only while writable (readOnly=%s)', (readOnly) => {
+    const baseline = actualWithVerifiedAlternative();
+    const id = 'daoyuan.ordinary_component';
+    const installed = baseline.components[0]!;
+    const partial: LocalPreviewActualStateV1 = { ...baseline, components: [{
+      ...installed, id, implementation: null,
+      entries: [{ ...installed.entries[0]!, enabled: false, effectiveEnabled: false }, {
+        ...installed.entries[0]!, entryId: 'daoyuan.regex.missing', enabled: null,
+        effectiveEnabled: null, bindingStatus: 'unmatched',
+      }],
+    }] };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(partial),
+      graph: componentGraph(id, { actual: 'unknown', proposed: 'unknown' }),
+      packageContent: new Map(), readOnly,
+    });
+    expect(projection.nodes[0]).toMatchObject({
+      canResetSwitchDefaults: !readOnly,
+      entries: expect.arrayContaining([
+        expect.objectContaining({ entryId: LEGACY_REGEX_ENTRY_ID, canResetSwitchDefault: !readOnly }),
+        expect.objectContaining({ entryId: 'daoyuan.regex.missing', editable: false, canResetSwitchDefault: false }),
+      ]),
+    });
+  });
+
   it('turns every mutation capability off after snapshot expiry', () => {
     const projection = createLocalPreviewInteractionProjectionV1({
       state: createLocalPreviewProposalStateV1(actual()),

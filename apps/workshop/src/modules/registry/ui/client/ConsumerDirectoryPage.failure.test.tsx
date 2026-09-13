@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createWorkshopConsumerRegistrySession } from '@/modules/registry/client/consumer-session';
 import { createWorkshopRegistrySnapshotClient } from '@/modules/registry/client';
 import { consumerDirectoryPageCodec } from '@/modules/registry/domain';
+import { WorkshopPreviewSessionBoundary } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import { WorkshopPreviewConsumerDirectoryPage as ConsumerDirectoryPage } from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
 
 import { WorkshopConsumerRegistrySessionBoundary } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider';
@@ -55,11 +56,15 @@ it.each([
   render(
     <NuqsTestingAdapter>
       <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-        <ConsumerDirectoryPage
-          initialProjection={content === 'missing' ? null : consumerDirectoryPageCodec.encode({
-            items: [], nextCursor: null,
-          })}
-        />
+        <WorkshopPreviewSessionBoundary createSession={() => {
+          throw new Error('Reading registry failures must not activate a preview worker');
+        }}>
+          <ConsumerDirectoryPage
+            initialProjection={content === 'missing' ? null : consumerDirectoryPageCodec.encode({
+              items: [], nextCursor: null,
+            })}
+          />
+        </WorkshopPreviewSessionBoundary>
       </WorkshopConsumerRegistrySessionBoundary>
     </NuqsTestingAdapter>,
     { wrapper: WorkshopNoticeRegion },

@@ -19,8 +19,8 @@ import {
 } from '@/modules/registry/domain/snapshot-descriptor';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV2,
-  type RegistrySnapshotPublicationSourceEnvelopeV2,
+  type RegistrySnapshotPublicationSourceDataV3,
+  type RegistrySnapshotPublicationSourceEnvelopeV3,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
 import {
@@ -283,8 +283,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV2;
-  source: RegistrySnapshotPublicationSourceDataV2;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV3;
+  source: RegistrySnapshotPublicationSourceDataV3;
   hash: string;
 }> {
   try {
@@ -922,7 +922,7 @@ export function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV2;
+    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV3;
     sourceHash: string;
     lineage: ReturnType<typeof sourceLineage>;
   }>,

@@ -257,6 +257,7 @@ interface ReleaseCardProps {
   title: string;
   titleId: string;
   badge?: React.ReactNode;
+  notice?: ReleaseNotice | null;
   danger?: boolean;
   className?: string;
   children: React.ReactNode;
@@ -266,6 +267,7 @@ function ReleaseCard({
   title,
   titleId,
   badge,
+  notice,
   danger,
   className,
   children,
@@ -283,6 +285,20 @@ function ReleaseCard({
     >
       <div className="c-panel__head">
         <h3 className="c-panel__title" id={titleId}>{title}</h3>
+        {notice !== undefined ? (
+          <div className="c-release-card__feedback-anchor">
+            <FeedbackStatus
+              className="c-release-card__feedback"
+              label="发布操作"
+              message={notice?.text}
+              tone={notice?.tone ?? 'error'}
+            >
+              {notice?.tone === 'error' ? (
+                <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
+              ) : null}
+            </FeedbackStatus>
+          </div>
+        ) : null}
         {badge}
       </div>
       {children}
@@ -293,14 +309,12 @@ function ReleaseCard({
 interface ReleaseActionRowProps {
   title?: string;
   description: React.ReactNode;
-  notice?: ReleaseNotice | null;
   actions: React.ReactNode;
 }
 
 function ReleaseActionRow({
   title,
   description,
-  notice,
   actions,
 }: ReleaseActionRowProps) {
   return (
@@ -311,18 +325,6 @@ function ReleaseActionRow({
       </div>
       <div className="c-release-card__actions">
         {actions}
-        {notice !== undefined ? (
-          <FeedbackStatus
-            className="w-full"
-            label="发布操作"
-            message={notice?.text}
-            tone={notice?.tone ?? 'error'}
-          >
-            {notice?.tone === 'error' ? (
-              <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation="authoring_release" />
-            ) : null}
-          </FeedbackStatus>
-        ) : null}
       </div>
     </div>
   );
@@ -639,6 +641,7 @@ export function VersionSubmissionWorkspace({
               </Badge>
             )}
             className="c-release-validation"
+            notice={notice}
             title="完整校验"
             titleId="release-validation-title"
           >
@@ -676,7 +679,6 @@ export function VersionSubmissionWorkspace({
                 validationState.validation,
                 currentRevision,
               )}
-              notice={notice}
             />
             {showValidationDetails ? (
               <div className="c-panel__body c-release-validation__body">

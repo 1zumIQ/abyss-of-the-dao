@@ -79,7 +79,25 @@ describe('useCatalogSearch', () => {
     expect(providerMocks.search).toHaveBeenCalledWith(
       '林若悠',
       expect.any(AbortSignal),
+      { includeContent: true },
     );
+  });
+
+  it('does not retain full-text hits while switching to keyword mode', async () => {
+    let finishKeywordSearch!: (value: ReturnType<typeof successfulSearch>) => void;
+    providerMocks.search.mockResolvedValueOnce(successfulSearch('lore:1'));
+    const { result, rerender } = renderHook(({ includeContent }) => useCatalogSearch({
+      identity, expectedKeys, query: '正文', enabled: true, includeContent,
+    }), { initialProps: { includeContent: true } });
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready' }));
+    providerMocks.search.mockImplementation(() => new Promise((resolve) => { finishKeywordSearch = resolve; }));
+    rerender({ includeContent: false });
+    expect(result.current.state).toEqual({ status: 'loading' });
+    await waitFor(() => expect(finishKeywordSearch).toBeTypeOf('function'));
+    await act(async () => { finishKeywordSearch(successfulSearch('lore:2')); });
+    await waitFor(() => expect(result.current.state).toMatchObject({
+      status: 'ready', hits: [expect.objectContaining({ key: 'lore:2' })],
+    }));
   });
 
   it('keeps the last ready result visible while the next query is pending', async () => {

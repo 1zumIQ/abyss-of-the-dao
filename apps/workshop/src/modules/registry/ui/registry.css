@@ -310,7 +310,8 @@
   gap: var(--space-1);
 }
 
-.c-pub-split-action > .c-button {
+.c-pub-split-action > .c-button,
+.c-pub-card-leading > .c-button {
   min-width: 0;
   min-height: 2.25rem;
   padding-inline: var(--space-2);
@@ -576,6 +577,7 @@ a.c-pub-byline:hover strong {
   font-weight: 700;
 }
 
+.c-pub-byline__avatar img,
 .c-pub-profile__avatar img {
   width: 100%;
   height: 100%;

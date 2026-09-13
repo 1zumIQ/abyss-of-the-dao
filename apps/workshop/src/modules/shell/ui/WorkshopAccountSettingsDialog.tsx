@@ -173,7 +173,7 @@ export function WorkshopAccountSettingsDialog({
       ) : consumerPolicyId
         ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
         : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
-      privacyDescription={DAOYUAN_DISCORD_LOGIN_DISCLOSURE}
+      privacyDescription={`${DAOYUAN_DISCORD_LOGIN_DISCLOSURE} 发布作品后，Discord 昵称和头像会公开展示；头像由 Discord CDN 提供，地址包含你的 Discord 用户 ID。`}
       error={error}
       errorAction={logoutFailed ? (
         <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>

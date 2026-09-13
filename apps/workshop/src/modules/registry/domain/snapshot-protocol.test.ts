@@ -1,3 +1,4 @@
+import { registryIndexWireSchemaV2, registryIndexWireSchemaV3 } from './snapshot-index';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -287,15 +288,35 @@ async function createCanonicalHashChain() {
 }
 
 describe('Workshop RegistrySnapshot protocol v1', () => {
+  it('keeps V2 bytes intact while V3 carries a Discord avatar', async () => {
+    const normalized = decodeRegistryIndexWire(index);
+    const openingDirectory = { pathname: `workshop-static/registry/v1/opening-directories/${sha('a')}.json`, sha256: sha('a'), byteLength: 128 };
+    const historical = registryIndexWireSchemaV2.parse({ ...normalized, schemaVersion: 2, openingDirectory });
+    const identity = await identifyRegistryIndex(historical);
+    const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes);
+    expect(verified.sourceSchemaVersion).toBe(2);
+    expect(verified.current.schemaVersion).toBe(3);
+    expect(verified.identity.bytes).toEqual(identity.bytes);
+    const current = { ...historical, schemaVersion: 3, packages: historical.packages.map(pkg => pkg.availability === 'available' && pkg.type === 'mod' ? {
+      ...pkg, publisher: { ...pkg.publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
+    } : pkg) };
+    expect(registryIndexWireSchemaV3.parse(current).packages).toEqual(current.packages);
+    expect(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 })).toThrow();
+    const bad = structuredClone(current);
+    const pkg = bad.packages[0];
+    if (pkg.availability === 'available' && pkg.type === 'mod') pkg.publisher.currentAvatarUrl = 'https://example.com/avatar.webp';
+    expect(() => registryIndexWireSchemaV3.parse(bad)).toThrow();
+  });
+
   it('normalizes historical V1 wires after their original schema accepts them', () => {
     const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptor);
     const indexWire = decodeRegistryIndexWire(index);
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(indexWire).toMatchObject({ schemaVersion: 2, openingDirectory: null });
+    expect(indexWire).toMatchObject({ schemaVersion: 3, openingDirectory: null });
     expect(indexWire.packages[0].releases[0]).toMatchObject({counts: {openingPresets: 0}});
-    expect(indexWire.schemaVersion).toBe(2);
+    expect(indexWire.schemaVersion).toBe(3);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
     expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 2, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: []}});
     expect(() => decodeReleaseDocumentWire({
@@ -334,7 +355,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 2, openingDirectory: null },
+      current: { schemaVersion: 3, openingDirectory: null },
       identity: {
         canonicalJson: encoded.canonicalJson,
         byteLength: encoded.byteLength,

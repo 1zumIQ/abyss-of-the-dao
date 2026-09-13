@@ -22,7 +22,7 @@ import type {
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
-import { PublisherIdentity } from '@/modules/registry/ui/PublisherIdentity';
+import { PublisherIdentity } from './PublisherIdentity';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ReleaseHistory } from '@/modules/registry/ui/ReleaseHistory';
 

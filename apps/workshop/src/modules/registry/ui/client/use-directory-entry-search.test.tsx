@@ -16,6 +16,24 @@ const items: PublicPackageListItemV1[] = Array.from({ length: 10 }, (_, index) =
 }));
 
 describe('directory entry search', () => {
+  it('uses metadata only in brief mode and ignores an older detailed search completion', async () => {
+    const completions: ((matches: boolean) => void)[] = [];
+    matchesEntries.mockImplementation(() => new Promise<boolean>((resolve) => { completions.push(resolve); }));
+    const view = renderHook(({ detailed }) => useDirectoryEntrySearch(items, 'needle', detailed), {
+      initialProps: { detailed: false },
+    });
+    expect(view.result.current.items.map((item) => item.packageId)).toEqual([items[9].packageId]);
+    expect(view.result.current.loading).toBe(false);
+    expect(matchesEntries).not.toHaveBeenCalled();
+    view.rerender({ detailed: true });
+    await waitFor(() => expect(matchesEntries).toHaveBeenCalled());
+    view.rerender({ detailed: false });
+    await act(async () => { completions.forEach((complete) => complete(true)); });
+    expect(view.result.current.items.map((item) => item.packageId)).toEqual([items[9].packageId]);
+    expect(view.result.current.loading).toBe(false);
+    expect(view.result.current.failed).toBe(0);
+  });
+
   beforeEach(() => { matchesEntries.mockReset(); });
 
   it('bounds reads, isolates failures, and retries without dropping matches or progress', async () => {

@@ -1,7 +1,9 @@
+'use client';
+
+import { PublisherAvatar } from './PublisherAvatar';
 import Link from 'next/link';
 
 import {
-  publisherInitial,
   publisherPageRoute,
 } from '@/modules/registry/domain/presentation';
 import type { PublicPublisherSummaryV1 } from '@/modules/registry/domain/contracts';
@@ -37,9 +39,7 @@ export function PublisherIdentity({
 
   const content = (
     <>
-      <span className="c-pub-byline__avatar" aria-hidden="true">
-        {publisherInitial(publisher.currentDisplayName)}
-      </span>
+      <PublisherAvatar variant="byline" avatarUrl={publisher.currentAvatarUrl} displayName={publisher.currentDisplayName} />
       <span className="c-pub-byline__text">
         <strong title={publisher.currentDisplayName}>{publisher.currentDisplayName}</strong>
         {compact ? null : <small>{publisher.publisherId}</small>}

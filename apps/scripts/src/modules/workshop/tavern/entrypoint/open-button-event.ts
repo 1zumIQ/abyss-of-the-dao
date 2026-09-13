@@ -1,3 +1,4 @@
+import { WorkshopBootstrapError } from './bootstrap-error';
 export const WORKSHOP_OPEN_BUTTON_NAME = '道渊工坊';
 
 const WORKSHOP_OPEN_BUTTON_EVENT_REGISTRATION = Symbol.for(
@@ -24,7 +25,7 @@ function requireButtonEventApi(sourceWindow: Window): ButtonEventApi {
     || typeof candidate.eventOn !== 'function'
     || typeof candidate.eventRemoveListener !== 'function'
   ) {
-    throw new TypeError('JS-Slash-Runner button event API is unavailable');
+    throw new WorkshopBootstrapError('button-api-missing', 'JS-Slash-Runner button event API is unavailable');
   }
   return candidate as ButtonEventApi;
 }

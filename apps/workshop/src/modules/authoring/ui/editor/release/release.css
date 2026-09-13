@@ -300,6 +300,21 @@
   container-type: inline-size;
 }
 
+/* Use the existing title/badge gap without increasing the header or action row. */
+.c-release-card__feedback-anchor {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 0;
+}
+
+.c-release-card__feedback {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  transform: translateY(-50%);
+}
+
 .c-release-card--danger {
   border-color: color-mix(in srgb, var(--error) 45%, transparent);
 }

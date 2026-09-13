@@ -25,6 +25,8 @@ export function WorkshopShell({
   const safeAreaOwner = useWorkshopSafeAreaOwner();
   const pathname = usePathname() ?? '';
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
+  const workspace = ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
+    .some((root) => pathname === root || pathname.startsWith(`${root}/`));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [leadingTarget, setLeadingTarget] = useState<HTMLDivElement | null>(null);
   return (
@@ -32,6 +34,7 @@ export function WorkshopShell({
     <div className={cn('c-workshop-shell',
       safeAreaOwner === 'host' && 'c-workshop-shell--host-safe-area',
       directory && 'c-workshop-shell--directory',
+      workspace && 'c-workshop-shell--workspace',
       !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
       <WorkshopNoticeRegion>
       <a className="c-workshop-skip-link" href="#workshop-main-content">

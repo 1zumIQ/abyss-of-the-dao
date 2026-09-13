@@ -1,42 +1,76 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorkshopRuntimeAdmissionError } from '../runtime/contracts';
+import { WorkshopBootstrapError } from './bootstrap-error';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
 
+function notice(failure: unknown) {
+  const error = vi.fn();
+  showWorkshopBootstrapFailure({ toastr: { error } } as unknown as Window, failure);
+  return error.mock.calls[0]!;
+}
+
 describe('Workshop bootstrap failure notice', () => {
-  it('does not diagnose an unexpected initialization error as an old-script conflict', () => {
-    const error = vi.fn();
-    const source = { toastr: { error } } as unknown as Window;
-    showWorkshopBootstrapFailure(source, new TypeError('private error payload'));
-    const [message, title, options] = error.mock.calls[0]!;
-    expect(title).toContain('暂时无法打开');
-    expect(message).toContain('刷新酒馆页面重试');
-    expect(message).not.toMatch(/兼容性|脚本|iframe|控制台/u);
+  it('offers an escalation for unknown errors without exposing arbitrary payloads', () => {
+    const [message, title, options] = notice(new TypeError('<private error payload>'));
+    expect(title).toContain('启动异常');
+    expect(message).toContain('若无效');
+    expect(message).toContain('[DaoYuan Workshop]');
     expect(message).not.toContain('private error payload');
     expect(options).toMatchObject({ timeOut: 0, closeButton: true, escapeHtml: true });
   });
 
-  it('asks to save and refresh for a recognized legacy version', () => {
-    const error = vi.fn();
-    const source = { toastr: { error } } as unknown as Window;
-    showWorkshopBootstrapFailure(source, new WorkshopRuntimeAdmissionError('legacy'));
-    const [message, title] = error.mock.calls[0]!;
-    expect(title).toContain('刷新页面以更新');
-    expect(message).toContain('刷新酒馆页面');
+  it('asks for a whole-page upgrade only for a recognized legacy runtime', () => {
+    const [message, title] = notice(new WorkshopRuntimeAdmissionError('legacy'));
+    expect(title).toContain('更新页面');
     expect(message).toContain('保存');
-    expect(message).not.toMatch(/脚本|iframe|控制台/u);
+    expect(message).toContain('刷新整个酒馆页面');
   });
 
-  it.each(['foreign', 'incompatible', 'different-release', 'disposing', 'disposed', 'incomplete'] as const)(
-    'suggests a refresh without diagnosing an update for %s', (reason) => {
-      const error = vi.fn();
-      showWorkshopBootstrapFailure({ toastr: { error } } as unknown as Window,
-        new WorkshopRuntimeAdmissionError(reason));
-      const [message, title] = error.mock.calls[0]!;
-      expect(title).toContain('暂时无法打开');
-      expect(message).toContain('刷新酒馆页面重试');
-      expect(message).toContain('保存');
-      expect(message).not.toMatch(/兼容性|脚本|iframe|控制台/u);
-      expect(message).not.toMatch(/无法解决|等待修复/u);
-    },
-  );
+  it('explains persistent release conflicts and asks to check both script scopes', () => {
+    const [message, title] = notice(new WorkshopRuntimeAdmissionError('different-release'));
+    expect(title).toContain('版本冲突');
+    expect(message).toContain('全局脚本和角色卡脚本');
+    expect(message).toContain('同一版本与渠道');
+  });
+
+  it.each([
+    ['foreign', '接口被占用'],
+    ['incompatible', '不兼容'],
+    ['disposing', '正在关闭'],
+    ['disposed', '已停止运行'],
+    ['incomplete', '初始化未完成'],
+  ] as const)('explains the runtime state for %s', (reason, titleFragment) => {
+    const [message, title] = notice(new WorkshopRuntimeAdmissionError(reason));
+    expect(title).toContain(titleFragment);
+    expect(message).toContain('错误详情');
+  });
+
+  it.each([
+    ['helper-api-missing', '酒馆助手'],
+    ['host-unavailable', '酒馆助手中运行'],
+    ['context-unavailable', '上下文'],
+    ['character-refresh-unavailable', '角色刷新'],
+    ['character-refresh-timeout', '20 秒'],
+    ['controller-timeout', '脚本资源'],
+    ['public-api-conflict', '占用'],
+    ['public-api-publication-failed', '注册'],
+    ['button-api-missing', '/dymod'],
+    ['slash-command-unavailable', '道渊工坊'],
+    ['slash-command-registration-failed', '同名命令'],
+  ] as const)('provides actionable guidance for %s', (reason, guidance) => {
+    const [message] = notice(new WorkshopBootstrapError(reason, 'private details'));
+    expect(message).toContain(guidance);
+    expect(message).not.toContain('private details');
+  });
+
+  it('does not infer a known diagnosis from an arbitrary error message', () => {
+    const [, title] = notice(new Error('JS-Slash-Runner initializeGlobal is unavailable'));
+    expect(title).toContain('启动异常');
+  });
+
+  it('does not replace the original failure when host presentation is unavailable', () => {
+    expect(() => showWorkshopBootstrapFailure({} as Window, new Error('original'))).not.toThrow();
+    expect(() => showWorkshopBootstrapFailure({ toastr: { error() { throw new Error('host'); } } } as unknown as Window,
+      new Error('original'))).not.toThrow();
+  });
 });
