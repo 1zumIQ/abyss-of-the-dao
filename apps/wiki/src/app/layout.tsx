@@ -30,14 +30,14 @@ const notoSans = Noto_Sans_SC({
   display: 'swap',
   fallback: ['PingFang SC', 'Microsoft YaHei', 'system-ui', 'sans-serif'],
   preload: false,
-  variable: '--font-sans',
+  variable: '--font-noto-sans',
   weight: 'variable',
 });
 const notoSerif = Noto_Serif_SC({
   display: 'swap',
   fallback: ['Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', 'serif'],
   preload: false,
-  variable: '--font-serif',
+  variable: '--font-noto-serif',
   weight: 'variable',
 });
 
