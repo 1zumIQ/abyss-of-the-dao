@@ -13,6 +13,16 @@
   margin: 0;
 }
 
+.previewGraph {
+  --dependency-graph-canvas-block: clamp(20rem, 50dvh, 34rem);
+}
+
+@media (width <= 40rem) {
+  .previewGraph {
+    --dependency-graph-canvas-block: clamp(18rem, 45dvh, 28rem);
+  }
+}
+
 .previewGraph__sessionStats > div {
   display: inline-flex;
   min-width: 0;
@@ -114,6 +124,7 @@
 
 .previewGraph__empty {
   position: relative;
+  height: var(--dependency-graph-canvas-block);
   border-style: solid;
   border-color: var(--line);
   background: var(--panel-soft);
@@ -302,6 +313,12 @@
     min-height: 0;
     flex: 1;
     flex-direction: column;
+  }
+
+  .previewGraph:not([data-compact="true"]) .previewGraph__empty {
+    min-height: 20rem;
+    height: auto;
+    flex: 1;
   }
 }
 
