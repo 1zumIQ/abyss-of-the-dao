@@ -26,7 +26,7 @@ describe('Workshop embed document boundary', () => {
     const embed = rules.find((rule) => rule.source === '/workshop/embed/:path*');
 
     expect(embed?.headers).toEqual([
-      { key: 'Content-Security-Policy', value: 'frame-ancestors *' },
+      { key: 'Content-Security-Policy', value: 'frame-ancestors * tauri://localhost' },
       { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
     ]);
     expect(embed?.headers.some(
