@@ -1039,6 +1039,18 @@ API reference 识别。识别不调用历史 getter 或方法；这些对象没�
 或转换为当前 runtime。未知、孤立或错配的 globals 也不得覆盖。仅有 bridge 而没有支持的 runtime
 或当前可识别 load record 时，初始化失败关闭。
 
+角色 Regex 刷新能力在 bootstrap 内解析一次后传入 owner bridge：优先使用来源脚本
+`SillyTavern.getContext().getOneCharacter`；SillyTavern 1.13 已在原生 `script.js` 导出此函数，
+但 context 未暴露时，在真实宿主页面中导入已加载的同源 `script.js` module 标签的精确 URL
+（保留查询参数），复用宿主的模块实例。不得在 runner iframe 导入另一份宿主模块，或手写角色内存同步。
+原生导出通过一次性回调交付；加载失败、缺少函数或 20 秒内未完成均拒绝初始化，并清理回调。
+模块注入本身返回不等于导出已就绪。异步解析后重新检查已有 runtime 身份，再替换 bridge。
+并发重新注册通过临时宿主 attempt 标识保留最新 runner 的替换权；较早尝试的晚到结果不再注册或
+发布 API，也不报升级失败。完成时只清理自己的标识，避免旧结果覆盖新 bridge 或终止新 session。
+owner 的初始化检查与 Apply 共用已解析函数，继续执行持久化回读、原生角色刷新、fresh identity/CAS
+检查、原生编辑器与聊天刷新和最终确认。该调整仅改变进程内能力取得路径，不改已发布的
+bridge API、消息、持久化格式或历史 reader；不据此宣称已覆盖 1.13 的全部世界书执行语义。
+
 新 bootstrap 从可访问的酒馆 document.defaultView 取得真实宿主窗口。酒馆助手的 parent Proxy
 会绑定函数并清理 runner 写入，因此不能把它当作页面 owner；bridge 的来源能力仍由原脚本提供，
 助手自己的清理规则保持有效。bootstrap 在父页面用一条 frozen load record 共享同一身份的
