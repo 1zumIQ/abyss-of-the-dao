@@ -521,6 +521,15 @@ button.c-stat:hover {
   font-variant-numeric: tabular-nums;
 }
 
+@media (width > 40rem) {
+  .c-panel,
+  .c-stat,
+  .c-rowlist,
+  .c-workshop-notice {
+    box-shadow: var(--shadow-surface);
+  }
+}
+
 /* ---- 工具条 ---- */
 .c-toolbar {
   display: flex;

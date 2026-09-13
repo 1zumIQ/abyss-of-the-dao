@@ -153,6 +153,13 @@
     0 0 1.5rem var(--detail-panel-ambient);
 }
 
+@media (width > 45rem) {
+  .c-character-detail__portrait-panel,
+  .c-character-detail__reader-panel {
+    box-shadow: var(--shadow-surface);
+  }
+}
+
 /* Classical corner bracket decorations (金铜包角) */
 .c-character-detail__portrait-panel::after,
 .c-character-detail__reader-panel::after {

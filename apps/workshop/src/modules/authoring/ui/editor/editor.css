@@ -104,6 +104,12 @@
   backdrop-filter: blur(0.875rem);
 }
 
+@media (width > 40rem) {
+  .c-ed-topbar {
+    box-shadow: var(--shadow-surface);
+  }
+}
+
 .c-ed-topbar__back {
   display: inline-flex;
   min-height: var(--ed-topbar-control-block-size);

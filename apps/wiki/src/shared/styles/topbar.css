@@ -3,6 +3,11 @@
 }
 
 @media (min-width: 45.001rem) {
+  .c-gallery-page,
+  .c-wiki-route-shell {
+    --desktop-content-top: 4.75rem;
+  }
+
   .c-gallery-topbar {
     display: block;
     position: fixed;
@@ -12,7 +17,6 @@
 
   .c-gallery-page {
     --desktop-filter-width: 24.5rem;
-    --desktop-content-top: 4.5rem;
     width: 100%;
     margin: 0;
     transition: none;
@@ -82,6 +86,13 @@
     overscroll-behavior: contain;
   }
 
+  .c-filter-panel,
+  [data-theme='light'] .c-filter-panel,
+  .c-filter-panel.is-pinned,
+  [data-theme='light'] .c-filter-panel.is-pinned {
+    box-shadow: var(--shadow-surface);
+  }
+
   .c-filter-panel__toolbar {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -124,7 +135,7 @@
   .c-lore-page, .c-fortune-page, .c-changelog-page {
     width: 100%;
     margin: 0;
-    padding: 4.5rem 1rem 3rem;
+    padding: var(--desktop-content-top) 1rem 3rem;
   }
 
   .c-lore-page, .c-fortune-page {
@@ -138,13 +149,13 @@
 
   .c-lore-directory--desktop, .c-fortune-directory--desktop {
     position: fixed;
-    inset: var(--topbar-sidebar-top, 4.5rem) auto 1rem 1rem;
+    inset: var(--topbar-sidebar-top, var(--desktop-content-top)) auto 1rem 1rem;
     width: var(--catalog-sidebar-width);
-    height: calc(100dvh - var(--topbar-sidebar-top, 4.5rem) - 1rem);
+    height: calc(100dvh - var(--topbar-sidebar-top, var(--desktop-content-top)) - 1rem);
     transition: top var(--topbar-scroll-motion), height var(--topbar-scroll-motion);
     align-content: start;
     background: var(--panel);
-    box-shadow: 0 0.125rem 0.75rem color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    box-shadow: var(--shadow-surface);
     max-height: none;
     border-radius: 1rem;
     overflow: auto;
@@ -180,7 +191,7 @@
     align-content: start;
     border-radius: 1rem;
     background: var(--panel);
-    box-shadow: 0 0.125rem 0.75rem color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    box-shadow: var(--shadow-surface);
   }
 
   :is(.c-lore-page, .c-fortune-page, .c-changelog-page) .c-character-detail__title-row h1 {
