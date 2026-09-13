@@ -461,6 +461,7 @@ a.c-pub-byline:hover strong {
   aspect-ratio: 1;
   flex: 0 0 auto;
   place-items: center;
+  overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-full);
   color: var(--gold-bright);
@@ -581,6 +582,7 @@ a.c-pub-byline:hover strong {
 .c-pub-profile__avatar img {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   object-fit: cover;
 }
 
