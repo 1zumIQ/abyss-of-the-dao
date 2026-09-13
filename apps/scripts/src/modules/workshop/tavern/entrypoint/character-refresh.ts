@@ -1,3 +1,4 @@
+import { WorkshopBootstrapError } from './bootstrap-error';
 import { injectWindowModule } from '@/platform/embedded/loader';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -10,15 +11,15 @@ export async function resolveWorkshopTavernCharacterRefresh(
 ): Promise<WorkshopTavernCharacterRefresh> {
   const sillyTavern: unknown = Reflect.get(source, 'SillyTavern');
   if (typeof sillyTavern !== 'object' || sillyTavern === null) {
-    throw new TypeError('SillyTavern context is unavailable');
+    throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
   }
   const getContext: unknown = Reflect.get(sillyTavern, 'getContext');
   if (typeof getContext !== 'function') {
-    throw new TypeError('SillyTavern context is unavailable');
+    throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
   }
   const context: unknown = getContext.call(sillyTavern);
   if (typeof context !== 'object' || context === null) {
-    throw new TypeError('SillyTavern context is unavailable');
+    throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
   }
   const nativeRefresh: unknown = Reflect.get(context, 'getOneCharacter');
   if (typeof nativeRefresh === 'function') {
@@ -32,7 +33,7 @@ export async function resolveWorkshopTavernCharacterRefresh(
     && new URL(script.src).pathname === new URL('script.js', target.document.baseURI).pathname
     && new URL(script.src).origin === target.location.origin
   ))?.src;
-  if (!scriptUrl) throw new TypeError('SillyTavern native script module is unavailable');
+  if (!scriptUrl) throw new WorkshopBootstrapError('character-refresh-unavailable', 'SillyTavern native script module is unavailable');
 
   const key = `__daoyuanCharacterRefresh_${uuidv4()}`;
   let timeout: number | undefined;
@@ -42,14 +43,14 @@ export async function resolveWorkshopTavernCharacterRefresh(
         configurable: true,
         value: (value: unknown) => {
           if (typeof value !== 'function') {
-            reject(new TypeError('SillyTavern capability is missing: getOneCharacter'));
+            reject(new WorkshopBootstrapError('character-refresh-unavailable', 'SillyTavern capability is missing: getOneCharacter'));
           } else {
             resolve(value as WorkshopTavernCharacterRefresh);
           }
         },
       });
       timeout = target.setTimeout(() => {
-        reject(new Error('SillyTavern character refresh did not become ready'));
+        reject(new WorkshopBootstrapError('character-refresh-timeout', 'SillyTavern character refresh did not become ready'));
       }, 20_000);
       // Injection completion is not module evaluation completion in WebViews.
       // The temporary callback acknowledges evaluation and is removed on all exits.
