@@ -25,6 +25,14 @@ const documents: CatalogSearchDocument[] = [
 ];
 
 describe('Catalog substring fallback', () => {
+  it('honors keyword mode without changing legacy full-text behavior', () => {
+    expect(matchCatalogSearchDocumentsSubstring(documents, '淬体', { includeContent: false })).toEqual([]);
+    expect(matchCatalogSearchDocumentsSubstring(documents, '玉灵宫', { includeContent: false }))
+      .toEqual([expect.objectContaining({ key: 'character:1' })]);
+    expect(matchCatalogSearchDocumentsSubstring(documents, '淬体'))
+      .toEqual([expect.objectContaining({ key: 'character:1' })]);
+  });
+
   it('mechanically preserves the legacy exact, important, and content priorities', () => {
     expect(matchCatalogSearchDocumentsSubstring(documents, ' 林若悠 ')).toEqual([
       { key: 'character:1', matchTier: 0, score: 0 },

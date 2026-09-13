@@ -498,12 +498,18 @@
 }
 
 .c-pub-card-utilities {
+  --card-pin-size: 2.25rem;
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 0.125rem;
   margin-inline-start: auto;
+  inline-size: calc(var(--card-pin-size) + 2rem);
+}
+
+.c-pub-card--gallery .c-pub-card-utilities {
+  --card-pin-size: 1.875rem;
 }
 
 .c-pub-card-action-row {
@@ -521,19 +527,49 @@
 
 .c-pub-card-pin {
   display: inline-flex;
+  margin-inline-start: auto;
 }
 
 .c-pub-card-placeholders {
   display: none;
+  position: absolute;
+  inset-inline-end: calc(var(--card-pin-size) + 0.125rem);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: var(--card-utility-items-width, 5.5rem);
+  overflow: hidden;
   align-items: center;
   gap: 0.125rem;
+  opacity: 1;
+  transition: inline-size 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
 }
 
 .c-pub-card-placeholders[data-collapsed="true"] {
-  position: absolute;
-  width: max-content;
-  visibility: hidden;
+  inline-size: 0;
+  opacity: 0;
   pointer-events: none;
+}
+
+.c-pub-card-placeholder-items {
+  display: inline-flex;
+  flex: none;
+  width: max-content;
+  gap: 0.125rem;
+}
+
+.c-pub-card-utility-toggle-slot {
+  position: absolute;
+  inset-inline-end: calc(var(--card-pin-size) + 0.125rem);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.c-pub-card-utility-toggle-slot[data-visible="true"] {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .c-pub-card-placeholders .c-pub-card-placeholder,
@@ -551,6 +587,20 @@
   flex: none;
   width: 1rem;
   height: 1rem;
+}
+
+.c-pub-card-utilities .c-pub-card-utility-toggle {
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: 999rem;
+  background: var(--panel-strong);
+}
+
+.c-pub-card-utilities .c-pub-card-utility-toggle:hover:not(:disabled) {
+  color: var(--gold-bright);
+  border-color: var(--line-gold);
+  background: var(--muted);
 }
 
 .c-pub-card-utility-toggle svg {
@@ -589,6 +639,7 @@
 }
 
 @media (width <= 40rem) {
+  .c-pub-card-utilities { inline-size: auto; }
   .c-pub-card-utility-toggle,
   .c-pub-card-utility-menu {
     display: none;
@@ -618,6 +669,11 @@
   }
 
   .c-pub-card-utility-toggle svg {
+    transition: none;
+  }
+
+  .c-pub-card-placeholders,
+  .c-pub-card-utility-toggle-slot {
     transition: none;
   }
 

@@ -11,6 +11,7 @@ import type {
 import { Boxes } from 'lucide-react';
 import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
 import { DirectoryScopeFilters, useDirectoryScope } from './DirectoryScopeFilters';
+import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
@@ -57,7 +58,8 @@ export function ConsumerDirectoryPage({
   const result = pinned.projection;
   const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['latest', 'downloads'] as const).withDefault('latest'));
   const collection = useDirectoryCollection(result, registryQuery);
-  const entrySearch = useDirectoryEntrySearch(collection.items, query.query);
+  const { searchMode } = useDirectorySearchMode();
+  const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
   const { scope, onScopeChange, visibleItems } = useDirectoryScope(entrySearch.items, installedPackageIds, setCursor);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
 

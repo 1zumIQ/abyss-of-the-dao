@@ -3,7 +3,7 @@
 // Local Preview owns the behavior; Registry pages receive these through slots.
 
 import { ArrowUpCircle, CircleCheck, Clock3, CircleAlert, Pin, PinOff, Share2, Star, ChevronLeft } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
@@ -244,9 +244,17 @@ export function DirectoryPackageIntentAction({
   const leadingRef = useRef<HTMLDivElement>(null);
   const fullUtilitiesRef = useRef<HTMLSpanElement>(null);
   const pinRef = useRef<HTMLSpanElement>(null);
+  const utilityToggleRef = useRef<HTMLButtonElement>(null);
+  const utilityMenuRef = useRef<HTMLDivElement>(null);
   const [utilitiesCollapsed, setUtilitiesCollapsed] = useState(false);
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const actionLayoutKey = [primary?.label, ...secondaryActions.map((action) => action.label)].join('|');
+  const focusStableControl = useCallback(() => {
+    const target = pinRef.current?.querySelector<HTMLElement>('select:not(:disabled)')
+      ?? leadingRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      ?? actionBarRef.current;
+    target?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     const bar = actionBarRef.current;
@@ -264,7 +272,12 @@ export function DirectoryPackageIntentAction({
       const leadingWidth = actions.reduce((width, action) => width + action.getBoundingClientRect().width, 0)
         + Math.max(0, actions.length - 1) * leadingGap;
       const utilityWidth = full.getBoundingClientRect().width + pin.getBoundingClientRect().width + utilityGap;
+      pin.parentElement!.style.setProperty('--card-utility-items-width', `${full.getBoundingClientRect().width}px`);
       const collapsed = desktop.matches && leadingWidth + utilityWidth + barGap > bar.clientWidth;
+      if (!collapsed && (document.activeElement === utilityToggleRef.current
+        || utilityMenuRef.current?.contains(document.activeElement))) {
+        focusStableControl();
+      }
       setUtilitiesCollapsed(collapsed);
       if (!collapsed) setUtilitiesOpen(false);
     };
@@ -276,7 +289,7 @@ export function DirectoryPackageIntentAction({
       observer.disconnect();
       desktop.removeEventListener('change', measure);
     };
-  }, [actionLayoutKey]);
+  }, [actionLayoutKey, focusStableControl]);
 
   return (
     <div className="c-pub-card-action">
@@ -284,6 +297,7 @@ export function DirectoryPackageIntentAction({
         ref={actionBarRef}
         className="c-pub-split-action c-pub-card-action-row"
         role="group"
+        tabIndex={-1}
         aria-label={`${item.latestRelease.displayName} 安装方案`}
         aria-busy={pending}
       >
@@ -321,18 +335,30 @@ export function DirectoryPackageIntentAction({
         ))}
         </div>
         <span className="c-pub-card-utilities">
-          <span className="c-pub-card-placeholders" ref={fullUtilitiesRef}
+          <span className="c-pub-card-placeholders"
             data-collapsed={utilitiesCollapsed || undefined} aria-hidden={utilitiesCollapsed || undefined}>
-            <CardPlaceholderButtons />
+            <span className="c-pub-card-placeholder-items" ref={fullUtilitiesRef}><CardPlaceholderButtons /></span>
           </span>
           <Popover open={utilitiesCollapsed && utilitiesOpen} onOpenChange={setUtilitiesOpen}>
-            {utilitiesCollapsed ? <PopoverTrigger asChild>
+            <span className="c-pub-card-utility-toggle-slot" data-visible={utilitiesCollapsed}
+              aria-hidden={!utilitiesCollapsed || undefined}>
+            <PopoverTrigger asChild>
               <button className="c-button c-button--ghost c-pub-card-utility-toggle" type="button"
+                ref={utilityToggleRef}
+                disabled={!utilitiesCollapsed}
                 aria-label={utilitiesOpen ? '收起更多卡片操作' : '展开更多卡片操作'}>
                 <ChevronLeft aria-hidden="true" />
               </button>
-            </PopoverTrigger> : null}
+            </PopoverTrigger>
+            </span>
             <PopoverContent side="left" align="center" sideOffset={4}
+              ref={utilityMenuRef}
+              onCloseAutoFocus={(event) => {
+                if (!utilitiesCollapsed) {
+                  event.preventDefault();
+                  focusStableControl();
+                }
+              }}
               className="c-pub-card-utility-menu" aria-label="更多卡片操作">
               <CardPlaceholderButtons />
             </PopoverContent>

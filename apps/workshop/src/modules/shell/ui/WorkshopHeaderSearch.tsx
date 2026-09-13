@@ -1,21 +1,27 @@
 'use client';
 
-import { Search } from 'lucide-react';
-import { Suspense, type FormEventHandler } from 'react';
+import { Suspense, useState, type FormEventHandler } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
+import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
+import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode, type DirectorySearchMode } from './use-directory-search-mode';
 
-function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop' }: Readonly<{
+function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', searchMode, onSearchModeChange }: Readonly<{
+  searchMode?: DirectorySearchMode;
+  onSearchModeChange?(mode: DirectorySearchMode): void;
   action?: string;
   value?: string;
   type?: string | null;
   tag?: string | null;
   onSubmit?: FormEventHandler<HTMLFormElement>;
 }>) {
+  const [localMode, setLocalMode] = useState<DirectorySearchMode>('detailed');
+  const mode = searchMode ?? localMode;
   return (
     <form action={action} role="search" className="c-topbar__search" onSubmit={onSubmit}>
-      <Search aria-hidden="true" />
+      <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={DIRECTORY_SEARCH_MODES} />
       <input key={value} type="search" name="query" maxLength={256}
-        aria-label="搜索公开内容" placeholder="搜索作品、作者或条目名称、关键词" defaultValue={value} />
+        aria-label="搜索公开内容" placeholder={mode === 'brief' ? '搜索标题、简介或作者' : '搜索作品、作者或条目'} defaultValue={value} />
+      <input type="hidden" name="searchMode" value={mode} />
       {type ? <input type="hidden" name="type" value={type} /> : null}
       {tag ? <input type="hidden" name="tag" value={tag} /> : null}
     </form>
@@ -24,6 +30,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop' }: R
 
 /** The directory owns decoding; the header only edits its public URL keys. */
 function DirectorySearch({ action }: { action: string }) {
+  const { searchMode, setSearchMode } = useDirectorySearchMode();
   const [query, setQuery] = useQueryStates({
     query: parseAsString,
     cursor: parseAsString,
@@ -32,7 +39,7 @@ function DirectorySearch({ action }: { action: string }) {
   }, { shallow: true, history: 'replace' });
 
   return (
-    <SearchForm action={action} value={query.query ?? ''} type={query.type} tag={query.tag} onSubmit={(event) => {
+    <SearchForm action={action} searchMode={searchMode} onSearchModeChange={setSearchMode} value={query.query ?? ''} type={query.type} tag={query.tag} onSubmit={(event) => {
       event.preventDefault();
       const value = new FormData(event.currentTarget).get('query');
       void setQuery({ query: typeof value === 'string' ? value.trim() || null : null, cursor: null });

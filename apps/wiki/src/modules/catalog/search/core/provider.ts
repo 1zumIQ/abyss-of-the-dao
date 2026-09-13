@@ -355,9 +355,9 @@ export function getWikiCatalogSearchProviderCore({
   };
   const fallback = createSubstringSearchProvider({
     provider: 'substring',
-    async search(query, signal) {
+    async search(query, signal, options) {
       const documents = await waitForSearchResource(ensureLegacy(), signal);
-      return matchCatalogSearchDocumentsSubstring(documents, query);
+      return matchCatalogSearchDocumentsSubstring(documents, query, options);
     },
   });
   const provider = createFallbackSearchProvider({ primary, fallback });
