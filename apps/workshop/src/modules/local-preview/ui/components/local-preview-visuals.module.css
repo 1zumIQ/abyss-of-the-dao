@@ -120,7 +120,7 @@
 }
 
 .previewGraph[data-compact="true"] {
-  --dependency-graph-compact-height: clamp(16rem, 40dvh, 26rem);
+  --dependency-graph-compact-height: var(--preview-graph-block-size, clamp(16rem, 40dvh, 26rem));
   gap: var(--space-3);
 }
 
