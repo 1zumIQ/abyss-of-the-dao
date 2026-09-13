@@ -396,11 +396,12 @@ function inspectManagedWorldbook(
 ): Readonly<{
   managed: ManagedWorldbook | null;
   diagnostics: WorkshopTavernSnapshotV3['diagnostics'];
-  blocked: boolean;
+  ownershipBlocked: boolean;
+  writeBlocked: boolean;
 }> {
   const diagnostics: Array<WorkshopTavernSnapshotV3['diagnostics'][number]> = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
-  let blocked = false;
+  let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
   const addOwnershipDiagnostic = (
     code: 'orphan-binding-marker' | 'ownership-ambiguous',
@@ -482,7 +483,7 @@ function inspectManagedWorldbook(
     if (!bound && expectedNameMatches === false) evidence.reasons.push('name-mismatch');
     if (evidence.reasons.length > 0) {
       addOwnershipDiagnostic('ownership-ambiguous', evidence);
-      blocked = true;
+      ownershipBlocked = true;
       continue;
     }
 
@@ -491,7 +492,6 @@ function inspectManagedWorldbook(
     );
     if (componentSelection.status === 'invalid') {
       diagnostics.push({ code: 'component-selection-invalid' });
-      blocked = true;
     }
     if (
       componentSelection.status === 'valid'
@@ -503,7 +503,6 @@ function inspectManagedWorldbook(
       )
     ) {
       diagnostics.push({ code: 'installation-drift' });
-      blocked = true;
     }
 
     candidateEvidence.push(evidence);
@@ -524,13 +523,16 @@ function inspectManagedWorldbook(
     for (const candidate of candidateEvidence) {
       addOwnershipDiagnostic('ownership-ambiguous', { ...candidate, reasons: ['multiple-candidates'] });
     }
-    blocked = true;
+    ownershipBlocked = true;
   }
 
   return {
     managed: ownershipCandidates.length === 1 ? ownershipCandidates[0] : null,
     diagnostics,
-    blocked,
+    ownershipBlocked,
+    writeBlocked: ownershipBlocked || diagnostics.some(({ code }) => (
+      code === 'component-selection-invalid' || code === 'installation-drift'
+    )),
   };
 }
 
@@ -608,70 +610,70 @@ function managedIdentityForRegex(
   regex: WorkshopTavernObservedRegexV1,
   ledger: WorkshopTavernInstallationLedger,
 ): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
+  const { entries } = inventoryMaps(ledger);
+  const matches = [...entries.values()].filter((entry) => entry.kind === 'regex' && entry.regexId === regex.id);
+  const inventory = matches[0];
+  if (matches.length !== 1 || inventory?.kind !== 'regex') return null;
   const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
-  if (!marker) return null;
-  const { releases, entries } = inventoryMaps(ledger);
-  const release = releases.get(marker.packageId);
-  const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
-  if (
-    !release
-    || !inventory
-    || inventory.kind !== 'regex'
-    || inventory.regexId !== regex.id
-    || marker.version !== release.version
-    || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
-  ) {
-    return null;
-  }
+  // A readable label may replace the old marker. An explicit contradictory
+  // marker is still conflicting evidence, never a reason to reassign ownership.
+  if (marker && (marker.packageId !== inventory.packageId || marker.entryId !== inventory.entryId
+    || marker.version !== inventory.version
+    || marker.artifactSha256Prefix !== inventory.artifactSha256.slice(0, 16))) return null;
   return {
-    packageId: marker.packageId,
-    version: release.version,
-    artifactSha256: release.artifactSha256,
-    entryId: marker.entryId,
+    packageId: inventory.packageId,
+    version: inventory.version,
+    artifactSha256: inventory.artifactSha256,
+    entryId: inventory.entryId,
     kind: 'regex',
     regexId: regex.id,
   };
+}
+
+function validateWorldbookInventory(
+  worldbook: CapturedWorkshopTavernState['worldbooks'][number],
+  ledger: WorkshopTavernInstallationLedger,
+): boolean {
+  const { entries, duplicate } = inventoryMaps(ledger);
+  if (duplicate) return false;
+  const expected = [...entries.values()].filter(({ kind }) => kind !== 'regex');
+  const observed = new Set<string>();
+  for (const entry of worldbook.entries) {
+    if (isControlEntry(entry)) continue;
+    const identity = managedIdentityForWorldbookEntry(entry, ledger);
+    if (!identity) return false;
+    const key = entryKey(identity.packageId, identity.entryId);
+    if (observed.has(key)) return false;
+    observed.add(key);
+  }
+  return observed.size === expected.length
+    && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
 }
 
 function validateExistingInventory(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook,
 ): boolean {
-  const { releases, entries, duplicate } = inventoryMaps(managed.ledger);
-  if (duplicate) return false;
   const worldbook = findWorldbook(state, managed.name);
-  if (!worldbook) return false;
+  if (!worldbook || !validateWorldbookInventory(worldbook, managed.ledger)) return false;
+  const { entries } = inventoryMaps(managed.ledger);
+  const expected = [...entries.values()].filter((entry) => entry.kind === 'regex');
+  const expectedIds = new Set(expected.map((entry) => entry.regexId));
   const observed = new Set<string>();
-
-  for (const entry of worldbook.entries) {
-    if (isControlEntry(entry)) continue;
-    const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
-    if (!identity) return false;
+  for (const regex of state.regexes) {
+    const identity = managedIdentityForRegex(regex, managed.ledger);
+    if (!identity) {
+      const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+      if (expectedIds.has(regex.id)
+        || (marker && entries.has(entryKey(marker.packageId, marker.entryId)))) return false;
+      continue;
+    }
     const key = entryKey(identity.packageId, identity.entryId);
     if (observed.has(key)) return false;
     observed.add(key);
   }
-  for (const regex of state.regexes) {
-    const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
-    if (!marker) continue;
-    const key = entryKey(marker.packageId, marker.entryId);
-    const inventory = entries.get(key);
-    if (inventory === undefined) continue;
-    const release = releases.get(marker.packageId);
-    if (
-      !release
-      || inventory.kind !== 'regex'
-      || inventory.regexId !== regex.id
-      || marker.version !== release.version
-      || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
-    ) return false;
-    const identity = managedIdentityForRegex(regex, managed.ledger);
-    if (!identity) return false;
-    if (observed.has(key)) return false;
-    observed.add(key);
-  }
-  return observed.size === entries.size
-    && [...entries.keys()].every((key) => observed.has(key));
+  return observed.size === expected.length
+    && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
 }
 
 function validateRecoverableInventory(
@@ -737,7 +739,7 @@ export async function readWorkshopTavernRuntimeEntities(
   const reader = adapter.createReadScope();
   const scan = await reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
-  if (ownership.blocked) {
+  if (ownership.ownershipBlocked) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const managed = ownership.managed;
@@ -745,28 +747,8 @@ export async function readWorkshopTavernRuntimeEntities(
   if (!managed.bound) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
-  const [worldbook, regexes] = await Promise.all([
-    reader.readWorldbook(managed.name),
-    reader.readCharacterRegexes(),
-  ]);
-  const state: CapturedWorkshopTavernState = Object.freeze({
-    ...scan,
-    worldbooks: Object.freeze([worldbook]),
-    regexes: Object.freeze([...regexes]),
-    externalRegexes: Object.freeze([]),
-    environment: unavailableTavernEnvironment(),
-    coverage: Object.freeze({
-      primaryWorldbook: false,
-      managedWorldbooks: true,
-      characterRegexes: true,
-      globalRegexes: false,
-      presetRegexes: false,
-      runtime: false,
-      extensions: false,
-      regexExecution: false,
-    }),
-  });
-  if (!validateExistingInventory(state, managed)) {
+  const worldbook = await reader.readWorldbook(managed.name);
+  if (!validateWorldbookInventory(worldbook, managed.ledger)) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
 
@@ -1158,14 +1140,13 @@ function verifiedEvidenceLookup(
   return result;
 }
 
-function componentSelectionState(
-  selection: WorkshopTavernComponentSelection | null,
-): WorkshopTavernApplyPlanV1['source']['componentSelection'] {
+function componentSelectionIdentity(
+  selection: WorkshopTavernApplyPlanV1['source']['componentSelection'],
+) {
   return selection === null
     ? null
     : {
         coreVersion: selection.coreVersion,
-        cardManifestHash: selection.cardManifestHash,
         selectedComponentIds: [...selection.selectedComponentIds],
       };
 }
@@ -1192,8 +1173,8 @@ function materializeApplySource(
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
   if (!sameJson(
-    componentSelectionState(capture.managedWorldbook?.componentSelection ?? null),
-    plan.source.componentSelection,
+    componentSelectionIdentity(capture.managedWorldbook?.componentSelection ?? null),
+    componentSelectionIdentity(plan.source.componentSelection),
   )) {
     throw new TypeError('Plan source component selection is stale');
   }
@@ -1405,7 +1386,8 @@ function materializeApplySource(
   }
 
   if (capture.state.regexes.some((regex) => (
-    parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+    (parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+      || (capture.managedWorldbook !== null && managedIdentityForRegex(regex, capture.managedWorldbook.ledger) !== null))
     && !claimedRegexIds.has(regex.id)
   ))) {
     targetMaterializationFailure(
@@ -1547,7 +1529,6 @@ function materializeApplyTarget(
         const target = entry.body.mode === 'preserve-current'
           ? workshopTavernObservedRegexSchemaV1.parse({
               ...current!,
-              ...(marker === null ? {} : { scriptName: marker }),
               enabled: entry.enabled,
             })
           : signed?.kind === 'regex'
@@ -1672,11 +1653,9 @@ function materializeApplyTarget(
   }
 
   const desiredRegexIds = new Set<string>();
-  const desiredRegexNames = new Set<string>();
   for (const target of regexes) {
     if (
       desiredRegexIds.has(target.regex.id)
-      || desiredRegexNames.has(target.regex.scriptName)
     ) {
       targetMaterializationFailure(
         'regexes',
@@ -1684,10 +1663,8 @@ function materializeApplyTarget(
       );
     }
     desiredRegexIds.add(target.regex.id);
-    desiredRegexNames.add(target.regex.scriptName);
     const collisions = capture.state.regexes.filter((candidate) => (
       candidate.id === target.regex.id
-      || candidate.scriptName === target.regex.scriptName
     ));
     if (
       collisions.length !== (target.expected === null ? 0 : 1)
@@ -1796,7 +1773,7 @@ function requireUniqueRegexLocator(
   locator: Readonly<{ id: string; scriptName: string }>,
 ): WorkshopTavernObservedRegexV1 {
   const matches = regexes.filter((regex) => (
-    regex.id === locator.id || regex.scriptName === locator.scriptName
+    regex.id === locator.id
   ));
   if (
     matches.length !== 1
@@ -1891,7 +1868,8 @@ function normalizeApplyState(
       ? null
       : Object.freeze({ name: managed.name, entries: managed.entries }),
     workshopRegexes: Object.freeze(capture.state.regexes.filter(
-      ({ scriptName }) => parseWorkshopManagedEntryMarker(scriptName) !== null,
+      (regex) => parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+        || (capture.managedWorldbook !== null && managedIdentityForRegex(regex, capture.managedWorldbook.ledger) !== null),
     )),
     cardRegexes: Object.freeze(scope.cardRegexes.map(({ sourceId, identity }) => ({
       sourceId,
@@ -2405,7 +2383,7 @@ export class WorkshopTavernController {
       }),
     });
     const diagnostics = [...ownership.diagnostics];
-    let blocked = ownership.blocked;
+    let blocked = ownership.writeBlocked;
     if (ownership.managed) {
       const exactInventory = validateExistingInventory(
         state,

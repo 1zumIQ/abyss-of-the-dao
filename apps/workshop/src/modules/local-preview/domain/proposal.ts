@@ -565,10 +565,12 @@ function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnaps
 function proposedEntryFromActual(
   entry: LocalPreviewActualEntryV1,
   regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  owner: 'component' | 'package',
 ): LocalPreviewProposedEntryV1 {
-  const editable = entry.bindingStatus === 'exact'
+  const editable = entry.enabled !== null && (entry.bindingStatus === 'exact'
     || entry.bindingStatus === 'modified'
-    || (entry.bindingStatus === 'recognized' && entry.enabled !== null);
+    || entry.bindingStatus === 'recognized'
+    || (owner === 'component' && entry.bindingStatus === 'unverified'));
   return Object.freeze({
     entryId: entry.entryId,
     kind: entry.kind,
@@ -596,7 +598,7 @@ function proposedComponentFromActual(
     required: component.required,
     implementation: component.implementation ?? null,
     entries: Object.freeze(component.entries.map((entry) => (
-      proposedEntryFromActual(entry, regexExecution)
+      proposedEntryFromActual(entry, regexExecution, 'component')
     ))),
   });
 }
@@ -624,7 +626,7 @@ function proposedPackageFromActual(
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
     installationOwnership: pkg.installationOwnership,
     entries: Object.freeze(pkg.entries.map((entry) => {
-      const proposed = proposedEntryFromActual(entry, regexExecution);
+      const proposed = proposedEntryFromActual(entry, regexExecution, 'package');
       return recoverMissing
         && entry.bindingStatus === 'recognized'
         && entry.enabled === null
@@ -946,10 +948,6 @@ function proposedComponentFromAvailable(
   if (
     !candidate.addressable
     || candidate.implementation != null
-    || candidate.entries.some(({ enabled, bindingStatus }) => (
-      typeof enabled !== 'boolean'
-      || (bindingStatus !== 'exact' && bindingStatus !== 'modified')
-    ))
   ) {
     fail('NODE_NOT_EDITABLE');
   }
@@ -959,20 +957,16 @@ function proposedComponentFromAvailable(
     version: candidate.version,
     required: candidate.required,
     implementation: null,
-    entries: Object.freeze(candidate.entries.map((entry) => Object.freeze({
-      entryId: entry.entryId,
-      kind: entry.kind,
-      enabled: entry.defaultEnabled,
-      effectiveEnabled: proposedEffectiveEnabled(
-        entry.kind,
-        entry.defaultEnabled,
-        regexExecution,
-      ),
-      defaultEnabled: entry.defaultEnabled,
-      implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
-      editable: true,
-      source: 'release-default' as const,
-    }))),
+    entries: Object.freeze(candidate.entries.map((entry) => {
+      const observed = proposedEntryFromActual(entry, regexExecution, 'component');
+      if (!observed.editable) return observed;
+      return Object.freeze({
+        ...observed,
+        enabled: entry.defaultEnabled,
+        effectiveEnabled: proposedEffectiveEnabled(entry.kind, entry.defaultEnabled, regexExecution),
+        source: 'release-default' as const,
+      });
+    })),
   });
 }
 
@@ -999,15 +993,15 @@ function selectAvailableComponent(
   ].sort((left, right) => compareBinaryText(left.id, right.id)));
 }
 
+function isEntrySwitchEditable(entry: LocalPreviewProposedEntryV1): boolean {
+  return entry.editable && entry.enabled !== null
+    && entry.defaultEnabled !== null && entry.kind !== 'unknown';
+}
+
 function requireEditableEntries(
   entries: readonly LocalPreviewProposedEntryV1[],
 ): void {
-  if (
-    entries.length === 0
-    || entries.some(({ defaultEnabled, editable, kind }) => (
-      defaultEnabled === null || !editable || kind === 'unknown'
-    ))
-  ) {
+  if (entries.length === 0 || !entries.every(isEntrySwitchEditable)) {
     fail('NODE_NOT_EDITABLE');
   }
 }
@@ -1202,7 +1196,6 @@ function applyDirectAction(
         const current = components.find(({ id }) => id === action.componentId);
         if (!current) fail('NODE_UNKNOWN');
         if (current.required) fail('NODE_REQUIRED');
-        requireEditableEntries(current.entries);
         components = components.filter(({ id }) => id !== action.componentId);
         componentExclusions = Object.freeze([
           ...componentExclusions,
@@ -1256,7 +1249,7 @@ function applyDirectAction(
       if (!owner) fail('NODE_UNKNOWN');
       const entry = owner.entries.find(({ entryId }) => entryId === action.entryId);
       if (!entry) fail('ENTRY_UNKNOWN');
-      if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
+      if (!isEntrySwitchEditable(entry)) {
         fail('ENTRY_NOT_EDITABLE');
       }
       ({ components, packages } = replaceOwnerEntries(
@@ -1279,15 +1272,15 @@ function applyDirectAction(
       const collection = owner.kind === 'component' ? components : packages;
       const current = collection.find(({ id }) => id === owner.id);
       if (!current) fail('NODE_UNKNOWN');
-      requireEditableEntries(current.entries);
+      if (!current.entries.some(isEntrySwitchEditable)) fail('NODE_NOT_EDITABLE');
       ({ components, packages } = replaceOwnerEntries(
         { components, packages },
         owner,
-        (entries) => entries.map((entry) => withProposedEntryEnabled(
+        (entries) => entries.map((entry) => isEntrySwitchEditable(entry) ? withProposedEntryEnabled(
           entry,
           entry.defaultEnabled,
           regexExecution,
-        )),
+        ) : entry),
       ));
       break;
     }
@@ -1298,7 +1291,7 @@ function applyDirectAction(
       if (!current) fail('NODE_UNKNOWN');
       const entry = current.entries.find(({ entryId }) => entryId === action.entryId);
       if (!entry) fail('ENTRY_UNKNOWN');
-      if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
+      if (!isEntrySwitchEditable(entry)) {
         fail('ENTRY_NOT_EDITABLE');
       }
       ({ components, packages } = replaceOwnerEntries(

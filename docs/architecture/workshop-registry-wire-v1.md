@@ -111,6 +111,10 @@ type RegistryCardManifestV1 = {
 
 `components` 与 `entries` 的精确嵌套字段和语义由 `@daoyuan/catalog-data/workshop-card-manifests` 当前公开 schema 固定，包括 SourceBinding、稳定 entry ID、默认开关、成员、依赖与冲突。一个 Index 内所有 `formalName + aliases` 必须全局唯一。
 
+CardManifest 更新维护对不可变历史 release 区分依赖与冲突：依赖目标仍须存在并有版本满足范围；
+冲突目标退役或范围不再命中时，该历史冲突自然失效，不阻断新 Registry generation。
+available、yanked、withdrawn 历史遵循同一规则；新作者输入的目标合法性验证和实际依赖／冲突重算保持。
+
 ### 3.2 Available package 与 release
 
 ```ts

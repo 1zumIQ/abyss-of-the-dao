@@ -559,10 +559,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each(['context', 'native-module'] as const)(
-    'writes partial managed Regex updates using %s refresh after capturing a different editor chat', async (refreshSource) => {
+    'writes partial managed Regex updates using %s refresh with same-name IDs after capturing a different editor chat', async (refreshSource) => {
     const originalRegexes = [{
       id: 'existing',
-      scriptName: 'Existing',
+      scriptName: 'Managed',
       hostOnly: { preserve: true },
     }];
     let persistedRegexes: unknown[] = structuredClone(originalRegexes);
@@ -1622,7 +1622,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       managedOrderIds: [],
     })).rejects.toThrow('Regex mutation is incompatible');
     rawRegexes.pop();
-    rawRegexes.push({ id: 'local-collision', scriptName: 'First' });
+    rawRegexes.push({ id: 'duplicate', scriptName: 'Other name' });
     await expect(mutate({
       ...precondition(),
       removals: [{
@@ -1733,7 +1733,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       0,
       firstRegexes.length,
       structuredClone(original),
-      { id: 'local-marker-collision', scriptName: 'Managed' },
+      { id: 'managed', scriptName: 'Other name' },
     );
     await expect(mutate({
       ...replacement,
@@ -1768,8 +1768,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       updates: [{
         id: 'new-managed',
         scriptName: 'Workshop target',
-        expectedScriptName: null,
-        expected: null,
+        expectedScriptName: original.scriptName,
+        expected: original,
         mode: 'replace',
         fields: { disabled: false },
       }],

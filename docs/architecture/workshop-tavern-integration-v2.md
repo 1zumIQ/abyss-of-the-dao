@@ -444,6 +444,10 @@ UUID 以跨导出/导入追踪的方案均已拒绝。
 包裹的 `kind: "character-binding" + installationId + characterId`。它只声明
 “这本书预期属于哪个本地角色 installation”，不替代 Tavern 的实际绑定。
 
+绑定／ledger 控制词条的读取要求名称正确、处于禁用状态、正文为空且 Envelope 有效。
+概率、触发策略、关键词和递归开关是创建时的默认设置，不参与身份校验；其合法变化
+不使安装记录失效。启用控制词条、加入正文或破坏 Envelope 仍不能授予写入权限。
+
 controller 只有在以下两项同时成立时才授予 ownership：
 
 1. 当前角色 `additional[]` 中恰好绑定这本世界书；
@@ -513,7 +517,7 @@ adapter 创建后保留，不承担任何 identity。副世界书物理名称由
 > `extra.daoyuanWorkshopEntry` Envelope v1，完整身份仍与安装库存交叉验证。
 > ledger 当前写 Envelope v2、读 v1/v2；其 data 形状不变，v2 阻止旧 Scripts
 > 管理已迁移安装。读取不改名，下一次正常 apply 原位迁移，保留 UID 和当前正文。
-> Regex 保持五段名称。host/snapshot 当前写 Envelope v5，保留 v4 的 ownership 诊断并扩大观察容量，reader 保留历史版本；
+> Regex 新建／恢复签名内容时仍写五段名称；已有安装按 ledger regexId 认领，普通改名不改变身份。host/snapshot 当前写 Envelope v5，保留 v4 的 ownership 诊断并扩大观察容量，reader 保留历史版本；
 > 先扩展 Workshop reader 再发布 Scripts，旧页面/Worker 需刷新。详见[错误反馈规格](../compose/spec/actionable-error-feedback.md)。
 > 具体生命周期与迁移验收见
 > [可读安装名称规格](../compose/spec/workshop-readable-installed-entry-names.md)。
@@ -604,10 +608,11 @@ proposal 从同版本已验证 ReleaseDocument 的默认开关生成可编辑恢
   （Tavern 原始 `comment`）、`content`、主/副关键词、分组、automation ID
   或其它可能参与扫描、激活、展示性 prompt 拼装的字段。两个控制词条的
   `name` 只能是彼此不同、固定且不含安装信息的非敏感标识。
-- 两个控制词条都必须设置 `enabled: false`（原始 Tavern
+- controller 创建／重写两个控制词条时设置 `enabled: false`（原始 Tavern
   `disable: true`）、`content: ""`、selective 策略、空主/副关键词、
   `probability: 0`，并禁止 incoming/outgoing recursion。即使单一保护因宿主
-  回归失效，也没有关系或 ledger 文本可被注入。
+  回归失效，也没有关系或 ledger 文本可被注入。读取身份只要求禁用、空正文与合法控制凭据，
+  不因其余合法默认设置被调整而拒绝已有安装。
 - 支持矩阵的兼容测试必须覆盖原始 Tavern 数据与 JS-Slash-Runner
   `WorldbookEntry` 的双向 round-trip，以及 `world_info_include_names` 开启和
   关闭时的 prompt 构造；使用唯一哨兵值断言两个 Envelope 及其中任何标识值
@@ -922,8 +927,8 @@ locator 或 `planHash`。这样既不会猜测并改错主世界书条目，也�
 
 空副世界书不是缺失安装，也不重新初始化 ownership。后续 capture 将其识别为
 当前角色已有、零 package 的 DaoYuan installation；再次安装直接复用既有书和
-`installationId`。两个控制词条继续服从 D-004 的空正文、空关键词、禁用、
-零概率和禁止递归要求，因此保留空书不会把关系或 ledger 带入 LLM 上下文。
+`installationId`。两个控制词条保持禁用、空正文，重写时使用 D-004 的默认设置；
+关系和 ledger 只保存在 extra，因此保留空书不会把它们带入 LLM 上下文。
 
 普通“卸载最后一个 package”不提供隐式解绑或删除 DaoYuan integration。已
 拒绝自动从 `additional[]` 解绑并删除副世界书：这会增加两个无事务写入点，
@@ -1481,6 +1486,8 @@ entries in worldbookOrder followed by regexOrder:
   Regex: { entryId, kind: "regex", regexId }
 ```
 
+已登记 Regex 用 ledger 内唯一 `regexId` 与实际 UUID 认领；普通可读名称可替代历史 marker。名称若仍是可解析 marker 却与 ledger 的 package/entry/version/artifact 身份矛盾，继续拒绝，不猜测改绑。没有 ledger 的历史导入仍依赖完整 marker。Workshop 保留快照已有的 Regex managed 身份，与 Worldbook 复用同一账本交叉核对；字段缺失的旧内存投影继续使用历史 marker 路径。`preserve-current` 保留名称和正文，`restore-signed` 才恢复签名内容与规范 marker。所有写入层都按 UUID 唯一定位，并继续核对捕获到的名称、正文和完整原始数组以防并发覆盖。
+
 该数组精确登记最后成功方案应存在的完整受控 entry 集合；即使 Registry cache
 丢失，也能发现世界书/Regex 条目缺失、重复或多余。数组顺序复用
 ReleaseDocument 的两组规范顺序，不增加第二个 order 字段。
@@ -1642,9 +1649,12 @@ entry metadata snapshot 与其不透明 `revision` 保持不变。
 Workshop managed Character / Worldbook 只投影
 `packageId + packageDisplayName + version + entryId + kind + displayName + primaryKeys`；
 `packageDisplayName` 来自同一受信 Ledger package 保存的签名 mod / DLC 作品名。当前角色关联、
-binding、ledger、marker 和物理 inventory 必须完整闭合。`primaryKeys` 只来自当前受控物理 entry 的主
+binding、ledger 与 Worldbook/Character 物理 inventory 必须完整闭合。人物／图片读取不读取或要求 Regex 库存完整；Regex 缺失、改名或读取失败不否定这些独立验证的内容。完整 capture/apply 仍验证全部库存。`primaryKeys` 只来自当前受控物理 entry 的主
 keys。Regex、控制词条、普通 Worldbook、disabled/unmanaged entry、secondary keys、正文、图片字节、
 ReleaseDocument、Registry locator、mutation 和 session 信息均不公开。
+组件选择偏好独立于上述内容库存：损坏、未知版本或与 ledger revision／planHash 不一致的
+selection 仍阻断安装写入，但不阻断通过归属和库存校验的人物／图片读取。仅 v1 的非身份 hash 损坏按 schema-evolution 中的持久边界恢复规则处理，不将合法组件身份判为损坏。读取不修复、
+删除或重写 selection；归属歧义、账本损坏和实际库存不闭合仍拒绝内容发布。
 合法空集合成功返回 `entries: []`；非法 entry 状态与宿主读取失败分别拒绝
 `WORKSHOP_ENTRIES_INVALID`、`WORKSHOP_ENTRIES_READ_FAILED`。
 

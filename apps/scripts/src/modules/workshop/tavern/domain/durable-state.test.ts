@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workshopTavernCapturedComponentSelectionSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import {
@@ -59,6 +60,15 @@ function ledgerEntryWithEnvelope(envelope: unknown) {
   };
 }
 
+function selectionFixture() {
+  const selection = { kind: 'component-selection' as const, installationId, revision: 1,
+    planHash: sha256, coreVersion: '5.3.0', cardManifestHash: `sha256:${'b'.repeat(64)}`,
+    selectedComponentIds: ['daoyuan.example'],
+  };
+  const entry = createWorkshopTavernControlEntry('ledger', 11, exactLedger(), selection);
+  return { entry, selection };
+}
+
 describe('Workshop Tavern durable state', () => {
   it('stores current component selection beside the package ledger', () => {
     const ledger = exactLedger();
@@ -103,6 +113,76 @@ describe('Workshop Tavern durable state', () => {
         },
       },
     })).toEqual({ status: 'invalid' });
+  });
+
+  it.each([undefined, null, 42, 'invalid'])('recovers hash-only V1 damage (%s) without rewriting storage or changing identity', (cardManifestHash) => {
+    const { entry, selection } = selectionFixture();
+    const damaged = { ...entry, extra: { ...entry.extra,
+      [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: { schemaVersion: 1, data: { ...selection, cardManifestHash } },
+    } };
+    const before = JSON.stringify(damaged);
+    const inspected = inspectWorkshopTavernComponentSelectionEntry(damaged);
+    expect(inspected).toMatchObject({ status: 'valid', data: {
+      ...selection, cardManifestHash: `sha256:${'0'.repeat(64)}`,
+    } });
+    if (inspected.status !== 'valid') throw new Error('Expected recovered selection');
+    expect(workshopTavernCapturedComponentSelectionSchemaV1.safeParse(inspected.data).success).toBe(true);
+    expect(JSON.stringify(damaged)).toBe(before);
+    const written = createWorkshopTavernControlEntry('ledger', 11, exactLedger(), inspected.data);
+    expect(inspectWorkshopTavernComponentSelectionEntry(written)).toEqual(inspected);
+  });
+
+  it.each([
+    { coreVersion: '' }, { installationId: 'invalid' }, { revision: 0 }, { planHash: 'invalid' },
+    { selectedComponentIds: ['invalid'] },
+ { unexpected: true },
+  ])('does not recover invalid identity or transaction fields: %j', (patch) => {
+    const { entry, selection } = selectionFixture();
+    expect(inspectWorkshopTavernComponentSelectionEntry({ ...entry, extra: { ...entry.extra,
+      [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
+        schemaVersion: 1, data: { ...selection, cardManifestHash: undefined, ...patch },
+      },
+    } })).toEqual({ status: 'invalid' });
+  });
+
+  it.each([true, false])('uses the same canonical component set for read and write (validHash=%s)', (validHash) => {
+    const { entry, selection } = selectionFixture();
+    const data = { ...selection, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'],
+      cardManifestHash: validHash ? selection.cardManifestHash : undefined };
+    const stored = { ...entry, extra: { ...entry.extra,
+      [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: { schemaVersion: 1, data },
+    } };
+    const before = JSON.stringify(stored);
+    const read = inspectWorkshopTavernComponentSelectionEntry(stored);
+    expect(read).toMatchObject({ status: 'valid', data: { selectedComponentIds: ['daoyuan.a', 'daoyuan.b'] } });
+    if (read.status !== 'valid') throw new Error('Expected normalized selection');
+    const written = createWorkshopTavernControlEntry('ledger', 11, exactLedger(), {
+      ...read.data, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.a'],
+    });
+    expect(inspectWorkshopTavernComponentSelectionEntry(written)).toEqual(read);
+    expect(JSON.stringify(stored)).toBe(before);
+  });
+
+  it('never treats a future selection envelope as recoverable hash damage', () => {
+    const { entry, selection } = selectionFixture();
+    expect(inspectWorkshopTavernComponentSelectionEntry({ ...entry, extra: { ...entry.extra,
+      [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: { schemaVersion: 999, data: { ...selection, cardManifestHash: undefined } },
+    } })).toEqual({ status: 'invalid' });
+  });
+
+  it.each(['binding', 'ledger'] as const)('reads %s identity independently of inactive prompt settings', (kind) => {
+    const entry = kind === 'binding'
+      ? createWorkshopTavernControlEntry('binding', 10, { kind: 'character-binding', installationId, characterId })
+      : createWorkshopTavernControlEntry('ledger', 11, exactLedger());
+    const decode = kind === 'binding' ? decodeWorkshopTavernBindingEntry : decodeWorkshopTavernLedgerEntry;
+    const edited = { ...entry, probability: 100,
+      strategy: { ...entry.strategy, type: 'constant' as const, keys: ['user keyword'] },
+      recursion: { ...entry.recursion, preventIncoming: false, preventOutgoing: false },
+    };
+    expect(decode(edited)).toEqual(decode(entry));
+    expect(decode({ ...edited, enabled: true })).toBeNull();
+    expect(decode({ ...edited, content: 'active prompt text' })).toBeNull();
+    expect(decode({ ...edited, extra: {} })).toBeNull();
   });
 
   it('keeps relation and ledger controls separate and outside prompt fields', () => {

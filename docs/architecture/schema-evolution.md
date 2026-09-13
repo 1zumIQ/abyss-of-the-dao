@@ -358,7 +358,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
 | Workshop Tavern iframe / controller session `postMessage` | frame command/apply-plan 写 Envelope v1；host 与 snapshot 写 Envelope v5，沿用 data v3 字段并提高观察容量至64 MiB/16384条；v3 受管世界书 `managed` 身份、行为投影、source CAS、target readback 与 terminal ACK 保持 | host 读 v1/v2/v3/v4/v5；snapshot 读 raw v1 和 Envelope v2/v3/v4/v5，历史值不伪造缺失诊断证据；未知版本失败关闭。先部署 Workshop reader，再发布 Scripts；旧页面/Worker 需刷新，回滚必须保留已发新版本及 ledger v2 reader | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Workshop Tavern parent runtime live capability | frozen lifecycle ABI v1；owner、不可变 registration 与 getState；含方法/引用，不是 JSON Envelope | 识别三种 historical API shape 并要求整页恢复；仅复用同 release/channel/origin 及可选本地 buildId 的 active 当前 runtime；disposing、孤立 bridge 与不确定 load 阻断新 writer | `apps/scripts/src/modules/workshop/tavern/runtime/contracts.ts` / `runtime/host.ts` / `entrypoint/bootstrap.ts` |
-| Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 写 Envelope v2，data 精确库存不变；独立 component selection 仍写 v1 | ledger 读 v1/v2，下一次 apply 原位迁移；selection 读 v1，缺键 bootstrap、空值有效；损坏与未知版本失败关闭，旧 Scripts 拒绝 ledger v2 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
+| Workshop Tavern package Installation Ledger / CardComponent selection sidecar | package ledger 写 Envelope v2，data 精确库存不变；独立 component selection 仍写 v1 | ledger 读 v1/v2，下一次 apply 原位迁移；selection 读 v1，缺键 bootstrap、空值有效；同版本分类更新按组件 ID／coreVersion 与实际开关归一化旧选择，不比较 manifest hash，成功 apply 才写回；已知 v1 仅 hash 损坏时在持久边界恢复为全零 hash 的旧格式占位，合法历史字段与 wire 不变；其它身份／事务损坏与未知版本失败关闭，旧 Scripts 拒绝 ledger v2 | `apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts` |
 | Workshop Tavern 世界书/人物条目身份 extra | `daoyuanWorkshopEntry` Envelope v1，名称只展示包名、版本和真实条目名 | 新 lineage 只读 v1；缺键读取 shipped 五段名称，已存在的坏 metadata 不可 fallback；校验 ledger、完整 hash、kind 和唯一库存 | `apps/scripts/src/modules/workshop/tavern/domain/managed-worldbook-entry.ts` |
 | Dataset index | Envelope v3 | current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v5，仅 canonical ordered `images` | current-only；v1-v4 与未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
@@ -429,6 +429,12 @@ SubmissionContent Envelope v1/v2 选择历史输出版本，未知版本或与�
 对 Workshop 而言也不表示可以忽略已经发布的 baseline 或独立部署偏斜。
 已登记 codec/primitive 不等于完整 publisher、build trust root、浏览器会话 acceptance 或
 页面读路径已经装配；仍标记为“目标”或“尚未实施”的行只锁定架构边界。
+
+CardComponent 选择集合的归一化属于共享 `selectedComponentIds` 字段 schema：先验证原数组数量预算和每个 ID，再去重、排序。state、captured、持久 codec、snapshot、apply source/target 通过同一字段组合，因此读取和写入不会因 `.shape` 丢失对象级规则而漂移。V1 输出形状不变，旧规范数据结果不变；历史乱序／重复合法 ID 表达同一集合，读入后归一化，读取不回写。非法 ID、超预算数组和未知协议版本仍拒绝。旧客户端只收到既有 canonical 数组，不增加存储版本或迁移任务。
+
+CardComponent selection 的 hash 降级不修改已发布的 V1 schema 或 codec：规范的合法字节保持原形状和含义；仅持久 sidecar 中原本不符合 V1 的 hash 缺失／损坏值，由专用恢复 reader 验证剩余身份与事务字段后，在内存归一化为 `sha256:` 加 64 个 `0` 的保留值。该值只表示内容基准未知，不是实际 CardManifest 摘要，禁止用于组件身份、选择或许可判断。新 snapshot／plan 仍满足旧严格 shape，旧记录不因读取被回写；成功 apply 才由现有 writer 写 target 元数据；有精确当前 Manifest 的 proposal apply 使用当前摘要，只卸载模式保留来源占位值，不伪造缺失的内容基准。未知未来版本、非法组件 ID、错误事务字段不进入恢复路径。包签名、Registry 完整性、事务 planHash 和实际写入前的物理状态 CAS 保持原语义。
+
+部署顺序：先更新 Scripts 的归一化、UUID 定位／执行与 hash 损坏恢复，再更新 Workshop 的相关操作能力。两边仍收发原 V1 shape，旧合法命令与旧规范记录继续可读；新的同名不同 UUID 多目标操作需要新版 Scripts，旧执行端会在写入前拒绝该新增能力，不产生部分写入。已经损坏的 hash 必须由新版 Scripts 本地 reader 恢复，单独更新 Workshop 无法修复旧 Scripts 的拒绝；不得通过清空用户记录解决。没有历史数据过期证明，V1 reader 继续保留。
 
 ### 3.1 开局预设的生命周期与发布顺序
 
