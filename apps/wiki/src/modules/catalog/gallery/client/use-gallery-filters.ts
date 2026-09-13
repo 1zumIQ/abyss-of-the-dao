@@ -45,7 +45,7 @@ const RESET_QUERY_URL_UPDATES = throttle(50);
 
 export const GALLERY_SEARCH_MODES = [
   { value: 'keywords', label: '关键词', description: '搜索姓名、别名和基础关键词，支持拼音' },
-  { value: 'fulltext', label: '全文', description: '同时检索人物正文内容' },
+  { value: 'fulltext', label: '＋正文', description: '在关键词搜索基础上增加正文，仍包含姓名、别名和基础关键词，支持拼音' },
 ] as const;
 type GallerySearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
 
