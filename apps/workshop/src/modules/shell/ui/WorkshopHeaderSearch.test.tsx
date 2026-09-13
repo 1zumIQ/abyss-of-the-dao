@@ -2,10 +2,40 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { describe, expect, it, vi } from 'vitest';
 import { WorkshopHeaderSearch } from './WorkshopHeaderSearch';
 
+// Match the App Router entry selected by Next.js in the application build.
+vi.mock('next/form', async () => ({
+  default: (await import('next/dist/client/app-dir/form')).default,
+}));
+
 describe('WorkshopHeaderSearch', () => {
+  it.each(['brief', 'detailed'] as const)('navigates from other routes without a document submission (%s)', (mode) => {
+    const push = vi.fn();
+    const router: AppRouterInstance = {
+      bfcacheId: 'search-test',
+      push, replace: vi.fn(), refresh: vi.fn(), back: vi.fn(), forward: vi.fn(), prefetch: vi.fn(),
+    };
+    render(
+      <AppRouterContext.Provider value={router}>
+        <NuqsTestingAdapter>
+          <WorkshopHeaderSearch directory={false} action="/workshop/configurations" />
+        </NuqsTestingAdapter>
+      </AppRouterContext.Provider>,
+    );
+    if (mode === 'detailed') fireEvent.click(screen.getByRole('button', { name: '搜索模式：简要' }));
+    const query = '山海 & foo+bar #1';
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索公开内容' }), { target: { value: query } });
+
+    expect(fireEvent.submit(screen.getByRole('search'))).toBe(false);
+    expect(push).toHaveBeenCalledOnce();
+    const destination = new URL(push.mock.calls[0]![0] as string, window.location.href);
+    expect(destination.pathname).toBe('/workshop');
+    expect(Object.fromEntries(destination.searchParams)).toEqual({ query, searchMode: mode });
+  });
+
   it('searches in the current scope and resets the page position', async () => {
     const onUrlUpdate = vi.fn();
     render(
