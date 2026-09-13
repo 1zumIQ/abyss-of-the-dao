@@ -3,7 +3,7 @@
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
-import { ArrowUpRight, Menu, Moon, Settings, Sun } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Menu, Moon, Settings, Sun } from 'lucide-react';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
@@ -144,7 +144,7 @@ export function WorkshopHeader({
               onClick={(event) => openAccountSettings(event.currentTarget)}>
               <Settings aria-hidden="true" />
             </button>
-            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label="返回道渊 WIKI"><span>WIKI</span><ArrowUpRight aria-hidden="true" /></a> : null}
+            {embedMode === 'independent' ? <a href="/" className="c-topbar__exit" aria-label="返回道渊 WIKI"><BookOpen aria-hidden="true" /><span>WIKI</span><ArrowUpRight aria-hidden="true" /></a> : null}
             {brandAccessory ? <div ref={setHeaderActionsTarget} className="c-workshop-header__actions" /> : null}
           </div>
 

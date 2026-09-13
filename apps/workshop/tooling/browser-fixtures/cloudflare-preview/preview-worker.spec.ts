@@ -197,3 +197,60 @@ test('fresh Cloudflare dist fails the Authoring API closed without a session', a
     data: { code: 'AUTHENTICATION_REQUIRED' },
   });
 });
+
+for (const embedded of [false, true]) {
+  test(`modal scroll locking preserves page geometry (${embedded ? 'embedded canvas' : 'page'})`, async ({ page }) => {
+    await routeMissingPrimarySession(page);
+    await page.goto('/workshop/configurations');
+    await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible();
+    await page.evaluate((embed) => {
+      if (embed) document.documentElement.setAttribute('data-embed', '');
+    }, embedded);
+    await page.addStyleTag({ content: 'body { min-height: 200vh; }' });
+    if (!embedded) {
+      // Model RemoveScroll's nonzero classic-scrollbar compensation on overlay hosts too.
+      await page.addStyleTag({ content: `
+        body[data-scroll-locked][data-scroll-locked] {
+          margin-right: 16px !important;
+          --removed-body-scroll-bar-size: 16px;
+        }
+      ` });
+    }
+    await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', embedded ? 'auto' : 'stable');
+    await page.evaluate(() => document.fonts.ready);
+    const banner = await page.getByRole('banner').elementHandle();
+    const main = await page.getByRole('main').elementHandle();
+    const sample = (frames = 1) => page.evaluate(async ({ banner, main, frames }) => {
+      const samples = [];
+      for (let frame = 0; frame < frames; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        samples.push({
+          documentWidth: document.documentElement.getBoundingClientRect().width,
+          regions: [banner!, main!].map((element) => {
+            const rect = element.getBoundingClientRect();
+            return { x: rect.x, width: rect.width };
+          }),
+        });
+      }
+      return samples;
+    }, { banner, main, frames });
+    const [baseline] = await sample();
+
+    for (const open of [true, false]) {
+      if (open) {
+        await page.getByRole('button', { name: '设置', exact: true }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+      } else {
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      }
+      for (const state of await sample(20)) {
+        if (!embedded) expect(state.documentWidth).toBe(baseline!.documentWidth);
+        state.regions.forEach((region, index) => {
+          expect(Math.abs(region.x - baseline!.regions[index]!.x)).toBeLessThan(0.5);
+          expect(Math.abs(region.width - baseline!.regions[index]!.width)).toBeLessThan(0.5);
+        });
+      }
+    }
+  });
+}
