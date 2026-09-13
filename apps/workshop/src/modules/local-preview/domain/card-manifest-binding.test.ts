@@ -844,11 +844,11 @@ describe('V1 exact local CardManifest binding', () => {
   it.each([
     ' Core Lore', 'Core Lore ', 'core lore', 'Core Lore (edited)',
     '[tag] Core Lore', '\nCore Lore', 'Other\nCore Lore', 'Core Lore\rnotes',
-  ])('does not loosen the first line for %j', async (comment) => {
+  ])('keeps a unique UID addressable after renaming to %j', async (comment) => {
     const result = await bind(createCard({
       worldbooks: [{ id: 7, comment, enabled: true, content: 'official' }],
     }));
-    expect(result.entries[0]).toMatchObject({ status: 'ambiguous', sourceIndex: null });
+    expect(result.entries[0]).toMatchObject({ status: 'modified', sourceIndex: 0 });
   });
 
   it('uses the same worldbook rule for built-in characters', async () => {
@@ -867,11 +867,11 @@ describe('V1 exact local CardManifest binding', () => {
     expect(result.entries[0]).toMatchObject({ kind: 'character', status: 'modified', sourceIndex: 0 });
   });
 
-  it('keeps annotated Regex names subject to full-name matching', async () => {
+  it('keeps a renamed Regex addressable by its unique UUID', async () => {
     const result = await bind(createCard({
       regexes: [{ id: regexId, scriptName: 'Core Regex\nnotes', disabled: false, findRegex: 'official' }],
     }));
-    expect(result.entries[1]).toMatchObject({ status: 'ambiguous', sourceIndex: null });
+    expect(result.entries[1]).toMatchObject({ status: 'modified', sourceIndex: 0 });
   });
 
   it('ignores other UIDs when locating a worldbook entry', async () => {
@@ -1048,10 +1048,6 @@ describe('V1 exact local CardManifest binding', () => {
       { id: 7, comment: 'Core Lore', enabled: true, content: 'official' },
       { id: 7, comment: 'Core Lore', enabled: true, content: 'copy' },
     ]],
-    ['contradictory ID and name evidence', [
-      { id: 7, comment: 'Renamed Lore', enabled: true, content: 'first' },
-      { id: 8, comment: 'Core Lore', enabled: true, content: 'second' },
-    ]],
     ['a matching first line plus a duplicate UID with another title', [
       { id: 7, comment: 'Core Lore\nnotes', enabled: true, content: 'official' },
       { id: 7, comment: 'Other', enabled: true, content: 'copy' },
@@ -1082,9 +1078,12 @@ describe('V1 exact local CardManifest binding', () => {
     const result = await bind(createCard({
       worldbooks: worldbooks.map((entry) => ({ ...entry, enabled: true, content: 'PRIVATE_BODY' })),
     }));
-    expect(result.entries[0]).toMatchObject({ status: 'ambiguous', sourceIndex: null });
+    expect(result.entries[0]).toMatchObject({
+      status: candidateIndexes.length === 1 ? 'modified' : 'ambiguous',
+      sourceIndex: candidateIndexes.length === 1 ? candidateIndexes[0] : null,
+    });
     expect(result.entries[0]?.diagnostics).toEqual([{
-      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+      code: candidateIndexes.length === 1 ? 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' : 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
       locatorEvidence: {
         entryId: 'daoyuan.worldbook.core_lore',
         sourceType: 'worldbook',
@@ -1098,7 +1097,7 @@ describe('V1 exact local CardManifest binding', () => {
     expect(JSON.stringify(result.entries[0]?.diagnostics)).not.toContain('sha256:');
   });
 
-  it('retains the joint-evidence ambiguity rule for Regex locators', async () => {
+  it('ignores a same-name Regex with another UUID when the target was renamed', async () => {
     const result = await bind(createCard({
       regexes: [{
         id: regexId,
@@ -1116,10 +1115,10 @@ describe('V1 exact local CardManifest binding', () => {
     expect(result.entries[1]).toMatchObject({
       entryId: 'daoyuan.regex.core_filter',
       kind: 'regex',
-      status: 'ambiguous',
-      sourceIndex: null,
-      enabled: null,
-      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
+      status: 'modified',
+      sourceIndex: 0,
+      enabled: true,
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' }],
     });
     expect(result.entries[0]?.status).toBe('exact');
   });

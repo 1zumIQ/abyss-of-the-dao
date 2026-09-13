@@ -1,3 +1,4 @@
+import { WorkshopBootstrapError } from './bootstrap-error';
 export const WORKSHOP_OPEN_SLASH_COMMAND = 'dymod';
 
 type SlashCommandDefinition = Readonly<{
@@ -28,12 +29,12 @@ function requireSlashCommandApi(sourceWindow: Window): Readonly<{
 }> {
   const context: unknown = Reflect.get(sourceWindow, 'SillyTavern');
   if (!isObjectLike(context)) {
-    throw new TypeError('SillyTavern slash-command API is unavailable');
+    throw new WorkshopBootstrapError('slash-command-unavailable', 'SillyTavern slash-command API is unavailable');
   }
   const parser: unknown = Reflect.get(context, 'SlashCommandParser');
   const commandFactory: unknown = Reflect.get(context, 'SlashCommand');
   if (!isObjectLike(parser) || !isObjectLike(commandFactory)) {
-    throw new TypeError('SillyTavern slash-command API is unavailable');
+    throw new WorkshopBootstrapError('slash-command-unavailable', 'SillyTavern slash-command API is unavailable');
   }
   const commands: unknown = Reflect.get(parser, 'commands');
   const addCommandObject: unknown = Reflect.get(parser, 'addCommandObject');
@@ -44,7 +45,7 @@ function requireSlashCommandApi(sourceWindow: Window): Readonly<{
     || typeof addCommandObject !== 'function'
     || typeof fromProps !== 'function'
   ) {
-    throw new TypeError('SillyTavern slash-command API is unavailable');
+    throw new WorkshopBootstrapError('slash-command-unavailable', 'SillyTavern slash-command API is unavailable');
   }
   return {
     parser: parser as object & SlashCommandParserApi,
@@ -66,10 +67,10 @@ export function registerWorkshopSlashCommand(
     helpString: '打开道渊工坊。',
   });
   if (!isObjectLike(command)) {
-    throw new TypeError('SillyTavern slash-command API is unavailable');
+    throw new WorkshopBootstrapError('slash-command-unavailable', 'SillyTavern slash-command API is unavailable');
   }
   parser.addCommandObject(command);
   if (parser.commands[WORKSHOP_OPEN_SLASH_COMMAND] !== command) {
-    throw new TypeError('/dymod registration failed');
+    throw new WorkshopBootstrapError('slash-command-registration-failed', '/dymod registration failed');
   }
 }

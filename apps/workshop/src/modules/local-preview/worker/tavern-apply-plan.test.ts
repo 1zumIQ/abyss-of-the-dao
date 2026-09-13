@@ -904,7 +904,7 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 2 as const,
+      schemaVersion: 3 as const,
       openingDirectory: null,
       cardManifests: [input.manifest],
       packages: [],
@@ -1517,16 +1517,17 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           },
         },
       });
-      const unsafeProposal = createLocalPreviewProposalStateV1(unavailableActual);
+      const retainedProposal = createLocalPreviewProposalStateV1(unavailableActual);
       expect(evaluateLocalPreviewVerdictV1({
-        state: unsafeProposal,
+        state: retainedProposal,
         phase: 'complete',
         closureComplete: true,
       })).toMatchObject({ status: 'verdict', verdict: 'invalid' });
-      expect(() => createWorkshopTavernApplyPlanDraft({
-        ...input,
-        proposal: unsafeProposal,
-      })).toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+      expect(() => createWorkshopTavernApplyPlanDraft({ ...input, proposal: retainedProposal }))
+        .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+      const omitted = { ...retainedProposal, components: retainedProposal.components.filter(({ id }) => id !== componentId) };
+      expect(() => createWorkshopTavernApplyPlanDraft({ ...input, proposal: omitted }))
+        .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
     }
   });
 
@@ -2272,7 +2273,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         },
       },
       index: {
-        schemaVersion: 2,
+        schemaVersion: 3,
         openingDirectory: null,
         cardManifests: [base.manifest],
         packages: [release.indexPackage],
@@ -2530,6 +2531,9 @@ function structuralCorePlan(
     cardManifestHash: `sha256:${string}`;
     selectedComponentIds: string[];
     sourceEnabled?: boolean;
+    missingMember?: boolean;
+    missingContentHash?: boolean;
+    renamed?: boolean;
   } | null = null,
 ) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
@@ -2556,7 +2560,9 @@ function structuralCorePlan(
     regexes: [{
       sourceId: REGEX_SOURCE_ID,
       managed: null,
-      regex: structuralCoreRegex(selection?.sourceEnabled ?? true),
+      regex: { ...structuralCoreRegex(selection?.sourceEnabled ?? true),
+        ...(selection?.renamed ? { scriptName: 'My renamed filter' } : {}),
+      },
     }],
     externalRegexes: [],
     coverage: {
@@ -2641,6 +2647,14 @@ function structuralCorePlan(
       },
     }],
   };
+  if (selection?.missingMember) {
+    const entryId = 'daoyuan.character.added_after_install';
+    const component = manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!;
+    component.memberEntryIds = [...component.memberEntryIds, entryId];
+    manifest.entries.push({ entryId, kind: 'character', provenance: 'source-backed', defaultEnabled: true,
+      sourceBinding: { sourceType: 'worldbook', sourceId: 999, sourceName: '新增人物', contentHash: `sha256:${'e'.repeat(64)}` },
+    });
+  }
   const binding = {
     status: 'exact',
     coverage: snapshot.coverage,
@@ -2651,14 +2665,14 @@ function structuralCorePlan(
     entries: [{
       entryId: PEACH_ENTRY_ID,
       kind: 'character',
-      status: 'exact',
+      status: selection?.missingContentHash ? 'unverified' : 'exact',
       sourceIndex: 0,
       enabled: selection?.sourceEnabled ?? true,
       diagnostics: [],
     }, {
       entryId: REGEX_ENTRY_ID,
       kind: 'regex',
-      status: 'exact',
+      status: selection?.missingContentHash ? 'unverified' : 'exact',
       sourceIndex: 0,
       enabled: selection?.sourceEnabled ?? true,
       diagnostics: [],
@@ -2749,13 +2763,8 @@ describe('Workshop Tavern structural-component apply plan', () => {
     });
   });
 
-  it.each([
-    ['old-core', '5.2.0'],
-    ['current', '5.3.0'],
-  ])('re-closes %s unselected components after physical re-enable', (
-    _selectionKind,
-    selectionCoreVersion,
-  ) => {
+  it('resets physical switches only when moving to a different core version', () => {
+    const selectionCoreVersion = '5.2.0';
     const plan = structuralCorePlan(
       true,
       true,
@@ -2763,7 +2772,7 @@ describe('Workshop Tavern structural-component apply plan', () => {
       null,
       {
         coreVersion: selectionCoreVersion,
-        cardManifestHash: `sha256:${(selectionCoreVersion === '5.3.0' ? 'f' : '9').repeat(64)}`,
+        cardManifestHash: `sha256:${'9'.repeat(64)}`,
         selectedComponentIds: [],
       },
     );
@@ -2795,12 +2804,15 @@ describe('Workshop Tavern structural-component apply plan', () => {
     });
   });
 
-  it.each([true, false])(
-    'preserves observed switches (%s) across a same-card Manifest change',
-    (sourceEnabled) => {
+  it.each([
+    { sourceEnabled: true, hash: '9' }, { sourceEnabled: false, hash: '9' },
+    { sourceEnabled: true, hash: 'f' }, { sourceEnabled: false, hash: 'f' },
+  ])(
+    'preserves same-card switches ($sourceEnabled) independently of hash ($hash)',
+    ({ sourceEnabled, hash }) => {
       const plan = structuralCorePlan(true, true, 'unchecked', null, {
         coreVersion: '5.3.0',
-        cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        cardManifestHash: `sha256:${hash.repeat(64)}`,
         // An enabled entry brings its new owner into the selection. An all-off
         // owner must remain selected from the saved record, without defaults.
         selectedComponentIds: sourceEnabled ? [] : [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(),
@@ -2819,6 +2831,53 @@ describe('Workshop Tavern structural-component apply plan', () => {
       });
     },
   );
+
+  it.each(['preserve', 'switch', 'deselect'] as const)('can %s existing members when a catalog update adds an absent entry', (operation) => {
+    const plan = structuralCorePlan(operation !== 'switch', true, 'unchecked',
+      operation === 'deselect' ? PEACH_COMPONENT_ID : null, {
+        coreVersion: '5.3.0', cardManifestHash: `sha256:${'9'.repeat(64)}`,
+        selectedComponentIds: [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(), missingMember: true,
+      });
+    expect(plan.target.primaryWorldbooks).toEqual(operation === 'preserve' ? [] : [{
+      sourceId: SOURCE_ID, enabled: false,
+    }]);
+    expect(plan.target.cardRegexes).toEqual([]);
+    expect(plan.target.componentSelection?.selectedComponentIds.includes(PEACH_COMPONENT_ID))
+      .toBe(operation !== 'deselect');
+  });
+
+  it('uses the observed Regex name for a renamed built-in switch plan', () => {
+    const plan = structuralCorePlan(true, false, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [], renamed: true,
+    });
+    expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
+      sourceIdentity: { id: REGEX_ID, scriptName: 'My renamed filter' }, enabled: true,
+    })]);
+    expect(plan.target.cardRegexes).toEqual([expect.objectContaining({
+      sourceIdentity: { id: REGEX_ID, scriptName: 'My renamed filter' }, enabled: false,
+    })]);
+  });
+
+  it('writes located switches without requiring a content baseline hash', () => {
+    const plan = structuralCorePlan(false, false, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
+      selectedComponentIds: [], missingContentHash: true,
+    });
+    expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
+    expect(plan.target.cardRegexes).toEqual([expect.objectContaining({ sourceId: REGEX_SOURCE_ID, enabled: false })]);
+  });
+
+  it('replaces retired saved component IDs without changing installed content', () => {
+    const plan = structuralCorePlan(true, true, 'unchecked', null, {
+      coreVersion: '5.3.0', cardManifestHash: `sha256:${'9'.repeat(64)}`,
+      selectedComponentIds: ['daoyuan.retired'],
+    });
+    expect(plan.source.componentSelection?.selectedComponentIds).toEqual(['daoyuan.retired']);
+    expect(plan.target.componentSelection?.selectedComponentIds).toEqual([REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort());
+    expect(plan.target.primaryWorldbooks).toEqual([]);
+    expect(plan.target.cardRegexes).toEqual([]);
+  });
 
   it('creates no built-in writes for an unchanged v5.3-shaped card', () => {
     const plan = structuralCorePlan(true, true, 'unchecked');

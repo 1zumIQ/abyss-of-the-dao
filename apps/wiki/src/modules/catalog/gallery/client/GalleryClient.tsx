@@ -16,7 +16,6 @@ import {
   Sparkles,
   Store,
   Trophy,
-  Search,
 } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
@@ -67,7 +66,8 @@ import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPre
 import { useModalInteraction } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
-import { useGalleryFilters } from './use-gallery-filters';
+import { GALLERY_SEARCH_MODES, useGalleryFilters } from './use-gallery-filters';
+import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from './use-gallery-ordering';
 import {
   useGalleryModalOpening,
@@ -146,6 +146,8 @@ function GalleryClientContent({
   const {
     query,
     setQuery,
+    searchMode,
+    setSearchMode,
     genders,
     setGenders,
     worlds,
@@ -273,11 +275,12 @@ function GalleryClientContent({
       <MobileShellChrome
         title="人物小全"
         search={{
+          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={GALLERY_SEARCH_MODES} />,
           label: '搜索人物',
           value: query,
           onValueChange: setQuery,
           onIntent: preloadSearchIndex,
-          placeholder: '搜索姓名、别名、宗门/势力、设定...',
+          placeholder: searchMode === 'keywords' ? '搜索姓名、别名、关键词…' : '搜索姓名、别名、关键词及正文…',
           resetLabel: '重置条件',
           onReset: resetFilters,
         }}
@@ -408,10 +411,10 @@ function GalleryClientContent({
           </TopbarMenu>
           <div className="c-gallery-topbar__version"><VersionControl version={version} onVersionChange={changeVersion} /></div>
           <div className="c-topbar__search" role="search">
-            <Search aria-hidden="true" />
+            <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={GALLERY_SEARCH_MODES} />
             <input id="character-search" type="search" aria-label="搜索人物" value={query}
               onFocus={preloadSearchIndex} onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索姓名、别名、宗门/势力、设定..." />
+              placeholder={searchMode === 'keywords' ? '搜索姓名、别名、关键词…' : '搜索姓名、别名、关键词及正文…'} />
           </div>
           <div className="c-topbar__actions">
             <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label="排行榜"><Trophy aria-hidden="true" /></WikiMainNavigationLink>

@@ -472,9 +472,7 @@ export function createLocalPreviewInteractionProjectionV1(
         next: graphNode.runtimeStatus.proposed,
       },
       editable,
-      canResetSwitchDefaults: editable && entries.some(({ enabled }) => (
-        enabled.next !== enabled.default
-      )),
+      canResetSwitchDefaults: entries.some(({ canResetSwitchDefault }) => canResetSwitchDefault),
       canRestoreAllOriginal: !input.readOnly && entries.some(({ content }) => (
         content.canRestoreOriginal
       )),

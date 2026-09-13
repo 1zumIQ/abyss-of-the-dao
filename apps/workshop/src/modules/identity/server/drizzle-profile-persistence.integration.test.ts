@@ -309,11 +309,11 @@ describe('Drizzle Workshop profile persistence', () => {
     await testDatabase.database.exec(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, last_known_avatar_hash,
+        last_known_username, last_known_display_name, last_known_avatar_hash, public_avatar_url,
         identity_snapshot_observed_at, created_at, updated_at, last_seen_at
       ) values (
         '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
-        'snow', 'Snow', 'a_abcdef123456',
+        'snow', 'Snow', 'a_abcdef123456', 'https://cdn.discordapp.com/avatars/123456789012345678/a_abcdef123456.webp?size=128',
         '${sessionObservedAt.toISOString()}', '${persistedAt}',
         '${persistedAt}', '${recentlySeenAt}'
       );
@@ -376,11 +376,11 @@ describe('Drizzle Workshop profile persistence', () => {
     await testDatabase.database.exec(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name, last_known_avatar_hash,
+        last_known_username, last_known_display_name, last_known_avatar_hash, public_avatar_url,
         identity_snapshot_observed_at, created_at, updated_at, last_seen_at
       ) values (
         '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
-        'snow', 'Snow', 'a_abcdef123456',
+        'snow', 'Snow', 'a_abcdef123456', 'https://cdn.discordapp.com/avatars/123456789012345678/a_abcdef123456.webp?size=128',
         '${sessionObservedAt.toISOString()}', '${persistedAt}',
         '${persistedAt}', '${persistedAt}'
       );
@@ -679,7 +679,28 @@ describe('Drizzle Workshop profile persistence', () => {
     });
   });
 
-  it('does not advance public projection for avatar-only or canonical-equivalent refreshes', async () => {
+  it('repairs a migrated avatar for the already observed session', async () => {
+    const [candidate] = deriveDiscordSubjectKeyCandidates(session.principal.subject, config);
+    await testDatabase.database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, last_known_username,
+        last_known_display_name, last_known_avatar_hash, public_display_name,
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+      ) values ($1, $2, $3, $4, $5, $6, $5, $7, $8, $8, $8)
+    `, [profileId, candidate!.discordSubjectKey, derivePublisherId(session.principal.subject, config), session.identitySnapshot.username,
+      session.identitySnapshot.displayName, session.identitySnapshot.avatarHash, sessionObservedAt, observedAt]);
+    const service = identityService([secondProfileId], execute, () => observedAt);
+    await service.readActor(session, config);
+    const readAvatar = () => testDatabase.database.query<{ public_avatar_url: string; public_projection_revision: number }>(
+      'select public_avatar_url, public_projection_revision::int from workshop_publisher_profiles where profile_id = $1', [profileId],
+    );
+    const expected = { public_avatar_url: `https://cdn.discordapp.com/avatars/${session.principal.subject}/${session.identitySnapshot.avatarHash}.webp?size=128`, public_projection_revision: 1 };
+    expect((await readAvatar()).rows).toEqual([expected]);
+    await service.readActor(session, config);
+    expect((await readAvatar()).rows).toEqual([expected]);
+  });
+
+  it('publishes avatar changes and removal without reverting to an older session', async () => {
     const service = identityService([profileId], execute, () => observedAt);
     await service.withMutationActor(
       session,
@@ -716,9 +737,14 @@ describe('Drizzle Workshop profile persistence', () => {
 
     await expect(readPublicProjection()).resolves.toEqual({
       publicDisplayName: 'Snow',
-      publicProjectionRevision: 0,
-      publicProjectionChangedAt: observedAt.toISOString(),
+      publicProjectionRevision: 2,
+      publicProjectionChangedAt: new Date('2026-07-18T10:00:00.000Z').toISOString(),
     });
+    await service.readActor(session, config);
+    const [stored] = await testDatabase.database.query<{ public_avatar_url: string | null }>(
+      'select public_avatar_url from workshop_publisher_profiles where profile_id = $1', [profileId],
+    ).then(result => result.rows);
+    expect(stored.public_avatar_url).toBe(`https://cdn.discordapp.com/avatars/${session.principal.subject}/abcdef.webp?size=128`);
     const rawSnapshot = await testDatabase.database.query<{
       last_known_avatar_hash: string | null;
       last_known_display_name: string;

@@ -7,6 +7,7 @@ import { publisherInitial } from '@/modules/registry/domain/presentation';
 export interface PublisherAvatarProps {
   avatarUrl: string | null;
   displayName: string;
+  variant?: 'profile' | 'byline';
 }
 
 /**
@@ -17,13 +18,14 @@ export interface PublisherAvatarProps {
 export function PublisherAvatar({
   avatarUrl,
   displayName,
+  variant = 'profile',
 }: PublisherAvatarProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = avatarUrl !== null && failedUrl !== avatarUrl;
   return (
-    <span className="c-pub-profile__avatar" aria-hidden="true">
+    <span className={variant === 'profile' ? 'c-pub-profile__avatar' : 'c-pub-byline__avatar'} aria-hidden="true">
       {showImage ? (
-        // 头像来自公开契约的任意 https URL,不经过图片优化器的 registry 白名单。
+        // Public avatars load directly from Discord; no image optimizer or referrer.
         // eslint-disable-next-line @next/next/no-img-element
         <img
           alt=""

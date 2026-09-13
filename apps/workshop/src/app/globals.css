@@ -161,7 +161,6 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: 1.6;
-  font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 

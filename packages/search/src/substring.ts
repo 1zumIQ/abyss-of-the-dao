@@ -3,6 +3,7 @@ import {
   throwIfSearchAborted,
   type SearchOutcome,
   type SearchProvider,
+  type SearchOptions,
 } from '@daoyuan/search/provider';
 import {
   isSearchMatchTier,
@@ -26,6 +27,7 @@ export function createSubstringSearchProvider<
   search(
     query: string,
     signal: AbortSignal,
+    options?: SearchOptions,
   ):
     | readonly SubstringSearchMatch<TKey>[]
     | Promise<readonly SubstringSearchMatch<TKey>[]>;
@@ -36,10 +38,11 @@ export function createSubstringSearchProvider<
     async search(
       query: string,
       signal: AbortSignal,
+      options?: SearchOptions,
     ): Promise<SearchOutcome<TKey, TProvider>> {
       throwIfSearchAborted(signal);
       try {
-        const matches = await search(query, signal);
+        const matches = await search(query, signal, options);
         throwIfSearchAborted(signal);
         const keys = new Set<TKey>();
         const hits = matches.map((match) => {

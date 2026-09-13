@@ -6,6 +6,7 @@ import {
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
 } from '../domain/durable-state';
 import { postTavern, postTavernJson } from '../shared/persistence-http';
+import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
@@ -74,7 +75,6 @@ const requiredOwnerFunctions = [
 
 const requiredOwnerContextFunctions = [
   'getRequestHeaders',
-  'getOneCharacter',
   'selectCharacterById',
   'reloadCurrentChat',
 ] as const;
@@ -194,7 +194,10 @@ function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
   return context;
 }
 
-function requireOwnerRuntimeCapabilities(sourceWindow: Window): void {
+function requireOwnerRuntimeCapabilities(
+  sourceWindow: Window,
+  characterRefresh?: WorkshopTavernCharacterRefresh,
+): WorkshopTavernCharacterRefresh {
   const source = sourceWindow as Window & Record<string, unknown>;
   if (typeof source.fetch !== 'function') {
     throw new TypeError('SillyTavern capability is missing: fetch');
@@ -209,6 +212,11 @@ function requireOwnerRuntimeCapabilities(sourceWindow: Window): void {
       throw new TypeError(`SillyTavern capability is missing: ${name}`);
     }
   }
+  const getOneCharacter = characterRefresh ?? context.getOneCharacter;
+  if (typeof getOneCharacter !== 'function') {
+    throw new TypeError('SillyTavern capability is missing: getOneCharacter');
+  }
+  return (getOneCharacter as WorkshopTavernCharacterRefresh).bind(context);
 }
 
 function cloneHostValue<T>(sourceWindow: Window, value: T): T {
@@ -1253,6 +1261,7 @@ async function captureWorkshopCharacterBindings(
 async function mutateWorkshopCharacterRegexes(
   sourceWindow: Window,
   input: unknown,
+  getOneCharacter: WorkshopTavernCharacterRefresh,
 ): Promise<void> {
   let submitted = false;
   try {
@@ -1284,7 +1293,7 @@ async function mutateWorkshopCharacterRegexes(
     const removedIds = new Set(mutation.removals.map(({ id }) => id));
     for (const removal of mutation.removals) {
       const matches = currentRaw.filter((raw) => (
-        raw.id === removal.id || raw.scriptName === removal.scriptName
+        raw.id === removal.id
       ));
       if (
         matches.length !== 1
@@ -1301,7 +1310,6 @@ async function mutateWorkshopCharacterRegexes(
     for (const update of mutation.updates) {
       const indexes = retainedRaw.flatMap((raw, index) => (
         raw.id === update.id
-          || raw.scriptName === (update.expectedScriptName ?? update.scriptName)
           ? [index]
           : []
       ));
@@ -1314,7 +1322,6 @@ async function mutateWorkshopCharacterRegexes(
       if (update.expected === null) {
         if (
           existing !== undefined
-          || retainedRaw.some((raw) => raw.scriptName === update.scriptName)
         ) {
           throwMutationConflict('Workshop character Regex mutation is incompatible');
         }
@@ -1398,12 +1405,10 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const getOneCharacter = writeState.context.getOneCharacter;
     const selectCharacterById = writeState.context.selectCharacterById;
     const reloadCurrentChat = writeState.context.reloadCurrentChat;
     if (
-      typeof getOneCharacter !== 'function'
-      || typeof selectCharacterById !== 'function'
+      typeof selectCharacterById !== 'function'
       || typeof reloadCurrentChat !== 'function'
     ) {
       throw new TypeError('SillyTavern character refresh is unavailable');
@@ -1426,7 +1431,7 @@ async function mutateWorkshopCharacterRegexes(
       mutation.target.avatar,
       persistedOrderedRaw,
     );
-    await getOneCharacter.call(writeState.context, mutation.target.avatar);
+    await getOneCharacter(mutation.target.avatar);
     const refreshedState = getCurrentCharacterRegexState(sourceWindow);
     if (
       !Object.is(refreshedState.characterId, mutation.target.sessionIndex)
@@ -1618,9 +1623,10 @@ async function rebindWorkshopCharacterWorldbooks(
 
 export function createWorkshopTavernOwnerBridge(
   sourceWindow: Window,
+  characterRefresh?: WorkshopTavernCharacterRefresh,
 ): Readonly<Record<string, unknown>> {
   const source = sourceWindow as Window & Record<string, unknown>;
-  requireOwnerRuntimeCapabilities(sourceWindow);
+  const getOneCharacter = requireOwnerRuntimeCapabilities(sourceWindow, characterRefresh);
   const bridge: Record<string, unknown> = {};
   for (const name of requiredOwnerFunctions) {
     const candidate = source[name];
@@ -1680,7 +1686,7 @@ export function createWorkshopTavernOwnerBridge(
     readWorkshopPresetRegexes(sourceWindow)
   );
   bridge.mutateWorkshopCharacterRegexes = (input: unknown) => (
-    mutateWorkshopCharacterRegexes(sourceWindow, input)
+    mutateWorkshopCharacterRegexes(sourceWindow, input, getOneCharacter)
   );
   bridge.setWorkshopWorldbookEntriesEnabled = (
     name: unknown,

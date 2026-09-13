@@ -17,7 +17,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryCanonicalIdentity,
-  type RegistryAvailablePackageV2,
+  type RegistryAvailablePackageV3,
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
   type VerifiedRegistryCanonicalWireBytes,
@@ -87,7 +87,7 @@ export type PublishReleaseDocumentObjectV1Input = Readonly<{
   pathname: ServerOwnedBlobPathname;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV2;
+  indexPackage: RegistryAvailablePackageV3;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;

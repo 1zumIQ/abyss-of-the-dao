@@ -287,7 +287,7 @@ describe('Workshop publisher public projection', () => {
       set public_projection_revision = 1
       where profile_id = $1
     `, [profileId])).rejects.toThrow(
-      'Workshop publisher public projection is immutable without a name change',
+      'Workshop publisher public projection is immutable',
     );
     await expect(readPublicProjection()).resolves.toEqual(initialProjection);
 
@@ -359,7 +359,7 @@ describe('Workshop publisher public projection', () => {
         updated_at = $2::timestamptz + interval '1 second'
       where profile_id = $1
     `, [profileId, changedAt])).rejects.toThrow(
-      'Workshop publisher public projection is immutable without a name change',
+      'Workshop publisher public projection is immutable',
     );
     await expect(readPublicProjection()).resolves.toEqual(nextProjection);
 

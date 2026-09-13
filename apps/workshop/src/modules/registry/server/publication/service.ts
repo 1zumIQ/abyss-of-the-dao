@@ -42,15 +42,15 @@ import {
   releaseDocumentPersistedWireSchema,
   decodeReleaseDocumentWire,
   registryContentBaseUrlSchema,
-  registryAvailablePackageSchemaV2,
+  registryAvailablePackageSchemaV3,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryAvailablePackageV2,
+  type RegistryAvailablePackageV3,
   type RegistryIndex,
-  type RegistryReleasePublishedMutationV2,
+  type RegistryReleasePublishedMutationV3,
   type RegistrySnapshotPublicationSourceReadData,
   type RegistrySnapshotDescriptorWireV1,
   type ReleaseDocumentPersistedWire,
@@ -327,7 +327,7 @@ type CurrentPointerObservation = Readonly<{
 
 type ReleasePublicationProjection = Readonly<{
   finalization: PublicationFinalizationRead;
-  source: RegistryReleasePublishedMutationV2;
+  source: RegistryReleasePublishedMutationV3;
   sourceEnvelope: unknown;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<
     ReleaseDocumentPersistedWire
@@ -363,7 +363,7 @@ type RegistryExecutionPhase =
 
 export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
-): RegistryReleasePublishedMutationV2['release']['thumbnail'] {
+): RegistryReleasePublishedMutationV3['release']['thumbnail'] {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
@@ -649,7 +649,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }>,
   ): void {
     const source = request.source;
-    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV2 => (
+    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV3 => (
       candidate.availability === 'available'
       && candidate.packageId === source.package.packageId
     ));
@@ -816,7 +816,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         mediaType: document.artifact.mediaType,
       },
     };
-    const targetPackage = registryAvailablePackageSchemaV2.parse({
+    const targetPackage = registryAvailablePackageSchemaV3.parse({
       packageId: packageProjection.packageId,
       type: packageProjection.type,
       availability: 'available',
@@ -847,7 +847,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     });
     return Object.freeze({
       finalization,
-      source: source.data as RegistryReleasePublishedMutationV2,
+      source: source.data as RegistryReleasePublishedMutationV3,
       sourceEnvelope: source,
       verifiedDocument,
     });
@@ -863,7 +863,28 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     ) return false;
     // Persistence already verifies the original source hash before normalizing.
     // Compare frozen facts across versions without rewriting the stored wire.
-    return exactCanonical(request.source, projection.source);
+    const frozen = request.source;
+    const current = projection.source;
+    if (frozen.package.type !== 'mod' || current.package.type !== 'mod'
+      || frozen.targetPackage.type !== 'mod' || current.targetPackage.type !== 'mod'
+      || frozen.publisherAuthority.type !== 'mod' || current.publisherAuthority.type !== 'mod') {
+      return exactCanonical(frozen, current);
+    }
+    // Author presentation can advance while a release is queued. Keep its frozen
+    // presentation/revision; the subsequent profile mutation publishes the change.
+    // Publisher IDs and every release/build/package fact still come from authority.
+    return exactCanonical(frozen, {
+      ...current,
+      package: { ...current.package, publisher: {
+        ...frozen.package.publisher, publisherId: current.package.publisher.publisherId,
+      } },
+      targetPackage: { ...current.targetPackage, publisher: {
+        ...frozen.targetPackage.publisher, publisherId: current.targetPackage.publisher.publisherId,
+      } },
+      publisherAuthority: { ...current.publisherAuthority, publisher: {
+        ...frozen.publisherAuthority.publisher, publisherId: current.publisherAuthority.publisher.publisherId,
+      } },
+    });
   }
 
   async function projectReleasePublicationInTransaction(
@@ -1873,7 +1894,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       base: compositionBase.base,
       sourceEnvelope: claimed.request.sourceEnvelope,
       resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed, projection),
-      frozenV1IndexIdentity: existingSnapshot?.status === 'building' && existingSnapshot.openingDirectoryObjectId === null
+      frozenIndexIdentity: existingSnapshot?.status === 'building'
         ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
         : undefined,
       expectedReleaseExecutionIdentity: {
@@ -1893,7 +1914,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
 
     const indexPackage = composition.verifiedIndex.current.packages.find(
-      (pkg): pkg is RegistryAvailablePackageV2 => (
+      (pkg): pkg is RegistryAvailablePackageV3 => (
         pkg.availability === 'available'
         && pkg.packageId === projection.source.package.packageId
       ),
@@ -2045,7 +2066,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         sourceEnvelope: claimed.request.sourceEnvelope,
         expectedReleaseExecutionIdentity: null,
         resolveOpeningDirectory: index => projectOpeningDirectory(index, claimed),
-        frozenV1IndexIdentity: existingSnapshot?.status === 'building' && existingSnapshot.openingDirectoryObjectId === null
+        frozenIndexIdentity: existingSnapshot?.status === 'building'
           ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
           : undefined,
       });

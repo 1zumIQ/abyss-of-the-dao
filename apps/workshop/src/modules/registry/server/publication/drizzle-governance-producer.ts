@@ -18,12 +18,12 @@ import {
 import {
   projectRegistryWithdrawnPackageV1,
   registryAvailablePackageReleaseSchemaV2,
-  registryAvailablePackageSchemaV2,
+  registryAvailablePackageSchemaV3,
   type RegistryAvailablePackageReleaseV2,
-  type RegistryAvailablePackageV2,
+  type RegistryAvailablePackageV3,
 } from '@/modules/registry/domain/snapshot-index';
 import {
-  registryReleasePublishedPackageSchemaV1,
+  registryReleasePublishedPackageSchemaV2,
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
@@ -231,6 +231,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       publisherId: workshopPackages.publisherId,
       ownerPublisherId: workshopPublisherProfiles.publisherId,
       publicDisplayName: workshopPublisherProfiles.publicDisplayName,
+        publicAvatarUrl: workshopPublisherProfiles.publicAvatarUrl,
       publicProjectionRevision: workshopPublisherProfiles.publicProjectionRevision,
       publicProjectionChangedAt: workshopPublisherProfiles.publicProjectionChangedAt,
       firstPublishedAt: workshopPackages.firstPublishedAt,
@@ -268,7 +269,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       fail('data_integrity', 'Registry package publisher authority is invalid');
     }
 
-    const packageProjection = registryReleasePublishedPackageSchemaV1.parse(
+    const packageProjection = registryReleasePublishedPackageSchemaV2.parse(
       pkg.type === 'dlc'
         ? {
             packageRecordId,
@@ -283,7 +284,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
             publisher: {
               publisherId: pkg.publisherId,
               currentDisplayName: pkg.publicDisplayName,
-              currentAvatarUrl: null,
+              currentAvatarUrl: pkg.publicAvatarUrl,
             },
           },
     );
@@ -502,9 +503,9 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     if (base.releases.length === 0 || base.availabilityRevision <= 0) {
       fail('data_integrity', 'Registry package mutation authority is incomplete');
     }
-    let available: RegistryAvailablePackageV2;
+    let available: RegistryAvailablePackageV3;
     try {
-      available = registryAvailablePackageSchemaV2.parse({
+      available = registryAvailablePackageSchemaV3.parse({
         packageId: base.package.packageId,
         type: base.package.type,
         availability: 'available',
@@ -634,6 +635,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         profileId: workshopPublisherProfiles.profileId,
         publisherId: workshopPublisherProfiles.publisherId,
         publicDisplayName: workshopPublisherProfiles.publicDisplayName,
+        publicAvatarUrl: workshopPublisherProfiles.publicAvatarUrl,
         publicProjectionRevision: workshopPublisherProfiles.publicProjectionRevision,
         publicProjectionChangedAt: workshopPublisherProfiles.publicProjectionChangedAt,
       }).from(workshopPublisherProfiles).where(eq(
@@ -705,7 +707,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
           publisher: {
             publisherId: profile.publisherId,
             currentDisplayName: profile.publicDisplayName,
-            currentAvatarUrl: null,
+            currentAvatarUrl: profile.publicAvatarUrl,
           },
           publicProjectionRevision: profile.publicProjectionRevision,
           publicProjectionChangedAt: sourceChangedAt,

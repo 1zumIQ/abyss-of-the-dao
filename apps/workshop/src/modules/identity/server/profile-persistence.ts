@@ -23,6 +23,7 @@ export type WorkshopReadOnlyProfileResolution = Readonly<{
 export type WorkshopProfileLookup = Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   identitySnapshot: AuthIdentitySnapshot;
+  publicAvatarUrl: string | null;
   identitySnapshotObservedAt: Date;
   requestObservedAt: Date;
 }>;

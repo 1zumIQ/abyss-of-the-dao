@@ -9,10 +9,10 @@ import type {
 } from '@/modules/registry/domain/snapshot-index';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryPackageRestoredMutationV2,
+  type RegistryPackageRestoredMutationV3,
   type RegistryPackageWithdrawnMutationV2,
-  type RegistryPublisherProfileChangedMutationV1,
-  type RegistryReleasePublishedPackageV1,
+  type RegistryPublisherProfileChangedMutationV2,
+  type RegistryReleasePublishedPackageV2,
   type RegistryReleaseRestoredMutationV1,
   type RegistryReleaseYankedMutationV1,
 } from '@/modules/registry/domain/snapshot-publication';
@@ -27,7 +27,7 @@ import type {
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV2;
+  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV3;
 }>;
 
 export type RegistryReleaseAvailabilityTarget = Readonly<{
@@ -38,11 +38,11 @@ export type RegistryReleaseAvailabilityTarget = Readonly<{
 
 export type RegistryPublisherProfileTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPublisherProfileChangedMutationV1;
+  source: RegistryPublisherProfileChangedMutationV2;
 }>;
 
 export type RegistryReleasePackageAuthorityBase = Readonly<{
-  package: RegistryReleasePublishedPackageV1;
+  package: RegistryReleasePublishedPackageV2;
   releases: readonly RegistryAvailablePackageReleaseV2[];
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;

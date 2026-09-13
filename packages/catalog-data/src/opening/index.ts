@@ -14,15 +14,14 @@ export type OpeningRng = () => number;
 const snapshot = openingBuiltinSnapshotSchema.parse(rawSnapshot);
 const cardIdentities = z.array(z.object({
   coreVersion: openingCoreVersionSchema,
-  cardManifestHash: z.string().regex(/^sha256:[0-9a-f]{64}$/u),
   formalName: z.string().min(1), aliases: z.array(z.string().min(1)),
 }).strict()).parse(rawCardIdentities);
 
-/** Exact reviewed CardManifest names, without loading full manifests into the creator. */
-export function getOpeningCardIdentity(name: unknown): { coreVersion: OpeningCoreVersion; cardManifestHash: string } | null {
+/** Soft version identity from reviewed names; component classification is not an opening identity. */
+export function getOpeningCardIdentity(name: unknown): { coreVersion: OpeningCoreVersion } | null {
   if (typeof name !== 'string') return null;
   const identity = cardIdentities.find((entry) => entry.formalName === name || entry.aliases.includes(name));
-  return identity ? { coreVersion: identity.coreVersion, cardManifestHash: identity.cardManifestHash } : null;
+  return identity ? { coreVersion: identity.coreVersion } : null;
 }
 
 /** Extracted source data only. No Workshop candidate can enter these pools. */

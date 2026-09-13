@@ -1,3 +1,4 @@
+import { WorkshopBootstrapError } from './bootstrap-error';
 import {
   findAccessibleParentWindow,
   injectWindowModule,
@@ -18,6 +19,7 @@ import {
 import { notifyWorkshopEntryIndexStateChanged } from '../runtime/entry-index-state';
 import { registerWorkshopOpenButtonEvent } from './open-button-event';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 import { registerWorkshopSlashCommand } from './slash-command';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
@@ -25,6 +27,7 @@ import { showWorkshopBootstrapFailure } from './bootstrap-notice';
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_READY_POLL_MS = 50;
 const CONTROLLER_LOAD_KEY = Symbol.for('@daoyuan/workshop/tavern/controller-load');
+const BRIDGE_REGISTRATION_KEY = Symbol.for('@daoyuan/workshop/tavern/bridge-registration');
 
 type ControllerLoad = Readonly<{
   owner: 'daoyuan-workshop';
@@ -70,7 +73,7 @@ function findParent(sourceWindow: Window): Window | undefined {
 
 function requireInitializeGlobal(value: unknown): InitializeGlobal {
   if (typeof value !== 'function') {
-    throw new TypeError('JS-Slash-Runner initializeGlobal is unavailable');
+    throw new WorkshopBootstrapError('helper-api-missing', 'JS-Slash-Runner initializeGlobal is unavailable');
   }
   return value as InitializeGlobal;
 }
@@ -97,13 +100,13 @@ function publishPublicApi(
   const target = targetWindow as Window & Record<string, unknown>;
   const previous = readWorkshopTavernGlobal(targetWindow, DAOYUAN_WORKSHOP_PUBLIC_API_KEY);
   if (previous !== undefined && previous !== runtime.api) {
-    throw new TypeError('Workshop public API is already owned');
+    throw new WorkshopBootstrapError('public-api-conflict', 'Workshop public API is already owned');
   }
   const firstPublication = previous === undefined;
   try {
     initializeGlobal(DAOYUAN_WORKSHOP_PUBLIC_API_KEY, runtime.api);
     if (readWorkshopTavernGlobal(targetWindow, DAOYUAN_WORKSHOP_PUBLIC_API_KEY) !== runtime.api) {
-      throw new TypeError('Workshop public API publication failed');
+      throw new WorkshopBootstrapError('public-api-publication-failed', 'Workshop public API publication failed');
     }
     if (firstPublication) {
       notifyWorkshopEntryIndexStateChanged(targetWindow);
@@ -129,7 +132,7 @@ async function waitForHostApi(
     if (runtime) return runtime;
     await new Promise((resolve) => setTimeout(resolve, CONTROLLER_READY_POLL_MS));
   }
-  throw new Error('DaoYuan Workshop controller did not become ready');
+  throw new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready');
 }
 
 async function waitForPendingController(
@@ -169,7 +172,13 @@ function loadController(
     if (readWorkshopTavernGlobal(target, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined) {
       throw new WorkshopRuntimeAdmissionError('incomplete');
     }
-    const bridge = createWorkshopTavernOwnerBridge(options.sourceWindow);
+    const characterRefresh = await resolveWorkshopTavernCharacterRefresh(options.sourceWindow, target);
+    if (readWorkshopTavernGlobal(target, CONTROLLER_LOAD_KEY) !== record
+      || hostRuntime(target, registration)
+      || readWorkshopTavernGlobal(target, WORKSHOP_TAVERN_BRIDGE_KEY) !== undefined) {
+      throw new WorkshopRuntimeAdmissionError('incomplete');
+    }
+    const bridge = createWorkshopTavernOwnerBridge(options.sourceWindow, characterRefresh);
     Reflect.set(target, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
     await injectWindowModule(
       target,
@@ -202,7 +211,7 @@ export async function bootstrapWorkshopTavern(
   const initializeGlobal = requireInitializeGlobal(options.initializeGlobal);
   const registration = normalizeWorkshopTavernRegistration(options.registration);
   const targetWindow = findParent(options.sourceWindow);
-  if (!targetWindow) throw new TypeError('Accessible SillyTavern parent window was not found');
+  if (!targetWindow) throw new WorkshopBootstrapError('host-unavailable', 'Accessible SillyTavern parent window was not found');
 
   const loading = pendingLoad(targetWindow);
   if (loading && !sameWorkshopTavernRegistration(loading.registration, registration)) {
@@ -221,11 +230,26 @@ export async function bootstrapWorkshopTavern(
   if (hostRuntime(targetWindow, registration) !== runtime) {
     throw new WorkshopRuntimeAdmissionError('foreign');
   }
-  const bridge = createWorkshopTavernOwnerBridge(options.sourceWindow);
-  Reflect.set(targetWindow, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
-  runtime.registerBridge(registration);
-  publishPublicApi(targetWindow, runtime, initializeGlobal);
-  return runtime;
+  const attempt = Symbol();
+  Object.defineProperty(targetWindow, BRIDGE_REGISTRATION_KEY, { value: attempt, configurable: true });
+  try {
+    const characterRefresh = await resolveWorkshopTavernCharacterRefresh(options.sourceWindow, targetWindow);
+    // Native module resolution yields. Only the newest runner may replace the
+    // bridge; an older completion must not terminate its successor's session.
+    if (hostRuntime(targetWindow, registration) !== runtime) {
+      throw new WorkshopRuntimeAdmissionError('foreign');
+    }
+    if (readWorkshopTavernGlobal(targetWindow, BRIDGE_REGISTRATION_KEY) !== attempt) return runtime;
+    const bridge = createWorkshopTavernOwnerBridge(options.sourceWindow, characterRefresh);
+    Reflect.set(targetWindow, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+    runtime.registerBridge(registration);
+    publishPublicApi(targetWindow, runtime, initializeGlobal);
+    return runtime;
+  } finally {
+    if (readWorkshopTavernGlobal(targetWindow, BRIDGE_REGISTRATION_KEY) === attempt) {
+      Reflect.deleteProperty(targetWindow, BRIDGE_REGISTRATION_KEY);
+    }
+  }
 }
 
 /** Both controls share the same initialization and stale-runtime admission. */

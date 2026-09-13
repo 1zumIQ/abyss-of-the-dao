@@ -1,3 +1,4 @@
+import { discordPublicAvatarUrlSchema } from '@daoyuan/auth/contracts';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -43,7 +44,7 @@ export {
   registryTrustDomainSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 
-export const RegistryIndexSchemaVersion = 2 as const;
+export const RegistryIndexSchemaVersion = 3 as const;
 export const ReleaseDocumentSchemaVersion = 2 as const;
 
 export const REGISTRY_INDEX_MAX_BROTLI_BYTES = 4 * 1_024 * 1_024;
@@ -159,6 +160,10 @@ export const registryPublisherSummarySchemaV1 = z.strictObject({
     .max(256)
     .refine((value) => value === value.trim(), 'Display name must be canonical'),
   currentAvatarUrl: z.null(),
+});
+
+export const registryPublisherSummarySchemaV2 = registryPublisherSummarySchemaV1.extend({
+  currentAvatarUrl: discordPublicAvatarUrlSchema.nullable(),
 });
 
 export const registryRelationMapSchemaV1 = z.record(

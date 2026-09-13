@@ -67,6 +67,21 @@ function searchProvider(input: readonly OramaSearchDocument<string>[] = document
 }
 
 describe('Orama search adapter', () => {
+  it('excludes body-only matches in keyword mode while retaining metadata and pinyin', async () => {
+    const provider = searchProvider([{ ...documents[0], content: 'bodyneedle lry' }]);
+    const signal = new AbortController().signal;
+    await expect(provider.search('bodyneedle', signal)).resolves.toMatchObject({
+      status: 'success', hits: [expect.objectContaining({ key: 'character:1' })],
+    });
+    await expect(provider.search('bodyneedle', signal, { includeContent: false }))
+      .resolves.toMatchObject({ status: 'success', hits: [] });
+    for (const query of ['玉灵宫', 'linru', 'lry']) {
+      await expect(provider.search(query, signal, { includeContent: false })).resolves.toMatchObject({
+        status: 'success', hits: [expect.objectContaining({ key: 'character:1' })],
+      });
+    }
+  });
+
   it('does not expand raw text tokens into unrelated Chinese prefixes', async () => {
     const provider = searchProvider([
       { ...documents[0], content: '双目失明，修为高深' },

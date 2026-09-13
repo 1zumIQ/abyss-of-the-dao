@@ -558,10 +558,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }
   });
 
-  it('writes partial managed Regex updates after capturing a different editor chat', async () => {
+  it.each(['context', 'native-module'] as const)(
+    'writes partial managed Regex updates using %s refresh with same-name IDs after capturing a different editor chat', async (refreshSource) => {
     const originalRegexes = [{
       id: 'existing',
-      scriptName: 'Existing',
+      scriptName: 'Managed',
       hostOnly: { preserve: true },
     }];
     let persistedRegexes: unknown[] = structuredClone(originalRegexes);
@@ -659,7 +660,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       throw new TypeError(`Unexpected test request: ${pathname}`);
     });
     Object.assign(context, {
-      getOneCharacter,
+      getOneCharacter: refreshSource === 'context' ? getOneCharacter : undefined,
       selectCharacterById,
       reloadCurrentChat,
     });
@@ -685,6 +686,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     } as unknown as Window;
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
+      refreshSource === 'native-module' ? getOneCharacter : undefined,
     );
     const capture = await (
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
@@ -1620,7 +1622,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       managedOrderIds: [],
     })).rejects.toThrow('Regex mutation is incompatible');
     rawRegexes.pop();
-    rawRegexes.push({ id: 'local-collision', scriptName: 'First' });
+    rawRegexes.push({ id: 'duplicate', scriptName: 'Other name' });
     await expect(mutate({
       ...precondition(),
       removals: [{
@@ -1731,7 +1733,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       0,
       firstRegexes.length,
       structuredClone(original),
-      { id: 'local-marker-collision', scriptName: 'Managed' },
+      { id: 'managed', scriptName: 'Other name' },
     );
     await expect(mutate({
       ...replacement,
@@ -1766,8 +1768,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       updates: [{
         id: 'new-managed',
         scriptName: 'Workshop target',
-        expectedScriptName: null,
-        expected: null,
+        expectedScriptName: original.scriptName,
+        expected: original,
         mode: 'replace',
         fields: { disabled: false },
       }],

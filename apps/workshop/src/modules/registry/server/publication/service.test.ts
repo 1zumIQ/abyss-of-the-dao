@@ -508,6 +508,8 @@ function createHarness(options: Readonly<{
   claimBlocker?: RegistryClaimBlocker;
   corruptOpeningDirectoryReadback?: boolean;
 }> = {}) {
+  let publicAvatarUrl: string | null = null;
+  let publicProjectionRevision = 0;
   let pointerMode: PointerMode = options.pointerMode ?? 'normal';
   const keyPair = generateKeyPairSync('ed25519');
   const nextKeyPair = generateKeyPairSync('ed25519');
@@ -668,7 +670,7 @@ function createHarness(options: Readonly<{
   let didLosePrepareResponse = false;
   let claimBlocker = options.claimBlocker ?? null;
   const preparedIdempotencyKeys: string[] = [];
-  let publisherDisplayName = 'Fixture publisher';
+  const publisherDisplayName = 'Fixture publisher';
 
   const objectBase = (
     objectId: string,
@@ -977,7 +979,7 @@ function createHarness(options: Readonly<{
       publisher: {
         publisherId,
         currentDisplayName: publisherDisplayName,
-        currentAvatarUrl: null,
+        currentAvatarUrl: publicAvatarUrl,
       },
       releases: [],
       availability: 'available' as const,
@@ -987,7 +989,7 @@ function createHarness(options: Readonly<{
         type: 'mod' as const,
         publisher: {
           publisherId,
-          publicProjectionRevision: 0,
+          publicProjectionRevision,
           publicProjectionChangedAt: NOW,
         },
       },
@@ -1188,6 +1190,12 @@ function createHarness(options: Readonly<{
     claimEvents,
     transactions,
     getRequest: () => request,
+    advanceAvatar: () => { publicAvatarUrl = 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128'; publicProjectionRevision += 1; },
+    restoreV2RequestSource: () => {
+      if (!request) throw new Error('missing request');
+      const sourceEnvelope = { schemaVersion: 2, data: request.source };
+      request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data };
+    },
     restoreV1RequestSource: () => {
       if (request?.source.kind !== 'release_published') throw new Error('missing release request');
       const source = request.source;
@@ -1261,8 +1269,12 @@ function createHarness(options: Readonly<{
     setPublishedAt: (publishedAt: string) => { lockedPublishedAt = publishedAt; },
     failEligibilityAt: (check: number) => { failEligibilityAt = check; },
     getEligibilityCheckCount: () => eligibilityCheckCount,
-    setPublisherDisplayName: (displayName: string) => {
-      publisherDisplayName = displayName;
+    corruptFrozenReleaseSummary: () => {
+      if (request?.source.kind !== 'release_published') throw new Error('missing release request');
+      const sourceEnvelope = structuredClone(request.sourceEnvelope) as { data: { release: { summary: string }; targetPackage: { releases: { summary: string }[] } } };
+      sourceEnvelope.data.release.summary = 'Changed frozen release';
+      sourceEnvelope.data.targetPackage.releases[0].summary = 'Changed frozen release';
+      request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data };
     },
     rotateSigningKey: () => { activeSigningKey = nextSigningKey; },
     expireRegistryClaim: () => {
@@ -1305,6 +1317,18 @@ async function prepareAndPublish(harness: ReturnType<typeof createHarness>) {
 }
 
 describe('Workshop Registry publication orchestration', () => {
+  it.each([1, 2, 3])('finishes queued V%s release facts after the author changes avatar', async version => {
+    const harness = createHarness();
+    const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    if (version === 1) harness.restoreV1RequestSource();
+    if (version === 2) harness.restoreV2RequestSource();
+    const frozen = harness.getRequest()!;
+    harness.advanceAvatar();
+    await expect(harness.service.publishRegistrySnapshot({ fence: harness.retryFence, registryRequestId: prepared.registryRequestId }))
+      .resolves.toMatchObject({ releaseId: IDS.release });
+    expect(harness.getRequest()).toMatchObject({ status: 'succeeded', sourceHash: frozen.sourceHash, sourceEnvelope: frozen.sourceEnvelope });
+  });
+
   it('finishes a V1 building snapshot without replacing its frozen plan or object', async () => {
     const harness = createHarness();
     const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
@@ -1367,7 +1391,7 @@ describe('Workshop Registry publication orchestration', () => {
     expect(indexPosition).toBeGreaterThan(directoryPosition);
     const [directoryPath, directory] = objects[directoryPosition];
     const index = JSON.parse(new TextDecoder().decode(objects[indexPosition][1].bytes));
-    expect(index.schemaVersion).toBe(2);
+    expect(index.schemaVersion).toBe(3);
     expect(index.openingDirectory).toEqual({pathname: directoryPath, sha256: createHash('sha256').update(directory.bytes).digest('hex'), byteLength: directory.bytes.byteLength});
     expect(harness.getOpeningDirectoryObject()?.status).toBe('verified');
     expect(harness.getSnapshot()?.openingDirectoryObjectId).toBe(harness.getOpeningDirectoryObject()?.objectId);
@@ -1479,7 +1503,8 @@ describe('Workshop Registry publication orchestration', () => {
     const harness = createHarness();
     await harness.service.prepareRegistryPublication({ fence: harness.fence });
     if (version === 1) harness.restoreV1RequestSource();
-    harness.setPublisherDisplayName('Changed publisher');
+    if (version === 2) harness.restoreV2RequestSource();
+    harness.corruptFrozenReleaseSummary();
 
     const failure = await harness.service.prepareRegistryPublication({
       fence: harness.retryFence,

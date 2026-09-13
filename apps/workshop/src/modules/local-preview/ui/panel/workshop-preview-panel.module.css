@@ -9,7 +9,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   view-transition-name: workshop-preview-dock;
   width: min(34rem, calc(100% - 2 * var(--workshop-gutter)));
-  max-height: calc(100dvh - 5.25rem);
+  max-height: calc(100dvh - var(--workshop-header-block-size) - 2 * var(--space-4));
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-xl);
@@ -28,7 +28,7 @@
 
 .dock[data-expanded="true"] {
   width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
-  height: min(calc(var(--preview-graph-block-size) + 15rem), calc(100dvh - 5.25rem));
+  height: min(calc(var(--preview-graph-block-size) + 15rem), calc(100dvh - var(--workshop-header-block-size) - 2 * var(--space-4)));
 }
 
 .dockHead {

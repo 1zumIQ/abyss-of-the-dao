@@ -115,6 +115,12 @@ test.beforeAll(async () => {
     bundles.get('/current/daoyuan-workshop.js')!);
   bundles.set('/skew/daoyuan-workshop-controller.js',
     bundles.get('/other-release/daoyuan-workshop-controller.js')!);
+  const refreshModule = await build({
+    absWorkingDir: scriptsRoot,
+    entryPoints: ['src/modules/workshop/tavern/entrypoint/character-refresh.ts'],
+    bundle: true, format: 'esm', target: 'es2022', write: false,
+  });
+  bundles.set('/character-refresh.js', refreshModule.outputFiles[0]!.text);
 });
 
 test.afterAll(async () => {
@@ -214,7 +220,7 @@ async function expectRecoveryFromBothActions(page: Page): Promise<void> {
   await page.getByRole('button', { name: '道渊工坊', exact: true }).click();
   await page.getByRole('button', { name: '运行 /dymod' }).click();
   await expect(notice).toHaveCount(1);
-  await expect(notice).not.toContainText(/脚本|iframe|控制台/u);
+  await expect(notice).toContainText(/刷新|检查/u);
   await notice.getByRole('button', { name: '关闭通知' }).click();
   await expect(notice).toHaveCount(0);
   await page.getByRole('button', { name: '运行 /dymod' }).click();
@@ -270,6 +276,53 @@ test('the JS-Slash-Runner parent proxy opens the current controller', async ({ p
   expect(controllerRequests).toHaveLength(1);
 });
 
+test('1.13 resolves refresh in the host module realm and opens Workshop', async ({ page }) => {
+  // LAN HTTP Tavern pages can expose getRandomValues without randomUUID.
+  await page.addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, 'randomUUID', { value: undefined, configurable: true });
+  });
+  await openTavern(page);
+  await page.route('**/script.js?native=1.13', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `let refreshes = 0;
+      export function getOneCharacter(avatar) {
+        document.querySelector('#chat').textContent = avatar + ':' + (++refreshes);
+      }
+      getOneCharacter('host');`,
+  }));
+  await page.addScriptTag({ type: 'module', url: `${origin}/script.js?native=1.13` });
+  await expect(page.locator('#chat')).toHaveText('host:1');
+  await installWorkshopBootstrap(page, bootstrapUrl(), { nativeCharacterRefresh: true });
+  await expectCurrentOpen(page);
+  const runner = page.frames().find((frame) => frame !== page.mainFrame());
+  if (!runner) throw new Error('Missing runner');
+  await runner.evaluate(async (moduleUrl) => {
+    const { resolveWorkshopTavernCharacterRefresh } = await import(moduleUrl) as {
+      resolveWorkshopTavernCharacterRefresh(source: Window, target: Window):
+        Promise<(avatar: string) => unknown>;
+    };
+    const host = window.parent.document.defaultView;
+    if (!host) throw new Error('Missing host window');
+    const refresh = await resolveWorkshopTavernCharacterRefresh(window, host);
+    await refresh('captured.png');
+  }, `${origin}/character-refresh.js`);
+  // A second script.js instance in the runner would update its own document
+  // or restart the module-local counter instead of updating the host's state.
+  await expect(page.locator('#chat')).toHaveText('captured.png:2');
+  expect(controllerRequests).toHaveLength(1);
+});
+
+test('1.13 rejects a native module without refresh before installing a controller', async ({ page }) => {
+  await openTavern(page);
+  await page.route('**/script.js', (route) => route.fulfill({
+    contentType: 'text/javascript', body: 'export const getOneCharacter = null;',
+  }));
+  await page.addScriptTag({ type: 'module', url: `${origin}/script.js` });
+  await installWorkshopBootstrap(page, bootstrapUrl(), { nativeCharacterRefresh: true });
+  await expectRecoveryFromBothActions(page);
+  expect(controllerRequests).toHaveLength(0);
+});
+
 for (const revision of historicalWorkshopRevisions) {
   test(`historical ${revision} stays intact until whole-parent reload`, async ({ page }, testInfo) => {
     await openTavern(page);
@@ -277,7 +330,7 @@ for (const revision of historicalWorkshopRevisions) {
     await page.clock.install();
     await installWorkshopBootstrap(page, bootstrapUrl());
     await expectRecoveryFromBothActions(page);
-    await expect(page.getByRole('alert')).toContainText('刷新页面以更新');
+    await expect(page.getByRole('alert')).toContainText(/刷新.*酒馆页面/u);
     await page.clock.fastForward(6_000);
     await expect(page.getByRole('alert')).toContainText(recoveryFragment);
     await page.clock.resume();
@@ -442,7 +495,7 @@ test('a controller bundle with a different release is never published as current
   await openTavern(page);
   await installWorkshopBootstrap(page, bootstrapUrl('skew'));
   await expectRecoveryFromBothActions(page);
-  await expect(page.getByRole('alert')).toContainText('刷新酒馆页面重试');
+  await expect(page.getByRole('alert')).toContainText(/刷新.*酒馆页面/u);
   expect(await page.evaluate(() => Object.hasOwn(window, 'DaoyuanWorkshopAPI')))
     .toBe(false);
   expect(controllerRequests).toHaveLength(1);

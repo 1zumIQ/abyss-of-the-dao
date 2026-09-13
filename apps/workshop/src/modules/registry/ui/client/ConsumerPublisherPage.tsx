@@ -11,6 +11,7 @@ import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
 import { DirectoryScopeFilters, useDirectoryScope } from './DirectoryScopeFilters';
+import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
@@ -45,7 +46,8 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     (query.type === 'all' || item.type === query.type)
     && (query.tag === null || item.latestRelease.tags.includes(query.tag))
   )), [collection.items, query.tag, query.type]);
-  const entrySearch = useDirectoryEntrySearch(items, query.query);
+  const { searchMode } = useDirectorySearchMode();
+  const entrySearch = useDirectoryEntrySearch(items, query.query, searchMode === 'detailed');
   const { scope, onScopeChange, visibleItems } = useDirectoryScope(entrySearch.items, installedPackageIds, setCursor);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
 

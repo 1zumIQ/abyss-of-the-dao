@@ -478,7 +478,7 @@ type PublicPackageListItem = {
 - `displayName`、`summary` 与 README 都属于具体 PackageRelease；其中 `summary` 是用于卡片和 metadata 的短简介，保存在 release 快照与 Neon，不重复写入 manifest。README 继续作为 `.dymod` 内的完整说明。
 - Neon 在不可变 PackageRelease 行上保存经过内容契约约束的 `displayName` 与 `summary` 小型发布事实。RegistrySnapshot publication 把目录、搜索、版本历史、关系摘要与详情首屏需要的轻量字段确定性投影进同一 Index；公开 Server Component 和浏览器不得请求时回查 Neon 形成第二套 read model。精确版本的完整非二进制正文只从该代 Index 绑定的 ReleaseDocument 读取，不从最多 8 MiB 的 authoring snapshot 直接公开。
 - DLC 的 `publisher` 为 `null` 并由 UI 展示官方标识；MOD 展示 RegistrySnapshot 物化时的 profile 当前 Discord 昵称和头像。昵称或头像变化不修改历史 release 或 `.dymod`，但若需要影响公开目录，会作为公开目录 mutation 生成新 generation。
-- `currentAvatarUrl` 只能是 Workshop 自己持有并允许公开的 URL；V1 没有这样的公开对象时安全返回 `null` 并显示占位头像，不能把 Discord 原始用户 ID、avatar hash 或两者拼成 Discord CDN URL。
+- 历史 Index v1/v2 的 `currentAvatarUrl` 仍严格为 `null`。Index v3 接受由已验证 session 构造的 Discord CDN 公开头像 URL，明确允许 URL 暴露 Discord 用户 ID 与 avatar hash；同步、历史兼容和上线限制见 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)。
 - 关键词搜索只覆盖最新 release 的展示标题、短简介、完整 package ID 和发布者当前昵称；V1 不索引 README 正文、历史 release 或条目正文。
 - 已实施的共享搜索 provider 架构见
   [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md)。Workshop

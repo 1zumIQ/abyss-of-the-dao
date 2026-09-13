@@ -48,6 +48,7 @@ import {
 } from './snapshot-common';
 import type {
   RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageV3,
   RegistryAvailablePackageV1,
 } from './snapshot-index';
 import { assertReleaseDocumentMatchesIndexReleaseV1 } from './snapshot-verification';
@@ -1213,7 +1214,7 @@ function projectReleaseRelations(
 
 export function projectMaterializedReleaseDocument(
   contentBaseUrl: string,
-  workshopPackageInput: RegistryAvailablePackageV1,
+  workshopPackageInput: RegistryAvailablePackageV1 | RegistryAvailablePackageV3,
   releaseVersion: string,
   documentInput: ReleaseDocumentWire,
 ): MaterializedReleaseDocumentProjectionV1 {
@@ -1261,7 +1262,7 @@ export function projectMaterializedReleaseDocument(
  */
 export function projectConsumerReleaseContent(
   contentBaseUrl: string,
-  workshopPackageInput: RegistryAvailablePackageV1,
+  workshopPackageInput: RegistryAvailablePackageV1 | RegistryAvailablePackageV3,
   releaseVersion: string,
   documentInput: ReleaseDocumentWire,
 ): ConsumerReleaseContentV1 {

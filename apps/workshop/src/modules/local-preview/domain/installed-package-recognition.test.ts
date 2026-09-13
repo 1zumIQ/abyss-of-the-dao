@@ -337,6 +337,31 @@ describe('installed PackageRelease recognition', () => {
       .toBe(true);
   });
 
+  it.each([false, true])('recognizes renamed managed Regex through captured UUID and ledger (contradictory=%s)', (contradictory) => {
+    const input = tavernSnapshot();
+    input.installation!.packages[0]!.entries.push({ entryId: ENTRY_C, kind: 'regex', regexId: REGEX_SOURCE_ID });
+    input.regexes = [{ sourceId: 'source_recognition_regex', managed: {
+      packageId: AVAILABLE_PACKAGE_ID, version: '2.0.0', artifactSha256: AVAILABLE_SHA,
+      entryId: ENTRY_C, kind: 'regex', regexId: contradictory ? '01890d57-02d8-4cc1-98a1-123456789abd' : REGEX_SOURCE_ID,
+    }, regex: {
+      id: REGEX_SOURCE_ID, scriptName: 'My readable filter', enabled: true, findRegex: 'a', replaceString: 'b',
+      trimStrings: [], source: { userInput: false, aiOutput: true, slashCommand: false, worldInfo: false, reasoning: false },
+      destination: { display: true, prompt: false }, runOnEdit: false, substituteRegex: 0, minDepth: null, maxDepth: null,
+    } }];
+    const snapshot = createLocalSnapshotFromWorkshopTavern(input);
+    const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
+    const release = recognition.releases[0]!;
+    expect(release.entries.find(({ entryId }) => entryId === ENTRY_C)).toMatchObject({
+      sources: [{ kind: 'regex', sourceIndex: 0 }],
+    });
+    if (contradictory) {
+      expect(release.diagnostics).toContainEqual({ code: 'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION', effect: 'blocking' });
+    } else {
+      expect(release.diagnostics).toEqual([]);
+      expect(isWorkshopTavernLedgerPackageInventoryExactV1(snapshot, snapshot.tavern!.installation!.packages[0]!, recognition)).toBe(true);
+    }
+  });
+
   it('ignores readable names without managed identities in Tavern and raw JSON', () => {
     const input = tavernSnapshot();
     input.worldbookEntries.forEach((entry) => { entry.managed = null; });

@@ -245,7 +245,7 @@ function packageTargetStubs(
   })));
 }
 
-function assertPackageRelationTargets(
+function assertPackageDependencyTargets(
   manifests: readonly RegistryCardManifestV1[],
   index: RegistryIndex,
 ): void {
@@ -261,21 +261,20 @@ function assertPackageRelationTargets(
 
   for (const pkg of index.packages) {
     for (const release of pkg.releases) {
-      for (const relationMap of [release.dependencies, release.conflicts]) {
-        for (const [targetId, range] of Object.entries(relationMap)) {
-          if (targetId.startsWith('dlc:') || targetId.startsWith('mod:')) {
-            if (!packageIds.has(targetId)) {
-              throw new TypeError(`Unknown Registry package target: ${targetId}`);
-            }
-            continue;
+      // Historical conflicts become inert when their target retires; dependencies do not.
+      for (const [targetId, range] of Object.entries(release.dependencies)) {
+        if (targetId.startsWith('dlc:') || targetId.startsWith('mod:')) {
+          if (!packageIds.has(targetId)) {
+            throw new TypeError(`Unknown Registry package target: ${targetId}`);
           }
-          const versions = componentVersions.get(targetId);
-          if (
-            versions === undefined
-            || !versions.some((version) => semver.satisfies(version, range))
-          ) {
-            throw new TypeError(`Unknown Registry CardComponent target: ${targetId}`);
-          }
+          continue;
+        }
+        const versions = componentVersions.get(targetId);
+        if (
+          versions === undefined
+          || !versions.some((version) => semver.satisfies(version, range))
+        ) {
+          throw new TypeError(`Unknown Registry CardComponent target: ${targetId}`);
         }
       }
     }
@@ -298,7 +297,7 @@ async function validateCardManifestDrift(
     for (const manifest of target.manifests) {
       validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
     }
-    assertPackageRelationTargets(target.manifests, currentIndex);
+    assertPackageDependencyTargets(target.manifests, currentIndex);
   } catch (error) {
     throw catalogError(error);
   }

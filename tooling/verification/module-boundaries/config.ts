@@ -2155,6 +2155,10 @@ const workshopEntries: PublicEntryDefinition[] = [
           '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
       },
       {
+        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewFailureNotices.tsx',
+        importPath: '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewRegistryPages.tsx',
         importPath:
@@ -2700,6 +2704,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/index.ts',
     importPath: '@/modules/registry/ui',
     additionalEntries: [
+      { entryFile: 'apps/workshop/src/modules/registry/ui/PackageCardMedia.tsx', importPath: '@/modules/registry/ui/PackageCardMedia' },
       { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
         entryFile:
@@ -2721,10 +2726,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/ui/DirectoryFilters',
       },
       {
-        entryFile: 'apps/workshop/src/modules/registry/ui/PackageCard.tsx',
-        importPath: '@/modules/registry/ui/PackageCard',
-      },
-      {
         entryFile: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
         importPath: '@/modules/registry/ui/PackageTags',
       },
@@ -2737,11 +2738,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/registry/ui/PackageTypeBadge.tsx',
         importPath: '@/modules/registry/ui/PackageTypeBadge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/PublisherIdentity.tsx',
-        importPath: '@/modules/registry/ui/PublisherIdentity',
       },
       {
         entryFile:
@@ -3239,6 +3235,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/shell/ui/roving-focus.ts',
         importPath: '@/modules/shell/ui/roving-focus',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/shell/ui/use-directory-search-mode.ts',
+        importPath: '@/modules/shell/ui/use-directory-search-mode',
       },
       {
         entryFile:
@@ -4019,6 +4019,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'ui.native-select', to: 'ui.select-control-styles' },
   { from: 'ui.select', to: 'ui.select-control-styles' },
   { from: 'ui.topbar', to: 'ui.popover' },
+  { from: 'ui.search-mode', to: 'ui.button' },
+  { from: 'catalog.gallery.client', to: 'ui.search-mode' },
+  { from: 'workshop.registry.ui.client', to: 'ui.search-mode' },
+  { from: 'workshop.shell.ui', to: 'ui.search-mode' },
   { from: 'ui.topbar', to: 'ui.cn' },
   { from: 'ui.topbar', to: 'ui.grid-reflow' },
   { from: 'catalog.gallery.client', to: 'ui.topbar' },
@@ -5088,6 +5092,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.workflow', to: 'workshop.publication.domain' },
   { from: 'workshop.publication.workflow', to: 'workshop.publication.server' },
   { from: 'workshop.registry.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.registry.domain', to: 'shared-auth.contracts' },
   {
     from: 'workshop.registry.domain',
     to: 'catalog.modal.embed.protocol',
@@ -5228,6 +5233,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.button' },
   { from: 'workshop.shell.ui', to: 'ui.feedback' },
   { from: 'workshop.local-preview.session', to: 'ui.feedback' },
+  { from: 'workshop.local-preview.session', to: 'ui.popover' },
   { from: 'workshop.registry.session', to: 'ui.feedback' },
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
