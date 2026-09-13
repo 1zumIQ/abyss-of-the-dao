@@ -5,7 +5,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV3,
   type RegistryIndex,
   type ReleaseDocument,
 } from '@/modules/registry/domain';
@@ -97,7 +97,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV1;
+  package: RegistryAvailablePackageV3;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';

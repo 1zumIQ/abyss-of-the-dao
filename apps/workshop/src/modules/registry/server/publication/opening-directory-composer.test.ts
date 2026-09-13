@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
-import { registryIndexWireSchemaV1, registryIndexWireSchemaV2, type RegistryIndex } from '@/modules/registry/domain/snapshot-index';
+import { registryIndexWireSchemaV1, registryIndexWireSchemaV3, type RegistryIndex } from '@/modules/registry/domain/snapshot-index';
 import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@/modules/registry/domain/release-document';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 
@@ -33,7 +33,7 @@ async function fixture() {
     };
   }));
   const empty = await identifyOpeningDirectory(buildOpeningDirectory([]));
-  const index = registryIndexWireSchemaV2.parse({schemaVersion: 2, cardManifests: [], openingDirectory: openingDirectoryLocator(empty), packages: [{packageId, type: 'dlc', publisher: null, availability: 'available', releases}]});
+  const index = registryIndexWireSchemaV3.parse({schemaVersion: 3, cardManifests: [], openingDirectory: openingDirectoryLocator(empty), packages: [{packageId, type: 'dlc', publisher: null, availability: 'available', releases}]});
   const readReleaseDocument = vi.fn(async (pathname: string) => {
     const bytes = documents.get(pathname);
     if (!bytes) throw new Error('Missing exact document');

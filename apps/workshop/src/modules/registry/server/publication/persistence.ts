@@ -392,8 +392,8 @@ export type RegistryReleasePackageProjectionRead =
     publisher: Readonly<{
       publisherId: string;
       currentDisplayName: string;
-      /** V1 has no Workshop-owned public avatar object. */
-      currentAvatarUrl: null;
+      /** Discord CDN URL generated from a verified author session. */
+      currentAvatarUrl: string | null;
     }>;
     releases: readonly RegistryAvailablePackageReleaseV2[];
     availability: 'available' | 'withdrawn';

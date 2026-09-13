@@ -117,14 +117,25 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(openingPresets).toBe(0);
     const historicalRelease = {...releasePublished.release, counts};
     const historical = {schemaVersion: 1, data: {...releasePublished, release: historicalRelease, targetPackage: {...releasePublished.targetPackage, releases: [historicalRelease]}}};
-    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 2, data: releasePublished});
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 3, data: releasePublished});
     expect(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: releasePublished})).toThrow();
+  });
+
+  it('reads frozen V2 facts and writes V3 avatar changes', () => {
+    const historical = { schemaVersion: 2, data: releasePublished };
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({ schemaVersion: 3, data: releasePublished });
+    expect(historical.schemaVersion).toBe(2);
+    const source = { kind: 'publisher_profile_changed' as const, publisherId, publisher: {
+      ...publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
+    }, publicProjectionRevision: 4, publicProjectionChangedAt: '2026-09-13T00:00:00.000Z' };
+    expect(registrySnapshotPublicationSourceCodec.encode(source)).toEqual({ schemaVersion: 3, data: source });
+    expect(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 2, data: source })).toThrow();
   });
 
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
-    expect(encoded.schemaVersion).toBe(2);
+    expect(encoded.schemaVersion).toBe(3);
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
@@ -183,20 +194,20 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('strips root/data additions and keeps nested frozen identities strict', () => {
     expect(registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       additiveEnvelopeField: true,
       data: { ...releasePublished, additiveMutationField: true },
-    })).toEqual({ schemaVersion: 2, data: releasePublished });
+    })).toEqual({ schemaVersion: 3, data: releasePublished });
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         ...releasePublished,
         package: { ...releasePublished.package, additivePackageField: true },
       },
     })).toThrow();
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { ...releasePublished, plannedReleaseId: undefined },
     })).toThrow();
   });
@@ -211,7 +222,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     };
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: overBudgetData,
     })).toThrow(/32 MiB/u);
     expect(() => registrySnapshotPublicationSourceCodec.encode(overBudgetData))
@@ -220,7 +231,7 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('fails closed on an unknown future source version', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: releasePublished,
     })).toThrow();
   });
@@ -341,7 +352,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
     });
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: [releasePublished, renewal.data],
     })).toThrow();
   });
@@ -372,7 +383,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       oversizedSource,
     )).toThrow(/32 MiB/u);
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: oversizedSource,
     })).toThrow(/32 MiB/u);
   });

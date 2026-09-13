@@ -31,7 +31,7 @@ import {
 } from '@/modules/resolution/domain';
 import type {
   RegistryAvailablePackageReleaseV2,
-  RegistryAvailablePackageV2,
+  RegistryAvailablePackageV3,
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@/modules/registry/domain';
@@ -72,7 +72,7 @@ type CatalogNode = Readonly<{
   nodeId: string;
   kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV2 | null;
+  packageRecord: RegistryAvailablePackageV3 | null;
 }>;
 
 type CompiledManifest = Readonly<{

@@ -145,7 +145,7 @@ const registryIndexPackageSchema = z.looseObject({
  * Index semantic decoder; canonical equality below retains the complete tree.
  */
 const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  schemaVersion: z.literal(1),
   cardManifests: z.array(z.unknown()).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryIndexPackageSchema)
     .max(REGISTRY_INDEX_MAX_PACKAGES),
@@ -155,7 +155,7 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
 // is retained losslessly but is not interpreted by the runtime entry projector.
 const registryIndexSelectedMembershipWireSchema = z.union([
   registryIndexSelectedMembershipProjectionSchema,
-  registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.literal(2), openingDirectory: z.unknown() }),
+  registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.union([z.literal(2), z.literal(3)]), openingDirectory: z.unknown() }),
 ]);
 
 export type RegistryReleaseMembership = Readonly<{

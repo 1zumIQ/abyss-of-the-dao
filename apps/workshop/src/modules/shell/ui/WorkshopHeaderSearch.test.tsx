@@ -28,9 +28,30 @@ describe('WorkshopHeaderSearch', () => {
     expect(screen.getByRole('search')).toHaveAttribute('action', action);
   });
 
-  it('offers a directory search from other Workshop routes', () => {
+  it('offers a directory search from other Workshop routes with brief default', () => {
     render(<NuqsTestingAdapter><WorkshopHeaderSearch directory={false} /></NuqsTestingAdapter>);
     expect(screen.getByRole('search')).toHaveAttribute('action', '/workshop');
     expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveAttribute('name', 'query');
+    expect(screen.getByRole('button', { name: '搜索模式：简要' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveAttribute('placeholder', '搜索标题、简介或作者');
+  });
+
+  it('defaults to brief search mode and toggles to detailed mode in directory', async () => {
+    const onUrlUpdate = vi.fn();
+    render(
+      <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate}>
+        <WorkshopHeaderSearch directory />
+      </NuqsTestingAdapter>,
+    );
+    const modeSwitch = screen.getByRole('button', { name: '搜索模式：简要' });
+    expect(modeSwitch).toBeInTheDocument();
+    const searchbox = screen.getByRole('searchbox', { name: '搜索公开内容' });
+    expect(searchbox).toHaveAttribute('placeholder', '搜索标题、简介或作者');
+
+    fireEvent.click(modeSwitch);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '搜索模式：＋条目' })).toBeInTheDocument();
+    });
+    expect(searchbox).toHaveAttribute('placeholder', '搜索标题、简介、作者及条目');
   });
 });

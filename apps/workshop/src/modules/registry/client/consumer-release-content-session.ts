@@ -6,7 +6,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV3,
 } from '@/modules/registry/domain';
 import {
   releaseDocumentMatchesEntryQuery,
@@ -83,7 +83,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
 ]);
 
 type CachedReleaseDocument = Readonly<{
-  workshopPackage: RegistryAvailablePackageV1;
+  workshopPackage: RegistryAvailablePackageV3;
   version: string;
   document: Awaited<
     ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { gridItemTransitionName } from '@daoyuan/ui/grid-reflow';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
-import { PackageCard } from '@/modules/registry/ui/PackageCard';
+import { PackageCard } from './PackageCard';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
 

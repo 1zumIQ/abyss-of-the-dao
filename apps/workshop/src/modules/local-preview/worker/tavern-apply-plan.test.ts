@@ -904,7 +904,7 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 2 as const,
+      schemaVersion: 3 as const,
       openingDirectory: null,
       cardManifests: [input.manifest],
       packages: [],
@@ -2272,7 +2272,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         },
       },
       index: {
-        schemaVersion: 2,
+        schemaVersion: 3,
         openingDirectory: null,
         cardManifests: [base.manifest],
         packages: [release.indexPackage],
