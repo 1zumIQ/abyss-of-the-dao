@@ -9,6 +9,7 @@ import {
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '../runtime/entry-index-state';
 import { injectWindowModule } from '@/platform/embedded/loader';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
+import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 
 import {
   bootstrapWorkshopTavern,
@@ -23,6 +24,10 @@ vi.mock('@/platform/embedded/loader', async (importOriginal) => ({
 
 vi.mock('./owner-bridge', () => ({
   createWorkshopTavernOwnerBridge: vi.fn(() => Object.freeze({})),
+}));
+
+vi.mock('./character-refresh', () => ({
+  resolveWorkshopTavernCharacterRefresh: vi.fn(async () => async () => undefined),
 }));
 
 vi.mock('./open-button-event', () => ({
@@ -137,6 +142,87 @@ describe('Workshop Tavern bootstrap URL', () => {
 });
 
 describe('Workshop Tavern global discovery', () => {
+  it.each(['older-first', 'newer-first'] as const)(
+    'keeps the newest runner bridge when overlapping refreshes finish %s', async (order) => {
+      document.body.innerHTML = '<main id="chat"></main>';
+      const runtime = ownedRuntime();
+      mountRuntime(runtime);
+      const existingBridge = Object.freeze({ source: 'resident' });
+      const newestBridge = Object.freeze({ source: 'newest-runner' });
+      Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, existingBridge);
+      const completions: ((refresh: (avatar: string) => unknown) => void)[] = [];
+      for (let index = 0; index < 2; index++) {
+        vi.mocked(resolveWorkshopTavernCharacterRefresh).mockImplementationOnce(() => (
+          new Promise((resolve) => { completions.push(resolve); })
+        ));
+      }
+      vi.mocked(createWorkshopTavernOwnerBridge).mockReturnValueOnce(newestBridge);
+      const publishers = [vi.fn(), vi.fn((name: string, value: unknown) => {
+        Reflect.set(window, name, value);
+      })];
+      const attempts = publishers.map((initializeGlobal) => bootstrapWorkshopTavern({
+        sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
+        registration: registration(), initializeGlobal,
+      }));
+      const first = order === 'older-first' ? 0 : 1;
+      completions[first]!(async () => undefined);
+      await attempts[first];
+      expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY))
+        .toBe(first === 0 ? existingBridge : newestBridge);
+      completions[1 - first]!(async () => undefined);
+      await attempts[1 - first];
+      expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(newestBridge);
+      expect(runtime.registerBridge).toHaveBeenCalledOnce();
+      expect(publishers[0]).not.toHaveBeenCalled();
+      expect(Reflect.get(window, DAOYUAN_WORKSHOP_PUBLIC_API_KEY)).toBe(runtime.api);
+    },
+  );
+
+  it('preserves a bridge installed while the first native refresh load is pending', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    let finish!: (refresh: (avatar: string) => unknown) => void;
+    let started!: () => void;
+    const loading = new Promise<void>((resolve) => { started = resolve; });
+    vi.mocked(resolveWorkshopTavernCharacterRefresh).mockImplementationOnce(() => (
+      new Promise((resolve) => { finish = resolve; started(); })
+    ));
+    const initializeGlobal = vi.fn();
+    const pending = bootstrapWorkshopTavern({
+      sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
+      registration: registration(), initializeGlobal,
+    });
+    await loading;
+    const otherBridge = Object.freeze({ existing: true });
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, otherBridge);
+    finish(async () => undefined);
+    await expect(pending).rejects.toMatchObject({ reason: 'incomplete' });
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBe(otherBridge);
+    expect(initializeGlobal).not.toHaveBeenCalled();
+    expect(injectWindowModule).not.toHaveBeenCalled();
+  });
+
+  it('preserves a replacement runtime while native refresh resolution is pending', async () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const runtime = ownedRuntime();
+    mountRuntime(runtime);
+    let finish!: (refresh: (avatar: string) => unknown) => void;
+    vi.mocked(resolveWorkshopTavernCharacterRefresh).mockImplementationOnce(() => (
+      new Promise((resolve) => { finish = resolve; })
+    ));
+    const initializeGlobal = vi.fn();
+    const pending = bootstrapWorkshopTavern({
+      sourceWindow: sourceWindow(), moduleUrl: 'https://cdn.example.com/controller.js',
+      registration: registration(), initializeGlobal,
+    });
+    const replacement = ownedRuntime();
+    mountRuntime(replacement);
+    finish(async () => undefined);
+    await expect(pending).rejects.toMatchObject({ reason: 'foreign' });
+    expect(Reflect.get(window, WORKSHOP_TAVERN_RUNTIME_KEY)).toBe(replacement);
+    expect(Reflect.get(window, WORKSHOP_TAVERN_BRIDGE_KEY)).toBeUndefined();
+    expect(initializeGlobal).not.toHaveBeenCalled();
+  });
+
   it('publishes the exact owned facade through initializeGlobal', async () => {
     document.body.innerHTML = '<main id="chat"></main>';
     const runtime = ownedRuntime();
