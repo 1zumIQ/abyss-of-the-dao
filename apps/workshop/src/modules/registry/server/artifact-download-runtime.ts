@@ -37,3 +37,5 @@ export {
 export type {
   PrivateArtifactSigner,
 } from './private-artifact-signer-port';
+
+export { ArtifactDownloadStepError, runArtifactDownloadStep } from './artifact-download-diagnostics';

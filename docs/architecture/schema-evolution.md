@@ -586,3 +586,12 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 ## Registry Discord 公开头像（2026-09-13）
 
 Index 与 PublicationSource 新 writer 升级为 v3，保留原 v1/v2 reader。descriptor v1、ReleaseDocument v2 和 HTTP DTO envelope 不变。原始签名/hash 校验先于归一化；building 历史计划按原 identity 恢复，续期保留原 bytes。可达性、迁移顺序、独立 Scripts 发布与回滚限制见 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)。本节是上述开局预设 v2 基线之后的增量演进，不重定义 v2。
+
+## 下载失败诊断耗时（2026-09-13）
+
+Workshop 安全日志 `workshop.failure` v1 的 `error` 新增可选 `durationMs`，表示失败阶段的
+耗时（非负整数毫秒）；历史日志缺失时保持缺失，表示未采集，不归零。生产端为同一次
+下载调用创建诊断投影，由同一部署的日志/Sentry sanitizer 验证后发送；外部日志平台保留
+新旧事件，仓库不将这些事件回灌为下载状态。新 reader 继续接受无耗时的历史 v1，HTTP
+响应、浏览器错误协议、Redis 和 artifact 格式不变。阶段与分类复用现有 `phase` 和
+`classification` 字段；原始异常、签名 URL、对象路径和凭据不进入安全投影。

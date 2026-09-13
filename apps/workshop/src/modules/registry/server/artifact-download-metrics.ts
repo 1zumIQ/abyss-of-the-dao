@@ -3,6 +3,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { Redis } from '@upstash/redis';
+
+import { ArtifactRedisTimeoutError } from './artifact-download-diagnostics';
 import { z } from 'zod';
 
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
@@ -203,7 +205,7 @@ async function withDeadline<Result>(operation: Promise<Result>): Promise<Result>
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timeoutId = setTimeout(
-      () => reject(new Error('Artifact Redis operation timed out')),
+      () => reject(new ArtifactRedisTimeoutError()),
       2_000,
     );
     timeoutId.unref?.();
