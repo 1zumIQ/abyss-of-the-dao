@@ -1,10 +1,8 @@
-import { createNextImageRequest } from '@daoyuan/ui/image/next';
+'use client';
 
-export { Image } from '@daoyuan/ui/image/next';
+export { Image, getImageRequest } from '#workshop/provider/image';
 export type {
   ImageProps,
   ImageRequest,
   ImageRequestOptions,
 } from '@daoyuan/ui/image';
-
-export const getImageRequest = createNextImageRequest(75);

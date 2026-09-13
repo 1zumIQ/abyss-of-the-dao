@@ -8,7 +8,7 @@ import {
   packagePageRoute,
 } from '@/modules/registry/domain/presentation';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
-import { PackageCardMedia } from '@/modules/registry/ui/PackageCardMedia';
+import { PackageCardMedia } from './PackageCardMedia';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
