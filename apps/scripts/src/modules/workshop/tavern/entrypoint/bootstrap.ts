@@ -1,3 +1,4 @@
+import { WorkshopBootstrapError } from './bootstrap-error';
 import {
   findAccessibleParentWindow,
   injectWindowModule,
@@ -72,7 +73,7 @@ function findParent(sourceWindow: Window): Window | undefined {
 
 function requireInitializeGlobal(value: unknown): InitializeGlobal {
   if (typeof value !== 'function') {
-    throw new TypeError('JS-Slash-Runner initializeGlobal is unavailable');
+    throw new WorkshopBootstrapError('helper-api-missing', 'JS-Slash-Runner initializeGlobal is unavailable');
   }
   return value as InitializeGlobal;
 }
@@ -99,13 +100,13 @@ function publishPublicApi(
   const target = targetWindow as Window & Record<string, unknown>;
   const previous = readWorkshopTavernGlobal(targetWindow, DAOYUAN_WORKSHOP_PUBLIC_API_KEY);
   if (previous !== undefined && previous !== runtime.api) {
-    throw new TypeError('Workshop public API is already owned');
+    throw new WorkshopBootstrapError('public-api-conflict', 'Workshop public API is already owned');
   }
   const firstPublication = previous === undefined;
   try {
     initializeGlobal(DAOYUAN_WORKSHOP_PUBLIC_API_KEY, runtime.api);
     if (readWorkshopTavernGlobal(targetWindow, DAOYUAN_WORKSHOP_PUBLIC_API_KEY) !== runtime.api) {
-      throw new TypeError('Workshop public API publication failed');
+      throw new WorkshopBootstrapError('public-api-publication-failed', 'Workshop public API publication failed');
     }
     if (firstPublication) {
       notifyWorkshopEntryIndexStateChanged(targetWindow);
@@ -131,7 +132,7 @@ async function waitForHostApi(
     if (runtime) return runtime;
     await new Promise((resolve) => setTimeout(resolve, CONTROLLER_READY_POLL_MS));
   }
-  throw new Error('DaoYuan Workshop controller did not become ready');
+  throw new WorkshopBootstrapError('controller-timeout', 'DaoYuan Workshop controller did not become ready');
 }
 
 async function waitForPendingController(
@@ -210,7 +211,7 @@ export async function bootstrapWorkshopTavern(
   const initializeGlobal = requireInitializeGlobal(options.initializeGlobal);
   const registration = normalizeWorkshopTavernRegistration(options.registration);
   const targetWindow = findParent(options.sourceWindow);
-  if (!targetWindow) throw new TypeError('Accessible SillyTavern parent window was not found');
+  if (!targetWindow) throw new WorkshopBootstrapError('host-unavailable', 'Accessible SillyTavern parent window was not found');
 
   const loading = pendingLoad(targetWindow);
   if (loading && !sameWorkshopTavernRegistration(loading.registration, registration)) {
