@@ -558,7 +558,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }
   });
 
-  it('writes partial managed Regex updates after capturing a different editor chat', async () => {
+  it.each(['context', 'native-module'] as const)(
+    'writes partial managed Regex updates using %s refresh after capturing a different editor chat', async (refreshSource) => {
     const originalRegexes = [{
       id: 'existing',
       scriptName: 'Existing',
@@ -659,7 +660,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       throw new TypeError(`Unexpected test request: ${pathname}`);
     });
     Object.assign(context, {
-      getOneCharacter,
+      getOneCharacter: refreshSource === 'context' ? getOneCharacter : undefined,
       selectCharacterById,
       reloadCurrentChat,
     });
@@ -685,6 +686,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     } as unknown as Window;
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
+      refreshSource === 'native-module' ? getOneCharacter : undefined,
     );
     const capture = await (
       bridge.captureWorkshopCharacterRegexes as () => Promise<{

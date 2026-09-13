@@ -115,6 +115,12 @@ test.beforeAll(async () => {
     bundles.get('/current/daoyuan-workshop.js')!);
   bundles.set('/skew/daoyuan-workshop-controller.js',
     bundles.get('/other-release/daoyuan-workshop-controller.js')!);
+  const refreshModule = await build({
+    absWorkingDir: scriptsRoot,
+    entryPoints: ['src/modules/workshop/tavern/entrypoint/character-refresh.ts'],
+    bundle: true, format: 'esm', target: 'es2022', write: false,
+  });
+  bundles.set('/character-refresh.js', refreshModule.outputFiles[0]!.text);
 });
 
 test.afterAll(async () => {
@@ -268,6 +274,53 @@ test('the JS-Slash-Runner parent proxy opens the current controller', async ({ p
   });
   await expectCurrentOpen(page);
   expect(controllerRequests).toHaveLength(1);
+});
+
+test('1.13 resolves refresh in the host module realm and opens Workshop', async ({ page }) => {
+  // LAN HTTP Tavern pages can expose getRandomValues without randomUUID.
+  await page.addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, 'randomUUID', { value: undefined, configurable: true });
+  });
+  await openTavern(page);
+  await page.route('**/script.js?native=1.13', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `let refreshes = 0;
+      export function getOneCharacter(avatar) {
+        document.querySelector('#chat').textContent = avatar + ':' + (++refreshes);
+      }
+      getOneCharacter('host');`,
+  }));
+  await page.addScriptTag({ type: 'module', url: `${origin}/script.js?native=1.13` });
+  await expect(page.locator('#chat')).toHaveText('host:1');
+  await installWorkshopBootstrap(page, bootstrapUrl(), { nativeCharacterRefresh: true });
+  await expectCurrentOpen(page);
+  const runner = page.frames().find((frame) => frame !== page.mainFrame());
+  if (!runner) throw new Error('Missing runner');
+  await runner.evaluate(async (moduleUrl) => {
+    const { resolveWorkshopTavernCharacterRefresh } = await import(moduleUrl) as {
+      resolveWorkshopTavernCharacterRefresh(source: Window, target: Window):
+        Promise<(avatar: string) => unknown>;
+    };
+    const host = window.parent.document.defaultView;
+    if (!host) throw new Error('Missing host window');
+    const refresh = await resolveWorkshopTavernCharacterRefresh(window, host);
+    await refresh('captured.png');
+  }, `${origin}/character-refresh.js`);
+  // A second script.js instance in the runner would update its own document
+  // or restart the module-local counter instead of updating the host's state.
+  await expect(page.locator('#chat')).toHaveText('captured.png:2');
+  expect(controllerRequests).toHaveLength(1);
+});
+
+test('1.13 rejects a native module without refresh before installing a controller', async ({ page }) => {
+  await openTavern(page);
+  await page.route('**/script.js', (route) => route.fulfill({
+    contentType: 'text/javascript', body: 'export const getOneCharacter = null;',
+  }));
+  await page.addScriptTag({ type: 'module', url: `${origin}/script.js` });
+  await installWorkshopBootstrap(page, bootstrapUrl(), { nativeCharacterRefresh: true });
+  await expectRecoveryFromBothActions(page);
+  expect(controllerRequests).toHaveLength(0);
 });
 
 for (const revision of historicalWorkshopRevisions) {
