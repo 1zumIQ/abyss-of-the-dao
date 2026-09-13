@@ -280,7 +280,7 @@ function GalleryClientContent({
           value: query,
           onValueChange: setQuery,
           onIntent: preloadSearchIndex,
-          placeholder: searchMode === 'keywords' ? '搜索姓名、别名、关键词...' : '搜索人物及正文内容...',
+          placeholder: searchMode === 'keywords' ? '搜索姓名、别名、关键词…' : '搜索姓名、别名、关键词及正文…',
           resetLabel: '重置条件',
           onReset: resetFilters,
         }}
@@ -414,7 +414,7 @@ function GalleryClientContent({
             <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={GALLERY_SEARCH_MODES} />
             <input id="character-search" type="search" aria-label="搜索人物" value={query}
               onFocus={preloadSearchIndex} onChange={(event) => setQuery(event.target.value)}
-              placeholder={searchMode === 'keywords' ? '搜索姓名、别名、关键词...' : '搜索人物及正文内容...'} />
+              placeholder={searchMode === 'keywords' ? '搜索姓名、别名、关键词…' : '搜索姓名、别名、关键词及正文…'} />
           </div>
           <div className="c-topbar__actions">
             <WikiMainNavigationLink href={rankingsHref} className="c-topbar__icon" aria-label="排行榜"><Trophy aria-hidden="true" /></WikiMainNavigationLink>

@@ -221,7 +221,7 @@ export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', o
           label: '搜索公开内容',
           value: searchDraft,
           onValueChange: setSearchDraft,
-          placeholder: searchMode === 'brief' ? '搜索标题、简介或作者' : '搜索作品、作者或条目',
+          placeholder: searchMode === 'brief' ? '搜索标题、简介或作者' : '搜索标题、简介、作者及条目',
         }}
         menu={{
           label: '目录筛选与设置',

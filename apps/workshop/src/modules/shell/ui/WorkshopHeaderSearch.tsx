@@ -20,7 +20,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', sea
     <form action={action} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={DIRECTORY_SEARCH_MODES} />
       <input key={value} type="search" name="query" maxLength={256}
-        aria-label="搜索公开内容" placeholder={mode === 'brief' ? '搜索标题、简介或作者' : '搜索作品、作者或条目'} defaultValue={value} />
+        aria-label="搜索公开内容" placeholder={mode === 'brief' ? '搜索标题、简介或作者' : '搜索标题、简介、作者及条目'} defaultValue={value} />
       <input type="hidden" name="searchMode" value={mode} />
       {type ? <input type="hidden" name="type" value={type} /> : null}
       {tag ? <input type="hidden" name="tag" value={tag} /> : null}
