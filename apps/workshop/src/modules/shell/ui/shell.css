@@ -247,6 +247,14 @@
   padding-block-end: clamp(var(--space-8), 7vh, var(--space-16));
 }
 
+.c-workshop-shell--workspace .c-workshop-main {
+  --workshop-max: 90rem;
+
+  /* Match the Tavern dialog's desktop cap while retaining the route gutters. */
+  max-width: var(--workshop-max);
+  margin-inline: auto;
+}
+
 /* ---- 移动端 ---- */
 @media (max-width: 40rem) {
   /* 旧顶栏(含汉堡抽屉)让位于 iOS 风格顶栏 + 底部标签栏(对话框 portal 到 body,不受影响) */
