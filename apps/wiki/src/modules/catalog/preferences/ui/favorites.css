@@ -38,7 +38,7 @@
     drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
     drop-shadow(0 0.375rem 0.4375rem var(--favorite-drop-2));
   transform-origin: center bottom;
-  transition: filter 150ms ease;
+  transition: filter 160ms ease;
 }
 
 .c-favorite-button--bookmark::before {
@@ -55,8 +55,9 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
   transition:
-    box-shadow 150ms ease,
-    transform 120ms ease;
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 180ms ease;
 }
 
 .c-favorite-button--bookmark::after {
@@ -72,8 +73,8 @@
   pointer-events: none;
   transform: translateX(-50%);
   transition:
-    background 150ms ease,
-    transform 120ms ease;
+    background 160ms ease,
+    transform 180ms ease;
 }
 
 .c-favorite-button--bookmark svg {
@@ -83,9 +84,9 @@
   z-index: 2;
   transform: translateX(-50%);
   transition:
-    color 150ms ease,
-    fill 150ms ease,
-    transform 120ms ease;
+    color 160ms ease,
+    fill 160ms ease,
+    transform 180ms ease;
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled) {
@@ -102,16 +103,10 @@
 .c-favorite-button--bookmark:hover:not(:disabled)::before {
   background: var(--favorite-bookmark-bg-hover);
   box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 58%, transparent);
-  transform: translate(-50%, -0.0625rem);
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled)::after {
   background: color-mix(in srgb, var(--gold-bright) 58%, transparent);
-  transform: translate(-50%, -0.0625rem);
-}
-
-.c-favorite-button--bookmark:hover:not(:disabled) svg {
-  transform: translate(-50%, -0.0625rem);
 }
 
 .c-favorite-button--bookmark:focus-visible {
@@ -185,6 +180,26 @@
     drop-shadow(0 0.03125rem 0 rgba(255, 251, 228, 0.45));
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .c-favorite-button--bookmark:hover:not(:disabled)::before,
+  .c-favorite-button--bookmark:hover:not(:disabled)::after,
+  .c-favorite-button--bookmark:hover:not(:disabled) svg {
+    transform: translate(-50%, -0.0625rem) scale(1.08);
+  }
+}
+
+.c-favorite-button--bookmark:focus-visible:not(:disabled)::before,
+.c-favorite-button--bookmark:focus-visible:not(:disabled)::after,
+.c-favorite-button--bookmark:focus-visible:not(:disabled) svg {
+  transform: translate(-50%, -0.0625rem) scale(1.08);
+}
+
+.c-favorite-button--bookmark:active:not(:disabled)::before,
+.c-favorite-button--bookmark:active:not(:disabled)::after,
+.c-favorite-button--bookmark:active:not(:disabled) svg {
+  transform: translateX(-50%) scale(0.9);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-favorite-button--bookmark,
   .c-favorite-button--bookmark::before,
@@ -193,10 +208,9 @@
     transition: none;
   }
 
-  .c-favorite-button--bookmark:hover:not(:disabled)::before,
-  .c-favorite-button--bookmark:hover:not(:disabled)::after,
-  .c-favorite-button--bookmark:hover:not(:disabled) svg {
+  .c-favorite-button--bookmark:is(:hover, :active, :focus-visible):not(:disabled)::before,
+  .c-favorite-button--bookmark:is(:hover, :active, :focus-visible):not(:disabled)::after,
+  .c-favorite-button--bookmark:is(:hover, :active, :focus-visible):not(:disabled) svg {
     transform: translateX(-50%);
   }
 }
-

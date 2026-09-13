@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -8,6 +9,8 @@ import {
   within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import {
   MobileShell,
@@ -21,6 +24,7 @@ import {
 import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
+import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
 import { workshopPreviewHeaderStats } from './presentation';
 
 import { WorkshopNoticeRegion } from '@/modules/shell/ui/WorkshopNotice';
@@ -239,7 +243,8 @@ describe('WorkshopPreviewPanel', () => {
     fireEvent.click(toggle);
 
     expect(testState.preview?.actions.start).not.toHaveBeenCalled();
-    expect(controlledContent).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('button', { name: '收起预览' }))
+      .toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByRole('region', { name: '共享依赖图' }))
       .toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: '查看完整预览' })).toHaveLength(1);
@@ -259,6 +264,58 @@ describe('WorkshopPreviewPanel', () => {
       .not.toBeInTheDocument();
     expect(screen.getAllByText('请选择角色卡').length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
+  });
+
+  it('keeps inside interactions open and dismisses an outside pointer interaction', async () => {
+    renderWithNotices(<><button type="button">面板外操作</button><WorkshopPreviewPanel /></>);
+    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    const graph = await screen.findByRole('region', { name: '共享依赖图' });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    fireEvent.pointerDown(graph, { pointerType: 'mouse' });
+    expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: '面板外操作' }), { pointerType: 'mouse' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '展开预览' }))
+      .toHaveAttribute('aria-expanded', 'false'));
+    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+  });
+
+  it('dismisses with Escape and returns focus to the preview toggle', async () => {
+    renderWithNotices(<WorkshopPreviewPanel />);
+    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+    await screen.findByRole('region', { name: '共享依赖图' });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '展开预览' })).toHaveFocus());
+  });
+
+  it('keeps portaled controls inside the preview and dismisses the topmost layer first', async () => {
+    function PreviewWithMenu() {
+      const [expanded, setExpanded] = useState(true);
+      return <WorkshopPreviewPanelContent
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        preview={testState.preview!}
+        applyAction={<Popover>
+          <PopoverTrigger asChild><button type="button">面板内菜单</button></PopoverTrigger>
+          <PopoverContent><button type="button">菜单操作</button></PopoverContent>
+        </Popover>}
+      />;
+    }
+    renderWithNotices(<PreviewWithMenu />);
+    await screen.findByRole('region', { name: '共享依赖图' });
+    fireEvent.click(screen.getByRole('button', { name: '面板内菜单' }));
+    const menuAction = await screen.findByRole('button', { name: '菜单操作' });
+    fireEvent.pointerDown(menuAction, { pointerType: 'mouse' });
+    fireEvent.click(menuAction);
+    expect(screen.getByRole('button', { name: '收起预览' })).toBeInTheDocument();
+
+    fireEvent.keyDown(menuAction, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '菜单操作' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '收起预览' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '展开预览' })).toHaveFocus());
   });
 
   it('expands only when a package intent broadcast installs something', async () => {

@@ -45,7 +45,7 @@
   transform: translateY(-50%);
   will-change: left;
   transition:
-    left 280ms cubic-bezier(0.34, 1.24, 0.64, 1),
+    left 220ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms ease,
     opacity 180ms ease;
 }
@@ -62,18 +62,26 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 999rem;
   color: color-mix(in srgb, var(--gold-bright) 62%, transparent);
   background: transparent;
   box-shadow: none;
   transition:
-    color 180ms ease,
-    opacity 180ms ease;
+    color 160ms ease,
+    background-color 160ms ease,
+    opacity 160ms ease;
 }
 
-.c-icon-segment__option:hover {
-  color: var(--gold-bright);
-  background: transparent;
+@media (hover: hover) and (pointer: fine) {
+  .c-icon-segment__option:hover:not(:disabled):not([data-state="on"]) {
+    color: var(--gold-bright);
+    background: color-mix(in srgb, var(--gold-bright) 7%, transparent);
+  }
+
+  .c-icon-segment__option:hover:not(:disabled) svg {
+    opacity: 1;
+    transform: translateY(-0.0625rem) scale(1.08);
+  }
 }
 
 .c-icon-segment__option[data-state="on"] {
@@ -83,8 +91,8 @@
 }
 
 .c-icon-segment__option:focus-visible {
-  outline: 0.0625rem solid var(--gold-bright);
-  outline-offset: -0.0625rem;
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
 }
 
 .c-icon-segment__option svg {
@@ -94,8 +102,8 @@
   opacity: 0.76;
   transform: scale(0.9);
   transition:
-    opacity 180ms ease,
-    transform 240ms cubic-bezier(0.2, 0.82, 0.2, 1);
+    opacity 160ms ease,
+    transform 180ms ease;
 }
 
 .c-icon-segment__option[data-state="on"] svg {
@@ -103,8 +111,8 @@
   transform: scale(1);
 }
 
-.c-icon-segment__option:active svg {
-  transform: scale(0.8);
+.c-icon-segment__option:active:not(:disabled) svg {
+  transform: scale(0.9);
 }
 
 [data-theme='light'] .c-icon-segment {
@@ -121,5 +129,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-icon-segment::before, .c-icon-segment__option svg { transition: none; }
+  .c-icon-segment::before, .c-icon-segment__option, .c-icon-segment__option svg { transition: none; }
+
+  .c-icon-segment__option:is(:hover, :active, [data-state]):not(:disabled) svg {
+    transform: none;
+  }
 }

@@ -57,6 +57,7 @@
 }
 
 .mainColumn {
+  composes: c-scroll-region from global;
   display: grid;
   min-width: 0;
   align-content: start;

@@ -141,6 +141,8 @@ describe('consumer package intent actions', () => {
     };
     renderWithNotices(<DirectoryCard interactive />);
 
+    expect(screen.queryByTitle(/已固定版本/) !== null).toBe(hardPinned);
+
     expect(screen.getByRole('status')).toHaveAccessibleName(/已安装 v1\.0\.0/);
     const update = screen.getByRole('button', { name: '更新' });
     expect(update).toBeEnabled();

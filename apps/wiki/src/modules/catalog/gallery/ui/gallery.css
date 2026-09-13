@@ -576,7 +576,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.875rem 1rem 1rem;
-  scrollbar-gutter: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
 .c-image-version-control {
@@ -1034,7 +1035,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 1rem 0.75rem;
-  scrollbar-gutter: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
 }
 

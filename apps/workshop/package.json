@@ -215,6 +215,7 @@
     "@logtape/sentry": "catalog:",
     "@neondatabase/serverless": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
+    "@radix-ui/react-dismissable-layer": "catalog:",
     "@sentry/core": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@sentry/nextjs": "catalog:",

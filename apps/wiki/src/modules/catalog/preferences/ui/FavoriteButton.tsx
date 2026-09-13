@@ -34,6 +34,7 @@ export function FavoriteButton({
         className,
       )}
       aria-label={favorite ? `取消收藏 ${characterName}` : `收藏 ${characterName}`}
+      aria-pressed={favorite}
       onClick={(e) => {
         e.stopPropagation();
         onToggleFavorite(characterName);
