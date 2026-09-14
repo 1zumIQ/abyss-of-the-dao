@@ -6,6 +6,7 @@ import { ArrowUpRight, BookOpen, History, Menu, Search, Sparkles, Store, Users }
 import { type ReactNode } from 'react';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import type { Route } from 'next';
+import Form from 'next/form';
 import { usePathname } from 'next/navigation';
 import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
 import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
@@ -85,10 +86,10 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
             ))}
           </nav>
         </TopbarMenu>
-        <form action={versionPath(version)} className="c-topbar__search" role="search">
+        <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
           <Search aria-hidden="true" />
           <input type="search" name="q" aria-label="搜索人物" placeholder="搜索人物、别名、宗门或设定" />
-        </form>
+        </Form>
         <div className="c-topbar__actions"><ThemeToggle /><a href="/workshop" className="c-topbar__exit" aria-label="道渊工坊"><Store aria-hidden="true" /><span>工坊</span><ArrowUpRight aria-hidden="true" /></a></div>
       </Topbar>
       {!hasSidebar && section !== 'changelog' ? <div className="c-header__row c-header__row--breadcrumbs">
