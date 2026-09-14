@@ -60,6 +60,7 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   message: string | null;
   code?: string | null;
   failureId?: string | null;
+  operation?: string | null;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -108,6 +109,7 @@ type MutableSection = {
   message: string | null;
   code?: string | null;
   failureId?: string | null;
+  operation?: string | null;
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
@@ -188,6 +190,7 @@ export class DraftMutationCoordinator {
         current.message = null;
         current.code = null;
         current.failureId = null;
+        current.operation = null;
         delete current.dirtyOrigin;
         this.#revision = read.revision;
       }
@@ -232,6 +235,7 @@ export class DraftMutationCoordinator {
     if (!this.#blocked) {
       section.code = null;
       section.failureId = null;
+      section.operation = null;
     }
     this.#publish();
   }
@@ -300,6 +304,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#activeSection = sectionId;
       this.#publish();
       try {
@@ -325,12 +330,14 @@ export class DraftMutationCoordinator {
     sectionId: string,
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds: readonly string[] = [sectionId],
+    operation?: string,
   ): Promise<void> {
     await this.flush(sectionId);
     await this.#enqueue(() => this.#structuralNow(
       sectionId,
       mutate,
       reloadSectionIds,
+      operation ?? null,
     ));
   }
 
@@ -362,6 +369,7 @@ export class DraftMutationCoordinator {
         input.sectionId,
         input.mutate,
         input.reloadSectionIds,
+        null,
       );
       if (execution.reloadFailed) throw new DraftStructuralReloadError();
       return execution.result;
@@ -388,6 +396,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#activeSection = sectionId;
       this.#publish();
 
@@ -419,11 +428,16 @@ export class DraftMutationCoordinator {
       }
     }
 
-    section.state = 'clean';
-    section.message = null;
-    section.code = null;
-    section.failureId = null;
-    delete section.dirtyOrigin;
+    // 没有待保存内容时，flush 不代表重试失败过的操作；保留 error 状态，
+    // 避免普通“重新保存”把仍待恢复的失败伪装成已保存。
+    if (section.state !== 'error') {
+      section.state = 'clean';
+      section.message = null;
+      section.code = null;
+      section.failureId = null;
+      section.operation = null;
+      delete section.dirtyOrigin;
+    }
     this.#publish();
   }
 
@@ -454,6 +468,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#publish();
       return true;
     } catch (error) {
@@ -518,6 +533,7 @@ export class DraftMutationCoordinator {
     sectionId: string,
     mutate: (expectedRevision: number) => Promise<Result>,
     reloadSectionIds: readonly string[],
+    operation: string | null,
   ): Promise<DraftStructuralExecution<Result>> {
     if (this.#blocked) throw new DraftRevisionConflictError();
     const section = this.#requireSection(sectionId);
@@ -525,6 +541,7 @@ export class DraftMutationCoordinator {
     section.message = null;
     section.code = null;
     section.failureId = null;
+    section.operation = operation;
     this.#activeSection = sectionId;
     this.#publish();
 
@@ -568,6 +585,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#publish();
       return { result, reloadFailed: false };
     } catch (error) {
@@ -651,6 +669,7 @@ export class DraftMutationCoordinator {
             && previous.message === section.message
             && previous.code === section.code
             && previous.failureId === section.failureId
+            && previous.operation === section.operation
             && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
@@ -663,6 +682,9 @@ export class DraftMutationCoordinator {
             message: section.message,
             code: section.code,
             failureId: section.failureId,
+            ...(section.operation == null
+              ? {}
+              : { operation: section.operation }),
             ...(section.dirtyOrigin === undefined
               ? {}
               : { dirtyOrigin: section.dirtyOrigin }),

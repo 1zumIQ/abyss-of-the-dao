@@ -48,3 +48,21 @@ export function assetPathError(path: string): string | null {
   }
   return null;
 }
+
+/**
+ * 生成不与既有资源冲突的规范路径：preferred 空闲则原样返回，
+ * 否则在文件主名后递增序号（assets/image-2.webp…）直到空闲。
+ */
+export function uniqueAssetPath(
+  existingPaths: readonly string[],
+  preferred: string = 'assets/image.webp',
+): string {
+  const taken = new Set(existingPaths);
+  if (!taken.has(preferred)) return preferred;
+  const extension = preferred.endsWith('.webp') ? '.webp' : '';
+  const stem = extension ? preferred.slice(0, -extension.length) : preferred;
+  for (let index = 2; ; index += 1) {
+    const candidate = `${stem}-${index}${extension}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}

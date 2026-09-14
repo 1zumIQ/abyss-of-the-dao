@@ -718,4 +718,51 @@ describe('DraftMutationCoordinator', () => {
       message: expect.stringContaining('操作已经完成'),
     });
   });
+
+  it('keeps a structural failure visible when a plain flush has nothing to save', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 3, value: { title: '旧标题' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+
+    await expect(coordinator.structural(
+      'basic',
+      async () => {
+        throw new WorkshopAuthoringApiError(409, 'ASSET_PATH_CONFLICT', 'path taken');
+      },
+      ['basic'],
+      'attach_image',
+    )).rejects.toMatchObject({ status: 409 });
+    expect(coordinator.read('basic')).toMatchObject({
+      state: 'error',
+      code: 'ASSET_PATH_CONFLICT',
+      operation: 'attach_image',
+    });
+
+    // 没有待保存内容时重新保存不能把这个失败伪装成已保存。
+    await expect(coordinator.flush('basic')).resolves.toBeUndefined();
+    expect(coordinator.read('basic')).toMatchObject({
+      state: 'error',
+      code: 'ASSET_PATH_CONFLICT',
+      operation: 'attach_image',
+    });
+  });
+
+  it('clears the recorded operation after a structural mutation succeeds', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: '旧标题' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+
+    await coordinator.structural(
+      'basic',
+      async (revision) => ({ revision: revision + 1 }),
+      ['basic'],
+      'attach_image',
+    );
+
+    const snapshot = coordinator.read('basic');
+    expect(snapshot.state).toBe('clean');
+    expect(snapshot.operation).toBeUndefined();
+  });
 });
