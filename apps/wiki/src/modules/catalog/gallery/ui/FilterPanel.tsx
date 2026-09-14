@@ -6,7 +6,7 @@ import { Separator } from '@daoyuan/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@daoyuan/ui/sheet';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
-import { type ReactNode, useId, useState, useEffect } from 'react';
+import { memo, type ReactNode, useId, useState, useEffect } from 'react';
 import {
   ArrowUpToLine,
   ChevronDown,
@@ -220,7 +220,10 @@ export function FilterPanel(props: FilterPanelProps) {
         </div>
 
         <div className="c-filter-panel__desktop c-scroll-region">
-          <FilterGroups {...props} idPrefix="desktop" />
+          <FilterGroups idPrefix="desktop" genders={props.genders} onGendersChange={props.onGendersChange}
+            worlds={props.worlds} onWorldsChange={props.onWorldsChange}
+            realms={props.realms} onRealmsChange={props.onRealmsChange}
+            affiliations={props.affiliations} onAffiliationsChange={props.onAffiliationsChange} />
         </div>
       </section>
 
@@ -346,7 +349,7 @@ export function GalleryFilterSheetFooter({
   );
 }
 
-function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
+const FilterGroups = memo(function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
   return (
     <div className="c-filter-panel__groups">
       <CheckboxGroup title="性别" values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
@@ -355,7 +358,7 @@ function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) 
       <AffiliationCheckboxGroup selected={props.affiliations} onChange={props.onAffiliationsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-affiliation`} />
     </div>
   );
-}
+});
 
 const SORT_OPTIONS = [
   {

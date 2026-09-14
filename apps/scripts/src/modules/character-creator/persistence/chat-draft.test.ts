@@ -34,7 +34,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(validateOpeningRandomState(pending.target.coreVersion, pending.values)).toEqual([]);
     expect(store.raw()).toBe(raw);
     store.save(restored);
-    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 2, data: restored });
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 3, data: restored });
     expect(createOpeningDraftStore(localStorage, target).load()).toEqual(restored);
   });
   it.each([undefined, null, 42, 'sha256:invalid'])('rejects an invalid shipped v1 hash (%s) before normalization', (cardManifestHash) => {
@@ -65,10 +65,10 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(store.load()).toEqual(data);
     expect(store.raw()).toBe(raw);
     store.save(data);
-    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 2, data });
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 3, data });
   });
   it('rejects a future envelope even with otherwise valid pending data', () => {
-    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 3 });
+    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 4 });
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
     expect(() => store.load()).toThrow('较新版本');
@@ -88,6 +88,13 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(restored.pending?.settingEntries[0]?.content).toContain('本聊天开局设定（人物事实）');
     expect(restored.pending?.firstText).toBe(data.pending!.firstText);
     expect(store.raw()).toBe(raw);
+  });
+  it('retains legacy MVU replacement semantics when v2 pending is saved by v3', () => {
+    const data = openingChatDraftCodec.decode(rawPendingV53).data;
+    const pending = { ...data.pending!, mvu: undefined };
+    const restored = openingChatDraftCodec.decode({ schemaVersion: 2, data: { ...data, pending } }).data;
+    expect(restored.pending?.mvu).toBeNull();
+    expect(openingChatDraftCodec.decode(openingChatDraftCodec.encode(restored)).data).toEqual(restored);
   });
   it('prevents a stale store from overwriting a concurrently updated draft', () => {
     const key = openingDraftKey(target);

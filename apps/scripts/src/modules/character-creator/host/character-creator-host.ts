@@ -9,6 +9,7 @@ import {
 } from '../persistence/contracts';
 import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/chat-draft';
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
+import { prepareOpeningMvu } from './mvu-update';
 import { createOpeningStatData, isUnstartedMvu } from './initial-state';
 import { createOpeningSettingEntries } from './opening-setting';
 import { convertLegacyOpeningSetting, convertLegacyOpeningWorldbook } from './legacy-worldbook';
@@ -26,11 +27,11 @@ function sameOpeningBaseline(a: OpeningCapture, b: OpeningCapture): boolean {
   return jsonEqual(a.target, b.target) && jsonEqual(a.message, b.message);
 }
 
-function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'>): void {
+function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'>, legacy = false): void {
   const message = capture.message;
   if (message.mes !== '[重塑仙缘]' || message.swipes?.[capture.target.swipeId] !== undefined
     && message.swipes[capture.target.swipeId] !== '[重塑仙缘]'
-    || message.extra?.[OPENING_OWNERSHIP_KEY] !== undefined || !isUnstartedMvu(messageValues(message))) {
+    || message.extra?.[OPENING_OWNERSHIP_KEY] !== undefined || legacy && !isUnstartedMvu(messageValues(message))) {
     throw new Error('无法证明此聊天尚未开局，请保留当前存档并新建聊天。');
   }
 }
@@ -39,7 +40,7 @@ function createCommittedMessage(pending: OpeningPending): OpeningMessage {
   const message = openingMessageSchema.parse(pending.baseline.message);
   const swipeId = pending.target.swipeId;
   const completion = openingCompletionCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName });
-  const data = jsonObjectSchema.parse({ ...messageValues(message), stat_data: createOpeningStatData(pending.values) });
+  const data = jsonObjectSchema.parse({ ...messageValues(message), stat_data: pending.mvu?.statData ?? createOpeningStatData(pending.values) });
   message.mes = pending.firstText;
   if (message.swipes) message.swipes[swipeId] = pending.firstText;
   message.variables ??= Array.from({ length: message.swipes?.length ?? swipeId + 1 }, () => ({}));
@@ -223,6 +224,8 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   };
   const finish = async (pending: OpeningPending, reload = true) => {
     save({ values: pending.values, step: currentDraft?.step ?? 4, pending: null });
+    try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? []); }
+    catch { console.warn('开局已保存；以下字段未写入 MVU：', pending.mvu?.skipped ?? []); }
     emit({ type: 'progress', message: reload ? '开局已保存，正在刷新聊天。' : '开局已保存，恢复记录已清理。' });
     operationGuard = null;
     if (!reload) return;
@@ -246,7 +249,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     const write = { pending, message: createCommittedMessage(pending) };
     operationGuard = { kind: 'committing', write };
     requireBaseline(write, server);
-    requireInitial({ target: pending.target, message: pending.baseline.message });
+    requireInitial({ target: pending.target, message: pending.baseline.message }, pending.mvu === null);
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new Error('待提交开局内容无法验证，请保留原文并更新创建器。');
     assertCurrent();
@@ -317,6 +320,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
           server = await bounded((signal) => adapter.readChat(baseline.target, signal));
         }
         if (!jsonEqual(server, baseline)) throw new Error('初始楼层与服务端记录不一致，开局已停止。请检查聊天后重试。');
+        const mvu = await bounded(() => prepareOpeningMvu(messageValues(baseline.message), frozen, adapter.validateMvu));
         const attemptId = uuidv4();
         const settingEntries = createOpeningSettingEntries(frozen);
         const settingText = settingEntries.map((entry) => entry.content).join('\n\n');
@@ -337,7 +341,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         if (textIssues.length) throw new Error(textIssues.join('；'));
         const pending = openingPendingSchema.parse({ attemptId, target: baseline.target,
           baseline: { message: baseline.message, worldbookName: baseline.worldbookName },
-          values: frozen, firstText, settingEntries, worldbookName: `道渊开局 · ${attemptId}` });
+          values: frozen, firstText, settingEntries, mvu, worldbookName: `道渊开局 · ${attemptId}` });
         // Generation and injection cleanup may have caused host events/saves.
         if (!sameOpeningBaseline(adapter.capture(), baseline)) throw new Error('准备开局时聊天发生了变化，本次开局已停止。请检查当前聊天后重试。');
         save({ values: frozen, step, pending });

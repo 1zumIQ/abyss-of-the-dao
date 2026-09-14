@@ -7,6 +7,8 @@ import {
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 import {
+  ArtifactDownloadStepError,
+  runArtifactDownloadStep,
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
@@ -117,9 +119,9 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
 
     let admission;
     try {
-      admission = await dependencies.limiter.admit(
+      admission = await runArtifactDownloadStep('limiter', () => dependencies.limiter.admit(
         authentication.principal.identifier,
-      );
+      ));
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
@@ -132,6 +134,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
           }),
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
+          errorProjection: error instanceof ArtifactDownloadStepError ? error.projection : undefined,
         }),
         request,
       );
@@ -179,7 +182,13 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
           ? 'preflight_private_artifact'
           : 'issue_private_artifact',
         (caught) => {
-          const outcome = projectWorkshopRegistryHttpError(caught);
+          const mapped = projectWorkshopRegistryHttpError(
+            caught instanceof ArtifactDownloadStepError ? caught.cause : caught,
+          );
+          const outcome = {
+            ...mapped,
+            errorProjection: caught instanceof ArtifactDownloadStepError ? caught.projection : undefined,
+          };
           if (outcome.status !== 503) return outcome;
           return {
             response: workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
@@ -188,6 +197,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
             }),
             status: 503,
             code: 'SERVICE_UNAVAILABLE',
+            errorProjection: outcome.errorProjection,
           };
         },
         request,

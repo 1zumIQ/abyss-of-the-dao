@@ -1,0 +1,21 @@
+@import "@daoyuan/ui/live-grid-reflow.css";
+
+/* Live CSS transitions can reverse from their current position on every click.
+ * The topbar remains a real, hit-testable element throughout the animation. */
+@media (width > 40rem) and (prefers-reduced-motion: no-preference) {
+  .c-directory {
+    transition:
+      grid-template-columns var(--grid-sidebar-motion),
+      column-gap var(--grid-sidebar-motion);
+  }
+
+  .c-directory-sidebar {
+    clip-path: inset(0 round 1.125rem);
+    transition: var(--grid-sidebar-transition);
+  }
+
+  .c-workshop-shell--sidebar-collapsed .c-directory-sidebar {
+    clip-path: inset(0 100% 0 0 round 1.125rem);
+    transition-delay: var(--grid-sidebar-hide-delay);
+  }
+}

@@ -56,6 +56,7 @@ export const sanitizedWorkshopErrorSchema: z.ZodType<SanitizedWorkshopError> =
     variableName: operationalLabelSchema.optional(),
     environment: operationalLabelSchema.optional(),
     trustDomain: operationalLabelSchema.optional(),
+    durationMs: z.number().int().nonnegative().optional(),
     providerStatus: z.number().int().min(100).max(599).optional(),
     retryable: z.boolean().optional(),
     invalidVariables: z.array(operationalLabelSchema).max(16).optional(),
@@ -71,6 +72,8 @@ export type SanitizedWorkshopError = Readonly<{
   variableName?: string;
   environment?: string;
   trustDomain?: string;
+  /** Elapsed time of the failed operation; absent in historical events. */
+  durationMs?: number;
   providerStatus?: number;
   retryable?: boolean;
   invalidVariables?: readonly string[];

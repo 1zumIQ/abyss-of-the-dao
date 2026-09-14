@@ -142,8 +142,11 @@ preparation 只清理 WDK 拥有的 ignored route tree 与互不兼容的 genera
 types，不改业务源码。
 
 平台图片也遵守该边界：Workshop UI 只依赖 `#workshop/image`，与 Wiki 共享
-`@daoyuan/ui/image` 的中性 contract 与 Next adapter；Vercel 使用原生 `next/image`，
-Cloudflare 由 vinext shim 接管同一入口，不复用 Wiki 私有 Catalog source endpoint。
+`@daoyuan/ui/image` 的中性 contract，由 `#workshop/provider/image` 选择实现。
+Vercel 保留原生 `next/image` 的图片优化；Cloudflare 复用 Wiki 已使用的
+`@daoyuan/ui/image/client` 适配器，等待新加载或缓存命中的图片完成解码后再清除占位图、
+通知消费者就绪，并忽略卸载或换图后的旧解码结果。Cloudflare 保持公开资源 URL 直出，
+不复用 Wiki 私有 Catalog source endpoint，也不在卡片中另设重绘或加载逻辑。
 
 部署 composition root 复用同一个严格 schema，不再维护第二套平台判断：
 

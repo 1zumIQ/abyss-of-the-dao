@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -606,6 +606,56 @@ describe('ModalEntryLayout', () => {
     });
     expect(content.scrollTop).toBe(92);
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
+  });
+
+  it('lets frame controls join the shared controls row on desktop while the summary keeps them on mobile', () => {
+    setViewportPreferences({ mobile: false });
+    const { unmount } = render(
+      <ModalEntryLayout
+        ariaLabel="桌面动作词条"
+        resetKey="desktop-actions-entry"
+        onRequestClose={() => undefined}
+        controls={({ isMobileViewport }) => (isMobileViewport ? null : (
+          <a href="/desktop-detail">详情链接</a>
+        ))}
+        summary={<h1>桌面动作词条</h1>}
+      >
+        <p>正文内容</p>
+      </ModalEntryLayout>,
+    );
+
+    const controls = document.querySelector('.c-modal-frame__controls');
+    expect(controls).not.toBeNull();
+    expect(within(controls as HTMLElement).getByRole('link', { name: '详情链接' }))
+      .toHaveAttribute('href', '/desktop-detail');
+
+    unmount();
+    setViewportPreferences({ mobile: true });
+    render(
+      <ModalEntryLayout
+        ariaLabel="移动动作词条"
+        resetKey="mobile-actions-entry"
+        onRequestClose={() => undefined}
+        media={mediaProp([{ url: 'https://assets.example/cover.webp' }])}
+        controls={({ isMobileViewport }) => (isMobileViewport ? null : (
+          <a href="/desktop-detail">详情链接</a>
+        ))}
+        summary={({ isMobileViewport }) => (
+          <>
+            <h1>移动动作词条</h1>
+            {isMobileViewport ? <a href="/mobile-detail">详情链接</a> : null}
+          </>
+        )}
+      >
+        <p>正文内容</p>
+      </ModalEntryLayout>,
+    );
+
+    const mobileSummary = screen.getByRole('heading', { name: '移动动作词条' }).parentElement;
+    expect(within(mobileSummary as HTMLElement).getByRole('link', { name: '详情链接' }))
+      .toHaveAttribute('href', '/mobile-detail');
+    expect(within(document.querySelector('.c-modal-frame__controls') as HTMLElement)
+      .queryByRole('link', { name: '详情链接' })).not.toBeInTheDocument();
   });
 
   // Active-image geometry and SSR space reservation are covered in the browser

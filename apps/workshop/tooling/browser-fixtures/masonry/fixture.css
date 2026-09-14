@@ -1,0 +1,5 @@
+:root { font-family: ui-sans-serif, system-ui, sans-serif; --workshop-header-block-size: 5rem; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+.c-directory { margin-block-start: 6rem; }
+.c-topbar { position: fixed; inset: 0.75rem 1rem auto; z-index: 20; }

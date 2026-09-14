@@ -33,6 +33,21 @@ type WorkshopModalImage = WorkshopModalSourceImage & Readonly<{
   label: string;
 }>;
 
+function WorkshopDetailAction({ detailHref }: { detailHref: string }) {
+  return (
+    <a
+      className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action`}
+      href={detailHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="在 Workshop 查看此版本（在新窗口打开）"
+      title="在 Workshop 查看此版本"
+    >
+      <ExternalLink aria-hidden="true" />
+    </a>
+  );
+}
+
 export type WorkshopEntryModalContentProps = Readonly<{
   asset: unknown;
   onRequestClose(): void;
@@ -83,6 +98,9 @@ export function WorkshopEntryModalContent({
       dialogClassName="c-workshop-modal"
       summaryClassName="c-workshop-modal__summary"
       mobileRevealInSummary
+      controls={({ isMobileViewport }) => (!isMobileViewport && detailHref ? (
+        <WorkshopDetailAction detailHref={detailHref} />
+      ) : null)}
       media={images.length > 0 ? {
         label: displayName,
         placement: data.entryType === 'worldbook' ? 'top' : 'side',
@@ -105,25 +123,16 @@ export function WorkshopEntryModalContent({
           </span>
         ),
       } : undefined}
-      summary={({ canRevealContent, revealContent }) => (
+      summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
           <header className="c-workshop-modal__header">
             <span className="c-workshop-modal__badge">{entryTypeLabel}</span>
             <h1 className="c-workshop-modal__title">{displayName}</h1>
             {renderHeaderMeta?.(data)}
-            {detailHref || canRevealContent ? (
+            {(detailHref && isMobileViewport) || canRevealContent ? (
               <span className="c-modal-entry__summary-actions">
-                {detailHref ? (
-                  <a
-                    className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-workshop-modal__detail-action`}
-                    href={detailHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="在 Workshop 查看此版本（在新窗口打开）"
-                    title="在 Workshop 查看此版本"
-                  >
-                    <ExternalLink aria-hidden="true" />
-                  </a>
+                {detailHref && isMobileViewport ? (
+                  <WorkshopDetailAction detailHref={detailHref} />
                 ) : null}
                 {canRevealContent ? (
                   <button

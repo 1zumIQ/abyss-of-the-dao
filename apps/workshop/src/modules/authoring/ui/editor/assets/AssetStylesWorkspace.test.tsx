@@ -46,6 +46,102 @@ const styles = {
   ],
 } satisfies WorkshopAuthoringStyleListV1;
 
+function assetDescriptor(input: Readonly<{
+  assetId: string;
+  label: string;
+  path: string;
+}>): WorkshopAuthoringAssetDescriptorV1 {
+  return {
+    assetId: input.assetId,
+    label: input.label,
+    path: input.path,
+    source: 'draft_private',
+    mimeType: 'image/webp',
+    width: 800,
+    height: 1200,
+    byteLength: 1024,
+    previewTarget: {
+      kind: 'draft_asset',
+      draftId,
+      assetId: input.assetId,
+      contentVersion: 'ab'.repeat(32),
+    },
+  };
+}
+
+const libraryAssets = {
+  draftId,
+  revision: 1,
+  assets: [
+    assetDescriptor({
+      assetId: 'asset_019f7920-0000-7000-8000-0000000000a1',
+      label: '角色主肖像',
+      path: 'assets/portrait.webp',
+    }),
+    assetDescriptor({
+      assetId: 'asset_019f7920-0000-7000-8000-0000000000a2',
+      label: '场景底图',
+      path: 'assets/scene.webp',
+    }),
+    assetDescriptor({
+      assetId: 'asset_019f7920-0000-7000-8000-0000000000a3',
+      label: '封面',
+      path: 'assets/cover.webp',
+    }),
+  ],
+} satisfies WorkshopAuthoringAssetsReadModelV1;
+
+describe('AssetStylesWorkspace asset library', () => {
+  it('renders every asset card with preview, actions, and stable focus ids', async () => {
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={libraryAssets} editable selectedStyle={null} styles={styles} />
+      </DraftEditorProvider>,
+    );
+    // AssetGallery 在微任务里激活窗口虚拟器;jsdom 无布局,激活后仍停在首屏静态栅格。
+    await act(async () => { await Promise.resolve(); });
+
+    expect(screen.getByText('角色主肖像')).toBeInTheDocument();
+    expect(screen.getByText('场景底图')).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: '角色主肖像' })).toHaveLength(1);
+    // 编辑导航依赖这些 DOM id 落焦,必须随布局重构保持稳定。
+    expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-0000000000a1')).not.toBeNull();
+    expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-0000000000a1-rename')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: '更改路径' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: '删除' })).toHaveLength(2);
+    expect(screen.getByText('在“基本信息”中管理封面')).toBeInTheDocument();
+  });
+
+  it('keeps the full library static when an editor focus target is present', async () => {
+    const manyAssets = {
+      draftId,
+      revision: 1,
+      assets: Array.from({ length: 15 }, (_, index) => assetDescriptor({
+        assetId: `asset_019f7920-0000-7000-8000-0000000000${(index + 16).toString(16).padStart(2, '0')}`,
+        label: `图片 ${index + 1}`,
+        path: `assets/image-${index + 1}.webp`,
+      })),
+    } satisfies WorkshopAuthoringAssetsReadModelV1;
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace
+          assets={manyAssets}
+          editable
+          selectedAssetId="asset_019f7920-0000-7000-8000-000000000017"
+          selectedStyle={null}
+          styles={styles}
+        />
+      </DraftEditorProvider>,
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    // 落焦目标在虚拟化模式下不会挂载(jsdom 中虚拟器不激活,静态回退只给首屏 12 张);
+    // 深链进入时必须全量渲染,保证任意位置的卡片都能在 DOM 中落焦。
+    expect(screen.getAllByRole('img')).toHaveLength(15);
+    expect(document.getElementById('authoring-asset-asset_019f7920-0000-7000-8000-000000000017')).not.toBeNull();
+  });
+});
+
 describe('AssetStylesWorkspace style ordering', () => {
   beforeEach(() => {
     api.reorderStyles.mockReset();
@@ -200,21 +296,28 @@ describe('AssetStylesWorkspace upload path handling', () => {
     });
   }
 
-  it('prefills the create path with the next free asset path', () => {
+  // AssetGallery 在微任务里激活窗口虚拟器，渲染后需要先冲刷，避免 setState 落在 act 之外。
+  async function flushGallery() {
+    await act(async () => { await Promise.resolve(); });
+  }
+
+  it('prefills the create path with the next free asset path', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={1}>
         <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
+    await flushGallery();
     expect(screen.getByRole('textbox', { name: '文件路径' })).toHaveValue('assets/image-2.webp');
   });
 
-  it('refuses to upload a path that is already taken', () => {
+  it('refuses to upload a path that is already taken', async () => {
     render(
       <DraftEditorProvider draftId={draftId} revision={1}>
         <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
+    await flushGallery();
     fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
       target: { value: '第二张' },
     });
@@ -250,6 +353,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
         <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
       </DraftEditorProvider>,
     );
+    await flushGallery();
     fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
       target: { value: '新图片' },
     });
@@ -277,6 +381,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
         <AutosaveStatus />
       </DraftEditorProvider>,
     );
+    await flushGallery();
     fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
       target: { value: '第二张' },
     });

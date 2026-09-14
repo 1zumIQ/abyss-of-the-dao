@@ -6,6 +6,8 @@ import {
   type ArtifactDownloadCapabilityResponseDataV1,
 } from '@/modules/registry/domain';
 
+import { runArtifactDownloadStep } from './artifact-download-diagnostics';
+
 import type {
   ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';
@@ -71,63 +73,62 @@ export function createArtifactDownloadService(options: Readonly<{
 }>): ArtifactDownloadService {
   const now = options.now ?? Date.now;
 
-  async function preflight(
+  async function checkFile(
     input: ArtifactDownloadServiceInput,
-  ): Promise<ArtifactDownloadPreflight> {
-    const admission = await options.loadAdmission(input);
-    const fact = await options.loadPrivateFact(input);
-    if (fact === null || !sameArtifact(admission, fact)) {
-      throw new ArtifactDownloadServiceError();
-    }
-    return Object.freeze({
-      packageId: admission.packageId,
-      version: admission.version,
-      artifact: admission.artifact,
-      signingKeyId: fact.signingKeyId,
-    });
-  }
-
-  return Object.freeze({
-    preflight,
-    async issue(input) {
+  ) {
+    return runArtifactDownloadStep('file-check', async () => {
       const admission = await options.loadAdmission(input);
       const fact = await options.loadPrivateFact(input);
       if (fact === null || !sameArtifact(admission, fact)) {
         throw new ArtifactDownloadServiceError();
       }
+      return fact;
+    });
+  }
 
-      const issuedAtMs = now();
-      if (!Number.isSafeInteger(issuedAtMs) || issuedAtMs < 0) {
-        throw new ArtifactDownloadServiceError();
-      }
-      // Keep the candidate URL in this stack frame only. Any count failure
-      // rejects before the capability Envelope is constructed.
-      const candidate = await options.signer({
-        pathname: fact.pathname,
-        issuedAtMs,
-      });
-      if (
-        Date.parse(candidate.validUntil)
-          !== issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS
-      ) {
-        throw new ArtifactDownloadServiceError();
-      }
-
-      await options.counts.record({
-        identifier: input.consumerIdentifier,
+  return Object.freeze({
+    async preflight(input) {
+      const fact = await checkFile(input);
+      return Object.freeze({
         packageId: fact.packageId,
         version: fact.version,
-        artifactSha256: fact.artifact.sha256,
-        now: new Date(issuedAtMs),
+        artifact: fact.artifact,
+        signingKeyId: fact.signingKeyId,
+      });
+    },
+    async issue(input) {
+      const artifact = await checkFile(input);
+
+      const { data, issuedAtMs } = await runArtifactDownloadStep('signing', async () => {
+        const issuedAtMs = now();
+        if (!Number.isSafeInteger(issuedAtMs) || issuedAtMs < 0) {
+          throw new ArtifactDownloadServiceError();
+        }
+        const candidate = await options.signer({
+          pathname: artifact.pathname,
+          issuedAtMs,
+        });
+        if (Date.parse(candidate.validUntil) !== issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS) {
+          throw new ArtifactDownloadServiceError();
+        }
+        const data = artifactDownloadCapabilityResponseDataSchemaV1.parse({
+          packageId: artifact.packageId,
+          version: artifact.version,
+          artifact: artifact.artifact,
+          signingKeyId: artifact.signingKeyId,
+          download: candidate,
+        });
+        return { data, issuedAtMs };
       });
 
-      const data = artifactDownloadCapabilityResponseDataSchemaV1.parse({
-        packageId: admission.packageId,
-        version: admission.version,
-        artifact: admission.artifact,
-        signingKeyId: fact.signingKeyId,
-        download: candidate,
-      });
+      await runArtifactDownloadStep('counting', () => options.counts.record({
+        identifier: input.consumerIdentifier,
+        packageId: artifact.packageId,
+        version: artifact.version,
+        artifactSha256: artifact.artifact.sha256,
+        now: new Date(issuedAtMs),
+      }));
+
       // Encode/decode once at the service boundary so only the current writer
       // shape can reach the HTTP adapter.
       return artifactDownloadCapabilityResponseCodec.decode(

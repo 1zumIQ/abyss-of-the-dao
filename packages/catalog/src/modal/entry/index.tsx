@@ -45,7 +45,12 @@ export type ModalEntryLayoutProps<Image extends ModalMediaImage = ModalMediaImag
   media?: ModalEntryMedia<Image>;
   /** Let the app summary own the mobile reveal action instead of rendering the shared scroll cue. */
   mobileRevealInSummary?: boolean;
-  controls?: ReactNode;
+  /**
+   * Frame chrome actions rendered beside close. The function form receives the
+   * shared viewport so persistent entry links can join the frame controls row
+   * on desktop while the summary header keeps them on mobile.
+   */
+  controls?: ReactNode | ((context: { isMobileViewport: boolean }) => ReactNode);
   beforeContent?: ReactNode;
   closeLabel?: string;
   closeIcon?: ReactNode;
@@ -59,6 +64,7 @@ export type ModalEntryLayoutProps<Image extends ModalMediaImage = ModalMediaImag
 export type ModalEntrySummaryActions = {
   canRevealContent: boolean;
   revealContent(): void;
+  isMobileViewport: boolean;
 };
 
 function joinClassNames(...values: Array<string | false | undefined>): string {
@@ -151,14 +157,18 @@ export function ModalEntryLayout<Image extends ModalMediaImage = ModalMediaImage
     ? summary({
         canRevealContent: isCoverViewport && phase === 'expanded',
         revealContent: collapse,
+        isMobileViewport,
       })
     : summary;
+  const controlsContent = typeof controls === 'function'
+    ? controls({ isMobileViewport })
+    : controls;
 
   return (
     <ModalFrame
       ariaLabel={ariaLabel}
       onRequestClose={onRequestClose}
-      controls={controls}
+      controls={controlsContent}
       beforeContent={beforeContent}
       closeLabel={closeLabel}
       closeIcon={closeIcon}
