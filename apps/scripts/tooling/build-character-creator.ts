@@ -60,13 +60,16 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="robots" content="noindex,nofollow"><title>重塑仙缘${debug ? ' · 本地演示' : ''}</title>
 <style>html,body{margin:0;padding:0;color:var(--foreground)}</style>
-${debug ? '<script src="./vue.runtime.global.prod.js"></script>' : ''}</head><body>
+${debug ? '<script src="./vue.runtime.global.prod.js"></script><script src="./zod.global.js"></script>' : ''}</head><body>
 <div id="daoyuan-character-creator" role="region" aria-label="重塑仙缘">正在载入开局创建器…</div>
 <script>(function(){
 var root=document.getElementById('daoyuan-character-creator');
 var runtime=globalThis.Vue;
 if(!runtime||typeof runtime.createApp!=='function'||typeof runtime.shallowRef!=='function'||!/^3\\.(?:[5-9]|[1-9]\\d)(?:\\.|$)/.test(runtime.version||'')){
 root.textContent='重塑仙缘需要酒馆助手提供 Vue 3.5 或更新的 Vue 3 runtime。请更新酒馆助手并检查内置第三方库是否加载完成。';return;}
+var zod=globalThis.z;
+if(!zod||typeof zod.object!=='function'||typeof zod.uuidv4!=='function'){
+root.textContent='重塑仙缘需要酒馆助手提供 zod v4 校验库。请更新酒馆助手并检查内置第三方库是否加载完成。';return;}
 function decode(value){return new TextDecoder().decode(Uint8Array.from(atob(value),function(c){return c.charCodeAt(0);}));}
 try{var style=document.createElement('style');style.textContent=decode('${styles}');document.head.appendChild(style);
 var script=document.createElement('script');script.textContent=decode('${payload}');document.body.appendChild(script);
@@ -105,7 +108,38 @@ var note=document.querySelector('.cc-global-note');if(note)note.textContent='本
 })();`;
 }
 
-/** Share identical version pools in the bundle without changing the generated JSON contract. */
+/**
+ * Share version pools in the bundle: one full base pool plus top-level key overrides for pools
+ * that drifted from it. Identical pools collapse to the base reference; a pool sharing no key
+ * with the base degenerates to a full copy, never worse than whole-pool deduplication.
+ */
+export function createOpeningDataModule(snapshots: Record<string, unknown>): string {
+  const groups = new Map<string, string[]>();
+  for (const [version, data] of Object.entries(snapshots)) {
+    const json = JSON.stringify(data);
+    const versions = groups.get(json) ?? [];
+    versions.push(version);
+    groups.set(json, versions);
+  }
+  const [baseJson, baseVersions] = [...groups.entries()].reduce((largest, group) => (group[1].length > largest[1].length ? group : largest));
+  const base: Record<string, unknown> = JSON.parse(baseJson) as Record<string, unknown>;
+  const declarations = [`const base=${baseJson};`];
+  const references = new Map<string, string>(baseVersions.map((version) => [version, 'base']));
+  let index = 0;
+  for (const [json, versions] of groups) {
+    if (json === baseJson) continue;
+    index += 1;
+    const pool = JSON.parse(json) as Record<string, unknown>;
+    const overrides = Object.fromEntries(Object.entries(pool).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key])));
+    const name = `overrides${index}`;
+    declarations.push(`const ${name}=${JSON.stringify(overrides)};`);
+    const reference = `{...base,...${name}}`;
+    for (const version of versions) references.set(version, reference);
+  }
+  const entries = [...references.entries()].map(([version, reference]) => `${JSON.stringify(version)}:${reference}`);
+  return `${declarations.join('\n')}\nexport default {${entries.join(',')}};`;
+}
+
 function openingDataPlugin(): Plugin {
   const entryPath = require.resolve('@daoyuan/catalog-data/opening');
   const moduleId = '\0character-creator-opening-data';
@@ -120,13 +154,25 @@ function openingDataPlugin(): Plugin {
       const snapshots = openingBuiltinSnapshotSchema.parse(JSON.parse(
         await fs.readFile(path.join(path.dirname(entryPath), 'builtin-data.json'), 'utf8'),
       ));
-      const pools = [...new Set(Object.values(snapshots).map((value) => JSON.stringify(value)))];
-      const versions = Object.entries(snapshots).map(([version, value]) => (
-        `${JSON.stringify(version)}:pool${pools.indexOf(JSON.stringify(value))}`
-      ));
-      return `${pools.map((value, index) => `const pool${index}=${value};`).join('\n')}\nexport default {${versions.join(',')}};`;
+      return createOpeningDataModule(snapshots);
     },
   };
+}
+
+/** The host exposes the zod module namespace as `z`; the shim reproduces that shape for local documents. */
+export async function buildZodGlobalShim(): Promise<string> {
+  const built = await build({
+    configFile: false, envDir: false, root: scriptsRoot, publicDir: false, logLevel: 'warn',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    build: {
+      write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true, sourcemap: false,
+      lib: { entry: path.join(scriptsRoot, 'tooling', 'zod-global-shim.ts'), name: 'DaoYuanZodShim', formats: ['iife'], fileName: 'zod-shim' },
+    },
+  });
+  const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) => ('output' in result ? result.output : []));
+  const chunks = outputs.filter((output) => output.type === 'chunk');
+  if (chunks.length !== 1 || !chunks[0]?.isEntry) throw new Error('zod shim must produce one IIFE');
+  return chunks[0].code;
 }
 
 export async function buildCharacterCreator(options: BuildCharacterCreatorOptions): Promise<CharacterCreatorBuildResult> {
@@ -143,7 +189,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,
       cssCodeSplit: false, sourcemap: false,
       lib: { entry: path.join(scriptsRoot, 'src/modules/character-creator/main.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
-      rolldownOptions: { external: ['vue'], output: { globals: { vue: 'Vue' } } },
+      rolldownOptions: { external: ['vue', 'zod'], output: { globals: { vue: 'Vue', zod: 'z' } } },
     },
   });
   const outputs = (Array.isArray(built) ? built : [built]).flatMap((result) => {
@@ -153,7 +199,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const chunks = outputs.filter((output) => output.type === 'chunk');
   const assets = outputs.filter((output) => output.type === 'asset');
   if (chunks.length !== 1 || !chunks[0]?.isEntry || chunks[0].dynamicImports.length
-    || chunks[0].imports.some((dependency) => dependency !== 'vue')
+    || chunks[0].imports.some((dependency) => dependency !== 'vue' && dependency !== 'zod')
     || assets.some((asset) => !asset.fileName.endsWith('.css'))) throw new Error('Character creator must produce one self-contained IIFE and CSS only');
   const javascript = chunks[0].code;
   const css = assets.map((asset) => typeof asset.source === 'string' ? asset.source : Buffer.from(asset.source).toString('utf8')).join('\n');
@@ -169,16 +215,19 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const includeDebug = options.includeDebug !== false;
   const debugHtmlPath = includeDebug ? path.join(outputDirectory, 'debug.html') : null;
   const runtimePath = includeDebug ? path.join(outputDirectory, 'vue.runtime.global.prod.js') : null;
+  const zodPath = includeDebug ? path.join(outputDirectory, 'zod.global.js') : null;
   const debugHtml = includeDebug ? createCharacterCreatorHtml(javascript, css, debugBoot(workshopOrigin), true) : null;
   const vueRuntime = includeDebug ? await fs.readFile(require.resolve('vue/dist/vue.runtime.global.prod.js')) : null;
+  const zodShim = includeDebug ? await buildZodGlobalShim() : null;
   await fs.mkdir(outputDirectory, { recursive: true });
   await fs.writeFile(regexPath, `${JSON.stringify(regex, null, 2)}\n`);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.iife.js'), javascript);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.css'), css);
-  await fs.writeFile(guidancePath, `# 重塑仙缘创建器本地产物\n\n此目录由当前源码生成，尚未发布、签名或取得 Workshop MOD 身份。\n\n- Regex 文件：character-creator.regex.json；在 Workshop 作者表单中按普通 Regex JSON 导入。\n- Regex ID：${CHARACTER_CREATOR_REGEX_ID}，区别于原版创建器；不修改源卡或已发布 CardManifest。\n- 依赖建议：组件 daoyuan.worldbook.core.mvu，精确范围 ${OPENING_CORE_VERSIONS.join(' || ')}。\n- 冲突建议：组件 daoyuan.character_creator；通过现有组件替换与安装预览处理。\n- Workshop 读取 origin：${workshopOrigin}。\n- 执行要求：消息 iframe 中酒馆助手提供 Vue 3.5+ 的 Vue 3 runtime 及 Tavern API。\n- Regex 内 HTML、CSS 和编译后 IIFE 全部内联；Base64 保留脚本结束标签、Markdown 围栏、Tavern 宏及替换分组的字面值，无运行时模板编译或远程创建器代码。\n- debug.html 只使用本地复制的 Vue runtime 与明确示例，不能写入 Tavern 或开始游戏。\n\n构建不发布 CDN，不创建 MOD 包身份或签名；安装和发布使用既有 Workshop 流程。\n`);
-  if (debugHtmlPath && debugHtml && runtimePath && vueRuntime) {
+  await fs.writeFile(guidancePath, `# 重塑仙缘创建器本地产物\n\n此目录由当前源码生成，尚未发布、签名或取得 Workshop MOD 身份。\n\n- Regex 文件：character-creator.regex.json；在 Workshop 作者表单中按普通 Regex JSON 导入。\n- Regex ID：${CHARACTER_CREATOR_REGEX_ID}，区别于原版创建器；不修改源卡或已发布 CardManifest。\n- 依赖建议：组件 daoyuan.worldbook.core.mvu，精确范围 ${OPENING_CORE_VERSIONS.join(' || ')}。\n- 冲突建议：组件 daoyuan.character_creator；通过现有组件替换与安装预览处理。\n- Workshop 读取 origin：${workshopOrigin}。\n- 执行要求：消息 iframe 中酒馆助手提供 Vue 3.5+ 的 Vue 3 runtime、内置 zod（v4，暴露为 \`z\` 全局）及 Tavern API。\n- Regex 内 HTML、CSS 和编译后 IIFE 全部内联；Base64 保留脚本结束标签、Markdown 围栏、Tavern 宏及替换分组的字面值，无运行时模板编译或远程创建器代码。\n- debug.html 只使用本地复制的 Vue runtime、zod 全局垫片与明确示例，不能写入 Tavern 或开始游戏。\n\n构建不发布 CDN，不创建 MOD 包身份或签名；安装和发布使用既有 Workshop 流程。\n`);
+  if (debugHtmlPath && debugHtml && runtimePath && zodPath && vueRuntime && zodShim) {
     await fs.writeFile(debugHtmlPath, debugHtml);
     await fs.writeFile(runtimePath, vueRuntime);
+    await fs.writeFile(zodPath, zodShim);
   }
   return { regex, javascript, css, outputDirectory, regexPath, debugHtmlPath, runtimePath, guidancePath };
 }
