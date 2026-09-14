@@ -1,14 +1,26 @@
 ---
 feature: workshop-asset-path-conflict-recovery
-status: in-progress
+status: delivered
 updated: 2026-09-14
 branch: preview-cf
-commits: pending
+commits: e90f763091fde5670e83c91d87c8cbef9a84b3dc..58ae7644274577e51cab0b8bd4b7d450b33172b2
 ---
 
 # Workshop Asset Path Conflict Recovery
 
 ## Report
+
+**What was built** — “图片与样式”的新增图片路径输入框现在惰性取用不重复的默认路径（`assets/image.webp` 被占用时自动改为 `assets/image-2.webp`…），每次创建上传成功后推进到下一个空闲路径；创建路径在上传前经过本地格式 + 冲突校验，冲突时行内报错、标记 `aria-invalid` 并禁用提交，不再白白创建上传任务。`ASSET_PATH_CONFLICT` 有专属可操作中文文案，并在上传前校验与服务端失败提示间共享同一措辞。
+
+协调器层面，`DraftMutationCoordinator` 的分区快照新增可选 `operation` 字段，`structural()` 接受操作名（图片工作区按服务端可观测词汇标注 `attach_image`、`rename_draft_asset`、`delete_draft_asset`），顶部保存失败弹窗据此显示真实操作而不是固定 `draft_save`。`#flushNow` 在没有待保存内容时不再把 `error` 分区重置为 `clean`，点击“重新保存”不会再把失败的图片挂载伪装成“已保存”；图片操作的真实恢复入口仍是“上传图片”控件（失败后已选文件保留、可重试）。服务端路径唯一性保护未改动。
+
+**Verification** — `pnpm --filter @daoyuan/workshop typecheck` PASS；`lint`（max-warnings=0）PASS；`test:unit` 580 文件 / 5022 测试 PASS；`test:workflow` 8 文件 / 9 测试 PASS；`test:workflow:cloudflare` 7 文件 / 41 测试 PASS；根 `pnpm validate:module-boundaries` PASS（4029 生产源）。提交时 husky `pre-commit` 的 `pnpm check:affected` 30 任务全部成功。未执行远程写入、部署或 push。
+
+**Journey log** —
+- 误诊风险：根因横跨三层（组件固定默认路径、通用 409 文案、`#flushNow` 无条件清错误状态），其中“重新保存→已保存”的假象完全由协调器状态清理造成；组件层校验只是减少触发频率。
+- `assets` 分区的 adapter.save 是 no-op（纯 structural 分区），因此“无事可存的 flush”过去会静默抹掉图片失败状态——保留 error 守卫是本次的关键修复。
+- 条目图片上传（`use-entry-image-upload.ts`）本就用 UUID 路径，无冲突问题；按规格 S3 未给其它 structural 调用方标注 operation，维持 `draft_save` 默认。
+- 复审残留 NOTE：`#reconcileUncertainStructural` 的 no-op 成功分支仍遗留 `code`/`failureId`/`operation`（前两者为既有行为），不可见于用户；复审 PASS 后按收敛原则不再改动不确定响应路径，留作后续卫生清理。
 
 ## [S1] Problem
 
@@ -83,18 +95,18 @@ commits: pending
 
 ## Tasks
 
-- [ ] T1: 协调器保留失败状态并记录操作名 — acceptance: 分区处于 `error` 且无待保存 generation 时，
+- [x] T1: 协调器保留失败状态并记录操作名 — acceptance: 分区处于 `error` 且无待保存 generation 时，
   `flush` 不改变 `state`/`message`/`code`/`failureId`；`structural(..., operation)` 失败后快照携带
   该 `operation`，成功后清除；`update()` 清理与新字段语义一致（covers: S2）
-- [ ] T2: 新增 `ASSET_PATH_CONFLICT` 作者文案 — acceptance: 包含该 code 的错误经
+- [x] T2: 新增 `ASSET_PATH_CONFLICT` 作者文案 — acceptance: 包含该 code 的错误经
   `presentWorkshopAuthoringFailure` 返回路径冲突专属可操作提示，不再落入通用 409 文案
   （covers: S2; depends: T1）
-- [ ] T3: 新增图片唯一默认路径与上传前校验 — acceptance: `uniqueAssetPath` 对空闲/冲突/连续占用
+- [x] T3: 新增图片唯一默认路径与上传前校验 — acceptance: `uniqueAssetPath` 对空闲/冲突/连续占用
   生成正确路径；工作区初始路径避开既有资源；创建上传成功后路径推进到下一个空闲路径；冲突或非法
   路径在点击前被禁用并显示错误，且不会调用 `uploadAndAttachImage`（covers: S2）
-- [ ] T4: 失败弹窗展示真实诊断操作名 — acceptance: `AutosaveStatus` 对带 operation 的分区失败显示
+- [x] T4: 失败弹窗展示真实诊断操作名 — acceptance: `AutosaveStatus` 对带 operation 的分区失败显示
   该操作名（如 `attach_image`），无 operation 时仍显示 `draft_save`（covers: S2; depends: T1）
-- [ ] T5: 定向验证 — acceptance: 相关 Vitest、Workshop typecheck、lint、affected checks 通过并记录
+- [x] T5: 定向验证 — acceptance: 相关 Vitest、Workshop typecheck、lint、affected checks 通过并记录
   结果；无远程写入（covers: S2; depends: T2, T3, T4）
-- [ ] T6: 独立审查与交付记录 — acceptance: fresh reviewer 复核规格符合性、正确性与代码一致性，
+- [x] T6: 独立审查与交付记录 — acceptance: fresh reviewer 复核规格符合性、正确性与代码一致性，
   无未解决 critical finding；本规格记录 reviewed range 与验证结果（covers: S2; depends: T5）
