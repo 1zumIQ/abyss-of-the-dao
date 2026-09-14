@@ -165,8 +165,11 @@ export function LoreModalShell({
       ) : null}
       contentClassName="c-lore-modal__content c-scroll-region"
       summaryClassName="c-lore-modal__summary"
+      controls={({ isMobileViewport }) => (!isMobileViewport && surfacePolicy.showWikiLink ? (
+        <EmbedWikiLink href={canonicalPath} />
+      ) : null)}
       media={media}
-      summary={({ canRevealContent, revealContent }) => (
+      summary={({ canRevealContent, revealContent, isMobileViewport }) => (
         <>
           <header className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
@@ -184,7 +187,7 @@ export function LoreModalShell({
             </div>
             {surfacePolicy.showWikiLink || canRevealContent ? (
               <span className="c-modal-entry__summary-actions">
-                {surfacePolicy.showWikiLink ? (
+                {surfacePolicy.showWikiLink && isMobileViewport ? (
                   <EmbedWikiLink href={canonicalPath} />
                 ) : null}
                 {canRevealContent ? (
