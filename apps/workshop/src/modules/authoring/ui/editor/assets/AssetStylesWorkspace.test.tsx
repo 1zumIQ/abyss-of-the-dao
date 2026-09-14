@@ -295,5 +295,9 @@ describe('AssetStylesWorkspace upload path handling', () => {
     });
     expect(screen.getAllByText(/已被草稿中的其他图片使用/).length).toBeGreaterThan(0);
     expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
+
+    // 失败详情展示真实操作名，便于反馈时对应服务端日志。
+    fireEvent.click(screen.getByRole('button', { name: '查看保存失败详情' }));
+    expect(screen.getByRole('dialog', { name: '保存未完成' })).toHaveTextContent('attach_image');
   });
 });
