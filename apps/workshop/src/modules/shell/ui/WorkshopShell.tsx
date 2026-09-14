@@ -2,9 +2,8 @@
 
 import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { flushSync } from 'react-dom';
-import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { cn } from '@daoyuan/ui/cn';
+import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
 import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
 import { WorkshopNoticeRegion } from './WorkshopNotice';
@@ -27,7 +26,7 @@ export function WorkshopShell({
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
   const workspace = ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
     .some((root) => pathname === root || pathname.startsWith(`${root}/`));
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
   const [leadingTarget, setLeadingTarget] = useState<HTMLDivElement | null>(null);
   return (
     <WorkshopHeaderLeadingContext.Provider value={leadingTarget}>
@@ -43,7 +42,7 @@ export function WorkshopShell({
       <WorkshopNavigationProgress><WorkshopMobileShell>
         <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}
-          onToggleSidebar={directory ? () => animateGridReflow(() => flushSync(() => setSidebarOpen((open) => !open))) : undefined} />
+          onToggleSidebar={directory ? () => setSidebarOpen((open) => !open) : undefined} />
         <main
           className="c-workshop-main"
           id="workshop-main-content"

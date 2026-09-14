@@ -2,7 +2,6 @@
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
@@ -43,7 +42,6 @@ import {
   reorderStyles,
   updateStyle,
 } from '../../api/assets';
-import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { ConfirmDialog, PromptDialog } from '../../components/confirm-dialog';
@@ -70,10 +68,12 @@ import {
   useDraftWebMcpStructuralAnchor,
 } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
-import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { useAuthoringFieldIssues, type AuthoringIssue } from '../AuthoringIssues';
 import { EditorBackButton } from '../EditorBackButton';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
 import { useDraftAssets } from '../use-draft-assets';
+import { AssetCard } from './AssetCard';
+import { AssetGallery } from './AssetGallery';
 import {
   WORKSHOP_IMAGE_ACCEPT,
   assetPathError,
@@ -86,13 +86,7 @@ import { ASSET_PATH_CONFLICT_MESSAGE } from '../../failures';
 
 type StyleListItem = WorkshopAuthoringStyleListV1['styles'][number];
 
-function assetPreviewPath(asset: WorkshopAuthoringAssetDescriptorV1): string {
-  return draftAssetPreviewPath(asset.previewTarget);
-}
-
-function assetSourceBadge(source: WorkshopAuthoringAssetDescriptorV1['source']): string {
-  return source === 'draft_private' ? '草稿新增' : '继承正式版';
-}
+const NO_ASSET_ISSUES: readonly AuthoringIssue[] = [];
 
 interface StyleEditorProps {
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
@@ -318,6 +312,14 @@ export function AssetStylesWorkspace({
       assetItems.some((asset) => asset.path === path) ? ASSET_PATH_CONFLICT_MESSAGE : null
     );
   }, [uploadMode, path, assetItems]);
+  const requestAssetRename = useCallback(
+    (asset: WorkshopAuthoringAssetDescriptorV1) => setRenameTarget(asset),
+    [],
+  );
+  const requestAssetDelete = useCallback(
+    (asset: WorkshopAuthoringAssetDescriptorV1) => setDeleteTarget(asset),
+    [],
+  );
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -745,53 +747,21 @@ export function AssetStylesWorkspace({
               <p className="c-empty__description">尚未上传图片。</p>
             </div>
           ) : (
-            <div className="c-assets-grid">
-              {assetItems.map((asset) => (
-                <article
-                  key={asset.assetId}
-                  id={`authoring-asset-${asset.assetId}`}
-                  className={`c-assets-card${selectedAssetId === asset.assetId ? ' is-selected' : ''}`}
-                  tabIndex={-1}
-                  aria-describedby={assetIssuesById.has(asset.assetId) ? `asset-issues-${asset.assetId}` : undefined}
-                >
-                  <div className="c-assets-card__preview">
-                    {/* Authenticated media should bypass Next's server-side image optimizer. */}
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={assetPreviewPath(asset)}
-                      alt={asset.label}
-                      width={asset.width}
-                      height={asset.height}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                  </div>
-                  <div className="c-assets-card__body">
-                    <div className="c-assets-card__label-row">
-                      <strong className="c-assets-card__label" id={`authoring-asset-${asset.assetId}-label`} tabIndex={-1}>{asset.label}</strong>
-                      <Badge variant="outline">{assetSourceBadge(asset.source)}</Badge>
-                    </div>
-                    <code className="c-assets-card__path">{asset.path}</code>
-                    <p className="c-assets-card__meta">{asset.width} × {asset.height} · {formatBytes(asset.byteLength)} · WebP</p>
-                  </div>
-                  <div className="c-assets-card__actions">
-                    {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
-                      <span className="c-assets-hint c-assets-card__hint">在“基本信息”中管理封面</span>
-                    ) : (
-                      <>
-                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>更改路径</Button>
-                        <Button type="button" size="xs" variant="ghost" className="c-assets-card__action--destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
-                      </>
-                    )}
-                  </div>
-                  {assetIssuesById.has(asset.assetId) ? (
-                    <ul id={`asset-issues-${asset.assetId}`} className="c-assets-issues">
-                      {(assetIssuesById.get(asset.assetId) ?? []).map((issue) => <li key={issue.id}>{issue.message}</li>)}
-                    </ul>
-                  ) : null}
-                </article>
-              ))}
-            </div>
+            <AssetGallery
+              assets={assetItems}
+              focusAssetId={selectedAssetId}
+              renderCard={(asset) => (
+                <AssetCard
+                  asset={asset}
+                  selected={selectedAssetId === asset.assetId}
+                  editable={editable}
+                  busy={pendingAction !== null}
+                  issues={assetIssuesById.get(asset.assetId) ?? NO_ASSET_ISSUES}
+                  onRename={requestAssetRename}
+                  onDelete={requestAssetDelete}
+                />
+              )}
+            />
           )}
         </div>
       </section>

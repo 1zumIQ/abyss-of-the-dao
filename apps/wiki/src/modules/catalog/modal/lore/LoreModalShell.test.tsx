@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
@@ -41,6 +41,25 @@ async function waitForPreferenceHydration() {
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(encodeVersionPreference('v51'));
   });
 }
+
+const originalMatchMedia = window.matchMedia;
+
+function useMobileViewport() {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query === '(max-width: 45rem)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    onchange: null,
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
+afterEach(() => {
+  window.matchMedia = originalMatchMedia;
+});
 
 function renderLoreShell(
   query = '',
@@ -226,7 +245,7 @@ describe('LoreModalShell managed media', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
-  it('keeps embed actions in the header while rendering one image without index controls', async () => {
+  it('aligns the embed wiki link with the frame controls while the reveal action stays in the header', async () => {
     renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
     await waitForPreferenceHydration();
 
@@ -235,18 +254,39 @@ describe('LoreModalShell managed media', () => {
     expect(screen.queryByRole('group', { name: '切换图片' })).not.toBeInTheDocument();
     const header = screen.getByRole('heading', { name: entry.title }).closest('header');
     expect(header).not.toBeNull();
-    const wikiLink = within(header!).getByRole('link', { name: '在道渊 WIKI 中打开' });
+    const controls = document.querySelector('.c-modal-frame__controls');
+    expect(controls).not.toBeNull();
+    const wikiLink = within(controls as HTMLElement).getByRole('link', { name: '在道渊 WIKI 中打开' });
     expect(wikiLink).toHaveAttribute(
       'href',
       '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
     );
+    expect(within(header!).queryByRole('link', { name: '在道渊 WIKI 中打开' }))
+      .not.toBeInTheDocument();
     const revealButton = within(header!).getByRole('button', { name: '展开词条正文' });
     const body = document.querySelector('.c-modal-entry__body');
     expect(body).toHaveAttribute('aria-hidden', 'true');
     fireEvent.click(revealButton);
     expect(body).not.toHaveAttribute('aria-hidden');
     expect(within(header!).queryByRole('button', { name: '展开词条正文' })).not.toBeInTheDocument();
-    expect(within(header!).getByRole('link', { name: '在道渊 WIKI 中打开' })).toBe(wikiLink);
+    expect(within(controls as HTMLElement).getByRole('link', { name: '在道渊 WIKI 中打开' })).toBe(wikiLink);
+  });
+
+  it('keeps the embed wiki link in the summary header on mobile viewports', async () => {
+    useMobileViewport();
+    renderLoreShell('', { ...entry, images: [managedImage(0)] }, 'embed');
+    await waitForPreferenceHydration();
+
+    const header = screen.getByRole('heading', { name: entry.title }).closest('header');
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute(
+      'href',
+      '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+    );
+    const controls = document.querySelector('.c-modal-frame__controls');
+    expect(controls).not.toBeNull();
+    expect(within(controls as HTMLElement).queryByRole('link', { name: '在道渊 WIKI 中打开' }))
+      .not.toBeInTheDocument();
   });
 
   it('projects every theme into one index-only image group', async () => {

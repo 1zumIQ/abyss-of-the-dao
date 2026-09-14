@@ -1574,13 +1574,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client',
   },
   {
-    id: 'workshop.local-preview.styles',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/local-preview.css',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/local-preview.css',
-    importPath: '@/modules/local-preview/ui/local-preview.css',
-    runtimeKind: 'browser-safe',
-  },
-  {
     id: 'workshop.content.domain',
     sourceRoot: 'apps/workshop/src/modules/content/domain',
     entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
@@ -1855,6 +1848,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/administration/ui/index.ts',
     importPath: '@/modules/administration/ui',
     additionalEntries: [
+      {
+        entryFile: 'apps/workshop/src/modules/administration/ui/administration.css',
+        importPath: '@/modules/administration/ui/administration.css',
+      },
       {
         entryFile:
           'apps/workshop/src/modules/administration/ui/administration-navigation.tsx',
@@ -2704,7 +2701,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/index.ts',
     importPath: '@/modules/registry/ui',
     additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/registry/ui/PackageCardMedia.tsx', importPath: '@/modules/registry/ui/PackageCardMedia' },
       { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
       {
         entryFile:
@@ -2775,6 +2771,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/registry/ui/client/index.ts',
     importPath: '@/modules/registry/ui/client',
     additionalEntries: [
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/client/VirtualizedPackageMasonry.tsx',
+        importPath: '@/modules/registry/ui/client/VirtualizedPackageMasonry',
+      },
       { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
       {
         entryFile:
@@ -3454,7 +3454,7 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/image/client',
     entryFile: 'apps/workshop/src/platform/image/client/index.ts',
     importPath: '#workshop/image',
-    runtimeKind: 'browser-safe',
+    runtimeKind: 'client',
   },
   {
     id: 'workshop.image.components',
@@ -3718,6 +3718,11 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/platform/providers/client/index.ts',
     importPath: '@/platform/providers/client',
     additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/client/cloudflare/image.ts',
+        importPath: '#workshop/provider/image',
+      },
       {
         entryFile:
           'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
@@ -4025,13 +4030,17 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'workshop.shell.ui', to: 'ui.search-mode' },
   { from: 'ui.topbar', to: 'ui.cn' },
   { from: 'ui.topbar', to: 'ui.grid-reflow' },
+  { from: 'ui.sidebar-state', to: 'ui.grid-reflow' },
+  { from: 'ui.live-grid-reflow', to: 'ui.grid-reflow' },
   { from: 'catalog.gallery.client', to: 'ui.topbar' },
-  { from: 'catalog.gallery.client', to: 'ui.grid-reflow' },
+  { from: 'catalog.gallery.client', to: 'ui.sidebar-state' },
   { from: 'catalog.gallery.client', to: 'ui.page-scroll-progress' },
   { from: 'catalog.gallery.ui', to: 'ui.grid-reflow' },
+  { from: 'catalog.gallery.ui', to: 'ui.live-grid-reflow' },
   { from: 'workshop.registry.ui.client', to: 'ui.grid-reflow' },
+  { from: 'workshop.registry.ui.client', to: 'ui.live-grid-reflow' },
   { from: 'workshop.registry.ui.client', to: 'ui.page-scroll-progress' },
-  { from: 'workshop.shell.ui', to: 'ui.grid-reflow' },
+  { from: 'workshop.shell.ui', to: 'ui.sidebar-state' },
   { from: 'workshop.shell.ui', to: 'ui.topbar' },
   { from: 'workshop.registry.ui.client', to: 'ui.toggle-group' },
   { from: 'catalog.preferences.domain', to: 'catalog.versioning' },
@@ -4872,14 +4881,17 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.cn' },
   { from: 'workshop.authoring.ui', to: 'ui.field' },
   { from: 'workshop.authoring.ui', to: 'ui.feedback' },
+  { from: 'workshop.authoring.ui', to: 'ui.grid-reflow' },
   { from: 'workshop.authoring.ui', to: 'ui.input' },
   { from: 'workshop.authoring.ui', to: 'ui.input-group' },
+  { from: 'workshop.authoring.ui', to: 'ui.live-grid-reflow' },
   { from: 'workshop.authoring.ui', to: 'ui.markdown' },
   { from: 'workshop.authoring.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.authoring.ui', to: 'ui.native-select' },
   { from: 'workshop.authoring.ui', to: 'ui.select' },
   { from: 'workshop.authoring.ui', to: 'ui.separator' },
   { from: 'workshop.authoring.ui', to: 'ui.textarea' },
+  { from: 'workshop.authoring.ui', to: 'ui.window-virtualizer' },
   {
     from: 'workshop.authoring.ui',
     to: 'catalog.modal.embed.protocol',
@@ -5143,7 +5155,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.ui', to: 'ui.markdown' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.ui.client' },
-  { from: 'workshop.registry.ui', to: 'workshop.image.client' },
   { from: 'workshop.registry.ui', to: 'workshop.shell.static-ui' },
   {
     from: 'workshop.registry.ui.client',
@@ -5160,6 +5171,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui.client', to: 'catalog.modal.portrait-controls' },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
   { from: 'workshop.registry.ui.client', to: 'ui.dialog' },
+  { from: 'workshop.registry.ui.client', to: 'ui.button' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },
   { from: 'workshop.registry.ui.client', to: 'ui.window-virtualizer' },
   { from: 'workshop.registry.ui.client', to: 'workshop.client-data' },
@@ -5302,9 +5314,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   },
   { from: 'workshop.dymod.server', to: 'workshop.providers.server' },
   { from: 'workshop.image.client', to: 'ui.image' },
-  { from: 'workshop.image.client', to: 'ui.image-next' },
+  { from: 'workshop.image.client', to: 'workshop.providers.client' },
   { from: 'workshop.image.components', to: 'ui.image-components' },
   { from: 'workshop.image.components', to: 'workshop.image.client' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.image.client' },
   { from: 'workshop.dymod.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
   {
@@ -5317,6 +5330,8 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
     to: 'workshop.local-preview.resolver-wasm',
   },
   { from: 'workshop.providers.client', to: 'workshop.local-preview.worker' },
+  { from: 'workshop.providers.client', to: 'ui.image-client' },
+  { from: 'workshop.providers.client', to: 'ui.image-next' },
   { from: 'workshop.providers.server', to: 'workshop.access.server' },
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },
@@ -5565,7 +5580,6 @@ const schemaEntryFamilySourceIds = [
   'workshop.authoring.ui',
   'workshop.authoring.styles',
   'workshop.client-data',
-  'workshop.local-preview.styles',
   'workshop.content.domain',
   'workshop.content.server',
   'workshop.content-diff.domain',

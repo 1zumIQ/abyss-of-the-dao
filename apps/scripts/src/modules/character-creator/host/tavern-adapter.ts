@@ -5,6 +5,7 @@ import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/wor
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { postTavernJson } from '@/modules/workshop/tavern/shared/persistence-http';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
+import type { OpeningMvuCommand } from './mvu-update';
 import { openingMemoryJsonSchema } from './memory-json';
 
 const functionSchema = z.custom<(...args: unknown[]) => unknown>((value) => typeof value === 'function');
@@ -154,6 +155,17 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       preset_name: 'in_use', generation_id: attemptId, overrides: { chat_history: { prompts: [] } },
       user_input: userInput, injects: [{ position: 'in_chat', depth: 0, role: 'system', content: setting, should_scan: false }],
     })),
+    validateMvu: async (variables: z.infer<typeof jsonObjectSchema>, commands: OpeningMvuCommand[]): Promise<void> => {
+      // registerMvuSchema owns this native command-validation phase. It mutates
+      // the supplied copy and removes accepted commands; no listener means no acceptance.
+      await functionSchema.parse(frame.eventEmit).call(frameWindow, 'mag_command_parsed_for_zod', variables, commands);
+    },
+    notifySkippedMvu: (skipped: string[]): void => {
+      if (!skipped.length) return;
+      const toast = z.object({ warning: functionSchema }).parse(source.toastr);
+      toast.warning.call(source.toastr, skipped.join('\n'), '部分开局字段未写入 MVU；完整设定已保留在开局说明书',
+        { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
+    },
     stopGeneration: (attemptId: string) => { helper('stopGenerationById', attemptId); },
     createEmptyWorldbook: async (name: string): Promise<void> => {
       if (await helper('createWorldbook', name, []) !== true) throw new Error('目标世界书已经存在，请换一本书重试。');

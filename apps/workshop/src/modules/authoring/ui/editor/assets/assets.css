@@ -153,18 +153,68 @@
   justify-self: start;
 }
 
-/* ---- 资源库 ---- */
-.c-assets-grid {
+/* ---- 资源库(瀑布流;列宽/列数由 JS 读取下方的自定义属性) ---- */
+.c-assets-gallery {
+  --assets-card-min: 13;
+
+  min-width: 0;
+  column-gap: var(--space-3);
+}
+
+.c-assets-gallery__canvas {
+  position: relative;
+  width: 100%;
+}
+
+.c-assets-gallery__item {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--masonry-item-width);
+  transform: translate(var(--masonry-item-x), var(--masonry-item-y));
+  transform-origin: top left;
+}
+
+/* 虚拟器激活前的首屏静态栅格,列算法与虚拟模式保持一致。 */
+.c-assets-gallery__static {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--assets-card-min) * 1rem)), 1fr));
+  align-items: start;
   gap: var(--space-3);
 }
 
+.c-assets-gallery__static-item {
+  min-width: 0;
+}
+
 .c-assets-card {
+  position: relative;
   overflow: hidden;
+  min-width: 0;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel-soft);
+  transition: var(--content-card-transition);
+}
+
+@media (width > 40rem) {
+  .c-assets-card {
+    border-color: var(--border-content-card);
+    box-shadow: var(--shadow-surface);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-assets-card:is(:hover, :has(:focus-visible)) {
+    border-color: var(--border-content-card-hover);
+    background-color: var(--content-card-hover-bg);
+    transform: var(--content-card-hover-transform);
+  }
+}
+
+@media (width > 40rem) and (hover: hover) and (pointer: fine) {
+  .c-assets-card:is(:hover, :has(:focus-visible)) {
+    box-shadow: var(--shadow-surface-hover);
+  }
 }
 
 .c-assets-card.is-selected,
@@ -174,10 +224,11 @@
   outline-offset: 0.125rem;
 }
 
+/* 预览块高度由卡片内联 aspect-ratio(图片原始纵横比)决定。 */
 .c-assets-card__preview {
   display: grid;
-  aspect-ratio: 4 / 3;
   place-items: center;
+  overflow: hidden;
   background:
     linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%),
     linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%);
@@ -188,7 +239,12 @@
 .c-assets-card__preview img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  transition: transform 300ms ease;
+}
+
+.c-assets-card:hover .c-assets-card__preview img {
+  transform: scale(1.04);
 }
 
 .c-assets-card__body {
@@ -505,8 +561,18 @@
   }
 }
 
-/* ---- 移动端(<40rem):排序图标保留较大的触控目标 ---- */
+/* ---- 移动端(<40rem):排序图标保留较大的触控目标;图片库固定两列 ---- */
 @media (max-width: 40rem) {
+  .c-assets-gallery {
+    --assets-gallery-columns: 2;
+    column-gap: var(--space-2);
+  }
+
+  .c-assets-gallery__static {
+    grid-template-columns: repeat(var(--assets-gallery-columns), minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
   .c-assets-style-item__controls [data-slot="button"] {
     min-width: 2.75rem;
     min-height: 2.75rem;

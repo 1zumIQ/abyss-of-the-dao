@@ -36,29 +36,55 @@ describe('directory entry search', () => {
 
   beforeEach(() => { matchesEntries.mockReset(); });
 
-  it('bounds reads, isolates failures, and retries without dropping matches or progress', async () => {
-    let fail = true;
+  it('automatically searches the entire scope and retries all failures once without dropping matches', async () => {
+    const failing = new Set([1, 2, 3, 4, 6].map(index => items[index].packageId));
     matchesEntries.mockImplementation(async (id: string) => {
-      if (id === items[1].packageId && fail) throw new Error('Unavailable');
-      return id === items[0].packageId || id === items[5].packageId || id === items[1].packageId;
+      if (failing.has(id)) throw new Error('Unavailable');
+      return [items[0].packageId, items[1].packageId, items[5].packageId].includes(id);
     });
     const view = renderHook(() => useDirectoryEntrySearch(items, 'needle'));
-    expect(view.result.current.items.map((item) => item.packageId)).toEqual([items[9].packageId]);
-    await waitFor(() => expect(view.result.current.checked).toBe(4));
-    expect(matchesEntries).toHaveBeenCalledTimes(4);
-    expect(view.result.current.failed).toBe(1);
-    act(() => view.result.current.continueSearch());
-    await waitFor(() => expect(view.result.current.checked).toBe(8));
-    const previousMatches = view.result.current.items.map((item) => item.packageId);
-    fail = false;
+    expect(view.result.current.items.map(item => item.packageId)).toEqual([items[9].packageId]);
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(view.result.current.checked).toBe(9);
+    expect(view.result.current.remaining).toBe(0);
+    expect(view.result.current.failed).toBe(5);
+    const previousMatches = view.result.current.items;
+
+    failing.clear();
+    failing.add(items[1].packageId);
     act(() => view.result.current.retry());
-    expect(view.result.current.items.map((item) => item.packageId)).toEqual(previousMatches);
+    expect(view.result.current.items).toEqual(previousMatches);
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(view.result.current.failed).toBe(1);
+    expect(view.result.current.checked).toBe(9);
+
+    failing.clear();
+    act(() => view.result.current.retry());
     await waitFor(() => expect(view.result.current.failed).toBe(0));
-    expect(view.result.current.checked).toBe(8);
-    expect(view.result.current.remaining).toBe(1);
-    expect(view.result.current.items.map((item) => item.packageId)).toEqual([
+    expect(view.result.current.loading).toBe(false);
+    expect(view.result.current.items.map(item => item.packageId)).toEqual([
       items[0].packageId, items[1].packageId, items[5].packageId, items[9].packageId,
     ]);
+  });
+
+  it('keeps at most two reads in flight and publishes matches as progress advances', async () => {
+    let active = 0;
+    let maximum = 0;
+    const pending: (() => void)[] = [];
+    matchesEntries.mockImplementation(() => {
+      active++;
+      maximum = Math.max(maximum, active);
+      return new Promise<boolean>(resolve => pending.push(() => { active--; resolve(true); }));
+    });
+    const view = renderHook(() => useDirectoryEntrySearch(items, 'needle'));
+    for (const checked of [2, 4, 6, 8, 9]) {
+      await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+      await act(async () => { pending.splice(0).forEach(complete => complete()); });
+      await waitFor(() => expect(view.result.current.checked).toBe(checked));
+      expect(view.result.current.items).toHaveLength(checked + 1);
+    }
+    expect(maximum).toBe(2);
+    expect(view.result.current.loading).toBe(false);
   });
 
   it('aborts superseded searches and ignores late matches', async () => {

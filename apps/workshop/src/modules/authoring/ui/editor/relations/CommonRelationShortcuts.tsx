@@ -48,7 +48,7 @@ function CommonRelationShortcut({
   const blocked = !editable || added || opposite;
   const disabled = blocked || loading || !!search.error || !version;
   const descriptionId = `relation-shortcut-${item.targetId}-description`;
-  const range = item.kind === 'conflicts' ? '*' : version;
+  const range = item.kind === 'conflicts' ? '*' : `^${version}`;
   const status = added ? '已添加'
     : opposite ? `已在${oppositeKind === 'dependencies' ? '依赖' : '冲突'}中`
       : !editable ? '只读'

@@ -19,7 +19,8 @@ import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useDirectoryCollection } from './use-directory-collection';
-import { useDirectoryEntrySearch, DirectoryEntrySearchStatus } from './use-directory-entry-search';
+import { useDirectoryEntrySearch } from './use-directory-entry-search';
+import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
 
 export function ConsumerDirectoryPage({
   actionSlots,
@@ -88,8 +89,8 @@ export function ConsumerDirectoryPage({
         </div>
       ) : (
       <>
-      <DirectoryEntrySearchStatus search={entrySearch} />
       <ConsumerPackageDirectory
+        status={<DirectoryEntrySearchStatus search={entrySearch} />}
         items={visibleItems}
         sortable
         sort={sort}

@@ -2,13 +2,15 @@
 
 import { Suspense, useState, type FormEventHandler } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
+import Form from 'next/form';
+import type { Route } from 'next';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode, type DirectorySearchMode } from './use-directory-search-mode';
 
 function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', searchMode, onSearchModeChange }: Readonly<{
   searchMode?: DirectorySearchMode;
   onSearchModeChange?(mode: DirectorySearchMode): void;
-  action?: string;
+  action?: Route;
   value?: string;
   type?: string | null;
   tag?: string | null;
@@ -17,19 +19,19 @@ function SearchForm({ value = '', type, tag, onSubmit, action = '/workshop', sea
   const [localMode, setLocalMode] = useState<DirectorySearchMode>('brief');
   const mode = searchMode ?? localMode;
   return (
-    <form action={action} role="search" className="c-topbar__search" onSubmit={onSubmit}>
+    <Form action={action} prefetch={false} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={DIRECTORY_SEARCH_MODES} />
       <input key={value} type="search" name="query" maxLength={256}
         aria-label="搜索公开内容" placeholder={mode === 'brief' ? '搜索标题、简介或作者' : '搜索标题、简介、作者及条目'} defaultValue={value} />
       <input type="hidden" name="searchMode" value={mode} />
       {type ? <input type="hidden" name="type" value={type} /> : null}
       {tag ? <input type="hidden" name="tag" value={tag} /> : null}
-    </form>
+    </Form>
   );
 }
 
 /** The directory owns decoding; the header only edits its public URL keys. */
-function DirectorySearch({ action }: { action: string }) {
+function DirectorySearch({ action }: { action: Route }) {
   const { searchMode, setSearchMode } = useDirectorySearchMode();
   const [query, setQuery] = useQueryStates({
     query: parseAsString,
@@ -47,7 +49,7 @@ function DirectorySearch({ action }: { action: string }) {
   );
 }
 
-export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: string }) {
+export function WorkshopHeaderSearch({ directory, action = '/workshop' }: { directory: boolean; action?: Route }) {
   return directory
     ? <Suspense fallback={<SearchForm action={action} />}><DirectorySearch action={action} /></Suspense>
     : <SearchForm />;

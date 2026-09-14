@@ -193,3 +193,19 @@
   .page { width: calc(100% - 2rem); }
   .workspace { gap: 0.75rem; }
 }
+
+/* Loading and ready states share the viewport and projection geometry. */
+.loadingTitle {
+  inline-size: 6rem;
+  block-size: 1.75rem;
+}
+
+.loadingActions {
+  inline-size: min(18rem, 45%);
+  block-size: 2rem;
+}
+
+.loadingPanel {
+  flex: 1;
+  min-block-size: 18rem;
+}

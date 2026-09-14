@@ -87,9 +87,10 @@ Native `convertCharacterBook`, `saveWorldInfo`, `selectCharacterById`, and
 `openCharacterChat` are used only for isolated fixture preparation. MVU
 initialization can populate the disabled source `[initvar]` entry: both source
 cards specify encounter cooldown 20, and the shared ZOD clamps it to 15 after
-registration. The creator recognizes both exact original initial shapes, as well
-as the reset default 0, while rejecting progressed data and other cooldowns.
-The creator's submitted clean initial state uses the reset default 0.
+registration. New openings preserve that current state, including the encounter cooldown.
+Same-path character updates are validated on copies through the native MVU Zod
+command phase. Historical v1/v2 pending still uses the original default-state
+check and replacement algorithm.
 
 A missing Workshop server at the chosen origin produces the creator's recoverable
 directory failure state. It does not establish catalog authorization acceptance;

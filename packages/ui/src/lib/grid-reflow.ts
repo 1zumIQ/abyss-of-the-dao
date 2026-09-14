@@ -1,8 +1,29 @@
 let activeTransition: ViewTransition | undefined;
+let liveReflows = 0;
+const layoutPreparers = new Set<() => void>();
+
+/** Keep layout-driven scroll changes from hiding navigation during live motion. */
+export function holdGridReflow(): () => void {
+  liveReflows += 1;
+  document.documentElement.classList.add('is-grid-reflow');
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    liveReflows -= 1;
+    if (!isGridReflowActive()) document.documentElement.classList.remove('is-grid-reflow');
+  };
+}
+
+/** Virtual layouts must commit their measurements before the new snapshot. */
+export function registerGridReflowLayout(prepare: () => void): () => void {
+  layoutPreparers.add(prepare);
+  return () => { layoutPreparers.delete(prepare); };
+}
 
 /** Layout-driven scroll corrections are not user scroll intent. */
 export function isGridReflowActive(): boolean {
-  return activeTransition !== undefined;
+  return activeTransition !== undefined || liveReflows > 0;
 }
 
 /** Stable CSS identifiers let cards retain their identity across regrouped rows. */
@@ -11,6 +32,10 @@ export function gridItemTransitionName(scope: string, key: string): string {
 }
 
 function settleLayout(): Promise<void> {
+  if (layoutPreparers.size > 0) {
+    for (const prepare of layoutPreparers) prepare();
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
     // ResizeObserver-driven virtualizers need a layout frame before the new snapshot.
     const timeout = window.setTimeout(resolve, 100);
@@ -43,6 +68,6 @@ export function animateGridReflow(update: () => void): void {
   void transition.finished.finally(() => {
     if (activeTransition !== transition) return;
     activeTransition = undefined;
-    document.documentElement.classList.remove('is-grid-reflow');
+    if (!isGridReflowActive()) document.documentElement.classList.remove('is-grid-reflow');
   }).catch(() => undefined);
 }
