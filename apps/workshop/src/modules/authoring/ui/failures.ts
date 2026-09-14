@@ -68,6 +68,8 @@ export class WorkshopAuthoringValidationError extends Error {
 }
 
 /** Converts authoring transport failures into safe, actionable UI copy. */
+export const ASSET_PATH_CONFLICT_MESSAGE = '该文件路径已被草稿中的其他图片使用，请更换文件路径后重新上传，或改用“替换已有图片”。';
+
 export function presentWorkshopAuthoringFailure(
   error: unknown,
   fallback = '草稿操作未完成。',
@@ -115,6 +117,8 @@ export function presentWorkshopAuthoringFailure(
       return '图片处理未完成，请稍后重试。';
     case 'NORMALIZATION_PROVIDER_UNAVAILABLE':
       return '图片处理服务暂时不可用，请稍后重新上传。';
+    case 'ASSET_PATH_CONFLICT':
+      return ASSET_PATH_CONFLICT_MESSAGE;
   }
   switch (error.status) {
     case 401:

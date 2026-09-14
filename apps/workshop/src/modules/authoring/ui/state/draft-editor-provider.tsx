@@ -781,6 +781,7 @@ export type DraftSectionController<Value> = Readonly<{
   structural: (
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds?: readonly string[],
+    operation?: string,
   ) => Promise<void>;
 }>;
 
@@ -848,10 +849,12 @@ export function useDraftSection<Value>(
   const structural = useCallback((
     mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
     reloadSectionIds?: readonly string[],
+    operation?: string,
   ) => coordinator.structural(
       sectionId,
       mutate,
       reloadSectionIds,
+      operation,
     ), [coordinator, sectionId]);
 
   return useMemo(() => Object.freeze({

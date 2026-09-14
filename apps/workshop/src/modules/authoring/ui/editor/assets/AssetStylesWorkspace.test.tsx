@@ -4,21 +4,26 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  WorkshopAuthoringAssetDescriptorV1,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringStyleListV1,
 } from '@/modules/authoring/domain';
 
+import { WorkshopAuthoringApiError } from '../../api/request';
 import { DraftEditorProvider } from '../../state';
+import { AutosaveStatus } from '../AutosaveStatus';
 import { AssetStylesWorkspace } from './AssetStylesWorkspace';
 
 const api = vi.hoisted(() => ({
   reorderStyles: vi.fn(),
   uploadAndAttachImage: vi.fn(),
+  getAssets: vi.fn(),
 }));
 
 vi.mock('../../api/assets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/assets')>()),
   reorderStyles: api.reorderStyles,
+  getAssets: api.getAssets,
 }));
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: api.uploadAndAttachImage,
@@ -106,6 +111,11 @@ describe('AssetStylesWorkspace style ordering', () => {
 
 
 describe('AssetStylesWorkspace upload feedback', () => {
+  beforeEach(() => {
+    api.uploadAndAttachImage.mockReset();
+    api.getAssets.mockReset();
+  });
+
   it.each(['success', 'failure'] as const)('keeps upload feedback on the button until %s', async (outcome) => {
     let reportProgress: ((percentage: number) => void) | undefined;
     let resolveUpload!: (value: { attached: { revision: number } }) => void;
@@ -153,5 +163,137 @@ describe('AssetStylesWorkspace upload feedback', () => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
       expect(upload).toBeEnabled();
     }
+  });
+});
+
+describe('AssetStylesWorkspace upload path handling', () => {
+  const existingAsset = {
+    assetId: '019f7920-0000-7000-8000-0000000000a1',
+    label: '既有图片',
+    path: 'assets/image.webp',
+    source: 'draft_private',
+    mimeType: 'image/webp',
+    width: 8,
+    height: 8,
+    byteLength: 128,
+    previewTarget: {
+      kind: 'draft_asset',
+      draftId,
+      assetId: '019f7920-0000-7000-8000-0000000000a1',
+      contentVersion: 'a'.repeat(64),
+    },
+  } satisfies WorkshopAuthoringAssetDescriptorV1;
+  const occupiedAssets = {
+    draftId,
+    revision: 1,
+    assets: [existingAsset],
+  } satisfies WorkshopAuthoringAssetsReadModelV1;
+
+  beforeEach(() => {
+    api.uploadAndAttachImage.mockReset();
+    api.getAssets.mockReset();
+  });
+
+  function dropImage() {
+    fireEvent.drop(screen.getByRole('button', { name: '选择、拖拽或粘贴图片' }), {
+      dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
+    });
+  }
+
+  it('prefills the create path with the next free asset path', () => {
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
+      </DraftEditorProvider>,
+    );
+    expect(screen.getByRole('textbox', { name: '文件路径' })).toHaveValue('assets/image-2.webp');
+  });
+
+  it('refuses to upload a path that is already taken', () => {
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
+      </DraftEditorProvider>,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+      target: { value: '第二张' },
+    });
+    const pathInput = screen.getByRole('textbox', { name: '文件路径' });
+    fireEvent.change(pathInput, { target: { value: 'assets/image.webp' } });
+
+    expect(pathInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('已被草稿中的其他图片使用');
+    dropImage();
+    expect(screen.getByRole('button', { name: '上传图片' })).toBeDisabled();
+    expect(api.uploadAndAttachImage).not.toHaveBeenCalled();
+  });
+
+  it('advances the create path after a successful upload', async () => {
+    api.uploadAndAttachImage.mockResolvedValue({ attached: { revision: 2 } });
+    api.getAssets.mockResolvedValue({
+      draftId,
+      revision: 2,
+      assets: [{
+        ...existingAsset,
+        assetId: '019f7920-0000-7000-8000-0000000000b2',
+        label: '新图片',
+        previewTarget: {
+          kind: 'draft_asset',
+          draftId,
+          assetId: '019f7920-0000-7000-8000-0000000000b2',
+          contentVersion: 'b'.repeat(64),
+        },
+      }],
+    });
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={assets} editable selectedStyle={null} styles={styles} />
+      </DraftEditorProvider>,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+      target: { value: '新图片' },
+    });
+    dropImage();
+    fireEvent.click(screen.getByRole('button', { name: '上传图片' }));
+
+    await screen.findByText('图片已上传。');
+    expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
+      operation: { kind: 'create', label: '新图片', path: 'assets/image.webp' },
+    }));
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: '文件路径' })).toHaveValue('assets/image-2.webp');
+    });
+  });
+
+  it('keeps an attach failure visible instead of clearing it on retry-save', async () => {
+    api.uploadAndAttachImage.mockRejectedValue(new WorkshopAuthoringApiError(
+      409,
+      'ASSET_PATH_CONFLICT',
+      'The Workshop asset path is already in use',
+    ));
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={occupiedAssets} editable selectedStyle={null} styles={styles} />
+        <AutosaveStatus />
+      </DraftEditorProvider>,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '图片名称' }), {
+      target: { value: '第二张' },
+    });
+    dropImage();
+    fireEvent.click(screen.getByRole('button', { name: '上传图片' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/已被草稿中的其他图片使用/).length).toBeGreaterThan(0);
+    });
+    const retrySave = screen.getByRole('button', { name: '保存失败，点击重试' });
+    fireEvent.click(retrySave);
+
+    // 普通重新保存不能把这个失败伪装成已保存，也不会重试图片上传。
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '保存失败，点击重试' })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/已被草稿中的其他图片使用/).length).toBeGreaterThan(0);
+    expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
   });
 });
