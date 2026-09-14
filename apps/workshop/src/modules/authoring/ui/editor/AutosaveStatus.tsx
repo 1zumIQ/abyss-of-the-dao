@@ -146,7 +146,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation="draft_save" />
+            <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation={failure?.operation ?? 'draft_save'} />
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
             <WorkshopModalClose asChild><Button variant="outline">{currentState === 'conflict' ? '返回草稿' : '继续编辑'}</Button></WorkshopModalClose>

@@ -80,7 +80,9 @@ import {
   formatBytes,
   pickImageFile,
   styleNameError,
+  uniqueAssetPath,
 } from './asset-files';
+import { ASSET_PATH_CONFLICT_MESSAGE } from '../../failures';
 
 type StyleListItem = WorkshopAuthoringStyleListV1['styles'][number];
 
@@ -272,7 +274,9 @@ export function AssetStylesWorkspace({
   const [uploadMode, setUploadMode] = useState<'create' | 'replace'>('create');
   const [replacementAssetId, setReplacementAssetId] = useState('');
   const [label, setLabel] = useState('');
-  const [path, setPath] = useState('assets/image.webp');
+  const [path, setPath] = useState(() => uniqueAssetPath(
+    assets.assets.map((asset) => asset.path),
+  ));
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -302,6 +306,12 @@ export function AssetStylesWorkspace({
     }
     return grouped;
   }, [assetIssues]);
+  const pathError = useMemo(() => {
+    if (uploadMode !== 'create') return null;
+    return assetPathError(path) ?? (
+      assetItems.some((asset) => asset.path === path) ? ASSET_PATH_CONFLICT_MESSAGE : null
+    );
+  }, [uploadMode, path, assetItems]);
   const requestAssetRename = useCallback(
     (asset: WorkshopAuthoringAssetDescriptorV1) => setRenameTarget(asset),
     [],
@@ -368,7 +378,7 @@ export function AssetStylesWorkspace({
   }
 
   async function attachImage() {
-    if (!file || pendingAction) return;
+    if (!file || pendingAction || pathError) return;
     setPendingAction('upload');
     setUploadOutcome(null);
     setProgress(0);
@@ -384,12 +394,18 @@ export function AssetStylesWorkspace({
           onProgress: setProgress,
         });
         return { revision: outcome.attached.revision };
-      });
+      }, undefined, 'attach_image');
       setUploadOutcome({ kind: 'ok', text: '图片已上传。' });
       setFile(null);
       // 重置 DOM 中的 file input，否则再次选择同一文件不会触发 change。
       if (fileInputRef.current) fileInputRef.current.value = '';
       setProgress(null);
+      if (uploadMode === 'create') {
+        // 连续添加图片时给出下一个空闲路径，避免沿用刚被占用的路径。
+        setPath(uniqueAssetPath(
+          assetController.snapshot.value.map((asset) => asset.path),
+        ));
+      }
     } catch (error) {
       setUploadOutcome({
         kind: 'error',
@@ -416,6 +432,7 @@ export function AssetStylesWorkspace({
           path: nextPath,
         }),
         ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
+        'rename_draft_asset',
       );
       setRenameTarget(null);
     } catch (error) {
@@ -439,6 +456,7 @@ export function AssetStylesWorkspace({
           expectedRevision,
         }),
         ['assets', ...(loadedStyle ? [`style:${loadedStyle.path}`] : [])],
+        'delete_draft_asset',
       );
       setDeleteTarget(null);
     } catch (error) {
@@ -580,7 +598,7 @@ export function AssetStylesWorkspace({
   }
 
   const uploadReady = Boolean(
-    file && (uploadMode === 'create' ? label && path : replacementAssetId),
+    file && (uploadMode === 'create' ? label && path && !pathError : replacementAssetId),
   );
 
   return (
@@ -621,7 +639,20 @@ export function AssetStylesWorkspace({
                 </div>
                 <div className="c-assets-upload__field">
                   <span className="c-assets-upload__label" id="asset-upload-path-label">文件路径</span>
-                  <Input aria-labelledby="asset-upload-path-label" value={path} disabled={!editable} placeholder="assets/image.webp" onChange={(event) => setPath(event.currentTarget.value)} />
+                  <Input
+                    aria-labelledby="asset-upload-path-label"
+                    value={path}
+                    disabled={!editable}
+                    placeholder="assets/image.webp"
+                    aria-invalid={pathError ? true : undefined}
+                    aria-describedby={pathError ? 'asset-upload-path-error' : undefined}
+                    onChange={(event) => setPath(event.currentTarget.value)}
+                  />
+                  {pathError ? (
+                    <p className="c-assets-upload__field-error" id="asset-upload-path-error" role="alert">
+                      {pathError}
+                    </p>
+                  ) : null}
                 </div>
               </>
             ) : (

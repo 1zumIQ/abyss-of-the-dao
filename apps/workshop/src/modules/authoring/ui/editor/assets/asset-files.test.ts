@@ -5,6 +5,7 @@ import {
   formatBytes,
   pickImageFile,
   styleNameError,
+  uniqueAssetPath,
 } from './asset-files';
 
 function fakeFile(type: string, name = 'image'): File {
@@ -73,5 +74,19 @@ describe('formatBytes', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(2048)).toBe('2.0 KiB');
     expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MiB');
+  });
+});
+
+describe('uniqueAssetPath', () => {
+  it('returns the preferred path when it is free', () => {
+    expect(uniqueAssetPath([])).toBe('assets/image.webp');
+    expect(uniqueAssetPath(['assets/portrait.webp'])).toBe('assets/image.webp');
+    expect(uniqueAssetPath([], 'assets/pack/banner.webp')).toBe('assets/pack/banner.webp');
+  });
+
+  it('increments the stem until the path is free', () => {
+    expect(uniqueAssetPath(['assets/image.webp'])).toBe('assets/image-2.webp');
+    expect(uniqueAssetPath(['assets/image.webp', 'assets/image-2.webp'])).toBe('assets/image-3.webp');
+    expect(uniqueAssetPath(['assets/pack/banner.webp'], 'assets/pack/banner.webp')).toBe('assets/pack/banner-2.webp');
   });
 });
