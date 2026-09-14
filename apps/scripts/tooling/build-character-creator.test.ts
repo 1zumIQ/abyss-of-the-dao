@@ -6,11 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { fireEvent, within } from '@testing-library/react';
+import { createRequire } from 'node:module';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import {
-  buildCharacterCreator, characterCreatorRegexSchema, createCharacterCreatorHtml,
+  buildCharacterCreator, characterCreatorRegexSchema, createCharacterCreatorHtml, createOpeningDataModule,
   CHARACTER_CREATOR_REGEX_ID, type CharacterCreatorBuildResult,
 } from './build-character-creator';
+
+const require = createRequire(import.meta.url);
 
 function prepareBrowser(window: JSDOM['window']) {
   Object.defineProperty(window, 'TextDecoder', { value: TextDecoder });
@@ -81,6 +84,7 @@ describe('self-contained character creator Regex build', () => {
       runScripts: 'dangerously', beforeParse(window) {
         prepareBrowser(window);
         Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
+        Object.defineProperty(window, 'z', { value: { object() {}, uuidv4() {} } });
       },
     });
     try {
@@ -96,6 +100,39 @@ describe('self-contained character creator Regex build', () => {
     const dom = new JSDOM(createCharacterCreatorHtml('throw new Error("must not execute")', 'body{}', ''), { runScripts: 'dangerously' });
     try { expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('请更新酒馆助手'); }
     finally { dom.window.close(); }
+  });
+
+  it('shows an actionable message before loading the implementation when host zod is absent', () => {
+    const dom = new JSDOM(createCharacterCreatorHtml('throw new Error("must not execute")', 'body{}', ''), {
+      runScripts: 'dangerously',
+      beforeParse(window) {
+        Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
+      },
+    });
+    try { expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('zod'); }
+    finally { dom.window.close(); }
+  });
+
+  it('round-trips every core version through the shared-pool opening data module', async () => {
+    const entryPath = require.resolve('@daoyuan/catalog-data/opening');
+    const raw: unknown = JSON.parse(await fs.readFile(path.join(path.dirname(entryPath), 'builtin-data.json'), 'utf8'));
+    const source = createOpeningDataModule(raw as Record<string, unknown>);
+    // Evaluate the generated ESM body without a bundler: declarations plus a returned default export.
+    const snapshot = new Function(`${source.replace('export default', 'return')}`)() as unknown;
+    expect(snapshot).toEqual(raw);
+  });
+
+  it('shrinks near-identical version pools into one full pool plus key overrides', () => {
+    const shared = { a: [1, 2], b: 'x', c: { deep: true } };
+    const source = createOpeningDataModule({
+      v1: shared, v2: shared,
+      v3: { a: [1, 3], b: 'x', c: { deep: true } },
+    });
+    expect(source).toContain('const base=');
+    expect(source).toContain('overrides1=');
+    expect(source).not.toContain('pool1=');
+    const snapshot = new Function(`${source.replace('export default', 'return')}`)() as typeof shared & { v3: typeof shared };
+    expect(snapshot.v3).toEqual({ a: [1, 3], b: 'x', c: { deep: true } });
   });
 
   it('requires an explicit origin and refuses public materialization while the Scripts zone is disabled', async () => {

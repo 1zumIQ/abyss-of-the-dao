@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildCharacterCreator } from '../../tooling/build-character-creator';
+import { buildCharacterCreator, buildZodGlobalShim } from '../../tooling/build-character-creator';
 
 let server: Server | undefined;
 let outputDirectory: string | undefined;
@@ -17,7 +17,8 @@ test.beforeAll(async () => {
     workshopOrigin: 'https://workshop.example', outputDirectory, includeDebug: false,
   });
   const runtime = await readFile(createRequire(import.meta.url).resolve('vue/dist/vue.runtime.global.prod.js'));
-  // Only the host identity/event boundary is supplied. Vue, the directory
+  const zodShim = await buildZodGlobalShim();
+  // Only the host identity/event boundary is supplied. Vue, zod, the directory
   // client, draft codecs, storage and production bootstrap all remain real.
   const identity = {
     characterId: 0,
@@ -32,12 +33,12 @@ test.beforeAll(async () => {
     window.SillyTavern = { getContext: () => context };
     window.getCurrentMessageId = () => 0;`;
   const html = built.regex.replaceString.slice('```html\n'.length, -'\n```'.length)
-    .replace('<head>', '<head><script src="/vue.js"></script><script src="/host.js"></script>');
+    .replace('<head>', '<head><script src="/vue.js"></script><script src="/zod.js"></script><script src="/host.js"></script>');
   server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store');
-    if (request.url === '/vue.js' || request.url === '/host.js') {
+    if (request.url === '/vue.js' || request.url === '/zod.js' || request.url === '/host.js') {
       response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-      response.end(request.url === '/vue.js' ? runtime : host);
+      response.end(request.url === '/vue.js' ? runtime : request.url === '/zod.js' ? zodShim : host);
     } else if (request.url === '/') {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       response.end(html);
