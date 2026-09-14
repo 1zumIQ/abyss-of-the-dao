@@ -304,6 +304,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#activeSection = sectionId;
       this.#publish();
       try {
@@ -434,6 +435,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       delete section.dirtyOrigin;
     }
     this.#publish();
@@ -466,6 +468,7 @@ export class DraftMutationCoordinator {
       section.message = null;
       section.code = null;
       section.failureId = null;
+      section.operation = null;
       this.#publish();
       return true;
     } catch (error) {
