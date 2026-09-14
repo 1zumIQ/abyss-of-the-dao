@@ -94,6 +94,13 @@
   font-size: var(--text-xs);
 }
 
+.c-assets-upload__field-error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
 .c-assets-drop {
   display: grid;
   justify-items: center;
