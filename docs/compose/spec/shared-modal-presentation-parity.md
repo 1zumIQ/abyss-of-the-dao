@@ -1,7 +1,7 @@
 ---
 feature: shared-modal-presentation-parity
 status: delivered
-updated: 2026-09-11
+updated: 2026-09-14
 branch: codex/modal-wiki-layout-baseline
 commits: c81750ad12c328756ae4c0fc793e87c7993d4b8c..f7d1af78124a9c1de30b67eb6ce4f938a55a9408
 ---
@@ -145,12 +145,16 @@ Catalog modal styles 提取当前 Wiki character 的圆形 action chrome（尺�
 - 四类 modal 的 action hitbox、视觉皮肤和排布由同一 owner 提供；不新增 stateful `ModalChrome`
   wrapper、多态按钮 DSL，app 只保留 action-specific 内容与业务状态。
 - Frame 绝对 controls 只承载 close 与真正属于 modal chrome 的全局动作。Workshop 的“在 Workshop
-  查看此版本”属于 entry 业务动作，沿用同一个无状态 action class，但由 Workshop header 与
-  badge/title 同行组合；不得为此新增第二个 controls 容器或把 close 移入业务 header。
-- Wiki Lore 的“在道渊 WIKI 中打开”同样属于词条业务动作，不再占用 Frame 绝对 controls；它与
-  `revealContent` 动作由 Lore header 的无状态 summary-action 布局组在 badge/title 同行的 inline end
-  组合。两者同时存在时保持 Wiki link → 展开动作的稳定顺序，只有一个动作时仍靠右；Frame controls
-  继续只承载 close。该布局组只负责 flex 排布，不引入 React 组件、controls slot 或状态 owner。
+  查看此版本”属于 entry 业务动作，沿用同一个无状态 action class。2026-09-14 修订：原实现把该
+  动作固定放在 Workshop header 与 badge/title 同行，落在桌面端 controls 预留带（4.25rem）下方，
+  与 inset 1rem 的 close 垂直错位；现改为经 `ModalEntryLayout` 的 `controls` slot 由共享 45rem
+  viewport 分两轨——桌面端与 close 同轨道渲染、逐像素对齐，移动端仍由 header 与 badge/title 同行
+  组合。不得为此新增第二个 controls 容器或把 close 移入业务 header。
+- Wiki Lore 的“在道渊 WIKI 中打开”同样属于词条业务动作，按同一 viewport 两轨规则：桌面端随
+  Frame 绝对 controls 渲染，`revealContent` 动作属于 cover 相位控制，仍由 Lore header 的无状态
+  summary-action 布局组在 badge/title 同行的 inline end 组合。移动端两者都留在 summary-action
+  布局组，同时存在时保持 Wiki link → 展开动作的稳定顺序，只有一个动作时仍靠右；Frame controls
+  在移动端继续只承载 close。该布局组只负责 flex 排布，不引入 React 组件、controls slot 或状态 owner。
 - `revealContent` 使用 Catalog action chrome 的共享强调态 modifier，呈现金色反色背景并保留同一
   hover/focus/active/disabled 语义；Wiki Lore 与 Workshop Worldbook 共用该 modifier，不复制两份
   app-local 强调皮肤，也不增加 stateful action wrapper 或按钮 DSL。

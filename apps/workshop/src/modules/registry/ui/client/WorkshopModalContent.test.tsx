@@ -102,8 +102,12 @@ describe('WorkshopModalContent', () => {
     const detailLink = screen.getByRole('link', { name: /在 Workshop 查看此版本/ });
     const header = screen.getByRole('heading', { name: '云海访客' }).closest('header');
     expect(header).not.toBeNull();
-    expect(within(header!).getByRole('link', { name: /在 Workshop 查看此版本/ }))
+    const controls = document.querySelector('.c-modal-frame__controls');
+    expect(controls).not.toBeNull();
+    expect(within(controls as HTMLElement).getByRole('link', { name: /在 Workshop 查看此版本/ }))
       .toBe(detailLink);
+    expect(within(header!).queryByRole('link', { name: /在 Workshop 查看此版本/ }))
+      .not.toBeInTheDocument();
     expect(detailLink).toHaveAttribute(
       'href',
       '/workshop/packages/dlc%3Adaoyuan.cloud_guest/releases/1.2.0',
@@ -116,6 +120,25 @@ describe('WorkshopModalContent', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
     expect(postEmbedClose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the detail link in the summary header on mobile viewports', () => {
+    useMobileViewport();
+    render(
+      <WorkshopModalContent
+        asset={asset('character')}
+        detailHref="/workshop/packages/dlc%3Adaoyuan.cloud_guest/releases/1.2.0"
+      />,
+    );
+
+    const header = screen.getByRole('heading', { name: '云海访客' }).closest('header');
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole('link', { name: /在 Workshop 查看此版本/ }))
+      .toHaveAttribute('href', '/workshop/packages/dlc%3Adaoyuan.cloud_guest/releases/1.2.0');
+    const controls = document.querySelector('.c-modal-frame__controls');
+    expect(controls).not.toBeNull();
+    expect(within(controls as HTMLElement).queryByRole('link', { name: /在 Workshop 查看此版本/ }))
+      .not.toBeInTheDocument();
   });
 
   it('projects character themes into shared semantic portrait controls', () => {
