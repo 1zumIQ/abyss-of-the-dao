@@ -412,7 +412,7 @@ Workers Builds Production project 与 trigger 尚未连接，见
 
 详细动机、取舍、实施范围与验收规则见
 [`2026-07-28-route-owned-app-router-boundaries.md`](../decisions/2026-07-28-route-owned-app-router-boundaries.md)
-（状态：Frozen，决策基线已冻结、尚未实施）。
+（状态：Frozen；首个实施切片与回归门禁自 2026-07-28 起已落地，持续切片中）。
 
 - `page.tsx` 与 `layout.tsx` 默认保持 Server Component，负责 route params、
   metadata、服务端读取与路由级策略；只有需要 hooks、浏览器 API 或交互状态的

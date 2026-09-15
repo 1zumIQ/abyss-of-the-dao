@@ -1,12 +1,15 @@
 ---
 feature: workshop-preview-repair-removal-recovery
-status: designed
-updated: 2026-08-23
+status: superseded
+updated: 2026-09-15
 branch: preview-cf
-commits: 2f1acbdf5892f28b08f6fdd2eab3701b7cad7f80..2f1acbdf5892f28b08f6fdd2eab3701b7cad7f80
 ---
 
 # Workshop 自动处理与卸载恢复链路
+
+> 状态注记（2026-09-15）：本文未实施的交付由
+> [`workshop-tavern-missing-entry-recovery.md`](./workshop-tavern-missing-entry-recovery.md)
+> 接管（status: delivered，2026-09-11）。本文保留为设计历史。
 
 ## Report
 

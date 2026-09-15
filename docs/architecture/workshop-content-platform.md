@@ -6,7 +6,7 @@
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-08-14
+> 最近更新：2026-09-15
 >
 > 适用范围：Workshop、共享登录会话、DaoYuan 角色卡组件、本地配置预览、DLC/MOD 创作、版本与依赖解析、审核、Blob 资源、`.dymod` 发布物
 >
@@ -269,7 +269,7 @@ WorkshopPublisherStatus
 - 内容哈希只能帮助判断官方原样或用户已修改，不能因为正文变化就改变 core 版本归属。
 - Workshop 不安装或升级角色卡，也不把 5.1 的 CardComponent 或临时方案迁移成 5.2；5.1 与 5.2 是两个独立本地解析上下文。
 - 角色卡本身不为 Workshop 增加版本字段或 metadata。Manifest 识别规则和受支持名称/别名来自构建期事实，现场不得动态生成未知 core 版本。
-- 当前 Wiki 版本键 `v49`、`v50`、`v51`、`v52` 在 Workshop 边界对应 `4.9.0`、`5.0.0`、`5.1.0`、`5.2.0`；Wiki 现有 URL 和版本键不改变。
+- 当前 Wiki 版本键 `v49`–`v54` 在 Workshop 边界对应 `4.9.0`、`5.0.0`、`5.1.0`、`5.2.0`、`5.3.0`、`5.4.2`（以 `packages/catalog/src/versioning/definitions.ts` 登记为准）；Wiki 现有 URL 和版本键不改变。
 - 如果未来某个内置组件可以独立下载和升级，它应提升为 DLC，而不是继续作为独立版本的 `CardComponent`。
 
 概念结构：
@@ -933,7 +933,7 @@ type EntryOrdering = {
 
 这些数据跟随 DaoYuan 角色卡源数据构建，并通过显式 workspace export 提供给 Workshop。不得把官方映射改成只能在生产数据库中手工维护的隐藏状态。
 
-V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、两个 MVU 专项组件，以及 `daoyuan.聚宝乾坤`、`daoyuan.桃花灼灼`；其它内置内容不得在运行时自动拆分新组件。
+V1 的官方组件清单与登记边界以 [`workshop-card-components.md`](./workshop-card-components.md) 的 D21 为准（最多十五个组件，含 `daoyuan.core`、基础兜底、MVU/修真/机缘专项、创作器与 Realm/Encounter 组件）；其它内置内容不得在运行时自动拆分新组件。
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 

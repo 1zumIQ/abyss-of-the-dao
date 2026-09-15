@@ -11,6 +11,12 @@
 
 审查基于当前提交 `95e73f91`；全程只读，工作区保持干净。
 
+> 历史快照说明（2026-09-15）：文中绝对源码路径指向 2026-08-13 数据库 rebaseline
+> 之前的 checkout，部分被引用的文件与 migration 已在后续迁移中删除或移动；整改
+> 结论以本节收口映射表与
+> [`../architecture/workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md)
+> 为准。
+
 ## 2026-07-28 整改结果
 
 本节是下方历史审查发现的状态映射；实现契约、精确命令与完整证据由

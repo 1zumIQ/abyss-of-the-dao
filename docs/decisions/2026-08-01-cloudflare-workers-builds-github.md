@@ -1,8 +1,12 @@
 # ADR：Cloudflare 线路采用 Workers Builds 与 GitHub 集成
 
-> 状态：Accepted / Frozen（远端尚未执行）
+> 状态：Accepted / Frozen（Preview 已连接，Production 未配置；实施证据持续补充）
 >
 > 日期：2026-08-01
+>
+> 实施证据（2026-08-14）：Wiki/Workshop Preview Workers Builds projects 已连接 `dev-cf`；
+> Production Workers Builds projects 与 `main-cf` triggers 尚未配置。当前事实以
+> [`../architecture/project-structure.md`](../architecture/project-structure.md) 为准。
 >
 > 冻结日期：2026-08-01。后续只允许补充实施证据和无语义勘误；任何发布行为、权限边界或
 > 分支模型变更必须新建 ADR。
