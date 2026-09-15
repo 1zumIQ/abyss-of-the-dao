@@ -99,6 +99,8 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
+  workshopPreviewFailureStageCodes,
+  type WorkshopPreviewImportStage,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewPackageIntentDirection,
@@ -397,6 +399,14 @@ export class WorkshopPreviewWorkerRuntime {
 
     this.#prepareAction(request);
     const checkpoint = this.#captureActionCheckpoint();
+    const diagnosticContext: { stage?: WorkshopPreviewImportStage } = {
+      stage: request.kind === 'import-tavern-snapshot' ? 'snapshot-decode'
+        : request.kind === 'prepare-actual-release-documents'
+            || request.kind === 'complete-actual-release-documents' ? 'release-document-load'
+            : request.kind === 'repair' || request.kind === 'complete-release-documents' ? 'automatic-check'
+              : undefined,
+    };
+    let projectingResult = false;
 
     try {
       this.#emit({
@@ -406,7 +416,7 @@ export class WorkshopPreviewWorkerRuntime {
         state: this.#createViewState(true),
       });
       const actionEpoch = this.#sessionEpoch;
-      const outcome = await this.#execute(request, actionEpoch);
+      const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
       if (outcome.kind === 'release-document-fetch-plan') {
@@ -424,10 +434,12 @@ export class WorkshopPreviewWorkerRuntime {
         });
         return true;
       }
+      projectingResult = true;
       const state = this.#createViewState(
         false,
         outcome.packageIntentDirection ?? null,
       );
+      projectingResult = false;
       if (this.#snapshotHasExpired()) {
         this.#restoreActionCheckpoint(checkpoint);
         this.#commitSnapshotExpiry(true);
@@ -445,6 +457,19 @@ export class WorkshopPreviewWorkerRuntime {
       this.#restoreActionCheckpoint(checkpoint);
       this.#expireIfNecessary(true);
       let failure = this.#classifyError(error);
+      const stage = diagnosticContext.stage ?? (projectingResult ? 'automatic-check' : undefined);
+      if (stage !== undefined) {
+        failure = {
+          ...failure,
+          diagnostic: {
+            stage,
+            ...(failure.category === 'internal' ? {
+              code: projectingResult ? 'LOCAL_PREVIEW_PROJECTION_INVALID' as const
+                : workshopPreviewFailureStageCodes[stage],
+            } : {}),
+          },
+        };
+      }
       if (failure.category === 'internal' || failure.category === 'resolver' || failure.category === 'input') {
         const failureId = reportCaughtWorkshopBrowserFailure(error, {
           subsystem: 'local-preview',
@@ -756,6 +781,7 @@ export class WorkshopPreviewWorkerRuntime {
   async #execute(
     request: WorkshopPreviewWorkerRequest,
     actionEpoch: number,
+    diagnosticContext: { stage?: WorkshopPreviewImportStage },
   ): Promise<WorkerExecutionOutcome> {
     if (request.kind === 'bootstrap-registry') {
       await this.#bootstrapRegistry(request, actionEpoch);
@@ -782,6 +808,7 @@ export class WorkshopPreviewWorkerRuntime {
           'Tavern snapshot identity does not match its request',
         );
       }
+      diagnosticContext.stage = 'snapshot-import';
       await this.#importSnapshot(
         request,
         actionEpoch,
@@ -865,7 +892,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#prepareActualReleaseDocuments(request, actionEpoch);
     }
 
-    await this.#completeReleaseDocuments(request, actionEpoch);
+    await this.#completeReleaseDocuments(request, actionEpoch, diagnosticContext);
     return { kind: 'state' };
   }
 
@@ -1514,7 +1541,9 @@ export class WorkshopPreviewWorkerRuntime {
       kind: 'complete-release-documents' | 'complete-actual-release-documents';
     }>,
     actionEpoch: number,
+    diagnosticContext: { stage?: WorkshopPreviewImportStage },
   ): Promise<void> {
+    diagnosticContext.stage = 'release-document-load';
     const pending = this.#pendingHydration;
     this.#pendingHydration = null;
     if (
@@ -1549,6 +1578,7 @@ export class WorkshopPreviewWorkerRuntime {
       this.#evidenceClosure = closure;
       this.#rebuildActualStateAndContent();
     } else if (pending.proposal) {
+      diagnosticContext.stage = 'automatic-check';
       this.#commitProposalAction(pending.proposal, closure);
     } else {
       this.#evidenceClosure = this.#composeEvidenceClosure(

@@ -48,6 +48,7 @@ import {
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
+  WorkshopPreviewImportError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
   WorkshopTavernApplyPlanError,
@@ -582,20 +583,25 @@ export class WorkshopPreviewSession {
     snapshot: Readonly<{ snapshotId: string; snapshotBytes: Uint8Array }>,
   ): Promise<WorkshopPreviewWorkerViewState> {
     const importGeneration = this.#supersedePendingCardImports();
-    await this.#prepareImport();
-    this.#assertCardImportCurrent(importGeneration);
-    const state = await this.#dispatch({
-      kind: 'import-tavern-snapshot',
-      snapshotId: snapshot.snapshotId,
-      snapshotBytes: snapshot.snapshotBytes,
-    });
-    if (this.#registrySnapshotSource === null) return state;
-    const hydrated = await this.#hydrateActualReleaseDocuments();
-    this.#assertCardImportCurrent(importGeneration);
-    return shouldReconcileAfterImport(hydrated)
-      && hydrated.card?.status !== 'unsupported-card'
-      ? this.#resolveProposal({ kind: 'repair' })
-      : hydrated;
+    let stage: WorkshopPreviewImportError['stage'] = 'snapshot-import';
+    try {
+      await this.#prepareImport();
+      this.#assertCardImportCurrent(importGeneration);
+      const state = await this.#dispatch({
+        kind: 'import-tavern-snapshot',
+        snapshotId: snapshot.snapshotId,
+        snapshotBytes: snapshot.snapshotBytes,
+      });
+      if (this.#registrySnapshotSource === null) return state;
+      stage = 'release-document-load';
+      const hydrated = await this.#hydrateActualReleaseDocuments();
+      this.#assertCardImportCurrent(importGeneration);
+      if (!shouldReconcileAfterImport(hydrated) || hydrated.card?.status === 'unsupported-card') return hydrated;
+      stage = 'automatic-check';
+      return await this.#resolveProposal({ kind: 'repair' });
+    } catch (cause) {
+      throw new WorkshopPreviewImportError(stage, cause);
+    }
   }
 
   async setPackageIntent(
@@ -821,7 +827,7 @@ export class WorkshopPreviewSession {
           plan.resources,
           { signal: controller.signal },
         );
-      } catch {
+      } catch (cause) {
         if (
           controller.signal.reason
           instanceof WorkshopPreviewReleaseDocumentDeadlineError
@@ -837,7 +843,9 @@ export class WorkshopPreviewSession {
           workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
         ));
         throw new WorkshopPreviewWorkerActionError(
-          workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
+          { ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
+            diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' } },
+          { cause },
         );
       }
     } finally {
@@ -853,9 +861,10 @@ export class WorkshopPreviewSession {
         this.#state,
         workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
       ));
-      throw new WorkshopPreviewWorkerActionError(
-        workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-      );
+      throw new WorkshopPreviewWorkerActionError({
+        ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
+        diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
+      });
     }
     this.#assertCurrentResourceFetch(controller, plan);
     this.#resourceAbortController = null;
@@ -871,9 +880,10 @@ export class WorkshopPreviewSession {
         this.#state,
         workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
       ));
-      throw new WorkshopPreviewWorkerActionError(
-        workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-      );
+      throw new WorkshopPreviewWorkerActionError({
+        ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
+        diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
+      });
     }
     const documents = fetchedValue.map((bytes) => ({ bytes }));
     return lane === 'actual'

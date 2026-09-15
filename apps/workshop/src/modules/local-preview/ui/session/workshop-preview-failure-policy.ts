@@ -3,8 +3,10 @@ import { localSnapshotDecodeErrorKindByCode, type LocalSnapshotDecodeErrorCode, 
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
 
-import type {
-  WorkshopPreviewWorkerFailure,
+import {
+  workshopPreviewFailureStageCodes,
+  type WorkshopPreviewImportStage,
+  type WorkshopPreviewWorkerFailure,
 } from '@/modules/local-preview/worker/protocol';
 import {
   WorkshopPreviewActionSupersededError,
@@ -16,6 +18,7 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
+  WorkshopPreviewImportError,
   type WorkshopPrivateArtifactReadStage,
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
@@ -56,6 +59,7 @@ export type WorkshopPreviewUiErrorCode =
   | 'tavern-baseline-refresh-required';
 
 export type WorkshopPreviewFailureStage =
+  | WorkshopPreviewImportStage
   | WorkshopPrivateArtifactReadStage
   | LocalSnapshotResourceViolation['stage']
   | WorkshopPreviewBootstrapStage
@@ -67,6 +71,8 @@ export type WorkshopPreviewFailureStage =
 
 export type WorkshopPreviewUiError = Readonly<{
   code: WorkshopPreviewUiErrorCode;
+  /** Audited diagnostic identity, separate from the stable UI presentation key. */
+  diagnosticCode?: string;
   failureId?: string | null;
   status?: number | null;
   retryAfterMilliseconds?: number | null;
@@ -341,7 +347,7 @@ function reportableDisposition(
   return Object.freeze({
     ui: Object.freeze({
       target: options.target ?? 'action',
-      error: presentation,
+      error: { ...presentation, diagnosticCode: code },
     }),
     report: Object.freeze({ error, projection }),
   });
@@ -360,10 +366,19 @@ function uiOnlyDisposition(
 function dispositionForWorkerFailure(
   error: WorkshopPreviewWorkerActionError,
 ): WorkshopPreviewFailureDisposition {
-  const presentation = withFailure(presentationForWorkerFailure(error.failure), { failureId: error.failureId });
+  const failure = error.failure;
+  const diagnosticCode = failure.diagnostic?.code
+    ?? (failure.category === 'input' ? failure.reason ?? failure.code : failure.code);
+  const presentation = {
+    ...withFailure(presentationForWorkerFailure(failure), {
+      failureId: error.failureId,
+      ...(failure.diagnostic ? { stage: failure.diagnostic.stage } : {}),
+    }),
+    diagnosticCode,
+  };
   return error.failure.category === 'resolver'
       || error.failure.category === 'internal'
-    ? reportableDisposition(error, presentation, error.failure.code)
+    ? reportableDisposition(error, presentation, diagnosticCode)
     : uiOnlyDisposition(
         presentation,
         error.failure.category === 'registry' ? 'registry' : 'action',
@@ -373,6 +388,23 @@ function dispositionForWorkerFailure(
 export function classifyWorkshopPreviewFailure(
   error: unknown,
 ): WorkshopPreviewFailureDisposition {
+  if (error instanceof WorkshopPreviewImportError) {
+    const disposition = classifyWorkshopPreviewFailure(error.cause);
+    if (disposition.ui === null) return disposition;
+    const workerDiagnostic = error.cause instanceof WorkshopPreviewWorkerActionError
+      ? error.cause.failure.diagnostic : undefined;
+    const stage = workerDiagnostic?.stage ?? error.stage;
+    const code = disposition.ui.error.diagnosticCode ?? disposition.ui.error.code;
+    const diagnosticCode = code === 'INTERNAL' || code === 'WORKSHOP_PREVIEW_UNEXPECTED'
+      ? workshopPreviewFailureStageCodes[stage] : code;
+    return {
+      ui: { ...disposition.ui, error: { ...disposition.ui.error, stage, diagnosticCode } },
+      report: disposition.report === null ? null : {
+        ...disposition.report,
+        projection: { ...disposition.report.projection, code: diagnosticCode, phase: stage },
+      },
+    };
+  }
   if (error instanceof WorkshopCryptoError) {
     const presentation = presentWorkshopCryptoFailure(error.reason);
     return reportableDisposition(error, {

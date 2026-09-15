@@ -150,6 +150,32 @@ describe('Workshop preview Worker message protocol', () => {
     } })).toMatchObject({ kind: 'import-card' });
   });
 
+  it('keeps historical failures readable and bounds additive import diagnostics', () => {
+    const historical = { schemaVersion: 2, data: {
+      kind: 'error', sessionRevision: 1, actionId: 'historical_failure',
+      failure: { category: 'internal', code: 'INTERNAL', stage: null },
+    } } as const;
+    expect(decodeWorkshopPreviewWorkerResponse(historical)).toEqual(historical.data);
+    const current = encodeWorkshopPreviewWorkerResponse({
+      ...historical.data,
+      failure: { ...historical.data.failure, diagnostic: {
+        stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID',
+      } },
+    });
+    expect(current.schemaVersion).toBe(historical.schemaVersion);
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+    if (current.data.kind !== 'error') throw new Error('Expected error response');
+    const errorData = current.data;
+    for (const diagnostic of [
+      { stage: 'private snapshot contents', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' },
+      { stage: 'snapshot-import', code: 'https://private.example/secret' },
+    ]) {
+      expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, data: {
+        ...errorData, failure: { ...errorData.failure, diagnostic },
+      } })).toThrow();
+    }
+  });
+
   it('preserves structured resolver failures', () => {
     const current = encodeWorkshopPreviewWorkerResponse({
       kind: 'error',
