@@ -417,11 +417,12 @@ function visibleRelationFacts(
 ): readonly RelationFact[] {
   return facts
     .filter(({ declaredByNodeId }) => visibleNodeIds.has(declaredByNodeId))
-    .map((fact) => (
-      fact.targetNodeId === null || visibleNodeIds.has(fact.targetNodeId)
-        ? fact
-        : { ...fact, targetNodeId: null }
-    ))
+    .map((fact) => {
+      // Both sides describe the proposed-visible graph. A previously missing
+      // target may now exist; keep the old satisfaction on that same edge.
+      const targetNodeId = localPreviewViewModelNodeId(fact.targetKind, fact.targetOwnerId);
+      return { ...fact, targetNodeId: visibleNodeIds.has(targetNodeId) ? targetNodeId : null };
+    })
     .filter((fact) => fact.kind === 'dependency' || fact.targetNodeId !== null);
 }
 

@@ -35,6 +35,7 @@ import {
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
+  WorkshopPreviewImportError,
 } from './workshop-preview-errors';
 import {
   createWorkshopPreviewRegistryResourceBytesPort,
@@ -508,6 +509,54 @@ describe('Workshop preview client session', () => {
       { signal: expect.any(AbortSignal) },
     );
     expect(documentBytes.byteLength).toBe(0);
+  });
+
+  it.each(['release-document-load', 'automatic-check'] as const)('retains %s failures through automatic Tavern import', async (stage) => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const cause = new Error('private release download detail');
+    const session = new WorkshopPreviewSession({
+      ...fixture.options, lifecycleTarget: null,
+      registryResources: { fetchReleaseDocuments: async () => {
+        if (stage === 'release-document-load') throw cause;
+        return [];
+      } },
+    });
+    try {
+      const started = session.start();
+      await nextMicrotask();
+      fake.emit(responseFor(fake.requests[0]!));
+      await started;
+      const outcome = session.importTavernSnapshot({ snapshotId: 'snapshot_import_failure', snapshotBytes: new Uint8Array([1]) })
+        .catch((error: unknown) => error);
+      await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-tavern-snapshot'));
+      fake.emit(responseFor(fake.requests[1]!));
+      await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents'));
+      const request = fake.requests[2]!;
+      fake.emit({ kind: 'release-document-fetch-plan', sessionRevision: request.sessionRevision,
+        actionId: request.actionId, requestId: request.actionId, resources: [] });
+      if (stage === 'automatic-check') {
+        await vi.waitFor(() => expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents'));
+        fake.emit(responseFor(fake.requests[3]!, viewState({
+          card: { status: 'exact', coreVersion: '5.3.0' }, projection: projectionWithComponentSelectionReset(),
+        })));
+        await vi.waitFor(() => expect(fake.requests[4]?.kind).toBe('repair'));
+        const repair = fake.requests[4]!;
+        fake.emit({ kind: 'error', sessionRevision: repair.sessionRevision, actionId: repair.actionId,
+          failure: { category: 'internal', code: 'INTERNAL', stage: null,
+            diagnostic: { stage, code: 'LOCAL_PREVIEW_PROJECTION_INVALID' } } });
+      }
+      const error = await outcome;
+      expect(error).toBeInstanceOf(WorkshopPreviewImportError);
+      expect(error).toMatchObject({ stage, cause: expect.any(WorkshopPreviewWorkerActionError) });
+      if (stage === 'release-document-load') {
+        expect(error).toMatchObject({ cause: { cause, failure: {
+          diagnostic: { stage, code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
+        } } });
+      }
+    } finally {
+      session.dispose();
+    }
   });
 
   it('reconciles staged package intent after the first card is hydrated', async () => {

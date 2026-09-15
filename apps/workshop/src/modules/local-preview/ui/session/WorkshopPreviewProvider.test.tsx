@@ -109,7 +109,7 @@ import {
 import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
-import { WorkshopPrivateArtifactReadError } from '@/modules/local-preview/client/workshop-preview-errors';
+import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/workshop-preview-errors';
 import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
@@ -1571,6 +1571,38 @@ describe('Workshop preview React session boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'reset preview changes' }));
 
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+  });
+
+  it('copies the audited Worker code and stage when automatic snapshot checking fails', async () => {
+    resetTavernBridgeTestClient();
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    try {
+      renderWithNotices(
+        <WorkshopPreviewSessionBoundary createSession={() => createTestPreviewSessionPort({
+          importTavernSnapshot: async () => { throw new WorkshopPreviewImportError('automatic-check',
+            new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null, failureId,
+              diagnostic: { stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' } }),
+          ); },
+        })}>
+          <TavernApplyProbe />
+        </WorkshopPreviewSessionBoundary>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+      const alert = await screen.findByRole('alert', { name: 'SillyTavern 应用状态' });
+      expect(alert).toHaveTextContent('LOCAL_PREVIEW_PROJECTION_INVALID');
+      fireEvent.click(screen.getByText('诊断信息'));
+      fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('阶段：automatic-check')));
+      const copied = writeText.mock.calls[0]![0];
+      expect(copied).toContain(failureId);
+      expect(copied).toContain('错误代码：LOCAL_PREVIEW_PROJECTION_INVALID');
+      expect(copied).toContain('操作：capture_tavern_snapshot');
+      expect(copied).not.toContain('check-engine-failed');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
