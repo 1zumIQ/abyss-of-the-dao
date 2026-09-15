@@ -1,6 +1,6 @@
 # ADR：Workshop 私有读取采用 SWR 客户端数据面
 
-> 状态：Accepted（尚未实现）
+> 状态：Implemented（2026-07-24 随 `feat(workshop): migrate private data to SWR` 落地）
 >
 > 日期：2026-07-24
 >

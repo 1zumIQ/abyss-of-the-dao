@@ -38,7 +38,7 @@
   `CREATE TRIGGER … EXECUTE FUNCTION` 挂载，也没有 TS/测试引用——纯孤儿；运行时永不
   触发，若被调用必然报错（引用的表/列不存在）；
 - reviewed source→target diff manifest
-  （`tooling/testing/database-consolidation-reference.json`）只登记了
+  （`apps/workshop/tooling/testing/database-consolidation-reference.json`）只登记了
   column/constraint/trigger 级 `removed`，没有任何 function 级删除条目——函数从 source
   原样带进了 target，这就是遗漏的机制；
 - 当前完整四条 migration catalog 有 93 个函数（含这四个孤儿）；两条 initial migration

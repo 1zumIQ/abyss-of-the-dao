@@ -11,9 +11,9 @@
 ## Context
 
 Wiki 的
-[useWikiWindowVirtualizer.ts](../../apps/wiki/src/shared/ui/useWikiWindowVirtualizer.ts)
+`useWikiWindowVirtualizer.ts`（已按本 ADR 删除）
 （103 行）与 Workshop 的
-[useWorkshopWindowVirtualizer.ts](../../apps/workshop/src/modules/registry/ui/client/useWorkshopWindowVirtualizer.ts)
+`useWorkshopWindowVirtualizer.ts`（已按本 ADR 删除）
 （102 行）除名称和注释外逐行同构。两者都：
 
 - 在 App Router client navigation 后等待一个 microtask 再启用 TanStack virtualizer；

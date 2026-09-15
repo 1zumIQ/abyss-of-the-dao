@@ -9,7 +9,7 @@
 > [`2026-08-27-workshop-registry-metadata-queue.md`](./2026-08-27-workshop-registry-metadata-queue.md)
 > 取代；当前只新增一条 Registry metadata lane，且不改变三条 cleanup lane。
 
-> 状态：Accepted；设计已按用户指定的 T0/T1-only `grill-me` 边界收敛，尚未实施
+> 状态：Implemented（Cloudflare 线随 2026-08-16 `feat(workshop): implement cleanup queues` 落地；Asset 时限与 Registry lane 以头注所列取代文档为准）
 >
 > 日期：2026-08-16
 >

@@ -6,8 +6,8 @@
 > [`../compose/spec/workshop-immediate-cleanup-rebaseline.md`](../compose/spec/workshop-immediate-cleanup-rebaseline.md)
 > 取代；当前 Asset schema 只使用 intent 创建后绝对 3 分钟的 `uploadDeadlineAt`。本文其余数据库归一化决定不受影响。
 
-> 状态：Implemented locally（2026-08-14；数据库 consolidation 与人工恢复 amendment
-> 已收敛并通过本地门禁；未执行远端数据库 cutover）
+> 状态：Implemented（2026-08-14；数据库 consolidation 与人工恢复 amendment
+> 已收敛并通过本地门禁；远端数据库 cutover 已于 2026-08-30 发布前完成）
 >
 > 日期：2026-08-13
 >
@@ -1012,13 +1012,15 @@ code/stage/cause code，不打印凭据或 provider 原始响应，也不以空 
 - Schema：`apps/workshop/src/platform/database/schema/{authoring,audit,blobs,configurations,
   packages,profiles,publication,registry,review,validation}.ts`
 - 当前 journal：`apps/workshop/drizzle/meta/_journal.json`
-- Review persistence：`apps/workshop/src/modules/review/server/drizzle-persistence.ts`
+- Review persistence：`apps/workshop/src/modules/review/server/drizzle-persistence.ts`（后已拆分为 `drizzle-asset-persistence.ts`、`drizzle-decision-persistence.ts`、`drizzle-read-persistence.ts`）
 - Validation persistence/dispatch：
   `apps/workshop/src/modules/validation/server/{drizzle-persistence,request-service}.ts`、
   `apps/workshop/src/platform/workflow-dispatch/{service,persistence}.ts`
 - Publication persistence/dispatch：
   `apps/workshop/src/modules/publication/server/drizzle-persistence/*`、
-  `apps/workshop/src/modules/publication/workflow/dispatcher-core.ts`
+  `apps/workshop/src/modules/publication/workflow/dispatcher-core.ts`（后已在
+  `refactor(workshop): simplify authoring review publication flow` 中移除，现为
+  `orchestration.ts` / `operations.ts` 等）
 - Provider dispatch：
   `apps/workshop/src/platform/providers/{cloudflare,vercel}/*workflow*.ts`
 - Scheduled maintenance：

@@ -14,7 +14,7 @@
 >
 > 本地预览 ADR：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
-> 当前角色卡输入：[`source.json`](../../packages/catalog-data/data/cards/5.3.0/source.json)
+> 当前角色卡输入：[`source.json`](../../packages/catalog-data/data/cards/5.4.2/source.json)（v5.4.2；D15 分类基线与 D17 增量分析以 `5.3.0/source.json` 为输入，见第 4 节）
 
 本文专门定义 DaoYuan 角色卡内置内容如何在构建期划分为 `CardComponent`，以及浏览器如何把真实本地条目匹配回这些稳定身份。V1 的分类、成员、身份、官方默认、开关、依赖链和加载顺序均已确认；运行期只允许匹配与降级，不得现场创造组件。完整本地快照、Registry Index 和统一差异视图以本地配置预览专项为准。
 
@@ -82,10 +82,10 @@ WorldbookEntity
 
 ## 4. 当前源数据事实
 
-以 `packages/catalog-data/data/cards/5.3.0/source.json` 为当前分析输入：
+以 `packages/catalog-data/data/cards/5.4.2/source.json` 为当前输入（D15 分类基线分析使用 5.3.0 输入，对应 Worldbook 320 条、Regex 17 条；当前 5.4.2 为 356 条、21 条）：
 
-- Worldbook 位于 `data.character_book.entries`，共 320 条。
-- Regex 位于 `data.extensions.regex_scripts`，共 17 条。
+- Worldbook 位于 `data.character_book.entries`。
+- Regex 位于 `data.extensions.regex_scripts`。
 - Worldbook 使用 `enabled` 表示源默认状态。
 - Regex 使用 `disabled`，Workshop 归一化为 `enabled = !disabled`。
 - Worldbook 的数字 `id` 不适合作为跨版本稳定身份。

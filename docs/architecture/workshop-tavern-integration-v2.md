@@ -22,8 +22,9 @@
 Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置预览扩展为
 对当前 Tavern 角色的真实 DLC/MOD 管理能力。
 
-本文与配套 ADR 已完成 P0/P1 决策确认，并记录当前实现边界。Workshop 尚未正式
-发布；测试、Scripts release 与部署状态仍必须按每次交付证据另行核验。
+本文与配套 ADR 已完成 P0/P1 决策确认，并记录当前实现边界。Workshop 已于
+2026-08-30 发布；本文描述的浏览器与 Tavern 集成契约是已发布兼容面，Scripts
+release 与部署状态仍按每次交付证据另行核验。
 
 ## 1. 核心目标
 
@@ -55,7 +56,7 @@ Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置�
   admin 不持有 `LocalSnapshot`。
 - 现有 Scripts term-widget loader 已证明 JS-Slash-Runner 脚本 iframe 可以
   捕获 Tavern API，并把可见 runtime 安装到 Tavern 父页面 realm。
-- 当前检入的 JS-Slash-Runner 兼容基线为 `4.8.14`。它通过 iframe
+- 当前检入的 JS-Slash-Runner 为 `4.9.3`，兼容基线最低宿主版本为 `4.8.14`。它通过 iframe
   `sourceWindow.SillyTavern` context 暴露 slash-command parser、当前角色世界书
   绑定、世界书读取/创建/替换/删除，
   以及角色级、全局级和预设级 Tavern Regex 读写 API。

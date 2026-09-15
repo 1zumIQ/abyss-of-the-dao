@@ -1,9 +1,8 @@
 ---
 feature: workshop-consumer-showcase-polish
-status: in-progress
+status: delivered
 updated: 2026-08-24
 branch: preview-cf
-commits: 1ffa92c34..<head>
 ---
 
 # Workshop 公开区展示打磨（画廊 / 条目 / 卡片操作 / Pin）
