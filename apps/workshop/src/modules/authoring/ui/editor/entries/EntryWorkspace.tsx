@@ -33,6 +33,7 @@ import { ConfirmDialog } from '../../components/confirm-dialog';
 import {
   createEntry,
   deleteEntries,
+  disableEntryRecursion,
   getEntry,
   getEntryList,
   importEntries,
@@ -161,8 +162,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Readonly<{ kind: 'import' | 'delete'; message: string }> | null>(null);
+  const [notice, setNotice] = useState<Readonly<{ kind: 'import' | 'delete' | 'recursion'; message: string }> | null>(null);
   const [creating, setCreating] = useState(false);
+  const [closingRecursion, setClosingRecursion] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [entryListStale, setEntryListStale] = useState(false);
@@ -457,6 +459,28 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
+  async function closeRecursionForAllEntries() {
+    if (closingRecursion) return;
+    setClosingRecursion(true);
+    setMessage(null);
+    setNotice(null);
+    try {
+      await flushSelected();
+      await listController.structural(
+        (expectedRevision) => disableEntryRecursion({
+          draftId: initialList.draftId,
+          expectedRevision,
+        }),
+        selected ? [`entry:${selected.entryId}`] : [],
+      );
+      setNotice({ kind: 'recursion', message: '已关闭所有条目的递归激活。' });
+    } catch (error) {
+      setMessage(presentWorkshopAuthoringFailure(error, '无法关闭条目递归'));
+    } finally {
+      setClosingRecursion(false);
+    }
+  }
+
   function handleDeleted(deletedEntryId: string) {
     const deletedIndex = visibleEntries.findIndex(({ entryId }) => entryId === deletedEntryId);
     const fallback = visibleEntries[deletedIndex + 1]
@@ -645,9 +669,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <EntryEditor
                 key={selected.entryId}
                 assets={assetItems}
+                closeAllRecursionPending={closingRecursion}
                 editable={editable && !entryListStale && !importing && batchPending === null}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
+                onCloseAllRecursion={() => void closeRecursionForAllEntries()}
                 onDeleted={handleDeleted}
                 onEntryCollectionMutationPendingChange={setEntryCollectionMutationPending}
                 onUploadImage={uploadEntryImage}

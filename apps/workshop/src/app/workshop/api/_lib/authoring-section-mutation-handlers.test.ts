@@ -296,4 +296,46 @@ describe('Workshop section-mutation HTTP handlers', () => {
     expect(response.status).toBe(409);
     await expect(response.text()).resolves.not.toContain('private DB detail');
   });
+
+  it('accepts an entry recursion closure without entry identities and returns the saved Draft', async () => {
+    const identity = requestIdentity();
+    const handlers = createWorkshopSectionMutationHttpHandlers({
+      requestIdentity: identity,
+      environment,
+    });
+
+    const response = await handlers.disableEntryRecursion(
+      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/recursion`, {
+        schemaVersion: 1,
+        data: { expectedRevision: 3, optionalUnknown: 'ignored' },
+      }),
+      parameters({ draftId }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(identity.mutationCalls()).toBe(1);
+  });
+
+  it.each([
+    ['missing revision', { schemaVersion: 1, data: {} }],
+    ['invalid revision', { schemaVersion: 1, data: { expectedRevision: -1 } }],
+    ['future version', { schemaVersion: 2, data: { expectedRevision: 3 } }],
+    ['unversioned body', { expectedRevision: 3 }],
+  ])('rejects an entry recursion closure with %s before identity mutation', async (_label, body) => {
+    const identity = requestIdentity();
+    const handlers = createWorkshopSectionMutationHttpHandlers({
+      requestIdentity: identity,
+      environment,
+    });
+
+    const response = await handlers.disableEntryRecursion(
+      requestWith('POST', `/workshop/api/drafts/${draftId}/entries/recursion`, body),
+      parameters({ draftId }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(identity.mutationCalls()).toBe(0);
+  });
 });

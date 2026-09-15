@@ -92,6 +92,8 @@ export const authoringTavernInstallabilityBinding: RuleBinding<
   }),
 });
 
+export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activation_enabled';
+
 export const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
   ruleId: 'entry.recursion_activation',
   ruleVersion: '1',
@@ -101,7 +103,7 @@ export const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEn
     const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
     if (exclude_recursion !== true || prevent_recursion !== true) {
       return [{
-        code: 'entry_recursion_activation_enabled',
+        code: ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
         message: '该条目开启了递归激活，请检查并确认。',
         path: [
           'content',

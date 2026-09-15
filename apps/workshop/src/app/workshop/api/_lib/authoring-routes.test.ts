@@ -24,6 +24,7 @@ import * as styleRoute from '../drafts/[draftId]/styles/[styleName]/route';
 import * as validationFindingsRoute from '../drafts/[draftId]/validation-findings/route';
 import * as coverRoute from '../drafts/[draftId]/cover/route';
 import * as entryImportRoute from '../drafts/[draftId]/entries/import/route';
+import * as entryRecursionRoute from '../drafts/[draftId]/entries/recursion/route';
 import * as reviewPublicationsRoute from '../review/publications/route';
 import * as reviewSubmissionSectionRoute from '../review/submissions/[submissionId]/section/route';
 
@@ -52,6 +53,7 @@ const routes = [
   validationFindingsRoute,
   coverRoute,
   entryImportRoute,
+  entryRecursionRoute,
   reviewPublicationsRoute,
   reviewSubmissionSectionRoute,
 ] as const;
@@ -85,6 +87,7 @@ describe('Workshop authoring and review Route Handler wiring', () => {
     expect(rejectedRevisionRoute.POST).toEqual(expect.any(Function));
     expect(coverRoute.DELETE).toEqual(expect.any(Function));
     expect(entryImportRoute.POST).toEqual(expect.any(Function));
+    expect(entryRecursionRoute.POST).toEqual(expect.any(Function));
   });
 
   it('exposes the narrow editor read models without a whole-Draft route', () => {

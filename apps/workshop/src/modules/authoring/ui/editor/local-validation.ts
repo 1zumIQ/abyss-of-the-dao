@@ -8,6 +8,7 @@ import { jsonPointerFromPath } from '@/modules/validation/domain';
 export type LocalEntryIssue = Readonly<{
   pointer: string;
   message: string;
+  code: string;
   severity?: 'error' | 'warning' | 'info';
 }>;
 
@@ -60,6 +61,7 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
     const normalized: LocalEntryIssue = {
       pointer: jsonPointerFromPath(finding.path),
       message: finding.schemaIssue ? humanEntryIssue(finding.schemaIssue) : finding.message,
+      code: finding.code,
       severity: ruleResult.severity,
     };
     const identity = JSON.stringify([normalized.pointer, normalized.message, normalized.severity]);
