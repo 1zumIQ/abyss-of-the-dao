@@ -8,7 +8,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV1,
-  workshopTavernHostMessageDataSchemaV1,
+  workshopTavernHostMessageDataSchemaV2,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -2076,7 +2076,7 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: false,
-      diagnostic: { stage: 'apply-preflight', field: 'plan' },
+      diagnostic: { stage: 'target-materialization', field: 'plan' },
     });
     expect(harness.adapter.calls).toEqual([]);
     expect(consoleError).toHaveBeenCalledWith(
@@ -2131,7 +2131,7 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: false,
-      diagnostic: { stage: 'apply-preflight', field: 'worldbook' },
+      diagnostic: { stage: 'target-materialization', field: 'worldbook' },
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([ordinaryRegex]);
@@ -2166,7 +2166,7 @@ describe('Workshop Tavern controller', () => {
       code: 'verification-failed',
       partial: false,
       diagnostic: {
-        stage: 'apply-preflight',
+        stage: 'target-materialization',
         field: 'worldbook-bindings',
       },
     });
@@ -2587,7 +2587,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'verification-failed',
-      diagnostic: { stage: 'apply-preflight', field: 'worldbook' },
+      diagnostic: { stage: 'target-materialization', field: 'worldbook' },
     });
   });
 
@@ -3443,7 +3443,7 @@ describe('Workshop Tavern controller', () => {
       code: 'verification-failed',
       partial: false,
       diagnostic: {
-        stage: 'apply-preflight',
+        stage: 'target-materialization',
         field: 'regexes',
       },
     });
@@ -3491,7 +3491,7 @@ describe('Workshop Tavern controller', () => {
       code: 'verification-failed',
       partial: false,
       diagnostic: {
-        stage: 'apply-preflight',
+        stage: 'target-materialization',
         field: 'regexes',
       },
     });
@@ -3577,7 +3577,7 @@ describe('Workshop Tavern controller', () => {
       code: 'verification-failed',
       partial: false,
       diagnostic: {
-        stage: 'apply-preflight',
+        stage: 'target-materialization',
         field: 'regexes',
       },
     });
@@ -3624,7 +3624,7 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: false,
-      diagnostic: { stage: 'apply-preflight', field: 'plan' },
+      diagnostic: { stage: 'target-materialization', field: 'plan' },
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([]);
@@ -4503,7 +4503,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it.each(['registry-snapshot', 'artifacts'] as const)(
-    'reports crypto failure at %s with the existing host protocol before writes',
+    'reports crypto failure at %s with the current host protocol before writes',
     async (stage) => {
       const harness = createHarness();
       const snapshot = await capture(harness);
@@ -4532,7 +4532,7 @@ describe('Workshop Tavern controller', () => {
         partial: false,
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
-      expect(workshopTavernHostMessageDataSchemaV1.safeParse(failure).success).toBe(true);
+      expect(workshopTavernHostMessageDataSchemaV2.safeParse(failure).success).toBe(true);
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);

@@ -10,13 +10,13 @@ import {
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
-  workshopTavernHostMessageDataSchemaV1,
+  workshopTavernHostMessageDataSchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernFailureDiagnosticV1,
+  type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernObservedRegexV1,
@@ -74,6 +74,7 @@ import {
   type WorkshopTavernInstallationLedger,
   type WorkshopTavernComponentSelection,
 } from '../domain';
+import { diagnoseTavernHostFailure, WorkshopTavernHostError } from '../shared/diagnostics';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 const SOURCE_TARGET_APPLY_HASH_DOMAIN =
@@ -215,7 +216,7 @@ type ApplyOutcome =
     kind: 'failure';
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
-    diagnostic?: WorkshopTavernFailureDiagnosticV1;
+    diagnostic?: WorkshopTavernFailureDiagnostic;
   }>;
 
 type PlanEntryIdentity = Readonly<{
@@ -258,7 +259,7 @@ type MaterializedApplyTarget = Readonly<{
 }>;
 
 type WorkshopTavernFailureField = NonNullable<
-  WorkshopTavernFailureDiagnosticV1['field']
+  WorkshopTavernFailureDiagnostic['field']
 >;
 
 class WorkshopTavernTargetMaterializationError extends TypeError {
@@ -349,22 +350,21 @@ async function domainHash(domain: string, value: unknown): Promise<string> {
 
 function safeFailureDiagnostic(
   error: unknown,
-  fallback: WorkshopTavernFailureDiagnosticV1,
+  fallback: WorkshopTavernFailureDiagnostic,
   preserveAdapterStage = true,
-): WorkshopTavernFailureDiagnosticV1 {
+): WorkshopTavernFailureDiagnostic {
   if (error instanceof WorkshopTavernTargetMaterializationError) {
-    return { stage: fallback.stage, field: error.field };
+    return { stage: fallback.stage, field: error.field, reason: 'target-not-writable' };
   }
-  if (!(error instanceof WorkshopTavernAdapterError)) return fallback;
+  if (!(error instanceof WorkshopTavernAdapterError)) return { ...diagnoseTavernHostFailure(error), ...fallback };
   const stage = preserveAdapterStage
     ? error.diagnostic.stage
     : fallback.stage;
   const field = error.diagnostic.field ?? fallback.field;
-  const reason = error.diagnostic.reason;
   return {
+    ...error.diagnostic,
     stage,
     ...(field === undefined ? {} : { field }),
-    ...(reason === undefined ? {} : { reason }),
   };
 }
 
@@ -2309,7 +2309,7 @@ export class WorkshopTavernController {
       this.#sessionCharacterId === null
       || scan.characterId !== this.#sessionCharacterId
     ) {
-      throw new TypeError('Workshop Tavern session character changed');
+      throw new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed');
     }
     const ownership = inspectManagedWorldbook(scan);
     const projectedWorldbookNames = new Set<string>();
@@ -2324,6 +2324,7 @@ export class WorkshopTavernController {
         throw new WorkshopTavernAdapterError({
           stage: 'content-projection',
           field: 'worldbook',
+          reason: 'worldbook-missing',
         });
       }
     }
@@ -2341,7 +2342,7 @@ export class WorkshopTavernController {
     const [globalRegexCapture, presetRegexCapture, environmentCapture] =
       optionalCaptures;
     if (characterRegexCapture.target.avatar !== scan.characterId) {
-      throw new TypeError('Workshop Tavern session character changed');
+      throw new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed');
     }
     const regexes = characterRegexCapture.regexes;
     const environment = environmentCapture.status === 'fulfilled'
@@ -2415,17 +2416,18 @@ export class WorkshopTavernController {
     const requiredEntryCount = snapshot.worldbookEntries.length + snapshot.regexes.length;
     if (requiredEntryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
       throw new WorkshopTavernAdapterError({
-        stage: 'content-projection',
+        stage: 'snapshot-encoding',
         field: 'snapshot',
+        reason: 'size-limit-exceeded',
       });
     }
     let snapshotBytes: Uint8Array;
     try {
       snapshotBytes = encodeWorkshopTavernSnapshotBytesV5(snapshot);
     } catch (error) {
-      if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;
       throw new WorkshopTavernAdapterError(
-        { stage: 'content-projection', field: 'snapshot' },
+        { stage: 'snapshot-encoding', field: 'snapshot',
+          ...(error instanceof WorkshopTavernSnapshotLimitError ? { reason: 'size-limit-exceeded' as const } : {}) },
         { cause: error },
       );
     }
@@ -2539,13 +2541,13 @@ export class WorkshopTavernController {
     emit: Emit,
     actionEpoch: number,
   ): Promise<void> {
-    let failureDiagnostic: WorkshopTavernFailureDiagnosticV1 = {
+    let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
       stage: 'action-input',
       field: 'plan',
     };
     try {
       const capture = this.#capture;
-      if (!capture) throw new TypeError('Snapshot is unavailable');
+      if (!capture) throw new WorkshopTavernHostError('snapshot-unavailable', 'Snapshot is unavailable');
       const plan = workshopTavernApplyPlanSchemaV1.parse(message.plan);
       failureDiagnostic = {
         stage: 'action-input',
@@ -2559,7 +2561,7 @@ export class WorkshopTavernController {
       const artifacts = message.artifacts.map((artifact) => (
         workshopTavernArtifactTransferSchemaV1.parse(artifact)
       ));
-      failureDiagnostic = { stage: 'action-input', field: 'plan' };
+      failureDiagnostic = { stage: 'plan-validation', field: 'plan' };
       assertPlanClosure(capture, plan);
       failureDiagnostic = {
         stage: 'artifact-verification',
@@ -2571,7 +2573,7 @@ export class WorkshopTavernController {
         artifacts,
       });
       failureDiagnostic = {
-        stage: 'apply-preflight',
+        stage: 'target-materialization',
         field: 'plan',
       };
       const evidence = verifiedEvidenceLookup(plan, verification);
@@ -2630,12 +2632,13 @@ export class WorkshopTavernController {
       }
       reportWorkshopTavernFailure('apply preparation', error, message.actionId);
       this.#prepared = null;
-      const diagnostic: WorkshopTavernFailureDiagnosticV1 =
+      const diagnostic: WorkshopTavernFailureDiagnostic =
         error instanceof WorkshopDymodVerificationError
           || error instanceof WorkshopDymodCryptoError
           ? {
               stage: 'artifact-verification',
               field: error.stage,
+              reason: error instanceof WorkshopDymodCryptoError ? error.reason : 'artifact-invalid',
             }
           : failureDiagnostic;
       this.#emitFailure(
@@ -2712,7 +2715,7 @@ export class WorkshopTavernController {
         throw error;
       }
     };
-    let failureDiagnostic: WorkshopTavernFailureDiagnosticV1 = {
+    let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
       stage: 'apply-preflight',
       field: 'snapshot',
     };
@@ -2747,7 +2750,7 @@ export class WorkshopTavernController {
         prepared.verification.registry,
         this.#now,
       )) {
-        const diagnostic: WorkshopTavernFailureDiagnosticV1 = {
+        const diagnostic: WorkshopTavernFailureDiagnostic = {
           stage: 'artifact-verification',
           field: 'registry-snapshot',
         };
@@ -2916,7 +2919,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: WorkshopTavernHostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV1.parse({
+    emit(workshopTavernHostMessageDataSchemaV2.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
@@ -2929,7 +2932,7 @@ export class WorkshopTavernController {
     actionId: string,
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
-    diagnostic?: WorkshopTavernFailureDiagnosticV1,
+    diagnostic?: WorkshopTavernFailureDiagnostic,
   ): void {
     this.#emit(emit, {
       type: 'failure',

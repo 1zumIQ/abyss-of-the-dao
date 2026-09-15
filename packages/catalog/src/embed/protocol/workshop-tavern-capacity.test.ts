@@ -138,7 +138,7 @@ describe('Tavern observation capacity', () => {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId: 'channel_0123456789',
       sessionNonce: 'session_0123456789', type: 'snapshot', actionId: 'action_0123456789',
       snapshotId: input.snapshotId, snapshotBytes: bytes,
-    }).schemaVersion).toBe(5);
+    }).schemaVersion).toBe(6);
   }, 20_000);
 
   it('checks actual canonical escaped bytes and preserves ordinary schema failures', () => {

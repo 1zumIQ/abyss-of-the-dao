@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/nextjs';
 import {
   createSanitizedWorkshopFailure,
   reportCaughtWorkshopBrowserFailure,
+  workshopFailureFingerprint,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 
@@ -52,12 +53,7 @@ export function reportWorkshopClientFailure(
       scope.setTag('workshop.subsystem', failure.subsystem);
       scope.setTag('workshop.operation', failure.operation);
       scope.setContext('workshop', failure);
-      scope.setFingerprint([
-        'workshop',
-        failure.subsystem,
-        failure.operation,
-        failure.error.reason ?? failure.error.code ?? failure.error.kind,
-      ]);
+      scope.setFingerprint(workshopFailureFingerprint(failure));
       Sentry.captureException(capturedError);
     });
   } catch {
