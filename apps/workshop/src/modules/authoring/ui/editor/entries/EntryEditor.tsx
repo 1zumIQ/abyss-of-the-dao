@@ -277,7 +277,7 @@ export function EntryEditor({
               type="button"
               size="sm"
               disabled={!editable || closeAllRecursionPending}
-              onClick={() => onCloseAllRecursion()}
+              onClick={onCloseAllRecursion}
             >
               {closeAllRecursionPending ? '正在关闭…' : '关闭所有条目递归'}
             </Button>
