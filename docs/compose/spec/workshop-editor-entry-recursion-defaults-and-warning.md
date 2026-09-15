@@ -1,14 +1,23 @@
 ---
 feature: workshop-editor-entry-recursion-defaults-and-warning
-status: in-progress
+status: delivered
 updated: 2026-09-15
 branch: preview-cf
-commits: 
+commits: e41d25292..5825ce259
 ---
 
 # Workshop 草稿编辑器新建条目递归默认设置与非阻断检查
 
 ## Report
+
+**What was built** — Workshop 草稿编辑器新建世界书与角色条目时，酒馆扩展字段 `exclude_recursion` 与 `prevent_recursion` 默认值从 `false` 改为 `true`（默认关闭递归激活），同步更新了高级字段元数据与 `ADVANCED_DEFAULT_VALUES` 的默认展示。新增编辑器专属规则 `entry.recursion_activation`（severity: warning），当条目放开任一递归开关时在编辑器本地问题区立即呈现「该条目开启了递归激活，请检查并确认。」，点击可聚焦对应控件；无 error 时提示区使用 warning 色调与「条目提示与检查」标题，并明确文案「提示项不阻断保存与提交」。该规则仅注册于 `editorEntryRuleset`，后端发布校验、导入校验与 script 安装校验完全不受影响。
+
+**Verification** — 聚焦 vitest（4 个特性测试文件）PASS 74/74；workshop 全量单测 5075 个测试全部通过（585 文件）；workshop typecheck PASS；ESLint（--max-warnings=0）PASS；workflow 测试 9/9 PASS；独立子代理审查 Spec compliance / Correctness / Codebase consistency 三项均 PASS，无 critical 发现。分支基线问题（父提交 e41d25292 合并 'ui' into dev-cf 引入，与本 feature 无关）：`local-preview/domain/errors.ts` 与 `local-preview/client/workshop-preview-errors.ts` 中重复声明导致 typecheck 8 个错误及 49 个测试文件 transform 失败，已在 e3b04f1b1 中作为独立基线修复移除，修复后上述全量检查全部通过。
+
+**Journey log**
+- 2026-09-15：基线分支存在 local-preview 重复声明（合并 e41d25292 引入），全量单测 49 个文件 transform 失败、typecheck 报错；已核实存在于父提交，随后作为独立基线修复提交 e3b04f1b1 移除，全量检查恢复通过。
+- 2026-09-15：审查 nit（未处理，不阻断）：后端 ruleset 隔离仅有实现层证据（跨模块测试断言会引入边界导入）；UI 聚焦路径仅实测 prevent-recursion 分支；`LocalEntryIssue.severity` 声明为可选而非必填。
+- 2026-09-15：改默认值使旧条目在新默认值下计入 `advancedModifiedCount`（高级字段「已修改」计数），属预期副作用，与 warning 引导作者确认的意图自洽。
 
 ## [S1] Problem
 1. 当作者在 Workshop 草稿编辑器中点击新建条目（世界书或角色）时，条目底层的酒馆扩展字段默认使用 `exclude_recursion: false` 与 `prevent_recursion: false`。在 SillyTavern 运行时中，这代表该条目默认开启了递归激活（既能被其他条目递归触发，也能在激活后继续递归扫描触发后续条目），容易引发提示词暴涨或递归死循环。
@@ -48,7 +57,7 @@ commits:
 - 历史草稿数据不强制在线自动迁移，仅在作者编辑旧草稿时呈现 warning 供作者自行确认。
 
 ## Tasks
-- [ ] T1: 修改新建条目递归字段默认值与高级字段元数据 — acceptance: `createDraftEntry` 生成的世界书与角色默认 `exclude_recursion: true` 与 `prevent_recursion: true`，元数据及字段默认展示为开启（covers: S2.1）
-- [ ] T2: 在 `entry-rules.ts` 中实现 `entryRecursionActivationRule` 并接入 `editorEntryRuleset` — acceptance: 当条目任意一项递归开关放开时，`editorEntryRuleset` 产生 severity 为 warning 的 finding；完全关闭递归时不产生 finding；后端校验与导入校验无此规则（covers: S2.2; depends: T1）
-- [ ] T3: 在 `local-validation.ts` 与 `EntryEditor.tsx` 中透传并渲染 warning 级别提示 — acceptance: 编辑器区分 warning tone，点击问题链接正确聚焦到递归字段，不阻断草稿保存与提交（covers: S2.3; depends: T2）
-- [ ] T4: 自动化测试覆盖与全量验证 — acceptance: 单元测试覆盖规则求值、新建条目默认值及 UI 提示渲染；相关检查全部 PASS（covers: S2.1, S2.2, S2.3; depends: T3）
+- [x] T1: 修改新建条目递归字段默认值与高级字段元数据 — acceptance: `createDraftEntry` 生成的世界书与角色默认 `exclude_recursion: true` 与 `prevent_recursion: true`，元数据及字段默认展示为开启（covers: S2.1）
+- [x] T2: 在 `entry-rules.ts` 中实现 `entryRecursionActivationRule` 并接入 `editorEntryRuleset` — acceptance: 当条目任意一项递归开关放开时，`editorEntryRuleset` 产生 severity 为 warning 的 finding；完全关闭递归时不产生 finding；后端校验与导入校验无此规则（covers: S2.2; depends: T1）
+- [x] T3: 在 `local-validation.ts` 与 `EntryEditor.tsx` 中透传并渲染 warning 级别提示 — acceptance: 编辑器区分 warning tone，点击问题链接正确聚焦到递归字段，不阻断草稿保存与提交（covers: S2.3; depends: T2）
+- [x] T4: 自动化测试覆盖与全量验证 — acceptance: 单元测试覆盖规则求值、新建条目默认值及 UI 提示渲染；相关检查全部 PASS（covers: S2.1, S2.2, S2.3; depends: T3）
