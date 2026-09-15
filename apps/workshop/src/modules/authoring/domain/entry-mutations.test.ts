@@ -94,12 +94,31 @@ describe('Draft entry mutation contracts', () => {
       content: {
         displayName: 'Lore',
         images: [],
-        worldbook: { id: 0, comment: 'Lore', keys: [] },
+        worldbook: {
+          id: 0,
+          comment: 'Lore',
+          keys: [],
+          extensions: {
+            exclude_recursion: true,
+            prevent_recursion: true,
+          },
+        },
       },
     });
     expect(character.draft.entries[characterId]).toMatchObject({
       type: 'character',
-      content: { worldbook: { id: 1, keys: ['Xiaoguang'] }, displayName: 'Xiaoguang', images: [] },
+      content: {
+        worldbook: {
+          id: 1,
+          keys: ['Xiaoguang'],
+          extensions: {
+            exclude_recursion: true,
+            prevent_recursion: true,
+          },
+        },
+        displayName: 'Xiaoguang',
+        images: [],
+      },
     });
     expect(regex.draft.entries[regexEntryId]).toMatchObject({
       type: 'regex',

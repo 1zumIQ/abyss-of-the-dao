@@ -540,6 +540,26 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(within(editor).getByRole('status')).toHaveTextContent('版本与提交');
   });
 
+  it('renders a non-blocking warning when an entry has recursive activation enabled and focuses the setting on click', async () => {
+    const user = userEvent.setup();
+    const model = entryReadModel(entryA, 'A', 1);
+    if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    model.entry.content.worldbook.extensions.prevent_recursion = false;
+    renderWorkspace({ initialEntry: model });
+
+    const editor = screen.getByRole('article', { name: 'A' });
+    const notice = within(editor).getByRole('status');
+    expect(notice).toHaveTextContent('条目提示与检查');
+    expect(notice).toHaveTextContent('该条目开启了递归激活，请检查并确认。');
+    expect(notice).toHaveTextContent('提示项不阻断保存与提交。');
+
+    const issueLink = within(editor).getByRole('button', { name: '该条目开启了递归激活，请检查并确认。' });
+    await user.click(issueLink);
+
+    const preventRecursionCheckbox = screen.getByRole('checkbox', { name: '激活后停止继续扫描' });
+    expect(preventRecursionCheckbox).toHaveFocus();
+  });
+
   it.each(['扩展角色:雪', '角色详情：雪', '雪_夜'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
