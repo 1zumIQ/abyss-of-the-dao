@@ -177,6 +177,15 @@ export type WorkshopTavernBridgeTransportFailure =
   | 'timeout'
   | 'not-delivered';
 
+/** Local diagnostics only; never added to the independently released bridge wire format. */
+export type WorkshopTavernTransportDiagnostic = Readonly<{
+  stage: 'bridge-connection' | 'bridge-delivery' | 'bridge-response'
+    | 'session-activation' | 'plan-generation' | 'authorization'
+    | 'artifact-download' | 'controller-prepare';
+  durationMs: number;
+  budgetMs?: number;
+}>;
+
 /**
  * A failure owned by the local iframe transport, before a controller terminal
  * message exists. Keeping this distinct from controller action failures lets
@@ -190,6 +199,7 @@ export class WorkshopTavernBridgeTransportError extends Error {
     readonly operation: WorkshopTavernBridgeOperation,
     readonly reason: WorkshopTavernBridgeTransportFailure,
     cause?: unknown,
+    readonly diagnostic?: WorkshopTavernTransportDiagnostic,
   ) {
     super(
       'Workshop Tavern transport failed',

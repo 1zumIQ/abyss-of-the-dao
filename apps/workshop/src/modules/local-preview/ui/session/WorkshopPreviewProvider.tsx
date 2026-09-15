@@ -57,6 +57,7 @@ import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
+  type WorkshopTavernTransportDiagnostic,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewWorkerViewState,
@@ -99,7 +100,7 @@ type TavernFailureOperation = Extract<
   `tavern_${string}`
 >;
 
-const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 120_000;
+const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 240_000;
 
 function tavernPreparationAbortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error
@@ -974,7 +975,14 @@ class WorkshopPreviewReactStore {
         actionId: error instanceof WorkshopTavernBridgeActionError ? error.actionId : null,
         code: error instanceof WorkshopTavernBridgeActionError ? error.controllerCode : error.code,
         operation: TAVERN_FAILURE_OPERATIONS[action],
-        stage: error instanceof WorkshopTavernBridgeActionError ? error.diagnostic?.stage : null,
+        stage: error instanceof WorkshopTavernBridgeActionError
+          || error instanceof WorkshopTavernBridgeTransportError
+          ? error.diagnostic?.stage : null,
+        ...(error instanceof WorkshopTavernBridgeTransportError ? {
+          reason: error.reason,
+          durationMs: error.diagnostic?.durationMs,
+          budgetMs: error.diagnostic?.budgetMs,
+        } : {}),
       };
     } else {
       const failure = this.#reportFailure(error, operation)?.error;
@@ -1232,10 +1240,18 @@ class WorkshopPreviewReactStore {
     this.#setTavernOperation(Object.freeze({ status: 'preparing' }));
     const controller = new AbortController();
     this.#artifactAbortController = controller;
+    const preparationStartedAt = performance.now();
+    let preparationStage: WorkshopTavernTransportDiagnostic['stage'] = 'session-activation';
     const preparationDeadline = setTimeout(() => {
       controller.abort(new WorkshopTavernBridgeTransportError(
         'prepare',
         'timeout',
+        undefined,
+        {
+          stage: preparationStage,
+          durationMs: Math.max(0, Math.round(performance.now() - preparationStartedAt)),
+          budgetMs: TAVERN_APPLY_PREPARATION_DEADLINE_MS,
+        },
       ));
     }, TAVERN_APPLY_PREPARATION_DEADLINE_MS);
     const signal = controller.signal;
@@ -1274,6 +1290,7 @@ class WorkshopPreviewReactStore {
         bridge,
         bridgeState,
       );
+      preparationStage = 'plan-generation';
       const draft = await settleBeforeTavernPreparationAbort(
         session.createTavernApplyPlan(snapshotId),
         signal,
@@ -1293,6 +1310,7 @@ class WorkshopPreviewReactStore {
           this.#setTavernOperation(IDLE_TAVERN_OPERATION);
           return null;
         }
+        preparationStage = 'authorization';
         const authorized = await settleBeforeTavernPreparationAbort(
           artifactAuthorization.require(),
           signal,
@@ -1308,6 +1326,7 @@ class WorkshopPreviewReactStore {
           this.#setTavernOperation(IDLE_TAVERN_OPERATION);
           return null;
         }
+        preparationStage = 'artifact-download';
         const { createWorkshopPrivateArtifactClient } =
           await settleBeforeTavernPreparationAbort(
             import('@/modules/local-preview/client/private-artifact-fetch'),
@@ -1351,6 +1370,7 @@ class WorkshopPreviewReactStore {
         );
         artifacts.push(artifact);
       }
+      preparationStage = 'controller-prepare';
       const preview = await settleBeforeTavernPreparationAbort(
         bridge.prepareApply(
           preparation.plan,
