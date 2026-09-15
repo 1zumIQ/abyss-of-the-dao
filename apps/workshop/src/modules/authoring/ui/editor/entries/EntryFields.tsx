@@ -972,8 +972,8 @@ export const WorldbookFields = forwardRef<
             </div>
           </AdvancedSettingsGroup>
           <AdvancedSettingsGroup
-            title="触发场景"
-            description="限制这个条目可以在哪些生成操作中触发。"
+            title="触发限制"
+            description="不勾选表示所有生成操作都能触发；勾选任意类型后，条目仅在勾选的生成操作中触发。"
             extension={extension}
             fields={TRIGGER_ADVANCED_FIELD_KEYS}
           >

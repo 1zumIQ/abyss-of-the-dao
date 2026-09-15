@@ -255,7 +255,7 @@ describe('WorldbookFields insertion position', () => {
     render(<WorldbookHarness onValue={(value) => { current = value; }} />);
 
     const position = screen.getByRole('combobox', { name: '插入位置' });
-    expect(position).toHaveTextContent('角色定义之前');
+    expect(position).toHaveTextContent('角色定义之后');
 
     fireEvent.pointerDown(position, {
       button: 0,

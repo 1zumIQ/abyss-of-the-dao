@@ -1338,6 +1338,7 @@
 
 /* ---- 结构化预览 ---- */
 .c-entries-json {
+  min-width: 0;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
 }
