@@ -86,12 +86,3 @@ export function isLocalSnapshotDecodeError(
 ): error is LocalSnapshotDecodeError {
   return error instanceof LocalSnapshotDecodeError;
 }
-
-export const workshopPreviewFailureStageCodes = Object.freeze({
-  'snapshot-decode': 'TAVERN_SNAPSHOT_DECODE_FAILED',
-  'snapshot-import': 'TAVERN_SNAPSHOT_IMPORT_FAILED',
-  'release-document-load': 'RELEASE_DOCUMENT_LOAD_FAILED',
-  'automatic-check': 'AUTOMATIC_CHECK_FAILED',
-} as const);
-
-export type WorkshopPreviewImportStage = keyof typeof workshopPreviewFailureStageCodes;
