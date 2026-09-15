@@ -1,12 +1,16 @@
-import { localSnapshotDecodeErrorKindByCode, type LocalSnapshotDecodeErrorCode, type LocalSnapshotResourceViolation } from '@/modules/local-preview/domain/errors';
+import {
+  localSnapshotDecodeErrorKindByCode,
+  workshopPreviewFailureStageCodes,
+  type LocalSnapshotDecodeErrorCode,
+  type LocalSnapshotResourceViolation,
+  type WorkshopPreviewImportStage,
+} from '@/modules/local-preview/domain/errors';
 
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import { presentWorkshopCryptoFailure } from '@/platform/browser-crypto-presentation';
 
-import {
-  workshopPreviewFailureStageCodes,
-  type WorkshopPreviewImportStage,
-  type WorkshopPreviewWorkerFailure,
+import type {
+  WorkshopPreviewWorkerFailure,
 } from '@/modules/local-preview/worker/protocol';
 import {
   WorkshopPreviewActionSupersededError,

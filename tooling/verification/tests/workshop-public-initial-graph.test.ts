@@ -463,10 +463,11 @@ describe('Workshop public initial runtime graph', () => {
         `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
       ));
     const runtimeFileViolations = collectRuntimeFileTargets(closure)
-      .map((file) => projectRelativePath(graph, file))
-      .filter((file) => forbiddenRuntimeFiles.some((forbidden) => (
-        file === forbidden || file.startsWith(forbidden)
-      )))
+      .filter((file) => forbiddenRuntimeFiles.some((forbidden) => {
+        const relativeFile = projectRelativePath(graph, file);
+        return relativeFile === forbidden || relativeFile.startsWith(forbidden);
+      }))
+      .map((file) => formatStaticImportChain(graph, closure, file))
       .sort();
 
     expect(runtimeImportViolations).toEqual([]);
@@ -501,7 +502,7 @@ describe('Workshop public initial runtime graph', () => {
       .sort()).toEqual([]);
   });
 
-  it('keeps configuration initial code out of artifact verification runtimes', () => {
+  it('keeps configuration initial code out of Worker and artifact verification runtimes', () => {
     const closure = collectStaticRuntimeClosure(graph, configurationEntryFiles);
     const forbiddenImports = new Set([
       '@daoyuan/catalog/embed/protocol',
@@ -509,8 +510,11 @@ describe('Workshop public initial runtime graph', () => {
       '@zip.js/zip.js',
       'postcss',
       'postcss-value-parser',
+      '#resolver-wasm',
     ]);
     const forbiddenFiles = [
+      'apps/workshop/generated/resolver/',
+      'apps/workshop/src/modules/local-preview/worker/',
       'apps/workshop/src/modules/content/server/resource-references/css.ts',
       'apps/workshop/src/modules/dymod/server/archive-reader.ts',
       'packages/catalog/src/embed/protocol/index.ts',
@@ -526,9 +530,9 @@ describe('Workshop public initial runtime graph', () => {
       ))).toEqual([]);
     expect(collectRuntimeFileTargets(closure)
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => forbiddenFiles.includes(
-        file as (typeof forbiddenFiles)[number],
-      ))
+      .filter((file) => forbiddenFiles.some((forbidden) => (
+        file === forbidden || file.startsWith(forbidden)
+      )))
       .sort()).toEqual([]);
   });
 
