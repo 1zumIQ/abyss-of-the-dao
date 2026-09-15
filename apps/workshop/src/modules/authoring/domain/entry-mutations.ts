@@ -199,10 +199,10 @@ function blankWorldbook(localId: number, label: string) {
     selective: false,
     insertion_order: 100,
     enabled: true,
-    position: 'before_char' as const,
+    position: 'after_char' as const,
     use_regex: true as const,
     extensions: {
-      position: 0,
+      position: 1,
       exclude_recursion: true,
       display_index: 0,
       probability: 100,
