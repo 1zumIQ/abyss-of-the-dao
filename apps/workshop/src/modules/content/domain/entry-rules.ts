@@ -92,12 +92,38 @@ export const authoringTavernInstallabilityBinding: RuleBinding<
   }),
 });
 
+export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activation_enabled';
+
+export const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
+  ruleId: 'entry.recursion_activation',
+  ruleVersion: '1',
+  target: 'entries',
+  evaluate(entry) {
+    if (entry.type === 'regex') return [];
+    const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
+    if (exclude_recursion !== true || prevent_recursion !== true) {
+      return [{
+        code: ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
+        message: '该条目开启了递归激活，请检查并确认。',
+        path: [
+          'content',
+          'worldbook',
+          'extensions',
+          prevent_recursion !== true ? 'prevent_recursion' : 'exclude_recursion',
+        ],
+      }];
+    }
+    return [];
+  },
+});
+
 export const editorEntryRuleset = defineRuleset<DraftEntryV1, AuthoringEntryFinding>({
   rulesetVersion: 'editor-entry.v1',
   rules: [
     { definition: characterNameRule, severity: 'error' },
     { definition: entryContentSchemaRule, severity: 'error' },
     { definition: authoringTavernInstallabilityBinding, severity: 'error' },
+    { definition: entryRecursionActivationRule, severity: 'warning' },
   ],
 });
 
