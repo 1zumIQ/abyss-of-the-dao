@@ -27,7 +27,7 @@ function worldbookEntry(
         use_regex: true,
         extensions: {
         position: 0,
-        exclude_recursion: false,
+        exclude_recursion: true,
         display_index: 0,
         probability: 100,
         useProbability: true,
@@ -37,7 +37,7 @@ function worldbookEntry(
         group: '',
         group_override: false,
         group_weight: 100,
-        prevent_recursion: false,
+        prevent_recursion: true,
         delay_until_recursion: false,
         scan_depth: null,
         match_whole_words: null,
@@ -76,6 +76,7 @@ describe('localEntryIssues', () => {
     expect(issues).toEqual([{
       pointer: '/content/displayName',
       message: expect.stringContaining('冒号'),
+      severity: 'error',
     }]);
   });
 
@@ -111,8 +112,8 @@ describe('localEntryIssues', () => {
     });
 
     expect(issues).toEqual(expect.arrayContaining([
-      { pointer: '/content/scriptName', message: '脚本名称不能为空，首尾不能包含空格。' },
-      { pointer: '/content/findRegex', message: '匹配表达式不能为空。' },
+      { pointer: '/content/scriptName', message: '脚本名称不能为空，首尾不能包含空格。', severity: 'error' },
+      { pointer: '/content/findRegex', message: '匹配表达式不能为空。', severity: 'error' },
     ]));
   });
 
@@ -129,7 +130,7 @@ describe('localEntryIssues', () => {
     const issues = localEntryIssues(worldbookEntry({ probability: 500 }));
 
     expect(issues).toEqual([
-      { pointer: '/content/worldbook/extensions/probability', message: '输入值超出此字段的有效范围。' },
+      { pointer: '/content/worldbook/extensions/probability', message: '输入值超出此字段的有效范围。', severity: 'error' },
     ]);
   });
 
@@ -141,6 +142,7 @@ describe('localEntryIssues', () => {
       {
         pointer: '/content/displayName',
         message: '实体名称不能为空，首尾不能包含空格。',
+        severity: 'error',
       },
     ]);
   });
@@ -158,6 +160,7 @@ describe('localEntryIssues', () => {
       {
         pointer: '/content/images/0/comment',
         message: '图片说明需要使用有效文本，首尾不能包含空格。',
+        severity: 'error',
       },
     ]);
   });
@@ -176,9 +179,11 @@ describe('localEntryIssues', () => {
     expect(issues).toContainEqual({
       pointer: '/content/displayName',
       message: expect.stringContaining('冒号'),
+      severity: 'error',
     });
     expect(issues).toContainEqual(expect.objectContaining({
       pointer: '/content/images/0/assetId',
+      severity: 'error',
     }));
     expect(issues).not.toContainEqual(expect.objectContaining({
       pointer: '/content/worldbook/keys',
@@ -200,6 +205,7 @@ describe('localEntryIssues', () => {
     }))).toEqual([{
       pointer: '/content/worldbook/keys',
       message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
+      severity: 'error',
     }]);
 
     expect(localEntryIssues(worldbookEntry(
@@ -212,6 +218,18 @@ describe('localEntryIssues', () => {
     ))).toEqual([{
       pointer: '/content/worldbook/extensions/vectorized',
       message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
+      severity: 'error',
     }]);
+  });
+
+  it('reports non-blocking warning when an entry enables recursive activation', () => {
+    const entry = worldbookEntry({ prevent_recursion: false });
+    expect(localEntryIssues(entry)).toEqual([
+      {
+        pointer: '/content/worldbook/extensions/prevent_recursion',
+        message: '该条目开启了递归激活，请检查并确认。',
+        severity: 'warning',
+      },
+    ]);
   });
 });

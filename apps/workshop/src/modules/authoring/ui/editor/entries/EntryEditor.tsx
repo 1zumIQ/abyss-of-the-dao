@@ -105,13 +105,18 @@ export function EntryEditor({
   }).map((issue) => ({
     message: issue.message,
     pointer: 'pointer' in issue.locator ? issue.locator.pointer ?? '' : '',
+    severity: issue.severity,
   }));
   const localIssues = localEntryIssues(entry)
     .map((issue) => ({
       ...issue,
       fieldId: entryFieldIdForPointer(entry, idPrefix, issue.pointer),
     }))
-    .filter((issue) => issue.fieldId && touchedFieldIds.has(issue.fieldId));
+    .filter((issue) => (
+      issue.fieldId && (issue.severity === 'warning' || touchedFieldIds.has(issue.fieldId))
+    ));
+  const hasErrors = authoritativeIssues.some((issue) => issue.severity === 'error')
+    || localIssues.some((issue) => issue.severity === 'error');
 
   const focusEntryField = useCallback((
     fieldId: string | null,
@@ -256,8 +261,12 @@ export function EntryEditor({
       {authoritativeIssues.length > 0 || localIssues.length > 0 ? (
         <WorkshopNotice
           role="status"
-          title={authoritativeIssues.length > 0 ? '当前条目问题' : '需要修正的字段'}
-          tone="error"
+          title={
+            hasErrors
+              ? (authoritativeIssues.length > 0 ? '当前条目问题' : '需要修正的字段')
+              : '条目提示与检查'
+          }
+          tone={hasErrors ? 'error' : 'warning'}
         >
           <ul className="c-entries-issues">
             {authoritativeIssues.map((issue) => {
@@ -274,11 +283,15 @@ export function EntryEditor({
               </li>
             ))}
           </ul>
-          {localIssues.length > 0 ? (
+          {hasErrors ? (
             <p className="c-entries-issues__help">
               点击问题可跳到对应字段。修正后，请在「版本与提交」运行完整校验。
             </p>
-          ) : null}
+          ) : (
+            <p className="c-entries-issues__help">
+              点击问题可跳到对应字段进行确认。提示项不阻断保存与提交。
+            </p>
+          )}
         </WorkshopNotice>
       ) : null}
 

@@ -192,7 +192,7 @@ function blankWorldbook(localId: number, label: string) {
     use_regex: true as const,
     extensions: {
       position: 0,
-      exclude_recursion: false,
+      exclude_recursion: true,
       display_index: 0,
       probability: 100,
       useProbability: true,
@@ -202,7 +202,7 @@ function blankWorldbook(localId: number, label: string) {
       group: '',
       group_override: false,
       group_weight: 100,
-      prevent_recursion: false,
+      prevent_recursion: true,
       delay_until_recursion: false,
       scan_depth: null,
       match_whole_words: null,
