@@ -17,6 +17,8 @@ export type WorkshopFailureDetailsData = Readonly<{
   code?: string | null;
   operation?: string | null;
   stage?: string | null;
+  field?: string | null;
+  providerStatus?: number | null;
   reason?: string | null;
   durationMs?: number | null;
   budgetMs?: number | null;
@@ -29,7 +31,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
   if (id.success) lines.push(`诊断编号：${id.data}`);
   for (const [label, value] of [
     ['操作编号', input.actionId], ['错误代码', input.code], ['操作', input.operation], ['阶段', input.stage],
-    ['原因', input.reason],
+    ['字段', input.field], ['原因', input.reason],
   ] as const) {
     const parsed = diagnosticLabelSchema.safeParse(value);
     if (parsed.success) lines.push(`${label}：${parsed.data}`);
@@ -40,5 +42,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
     const parsed = diagnosticMillisecondsSchema.safeParse(value);
     if (parsed.success) lines.push(`${label}：${parsed.data} ms`);
   }
+  const status = z.number().int().min(100).max(599).safeParse(input.providerStatus);
+  if (status.success) lines.push(`宿主 HTTP 状态：${status.data}`);
   return lines.join('\n');
 }

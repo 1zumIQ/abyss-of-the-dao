@@ -17,6 +17,15 @@ describe('Tavern action failure presentation', () => {
     expect(message).not.toContain('MiB');
   });
 
+  it('distinguishes snapshot capacity from an individual text limit', () => {
+    const message = presentWorkshopTavernActionError('capture', new WorkshopTavernBridgeActionError(
+      'host-incompatible', false,
+      { stage: 'snapshot-encoding', field: 'snapshot', reason: 'size-limit-exceeded' },
+    ));
+    expect(message).toContain('读取容量上限');
+    expect(message).not.toContain('UTF-16');
+  });
+
   it('explains failed runtime security verification without blaming content', () => {
     const message = presentWorkshopTavernActionError('prepare',
       new WorkshopTavernBridgeActionError('host-incompatible', false, {

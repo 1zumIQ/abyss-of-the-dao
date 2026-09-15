@@ -193,6 +193,34 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern capture read scope', () => {
+  it.each([
+    ['invalid settings JSON', { settings: '{' }, 'settings-json-invalid'],
+    ['invalid settings shape', { settings: '{}' }, 'settings-response-invalid'],
+    ['duplicate current binding records', { charLore: [
+      { name: 'character', extraBooks: [] }, { name: 'character', extraBooks: [] },
+    ] }, 'character-binding-record-duplicate'],
+    ['invalid current binding record', { charLore: [{ name: 'character', extraBooks: null }] }, 'character-bindings-invalid'],
+    ['unsynchronized current bindings', { charLore: [{ name: 'character', extraBooks: [] }] }, 'character-bindings-unsynchronized'],
+  ] as const)('identifies %s without changing the read-only failure', async (_label, options, reason) => {
+    const tavern = createTavern(options);
+    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason },
+    });
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('identifies a deleted bound installation without silently repairing bindings', async () => {
+    const tavern = createTavern();
+    const deleted = 'DaoYuan Workshop · deleted';
+    tavern.state.additional.push(deleted);
+    tavern.memory.additional.push(deleted);
+    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'worldbook-binding-missing' },
+    });
+    expect(tavern.state.additional).toContain(deleted);
+    expect(tavern.writes).toEqual([]);
+  });
+
   it('reads current content despite unrelated unusable or duplicate index names', async () => {
     const tavern = createTavern({
       worldbookNames: ['First', 'Second', 'Third party\u0000', 'Duplicate', 'Duplicate'],

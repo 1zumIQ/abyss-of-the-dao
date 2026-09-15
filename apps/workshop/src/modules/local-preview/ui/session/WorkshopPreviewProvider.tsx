@@ -42,8 +42,9 @@ import {
 } from '@/modules/local-preview/client/tavern-action-error';
 import {
   reportWorkshopTavernClientFailure,
+  describeWorkshopTavernClientFailure,
   type WorkshopTavernClientFailureOperation,
-} from '@/modules/local-preview/client/tavern-console-diagnostics';
+} from '@/modules/local-preview/client/tavern-diagnostics';
 import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
@@ -971,18 +972,9 @@ class WorkshopPreviewReactStore {
       }
       message = presentWorkshopTavernActionError(action, error);
       diagnostic = {
+        ...describeWorkshopTavernClientFailure(error),
         failureId,
-        actionId: error instanceof WorkshopTavernBridgeActionError ? error.actionId : null,
-        code: error instanceof WorkshopTavernBridgeActionError ? error.controllerCode : error.code,
         operation: TAVERN_FAILURE_OPERATIONS[action],
-        stage: error instanceof WorkshopTavernBridgeActionError
-          || error instanceof WorkshopTavernBridgeTransportError
-          ? error.diagnostic?.stage : null,
-        ...(error instanceof WorkshopTavernBridgeTransportError ? {
-          reason: error.reason,
-          durationMs: error.diagnostic?.durationMs,
-          budgetMs: error.diagnostic?.budgetMs,
-        } : {}),
       };
     } else {
       const failure = this.#reportFailure(error, operation)?.error;

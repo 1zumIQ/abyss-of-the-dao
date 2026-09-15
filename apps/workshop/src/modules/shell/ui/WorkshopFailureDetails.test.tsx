@@ -14,7 +14,7 @@ describe('Workshop failure details', () => {
   it('copies the reference and safe classification shown to the user', async () => {
     let copied = '';
     vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { copied = text; } } });
-    render(<WorkshopFailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" operation="submit_draft" stage="bridge-response" reason="timeout" durationMs={60_001} budgetMs={60_000} />);
+    render(<WorkshopFailureDetails failureId={failureId} code="SOURCE_BINDING_INVALID" operation="submit_draft" stage="bridge-response" field="worldbook-bindings" providerStatus={503} reason="timeout" durationMs={60_001} budgetMs={60_000} />);
     fireEvent.click(screen.getByText('诊断信息'));
     fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' }));
     await screen.findByText(/已复制/u);
@@ -22,6 +22,8 @@ describe('Workshop failure details', () => {
     expect(copied).toContain('SOURCE_BINDING_INVALID');
     expect(copied).toContain('阶段：bridge-response');
     expect(copied).toContain('原因：timeout');
+    expect(copied).toContain('字段：worldbook-bindings');
+    expect(copied).toContain('宿主 HTTP 状态：503');
     expect(copied).toContain('耗时：60001 ms');
     expect(copied).toContain('超时预算：60000 ms');
     expect(screen.getByText(new RegExp(failureId))).toHaveTextContent('SOURCE_BINDING_INVALID');
@@ -37,7 +39,7 @@ describe('Workshop failure details', () => {
   });
 
   it('does not display unvalidated private strings or a fabricated reference', () => {
-    render(<WorkshopFailureDetails failureId="private-token" code="https://private.example/token" stage="Cookie: private" reason="https://private.example/token" durationMs={NaN} budgetMs={-1} />);
+    render(<WorkshopFailureDetails failureId="private-token" code="https://private.example/token" stage="Cookie: private" reason="https://private.example/token" field="private worldbook name" providerStatus={999} durationMs={NaN} budgetMs={-1} />);
     expect(screen.queryByText('诊断信息')).not.toBeInTheDocument();
   });
 

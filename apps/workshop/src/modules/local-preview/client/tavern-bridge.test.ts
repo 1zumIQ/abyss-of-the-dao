@@ -766,6 +766,7 @@ describe('Workshop Tavern iframe bridge', () => {
           diagnostic: {
             stage: 'content-projection',
             field: 'worldbook-entry.strategy.keys-secondary.logic',
+            reason: 'schema-invalid',
           },
         }));
       }
@@ -791,6 +792,7 @@ describe('Workshop Tavern iframe bridge', () => {
       diagnostic: {
         stage: 'content-projection',
         field: 'worldbook-entry.strategy.keys-secondary.logic',
+            reason: 'schema-invalid',
       },
     });
     expect((error as Error).message).toBe(

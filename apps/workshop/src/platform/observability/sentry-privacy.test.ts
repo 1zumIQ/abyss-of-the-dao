@@ -38,8 +38,8 @@ describe('Workshop Sentry privacy gate', () => {
     }));
 
     expect(sanitized.map(event => event?.fingerprint)).toEqual([
-      ['workshop', 'registry', 'local_preview_start', reasons[0]],
-      ['workshop', 'registry', 'local_preview_start', reasons[1]],
+      ['workshop', 'registry', 'local_preview_start', reasons[0], 'registry-load'],
+      ['workshop', 'registry', 'local_preview_start', reasons[1], 'registry-load'],
     ]);
   });
 

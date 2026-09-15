@@ -28,7 +28,7 @@ import {
   reportWorkshopTavernClientFailure,
   WorkshopTavernClientRuntimeError,
   type WorkshopTavernClientFailureOperation,
-} from './tavern-console-diagnostics';
+} from './tavern-diagnostics';
 
 export {
   WorkshopTavernBridgeActionError,

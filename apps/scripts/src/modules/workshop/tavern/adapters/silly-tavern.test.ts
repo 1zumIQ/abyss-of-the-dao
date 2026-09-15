@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
@@ -119,6 +120,66 @@ function createHost(
 }
 
 describe('SillyTavern Workshop adapter', () => {
+  it.each([
+    ['character-bindings-unsynchronized', undefined],
+    ['host-http-error', 403],
+  ] as const)('retains %s from an independently evaluated owner error', async (reason, providerStatus) => {
+    const foreignError: unknown = runInNewContext(`Object.assign(new TypeError('private host detail'), {
+      code: 'DAOYUAN_WORKSHOP_HOST_FAILURE', owner: 'daoyuan-workshop-tavern-owner', reason, providerStatus,
+    })`, { reason, providerStatus });
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getCharWorldbookNames: () => { throw foreignError; },
+    });
+    const error = await adapter.scanOwnership().catch((error: unknown) => error);
+    expect(error).toMatchObject({ diagnostic: {
+      stage: 'ownership-scan', field: 'worldbook-bindings', reason,
+      ...(providerStatus === undefined ? {} : { providerStatus }),
+    } });
+    expect(JSON.stringify((error as WorkshopTavernAdapterError).diagnostic)).not.toContain('private host detail');
+  });
+
+  it('preserves the classified cause inside the existing not-submitted owner wrapper', async () => {
+    const foreignError: unknown = runInNewContext(`Object.assign(new TypeError('not submitted', {
+      cause: Object.assign(new TypeError('private response'), {
+        code: 'DAOYUAN_WORKSHOP_HOST_FAILURE', owner: 'daoyuan-workshop-tavern-owner',
+        reason: 'host-http-error', providerStatus: 503,
+      }),
+    }), { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED', owner: 'daoyuan-workshop-tavern-owner' })`);
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }), getCharWorldbookNames: () => { throw foreignError; },
+    });
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({
+      submission: 'not-submitted',
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-http-error', providerStatus: 503 },
+    });
+  });
+
+  it('still delivers a classified failure when a foreign error property throws', async () => {
+    const foreignError = Object.defineProperty({
+      code: 'DAOYUAN_WORKSHOP_HOST_FAILURE', owner: 'daoyuan-workshop-tavern-owner',
+    }, 'reason', { get() { throw new Error('broken error getter'); } });
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }), getCharWorldbookNames: () => { throw foreignError; },
+    });
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({
+      code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'unexpected-error' },
+    });
+  });
+
+  it('does not accept arbitrary diagnostic text from a foreign owner error', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getCharWorldbookNames: () => { throw {
+        code: 'DAOYUAN_WORKSHOP_HOST_FAILURE', owner: 'daoyuan-workshop-tavern-owner', reason: 'private worldbook name',
+      }; },
+    });
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({ diagnostic: {
+      stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'unexpected-error',
+    } });
+  });
+
   it('fails closed when the current owner bridge contract is incomplete', () => {
     expect(() => createSillyTavernWorkshopAdapter({
       ...createHost({ Current: [] }),
@@ -335,7 +396,7 @@ describe('SillyTavern Workshop adapter', () => {
 
       expect(await outcome).toEqual([{
         status: 'rejected', reason: expect.objectContaining({
-          diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+          diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-operation-timeout' },
           cause: expect.objectContaining({ message: 'SillyTavern host operation timed out' }),
         }),
       }]);
@@ -721,7 +782,7 @@ describe('SillyTavern Workshop adapter', () => {
       },
     });
     expect((error as WorkshopTavernAdapterError).diagnostic)
-      .not.toHaveProperty('reason');
+      .toHaveProperty('reason', 'schema-invalid');
   });
 
   it('rejects unsupported character Regex depth types without guessing coercions', async () => {
