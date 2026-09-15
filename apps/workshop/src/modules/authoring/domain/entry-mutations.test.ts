@@ -9,8 +9,11 @@ import {
   createDraftEntryCommandSchemaV1,
   deleteDraftEntries,
   deleteDraftEntry,
+  disableDraftEntryRecursion,
+  disableEntryRecursionCommandSchemaV1,
   reorderDraftEntries,
   updateDraftEntry,
+  withEntryRecursionDisabled,
   type DraftEntryIdentityFactory,
 } from './entry-mutations';
 
@@ -94,12 +97,31 @@ describe('Draft entry mutation contracts', () => {
       content: {
         displayName: 'Lore',
         images: [],
-        worldbook: { id: 0, comment: 'Lore', keys: [] },
+        worldbook: {
+          id: 0,
+          comment: 'Lore',
+          keys: [],
+          extensions: {
+            exclude_recursion: true,
+            prevent_recursion: true,
+          },
+        },
       },
     });
     expect(character.draft.entries[characterId]).toMatchObject({
       type: 'character',
-      content: { worldbook: { id: 1, keys: ['Xiaoguang'] }, displayName: 'Xiaoguang', images: [] },
+      content: {
+        worldbook: {
+          id: 1,
+          keys: ['Xiaoguang'],
+          extensions: {
+            exclude_recursion: true,
+            prevent_recursion: true,
+          },
+        },
+        displayName: 'Xiaoguang',
+        images: [],
+      },
     });
     expect(regex.draft.entries[regexEntryId]).toMatchObject({
       type: 'regex',
@@ -374,6 +396,118 @@ describe('Draft entry mutation contracts', () => {
       expect.objectContaining({ code: 'ENTRY_NOT_FOUND' }),
     );
     expect(draft).toEqual(before);
+  });
+
+  it('closes recursion activation entry by entry without touching Regex entries', () => {
+    const factory = identities([worldbookId, characterId, regexEntryId]);
+    const worldbook = createDraftEntry(
+      createBlankAuthoringDraft('Snow'),
+      { type: 'worldbook', label: 'Lore' },
+      factory,
+    );
+    const character = createDraftEntry(
+      worldbook.draft,
+      { type: 'character', label: 'Xiaoguang' },
+      factory,
+    );
+    const regex = createDraftEntry(
+      character.draft,
+      { type: 'regex', label: 'Status' },
+      factory,
+    );
+    const openEntry = regex.draft.entries[worldbookId];
+    if (!openEntry || openEntry.type !== 'worldbook') throw new Error('Expected Worldbook');
+    const openCharacter = regex.draft.entries[characterId];
+    if (!openCharacter || openCharacter.type !== 'character') throw new Error('Expected Character');
+    const opened = updateDraftEntry(
+      updateDraftEntry(regex.draft, worldbookId, {
+        ...openEntry,
+        content: {
+          ...openEntry.content,
+          worldbook: {
+            ...openEntry.content.worldbook,
+            extensions: {
+              ...openEntry.content.worldbook.extensions,
+              exclude_recursion: false,
+            },
+          },
+        },
+      }),
+      characterId,
+      {
+        ...openCharacter,
+        content: {
+          ...openCharacter.content,
+          worldbook: {
+            ...openCharacter.content.worldbook,
+            extensions: {
+              ...openCharacter.content.worldbook.extensions,
+              prevent_recursion: false,
+            },
+          },
+        },
+      },
+    );
+
+    const closed = withEntryRecursionDisabled(opened.entries[worldbookId]!);
+    expect(closed).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: { exclude_recursion: true, prevent_recursion: true },
+        },
+      },
+    });
+    const closedCharacter = withEntryRecursionDisabled(opened.entries[characterId]!);
+    expect(closedCharacter).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: { exclude_recursion: true, prevent_recursion: true },
+        },
+      },
+    });
+    expect(withEntryRecursionDisabled(closed)).toBe(closed);
+    expect(withEntryRecursionDisabled(opened.entries[regexEntryId]!))
+      .toBe(opened.entries[regexEntryId]);
+
+    const result = disableDraftEntryRecursion(opened);
+    expect(result.affectedEntryIds).toEqual([worldbookId, characterId]);
+    expect(result.draft.entries[worldbookId]).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: { exclude_recursion: true, prevent_recursion: true },
+        },
+      },
+    });
+    expect(result.draft.entries[characterId]).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: { exclude_recursion: true, prevent_recursion: true },
+        },
+      },
+    });
+    expect(result.draft.entries[regexEntryId]).toBe(opened.entries[regexEntryId]);
+
+    const alreadyClosed = disableDraftEntryRecursion(result.draft);
+    expect(alreadyClosed.affectedEntryIds).toEqual([]);
+    expect(alreadyClosed.draft).toBe(result.draft);
+  });
+
+  it('accepts versioned recursion-closure commands without entry identities', () => {
+    expect(disableEntryRecursionCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0 },
+    }).success).toBe(true);
+    expect(disableEntryRecursionCommandSchemaV1.parse({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0, entryIds: [worldbookId] },
+    })).toEqual({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0 },
+    });
+    expect(disableEntryRecursionCommandSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: { draftId, expectedRevision: 0 },
+    }).success).toBe(false);
   });
 
   it('rejects colliding numeric and Regex identities across a Draft', () => {

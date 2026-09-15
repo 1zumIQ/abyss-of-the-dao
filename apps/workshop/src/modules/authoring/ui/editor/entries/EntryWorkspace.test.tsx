@@ -39,6 +39,7 @@ const api = vi.hoisted(() => ({
   createEntry: vi.fn(),
   deleteEntry: vi.fn(),
   deleteEntries: vi.fn(),
+  disableEntryRecursion: vi.fn(),
   draftAssetPreviewPath: vi.fn((target: {
     draftId: string;
     assetId: string;
@@ -271,6 +272,7 @@ beforeEach(() => {
   api.getRelationsSection.mockResolvedValue({ draftId, revision: 1, dependencies: {}, conflicts: {} });
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
   api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
+  api.disableEntryRecursion.mockResolvedValue({ revision: 2, changed: true });
   api.importEntries.mockResolvedValue({ revision: 2, changed: true });
   api.reorderEntries.mockResolvedValue({ revision: 2, changed: true });
   api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
@@ -538,6 +540,81 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(within(editor).getByRole('status')).toBeInTheDocument();
     expect(within(editor).getByRole('status')).toHaveTextContent('点击问题');
     expect(within(editor).getByRole('status')).toHaveTextContent('版本与提交');
+  });
+
+  it('renders a non-blocking warning when an entry has recursive activation enabled and focuses the setting on click', async () => {
+    const user = userEvent.setup();
+    const model = entryReadModel(entryA, 'A', 1);
+    if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    model.entry.content.worldbook.extensions.prevent_recursion = false;
+    renderWorkspace({ initialEntry: model });
+
+    const editor = screen.getByRole('article', { name: 'A' });
+    const notice = within(editor).getByRole('status');
+    expect(notice).toHaveTextContent('条目提示与检查');
+    expect(notice).toHaveTextContent('该条目开启了递归激活，请检查并确认。');
+    expect(notice).toHaveTextContent('点击问题可跳到对应字段进行确认。');
+
+    const issueLink = within(editor).getByRole('button', { name: '该条目开启了递归激活，请检查并确认。' });
+    await user.click(issueLink);
+
+    const preventRecursionCheckbox = screen.getByRole('checkbox', { name: '激活后停止继续扫描' });
+    expect(preventRecursionCheckbox).toHaveFocus();
+  });
+
+  it('closes recursion activation for the current entry from the warning action', async () => {
+    const user = userEvent.setup();
+    const model = entryReadModel(entryA, 'A', 1);
+    if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    model.entry.content.worldbook.extensions.prevent_recursion = false;
+    renderWorkspace({ initialEntry: model });
+
+    const editor = screen.getByRole('article', { name: 'A' });
+    await user.click(within(editor).getByRole('button', { name: '关闭递归' }));
+
+    expect(within(editor).queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '激活后停止继续扫描' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '不扫描本条目的内容' })).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: '立即保存更改' }));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          worldbook: expect.objectContaining({
+            extensions: expect.objectContaining({
+              exclude_recursion: true,
+              prevent_recursion: true,
+            }),
+          }),
+        }),
+      }),
+    })));
+  });
+
+  it('closes recursion activation for every entry and refreshes the open entry', async () => {
+    const user = userEvent.setup();
+    const model = entryReadModel(entryA, 'A', 1);
+    if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    model.entry.content.worldbook.extensions.prevent_recursion = false;
+    const closedModel = structuredClone(model);
+    if (closedModel.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+    closedModel.entry.content.worldbook.extensions.prevent_recursion = true;
+    closedModel.revision = 3;
+    api.getEntry.mockResolvedValue(closedModel);
+    api.disableEntryRecursion.mockResolvedValue({ revision: 3, changed: true });
+    renderWorkspace({ initialEntry: model });
+
+    const editor = screen.getByRole('article', { name: 'A' });
+    await user.click(within(editor).getByRole('button', { name: '关闭所有条目递归' }));
+
+    await waitFor(() => expect(api.disableEntryRecursion).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+    }));
+    await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, entryA));
+    await waitFor(() => expect(within(editor).queryByRole('status')).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: '激活后停止继续扫描' })).toBeChecked();
+    expect(screen.getByText('已关闭所有条目的递归激活。')).toBeInTheDocument();
   });
 
   it.each(['扩展角色:雪', '角色详情：雪', '雪_夜'])('explains character naming and clears feedback after correcting %s', async (invalidName) => {

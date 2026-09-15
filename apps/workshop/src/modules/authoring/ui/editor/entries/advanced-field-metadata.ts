@@ -33,13 +33,13 @@ export const WORLDBOOK_ADVANCED_FIELD_METADATA = {
   excludeRecursion: {
     controlSuffix: 'exclude-recursion',
     meaning: '后续扫描不会再从这个条目的内容里查找关键词。',
-    defaultValue: '关闭',
+    defaultValue: '开启',
     validRange: '开启或关闭',
   },
   preventRecursion: {
     controlSuffix: 'prevent-recursion',
     meaning: '这个条目生效后，不再继续触发其他世界书条目。',
-    defaultValue: '关闭',
+    defaultValue: '开启',
     validRange: '开启或关闭',
   },
   delayUntilRecursion: {

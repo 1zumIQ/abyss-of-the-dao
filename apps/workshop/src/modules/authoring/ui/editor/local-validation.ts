@@ -8,6 +8,8 @@ import { jsonPointerFromPath } from '@/modules/validation/domain';
 export type LocalEntryIssue = Readonly<{
   pointer: string;
   message: string;
+  code: string;
+  severity?: 'error' | 'warning' | 'info';
 }>;
 
 function humanEntryIssue(issue: z.core.$ZodIssue): string {
@@ -56,11 +58,13 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
     if (finding.schemaIssue && isDraftTransientTypeIssue(entry, finding.schemaIssue)) {
       return [];
     }
-    const normalized = {
+    const normalized: LocalEntryIssue = {
       pointer: jsonPointerFromPath(finding.path),
       message: finding.schemaIssue ? humanEntryIssue(finding.schemaIssue) : finding.message,
+      code: finding.code,
+      severity: ruleResult.severity,
     };
-    const identity = JSON.stringify([normalized.pointer, normalized.message]);
+    const identity = JSON.stringify([normalized.pointer, normalized.message, normalized.severity]);
     if (seen.has(identity)) return [];
     seen.add(identity);
     return [normalized];

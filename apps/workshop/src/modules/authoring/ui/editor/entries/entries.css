@@ -515,6 +515,23 @@
   color: var(--gold-bright);
 }
 
+.c-entries-issues__fix {
+  margin-inline-start: var(--space-2);
+  padding: 0;
+  border: 0;
+  color: var(--gold-bright);
+  background: none;
+  font-size: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.c-entries-issues__fix:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .c-entries-issues__help {
   margin: var(--space-2) 0 0;
   color: var(--text-muted);

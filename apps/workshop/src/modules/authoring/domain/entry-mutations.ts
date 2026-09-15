@@ -127,6 +127,16 @@ export const deleteDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
   deleteDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
 );
 
+export const disableEntryRecursionBodySchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftMutationBodySchemaV1,
+);
+
+export const disableEntryRecursionCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftMutationAddressSchemaV1,
+);
+
 const reorderDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   worldbookOrder: z.array(entryIdSchema),
   regexOrder: z.array(entryIdSchema),
@@ -168,6 +178,7 @@ export type UpdateDraftEntryCommandV1 = z.infer<typeof updateDraftEntryCommandSc
 export type ConvertDraftEntryCommandV1 = z.infer<typeof convertDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntryCommandV1 = z.infer<typeof deleteDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntriesCommandV1 = z.infer<typeof deleteDraftEntriesCommandSchemaV1>;
+export type DisableEntryRecursionCommandV1 = z.infer<typeof disableEntryRecursionCommandSchemaV1>;
 export type ReorderDraftEntriesCommandV1 = z.infer<typeof reorderDraftEntriesCommandSchemaV1>;
 export type ImportDraftEntriesCommandV1 = z.infer<typeof importDraftEntriesCommandSchemaV1>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
@@ -192,7 +203,7 @@ function blankWorldbook(localId: number, label: string) {
     use_regex: true as const,
     extensions: {
       position: 0,
-      exclude_recursion: false,
+      exclude_recursion: true,
       display_index: 0,
       probability: 100,
       useProbability: true,
@@ -202,7 +213,7 @@ function blankWorldbook(localId: number, label: string) {
       group: '',
       group_override: false,
       group_weight: 100,
-      prevent_recursion: false,
+      prevent_recursion: true,
       delay_until_recursion: false,
       scan_depth: null,
       match_whole_words: null,
@@ -381,6 +392,27 @@ export function withDefaultCharacterNameKey(
   };
 }
 
+/** Close recursive activation for one entry; Regex entries pass through unchanged. */
+export function withEntryRecursionDisabled(entry: DraftEntryV1): DraftEntryV1 {
+  if (entry.type === 'regex') return entry;
+  const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
+  if (exclude_recursion === true && prevent_recursion === true) return entry;
+  return {
+    ...entry,
+    content: {
+      ...entry.content,
+      worldbook: {
+        ...entry.content.worldbook,
+        extensions: {
+          ...entry.content.worldbook.extensions,
+          exclude_recursion: true,
+          prevent_recursion: true,
+        },
+      },
+    },
+  };
+}
+
 export function createDraftEntry(
   current: ReadonlyAuthoringDraftDataV2,
   input: Readonly<{ type: z.infer<typeof draftEntryTypeSchemaV1>; label: string }>,
@@ -531,6 +563,27 @@ export function deleteDraftEntries(
       regexOrder: current.ordering.regexOrder.filter((id) => !deletedEntryIds.has(id)),
     },
   };
+}
+
+/** Close recursive activation for every Worldbook and Character entry in one pass. */
+export function disableDraftEntryRecursion(
+  current: ReadonlyAuthoringDraftDataV2,
+): Readonly<{ draft: ReadonlyAuthoringDraftDataV2; affectedEntryIds: readonly string[] }> {
+  const affectedEntryIds: string[] = [];
+  const entries: ReadonlyAuthoringDraftDataV2['entries'] = { ...current.entries };
+  for (const [entryId, entry] of Object.entries(current.entries)) {
+    const next = withEntryRecursionDisabled(entry);
+    if (next === entry) continue;
+    entries[entryId] = next;
+    affectedEntryIds.push(entryId);
+  }
+  if (affectedEntryIds.length === 0) {
+    return Object.freeze({ draft: current, affectedEntryIds: Object.freeze(affectedEntryIds) });
+  }
+  return Object.freeze({
+    draft: { ...current, entries },
+    affectedEntryIds: Object.freeze(affectedEntryIds),
+  });
 }
 
 function hasExactMembers(

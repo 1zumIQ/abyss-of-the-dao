@@ -86,4 +86,3 @@ export function isLocalSnapshotDecodeError(
 ): error is LocalSnapshotDecodeError {
   return error instanceof LocalSnapshotDecodeError;
 }
-
