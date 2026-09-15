@@ -9,6 +9,24 @@ import tailwindcss from '@tailwindcss/postcss';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
+// The viewport bundle runs without a Next runtime, so the Sentry SDK's pages
+// router instrumentation cannot be bundled here. These tests never assert on
+// observability; keep the local failure reporting and no-op the SDK capture.
+const sentrySdkStub: import('esbuild').Plugin = {
+  name: 'sentry-sdk-stub',
+  setup(build) {
+    build.onResolve({ filter: /^@sentry\/nextjs$/ }, () => ({ path: 'sentry-sdk-stub', namespace: 'sentry-sdk-stub' }));
+    build.onLoad({ filter: /.*/, namespace: 'sentry-sdk-stub' }, () => ({
+      contents: `
+        const scope = { setTag() {}, setContext() {}, setFingerprint() {} };
+        export function withScope(callback) { callback(scope); }
+        export function captureException() {}
+      `,
+      loader: 'js',
+    }));
+  },
+};
+
 export type WorkshopViewportServer = Readonly<{
   origin: string;
   close(): Promise<void>;
@@ -87,6 +105,7 @@ export async function startWorkshopViewportServer(
       entryPoints: ['tooling/e2e/workshop-viewport-fixture.tsx'],
       bundle: true, format: 'esm', target: 'es2022', write: false, outfile: '/tmp/client.js',
       tsconfig: 'tsconfig.json',
+      plugins: [sentrySdkStub],
     });
     for (const output of client.outputFiles) assets.set(`/${output.path.split('/').at(-1)}`, output.text);
     // Sheet portals depend on the app's real utility classes and theme layers.
