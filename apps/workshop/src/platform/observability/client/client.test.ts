@@ -142,6 +142,7 @@ describe('Workshop client failure capture', () => {
       'registry',
       'local_preview_start',
       'INDEX_INTEGRITY_INVALID',
+      'registry-load',
     ]);
   });
 

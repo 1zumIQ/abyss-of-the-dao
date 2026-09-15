@@ -2069,9 +2069,9 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/tavern-console-diagnostics.ts',
+          'apps/workshop/src/modules/local-preview/client/tavern-diagnostics.ts',
         importPath:
-          '@/modules/local-preview/client/tavern-console-diagnostics',
+          '@/modules/local-preview/client/tavern-diagnostics',
       },
       {
         entryFile:
@@ -4956,6 +4956,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.worker' },
   { from: 'workshop.local-preview.client', to: 'workshop.observability' },
+  { from: 'workshop.local-preview.client', to: 'workshop.observability.client' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.shell.ui' },

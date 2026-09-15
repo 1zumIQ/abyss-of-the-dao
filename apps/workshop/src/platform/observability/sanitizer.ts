@@ -19,6 +19,7 @@ const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
   'reason',
   'classification',
   'phase',
+  'field',
   'variableName',
   'environment',
   'trustDomain',
@@ -117,6 +118,7 @@ export function createSanitizedWorkshopFailure(
       boundary: context.boundary,
       subsystem: context.subsystem,
       operation: context.operation,
+      ...(context.actionId === undefined ? {} : { actionId: context.actionId }),
       ...(context.httpStatus === undefined ? {} : { httpStatus: context.httpStatus }),
       ...(context.httpCode === undefined ? {} : { httpCode: context.httpCode }),
       ...(context.routeType === undefined ? {} : { routeType: context.routeType }),
@@ -180,4 +182,18 @@ export function wasWorkshopErrorReported(error: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+/** Keep local capture and the final privacy filter on the same grouping policy. */
+export function workshopFailureFingerprint(
+  failure: SanitizedWorkshopFailure | null,
+  projected: SanitizedWorkshopError = failure?.error ?? { kind: 'UnknownFailure' },
+): string[] {
+  return [
+    'workshop', failure?.subsystem ?? 'framework', failure?.operation ?? 'uncaught',
+    projected.reason ?? projected.code ?? projected.kind,
+    ...(projected.phase === undefined ? [] : [projected.phase]),
+    ...(projected.field === undefined ? [] : [projected.field]),
+    ...(projected.providerStatus === undefined ? [] : [String(projected.providerStatus)]),
+  ];
 }

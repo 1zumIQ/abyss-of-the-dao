@@ -1,9 +1,11 @@
 'use client';
 
 import type {
-  WorkshopTavernFailureDiagnosticV1,
+  WorkshopTavernFailureDiagnostic,
   WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+
+import type { WorkshopPreviewImportStage } from '@/modules/local-preview/domain/errors';
 
 import type {
   WorkshopPreviewImportStage,
@@ -161,7 +163,7 @@ export class WorkshopTavernBridgeActionError extends Error {
       >['code']
       | 'apply-outcome-unknown',
     readonly partial: boolean,
-    readonly diagnostic?: WorkshopTavernFailureDiagnosticV1,
+    readonly diagnostic?: WorkshopTavernFailureDiagnostic,
     readonly actionId?: string,
   ) {
     super('Workshop Tavern controller action failed');

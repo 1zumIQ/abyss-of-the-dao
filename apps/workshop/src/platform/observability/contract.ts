@@ -53,6 +53,7 @@ export const sanitizedWorkshopErrorSchema: z.ZodType<SanitizedWorkshopError> =
     reason: operationalLabelSchema.optional(),
     classification: operationalLabelSchema.optional(),
     phase: operationalLabelSchema.optional(),
+    field: operationalLabelSchema.optional(),
     variableName: operationalLabelSchema.optional(),
     environment: operationalLabelSchema.optional(),
     trustDomain: operationalLabelSchema.optional(),
@@ -69,6 +70,7 @@ export type SanitizedWorkshopError = Readonly<{
   reason?: string;
   classification?: string;
   phase?: string;
+  field?: string;
   variableName?: string;
   environment?: string;
   trustDomain?: string;
@@ -90,6 +92,7 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   boundary: workshopFailureBoundarySchema,
   subsystem: workshopFailureSubsystemSchema,
   operation: operationalLabelSchema,
+  actionId: operationalLabelSchema.optional(),
   httpStatus: z.number().int().min(400).max(599).optional(),
   httpCode: operationalLabelSchema.optional(),
   routeType: z.enum(['render', 'route', 'action', 'proxy']).optional(),
@@ -123,6 +126,7 @@ export type WorkshopFailureContext = Readonly<{
   boundary: WorkshopFailureBoundary;
   subsystem: WorkshopFailureSubsystem;
   operation: string;
+  actionId?: string;
   httpStatus?: number;
   httpCode?: string;
   routeType?: 'render' | 'route' | 'action' | 'proxy';

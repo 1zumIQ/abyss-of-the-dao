@@ -381,12 +381,12 @@ function dispositionForWorkerFailure(
     diagnosticCode,
   };
   return error.failure.category === 'resolver'
-      || error.failure.category === 'internal'
+    || error.failure.category === 'internal'
     ? reportableDisposition(error, presentation, diagnosticCode)
     : uiOnlyDisposition(
-        presentation,
-        error.failure.category === 'registry' ? 'registry' : 'action',
-      );
+      presentation,
+      error.failure.category === 'registry' ? 'registry' : 'action',
+    );
 }
 
 export function classifyWorkshopPreviewFailure(
@@ -432,9 +432,9 @@ export function classifyWorkshopPreviewFailure(
     const workerPresentation = error.workerFailure === null
       ? null
       : presentationForWorkerFailure(
-          error.workerFailure,
-          error.registryFailureReason,
-        );
+        error.workerFailure,
+        error.registryFailureReason,
+      );
     const base = registryFailure
       ? registryFailurePresentation(error.registryFailureReason)
       : workerPresentation ?? presentationForBootstrapStage(error.stage);
@@ -481,8 +481,8 @@ export function classifyWorkshopPreviewFailure(
       error,
       internal
         ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
-            category: 'internal',
-          })
+          category: 'internal',
+        })
         : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid,
       `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
       { target: 'action' },

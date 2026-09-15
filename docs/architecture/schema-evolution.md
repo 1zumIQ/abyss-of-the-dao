@@ -623,3 +623,29 @@ Worker response Envelope v2 的 failure 增加可选 `diagnostic: { stage, code?
 跨部署存活：旧 v2 reader 的 Zod object 会剥离新增字段，仍按原分类处理；新 reader 接受旧字节。
 元数据仅描述失败，不改变命令、快照、安装记录、签名 artifact 或应用状态。Session 的 Error.cause
 只存在本地 JavaScript 内存，原始异常不序列化；Sentry 使用现有已过滤的 code/phase 字段。
+
+
+## Tavern 动作失败诊断 v2（2026-09-15）
+
+Scripts host 消息 writer 从 Envelope v5 升为 v6。新 data schema 仅将 failure.diagnostic
+升级为 v2：保留原 stage/field，新增 snapshot-encoding、plan-validation、target-materialization
+阶段，以及读取、持久化、数据校验、绑定、容量与安全校验的固定 reason；可选 providerStatus
+仅保存宿主 HTTP 状态。当前诊断禁止自由文本、角色/世界书名、URL、正文与原始异常。
+frame command、snapshot v5、durable ledger、artifact 与实际失败/写入策略均不改变。
+
+生命周期是独立交付的 Scripts → MessagePort/window → Workshop 页面；旧 CDN 脚本和已打开
+页面可以跨发布存活。host reader 继续按原严格 schema 读取 v1-v5，缺失 reason/status 保持
+缺失，不编造历史原因。writer 只写 v6，未知未来版本拒绝。旧 v5 reader 的严格 reason/stage
+枚举不能接受新值，因此不允许原地扩展 v5 或降级双写。上线必须先部署含 v6 reader 的 Workshop，
+再显式发布 Scripts v6；旧页面需刷新才能连接 v6 host。Workshop 回滚须保留 v6 reader；
+旧 reader 未退出支持/缓存窗口前不能删除历史 schema。本次只提交实现，不执行部署或 CDN 发布。
+
+Workshop 的安全日志 workshop.failure v1 新增可选 actionId，error 新增可选 field；
+phase 复用为诊断 stage。生产投影与 Sentry sanitizer 随同一个 Workshop 部署发布，外部日志
+可以保留旧事件；当前解析接受无新增字段的历史事件，旧日志不回灌业务状态。Sentry 的阶段、
+字段、原因参与分组；随机 failureId/actionId 仅用于关联和检索，不进入 fingerprint。
+Scripts 的 owner bridge 与 Controller 分别打包，内部宿主错误使用固定 code/owner 标识，
+从 unknown 经同一诊断枚举验证后读取 reason/status，不依赖跨 bundle 的 instanceof；
+历史无标识错误保留未分类结果，不解析异常文本猜测原因。该 live 错误不持久化。
+复制详情与远程投影共用 Tavern 的单一诊断描述函数；Console 保留本地原始异常，Sentry
+仍经过既有白名单隐私过滤。上报故障不替换原错误，不改变业务成功/失败或 mutation 权限。

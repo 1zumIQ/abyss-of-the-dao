@@ -29,6 +29,7 @@ export {
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
   wasWorkshopErrorReported,
+  workshopFailureFingerprint,
 } from './sanitizer';
 export {
   reportCaughtWorkshopBrowserFailure,
