@@ -1,6 +1,8 @@
 # 开局创建器构建与发布
 
-更新：2026-09-14。
+更新：2026-09-15。
+
+- **宿主依赖**：创建器不再内置 zod，与 Vue runtime 一样由酒馆助手在消息 iframe 中提供（内置第三方库的 `z` 全局，需 v4；启动时会检查并给出提示）。发布前确认目标酒馆助手版本已内置 zod 与 Vue 3.5+。
 
 - **访问地址**：生产用 `https://daoyuan.mayuworld.com`，预览用 `https://preview.daoyuan.mayuworld.com`。不要使用历史 Workshop 子域名；当前配置见 [路由与域名](../architecture/project-structure.md#5-zone-路由与域名)。
 - **版本支持**：以 [版本注册](../../packages/catalog/src/versioning/definitions.ts) 的 `opening` 标记为准；修改后运行 `pnpm generate:versions`，再构建。当前支持 5.2.0、5.3.0、5.4.0、5.4.2，仍仅提供玄天界开局。放宽依赖范围不会自动支持新卡版本。
