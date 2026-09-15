@@ -1,14 +1,31 @@
 ---
 feature: local-preview-inspector-mobile-scroll
-status: in-progress
+status: delivered
 updated: 2026-09-15
 branch: fix/local-preview-inspector-mobile-scroll
-commits: 
+commits: b3ebb79c5..93baad9f7
 ---
 
 # LocalPreviewNodeInspector 移动端页面滑动修复
 
 ## Report
+
+**What was built** — 彻底排查并修复了 `LocalPreviewNodeInspector` 在移动端阻断用户手指上下滑动页面的问题。重构了 `local-preview-inspector.module.css` 中的滚动控制：移除了基类 `.nodeInspector` 无条件声明的 `overflow-y: auto` 与 `overscroll-behavior: contain`，重置为 `overflow-y: visible; overscroll-behavior-y: auto; scrollbar-gutter: auto;`，使移动端（`< 64rem`）完全回归自然文档流，触控滚动手势无缝向上冒泡至页面根文档，消除了滑动阻断。在桌面端（`@media (min-width: 64rem)`）对应定高右列按需启用 `overflow-y: auto; scrollbar-gutter: stable;`，保障桌面内容展开时不溢出。同步修复了上游合并遗留的 `errors.ts` 与 `workshop-preview-errors.ts` 重复声明冲突，并在 `LocalPreviewNodeInspector.test.tsx` 中补充了 PostCSS AST 静态样式断言以防止回归。
+
+**Verification** —
+- `pnpm --filter @daoyuan/workshop test:unit src/modules/local-preview/ui/components/`: PASS (11 个文件，65 个用例全部通过)
+- `pnpm --filter @daoyuan/workshop test:unit src/modules/local-preview/`: PASS (62 个文件，931 个用例全部通过)
+- `pnpm --filter @daoyuan/workshop typecheck`: PASS
+- `pnpm --filter @daoyuan/workshop lint`: PASS (0 warnings)
+- `pnpm validate:module-boundaries`: PASS (4042 生产源文件)
+- `pnpm --filter @daoyuan/workshop build:cloudflare`: PASS
+- `pnpm check:affected` (Husky pre-commit 验证钩子): PASS (585 个测试文件，5073 个用例全部通过)
+- 独立代码审查: PASS (Approved with zero runtime overhead and minimal complexity)
+
+**Journey log** —
+1. `overscroll-behavior: contain` 放在无定高约束的内容网格容器上，会导致移动端浏览器内核（WebKit/Blink）在手势命中该容器且容器自身无法消耗滚动距离时直接丢弃滚动事件并阻止向上级页面链式传递，是导致移动端页面滑动卡死的直接根因。
+2. CSS Modules 规范中 `composes` 规则必须处于选择器顶层而无法嵌套在 `@media` 内；因此在基类中保留 `c-scroll-region` 的全局滚动条主题色/宽度定义，同时在移动端基类覆盖 `scrollbar-gutter: auto`、在桌面端 `@media (min-width: 64rem)` 启用 `scrollbar-gutter: stable`，既规避了构建约束，又避免了移动端不必要的占位槽。
+3. 单元测试结合 PostCSS 解析 AST 进行 CSS 规则断言，无需启动重型浏览器环境即可在 jsdom 测试流中零开销（毫秒级）锁定样式的响应式设计契约，杜绝后续误回归。
 
 ## [S1] Problem
 
@@ -65,7 +82,7 @@ commits:
 
 ## Tasks
 
-- [ ] T1: 修复 `errors.ts` 中的合并冲突重复声明，恢复工作台测试与编译基线 (covers: S2)
-- [ ] T2: 重构 `local-preview-inspector.module.css` 中的滚动与滚动链规则，解除移动端滑动阻断 (covers: S1, S2)
-- [ ] T3: 增加关于移动端与桌面端滚动属性的自动化测试覆盖 (covers: S2)
-- [ ] T4: 运行工作台全量单测、类型检查与构建验证 (covers: S1, S2; depends: T1, T2, T3)
+- [x] T1: 修复 `errors.ts` 中的合并冲突重复声明，恢复工作台测试与编译基线 (covers: S2)
+- [x] T2: 重构 `local-preview-inspector.module.css` 中的滚动与滚动链规则，解除移动端滑动阻断 (covers: S1, S2)
+- [x] T3: 增加关于移动端与桌面端滚动属性的自动化测试覆盖 (covers: S2)
+- [x] T4: 运行工作台全量单测、类型检查与构建验证 (covers: S1, S2; depends: T1, T2, T3)
