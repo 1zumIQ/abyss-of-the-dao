@@ -987,7 +987,7 @@ class WorkshopPreviewReactStore {
     } else {
       const failure = this.#reportFailure(error, operation)?.error;
       message = failure?.message ?? null;
-      if (failure) diagnostic = { failureId: failure.failureId, code: failure.code, stage: failure.stage, operation };
+      if (failure) diagnostic = { failureId: failure.failureId, code: failure.diagnosticCode ?? failure.code, stage: failure.stage, operation };
     }
     if (
       this.#mounted
@@ -1580,7 +1580,7 @@ class WorkshopPreviewReactStore {
     if (!this.#invalidatePreparedTavernBaseline(prepared)) return;
     this.#setTavernFailure('apply', UI_ERRORS.tavernBaselineRefreshRequired.message, {
       failureId: failure?.error.failureId,
-      code: failure?.error.code,
+      code: failure?.error.diagnosticCode ?? failure?.error.code,
       stage: failure?.error.stage,
       operation: 'refresh_applied_tavern_snapshot',
     });

@@ -1748,7 +1748,7 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(rejected.at(-1)).toMatchObject({
       kind: 'error',
-      failure: { code: expectedCode },
+      failure: { code: expectedCode, diagnostic: { stage: 'release-document-load' } },
     });
     expect(rejected.some(({ kind }) => kind === 'state')).toBe(false);
 
@@ -2019,6 +2019,91 @@ describe('Workshop preview Worker runtime', () => {
       entryGroups: [],
     });
     expect(removed.projection.diff.summary.changedEntries).toBe(0);
+  });
+
+  it.each([
+    { physical: [0, 1], ledgerBound: true },
+    { physical: [0], ledgerBound: true },
+    { physical: [], ledgerBound: true },
+    { physical: [0, 1], ledgerBound: false },
+  ])('repairs original injection with installed packages: $physical, ledger=$ledgerBound', async ({ physical, ledgerBound }) => {
+    const card = await customRegexCardFixture();
+    const workshopId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+    const fixture = await createSignedFixture(2, '', false, card.manifest, {
+      releases: [0, 1].map((packageIndex) => ({
+        packageIndex, version,
+        dependencies: { 'daoyuan.core': '^5.2.0', [workshopId]: '^5.2.0' },
+      })),
+    });
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({ kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes });
+    const snapshotId = 'snapshot_reimport_original_injection';
+    await harness.send({
+      kind: 'import-tavern-snapshot', snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(card, fixture, snapshotId, undefined, true, physical, {
+        ledgerBound, ledgerPackageIndexes: [0, 1],
+      }),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'prepare-actual-release-documents' }));
+    const before = finalState(await harness.send({
+      kind: 'complete-actual-release-documents', requestId: actualPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, actualPlan),
+    }));
+    expect(before.projection.graph.verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+    expect(before.projection.capabilities.repair).toBe(true);
+
+    const repair = releaseDocumentFetchPlan(await harness.send({ kind: 'repair' }));
+    const after = finalState(await harness.send({
+      kind: 'complete-release-documents', requestId: repair.requestId,
+      documents: fixtureDocumentsForPlan(fixture, repair),
+    }));
+    expect(after.projection.graph.unresolvedRelations).toEqual([]);
+    expect(after.projection.capabilities.tavernApply).not.toBeNull();
+    expect(after.projection.graph.edges.filter(({ targetNodeId }) => targetNodeId === `component:${workshopId}`))
+      .toEqual([0, 1].map((index) => expect.objectContaining({
+        sourceNodeId: `package:${fixturePackageId(index)}`,
+        satisfaction: { actual: 'unsatisfied', proposed: 'satisfied' },
+        change: 'preserved',
+      })));
+    const plans = await harness.createTavernApplyPlan(snapshotId);
+    expect(plans).toEqual([expect.objectContaining({ type: 'apply-plan' })]);
+    const plan = plans[0]!;
+    if (plan.type !== 'apply-plan') throw new Error('Expected apply plan');
+    expect(plan.plan.target.cardRegexes.map(({ componentId }) => componentId))
+      .toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(() => workshopId));
+    harness.runtime.dispose();
+  });
+
+  it.each(['snapshot-decode', 'snapshot-import', 'card-import'] as const)('reports the failing %s boundary without leaking its cause', async (stage) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const privateError = new Error('private import content');
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel, onFirstCardMerge: () => { throw privateError; } });
+    try {
+      await harness.send({ kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes });
+      const snapshotId = 'snapshot_stage_diagnostic';
+      const responses = await harness.send(stage === 'card-import' ? {
+        kind: 'import-card', cardBytes: createCardBytes(),
+      } : {
+        kind: 'import-tavern-snapshot', snapshotId,
+        snapshotBytes: stage === 'snapshot-decode' ? encoder.encode('{') : customRegexSnapshotBytes(card, snapshotId),
+      });
+      expect(responses.at(-1)).toMatchObject({ kind: 'error', failure: {
+        category: 'internal', code: 'INTERNAL',
+        ...(stage === 'card-import' ? {} : {
+          diagnostic: { stage, code: stage === 'snapshot-decode' ? 'TAVERN_SNAPSHOT_DECODE_FAILED' : 'TAVERN_SNAPSHOT_IMPORT_FAILED' },
+        }),
+      } });
+      if (stage === 'card-import') {
+        const failure = responses.at(-1);
+        expect(failure?.kind === 'error' && failure.failure.diagnostic).toBeUndefined();
+      }
+      expect(JSON.stringify(responses)).not.toContain(privateError.message);
+    } finally {
+      harness.runtime.dispose();
+      consoleError.mockRestore();
+    }
   });
 
   it('creates a ledger-bound removal plan for an unsupported Tavern card', async () => {

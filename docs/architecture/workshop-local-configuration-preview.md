@@ -613,3 +613,22 @@ CardManifest 正式名称或已登记 alias 精确匹配失败时，精确 Packa
 公开目录、列表与详情页已改读物化 RegistrySnapshot 协议。服务端读取当时的当前 generation 输出首屏只读内容；浏览器首次进入 Workshop 后自行获取、验签并固定一个 generation，在同一标签页的公开目录、详情、“预览”面板和配置完整视图间共享，并用它统一交互投影。运行时 `307` 下载 API 只保留兼容职责，不能成为新客户端 locator 的权威；新 locator 只来自浏览器已验签 descriptor 与其固定 Index。
 
 旧配置运行时、路由和写 API 已退出交付路径；删除旧配置表或已有记录仍属于单独实施计划。本文不授权破坏性数据清理。
+
+### 导入诊断与依赖目标恢复（2026-09-15）
+
+依赖图的 actual/proposed 两侧共用 proposed-visible 节点集合定位关系端点。实际状态中缺失、
+但新方案已补齐的目标进入同一条正常边，保留 actual 未满足与 proposed 已满足的事实；目标在
+新方案中仍不可见时才保留 unresolved relation。不可用旧侧的 null locator 将已经可见的目标
+继续列为断链，也不可放宽图 schema 的端点、重复项和汇总一致性校验。
+
+Tavern 快照导入依次记录 `snapshot-decode`、`snapshot-import`、`release-document-load`、
+`automatic-check`。Worker 在每次请求的局部上下文记录阶段，结果投影失败使用固定错误码
+`LOCAL_PREVIEW_PROJECTION_INVALID`。其余未知内部错误按所处阶段使用受限错误码；已有
+领域、输入、求解器错误仍保留原分类和代码。Session 用本地 import error 的 cause 保留跨多个
+Worker/下载步骤的上下文，优先采用 Worker 已给出的精确阶段；superseded/teardown 的报告策略
+不变。下载原因只留在本地 cause，不进入 Worker 消息或可复制文本。
+
+UI 的 presentation code 继续决定文案与恢复动作，独立 diagnosticCode 来自已审核的 Worker
+诊断、领域错误码或既有 report projection。可复制诊断优先展示 diagnosticCode，避免把具体
+错误压成 check-engine-failed；任意 thrown value 的自定义 code 不参与该投影。没有诊断信息的
+历史 Worker 错误仍可读取，并由外层本地操作补充能够确认的阶段。
