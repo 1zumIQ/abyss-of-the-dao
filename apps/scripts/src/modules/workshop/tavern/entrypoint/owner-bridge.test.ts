@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 
 function withRequiredOwnerCapabilities(
@@ -1918,6 +1919,169 @@ describe('Workshop Tavern lifecycle bridge', () => {
         rawRegexes: unknown[];
       }>
     )()).resolves.toMatchObject({ rawRegexes: persistedRegexes });
+  });
+
+  it('writes character Regexes when the host character record omits json_data', async () => {
+    let persistedRegexes: unknown[] = [];
+    const fetch = vi.fn(async (pathname: string, init: RequestInit) => {
+      if (pathname === '/api/characters/merge-attributes') {
+        const body = JSON.parse(String(init.body)) as Readonly<{
+          avatar: string;
+          data: { extensions: { regex_scripts: unknown[] } };
+        }>;
+        expect(body.avatar).toBe('character.png');
+        persistedRegexes = structuredClone(
+          body.data.extensions.regex_scripts,
+        );
+        return { ok: true };
+      }
+      expect(pathname).toBe('/api/characters/get');
+      expect(JSON.parse(String(init.body))).toEqual({
+        avatar_url: 'character.png',
+      });
+      return {
+        ok: true,
+        json: async () => ({
+          data: {
+            extensions: {
+              regex_scripts: persistedRegexes,
+            },
+          },
+        }),
+      };
+    });
+    const context: Record<string, unknown> = {
+      characterId: 3,
+      characters: {
+        3: {
+          avatar: 'character.png',
+          data: { extensions: {} },
+        },
+      },
+      getRequestHeaders: () => ({}),
+    };
+    setCharacterEditorJsonData(JSON.stringify({
+      data: { extensions: {} },
+    }));
+    const getOneCharacter = vi.fn(async (avatar: string) => {
+      expect(avatar).toBe('character.png');
+      const data = {
+        extensions: { regex_scripts: structuredClone(persistedRegexes) },
+      };
+      (context.characters as Record<number, unknown>)[3] = {
+        avatar: 'character.png',
+        data,
+      };
+    });
+    const selectCharacterById = vi.fn(async (
+      characterId: number,
+      options: Readonly<{ switchMenu: boolean }>,
+    ) => {
+      expect(characterId).toBe(3);
+      expect(options).toEqual({ switchMenu: false });
+    });
+    const reloadCurrentChat = vi.fn(async () => undefined);
+    context.getOneCharacter = getOneCharacter;
+    context.selectCharacterById = selectCharacterById;
+    context.reloadCurrentChat = reloadCurrentChat;
+    const source = {
+      fetch,
+      eventOn: vi.fn(() => ({ stop: vi.fn() })),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: vi.fn(),
+      rebindCharWorldbooks: vi.fn(),
+      builtin: { saveSettings: vi.fn(async () => undefined) },
+      SillyTavern: {
+        getContext: () => context,
+      },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernOwnerBridge(
+      withRequiredOwnerCapabilities(source),
+    );
+
+    const capture = await (
+      bridge.captureWorkshopCharacterRegexes as () => Promise<{
+        target: { sessionIndex: number; avatar: string };
+        rawRegexes: unknown[];
+      }>
+    )();
+    expect(capture.rawRegexes).toEqual([]);
+    await expect((bridge.mutateWorkshopCharacterRegexes as (
+      input: unknown,
+    ) => Promise<void>)({
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
+      removals: [],
+      updates: [{
+        id: 'first-install',
+        scriptName: 'First install',
+        expectedScriptName: null,
+        expected: null,
+        mode: 'replace',
+        fields: { disabled: false },
+      }],
+      managedOrderIds: ['first-install'],
+    })).resolves.toBeUndefined();
+    expect(persistedRegexes).toEqual([{
+      id: 'first-install',
+      scriptName: 'First install',
+      disabled: false,
+    }]);
+    expect(getOneCharacter).toHaveBeenCalledOnce();
+    expect(selectCharacterById).toHaveBeenCalledOnce();
+    expect(reloadCurrentChat).toHaveBeenCalledOnce();
+  });
+
+  it('classifies character record admission failures for support diagnostics', async () => {
+    const fetch = vi.fn(async () => ({ ok: true }));
+    const context: Record<string, unknown> = {
+      characterId: 3,
+      characters: {
+        3: { avatar: 'character.png' },
+      },
+      getRequestHeaders: () => ({}),
+    };
+    const source = {
+      fetch,
+      eventOn: vi.fn(() => ({ stop: vi.fn() })),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: vi.fn(),
+      rebindCharWorldbooks: vi.fn(),
+      builtin: { saveSettings: vi.fn(async () => undefined) },
+      SillyTavern: {
+        getContext: () => context,
+      },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernOwnerBridge(
+      withRequiredOwnerCapabilities(source),
+    );
+
+    const failure: unknown = await ((
+      bridge.mutateWorkshopCharacterRegexes as (
+        input: unknown,
+      ) => Promise<void>
+    )({
+      target: { sessionIndex: 3, avatar: 'character.png' },
+      expectedRawRegexes: [],
+      removals: [],
+      updates: [],
+      managedOrderIds: [],
+    })).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(diagnoseTavernHostFailure(failure)).toEqual({
+      reason: 'character-response-invalid',
+    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('switches only selected raw Worldbook entries and durably confirms the clone', async () => {

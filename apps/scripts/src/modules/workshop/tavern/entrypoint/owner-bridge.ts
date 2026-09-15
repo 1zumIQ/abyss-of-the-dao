@@ -1039,20 +1039,31 @@ async function confirmCharacterRegexPersistence(
 function assertCurrentCharacterEditorCanMutate(
   character: Readonly<Record<string, unknown>>,
 ): void {
-  if (typeof character.json_data !== 'string') {
-    throw new TypeError('SillyTavern character editor state is unavailable');
+  const raw = character.json_data;
+  if (typeof raw === 'string') {
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(raw);
+    } catch (cause) {
+      throw new WorkshopTavernHostError(
+        'character-response-invalid',
+        'SillyTavern character editor state is unavailable',
+        { cause },
+      );
+    }
+    if (!isRecord(decoded)) {
+      throw new WorkshopTavernHostError(
+        'character-response-invalid',
+        'SillyTavern character editor state is unavailable',
+      );
+    }
+    return;
   }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(character.json_data) as unknown;
-  } catch (error) {
-    throw new TypeError(
+  if (!isRecord(character.data)) {
+    throw new WorkshopTavernHostError(
+      'character-response-invalid',
       'SillyTavern character editor state is unavailable',
-      { cause: error },
     );
-  }
-  if (!isRecord(decoded)) {
-    throw new TypeError('SillyTavern character editor state is unavailable');
   }
 }
 
@@ -1083,6 +1094,47 @@ function readCurrentCharacterEditorJsonData(sourceWindow: Window): string {
   throw new TypeError('SillyTavern character editor state was not synchronized');
 }
 
+function characterDataRegexScripts(data: unknown): unknown {
+  const extensions = isRecord(data) ? data.extensions : undefined;
+  return isRecord(extensions)
+    && Object.prototype.hasOwnProperty.call(extensions, 'regex_scripts')
+    ? extensions.regex_scripts
+    : [];
+}
+
+// Upstream SillyTavern exposes the full raw card text as characters[i].json_data
+// (a server-side non-standard extension); stripped or lazy-loaded records only
+// carry the parsed v2 card in data. Both views answer the same admission proofs.
+function readCharacterCardView(
+  character: Readonly<Record<string, unknown>>,
+): unknown {
+  return typeof character.json_data === 'string'
+    ? character.json_data
+    : character.data;
+}
+
+function readCharacterCardRegexScripts(
+  character: Readonly<Record<string, unknown>>,
+): unknown {
+  const raw = character.json_data;
+  if (typeof raw !== 'string') {
+    return isRecord(character.data)
+      ? characterDataRegexScripts(character.data)
+      : undefined;
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(raw);
+  } catch (cause) {
+    throw new WorkshopTavernHostError(
+      'character-response-invalid',
+      'SillyTavern character editor state was not synchronized',
+      { cause },
+    );
+  }
+  return isRecord(decoded) ? characterDataRegexScripts(decoded.data) : undefined;
+}
+
 function confirmCurrentCharacterRegexState(
   sourceWindow: Window,
   target: CharacterRegexTarget,
@@ -1098,52 +1150,45 @@ function confirmCurrentCharacterRegexState(
     || refreshed.avatar !== target.avatar
     || !sameHostValue(refreshed.regexes, persistedExpected)
   ) {
-    throw new TypeError('SillyTavern character Regex state was not synchronized');
-  }
-
-  const jsonData = refreshed.character.json_data;
-  if (typeof jsonData !== 'string') {
-    throw new TypeError('SillyTavern character editor state was not synchronized');
-  }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(jsonData);
-  } catch (error) {
-    throw new TypeError(
-      'SillyTavern character editor state was not synchronized',
-      { cause: error },
+    throw new WorkshopTavernHostError(
+      'character-response-invalid',
+      'SillyTavern character Regex state was not synchronized',
     );
   }
-  const decodedData = isRecord(decoded) ? decoded.data : undefined;
-  const decodedExtensions = isRecord(decodedData)
-    ? decodedData.extensions
-    : undefined;
-  const decodedRegexesValue = isRecord(decodedExtensions)
-    ? decodedExtensions.regex_scripts
-    : undefined;
-  const decodedRegexes = decodedRegexesValue === undefined
-    ? []
-    : decodedRegexesValue;
+
+  const refreshedCard = readCharacterCardView(refreshed.character);
+  const refreshedRegexes = readCharacterCardRegexScripts(refreshed.character);
   if (
-    !Array.isArray(decodedRegexes)
-    || !sameHostValue(decodedRegexes, persistedExpected)
+    refreshedRegexes === undefined
+    || !Array.isArray(refreshedRegexes)
+    || !sameHostValue(refreshedRegexes, persistedExpected)
   ) {
-    throw new TypeError('SillyTavern character editor state was not synchronized');
+    throw new WorkshopTavernHostError(
+      'character-response-invalid',
+      'SillyTavern character editor state was not synchronized',
+    );
   }
   const editorJsonData = readCurrentCharacterEditorJsonData(sourceWindow);
-  if (editorJsonData !== jsonData) {
-    throw new TypeError('SillyTavern character editor state was not synchronized');
+  if (typeof refreshedCard === 'string' && editorJsonData !== refreshedCard) {
+    throw new WorkshopTavernHostError(
+      'character-response-invalid',
+      'SillyTavern character editor state was not synchronized',
+    );
   }
   const finalState = getCurrentCharacterRegexState(sourceWindow);
   const finalEditorJsonData = readCurrentCharacterEditorJsonData(sourceWindow);
   if (
     finalState.characterId !== target.sessionIndex
     || finalState.avatar !== target.avatar
-    || finalState.character.json_data !== jsonData
-    || finalEditorJsonData !== jsonData
+    || !sameHostValue(readCharacterCardView(finalState.character), refreshedCard)
+    || (typeof refreshedCard === 'string' && finalEditorJsonData !== refreshedCard)
+    || finalEditorJsonData !== editorJsonData
     || !sameHostValue(finalState.regexes, persistedExpected)
   ) {
-    throw new TypeError('SillyTavern character editor state was not synchronized');
+    throw new WorkshopTavernHostError(
+      'character-response-invalid',
+      'SillyTavern character editor state was not synchronized',
+    );
   }
 }
 
@@ -1286,7 +1331,10 @@ async function mutateWorkshopCharacterRegexes(
     const currentRaw: (Record<string, unknown> & { id: string })[] = [];
     for (const raw of nextRaw) {
       if (!isRecord(raw) || typeof raw.id !== 'string') {
-        throw new TypeError('SillyTavern character Regex data is incompatible');
+        throw new WorkshopTavernHostError(
+          'schema-invalid',
+          'SillyTavern character Regex data is incompatible',
+        );
       }
       currentRaw.push({ ...raw, id: raw.id });
     }
@@ -1380,7 +1428,10 @@ async function mutateWorkshopCharacterRegexes(
       'SillyTavern character Regex data is incompatible',
     );
     if (!Array.isArray(persistedOrderedRaw)) {
-      throw new TypeError('SillyTavern character Regex data is incompatible');
+      throw new WorkshopTavernHostError(
+        'schema-invalid',
+        'SillyTavern character Regex data is incompatible',
+      );
     }
 
     assertCurrentCharacterEditorCanMutate(character);
@@ -1412,7 +1463,10 @@ async function mutateWorkshopCharacterRegexes(
       typeof selectCharacterById !== 'function'
       || typeof reloadCurrentChat !== 'function'
     ) {
-      throw new TypeError('SillyTavern character refresh is unavailable');
+      throw new WorkshopTavernHostError(
+        'host-capability-unavailable',
+        'SillyTavern character refresh is unavailable',
+      );
     }
     assertCurrentCharacterEditorCanMutate(writeState.character);
     await postTavern(
