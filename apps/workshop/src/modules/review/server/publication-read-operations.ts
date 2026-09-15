@@ -93,10 +93,16 @@ export async function readWorkshopPublicationStatus(
   releasePublicationId: string,
 ): Promise<WorkshopPublicationStatusDataV1> {
   requireWorkshopCapability(actor, 'review_mod');
-  const status = projectPublicationStatus(
-    await getWorkshopPublicationAdministrationService()
-      .readPublicationStatus(releasePublicationId),
-  );
+  const rawStatus = await getWorkshopPublicationAdministrationService()
+    .readPublicationStatus(releasePublicationId);
+  let status: WorkshopPublicationStatusDataV1;
+  try {
+    status = projectPublicationStatus(rawStatus);
+  } catch (cause) {
+    throw publicationError('PUBLICATION_INPUT_INVALID', {
+      classification: 'source_integrity', retryable: false,
+    }, { cause, phase: 'project_status' });
+  }
   requirePublicationReviewCapability(actor, status.packageId);
   return status;
 }

@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   withWorkshopDb,
+  type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 
@@ -16,7 +17,7 @@ import type {
   WorkshopPublicationAdministrationService,
 } from './service';
 
-function readFailure(code: 'not_found' | 'data_integrity' | string): Error {
+function readFailure(code: string, phase?: 'decode_status'): Error {
   if (code === 'not_found') {
     return publicationError('PUBLICATION_NOT_FOUND', {
       classification: 'publication_terminated',
@@ -27,32 +28,39 @@ function readFailure(code: 'not_found' | 'data_integrity' | string): Error {
     return publicationError('PUBLICATION_INPUT_INVALID', {
       classification: 'source_integrity',
       retryable: false,
-    });
+    }, { phase });
   }
   return publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
     classification: 'infrastructure',
     retryable: true,
-  });
+  }, { phase });
 }
 
 export function createWorkshopPublicationAdministrationRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
+  execute: WorkshopDatabaseExecutor = withWorkshopDb,
 ): WorkshopPublicationAdministrationService {
   return Object.freeze({
     async readPublicationStatus(releasePublicationId) {
-      const result = await withWorkshopDb(
+      const result = await execute(
         (database) => database.transaction(
           (transaction: WorkshopDatabaseTransaction) => (
             readStatus(transaction, releasePublicationId)
           ),
+          { isolationLevel: 'repeatable read', accessMode: 'read only' },
         ),
         environment,
-      );
-      if (!result.ok) throw readFailure(result.code);
+      ).catch((cause: unknown) => {
+        throw publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
+          classification: 'infrastructure',
+          retryable: true,
+        }, { cause, phase: 'read_status' });
+      });
+      if (!result.ok) throw readFailure(result.code, 'decode_status');
       return result.value;
     },
     async listPublicationOperations(query) {
-      const result = await withWorkshopDb(
+      const result = await execute(
         (database) => database.transaction(
           (transaction: WorkshopDatabaseTransaction) => (
             listOperations(transaction, query)

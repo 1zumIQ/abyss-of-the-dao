@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { SanitizedWorkshopError } from '@/platform/observability';
+
 import type {
   PublicationPersistenceFailureCode,
   PublicationPersistenceResult,
@@ -43,25 +45,46 @@ const SAFE_MESSAGES = Object.freeze({
   PUBLICATION_INFRASTRUCTURE_FAILED: 'Publication infrastructure is temporarily unavailable',
 } as const satisfies Record<WorkshopPublicationErrorCode, string>);
 
+type PublicationErrorOptions = ErrorOptions & Readonly<{
+  retryAfterMs?: number;
+  phase?: 'read_status' | 'decode_status' | 'project_status';
+}>;
+
+const publicationErrorProjections = new WeakMap<object, SanitizedWorkshopError>();
+
 export class WorkshopPublicationError extends Error {
   constructor(
     readonly code: WorkshopPublicationErrorCode,
     readonly failure: PublicationFailureV1,
-    options?: ErrorOptions & Readonly<{ retryAfterMs?: number }>,
+    options?: PublicationErrorOptions,
   ) {
     super(failure.safeMessage, options);
     this.name = 'WorkshopPublicationError';
     this.retryAfterMs = options?.retryAfterMs;
+    publicationErrorProjections.set(this, Object.freeze({
+      kind: 'WorkshopPublicationError',
+      code,
+      classification: failure.classification,
+      retryable: failure.retryable,
+      ...(options?.phase === undefined ? {} : { phase: options.phase }),
+    }));
   }
 
   readonly retryAfterMs: number | undefined;
+}
+
+/** Only constructor-owned labels are logged; causes and source data stay private. */
+export function projectWorkshopPublicationError(error: unknown): SanitizedWorkshopError {
+  return typeof error === 'object' && error !== null
+    ? publicationErrorProjections.get(error) ?? { kind: 'UnknownFailure' }
+    : { kind: 'UnknownFailure' };
 }
 
 export function publicationError(
   code: WorkshopPublicationErrorCode,
   failure: Omit<PublicationFailureV1, 'code' | 'safeMessage'>
     & Readonly<{ safeMessage?: string }>,
-  options?: ErrorOptions & Readonly<{ retryAfterMs?: number }>,
+  options?: PublicationErrorOptions,
 ): WorkshopPublicationError {
   return new WorkshopPublicationError(code, publicationFailureDataSchemaV1.parse({
     code,

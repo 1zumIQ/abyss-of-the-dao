@@ -655,6 +655,16 @@ function createHarness(options: Readonly<{
         },
       };
     },
+    async finalizeReleasePostCas(transaction, record, finalizeRegistry) {
+      const materialized = await this.materializeRelease(transaction, record);
+      if (!materialized.ok) return materialized;
+      const registry = await finalizeRegistry();
+      const completed = await this.completeFinalization(transaction, record);
+      if (!completed.ok) return completed;
+      return { ok: true as const, value: {
+        materialized: materialized.value, registry, completed: completed.value,
+      } };
+    },
     recordFailure: async (transaction: Transaction) => {
       mutations.push({ name: 'core.record_failure', transactionId: transaction.id });
       return { ok: true as const, value: { changed: true } };

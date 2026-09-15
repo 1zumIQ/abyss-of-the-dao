@@ -250,6 +250,7 @@ describe('publication asset work', () => {
       lockCurrentEligibility: unsupported,
       lockFinalization: unsupported,
       materializeRelease: unsupported,
+      finalizeReleasePostCas: unsupported,
       completeFinalization: unsupported,
       finalize: unsupported,
       recordFailure: unsupported,
