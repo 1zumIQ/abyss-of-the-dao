@@ -1,6 +1,6 @@
 ---
 feature: workshop-structured-error-reporting
-status: in-progress
+status: delivered
 updated: 2026-08-22
 branch: dev-cf
 commits: 8959f9364..fc10fe441

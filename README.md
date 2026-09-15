@@ -26,7 +26,11 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 ## 当前架构与规范
 
 - [Monorepo、Multi-Zone 与模块边界规范](./docs/architecture/project-structure.md)
-- [App Router 页面依赖与客户端边界 ADR（Frozen）](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
+- [Schema 演进与版本兼容](./docs/architecture/schema-evolution.md)
+- [Wiki Cloudflare 运行时](./docs/architecture/wiki-cloudflare-runtime.md)
+- [Workshop Cloudflare 运行时](./docs/architecture/workshop-cloudflare-runtime.md)
+- [Cloudflare Git 部署与 Workers Builds 运行时](./docs/architecture/cloudflare-git-deployment-spec.md)
+- [App Router 页面依赖与客户端边界 ADR（Frozen，首个切片与门禁已实施）](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
 - [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
 - [Discord 账户认证与嵌入流程规格](./docs/architecture/discord-auth-spec.md)
@@ -39,6 +43,7 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 - [Gallery 传统、随机与周榜排序架构](./docs/architecture/gallery-ordering-architecture.md)
 - [人物点赞与热度统计 V1 规格](./docs/architecture/applause-counter-spec.md)
 - [人物点赞 V1 运维与本地验证](./docs/operations/applause-counter-operations.md)
+- [状态监控矩阵](./docs/operations/status-monitoring.md)
 
 ## 本地开发
 

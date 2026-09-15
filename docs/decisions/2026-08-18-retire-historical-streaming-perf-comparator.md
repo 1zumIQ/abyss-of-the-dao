@@ -10,7 +10,7 @@
 
 ## Context
 
-实施前，Scripts 保留一套永久化的历史性能比较器 [run-streaming-perf-compare.ts](../../apps/scripts/tooling/run-streaming-perf-compare.ts)。它不是当前构建的轻量 smoke，而是 1,113 行 orchestration：
+实施前，Scripts 保留一套永久化的历史性能比较器 `run-streaming-perf-compare.ts`（已按本 ADR 删除）。它不是当前构建的轻量 smoke，而是 1,113 行 orchestration：
 
 - 固定比较 `origin/main`、本地 committed HEAD 与 working tree；
 - 创建临时 worktree，并处理跨 ref 的依赖、esbuild 和 `node_modules`；

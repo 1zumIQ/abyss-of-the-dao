@@ -1,6 +1,6 @@
 # Workshop Package 封面规范
 
-> 状态：讨论中
+> 状态：已实现（封面上传、缩略图与 Registry `thumbnail` 字段均已落地）
 >
 > 日期：2026-07-26
 >

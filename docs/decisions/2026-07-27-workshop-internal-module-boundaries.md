@@ -1,6 +1,8 @@
 # ADR：Workshop 采用单向内部模块与显式运行时装配边界
 
-> 状态：Proposed（逐项确认中，尚未实施）
+> 状态：Superseded（机制已落地并随 `pnpm check` 强制运行；现行条目与 entry family 政策以
+> [`2026-08-24-module-boundaries-entry-family-policy.md`](./2026-08-24-module-boundaries-entry-family-policy.md)
+> 与 [`../architecture/workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md) 为准）
 >
 > 日期：2026-07-27
 >

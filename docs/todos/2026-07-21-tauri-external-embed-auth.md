@@ -1,6 +1,6 @@
 # TODO：Tauri 外部浏览器嵌入认证接力
 
-- 状态：源码实现与本地验证完成；待部署、Scripts 发布及真实 Tauri 设备验收
+- 状态：已随 Wiki 图鉴网站 V5.2-0726 发布上线并生效；仅剩真实 macOS/iOS TauriTavern 设备验收（见 `docs/archive/ios-tauritavern.md`）
 - 记录日期：2026-07-21
 - 目标 worktree：`daoyuan-ios-tauri-auth`
 - 目标分支：`codex/ios-tauri-webview-auth`

@@ -202,7 +202,8 @@ retryButton?.addEventListener('click', () => {
 - iframe 保持透明，并与宿主同步正常 `color-scheme`；宿主的 `overflow`、`transform`、hover 动画和普通 `z-index` 不会裁剪或改变其视口大小。
 - Auth Modal 在 iframe 内居中。普通浏览器由 Discord 登录按钮负责 Storage Access 和 OAuth popup；官方 Scripts runtime 检测到稳定 TauriTavern ABI 时，会在第二次点击后请求顶层打开无尺寸参数的系统浏览器，并在返回应用后自动完成当前分区的登录。两种路径都不会补发登录前丢弃的点赞。
 
-Tauri external relay 已在当前源码实现，但只有部署对应 Wiki 路由并显式发布新版 applause Scripts 资产后才会对用户生效；安装版 macOS 与真实 iOS 仍需发布前实机验证。
+Tauri external relay 已随 Wiki 图鉴网站 V5.2-0726 发布并对用户生效；安装版
+macOS 与真实 iOS 仍需实机验证。
 
 ## 5. 接入要求与排错
 
