@@ -7,7 +7,7 @@ import {
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
-  type WorkshopTavernFailureDiagnosticV1,
+  type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -23,6 +23,12 @@ import {
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
+
+import {
+  diagnoseTavernHostFailure,
+  WorkshopTavernHostError,
+  workshopTavernMutationNotSubmittedSchema,
+} from '../shared/diagnostics';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
 const HOST_READ_TIMEOUT_MS = 30_000;
@@ -185,14 +191,16 @@ export type WorkshopTavernAdapter = WorkshopTavernReader & Readonly<{
 
 export class WorkshopTavernAdapterError extends Error {
   readonly code = 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE' as const;
+  readonly diagnostic: WorkshopTavernFailureDiagnostic;
 
   constructor(
-    readonly diagnostic: WorkshopTavernFailureDiagnosticV1,
+    diagnostic: WorkshopTavernFailureDiagnostic,
     options?: ErrorOptions,
     readonly submission: 'not-submitted' | 'unknown' = 'unknown',
   ) {
     super('Workshop Tavern host data is incompatible', options);
     this.name = 'WorkshopTavernAdapterError';
+    this.diagnostic = { ...diagnoseTavernHostFailure(options?.cause), ...diagnostic };
   }
 }
 
@@ -330,7 +338,7 @@ function projectControlledWorldbookExtra(
 
 function normalizeWorldbookEntry(
   input: unknown,
-  diagnostic: WorkshopTavernFailureDiagnosticV1,
+  diagnostic: WorkshopTavernFailureDiagnostic,
 ): WorkshopTavernHostWorldbookEntry {
   const raw = recordOrEmpty(input);
   const strategy = recordOrEmpty(raw.strategy);
@@ -415,13 +423,14 @@ function normalizeOptionalDepth(value: unknown): unknown {
 
 function normalizePlacement(
   value: unknown,
-  diagnostic: WorkshopTavernFailureDiagnosticV1,
+  diagnostic: WorkshopTavernFailureDiagnostic,
 ): readonly number[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
     throw new WorkshopTavernAdapterError({
       ...diagnostic,
       field: 'character-regex.placement',
+      reason: 'schema-invalid',
     });
   }
   const placements: number[] = [];
@@ -433,6 +442,7 @@ function normalizePlacement(
       throw new WorkshopTavernAdapterError({
         ...diagnostic,
         field: 'character-regex.placement',
+        reason: 'schema-invalid',
       });
     }
     placements.push(placement);
@@ -447,8 +457,8 @@ function enabledFromDisabled(value: unknown): unknown {
 
 function characterRegexFailureDiagnostic(
   error: z.ZodError,
-  fallback: WorkshopTavernFailureDiagnosticV1,
-): WorkshopTavernFailureDiagnosticV1 {
+  fallback: WorkshopTavernFailureDiagnostic,
+): WorkshopTavernFailureDiagnostic {
   const issue = error.issues[0];
   const root = issue?.path[0];
   const field = root === 'id' || root === 'scriptName'
@@ -478,7 +488,7 @@ function characterRegexFailureDiagnostic(
 
 function normalizeCharacterRegex(
   input: unknown,
-  diagnostic: WorkshopTavernFailureDiagnosticV1,
+  diagnostic: WorkshopTavernFailureDiagnostic,
 ): WorkshopTavernObservedRegexV1 {
   const raw = recordOrEmpty(input);
   const placement = normalizePlacement(raw.placement, diagnostic);
@@ -696,7 +706,7 @@ async function withDeadline<Value>(
       Promise.resolve(operation),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () => reject(new Error('SillyTavern host operation timed out')),
+          () => reject(new WorkshopTavernHostError('host-operation-timeout', 'SillyTavern host operation timed out')),
           HOST_READ_TIMEOUT_MS,
         );
       }),
@@ -720,7 +730,7 @@ async function withMutationConflict<Value>(
 }
 
 async function withDiagnostic<Value>(
-  diagnostic: WorkshopTavernFailureDiagnosticV1,
+  diagnostic: WorkshopTavernFailureDiagnostic,
   operation: () => Promise<Value>,
 ): Promise<Value> {
   try {
@@ -730,10 +740,7 @@ async function withDiagnostic<Value>(
       error instanceof WorkshopTavernAdapterError
       || error instanceof WorkshopTavernMutationConflictError
     ) throw error;
-    const notSubmitted = z.object({
-      code: z.literal('DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED'),
-      owner: z.literal(HOST_MUTATION_CONFLICT_OWNER),
-    }).safeParse(error).success;
+    const notSubmitted = workshopTavernMutationNotSubmittedSchema.safeParse(error).success;
     throw new WorkshopTavernAdapterError(diagnostic, { cause: error },
       notSubmitted ? 'not-submitted' : 'unknown');
   }
@@ -794,6 +801,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
         throw new WorkshopTavernAdapterError({
           stage: 'ownership-scan',
           field: 'worldbook-bindings',
+          reason: 'worldbook-binding-missing',
         });
       }
       const candidateNames = await withDiagnostic(
@@ -810,6 +818,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
         throw new WorkshopTavernAdapterError({
           stage: 'ownership-scan',
           field: 'worldbook-names',
+          reason: 'worldbook-name-duplicate',
         });
       }
 
@@ -840,6 +849,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
             throw new WorkshopTavernAdapterError({
               stage: 'ownership-scan',
               field: 'worldbook-control-entry',
+              reason: 'size-limit-exceeded',
             });
           }
           if (rawControls.length > 0) {
@@ -848,6 +858,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
               throw new WorkshopTavernAdapterError({
                 stage: 'ownership-scan',
                 field: 'worldbook-names',
+                reason: 'size-limit-exceeded',
               });
             }
           }
@@ -906,7 +917,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
             ),
           );
           if (snapshot.projection === null) {
-            throw new TypeError('SillyTavern Worldbook is unavailable');
+            throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook is unavailable');
           }
           return snapshot.projection;
         },

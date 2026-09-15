@@ -11,6 +11,7 @@ import {
 import {
   projectWorkshopError,
   wasWorkshopErrorReported,
+  workshopFailureFingerprint,
 } from './sanitizer';
 
 const framePartPattern = /^[A-Za-z0-9._@+~-]{1,128}$/u;
@@ -161,7 +162,7 @@ export function sanitizeWorkshopSentryEvent(
       : {
           values: [{
             type: projected.kind,
-            value: projected.code ?? projected.kind,
+            value: [projected.code ?? projected.kind, projected.reason].filter(Boolean).join(': '),
             ...(frames === undefined || frames.length === 0
               ? {}
               : { stacktrace: { frames } }),
@@ -192,16 +193,17 @@ export function sanitizeWorkshopSentryEvent(
       ...(exception === undefined ? {} : { exception }),
       ...(debugMeta === undefined ? {} : { debug_meta: debugMeta }),
       message: exception === undefined ? 'Workshop failure' : undefined,
-      fingerprint: [
-        'workshop',
-        safeFailure?.subsystem ?? 'framework',
-        safeFailure?.operation ?? 'uncaught',
-        projected.reason ?? projected.code ?? projected.kind,
-      ],
+      fingerprint: workshopFailureFingerprint(safeFailure, projected),
       tags: {
         'workshop.failure_id': safeFailure?.failureId ?? 'framework-owned',
         'workshop.subsystem': safeFailure?.subsystem ?? 'framework',
         'workshop.operation': safeFailure?.operation ?? 'uncaught',
+        ...(safeFailure?.actionId === undefined ? {} : { 'workshop.action_id': safeFailure.actionId }),
+        ...(projected.code === undefined ? {} : { 'workshop.code': projected.code }),
+        ...(projected.phase === undefined ? {} : { 'workshop.stage': projected.phase }),
+        ...(projected.field === undefined ? {} : { 'workshop.field': projected.field }),
+        ...(projected.reason === undefined ? {} : { 'workshop.reason': projected.reason }),
+        ...(projected.providerStatus === undefined ? {} : { 'workshop.provider_status': String(projected.providerStatus) }),
       },
       ...(safeFailure === null
         ? {}

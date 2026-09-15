@@ -282,7 +282,7 @@ describe('Workshop Tavern protocol codecs', () => {
     ))).toThrow('not canonical');
   });
 
-  it('writes host messages as V5 while reading the shipped V1/V2/V3/V4 envelopes', () => {
+  it('writes host messages as V6 while reading the shipped V1-V5 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -293,8 +293,8 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(5);
-    expect(current.schemaVersion).toBe(5);
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(6);
+    expect(current.schemaVersion).toBe(6);
     for (const schemaVersion of [1, 2, 3, 4, 5]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
@@ -302,7 +302,7 @@ describe('Workshop Tavern protocol codecs', () => {
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 6,
+      schemaVersion: 7,
       data,
     }).success).toBe(false);
   });
@@ -707,6 +707,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
     expect(workshopTavernHostMessageCodec.safeDecode({
       ...encoded,
+      schemaVersion: 5,
       data: {
         ...encoded.data,
         diagnostic: {
@@ -716,6 +717,37 @@ describe('Workshop Tavern protocol codecs', () => {
         },
       },
     }).success).toBe(false);
+  });
+
+  it('keeps shipped diagnostics unchanged and carries granular diagnostics only in host V6', () => {
+    const data = {
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
+      type: 'failure' as const, actionId: 'action_0123456789',
+      code: 'host-incompatible' as const, partial: false,
+      diagnostic: { stage: 'ownership-scan' as const, field: 'worldbook-bindings' as const },
+    };
+    for (const schemaVersion of [1, 2, 3, 4, 5]) {
+      expect(workshopTavernHostMessageCodec.decode({ schemaVersion, data }).data).toEqual(data);
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion,
+        data: { ...data, diagnostic: { ...data.diagnostic, reason: 'worldbook-binding-missing' } },
+      }).success).toBe(false);
+    }
+    for (const diagnostic of [
+      { ...data.diagnostic, reason: 'worldbook-binding-missing' as const },
+      { ...data.diagnostic, reason: 'host-http-error' as const, providerStatus: 503 },
+      { stage: 'snapshot-encoding' as const, field: 'snapshot' as const, reason: 'size-limit-exceeded' as const },
+    ]) {
+      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic });
+      expect(encoded.schemaVersion).toBe(6);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic });
+    }
+    for (const diagnostic of [
+      { ...data.diagnostic, reason: 'private arbitrary error' },
+      { ...data.diagnostic, providerStatus: 999 },
+      { ...data.diagnostic, message: 'private worldbook content' },
+    ]) {
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 6, data: { ...data, diagnostic } }).success).toBe(false);
+    }
   });
 
   it('defines built-in identity from Tavern-observable behavior only', () => {

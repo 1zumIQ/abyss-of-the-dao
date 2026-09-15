@@ -949,7 +949,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     ['readback rejection', 'readback' as const, 'persistence was not confirmed'],
     ['readback mismatch', 'readback-mismatch' as const, 'persistence was not confirmed'],
     ['invalid readback response', 'invalid-readback' as const, 'persistence was not confirmed'],
-    ['malformed readback JSON', 'malformed-readback' as const, 'Malformed character JSON'],
+    ['malformed readback JSON', 'malformed-readback' as const, 'response JSON is invalid'],
     ['character refresh rejection', 'refresh' as const, 'Character refresh failed'],
     ['current character changed during refresh', 'identity' as const, 'Regex state was not synchronized'],
     ['editor refresh rejection', 'selection' as const, 'Character selection failed'],
@@ -1118,6 +1118,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       managedOrderIds: ['managed'],
     });
     await expect(mutationResult).rejects.toThrow(expectedError);
+    if (failure === 'malformed-readback') {
+      await expect(mutationResult).rejects.toMatchObject({ reason: 'host-json-invalid', cause: { message: 'Malformed character JSON' } });
+    }
     if (failure === 'before-write' || failure === 'headers') {
       await expect(mutationResult).rejects.toMatchObject({
         code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',

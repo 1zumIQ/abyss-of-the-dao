@@ -2,7 +2,7 @@
 
 import {
   WORKSHOP_TAVERN_READ_LIMITS,
-  type WorkshopTavernFailureDiagnosticV1,
+  type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
@@ -44,12 +44,15 @@ const controllerCodeMessages: Record<
 };
 
 const stageLabels: Record<
-  WorkshopTavernFailureDiagnosticV1['stage'],
+  WorkshopTavernFailureDiagnostic['stage'],
   string
 > = {
   'character-session': '角色会话',
   'ownership-scan': '检查工坊安装记录',
   'content-projection': '读取当前角色内容',
+  'snapshot-encoding': '编码角色快照',
+  'plan-validation': '核对应用计划',
+  'target-materialization': '生成应用目标',
   'action-input': '操作输入校验',
   'artifact-verification': '安装内容验证',
   'apply-preflight': '应用前复核',
@@ -59,7 +62,7 @@ const stageLabels: Record<
 };
 
 const fieldLabels: Record<
-  NonNullable<WorkshopTavernFailureDiagnosticV1['field']>,
+  NonNullable<WorkshopTavernFailureDiagnostic['field']>,
   string
 > = {
   'character-id': '当前角色标识',
@@ -84,16 +87,48 @@ const fieldLabels: Record<
   regexes: '角色 Regex',
 };
 
+const reasonLabels: Record<NonNullable<WorkshopTavernFailureDiagnostic['reason']>, string> = {
+  'size-limit-exceeded': '数据超过读取容量上限',
+  'schema-invalid': '数据格式不符合要求',
+  'host-capability-unavailable': '酒馆读取或保存能力不可用',
+  'host-request-failed': '请求酒馆失败',
+  'host-http-error': '酒馆返回失败状态',
+  'host-response-invalid': '酒馆响应格式异常',
+  'host-json-invalid': '酒馆响应无法解析为 JSON',
+  'host-operation-timeout': '等待酒馆操作超时',
+  'worldbook-binding-missing': '角色仍绑定已不存在的工坊世界书',
+  'worldbook-missing': '目标世界书不存在',
+  'worldbook-name-duplicate': '世界书索引中存在重复名称',
+  'worldbook-response-invalid': '世界书数据结构异常',
+  'worldbook-entry-invalid': '世界书词条结构异常',
+  'settings-response-invalid': '酒馆设置结构异常',
+  'settings-json-invalid': '酒馆设置无法解析为 JSON',
+  'character-binding-record-duplicate': '当前角色存在重复绑定记录',
+  'character-bindings-invalid': '角色绑定记录格式异常',
+  'character-bindings-unsynchronized': '角色绑定尚未与保存结果同步',
+  'character-changed': '读取期间当前角色发生变化',
+  'character-unavailable': '当前角色不可用',
+  'character-response-invalid': '已保存的角色数据结构异常',
+  'snapshot-unavailable': '尚无可用的角色快照',
+  'target-not-writable': '目标内容无法按计划安全写入',
+  'artifact-invalid': '安装材料校验失败',
+  CRYPTO_UNAVAILABLE: '安全校验能力不可用',
+  CRYPTO_ALGORITHM_UNSUPPORTED: '当前环境不支持所需校验算法',
+  CRYPTO_OPERATION_FAILED: '安全校验运算失败',
+  'unexpected-error': '操作发生未分类异常',
+};
+
 function formatDiagnostic(
-  diagnostic: WorkshopTavernFailureDiagnosticV1 | undefined,
+  diagnostic: WorkshopTavernFailureDiagnostic | undefined,
 ): string {
   if (diagnostic === undefined) return '';
   const field = diagnostic.field === undefined
     ? ''
     : `，字段：${fieldLabels[diagnostic.field]}`;
   const reason = diagnostic.reason === 'size-limit-exceeded'
+    && (diagnostic.field === 'character-regex.find-regex' || diagnostic.field === 'character-regex.replace-string')
     ? `，原因：单段文字长度超过 ${WORKSHOP_TAVERN_READ_LIMITS.text} 个 UTF-16 代码单元上限`
-    : '';
+    : diagnostic.reason === undefined ? '' : `，原因：${reasonLabels[diagnostic.reason]}`;
   return ` 诊断阶段：${stageLabels[diagnostic.stage]}${field}${reason}。`;
 }
 

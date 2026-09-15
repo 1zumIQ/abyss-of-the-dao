@@ -1803,11 +1803,41 @@ describe('Workshop preview React session boundary', () => {
     });
   });
 
+  it('exports the controller field and reason with the same reported action identity', async () => {
+    resetTavernBridgeTestClient();
+    const failureId = '136b2384-8f2d-42a5-b753-ad9cd15721a1';
+    const actionId = 'action_08e060bf570974a0a73559d4b1c946af2b44';
+    observability.reportWorkshopClientFailure.mockReturnValueOnce(failureId);
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    try {
+      tavernBridge.client.captureSnapshot.mockRejectedValueOnce(new WorkshopTavernBridgeActionError(
+        'host-incompatible', false,
+        { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'worldbook-binding-missing' }, actionId,
+      ));
+      renderWithNotices(<WorkshopPreviewSessionBoundary createSession={() => createTestPreviewSessionPort()}>
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>);
+      fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
+      const copy = await screen.findByRole('button', { name: '复制诊断信息', hidden: true });
+      fireEvent.click(copy);
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      const exported = writeText.mock.calls[0]?.[0];
+      for (const value of [failureId, actionId, '字段：worldbook-bindings', '原因：worldbook-binding-missing']) {
+        expect(exported).toContain(value);
+      }
+      expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+        actionId, operation: 'tavern_capture_snapshot',
+        errorProjection: expect.objectContaining({ phase: 'ownership-scan', field: 'worldbook-bindings', reason: 'worldbook-binding-missing' }),
+      }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('classifies typed transport failures as Tavern failures', async () => {
     resetTavernBridgeTestClient();
     observability.reportWorkshopClientFailure.mockClear();
-    const consoleError = vi.spyOn(console, 'error')
-      .mockImplementation(() => undefined);
     renderWithNotices(
       <WorkshopPreviewSessionBoundary
         createSession={() => createTestPreviewSessionPort()}
@@ -1843,15 +1873,14 @@ describe('Workshop preview React session boundary', () => {
       '自动检查引擎',
     );
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
-    expect(observability.reportWorkshopClientFailure).not.toHaveBeenCalled();
-    expect(consoleError).toHaveBeenCalledOnce();
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
+    );
   });
 
   it('classifies bridge activation failures as transport failures', async () => {
     resetTavernBridgeTestClient();
     const privateDetail = 'private bridge activation detail';
-    const consoleError = vi.spyOn(console, 'error')
-      .mockImplementation(() => undefined);
     tavernBridge.client.connect.mockImplementationOnce(() => {
       throw new Error(privateDetail);
     });
@@ -1879,7 +1908,9 @@ describe('Workshop preview React session boundary', () => {
       privateDetail,
     );
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(consoleError).toHaveBeenCalledOnce();
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
+    );
   });
 
   it('keeps a matching verified result authoritative after bridge invalidation', async () => {
@@ -2070,12 +2101,10 @@ describe('Workshop preview React session boundary', () => {
       const alert = screen.getByRole('alert', { name: 'SillyTavern 应用状态' });
       expect(alert).toHaveTextContent('artifact-download');
       expect(alert).toHaveTextContent('240000 ms');
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          reason: 'timeout',
-          diagnostic: { stage: 'artifact-download', durationMs: 240_000, budgetMs: 240_000 },
-        }),
+      expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+        expect.any(Error), expect.objectContaining({ errorProjection: expect.objectContaining({
+          reason: 'timeout', phase: 'artifact-download', durationMs: 240_000,
+        }) }),
       );
       view.unmount();
     } finally {
@@ -2177,8 +2206,6 @@ describe('Workshop preview React session boundary', () => {
 
   it('stores known Tavern apply failures and invalidates the source baseline', async () => {
     resetTavernBridgeTestClient();
-    const consoleError = vi.spyOn(console, 'error')
-      .mockImplementation(() => undefined);
     tavernBridge.client.applyPrepared.mockRejectedValueOnce(
       new WorkshopTavernBridgeActionError(
         'partial-apply',
@@ -2209,7 +2236,9 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(consoleError).toHaveBeenCalledOnce();
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
+    );
   });
 
   it('invalidates the source baseline when Tavern apply fails before verified readback', async () => {
@@ -2242,8 +2271,6 @@ describe('Workshop preview React session boundary', () => {
 
   it('does not replace an in-flight apply with a second capture', async () => {
     resetTavernBridgeTestClient();
-    const consoleError = vi.spyOn(console, 'error')
-      .mockImplementation(() => undefined);
     let rejectApply!: (error: unknown) => void;
     tavernBridge.client.applyPrepared.mockImplementationOnce(() => (
       new Promise((_, reject) => {
@@ -2288,7 +2315,9 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(consoleError).toHaveBeenCalledOnce();
+    expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(Error), expect.objectContaining({ subsystem: 'session', operation: expect.stringMatching(/^tavern_/u) }),
+    );
   });
 
   it('reports a reread requirement when the applied readback cannot be imported', async () => {
