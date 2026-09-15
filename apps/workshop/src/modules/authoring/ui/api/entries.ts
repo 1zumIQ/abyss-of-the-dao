@@ -111,6 +111,18 @@ export function deleteEntries(input: Readonly<{
   );
 }
 
+export function disableEntryRecursion(input: Readonly<{
+  draftId: string;
+  expectedRevision: number;
+}>): Promise<DraftSectionSaveResult> {
+  const { draftId, ...data } = input;
+  return requestData(
+    draftPath(draftId, '/entries/recursion'),
+    savedAuthoringDraftSchemaV1,
+    jsonRequest('POST', { schemaVersion: 1, data }),
+  );
+}
+
 export function convertEntry(input: Readonly<{
   draftId: string;
   entryId: string;

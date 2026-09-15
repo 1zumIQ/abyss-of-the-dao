@@ -14,8 +14,9 @@ import type {
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEntryReadModelV1,
 } from '@/modules/authoring/domain';
-import { withDefaultCharacterNameKey } from '@/modules/authoring/domain/entry-mutations';
+import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@/modules/authoring/domain/entry-mutations';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@/modules/content/domain';
+import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@/modules/content/domain/entry-rules';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
@@ -35,9 +36,11 @@ import { ENTRY_TYPE_COPY as TYPE_COPY } from './EntryOrderGroup';
 
 export interface EntryEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
+  closeAllRecursionPending?: boolean;
   editable: boolean;
   focusPointer: string | null;
   initial: WorkshopAuthoringEntryReadModelV1;
+  onCloseAllRecursion?: () => void;
   onDeleted?: (entryId: string) => void;
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
   onUploadImage: (
@@ -50,9 +53,11 @@ export interface EntryEditorProps {
 
 export function EntryEditor({
   assets,
+  closeAllRecursionPending = false,
   editable,
   focusPointer,
   initial,
+  onCloseAllRecursion,
   onDeleted,
   onEntryCollectionMutationPendingChange,
   onUploadImage,
@@ -267,6 +272,16 @@ export function EntryEditor({
               : '条目提示与检查'
           }
           tone={hasErrors ? 'error' : 'warning'}
+          action={!hasErrors && onCloseAllRecursion ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!editable || closeAllRecursionPending}
+              onClick={() => onCloseAllRecursion()}
+            >
+              {closeAllRecursionPending ? '正在关闭…' : '关闭所有条目递归'}
+            </Button>
+          ) : undefined}
         >
           <ul className="c-entries-issues">
             {authoritativeIssues.map((issue) => {
@@ -280,6 +295,15 @@ export function EntryEditor({
             {localIssues.map((issue) => (
               <li key={`${issue.pointer}:${issue.message}`}>
                 <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(issue.fieldId)}>{issue.message}</button>
+                {editable && issue.code === ENTRY_RECURSION_ACTIVATION_FINDING_CODE ? (
+                  <button
+                    type="button"
+                    className="c-entries-issues__fix"
+                    onClick={() => controller.update(withEntryRecursionDisabled(entry))}
+                  >
+                    关闭递归
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -289,7 +313,7 @@ export function EntryEditor({
             </p>
           ) : (
             <p className="c-entries-issues__help">
-              点击问题可跳到对应字段进行确认。提示项不阻断保存与提交。
+              点击问题可跳到对应字段进行确认。
             </p>
           )}
         </WorkshopNotice>

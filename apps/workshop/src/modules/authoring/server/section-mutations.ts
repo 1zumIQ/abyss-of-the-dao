@@ -5,6 +5,7 @@ import {
   createDraftEntry,
   createdDraftEntrySchemaV1,
   deleteDraftEntries,
+  disableDraftEntryRecursion,
   importDraftEntries,
   reorderDraftEntries,
   updateDraftEntry,
@@ -13,6 +14,7 @@ import {
   type CreatedDraftEntry,
   type DeleteDraftEntriesCommandV1,
   type DeleteDraftEntryCommandV1,
+  type DisableEntryRecursionCommandV1,
   type ImportDraftEntriesCommandV1,
   type ReorderDraftEntriesCommandV1,
   type UpdateDraftEntryCommandV1,
@@ -384,6 +386,29 @@ export async function deleteWorkshopDraftEntries(
       },
       result: null,
     }),
+  }, options.profile)).savedDraft;
+}
+
+export async function disableWorkshopDraftEntryRecursion(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: DisableEntryRecursionCommandV1,
+  options: WorkshopSectionMutationOptions = {},
+): Promise<SavedAuthoringDraft> {
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+  return (await mutate(transaction, {
+    actor,
+    draftId: command.data.draftId,
+    expectedRevision: command.data.expectedRevision,
+    reduce: (currentDraft) => {
+      const { draft, affectedEntryIds } = disableDraftEntryRecursion(currentDraft);
+      return {
+        draft,
+        changedSlices: entrySlices(affectedEntryIds),
+        identityDelta: EMPTY_IDENTITY_DELTA,
+        result: null,
+      };
+    },
   }, options.profile)).savedDraft;
 }
 
