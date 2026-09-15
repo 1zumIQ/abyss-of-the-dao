@@ -72,6 +72,29 @@ export async function readStatementTimestamp(
 }
 
 export type PublicationRow = typeof workshopReleasePublicationLineage.$inferSelect;
+const publicationStateColumns = {
+  releasePublicationId: workshopReleasePublicationLineage.releasePublicationId,
+  status: workshopReleasePublicationLineage.status,
+  activeAttemptId: workshopReleasePublicationLineage.activeAttemptId,
+  activeWorkflowRunId: workshopReleasePublicationLineage.activeWorkflowRunId,
+  leaseGeneration: workshopReleasePublicationLineage.leaseGeneration,
+  objectPlanSealedAt: workshopReleasePublicationLineage.objectPlanSealedAt,
+  objectPlanHash: workshopReleasePublicationLineage.objectPlanHash,
+  objectPlanCount: workshopReleasePublicationLineage.objectPlanCount,
+  inputHash: workshopReleasePublicationLineage.inputHash,
+  submissionId: workshopReleasePublicationLineage.submissionId,
+  packageRecordId: workshopReleasePublicationLineage.packageRecordId,
+  workItemId: workshopReleasePublicationLineage.workItemId,
+  snapshotId: workshopReleasePublicationLineage.snapshotId,
+  snapshotHash: workshopReleasePublicationLineage.snapshotHash,
+  validationRunId: workshopReleasePublicationLineage.validationRunId,
+  rulesetVersion: workshopReleasePublicationLineage.rulesetVersion,
+  reportHash: workshopReleasePublicationLineage.reportHash,
+  contentHash: workshopReleasePublicationLineage.contentHash,
+  packageId: workshopReleasePublicationLineage.packageId,
+  version: workshopReleasePublicationLineage.version,
+};
+export type PublicationStateRow = Pick<PublicationRow, keyof typeof publicationStateColumns>;
 export type AttemptRow = typeof workshopPublicationAttempts.$inferSelect;
 export type ObjectRow = typeof workshopReleasePublicationObjectLineage.$inferSelect;
 
@@ -233,7 +256,7 @@ export function mapObject(row: ObjectRow): PublicationObjectLedger {
   });
 }
 
-export function exactFence(row: PublicationRow, fence: PublicationFence): boolean {
+export function exactFence(row: PublicationStateRow, fence: PublicationFence): boolean {
   return row.status === 'running'
     && row.releasePublicationId === fence.releasePublicationId
     && row.activeAttemptId === fence.attemptId
@@ -241,17 +264,36 @@ export function exactFence(row: PublicationRow, fence: PublicationFence): boolea
     && row.leaseGeneration === fence.generation;
 }
 
-export async function lockPublication(
+async function lockPublicationIdentity(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
-): Promise<PublicationRow | null> {
+): Promise<boolean> {
   const [locked] = await transaction.select({
     releasePublicationId: workshopReleasePublications.releasePublicationId,
   }).from(workshopReleasePublications).where(eq(
     workshopReleasePublications.releasePublicationId,
     releasePublicationId,
   )).for('update');
-  if (!locked) return null;
+  return locked !== undefined;
+}
+
+/** Lease and object-ledger checks do not need the frozen catalog/build plan. */
+export async function lockPublicationState(
+  transaction: WorkshopDatabaseTransaction,
+  releasePublicationId: string,
+): Promise<PublicationStateRow | null> {
+  if (!await lockPublicationIdentity(transaction, releasePublicationId)) return null;
+  const [row] = await transaction.select(publicationStateColumns).from(
+    workshopReleasePublicationLineage,
+  ).where(eq(workshopReleasePublicationLineage.releasePublicationId, releasePublicationId));
+  return row ?? null;
+}
+
+export async function lockPublication(
+  transaction: WorkshopDatabaseTransaction,
+  releasePublicationId: string,
+): Promise<PublicationRow | null> {
+  if (!await lockPublicationIdentity(transaction, releasePublicationId)) return null;
   const [row] = await transaction.select().from(
     workshopReleasePublicationLineage,
   ).where(eq(

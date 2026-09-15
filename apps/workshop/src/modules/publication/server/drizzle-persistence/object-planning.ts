@@ -51,10 +51,11 @@ import {
   failure,
   hasLiveFence,
   lockPublication,
+  lockPublicationState,
   mapObject,
   success,
   type ObjectRow,
-  type PublicationRow,
+  type PublicationStateRow,
 } from './shared';
 
 function metadataFromSource(source: ValidationAssetSourceV1) {
@@ -123,7 +124,7 @@ type FrozenSubmissionContent = Readonly<{
 
 async function readFrozenSubmissionContent(
   transaction: WorkshopDatabaseTransaction,
-  publication: PublicationRow,
+  publication: PublicationStateRow,
 ): Promise<FrozenSubmissionContent | null> {
   const [submission] = await transaction.select().from(
     workshopSubmissionLineage,
@@ -425,8 +426,8 @@ export async function lockObject(
 export async function requireSealedLivePublication(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
-): Promise<PublicationPersistenceResult<PublicationRow>> {
-  const publication = await lockPublication(transaction, fence.releasePublicationId);
+): Promise<PublicationPersistenceResult<PublicationStateRow>> {
+  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   if (
     !exactFence(publication, fence)

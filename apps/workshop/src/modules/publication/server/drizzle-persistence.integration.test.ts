@@ -78,6 +78,7 @@ import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persisten
 import { publicationCanonicalIdentity } from './canonical';
 import type { SealPublicationBuildRecord } from './persistence';
 import { projectPackageRelease } from './release-projector';
+import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
 import {
   createWorkshopPublicationAdministrationMutationService,
 } from './request-orchestration-runtime';
@@ -1511,6 +1512,38 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop publication runtime', () => {
+  it('reads coherent publication state through pending, running and succeeded transitions', async () => {
+    const administration = createWorkshopPublicationAdministrationRuntime({}, testDatabase.execute);
+    const service = createStepService();
+    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+      status: 'pending', attempts: [{ status: 'pending' }],
+    });
+    const workflowRunId = 'publication-status-snapshot';
+    await service.registerAndClaimAttempt({
+      releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId,
+    });
+    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+      status: 'running', executable: false, attempts: [{ status: 'running' }],
+    });
+    const fence = { releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId, generation: 1 };
+    await service.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(service, fence);
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    await inTransaction(async transaction => {
+      const read = await persistence.readFinalization(transaction, fence);
+      if (!read.ok) throw new Error(read.code);
+      const lock = await persistence.lockFinalization(transaction, fence, read.value);
+      if (!lock.ok) throw new Error(lock.code);
+      const release = projectPackageRelease(read.value, lock.value.publishedAt);
+      const finalized = await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null);
+      if (!finalized.ok) throw new Error(finalized.code);
+    });
+    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+      status: 'succeeded', executable: false, releaseId: ids.plannedRelease,
+      attempts: [{ status: 'succeeded' }],
+    });
+  });
+
   it('lists only authorized active publication operations with a stable cursor', async () => {
     const publication = createDrizzleWorkshopPublicationPersistence();
     const first = await inTransaction((transaction) => publication.listOperations(
@@ -2829,6 +2862,14 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
 
+    await expect(inTransaction(transaction => persistence.finalizeReleasePostCas(
+      transaction, record, async () => { throw new Error('Registry finalization failed'); },
+    ))).rejects.toThrow('Registry finalization failed');
+    expect((await testDatabase.database.query<{ count: number }>(
+      'select count(*)::int count from workshop_package_releases where release_publication_id = $1',
+      [ids.publication],
+    )).rows).toEqual([{ count: 0 }]);
+
     await testDatabase.database.exec(`
       create function workshop_test_reject_attempt_success() returns trigger
       language plpgsql as $$
@@ -2842,25 +2883,16 @@ describe('Drizzle Workshop publication runtime', () => {
       execute function workshop_test_reject_attempt_success();
     `);
     await expect(inTransaction(async (transaction) => {
-      const materialized = await persistence.materializeRelease(transaction, record);
-      expect(materialized).toEqual({
-        ok: true,
-        value: { releaseId: ids.plannedRelease, changed: true },
+      const finalized = await persistence.finalizeReleasePostCas(transaction, record, async () => {
+        // Registry can observe the materialized release, while core success is
+        // withheld until its ledger mutation has completed.
+        expect(await persistence.readStatus(transaction, ids.publication)).toMatchObject({
+          ok: true, value: { status: 'running', releaseId: ids.plannedRelease },
+        });
+        return null;
       });
-      const statusBeforeCompletion = await persistence.readStatus(
-        transaction,
-        ids.publication,
-      );
-      expect(statusBeforeCompletion).toMatchObject({
-        ok: true,
-        value: {
-          status: 'running',
-          releaseId: ids.plannedRelease,
-        },
-      });
-      const completed = await persistence.completeFinalization(transaction, record);
-      if (!completed.ok) throw new Error(`Completion failed: ${completed.code}`);
-      return completed.value;
+      if (!finalized.ok) throw new Error(`Completion failed: ${finalized.code}`);
+      return finalized.value;
     })).rejects.toThrow();
     const rolledBack = await testDatabase.database.query<{
       publication_status: string;
@@ -2900,15 +2932,15 @@ describe('Drizzle Workshop publication runtime', () => {
     `);
 
     await expect(inTransaction(async (transaction) => {
-      const materialized = await persistence.materializeRelease(transaction, record);
-      if (!materialized.ok) throw new Error(`Materialization failed: ${materialized.code}`);
-      const statusBeforeCompletion = await persistence.readStatus(
-        transaction,
-        ids.publication,
-      );
-      const completed = await persistence.completeFinalization(transaction, record);
-      if (!completed.ok) throw new Error(`Completion failed: ${completed.code}`);
-      return { materialized: materialized.value, statusBeforeCompletion, completed: completed.value };
+      const finalized = await persistence.finalizeReleasePostCas(transaction, record, () => (
+        persistence.readStatus(transaction, ids.publication)
+      ));
+      if (!finalized.ok) throw new Error(`Completion failed: ${finalized.code}`);
+      return {
+        materialized: finalized.value.materialized,
+        statusBeforeCompletion: finalized.value.registry,
+        completed: finalized.value.completed,
+      };
     })).resolves.toEqual({
       materialized: { releaseId: ids.plannedRelease, changed: true },
       statusBeforeCompletion: expect.objectContaining({
@@ -2950,6 +2982,16 @@ describe('Drizzle Workshop publication runtime', () => {
         releaseId: ids.plannedRelease,
         changed: false,
         cleanupOutboxIds: [],
+      },
+    });
+    await expect(inTransaction(transaction => persistence.finalizeReleasePostCas(
+      transaction, record, async () => 'registry-already-finalized',
+    ))).resolves.toEqual({
+      ok: true,
+      value: {
+        materialized: { releaseId: ids.plannedRelease, changed: false },
+        registry: 'registry-already-finalized',
+        completed: { releaseId: ids.plannedRelease, changed: false, cleanupOutboxIds: [] },
       },
     });
     await expect(inTransaction((transaction) => persistence.listOperations(

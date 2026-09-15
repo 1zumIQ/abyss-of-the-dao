@@ -332,6 +332,19 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: CompletePublicationFinalizationRecord,
   ): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>>;
+  /**
+   * Materialize core -> finalize Registry -> complete core under one transaction.
+   * The callback only mutates Registry ledgers. Unwrap failures to roll back.
+   */
+  finalizeReleasePostCas<RegistryResult>(
+    transaction: Transaction,
+    record: MaterializeReleaseRecord,
+    finalizeRegistry: () => Promise<RegistryResult>,
+  ): Promise<PublicationPersistenceResult<Readonly<{
+    materialized: MaterializeReleaseResult;
+    registry: RegistryResult;
+    completed: CompletePublicationFinalizationResult;
+  }>>>;
   recordFailure(
     transaction: Transaction,
     record: RecordPublicationFailureRecord,

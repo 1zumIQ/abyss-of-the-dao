@@ -1079,6 +1079,13 @@ export async function materializeRelease(
 ): Promise<PublicationPersistenceResult<MaterializeReleaseResult>> {
   const context = await lockReleaseFinalizationContext(transaction, record);
   if (!context.ok) return context;
+  return materializeVerifiedRelease(transaction, context.value);
+}
+
+async function materializeVerifiedRelease(
+  transaction: WorkshopDatabaseTransaction,
+  context: ReleaseFinalizationContext,
+): Promise<PublicationPersistenceResult<MaterializeReleaseResult>> {
   const {
     release,
     packages,
@@ -1086,7 +1093,7 @@ export async function materializeRelease(
     objects,
     existingRelease,
     build: persistedBuild,
-  } = context.value;
+  } = context;
   if (!sameVerifiedReleaseObjectInventory(release, objects)) {
     return failure('data_integrity');
   }
@@ -1198,17 +1205,11 @@ export async function completeFinalization(
   if (!context.ok) return context;
   const {
     release,
-    packages,
     publication,
-    attempt,
     objects,
     existingRelease,
     build,
   } = context.value;
-  const sourcePackage = packages.find(({ packageRecordId }) => (
-    packageRecordId === release.sourceLineage.packageRecordId
-  ));
-  if (sourcePackage === undefined) return failure('data_integrity');
   if (!existingRelease) return failure('state_conflict');
   if (!sameVerifiedReleaseObjectInventory(release, objects)) {
     return failure('data_integrity');
@@ -1220,6 +1221,21 @@ export async function completeFinalization(
     build,
     publication,
   )) return failure('data_integrity');
+
+  return completeVerifiedFinalization(transaction, record, context.value);
+}
+
+/** Used only while the exact release and its publication rows remain locked. */
+async function completeVerifiedFinalization(
+  transaction: WorkshopDatabaseTransaction,
+  record: CompletePublicationFinalizationRecord,
+  context: ReleaseFinalizationContext,
+): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>> {
+  const { release, packages, publication, attempt } = context;
+  const sourcePackage = packages.find(({ packageRecordId }) => (
+    packageRecordId === release.sourceLineage.packageRecordId
+  ));
+  if (sourcePackage === undefined) return failure('data_integrity');
 
   const [workflow] = await transaction.select().from(
     workshopPackageVersionWorkflows,
@@ -1350,6 +1366,32 @@ export async function completeFinalization(
     changed: true,
     cleanupOutboxIds,
   }));
+}
+
+/**
+ * Keeps the verified context inside this transaction/call. The callback may
+ * finalize Registry ledgers only; it must not mutate core publication rows.
+ * The caller must unwrap a failed result so the enclosing transaction rolls back.
+ */
+export async function finalizeReleasePostCas<RegistryResult>(
+  transaction: WorkshopDatabaseTransaction,
+  record: MaterializeReleaseRecord,
+  finalizeRegistry: () => Promise<RegistryResult>,
+): Promise<PublicationPersistenceResult<Readonly<{
+  materialized: MaterializeReleaseResult;
+  registry: RegistryResult;
+  completed: CompletePublicationFinalizationResult;
+}>>> {
+  const context = await lockReleaseFinalizationContext(transaction, record);
+  if (!context.ok) return context;
+  const materialized = await materializeVerifiedRelease(transaction, context.value);
+  if (!materialized.ok) return materialized;
+  const registry = await finalizeRegistry();
+  // materializeVerifiedRelease either inserted these exact locked facts or
+  // verified an existing release in full. Neither path needs a second decode.
+  const completed = await completeVerifiedFinalization(transaction, record, context.value);
+  if (!completed.ok) return completed;
+  return success({ materialized: materialized.value, registry, completed: completed.value });
 }
 
 export async function recordFailure(

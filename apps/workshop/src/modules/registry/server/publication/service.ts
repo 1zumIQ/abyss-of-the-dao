@@ -1546,22 +1546,15 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         );
       }
 
-      // Mutation order is a cross-ledger invariant after the external CAS.
-      const materialized = unwrapPublicationResult(
-        await publicationPersistence.materializeRelease(transaction, {
-          fence: publicationFence,
-          release,
-        }),
-      );
-      const registryFinalized = await registryPersistence.finalizePostCas(
-        transaction,
-        { fence: registryFence, snapshotId, currentEtag },
-      );
-      const completed = unwrapPublicationResult(
-        await publicationPersistence.completeFinalization(transaction, {
-          fence: publicationFence,
-          release,
-        }),
+      const { materialized, registry: registryFinalized, completed } = unwrapPublicationResult(
+        await publicationPersistence.finalizeReleasePostCas(
+          transaction,
+          { fence: publicationFence, release },
+          () => registryPersistence.finalizePostCas(
+            transaction,
+            { fence: registryFence, snapshotId, currentEtag },
+          ),
+        ),
       );
       return Object.freeze({
         result: Object.freeze({

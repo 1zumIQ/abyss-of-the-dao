@@ -41,7 +41,6 @@ import type {
   RegisterManualPublicationRetryResult,
 } from '../persistence';
 import {
-  decodePersistedPublicationBuildPlan,
   decodePersistedPublicationFailure,
 } from '../canonical';
 import {
@@ -56,6 +55,7 @@ import {
   iso,
   lockAttempt,
   lockPublication,
+  lockPublicationState,
   mapAttempt,
   success,
   type AttemptRow,
@@ -251,49 +251,51 @@ export async function readStatus(
   if (!publication) return failure('not_found');
 
   try {
-    decodePersistedPublicationBuildPlan(
-      publication.inputEnvelope,
-      publication.inputHash,
-    );
     decodePlan(publication);
-    const [[attemptTotal], attemptRows, [release], [leaseState]] = await Promise.all([
-      transaction.select({ value: count() }).from(workshopPublicationAttempts).where(eq(
-        workshopPublicationAttempts.releasePublicationId,
-        releasePublicationId,
-      )),
-      transaction.select().from(workshopPublicationAttempts).where(eq(
-        workshopPublicationAttempts.releasePublicationId,
-        releasePublicationId,
-      )).orderBy(desc(workshopPublicationAttempts.createdAt), desc(
-        workshopPublicationAttempts.attemptId,
-      )).limit(STATUS_ATTEMPT_LIMIT),
-      transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
-        workshopPackageReleases,
-      ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId)),
-      transaction.select({
-        expired: sql<boolean | null>`case
-          when ${workshopReleasePublications.leaseExpiresAt} is null then null
-          else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
-        end`,
-        retryAvailableAt: publicationRetryAvailableAt(),
-        activityUpdatedAt: sql<string>`to_char(
-          greatest(
-            ${workshopReleasePublications.updatedAt},
-            (
-              select attempt.updated_at
-              from workshop_publication_attempts attempt
-              where attempt.release_publication_id = ${releasePublicationId}
-              order by attempt.created_at desc, attempt.attempt_id desc
-              limit 1
-            )
-          ) at time zone 'UTC',
-          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-        )`,
-      }).from(workshopReleasePublications).where(eq(
-        workshopReleasePublications.releasePublicationId,
-        releasePublicationId,
-      )),
-    ]);
+  } catch {
+    return failure('data_integrity');
+  }
+  // Database failures must reach the caller as infrastructure failures, rather
+  // than being misclassified as corrupt persisted data by the decoder below.
+  const [[attemptTotal], attemptRows, [release], [leaseState]] = await Promise.all([
+    transaction.select({ value: count() }).from(workshopPublicationAttempts).where(eq(
+      workshopPublicationAttempts.releasePublicationId,
+      releasePublicationId,
+    )),
+    transaction.select().from(workshopPublicationAttempts).where(eq(
+      workshopPublicationAttempts.releasePublicationId,
+      releasePublicationId,
+    )).orderBy(desc(workshopPublicationAttempts.createdAt), desc(
+      workshopPublicationAttempts.attemptId,
+    )).limit(STATUS_ATTEMPT_LIMIT),
+    transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
+      workshopPackageReleases,
+    ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId)),
+    transaction.select({
+      expired: sql<boolean | null>`case
+        when ${workshopReleasePublications.leaseExpiresAt} is null then null
+        else ${workshopReleasePublications.leaseExpiresAt} <= statement_timestamp()
+      end`,
+      retryAvailableAt: publicationRetryAvailableAt(),
+      activityUpdatedAt: sql<string>`to_char(
+        greatest(
+          ${workshopReleasePublications.updatedAt},
+          (
+            select attempt.updated_at
+            from workshop_publication_attempts attempt
+            where attempt.release_publication_id = ${releasePublicationId}
+            order by attempt.created_at desc, attempt.attempt_id desc
+            limit 1
+          )
+        ) at time zone 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+      )`,
+    }).from(workshopReleasePublications).where(eq(
+      workshopReleasePublications.releasePublicationId,
+      releasePublicationId,
+    )),
+  ]);
+  try {
     const latestAttemptRow = attemptRows.at(0);
     if (!latestAttemptRow) {
       throw new TypeError('Publication has no lifecycle attempt');
@@ -607,7 +609,7 @@ export async function renewLease(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
 ) {
-  const publication = await lockPublication(transaction, fence.releasePublicationId);
+  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   if (!exactFence(publication, fence)) return failure('fence_lost');
   const attempt = await lockAttempt(transaction, fence.releasePublicationId, fence.attemptId);

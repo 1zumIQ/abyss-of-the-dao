@@ -8,6 +8,7 @@ import {
   workshopApiJsonErrorCodeSchema,
 } from '@/app/workshop/api/_lib/http';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { projectWorkshopPublicationError } from '@/modules/publication/server/publication-error';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
@@ -115,5 +116,8 @@ export function projectWorkshopPublicationHttpError(
     }
   }
   const response = workshopPublicationHttpError(code, undefined, outcomeUnknown);
-  return Object.freeze({ response, code, status: response.status });
+  return Object.freeze({
+    response, code, status: response.status,
+    errorProjection: projectWorkshopPublicationError(error),
+  });
 }
