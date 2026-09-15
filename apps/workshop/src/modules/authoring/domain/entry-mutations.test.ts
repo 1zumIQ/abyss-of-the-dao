@@ -417,22 +417,48 @@ describe('Draft entry mutation contracts', () => {
     );
     const openEntry = regex.draft.entries[worldbookId];
     if (!openEntry || openEntry.type !== 'worldbook') throw new Error('Expected Worldbook');
-    const opened = updateDraftEntry(regex.draft, worldbookId, {
-      ...openEntry,
-      content: {
-        ...openEntry.content,
-        worldbook: {
-          ...openEntry.content.worldbook,
-          extensions: {
-            ...openEntry.content.worldbook.extensions,
-            exclude_recursion: false,
+    const openCharacter = regex.draft.entries[characterId];
+    if (!openCharacter || openCharacter.type !== 'character') throw new Error('Expected Character');
+    const opened = updateDraftEntry(
+      updateDraftEntry(regex.draft, worldbookId, {
+        ...openEntry,
+        content: {
+          ...openEntry.content,
+          worldbook: {
+            ...openEntry.content.worldbook,
+            extensions: {
+              ...openEntry.content.worldbook.extensions,
+              exclude_recursion: false,
+            },
+          },
+        },
+      }),
+      characterId,
+      {
+        ...openCharacter,
+        content: {
+          ...openCharacter.content,
+          worldbook: {
+            ...openCharacter.content.worldbook,
+            extensions: {
+              ...openCharacter.content.worldbook.extensions,
+              prevent_recursion: false,
+            },
           },
         },
       },
-    });
+    );
 
     const closed = withEntryRecursionDisabled(opened.entries[worldbookId]!);
     expect(closed).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: { exclude_recursion: true, prevent_recursion: true },
+        },
+      },
+    });
+    const closedCharacter = withEntryRecursionDisabled(opened.entries[characterId]!);
+    expect(closedCharacter).toMatchObject({
       content: {
         worldbook: {
           extensions: { exclude_recursion: true, prevent_recursion: true },
@@ -444,7 +470,7 @@ describe('Draft entry mutation contracts', () => {
       .toBe(opened.entries[regexEntryId]);
 
     const result = disableDraftEntryRecursion(opened);
-    expect(result.affectedEntryIds).toEqual([worldbookId]);
+    expect(result.affectedEntryIds).toEqual([worldbookId, characterId]);
     expect(result.draft.entries[worldbookId]).toMatchObject({
       content: {
         worldbook: {
@@ -452,7 +478,13 @@ describe('Draft entry mutation contracts', () => {
         },
       },
     });
-    expect(result.draft.entries[characterId]).toBe(opened.entries[characterId]);
+    expect(result.draft.entries[characterId]).toMatchObject({
+      content: {
+        worldbook: {
+          extensions: { exclude_recursion: true, prevent_recursion: true },
+        },
+      },
+    });
     expect(result.draft.entries[regexEntryId]).toBe(opened.entries[regexEntryId]);
 
     const alreadyClosed = disableDraftEntryRecursion(result.draft);
