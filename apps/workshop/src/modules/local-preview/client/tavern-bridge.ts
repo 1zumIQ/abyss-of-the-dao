@@ -320,6 +320,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function onActionDeadline(
     actionId: string,
     pending: PendingAction,
+    startedAt: number,
   ): void {
     if (pending.kind === 'apply') {
       invalidateUnknownApply(actionId);
@@ -329,6 +330,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       current.reject(new WorkshopTavernBridgeTransportError(
         current.kind,
         'timeout',
+        undefined,
+        {
+          stage: 'bridge-response',
+          durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+          budgetMs: WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
+        },
       ));
     });
   }
@@ -346,15 +353,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return Promise.reject(new WorkshopTavernBridgeTransportError(
         operation,
         'unavailable',
+        undefined,
+        { stage: 'bridge-connection', durationMs: 0 },
       ));
     }
     const actionId = createActionId();
+    const startedAt = performance.now();
     return new Promise<TResult>((resolve, reject) => {
       const pending = createPending(resolve, reject);
       pendingActions.set(actionId, pending);
       try {
         pending.timer = setTimer(() => {
-          onActionDeadline(actionId, pending);
+          onActionDeadline(actionId, pending, startedAt);
         }, WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS);
         const delivery = createDelivery(actionId, active);
         if (delivery.transfer) {
@@ -368,6 +378,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             operation,
             'not-delivered',
             cause,
+            {
+              stage: 'bridge-delivery',
+              durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+            },
           ));
         });
       }

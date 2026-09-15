@@ -1,7 +1,6 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
-  WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
   workshopTavernEnvironmentSchemaV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
@@ -26,6 +25,7 @@ import {
 } from '../domain';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
+const HOST_READ_TIMEOUT_MS = 30_000;
 const HOST_MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const HOST_MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
@@ -697,7 +697,7 @@ async function withDeadline<Value>(
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => reject(new Error('SillyTavern host operation timed out')),
-          WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
+          HOST_READ_TIMEOUT_MS,
         );
       }),
     ]);

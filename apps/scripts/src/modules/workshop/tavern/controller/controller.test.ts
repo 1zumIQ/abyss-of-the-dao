@@ -53,6 +53,7 @@ import {
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
+  workshopTavernInstallationLedgerCodec,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 import {
@@ -1265,6 +1266,48 @@ function tamperBeforeFinalCapture(
 describe('Workshop Tavern controller', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('prepares removal from 60 installed mods while preserving retained content and identities', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    const template = managedRegexPlan(initial.snapshotId, [0]);
+    const releases = Array.from({ length: 60 }, (_, index) => ({
+      ...template.evidence[0]!,
+      packageId: `mod:scale-${index}.example`,
+    }));
+    const packages = releases.map((release, packageIndex) => {
+      const identity = planRelease(release);
+      const entries = Array.from({ length: 12 }, (_, index) => {
+        const entryId = `entry_01890d57-02d8-7cc1-98a1-${String(packageIndex * 12 + index).padStart(12, '0')}`;
+        registerSignedEntry(identity, entryId, {
+          entryId, kind: 'regex', defaultEnabled: true, content: signedRegex(0, '1.0.0'),
+        });
+        return { entryId, kind: 'regex' as const, enabled: true, body: { mode: 'restore-signed' as const } };
+      });
+      return { release: identity, installationOwnership: 'manual' as const, entries };
+    });
+    await apply(harness, workshopTavernApplyPlanSchemaV1.parse({
+      ...template, evidence: releases, target: { ...template.target, packages },
+    }), 'action_install_large_inventory');
+
+    // A local display rename and edited body remain owned through the ledger.
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      regexes: harness.adapter.state.regexes.map((regex) => ({
+        ...regex, scriptName: 'My renamed rule', replaceString: `My edit ${regex.id}`,
+      })),
+    };
+    const removed = managedLedger(harness.adapter).packages[0]!;
+    const removedIds = new Set(removed.entries.flatMap((entry) => entry.kind === 'regex' ? [entry.regexId] : []));
+    const retained = harness.adapter.state.regexes.filter(({ id }) => !removedIds.has(id));
+    const snapshot = await capture(harness);
+    const result = await apply(harness, removalPlan(snapshot.snapshotId, [removed.packageId]), 'action_remove_large_inventory', []);
+
+    expect(result.partial).toBe(false);
+    expect(managedLedger(harness.adapter).packages.map(({ packageId }) => packageId))
+      .toEqual(releases.slice(1).map(({ packageId }) => packageId));
+    expect(harness.adapter.state.regexes).toEqual(retained);
+  }, 30_000);
+
   it('prepares and applies a plan without SubtleCrypto', async () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const harness = createHarness();
@@ -1273,6 +1316,40 @@ describe('Workshop Tavern controller', () => {
     const first = managedLedger(harness.adapter);
     await capture(harness);
     expect(managedLedger(harness.adapter).installationId).toBe(first.installationId);
+  });
+
+  it('does not assign or preserve a Regex ID claimed by multiple ledger entries', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, managedRegexPlan(initial.snapshotId, [0, 1]), 'action_install_aliased_ledger');
+    const baseline = await capture(harness);
+    const preservation = managedRegexPlan(baseline.snapshotId, [0, 1], { bodyMode: 'preserve-current' });
+    const ledger = managedLedger(harness.adapter);
+    const sharedId = harness.adapter.state.regexes[0]!.id;
+    const conflictingLedger = workshopTavernInstallationLedgerCodec.encode({
+      ...ledger,
+      packages: ledger.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry) => entry.kind === 'regex' ? { ...entry, regexId: sharedId } : entry),
+      })),
+    });
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: harness.adapter.state.worldbooks.map((book) => ({
+        ...book,
+        entries: book.entries.map((entry) => entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? {
+          ...entry, extra: { ...entry.extra, [WORKSHOP_TAVERN_EXTRA_KEY]: conflictingLedger },
+        } : entry),
+      })),
+    };
+    const conflicted = await capture(harness);
+    expect(conflicted.regexes.find(({ regex }) => regex.id === sharedId)?.managed).toBeNull();
+    const before = clone(harness.adapter.state);
+    const writes = harness.adapter.calls.length;
+    await expect(prepare(harness, { ...preservation, snapshotId: conflicted.snapshotId }, []))
+      .rejects.toThrow('Expected prepared');
+    expect(harness.adapter.calls).toHaveLength(writes);
+    expect(harness.adapter.state).toEqual(before);
   });
 
   it.each(['worldbook', 'character'] as const)(

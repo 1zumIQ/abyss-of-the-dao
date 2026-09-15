@@ -502,9 +502,21 @@ UTF-16 代码单元，以及每组 1024 个、每项 16384 代码单元的关键
 校验其授权容器和当前 API 名单，不依赖全局 Regex 内容。目标异常沿既有 coverage
 表达未知，不能伪装为空或已关闭；有效范围不随无关字段异常降级。
 Worker 在专用 codec 验证后直接投影，不重复套用上传文件的任意 JSON 节点限制。
-单次宿主读取和 capture/prepare/apply/cancel 的操作等待期限统一为 30 秒；
+单次宿主读取的等待期限为 30 秒，由宿主 adapter 独立定义；
+capture/prepare/apply/cancel 的桥接操作等待期限为 60 秒；
 取消与提交结果未知的处理保持。持久 ledger、artifact、写入内容和上传文件的限额
 不因观察容量扩大而改变。详见[读取容量规格](../compose/spec/workshop-tavern-read-capacity.md)。
+
+2026-09-15：每次 capture 从该次读取的 ledger 构建一个安装索引，供库存校验、快照投影、
+prepare 和后续对照读取使用；新的 capture 重建索引，不复用旧快照的身份。prepare 对受管
+世界书和 Regex 各扫描一次，按逻辑条目身份建立物理索引；重复身份或 Regex ID 仍作为歧义
+拒绝，不能用 Map 的后写覆盖来选取某个候选。索引仅属于本地内存，不改变 ledger 或消息格式。
+
+Workshop 从开始准备到得到 `prepared` 的总预算为 240 秒，包含计划生成、授权、制品下载和
+等待 Controller。单次桥接超时与总预算超时沿现有本地异常附加 `stage / durationMs / budgetMs`，
+复制诊断同时携带 `reason`。`durationMs` 是触发该超时的整个计时区间的实际耗时（单次桥接或
+整个准备流程），`stage` 标识超时发生时正在等待的步骤；均不包含角色内容、URL 或原始异常。
+诊断经现有反馈组件验证后展示，不进入跨 realm 消息、持久数据或远程上报协议。
 
 绑定关系词条与 ledger 词条使用不同的数字 UID；UID 只需在当前书内唯一并由
 adapter 创建后保留，不承担任何 identity。副世界书物理名称由 D-003e 确定，

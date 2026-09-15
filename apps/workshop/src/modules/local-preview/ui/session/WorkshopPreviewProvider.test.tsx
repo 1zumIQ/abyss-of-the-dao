@@ -2023,6 +2023,10 @@ describe('Workshop preview React session boundary', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(120_000);
       });
+      expect(stalledSignal?.aborted).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
 
       expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
         'prepare-failed',
@@ -2031,13 +2035,71 @@ describe('Workshop preview React session boundary', () => {
       expect(stalledSignal?.aborted).toBe(true);
       expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
       expect(tavernBridge.client.cancelPrepared).toHaveBeenCalled();
-      expect(consoleError).toHaveBeenCalled();
+      const alert = screen.getByRole('alert', { name: 'SillyTavern 应用状态' });
+      expect(alert).toHaveTextContent('artifact-download');
+      expect(alert).toHaveTextContent('240000 ms');
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          reason: 'timeout',
+          diagnostic: { stage: 'artifact-download', durationMs: 240_000, budgetMs: 240_000 },
+        }),
+      );
       view.unmount();
     } finally {
       consoleError.mockRestore();
       vi.useRealTimers();
     }
   });
+
+  it.each(['plan-generation', 'authorization', 'controller-prepare'] as const)(
+    'identifies %s when the overall preparation budget expires',
+    async (stage) => {
+      vi.useFakeTimers();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      let enteredStage = false;
+      const stall = () => {
+        enteredStage = true;
+        return new Promise<never>(() => undefined);
+      };
+      try {
+        resetTavernBridgeTestClient();
+        privateArtifacts.download.mockImplementation(async (input) => ({
+          release: input.release,
+          releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
+          artifactBytes: new Uint8Array([1]),
+        }));
+        if (stage === 'controller-prepare') tavernBridge.client.prepareApply.mockImplementationOnce(stall);
+        const view = renderWithNotices(
+          <WorkshopPreviewSessionBoundary
+            artifactAuthorization={{
+              require: stage === 'authorization' ? stall : async () => true,
+              fetchCapability: vi.fn(async () => new Response(null)),
+            }}
+            createSession={() => createTestPreviewSessionPort({
+              createTavernApplyPlan: stage === 'plan-generation' ? stall : async () => tavernArtifactApplyDraft(),
+            })}
+          >
+            <TavernApplyProbe />
+          </WorkshopPreviewSessionBoundary>,
+        );
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+          await vi.waitFor(() => expect(enteredStage).toBe(true));
+        });
+        await act(async () => { await vi.advanceTimersByTimeAsync(240_000); });
+        const alert = screen.getByRole('alert', { name: 'SillyTavern 应用状态' });
+        expect(alert).toHaveTextContent(stage);
+        expect(alert).toHaveTextContent('timeout');
+        expect(alert).toHaveTextContent('240000 ms');
+        expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
+        view.unmount();
+      } finally {
+        consoleError.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('silently supersedes stalled preparation when another preview action starts', async () => {
     resetTavernBridgeTestClient();

@@ -142,6 +142,7 @@ type CaptureRecord = Readonly<{
   installationId: string;
   expectedRevision: number;
   managedWorldbook: ManagedWorldbook | null;
+  inventory: ReturnType<typeof inventoryMaps> | null;
   sources: ReadonlyMap<string, Source>;
   blocked: boolean;
 }>;
@@ -562,18 +563,25 @@ function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
       });
     }
   }
-  return { releases, entries, duplicate };
+  // Derive from the final logical inventory so duplicate-entry handling stays
+  // identical to the ownership checks. A null locator records an ambiguous ID.
+  const regexesById = new Map<string, LocatedInventoryEntry | null>();
+  for (const entry of entries.values()) {
+    if (entry.kind !== 'regex') continue;
+    regexesById.set(entry.regexId, regexesById.has(entry.regexId) ? null : entry);
+  }
+  return { releases, entries, regexesById, duplicate };
 }
 
 function managedIdentityForWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-  ledger: WorkshopTavernInstallationLedger,
+  index: ReturnType<typeof inventoryMaps>,
 ): PlanEntryIdentity | null {
   const metadata = inspectWorkshopTavernEntryIdentity(entry);
   if (metadata.status === 'invalid') return null;
   if (metadata.status === 'valid') {
     const identity = metadata.identity;
-    const inventory = inventoryMaps(ledger).entries.get(
+    const inventory = index.entries.get(
       entryKey(identity.packageId, identity.entryId),
     );
     return inventory !== undefined
@@ -585,7 +593,7 @@ function managedIdentityForWorldbookEntry(
   }
   const marker = parseWorkshopManagedEntryMarker(entry.name);
   if (!marker) return null;
-  const { releases, entries } = inventoryMaps(ledger);
+  const { releases, entries } = index;
   const release = releases.get(marker.packageId);
   const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
   if (
@@ -608,12 +616,10 @@ function managedIdentityForWorldbookEntry(
 
 function managedIdentityForRegex(
   regex: WorkshopTavernObservedRegexV1,
-  ledger: WorkshopTavernInstallationLedger,
+  index: ReturnType<typeof inventoryMaps>,
 ): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
-  const { entries } = inventoryMaps(ledger);
-  const matches = [...entries.values()].filter((entry) => entry.kind === 'regex' && entry.regexId === regex.id);
-  const inventory = matches[0];
-  if (matches.length !== 1 || inventory?.kind !== 'regex') return null;
+  const inventory = index.regexesById.get(regex.id);
+  if (inventory?.kind !== 'regex') return null;
   const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
   // A readable label may replace the old marker. An explicit contradictory
   // marker is still conflicting evidence, never a reason to reassign ownership.
@@ -632,15 +638,15 @@ function managedIdentityForRegex(
 
 function validateWorldbookInventory(
   worldbook: CapturedWorkshopTavernState['worldbooks'][number],
-  ledger: WorkshopTavernInstallationLedger,
+  inventory: ReturnType<typeof inventoryMaps>,
 ): boolean {
-  const { entries, duplicate } = inventoryMaps(ledger);
+  const { entries, duplicate } = inventory;
   if (duplicate) return false;
   const expected = [...entries.values()].filter(({ kind }) => kind !== 'regex');
   const observed = new Set<string>();
   for (const entry of worldbook.entries) {
     if (isControlEntry(entry)) continue;
-    const identity = managedIdentityForWorldbookEntry(entry, ledger);
+    const identity = managedIdentityForWorldbookEntry(entry, inventory);
     if (!identity) return false;
     const key = entryKey(identity.packageId, identity.entryId);
     if (observed.has(key)) return false;
@@ -653,15 +659,16 @@ function validateWorldbookInventory(
 function validateExistingInventory(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook,
+  inventory: ReturnType<typeof inventoryMaps>,
 ): boolean {
   const worldbook = findWorldbook(state, managed.name);
-  if (!worldbook || !validateWorldbookInventory(worldbook, managed.ledger)) return false;
-  const { entries } = inventoryMaps(managed.ledger);
+  if (!worldbook || !validateWorldbookInventory(worldbook, inventory)) return false;
+  const { entries } = inventory;
   const expected = [...entries.values()].filter((entry) => entry.kind === 'regex');
   const expectedIds = new Set(expected.map((entry) => entry.regexId));
   const observed = new Set<string>();
   for (const regex of state.regexes) {
-    const identity = managedIdentityForRegex(regex, managed.ledger);
+    const identity = managedIdentityForRegex(regex, inventory);
     if (!identity) {
       const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
       if (expectedIds.has(regex.id)
@@ -679,8 +686,9 @@ function validateExistingInventory(
 function validateRecoverableInventory(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook,
+  index: ReturnType<typeof inventoryMaps>,
 ): boolean {
-  const { entries, duplicate } = inventoryMaps(managed.ledger);
+  const { entries, duplicate } = index;
   if (duplicate) return false;
   const worldbook = findWorldbook(state, managed.name);
   if (!worldbook) return false;
@@ -696,7 +704,7 @@ function validateRecoverableInventory(
     if (isControlEntry(entry)) continue;
     const metadata = inspectWorkshopTavernEntryIdentity(entry);
     if (metadata.status !== 'missing') {
-      const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
+      const identity = managedIdentityForWorldbookEntry(entry, index);
       if (!identity || !claim(identity.packageId, identity.entryId)) return false;
       continue;
     }
@@ -748,15 +756,16 @@ export async function readWorkshopTavernRuntimeEntities(
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const worldbook = await reader.readWorldbook(managed.name);
-  if (!validateWorldbookInventory(worldbook, managed.ledger)) {
+  const inventoryIndex = inventoryMaps(managed.ledger);
+  if (!validateWorldbookInventory(worldbook, inventoryIndex)) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
 
-  const { entries, releases } = inventoryMaps(managed.ledger);
+  const { entries, releases } = inventoryIndex;
   const entities: WorkshopTavernRuntimeEntity[] = [];
   for (const entry of worldbook.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
-    const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
+    const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex);
     if (!identity) continue;
     const release = releases.get(identity.packageId);
     const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
@@ -806,6 +815,7 @@ function appendSource(
 function createSnapshotProjection(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook | null,
+  inventory: ReturnType<typeof inventoryMaps> | null,
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
@@ -831,12 +841,12 @@ function createSnapshotProjection(
     }
   }
 
-  if (managed) {
+  if (managed && inventory) {
     const worldbook = findWorldbook(state, managed.name);
     if (worldbook) {
       for (const entry of worldbook.entries) {
         if (isControlEntry(entry)) continue;
-        const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
+        const identity = managedIdentityForWorldbookEntry(entry, inventory);
         worldbookEntries.push({
           sourceId: appendSource(sources, createOpaqueId, {
             kind: 'worldbook',
@@ -853,8 +863,8 @@ function createSnapshotProjection(
   }
 
   const regexes = state.regexes.map((regex) => {
-    const managedIdentity = managed
-      ? managedIdentityForRegex(regex, managed.ledger)
+    const managedIdentity = inventory
+      ? managedIdentityForRegex(regex, inventory)
       : null;
     return {
       sourceId: appendSource(sources, createOpaqueId, {
@@ -918,46 +928,28 @@ function sourceEntryInventoryMatchesLedger(
     ));
 }
 
-function currentWorldbookEntry(
-  capture: CaptureRecord,
-  packageId: string,
-  entryId: string,
-): WorkshopTavernHostWorldbookEntry | null {
-  const managed = capture.managedWorldbook;
-  if (!managed) return null;
-  const worldbook = findWorldbook(capture.state, managed.name);
-  const matches = worldbook?.entries.filter((entry) => {
-    if (isControlEntry(entry)) return false;
-    const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
-    return identity?.packageId === packageId && identity.entryId === entryId;
-  }) ?? [];
-  if (matches.length > 1) {
-    targetMaterializationFailure(
-      'worldbook',
-      'Managed Worldbook target identity is ambiguous',
-    );
+/** Index each captured physical entry once; null preserves ambiguous matches. */
+function indexManagedSourceEntries(capture: CaptureRecord) {
+  const worldbooks = new Map<string, WorkshopTavernHostWorldbookEntry | null>();
+  const regexes = new Map<string, WorkshopTavernObservedRegexV1 | null>();
+  const { managedWorldbook: managed, inventory } = capture;
+  if (managed && inventory) {
+    const worldbook = findWorldbook(capture.state, managed.name);
+    for (const entry of worldbook?.entries ?? []) {
+      if (isControlEntry(entry)) continue;
+      const identity = managedIdentityForWorldbookEntry(entry, inventory);
+      if (!identity) continue;
+      const key = entryKey(identity.packageId, identity.entryId);
+      worldbooks.set(key, worldbooks.has(key) ? null : entry);
+    }
+    for (const regex of capture.state.regexes) {
+      const identity = managedIdentityForRegex(regex, inventory);
+      if (!identity) continue;
+      const key = entryKey(identity.packageId, identity.entryId);
+      regexes.set(key, regexes.has(key) ? null : regex);
+    }
   }
-  return matches[0] ?? null;
-}
-
-function currentRegexEntry(
-  capture: CaptureRecord,
-  packageId: string,
-  entryId: string,
-): WorkshopTavernObservedRegexV1 | null {
-  const managed = capture.managedWorldbook;
-  if (!managed) return null;
-  const matches = capture.state.regexes.filter((regex) => {
-    const identity = managedIdentityForRegex(regex, managed.ledger);
-    return identity?.packageId === packageId && identity.entryId === entryId;
-  });
-  if (matches.length > 1) {
-    targetMaterializationFailure(
-      'regexes',
-      'Managed Regex target identity is ambiguous',
-    );
-  }
-  return matches[0] ?? null;
+  return { worldbooks, regexes };
 }
 
 function verifiedMaterialEntriesMatch(
@@ -1189,6 +1181,7 @@ function materializeApplySource(
     throw new TypeError('Installed package inventory is ambiguous');
   }
 
+  const managedEntries = indexManagedSourceEntries(capture);
   const selectedReleaseKeys = new Set<string>();
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
@@ -1212,11 +1205,9 @@ function materializeApplySource(
       for (const entry of pkg.entries) {
         const identity = planIdentity(pkg.release, entry);
         if (entry.kind === 'regex') {
-          const regex = currentRegexEntry(
-            capture,
-            pkg.release.packageId,
-            entry.entryId,
-          );
+          const regex = managedEntries.regexes.get(
+            entryKey(pkg.release.packageId, entry.entryId),
+          ) ?? null;
           if (
             regex === null
             || regex.enabled !== entry.enabled
@@ -1231,11 +1222,9 @@ function materializeApplySource(
           regexes.push({ identity: { ...identity, kind: 'regex' }, regex });
           continue;
         }
-        const current = currentWorldbookEntry(
-          capture,
-          pkg.release.packageId,
-          entry.entryId,
-        );
+        const current = managedEntries.worldbooks.get(
+          entryKey(pkg.release.packageId, entry.entryId),
+        ) ?? null;
         if (current === null || current.enabled !== entry.enabled) {
           targetMaterializationFailure(
             'worldbook',
@@ -1387,7 +1376,7 @@ function materializeApplySource(
 
   if (capture.state.regexes.some((regex) => (
     (parseWorkshopManagedEntryMarker(regex.scriptName) !== null
-      || (capture.managedWorldbook !== null && managedIdentityForRegex(regex, capture.managedWorldbook.ledger) !== null))
+      || (capture.inventory !== null && managedIdentityForRegex(regex, capture.inventory) !== null))
     && !claimedRegexIds.has(regex.id)
   ))) {
     targetMaterializationFailure(
@@ -1869,7 +1858,7 @@ function normalizeApplyState(
       : Object.freeze({ name: managed.name, entries: managed.entries }),
     workshopRegexes: Object.freeze(capture.state.regexes.filter(
       (regex) => parseWorkshopManagedEntryMarker(regex.scriptName) !== null
-        || (capture.managedWorldbook !== null && managedIdentityForRegex(regex, capture.managedWorldbook.ledger) !== null),
+        || (capture.inventory !== null && managedIdentityForRegex(regex, capture.inventory) !== null),
     )),
     cardRegexes: Object.freeze(scope.cardRegexes.map(({ sourceId, identity }) => ({
       sourceId,
@@ -2384,13 +2373,15 @@ export class WorkshopTavernController {
     });
     const diagnostics = [...ownership.diagnostics];
     let blocked = ownership.writeBlocked;
-    if (ownership.managed) {
+    const inventory = ownership.managed ? inventoryMaps(ownership.managed.ledger) : null;
+    if (ownership.managed && inventory) {
       const exactInventory = validateExistingInventory(
         state,
         ownership.managed,
+        inventory,
       );
       if (!ownership.managed.bound || !exactInventory) {
-        if (validateRecoverableInventory(state, ownership.managed)) {
+        if (validateRecoverableInventory(state, ownership.managed, inventory)) {
           diagnostics.push({ code: 'installation-recovery-required' });
         } else {
           diagnostics.push({ code: 'installation-drift' });
@@ -2415,6 +2406,7 @@ export class WorkshopTavernController {
     let snapshot = createSnapshotProjection(
       state,
       ownership.managed,
+      inventory,
       snapshotId,
       sources,
       this.#createOpaqueId,
@@ -2477,6 +2469,7 @@ export class WorkshopTavernController {
       installationId,
       expectedRevision,
       managedWorldbook: ownership.managed,
+      inventory,
       sources,
       blocked,
     };

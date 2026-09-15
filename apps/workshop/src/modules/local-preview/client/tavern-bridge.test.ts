@@ -959,6 +959,7 @@ describe('Workshop Tavern iframe bridge', () => {
         operation,
         reason: 'not-delivered',
         cause: deliveryError,
+        diagnostic: { stage: 'bridge-delivery', durationMs: 0 },
       });
       await vi.advanceTimersByTimeAsync(20_000);
       expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
@@ -1027,7 +1028,7 @@ describe('Workshop Tavern iframe bridge', () => {
     await actionReceived;
     await vi.advanceTimersByTimeAsync(20_000);
     expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(9_999);
+    await vi.advanceTimersByTimeAsync(39_999);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
@@ -1035,6 +1036,7 @@ describe('Workshop Tavern iframe bridge', () => {
     await expect(first).resolves.toMatchObject({
       operation,
       reason: 'timeout',
+      diagnostic: { stage: 'bridge-response', durationMs: 60_000, budgetMs: 60_000 },
     });
     const retry = performAction();
     await vi.waitFor(() => expect(actionRequests).toBe(2));
@@ -1708,7 +1710,7 @@ describe('Workshop Tavern iframe bridge', () => {
     await applyReceived;
     await vi.advanceTimersByTimeAsync(20_000);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
-    await vi.advanceTimersByTimeAsync(9_999);
+    await vi.advanceTimersByTimeAsync(39_999);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
     await vi.advanceTimersByTimeAsync(1);
     expect(bridge.getSnapshot()).toMatchObject({ status: 'invalidated' });

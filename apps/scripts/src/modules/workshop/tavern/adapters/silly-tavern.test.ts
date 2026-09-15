@@ -316,16 +316,22 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it('still rejects an unsettled ownership read at the 30 second host deadline', async () => {
+  it('rejects an unsettled ownership read at the 30 second host deadline', async () => {
     vi.useFakeTimers();
     try {
       const adapter = createSillyTavernWorkshopAdapter({
         ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
         getWorldbook: () => new Promise<never>(() => undefined),
       });
-      const outcome = Promise.allSettled([adapter.scanOwnership()]);
+      let settled = false;
+      const outcome = Promise.allSettled([adapter.scanOwnership()]).then((result) => {
+        settled = true;
+        return result;
+      });
 
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
 
       expect(await outcome).toEqual([{
         status: 'rejected', reason: expect.objectContaining({

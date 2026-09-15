@@ -55,7 +55,7 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   worldbooks: 256,
 } as const);
 
-export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 30_000;
+export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 60_000;
 
 const safeTokenSchema = z.string()
   .min(8)
