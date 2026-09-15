@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-11
+> 最近更新：2026-09-15
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -132,18 +132,28 @@ packages/
 ├── cloudflare-waf/
 ├── config/
 ├── monitoring/
+├── rule-engine/
 ├── schema/
-└── ui/
+├── search/
+├── ui/
+└── webmcp/
 
 tooling/
 ├── cli/
+├── codex/            # Codex 工作树初始化脚本（非 workspace）
 ├── dev/
 └── verification/
 
 e2e/                  # 非部署的浏览器验收 workspace
-└── cross-zone/
+├── *.spec.ts         # 根级 Wiki/Workshop 浏览器验收
+├── android/          # Android WebView 模态验收
+├── cross-zone/       # Multi-Zone rewrite 与响应头
+└── fixtures/
 
+artifacts/            # 本地构建产物（如开局创建器），Git 忽略
+assets/
 docs/
+patches/
 third-party/
 AGENTS.md
 package.json
@@ -152,7 +162,7 @@ pnpm-workspace.yaml
 turbo.json
 ```
 
-`packages/auth` 已在 Workshop 成为第二个真实服务端鉴权消费者时创建；后续共享 package 仍须满足至少两个独立交付单元真实消费的门槛。
+`packages/auth` 已在 Workshop 成为第二个真实服务端鉴权消费者时创建；后续共享 package 仍须满足至少两个独立交付单元真实消费的门槛。`packages/search`、`packages/webmcp` 与 `packages/rule-engine` 遵循同一门槛：分别由 Wiki/Workshop 共享 Catalog 搜索能力、共享 browser-safe 工具注册 primitive、以及 Workshop 作者编辑器与 Scripts 安装校验共同消费，详细边界见下文第 6 节。
 
 `packages/cloudflare-waf` 在 Wiki、Workshop 与 Scripts 三个交付单元共享 WAF fingerprint 引擎、Cloudflare rules 规划核心、WAF client 与 Cloudflare phase 同步编排（`./sync` 的 `syncCloudflareWafPhases`，按 app 的 rule toolkit 参数化）时创建；各 app 保留规则集、emergency 语义、refs 与 CLI/provider dispatch。`tooling/cli` 为 tooling 脚本提供基于 cac 的声明式参数解析（`@daoyuan/cli/parse`）；脚本自身的值校验与 usage 文案保留在脚本内。
 
@@ -697,7 +707,9 @@ src/server/
 src/build/
 src/applause/
 src/images/
+src/opening/
 src/public/
+src/source/
 src/terms/
 src/versions/
 src/workshop/card-manifests/
@@ -914,6 +926,16 @@ pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]
 pnpm workshop:grant-moderator:production --target <publisherId> [--apply]
 pnpm workshop:grant-admin:preview --target <publisherId> [--apply]
 pnpm workshop:grant-admin:production --target <publisherId> [--apply]
+pnpm workshop:db:rebaseline:preview|production     # Registry rebaseline，破坏性，需显式授权
+pnpm workshop:smoke:revalidation:preview|production
+pnpm workshop:sync:public-cors:preview|production
+pnpm workshop:sync:private-cors:preview|production
+pnpm deploy:wiki:check:preview|production          # Wiki Cloudflare 部署 dry-run
+pnpm deploy:wiki:preview|production                # Wiki Cloudflare 部署，需显式授权
+pnpm test:e2e:<suite>     # 聚焦浏览器套件（auth、workshop-runtime、workshop-navigation 等）
+pnpm kill                 # 停止指定本地端口上的本项目 listener
+pnpm dev:clean            # 清理各 app dev 产物后重启全部 zone
+pnpm preview              # 本地服务 Wiki 的 Preview 构建产物
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
@@ -954,7 +976,7 @@ PATH、HOME、locale、proxy、certificate 与 package-manager 等运行必需�
 adoption 等受信任手动运维命令复用同一个 isolated runner；build、启动、
 普通请求、CI 与 `verify:local` 不调用它。
 
-`e2e` 与 `tooling/dev` 是非部署 verification workspace，分别拥有浏览器验收与根开发脚本的依赖、TypeScript 和 ESLint 契约；`tooling/verification` 拥有共享 ESLint composition 与架构验证。根 `eslint.config.mjs` 只是对该 composition 的稳定入口，根 `package.json` 只调度公开命令，不声明任何内部 workspace dependency。该边界避免 E2E 或 verification 源码被 Turbo 计入 root internal dependency global hash，从而让无关产品任务整体失效。`check:root` 保留为这三个 verification workspace 的显式检查入口；完整 `typecheck`、`lint`、`check` 与 `check:affected` 则由同一 Turbo graph 按任务 inputs 覆盖它们，不重复执行一套根外任务。
+`e2e`、`tooling/cli`、`tooling/dev` 与 `tooling/verification` 是非部署 verification workspace，分别拥有浏览器验收、CLI 参数解析、根开发脚本与共享 ESLint composition/架构验证的依赖、TypeScript 和 ESLint 契约。根 `eslint.config.mjs` 只是对该 composition 的稳定入口，根 `package.json` 只调度公开命令，不声明任何内部 workspace dependency。该边界避免 E2E 或 verification 源码被 Turbo 计入 root internal dependency global hash，从而让无关产品任务整体失效。`check:root`（`typecheck:root` + `lint:root`）保留为 `e2e`、`tooling/dev` 与 `tooling/verification` 的显式检查入口；`tooling/cli` 作为普通 workspace 由完整 `typecheck`、`lint`、`check` 与 `check:affected` 的同一 Turbo graph 按任务 inputs 覆盖，不重复执行一套根外任务。
 
 Husky `pre-commit` 先清除 Git 注入的 worktree `GIT_DIR`，再调用 `check:affected`，同时保留 `GIT_INDEX_FILE` 以支持 partial commit 的真实暂存快照。这样 Turbo 从当前目录解析同一仓库根，不会仅因运行于 Git hook 就产生一套与普通 `pnpm check:affected` 不同的本地缓存键。`check:affected` 先把 `dev-cf` 解析为与当前 HEAD 的不可变 merge-base，再使用 Turbo 稳定的 package-level affected 集合，并以 `new-only` 输出区分 cache miss 与 hit。缺少该 ref 或共同祖先时直接失败，不回退到其它基线。完整和 affected 门禁显式请求同一组 typecheck、lint、unit、Resolver、Local World Workflow、Cloudflare Workers 与模块边界任务；affected 只改变选择范围，每个被选择任务仍使用正常的内容驱动哈希，因此相同输入只产生一套缓存身份。模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉；E2E 与开发工具的 typecheck/lint 则作为普通 Turbo task 由自己的 workspace inputs 选择和缓存。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
 
@@ -1042,8 +1064,10 @@ Async Server Component 若能先 `await` 并断言已解析 JSX，继续使用 V
 Playwright：
 
 ```text
-e2e/*.spec.ts
-e2e/cross-zone
+e2e/*.spec.ts          # 根级 Wiki/Workshop 浏览器验收（含多个 focused playwright config）
+e2e/android/           # Android WebView 模态验收
+e2e/cross-zone/
+e2e/fixtures/
 apps/scripts/e2e
 ```
 
