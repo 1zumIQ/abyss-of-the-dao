@@ -1,6 +1,6 @@
 ---
 feature: workshop-unified-image-normalization
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: dev-cf
 commits: 035bb4f6a45eab215a08eb706a77004e4c8290e8..1db4dc2e10be802ca3eee9b34e1a99e45ef31949

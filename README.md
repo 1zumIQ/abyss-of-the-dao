@@ -30,7 +30,7 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 - [Wiki Cloudflare 运行时](./docs/architecture/wiki-cloudflare-runtime.md)
 - [Workshop Cloudflare 运行时](./docs/architecture/workshop-cloudflare-runtime.md)
 - [Cloudflare Git 部署与 Workers Builds 运行时](./docs/architecture/cloudflare-git-deployment-spec.md)
-- [App Router 页面依赖与客户端边界 ADR（Frozen）](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
+- [App Router 页面依赖与客户端边界 ADR（Frozen，首个切片与门禁已实施）](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
 - [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
 - [Discord 账户认证与嵌入流程规格](./docs/architecture/discord-auth-spec.md)

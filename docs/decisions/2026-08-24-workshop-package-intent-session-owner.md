@@ -10,7 +10,7 @@
 
 ## Context
 
-[package-intent-command-store.ts](../../apps/workshop/src/modules/local-preview/ui/session/package-intent-command-store.ts)
+`package-intent-command-store.ts`（已按本 ADR 删除）
 用 module-global commandStates 与 commandListeners 按 packageId 保存
 pending、failed、lastIntent 与 successToken。listener 退订只删除 listener，不删除 state；
 旧异步命令在 Provider 卸载后仍能回写 Map。

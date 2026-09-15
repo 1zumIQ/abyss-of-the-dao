@@ -1,6 +1,6 @@
 # Wiki vinext / Cloudflare 迁移规格
 
-> 状态：Production 已切换；Workers Builds 目标已接受，远端连接待执行
+> 状态：Production 已切换；Preview Workers Builds projects 已连接 `dev-cf`，Production projects 与 `main-cf` triggers 尚未配置
 >
 > 创建日期：2026-07-29
 >

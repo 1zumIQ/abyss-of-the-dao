@@ -1,9 +1,8 @@
 ---
 feature: workshop-consumer-ux
-status: in-progress
+status: delivered
 updated: 2026-08-21
 branch: preview-cf
-commits: <base-sha>..<head-sha> # filled at delivery
 ---
 
 # Workshop 消费者页面 UX 重构（目录页 + package/release 页）

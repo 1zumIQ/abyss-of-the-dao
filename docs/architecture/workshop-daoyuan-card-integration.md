@@ -6,7 +6,7 @@
 >
 > 日期：2026-08-17
 >
-> 当前基线：《道渊》v5.3
+> 当前基线：《道渊》v5.4.2
 >
 > 相关规格：[`workshop-tavern-integration-v2.md`](./workshop-tavern-integration-v2.md)
 >

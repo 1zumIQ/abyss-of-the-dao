@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-07-23
+> 最近更新：2026-09-05
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >

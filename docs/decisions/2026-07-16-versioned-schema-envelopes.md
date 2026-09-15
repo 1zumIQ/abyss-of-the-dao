@@ -4,6 +4,10 @@
 >
 > 日期：2026-07-16
 >
+> 修订注记（2026-08-30）：Decision 第 7 条的 pre-launch 一揽子破坏授权已由
+> [`2026-08-30-workshop-post-launch-compatibility.md`](./2026-08-30-workshop-post-launch-compatibility.md)
+> 撤销；现行版本兼容规则以稳定规范为准。
+>
 > 稳定规范：[`../architecture/schema-evolution.md`](../architecture/schema-evolution.md)
 
 ## Context

@@ -19,8 +19,9 @@
 artifact 的存储和下载边界，不改变公开目录、作者创作、审核、PackageRelease
 身份、`.dymod` 签名格式、浏览器 resolver 或 Tavern 本地写入模型。
 
-本文记录的是目标设计，不代表代码、数据迁移、Preview 或 Production 已经
-完成。已确认决策登记在第 10 节；实现不得临时改写这些边界。
+本文记录的是目标设计；private `.dymod` 交付已在 Cloudflare 线实施，但不代表
+Production 数据迁移与历史 public artifact 清理已经完成。已确认决策登记在第
+10 节；实现不得临时改写这些边界。
 
 ## 1. 已确认目标
 
