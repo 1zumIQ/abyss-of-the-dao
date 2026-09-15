@@ -1,13 +1,37 @@
 ---
 feature: workshop-tavern-host-admission-compat
-status: in-progress
+status: delivered
 updated: 2026-09-15
 branch: preview-cf
+commits: 2da013b7bbb21574129893561e8c445304581f0d..357b60d60
 ---
 
 # Workshop Tavern Host Admission Compatibility
 
 ## Report
+
+**What was built** — owner-bridge 的角色 Regex 写入准入与写后确认不再硬依赖上游 SillyTavern 的
+`characters[i].json_data` 服务端扩展。新增两个角色卡视图 helper：json_data 为字符串时保持原有
+强校验与三重等值证明（解析正则集合、编辑器与记录一致、刷新后记录/编辑器/内存稳定）；缺失时退化到
+解析后的 v2 `character.data` 完成等价证明，降级宿主的编辑器检查只做前后稳定性等值（避免误判从未
+打开过编辑器的宿主）。写准入路径上的裸 TypeError 抛错点改为按语义抛出 WorkshopTavernHostError：
+角色记录不可用/未同步 → `character-response-invalid`、内存 Regex 结构不合法 → `schema-invalid`、
+刷新能力缺失 → `host-capability-unavailable`，经既有 not-submitted 包装解包与适配器构造器分类合并
+进入诊断、复制块与 Sentry 指纹。outcome 代码与 reason 枚举不变。
+
+**Verification** — apps/scripts `pnpm vitest run src/modules/workshop/tavern`：17 文件 422 测试通过
+（含 4 个新增回归：无 json_data 全链路写入成功、三个分类直达断言）；`pnpm test:unit`：68 文件 942
+测试通过；`pnpm typecheck`、`pnpm lint` 通过。独立审查（含测试增量复核）对规格符合性、正确性、
+代码库一致性均无 critical finding，复杂度审计确认无冗余抽象。
+
+**Journey log**
+1. 现场根因经浏览器实测确认：Go-Enhanced 的 characters 记录无 json_data，准入在持久化 POST 前抛错。
+2. 设计取舍：outcome 代码保持 `write-failed`（重试语义正确），分类由 reason 承载；不改
+   `host-incompatible`（其 UI 文案面向读取环境，会丢失"尚未修改酒馆内容"的关键信息）。
+3. 既有 it.each 矩阵钉住上游行为：确认函数重写必须以"带 json_data 时强度等价"为约束，编辑器内容
+   比较仅在字符串视图下保留。
+4. 分类透传机制（构造器合并 + 包装解包）来自 daf787fb3，本变更只补齐未分类抛错点，未新建机制。
+5. `#character_json_data` textarea 在降级确认中仍必需（S2.3 已记录现场宿主保留该字段）。
 
 ## [S1] Problem
 
@@ -94,13 +118,13 @@ branch: preview-cf
 
 ## Tasks
 
-- [ ] T1: owner-bridge 角色卡准入与写后确认兼容无 json_data 宿主 — acceptance:
+- [x] T1: owner-bridge 角色卡准入与写后确认兼容无 json_data 宿主 — acceptance:
   去除 fixture `json_data` 后角色 Regex 写入（准入+提交+确认）全链路通过；`json_data`
   与 `data` 皆不可用时仍失败关闭；上游带 json_data 的既有回归全部不变 (covers: S2.1, S2.3)
-- [ ] T2: 写准入路径抛错点分类补齐 — acceptance: 角色记录不可用/未同步报
+- [x] T2: 写准入路径抛错点分类补齐 — acceptance: 角色记录不可用/未同步报
   `character-response-invalid`、Regex 结构不合法报 `schema-invalid`、刷新能力缺失报
   `host-capability-unavailable`（经 diagnoseTavernHostFailure 可观察）；既有
   not-submitted 解包与读取路径分类回归不变 (covers: S2.2, S2.3)
-- [ ] T3: 类似问题审计收尾与全量验证 — acceptance: 世界书路径与 editor 选择器审计结论
+- [x] T3: 类似问题审计收尾与全量验证 — acceptance: 世界书路径与 editor 选择器审计结论
   记录于 S2.3；Scripts 聚焦回归、typecheck、lint 通过；独立审查对规格符合性、正确性、
   代码库一致性无 critical finding (covers: S2.3; depends: T1, T2)
