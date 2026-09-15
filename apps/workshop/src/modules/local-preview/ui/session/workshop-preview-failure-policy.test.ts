@@ -6,6 +6,8 @@ import {
   WorkshopTavernSessionTerminatedError,
   WorkshopPreviewBootstrapError,
   WorkshopPreviewWorkerActionError,
+  WorkshopPreviewImportError,
+  WorkshopPreviewActionSupersededError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import {
   WorkshopPrivateArtifactReadError,
@@ -14,6 +16,42 @@ import {
 import { classifyWorkshopPreviewFailure } from './workshop-preview-failure-policy';
 
 describe('Workshop Tavern apply-plan failure presentation', () => {
+  it('retains the worker diagnostic and correlation through the import context', () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError('snapshot-import',
+      new WorkshopPreviewWorkerActionError({
+        category: 'internal', code: 'INTERNAL', stage: null, failureId,
+        diagnostic: { stage: 'automatic-check', code: 'LOCAL_PREVIEW_PROJECTION_INVALID' },
+      }),
+    ));
+    expect(result.ui?.error).toMatchObject({
+      code: 'check-engine-failed', diagnosticCode: 'LOCAL_PREVIEW_PROJECTION_INVALID',
+      stage: 'automatic-check', failureId,
+    });
+    expect(result.report?.projection).toMatchObject({ code: 'LOCAL_PREVIEW_PROJECTION_INVALID', phase: 'automatic-check' });
+  });
+
+  it.each(['snapshot-import', 'release-document-load', 'automatic-check'] as const)(
+    'classifies unexpected %s failures without exposing arbitrary error codes', (stage) => {
+      const cause = Object.assign(new Error('private content'), { code: 'secret-account-id' });
+      const result = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError(stage, cause));
+      expect(result.ui?.error.stage).toBe(stage);
+      expect(result.ui?.error.diagnosticCode).not.toBe('check-engine-failed');
+      expect(result.ui?.error.diagnosticCode).not.toBe('INTERNAL');
+      expect(JSON.stringify(result)).not.toMatch(/private content|secret-account-id/);
+    },
+  );
+
+  it('keeps superseded imports silent and session teardown UI-only', () => {
+    expect(classifyWorkshopPreviewFailure(new WorkshopPreviewImportError('snapshot-import',
+      new WorkshopPreviewActionSupersededError(),
+    ))).toEqual({ ui: null, report: null });
+    const ended = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError('snapshot-import',
+      new WorkshopTavernSessionTerminatedError(),
+    ));
+    expect(ended.ui?.error.code).toBe('session-ended');
+    expect(ended.report).toBeNull();
+  });
   it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
     'keeps %s distinct in directory and artifact diagnostics', (reason) => {
       const cause = new WorkshopCryptoError(reason, 'SHA-256', 'digest', { cause: new Error('private value') });

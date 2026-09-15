@@ -614,3 +614,12 @@ Schema 提供默认结构；不支持的字段提示跳过，不推断扩展路�
 拒绝 v3，用户需升级；回滚产物必须保留 v3 reader，不能靠清空草稿恢复。v1/v2 reader
 与原版初始化实现的移除，仍需证明浏览器历史 pending 已全部清理或迁移且旧 writer 已
 退出支持窗口；本次无此证据，不移除。
+
+## Local Preview 导入失败诊断（2026-09-15）
+
+Worker response Envelope v2 的 failure 增加可选 `diagnostic: { stage, code? }`，stage 和 code
+均由本模块固定枚举验证。原 category/code/stage 语义不变；缺失 diagnostic 的历史 v1/v2 保持
+缺失，不推测失败阶段。当前 writer 仍仅输出 v2，历史 reader 不删除。Worker 资产和页面可能
+跨部署存活：旧 v2 reader 的 Zod object 会剥离新增字段，仍按原分类处理；新 reader 接受旧字节。
+元数据仅描述失败，不改变命令、快照、安装记录、签名 artifact 或应用状态。Session 的 Error.cause
+只存在本地 JavaScript 内存，原始异常不序列化；Sentry 使用现有已过滤的 code/phase 字段。

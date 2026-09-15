@@ -8,6 +8,7 @@ import type {
 import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
   WorkshopPreviewWorkerFailure,
+  WorkshopPreviewImportStage,
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
 import type {
@@ -215,6 +216,14 @@ export class WorkshopTavernSessionTerminatedError extends Error {
   constructor() {
     super('Workshop Tavern session has ended');
     this.name = 'WorkshopTavernSessionTerminatedError';
+  }
+}
+
+/** Local operation context; the original error keeps its identity and cause. */
+export class WorkshopPreviewImportError extends Error {
+  constructor(readonly stage: WorkshopPreviewImportStage, cause: unknown) {
+    super('Workshop snapshot import could not be completed', { cause });
+    this.name = 'WorkshopPreviewImportError';
   }
 }
 

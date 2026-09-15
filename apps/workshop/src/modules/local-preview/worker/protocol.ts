@@ -351,7 +351,30 @@ const localSnapshotResourceViolationSchema = z.object({
   stage: z.enum(['file-preflight', 'decoded-input', 'json-structure']),
 });
 
-const failureCorrelationShape = { failureId: z.uuid().nullable().optional() };
+export const workshopPreviewFailureStageCodes = Object.freeze({
+  'snapshot-decode': 'TAVERN_SNAPSHOT_DECODE_FAILED',
+  'snapshot-import': 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+  'release-document-load': 'RELEASE_DOCUMENT_LOAD_FAILED',
+  'automatic-check': 'AUTOMATIC_CHECK_FAILED',
+} as const);
+
+export type WorkshopPreviewImportStage = keyof typeof workshopPreviewFailureStageCodes;
+
+const workshopPreviewFailureDiagnosticSchema = z.object({
+  stage: z.enum(['snapshot-decode', 'snapshot-import', 'release-document-load', 'automatic-check']),
+  code: z.enum([
+    'TAVERN_SNAPSHOT_DECODE_FAILED', 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+    'RELEASE_DOCUMENT_LOAD_FAILED', 'AUTOMATIC_CHECK_FAILED',
+    'LOCAL_PREVIEW_PROJECTION_INVALID',
+  ]).optional(),
+});
+
+// Additive v2 metadata. Missing historical diagnostics remain unknown; old
+// readers strip this field and retain the shipped category/code/stage meaning.
+const failureCorrelationShape = {
+  failureId: z.uuid().nullable().optional(),
+  diagnostic: workshopPreviewFailureDiagnosticSchema.optional(),
+};
 
 export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
   'category',
