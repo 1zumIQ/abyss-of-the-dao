@@ -1,5 +1,16 @@
 import type { LocalSnapshotResourceName } from './limits';
 
+// Shared by Worker diagnostics and initial UI failure presentation. Keep this
+// vocabulary independent of Worker message schemas and transport codecs.
+export const workshopPreviewFailureStageCodes = Object.freeze({
+  'snapshot-decode': 'TAVERN_SNAPSHOT_DECODE_FAILED',
+  'snapshot-import': 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+  'release-document-load': 'RELEASE_DOCUMENT_LOAD_FAILED',
+  'automatic-check': 'AUTOMATIC_CHECK_FAILED',
+} as const);
+
+export type WorkshopPreviewImportStage = keyof typeof workshopPreviewFailureStageCodes;
+
 export const localSnapshotDecodeErrorCodes = [
   'LOCAL_SNAPSHOT_FILE_INVALID',
   'LOCAL_SNAPSHOT_FILE_READ_FAILED',

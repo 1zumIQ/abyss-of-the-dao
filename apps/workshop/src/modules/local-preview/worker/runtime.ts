@@ -13,6 +13,8 @@ import {
 import {
   LocalSnapshotDecodeError,
   isLocalSnapshotDecodeError,
+  workshopPreviewFailureStageCodes,
+  type WorkshopPreviewImportStage,
 } from '@/modules/local-preview/domain/errors';
 import {
   recognizeInstalledPackageReleases,
@@ -99,8 +101,6 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
-  workshopPreviewFailureStageCodes,
-  type WorkshopPreviewImportStage,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewPackageIntentDirection,

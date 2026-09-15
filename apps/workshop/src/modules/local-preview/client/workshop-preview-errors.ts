@@ -6,9 +6,11 @@ import type {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import type {
+  WorkshopPreviewImportStage,
+} from '@/modules/local-preview/domain/errors';
+import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
   WorkshopPreviewWorkerFailure,
-  WorkshopPreviewImportStage,
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
 import type {
