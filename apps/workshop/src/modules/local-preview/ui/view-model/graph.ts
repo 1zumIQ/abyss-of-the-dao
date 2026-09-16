@@ -968,10 +968,6 @@ export function createLocalPreviewGraphViewModelV1(
   input: LocalPreviewGraphViewModelInputV1,
 ): LocalPreviewGraphViewModelV1 {
   assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
-  assertLocalPreviewViewModelProfileV1(
-    'diagnostics',
-    new Set(input.verdict.diagnosticCodes).size,
-  );
   const actualNodes = new Map(actualSideNodes(input.state).map((node) => (
     [node.nodeId, node] as const
   )));

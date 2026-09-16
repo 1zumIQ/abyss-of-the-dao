@@ -42,7 +42,7 @@ import {
   registryReleaseReadmeRawApiPath,
 } from './routes';
 import {
-  REGISTRY_PREVIEW_MAX_ENTRIES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
   registryContentBaseUrlSchema,
   registryReleaseAvailabilitySchemaV1,
 } from './snapshot-common';
@@ -225,7 +225,7 @@ export const materializedReleaseEntriesSchemaV1 = z.strictObject({
   entries: z.array(publicReleaseEntrySchemaV1)
     .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
-  totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().positive().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
 }).superRefine((projection, context) => {
   addBoundedProjectionIssues(
@@ -348,7 +348,7 @@ const consumerReleaseEntriesSchemaV1 = z.object({
   items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS)
     .superRefine(addReleaseEntryPreviewIssues),
-  totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().positive().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
 }).superRefine((projection, context) => {
   addBoundedProjectionIssues(
@@ -444,7 +444,7 @@ const consumerReleaseStylesSchemaV1 = z.object({
     .max(CONSUMER_RELEASE_STYLE_PAGE_ITEMS)
     .superRefine(addReleaseStylePageIssues),
   totalCount: z.number().int().nonnegative()
-    .max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+    .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
 }).superRefine((projection, context) => {
   addReleaseStyleStartOrdinalIssue(projection.items, 0, context);
@@ -606,7 +606,7 @@ export const consumerReleaseEntryPageSchemaV1 = z.object({
   items: z.array(consumerReleaseEntryItemSchemaV1)
     .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
     .superRefine(addConsumerEntryPageIssues),
-  totalCount: z.number().int().positive().max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+  totalCount: z.number().int().positive().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   nextOffset: consumerPageOffsetSchemaV1.nullable(),
 }).superRefine((page, context) => addConsumerPageBoundsIssues({
   offset: page.offset,
@@ -641,7 +641,7 @@ export const consumerReleaseStylePageSchemaV1 = z.object({
     .max(CONSUMER_RELEASE_STYLE_PAGE_ITEMS)
     .superRefine(addReleaseStylePageIssues),
   totalCount: z.number().int().nonnegative()
-    .max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+    .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   nextOffset: consumerPageOffsetSchemaV1.nullable(),
 }).superRefine((page, context) => addConsumerPageBoundsIssues({
   offset: page.offset,

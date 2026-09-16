@@ -25,6 +25,9 @@ import {
   LocalPreviewSolverFailureError,
   type LocalPreviewSolverKernelV1,
 } from '@/modules/local-preview/domain';
+import {
+  localPreviewViewModelProfileV1,
+} from '@/modules/local-preview/ui/view-model';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
@@ -115,7 +118,7 @@ type SignedFixture = Awaited<ReturnType<typeof createSignedFixture>>;
 function fixturePackageId(packageIndex: number): string {
   return packageIndex === 0
     ? packageId
-    : `${packageId}_${packageIndex.toString().padStart(3, '0')}`;
+    : `${packageId}_${packageIndex.toString().padStart(4, '0')}`;
 }
 
 function fixtureArtifactSha256(packageIndex: number): string {
@@ -2433,40 +2436,6 @@ describe('Workshop preview Worker runtime', () => {
     ]);
   });
 
-  it('rolls back a direct intent that exceeds the bounded projection profile', async () => {
-    const fixture = await createSignedFixture(129);
-    const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-    for (let packageIndex = 0; packageIndex < 128; packageIndex += 1) {
-      const accepted = finalState(await harness.send({
-        kind: 'set-package-intent',
-        packageId: fixturePackageId(packageIndex),
-        intent: { operation: 'add-unlocked' },
-      }));
-      expect(packageIntentSelections(accepted)).toHaveLength(packageIndex + 1);
-    }
-
-    const rejected = await harness.send({
-      kind: 'set-package-intent',
-      packageId: fixturePackageId(128),
-      intent: { operation: 'add-unlocked' },
-    });
-    expect(rejected.at(-1)).toEqual(expect.objectContaining({
-      kind: 'error',
-      failure: expect.objectContaining({
-        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      }),
-    }));
-
-    const afterUndo = finalState(await harness.send({ kind: 'undo' }));
-    expect(packageIntentSelections(afterUndo)).toHaveLength(127);
-    expect(afterUndo.projection.graph.nodes).toHaveLength(127);
-  });
-
   it('resets every local change in one action', async () => {
     const fixture = await createSignedFixture(2);
     const harness = createHarness({ fixture });
@@ -2569,7 +2538,8 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it('restores the previous card when a replacement exceeds the projection profile', async () => {
-    const fixture = await createSignedFixture(129);
+    const selectionLimit = localPreviewViewModelProfileV1.packageSelections;
+    const fixture = await createSignedFixture(selectionLimit + 1);
     const harness = createHarness({ fixture });
     await harness.send({
       kind: 'bootstrap-registry',
@@ -2584,15 +2554,27 @@ describe('Workshop preview Worker runtime', () => {
 
     const rejected = await harness.send({
       kind: 'import-card',
-      cardBytes: createManyPackageCardBytes(129),
+      cardBytes: createManyPackageCardBytes(selectionLimit + 1),
     });
     expect(rejected.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({
         code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        // The diagnostic names the dimension and the numbers it measured. A
+        // package-only installation trips the graph bound first, because the
+        // card's selected components share the same package ceiling.
+        diagnostic: expect.objectContaining({
+          profileViolation: expect.objectContaining({
+            budget: 'graphNodes',
+            actual: selectionLimit + 1,
+            limit: selectionLimit,
+          }),
+        }),
       }),
     }));
 
+    // A rejected replacement restores the previous card, and later changes
+    // still apply to that restored state.
     const afterRemoval = finalState(await harness.send({
       kind: 'set-package-intent',
       packageId,

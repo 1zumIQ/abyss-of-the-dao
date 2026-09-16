@@ -3,6 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   decodeReleaseDocumentWire,
   identifyReleaseDocument,
@@ -664,9 +665,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
     )).resolves.toMatchObject({ availability: 'yanked' });
   });
 
-  it('enforces six distinct pending documents and the 32 MiB byte budget', async () => {
+  it('enforces six distinct pending documents and the shared closure byte budget', async () => {
     const fixture = await registryFixture(7);
-    const eightMiB = 8 * 1_024 * 1_024;
+    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const largeIndex: RegistryIndex = {
       ...fixture.handle.index,
       packages: fixture.handle.index.packages.map((workshopPackage) => (
@@ -678,7 +679,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
                 ...release,
                 releaseDocument: {
                   ...release.releaseDocument,
-                  byteLength: eightMiB,
+                  byteLength: documentCap,
                 },
               })),
             }
@@ -702,21 +703,23 @@ describe('Workshop consumer ReleaseDocument session', () => {
       fetch: fetchDocument,
       now: () => createdAt + 1,
     });
-    const controllers = Array.from({ length: 5 }, () => new AbortController());
-    const opening = fixture.releases.slice(0, 4).map((release, index) => (
+    // Five reservations at the per-document cap fill the shared byte budget, so
+    // the sixth is refused before any fetch.
+    const controllers = Array.from({ length: 6 }, () => new AbortController());
+    const opening = fixture.releases.slice(0, 5).map((release, index) => (
       session.open(release.packageId, version, {
         signal: controllers[index].signal,
       })
     ));
 
     await expect(session.open(
-      fixture.releases[4].packageId,
+      fixture.releases[5].packageId,
       version,
-      { signal: controllers[4].signal },
+      { signal: controllers[5].signal },
     )).rejects.toMatchObject({
       workerCode: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
     });
-    expect(fetchDocument).toHaveBeenCalledTimes(4);
+    expect(fetchDocument).toHaveBeenCalledTimes(5);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(opening);
 
@@ -755,13 +758,18 @@ describe('Workshop consumer ReleaseDocument session', () => {
     await Promise.allSettled(six);
   });
 
-  it('evicts cached LRU bytes before reserving the shared 32 MiB budget', async () => {
+  it('evicts cached LRU bytes before reserving the shared closure byte budget', async () => {
+    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const fixture = await registryFixture(
-      4,
+      6,
       new Set(),
-      new Map([[0, 3 * 1_024 * 1_024]]),
+      new Map([
+        [0, 6 * 1_024 * 1_024],
+        ...Array.from({ length: 5 }, (_, index) => (
+          [index + 1, documentCap - (128 * 1_024)] as const
+        )),
+      ]),
     );
-    const tenMiB = 10 * 1_024 * 1_024;
     const reservedIndex: RegistryIndex = {
       ...fixture.handle.index,
       packages: fixture.handle.index.packages.map((workshopPackage) => (
@@ -776,7 +784,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
                   ? release.releaseDocument
                   : {
                       ...release.releaseDocument,
-                      byteLength: tenMiB,
+                      byteLength: documentCap - (128 * 1_024),
                     },
               })),
             }
@@ -786,7 +794,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
       ...fixture.handle,
       index: reservedIndex,
     });
-    const controllers = Array.from({ length: 3 }, () => new AbortController());
+    const controllers = Array.from({ length: 5 }, () => new AbortController());
     const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
       async (input, init) => {
         if (input.toString() === fixture.releases[0].url) {
@@ -818,7 +826,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
       version,
       { kind: 'entries', offset: 0 },
     )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
-    expect(fetchDocument).toHaveBeenCalledTimes(4);
+    expect(fetchDocument).toHaveBeenCalledTimes(6);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(pending);
   });

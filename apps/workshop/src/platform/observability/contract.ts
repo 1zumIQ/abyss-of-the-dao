@@ -61,6 +61,10 @@ export const sanitizedWorkshopErrorSchema: z.ZodType<SanitizedWorkshopError> =
     providerStatus: z.number().int().min(100).max(599).optional(),
     retryable: z.boolean().optional(),
     invalidVariables: z.array(operationalLabelSchema).max(16).optional(),
+    /** Bounded label→counter facts, e.g. one check's closure usage. */
+    counters: z.record(operationalLabelSchema, z.number().int().nonnegative().safe())
+      .refine((counters) => Object.keys(counters).length <= 16, 'Too many counters')
+      .optional(),
     cause: z.lazy(() => sanitizedWorkshopErrorSchema).optional(),
   });
 
@@ -79,6 +83,7 @@ export type SanitizedWorkshopError = Readonly<{
   providerStatus?: number;
   retryable?: boolean;
   invalidVariables?: readonly string[];
+  counters?: Readonly<Record<string, number>>;
   cause?: SanitizedWorkshopError;
 }>;
 

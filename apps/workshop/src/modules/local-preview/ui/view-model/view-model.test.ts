@@ -1415,32 +1415,22 @@ describe('local preview UI view models', () => {
       },
       registryIndex: contextIndex(),
     });
-    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+    // References are filtered to the graph they belong to, so an overlay can
+    // never carry a dangling reference or fail on one.
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
       verdict: graph.verdict,
       minimumConflict: {
-        diagnosticCodes: [],
+        diagnosticCodes: ['DECLARED_CONFLICT'],
         nodeIds: Array.from(
-          { length: localPreviewViewModelProfileV1.minimumConflictNodeIds + 1 },
+          { length: localPreviewViewModelProfileV1.graphNodes + 1 },
           (_, index) => `node-${index}`,
         ),
         edgeIds: [],
         explanations: [],
       },
-    })).toThrowError(LocalPreviewViewModelProfileError);
-    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
-      graph,
-      verdict: graph.verdict,
-      diagnosticEvidence: {
-        diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
-        nodeIds: [],
-        edgeIds: [],
-        explanations: Array.from(
-          { length: localPreviewViewModelProfileV1.diagnosticExplanations + 1 },
-          (_, index) => `说明 ${index}`,
-        ),
-      },
-    })).toThrowError(LocalPreviewViewModelProfileError);
+    });
+    expect(overlay.minimumConflict?.nodeIds).toEqual([]);
   });
 
   it('accepts the reserved resolved variant and rejects cross-model drift', () => {

@@ -70,10 +70,20 @@ describe('authenticated Preview closure resource fetch', () => {
     ), { signal })).rejects.toBeInstanceOf(
       WorkshopPreviewReleaseDocumentReadError,
     );
-    await expect(port.fetchReleaseDocuments([0, 1, 2].map((index) => ({
-      url: `https://workshop-content.example/${index}.json`,
-      byteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-    })), { signal })).rejects.toBeInstanceOf(
+    // Every document is legal on its own; only their sum leaves the closure budget.
+    const perDocumentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
+    const aggregateCount = Math.floor(
+      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / perDocumentCap,
+    ) + 1;
+    expect(aggregateCount * perDocumentCap)
+      .toBeGreaterThan(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES);
+    await expect(port.fetchReleaseDocuments(
+      Array.from({ length: aggregateCount }, (_, index) => ({
+        url: `https://workshop-content.example/${index}.json`,
+        byteLength: perDocumentCap,
+      })),
+      { signal },
+    )).rejects.toBeInstanceOf(
       WorkshopPreviewReleaseDocumentReadError,
     );
     expect(fetchResource).not.toHaveBeenCalled();

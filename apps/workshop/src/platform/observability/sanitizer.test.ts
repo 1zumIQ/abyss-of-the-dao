@@ -160,3 +160,26 @@ describe('Workshop failure sanitizer', () => {
     expect(normalizeSanitizedWorkshopError(excessivelyDeep)).toBeNull();
   });
 });
+
+describe('Workshop failure counters', () => {
+  it('keeps bounded label counters and rejects unbounded ones', () => {
+    expect(normalizeSanitizedWorkshopError({
+      kind: 'client-profile-watermark',
+      counters: { releases: 600, entries: 9_000 },
+    })).toEqual({
+      kind: 'client-profile-watermark',
+      counters: { releases: 600, entries: 9_000 },
+    });
+
+    const tooMany = Object.fromEntries(Array.from(
+      { length: 17 },
+      (_, index) => [`budget_${index}`, index],
+    ));
+    expect(normalizeSanitizedWorkshopError({ kind: 'watermark', counters: tooMany }))
+      .toBeNull();
+    expect(normalizeSanitizedWorkshopError({
+      kind: 'watermark',
+      counters: { 'not a label': 1 },
+    })).toBeNull();
+  });
+});

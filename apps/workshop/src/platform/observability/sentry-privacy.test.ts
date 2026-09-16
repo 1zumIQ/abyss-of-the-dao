@@ -3,7 +3,35 @@ import { describe, expect, it } from 'vitest';
 
 import { sanitizeWorkshopSentryEvent } from './sentry-privacy';
 
+const watermarkFailure = {
+  schemaVersion: 1 as const,
+  event: 'workshop.failure' as const,
+  failureId: 'e34c4d4a-44fe-4396-b124-946c000d6f26',
+  level: 'warning' as const,
+  runtime: 'browser' as const,
+  environment: 'production' as const,
+  boundary: 'react' as const,
+  subsystem: 'session' as const,
+  operation: 'local_preview_check',
+  error: {
+    kind: 'client-profile-watermark',
+    code: 'client-profile-watermark',
+    counters: { releases: 600, entries: 9_000 },
+  },
+};
+
 describe('Workshop Sentry privacy gate', () => {
+  it('keeps a declared warning level and bounded counters', () => {
+    const event = sanitizeWorkshopSentryEvent({
+      contexts: { workshop: watermarkFailure },
+      level: 'error',
+      exception: { values: [{ type: 'Error', value: 'private' }] },
+    } as never, {});
+    expect(event?.level).toBe('warning');
+    expect(event?.contexts?.workshop).toEqual(watermarkFailure);
+    expect(event?.tags?.['workshop.code']).toBe('client-profile-watermark');
+  });
+
   it('keeps safe Registry reasons distinct in the outgoing fingerprint', () => {
     const reasons = [
       'INDEX_INTEGRITY_INVALID',

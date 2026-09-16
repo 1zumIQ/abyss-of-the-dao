@@ -1,4 +1,5 @@
 import {
+  REGISTRY_BUDGET_WARNING_RATIO,
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
@@ -16,6 +17,46 @@ import {
 } from './pinned-registry';
 
 export type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+
+/**
+ * The one closure budget a preview verifies. It derives from the Tavern host
+ * protocol so a previewable installation is always appliable, and the view
+ * model derives its budgets from it rather than carrying its own numbers.
+ */
+export const LOCAL_PREVIEW_CLOSURE_BUDGET_V1 = Object.freeze({
+  releases: REGISTRY_PREVIEW_MAX_RELEASES,
+  entries: REGISTRY_PREVIEW_MAX_ENTRIES,
+  releaseDocumentBytes: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+} as const);
+
+export const localPreviewClosureBudgetNamesV1 = [
+  'releases',
+  'entries',
+  'releaseDocumentBytes',
+] as const;
+
+export type LocalPreviewClosureBudgetNameV1 =
+  typeof localPreviewClosureBudgetNamesV1[number];
+
+export type LocalPreviewClosureUsageV1 = Readonly<{
+  releases: number;
+  entries: number;
+  releaseDocumentBytes: number;
+}>;
+
+/**
+ * Dimensions at or above the shared warning ratio. This is the water level for
+ * one check: it changes no behavior, it only makes "nearly full" observable
+ * instead of discovering the limit through a hard failure.
+ */
+export function localPreviewClosureWatermarksV1(
+  usage: LocalPreviewClosureUsageV1,
+): readonly LocalPreviewClosureBudgetNameV1[] {
+  return Object.freeze(localPreviewClosureBudgetNamesV1.filter((budgetName) => (
+    usage[budgetName]
+      >= LOCAL_PREVIEW_CLOSURE_BUDGET_V1[budgetName] * REGISTRY_BUDGET_WARNING_RATIO
+  )));
+}
 
 export type ExactPackageReleaseSelectionV1 = Readonly<{
   packageId: string;

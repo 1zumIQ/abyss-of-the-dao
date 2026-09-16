@@ -22,6 +22,12 @@ export type WorkshopFailureDetailsData = Readonly<{
   reason?: string | null;
   durationMs?: number | null;
   budgetMs?: number | null;
+  /** Client profile limit that stopped the operation, when one did. */
+  profileViolation?: Readonly<{
+    budget: string;
+    actual: number;
+    limit: number;
+  }> | null;
 }>;
 
 /** Only audited operational labels enter a user-copyable report, never error.message. */
@@ -41,6 +47,18 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
   ] as const) {
     const parsed = diagnosticMillisecondsSchema.safeParse(value);
     if (parsed.success) lines.push(`${label}：${parsed.data} ms`);
+  }
+  const counter = z.number().int().nonnegative().safe();
+  const violation = input.profileViolation ?? null;
+  if (violation !== null) {
+    const budget = diagnosticLabelSchema.safeParse(violation.budget);
+    const actual = counter.safeParse(violation.actual);
+    const limit = counter.safeParse(violation.limit);
+    if (budget.success && actual.success && limit.success) {
+      lines.push(`预算：${budget.data}`);
+      lines.push(`上限：${limit.data}`);
+      lines.push(`本次检测到：${actual.data}`);
+    }
   }
   const status = z.number().int().min(100).max(599).safeParse(input.providerStatus);
   if (status.success) lines.push(`宿主 HTTP 状态：${status.data}`);
