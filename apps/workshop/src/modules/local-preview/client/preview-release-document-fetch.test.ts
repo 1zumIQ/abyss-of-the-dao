@@ -8,9 +8,11 @@ import {
 
 import {
   WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-  WorkshopPreviewReleaseDocumentReadError,
   createWorkshopPreviewRegistryResourceBytesPort,
 } from './preview-release-document-fetch';
+import {
+  WorkshopPreviewReleaseDocumentReadError,
+} from './workshop-preview-session';
 
 function jsonResponse(bytes: Uint8Array, headers: HeadersInit = {}): Response {
   return new Response(Uint8Array.from(bytes).buffer, {
@@ -70,7 +72,8 @@ describe('authenticated Preview closure resource fetch', () => {
     ), { signal })).rejects.toBeInstanceOf(
       WorkshopPreviewReleaseDocumentReadError,
     );
-    // Every document is legal on its own; only their sum leaves the closure budget.
+    // Every document is legal on its own; only their sum leaves the closure budget,
+    // and the refusal names the dimension it measured.
     const perDocumentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const aggregateCount = Math.floor(
       REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / perDocumentCap,
@@ -83,9 +86,26 @@ describe('authenticated Preview closure resource fetch', () => {
         byteLength: perDocumentCap,
       })),
       { signal },
-    )).rejects.toBeInstanceOf(
-      WorkshopPreviewReleaseDocumentReadError,
-    );
+    )).rejects.toMatchObject({
+      profileViolation: {
+        budget: 'releaseDocumentBytes',
+        actual: aggregateCount * perDocumentCap,
+        limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+      },
+    });
+    await expect(port.fetchReleaseDocuments(Array.from(
+      { length: REGISTRY_PREVIEW_MAX_RELEASES + 1 },
+      (_, index) => ({
+        url: `https://workshop-content.example/${index}.json`,
+        byteLength: 1,
+      }),
+    ), { signal })).rejects.toMatchObject({
+      profileViolation: {
+        budget: 'releases',
+        actual: REGISTRY_PREVIEW_MAX_RELEASES + 1,
+        limit: REGISTRY_PREVIEW_MAX_RELEASES,
+      },
+    });
     expect(fetchResource).not.toHaveBeenCalled();
   });
 

@@ -946,7 +946,7 @@ const localPreviewClosureUsageSchemaV1 = z.strictObject({
   releases: safeCountSchema,
   entries: safeCountSchema,
   releaseDocumentBytes: safeCountSchema,
-}).nullable().default(null);
+}).nullable();
 
 const localPreviewProjectionShapeV1 = {
   closure: localPreviewClosureUsageSchemaV1,

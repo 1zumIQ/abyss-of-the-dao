@@ -51,7 +51,7 @@ commits: 4176251ef..e2aa32067
 
 ### 分页三段式
 
-- `nodeInspector__pagination` 改为 `1fr auto 1fr` 三段 grid:上一页(start)/ 页码居中(`<strong>n</strong> / N`,faint 附带「共 M 项」)/ 下一页(end),DOM 拍平为 Button + span + Button,移除 meta/actions 两个包裹 div 及其 CSS。
+- `entryPager` 改为 `1fr auto 1fr` 三段 grid:上一页(start)/ 页码居中(`<strong>n</strong> / N`,faint 附带「共 M 项」)/ 下一页(end),DOM 拍平为 Button + span + Button,移除 meta/actions 两个包裹 div 及其 CSS。
 
 ## [S3] Out of Scope
 

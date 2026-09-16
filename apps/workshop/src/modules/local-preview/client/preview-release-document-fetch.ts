@@ -5,6 +5,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
+
 import {
   assertWorkshopAuthenticatedExactResource,
   readWorkshopAuthenticatedExactResourceBytes,
@@ -12,9 +13,10 @@ import {
   type WorkshopAuthenticatedResourceFetch,
 } from '@/modules/registry/client/authenticated-resource-reader';
 
-import type {
-  WorkshopPreviewRegistryResourceBytesPort,
-  WorkshopPreviewReleaseDocumentFetchResourceV1,
+import {
+  WorkshopPreviewReleaseDocumentReadError,
+  type WorkshopPreviewRegistryResourceBytesPort,
+  type WorkshopPreviewReleaseDocumentFetchResourceV1,
 } from './workshop-preview-session';
 
 export type WorkshopPreviewRegistryResourceFetch =
@@ -33,13 +35,6 @@ export type WorkshopPreviewRegistryResourceFetchOptions = Readonly<{
 }>;
 
 export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
-
-export class WorkshopPreviewReleaseDocumentReadError extends Error {
-  constructor() {
-    super('Workshop preview ReleaseDocument could not be read safely');
-    this.name = 'WorkshopPreviewReleaseDocumentReadError';
-  }
-}
 
 function requireReleaseDocumentResource(
   input: WorkshopPreviewReleaseDocumentFetchResourceV1,
@@ -73,7 +68,11 @@ async function fetchReleaseDocumentPlan(
   const reportMemoryUsage = (): void => {
     const liveBytes = retainedBytes + reservedBytes;
     if (liveBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
-      throw new WorkshopPreviewReleaseDocumentReadError();
+      throw new WorkshopPreviewReleaseDocumentReadError({
+        budget: 'releaseDocumentBytes',
+        actual: liveBytes,
+        limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+      });
     }
     highWaterBytes = Math.max(highWaterBytes, liveBytes);
     options.onMemoryUsage?.(Object.freeze({
@@ -132,7 +131,11 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
       try {
         signal.throwIfAborted();
         if (resources.length > REGISTRY_PREVIEW_MAX_RELEASES) {
-          throw new WorkshopPreviewReleaseDocumentReadError();
+          throw new WorkshopPreviewReleaseDocumentReadError({
+            budget: 'releases',
+            actual: resources.length,
+            limit: REGISTRY_PREVIEW_MAX_RELEASES,
+          });
         }
         const authenticated = resources.map(requireReleaseDocumentResource);
         const totalBytes = authenticated.reduce(
@@ -143,7 +146,11 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
           !Number.isSafeInteger(totalBytes)
           || totalBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
         ) {
-          throw new WorkshopPreviewReleaseDocumentReadError();
+          throw new WorkshopPreviewReleaseDocumentReadError({
+            budget: 'releaseDocumentBytes',
+            actual: totalBytes,
+            limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+          });
         }
         return await fetchReleaseDocumentPlan(authenticated, {
           fetch: options.fetch,

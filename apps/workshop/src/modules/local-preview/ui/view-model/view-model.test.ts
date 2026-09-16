@@ -1455,6 +1455,7 @@ describe('local preview UI view models', () => {
     });
     const resolved = {
       kind: 'resolved' as const,
+      closure: null,
       packages: packageSelections(proposal),
       capabilities: { repair: false, tavernApply: null },
       graph,

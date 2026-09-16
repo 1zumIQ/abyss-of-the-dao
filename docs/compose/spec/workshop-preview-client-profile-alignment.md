@@ -78,8 +78,10 @@ commits:
 - `packageSelections = releases × 2`（actual ∪ proposed ∪ intents ≤ 两侧各一份）。
 - `diffNodeItems = graphNodes × 2`（差异覆盖 actual ∪ proposed 两侧节点）。
 - `diffEntryItems = entries × 2`（包条目 + 卡侧条目，卡侧受本地快照输入上限 4,096 约束）。
-- `graphRelationFactsPerSide = entries`、`graphEdges = entries`、`graphUnresolvedRelations = entries`
-  （关系声明是与条目同级的逐条记录载荷，共用一个预算；边与未解析关系都是事实的子集）。
+- `graphRelationFactsPerSide = entries`（关系声明是逐条记录载荷，与条目共用预算——这是共享
+  预算，不是可证明的上界：release 内的依赖/冲突 map 没有条数上限）。
+- `graphEdges = graphUnresolvedRelations = entries × 2`（图的两侧各自累积，并集可达单侧预算的
+  两倍）。
 - `diagnostics = 诊断码全集大小`（由三个码表推导，跟随码表增长，永不成为新的魔数）。
 
 删除以下断言（保留 schema 边界，值改为上述推导值）：`minimumConflictNodeIds`（= `graphNodes`
@@ -91,14 +93,18 @@ commits:
 
 ### 75% 水位与埋点
 
-- 复用既有但无生产调用者的预览预算评估（`snapshot-budgets.ts` 的
-  `assertRegistryPreviewClosureBudgetUsageV1`）并扩展出 `warningBudgets`
-  （沿用 `REGISTRY_BUDGET_WARNING_RATIO = 0.75`），与 Index 预算的形态一致。
-- 闭包结果携带 `warningBudgets`；投影以新增可选字段暴露本次检查的闭包用量
-  （`releases` / `entries` / `releaseDocumentBytes` / `warningBudgets`），历史读者忽略。
-- Provider 在应用状态时检查该字段：任一预算 ≥ 75% 时按"每会话每预算一次"上报埋点。
-  埋点复用既有净化失败信封，新增一个有界 `counters` 字段（标签 + 安全整数），并把隐私闸门
-  改为保留信封声明的 severity（原先把所有事件压成 error，与契约里的 `warning` 冲突）。
+- 闭包自身的每一处守卫改为调用 registry 侧唯一的三维评估
+  （`assertRegistryPreviewClosureBudgetUsageV1`），它因此成为生产路径上的谓词，闭包内不再
+  保留第二份上限表与断言。
+- 75% 水位由客户端按同一比率（`REGISTRY_BUDGET_WARNING_RATIO = 0.75`）从用量推导
+  （`localPreviewClosureWatermarksV1`），因此线上只传三个计数器，不额外传维度名枚举。
+- 投影以新增字段暴露本次检查的闭包用量（`releases` / `entries` / `releaseDocumentBytes`），
+  缺失即视为生产端缺陷（字段必填），历史读者忽略。
+- Provider 在应用状态时检查该字段：任一预算 ≥ 75% 时按"每会话每水位集合一次"上报埋点
+  （水位集合按 worker 会话重置）。埋点复用既有净化失败信封，新增一个有界 `counters`
+  字段（标签 + 安全整数），并把隐私闸门改为保留信封声明的 severity。**影响面**：该闸门原先
+  把所有事件压成 `error`，因此这次改动会让既有的 4xx Workshop 失败以 `warning` 上报
+  （与契约声明的等级一致，但会改变依赖 level 的告警/过滤行为）。
 - 不新增 UI 表面：水位是运维信号，用户侧只通过超限文案感知。
 
 ### 超限失败：正确的文案与可诊断的数值
@@ -110,8 +116,9 @@ commits:
   维度名，UI 再映射成中文维度标签），历史读者忽略。
 - UI 文案改为「内容过多」+「<预算名> 已达 N（上限 M）」，`retryable: false`，不再引导
   重试；复制诊断包含同一组上限/实测值。
-- 客户端拉取计划超限（>资源数、>字节）沿用既有 `RELEASE_DOCUMENT_LOAD_FAILED`，
-  同样补上数值。
+- 客户端拉取计划超限（>资源数、>字节、实时高水位）沿用既有
+  `RELEASE_DOCUMENT_LOAD_FAILED`，由端口错误携带它测到的维度与数值，会话把它放进同一个
+  `profileViolation`，因此这条路径与 worker 路径文案一致。
 
 ### 差异视图分页
 
@@ -130,6 +137,10 @@ registry wire 文档与本地配置预览架构文档同步记录新数值、单
 这批用户今天在预览阶段就已经失败。
 
 ## [S3] Out of Scope
+
+- `inspectRegistryPreviewClosureBudgetsV1` 保留为 publisher 侧的"原始输入度量"助手（当前无生产
+  调用者）：删掉它会一并删掉唯一一处廉价的逐维边界单测，而它的测量输入是闭包用不到的未解码
+  bytes。
 
 - 不实现 ADR 声称但从未落地的"发布门禁按 client profile 校验"（需要真实安装规模分布，
   属于独立决策）。
