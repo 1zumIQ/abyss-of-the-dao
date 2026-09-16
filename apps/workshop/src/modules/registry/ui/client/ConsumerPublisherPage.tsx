@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo } from 'react';
-import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { publisherPackageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import { PublisherProfile } from '@/modules/registry/ui/PublisherProfile';
@@ -15,7 +14,7 @@ import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
-import { useDirectoryQueryState } from './use-directory-query-state';
+import { useDirectoryQueryState, useDirectorySortState } from './use-directory-query-state';
 import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
@@ -30,7 +29,7 @@ type ConsumerPublisherPageProps = Readonly<{
 export function ConsumerPublisherPage({ actionSlots, initialProjection, publisherId, installedPackageIds }: ConsumerPublisherPageProps) {
   const { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus } = actionSlots;
   const { query, setQuery, setTag, setType, setCursor } = useDirectoryQueryState();
-  const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['latest', 'downloads'] as const).withDefault('latest'));
+  const { sort, setSort } = useDirectorySortState();
   const cursor = query.query === null ? query.cursor : null;
   const registryQuery = useMemo(() => ({
     kind: 'publisher' as const, publisherId,
@@ -63,8 +62,8 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
-      <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} layout="gallery" sortable sort={sort}
-        onSortChange={(value) => { if (value === 'downloads') setCursor(null); void setSort(value); }}
+      <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} layout="gallery" sort={sort}
+        onSortChange={setSort}
         emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
         headingActions={<DirectoryScopeFilters scope={scope} onScopeChange={onScopeChange} />}

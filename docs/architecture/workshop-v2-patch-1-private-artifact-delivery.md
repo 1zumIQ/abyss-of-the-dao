@@ -433,7 +433,9 @@ exact artifact，会按已确认的 artifact 级去重规则分别为 package �
 
 下载量通过匿名公开 API 提供。Workshop 目录卡片与 package 详情使用下载图标和
 compact 数字展示历史累计值；目录批量读取当前页最多 60 个 package，避免逐卡片
-请求。当前仍不增加榜单页面、排序控件或独立客户端 store：
+请求。当前仍不增加榜单页面或独立客户端 store，三个查询 API 也不接受任何排序
+参数；目录排序是纯客户端展示状态，规则见
+[`workshop-content-platform.md`](./workshop-content-platform.md) §7：
 
 ```text
 GET|HEAD /workshop/api/registry/downloads/rankings?ps={pageSize}&pn={pageNumber}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
 import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
 import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client/client-store-contract';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
@@ -10,7 +11,6 @@ import {
   type GalleryOrderMode,
   type GalleryOrderingResult,
 } from './gallery-ordering';
-import { getOrCreateDocumentShuffleSeed } from './document-shuffle-seed';
 
 type UseGalleryOrderingInput = {
   candidates: readonly GalleryCharacter[];
@@ -22,23 +22,6 @@ type UseGalleryOrderingInput = {
   featureEnabled: boolean;
   freezeWeeklyRanking: boolean;
 };
-
-function subscribeToDocumentSeed(): () => void {
-  return () => undefined;
-}
-
-function getDocumentSeedSnapshot(): number | undefined {
-  if (typeof document === 'undefined') return undefined;
-  return getOrCreateDocumentShuffleSeed(document, () => {
-    const seed = new Uint32Array(1);
-    window.crypto.getRandomValues(seed);
-    return seed[0] ?? 0;
-  });
-}
-
-function getServerSeedSnapshot(): undefined {
-  return undefined;
-}
 
 export function useRetainedWeeklyRanking(
   weeklyRanking: ApplauseWeeklyRankingSnapshot,
@@ -81,11 +64,7 @@ export function useGalleryOrdering({
     weeklyRanking,
     freezeWeeklyRanking,
   );
-  const shuffleSeed = useSyncExternalStore(
-    subscribeToDocumentSeed,
-    getDocumentSeedSnapshot,
-    getServerSeedSnapshot,
-  );
+  const shuffleSeed = useDocumentShuffleSeed();
 
   return useMemo(() => {
     const galleryFeaturedTop = toGalleryFeaturedTop(featuredTop);
@@ -93,8 +72,9 @@ export function useGalleryOrdering({
     return orderGalleryCharacters(candidates, {
       mode,
       query,
-      // Preserve visible content during hydration; the document-scoped seed
-      // replaces this deterministic fallback before discovery ordering settles.
+      // The random tail is a skeleton until the seed hydrates (see
+      // docs/architecture/gallery-ordering-architecture.md §8.1), so this
+      // placeholder seed never reaches the viewport.
       shuffleSeed: shuffleSeed ?? 0,
       weeklyRanking: orderingWeeklyRanking,
       featuredTop: galleryFeaturedTop,

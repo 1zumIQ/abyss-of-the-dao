@@ -14,6 +14,12 @@
 > Cloudflare 线实施完成（见
 > [`2026-07-30-workshop-vinext-cloudflare.md`](./2026-07-30-workshop-vinext-cloudflare.md)
 > 与 [`../architecture/workshop-cloudflare-runtime.md`](../architecture/workshop-cloudflare-runtime.md) §5.4/§16）。
+>
+> 产品修订（2026-09-17）：决策 19 中“展示累计值不改变默认排序”只描述当时状态。
+> 公开目录现提供 `sort=latest|random|downloads`，默认随机，并新增随机排序，均为
+> 客户端展示状态；三个下载量查询 API、榜单页面与隐藏 popularity score 的禁令
+> 不变（见
+> [`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md) §7）。
 
 ## Context
 

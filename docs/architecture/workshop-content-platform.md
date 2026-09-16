@@ -509,9 +509,16 @@ type PublicPackageListItem = {
   签发能力次数”的明确产品指标，不是传输或安装证明；详细去重、公开排行与
   缓存契约只见
   [`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)。
-- 既有目录默认排序继续只有最新发布顺序；下载量通过独立查询 API 提供，并在目录
-  卡片与 package 详情中以下载图标和 compact 数字展示，不暗中改变目录排序或
-  预留隐藏 popularity score。
+- 公开目录排序是纯客户端展示状态（`sort=latest|random|downloads`，默认随机，公开目录与
+  作者页共用同一状态与默认值），不进入 Registry 查询契约、游标语义或签名快照字节：
+  `latest` 保持 Registry 游标顺序，`random` 以当前 document 的 seed 建立稳定随机总序，
+  `downloads` 通过独立查询 API 的下载量降序排列并在同量时保持 Registry 顺序。下载量排序
+  要求先取到完整目录并丢弃游标，随机排序对任意子集保持同一总序；seed 在服务端与 hydration
+  阶段不可用，此时保持 Registry 顺序，不先渲染一版随后被替换的占位随机序。seed 生命周期与
+  `mixUint32` 由 `@daoyuan/ui/stable-random` 与 `@daoyuan/ui/use-document-shuffle-seed` 统一
+  提供，与 Wiki Gallery 共用同一 document 级 seed（见
+  [`gallery-ordering-architecture.md`](./gallery-ordering-architecture.md) §5）。下载量本身在
+  目录卡片与 package 详情中仍以下载图标和 compact 数字展示，不预留隐藏 popularity score。
 
 公开目录与详情的服务端事实读取在一次渲染内固定 RegistrySnapshot generation。Next.js 可以缓存从同一 Index 派生的规范化 query/type/cursor 投影，但不能把 cache 当作第二套目录；正式发布、release yank/restore、package withdraw/restore 或公开 publisher 投影变化均通过新 generation 原子生效。草稿、审核和管理员查询直接读权限控制后的 Neon，且不复用公开缓存。Workshop 消费者 client layout 另行拥有一个跨目录、package/release 详情、预览和配置详情的浏览器会话；它自行验签并固定 Index，水合后把公共展示与交互统一投影到该版本。服务端首屏与浏览器会话不需要页面级 Lease，也不得长期并列形成两套版本事实。
 
