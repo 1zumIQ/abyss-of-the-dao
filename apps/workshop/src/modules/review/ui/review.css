@@ -107,76 +107,11 @@
   justify-content: flex-end;
 }
 
-/* ---- 提交详情:锚点导航 + 分区 ---- */
+/* ---- 提交详情 ---- */
 .c-review-detail {
   display: grid;
   gap: var(--space-5);
   align-items: start;
-}
-
-.c-review-detail__nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding-block-end: var(--space-1);
-}
-
-.c-review-detail__nav-link {
-  display: inline-flex;
-  min-height: 2rem;
-  flex: 0 0 auto;
-  align-items: center;
-  padding-inline: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  text-decoration: none;
-  transition: border-color 140ms ease, color 140ms ease;
-}
-
-.c-review-detail__nav-link:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.c-review-detail__layout {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-5);
-  grid-template-areas:
-    "aside"
-    "main";
-}
-
-.c-review-detail__aside,
-.c-review-detail__main {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: var(--space-4);
-}
-
-.c-review-detail__aside {
-  grid-area: aside;
-}
-
-.c-review-detail__main {
-  grid-area: main;
-}
-
-@media (min-width: 72rem) {
-  .c-review-detail__layout {
-    grid-template-areas: "main aside";
-    grid-template-columns: minmax(0, 1fr) 19rem;
-  }
-
-  .c-review-detail__aside {
-    position: sticky;
-    top: calc(var(--workshop-header-block-size) + var(--space-6));
-    align-self: start;
-  }
 }
 
 /* ---- 分区面板 ---- */
@@ -470,15 +405,6 @@
 
 .c-review-list__row code {
   overflow-wrap: anywhere;
-}
-
-.c-review-entry-link {
-  display: inline-flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
 }
 
 /* ---- 数据卡(条目 / README / 样式 / 差异条目) ---- */
@@ -877,8 +803,7 @@
     display: none;
   }
 
-  .c-review-chip,
-  .c-review-detail__nav-link {
+  .c-review-chip {
     min-height: 2.75rem;
   }
 
@@ -891,29 +816,4 @@
   }
 }
 
-/* ---- 条目顺序切换工具条 ---- */
-.c-review-entry-pager {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background-color: var(--surface-muted);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-}
-
-.c-review-entry-pager__nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-review-entry-pager__indicator {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  padding: 0 var(--space-2);
-}
 

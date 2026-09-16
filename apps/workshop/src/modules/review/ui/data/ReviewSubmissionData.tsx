@@ -14,18 +14,12 @@ import { ResolutionEvidence } from '@/modules/review/ui/display/ResolutionEviden
 import { ReviewDecision } from '@/modules/review/ui/display/ReviewDecision';
 import { ReviewHero } from '@/modules/review/ui/display/ReviewHero';
 import { ReviewIndexNav } from '@/modules/review/ui/display/ReviewIndexNav';
-import { SubmissionContent } from '@/modules/review/ui/display/SubmissionContent';
-import { SubmissionSummary } from '@/modules/review/ui/display/SubmissionSummary';
-import { ValidationReport } from '@/modules/review/ui/display/ValidationReport';
 import { ReviewNotice } from '@/modules/review/ui/review-notice';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import {
   reviewPublicationPagePath,
   reviewSubmissionPagePath,
 } from '@/modules/review/ui/routes';
-import type {
-  ReviewSectionSelect,
-} from '@/modules/review/ui/review-section-link';
 import { PublicationRetry } from '@/modules/review/ui/client/publication-retry';
 import {
   ReviewDataFailure,
@@ -45,10 +39,44 @@ import {
   useReviewSubmission,
   useReviewSubmissionSection,
 } from './hooks';
+import { ReviewAssetsSectionData } from './ReviewAssetsSectionData';
 import { ReviewDiffData } from './ReviewDiffData';
-import { ReviewEntryInspector } from './ReviewEntryInspector';
+import { ReviewEntriesSectionData } from './ReviewEntriesSectionData';
+import {
+  ReviewOpeningPresetsSectionData,
+} from './ReviewOpeningPresetsSectionData';
+import { ReviewReadmeSectionData } from './ReviewReadmeSectionData';
+import { ReviewStylesSectionData } from './ReviewStylesSectionData';
+import {
+  ReviewSubmissionModalData,
+  isModalTarget,
+} from './ReviewSubmissionModalData';
+import { ReviewValidationData } from './ReviewValidationData';
 import { useReviewSectionSelection } from './use-review-section-selection';
 
+/** 旧版分区查询到平铺分区锚点的映射;深链落点退化为首屏滚动定位。 */
+const SECTION_ANCHOR_IDS: Readonly<
+  Record<ReviewSubmissionSectionQueryV2['kind'], string>
+> = {
+  package: 'review-package',
+  relations: 'review-section-relations',
+  entries: 'review-section-entries',
+  'opening-presets': 'review-section-presets',
+  'opening-preset': 'review-section-presets',
+  entry: 'review-section-entries',
+  readme: 'review-section-readme',
+  styles: 'review-section-styles',
+  style: 'review-section-styles',
+  assets: 'review-section-assets',
+  validation: 'review-section-validation',
+  feedback: 'review-section-decision',
+};
+
+/**
+ * 审核提交详情:对齐 package release 页的展示结构 —— hero + 内容索引 +
+ * 主栏平铺(校验/差异/提交内容/审核决定) + 侧栏(关系/解析/发布)。
+ * 内容分区挂载即并行读取;条目、预设与样式原文经模态按需读取。
+ */
 export function ReviewSubmissionData({
   initialSectionQuery,
   submissionId,
@@ -61,40 +89,48 @@ export function ReviewSubmissionData({
     initialSectionQuery,
   );
   const detailState = useReviewSubmission(submissionId);
-  const sectionState = useReviewSubmissionSection(submissionId, sectionQuery);
-  const publicationId = detailState.data?.decision?.outcome === 'approved'
-    ? detailState.data.decision.releasePublication.releasePublicationId
+  const detail = detailState.data ?? null;
+  const publicationId = detail?.decision?.outcome === 'approved'
+    ? detail.decision.releasePublication.releasePublicationId
     : null;
   const publicationState = useReviewPublication(publicationId);
+  // 驳回时精确反馈随决定直接读取,不再要求逐页点开。
+  const feedbackState = useReviewSubmissionSection(
+    submissionId,
+    detail?.decision?.outcome === 'rejected'
+      ? { kind: 'feedback', offset: 0 }
+      : null,
+  );
 
-  const autoSelectedRef = useRef(false);
+  const modalTarget = isModalTarget(sectionQuery) ? sectionQuery : null;
+
+  // 平铺后分区常驻;非模态的分区深链退化为一次性滚动定位,
+  // 同一查询只滚一次,后台刷新不把用户拉回锚点。
+  const scrolledQueryRef = useRef('');
   useEffect(() => {
-    if (sectionQuery === null && !autoSelectedRef.current && detailState.data) {
-      autoSelectedRef.current = true;
-      if (detailState.data.contentSummary.entryCount > 0) {
-        selectSection({ kind: 'entries', offset: 0 });
-      } else if (detailState.data.contentSummary.hasReadme) {
-        selectSection({ kind: 'readme' });
-      }
-    }
-  }, [sectionQuery, detailState.data, selectSection]);
+    if (modalTarget || sectionQuery === null || !detail) return;
+    const queryKey = JSON.stringify(sectionQuery);
+    if (scrolledQueryRef.current === queryKey) return;
+    scrolledQueryRef.current = queryKey;
+    document
+      .getElementById(SECTION_ANCHOR_IDS[sectionQuery.kind])
+      ?.scrollIntoView();
+  }, [modalTarget, sectionQuery, detail]);
 
   const accessError = [
     detailState.error,
-    sectionState.error,
     publicationState.error,
   ].find(shouldWithdrawWorkshopData);
   const error = accessError
-    ?? (!detailState.data ? detailState.error : undefined);
+    ?? (!detail ? detailState.error : undefined);
 
   if (error) {
     return (
       <ReviewDataFailure
         error={error}
-        notFoundWhenMissing={error === detailState.error && !detailState.data}
+        notFoundWhenMissing={error === detailState.error && !detail}
         onRetry={() => {
           void detailState.mutate();
-          if (sectionQuery) void sectionState.mutate();
           if (publicationId) void publicationState.mutate();
         }}
         returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
@@ -102,10 +138,7 @@ export function ReviewSubmissionData({
     );
   }
 
-  const detail = detailState.data;
-  const busy = detailState.isLoading
-    || sectionState.isLoading
-    || publicationState.isLoading;
+  const busy = detailState.isLoading || publicationState.isLoading;
 
   if (!detail) {
     return (
@@ -123,11 +156,9 @@ export function ReviewSubmissionData({
     );
   }
 
-  const section = sectionState.data ?? null;
   const publication = publicationState.data ?? null;
   const staleError = detailState.error
-    ?? (sectionState.data ? sectionState.error : undefined)
-    ?? (publicationState.data ? publicationState.error : undefined);
+    ?? (publication ? publicationState.error : undefined);
   const mutationsDisabled = Boolean(staleError);
   const { submission } = detail;
   if (
@@ -153,6 +184,15 @@ export function ReviewSubmissionData({
       + diffSummary.assetChanges
       + diffSummary.textFileChanges
     : 0;
+  const entryLabels = detail.locatorOptions?.entries ?? [];
+  const modalTitle = modalTarget === null
+    ? ''
+    : modalTarget.kind === 'entry'
+      ? entryLabels.find(({ id }) => id === modalTarget.entryId)?.label
+        ?? modalTarget.entryId
+      : modalTarget.kind === 'style'
+        ? modalTarget.path
+        : modalTarget.entryId;
 
   return (
     <ReviewPage
@@ -162,7 +202,6 @@ export function ReviewSubmissionData({
     >
       <div className="c-review-detail l-stack l-stack--lg">
         <ReviewHero
-          contentSummary={detail.contentSummary}
           decision={detail.decision}
           submission={submission}
           summary={detail.summary}
@@ -170,7 +209,6 @@ export function ReviewSubmissionData({
         />
         <ReviewIndexNav
           diffCount={diffCount}
-          onSelectSection={selectSection}
           summary={detail.contentSummary}
           validationCount={validationCount}
         />
@@ -179,142 +217,113 @@ export function ReviewSubmissionData({
           active={mutationsDisabled}
           onRetry={() => {
             void detailState.mutate();
-            if (sectionQuery) void sectionState.mutate();
             if (publicationId) void publicationState.mutate();
           }}
         >
-          <ReviewSubmissionSections
-            detail={detail}
-            mutationsDisabled={mutationsDisabled}
-            onSelectSection={selectSection}
-            publication={publication}
-            publicationError={publicationState.error}
-            publicationId={publicationId}
-            publicationRetry={() => { void publicationState.mutate(); }}
-            section={section}
-            sectionError={sectionState.error}
-            sectionQuery={sectionQuery}
-            sectionRetry={() => { void sectionState.mutate(); }}
-          />
-        </ReviewStaleData>
-      </div>
-    </ReviewPage>
-  );
-}
-
-function ReviewSubmissionSections({
-  detail,
-  mutationsDisabled,
-  onSelectSection,
-  publication,
-  publicationError,
-  publicationId,
-  publicationRetry,
-  section,
-  sectionError,
-  sectionQuery,
-  sectionRetry,
-}: Readonly<{
-  detail: NonNullable<ReturnType<typeof useReviewSubmission>['data']>;
-  mutationsDisabled: boolean;
-  onSelectSection: ReviewSectionSelect;
-  publication: ReturnType<typeof useReviewPublication>['data'] | null;
-  publicationError: unknown;
-  publicationId: string | null;
-  publicationRetry: () => void;
-  section: ReturnType<typeof useReviewSubmissionSection>['data'] | null;
-  sectionError: unknown;
-  sectionQuery: ReviewSubmissionSectionQueryV2 | null;
-  sectionRetry: () => void;
-}>) {
-  const { submission, decision } = detail;
-  return (
-    <div className="c-review-detail__layout">
-      <div className="c-review-detail__aside">
-        <SubmissionSummary submission={submission} />
-        <RelationsPanel relations={detail.relations} />
-        <ResolutionEvidence evidence={detail.resolution} />
-        {publication ? (
-          <>
-            <PublicationStatus publication={publication}>
-              {publication.canRetry ? (
-                <PublicationRetry
-                  disabled={mutationsDisabled}
-                  key={publication.attempts.at(-1)?.attemptId ?? 'unattempted'}
-                  releasePublicationId={publication.releasePublicationId}
-                  targetLabel={`${publication.packageId}@${
-                    publication.version
-                  }（发布 ${publication.releasePublicationId}）`}
+          <div className="c-pub-release__layout">
+            <div className="c-pub-release__content l-stack l-stack--lg">
+              <ReviewValidationData
+                submissionId={submission.submissionId}
+                validation={detail.validation}
+              />
+              <ReviewDiffData
+                metadata={detail.diff}
+                submissionId={submission.submissionId}
+              />
+              {detail.contentSummary.assetCount > 0 ? (
+                <ReviewAssetsSectionData
+                  submissionId={submission.submissionId}
                 />
               ) : null}
-            </PublicationStatus>
-            <ReviewNotice>
-              <WorkshopNavigationLink href={reviewPublicationPagePath(publication.releasePublicationId)}>
-                打开独立发布记录
-              </WorkshopNavigationLink>
-            </ReviewNotice>
-          </>
-        ) : publicationId !== null ? (
-          <ReviewInlineDataState
-            error={publicationError}
-            kind="publication"
-            onRetry={publicationRetry}
-          />
-        ) : null}
+              {detail.contentSummary.hasReadme ? (
+                <ReviewReadmeSectionData
+                  submissionId={submission.submissionId}
+                />
+              ) : null}
+              <ReviewEntriesSectionData
+                onSelectSection={selectSection}
+                submissionId={submission.submissionId}
+              />
+              {detail.contentSummary.styleCount > 0 ? (
+                <ReviewStylesSectionData
+                  onSelectSection={selectSection}
+                  submissionId={submission.submissionId}
+                />
+              ) : null}
+              {detail.contentSummary.openingPresetCount > 0 ? (
+                <ReviewOpeningPresetsSectionData
+                  onSelectSection={selectSection}
+                  submissionId={submission.submissionId}
+                />
+              ) : null}
+              {detail.decision === null ? (
+                <ReviewDecisionForm
+                  disabled={mutationsDisabled}
+                  key={`review-decision:${submission.submissionId}`}
+                  locatorOptions={detail.locatorOptions}
+                  mutationToken={detail.mutationToken}
+                  submissionId={submission.submissionId}
+                  targetLabel={`${submission.displayName} v${submission.version}（${
+                    submission.packageId
+                  }；提交 ${submission.submissionId}）`}
+                />
+              ) : (
+                <ReviewDecision
+                  decision={detail.decision}
+                  feedback={feedbackState.data?.kind === 'feedback'
+                    ? feedbackState.data
+                    : null}
+                  key={`review-decision:${submission.submissionId}`}
+                  onSelectSection={selectSection}
+                  submissionId={submission.submissionId}
+                />
+              )}
+            </div>
+            <aside className="c-pub-release__sidebar l-stack">
+              <RelationsPanel relations={detail.relations} />
+              <ResolutionEvidence evidence={detail.resolution} />
+              {publication ? (
+                <>
+                  <PublicationStatus publication={publication}>
+                    {publication.canRetry ? (
+                      <PublicationRetry
+                        disabled={mutationsDisabled}
+                        key={publication.attempts.at(-1)?.attemptId
+                          ?? 'unattempted'}
+                        releasePublicationId={publication.releasePublicationId}
+                        targetLabel={`${publication.packageId}@${
+                          publication.version
+                        }（发布 ${publication.releasePublicationId}）`}
+                      />
+                    ) : null}
+                  </PublicationStatus>
+                  <ReviewNotice>
+                    <WorkshopNavigationLink
+                      href={reviewPublicationPagePath(
+                        publication.releasePublicationId,
+                      )}
+                    >
+                      打开独立发布记录
+                    </WorkshopNavigationLink>
+                  </ReviewNotice>
+                </>
+              ) : publicationId !== null ? (
+                <ReviewInlineDataState
+                  error={publicationState.error}
+                  kind="publication"
+                  onRetry={() => { void publicationState.mutate(); }}
+                />
+              ) : null}
+            </aside>
+          </div>
+        </ReviewStaleData>
+        <ReviewSubmissionModalData
+          onClose={() => { selectSection(null); }}
+          submissionId={submission.submissionId}
+          target={modalTarget}
+          title={modalTitle}
+        />
       </div>
-      <div className="c-review-detail__main">
-        <ValidationReport
-          findings={section?.kind === 'validation' ? section : null}
-          onSelectSection={onSelectSection}
-          submissionId={submission.submissionId}
-          validation={detail.validation}
-        />
-        <ReviewDiffData
-          metadata={detail.diff}
-          submissionId={submission.submissionId}
-        />
-        <SubmissionContent
-          locatorOptions={detail.locatorOptions}
-          onSelectSection={onSelectSection}
-          renderEntry={(entrySection) => (
-            <ReviewEntryInspector
-              section={entrySection}
-              submissionId={submission.submissionId}
-            />
-          )}
-          section={section}
-          submissionId={submission.submissionId}
-          summary={detail.contentSummary}
-        />
-        {sectionQuery !== null && section === null ? (
-          <ReviewInlineDataState
-            error={sectionError}
-            key="review-section-state"
-            kind="section"
-            onRetry={sectionRetry}
-          />
-        ) : null}
-        {decision === null ? (
-          <ReviewDecisionForm
-            disabled={mutationsDisabled}
-            key={`review-decision:${submission.submissionId}`}
-            locatorOptions={detail.locatorOptions}
-            mutationToken={detail.mutationToken}
-            submissionId={submission.submissionId}
-            targetLabel={`${submission.displayName} v${submission.version}（${
-              submission.packageId
-            }；提交 ${submission.submissionId}）`}
-          />
-        ) : (
-          <ReviewDecision
-            decision={decision}
-            feedback={section?.kind === 'feedback' ? section : null}
-            key={`review-decision:${submission.submissionId}`}
-            onSelectSection={onSelectSection}
-            submissionId={submission.submissionId}
-          />
-        )}
-      </div>
-    </div>
+    </ReviewPage>
   );
 }

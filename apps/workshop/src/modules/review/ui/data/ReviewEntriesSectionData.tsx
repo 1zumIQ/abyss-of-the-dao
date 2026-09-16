@@ -1,0 +1,121 @@
+'use client';
+
+import { ConsumerReleaseEntryButton } from '@/modules/registry/ui/client/ConsumerReleaseEntryButton';
+import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
+
+import type { ReviewEntrySummaryTransportV1 } from '@/modules/review/domain';
+import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
+import { reviewEntryTypeLabels } from '@/modules/review/ui/display/ReviewEntryView';
+import {
+  ReviewShowcaseEmptyNote,
+  ReviewShowcaseErrorNote,
+  ReviewShowcaseSection,
+  ReviewShowcaseSkeleton,
+} from '@/modules/review/ui/display/ReviewShowcaseSection';
+
+import { useReviewSectionPage } from './use-review-section-page';
+
+const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex'] as const;
+
+function EntryRow({
+  entry,
+  onOpen,
+}: Readonly<{
+  entry: ReviewEntrySummaryTransportV1;
+  onOpen(entryId: string): void;
+}>) {
+  return (
+    <li className="c-pub-entry" id={`review-entry-${entry.entryId}`}>
+      <ConsumerReleaseEntryButton
+        label={entry.label}
+        onShow={() => onOpen(entry.entryId)}
+        pending={false}
+      >
+        {entry.enabled ? null : <Badge variant="secondary">停用</Badge>}
+        {entry.recursionWarning ? (
+          <Badge variant="destructive">开启递归激活</Badge>
+        ) : entry.excludeRecursion === true ? (
+          <Badge variant="outline">递归已禁用</Badge>
+        ) : null}
+        <code className="c-mono c-review-entry-badges__id">
+          {entry.entryId}
+        </code>
+      </ConsumerReleaseEntryButton>
+    </li>
+  );
+}
+
+/**
+ * 条目分区:按类型分组平铺,点击行打开条目模态;行锚点
+ * review-entry-{id} 供校验定位深链使用。
+ */
+export function ReviewEntriesSectionData({
+  onSelectSection,
+  submissionId,
+}: Readonly<{
+  onSelectSection(query: { kind: 'entry'; entryId: string }): void;
+  submissionId: string;
+}>) {
+  const section = useReviewSectionPage(submissionId, 'entries');
+  const items = section.page?.items ?? [];
+
+  return (
+    <ReviewShowcaseSection anchorId="review-section-entries" title="条目">
+      {section.isLoading ? <ReviewShowcaseSkeleton /> : null}
+      {section.error && !section.page ? (
+        <ReviewShowcaseErrorNote onRetry={section.reload} />
+      ) : null}
+      {section.page ? (
+        items.length === 0 ? (
+          <ReviewShowcaseEmptyNote note="本次提交没有条目。" />
+        ) : (
+          <div className="c-pub-entry-groups">
+            {ENTRY_GROUP_ORDER.map((type) => {
+              const groupItems = items.filter((entry) => entry.type === type);
+              if (groupItems.length === 0) return null;
+              return (
+                <section
+                  aria-labelledby={`review-entries-${type}-title`}
+                  className="c-pub-entry-group"
+                  key={type}
+                >
+                  <div className="c-pub-entry-group__head">
+                    <h3 id={`review-entries-${type}-title`}>
+                      {reviewEntryTypeLabels[type]}
+                    </h3>
+                    <span className="c-pub-entry-group__count">
+                      {groupItems.length} 项
+                    </span>
+                  </div>
+                  <ol className="c-pub-entry-list">
+                    {groupItems.map((entry) => (
+                      <EntryRow
+                        entry={entry}
+                        key={entry.entryId}
+                        onOpen={(entryId) => onSelectSection({
+                          kind: 'entry',
+                          entryId,
+                        })}
+                      />
+                    ))}
+                  </ol>
+                </section>
+              );
+            })}
+          </div>
+        )
+      ) : null}
+      {section.page ? (
+        <ConsumerReleaseInventoryPager
+          currentEnd={section.offset + items.length}
+          nextOffset={section.page.nextOffset}
+          onNext={section.onNext}
+          onPrevious={section.onPrevious}
+          pending={section.isLoading}
+          previousAvailable={section.canPrevious}
+          totalCount={section.page.total}
+        />
+      ) : null}
+    </ReviewShowcaseSection>
+  );
+}

@@ -6,21 +6,162 @@ import {
   useState,
 } from 'react';
 
-import type {
-  AuthorVisibleAssetChange,
-  AuthorVisibleEntryChange,
-  AuthorVisibleScalar,
-  AuthorVisibleTextChange,
-  AuthorVisibleValueChange,
-  DiffSectionVisibility,
-  ReviewDiffDisplayData,
-} from '@/modules/review/ui/display/ReviewDiff';
+import type { PackageIdentityV1 } from '@/modules/content/domain';
 import {
   TextDiffScopeHint,
 } from '@/modules/review/ui/text-diff-scope-hint';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import './ReviewDiffCompact.css';
+
+export type EntryType = 'worldbook' | 'character' | 'regex';
+export type AuthorVisibleScalar = string | number | boolean | null;
+export type AuthorVisibleValueChange =
+  | Readonly<{
+      kind: 'added';
+      pointer: string;
+      after: AuthorVisibleScalar;
+    }>
+  | Readonly<{
+      kind: 'removed';
+      pointer: string;
+      before: AuthorVisibleScalar;
+    }>
+  | Readonly<{
+      kind: 'changed';
+      pointer: string;
+      before: AuthorVisibleScalar;
+      after: AuthorVisibleScalar;
+    }>;
+
+export type AuthorVisibleEntryFieldChange =
+  | Readonly<{
+      kind: 'added';
+      pointer: string;
+      after?: AuthorVisibleScalar;
+    }>
+  | Readonly<{
+      kind: 'removed';
+      pointer: string;
+      before?: AuthorVisibleScalar;
+    }>
+  | Readonly<{
+      kind: 'changed';
+      pointer: string;
+      before?: AuthorVisibleScalar;
+      after?: AuthorVisibleScalar;
+    }>;
+
+export type AuthorVisibleRelationChange = Readonly<{
+  kind: 'added' | 'removed' | 'changed';
+  relation: 'dependency' | 'conflict';
+  targetId: string;
+  beforeRange: string | null;
+  afterRange: string | null;
+}>;
+
+export type AuthorVisibleEntryChange =
+  | Readonly<{
+      kind: 'added';
+      entryId: string;
+      afterType: EntryType;
+      afterIndex: number;
+    }>
+  | Readonly<{
+      kind: 'removed';
+      entryId: string;
+      beforeType: EntryType;
+      beforeIndex: number;
+    }>
+  | Readonly<{
+      kind: 'changed';
+      entryId: string;
+      beforeType: EntryType;
+      afterType: EntryType;
+      beforeIndex: number;
+      afterIndex: number;
+      moved: boolean;
+      fieldChangeCount: number;
+      fieldChanges: readonly AuthorVisibleEntryFieldChange[];
+      fieldChangesTruncated: boolean;
+    }>;
+
+export type AuthorVisibleAsset = Readonly<{
+  assetId: string;
+  label: string;
+  path: string;
+}>;
+export type AuthorVisibleAssetChange =
+  | Readonly<{
+      kind: 'added';
+      assetId: string;
+      after: AuthorVisibleAsset;
+    }>
+  | Readonly<{
+      kind: 'removed';
+      assetId: string;
+      before: AuthorVisibleAsset;
+    }>
+  | Readonly<{
+      kind: 'changed';
+      assetId: string;
+      before: AuthorVisibleAsset;
+      after: AuthorVisibleAsset;
+      pathChange: Readonly<{ before: string; after: string }> | null;
+      contentChanged: boolean;
+      metadataChangeCount: number;
+      metadataChanges: readonly AuthorVisibleValueChange[];
+      metadataChangesTruncated: boolean;
+    }>;
+
+export type AuthorVisibleTextChange = Readonly<{
+  path: string;
+  kind: 'added' | 'removed' | 'changed';
+  beforeIndex: number | null;
+  afterIndex: number | null;
+  moved: boolean;
+  contentChanged: boolean;
+  beforeLineCount: number;
+  afterLineCount: number;
+  addedLineCount: number;
+  removedLineCount: number;
+  beforeByteLength: number;
+  afterByteLength: number;
+}>;
+
+export type DiffSectionVisibility = Readonly<{
+  totalCount: number;
+  visibleCount: number;
+  truncated: boolean;
+}>;
+
+export type ReviewDiffDisplayData = Readonly<{
+  isInitialRelease: boolean;
+  baselinePackage: PackageIdentityV1 | null;
+  currentPackage: PackageIdentityV1;
+  packageChanges: readonly AuthorVisibleValueChange[];
+  relationChanges: readonly AuthorVisibleRelationChange[];
+  entryChanges: readonly AuthorVisibleEntryChange[];
+  assetChanges: readonly AuthorVisibleAssetChange[];
+  readmeChange: AuthorVisibleTextChange | null;
+  styleChanges: readonly AuthorVisibleTextChange[];
+  summary: Readonly<{
+    packageFieldChanges: number;
+    relationChanges: number;
+    entryChanges: number;
+    assetChanges: number;
+    textFileChanges: number;
+  }>;
+  sections: Readonly<{
+    packageChanges: DiffSectionVisibility;
+    relationChanges: DiffSectionVisibility;
+    entryChanges: DiffSectionVisibility;
+    entryFieldChanges: DiffSectionVisibility;
+    valueChanges: DiffSectionVisibility;
+    assetChanges: DiffSectionVisibility;
+    styleChanges: DiffSectionVisibility;
+  }>;
+}>;
 
 type ChangeKind = 'added' | 'removed' | 'changed';
 

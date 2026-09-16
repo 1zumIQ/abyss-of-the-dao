@@ -12,7 +12,10 @@ import {
 import { useWorkshopElementVirtualizer } from './useWorkshopElementVirtualizer';
 import { ImageLightbox, type LightboxImage } from './ImageLightbox';
 
-export type ReleaseGalleryImage = LightboxImage;
+export type ReleaseGalleryImage = LightboxImage & Readonly<{
+  /** 缩略图 DOM 锚点;定位深链需要精确滚动到单张图片。 */
+  anchorId?: string;
+}>;
 
 export interface ReleaseImageGalleryProps {
   /**
@@ -115,6 +118,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
     return (
       <button
         className="c-pub-gallery__thumb"
+        id={image.anchorId}
         key={`${image.url}-${index}`}
         type="button"
         aria-haspopup="dialog"

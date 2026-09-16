@@ -79,7 +79,7 @@ vi.mock('./hooks', () => ({
 }));
 
 describe('ReviewDiffData', () => {
-  it('keeps the overview bounded until explicitly requested, then renders stable deep links', () => {
+  it('keeps the summary bounded until requested, then renders the compact tabbed diff', () => {
     render(<ReviewDiffData metadata={metadata} submissionId={submissionId} />);
 
     expect(screen.getByRole('button', { name: '查看完整差异' })).toBeInTheDocument();
@@ -88,17 +88,10 @@ describe('ReviewDiffData', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '查看完整差异' }));
 
-    expect(screen.getByText('/displayName')).toBeInTheDocument();
     expect(mocks.enabled).toHaveBeenLastCalledWith(true);
-    expect(screen.getByRole('link', { name: '打开本次提交内容' })).toHaveAttribute(
-      'href',
-      expect.stringContaining(`section=entry&entryId=${entryId}`),
-    );
-    expect(screen.getByRole('link', {
-      name: `${entryId} 相关内容`,
-    })).toHaveAttribute(
-      'href',
-      `#review-diff-entry-${entryId}`,
-    );
+    // 紧凑差异默认落在首个有变更的分区(作品信息),行式渲染变更。
+    expect(screen.getByRole('tab', { name: /作品信息/u })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /条目/u })).toBeInTheDocument();
+    expect(screen.getByText('/displayName')).toBeInTheDocument();
   });
 });

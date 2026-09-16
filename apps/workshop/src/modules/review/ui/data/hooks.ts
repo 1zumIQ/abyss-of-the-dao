@@ -102,13 +102,18 @@ export function useReviewSubmissionSection(
   );
 }
 
-export function useReviewSubmissionEntry(submissionId: string, entryId: string) {
+export function useReviewSubmissionEntry(
+  submissionId: string,
+  entryId: string | null,
+) {
   return useSWR<
     Awaited<ReturnType<typeof getReviewSubmissionEntry>>,
     WorkshopDataError
   >(
-    workshopDataKeys.reviewSubmissionEntry(submissionId, entryId),
-    () => getReviewSubmissionEntry(submissionId, entryId),
+    entryId === null
+      ? null
+      : workshopDataKeys.reviewSubmissionEntry(submissionId, entryId),
+    () => getReviewSubmissionEntry(submissionId, entryId!),
   );
 }
 

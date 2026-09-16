@@ -11,16 +11,18 @@ export interface ReviewHeroProps {
   submission: ReviewSubmissionDetailTransportV2['submission'];
   summary?: string;
   tags?: ReviewSubmissionDetailTransportV2['tags'];
-  contentSummary: ReviewSubmissionDetailTransportV2['contentSummary'];
   decision: ReviewSubmissionDetailTransportV2['decision'];
 }
 
+/**
+ * 审核提交页头:与 package release 页的 c-pub-hero 同构。
+ * review-package / review-version 锚点供校验定位深链使用。
+ */
 export function ReviewHero({
+  decision,
   submission,
   summary,
   tags,
-  contentSummary,
-  decision,
 }: Readonly<ReviewHeroProps>) {
   const statusBadge = decision === null ? (
     <RegistryBadge tone="default">待审核</RegistryBadge>
@@ -39,10 +41,12 @@ export function ReviewHero({
         <div className="c-pub-hero__identity">
           <div className="c-pub-hero__badges">
             <PackageTypeBadge type={submission.packageType ?? 'mod'} />
-            <RegistryBadge tone="outline">v{submission.version}</RegistryBadge>
+            <span id="review-version">
+              <RegistryBadge tone="outline">v{submission.version}</RegistryBadge>
+            </span>
             {statusBadge}
           </div>
-          <p className="c-pub-hero__package-id">
+          <p className="c-pub-hero__package-id" id="review-package">
             作品编号：<code>{submission.packageId}</code>
           </p>
           <p className="c-pub-hero__package-id">
@@ -77,12 +81,6 @@ export function ReviewHero({
           <time dateTime={submission.submittedAt}>
             提交于 {formatWorkshopDate(submission.submittedAt)}
           </time>
-        ) : null}
-        <span>{contentSummary?.entryCount ?? 0} 项条目</span>
-        {(contentSummary?.assetCount ?? 0) > 0 ? <span>{contentSummary.assetCount} 个图片</span> : null}
-        {(contentSummary?.styleCount ?? 0) > 0 ? <span>{contentSummary.styleCount} 项样式</span> : null}
-        {(contentSummary?.openingPresetCount ?? 0) > 0 ? (
-          <span>{contentSummary.openingPresetCount} 项开局预设</span>
         ) : null}
       </div>
     </header>

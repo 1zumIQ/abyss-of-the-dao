@@ -42,7 +42,10 @@ export function RelationsPanel({
               ) : (
                 <dl>
                   {items.map((relation) => (
-                    <div key={`${relation.relation}:${relation.targetId}`}>
+                    <div
+                      id={`review-relation-${relation.relation}-${relation.targetId}`}
+                      key={`${relation.relation}:${relation.targetId}`}
+                    >
                       <dt>
                         <code>{relation.targetId}</code>
                       </dt>

@@ -1,3 +1,5 @@
+'use client';
+
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -6,7 +8,7 @@ export function ConsumerReleaseEntryButton({
   label, children, pending, onShow,
 }: Readonly<{
   label: string;
-  children: ReactNode;
+  children?: ReactNode;
   pending: boolean;
   onShow(): void;
 }>) {

@@ -17,12 +17,6 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     mutate: vi.fn(),
   },
-  diffState: {
-    data: undefined as unknown,
-    error: undefined as unknown,
-    isLoading: false,
-    mutate: vi.fn(),
-  },
   notFound: vi.fn(),
   publicationState: {
     data: undefined as unknown,
@@ -49,6 +43,9 @@ vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('@/modules/review/ui/display/PublicationStatus', () => ({
   PublicationStatus: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }));
+vi.mock('@/modules/review/ui/display/RelationsPanel', () => ({
+  RelationsPanel: () => <div>relations</div>,
+}));
 vi.mock('@/modules/review/ui/display/ResolutionEvidence', () => ({
   ResolutionEvidence: () => <div>resolution</div>,
 }));
@@ -58,14 +55,11 @@ vi.mock('@/modules/review/ui/display/ReviewDecision', () => ({
 vi.mock('@/modules/review/ui/display/ReviewDiffSummary', () => ({
   ReviewDiffSummary: () => <div>diff</div>,
 }));
-vi.mock('@/modules/review/ui/display/SubmissionContent', () => ({
-  SubmissionContent: () => <div>content</div>,
+vi.mock('@/modules/review/ui/display/ReviewHero', () => ({
+  ReviewHero: () => <header>hero</header>,
 }));
-vi.mock('@/modules/review/ui/display/SubmissionSummary', () => ({
-  SubmissionSummary: ({ children }: { children?: ReactNode }) => <>{children}</>,
-}));
-vi.mock('@/modules/review/ui/display/ValidationReport', () => ({
-  ValidationReport: () => <div>validation</div>,
+vi.mock('@/modules/review/ui/display/ReviewIndexNav', () => ({
+  ReviewIndexNav: () => <nav>index nav</nav>,
 }));
 vi.mock('@/modules/review/ui/review-notice', () => ({
   ReviewNotice: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -76,10 +70,36 @@ vi.mock('@/modules/review/ui/review-page', () => ({
 vi.mock('@/modules/shell/static-ui/StatePanel', () => ({
   StatePanel: () => <div>loading detail</div>,
 }));
+vi.mock('./ReviewAssetsSectionData', () => ({
+  ReviewAssetsSectionData: () => <section>assets</section>,
+}));
+vi.mock('./ReviewDiffData', () => ({
+  ReviewDiffData: () => <section>diff</section>,
+}));
+vi.mock('./ReviewEntriesSectionData', () => ({
+  ReviewEntriesSectionData: () => <section>entries</section>,
+}));
+vi.mock('./ReviewOpeningPresetsSectionData', () => ({
+  ReviewOpeningPresetsSectionData: () => <section>presets</section>,
+}));
+vi.mock('./ReviewReadmeSectionData', () => ({
+  ReviewReadmeSectionData: () => <section>readme</section>,
+}));
+vi.mock('./ReviewStylesSectionData', () => ({
+  ReviewStylesSectionData: () => <section>styles</section>,
+}));
+vi.mock('./ReviewValidationData', () => ({
+  ReviewValidationData: () => <section>validation</section>,
+}));
+vi.mock(import('./ReviewSubmissionModalData'), async (importOriginal) => ({
+  ...await importOriginal(),
+  ReviewSubmissionModalData: (
+    { target }: { target: unknown },
+  ) => <div>modal:{JSON.stringify(target) ?? 'null'}</div>,
+}));
 vi.mock('./hooks', () => ({
   useReviewPublication: () => mocks.publicationState,
   useReviewSubmission: () => mocks.detailState,
-  useReviewSubmissionDiff: () => mocks.diffState,
   useReviewSubmissionSection: () => mocks.sectionState,
 }));
 
@@ -90,6 +110,9 @@ function detail(id = submissionId) {
       packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
       displayName: 'Snow',
       version: '1.0.0',
+      owner: { kind: 'official' as const },
+      submittedAt: '2026-09-15T12:00:00.000Z',
+      packageType: 'mod' as const,
     },
     decision: null,
     mutationToken,
@@ -99,18 +122,33 @@ function detail(id = submissionId) {
       styles: [],
       relations: { dependency: [], conflict: [] },
     },
-    validation: {},
+    validation: { findingCount: 0 },
     resolution: {},
-    diff: {},
-    contentSummary: {},
+    diff: {
+      isInitialRelease: true,
+      currentPackage: {},
+      baselinePackage: null,
+      summary: {
+        packageFieldChanges: 0,
+        relationChanges: 0,
+        entryChanges: 0,
+        assetChanges: 0,
+        textFileChanges: 0,
+      },
+    },
+    contentSummary: {
+      dependencyCount: 0,
+      conflictCount: 0,
+      entryCount: 1,
+      styleCount: 1,
+      assetCount: 1,
+      hasReadme: true,
+      openingPresetCount: 1,
+    },
   };
 }
 
 beforeEach(() => {
-  mocks.diffState.mutate.mockReset();
-  mocks.diffState.data = undefined;
-  mocks.diffState.error = undefined;
-  mocks.diffState.isLoading = false;
   mocks.detailState.mutate.mockReset();
   mocks.detailState.data = detail();
   mocks.detailState.error = undefined;
@@ -125,14 +163,23 @@ beforeEach(() => {
   mocks.publicationState.isLoading = false;
 });
 
-describe('ReviewSubmissionData section loading', () => {
-  it('keeps the decision draft mounted while a newly selected section loads', () => {
+describe('ReviewSubmissionData', () => {
+  it('renders the flat sections and the decision form together, keeping the draft across busy re-renders', () => {
     const view = render(
       <ReviewSubmissionData
         initialSectionQuery={null}
         submissionId={submissionId}
       />,
     );
+
+    expect(screen.getByText('validation')).toBeInTheDocument();
+    expect(screen.getByText('diff')).toBeInTheDocument();
+    expect(screen.getByText('entries')).toBeInTheDocument();
+    expect(screen.getByText('readme')).toBeInTheDocument();
+    expect(screen.getByText('styles')).toBeInTheDocument();
+    expect(screen.getByText('presets')).toBeInTheDocument();
+    expect(screen.getByText('modal:null')).toBeInTheDocument();
+
     const reason = screen.getByRole('textbox', { name: '整版驳回原因' });
     fireEvent.change(reason, { target: { value: '保留这份未提交原因' } });
 
@@ -145,55 +192,29 @@ describe('ReviewSubmissionData section loading', () => {
     );
     expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
       .toHaveValue('保留这份未提交原因');
+  });
 
-    mocks.detailState.isLoading = false;
-    mocks.sectionState.isLoading = true;
-    view.rerender(
+  it('opens the detail modal from deep-linked section queries and keeps list queries flat', () => {
+    const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a09';
+    const view = render(
       <ReviewSubmissionData
-        initialSectionQuery={{ kind: 'package' }}
+        initialSectionQuery={{ kind: 'entry', entryId }}
         submissionId={submissionId}
       />,
     );
 
-    expect(screen.getByText('正在读取所选审核区段…')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
-      .toHaveValue('保留这份未提交原因');
+    expect(screen.getByText(
+      `modal:${JSON.stringify({ kind: 'entry', entryId })}`,
+    )).toBeInTheDocument();
 
-    mocks.sectionState.error = new Error('section unavailable');
-    mocks.sectionState.isLoading = false;
     view.rerender(
       <ReviewSubmissionData
-        initialSectionQuery={{ kind: 'package' }}
+        initialSectionQuery={{ kind: 'readme' }}
         submissionId={submissionId}
       />,
     );
-
-    expect(screen.getByText('所选审核区段暂时不可用')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
-      .toHaveValue('保留这份未提交原因');
-    fireEvent.click(screen.getByRole('button', {
-      name: '重新读取所选审核区段',
-    }));
-    expect(mocks.sectionState.mutate).toHaveBeenCalledTimes(1);
-
-    mocks.sectionState.data = {
-      kind: 'package',
-      package: {},
-      summary: {},
-    };
-    mocks.sectionState.error = undefined;
-    mocks.sectionState.isLoading = false;
-    view.rerender(
-      <ReviewSubmissionData
-        initialSectionQuery={{ kind: 'package' }}
-        submissionId={submissionId}
-      />,
-    );
-
-    expect(screen.queryByText('正在读取所选审核区段…'))
-      .not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: '整版驳回原因' }))
-      .toHaveValue('保留这份未提交原因');
+    expect(screen.getByText('modal:null')).toBeInTheDocument();
+    expect(screen.getByText('readme')).toBeInTheDocument();
 
     mocks.detailState.data = detail(nextSubmissionId);
     view.rerender(
