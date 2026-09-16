@@ -17,6 +17,12 @@ import {
   workshopPackageTagIdSchema,
   type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
+import {
+  DEFAULT_PUBLIC_DIRECTORY_SORT,
+  needsCompleteDirectory,
+  publicDirectorySorts,
+  type PublicDirectorySort,
+} from '@/modules/registry/domain/directory-sort';
 import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
 
 const QUERY_URL_OPTIONS = Object.freeze({
@@ -130,4 +136,26 @@ export function useDirectoryQueryState(): {
     setTag,
     setCursor,
   };
+}
+
+/**
+ * 目录排序同样是客户端展示状态,默认随机,因此首次进入不会永远最新优先。
+ * 切到需要完整目录的排序时丢弃游标:只对当前游标之后的残页排名会把页内最高
+ * 误读成目录最高。
+ */
+export function useDirectorySortState(): {
+  sort: PublicDirectorySort;
+  setSort: (sort: PublicDirectorySort) => void;
+} {
+  const [sort, setSortState] = useQueryState(
+    'sort',
+    parseAsStringLiteral(publicDirectorySorts).withDefault(DEFAULT_PUBLIC_DIRECTORY_SORT),
+  );
+  const { clearCursor } = useRegistryCursorState();
+  const setSort = useCallback((next: PublicDirectorySort) => {
+    if (needsCompleteDirectory(next)) clearCursor();
+    void setSortState(next);
+  }, [clearCursor, setSortState]);
+
+  return { sort, setSort };
 }

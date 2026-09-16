@@ -940,9 +940,9 @@
 .c-directory-sort { margin-inline-start: auto; }
 
 @media (width > 40rem) {
+  /* 宽度由 --sort-control-count 推导,增减排序项不需要再改尺寸。 */
   .c-icon-segment.c-directory-sort--desktop {
     --sort-control-height: 2.25rem;
-    width: 8rem;
     max-width: 100%;
   }
 }
