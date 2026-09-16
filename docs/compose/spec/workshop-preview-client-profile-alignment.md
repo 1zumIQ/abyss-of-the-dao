@@ -1,14 +1,41 @@
 ---
 feature: workshop-preview-client-profile-alignment
-status: in-progress
+status: delivered
 updated: 2026-09-17
 branch: ui
-commits:
+commits: 566f0864187490e779e041a8f7e655ff6d37c780..c3849ae03
 ---
 
 # Workshop 预览客户端预算与宿主协议对齐
 
 ## Report
+
+**What was built** — 预览的客户端画像不再是一组独立魔数：闭包的 release 数与 entries 数直接取自
+`WORKSHOP_TAVERN_PROTOCOL_LIMITS`（768 / 10,240，与酒馆宿主协议同额，宿主把安装集合、应用计划
+的 source/target、已选组件与计划逻辑条目封在同一组数字上），字节预算 64 MiB，单文档 entries 上限
+（4,096）与整机闭包上限分离；视图模型维度全部由该闭包与本地快照条目上限推导，纯展示维度改为截断。
+闭包的每一处守卫改为调用 registry 侧唯一的三维评估，闭包内不再保留第二份上限表。
+
+**真实超限现在说人话** — worker 与客户端拉取计划两条路径都把"撞到哪个维度、实测多少、上限多少"
+带进失败诊断，浮动提示显示「内容过多：<维度> 已达 N（上限 M）」且不再可重试，复制诊断里带机器可读的
+`预算 / 上限 / 本次检测到`。达到预算 75% 时按 worker 会话记录一次水位埋点（净化信封 + 有界
+`counters`，隐私闸门改为保留声明 severity，因此既有 4xx 失败改为 `warning` 上报），差异视图的条目行
+复用检查器已有的分页控件按页渲染。
+
+**Verification** — `pnpm validate:module-boundaries` PASS（4048 sources）；workshop `tsc`（project /
+test / cloudflare / workers-test 四套配置）PASS；workshop `eslint src --max-warnings=0` PASS；
+workshop unit 590 文件 / 5125 测试 PASS；workflow 8/9 PASS；workers 7/41 PASS；`packages/catalog`
+tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944 测试 PASS；两次提交的 pre-commit
+`pnpm check:affected` 均 42/42 PASS。Rust resolver 与浏览器 e2e 未在本机运行。
+
+**Journey log** — 1) 先把 768/10,240 当成客户端数字实现，随后发现宿主协议 `packages` 上限才是
+真实闸门（预览可过但写入必失败），于是把两个上限一起抬并让客户端从协议常量推导。2) 审查指出
+`graphEdges`/`graphUnresolvedRelations` 是两侧并集：改乘 2 之后这两条断言（以及 `graphNodes` 的
+两侧重复断言）变得可证明不可达，按"只为未被其他断言界定的维度保留断言"的规则删除。3) 审查还指出
+客户端拉取计划的超限路径仍在邀请重试：读错误改由端口契约方拥有并携带维度与数值，该路径才与 worker
+路径文案一致。4) 视口无关的差异视图分页选择复用检查器控件而不是引入虚拟化依赖，两条路径共用同一个
+基准页容量。5) 迁移期两个 worker 测试原本依赖旧上限（128 个包），改为依赖推导值；其中"意图超限回滚"
+一条因新上限需要约 1537 个包且夹具语义不允许，合并进"替换卡超限回滚"测试并保留其后续变更仍生效的断言。
 
 ## [S1] Problem
 
@@ -73,23 +100,26 @@ commits:
 
 `local-preview/ui/view-model/profile.ts` 不再声明独立数字，改为推导（括号内是结构依据）：
 
-- `graphNodes = releases + packages`（节点 = 包 + 卡清单声明的已选组件，而宿主把已选
-  组件同额封在 `packages`）。
+- `graphNodes = releases × 2`（节点 = 包 + 卡清单声明的已选组件；宿主把已选组件同额封在
+  `packages`，因此两侧都受该上限约束。本地卡识别出的包不受宿主约束，此时先撞这一维，报出的
+  维度是图而不是闭包——文案与处置相同，spec 不再声称它一定是闭包上限）。
 - `packageSelections = releases × 2`（actual ∪ proposed ∪ intents ≤ 两侧各一份）。
 - `diffNodeItems = graphNodes × 2`（差异覆盖 actual ∪ proposed 两侧节点）。
-- `diffEntryItems = entries × 2`（包条目 + 卡侧条目，卡侧受本地快照输入上限 4,096 约束）。
+- `diffEntryItems = entries + 本地快照 `localEntries` 上限`（包条目 ≤ 闭包条目，卡侧开关受本地
+  快照输入上限约束，两个来源分别有据）。
 - `graphRelationFactsPerSide = entries`（关系声明是逐条记录载荷，与条目共用预算——这是共享
   预算，不是可证明的上界：release 内的依赖/冲突 map 没有条数上限）。
 - `graphEdges = graphUnresolvedRelations = entries × 2`（图的两侧各自累积，并集可达单侧预算的
   两倍）。
 - `diagnostics = 诊断码全集大小`（由三个码表推导，跟随码表增长，永不成为新的魔数）。
 
-删除以下断言（保留 schema 边界，值改为上述推导值）：`minimumConflictNodeIds`（= `graphNodes`
-的子集）、`minimumConflictEdgeIds`、`minimumConflictUnresolvedRelationIds`、`diagnostics`
-（诊断码是闭集，上界即全集大小）；`diagnosticExplanations` 由断言改为截断（与
-`diagnosticDetails` 一致，省略计数由既有生成器给出）。`graphUnresolvedRelations` 断言保留：
-它是两侧未解析关系的并集，可以在任一单侧的 facts 预算之内先到顶，不属于可证明不可达的维度。
-闭包自身的 release 数断言由同一个 Worker 协议 `documents` 上限兜底（同值），保留为纵深防御。
+规则：只为"取值没有被另一个断言先行界定"的维度保留断言，它负责在 wire 解码失败之前给出带
+名字的失败。据此删除：`minimumConflictNodeIds`（= `graphNodes` 的子集）、
+`minimumConflictEdgeIds`、`minimumConflictUnresolvedRelationIds`、`diagnostics`（诊断码是闭集，
+上界即全集大小）、`graphEdges` 与 `graphUnresolvedRelations`（在 union 预算 ×2 生效后，它们被
+逐侧的 facts 断言界定）、以及 `graphNodes` 在 actual/proposed 两侧的重复断言（`diff.nodes`
+已是并集，`assertDiffCoversState` 维持该不变量）。`diagnosticExplanations` 由断言改为截断
+（与 `diagnosticDetails` 一致，省略计数由既有生成器给出）。
 
 ### 75% 水位与埋点
 
@@ -138,9 +168,9 @@ registry wire 文档与本地配置预览架构文档同步记录新数值、单
 
 ## [S3] Out of Scope
 
-- `inspectRegistryPreviewClosureBudgetsV1` 保留为 publisher 侧的"原始输入度量"助手（当前无生产
-  调用者）：删掉它会一并删掉唯一一处廉价的逐维边界单测，而它的测量输入是闭包用不到的未解码
-  bytes。
+- 逐维上界的廉价边界测试留在共享谓词（`snapshot-budgets.test.ts`）上；publisher 侧"未解码
+  原始输入度量"助手（`inspectRegistryPreviewClosureBudgetsV1`）已随本次改动删除，未实现的门禁
+  需要时再按同一谓词重建。
 
 - 不实现 ADR 声称但从未落地的"发布门禁按 client profile 校验"（需要真实安装规模分布，
   属于独立决策）。
@@ -151,10 +181,10 @@ registry wire 文档与本地配置预览架构文档同步记录新数值、单
 
 ## Tasks
 
-- [ ] T1: 对齐宿主协议上限 — acceptance: `packages`=768、`entries`=10240 被安装集合/应用计划/组件选择共享，`artifacts` 字段移除且协议测试通过 (covers: S2)
-- [ ] T2: 分离单文档与闭包上限，闭包上限从协议推导、字节上限 64 MiB — acceptance: 单文档 4,096 条仍被接受、闭包 4,096 条不再触发上限、闭包跨文档 10,240 条被接受、10,241 条被拒 (covers: S2)
-- [ ] T3: 视图模型 profile 推导化 — acceptance: profile 值等于推导公式；不可达断言删除后 `diagnostics`/`minimumConflict*` 不再抛错；`diagnosticExplanations` 超限截断而非失败 (covers: S2; depends: T2)
-- [ ] T4: 75% 水位与埋点 — acceptance: 用量 ≥75% 时闭包结果携带 warningBudgets；provider 每会话每预算上报一次，载荷只含预算名与整数 (covers: S2; depends: T2)
-- [ ] T5: 超限文案与诊断 — acceptance: 超限失败显示「内容过多」+ 预算名/实测/上限，`retryable=false`，复制诊断含同组数值 (covers: S2; depends: T2)
-- [ ] T6: 差异视图条目分页 — acceptance: 差异项条目行按页渲染，共享分页控件同时服务于检查器与差异视图 (covers: S2)
-- [ ] T7: 文档更新 — acceptance: ADR 固定资源预算节与 registry wire 文档记录新数值与单一来源 (covers: S2)
+- [x] T1: 对齐宿主协议上限 — acceptance: `packages`=768、`entries`=10240 被安装集合/应用计划/组件选择共享，`artifacts` 字段移除且协议测试通过 (covers: S2)
+- [x] T2: 分离单文档与闭包上限，闭包上限从协议推导、字节上限 64 MiB — acceptance: 单文档 4,096 条仍被接受、闭包 4,096 条不再触发上限、闭包跨文档 10,240 条被接受、10,241 条被拒 (covers: S2)
+- [x] T3: 视图模型 profile 推导化 — acceptance: profile 值等于推导公式；不可达断言删除后 `diagnostics`/`minimumConflict*` 不再抛错；`diagnosticExplanations` 超限截断而非失败 (covers: S2; depends: T2)
+- [x] T4: 75% 水位与埋点 — acceptance: 用量 ≥75% 时闭包结果携带 warningBudgets；provider 每会话每预算上报一次，载荷只含预算名与整数 (covers: S2; depends: T2)
+- [x] T5: 超限文案与诊断 — acceptance: 超限失败显示「内容过多」+ 预算名/实测/上限，`retryable=false`，复制诊断含同组数值；worker 与客户端拉取计划两条路径一致 (covers: S2; depends: T2)
+- [x] T6: 差异视图条目分页 — acceptance: 差异项条目行按页渲染，共享分页控件同时服务于检查器与差异视图 (covers: S2)
+- [x] T7: 文档更新 — acceptance: ADR 固定资源预算节与 registry wire 文档记录新数值与单一来源 (covers: S2)
