@@ -98,11 +98,6 @@ export type WorkshopPreviewReleaseDocumentFetchResourceV1 =
   ReleaseDocumentFetchPlan['resources'][number];
 
 /**
- * Public CDN I/O invoked only from a Worker-issued, one-use authenticated
- * plan. Implementations must omit credentials, reject redirects, and honor
- * the supplied signal and byte lengths.
- */
-/**
  * A closure read that the port refused before fetching. A budget violation
  * carries the dimension and the numbers it measured, so the failure can name
  * what is too large instead of inviting another attempt.
@@ -120,6 +115,11 @@ export class WorkshopPreviewReleaseDocumentReadError extends Error {
   }
 }
 
+/**
+ * Public CDN I/O invoked only from a Worker-issued, one-use authenticated
+ * plan. Implementations must omit credentials, reject redirects, and honor
+ * the supplied signal and byte lengths.
+ */
 export type WorkshopPreviewRegistryResourceBytesPort = Readonly<{
   fetchReleaseDocuments(
     resources: readonly WorkshopPreviewReleaseDocumentFetchResourceV1[],

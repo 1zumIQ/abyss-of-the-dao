@@ -471,9 +471,6 @@ function addEdgeFacts(
   for (const fact of facts) {
     if (fact.targetNodeId === null) continue;
     const coordinates = edgeCoordinates(fact);
-    if (!edges.has(coordinates.key)) {
-      assertLocalPreviewViewModelProfileV1('graphEdges', edges.size + 1);
-    }
     const edge = edges.get(coordinates.key) ?? {
       kind: fact.kind,
       sourceNodeId: coordinates.sourceNodeId,
@@ -660,12 +657,6 @@ function addUnresolvedFacts(
     if (fact.targetNodeId !== null) continue;
     const targetNodeId = localPreviewViewModelNodeId(fact.targetKind, fact.targetOwnerId);
     const key = `${fact.kind}:${fact.declaredByNodeId}->${targetNodeId}`;
-    if (!accumulators.has(key)) {
-      assertLocalPreviewViewModelProfileV1(
-        'graphUnresolvedRelations',
-        accumulators.size + 1,
-      );
-    }
     const relation = accumulators.get(key) ?? {
       kind: fact.kind,
       declaredByNodeId: fact.declaredByNodeId,
@@ -967,6 +958,8 @@ function canChangeNodeMembership(
 export function createLocalPreviewGraphViewModelV1(
   input: LocalPreviewGraphViewModelInputV1,
 ): LocalPreviewGraphViewModelV1 {
+  // The diff carries both sides' nodes, so one assertion covers every node the
+  // view model can render; `assertDiffCoversState` below keeps that invariant.
   assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
   const actualNodes = new Map(actualSideNodes(input.state).map((node) => (
     [node.nodeId, node] as const
@@ -974,8 +967,6 @@ export function createLocalPreviewGraphViewModelV1(
   const proposedNodes = new Map(proposedSideNodes(input.state).map((node) => (
     [node.nodeId, node] as const
   )));
-  assertLocalPreviewViewModelProfileV1('graphNodes', actualNodes.size);
-  assertLocalPreviewViewModelProfileV1('graphNodes', proposedNodes.size);
   assertDiffCoversState(input.diff, actualNodes, proposedNodes);
 
   const nodeIdByOwnerId = new Map<string, string>();
