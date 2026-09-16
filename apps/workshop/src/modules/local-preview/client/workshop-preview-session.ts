@@ -8,6 +8,9 @@ import type {
 
 import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@/modules/local-preview/domain/bounded-json';
 import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';
+import type {
+  LocalPreviewClosureBudgetNameV1,
+} from '@/modules/local-preview/domain';
 import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import {
@@ -99,6 +102,24 @@ export type WorkshopPreviewReleaseDocumentFetchResourceV1 =
  * plan. Implementations must omit credentials, reject redirects, and honor
  * the supplied signal and byte lengths.
  */
+/**
+ * A closure read that the port refused before fetching. A budget violation
+ * carries the dimension and the numbers it measured, so the failure can name
+ * what is too large instead of inviting another attempt.
+ */
+export class WorkshopPreviewReleaseDocumentReadError extends Error {
+  constructor(
+    readonly profileViolation?: Readonly<{
+      budget: LocalPreviewClosureBudgetNameV1;
+      actual: number;
+      limit: number;
+    }>,
+  ) {
+    super('Workshop preview ReleaseDocument could not be read safely');
+    this.name = 'WorkshopPreviewReleaseDocumentReadError';
+  }
+}
+
 export type WorkshopPreviewRegistryResourceBytesPort = Readonly<{
   fetchReleaseDocuments(
     resources: readonly WorkshopPreviewReleaseDocumentFetchResourceV1[],
@@ -838,13 +859,23 @@ export class WorkshopPreviewSession {
           controller.abort();
         }
         this.#resourceAbortController = null;
+        // A closure budget that stopped the read keeps its dimension and
+        // numbers, so the failure names what is too large instead of asking
+        // for a retry that cannot succeed.
+        const profileViolation = cause instanceof WorkshopPreviewReleaseDocumentReadError
+          ? cause.profileViolation
+          : undefined;
         this.#setState(incompleteState(
           this.#state,
           workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
         ));
         throw new WorkshopPreviewWorkerActionError(
           { ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-            diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' } },
+            diagnostic: {
+              stage: 'release-document-load',
+              code: 'RELEASE_DOCUMENT_LOAD_FAILED',
+              ...(profileViolation === undefined ? {} : { profileViolation }),
+            } },
           { cause },
         );
       }

@@ -647,6 +647,8 @@ class WorkshopPreviewReactStore {
         }
         try {
           this.#session = session;
+          // The water level is per worker session, not per mounted provider.
+          this.#reportedProfileWatermarks.clear();
           this.#unsubscribeSession = session.subscribe(() => {
             const { changed, changedPackageIds } = this.#syncSnapshot();
             if (!this.#isSessionWritable(session)) {

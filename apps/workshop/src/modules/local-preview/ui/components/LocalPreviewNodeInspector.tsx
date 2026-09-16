@@ -295,11 +295,13 @@ export function LocalPreviewNodeInspector({
     try {
       const applied = await operation();
       if (applied) setDetailSelection(null);
+      // The notice above carries the cause and whether a retry can help, so
+      // this line never promises one.
       setMessage(applied
         ? successMessage
-        : '调整没有生效，请重试。');
+        : '调整没有生效，请查看预览提示。');
     } catch {
-      setMessage('调整没有生效，请重试。');
+      setMessage('调整没有生效，请查看预览提示。');
     } finally {
       setPendingOperation(null);
     }

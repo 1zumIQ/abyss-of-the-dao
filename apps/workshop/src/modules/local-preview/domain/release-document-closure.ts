@@ -4,7 +4,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryClientProfileLimitExceededError,
+  assertRegistryPreviewClosureBudgetUsageV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryAvailablePackageV3,
   type RegistryIndex,
@@ -166,21 +166,6 @@ function requireVerifiedPinnedIndex(input: unknown): RegistryIndex {
   }
 }
 
-function assertClientProfileLimit(
-  budget: 'previewReleases' | 'previewReleaseDocumentBytes' | 'previewEntries',
-  actual: number,
-): void {
-  const limits = {
-    previewReleases: REGISTRY_PREVIEW_MAX_RELEASES,
-    previewReleaseDocumentBytes: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-    previewEntries: REGISTRY_PREVIEW_MAX_ENTRIES,
-  } as const;
-  const limit = limits[budget];
-  if (actual > limit) {
-    throw new RegistryClientProfileLimitExceededError(budget, actual, limit);
-  }
-}
-
 function resolveSelections(
   index: RegistryIndex,
   selections: readonly ExactPackageReleaseSelectionV1[],
@@ -188,7 +173,11 @@ function resolveSelections(
   hydratable: readonly HydratableSelection[];
   withdrawn: readonly WithdrawnReleaseDocumentGapV1[];
 }> {
-  assertClientProfileLimit('previewReleases', selections.length);
+  assertRegistryPreviewClosureBudgetUsageV1({
+    releases: selections.length,
+    entries: 0,
+    releaseDocumentBytes: 0,
+  });
 
   const selectedByPackageId = new Map<string, ExactPackageReleaseSelectionV1>();
   for (const selection of selections) {
@@ -236,6 +225,7 @@ function resolveSelections(
 function snapshotDocumentInputs(
   inputs: readonly ExactReleaseDocumentBytesV1[],
   expectedKeys: ReadonlySet<string>,
+  releaseCount: number,
 ): ReadonlyMap<string, StableReleaseDocumentBytes> {
   if (inputs.length > REGISTRY_PREVIEW_MAX_RELEASES) fail('unexpected-document');
 
@@ -251,7 +241,11 @@ function snapshotDocumentInputs(
     }
 
     totalBytes += input.bytes.byteLength;
-    assertClientProfileLimit('previewReleaseDocumentBytes', totalBytes);
+    assertRegistryPreviewClosureBudgetUsageV1({
+      releases: releaseCount,
+      entries: 0,
+      releaseDocumentBytes: totalBytes,
+    });
     inputsByRelease.set(key, Object.freeze({
       packageId: input.packageId,
       version: input.version,
@@ -284,7 +278,11 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
   const expectedKeys = new Set(resolved.hydratable.map(({ packageId, version }) => (
     createReleaseKey(packageId, version)
   )));
-  const documentsByRelease = snapshotDocumentInputs(input.documents, expectedKeys);
+  const documentsByRelease = snapshotDocumentInputs(
+    input.documents,
+    expectedKeys,
+    input.selections.length,
+  );
 
   const hydrated: HydratedReleaseDocumentV1[] = [];
   let releaseDocumentBytes = 0;
@@ -308,12 +306,12 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
     }
 
     releaseDocumentBytes += verified.identity.byteLength;
-    assertClientProfileLimit(
-      'previewReleaseDocumentBytes',
-      releaseDocumentBytes,
-    );
     entries += Object.keys(verified.wire.entries).length;
-    assertClientProfileLimit('previewEntries', entries);
+    assertRegistryPreviewClosureBudgetUsageV1({
+      releases: input.selections.length,
+      entries,
+      releaseDocumentBytes,
+    });
     const canonicalIdentity = verified.identity;
     hydrated.push(Object.freeze({
       packageId: selection.packageId,
@@ -357,7 +355,11 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
   sources: readonly HydratedReleaseDocumentClosureV1[];
   selections: readonly ExactPackageReleaseSelectionV1[];
 }>): HydratedReleaseDocumentClosureV1 {
-  assertClientProfileLimit('previewReleases', input.selections.length);
+  assertRegistryPreviewClosureBudgetUsageV1({
+    releases: input.selections.length,
+    entries: 0,
+    releaseDocumentBytes: 0,
+  });
   const registryIdentity = input.sources[0]?.registryIndexIdentity;
   if (registryIdentity === undefined) {
     if (input.selections.length !== 0) fail('missing-document');
@@ -419,12 +421,12 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
     if ((release === undefined) === (gap === undefined)) fail('missing-document');
     if (release !== undefined) {
       releaseDocumentBytes += release.canonicalBytes.byteLength;
-      assertClientProfileLimit(
-        'previewReleaseDocumentBytes',
-        releaseDocumentBytes,
-      );
       entries += Object.keys(release.document.entries).length;
-      assertClientProfileLimit('previewEntries', entries);
+      assertRegistryPreviewClosureBudgetUsageV1({
+        releases: stableSelections.length,
+        entries,
+        releaseDocumentBytes,
+      });
       selectedReleases.push(release);
     } else {
       selectedWithdrawn.push(gap!);
