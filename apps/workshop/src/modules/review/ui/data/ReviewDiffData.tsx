@@ -11,7 +11,9 @@ import type {
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
-import { ReviewDiff } from '@/modules/review/ui/display/ReviewDiff';
+import {
+  ReviewDiffCompact,
+} from '@/modules/review/ui/client/ReviewDiffCompact';
 import {
   ReviewDiffSummary,
 } from '@/modules/review/ui/display/ReviewDiffSummary';
@@ -25,7 +27,7 @@ import { useReviewSubmissionDiff } from './hooks';
 
 function metadataMatches(
   metadata: ReviewDiffMetadataTransportV1,
-  diff: Parameters<typeof ReviewDiff>[0]['diff'],
+  diff: Parameters<typeof ReviewDiffCompact>[0]['diff'],
 ): boolean {
   return metadata.isInitialRelease === diff.isInitialRelease
     && metadata.currentPackage.id === diff.currentPackage.id
@@ -37,6 +39,10 @@ function metadataMatches(
     );
 }
 
+/**
+ * 版本差异:默认仅摘要,展开后按需拉取完整差异,以与作者端
+ * VersionSubmissionWorkspace 相同的 tab 化紧凑组件渲染。
+ */
 export function ReviewDiffData({
   metadata,
   submissionId,
@@ -80,7 +86,18 @@ export function ReviewDiffData({
         legend="过期审核差异；交互已暂停"
         onRetry={state.mutate}
       >
-        <ReviewDiff diff={state.data} submissionId={submissionId} />
+        <section
+          aria-labelledby="review-diff-title"
+          className="c-panel c-review-section"
+          id="review-section-diff"
+        >
+          <div className="c-panel__head c-review-section__head">
+            <h2 className="c-panel__title" id="review-diff-title">版本差异</h2>
+          </div>
+          <div className="c-panel__body c-review-section__body">
+            <ReviewDiffCompact diff={state.data} />
+          </div>
+        </section>
       </WorkshopStaleData>
     );
   }

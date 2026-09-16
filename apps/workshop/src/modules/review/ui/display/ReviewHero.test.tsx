@@ -16,20 +16,9 @@ describe('ReviewHero', () => {
     submittedAt: '2026-09-15T12:00:00.000Z',
   };
 
-  const contentSummary = {
-    dependencyCount: 1,
-    conflictCount: 0,
-    entryCount: 5,
-    styleCount: 2,
-    assetCount: 3,
-    hasReadme: true,
-    openingPresetCount: 1,
-  };
-
-  it('renders submission header, badges, summary, tags and jump to decision action', () => {
+  it('renders submission identity, badges, summary and tags without duplicated counts', () => {
     render(
       <ReviewHero
-        contentSummary={contentSummary}
         decision={null}
         submission={submission}
         summary="这是一个精彩的雪原故事模组。"
@@ -51,16 +40,17 @@ describe('ReviewHero', () => {
     expect(jumpLink).toHaveAttribute('href', '#review-section-decision');
 
     expect(screen.getByText(/pub_v1_author/u)).toBeInTheDocument();
-    expect(screen.getByText(/5 项条目/u)).toBeInTheDocument();
-    expect(screen.getByText(/3 个图片/u)).toBeInTheDocument();
-    expect(screen.getByText(/2 项样式/u)).toBeInTheDocument();
-    expect(screen.getByText(/1 项开局预设/u)).toBeInTheDocument();
+    // 内容构成计数已由 ReviewIndexNav 承载,hero 不再重复。
+    expect(screen.queryByText(/项条目/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前往审核决定' })).toHaveAttribute(
+      'href',
+      '#review-section-decision',
+    );
   });
 
   it('reflects approved or rejected decision outcomes in badges', () => {
     const { rerender } = render(
       <ReviewHero
-        contentSummary={contentSummary}
         decision={{
           reviewer: { role: 'moderator', label: '审核员' },
           outcome: 'approved',
@@ -79,7 +69,6 @@ describe('ReviewHero', () => {
 
     rerender(
       <ReviewHero
-        contentSummary={contentSummary}
         decision={{
           reviewer: { role: 'moderator', label: '审核员' },
           outcome: 'rejected',

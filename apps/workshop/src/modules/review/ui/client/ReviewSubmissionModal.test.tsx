@@ -1,0 +1,197 @@
+/** @vitest-environment jsdom */
+
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import type {
+  ReviewSubmissionEntryRawTransportV1,
+} from '@/modules/review/domain';
+
+import {
+  ReviewSubmissionModal,
+  type ReviewSubmissionModalDetail,
+} from './ReviewSubmissionModal';
+
+// 完整世界书实体(契约必填字段齐全),与 entries.test.ts 的 fixture 同构。
+const worldbookRaw: ReviewSubmissionEntryRawTransportV1 = {
+  entryId: 'entry_worldbook_1',
+  type: 'worldbook',
+  content: {
+    displayName: '雪原世界书',
+    worldbook: {
+      id: 12,
+      keys: ['雪原'],
+      secondary_keys: [],
+      comment: '',
+      content: '正文内容',
+      constant: false,
+      selective: false,
+      insertion_order: 10,
+      enabled: true,
+      position: 'before_char',
+      use_regex: true,
+      extensions: {
+        position: 0,
+        exclude_recursion: true,
+        display_index: 0,
+        probability: 100,
+        useProbability: false,
+        depth: 4,
+        selectiveLogic: 0,
+        outlet_name: '',
+        group: '',
+        group_override: false,
+        group_weight: 100,
+        prevent_recursion: true,
+        delay_until_recursion: false,
+        scan_depth: null,
+        match_whole_words: null,
+        use_group_scoring: false,
+        case_sensitive: null,
+        automation_id: '',
+        role: 0,
+        vectorized: false,
+        sticky: null,
+        cooldown: null,
+        delay: null,
+        match_persona_description: false,
+        match_character_description: false,
+        match_character_personality: false,
+        match_character_depth_prompt: false,
+        match_scenario: false,
+        match_creator_notes: false,
+        triggers: [],
+        ignore_budget: false,
+      },
+    },
+    images: [],
+  },
+};
+
+const regexRaw: ReviewSubmissionEntryRawTransportV1 = {
+  entryId: 'entry_regex_1',
+  type: 'regex',
+  content: {
+    id: '01890d57-0000-4000-8000-000000000001',
+    scriptName: '修饰脚本',
+    disabled: false,
+    runOnEdit: false,
+    findRegex: '/a/g',
+    trimStrings: [],
+    replaceString: 'b',
+    placement: [1],
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+    markdownOnly: true,
+    promptOnly: false,
+  },
+};
+
+const invalidRaw: ReviewSubmissionEntryRawTransportV1 = {
+  entryId: 'entry_invalid_1',
+  type: 'worldbook',
+  content: { unexpected: 'shape' },
+};
+
+describe('ReviewSubmissionModal', () => {
+  it('renders a worldbook entry as the shared media modal with recursion badges', () => {
+    render(
+      <ReviewSubmissionModal
+        assetPreviewById={new Map()}
+        detail={{
+          kind: 'entry',
+          entryId: worldbookRaw.entryId,
+          raw: worldbookRaw,
+        } satisfies ReviewSubmissionModalDetail}
+        failed={false}
+        onClose={() => {}}
+        onRetry={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        title="雪原世界书"
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: '雪原世界书' })).toBeInTheDocument();
+    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+    expect(screen.getByText('正文内容')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '打开完整条目 JSON' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/entries/entry_worldbook_1'),
+    );
+  });
+
+  it('renders a regex entry as a structured source modal', () => {
+    render(
+      <ReviewSubmissionModal
+        assetPreviewById={new Map()}
+        detail={{
+          kind: 'entry',
+          entryId: regexRaw.entryId,
+          raw: regexRaw,
+        } satisfies ReviewSubmissionModalDetail}
+        failed={false}
+        onClose={() => {}}
+        onRetry={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        title="修饰脚本"
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: '修饰脚本' })).toBeInTheDocument();
+    expect(screen.getByText('查找正则')).toBeInTheDocument();
+    expect(screen.getByText('/a/g')).toBeInTheDocument();
+  });
+
+  it('falls back to the read-only entry view when the content does not match the schema', () => {
+    render(
+      <ReviewSubmissionModal
+        assetPreviewById={new Map()}
+        detail={{
+          kind: 'entry',
+          entryId: invalidRaw.entryId,
+          raw: invalidRaw,
+        } satisfies ReviewSubmissionModalDetail}
+        failed={false}
+        onClose={() => {}}
+        onRetry={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        title="entry_invalid_1"
+      />,
+    );
+
+    expect(
+      screen.getByText('条目内容不符合当前结构,仅显示原始 JSON。'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a loading and a failure state without losing the dialog shell', () => {
+    const { rerender } = render(
+      <ReviewSubmissionModal
+        assetPreviewById={new Map()}
+        detail={null}
+        failed={false}
+        onClose={() => {}}
+        onRetry={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        title="entry_worldbook_1"
+      />,
+    );
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('正在读取详情…');
+
+    rerender(
+      <ReviewSubmissionModal
+        assetPreviewById={new Map()}
+        detail={null}
+        failed
+        onClose={() => {}}
+        onRetry={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        title="entry_worldbook_1"
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '重新读取' })).toBeInTheDocument();
+  });
+});

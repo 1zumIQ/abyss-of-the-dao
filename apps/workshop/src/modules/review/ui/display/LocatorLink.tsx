@@ -1,3 +1,5 @@
+'use client';
+
 import type { ValidationLocatorV1 } from '@/modules/content/domain';
 
 import { reviewLocatorLabel, reviewLocatorTargetId } from './locator';

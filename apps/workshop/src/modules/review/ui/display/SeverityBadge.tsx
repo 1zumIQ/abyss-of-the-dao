@@ -1,3 +1,5 @@
+'use client';
+
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type { ValidationFindingV1 } from '@/modules/content/domain';

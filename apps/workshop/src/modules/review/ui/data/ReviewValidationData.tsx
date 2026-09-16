@@ -1,41 +1,41 @@
 'use client';
 
-import { ReviewBadge as Badge } from './ReviewBadge';
-
 import type {
   ReviewSubmissionDetailTransportV2,
-  ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
+import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
+import { LocatorLink } from '@/modules/review/ui/display/LocatorLink';
 import {
-  ReviewSectionLink,
-  type ReviewSectionSelect,
-} from '../review-section-link';
+  ReviewShowcaseErrorNote,
+} from '@/modules/review/ui/display/ReviewShowcaseSection';
+import { SeverityBadge } from '@/modules/review/ui/display/SeverityBadge';
+import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
 
-import { LocatorLink } from './LocatorLink';
-import { SeverityBadge } from './SeverityBadge';
-
-export interface ValidationReportProps {
-  validation: ReviewSubmissionDetailTransportV2['validation'];
-  findings?: Extract<
-    ReviewSubmissionSectionTransportV2,
-    { kind: 'validation' }
-  > | null;
-  submissionId: string;
-  onSelectSection: ReviewSectionSelect;
-}
+import { useReviewSectionPage } from './use-review-section-page';
 
 const staleReasonLabels = Object.freeze({
   ruleset_changed: '校验规则已更新',
   catalog_changed: '依赖目录已更新',
 });
 
-export function ValidationReport({
-  onSelectSection,
-  validation,
-  findings = null,
+/**
+ * 校验报告分区:摘要直读,发现列表随分区挂载即取(无发现时不发请求)。
+ */
+export function ReviewValidationData({
   submissionId,
-}: ValidationReportProps) {
+  validation,
+}: Readonly<{
+  submissionId: string;
+  validation: ReviewSubmissionDetailTransportV2['validation'];
+}>) {
+  const hasFindings = validation.findingCount > 0;
+  const findings = useReviewSectionPage(
+    submissionId,
+    'validation',
+    hasFindings,
+  );
   const { evidence, summary } = validation;
+
   return (
     <section
       aria-labelledby="review-validation-title"
@@ -87,20 +87,11 @@ export function ValidationReport({
 
         {validation.findingCount === 0 ? (
           <p className="c-review-empty">报告没有校验发现。</p>
-        ) : findings === null ? (
-          <div>
-            <ReviewSectionLink
-              className="c-button c-button--outline"
-              onSelectSection={onSelectSection}
-              query={{ kind: 'validation', offset: 0 }}
-              submissionId={submissionId}
-            >
-              查看 {validation.findingCount} 项校验发现
-            </ReviewSectionLink>
-          </div>
-        ) : (
+        ) : findings.error && !findings.page ? (
+          <ReviewShowcaseErrorNote onRetry={findings.reload} />
+        ) : findings.page ? (
           <ol className="c-review-findings">
-            {findings.items.map((finding, index) => (
+            {findings.page.items.map((finding, index) => (
               <li className="c-review-finding" key={`${finding.ruleId}:${finding.code}:${index}`}>
                 <div className="c-review-finding__head">
                   <SeverityBadge severity={finding.severity} />
@@ -113,7 +104,7 @@ export function ValidationReport({
                     <LocatorLink
                       locator={locator}
                       prefix="相关"
-                      key={`${reviewLocatorKey(locator)}:${relatedIndex}`}
+                      key={`${JSON.stringify(locator)}:${relatedIndex}`}
                     />
                   ))}
                 </div>
@@ -123,29 +114,19 @@ export function ValidationReport({
               </li>
             ))}
           </ol>
-        )}
-        {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
-          <div className="c-review-pagination">
-            <ReviewSectionLink
-              className="c-button c-button--outline"
-              onSelectSection={onSelectSection}
-              query={{ kind: 'validation', offset: findings.nextOffset }}
-              submissionId={submissionId}
-            >
-              下一页校验发现
-            </ReviewSectionLink>
-          </div>
+        ) : null}
+        {findings.page && validation.findingCount > 0 ? (
+          <ConsumerReleaseInventoryPager
+            currentEnd={findings.offset + findings.page.items.length}
+            nextOffset={findings.page.nextOffset}
+            onNext={findings.onNext}
+            onPrevious={findings.onPrevious}
+            pending={findings.isLoading}
+            previousAvailable={findings.canPrevious}
+            totalCount={validation.findingCount}
+          />
         ) : null}
       </div>
     </section>
   );
-}
-
-function reviewLocatorKey(
-  locator: Extract<
-    ReviewSubmissionSectionTransportV2,
-    { kind: 'validation' }
-  >['items'][number]['locator'],
-): string {
-  return JSON.stringify(locator);
 }

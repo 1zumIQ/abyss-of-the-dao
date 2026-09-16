@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import { ReviewIndexNav } from './ReviewIndexNav';
 
@@ -41,24 +41,45 @@ describe('ReviewIndexNav', () => {
     expect(screen.getByText('审核决定')).toBeInTheDocument();
   });
 
-  it('triggers onSelectSection when clicking on section navigation chips', () => {
-    const onSelectSection = vi.fn();
+  it('links every chip to its flat section anchor', () => {
     render(
       <ReviewIndexNav
         diffCount={1}
-        onSelectSection={onSelectSection}
         summary={summary}
         validationCount={0}
       />,
     );
 
-    fireEvent.click(screen.getByRole('link', { name: /条目/u }));
-    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entries', offset: 0 });
+    expect(screen.getByRole('link', { name: /条目/u })).toHaveAttribute(
+      'href',
+      '#review-section-entries',
+    );
+    expect(screen.getByRole('link', { name: /README/u })).toHaveAttribute(
+      'href',
+      '#review-section-readme',
+    );
+    expect(screen.getByRole('link', { name: /图片资源/u })).toHaveAttribute(
+      'href',
+      '#review-section-assets',
+    );
+    expect(screen.getByRole('link', { name: /审核决定/u })).toHaveAttribute(
+      'href',
+      '#review-section-decision',
+    );
+  });
 
-    fireEvent.click(screen.getByRole('link', { name: /README/u }));
-    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'readme' });
+  it('omits sections the submission does not contain', () => {
+    render(
+      <ReviewIndexNav
+        diffCount={0}
+        summary={{ ...summary, hasReadme: false, assetCount: 0, styleCount: 0, openingPresetCount: 0 }}
+        validationCount={0}
+      />,
+    );
 
-    fireEvent.click(screen.getByRole('link', { name: /图片资源/u }));
-    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'assets', offset: 0 });
+    expect(screen.queryByText('README')).not.toBeInTheDocument();
+    expect(screen.queryByText('图片资源')).not.toBeInTheDocument();
+    expect(screen.queryByText('样式')).not.toBeInTheDocument();
+    expect(screen.queryByText('开局预设')).not.toBeInTheDocument();
   });
 });

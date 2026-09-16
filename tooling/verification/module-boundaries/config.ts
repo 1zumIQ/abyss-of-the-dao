@@ -2832,6 +2832,36 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseEntryButton.tsx',
+        importPath:
+          '@/modules/registry/ui/client/ConsumerReleaseEntryButton',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/ReleaseImageGallery.tsx',
+        importPath:
+          '@/modules/registry/ui/client/ReleaseImageGallery',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseTextFragment.tsx',
+        importPath:
+          '@/modules/registry/ui/client/ConsumerReleaseTextFragment',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseInventoryPager.tsx',
+        importPath:
+          '@/modules/registry/ui/client/ConsumerReleaseInventoryPager',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/workshop-modal-images.tsx',
+        importPath:
+          '@/modules/registry/ui/client/workshop-modal-images',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/ui/client/WorkshopModalContent.tsx',
         importPath:
           '@/modules/registry/ui/client/WorkshopModalContent',
@@ -2978,12 +3008,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewDiff.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewDiff',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/review/ui/display/ReviewDiffSummary.tsx',
         importPath:
           '@/modules/review/ui/display/ReviewDiffSummary',
@@ -3014,15 +3038,21 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/display/SubmissionContent.tsx',
+          'apps/workshop/src/modules/review/ui/display/ReviewShowcaseSection.tsx',
         importPath:
-          '@/modules/review/ui/display/SubmissionContent',
+          '@/modules/review/ui/display/ReviewShowcaseSection',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/ui/display/SubmissionSummary.tsx',
+          'apps/workshop/src/modules/review/ui/display/LocatorLink.tsx',
         importPath:
-          '@/modules/review/ui/display/SubmissionSummary',
+          '@/modules/review/ui/display/LocatorLink',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/SeverityBadge.tsx',
+        importPath:
+          '@/modules/review/ui/display/SeverityBadge',
       },
       {
         entryFile:
@@ -3041,12 +3071,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/review/ui/display/ReviewIndexNav.tsx',
         importPath:
           '@/modules/review/ui/display/ReviewIndexNav',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ValidationReport.tsx',
-        importPath:
-          '@/modules/review/ui/display/ValidationReport',
       },
       {
         entryFile:
@@ -3106,6 +3130,12 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath:
       '@/modules/review/ui/client/ReviewDiffCompact',
     additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/client/ReviewSubmissionModal.tsx',
+        importPath:
+          '@/modules/review/ui/client/ReviewSubmissionModal',
+      },
       {
         entryFile:
           'apps/workshop/src/modules/review/ui/client/publication-retry.tsx',
@@ -5232,9 +5262,13 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.ui', to: 'workshop.validation.domain' },
   { from: 'workshop.review.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.review.ui', to: 'workshop.registry.ui' },
+  { from: 'workshop.review.ui', to: 'workshop.registry.ui.client' },
+  { from: 'workshop.review.ui', to: 'catalog.modal.entry' },
+  { from: 'workshop.review.ui', to: 'catalog.modal.portrait-controls' },
   { from: 'workshop.review.ui', to: 'workshop.administration.ui' },
   { from: 'workshop.review.ui', to: 'workshop.review.ui.routes' },
   { from: 'workshop.review.ui.data', to: 'workshop.registry.ui' },
+  { from: 'workshop.review.ui.data', to: 'workshop.registry.ui.client' },
   { from: 'workshop.review.ui.data', to: 'workshop.client-data' },
   { from: 'workshop.review.ui.data', to: 'ui.button' },
   { from: 'workshop.review.ui.data', to: 'workshop.publication.domain' },
@@ -5260,6 +5294,11 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.ui.client', to: 'workshop.review.domain' },
   { from: 'workshop.review.ui.client', to: 'workshop.review.ui' },
   { from: 'workshop.review.ui.client', to: 'workshop.shell.ui' },
+  { from: 'workshop.review.ui.client', to: 'workshop.registry.ui' },
+  { from: 'workshop.review.ui.client', to: 'workshop.registry.ui.client' },
+  { from: 'workshop.review.ui.client', to: 'catalog.modal.entry' },
+  { from: 'workshop.review.ui.client', to: 'catalog.modal.frame' },
+  { from: 'workshop.review.ui.client', to: 'catalog.modal.portrait-controls' },
   { from: 'workshop.shell.ui', to: 'shared-auth.contracts' },
   { from: 'workshop.shell.ui', to: 'shared-auth.browser' },
   { from: 'workshop.shell.ui', to: 'ui.account-settings-dialog' },
