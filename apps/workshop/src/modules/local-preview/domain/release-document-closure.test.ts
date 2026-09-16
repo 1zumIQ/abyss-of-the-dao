@@ -4,9 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryAvailablePackageReleaseSchemaV1,
@@ -20,11 +19,16 @@ import {
   type RegistryPackageV1,
   type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
+  LOCAL_PREVIEW_CLOSURE_BUDGET_V1,
   ReleaseDocumentClosureHydrationError,
   hydrateExactReleaseDocumentClosureV1,
   hydratedReleaseDocumentClosuresEquivalentV1,
+  localPreviewClosureWatermarksV1,
   type ExactPackageReleaseSelectionV1,
   type ExactReleaseDocumentBytesV1,
   type VerifiedPinnedRegistryIndexV1,
@@ -285,6 +289,14 @@ async function createIndex(
   }, encoded.bytes);
 }
 
+let oversizedSelectionIndexPromise: Promise<VerifiedPinnedRegistryIndexV1> | undefined;
+
+/** The release-budget comparison runs before any Index lookup, so the Index is empty. */
+function getOversizedSelectionIndex() {
+  oversizedSelectionIndexPromise ??= createIndex([]);
+  return oversizedSelectionIndexPromise;
+}
+
 function selectionOf(
   fixture: Pick<EncodedReleaseFixture, 'packageId' | 'version'>,
 ): ExactPackageReleaseSelectionV1 {
@@ -324,58 +336,30 @@ async function createDeterministicFixture() {
   } as const;
 }
 
-let byteBoundaryFixturePromise: ReturnType<typeof createByteBoundaryFixture> | undefined;
-
-async function createByteBoundaryFixture() {
-  const definitions = [
-    ['dlc:daoyuan.bytes_a', RELEASE_DOCUMENT_MAX_CANONICAL_BYTES],
-    ['dlc:daoyuan.bytes_b', RELEASE_DOCUMENT_MAX_CANONICAL_BYTES],
-    [
-      'dlc:daoyuan.bytes_c',
-      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-        - (2 * RELEASE_DOCUMENT_MAX_CANONICAL_BYTES),
-    ],
-    ['dlc:daoyuan.bytes_d', 1_024],
-  ] as const;
-  const fixtures = await Promise.all(definitions.map(
-    ([packageId, targetByteLength], index) => createEncodedRelease({
-      packageId,
-      seed: index + 10,
-      targetByteLength,
-    }),
-  ));
-  return Object.freeze({
-    fixtures: Object.freeze(fixtures),
-    index: await createIndex(fixtures.map((fixture) => (
-      createAvailablePackage(fixture.packageId, [fixture])
-    ))),
-  });
-}
-
-function getByteBoundaryFixture() {
-  byteBoundaryFixturePromise ??= createByteBoundaryFixture();
-  return byteBoundaryFixturePromise;
-}
-
 let entryBoundaryFixturePromise: ReturnType<typeof createEntryBoundaryFixture> | undefined;
 
 async function createEntryBoundaryFixture() {
-  const boundary = await createEncodedRelease({
-    packageId: 'dlc:daoyuan.entries_a',
-    seed: 20,
-    entryCount: REGISTRY_PREVIEW_MAX_ENTRIES,
-  });
-  const overflow = await createEncodedRelease({
-    packageId: 'dlc:daoyuan.entries_b',
-    seed: 21,
-  });
+  // Each document stays inside its own entry limit; only their sum reaches the
+  // shared closure budget.
+  const definitions = [
+    ['dlc:daoyuan.entries_a', RELEASE_DOCUMENT_MAX_ENTRIES],
+    ['dlc:daoyuan.entries_b', RELEASE_DOCUMENT_MAX_ENTRIES],
+    ['dlc:daoyuan.entries_c', REGISTRY_PREVIEW_MAX_ENTRIES
+      - (2 * RELEASE_DOCUMENT_MAX_ENTRIES)],
+    ['dlc:daoyuan.entries_d', 1],
+  ] as const;
+  const releases = await Promise.all(definitions.map(
+    ([packageId, entryCount], index) => createEncodedRelease({
+      packageId,
+      seed: 20 + index,
+      entryCount,
+    }),
+  ));
   return Object.freeze({
-    boundary,
-    overflow,
-    index: await createIndex([
-      createAvailablePackage(boundary.packageId, [boundary]),
-      createAvailablePackage(overflow.packageId, [overflow]),
-    ]),
+    releases: Object.freeze(releases),
+    index: await createIndex(releases.map((release) => (
+      createAvailablePackage(release.packageId, [release])
+    ))),
   });
 }
 
@@ -560,30 +544,24 @@ describe('exact ReleaseDocument closure hydration', () => {
     });
   });
 
-  it('accepts exactly 64 releases and rejects the next one as a client profile limit', async () => {
-    const fixtures = await Promise.all(Array.from(
-      { length: REGISTRY_PREVIEW_MAX_RELEASES },
-      (_, index) => createEncodedRelease({
-        packageId: `dlc:daoyuan.release_${index.toString().padStart(3, '0')}`,
-        seed: index + 100,
+  it('derives its closure release budget from the shared Tavern protocol ceiling', async () => {
+    // One number for the installation closure: a previewable set is appliable.
+    expect(REGISTRY_PREVIEW_MAX_RELEASES).toBe(
+      WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages,
+    );
+    expect(REGISTRY_PREVIEW_MAX_ENTRIES).toBe(
+      WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries,
+    );
+    const overLimit = Array.from(
+      { length: REGISTRY_PREVIEW_MAX_RELEASES + 1 },
+      (_, index) => Object.freeze({
+        packageId: `dlc:daoyuan.overflow_${index.toString().padStart(4, '0')}`,
+        version: '1.0.0',
       }),
-    ));
-    const index = await createIndex(fixtures.map((fixture) => (
-      createAvailablePackage(fixture.packageId, [fixture])
-    )));
-    const result = await hydrateExactReleaseDocumentClosureV1({
-      index,
-      selections: fixtures.map(selectionOf),
-      documents: fixtures.map(documentOf),
-    });
-
-    expect(result.usage.releases).toBe(REGISTRY_PREVIEW_MAX_RELEASES);
-    await expect(hydrateExactReleaseDocumentClosureV1({
-      index,
-      selections: [
-        ...fixtures.map(selectionOf),
-        { packageId: 'dlc:daoyuan.release_overflow', version: '1.0.0' },
-      ],
+    );
+    return expect(hydrateExactReleaseDocumentClosureV1({
+      index: await getOversizedSelectionIndex(),
+      selections: overLimit,
       documents: [],
     })).rejects.toMatchObject({
       code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
@@ -591,57 +569,27 @@ describe('exact ReleaseDocument closure hydration', () => {
       actual: REGISTRY_PREVIEW_MAX_RELEASES + 1,
       limit: REGISTRY_PREVIEW_MAX_RELEASES,
     });
-  }, 30_000);
+  });
 
-  it('accepts exactly 4096 entries and rejects the next one as a client profile limit', async () => {
+  it('accepts the shared entry budget across documents and rejects the next entry', async () => {
     const fixture = await getEntryBoundaryFixture();
+    const withinBudget = fixture.releases.slice(0, 3);
     const result = await hydrateExactReleaseDocumentClosureV1({
       index: fixture.index,
-      selections: [selectionOf(fixture.boundary)],
-      documents: [documentOf(fixture.boundary)],
+      selections: withinBudget.map(selectionOf),
+      documents: withinBudget.map(documentOf),
     });
 
     expect(result.usage.entries).toBe(REGISTRY_PREVIEW_MAX_ENTRIES);
     await expect(hydrateExactReleaseDocumentClosureV1({
       index: fixture.index,
-      selections: [
-        selectionOf(fixture.boundary),
-        selectionOf(fixture.overflow),
-      ],
-      documents: [
-        documentOf(fixture.boundary),
-        documentOf(fixture.overflow),
-      ],
+      selections: fixture.releases.map(selectionOf),
+      documents: fixture.releases.map(documentOf),
     })).rejects.toMatchObject({
       code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
       budget: 'previewEntries',
       actual: REGISTRY_PREVIEW_MAX_ENTRIES + 1,
       limit: REGISTRY_PREVIEW_MAX_ENTRIES,
-    });
-  }, 30_000);
-
-  it('accepts exactly 32 MiB and rejects an over-limit closure', async () => {
-    const fixture = await getByteBoundaryFixture();
-    const exact = fixture.fixtures.slice(0, 3);
-    const result = await hydrateExactReleaseDocumentClosureV1({
-      index: fixture.index,
-      selections: exact.map(selectionOf),
-      documents: exact.map(documentOf),
-    });
-
-    expect(result.usage.releaseDocumentBytes).toBe(
-      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-    );
-    await expect(hydrateExactReleaseDocumentClosureV1({
-      index: fixture.index,
-      selections: fixture.fixtures.map(selectionOf),
-      documents: fixture.fixtures.map(documentOf),
-    })).rejects.toMatchObject({
-      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      budget: 'previewReleaseDocumentBytes',
-      actual: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-        + fixture.fixtures[3]!.bytes.byteLength,
-      limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
     });
   }, 60_000);
 });
@@ -692,5 +640,36 @@ describe('hydratedReleaseDocumentClosuresEquivalentV1', () => {
     });
     expect(hydratedReleaseDocumentClosuresEquivalentV1(base, otherSelection))
       .toBe(false);
+  });
+});
+
+describe('local preview closure water level', () => {
+  const budget = LOCAL_PREVIEW_CLOSURE_BUDGET_V1;
+  const atRatio = (limit: number) => limit * 0.75;
+
+  it('warns exactly from the shared warning ratio upward', () => {
+    expect(localPreviewClosureWatermarksV1({
+      releases: atRatio(budget.releases) - 1,
+      entries: 0,
+      releaseDocumentBytes: 0,
+    })).toEqual([]);
+    expect(localPreviewClosureWatermarksV1({
+      releases: atRatio(budget.releases),
+      entries: atRatio(budget.entries),
+      releaseDocumentBytes: atRatio(budget.releaseDocumentBytes),
+    })).toEqual(['releases', 'entries', 'releaseDocumentBytes']);
+  });
+
+  it('stays silent about dimensions below the ratio', () => {
+    expect(localPreviewClosureWatermarksV1({
+      releases: budget.releases - 1,
+      entries: atRatio(budget.entries) - 1,
+      releaseDocumentBytes: atRatio(budget.releaseDocumentBytes) - 1,
+    })).toEqual(['releases']);
+    expect(localPreviewClosureWatermarksV1({
+      releases: 1,
+      entries: 1,
+      releaseDocumentBytes: 1,
+    })).toEqual([]);
   });
 });

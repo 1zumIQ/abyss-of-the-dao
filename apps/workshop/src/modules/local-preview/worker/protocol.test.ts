@@ -470,12 +470,19 @@ describe('Workshop preview Worker message protocol', () => {
       },
     })).toThrow();
 
+    // Every document stays inside the per-document cap; only the sum exceeds the
+    // closure budget, so this exercises the aggregate rule rather than the first.
+    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const aggregateLengths = [
-      RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-      RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-        - (2 * RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) + 1,
+      documentCap,
+      documentCap,
+      documentCap,
+      documentCap,
+      documentCap,
+      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES - (5 * documentCap) + 1,
     ];
+    expect(aggregateLengths.reduce((total, length) => total + length, 0))
+      .toBe(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES + 1);
     expect(() => decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {

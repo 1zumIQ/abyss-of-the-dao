@@ -9,6 +9,9 @@ import {
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
 import {
@@ -54,9 +57,18 @@ export const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
 export const REGISTRY_INDEX_MAX_RELATION_EDGES = 100_000;
 export const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
 export const RELEASE_DOCUMENT_MAX_CANONICAL_BYTES = 12 * 1_024 * 1_024;
-export const REGISTRY_PREVIEW_MAX_RELEASES = 64;
-export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 32 * 1_024 * 1_024;
-export const REGISTRY_PREVIEW_MAX_ENTRIES = 4_096;
+/** One ReleaseDocument's entry count. A single document is not the installation. */
+export const RELEASE_DOCUMENT_MAX_ENTRIES = 4_096;
+/**
+ * One preview's release and entry closure. Both derive from the Tavern host
+ * protocol so a previewable installation is always appliable; the byte budget
+ * is the browser memory gate for the same closure.
+ */
+export const REGISTRY_PREVIEW_MAX_RELEASES =
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages;
+export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 64 * 1_024 * 1_024;
+export const REGISTRY_PREVIEW_MAX_ENTRIES =
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries;
 export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;
 
 export const registryReleaseDocumentPathnameSchemaV1 = z.string()

@@ -24,6 +24,7 @@ export type {
 export { reportWorkshopHttpFailure } from './http';
 export {
   createSanitizedWorkshopFailure,
+  createWorkshopFailureId,
   isErrorObject,
   markWorkshopErrorReported,
   normalizeSanitizedWorkshopError,

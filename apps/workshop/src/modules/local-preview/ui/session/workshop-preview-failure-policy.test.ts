@@ -183,6 +183,46 @@ describe('local input and download recovery', () => {
     expect(result.report).toBeNull();
   });
 
+  it('names the exceeded client profile budget instead of inviting a retry', () => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'automatic-check',
+        profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+      },
+    }));
+
+    expect(result.ui?.error).toMatchObject({
+      retryable: false,
+      profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+    });
+    expect(result.ui?.error.message).toContain('内容过多');
+    expect(result.ui?.error.message).toContain('10,241');
+    expect(result.ui?.error.message).toContain('10,240');
+    expect(result.ui?.error.message).not.toContain('请重试');
+    expect(result.report).toBeNull();
+  });
+
+  it('states byte budgets in MiB', () => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'release-document-load',
+        profileViolation: {
+          budget: 'releaseDocumentBytes',
+          actual: 65 * 1_024 * 1_024,
+          limit: 64 * 1_024 * 1_024,
+        },
+      },
+    }));
+    expect(result.ui?.error.message).toContain('65 MiB');
+    expect(result.ui?.error.message).toContain('64 MiB');
+  });
+
   it('states the resource bound and preserves its safe diagnostic', () => {
     const resourceViolation = { resource: 'local-entries', limit: 4096, actual: 4097, stage: 'json-structure' } as const;
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({

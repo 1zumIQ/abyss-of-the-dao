@@ -27,6 +27,7 @@ const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
   'durationMs',
   'retryable',
   'invalidVariables',
+  'counters',
   'cause',
 ]);
 const reportedErrorLevelsSymbol = Symbol.for(

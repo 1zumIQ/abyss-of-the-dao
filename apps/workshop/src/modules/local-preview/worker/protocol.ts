@@ -33,6 +33,7 @@ import {
 } from '@/modules/registry/domain';
 import {
   createEmptyLocalPreviewProjectionV1,
+  localPreviewProfileViolationSchemaV1,
   localPreviewProjectionSchemaV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
@@ -358,6 +359,8 @@ const workshopPreviewFailureDiagnosticSchema = z.object({
     'RELEASE_DOCUMENT_LOAD_FAILED', 'AUTOMATIC_CHECK_FAILED',
     'LOCAL_PREVIEW_PROJECTION_INVALID',
   ]).optional(),
+  /** Present when a client profile limit actually stopped the check. */
+  profileViolation: localPreviewProfileViolationSchemaV1.optional(),
 });
 
 // Additive v2 metadata. Missing historical diagnostics remain unknown; old

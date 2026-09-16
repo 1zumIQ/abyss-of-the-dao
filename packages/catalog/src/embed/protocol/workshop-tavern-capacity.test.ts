@@ -94,7 +94,9 @@ describe('Tavern observation capacity', () => {
     }
     expect(workshopTavernWorldbookEntrySchemaV2.safeParse(entry).success).toBe(false);
     expect(workshopTavernRegexSchemaV2.safeParse(observedRegex).success).toBe(false);
-    expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).toBe(4_096);
+    // The one installation closure shared with the browser preview profile.
+    expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).toBe(768);
+    expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).toBe(10_240);
     expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes).toBe(16 * 1_024 * 1_024);
   });
 

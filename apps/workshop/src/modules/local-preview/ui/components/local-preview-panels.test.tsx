@@ -11,6 +11,9 @@ import { describe, expect, it } from 'vitest';
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewUnifiedDiffViewModelV1,
+  LocalPreviewUnifiedEntryDiffGroupV1,
+  LocalPreviewUnifiedEntryDiffItemV1,
+  LocalPreviewUnifiedNodeDiffItemV1,
 } from '@/modules/local-preview/ui/view-model';
 
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
@@ -162,6 +165,64 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
       changedEntries: 1,
       unchangedNodes: 2,
       accessibleText: '共 1 项调整，其中 1 个条目发生变化',
+    },
+  };
+}
+
+function entryRows(
+  count: number,
+): readonly LocalPreviewUnifiedEntryDiffItemV1[] {
+  return Array.from({ length: count }, (_, index) => ({
+    entryId: `entry_${String(index + 1).padStart(2, '0')}`,
+    kind: 'regex',
+    change: 'enabled-changed',
+    beforeEnabled: true,
+    afterEnabled: false,
+    beforeDefaultEnabled: true,
+    afterDefaultEnabled: true,
+    accessibleText: '条目从启用调整为停用',
+  }));
+}
+
+/** 每个变更节点的条目行数由 entryCounts 决定,用于验证按节点分页。 */
+function entryHeavyDiff(
+  entryCounts: readonly number[],
+): LocalPreviewUnifiedDiffViewModelV1 {
+  const base = changedDiff();
+  const group = base.groups[0]!;
+  const template = group.items[0]!;
+  const items = entryCounts.map((
+    entryCount,
+    index,
+  ): LocalPreviewUnifiedNodeDiffItemV1 => {
+    const rows = entryRows(entryCount);
+    const split = Math.ceil(rows.length / 2);
+    const groups = [{
+      groupId: 'enabled-changed',
+      label: '条目调整',
+      items: rows.slice(0, split),
+    }, {
+      groupId: 'content-changed',
+      label: '组件正文替换',
+      items: rows.slice(split),
+    }] satisfies readonly LocalPreviewUnifiedEntryDiffGroupV1[];
+    return {
+      ...template,
+      nodeId: `package:node-${index + 1}`,
+      title: `功能包${index + 1}`,
+      hardPinned: false,
+      entryGroups: groups.filter((entryGroup) => entryGroup.items.length > 0),
+    };
+  });
+  return {
+    groups: [{ ...group, items }],
+    summary: {
+      ...base.summary,
+      changedNodes: items.length,
+      changedEntries: entryCounts.reduce(
+        (count, entryCount) => count + entryCount,
+        0,
+      ),
     },
   };
 }
@@ -385,5 +446,77 @@ describe('LocalPreviewUnifiedDiff', () => {
       .toBeInTheDocument();
     expect(screen.getByText('调整版本或开关后，变化会显示在这里。'))
       .toBeInTheDocument();
+  });
+
+  it('paginates a changed node that carries more than one page of entry rows', () => {
+    render(<LocalPreviewUnifiedDiff diff={entryHeavyDiff([9])} />);
+
+    const pager = screen.getByLabelText('功能包1条目分页');
+    expect(pager).toHaveTextContent('已显示至 6 / 9');
+    expect(screen.getAllByRole('listitem')).toHaveLength(6);
+    expect(screen.getByText('entry_06')).toBeInTheDocument();
+    expect(screen.queryByText('entry_07')).not.toBeInTheDocument();
+    // 条目按分组连续编号,分组标签在分页时始终保留。
+    expect(screen.getByRole('heading', { name: '条目调整' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '组件正文替换' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+
+    expect(pager).toHaveTextContent('已显示至 9 / 9');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByText('entry_09')).toBeInTheDocument();
+    expect(screen.queryByText('entry_01')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled();
+    expect(screen.getByRole('heading', { name: '条目调整' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '组件正文替换' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+
+    expect(screen.getByText('entry_01')).toBeInTheDocument();
+    expect(screen.queryByText('entry_09')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上一页' })).toBeDisabled();
+  });
+
+  it('renders no pager while every changed node fits on one page', () => {
+    render(<LocalPreviewUnifiedDiff diff={entryHeavyDiff([1, 6])} />);
+
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(screen.getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.getByText('entry_06')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '上一页' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '下一页' })).not.toBeInTheDocument();
+  });
+
+  it('keeps entry rows bounded per node when the diff carries many nodes', () => {
+    render(
+      <LocalPreviewUnifiedDiff
+        diff={entryHeavyDiff(Array.from({ length: 40 }, () => 7))}
+      />,
+    );
+
+    const items = screen.getAllByRole('article');
+    expect(items).toHaveLength(40);
+    for (const item of items) {
+      expect(within(item).getAllByRole('listitem')).toHaveLength(6);
+    }
+    expect(screen.getAllByRole('listitem')).toHaveLength(40 * 6);
+    expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(40);
+    expect(screen.getByRole('heading', { name: '功能包40' })).toBeInTheDocument();
+    expect(screen.getByLabelText('功能包40条目分页'))
+      .toHaveTextContent('已显示至 6 / 7');
+  });
+
+  it('returns every changed node to its first page when the diff content changes', () => {
+    const { rerender } = render(<LocalPreviewUnifiedDiff diff={entryHeavyDiff([9])} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(screen.getByText('entry_09')).toBeInTheDocument();
+
+    rerender(<LocalPreviewUnifiedDiff diff={entryHeavyDiff([13])} />);
+
+    expect(screen.getByLabelText('功能包1条目分页'))
+      .toHaveTextContent('已显示至 6 / 13');
+    expect(screen.getByText('entry_01')).toBeInTheDocument();
+    expect(screen.queryByText('entry_09')).not.toBeInTheDocument();
   });
 });

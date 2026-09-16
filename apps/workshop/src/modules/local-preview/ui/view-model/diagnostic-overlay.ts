@@ -8,7 +8,6 @@ import type { LocalPreviewActualDiagnosticV1 } from '@/modules/local-preview/dom
 import { locatorDiagnosticTitle, presentLocalPreviewDiagnosticSubjects } from './diagnostic-subjects';
 import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
 import {
-  assertLocalPreviewViewModelProfileV1,
   localPreviewResolutionExplanationMaxLengthV1,
   localPreviewViewModelTextMaxLengthV1,
 } from './profile';
@@ -585,33 +584,6 @@ function requireBoundedViewModelText(value: string): string {
 export function createLocalPreviewDiagnosticOverlayViewModelV1(
   input: LocalPreviewDiagnosticOverlayInputV1,
 ): LocalPreviewDiagnosticOverlayViewModelV1 {
-  assertLocalPreviewViewModelProfileV1(
-    'diagnostics',
-    new Set([
-      ...input.verdict.diagnosticCodes,
-      ...(input.diagnosticEvidence?.diagnosticCodes ?? []),
-      ...(input.minimumConflict?.diagnosticCodes ?? []),
-    ]).size,
-  );
-  for (const evidence of [input.diagnosticEvidence, input.minimumConflict]) {
-    if (!evidence) continue;
-    assertLocalPreviewViewModelProfileV1(
-      'diagnosticExplanations',
-      evidence.explanations.length,
-    );
-    assertLocalPreviewViewModelProfileV1(
-      'minimumConflictNodeIds',
-      evidence.nodeIds.length,
-    );
-    assertLocalPreviewViewModelProfileV1(
-      'minimumConflictEdgeIds',
-      evidence.edgeIds.length,
-    );
-    assertLocalPreviewViewModelProfileV1(
-      'minimumConflictUnresolvedRelationIds',
-      evidence.unresolvedRelationIds?.length ?? 0,
-    );
-  }
   const diagnosticEvidence = input.diagnosticEvidence
     ? validReferences(input.graph, input.diagnosticEvidence)
     : null;

@@ -30,6 +30,10 @@ import {
   type LocalPreviewEntryContentDetailRequestV1,
 } from './LocalPreviewEntryContentDiff';
 import {
+  LOCAL_PREVIEW_ENTRY_PAGE_SIZE,
+  LocalPreviewEntryPager,
+} from './LocalPreviewEntryPager';
+import {
   LocalPreviewPackageIntentActions,
   type LocalPreviewPackageIntent,
 } from './LocalPreviewPackageIntentActions';
@@ -59,8 +63,6 @@ export interface LocalPreviewNodeInspectorProps {
     intent: LocalPreviewPackageIntent,
   ): Promise<boolean>;
 }
-
-const ENTRY_PAGE_SIZE = 6;
 
 function runtimeStatusLabel(
   status: LocalPreviewInteractionNodeV1['runtimeStatus']['next'],
@@ -124,8 +126,8 @@ function useEntryPageSize(
 }> {
   const sectionRef = useRef<HTMLElement | null>(null);
   const entriesRef = useRef<HTMLDivElement | null>(null);
-  const pageSizeRef = useRef(ENTRY_PAGE_SIZE);
-  const [pageSize, setPageSize] = useState(ENTRY_PAGE_SIZE);
+  const pageSizeRef = useRef(LOCAL_PREVIEW_ENTRY_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(LOCAL_PREVIEW_ENTRY_PAGE_SIZE);
   const appliedPadRef = useRef(0);
   const frozenRef = useRef(frozen);
   const applyRef = useRef<() => void>(() => {});
@@ -145,8 +147,8 @@ function useEntryPageSize(
     if (!section || !column) return undefined;
 
     const reset = () => {
-      pageSizeRef.current = ENTRY_PAGE_SIZE;
-      setPageSize(ENTRY_PAGE_SIZE);
+      pageSizeRef.current = LOCAL_PREVIEW_ENTRY_PAGE_SIZE;
+      setPageSize(LOCAL_PREVIEW_ENTRY_PAGE_SIZE);
       section.style.removeProperty('--node-inspector-pad-bottom');
       appliedPadRef.current = 0;
     };
@@ -551,43 +553,16 @@ export function LocalPreviewNodeInspector({
         })}
       </div>
 
-      {entryPageCount > 1 ? (
-        <nav aria-label={`${node.title}条目分页`} className={styles.nodeInspector__pagination}>
-          <Button
-            disabled={entryPage === 0}
-            onClick={() => {
-              setEntryPageState({
-                nodeId: node.nodeId,
-                page: entryPage - 1,
-              });
-              setDetailSelection(null);
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            上一页
-          </Button>
-          <span className={styles.nodeInspector__paginationMeta} aria-live="polite">
-            <strong>{entryPage + 1}</strong> / {entryPageCount} 页 · 共 {node.entries.length} 项
-          </span>
-          <Button
-            disabled={entryPage === entryPageCount - 1}
-            onClick={() => {
-              setEntryPageState({
-                nodeId: node.nodeId,
-                page: entryPage + 1,
-              });
-              setDetailSelection(null);
-            }}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            下一页
-          </Button>
-        </nav>
-      ) : null}
+      <LocalPreviewEntryPager
+        label={`${node.title}条目分页`}
+        onPageChange={(nextPage) => {
+          setEntryPageState({ nodeId: node.nodeId, page: nextPage });
+          setDetailSelection(null);
+        }}
+        page={entryPage}
+        pageSize={pageSize}
+        totalEntries={node.entries.length}
+      />
     </section>
   );
 }

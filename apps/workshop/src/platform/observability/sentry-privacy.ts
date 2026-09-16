@@ -185,7 +185,7 @@ export function sanitizeWorkshopSentryEvent(
       type: undefined,
       ...(eventId === undefined ? {} : { event_id: eventId }),
       ...(timestamp === undefined ? {} : { timestamp }),
-      level: safeFailure?.level === 'fatal' ? 'fatal' : 'error',
+      level: safeFailure?.level ?? 'error',
       platform: 'javascript',
       ...(release === undefined ? {} : { release }),
       ...(dist === undefined ? {} : { dist }),

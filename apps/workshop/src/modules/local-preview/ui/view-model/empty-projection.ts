@@ -77,6 +77,7 @@ export function createEmptyLocalPreviewProjectionV1(
 
   return Object.freeze({
     kind: 'empty',
+    closure: null,
     packages: emptyList<LocalPreviewProjectionV1['packages'][number]>(),
     capabilities: Object.freeze({ repair: false, tavernApply: null }),
     graph,
