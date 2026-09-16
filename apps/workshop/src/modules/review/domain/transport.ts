@@ -12,11 +12,13 @@ import {
   modPackageSchemaV1,
   normalizedTextSchema,
   packageIdentitySchemaV1,
+  packageSummaryInputSchema,
   packageVersionSchema,
   publisherIdSchema,
   reviewFeedbackSchemaV1,
   semverRangeSchema,
   validationFindingSchemaV1,
+  workshopPackageTagsSchema,
 } from '@/modules/content/domain';
 import { reviewDiffSummarySchemaV1 } from '@/modules/content-diff/domain';
 import { workshopRoleSchema } from '@/modules/identity/domain';
@@ -329,15 +331,38 @@ export const reviewSubmissionContentSummaryTransportSchemaV2 = reviewSubmissionC
   entryCount: z.number().int().nonnegative().safe(),
   openingPresetCount: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE),
 });
+export const reviewRelationTransportSchemaV1 = z.object({
+  relation: z.enum(['dependency', 'conflict']),
+  targetId: labelSchema,
+  range: semverRangeSchema,
+});
+
+export const reviewRelationsSummaryTransportSchemaV1 = z.object({
+  dependencies: z.array(reviewRelationTransportSchemaV1).default([]),
+  conflicts: z.array(reviewRelationTransportSchemaV1).default([]),
+});
+
 export const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
   contentSummary: reviewSubmissionContentSummaryTransportSchemaV2,
+  summary: packageSummaryInputSchema.optional().default(''),
+  tags: workshopPackageTagsSchema.optional().default([]),
+  relations: reviewRelationsSummaryTransportSchemaV1.optional().default({
+    dependencies: [],
+    conflicts: [],
+  }),
 });
 export const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
 export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: reviewSubmissionDetailTransportSchemaV2,
   persistedSchema: z.union([reviewSubmissionDetailTransportResponseSchemaV1, reviewSubmissionDetailTransportResponseSchemaV2]),
-  migrate: (response) => response.schemaVersion === 2 ? response.data : { ...response.data, contentSummary: { ...response.data.contentSummary, openingPresetCount: 0 } },
+  migrate: (response) => response.schemaVersion === 2 ? response.data : {
+    ...response.data,
+    contentSummary: { ...response.data.contentSummary, openingPresetCount: 0 },
+    summary: '',
+    tags: [],
+    relations: { dependencies: [], conflicts: [] },
+  },
 });
 export type ReviewSubmissionDetailTransportV2 = z.infer<typeof reviewSubmissionDetailTransportSchemaV2>;
 
@@ -364,18 +389,26 @@ const reviewPaginationShapeV1 = {
   nextOffset: z.number().int().nonnegative().safe().nullable(),
 } as const;
 
-const reviewRelationTransportSchemaV1 = z.object({
-  relation: z.enum(['dependency', 'conflict']),
-  targetId: labelSchema,
-  range: semverRangeSchema,
-});
-
-const reviewEntrySummaryTransportSchemaV1 = z.object({
+export const reviewEntrySummaryTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
   type: z.enum(['worldbook', 'character', 'regex']),
   label: labelSchema,
   position: z.number().int().nonnegative().safe(),
+  enabled: z.boolean().default(true),
+  excludeRecursion: z.boolean().nullable().default(null),
+  preventRecursion: z.boolean().nullable().default(null),
+  recursionWarning: z.boolean().default(false),
 });
+
+export type ReviewEntrySummaryTransportV1 = z.infer<
+  typeof reviewEntrySummaryTransportSchemaV1
+>;
+export type ReviewRelationTransportV1 = z.infer<
+  typeof reviewRelationTransportSchemaV1
+>;
+export type ReviewRelationsSummaryTransportV1 = z.infer<
+  typeof reviewRelationsSummaryTransportSchemaV1
+>;
 
 const reviewStyleSummaryTransportSchemaV1 = z.object({
   path: draftStylePathSchemaV1,

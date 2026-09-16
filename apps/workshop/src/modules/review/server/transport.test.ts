@@ -21,6 +21,7 @@ import {
   createReviewTestSnapshot,
   reviewPrivateAssetSource,
   reviewTestIds,
+  validWorldbook,
 } from './test-fixtures';
 import {
   authorRejectionCasTokenMatches,
@@ -344,5 +345,106 @@ describe('Workshop review server transport', () => {
       .toBeLessThanOrEqual(WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES);
     expect(preview.preview).not.toContain('\uFFFD');
     expect(source.startsWith(preview.preview)).toBe(true);
+  });
+
+  it('projects entry recursion activation status and warnings based on worldbook extensions', () => {
+    const draft = createReviewTestDraft();
+    const safeEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a11';
+    const warningEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a12';
+    const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
+
+    draft.entries = {
+      [safeEntryId]: {
+        type: 'worldbook',
+        content: {
+          displayName: '安全条目',
+          images: [],
+          worldbook: {
+            ...validWorldbook(),
+            id: 1,
+            extensions: {
+              ...validWorldbook().extensions,
+              exclude_recursion: true,
+              prevent_recursion: true,
+            },
+          },
+        },
+      },
+      [warningEntryId]: {
+        type: 'worldbook',
+        content: {
+          displayName: '开启递归条目',
+          images: [],
+          worldbook: {
+            ...validWorldbook(),
+            id: 2,
+            extensions: {
+              ...validWorldbook().extensions,
+              exclude_recursion: false,
+              prevent_recursion: false,
+            },
+          },
+        },
+      },
+      [regexEntryId]: {
+        type: 'regex',
+        content: {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          scriptName: '正则条目',
+          findRegex: 'foo',
+          replaceString: 'bar',
+          trimStrings: [],
+          placement: [1],
+          substituteRegex: 0,
+          disabled: false,
+          markdownOnly: false,
+          promptOnly: false,
+          runOnEdit: false,
+          minDepth: null,
+          maxDepth: null,
+        },
+      },
+    };
+
+    draft.ordering.worldbookOrder = [safeEntryId, warningEntryId];
+    draft.ordering.regexOrder = [regexEntryId];
+
+    const detail = reviewDetail(draft);
+    const section = projectReviewSubmissionSectionTransport(detail, {
+      kind: 'entries',
+      offset: 0,
+    });
+    if (section.kind !== 'entries') throw new Error('Expected entries');
+
+    const safe = section.items.find((item) => item.entryId === safeEntryId);
+    expect(safe).toMatchObject({
+      enabled: true,
+      excludeRecursion: true,
+      preventRecursion: true,
+      recursionWarning: false,
+    });
+
+    const warning = section.items.find((item) => item.entryId === warningEntryId);
+    expect(warning).toMatchObject({
+      enabled: true,
+      excludeRecursion: false,
+      preventRecursion: false,
+      recursionWarning: true,
+    });
+
+    const regex = section.items.find((item) => item.entryId === regexEntryId);
+    expect(regex).toMatchObject({
+      enabled: true,
+      excludeRecursion: null,
+      preventRecursion: null,
+      recursionWarning: false,
+    });
+
+    const projectedDetail = projectReviewSubmissionDetailTransport(detail);
+    expect(projectedDetail.summary).toBe(draft.summary);
+    expect(projectedDetail.tags).toEqual(draft.tags);
+    expect(projectedDetail.relations.dependencies.length).toBe(
+      Object.keys(draft.dependencies).length,
+    );
   });
 });

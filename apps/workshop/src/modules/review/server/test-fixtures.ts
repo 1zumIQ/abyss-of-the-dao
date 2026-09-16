@@ -29,7 +29,7 @@ export const reviewTestIds = Object.freeze({
   packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
 });
 
-function validWorldbook() {
+export function validWorldbook() {
   return {
     id: 0,
     keys: [],

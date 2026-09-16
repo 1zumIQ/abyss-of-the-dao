@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
@@ -7,8 +9,11 @@ import type {
   ReviewSubmissionSectionQueryV2,
 } from '@/modules/review/domain';
 import { PublicationStatus } from '@/modules/review/ui/display/PublicationStatus';
+import { RelationsPanel } from '@/modules/review/ui/display/RelationsPanel';
 import { ResolutionEvidence } from '@/modules/review/ui/display/ResolutionEvidence';
 import { ReviewDecision } from '@/modules/review/ui/display/ReviewDecision';
+import { ReviewHero } from '@/modules/review/ui/display/ReviewHero';
+import { ReviewIndexNav } from '@/modules/review/ui/display/ReviewIndexNav';
 import { SubmissionContent } from '@/modules/review/ui/display/SubmissionContent';
 import { SubmissionSummary } from '@/modules/review/ui/display/SubmissionSummary';
 import { ValidationReport } from '@/modules/review/ui/display/ValidationReport';
@@ -61,6 +66,19 @@ export function ReviewSubmissionData({
     ? detailState.data.decision.releasePublication.releasePublicationId
     : null;
   const publicationState = useReviewPublication(publicationId);
+
+  const autoSelectedRef = useRef(false);
+  useEffect(() => {
+    if (sectionQuery === null && !autoSelectedRef.current && detailState.data) {
+      autoSelectedRef.current = true;
+      if (detailState.data.contentSummary.entryCount > 0) {
+        selectSection({ kind: 'entries', offset: 0 });
+      } else if (detailState.data.contentSummary.hasReadme) {
+        selectSection({ kind: 'readme' });
+      }
+    }
+  }, [sectionQuery, detailState.data, selectSection]);
+
   const accessError = [
     detailState.error,
     sectionState.error,
@@ -126,17 +144,15 @@ export function ReviewSubmissionData({
     );
   }
 
-  const anchorSections = [
-    { id: 'review-section-overview', label: '概览' },
-    { id: 'review-section-validation', label: '校验报告' },
-    { id: 'review-section-resolution', label: '依赖检查' },
-    { id: 'review-section-diff', label: '变更摘要' },
-    { id: 'review-section-content', label: '本次提交内容' },
-    { id: 'review-section-decision', label: '审核决定' },
-    ...(publication
-      ? [{ id: 'review-section-publication', label: '发布状态' }]
-      : []),
-  ] as const;
+  const validationCount = detail.validation?.findingCount ?? 0;
+  const diffSummary = detail.diff?.summary;
+  const diffCount = diffSummary
+    ? diffSummary.packageFieldChanges
+      + diffSummary.relationChanges
+      + diffSummary.entryChanges
+      + diffSummary.assetChanges
+      + diffSummary.textFileChanges
+    : 0;
 
   return (
     <ReviewPage
@@ -144,18 +160,20 @@ export function ReviewSubmissionData({
       lead="核对本次提交内容、校验报告与版本差异。"
       title={`${submission.displayName} v${submission.version}`}
     >
-      <div className="c-review-detail">
-        <nav className="c-review-detail__nav" aria-label="审核分区导航">
-          {anchorSections.map((item) => (
-            <a
-              className="c-review-detail__nav-link"
-              href={`#${item.id}`}
-              key={item.id}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
+      <div className="c-review-detail l-stack l-stack--lg">
+        <ReviewHero
+          contentSummary={detail.contentSummary}
+          decision={detail.decision}
+          submission={submission}
+          summary={detail.summary}
+          tags={detail.tags}
+        />
+        <ReviewIndexNav
+          diffCount={diffCount}
+          onSelectSection={selectSection}
+          summary={detail.contentSummary}
+          validationCount={validationCount}
+        />
         <ReviewStaleData
           error={staleError}
           active={mutationsDisabled}
@@ -214,6 +232,7 @@ function ReviewSubmissionSections({
     <div className="c-review-detail__layout">
       <div className="c-review-detail__aside">
         <SubmissionSummary submission={submission} />
+        <RelationsPanel relations={detail.relations} />
         <ResolutionEvidence evidence={detail.resolution} />
         {publication ? (
           <>
@@ -255,6 +274,7 @@ function ReviewSubmissionSections({
           submissionId={submission.submissionId}
         />
         <SubmissionContent
+          locatorOptions={detail.locatorOptions}
           onSelectSection={onSelectSection}
           renderEntry={(entrySection) => (
             <ReviewEntryInspector

@@ -6,6 +6,7 @@ import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
 import {
   readWorkshopBlobWithinLimit,
+  sameWorkshopBlobEtag,
   type WorkshopBlobReadPlatformPort,
 } from '@/platform/blob';
 
@@ -72,7 +73,7 @@ export function createWorkshopReviewAssetPreviewPort(
         blob.metadata.pathname !== source.pathname
         || blob.metadata.contentType !== source.mimeType
         || blob.metadata.size !== source.byteLength
-        || blob.metadata.etag !== source.etag
+        || !sameWorkshopBlobEtag(blob.metadata.etag, source.etag)
         || (source.access === 'public' && (
           blob.metadata.url !== source.url
           || blob.metadata.downloadUrl !== source.downloadUrl

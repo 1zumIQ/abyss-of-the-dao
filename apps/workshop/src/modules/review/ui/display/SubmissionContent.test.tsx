@@ -137,6 +137,10 @@ describe('SubmissionContent entries list', () => {
             type: 'worldbook',
             label: '雪原',
             position: 0,
+            enabled: true,
+            excludeRecursion: true,
+            preventRecursion: true,
+            recursionWarning: false,
           }],
           total: 1,
           nextOffset: null,
@@ -153,6 +157,138 @@ describe('SubmissionContent entries list', () => {
     );
     expect(row).toHaveAttribute('data-scroll-off', '');
     expect(row).toHaveTextContent(entryId);
+  });
+
+  it('renders grouped entries with recursion badges and enabled state', () => {
+    render(
+      <SubmissionContent
+        onSelectSection={noopSelectSection}
+        renderEntry={renderEntry}
+        section={{
+          kind: 'entries',
+          items: [
+            {
+              entryId,
+              type: 'worldbook',
+              label: '雪原世界书',
+              position: 0,
+              enabled: true,
+              excludeRecursion: false,
+              preventRecursion: false,
+              recursionWarning: true,
+            },
+            {
+              entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a04',
+              type: 'character',
+              label: '雪原少女',
+              position: 1,
+              enabled: false,
+              excludeRecursion: true,
+              preventRecursion: true,
+              recursionWarning: false,
+            },
+          ],
+          total: 2,
+          nextOffset: null,
+        }}
+        submissionId={submissionId}
+        summary={summary}
+      />,
+    );
+
+    expect(screen.getByText('开启递归激活')).toBeInTheDocument();
+    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+    expect(screen.getByText('停用')).toBeInTheDocument();
+  });
+
+  it('renders a return to entries list button when viewing a single entry', () => {
+    const onSelectSection = vi.fn();
+    render(
+      <SubmissionContent
+        onSelectSection={onSelectSection}
+        renderEntry={() => <div>entry body</div>}
+        section={{
+          kind: 'entry',
+          entryId,
+          type: 'worldbook',
+          preview: '{"name":"test"}',
+          sourceByteLength: 15,
+          truncated: false,
+        }}
+        submissionId={submissionId}
+        summary={summary}
+      />,
+    );
+
+    const backButton = screen.getByRole('link', { name: /返回条目清单/u });
+    expect(backButton).toBeInTheDocument();
+    fireEvent.click(backButton);
+    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entries', offset: 0 });
+  });
+
+  it('renders previous and next entry navigation when multiple entries exist in locator options', () => {
+    const onSelectSection = vi.fn();
+    const entryId1 = 'entry_01890d57-02d8-7cc1-98a1-123456789a01';
+    const entryId2 = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
+    const entryId3 = 'entry_01890d57-02d8-7cc1-98a1-123456789a03';
+
+    render(
+      <SubmissionContent
+        locatorOptions={{
+          entries: [
+            { id: entryId1, label: '条目一' },
+            { id: entryId2, label: '条目二' },
+            { id: entryId3, label: '条目三' },
+          ],
+          assets: [],
+          styles: [],
+          relations: { dependency: [], conflict: [] },
+          truncated: false,
+        }}
+        onSelectSection={onSelectSection}
+        renderEntry={() => <div>entry body</div>}
+        section={{
+          kind: 'entry',
+          entryId: entryId2,
+          type: 'worldbook',
+          preview: '{"name":"test"}',
+          sourceByteLength: 15,
+          truncated: false,
+        }}
+        submissionId={submissionId}
+        summary={summary}
+      />,
+    );
+
+    expect(screen.getByText('第 2 / 3 项')).toBeInTheDocument();
+    const prevLink = screen.getByRole('link', { name: /上一项（条目一）/u });
+    const nextLink = screen.getByRole('link', { name: /下一项（条目三）/u });
+    expect(prevLink).toBeInTheDocument();
+    expect(nextLink).toBeInTheDocument();
+
+    fireEvent.click(nextLink);
+    expect(onSelectSection).toHaveBeenCalledWith({ kind: 'entry', entryId: entryId3 });
+  });
+
+  it('renders SafeReadme for readme section', () => {
+    render(
+      <SubmissionContent
+        onSelectSection={vi.fn()}
+        renderEntry={renderEntry}
+        section={{
+          kind: 'readme',
+          preview: '# 欢迎来到道渊\n\n这是 README 正文内容。',
+          sourceByteLength: 50,
+          truncated: false,
+        }}
+        submissionId={submissionId}
+        summary={summary}
+      />,
+    );
+
+    expect(screen.getByText('README.md')).toBeInTheDocument();
+    expect(screen.getByText('欢迎来到道渊')).toBeInTheDocument();
+    expect(screen.getByText('这是 README 正文内容。')).toBeInTheDocument();
   });
 });
 

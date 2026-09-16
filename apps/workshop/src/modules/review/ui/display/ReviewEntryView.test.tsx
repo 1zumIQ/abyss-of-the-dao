@@ -184,4 +184,34 @@ describe('ReviewEntryView', () => {
       screen.getByRole('link', { name: '打开完整条目 JSON' }),
     ).toBeInTheDocument();
   });
+
+  it('displays recursion warning badge and facts when recursion is enabled, and safe badge when disabled', () => {
+    const enabledEntry = worldbookEntity();
+    enabledEntry.worldbook.extensions.exclude_recursion = false;
+    enabledEntry.worldbook.extensions.prevent_recursion = false;
+
+    const { rerender } = render(
+      <ReviewEntryView
+        entry={entryOf('worldbook', enabledEntry)}
+        submissionId={submissionId}
+      />,
+    );
+
+    expect(screen.getByText('开启递归激活')).toBeInTheDocument();
+    expect(screen.getByText('排除递归扫描')).toBeInTheDocument();
+    expect(screen.getByText('阻止递归触发')).toBeInTheDocument();
+
+    const disabledEntry = worldbookEntity();
+    disabledEntry.worldbook.extensions.exclude_recursion = true;
+    disabledEntry.worldbook.extensions.prevent_recursion = true;
+
+    rerender(
+      <ReviewEntryView
+        entry={entryOf('worldbook', disabledEntry)}
+        submissionId={submissionId}
+      />,
+    );
+
+    expect(screen.getByText('递归已禁用')).toBeInTheDocument();
+  });
 });

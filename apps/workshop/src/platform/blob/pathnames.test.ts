@@ -6,6 +6,8 @@ import {
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  isAuthenticPrivateImageBlobPathname,
+  parsePrivateImageBlobPathname,
 } from './pathnames';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
@@ -78,5 +80,62 @@ describe('Workshop Blob pathname policy', () => {
       sha256,
       pathname: 'caller/selected',
     } as never)).toThrow();
+  });
+
+  it('parses valid canonical private image pathnames', () => {
+    const pathname = buildPrivateImageBlobPathname({
+      packageRecordId,
+      draftId,
+      privateObjectId,
+      sha256,
+    });
+    expect(parsePrivateImageBlobPathname(pathname)).toEqual({
+      packageRecordId,
+      draftId,
+      privateObjectId,
+      sha256,
+    });
+  });
+
+  it('rejects corrupted or malicious private image pathnames on parse', () => {
+    expect(parsePrivateImageBlobPathname('packages/not-a-uuid/drafts/...')).toBeNull();
+    expect(parsePrivateImageBlobPathname(`packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.png`)).toBeNull();
+    expect(parsePrivateImageBlobPathname(`packages/${packageRecordId}/releases/1.0.0/assets/${sha256}.webp`)).toBeNull();
+    expect(parsePrivateImageBlobPathname(`packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp/extra`)).toBeNull();
+  });
+
+  it('validates private image pathname authenticity against expected entity metadata', () => {
+    const validPathname = buildPrivateImageBlobPathname({
+      packageRecordId,
+      draftId,
+      privateObjectId,
+      sha256,
+    });
+    expect(isAuthenticPrivateImageBlobPathname(validPathname, {
+      packageRecordId,
+      privateObjectId,
+      sha256,
+    })).toBe(true);
+
+    // Mismatched packageRecordId
+    expect(isAuthenticPrivateImageBlobPathname(validPathname, {
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac37f99',
+      privateObjectId,
+      sha256,
+    })).toBe(false);
+
+    // Mismatched privateObjectId
+    expect(isAuthenticPrivateImageBlobPathname(validPathname, {
+      packageRecordId,
+      privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac37f99',
+      sha256,
+    })).toBe(false);
+
+    // Mismatched sha256
+    expect(isAuthenticPrivateImageBlobPathname(validPathname, {
+      packageRecordId,
+      privateObjectId,
+      sha256: 'b'.repeat(64),
+    })).toBe(false);
   });
 });

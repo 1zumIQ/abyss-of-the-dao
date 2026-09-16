@@ -14,7 +14,10 @@ import {
   workshopReleasePublications,
   workshopSubmissionPrivateImageReferences,
 } from '@/platform/database/schema';
-import { buildPrivateImageBlobPathname } from '@/platform/blob';
+import {
+  asServerOwnedPathname,
+  isAuthenticPrivateImageBlobPathname,
+} from '@/platform/blob';
 import { and, eq } from 'drizzle-orm';
 
 import {
@@ -165,18 +168,16 @@ async function readSubmissionAsset(
     byteLength: storage.byteLength,
     blurDataURL: storage.blurDataURL,
   });
-  const expectedPathname = buildPrivateImageBlobPathname({
-    packageRecordId: context.submission.packageRecordId,
-    draftId: context.submission.snapshotDraftId,
-    privateObjectId: source.privateObjectId,
-    sha256: source.sha256,
-  });
   if (
     storage.privateObjectId !== source.privateObjectId
     || storage.packageRecordId !== context.submission.packageRecordId
     || storage.environment !== source.environment
     || storage.state !== 'active'
-    || storage.pathname !== expectedPathname
+    || !isAuthenticPrivateImageBlobPathname(storage.pathname, {
+      packageRecordId: context.submission.packageRecordId,
+      privateObjectId: source.privateObjectId,
+      sha256: source.sha256,
+    })
     || storage.referenceBlobId !== source.blobId
     || !storageMetadata.success
     || !sameNormalizedPrivateImageMetadata(source, storageMetadata.data)
@@ -191,7 +192,7 @@ async function readSubmissionAsset(
       environment: source.environment,
       privateObjectId: source.privateObjectId,
       access: 'private' as const,
-      pathname: expectedPathname,
+      pathname: asServerOwnedPathname(storage.pathname),
       etag: storage.etag,
       blobId: source.blobId,
       sha256: source.sha256,

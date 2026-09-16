@@ -90,6 +90,10 @@ const ids = {
   releaseArtifact: '019b1022-8a8e-7a86-96e8-3d458ac37216',
   releaseAsset: '019b1022-8a8e-7a86-96e8-3d458ac37217',
   releaseAssetObject: '019b1022-8a8e-7a86-96e8-3d458ac37218',
+  privateAsset: '019b1022-8a8e-7a86-96e8-3d458ac37219',
+  privateAssetObject: '019b1022-8a8e-7a86-96e8-3d458ac3721a',
+  uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac3721b',
+  draftRevision: '019b1022-8a8e-7a86-96e8-3d458ac3721c',
 } as const;
 
 const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -644,6 +648,166 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
   }
 
   return { assetId, assetUrl, inheritedSource };
+}
+
+async function seedDraftPrivateAsset(options: {
+  uploadDraftId?: string;
+  snapshotDraftId?: string;
+  pathnameOverride?: string;
+} = {}) {
+  const uploadDraftId = options.uploadDraftId ?? ids.draft;
+  const snapshotDraftId = options.snapshotDraftId ?? ids.draft;
+  const assetRecordId = ids.privateAsset;
+  const assetId = `asset_${assetRecordId}`;
+  const privateObjectId = ids.privateAssetObject;
+  const uploadIntentId = ids.uploadIntent;
+  const assetSha256 = 'e'.repeat(64);
+  const assetBlobId = `sha256:${assetSha256}`;
+  const draftEnvelope = {
+    ...snapshot.draft,
+    data: {
+      ...snapshot.draft.data,
+      assets: {
+        ...snapshot.draft.data.assets,
+        [assetId]: {
+          label: 'Snow portrait',
+          path: 'assets/portrait.webp',
+          blobId: assetBlobId,
+          source: {
+            kind: 'draft_private' as const,
+            privateObjectId,
+            blobId: assetBlobId,
+          },
+        },
+      },
+    },
+  };
+  const sourceDraftHash = hashPersistedReviewEnvelope(draftEnvelope);
+  const privateSource = {
+    kind: 'draft_private' as const,
+    environment: 'preview' as const,
+    privateObjectId,
+    blobId: assetBlobId,
+    sha256: assetSha256,
+    mimeType: 'image/webp' as const,
+    normalizerVersion: 'static-lossless-webp-v3' as const,
+    width: 64,
+    height: 96,
+    byteLength: 4_096,
+    blurDataURL: 'data:image/webp;base64,AAAA',
+  };
+  const privateSnapshot = validationSnapshotDataSchemaV2.parse({
+    ...snapshot,
+    draftId: snapshotDraftId,
+    sourceDraftHash,
+    draft: draftEnvelope,
+    assetSources: { [assetId]: privateSource },
+  });
+  const encodedPrivateSnapshot = encodeValidationSnapshot(privateSnapshot);
+  const projection = projectValidationSnapshotToSubmissionContent(privateSnapshot);
+  if (!projection.success) {
+    throw new TypeError('Expected valid private asset submission content');
+  }
+  const encodedPrivateContent = encodeSubmissionContent(projection.data);
+  const encodedPrivateQueueSummary = encodeSubmissionReviewQueueSummary(projection.data);
+  const privateReport = {
+    ...report,
+    draftId: snapshotDraftId,
+    sourceDraftHash,
+    snapshotHash: encodedPrivateSnapshot.snapshotHash,
+    catalogHash: privateSnapshot.catalogHash,
+  };
+  const encodedPrivateReport = encodeValidationExecutionReport(privateReport);
+
+  const pathname = options.pathnameOverride ?? (
+    `packages/${ids.packageRecord}/drafts/${uploadDraftId}/assets/${privateObjectId}/${assetSha256}.webp`
+  );
+
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      update workshop_authoring_drafts
+      set draft_id = $1
+      where work_item_id = $2
+    `, [snapshotDraftId, ids.workItem]);
+    await database.query(`
+      update workshop_validation_snapshots
+      set draft_id = $1, source_draft_hash = $2, snapshot_hash = $3,
+        content_envelope = $4::jsonb, payload_bytes = $5
+      where snapshot_id = $6
+    `, [
+      snapshotDraftId,
+      sourceDraftHash,
+      encodedPrivateSnapshot.snapshotHash,
+      JSON.stringify(encodedPrivateSnapshot.envelope),
+      encodedPrivateSnapshot.payloadBytes,
+      ids.snapshot,
+    ]);
+    await database.query(`
+      update workshop_validation_runs
+      set report_envelope = $1::jsonb, report_hash = $2,
+        submission_candidate_envelope = $3::jsonb,
+        submission_content_hash = $4, submission_payload_bytes = $5
+      where validation_run_id = $6
+    `, [
+      JSON.stringify(encodedPrivateReport.envelope),
+      encodedPrivateReport.reportHash,
+      JSON.stringify(encodedPrivateContent.envelope),
+      encodedPrivateContent.contentHash,
+      encodedPrivateContent.payloadBytes,
+      ids.run,
+    ]);
+    await database.query(`
+      update workshop_submissions
+      set content_hash = $1,
+        review_queue_summary_envelope = $2::jsonb
+      where submission_id = $3
+    `, [
+      encodedPrivateContent.contentHash,
+      JSON.stringify(encodedPrivateQueueSummary.envelope),
+      ids.submission,
+    ]);
+    await database.query(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id,
+        package_record_id, environment, state, pathname, blob_url, blob_id,
+        sha256, mime_type, normalizer_version, width, height, byte_length,
+        blur_data_url, etag, reference_count, mutable_reference_count, quota_released_at
+      ) values (
+        $1, $2, $3, $4, 'preview', 'active', $5,
+        'https://private.example/portrait.webp', $6, $7, 'image/webp',
+        'static-lossless-webp-v3', 64, 96, 4096, 'data:image/webp;base64,AAAA',
+        'portrait-etag', 1, 0, null
+      )
+    `, [
+      privateObjectId,
+      uploadIntentId,
+      ids.owner,
+      ids.packageRecord,
+      pathname,
+      assetBlobId,
+      assetSha256,
+    ]);
+    await database.query(`
+      insert into workshop_submission_private_image_references (
+        submission_id, asset_id, private_object_id, blob_id
+      ) values ($1, $2, $3, $4)
+    `, [
+      ids.submission,
+      assetRecordId,
+      privateObjectId,
+      assetBlobId,
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+
+  return {
+    assetId,
+    privateObjectId,
+    pathname,
+    privateSource,
+  };
 }
 
 async function setApprovedPublicationState(
@@ -1233,6 +1397,82 @@ describe('Drizzle Workshop review persistence', () => {
           etag: 'snow-etag',
         },
       },
+    });
+  });
+
+  it('reads a draft private asset with matching upload draft identity', async () => {
+    const fixture = await seedDraftPrivateAsset();
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+      transaction,
+      ids.submission,
+      fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        submissionId: ids.submission,
+        assetId: fixture.assetId,
+        source: {
+          kind: 'draft_private',
+          environment: 'preview',
+          privateObjectId: fixture.privateObjectId,
+          access: 'private',
+          pathname: fixture.pathname,
+          etag: 'portrait-etag',
+          blobId: fixture.privateSource.blobId,
+          sha256: fixture.privateSource.sha256,
+          mimeType: fixture.privateSource.mimeType,
+          byteLength: fixture.privateSource.byteLength,
+          width: fixture.privateSource.width,
+          height: fixture.privateSource.height,
+        },
+      },
+    });
+  });
+
+  it('reads a draft private asset when draft was revised and retains original upload draft pathname', async () => {
+    const fixture = await seedDraftPrivateAsset({
+      uploadDraftId: ids.draft,
+      snapshotDraftId: ids.draftRevision,
+    });
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+      transaction,
+      ids.submission,
+      fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        submissionId: ids.submission,
+        assetId: fixture.assetId,
+        source: {
+          kind: 'draft_private',
+          environment: 'preview',
+          privateObjectId: fixture.privateObjectId,
+          access: 'private',
+          pathname: fixture.pathname,
+          etag: 'portrait-etag',
+        },
+      },
+    });
+  });
+
+  it('fails closed with REVIEW_DATA_INTEGRITY_FAILED when storage pathname is tampered', async () => {
+    await database.query('alter table workshop_private_image_objects drop constraint workshop_private_images_pathname');
+    const fixture = await seedDraftPrivateAsset({
+      pathnameOverride: `packages/019b1022-8a8e-7a86-96e8-3d458ac37999/drafts/${ids.draft}/assets/${ids.privateAssetObject}/${'e'.repeat(64)}.webp`,
+    });
+    const persistence = createTestReviewPersistence();
+
+    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+      transaction,
+      ids.submission,
+      fixture.assetId,
+    ))).resolves.toEqual({
+      ok: false,
+      code: 'REVIEW_DATA_INTEGRITY_FAILED',
     });
   });
 

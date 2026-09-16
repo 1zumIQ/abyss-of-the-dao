@@ -12,6 +12,7 @@ import type {
   ReviewSubmissionSectionQueryV2,
   ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
+import { SafeReadme } from '@/modules/registry/ui';
 import { workshopPackageTagLabel } from '@/modules/content/domain/package-tags';
 import {
   ReviewSectionLink,
@@ -22,6 +23,7 @@ export interface SubmissionContentProps {
   submissionId: string;
   summary: ReviewSubmissionDetailTransportV2['contentSummary'];
   section?: ReviewSubmissionSectionTransportV2 | null;
+  locatorOptions?: ReviewSubmissionDetailTransportV2['locatorOptions'];
   onSelectSection: ReviewSectionSelect;
   renderEntry: (
     section: Extract<ReviewSubmissionSectionTransportV2, { kind: 'entry' }>,
@@ -55,11 +57,13 @@ function Pagination({
 }
 
 function SelectedSection({
+  locatorOptions,
   onSelectSection,
   renderEntry,
   submissionId,
   section,
 }: Readonly<{
+  locatorOptions?: ReviewSubmissionDetailTransportV2['locatorOptions'];
   onSelectSection: ReviewSectionSelect;
   renderEntry: SubmissionContentProps['renderEntry'];
   submissionId: string;
@@ -148,38 +152,112 @@ function SelectedSection({
           />
         </>
       );
-    case 'entries':
+    case 'entries': {
+      const entryGroups = (['worldbook', 'character', 'regex'] as const)
+        .map((type) => ({
+          type,
+          label: reviewEntryTypeLabels[type],
+          items: section.items.filter((entry) => entry.type === type),
+        }))
+        .filter((group) => group.items.length > 0);
+
       return (
-        <>
-          <ul className="c-review-list">
-            {section.items.map((entry) => (
-              <li
-                className="c-review-list__row"
-                id={`review-entry-${entry.entryId}`}
-                key={entry.entryId}
-              >
-                <Badge variant="outline">{reviewEntryTypeLabels[entry.type]}</Badge>
-                <ReviewSectionLink
-                  className="c-review-entry-link"
-                  onSelectSection={onSelectSection}
-                  query={{ kind: 'entry', entryId: entry.entryId }}
-                  submissionId={submissionId}
-                >
-                  <strong>{entry.label}</strong>
-                  <code className="c-mono c-faint">{entry.entryId}</code>
-                </ReviewSectionLink>
-              </li>
-            ))}
-          </ul>
+        <div className="c-pub-entries-section l-stack">
+          {entryGroups.map((group) => (
+            <section
+              aria-labelledby={`review-entries-${group.type}-title`}
+              className="c-pub-entry-group"
+              key={group.type}
+            >
+              <div className="c-pub-entry-group__head">
+                <h3 id={`review-entries-${group.type}-title`}>{group.label}</h3>
+                <span className="c-pub-entry-group__count">{group.items.length} 项</span>
+              </div>
+              <ul className="c-review-list c-pub-entry-list">
+                {group.items.map((entry) => (
+                  <li
+                    className="c-review-list__row c-pub-entry"
+                    id={`review-entry-${entry.entryId}`}
+                    key={entry.entryId}
+                  >
+                    <Badge variant="outline">{reviewEntryTypeLabels[entry.type]}</Badge>
+                    {entry.enabled ? null : <Badge variant="secondary">停用</Badge>}
+                    {entry.recursionWarning ? (
+                      <Badge variant="destructive">开启递归激活</Badge>
+                    ) : entry.excludeRecursion !== null ? (
+                      <Badge variant="outline">递归已禁用</Badge>
+                    ) : null}
+                    <ReviewSectionLink
+                      className="c-review-entry-link"
+                      onSelectSection={onSelectSection}
+                      query={{ kind: 'entry', entryId: entry.entryId }}
+                      submissionId={submissionId}
+                    >
+                      <strong>{entry.label}</strong>
+                      <code className="c-mono c-faint">{entry.entryId}</code>
+                    </ReviewSectionLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
           <Pagination
             onSelectSection={onSelectSection}
             section={section}
             submissionId={submissionId}
           />
-        </>
+        </div>
       );
-    case 'entry':
-      return renderEntry(section);
+    }
+    case 'entry': {
+      const entries = locatorOptions?.entries ?? [];
+      const currentIndex = entries.findIndex((item) => item.id === section.entryId);
+      const prevEntry = currentIndex > 0 ? entries[currentIndex - 1] : null;
+      const nextEntry = currentIndex >= 0 && currentIndex < entries.length - 1 ? entries[currentIndex + 1] : null;
+
+      return (
+        <div className="l-stack">
+          <nav aria-label="条目顺序切换" className="c-review-entry-pager">
+            <ReviewSectionLink
+              className="c-button c-button--ghost c-button--sm"
+              onSelectSection={onSelectSection}
+              query={{ kind: 'entries', offset: 0 }}
+              submissionId={submissionId}
+            >
+              ← 返回条目清单
+            </ReviewSectionLink>
+            <div className="c-review-entry-pager__nav">
+              {prevEntry ? (
+                <ReviewSectionLink
+                  className="c-button c-button--outline c-button--sm"
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'entry', entryId: prevEntry.id }}
+                  submissionId={submissionId}
+                >
+                  ← 上一项（{prevEntry.label}）
+                </ReviewSectionLink>
+              ) : null}
+              {entries.length > 0 && currentIndex >= 0 ? (
+                <span className="c-review-entry-pager__indicator">
+                  第 {currentIndex + 1} / {entries.length} 项
+                </span>
+              ) : null}
+              {nextEntry ? (
+                <ReviewSectionLink
+                  className="c-button c-button--outline c-button--sm"
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'entry', entryId: nextEntry.id }}
+                  submissionId={submissionId}
+                >
+                  下一项（{nextEntry.label}）→
+                </ReviewSectionLink>
+              ) : null}
+            </div>
+          </nav>
+          {renderEntry(section)}
+        </div>
+      );
+    }
     case 'readme':
       return (
         <article className="c-review-card" id="review-file-README.md">
@@ -193,7 +271,11 @@ function SelectedSection({
             <>
               {section.preview === '' ? (
                 <p className="c-review-empty">内容较长，暂时无法预览，请打开完整原文查看。</p>
-              ) : <pre className="c-review-source"><code>{section.preview}</code></pre>}
+              ) : (
+                <div className="c-pub-readme">
+                  <SafeReadme allowedImageUrls={[]} source={section.preview} />
+                </div>
+              )}
               {section.truncated ? (
                 <p className="c-review-note">这里只显示部分内容，请打开完整原文查看。</p>
               ) : null}
@@ -300,6 +382,7 @@ function SelectedSection({
 }
 
 export function SubmissionContent({
+  locatorOptions,
   onSelectSection,
   renderEntry,
   submissionId,
@@ -387,6 +470,7 @@ export function SubmissionContent({
         {section && section.kind !== 'validation' && section.kind !== 'feedback' ? (
           <div className="c-review-subsection">
             <SelectedSection
+              locatorOptions={locatorOptions}
               onSelectSection={onSelectSection}
               renderEntry={renderEntry}
               section={section}
@@ -394,9 +478,53 @@ export function SubmissionContent({
             />
           </div>
         ) : (
-          <p className="c-review-note">
-            选择上方区段查看对应内容。
-          </p>
+          <div className="c-review-empty-welcome l-stack">
+            <p className="c-review-note">
+              选择上方区段查看对应内容。
+            </p>
+            <div className="c-pub-hero__badges">
+              {summary.entryCount > 0 ? (
+                <ReviewSectionLink
+                  className="c-button c-button--outline c-button--sm"
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'entries', offset: 0 }}
+                  submissionId={submissionId}
+                >
+                  查看全部条目 ({summary.entryCount})
+                </ReviewSectionLink>
+              ) : null}
+              {summary.hasReadme ? (
+                <ReviewSectionLink
+                  className="c-button c-button--outline c-button--sm"
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'readme' }}
+                  submissionId={submissionId}
+                >
+                  查看 README
+                </ReviewSectionLink>
+              ) : null}
+              {summary.assetCount > 0 ? (
+                <ReviewSectionLink
+                  className="c-button c-button--outline c-button--sm"
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'assets', offset: 0 }}
+                  submissionId={submissionId}
+                >
+                  查看图片资源 ({summary.assetCount})
+                </ReviewSectionLink>
+              ) : null}
+              {summary.openingPresetCount > 0 ? (
+                <ReviewSectionLink
+                  className="c-button c-button--outline c-button--sm"
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'opening-presets', offset: 0 }}
+                  submissionId={submissionId}
+                >
+                  查看开局预设 ({summary.openingPresetCount})
+                </ReviewSectionLink>
+              ) : null}
+            </div>
+          </div>
         )}
       </div>
     </section>
