@@ -141,10 +141,25 @@ describe('Workshop review asset preview storage', () => {
   });
 
   it.each([
+    ['unquoted provider ETag', 'review-asset-etag-v1', '"review-asset-etag-v1"'],
+    ['quoted provider ETag', '"review-asset-etag-v1"', 'review-asset-etag-v1'],
+    ['weak quoted provider ETag', 'W/"review-asset-etag-v1"', 'review-asset-etag-v1'],
+  ])('accepts %s when equivalent to source ETag', async (_label, providerEtag, sourceEtag) => {
+    const preview = createWorkshopReviewAssetPreviewPort(
+      blobPlatform({ etag: providerEtag }, bytes, 'private'),
+    );
+    const opened = await preview.open({ ...privateSource, etag: sourceEtag });
+    expect(opened.stream).toBeInstanceOf(ReadableStream);
+    await expect(new Response(opened.stream).arrayBuffer())
+      .resolves.toEqual(bytes.buffer);
+  });
+
+  it.each([
     ['provider URL', { url: 'https://other.example.test/asset.webp' }],
     ['provider download URL', {
       downloadUrl: 'https://other.example.test/asset.webp?download=1',
     }],
+    ['provider mismatched ETag', { etag: 'completely-different-etag' }],
   ])('fails closed when the persisted %s drifts at read time', async (_label, override) => {
     const preview = createWorkshopReviewAssetPreviewPort(blobPlatform(override));
     await expect(preview.open(source)).rejects.toMatchObject({

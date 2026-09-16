@@ -15,6 +15,7 @@ import type {
 } from '@/modules/identity/server/request-actor';
 import {
   readWorkshopBlobWithinLimit,
+  sameWorkshopBlobEtag,
   type ServerOwnedBlobPathname,
   type WorkshopBlobOperationOptions,
   type WorkshopBlobReadPlatformPort,
@@ -104,7 +105,7 @@ async function openVerifiedImagePreview(
     image.metadata.pathname !== descriptor.pathname
     || image.metadata.contentType !== descriptor.mimeType
     || image.metadata.size !== descriptor.byteLength
-    || image.metadata.etag !== descriptor.etag
+    || !sameWorkshopBlobEtag(image.metadata.etag, descriptor.etag)
   ) {
     await image.stream.cancel();
     throw unavailable();

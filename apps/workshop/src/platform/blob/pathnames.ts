@@ -39,8 +39,55 @@ export type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
 export type ReleasePathInput = z.input<typeof releasePathInputSchema>;
 export type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
 
-function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
+export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
   return pathname as ServerOwnedBlobPathname;
+}
+
+const PRIVATE_IMAGE_PATH_REGEX =
+  /^packages\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/drafts\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/([0-9a-f]{64})\.webp$/u;
+
+export type ParsedPrivateImagePath = Readonly<{
+  packageRecordId: string;
+  draftId: string;
+  privateObjectId: string;
+  sha256: string;
+}>;
+
+/**
+ * Parses and verifies that a pathname strictly complies with Workshop's server-owned
+ * private image layout constraint: `packages/{pkgId}/drafts/{draftId}/assets/{objId}/{sha256}.webp`.
+ */
+export function parsePrivateImageBlobPathname(
+  pathname: string,
+): ParsedPrivateImagePath | null {
+  const match = PRIVATE_IMAGE_PATH_REGEX.exec(pathname);
+  if (!match) return null;
+  return Object.freeze({
+    packageRecordId: match[1]!,
+    draftId: match[2]!,
+    privateObjectId: match[3]!,
+    sha256: match[4]!,
+  });
+}
+
+/**
+ * Proves that a persisted storage pathname belongs to the expected package, private image
+ * object, and SHA-256 content address, while permitting the draft segment to remain tied
+ * to whichever valid draft lifecycle the object bytes were originally uploaded under.
+ */
+export function isAuthenticPrivateImageBlobPathname(
+  pathname: string,
+  expected: Readonly<{
+    packageRecordId: string;
+    privateObjectId: string;
+    sha256: string;
+  }>,
+): boolean {
+  const parsed = parsePrivateImageBlobPathname(pathname);
+  return parsed !== null
+    && parsed.packageRecordId === expected.packageRecordId
+    && parsed.privateObjectId === expected.privateObjectId
+    && parsed.sha256 === expected.sha256;
 }
 
 /** Stable mutable pointer for the current signed Registry snapshot. */

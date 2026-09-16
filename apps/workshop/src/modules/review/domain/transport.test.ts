@@ -185,4 +185,45 @@ describe('Workshop review browser transport', () => {
     }).success).toBe(false);
   });
 
+  it('parses entry summary with recursion fields and provides backward-compatible defaults', () => {
+    const legacy = {
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
+      type: 'worldbook',
+      label: '青丘狐族',
+      position: 1,
+    };
+    const parsedLegacy = reviewSubmissionSectionTransportSchemaV1.parse({
+      kind: 'entries',
+      items: [legacy],
+      total: 1,
+      nextOffset: null,
+    });
+    if (parsedLegacy.kind !== 'entries') throw new Error('Expected entries');
+    expect(parsedLegacy.items[0]).toEqual({
+      ...legacy,
+      enabled: true,
+      excludeRecursion: null,
+      preventRecursion: null,
+      recursionWarning: false,
+    });
+
+    const explicit = {
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0c',
+      type: 'worldbook',
+      label: '递归条目',
+      position: 2,
+      enabled: true,
+      excludeRecursion: false,
+      preventRecursion: true,
+      recursionWarning: true,
+    };
+    const parsedExplicit = reviewSubmissionSectionTransportSchemaV1.parse({
+      kind: 'entries',
+      items: [explicit],
+      total: 1,
+      nextOffset: null,
+    });
+    if (parsedExplicit.kind !== 'entries') throw new Error('Expected entries');
+    expect(parsedExplicit.items[0]).toEqual(explicit);
+  });
 });

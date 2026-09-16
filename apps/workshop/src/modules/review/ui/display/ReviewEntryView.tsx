@@ -111,6 +111,11 @@ function WorldbookEntryContent({
           {worldbook.constant ? <Badge variant="outline">常驻</Badge> : null}
           {worldbook.selective ? <Badge variant="outline">选择性</Badge> : null}
           <Badge variant="outline">正则</Badge>
+          {worldbook.extensions.exclude_recursion && worldbook.extensions.prevent_recursion ? (
+            <Badge variant="outline">递归已禁用</Badge>
+          ) : (
+            <Badge variant="destructive">开启递归激活</Badge>
+          )}
         </div>
       </div>
 
@@ -130,6 +135,14 @@ function WorldbookEntryContent({
         <div className="c-facts__row">
           <dt>插入顺序</dt>
           <dd>{worldbook.insertion_order}</dd>
+        </div>
+        <div className="c-facts__row">
+          <dt>排除递归扫描</dt>
+          <dd>{worldbook.extensions.exclude_recursion ? '开启' : '关闭'}</dd>
+        </div>
+        <div className="c-facts__row">
+          <dt>阻止递归触发</dt>
+          <dd>{worldbook.extensions.prevent_recursion ? '开启' : '关闭'}</dd>
         </div>
         {worldbook.extensions.useProbability ? (
           <div className="c-facts__row">

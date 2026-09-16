@@ -3026,6 +3026,24 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/review/ui/display/RelationsPanel.tsx',
+        importPath:
+          '@/modules/review/ui/display/RelationsPanel',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewHero.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewHero',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewIndexNav.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewIndexNav',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/review/ui/display/ValidationReport.tsx',
         importPath:
           '@/modules/review/ui/display/ValidationReport',
@@ -5213,8 +5231,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.review.ui', to: 'workshop.validation.domain' },
   { from: 'workshop.review.ui', to: 'ui.mobile-shell' },
+  { from: 'workshop.review.ui', to: 'workshop.registry.ui' },
   { from: 'workshop.review.ui', to: 'workshop.administration.ui' },
   { from: 'workshop.review.ui', to: 'workshop.review.ui.routes' },
+  { from: 'workshop.review.ui.data', to: 'workshop.registry.ui' },
   { from: 'workshop.review.ui.data', to: 'workshop.client-data' },
   { from: 'workshop.review.ui.data', to: 'ui.button' },
   { from: 'workshop.review.ui.data', to: 'workshop.publication.domain' },

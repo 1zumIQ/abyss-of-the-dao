@@ -45,6 +45,7 @@ import {
   type ReviewResolutionSummaryTransportV1,
   type ReviewSubmissionSectionQueryV2,
   type ReviewSubmissionSectionTransportV2,
+  type ReviewEntrySummaryTransportV1,
   type ReviewSubmissionOwnerTransportV1,
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
@@ -288,6 +289,20 @@ export function projectReviewSubmissionDetailTransport(
       assetCount: Object.keys(content.assets).length,
       hasReadme: content.readme !== null,
     },
+    summary: content.summary,
+    tags: content.tags,
+    relations: {
+      dependencies: Object.entries(content.dependencies).map(([targetId, range]) => ({
+        relation: 'dependency' as const,
+        targetId,
+        range,
+      })),
+      conflicts: Object.entries(content.conflicts).map(([targetId, range]) => ({
+        relation: 'conflict' as const,
+        targetId,
+        range,
+      })),
+    },
     locatorOptions: locatorOptions(detail),
     validation: {
       rulesetVersion: detail.validationReport.data.rulesetVersion,
@@ -407,18 +422,33 @@ export function projectReviewSubmissionSectionTransport(
     }
     case 'entries': {
       const ids = [...content.ordering.worldbookOrder, ...content.ordering.regexOrder];
-      const items = ids.flatMap((entryId, position) => {
+      const items = ids.flatMap((entryId, position): ReviewEntrySummaryTransportV1[] => {
         const entry = content.entries[entryId];
-        return entry
-          ? [{
-              entryId,
-              type: entry.type,
-              label: entry.type === 'regex'
-                ? entry.content.scriptName
-                : entry.content.displayName,
-              position,
-            }]
-          : [];
+        if (!entry) return [];
+        if (entry.type === 'regex') {
+          return [{
+            entryId,
+            type: entry.type,
+            label: entry.content.scriptName,
+            position,
+            enabled: !entry.content.disabled,
+            excludeRecursion: null,
+            preventRecursion: null,
+            recursionWarning: false,
+          }];
+        }
+        const excludeRecursion = entry.content.worldbook.extensions.exclude_recursion === true;
+        const preventRecursion = entry.content.worldbook.extensions.prevent_recursion === true;
+        return [{
+          entryId,
+          type: entry.type,
+          label: entry.content.displayName,
+          position,
+          enabled: entry.content.worldbook.enabled,
+          excludeRecursion,
+          preventRecursion,
+          recursionWarning: !(excludeRecursion && preventRecursion),
+        }];
       });
       projected = { kind: query.kind, ...paginate(items, query.offset) };
       break;

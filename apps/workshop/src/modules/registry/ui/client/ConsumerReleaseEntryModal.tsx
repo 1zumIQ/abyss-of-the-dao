@@ -123,6 +123,9 @@ function WorkshopEntryHeaderMeta({
   entity: WorkshopEntryDocument;
 }>) {
   const { worldbook } = entity;
+  const isRecursionSafe =
+    worldbook.extensions.exclude_recursion === true &&
+    worldbook.extensions.prevent_recursion === true;
   return (
     <div className="c-pub-entry-modal__badges">
       <RegistryBadge tone={worldbook.enabled ? 'secondary' : 'outline'}>
@@ -134,6 +137,11 @@ function WorkshopEntryHeaderMeta({
       {worldbook.selective ? (
         <RegistryBadge tone="outline">选择性</RegistryBadge>
       ) : null}
+      {isRecursionSafe ? (
+        <RegistryBadge tone="outline">递归已禁用</RegistryBadge>
+      ) : (
+        <RegistryBadge tone="default">开启递归激活</RegistryBadge>
+      )}
     </div>
   );
 }
@@ -177,6 +185,14 @@ function WorkshopEntrySettings({
       <div className="c-facts__row">
         <dt>插入顺序</dt>
         <dd>{worldbook.insertion_order}</dd>
+      </div>
+      <div className="c-facts__row">
+        <dt>排除递归扫描</dt>
+        <dd>{worldbook.extensions.exclude_recursion ? '开启' : '关闭'}</dd>
+      </div>
+      <div className="c-facts__row">
+        <dt>阻止递归触发</dt>
+        <dd>{worldbook.extensions.prevent_recursion ? '开启' : '关闭'}</dd>
       </div>
       {worldbook.extensions.useProbability ? (
         <div className="c-facts__row">

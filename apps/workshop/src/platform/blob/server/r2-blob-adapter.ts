@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   buildRegistryCurrentBlobPathname,
+  normalizeWorkshopBlobEtag,
+  sameWorkshopBlobEtag,
   type PutWorkshopBlobInput,
   type ServerOwnedBlobPathname,
   type WorkshopBlobAccess,
@@ -127,7 +129,7 @@ function createStore<Access extends WorkshopBlobAccess>(
       if (options?.ifMatch !== undefined) {
         const current = await runWorkshopR2Bounded(options.signal, () => bucket.head(pathname));
         if (current === null) return;
-        if (current.etag !== options.ifMatch.replace(/^"|"$/gu, '')) {
+        if (!sameWorkshopBlobEtag(current.etag, options.ifMatch)) {
           throw new WorkshopBlobPreconditionFailedError();
         }
       }
@@ -159,7 +161,7 @@ async function putPointer(
       {
         onlyIf: input.expectedEtag === undefined
           ? { etagDoesNotMatch: '*' }
-          : { etagMatches: input.expectedEtag.replace(/^"|"$/gu, '') },
+          : { etagMatches: normalizeWorkshopBlobEtag(input.expectedEtag) },
         httpMetadata: {
           contentType: input.contentType,
           contentDisposition: 'inline',

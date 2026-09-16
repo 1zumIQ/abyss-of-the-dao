@@ -1,6 +1,7 @@
 'use client';
 
 import './review.css';
+import '@/modules/registry/ui/registry.css';
 
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
