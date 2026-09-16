@@ -495,9 +495,10 @@ export class WorkshopPreviewWorkerRuntime {
       this.#restoreActionCheckpoint(checkpoint);
       this.#expireIfNecessary(true);
       // One predicate decides both the failure code and its numbers, so a
-      // measured limit always arrives with the dimension that produced it; a
-      // limit that somehow escapes without a stage still gets the projection
-      // stage rather than silently losing its numbers.
+      // measured limit always arrives with the dimension that produced it. The
+      // `profileViolation` fallback below is defensive: today every limit comes
+      // from a closure hydration or the projection, which already carry a
+      // stage, but a limit that escaped without one must not lose its numbers.
       const profileViolation = profileViolationForError(error);
       let failure = this.#classifyError(error);
       const stage = diagnosticContext.stage

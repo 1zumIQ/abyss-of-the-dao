@@ -52,14 +52,17 @@ workshop `build:cloudflare` PASS。Rust resolver 与浏览器 e2e 未在本机�
 判定 `packageSelections` 是 `graphNodes` 的影子、应当删除；实测反例：先 `add-unlocked` 再 `remove`
 一个从未安装的包，install 清单会保留一条 `intent: remove` 条目，而该 id 既不在 actual 也不在
 proposed，图里没有对应节点——`packageIds ⊆ diff.nodes` 不成立，所以该断言保留，并把这条路径写成
-worker 测试（发布 UI 的三个 remove 入口都要求已安装，所以它是协议边界的纵深防御而不是活路径）。
+worker 测试（发布 UI 的三类 remove 入口——成员按钮、安装菜单与图冲突动作——都要求已安装，所以它是
+协议边界的纵深防御而不是活路径）。
 8) 第一轮评审指出 `graphNodes` 的维度名（配置图节点数）用户看不懂：改名为「扩展与组件数」，
 并把上报维度与 `graphNodes` 显式绑定到测试里。9) 节点详情通道的超限失败原本仍提供重试：第一版把它
 做成携带维度数值的详情响应字段，但 `components → client` 与 `client → view-model` 两条新依赖边被
-模块边界校验拒绝——为一条今天不可达的硬化路径放宽两条注册边界不划算，改为面板不再提供重试、只指向
+模块边界校验拒绝（面板内自行分类需要在 components 层新开前者；也可以改由 panel/session 层分类后再把
+结果当 prop 传下来，但为一条今天不可达的硬化路径不值得），改为面板不再提供重试、只指向
 "收起后重新打开"这一对两类失败都成立的恢复动作（与该面板里节点详情失败的既有处置一致）。10)
 `WORKSHOP_TAVERN_PROTOCOL_LIMITS` 的拆分尝试已回退：把常量搬进叶子模块后实测 registry domain 的
-静态闭包**没有变化**（`snapshot-common.ts` 仍是 87 个模块，酒馆协议仍经
+静态闭包**没有减少**（回退后 `snapshot-common.ts` 是 86 个模块，拆分态 87——多出的正是叶子模块
+本身，它被 `workshop-tavern.ts` 转出；酒馆协议在两种状态下都仍经
 `modules/assets/domain → workshop-dymod/contracts` 与 `catalog-data/workshop-card-manifests`
 到达），即第一轮评审对该 import 的影响面判断不成立；与其为一个测不到的收益扩大已发布导出面，不如
 记录真实耦合边——真正要收敛这条闭包，需要先断开 `assets/domain → workshop-dymod/contracts`
@@ -154,10 +157,11 @@ worker 测试（发布 UI 的三个 remove 入口都要求已安装，所以它�
 `assertDiffCoversState` 维持该不变量）。`diagnosticExplanations` 由断言改为截断
 （与 `diagnosticDetails` 一致，省略计数由既有生成器给出）。
 
-该规则现在由类型而不是注释维持：`assertLocalPreviewViewModelProfileV1` 只接受
+该规则由类型 + 钉住的清单共同维持，而不是只靠注释：`assertLocalPreviewViewModelProfileV1` 只接受
 `localPreviewReportableProfileNamesV1`，`localPreviewProfileViolationSchemaV1` 的预算名枚举只由
-这一列表与闭包三项组成，`profileBudgetLabels` 因此天然穷尽——断言一个被别的断言先界定的维度、
-或报出一个没有命名的维度，都编译不过。
+这一列表与闭包三项组成，`profileBudgetLabels` 因此天然穷尽——不在清单里的维度（既没有名字可报，
+也没有标签）编译不过。类型判断不了某个清单成员是否已被更早的断言遮蔽，那一份判断由 profile 测试
+钉住清单来承担：增删"能怪哪个维度"都必须显式改测试。
 
 ### 75% 水位与埋点
 
@@ -217,8 +221,10 @@ registry wire 文档与本地配置预览架构文档同步记录新数值、单
   需要时再按同一谓词重建。
 - 闭包跨文档累加 bytes 的路径由 `usage.releaseDocumentBytes` 的精确断言覆盖
   （`release-document-closure.test.ts` 的两文档用例等于两份字节之和）；64 MiB 这一条边界不在
-  闭包层重复测试——共享谓词（`snapshot-budgets.test.ts`）与客户端拉取计划
-  （`preview-release-document-fetch.test.ts`）已各覆盖一次，重建约 64 MiB 的夹具不划算。
+  闭包层重复测试——它已在三层各覆盖一次：共享谓词（`snapshot-budgets.test.ts` 的 cap/cap+1）、
+  worker protocol 的聚合解码（`protocol.test.ts` 用 6 段声明长度相加 = 上限 + 1 被拒）、客户端
+  拉取计划（`preview-release-document-fetch.test.ts`，`fetchResource` 未被调用），重建约 64 MiB
+  的真实 canonical 字节夹具不划算。
 
 - 不实现 ADR 声称但从未落地的"发布门禁按 client profile 校验"（需要真实安装规模分布，
   属于独立决策）；ADR §10 与本地配置预览架构文档已按此改写，不再声称门禁存在。
