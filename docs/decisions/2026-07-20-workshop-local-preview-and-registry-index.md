@@ -235,7 +235,7 @@ available package 下识别出的 available/yanked ReleaseDocument 条目必须�
 Registry Index hard cap 为：规范未压缩 16 MiB、发布 Brotli 4 MiB、10,000 packages、10,000 PackageReleases、每 package 256 releases、100,000 条 dependency+conflict 边、64 CardManifests。发布端和客户端都执行；超过任一项拒绝整代，禁止截断。达到 75% 时告警并启动下一版索引 ADR。
 
 单个 ReleaseDocument 规范未压缩最多 12 MiB；一次 proposed exact closure 最多 768 个 PackageRelease、累计验证 ReleaseDocument 最多 64 MiB、entries 最多 10,240。闭包的两个维度直接取自 `WORKSHOP_TAVERN_PROTOCOL_LIMITS`（`packages` / `entries`），与酒馆宿主协议同额，因此可预览的安装一定可写入：宿主把安装集合、应用计划的 source/target、已选组件与计划的逻辑条目闭包都封在同一组数字上。2026-09-17 的调整把两者一起提高（256/4,096 → 768/10,240），读取端只放宽上限。图片独立惰性读取，不计入该累计值。超限返回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，携带具体预算维度与实测/上限数值，不是依赖冲突；视图模型预算（图节点、边、关系声明、差异条目等）由该闭包与本地快照条目上限推导，不再各自
-持有魔数；纯展示类上限（诊断解释、明细条数）只截断并计省略数，不构成检查失败。达到 75% 时客户端记录水位埋点。发布门禁使用同一 client profile，不能发布最小可行 closure 必然超限的 release。
+持有魔数；纯展示类上限（诊断解释、明细条数）只截断并计省略数，不构成检查失败。达到 75% 时客户端记录水位埋点。发布门禁尚未按同一 client profile 校验：未实现的门禁需要真实安装规模分布，属于独立决策（见 `docs/compose/spec/workshop-preview-client-profile-alignment.md` 的 S3），当前只有预览侧执行这些上限。
 
 V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 32、Worldbook 与 Regex 条目合计 4,096、JSON 总节点 200,000、任一字符串 4 MiB。浏览器在进入领域匹配前执行有界解码；超过任一项拒绝整个输入，不截断、不做部分检查，也不回退为上传服务端。
 

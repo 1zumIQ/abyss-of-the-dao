@@ -297,6 +297,11 @@ function inputFailurePresentation(
   });
 }
 
+/**
+ * User-facing names for the dimensions a check can report. The map is
+ * exhaustive over the reported dimension set, so a budget cannot be reported
+ * without a name a user can read, and an unreachable dimension cannot linger.
+ */
 const profileBudgetLabels: Record<
   LocalPreviewProfileViolationV1['budget'],
   string
@@ -304,16 +309,10 @@ const profileBudgetLabels: Record<
   releases: '已安装扩展数',
   entries: '内容条目数',
   releaseDocumentBytes: '安装内容大小',
-  graphNodes: '配置图节点数',
-  graphEdges: '依赖与冲突关系数',
-  graphUnresolvedRelations: '尚未确认的依赖关系数',
+  graphNodes: '扩展与组件数',
   graphRelationFactsPerSide: '依赖与冲突关系数',
   packageSelections: '安装清单条目数',
-  diffNodeItems: '变更的项目数',
   diffEntryItems: '变更的条目数',
-  diagnostics: '检查提示种类数',
-  diagnosticExplanations: '冲突解释条数',
-  diagnosticDetails: '诊断明细条数',
 };
 
 function formatProfileBudgetValue(

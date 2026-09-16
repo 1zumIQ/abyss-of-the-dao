@@ -260,14 +260,6 @@ export type WorkshopPreviewWorkerTimer = Readonly<{
   clear(handle: unknown): void;
 }>;
 
-/**
- * A classified failure keeps the profile violation out of band so the emitted
- * failure stays the shipped contract while the diagnostic carries the numbers.
- */
-type ClassifiedWorkerFailure = WorkshopPreviewWorkerFailure & Readonly<{
-  profileViolation?: LocalPreviewProfileViolationV1;
-}>;
-
 /** The closure error speaks the registry protocol's budget names. */
 const closureBudgetNameByRegistryName = Object.freeze({
   previewReleases: 'releases',
@@ -277,6 +269,32 @@ const closureBudgetNameByRegistryName = Object.freeze({
   RegistryClientProfileLimitExceededError['budget'],
   LocalPreviewClosureBudgetNameV1
 >>);
+
+/**
+ * The one place a thrown limit becomes the reported dimension: the action
+ * failure carries it as a diagnostic, and the node-detail channel uses it to
+ * answer with the same failure code. Null means the error is not a profile
+ * limit at all.
+ */
+function profileViolationForError(
+  error: unknown,
+): LocalPreviewProfileViolationV1 | null {
+  if (error instanceof RegistryClientProfileLimitExceededError) {
+    return Object.freeze({
+      budget: closureBudgetNameByRegistryName[error.budget],
+      actual: error.actual,
+      limit: error.limit,
+    });
+  }
+  if (error instanceof LocalPreviewViewModelProfileError) {
+    return Object.freeze({
+      budget: error.profile,
+      actual: error.actual,
+      limit: error.limit,
+    });
+  }
+  return null;
+}
 
 const MAX_TIMER_DELAY = 2_147_483_647;
 const defaultTimer: WorkshopPreviewWorkerTimer = Object.freeze({
@@ -476,11 +494,14 @@ export class WorkshopPreviewWorkerRuntime {
       if (!this.#isCurrent(request)) return true;
       this.#restoreActionCheckpoint(checkpoint);
       this.#expireIfNecessary(true);
-      const classified = this.#classifyError(error);
-      const { profileViolation, ...failureWithoutViolation } = classified;
-      let failure: WorkshopPreviewWorkerFailure =
-        profileViolation === undefined ? classified : failureWithoutViolation;
-      const stage = diagnosticContext.stage ?? (projectingResult ? 'automatic-check' : undefined);
+      // One predicate decides both the failure code and its numbers, so a
+      // measured limit always arrives with the dimension that produced it; a
+      // limit that somehow escapes without a stage still gets the projection
+      // stage rather than silently losing its numbers.
+      const profileViolation = profileViolationForError(error);
+      let failure = this.#classifyError(error);
+      const stage = diagnosticContext.stage
+        ?? (projectingResult || profileViolation !== null ? 'automatic-check' : undefined);
       if (stage !== undefined) {
         failure = {
           ...failure,
@@ -490,7 +511,7 @@ export class WorkshopPreviewWorkerRuntime {
               code: projectingResult ? 'LOCAL_PREVIEW_PROJECTION_INVALID' as const
                 : workshopPreviewFailureStageCodes[stage],
             } : {}),
-            ...(profileViolation === undefined ? {} : { profileViolation }),
+            ...(profileViolation === null ? {} : { profileViolation }),
           },
         };
       }
@@ -705,17 +726,17 @@ export class WorkshopPreviewWorkerRuntime {
         },
       });
     } catch (error) {
-      const code = error instanceof LocalPreviewViewModelProfileError
-        || error instanceof RegistryClientProfileLimitExceededError
-        ? 'CLIENT_PROFILE_LIMIT_EXCEEDED'
-        : 'INTERNAL';
-      if (code === 'INTERNAL') {
+      const profileViolation = profileViolationForError(error);
+      if (profileViolation === null) {
         reportCaughtWorkshopBrowserFailure(error, {
           subsystem: 'local-preview',
           operation: 'worker detail projection',
         });
       }
-      this.#emitLocalPreviewDetailError(request, code);
+      this.#emitLocalPreviewDetailError(
+        request,
+        profileViolation === null ? 'INTERNAL' : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      );
     }
     return true;
   }
@@ -1934,7 +1955,10 @@ export class WorkshopPreviewWorkerRuntime {
     });
   }
 
-  #classifyError(error: unknown): ClassifiedWorkerFailure {
+  #classifyError(error: unknown): WorkshopPreviewWorkerFailure {
+    if (profileViolationForError(error) !== null) {
+      return { category: 'action', code: 'CLIENT_PROFILE_LIMIT_EXCEEDED', stage: null };
+    }
     if (error instanceof RegistryNotReadyError) {
       return { category: 'registry', code: 'REGISTRY_NOT_READY', stage: null };
     }
@@ -2009,30 +2033,6 @@ export class WorkshopPreviewWorkerRuntime {
         category: 'action',
         code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
         stage: null,
-      };
-    }
-    if (error instanceof RegistryClientProfileLimitExceededError) {
-      return {
-        category: 'action',
-        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-        stage: null,
-        profileViolation: {
-          budget: closureBudgetNameByRegistryName[error.budget],
-          actual: error.actual,
-          limit: error.limit,
-        },
-      };
-    }
-    if (error instanceof LocalPreviewViewModelProfileError) {
-      return {
-        category: 'action',
-        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-        stage: null,
-        profileViolation: {
-          budget: error.profile,
-          actual: error.actual,
-          limit: error.limit,
-        },
       };
     }
     return { category: 'internal', code: 'INTERNAL', stage: null };

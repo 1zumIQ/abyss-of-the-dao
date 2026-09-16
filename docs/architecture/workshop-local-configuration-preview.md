@@ -444,7 +444,7 @@ ReleaseDocument 和单次预览闭包另有客户端 profile：
 | closure 内 entries 总数 | 10,240（= Tavern Host `entries`） |
 
 closure 的 release 数与 entries 数取自 `WORKSHOP_TAVERN_PROTOCOL_LIMITS`，与酒馆宿主协议同额：宿主把安装集合、应用计划的 source/target、已选组件和计划的逻辑条目闭包封在同一组数字上，所以可预览的安装一定可写入。视图模型预算（图节点、边、关系声明、包选择、差异条目等）由该闭包与本地快照条目上限推导，
-不再各自持有常数；不可达或纯展示类维度改为截断并给出省略计数。不在当前 closure 的 ReleaseDocument 可以从应用内存释放，公共 HTTP cache 不受影响；图片独立惰性读取，不计入 64 MiB。主线程最多并发读取 6 个 ReleaseDocument，并在发起读取前按已认证的精确 `byteLength` 预留内存；`reserved + retained` 的实时高水位不得超过 64 MiB。读取结果的所有权直接转移给 Worker，主线程不保留第二份正文 bytes。超过 profile 返回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，携带预算维度与实测/上限，并在失败文案中写明；达到同一预算的 75% 时记录水位埋点。发布门禁使用同一 profile，任何最小可行 closure 必然超限的 release 不得发布。
+不再各自持有常数；不可达或纯展示类维度改为截断并给出省略计数。不在当前 closure 的 ReleaseDocument 可以从应用内存释放，公共 HTTP cache 不受影响；图片独立惰性读取，不计入 64 MiB。主线程最多并发读取 6 个 ReleaseDocument，并在发起读取前按已认证的精确 `byteLength` 预留内存；`reserved + retained` 的实时高水位不得超过 64 MiB。读取结果的所有权直接转移给 Worker，主线程不保留第二份正文 bytes。超过 profile 返回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，携带预算维度与实测/上限，并在失败文案中写明；达到同一预算的 75% 时记录水位埋点。发布门禁尚未按同一 profile 校验（未实现；需要真实安装规模分布，属于独立决策），当前只有预览侧执行这些上限。
 
 ## 7. 浏览器本地依赖求解
 

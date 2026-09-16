@@ -7,12 +7,6 @@ import styles from './local-preview-visuals.module.css';
 /** 条目分页的基准页容量:节点检查器与调整结果差异视图共用。 */
 export const LOCAL_PREVIEW_ENTRY_PAGE_SIZE = 6;
 
-/**
- * 计数文案:`pages` 报页码(节点检查器既有文案),
- * `shown` 报当前页已经显示到的条目数(调整结果差异视图)。
- */
-export type LocalPreviewEntryPagerCounter = 'pages' | 'shown';
-
 export interface LocalPreviewEntryPagerProps {
   /** 分页导航的无障碍名称,例如「功能包条目分页」。 */
   label: string;
@@ -22,16 +16,15 @@ export interface LocalPreviewEntryPagerProps {
   pageSize: number;
   /** 条目总数。 */
   totalEntries: number;
-  counter?: LocalPreviewEntryPagerCounter;
   onPageChange(page: number): void;
 }
 
 /**
  * 条目分页控件:上一页 / 计数 / 下一页三段,计数带 aria-live 播报。
- * 条目只有一页(或没有条目)时不渲染,调用方无需自行判断。
+ * 计数沿用公开内容清单的「已显示至 X / Y」文案;条目只有一页(或没有条目)
+ * 时不渲染,调用方无需自行判断。
  */
 export function LocalPreviewEntryPager({
-  counter = 'pages',
   label,
   onPageChange,
   page,
@@ -54,15 +47,7 @@ export function LocalPreviewEntryPager({
         上一页
       </Button>
       <span aria-live="polite" className={styles.entryPager__meta}>
-        {counter === 'shown' ? (
-          <>
-            已显示至 <strong>{shownEntries}</strong> / {totalEntries}
-          </>
-        ) : (
-          <>
-            <strong>{currentPage + 1}</strong> / {pageCount} 页 · 共 {totalEntries} 项
-          </>
-        )}
+        已显示至 <strong>{shownEntries}</strong> / {totalEntries}
       </span>
       <Button
         disabled={currentPage === pageCount - 1}

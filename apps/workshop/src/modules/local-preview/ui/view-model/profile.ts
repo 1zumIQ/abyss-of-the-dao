@@ -45,6 +45,28 @@ export const localPreviewViewModelProfileNamesV1 = [
 export type LocalPreviewViewModelProfileNameV1 =
   typeof localPreviewViewModelProfileNamesV1[number];
 
+/**
+ * The dimensions a check can fail on. Each one owns an assertion that runs
+ * before the schema backstop of the same name; every other profile entry bounds
+ * a quantity that an earlier assertion already covers (edges and unresolved
+ * relations behind the per-side relation facts, the overlay behind the closed
+ * diagnostic-code universe, the diff node list behind the graph node list) or
+ * only truncates display data. Keeping the reported names separate is what lets
+ * the failure copy stay exhaustive without inventing states no input can reach:
+ * the assertion and the violation both take this name type, so a dimension that
+ * is not on the list cannot be reported. The list itself is fixed by the profile
+ * test, so widening what a check may blame is a deliberate, reviewed edit.
+ */
+export const localPreviewReportableProfileNamesV1 = [
+  'graphNodes',
+  'graphRelationFactsPerSide',
+  'packageSelections',
+  'diffEntryItems',
+] as const satisfies readonly LocalPreviewViewModelProfileNameV1[];
+
+export type LocalPreviewReportableProfileNameV1 =
+  typeof localPreviewReportableProfileNamesV1[number];
+
 export const localPreviewViewModelProfileV1 = Object.freeze({
   // Nodes are packages plus the card's selected components, and the Tavern host
   // bounds the selected components by the same package ceiling. A local card
@@ -58,7 +80,10 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   // Relation declarations are per-node maps with no per-release ceiling, so this
   // shares the closure's record budget instead of deriving from a proven bound.
   graphRelationFactsPerSide: LOCAL_PREVIEW_CLOSURE_BUDGET_V1.entries,
-  // The install list is one verified closure plus the one being checked.
+  // The install list is the graph's package nodes — actual and proposed, which
+  // `assertDiffCoversState` proves the graph covers — plus the intent overlay's
+  // removal entries, which belong to neither side and so are the one case where
+  // this list can outgrow `graphNodes`.
   packageSelections: LOCAL_PREVIEW_CLOSURE_BUDGET_V1.releases * 2,
   // The diff covers both sides of the graph: nodes are packages plus the same
   // component ceiling, twice over.
@@ -80,7 +105,7 @@ export class LocalPreviewViewModelProfileError extends Error {
   readonly code = 'LOCAL_PREVIEW_VIEW_MODEL_PROFILE_EXCEEDED' as const;
 
   constructor(
-    readonly profile: LocalPreviewViewModelProfileNameV1,
+    readonly profile: LocalPreviewReportableProfileNameV1,
     readonly actual: number,
     readonly limit: number,
   ) {
@@ -89,8 +114,17 @@ export class LocalPreviewViewModelProfileError extends Error {
   }
 }
 
+/**
+ * Only a dimension this check can be the first to exceed may fail it: the
+ * parameter type is the reported set, so a dimension that has no schema-backed
+ * name to report does not compile. It cannot tell whether a listed dimension is
+ * shadowed by an earlier assertion — the profile test pins the list, and
+ * `unified-diff.ts` carries the comment where such a shadow was removed. The
+ * remaining profile entries stay as schema backstops behind these assertions and
+ * as display truncation limits.
+ */
 export function assertLocalPreviewViewModelProfileV1(
-  profile: LocalPreviewViewModelProfileNameV1,
+  profile: LocalPreviewReportableProfileNameV1,
   actual: number,
 ): void {
   const limit = localPreviewViewModelProfileV1[profile];

@@ -167,21 +167,22 @@ function LocalPreviewUnifiedDiffItem({
           {visibleEntryGroups(item.entryGroups, page).map(({ group, items }) => (
             <section key={group.groupId}>
               <h5>{group.label}</h5>
-              <ul>
-                {items.map((entry) => (
-                  <li key={`${entry.kind}:${entry.entryId}`}>
-                    <code>{entry.entryId}</code>
-                    <span>{entry.kind}</span>
-                    <strong>{entryTransition(entry)}</strong>
-                  </li>
-                ))}
-              </ul>
+              {items.length > 0 ? (
+                <ul>
+                  {items.map((entry) => (
+                    <li key={`${entry.kind}:${entry.entryId}`}>
+                      <code>{entry.entryId}</code>
+                      <span>{entry.kind}</span>
+                      <strong>{entryTransition(entry)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </section>
           ))}
         </div>
       ) : null}
       <LocalPreviewEntryPager
-        counter="shown"
         label={`${item.title}条目分页`}
         onPageChange={(nextPage) => setEntryPageState({ resetToken, page: nextPage })}
         page={page}

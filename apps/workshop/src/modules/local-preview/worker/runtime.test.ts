@@ -1300,6 +1300,40 @@ describe('Workshop preview Worker runtime', () => {
     expect(JSON.stringify(responses)).not.toMatch(/private-content|cause|stack/u);
   });
 
+  it('keeps an explicit removal of a never-installed package in the install list', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'add-unlocked' },
+    });
+
+    const removed = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    }));
+
+    // The exclusion belongs to neither side of the diff, so the install list
+    // keeps one entry the graph does not have: `packageSelections` is not a
+    // shadow of `graphNodes` and keeps its own assertion.
+    expect(removed.projection.packages).toEqual([
+      expect.objectContaining({
+        packageId,
+        actual: false,
+        proposed: false,
+        intent: { operation: 'remove', version: null },
+      }),
+    ]);
+    expect(removed.projection.graph.nodes).toEqual([]);
+  });
+
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();
@@ -2560,14 +2594,15 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'error',
       failure: expect.objectContaining({
         code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-        // The diagnostic names the dimension and the numbers it measured. A
-        // package-only installation trips the graph bound first, because the
-        // card's selected components share the same package ceiling.
+        // The diagnostic names the dimension and the numbers it measured. The
+        // card declares packages only, and the graph is assembled before the
+        // install list, so a package-only installation trips the graph bound —
+        // the install list shares that ceiling and is checked one step later.
         diagnostic: expect.objectContaining({
           profileViolation: expect.objectContaining({
             budget: 'graphNodes',
             actual: selectionLimit + 1,
-            limit: selectionLimit,
+            limit: localPreviewViewModelProfileV1.graphNodes,
           }),
         }),
       }),

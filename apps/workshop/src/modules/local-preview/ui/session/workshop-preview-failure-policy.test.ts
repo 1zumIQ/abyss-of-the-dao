@@ -205,6 +205,25 @@ describe('local input and download recovery', () => {
     expect(result.report).toBeNull();
   });
 
+  it('describes a graph-dimension overflow with countable content', () => {
+    // The graph node list is what a card declaring more packages than the host
+    // ceiling fills first; its name has to mean something the user can count.
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'automatic-check',
+        profileViolation: { budget: 'graphNodes', actual: 1_537, limit: 1_536 },
+      },
+    }));
+
+    expect(result.ui?.error.message).toContain('扩展与组件数');
+    expect(result.ui?.error.message).toContain('1,537');
+    expect(result.ui?.error.message).not.toContain('graphNodes');
+    expect(result.ui?.error.retryable).toBe(false);
+  });
+
   it('states byte budgets in MiB', () => {
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
       category: 'action',
