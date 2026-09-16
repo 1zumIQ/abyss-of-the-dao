@@ -33,7 +33,7 @@ export const localPreviewClosureBudgetNamesV1 = [
   'releases',
   'entries',
   'releaseDocumentBytes',
-] as const;
+] as const satisfies readonly (keyof typeof LOCAL_PREVIEW_CLOSURE_BUDGET_V1)[];
 
 export type LocalPreviewClosureBudgetNameV1 =
   typeof localPreviewClosureBudgetNamesV1[number];

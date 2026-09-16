@@ -546,6 +546,9 @@ describe('exact ReleaseDocument closure hydration', () => {
 
   it('derives its closure release budget from the shared Tavern protocol ceiling', async () => {
     // One number for the installation closure: a previewable set is appliable.
+    // These two lines mirror the production derivation, so they fail only if a
+    // side starts hardcoding its own number; the capacity evidence is the
+    // rejection below.
     expect(REGISTRY_PREVIEW_MAX_RELEASES).toBe(
       WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages,
     );

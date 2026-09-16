@@ -15,7 +15,7 @@ import { availablePackageUpdateVersion } from './package-update';
 import {
   localPreviewResolutionExplanationMaxLengthV1,
   localPreviewDiagnosticDetailMaxLengthV1,
-  localPreviewViewModelProfileNamesV1,
+  localPreviewReportableProfileNamesV1,
   localPreviewViewModelProfileV1,
   localPreviewViewModelTextMaxLengthV1,
 } from './profile';
@@ -922,12 +922,14 @@ export const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
 
 /**
  * A client profile limit that a check actually reached: the closed dimension
- * name plus the numbers, so the UI can name the budget it exceeded.
+ * name plus the numbers, so the UI can name the budget it exceeded. Only
+ * dimensions that own a live assertion appear here; the remaining profile
+ * entries are schema backstops and truncation limits behind them.
  */
 export const localPreviewProfileViolationSchemaV1 = z.strictObject({
   budget: z.enum([
     ...localPreviewClosureBudgetNamesV1,
-    ...localPreviewViewModelProfileNamesV1,
+    ...localPreviewReportableProfileNamesV1,
   ]),
   actual: safeCountSchema,
   limit: safeCountSchema,

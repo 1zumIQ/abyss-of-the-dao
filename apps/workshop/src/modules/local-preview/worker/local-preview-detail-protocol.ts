@@ -72,6 +72,12 @@ export const workshopLocalPreviewDetailResponseDataSchemaV1 =
       requestId: requestIdSchema,
       sessionRevision: sessionRevisionSchema,
       status: z.literal('error'),
+      /**
+       * `CLIENT_PROFILE_LIMIT_EXCEEDED` means this detail could not be built
+       * because it exceeded the client profile. The number itself stays in the
+       * action diagnostic; this channel reports the code only, so the reader
+       * treats it exactly like every other unbuildable detail.
+       */
       code: workshopLocalPreviewDetailErrorCodeSchemaV1,
     }),
     z.object({
