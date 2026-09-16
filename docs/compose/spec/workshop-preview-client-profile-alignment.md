@@ -3,7 +3,7 @@ feature: workshop-preview-client-profile-alignment
 status: delivered
 updated: 2026-09-17
 branch: ui
-commits: 05761a1c132867f29e460ac4e190f9263ccc3b8f..22c514300
+commits: 05761a1c132867f29e460ac4e190f9263ccc3b8f..1789613e8
 ---
 
 # Workshop 预览客户端预算与宿主协议对齐
@@ -18,15 +18,20 @@ commits: 05761a1c132867f29e460ac4e190f9263ccc3b8f..22c514300
 
 **真实超限现在说人话** — worker 与客户端拉取计划两条路径都把"撞到哪个维度、实测多少、上限多少"
 带进失败诊断，浮动提示显示「内容过多：<维度> 已达 N（上限 M）」且不再可重试，复制诊断里带机器可读的
-`预算 / 上限 / 本次检测到`。达到预算 75% 时按 worker 会话记录一次水位埋点（净化信封 + 有界
-`counters`，隐私闸门改为保留声明 severity，因此既有 4xx 失败改为 `warning` 上报），差异视图的条目行
-复用检查器已有的分页控件按页渲染。
+`预算 / 上限 / 本次检测到`；维度用用户数得出来的名字（`graphNodes` 报「扩展与组件数」而不是「配置图
+节点数」），可报告的维度集合由类型穷尽。达到预算 75% 时按 worker 会话记录一次水位埋点（净化信封 +
+有界 `counters`，隐私闸门改为保留声明 severity，因此既有 4xx 失败改为 `warning` 上报），差异视图的
+条目行复用检查器已有的分页控件按页渲染；节点详情通道不再提供无谓的重试。
 
-**Verification** — `pnpm validate:module-boundaries` PASS（4048 sources）；workshop `tsc`（project /
-test / cloudflare / workers-test 四套配置）PASS；workshop `eslint src --max-warnings=0` PASS；
-workshop unit 590 文件 / 5125 测试 PASS；workflow 8/9 PASS；workers 7/41 PASS；`packages/catalog`
-tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944 测试 PASS；两次提交的 pre-commit
-`pnpm check:affected` 均 42/42 PASS。Rust resolver 与浏览器 e2e 未在本机运行。
+**Verification（含后续轮次）** — 第一轮：`pnpm validate:module-boundaries` PASS（4048 sources）；
+workshop `tsc`（project / test / cloudflare / workers-test 四套配置）PASS；workshop
+`eslint src --max-warnings=0` PASS；workshop unit 590 文件 / 5125 测试 PASS；workflow 8/9 PASS；
+workers 7/41 PASS；`packages/catalog` tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944
+测试 PASS；两次提交的 pre-commit `pnpm check:affected` 均 42/42 PASS。后续轮次：workshop `tsc` 四套
+配置 PASS；`eslint src --max-warnings=0` PASS；workshop unit 590 文件 / 5129 测试 PASS；
+`validate:module-boundaries` PASS（4048 sources）；`packages/catalog` tsc + `src/embed/protocol` 14
+文件/112 测试 PASS；`apps/scripts` tsc + `src/modules/workshop/tavern` 17 文件/422 测试 PASS；
+workshop `build:cloudflare` PASS。Rust resolver 与浏览器 e2e 未在本机运行。
 
 **Journey log** — 1) 先把 768/10,240 当成客户端数字实现，随后发现宿主协议 `packages` 上限才是
 真实闸门（预览可过但写入必失败），于是把两个上限一起抬并让客户端从协议常量推导。2) 审查指出
@@ -36,6 +41,30 @@ tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944 测试 P
 路径文案一致。4) 视口无关的差异视图分页选择复用检查器控件而不是引入虚拟化依赖，两条路径共用同一个
 基准页容量。5) 迁移期两个 worker 测试原本依赖旧上限（128 个包），改为依赖推导值；其中"意图超限回滚"
 一条因新上限需要约 1537 个包且夹具语义不允许，合并进"替换卡超限回滚"测试并保留其后续变更仍生效的断言。
+
+**后续轮次（2026-09-17，两轮独立评审之后）** — 6) 第二轮评审指出视图模型预算名枚举里有 5 个维度
+不可达（`graphEdges`/`graphUnresolvedRelations`/`diagnostics`/`diagnosticExplanations`/
+`diagnosticDetails`）：预算名枚举收窄为"拥有断言、且没有被更早的断言先界定"的维度，标签表因此天然
+穷尽；这个规则由类型 + 清单共同维持——`assertLocalPreviewViewModelProfileV1` 只接受
+`localPreviewReportableProfileNamesV1`（不在清单里的维度编译不过），清单本身由 profile 测试钉住，
+所以放宽"能怪哪个维度"是一次显式改动；`diffNodeItems`（与 `graphNodes` 断言同一个
+`diff.nodes.length`、界更大）据此删除断言并退为 schema 兜底。7) 第一轮评审
+判定 `packageSelections` 是 `graphNodes` 的影子、应当删除；实测反例：先 `add-unlocked` 再 `remove`
+一个从未安装的包，install 清单会保留一条 `intent: remove` 条目，而该 id 既不在 actual 也不在
+proposed，图里没有对应节点——`packageIds ⊆ diff.nodes` 不成立，所以该断言保留，并把这条路径写成
+worker 测试（发布 UI 的三个 remove 入口都要求已安装，所以它是协议边界的纵深防御而不是活路径）。
+8) 第一轮评审指出 `graphNodes` 的维度名（配置图节点数）用户看不懂：改名为「扩展与组件数」，
+并把上报维度与 `graphNodes` 显式绑定到测试里。9) 节点详情通道的超限失败原本仍提供重试：第一版把它
+做成携带维度数值的详情响应字段，但 `components → client` 与 `client → view-model` 两条新依赖边被
+模块边界校验拒绝——为一条今天不可达的硬化路径放宽两条注册边界不划算，改为面板不再提供重试、只指向
+"收起后重新打开"这一对两类失败都成立的恢复动作（与该面板里节点详情失败的既有处置一致）。10)
+`WORKSHOP_TAVERN_PROTOCOL_LIMITS` 的拆分尝试已回退：把常量搬进叶子模块后实测 registry domain 的
+静态闭包**没有变化**（`snapshot-common.ts` 仍是 87 个模块，酒馆协议仍经
+`modules/assets/domain → workshop-dymod/contracts` 与 `catalog-data/workshop-card-manifests`
+到达），即第一轮评审对该 import 的影响面判断不成立；与其为一个测不到的收益扩大已发布导出面，不如
+记录真实耦合边——真正要收敛这条闭包，需要先断开 `assets/domain → workshop-dymod/contracts`
+（独立项）。11) 分页控件收敛成一种计数文案（沿用公开内容清单的「已显示至 X / Y」），
+`counter` 分支删除；差异视图不再为不在本页的分组渲染空 `<ul>`。
 
 ## [S1] Problem
 
@@ -103,8 +132,11 @@ tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944 测试 P
 - `graphNodes = releases × 2`（节点 = 包 + 卡清单声明的已选组件；宿主把已选组件同额封在
   `packages`，因此两侧都受该上限约束。本地卡识别出的包不受宿主约束，此时先撞这一维，报出的
   维度是图而不是闭包——文案与处置相同，spec 不再声称它一定是闭包上限）。
-- `packageSelections = releases × 2`（actual ∪ proposed ∪ intents ≤ 两侧各一份）。
-- `diffNodeItems = graphNodes × 2`（差异覆盖 actual ∪ proposed 两侧节点）。
+- `packageSelections = releases × 2`（安装清单 = 图的包节点 + 意图覆盖层里只属于覆盖层的移除条目：
+  前者受 `graphNodes` 界定，后者既不在 actual 也不在 proposed，所以这一维不是 `graphNodes` 的影子，
+  保留自己的断言）。
+- `diffNodeItems = graphNodes × 2`（差异节点集与图的节点集相等，`assertDiffCoversState` 维持该
+  等式，因此它是 schema 兜底而不是可达断言）。
 - `diffEntryItems = entries + 本地快照 `localEntries` 上限`（包条目 ≤ 闭包条目，卡侧开关受本地
   快照输入上限约束，两个来源分别有据）。
 - `graphRelationFactsPerSide = entries`（关系声明是逐条记录载荷，与条目共用预算——这是共享
@@ -117,9 +149,15 @@ tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944 测试 P
 名字的失败。据此删除：`minimumConflictNodeIds`（= `graphNodes` 的子集）、
 `minimumConflictEdgeIds`、`minimumConflictUnresolvedRelationIds`、`diagnostics`（诊断码是闭集，
 上界即全集大小）、`graphEdges` 与 `graphUnresolvedRelations`（在 union 预算 ×2 生效后，它们被
-逐侧的 facts 断言界定）、以及 `graphNodes` 在 actual/proposed 两侧的重复断言（`diff.nodes`
-已是并集，`assertDiffCoversState` 维持该不变量）。`diagnosticExplanations` 由断言改为截断
+逐侧的 facts 断言界定）、`diffNodeItems`（与 `graphNodes` 断言同一个量：`diff.nodes.length`，
+且界更大）、以及 `graphNodes` 在 actual/proposed 两侧的重复断言（`diff.nodes` 已是并集，
+`assertDiffCoversState` 维持该不变量）。`diagnosticExplanations` 由断言改为截断
 （与 `diagnosticDetails` 一致，省略计数由既有生成器给出）。
+
+该规则现在由类型而不是注释维持：`assertLocalPreviewViewModelProfileV1` 只接受
+`localPreviewReportableProfileNamesV1`，`localPreviewProfileViolationSchemaV1` 的预算名枚举只由
+这一列表与闭包三项组成，`profileBudgetLabels` 因此天然穷尽——断言一个被别的断言先界定的维度、
+或报出一个没有命名的维度，都编译不过。
 
 ### 75% 水位与埋点
 
@@ -142,13 +180,19 @@ tsc+eslint+50 文件/353 测试 PASS；`apps/scripts` tsc+68 文件/944 测试 P
 保留硬失败（决策），但让它可读、可定位：
 
 - worker 失败诊断新增可选 `profileViolation { budget, actual, limit }`（附加字段，
-  预算名 = 闭包三项 + 视图模型维度名；闭包维度在 worker 内把 registry 的预算名翻译成本地
+  预算名 = 闭包三项 + 可报告的视图模型维度；闭包维度在 worker 内把 registry 的预算名翻译成本地
   维度名，UI 再映射成中文维度标签），历史读者忽略。
 - UI 文案改为「内容过多」+「<预算名> 已达 N（上限 M）」，`retryable: false`，不再引导
-  重试；复制诊断包含同一组上限/实测值。
+  重试；复制诊断包含同一组上限/实测值。维度标签、实测/上限的措辞与整句都在
+  `ui/session/workshop-preview-failure-policy.ts` 的 `profileBudgetLabels` 与
+  `profileViolationPresentation` 里单点给出，只有浮动失败提示渲染它。
 - 客户端拉取计划超限（>资源数、>字节、实时高水位）沿用既有
   `RELEASE_DOCUMENT_LOAD_FAILED`，由端口错误携带它测到的维度与数值，会话把它放进同一个
   `profileViolation`，因此这条路径与 worker 路径文案一致。
+- 节点详情通道（选择节点/展开条目）超限时只回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，不带维度数值：该面板
+  既区分不了容量超限与瞬时故障，也不能为了读错误类型去跨 `components → client` 的注册边界
+  （见"后续轮次"）。所以它不再提供重试按钮——收起后再打开会重新发起读取，这个恢复动作对两类
+  失败都成立，也与同一面板里节点详情失败的既有处置一致。
 
 ### 差异视图分页
 
@@ -171,9 +215,13 @@ registry wire 文档与本地配置预览架构文档同步记录新数值、单
 - 逐维上界的廉价边界测试留在共享谓词（`snapshot-budgets.test.ts`）上；publisher 侧"未解码
   原始输入度量"助手（`inspectRegistryPreviewClosureBudgetsV1`）已随本次改动删除，未实现的门禁
   需要时再按同一谓词重建。
+- 闭包跨文档累加 bytes 的路径由 `usage.releaseDocumentBytes` 的精确断言覆盖
+  （`release-document-closure.test.ts` 的两文档用例等于两份字节之和）；64 MiB 这一条边界不在
+  闭包层重复测试——共享谓词（`snapshot-budgets.test.ts`）与客户端拉取计划
+  （`preview-release-document-fetch.test.ts`）已各覆盖一次，重建约 64 MiB 的夹具不划算。
 
 - 不实现 ADR 声称但从未落地的"发布门禁按 client profile 校验"（需要真实安装规模分布，
-  属于独立决策）。
+  属于独立决策）；ADR §10 与本地配置预览架构文档已按此改写，不再声称门禁存在。
 - 不改 `localPreviewViewModelTextMaxLengthV1` / 解释文本上限的 `INTERNAL` 语义。
 - 不引入虚拟化库；不改节点检查器已有的视口自适应分页。
 - 不改宿主侧其它字节预算（`artifactAggregateBytes`、`snapshotBytes`、读取上限）。
@@ -184,7 +232,7 @@ registry wire 文档与本地配置预览架构文档同步记录新数值、单
 - [x] T1: 对齐宿主协议上限 — acceptance: `packages`=768、`entries`=10240 被安装集合/应用计划/组件选择共享，`artifacts` 字段移除且协议测试通过 (covers: S2)
 - [x] T2: 分离单文档与闭包上限，闭包上限从协议推导、字节上限 64 MiB — acceptance: 单文档 4,096 条仍被接受、闭包 4,096 条不再触发上限、闭包跨文档 10,240 条被接受、10,241 条被拒 (covers: S2)
 - [x] T3: 视图模型 profile 推导化 — acceptance: profile 值等于推导公式；不可达断言删除后 `diagnostics`/`minimumConflict*` 不再抛错；`diagnosticExplanations` 超限截断而非失败 (covers: S2; depends: T2)
-- [x] T4: 75% 水位与埋点 — acceptance: 用量 ≥75% 时闭包结果携带 warningBudgets；provider 每会话每预算上报一次，载荷只含预算名与整数 (covers: S2; depends: T2)
+- [x] T4: 75% 水位与埋点 — acceptance: 投影的闭包用量字段（releases/entries/releaseDocumentBytes）被客户端按同一比率换算成水位，provider 每会话每水位集合上报一次，载荷只含标签与安全整数 (covers: S2; depends: T2)
 - [x] T5: 超限文案与诊断 — acceptance: 超限失败显示「内容过多」+ 预算名/实测/上限，`retryable=false`，复制诊断含同组数值；worker 与客户端拉取计划两条路径一致 (covers: S2; depends: T2)
 - [x] T6: 差异视图条目分页 — acceptance: 差异项条目行按页渲染，共享分页控件同时服务于检查器与差异视图 (covers: S2)
 - [x] T7: 文档更新 — acceptance: ADR 固定资源预算节与 registry wire 文档记录新数值与单一来源 (covers: S2)
