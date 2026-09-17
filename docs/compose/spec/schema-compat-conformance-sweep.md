@@ -1,13 +1,27 @@
 ---
 feature: schema-compat-conformance-sweep
-status: in-progress
+status: delivered
 updated: 2026-09-17
 branch: ui
+commits: 68545c358..3fa54de9b
 ---
 
 # Schema 兼容 conformance 补全：每个已发布字节形态的冻结夹具
 
 ## Report
+
+**What was built** — 把上一轮建立的冻结字节 conformance 覆盖从 9 条 lineage 补全到登记全集:74 个多版本 codec 文件中 72 个逐 codec 钉住其已登记历史 reader 版本的冻结字节(单版本 codec 钉当前 v1 字节),仅 2 个同进程/同 build 的本地 harness(image-normalizer 测量、浏览器导航 e2e fixture)按理由保持 grandfathered;current-only codec 按决定不纳入(无历史 reader,声明历史版本时切换工厂字面量自动进入门禁)。全部历史分支形状以发布 revision `e693288` 的 writer(或发布后引入 lineage 的引入形状)为基准推导,以内联 JSON 字面量经 `decodeFrozenBytes` 或 `const frozen…` 对象字面量钉住,断言语义归一化片段;路由注册表与 identity key 等私有 codec 经其公开 reader 钉住。门禁扫描修正为兼容 `createVersionedEnvelopeCodec<...>(` 泛型声明(修复了 3 个文件在门外的缺陷),登记表迁移为 72 fixture + 2 grandfathered,并与扫描集精确闭合。
+
+执行为 7 个不相交批次的并行 subagent(wiki 13 文件、auth+manifest 7、catalog+data+character-creator 10、workshop 第一组 14、publication+platform 8、registry 9、review/validation/tooling 8),主控逐批集成。**全部批次零 compatibility 发现**——没有任何 lineage 的 floor 字节被当前 schema 拒绝,即 closure 类缺陷没有第二例。
+
+**Verification** — `pnpm check` 56/56 两次(每波集成后),exit 0。批次级测试:wiki 77/77、auth 90/90 + manifest 10/10、catalog 57/57 + catalog-data 12/12 + chat-draft 23/23、workshop 第一组 105/105、publication 61/61、registry 78、review/validation/tooling 41/41;门禁 3/3。一次 turbo 并发负载下既有 wiki UI 测试(`DomainMigrationImport`)偶发失败,单独与复跑均绿,定性 PRE-EXISTING flake。独立审查:无 critical;9 个夹具跨 6 批对 `e693288` 逐 key 保真抽查全部通过;登记表 74=72+2 独立交叉验证精确闭合;无生产代码改动;复杂度成比例。一条措辞 nit(74→72/74)已随交付修正。
+
+**Journey log**
+- 门禁扫描 `createVersionedEnvelopeCodec(` 字面匹配会漏掉泛型声明 `createVersionedEnvelopeCodec<...>(`——扫工厂调用必须用 `[<(]`。
+- 并行 subagent 批次按 workspace/目录切分文件集可安全并行(全部只碰测试文件);门禁登记表必须由主控统一改,否则编辑冲突。
+- "floor 字节被当前 schema 拒绝"作为 subagent 的停止条件非常有效:7 批零发现即是对 closure 类缺陷的负样本普查。
+- 既有 UI 测试在 turbo 并发负载下会偶发 flake(wiki `DomainMigrationImport`):先单独复跑定性,再归类,不急着"修"。
+- 私有 codec(模块内不导出)经其公开 reader 钉字节同样成立;对象载体(Tavern extra)用 `const frozen…` 字面量而非 JSON 串。
 
 ## [S1] Problem
 
@@ -32,22 +46,23 @@ branch: ui
 
 ### D3 分批与并行
 
-按 workspace/目录切 6 个不相交批次,每批一个 subagent(不得触碰门禁文件与生产代码):A=apps/wiki(11);B=packages/auth(6)+`apps/scripts/tooling/script-release-manifest.ts`;C=packages/catalog(7)+packages/catalog-data(2)+character-creator contracts 补差;D=apps/workshop(app/administration/assets/cleanup/content/dymod/identity/moderation,14);E=apps/workshop(publication/platform,8);F=apps/workshop(registry/review/validation/tooling,17)。主控负责每批集成、跑测试、提交,并在全部批次完成后把登记表迁移为 fixture。
+按 workspace/目录切 7 个不相交批次(A wiki 13、B auth+manifest 7、C catalog 10、D workshop 第一组 14、E publication+platform 8、F1 registry 9、F2 review/validation/tooling 8),每批一个 subagent(只碰测试文件,不得触碰门禁与生产代码);主控负责每批集成、跑测试、提交,并在全部批次完成后把登记表迁移为 fixture(72)并保留 2 个有理由的 harness grandfathered。
 
 ## [S3] Out of Scope
 
-- 20 个 current-only codec 文件不纳入:无历史 reader;加历史版本时切换到多版本工厂字面量自动进入门禁;attempt/cache 类字节可重建或 TTL 自愈,§3 已按不可达证据登记。
+- 20 个 current-only codec 文件不纳入(用户确认):无历史 reader;加历史版本时切换到多版本工厂字面量自动进入门禁;attempt/cache 类字节可重建或 TTL 自愈,§3 已按不可达证据登记。
 - 不改任何 reader 结构(两步解析保留);不做 JSON/storage 别名 AST 扫描(§7 如实标注待实现)。
 - 已覆盖的 9 条 lineage 不重做;仅补同文件内其它未钉 codec。
 - 夹具不追求覆盖每个版本的每一个可选组合——每个已登记版本一张代表性地板照片。
+- 2 个本地 harness 文件(image-normalizer 测量、浏览器导航 e2e fixture)保持 grandfathered:字节不跨 revision 边界,无可测的跨版本 reader/writer 对。
 
 ## Tasks
 
-- [ ] T1: 门禁扫描修正(generic 调用)+ 3 个遗漏文件登记 — acceptance: `term-index-codec.ts` 等被扫描到;门禁测试通过 (covers: S2.D1)
-- [ ] T2: Batch A apps/wiki 冻结夹具 — acceptance: 指派 11 文件每个多版本 codec 的已登记历史版本有冻结夹具且测试通过 (covers: S2.D2,D3)
-- [ ] T3: Batch B auth + script-release-manifest — acceptance: 同上,7 文件 (covers: S2.D2,D3)
-- [ ] T4: Batch C catalog/catalog-data/character-creator — acceptance: 同上,10 文件 (covers: S2.D2,D3)
-- [ ] T5: Batch D apps/workshop 第一组 — acceptance: 同上,14 文件 (covers: S2.D2,D3)
-- [ ] T6: Batch E publication/platform — acceptance: 同上,8 文件 (covers: S2.D2,D3)
-- [ ] T7: Batch F registry/review/validation/tooling — acceptance: 同上,17 文件 (covers: S2.D2,D3)
-- [ ] T8: 登记表 64+3 文件迁移为 fixture;`pnpm check` 全绿 — acceptance: 门禁无 grandfathered(或仅存有理由残留);全仓检查通过 (covers: S2.D1,D3; depends: T1-T7)
+- [x] T1: 门禁扫描修正(generic 调用)+ 3 个遗漏文件登记 — acceptance: `term-index-codec.ts` 等被扫描到;门禁测试通过 (covers: S2.D1)
+- [x] T2: Batch A apps/wiki 冻结夹具 — acceptance: 指派 13 文件每个多版本 codec 的已登记历史版本有冻结夹具且测试通过 (covers: S2.D2,D3)
+- [x] T3: Batch B auth + script-release-manifest — acceptance: 同上,7 文件 (covers: S2.D2,D3)
+- [x] T4: Batch C catalog/catalog-data/character-creator — acceptance: 同上,10 文件 (covers: S2.D2,D3)
+- [x] T5: Batch D apps/workshop 第一组 — acceptance: 同上,14 文件 (covers: S2.D2,D3)
+- [x] T6: Batch E publication/platform — acceptance: 同上,8 文件 (covers: S2.D2,D3)
+- [x] T7: Batch F registry/review/validation/tooling — acceptance: 同上,17 文件 (covers: S2.D2,D3)
+- [x] T8: 登记表迁移为 fixture(72)+ 2 harness grandfathered;`pnpm check` 全绿 — acceptance: 门禁与扫描集精确闭合;全仓检查通过 (covers: S2.D1,D3; depends: T1-T7)
