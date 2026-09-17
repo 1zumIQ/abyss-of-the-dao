@@ -1,7 +1,5 @@
 'use client';
 
-import { useState } from 'react';
-
 import {
   listReviewQueueQuerySchemaV1,
   type ListReviewQueueQueryV1,
@@ -12,6 +10,7 @@ import type {
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
+import { useCursorPages } from '@/modules/shell/ui';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import { ReviewQueue } from '@/modules/review/ui/review-queue';
@@ -21,12 +20,12 @@ import {
   ReviewStaleData,
 } from '@/modules/review/ui/client/review-data-failure';
 import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { reviewQueuePagePath } from '@/modules/review/ui/routes';
 
 import {
   useReviewPublicationOperations,
   useReviewQueue,
 } from './hooks';
-import { reviewQueuePagePath } from '@/modules/review/ui/routes';
 
 export function ReviewQueueData({
   query: rawQuery,
@@ -38,22 +37,35 @@ export function ReviewQueueData({
 function ReviewQueueDataPage({
   query,
 }: Readonly<{ query: ListReviewQueueQueryV1 }>) {
-  const [operationCursors, setOperationCursors] = useState<
-    WorkshopPublicationOperationsQuery['cursor'][]
-  >([null]);
-  const operationCursor = operationCursors.at(-1) ?? null;
+  // 待审核提交的游标在地址栏(深链可回放);发布任务是活动队列,页码只留在内存。
+  const queuePages = useCursorPages({
+    initial: { queue: query.data.cursor },
+    hrefFor: (cursors) => reviewQueuePagePath({
+      schemaVersion: query.schemaVersion,
+      data: { ...query.data, cursor: cursors.queue },
+    }),
+  });
+  const operationsPages = useCursorPages<{
+    operations: WorkshopPublicationOperationsQuery['cursor'];
+  }>({
+    initial: { operations: null },
+  });
   const {
     data,
     error,
     isLoading,
     mutate,
-  } = useReviewQueue(query);
+  } = useReviewQueue({
+    schemaVersion: query.schemaVersion,
+    data: { ...query.data, cursor: queuePages.cursors.queue },
+  });
   const operationsQuery = {
     packageType: query.data.packageType,
-    cursor: operationCursor,
+    cursor: operationsPages.cursors.operations,
     limit: 20,
   } as const;
   const operations = useReviewPublicationOperations(operationsQuery);
+  const operationsNextCursor = operations.data?.nextCursor ?? null;
 
   const withdrawal = [error, operations.error].find(
     (candidate) => candidate && shouldWithdrawWorkshopData(candidate),
@@ -62,19 +74,12 @@ function ReviewQueueDataPage({
     return <ReviewDataFailure
       error={withdrawal}
       onRetry={() => Promise.all([mutate(), operations.mutate()])}
-      returnTo={reviewQueuePagePath(query)}
+      returnTo={reviewQueuePagePath({
+        schemaVersion: query.schemaVersion,
+        data: { ...query.data, cursor: queuePages.cursors.queue },
+      })}
     />;
   }
-
-  const nextQuery = data?.nextCursor
-    ? listReviewQueueQuerySchemaV1.parse({
-        schemaVersion: query.schemaVersion,
-        data: {
-          ...query.data,
-          cursor: data.nextCursor,
-        },
-      })
-    : null;
 
   return (
     <ReviewPage
@@ -85,8 +90,11 @@ function ReviewQueueDataPage({
       {data ? (
         <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
           <ReviewQueue
-            nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
             packageType={query.data.packageType}
+            pager={queuePages.pager('queue', {
+              nextCursor: data.nextCursor,
+              pending: isLoading,
+            })}
             queue={data}
           />
         </ReviewStaleData>
@@ -106,17 +114,13 @@ function ReviewQueueDataPage({
           onRetry={operations.mutate}
         >
           <PublicationOperations
-            hasPreviousPage={operationCursors.length > 1}
-            onNextPage={operations.data.nextCursor ? () => {
-              setOperationCursors((current) => [
-                ...current,
-                operations.data!.nextCursor,
-              ]);
+            hasPreviousPage={operationsPages.canPrevious('operations')}
+            onNextPage={operationsNextCursor ? () => {
+              operationsPages.advance('operations', operationsNextCursor);
             } : null}
-            onPreviousPage={() => {
-              setOperationCursors((current) => current.slice(0, -1));
-            }}
+            onPreviousPage={() => operationsPages.previous('operations')}
             operations={operations.data}
+            pending={operations.isLoading}
             renderRetry={(operation) => operation.canRetry ? (
               <PublicationRetry
                 disabled={Boolean(operations.error)}

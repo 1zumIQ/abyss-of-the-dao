@@ -113,7 +113,7 @@ export function ReviewDecision({
                 </ol>
               )}
               {feedback?.nextOffset !== null && feedback?.nextOffset !== undefined ? (
-                <div className="c-review-pagination">
+                <div className="c-list-pagination">
                   <ReviewSectionLink
                     className="c-button c-button--outline"
                     onSelectSection={onSelectSection}

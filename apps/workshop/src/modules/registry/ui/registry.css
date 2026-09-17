@@ -1611,15 +1611,6 @@ a.c-pub-byline:hover strong {
 }
 
 /* ---- 按需验证的精确版本正文 ---- */
-.c-pub-content-pager,
-.c-pub-content-pager > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
 .c-pub-content__source {
   max-block-size: min(34rem, 65dvh);
   overflow: auto;
@@ -1633,11 +1624,6 @@ a.c-pub-byline:hover strong {
   line-height: 1.65;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.c-pub-content-pager {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 
 /* ---- 辅助信息轨:开放式分区,不复用正文 card/panel 表面。 ---- */

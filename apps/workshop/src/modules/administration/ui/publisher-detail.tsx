@@ -1,6 +1,5 @@
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
-import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import {
   WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
@@ -9,7 +8,6 @@ import {
   type WorkshopPublisherReleaseHistoryReadModelV1,
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@/modules/identity/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { PublisherSecurityActions } from './actions/publisher-security-actions';
@@ -77,7 +75,7 @@ export function PublisherDetail({
   punishments,
   releases,
   roleHistory,
-  nextHrefs,
+  pagers,
   onReadModelChanged,
 }: Readonly<{
   actionsDisabled?: boolean;
@@ -86,10 +84,10 @@ export function PublisherDetail({
   releases: WorkshopPublisherReleaseHistoryReadModelV1;
   roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
   onReadModelChanged?: () => void | Promise<unknown>;
-  nextHrefs: Readonly<{
-    punishments: Route | null;
-    releases: Route | null;
-    roles: Route | null;
+  pagers: Readonly<{
+    punishments: ReactNode;
+    releases: ReactNode;
+    roles: ReactNode;
   }>;
 }>) {
   const packageGroups = groupPackageReleases(releases.items);
@@ -218,15 +216,7 @@ export function PublisherDetail({
               ))}
             </div>
           )}
-          {nextHrefs.releases ? (
-            <div className="c-admin-pagination">
-              <Button asChild variant="outline">
-                <WorkshopNavigationLink href={nextHrefs.releases}>
-                  更早的版本
-                </WorkshopNavigationLink>
-              </Button>
-            </div>
-          ) : null}
+          {pagers.releases}
         </div>
       </section>
 
@@ -256,15 +246,7 @@ export function PublisherDetail({
               ))}
             </ol>
           )}
-          {nextHrefs.punishments ? (
-            <div className="c-admin-pagination">
-              <Button asChild variant="outline">
-                <WorkshopNavigationLink href={nextHrefs.punishments}>
-                  更早的处罚记录
-                </WorkshopNavigationLink>
-              </Button>
-            </div>
-          ) : null}
+          {pagers.punishments}
         </div>
       </section>
 
@@ -304,15 +286,7 @@ export function PublisherDetail({
               ))}
             </ol>
           )}
-          {nextHrefs.roles ? (
-            <div className="c-admin-pagination">
-              <Button asChild variant="outline">
-                <WorkshopNavigationLink href={nextHrefs.roles}>
-                  更早的角色记录
-                </WorkshopNavigationLink>
-              </Button>
-            </div>
-          ) : null}
+          {pagers.roles}
         </div>
       </section>
     </>

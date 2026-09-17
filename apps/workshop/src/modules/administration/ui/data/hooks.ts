@@ -31,6 +31,9 @@ import {
   type PublisherAdministrationDetailQueries,
 } from './client';
 
+/** 列表 hook 共用:翻页换 key 时保留上一页数据,列表与分页控件不卸载。 */
+const listOptions = Object.freeze({ keepPreviousData: true });
+
 export function useAdministrationPublishers(
   query: ListWorkshopPublishersQueryV1,
 ) {
@@ -40,6 +43,7 @@ export function useAdministrationPublishers(
   >(
     workshopDataKeys.administrationPublishers(query),
     () => getAdministrationPublishers(query),
+    listOptions,
   );
 }
 
@@ -53,6 +57,7 @@ export function useAdministrationPublisherDetail(
   >(
     workshopDataKeys.administrationPublisherDetail(publisherId, queries),
     () => getAdministrationPublisherDetail(publisherId, queries),
+    listOptions,
   );
 }
 
@@ -65,6 +70,7 @@ export function useAdministrationPackages(
   >(
     workshopDataKeys.administrationPackages(query),
     () => getAdministrationPackages(query),
+    listOptions,
   );
 }
 
@@ -78,6 +84,7 @@ export function useAdministrationPackageReleases(
   >(
     workshopDataKeys.administrationPackageReleases(packageRecordId, query),
     () => getAdministrationPackageReleases(packageRecordId, query),
+    listOptions,
   );
 }
 
@@ -100,6 +107,7 @@ export function useAdministrationUploadCleanup(
   >(
     workshopDataKeys.administrationUploadCleanup(query),
     () => getAdministrationUploadCleanup(query),
+    listOptions,
   );
 }
 
@@ -112,6 +120,7 @@ export function useAdministrationPrivateObjectCleanup(
   >(
     workshopDataKeys.administrationPrivateObjectCleanup(query),
     () => getAdministrationPrivateObjectCleanup(query),
+    listOptions,
   );
 }
 
@@ -124,5 +133,6 @@ export function useAdministrationPublicationCleanup(
   >(
     workshopDataKeys.administrationPublicationCleanup(query),
     () => getAdministrationPublicationCleanup(query),
+    listOptions,
   );
 }

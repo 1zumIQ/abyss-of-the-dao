@@ -97,7 +97,7 @@ function props(
     punishments,
     releases,
     roleHistory: roles,
-    nextHrefs: { punishments: null, releases: null, roles: null },
+    pagers: { punishments: null, releases: null, roles: null },
   } as const;
 }
 

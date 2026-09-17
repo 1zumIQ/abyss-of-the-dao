@@ -1,15 +1,13 @@
 'use client';
 
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
-import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import type {
   WorkshopPrivateObjectCleanupItemV1,
   WorkshopPublicationCleanupItemV1,
   WorkshopUploadCleanupItemV1,
 } from '@/modules/administration/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import { CleanupReprocessAction } from './actions/cleanup-reprocess-action';
 import { formatAdministrationDateTime } from './format';
@@ -130,8 +128,8 @@ function CleanupSection({
   description,
   emptyDescription,
   items,
-  nextHref,
   onReadModelChanged,
+  pager,
   pathnameFor,
   resourceKey,
   stateLabels,
@@ -141,8 +139,8 @@ function CleanupSection({
   description: string;
   emptyDescription: string;
   items: readonly CleanupItem[];
-  nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
+  pager?: ReactNode;
   pathnameFor: (item: CleanupItem) => string;
   resourceKey: (item: CleanupItem) => string;
   stateLabels: Readonly<Record<string, string>>;
@@ -173,13 +171,7 @@ function CleanupSection({
           ))}
         </div>
       )}
-      {nextHref ? (
-        <div className="c-admin-pagination">
-          <Button asChild variant="outline">
-            <WorkshopNavigationLink href={nextHref}>下一页</WorkshopNavigationLink>
-          </Button>
-        </div>
-      ) : null}
+      {pager}
     </section>
   );
 }
@@ -187,13 +179,13 @@ function CleanupSection({
 export function UploadCleanupSection({
   actionsDisabled,
   items,
-  nextHref,
   onReadModelChanged,
+  pager,
 }: Readonly<{
   actionsDisabled?: boolean;
   items: readonly WorkshopUploadCleanupItemV1[];
-  nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
+  pager?: ReactNode;
 }>) {
   return (
     <CleanupSection
@@ -201,8 +193,8 @@ export function UploadCleanupSection({
       description="只显示已超过服务端截止时间，且没有有效处理租约的短期上传。"
       emptyDescription="短期上传均已结算，或尚未到服务端截止时间。"
       items={items}
-      nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}
+      pager={pager}
       pathnameFor={(item) => (
         `/workshop/api/admin/uploads/${encodeURIComponent(
           (item as WorkshopUploadCleanupItemV1).uploadIntentId,
@@ -218,13 +210,13 @@ export function UploadCleanupSection({
 export function PrivateObjectCleanupSection({
   actionsDisabled,
   items,
-  nextHref,
   onReadModelChanged,
+  pager,
 }: Readonly<{
   actionsDisabled?: boolean;
   items: readonly WorkshopPrivateObjectCleanupItemV1[];
-  nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
+  pager?: ReactNode;
 }>) {
   return (
     <CleanupSection
@@ -232,8 +224,8 @@ export function PrivateObjectCleanupSection({
       description="只显示已到回收或重试时间，且当前没有任务在运行的私有资源。"
       emptyDescription="私有资源回收均已完成，或正在正常等待或重试。"
       items={items}
-      nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}
+      pager={pager}
       pathnameFor={(item) => (
         `/workshop/api/admin/private-objects/${encodeURIComponent(
           (item as WorkshopPrivateObjectCleanupItemV1).privateObjectId,
@@ -251,13 +243,13 @@ export function PrivateObjectCleanupSection({
 export function PublicationCleanupSection({
   actionsDisabled,
   items,
-  nextHref,
   onReadModelChanged,
+  pager,
 }: Readonly<{
   actionsDisabled?: boolean;
   items: readonly WorkshopPublicationCleanupItemV1[];
-  nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
+  pager?: ReactNode;
 }>) {
   return (
     <CleanupSection
@@ -265,8 +257,8 @@ export function PublicationCleanupSection({
       description="只显示超过两个小时仍未推进，且当前没有任务在运行的发布资源清理。"
       emptyDescription="发布资源清理均已完成，或正在正常等待或重试。"
       items={items}
-      nextHref={nextHref}
       onReadModelChanged={onReadModelChanged}
+      pager={pager}
       pathnameFor={(item) => (
         `/workshop/api/admin/publication-cleanups/${encodeURIComponent(
           (item as WorkshopPublicationCleanupItemV1).cleanupBatchId,

@@ -294,11 +294,6 @@
   font-size: var(--text-sm);
 }
 
-.c-admin-pagination {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* ---- CardManifest 版本导航 ---- */
 .c-admin-versions {
   display: grid;
@@ -551,13 +546,11 @@
 
   .c-admin-filters [data-slot="button"],
   .c-admin-row__actions [data-slot="button"],
-  .c-admin-pagination [data-slot="button"],
   .c-admin-form__footer [data-slot="button"] {
     min-height: 2.75rem;
   }
 
-  .c-admin-filters [data-slot="button"],
-  .c-admin-pagination [data-slot="button"] {
+  .c-admin-filters [data-slot="button"] {
     width: 100%;
   }
 

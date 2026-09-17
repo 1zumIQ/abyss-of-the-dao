@@ -1,6 +1,6 @@
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
@@ -13,13 +13,13 @@ import { formatAdministrationDateTime } from './format';
 
 export function ReleaseGovernance({
   actionsDisabled = false,
-  nextHref,
   onReadModelChanged,
+  pager,
   releases,
 }: Readonly<{
   actionsDisabled?: boolean;
-  nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
+  pager?: ReactNode;
   releases: WorkshopPackageReleaseGovernanceReadModelV1;
 }>) {
   const pkg = releases.package;
@@ -136,15 +136,7 @@ export function ReleaseGovernance({
               ))}
             </div>
           )}
-          {nextHref ? (
-            <div className="c-admin-pagination">
-              <Button asChild variant="outline">
-                <WorkshopNavigationLink href={nextHref}>
-                  更早的版本
-                </WorkshopNavigationLink>
-              </Button>
-            </div>
-          ) : null}
+          {pager}
         </div>
       </section>
     </>

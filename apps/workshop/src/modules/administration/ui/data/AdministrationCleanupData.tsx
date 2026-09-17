@@ -14,6 +14,7 @@ import {
   shouldWithdrawWorkshopData,
   workshopDataInvalidations,
 } from '@/modules/client-data';
+import { useCursorPages } from '@/modules/shell/ui';
 
 import { AdministrationPage } from '../admin-page';
 import {
@@ -92,33 +93,54 @@ export function AdministrationCleanupData({
   queries,
 }: Readonly<{ queries: CleanupAdministrationQueries }>) {
   const { mutate } = useSWRConfig();
-  const uploads = useAdministrationUploadCleanup(queries.uploads);
-  const privateObjects = useAdministrationPrivateObjectCleanup(queries.privateObjects);
-  const publications = useAdministrationPublicationCleanup(queries.publications);
+  const pages = useCursorPages({
+    initial: {
+      uploads: queries.uploads.cursor ?? null,
+      privateObjects: queries.privateObjects.cursor ?? null,
+      publications: queries.publications.cursor ?? null,
+    },
+    hrefFor: (cursors) => cleanupAdministrationRoute({
+      uploadCursor: cursors.uploads,
+      privateObjectCursor: cursors.privateObjects,
+      publicationCursor: cursors.publications,
+    }),
+  });
+  const currentQueries: CleanupAdministrationQueries = {
+    uploads: { ...queries.uploads, cursor: pages.cursors.uploads },
+    privateObjects: {
+      ...queries.privateObjects,
+      cursor: pages.cursors.privateObjects,
+    },
+    publications: {
+      ...queries.publications,
+      cursor: pages.cursors.publications,
+    },
+  };
+  const uploads = useAdministrationUploadCleanup(currentQueries.uploads);
+  const privateObjects = useAdministrationPrivateObjectCleanup(
+    currentQueries.privateObjects,
+  );
+  const publications = useAdministrationPublicationCleanup(
+    currentQueries.publications,
+  );
   const routeQuery = {
-    uploadCursor: queries.uploads.cursor,
-    privateObjectCursor: queries.privateObjects.cursor,
-    publicationCursor: queries.publications.cursor,
+    uploadCursor: pages.cursors.uploads,
+    privateObjectCursor: pages.cursors.privateObjects,
+    publicationCursor: pages.cursors.publications,
   };
   const returnTo = cleanupAdministrationRoute(routeQuery);
-  const uploadNextHref = uploads.data?.nextCursor
-    ? cleanupAdministrationRoute({
-        ...routeQuery,
-        uploadCursor: uploads.data.nextCursor,
-      })
-    : null;
-  const privateObjectNextHref = privateObjects.data?.nextCursor
-    ? cleanupAdministrationRoute({
-        ...routeQuery,
-        privateObjectCursor: privateObjects.data.nextCursor,
-      })
-    : null;
-  const publicationNextHref = publications.data?.nextCursor
-    ? cleanupAdministrationRoute({
-        ...routeQuery,
-        publicationCursor: publications.data.nextCursor,
-      })
-    : null;
+  const uploadPager = pages.pager('uploads', {
+    nextCursor: uploads.data?.nextCursor,
+    pending: uploads.isLoading,
+  });
+  const privateObjectPager = pages.pager('privateObjects', {
+    nextCursor: privateObjects.data?.nextCursor,
+    pending: privateObjects.isLoading,
+  });
+  const publicationPager = pages.pager('publications', {
+    nextCursor: publications.data?.nextCursor,
+    pending: publications.isLoading,
+  });
 
   return (
     <AdministrationPage
@@ -139,12 +161,12 @@ export function AdministrationCleanupData({
             <UploadCleanupSection
               actionsDisabled={actionsDisabled}
               items={uploads.data.items}
-              nextHref={uploadNextHref}
               onReadModelChanged={() => Promise.all(
                 workshopDataInvalidations.administrationUploadCleanupChanged(
-                  queries.uploads,
+                  currentQueries.uploads,
                 ).map((key) => mutate(key)),
               )}
+              pager={uploadPager}
             />
           ) : null}
         </LaneState>
@@ -161,12 +183,12 @@ export function AdministrationCleanupData({
             <PrivateObjectCleanupSection
               actionsDisabled={actionsDisabled}
               items={privateObjects.data.items}
-              nextHref={privateObjectNextHref}
               onReadModelChanged={() => Promise.all(
                 workshopDataInvalidations.administrationPrivateObjectCleanupChanged(
-                  queries.privateObjects,
+                  currentQueries.privateObjects,
                 ).map((key) => mutate(key)),
               )}
+              pager={privateObjectPager}
             />
           ) : null}
         </LaneState>
@@ -183,12 +205,12 @@ export function AdministrationCleanupData({
             <PublicationCleanupSection
               actionsDisabled={actionsDisabled}
               items={publications.data.items}
-              nextHref={publicationNextHref}
               onReadModelChanged={() => Promise.all(
                 workshopDataInvalidations.administrationPublicationCleanupChanged(
-                  queries.publications,
+                  currentQueries.publications,
                 ).map((key) => mutate(key)),
               )}
+              pager={publicationPager}
             />
           ) : null}
         </LaneState>

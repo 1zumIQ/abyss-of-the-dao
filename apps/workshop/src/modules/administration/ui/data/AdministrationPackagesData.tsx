@@ -10,6 +10,7 @@ import {
 import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@/modules/moderation/domain';
+import { useCursorPages } from '@/modules/shell/ui';
 
 import { AdministrationPage } from '../admin-page';
 import { PackageGovernance } from '../package-governance';
@@ -24,19 +25,20 @@ export function AdministrationPackagesData({
   query,
 }: Readonly<{ query: ListWorkshopPackageGovernanceQueryV1 }>) {
   const { mutate } = useSWRConfig();
-  const state = useAdministrationPackages(query);
+  const pages = useCursorPages({
+    initial: { packages: query.cursor },
+    hrefFor: (cursors) => packageGovernanceRoute({
+      cursor: cursors.packages,
+      deletion: query.deletion,
+      packageType: query.packageType,
+    }),
+  });
+  const state = useAdministrationPackages({ ...query, cursor: pages.cursors.packages });
   const returnTo = packageGovernanceRoute({
-    cursor: query.cursor,
+    cursor: pages.cursors.packages,
     deletion: query.deletion,
     packageType: query.packageType,
   });
-  const nextHref = state.data?.nextCursor
-    ? packageGovernanceRoute({
-        cursor: state.data.nextCursor,
-        deletion: query.deletion,
-        packageType: query.packageType,
-      })
-    : null;
 
   return (
     <AdministrationPage
@@ -58,13 +60,18 @@ export function AdministrationPackagesData({
           <PackageGovernance
             actionsDisabled={Boolean(state.error)}
             deletion={query.deletion}
-            nextHref={nextHref}
             onReadModelChanged={() => Promise.all(
-              workshopDataInvalidations.administrationPackageChanged(query)
-                .map((key) => mutate(key)),
+              workshopDataInvalidations.administrationPackageChanged({
+                ...query,
+                cursor: pages.cursors.packages,
+              }).map((key) => mutate(key)),
             )}
             packageType={query.packageType}
             packages={state.data}
+            pager={pages.pager('packages', {
+              nextCursor: state.data?.nextCursor,
+              pending: state.isLoading,
+            })}
           />
         </AdministrationStaleData>
       ) : state.error ? (

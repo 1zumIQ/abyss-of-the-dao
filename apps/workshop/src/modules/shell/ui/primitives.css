@@ -810,6 +810,40 @@ button.c-stat:hover {
   pointer-events: none;
 }
 
+/* ---- 列表分页 ---- */
+/* 说明文字居左,按钮组恒居右;管理区/审核(outline)在窄屏放大为整宽触控目标。 */
+.c-list-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.c-list-pagination__caption {
+  margin-inline-end: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-list-pagination__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .c-list-pagination--outline .c-list-pagination__actions {
+    flex: 1 1 auto;
+  }
+
+  .c-list-pagination--outline .c-button {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+  }
+}
+
 /* 保留按钮文字的布局与可访问名,加载动画覆盖其上,不挤动操作区。 */
 .c-action-button {
   position: relative;

@@ -4,7 +4,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
-import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import type {
   WorkshopPackageGovernanceDeletionFilter,
@@ -25,17 +25,17 @@ const packageTypeLabels = Object.freeze({
 export function PackageGovernance({
   actionsDisabled = false,
   deletion,
-  nextHref,
   onReadModelChanged,
   packageType,
   packages,
+  pager,
 }: Readonly<{
   actionsDisabled?: boolean;
   deletion: WorkshopPackageGovernanceDeletionFilter;
-  nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
   packageType: WorkshopPackageGovernanceTypeFilter;
   packages: WorkshopPackageGovernanceReadModelV1;
+  pager?: ReactNode;
 }>) {
   return (
     <section aria-label="已发布内容包" className="l-stack">
@@ -137,13 +137,7 @@ export function PackageGovernance({
         </div>
       )}
 
-      {nextHref ? (
-        <div className="c-admin-pagination">
-          <Button asChild variant="outline">
-            <WorkshopNavigationLink href={nextHref}>下一页</WorkshopNavigationLink>
-          </Button>
-        </div>
-      ) : null}
+      {pager}
     </section>
   );
 }

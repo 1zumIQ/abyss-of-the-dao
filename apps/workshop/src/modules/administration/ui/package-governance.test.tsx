@@ -49,7 +49,6 @@ describe('PackageGovernance', () => {
     render(
       <PackageGovernance
         deletion="all"
-        nextHref={null}
         packages={packages}
         packageType="all"
       />,
