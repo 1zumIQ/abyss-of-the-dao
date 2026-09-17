@@ -487,7 +487,7 @@ type PublicPackageListItem = {
   不使用 Orama，不新增搜索
   artifact/manifest、`searchRevision`、contract lineage 或 RegistrySnapshot wire。
   它不读取 Catalog version 的 character/lore/fortune manifest。现有 SSR、URL
-  query、类型筛选、分页和无 JavaScript form 在目标实施后仍保留。
+  query、类型筛选和无 JavaScript form 在目标实施后仍保留。
 - 结构化筛选只有 `type = dlc | mod`。V1 不增加标签、评分、热度或推测出的兼容分类；依赖可解性仍由 resolver 针对明确 core 版本计算。
 - 默认顺序固定为 `latestPublishedAt DESC, packageId ASC`。分页使用这两个字段形成的 opaque keyset cursor，不使用会随新增内容漂移的 offset pagination。
 - package 详情默认展示最新 available release，并使用 Index 中按 SemVer 降序的完整正式版本历史；yanked release 仍显示撤回状态并允许打开精确历史详情，但没有新安装入口。若一个 available package 的全部 release 都已 yanked，它不进入目录/搜索，精确 package 页面仍展示历史与“没有可安装版本”。选择历史版本时，标题、简介、关系摘要和 artifact identity 来自同一 Index release 投影，README、条目、顺序和资源元数据来自该投影绑定的同一 ReleaseDocument，不能混用最新文案。
@@ -513,7 +513,8 @@ type PublicPackageListItem = {
   作者页共用同一状态与默认值），不进入 Registry 查询契约、游标语义或签名快照字节：
   `latest` 保持 Registry 游标顺序，`random` 以当前 document 的 seed 建立稳定随机总序，
   `downloads` 通过独立查询 API 的下载量降序排列并在同量时保持 Registry 顺序。下载量排序
-  要求先取到完整目录并丢弃游标，随机排序对任意子集保持同一总序；seed 在服务端与 hydration
+  要求客户端先走完整个目录（`useDirectoryCollection` 的 Registry 游标链），随机排序对任意
+  子集保持同一总序；seed 在服务端与 hydration
   阶段不可用，此时保持 Registry 顺序，不先渲染一版随后被替换的占位随机序。seed 生命周期与
   `mixUint32` 由 `@daoyuan/ui/stable-random` 与 `@daoyuan/ui/use-document-shuffle-seed` 统一
   提供，与 Wiki Gallery 共用同一 document 级 seed（见

@@ -41,13 +41,12 @@ const compactCountFormatter = new Intl.NumberFormat('zh-CN', {
 const fullCountFormatter = new Intl.NumberFormat('zh-CN');
 
 export function workshopDirectoryPath(
-  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'> & { cursor?: string | null },
+  query: Pick<PublicDirectoryQuery, 'query' | 'type' | 'tag'>,
 ): Route {
   const search = new URLSearchParams();
   if (query.query) search.set('query', query.query);
   if (query.type !== 'all') search.set('type', query.type);
   if (query.tag !== null) search.set('tag', query.tag);
-  if (query.cursor) search.set('cursor', query.cursor);
   const encoded = search.toString();
   return (encoded.length > 0 ? `/workshop?${encoded}` : '/workshop') as Route;
 }
@@ -62,14 +61,6 @@ export function exactReleasePageRoute(packageId: string, version: string): Route
 
 export function publisherPageRoute(publisherId: string): Route {
   return workshopPublisherPagePath(publisherId) as Route;
-}
-
-export function publisherDirectoryPath(
-  publisherId: string,
-  cursor: string,
-): Route {
-  const search = new URLSearchParams({ cursor });
-  return `${workshopPublisherPagePath(publisherId)}?${search}` as Route;
 }
 
 export function formatPublishedDate(value: string): string {
@@ -99,28 +90,6 @@ export function formatFullCount(value: number): string {
 
 export function publisherInitial(displayName: string): string {
   return Array.from(displayName.trim())[0]?.toLocaleUpperCase('zh-CN') ?? '作';
-}
-
-export function summarizeReleaseEntries(
-  entries: readonly PublicReleaseEntryV1[],
-): ReadonlyArray<{ kind: PublicReleaseEntryV1['kind']; count: number }> {
-  const counts: Record<PublicReleaseEntryV1['kind'], number> = {
-    worldbook: 0,
-    character: 0,
-    regex: 0,
-  };
-  for (const entry of entries) counts[entry.kind] += 1;
-  return (['worldbook', 'character', 'regex'] as const)
-    .map((kind) => ({ kind, count: counts[kind] }))
-    .filter(({ count }) => count > 0);
-}
-
-export function sortedReleaseRelations(
-  relations: Readonly<Record<string, string>>,
-): ReadonlyArray<{ targetId: string; range: string }> {
-  return Object.entries(relations)
-    .sort(([left], [right]) => left.localeCompare(right, 'en'))
-    .map(([targetId, range]) => ({ targetId, range }));
 }
 
 export const entryKindLabels = {

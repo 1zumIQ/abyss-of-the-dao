@@ -5,21 +5,23 @@ import { Clock3, Download, Shuffle, type LucideIcon } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 
 import {
+  needsCompleteDirectory,
   publicDirectorySorts,
   type PublicDirectorySort,
 } from '@/modules/registry/domain/directory-sort';
 
-/** 段控只显示图标,所以每一项自带可访问名称和悬停说明。 */
-const DIRECTORY_SORT_OPTIONS = [
-  { value: 'latest', label: '按发布时间排序', hint: '最新发布在前', Icon: Clock3 },
-  { value: 'random', label: '随机排序', hint: '随机打散目录顺序', Icon: Shuffle },
-  { value: 'downloads', label: '按下载量排序', hint: '按下载量从高到低', Icon: Download },
-] as const satisfies readonly {
-  value: PublicDirectorySort;
-  label: string;
-  hint: string;
-  Icon: LucideIcon;
-}[];
+type DirectorySortOption = Readonly<{ label: string; hint: string; Icon: LucideIcon }>;
+
+/**
+ * 段控只显示图标,所以每一项自带可访问名称和悬停说明。顺序与格数都取自 domain
+ * 的 publicDirectorySorts;Record 的键类型让"新增排序词却忘了补文案"直接成为
+ * 编译错误,格数也不可能再与渲染项背离。
+ */
+const DIRECTORY_SORT_OPTIONS = {
+  latest: { label: '按发布时间排序', hint: '最新发布在前', Icon: Clock3 },
+  random: { label: '随机排序', hint: '随机打散目录顺序', Icon: Shuffle },
+  downloads: { label: '按下载量排序', hint: '按下载量从高到低', Icon: Download },
+} satisfies Record<PublicDirectorySort, DirectorySortOption>;
 
 export function DirectorySortControl({
   sort,
@@ -35,10 +37,7 @@ export function DirectorySortControl({
   downloadsHint?: string;
   mobile?: boolean;
 }>) {
-  const activeIndex = Math.max(
-    0,
-    DIRECTORY_SORT_OPTIONS.findIndex(({ value }) => value === sort),
-  );
+  const activeIndex = Math.max(0, publicDirectorySorts.indexOf(sort));
 
   return (
     <ToggleGroup
@@ -55,8 +54,10 @@ export function DirectorySortControl({
         if (next) onSortChange(next);
       }}
     >
-      {DIRECTORY_SORT_OPTIONS.map(({ value, label, hint, Icon }) => {
-        const disabled = value === 'downloads' && downloadsDisabled;
+      {publicDirectorySorts.map((value) => {
+        const { label, hint, Icon } = DIRECTORY_SORT_OPTIONS[value];
+        // Only the complete-directory sort can be unavailable.
+        const disabled = needsCompleteDirectory(value) && downloadsDisabled;
         return (
           <ToggleGroupItem
             key={value}

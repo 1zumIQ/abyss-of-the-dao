@@ -133,6 +133,12 @@ reader、alias、双写或迁移阶段。真实 Preview/Production 数据库 reb
 Registry release summary 和 consumer projection 暴露该 Release 的 `tags`。目录卡片、最新 package
 详情和 exact release 详情通过一个窄共享展示组件按目录顺序显示中文标签；没有标签时不渲染空容器。
 
+> **2026-09-17 修订（取代本文件所有 URL 游标描述，superseded）：**目录改为虚拟化瀑布流后不再有
+> 分页游标，目录 URL 不再有 `cursor` 参数，切换筛选不需要清除任何游标，ISR projection 的复用只看
+> `type=all + tag=null`（搜索词只作用于已加载集合，不影响该判断）；`tag` 进入 cursor
+> scope/fingerprint 仍是 Registry API 侧的现行契约，本文件下方验收清单里的「切换筛选清 cursor」
+> 条目同样不再现行。
+
 公开目录查询增加 `tag: PackageTagId | null`，第一版一次只选择一个标签，精确匹配最新可用 Release
 的 `tags.includes(tag)`。目录 URL 使用单个 `tag` 参数；切换关键词、类型或标签都清除 keyset cursor。
 `tag` 必须进入 cursor scope/fingerprint，旧筛选范围的 cursor 不能用于新标签范围。默认 ISR projection

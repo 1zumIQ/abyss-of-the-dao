@@ -34,15 +34,14 @@ type ConsumerPublisherPageProps = Readonly<{
 
 export function ConsumerPublisherPage({ actionSlots, initialProjection, publisherId, installedPackageIds, isPackageUpdatable }: ConsumerPublisherPageProps) {
   const { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus } = actionSlots;
-  const { query, setQuery, setTag, setType, setCursor } = useDirectoryQueryState();
+  const { query, setQuery, setTag, setType } = useDirectoryQueryState();
   const { sort, setSort } = useDirectorySortState();
-  const cursor = query.query === null ? query.cursor : null;
   const registryQuery = useMemo(() => ({
     kind: 'publisher' as const, publisherId,
-    query: publisherPackageListQueryCodec.encode({ cursor, limit: 60, query: null }),
-  }), [publisherId, cursor]);
+    query: publisherPackageListQueryCodec.encode({ cursor: null, limit: 60, query: null }),
+  }), [publisherId]);
   const pinned = usePinnedPublisherProjection({
-    initialProjection: cursor === null ? initialProjection : null,
+    initialProjection,
     query: registryQuery,
     routeKey: `publisher:${publisherId}?${JSON.stringify(registryQuery.query.data)}`,
   });
@@ -57,7 +56,6 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
   const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems } = useDirectoryScope(
     entrySearch.items,
     installedPackageIds,
-    setCursor,
     isPackageUpdatable,
   );
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
@@ -92,9 +90,9 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
         title="公开作品" titleId="publisher-packages-title" hasActiveFilters={hasActiveFilters && scope !== 'installed'}
         emptyTitle={scopeEmpty?.title ?? '该作者还没有公开发布的作品'}
         emptyDescription={scopeEmpty?.description ?? '通过审核并完成发布的版本会出现在这里。'}
-        pagination={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多作品…</p>
+        loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多作品…</p>
           : collection.failed ? <div role="alert">其余作品暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
-          : query.cursor ? <button type="button" className="c-button c-button--outline" onClick={() => setCursor(null)}>回到作品开头</button> : null}
+          : null}
         showPublisher={false}
         renderAction={(item) => <DirectoryPackageAction item={item} interactive={pinned.interactive} />}
         renderStatus={(item) => <DirectoryPackageStatus item={item} interactive={pinned.interactive} />} />

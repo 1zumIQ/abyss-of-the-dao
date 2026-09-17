@@ -118,6 +118,12 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
   `useRegistryPaginationFocus` 从 sessionStorage+导航方案改为内存 pending 状态：
   点击分页后记下期望路径，`ready && currentPath === expectedPath` 时聚焦结果标题并播报
   announcement（键盘与辅助技术行为不变）。
+  - 注(2026-09-17，取代本文件所有 URL 游标/分页描述，superseded)：目录改为虚拟化瀑布流
+    （`useDirectoryCollection` 走完游标链）后已无分页渲染点与页位置：`RegistryPagination`、
+    `useRegistryPaginationFocus`、`.c-pub-pagination`、`useRegistryCursorState`、筛选与排序的
+    cursor 清除逻辑、两页「回到…开头」按钮及其 `?cursor=` 读取全部删除；本文件其它位置的
+    `cursor` URL 契约、GET 表单参数名与「分页走客户端状态」条目同样不再现行。遗留的
+    `?cursor=` 参数不再被读取，也不影响 ISR projection 复用判断。
 - 服务端目录/发布者页只渲染**默认投影**（`query=null, type='all', cursor=null`）；客户端
   `usePinnedConsumerProjection` 在非默认 URL 状态下以 `null` 种子进入 loading，再由客户端
   registry session 取数（现有 `ConsumerMissingContent` 路径）。

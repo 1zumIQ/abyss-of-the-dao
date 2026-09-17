@@ -345,12 +345,12 @@ describe('consumer directory Registry takeover', () => {
   });
 
   it.each([
-    ['?query=Alpha&cursor=legacy_cursor', true],
     ['?query=Alpha', true],
-    ['?query=Alpha&cursor=legacy_cursor&type=dlc', false],
-    ['?query=Alpha&cursor=legacy_cursor&tag=story', false],
-    ['?cursor=legacy_cursor', false],
-  ] as const)('reuses the directory SSR first page only for its effective scope: %s', async (searchParams, reusable) => {
+    // 分页游标已不再是目录 URL 状态:遗留的 cursor 参数不再影响复用判断。
+    ['?cursor=legacy_cursor', true],
+    ['?query=Alpha&type=dlc', false],
+    ['?query=Alpha&tag=story', false],
+  ] as const)('reuses the directory SSR first page only for the default type/tag scope: %s', async (searchParams, reusable) => {
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     render(<NuqsTestingAdapter searchParams={searchParams}>
       <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(
@@ -361,20 +361,17 @@ describe('consumer directory Registry takeover', () => {
     await flushPendingUpdates();
   });
 
-  it.each([
-    ['?query=Alpha&cursor=legacy_cursor&type=mod&tag=story', true],
-    ['?cursor=legacy_cursor', false],
-  ] as const)('reuses the publisher SSR first page for the effective cursor: %s', async (searchParams, reusable) => {
+  it('reuses the publisher SSR first page', async () => {
     const publisherId = `pub_v1_${'e'.repeat(32)}`;
     const publisher = { publisherId, currentDisplayName: 'SSR Author', currentAvatarUrl: null };
     const packages = directoryPage(`mod:${publisherId}.alpha`, 'Alpha Published', '1.0.0');
     packages.items[0] = { ...packages.items[0], type: 'mod', publisher };
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    render(<NuqsTestingAdapter searchParams={searchParams}>
+    render(<NuqsTestingAdapter searchParams="?query=Alpha&type=mod&tag=story">
       <ConsumerPublisherPage publisherId={publisherId}
         initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
     </NuqsTestingAdapter>);
-    expect(screen.queryByRole('heading', { name: 'Alpha Published' }) !== null).toBe(reusable);
+    expect(screen.getByRole('heading', { name: 'Alpha Published' })).toBeInTheDocument();
     await flushPendingUpdates();
   });
 
@@ -640,7 +637,7 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
   });
 
-  it('drops the keyset cursor only for the sort that needs the whole directory', async () => {
+  it('writes the sort selection to the URL and never a page cursor', async () => {
     const onUrlUpdate = vi.fn();
     const first = directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0');
     mockedRegistry.query.mockResolvedValue({
@@ -648,8 +645,7 @@ describe('consumer directory Registry takeover', () => {
       projection: consumerDirectoryPageCodec.encode(first),
     });
     render(
-      <NuqsTestingAdapter searchParams="?cursor=legacy_cursor" hasMemory
-        resetUrlUpdateQueueOnMount={false} onUrlUpdate={onUrlUpdate}>
+      <NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} onUrlUpdate={onUrlUpdate}>
         <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
       </NuqsTestingAdapter>,
       { wrapper: WorkshopNoticeRegion },
@@ -659,12 +655,10 @@ describe('consumer directory Registry takeover', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: '按发布时间排序' }));
     await waitFor(() => expect(lastSearchParams().get('sort')).toBe('latest'));
-    // Registry 顺序只对当前游标有效,所以分页内的排序必须保留页位置。
-    expect(lastSearchParams().get('cursor')).toBe('legacy_cursor');
 
     fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
     await waitFor(() => expect(lastSearchParams().get('sort')).toBe('downloads'));
-    // 全目录排名必须先丢掉游标,否则页内最高会被当成目录最高。
+    // 目录是一份走完游标链的虚拟列表,没有页位置可回写。
     expect(lastSearchParams().has('cursor')).toBe(false);
   });
 

@@ -505,12 +505,6 @@ a.c-pub-byline:hover strong {
   font-weight: 500;
 }
 
-/* ---- 分页 ---- */
-.c-pub-pagination {
-  display: flex;
-  justify-content: center;
-}
-
 /* ---- 返回导航(公开区页顶) ---- */
 .c-pub-back {
   display: inline-flex;

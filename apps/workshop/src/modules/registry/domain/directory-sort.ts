@@ -12,8 +12,9 @@ export type PublicDirectorySort = (typeof publicDirectorySorts)[number];
 export const DEFAULT_PUBLIC_DIRECTORY_SORT: PublicDirectorySort = 'random';
 
 /**
- * 只有下载量排序要求先拿到完整目录:它是全目录排名,对当前游标之后的残页排序
- * 会把页内最高误读成目录最高。随机排序对任意子集都给出同一稳定总序,不在此列。
+ * 只有下载量排序要求先拿到完整目录:它是全目录排名,只对当前已加载或已筛选出的
+ * 子集排序,会把子集内的最高误读成目录最高。随机排序对任意子集都给出同一稳定
+ * 总序,不在此列。
  */
 export function needsCompleteDirectory(sort: PublicDirectorySort): boolean {
   return sort === 'downloads';
