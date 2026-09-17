@@ -400,7 +400,9 @@
   --scope-control-option-icon: 0.875rem;
   --scope-control-hint-gap: 0.125rem;
   --scope-control-hint-icon: 0.75rem;
+  --scope-control-hint-entry-gap: 0.1875rem;
   --scope-control-sub-padding: 0 0.375rem;
+  --scope-control-sub-gap: 0.25rem;
   --scope-control-sub-font-size: 0.625rem;
   --scope-control-sub-icon: 0.8125rem;
 
@@ -605,10 +607,12 @@
 
 /* Entries are flex containers of their own: the theme reset makes every svg
  * block-level, and a block-level icon inside a plain entry would drop the
- * separator and the icon onto separate lines. */
+ * separator and the icon onto separate lines. Each entry pairs its icon with
+ * the label at the same smaller rhythm as the expanded sub options. */
 .c-directory-scope__hint > * {
   display: flex;
   align-items: center;
+  gap: var(--scope-control-hint-entry-gap);
   transition: color 140ms ease;
 }
 
@@ -653,9 +657,14 @@
  * one and a half of its nominal width once antialiasing is counted, so the
  * visible dark gap left beside it is inset - border / 2. The pill's ring
  * repeats that same reduced value: the sub adds it as padding (and no border
- * of its own) while the pill stretches to fill the remainder. */
+ * of its own) while the pill stretches to fill the remainder. The dark pill
+ * is the sub group's own sliding indicator (::before, driven by data-checked)
+ * so switching sub options glides instead of cross-fading two backgrounds. */
 .c-directory-scope__sub {
   --scope-control-ring: calc(var(--scope-control-inset) - (var(--scope-control-border-width) / 2));
+  --scope-control-sub-pill-width: calc(
+    (100% - (var(--scope-control-ring) * 2) - var(--scope-control-inset)) / 2
+  );
 
   position: absolute;
   z-index: 1;
@@ -673,6 +682,32 @@
     opacity 180ms ease 60ms,
     transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
     visibility 240ms;
+}
+
+.c-directory-scope__sub::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: var(--scope-control-ring);
+  bottom: var(--scope-control-ring);
+  left: var(--scope-control-ring);
+  width: var(--scope-control-sub-pill-width);
+  border-radius: 999rem;
+  background: var(--panel);
+  box-shadow: 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 45%, transparent);
+  pointer-events: none;
+  will-change: left;
+  transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.c-directory-scope__sub[data-checked='updatable']::before {
+  left: calc(100% - var(--scope-control-ring) - var(--scope-control-sub-pill-width));
+}
+
+/* The 60ms beat staggers the sub in behind the sliding gold capsule on
+ * expand; on collapse it would only read as lag, so the exit starts at once. */
+.c-directory-scope__cell--installed:not([data-active='true']) .c-directory-scope__sub {
+  transition-delay: 0ms;
 }
 
 /* Selecting the installed scope hands the cell over to the sub options, so
@@ -697,6 +732,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--scope-control-sub-gap);
   padding: var(--scope-control-sub-padding);
   border: 0;
   border-radius: 999rem;
@@ -709,22 +745,28 @@
   user-select: none;
   -webkit-user-select: none;
   cursor: pointer;
-  transition:
-    color 160ms ease,
-    background-color 160ms ease,
-    box-shadow 160ms ease;
+  transition: color 160ms ease;
 }
 
+/* The checked icon lifts with the same language as the level-1 options. */
 .c-directory-scope__sub-option svg {
   width: var(--scope-control-sub-icon);
   height: var(--scope-control-sub-icon);
+  opacity: 0.82;
+  transform: scale(0.95);
+  transition:
+    opacity 160ms ease,
+    transform 180ms ease;
 }
 
 .c-directory-scope__sub-option[aria-checked='true'] {
-  background: var(--panel);
   color: var(--gold-bright);
   font-weight: 600;
-  box-shadow: 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 45%, transparent);
+}
+
+.c-directory-scope__sub-option[aria-checked='true'] svg {
+  opacity: 1;
+  transform: scale(1);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -767,14 +809,17 @@
   .c-directory-scope__cell::after,
   .c-directory-scope__option,
   .c-directory-scope__option svg,
+  .c-directory-scope__sub,
+  .c-directory-scope__sub::before,
   .c-directory-scope__sub-option,
+  .c-directory-scope__sub-option svg,
   .c-directory-scope__hint,
-  .c-directory-scope__hint > *,
-  .c-directory-scope__sub {
+  .c-directory-scope__hint > * {
     transition: none;
   }
 
-  .c-directory-scope__option:is(:hover, :active, [aria-checked='true']):not(:disabled) svg {
+  .c-directory-scope__option:is(:hover, :active, [aria-checked='true']):not(:disabled) svg,
+  .c-directory-scope__sub-option[aria-checked='true'] svg {
     transform: none;
   }
 }
