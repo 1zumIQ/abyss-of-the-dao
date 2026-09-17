@@ -205,6 +205,36 @@ describe('local input and download recovery', () => {
     expect(result.report).toBeNull();
   });
 
+  it('names the budget a refused release-document read measured', () => {
+    // The shape the client fetch-plan guard produces: the closure read stopped
+    // inside the release-document stage, and the numbers the port measured have
+    // to survive the import context into the same copy.
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError(
+      'release-document-load',
+      new WorkshopPreviewWorkerActionError({
+        category: 'action',
+        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        stage: null,
+        diagnostic: {
+          stage: 'release-document-load',
+          code: 'RELEASE_DOCUMENT_LOAD_FAILED',
+          profileViolation: { budget: 'releases', actual: 769, limit: 768 },
+        },
+      }),
+    ));
+
+    expect(result.ui?.error).toMatchObject({
+      diagnosticCode: 'RELEASE_DOCUMENT_LOAD_FAILED',
+      stage: 'release-document-load',
+      retryable: false,
+      profileViolation: { budget: 'releases', actual: 769, limit: 768 },
+    });
+    expect(result.ui?.error.message).toContain('内容过多');
+    expect(result.ui?.error.message).toContain('已安装扩展数');
+    expect(result.ui?.error.message).toContain('769');
+    expect(result.ui?.error.message).not.toContain('请重试');
+  });
+
   it('describes a graph-dimension overflow with countable content', () => {
     // The graph node list is what a card declaring more packages than the host
     // ceiling fills first; its name has to mean something the user can count.

@@ -31,7 +31,10 @@ workers 7/41 PASS；`packages/catalog` tsc+eslint+50 文件/353 测试 PASS；`a
 配置 PASS；`eslint src --max-warnings=0` PASS；workshop unit 590 文件 / 5129 测试 PASS；
 `validate:module-boundaries` PASS（4048 sources）；`packages/catalog` tsc + `src/embed/protocol` 14
 文件/112 测试 PASS；`apps/scripts` tsc + `src/modules/workshop/tavern` 17 文件/422 测试 PASS；
-workshop `build:cloudflare` PASS。Rust resolver 与浏览器 e2e 未在本机运行。
+workshop `build:cloudflare` PASS。P1 修复轮：workshop `tsc`（project / test 两套配置）PASS；三个改动文件
+`eslint --max-warnings=0` PASS；workshop `src/modules/local-preview` + `src/modules/registry` +
+`src/platform/observability` 153 文件 / 1679 测试 PASS；`validate:module-boundaries` PASS（4048
+sources）。Rust resolver 与浏览器 e2e 未在本机运行。
 
 **Journey log** — 1) 先把 768/10,240 当成客户端数字实现，随后发现宿主协议 `packages` 上限才是
 真实闸门（预览可过但写入必失败），于是把两个上限一起抬并让客户端从协议常量推导。2) 审查指出
@@ -68,6 +71,20 @@ worker 测试（发布 UI 的三类 remove 入口——成员按钮、安装菜�
 记录真实耦合边——真正要收敛这条闭包，需要先断开 `assets/domain → workshop-dymod/contracts`
 （独立项）。11) 分页控件收敛成一种计数文案（沿用公开内容清单的「已显示至 X / Y」），
 `counter` 分支删除；差异视图不再为不在本页的分组渲染空 `<ul>`。
+
+**P1 修复轮（2026-09-17 第三轮评审之后）** — 12) 第三轮独立评审实测发现：客户端拉取计划那条超限路径
+的**失败类别**仍是 `RELEASE_DOCUMENT_CLOSURE_INVALID`，而 UI 按类别分派新文案，于是这条路径的用户
+看到的是「检查没有完成，部分内容加载失败，请重试。」（`retryable: true`），复制诊断也不含维度与数值——
+S2 声称的"两条路径文案一致"与 T5 的验收行都不成立，且是最常见的入口（真实用户装太多时先撞的就是
+客户端端口：Worker 生成 fetch plan 时不校验闭包预算，第一道闸门是客户端的三维检查）。修法选的是
+**让类别说实话**而不是放宽 UI 分派：端口测到预算时，失败与状态都取 `CLIENT_PROFILE_LIMIT_EXCEEDED`
+（与 Worker 侧"测到的上限一律是该类别"同一条规则，`#classifyError` 早已如此），审计用诊断码仍是
+`RELEASE_DOCUMENT_LOAD_FAILED`；这样 UI 的类别分派、文案表、标签表一个字都不用改，也没有新增分支。
+实测两条输出：超限 →「内容过多：已安装扩展数已达 769（上限 768）…」`retryable: false` 且带
+`profileViolation`；端口抛出的**裸**读错误（瞬时故障）→ 仍是「请重试」`retryable: true`，重试邀请
+只在真正可能成功时保留。会话测试改为钉住类别 + 诊断码 + 数值，policy 侧补一条按生产形状
+（`WorkshopPreviewImportError` 包装、`release-document-load` 阶段、`RELEASE_DOCUMENT_LOAD_FAILED`
+诊断码）的用例，钉住该审计面也渲染同一句文案。
 
 ## [S1] Problem
 
@@ -190,9 +207,10 @@ worker 测试（发布 UI 的三类 remove 入口——成员按钮、安装菜�
   重试；复制诊断包含同一组上限/实测值。维度标签、实测/上限的措辞与整句都在
   `ui/session/workshop-preview-failure-policy.ts` 的 `profileBudgetLabels` 与
   `profileViolationPresentation` 里单点给出，只有浮动失败提示渲染它。
-- 客户端拉取计划超限（>资源数、>字节、实时高水位）沿用既有
-  `RELEASE_DOCUMENT_LOAD_FAILED`，由端口错误携带它测到的维度与数值，会话把它放进同一个
-  `profileViolation`，因此这条路径与 worker 路径文案一致。
+- 客户端拉取计划超限（>资源数、>字节、实时高水位）由端口错误携带它测到的维度与数值，会话把它放进
+  同一个 `profileViolation`，**并把失败类别取 `CLIENT_PROFILE_LIMIT_EXCEEDED`**——UI 按失败类别分派
+  文案，只有类别与 Worker 路径相同，这条路径才拿到同一句文案（审计用诊断码仍是
+  `RELEASE_DOCUMENT_LOAD_FAILED` + `release-document-load` 阶段，说明它停在读取那一步）。
 - 节点详情通道（选择节点/展开条目）超限时只回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，不带维度数值：该面板
   既区分不了容量超限与瞬时故障，也不能为了读错误类型去跨 `components → client` 的注册边界
   （见"后续轮次"）。所以它不再提供重试按钮——收起后再打开会重新发起读取，这个恢复动作对两类

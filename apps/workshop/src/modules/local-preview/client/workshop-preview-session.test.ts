@@ -512,7 +512,7 @@ describe('Workshop preview client session', () => {
     expect(documentBytes.byteLength).toBe(0);
   });
 
-  it('keeps the closure dimension a refused read measured', async () => {
+  it('reports a refused read as the client profile stop it measured', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const violation = { budget: 'releases', actual: 769, limit: 768 } as const;
@@ -540,10 +540,14 @@ describe('Workshop preview client session', () => {
       fake.emit({ kind: 'release-document-fetch-plan', sessionRevision: request.sessionRevision,
         actionId: request.actionId, requestId: request.actionId, resources: [] });
 
+      // The class is what the UI dispatches on: a measured limit has to arrive
+      // as the same class the Worker gives one, or its copy never names it.
       await expect(outcome).resolves.toMatchObject({
         stage: 'release-document-load',
         cause: {
           failure: {
+            category: 'action',
+            code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
             diagnostic: {
               stage: 'release-document-load',
               code: 'RELEASE_DOCUMENT_LOAD_FAILED',
