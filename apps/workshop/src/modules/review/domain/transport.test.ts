@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
+  reviewSubmissionDetailTransportCodec,
+  reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV1,
 } from './transport';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -225,5 +228,100 @@ describe('Workshop review browser transport', () => {
     });
     if (parsedExplicit.kind !== 'entries') throw new Error('Expected entries');
     expect(parsedExplicit.items[0]).toEqual(explicit);
+  });
+});
+
+/**
+ * Frozen bytes of the review transport writers. The v1 detail and section
+ * responses mirror the release-revision key sets exactly; the v2 responses
+ * mirror the current writer after the opening-preset additions.
+ */
+const mutationToken = `review_cas_v1_${'A'.repeat(43)}`;
+const sectionEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
+const submissionTransportJson = `{"submissionId":"${ids.submission}","packageId":"${lineage.packageId}","version":"1.0.0","packageType":"mod","displayName":"Snow","owner":{"kind":"community","publisherId":"${publisherId}"},"submittedAt":"2026-07-19T00:00:00.000Z"}`;
+const currentPackageJson = `{"type":"mod","id":"${lineage.packageId}","name":"${publisherId}.snow","version":"1.0.0","displayName":"Snow","publisherId":"${publisherId}"}`;
+const locatorOptionsJson = '{"entries":[],"assets":[],"styles":[],"relations":{"dependency":[],"conflict":[]},"truncated":false}';
+const validationSummaryJson = '{"rulesetVersion":"workshop-v1","summary":{"errorCount":0,"warningCount":0,"infoCount":0,"gate":"passed"},"findingCount":0,"evidence":{"isStale":false,"staleReasons":[]}}';
+const diffMetadataJson = `{"isInitialRelease":true,"baselinePackage":null,"currentPackage":${currentPackageJson},"summary":{"packageFieldChanges":0,"relationChanges":0,"entryChanges":0,"assetChanges":0,"textFileChanges":0}}`;
+const resolutionJson = '{"resolverVersion":1,"resolvable":true,"compatibleCoreVersions":["1.0.0"],"attemptCount":1,"failedAttemptCount":0}';
+const reviewDetailSharedJson = `"submission":${submissionTransportJson},"mutationToken":"${mutationToken}","locatorOptions":${locatorOptionsJson},"validation":${validationSummaryJson},"decision":null,"diff":${diffMetadataJson},"resolution":${resolutionJson}`;
+const frozenReviewDetailV1 = `{"schemaVersion":1,"data":{${reviewDetailSharedJson},"contentSummary":{"dependencyCount":1,"conflictCount":0,"entryCount":1,"styleCount":0,"assetCount":0,"hasReadme":false}}}`;
+const frozenReviewDetailV2 = `{"schemaVersion":2,"data":{${reviewDetailSharedJson},"contentSummary":{"dependencyCount":1,"conflictCount":0,"entryCount":1,"styleCount":0,"assetCount":0,"hasReadme":false,"openingPresetCount":0},"summary":"一个用于夹具的最小 MOD","tags":["story"],"relations":{"dependencies":[{"relation":"dependency","targetId":"daoyuan.core","range":"^1.0.0"}],"conflicts":[]}}}`;
+const frozenReviewSectionV1 = `{"schemaVersion":1,"data":{"kind":"entries","items":[{"entryId":"${sectionEntryId}","type":"worldbook","label":"青丘狐族","position":1}],"total":1,"nextOffset":null}}`;
+const frozenReviewSectionV2 = `{"schemaVersion":2,"data":{"kind":"opening-presets","items":[{"entryId":"${sectionEntryId}","displayName":"开局：门派选择","scope":"complete","position":0}],"total":1,"nextOffset":null}}`;
+
+describe('frozen review transport envelopes', () => {
+  it('migrates frozen v1 review detail bytes and normalizes the additive v2 fields', () => {
+    const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV1);
+
+    expect(decoded.schemaVersion).toBe(2);
+    // The v1 → v2 migration projects the additive opening-preset fields to empty.
+    expect(decoded.data.contentSummary).toEqual({
+      dependencyCount: 1,
+      conflictCount: 0,
+      entryCount: 1,
+      styleCount: 0,
+      assetCount: 0,
+      hasReadme: false,
+      openingPresetCount: 0,
+    });
+    expect(decoded.data.summary).toBe('');
+    expect(decoded.data.tags).toEqual([]);
+    expect(decoded.data.relations).toEqual({ dependencies: [], conflicts: [] });
+    // Pre-existing v1 transport content survives the migration unchanged.
+    expect(decoded.data.submission.owner).toEqual({ kind: 'community', publisherId });
+  });
+
+  it('reads frozen v2 review detail bytes without reinterpretation', () => {
+    const decoded = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2);
+
+    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.data.contentSummary.openingPresetCount).toBe(0);
+    expect(decoded.data.summary).toBe('一个用于夹具的最小 MOD');
+    expect(decoded.data.tags).toEqual(['story']);
+    expect(decoded.data.relations.dependencies).toEqual([
+      { relation: 'dependency', targetId: 'daoyuan.core', range: '^1.0.0' },
+    ]);
+  });
+
+  it('keeps frozen v1 review section bytes on their historical branch', () => {
+    const decoded = decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV1);
+
+    expect(decoded.schemaVersion).toBe(2);
+    if (decoded.data.kind !== 'entries') throw new Error('Expected entries section');
+    // The shipped v1 entry summary carried four keys; the current reader
+    // accepts them and applies only the additive recursion defaults.
+    expect(decoded.data.items[0]).toMatchObject({
+      entryId: sectionEntryId,
+      type: 'worldbook',
+      label: '青丘狐族',
+      position: 1,
+      enabled: true,
+    });
+    expect(decoded.data.total).toBe(1);
+    expect(decoded.data.nextOffset).toBeNull();
+  });
+
+  it('reads frozen v2 opening-preset section bytes without reinterpretation', () => {
+    const decoded = decodeFrozenBytes(reviewSubmissionSectionTransportCodec, frozenReviewSectionV2);
+
+    expect(decoded.schemaVersion).toBe(2);
+    if (decoded.data.kind !== 'opening-presets') throw new Error('Expected opening-presets section');
+    expect(decoded.data.items[0]).toMatchObject({
+      entryId: sectionEntryId,
+      scope: 'complete',
+      position: 0,
+    });
+  });
+
+  it('fails closed on future transport envelope versions', () => {
+    expect(reviewSubmissionDetailTransportCodec.safeDecode({
+      schemaVersion: 3,
+      data: {},
+    }).success).toBe(false);
+    expect(reviewSubmissionSectionTransportCodec.safeDecode({
+      schemaVersion: 3,
+      data: {},
+    }).success).toBe(false);
   });
 });
