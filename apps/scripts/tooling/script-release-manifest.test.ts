@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
+  LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   createScriptReleaseManifest,
@@ -126,5 +128,67 @@ describe('script release manifest codec', () => {
         termIndexes: ['../manifest.json', 'term-index/v52.json'],
       },
     })).toThrow();
+  });
+});
+
+describe('frozen shipped manifest bytes', () => {
+  const FROZEN_V1_MANIFEST_JSON =
+    '{"schemaVersion":1,"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=60, s-maxage=300, stale-while-revalidate=86400","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}';
+  const FROZEN_V2_MANIFEST_JSON =
+    '{"schemaVersion":2,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=60, s-maxage=300, stale-while-revalidate=86400","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}}';
+  const FROZEN_V3_MANIFEST_JSON =
+    '{"schemaVersion":3,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=0, must-revalidate, s-maxage=300","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}}';
+  const FROZEN_V4_MANIFEST_JSON =
+    '{"schemaVersion":4,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=0, must-revalidate, s-maxage=300","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}}';
+  const FROZEN_V5_MANIFEST_JSON =
+    '{"schemaVersion":5,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=0, must-revalidate, s-maxage=86400","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}}';
+
+  function expectDecodedCurrentManifest(decoded: {
+    schemaVersion: number;
+    data: {
+      channel: string;
+      cache: { latest: string; release: string };
+      files: { applause?: string; termIndexLatest: string; termIndexes: string[] };
+    };
+  }): void {
+    expect(decoded.schemaVersion).toBe(SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION);
+    expect(decoded.data.channel).toBe('prod');
+    expect(decoded.data.cache).toEqual({
+      latest: LATEST_CACHE_CONTROL,
+      release: RELEASE_CACHE_CONTROL,
+    });
+    expect(decoded.data.files.termIndexLatest).toBe('term-index/latest.json');
+    expect(decoded.data.files.termIndexes).toContain('term-index/v54.json');
+    expect(decoded.data.files.applause).toBe('daoyuan-applause.js');
+  }
+
+  it('keeps the shipped flat v1 bytes decodable and upgrades the legacy latest policy', () => {
+    expectDecodedCurrentManifest(
+      decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V1_MANIFEST_JSON),
+    );
+  });
+
+  it('keeps the shipped v2 Envelope bytes decodable and upgrades the legacy latest policy', () => {
+    expectDecodedCurrentManifest(
+      decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V2_MANIFEST_JSON),
+    );
+  });
+
+  it('keeps the shipped v3 Envelope bytes decodable and extends the Edge TTL', () => {
+    expectDecodedCurrentManifest(
+      decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V3_MANIFEST_JSON),
+    );
+  });
+
+  it('keeps the shipped v4 Envelope bytes decodable and extends the Edge TTL', () => {
+    expectDecodedCurrentManifest(
+      decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V4_MANIFEST_JSON),
+    );
+  });
+
+  it('keeps the shipped v5 Envelope bytes decodable as the current lineage', () => {
+    expectDecodedCurrentManifest(
+      decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V5_MANIFEST_JSON),
+    );
   });
 });

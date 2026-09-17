@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
@@ -113,6 +114,23 @@ describe('auth result messages', () => {
     })).toBeNull();
   });
 
+  it('reads the shipped flat result and channel bytes frozen at the legacy reader', () => {
+    // Frozen bytes of the shipped popup/channel writers; the current-shape
+    // member inside the legacy union is what keeps new required fields from
+    // silently rejecting shipped storage.
+    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}')).toEqual({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: true,
+      surface: 'embed',
+      grant: 'grant',
+    });
+    expect(decodeFrozenBytes({ decode: decodeAuthResultChannelMessage }, '{"schemaVersion":1,"type":"auth-result","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","message":{"type":"daoyuan:discord-auth-result","ok":false,"error":"failed"}}')).toEqual({
+      type: 'auth-result',
+      requestId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      message: { type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' },
+    });
+  });
+
   it('resolves a generic callback failure against the pending auth surface', () => {
     expect(resolveAuthResultMessage({
       type: AUTH_POPUP_MESSAGE_TYPE,
@@ -192,6 +210,28 @@ describe('browser-safe auth session responses', () => {
     })).toBeNull();
     expect(decodeAuthSessionResponse({ authenticated: true })).toBeNull();
   });
+
+  it('reads the shipped session response and broadcast bytes frozen at the current reader', () => {
+    // Frozen bytes of the shipped session writers: the v2 envelope, the flat
+    // pre-envelope copy without an unauthenticated reason, the v1
+    // session-changed broadcast, and the current broadcast envelope.
+    expect(decodeFrozenBytes(
+      { decode: decodeAuthSessionResponse },
+      '{"schemaVersion":2,"data":{"authenticated":true,"profile":{"username":"dao","displayName":"道渊","avatarUrl":"/api/auth/discord/avatar"},"sessionKey":"aaaaaaaaaaaaaaaaaaaaaaaa","expiresAt":"2026-08-14T00:00:00.000Z"}}',
+    )).toEqual(authenticated);
+    expect(decodeFrozenBytes(
+      { decode: decodeAuthSessionResponse },
+      '{"authenticated":false}',
+    )).toEqual({ authenticated: false, reason: 'unknown' });
+    expect(decodeFrozenBytes(
+      { decode: decodeAuthSessionBroadcast },
+      '{"schemaVersion":1,"type":"session-changed"}',
+    )).toEqual({ type: 'session-changed' });
+    expect(decodeFrozenBytes(
+      { decode: decodeAuthSessionBroadcast },
+      '{"schemaVersion":2,"data":{"type":"session-changed"}}',
+    )).toEqual({ type: 'session-changed' });
+  });
 });
 
 describe('auth HTTP error envelopes', () => {
@@ -207,6 +247,16 @@ describe('auth HTTP error envelopes', () => {
     expect(decodeAuthErrorResponse({ ...encoded, schemaVersion: 99 })).toBeNull();
     expect(authHttpResponseSchema.safeParse(encoded).success).toBe(true);
     expect(authHttpResponseSchema.safeParse({ error: 'INVALID_REQUEST' }).success).toBe(false);
+  });
+
+  it('reads the shipped error envelope bytes frozen at the current reader', () => {
+    // The error envelope has shipped only this single-version shape; freezing
+    // it keeps additive error codes or fields from silently rejecting the
+    // already-served bytes.
+    expect(decodeFrozenBytes(
+      { decode: decodeAuthErrorResponse },
+      '{"schemaVersion":2,"data":{"error":"INVALID_REQUEST"}}',
+    )).toEqual({ error: 'INVALID_REQUEST' });
   });
 });
 

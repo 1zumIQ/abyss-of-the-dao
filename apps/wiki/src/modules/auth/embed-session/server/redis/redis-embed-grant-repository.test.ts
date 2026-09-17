@@ -16,6 +16,10 @@ function stringStore(): Mocked<RedisStringStore> {
 }
 
 describe('Redis Auth embed grant repository', () => {
+  // Frozen bytes of the pre-envelope scalar writer and the shipped v1 envelope writer.
+  const frozenLegacyGrantBytes = 'session-token-legacy';
+  const frozenGrantEnvelopeV1Json = '{"schemaVersion":1,"data":{"sessionToken":"session-token"}}';
+
   it('preserves the business keyspace, SET NX EX TTL, and GETDEL semantics', async () => {
     const store = stringStore();
     const repository = new RedisEmbedGrantRepository(store, { environment: 'preview' });
@@ -32,6 +36,17 @@ describe('Redis Auth embed grant repository', () => {
     expect(store.getAndDelete).toHaveBeenCalledWith(
       'daoyuan:auth:preview:embed-grant:v1:grant',
     );
+  });
+
+  it('reads the shipped scalar and v1 Envelope grant bytes as frozen literals', async () => {
+    const store = stringStore();
+    const repository = new RedisEmbedGrantRepository(store, { environment: 'preview' });
+    store.getAndDelete
+      .mockResolvedValueOnce(frozenLegacyGrantBytes)
+      .mockResolvedValueOnce(JSON.parse(frozenGrantEnvelopeV1Json));
+
+    await expect(repository.consumeOneTimeGrant('legacy')).resolves.toBe('session-token-legacy');
+    await expect(repository.consumeOneTimeGrant('current')).resolves.toBe('session-token');
   });
 
   it('reads current envelopes, strips additions, and rejects future versions', async () => {

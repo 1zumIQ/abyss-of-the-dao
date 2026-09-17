@@ -92,7 +92,6 @@ export function LocalPreviewEntryContentDiff({
   const headingId = useId();
   const { packageId, version, entryId } = request;
   const requestKey = `${packageId}\u0000${version}\u0000${entryId}`;
-  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<DetailState>({
     requestKey,
     status: 'loading',
@@ -121,7 +120,7 @@ export function LocalPreviewEntryContentDiff({
       },
     );
     return () => controller.abort();
-  }, [attempt, entryId, loadDetail, packageId, requestKey, version]);
+  }, [entryId, loadDetail, packageId, requestKey, version]);
 
   return (
     <section
@@ -158,18 +157,9 @@ export function LocalPreviewEntryContentDiff({
         </>
       ) : visibleState.status === 'failed' ? (
         <div className={styles.entryDetail__failure} role="alert">
-          <p>暂时无法读取，请重试。</p>
-          <Button
-            onClick={() => {
-              setState({ requestKey, status: 'loading', detail: null });
-              setAttempt((current) => current + 1);
-            }}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            重试
-          </Button>
+          {/* 读取失败既可能是容量超限(重试必然失败)也可能是瞬时故障,面板看不到
+              区分两者所需的维度,所以只给出一定有效的恢复动作:收起再打开会重新读取。 */}
+          <p>暂时无法读取。请收起后重新打开该条目；如果仍然失败，请先减少已安装的扩展或内容。</p>
         </div>
       ) : visibleState.detail.fields.length === 0 ? (
         <p className={styles.entryDetail__empty}>没有可比较的内容。</p>

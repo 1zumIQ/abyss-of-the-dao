@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -195,20 +196,13 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernObservedWorldbookEntrySchemaV2.parse(v2Entry))
       .toEqual(v2Entry);
 
-    const v1Bytes = encodeWorkshopTavernSnapshotBytesV1({
-      snapshotId: 'snapshot_v1_0123456789',
-      cardName: 'Character',
-      installation: null,
-      worldbookEntries: [{
-        sourceId: 'source_v1_0123456789',
-        source: 'managed-additional',
-        managed: null,
-        entry: v1Entry,
-      }],
-      regexes: [],
-      ...completeSnapshotEnvironment,
-      diagnostics: [],
-    });
+    // Frozen canonical bytes: the shipped raw V1 writer plus the envelope
+    // writers this reader must keep accepting (schema-evolution.md §7.2).
+    const frozenRawV1SnapshotBytes = `{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v1_0123456789","worldbookEntries":[{"entry":{"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"name":"Managed entry","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"uid":1},"managed":null,"source":"managed-additional","sourceId":"source_v1_0123456789"}]}`;
+    const frozenSnapshotEnvelopeV2Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":2}`;
+    const frozenSnapshotEnvelopeV3Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"[MOD][包名][1.0.0][条目名]","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":{"artifactSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","packageId":"mod:pub_v1_11111111111111111111111111111111.package","version":"1.0.0"},"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":3}`;
+    const frozenSnapshotEnvelopeV4Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[{"code":"ownership-ambiguous","ownership":{"candidates":[{"bindingCount":2,"bound":true,"characterMatches":null,"expectedNameMatches":null,"installationMatches":null,"ledgerCount":0,"nameTruncated":false,"reasons":["binding-count","ledger-count","invalid-binding"],"validBindingCount":0,"validLedgerCount":0,"worldbookName":"测试世界书"}],"omittedCandidateCount":0}}],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":4}`;
+    const v1Bytes = new TextEncoder().encode(frozenRawV1SnapshotBytes);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).worldbookEntries[0]?.entry)
       .toMatchObject({
         group: '',
@@ -217,50 +211,38 @@ describe('Workshop Tavern protocol codecs', () => {
         useGroupScoring: 'same_as_global',
       });
 
-    const v2Bytes = encodeWorkshopTavernSnapshotBytesV2({
-      snapshotId: 'snapshot_v2_0123456789',
-      cardName: 'Character',
-      installation: null,
-      worldbookEntries: [{
-        sourceId: 'source_v2_0123456789',
-        source: 'managed-additional',
-        managed: null,
-        entry: v2Entry,
-      }],
-      regexes: [],
-      ...completeSnapshotEnvironment,
-      diagnostics: [],
-    });
+    const v2Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV2Bytes);
     expect(JSON.parse(new TextDecoder().decode(v2Bytes))).toMatchObject({
       schemaVersion: 2,
     });
     expect(decodeWorkshopTavernSnapshotBytes(v2Bytes).worldbookEntries[0]?.entry)
       .toEqual(v2Entry);
-    const currentSnapshot = decodeWorkshopTavernSnapshotBytes(v2Bytes);
-    currentSnapshot.worldbookEntries[0]!.entry.name = '[MOD][包名][1.0.0][条目名]';
-    currentSnapshot.worldbookEntries[0]!.managed = {
-      packageId: 'mod:pub_v1_11111111111111111111111111111111.package',
-      version: '1.0.0',
-      artifactSha256: 'a'.repeat(64),
-      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
-      kind: 'worldbook',
-    };
-    const v3Bytes = encodeWorkshopTavernSnapshotBytesV3(currentSnapshot);
-    expect(JSON.parse(new TextDecoder().decode(v3Bytes))).toMatchObject({
-      schemaVersion: 3,
-    });
-    expect(decodeWorkshopTavernSnapshotBytes(v3Bytes)).toEqual(currentSnapshot);
+    const v3Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV3Bytes);
+    expect(decodeWorkshopTavernSnapshotBytes(v3Bytes).worldbookEntries[0])
+      .toMatchObject({
+        managed: {
+          packageId: 'mod:pub_v1_11111111111111111111111111111111.package',
+          version: '1.0.0',
+          artifactSha256: 'a'.repeat(64),
+          entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+          kind: 'worldbook',
+        },
+        entry: { name: '[MOD][包名][1.0.0][条目名]', group: '欧阳灵', outletName: '剧情出口' },
+      });
     const ownership = { candidates: [{
       worldbookName: '测试世界书', nameTruncated: false, bound: true,
       bindingCount: 2, ledgerCount: 0, validBindingCount: 0, validLedgerCount: 0,
       characterMatches: null, installationMatches: null, expectedNameMatches: null,
       reasons: ['binding-count', 'ledger-count', 'invalid-binding'],
     }], omittedCandidateCount: 0 };
-    const withEvidence = { ...currentSnapshot,
-      diagnostics: [{ code: 'ownership-ambiguous', ownership }] };
-    const v4Bytes = encodeWorkshopTavernSnapshotBytesV4(withEvidence);
+    const v4Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV4Bytes);
     expect(JSON.parse(new TextDecoder().decode(v4Bytes)).schemaVersion).toBe(4);
-    expect(decodeWorkshopTavernSnapshotBytes(v4Bytes)).toEqual(withEvidence);
+    expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).diagnostics[0]?.ownership)
+      .toEqual(ownership);
+    const withEvidence = {
+      ...JSON.parse(new TextDecoder().decode(v2Bytes)).data,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership }],
+    };
     for (const encode of [encodeWorkshopTavernSnapshotBytesV2, encodeWorkshopTavernSnapshotBytesV3]) {
       expect(() => encode(withEvidence)).toThrow();
     }
@@ -275,7 +257,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(JSON.parse(new TextDecoder().decode(v5Bytes)).schemaVersion).toBe(5);
     expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withEvidence);
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
-      JSON.stringify({ schemaVersion: 6, data: currentSnapshot }),
+      JSON.stringify({ schemaVersion: 6, data: withEvidence }),
     ))).toThrow();
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
@@ -305,6 +287,23 @@ describe('Workshop Tavern protocol codecs', () => {
       schemaVersion: 7,
       data,
     }).success).toBe(false);
+  });
+
+  it('reads the shipped v1 failure diagnostic through the current host vocabulary', () => {
+    // Frozen bytes of the shipped v1-v5 host writer: the failure member and
+    // its diagnostic are shared with the current schema, so this pins the
+    // shipped diagnostic shape through the current V2 re-validation.
+    const shippedV1FailureMessage = `{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"failure","actionId":"action_0123456789","code":"write-failed","partial":true,"diagnostic":{"stage":"apply-write"}}}`;
+    expect(decodeFrozenBytes(workshopTavernHostMessageCodec, shippedV1FailureMessage))
+      .toMatchObject({
+        schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+        data: {
+          type: 'failure',
+          code: 'write-failed',
+          partial: true,
+          diagnostic: { stage: 'apply-write' },
+        },
+      });
   });
 
   it('carries the verified final snapshot as the next apply baseline', () => {

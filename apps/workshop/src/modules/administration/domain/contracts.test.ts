@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   WorkshopCardManifestAdministrationSchemaVersion,
@@ -133,5 +134,17 @@ describe('CardManifest administration response codec', () => {
       schemaVersion: 2,
       data: view,
     }).success).toBe(false);
+  });
+
+  it('reads the shipped frozen v1 administration bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 writer; the codec is
+    // single-version, so the fixture pins the current reader against them.
+    expect(decodeFrozenBytes(
+      cardManifestAdministrationResponseCodec,
+      '{"schemaVersion":1,"data":{"schemaVersion":1,"items":[{"coreVersion":"5.2.0","cardManifestHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source":{"catalogVersion":"v52","formalName":"DaoYuan","aliases":["道渊"],"contentHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"componentCount":1,"entryCount":1}],"selected":{"coreVersion":"5.2.0","cardManifestHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source":{"catalogVersion":"v52","formalName":"DaoYuan","aliases":["道渊"],"contentHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"componentCount":1,"entryCount":1,"validation":"loader-and-codec-valid","components":[]}}}',
+    ).data.selected).toMatchObject({
+      validation: 'loader-and-codec-valid',
+      components: [],
+    });
   });
 });

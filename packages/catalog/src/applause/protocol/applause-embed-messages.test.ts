@@ -5,6 +5,7 @@ import {
 } from '@daoyuan/catalog/versioning';
 import {
   DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
+  DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
   createApplauseEmbedActionMessage,
   createApplauseEmbedErrorMessage,
@@ -215,5 +216,46 @@ describe('applause embed messages', () => {
         holdState: 'unknown',
       },
     })).toBe(false);
+  });
+
+  it('reads frozen shipped flat v2 and envelope v3 message bytes', () => {
+    // Frozen bytes of the shipped flat v2 writers and current v3 envelope
+    // writers; each decode normalizes onto the same message body
+    // (schema-evolution.md §7.2).
+    const frozenHostLegacyBytes = '{"version":2,"channelId":"channel-1234567890","source":"daoyuan-applause-host","type":"anchor","ownerId":"owner-123456","revision":3,"payload":{"height":40,"left":20,"top":30,"width":120}}';
+    const frozenEmbedLegacyBytes = '{"version":2,"channelId":"channel-1234567890","source":"daoyuan-applause-embed","type":"ready"}';
+    const frozenHostEnvelopeBytes = '{"schemaVersion":3,"data":{"channelId":"channel-1234567890","source":"daoyuan-applause-host","type":"anchor","ownerId":"owner-123456","revision":3,"payload":{"height":40,"left":20,"top":30,"width":120}}}';
+    const frozenEmbedEnvelopeBytes = '{"schemaVersion":3,"data":{"channelId":"channel-1234567890","source":"daoyuan-applause-embed","type":"state","ownerId":"owner-123456","revision":3,"payload":{"busy":false,"disabled":false,"holdState":"idle"}}}';
+    const anchor = { height: 40, left: 20, top: 30, width: 120 };
+
+    expect(decodeHost(JSON.parse(frozenHostLegacyBytes))).toEqual({
+      channelId,
+      source: 'daoyuan-applause-host',
+      type: 'anchor',
+      ownerId,
+      revision,
+      payload: anchor,
+    });
+    expect(decodeApplauseEmbedMessage(JSON.parse(frozenEmbedLegacyBytes))).toEqual({
+      channelId,
+      source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+      type: 'ready',
+    });
+    expect(decodeHost(JSON.parse(frozenHostEnvelopeBytes))).toEqual({
+      channelId,
+      source: 'daoyuan-applause-host',
+      type: 'anchor',
+      ownerId,
+      revision,
+      payload: anchor,
+    });
+    expect(decodeApplauseEmbedMessage(JSON.parse(frozenEmbedEnvelopeBytes))).toEqual({
+      channelId,
+      source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
+      type: 'state',
+      ownerId,
+      revision,
+      payload: { busy: false, disabled: false, holdState: 'idle' },
+    });
   });
 });

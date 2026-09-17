@@ -486,6 +486,44 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 条目分页(检查器与调整结果差异视图共用):
+   上一页 / 计数居中 / 下一页 三段 grid,两侧按钮对齐两端。 */
+.entryPager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block-start: var(--space-2);
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.entryPager > :first-child {
+  justify-self: start;
+}
+
+.entryPager > :last-child {
+  justify-self: end;
+}
+
+.entryPager__meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.entryPager__meta strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 48rem) {
+  .entryPager {
+    gap: var(--space-2);
+  }
+}
+
 @media (max-width: 40rem) {
   .unifiedDiffItem__head {
     flex-wrap: wrap;

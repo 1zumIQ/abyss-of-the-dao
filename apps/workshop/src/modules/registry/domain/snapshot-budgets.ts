@@ -1,4 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
 import {
   REGISTRY_BUDGET_WARNING_RATIO,
   REGISTRY_INDEX_MAX_BROTLI_BYTES,
@@ -18,9 +19,6 @@ import {
   decodeRegistryIndexWire,
   registryIndexCurrentSchema,
 } from './snapshot-index';
-import {
-  decodeReleaseDocumentWire,
-} from './release-document';
 
 export const REGISTRY_PROTOCOL_BUDGETS_V1 = Object.freeze({
   snapshotDescriptorCanonicalBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -215,27 +213,6 @@ export function assertRegistryPreviewClosureBudgetUsageV1(
   );
   assertClientProfileBudget('previewEntries', usage.entries);
   return Object.freeze({ ...usage });
-}
-
-export function inspectRegistryPreviewClosureBudgetsV1(
-  releaseDocumentInputs: readonly unknown[],
-): RegistryPreviewClosureBudgetUsageV1 {
-  const releases = releaseDocumentInputs.length;
-  let releaseDocumentBytes = 0;
-  let entries = 0;
-  for (const input of releaseDocumentInputs) {
-    const document = decodeReleaseDocumentWire(input);
-    const byteLength = new TextEncoder().encode(requireCanonicalJson(input)).byteLength;
-    assertBudget('releaseDocumentCanonicalBytes', byteLength);
-    releaseDocumentBytes += byteLength;
-    entries += Object.keys(document.entries).length;
-  }
-
-  return assertRegistryPreviewClosureBudgetUsageV1({
-    releases,
-    releaseDocumentBytes,
-    entries,
-  });
 }
 
 function assertClientProfileBudget(

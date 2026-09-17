@@ -51,7 +51,8 @@ commits: 4176251ef..e2aa32067
 
 ### 分页三段式
 
-- `nodeInspector__pagination` 改为 `1fr auto 1fr` 三段 grid:上一页(start)/ 页码居中(`<strong>n</strong> / N`,faint 附带「共 M 项」)/ 下一页(end),DOM 拍平为 Button + span + Button,移除 meta/actions 两个包裹 div 及其 CSS。
+- `entryPager` 改为 `1fr auto 1fr` 三段 grid:上一页(start)/ 页码居中(`<strong>n</strong> / N`,faint 附带「共 M 项」)/ 下一页(end),DOM 拍平为 Button + span + Button,移除 meta/actions 两个包裹 div 及其 CSS。
+- 2026-09-17 起计数文案改为与公开内容清单一致的「已显示至 X / Y」(见 `workshop-preview-client-profile-alignment` 的后续轮次);三段 grid 几何不变。
 
 ## [S3] Out of Scope
 

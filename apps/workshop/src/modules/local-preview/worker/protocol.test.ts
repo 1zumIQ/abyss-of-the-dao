@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
@@ -148,6 +149,66 @@ describe('Workshop preview Worker message protocol', () => {
     expect(decodeWorkshopPreviewWorkerRequest({ schemaVersion: 1, data: {
       kind: 'import-card', sessionRevision: 1, actionId: 'old_import', cardBytes: new Uint8Array([1]),
     } })).toMatchObject({ kind: 'import-card' });
+  });
+
+  it('decodes the shipped v1 projection state without closure counters', () => {
+    // Frozen bytes of the released Worker (revision e693288): the projection
+    // carries no closure key, so the current schema must decode it as null.
+    const shippedV1StateMessage = `{
+      "schemaVersion": 1,
+      "data": {
+        "kind": "state",
+        "sessionRevision": 4,
+        "actionId": "action_4",
+        "state": {
+          "analysis": { "status": "no-verdict", "verdict": null, "reason": "pending-card-context" },
+          "readOnly": false,
+          "card": null,
+          "undoDepth": 0,
+          "packageIntentDirection": null,
+          "projection": {
+            "kind": "empty",
+            "packages": [],
+            "capabilities": { "repair": false, "tavernApply": null },
+            "graph": {
+              "nodes": [],
+              "edges": [],
+              "unresolvedRelations": [],
+              "componentChoices": [],
+              "verdict": { "status": "no-verdict", "verdict": null, "reason": "pending-card-context", "diagnosticCodes": [] },
+              "summary": { "nodeCount": 0, "edgeCount": 0, "addedNodes": 0, "removedNodes": 0, "changedNodes": 0, "conflictNodes": 0, "blockedNodes": 0, "unresolvedRelations": 0, "accessibleText": "依赖图共 0 个节点、0 条关系；准备激活组件 0 项，准备切换角色池方案 0 项，准备安装扩展 0 项，将停用组件 0 项，将卸载扩展 0 项，已调整 0 项，需要处理 0 项" }
+            },
+            "diff": { "groups": [], "summary": { "hasChanges": false, "changedNodes": 0, "changedEntries": 0, "unchangedNodes": 0, "accessibleText": "当前没有准备中的调整" } },
+            "overlay": { "state": "no-verdict", "title": "请选择角色卡", "description": "选择后即可检查已安装扩展和已激活组件。", "ariaLive": "polite", "items": [], "minimumConflict": null, "highlightedNodeIds": [], "highlightedEdgeIds": [], "highlightedUnresolvedRelationIds": [], "accessibleText": "请选择角色卡。选择后即可检查已安装扩展和已激活组件。" }
+          }
+        }
+      }
+    }`;
+
+    const decoded = decodeFrozenBytes(
+      { decode: decodeWorkshopPreviewWorkerResponse },
+      shippedV1StateMessage,
+    );
+    expect(decoded).toMatchObject({
+      kind: 'state',
+      sessionRevision: 4,
+      actionId: 'action_4',
+      state: {
+        analysis: { status: 'no-verdict', verdict: null, reason: 'pending-card-context' },
+        projection: { kind: 'empty', closure: null },
+      },
+    });
+
+    // The current writer keeps materializing the counters, so future readers
+    // retain the additive observability contract.
+    const response = encodeWorkshopPreviewWorkerResponse({
+      kind: 'state',
+      sessionRevision: 4,
+      actionId: 'action_4',
+      state: emptyState,
+    });
+    if (response.data.kind !== 'state') throw new Error('Expected state response');
+    expect(response.data.state.projection).toHaveProperty('closure', null);
   });
 
   it('keeps historical failures readable and bounds additive import diagnostics', () => {
@@ -470,12 +531,19 @@ describe('Workshop preview Worker message protocol', () => {
       },
     })).toThrow();
 
+    // Every document stays inside the per-document cap; only the sum exceeds the
+    // closure budget, so this exercises the aggregate rule rather than the first.
+    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const aggregateLengths = [
-      RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-      RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-        - (2 * RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) + 1,
+      documentCap,
+      documentCap,
+      documentCap,
+      documentCap,
+      documentCap,
+      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES - (5 * documentCap) + 1,
     ];
+    expect(aggregateLengths.reduce((total, length) => total + length, 0))
+      .toBe(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES + 1);
     expect(() => decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {

@@ -4,8 +4,11 @@ import * as Sentry from '@sentry/nextjs';
 
 import {
   createSanitizedWorkshopFailure,
+  createWorkshopFailureId,
   reportCaughtWorkshopBrowserFailure,
+  sanitizedWorkshopFailureSchema,
   workshopFailureFingerprint,
+  WORKSHOP_FAILURE_SCHEMA_VERSION,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 
@@ -13,6 +16,12 @@ const capturedErrors = new WeakSet<Error>();
 
 export type WorkshopClientFailureReportOptions = Readonly<{
   capture?: false | Error;
+}>;
+
+/** Observation-only capacity facts: labels and counters, never user content. */
+export type WorkshopClientWatermarkContext = Readonly<{
+  operation: string;
+  counters: Readonly<Record<string, number>>;
 }>;
 
 function hasServerDigest(error: Error): boolean {
@@ -60,4 +69,46 @@ export function reportWorkshopClientFailure(
     // Error UI must remain usable when observability is unavailable.
   }
   return localFailureId;
+}
+
+/**
+ * Reports that a check is close to a client profile limit. This is a warning
+ * fact about capacity, not a failure: it carries only the owner-provided
+ * operation label and safe integer counters, so no user content can travel.
+ */
+export function reportWorkshopClientWatermark(
+  context: WorkshopClientWatermarkContext,
+): void {
+  try {
+    const failure = sanitizedWorkshopFailureSchema.safeParse({
+      schemaVersion: WORKSHOP_FAILURE_SCHEMA_VERSION,
+      event: 'workshop.failure',
+      failureId: createWorkshopFailureId(),
+      level: 'warning',
+      runtime: 'browser',
+      environment: 'unknown',
+      boundary: 'react',
+      subsystem: 'session',
+      operation: context.operation,
+      error: {
+        kind: 'client-profile-watermark',
+        code: 'client-profile-watermark',
+        counters: context.counters,
+      },
+    });
+    if (!failure.success) return;
+    Sentry.withScope((scope) => {
+      scope.setTag('workshop.failure_id', failure.data.failureId);
+      scope.setTag('workshop.subsystem', failure.data.subsystem);
+      scope.setTag('workshop.operation', failure.data.operation);
+      scope.setTag('workshop.code', 'client-profile-watermark');
+      scope.setContext('workshop', failure.data);
+      scope.setFingerprint(workshopFailureFingerprint(failure.data));
+      Sentry.captureMessage(
+        `[DaoYuan Workshop] ${failure.data.operation} is near a client profile limit`,
+      );
+    });
+  } catch {
+    // A water level is diagnostics; it must never break the preview.
+  }
 }

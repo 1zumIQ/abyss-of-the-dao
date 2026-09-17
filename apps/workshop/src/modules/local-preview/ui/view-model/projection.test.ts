@@ -860,3 +860,36 @@ describe('local preview projection historical diagnostics', () => {
     ).capabilities.tavernApply).toBeNull();
   });
 });
+
+describe('local preview projection closure counters', () => {
+  it('carries the verified closure counters and stays null without a closure', () => {
+    const actual = characterActual();
+    const input = {
+      registryIndex: characterIndex(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      packageContent: new Map(),
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      tavernInstallationPackageIds: null,
+      tavernSourcePlanReady: true,
+      missingActualReason: 'pending-card-context',
+    } as const;
+    const usage = { releases: 12, entries: 345, releaseDocumentBytes: 6_789 };
+
+    expect(createLocalPreviewProjectionV1({ ...input, closure: null }).closure)
+      .toBeNull();
+    expect(createLocalPreviewProjectionV1({
+      ...input,
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+        releases: [],
+        withdrawn: [],
+        usage,
+      } as unknown as Parameters<typeof createLocalPreviewProjectionV1>[0]['closure'],
+    }).closure).toEqual(usage);
+  });
+});

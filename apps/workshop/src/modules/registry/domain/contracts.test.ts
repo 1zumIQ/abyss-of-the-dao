@@ -2,6 +2,8 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/catalog/embed/prot
 
 import { describe, expect, it } from 'vitest';
 
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
@@ -180,6 +182,91 @@ describe('Workshop registry public contracts', () => {
         data: { packageId, type: 'mod', publisher, latestRelease: invalidRelease },
       }).success).toBe(false);
     }
+  });
+
+  it('reads the shipped release-reader bytes frozen at their e693288 writers', () => {
+    // Frozen bytes of the e693288 Registry HTTP writers. The v1 exact release,
+    // package detail, and release entries branches predate the opening-preset
+    // and empty-entries widening; the remaining lineages are single-version,
+    // so their fixtures pin the current reader against the shipped shape.
+    const exactReleaseV1 = decodeFrozenBytes(
+      exactReleaseDetailResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":1,"character":0,"regex":0,"assets":1},"relationCounts":{"dependencies":1,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}',
+    );
+    expect(exactReleaseV1.schemaVersion).toBe(2);
+    expect(exactReleaseV1.data.contentCounts).toEqual({
+      openingPresets: 0, worldbook: 1, character: 0, regex: 0, assets: 1,
+    });
+    expect(exactReleaseV1.data.relationCounts).toEqual({ dependencies: 1, conflicts: 0 });
+    expect(exactReleaseV1.data.artifact.downloadUrl).toBe(
+      '/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact',
+    );
+
+    const packageDetailV1 = decodeFrozenBytes(
+      packageDetailResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","publisher":{"publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","currentDisplayName":"Snow Author","currentAvatarUrl":null},"latestRelease":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":1,"character":0,"regex":0,"assets":1},"relationCounts":{"dependencies":1,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}}',
+    );
+    expect(packageDetailV1.schemaVersion).toBe(2);
+    expect(packageDetailV1.data.latestRelease?.contentCounts.openingPresets).toBe(0);
+    expect(decodeFrozenBytes(
+      packageDetailResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","publisher":null,"latestRelease":null}}',
+    ).data.latestRelease).toBeNull();
+
+    const releaseEntriesV1 = decodeFrozenBytes(
+      releaseEntriesResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[{"entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","ordinal":0,"defaultEnabled":true}]}}',
+    );
+    expect(releaseEntriesV1).toEqual({
+      schemaVersion: 2,
+      data: {
+        packageId: 'dlc:daoyuan.winter',
+        version: '2.0.0',
+        entries: [releaseEntry],
+      },
+    });
+
+    expect(decodeFrozenBytes(
+      releaseHistoryResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","releases":[{"version":"2.0.0","displayName":"Winter","summary":"Official winter content","tags":["visual"],"publishedAt":"2026-07-18T02:00:00.000Z","availability":"available"}]}}',
+    ).data.releases).toEqual([
+      { ...dlcListItem.latestRelease, availability: 'available' },
+    ]);
+
+    expect(decodeFrozenBytes(
+      packageListQueryCodec,
+      '{"schemaVersion":1,"data":{"query":"café snow","type":"dlc","tag":"story","cursor":null,"limit":30}}',
+    ).data).toEqual({
+      query: 'café snow',
+      type: 'dlc',
+      tag: 'story',
+      cursor: null,
+      limit: 30,
+    });
+
+    expect(decodeFrozenBytes(
+      publisherPackageListQueryCodec,
+      '{"schemaVersion":1,"data":{"query":null,"cursor":null,"limit":30}}',
+    ).data).toEqual({ query: null, cursor: null, limit: 30 });
+
+    expect(decodeFrozenBytes(
+      registryTargetsQueryCodec,
+      '{"schemaVersion":1,"data":{"query":"core","cursor":null,"limit":20}}',
+    ).data).toEqual({ query: 'core', cursor: null, limit: 20 });
+
+    expect(decodeFrozenBytes(
+      releaseRelationsResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","availability":"available","dependencies":[{"targetId":"daoyuan.core","range":"^5.2.0"}],"conflicts":[],"truncated":false,"completeArtifactUrl":"/workshop/api/registry/packages/dlc%3Adaoyuan.winter/releases/2.0.0/artifact"}}',
+    ).data).toEqual({
+      packageId: 'dlc:daoyuan.winter',
+      version: '2.0.0',
+      availability: 'available',
+      dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
+      conflicts: [],
+      truncated: false,
+      completeArtifactUrl:
+        '/workshop/api/registry/packages/dlc%3Adaoyuan.winter/releases/2.0.0/artifact',
+    });
   });
 
   it('writes pure-preset detail responses as v2 without widening historical v1', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   publicationWorkflowFailureAddressSchemaV1,
@@ -586,5 +587,146 @@ describe('visible publication state', () => {
       retryAvailableAt: null,
       updatedAt: activityUpdatedAt,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Frozen-byte conformance fixtures (docs/architecture/schema-evolution.md §7).
+// Each string is hand-authored from the release-revision (e69328810b) writer
+// shape for its envelope version and pinned as literal bytes; fixtures must
+// never be regenerated from the live schema.
+// ---------------------------------------------------------------------------
+
+const frozenReleaseId = '019b1022-8a8e-7a86-96e8-3d458ac37103';
+
+const frozenWorkflowInputV1 = `{"schemaVersion":1,"data":{"releasePublicationId":"${input.releasePublicationId}","attemptId":"${input.attemptId}"}}`;
+const frozenClaimedStepInputV1 = `{"schemaVersion":1,"data":{"releasePublicationId":"${input.releasePublicationId}","attemptId":"${input.attemptId}","generation":${generation}}}`;
+const frozenAssetWorkStepInputV1 = `{"schemaVersion":1,"data":{"releasePublicationId":"${input.releasePublicationId}","attemptId":"${input.attemptId}","generation":${generation},"objectId":"${assetObjectId}"}}`;
+const frozenPublishRegistryStepInputV1 = `{"schemaVersion":1,"data":{"fence":{"releasePublicationId":"${input.releasePublicationId}","attemptId":"${input.attemptId}","generation":${generation},"workflowRunId":"${workflowRunId}"},"registryRequestId":"${registryRequestId}"}}`;
+const frozenFailureStepInputV1 = `{"schemaVersion":1,"data":{"releasePublicationId":"${input.releasePublicationId}","attemptId":"${input.attemptId}","generation":${generation},"phase":{"owner":"core","phase":"build_artifact"},"failure":{"code":"PUBLICATION_BUILD_FAILED","classification":"artifact_build","retryable":false,"safeMessage":"The artifact could not be built safely"}}}`;
+
+const frozenClaimStepOutputV1 = `{"schemaVersion":1,"data":{"status":"completed","value":{"status":"acquired","generation":${generation}}}}`;
+const frozenAssetStepOutputV1 = `{"schemaVersion":1,"data":{"status":"completed","value":{"verifiedCount":2}}}`;
+const frozenAssetWorkStepOutputV1 = `{"schemaVersion":1,"data":{"status":"completed","value":{"objectIds":["${assetObjectId}"]}}}`;
+const frozenArtifactStepOutputV1 = `{"schemaVersion":1,"data":{"status":"completed","value":{"assetObjectCount":2,"artifactSha256":"${'a'.repeat(64)}","byteLength":512}}}`;
+const frozenPrepareRegistryStepOutputV1 = `{"schemaVersion":1,"data":{"status":"completed","value":{"fence":{"releasePublicationId":"${input.releasePublicationId}","attemptId":"${input.attemptId}","generation":${generation},"workflowRunId":"${workflowRunId}"},"registryRequestId":"${registryRequestId}"}}}`;
+const frozenPublishRegistryStepOutputV1Failed = `{"schemaVersion":1,"data":{"status":"failed","failure":{"code":"PUBLICATION_BUILD_FAILED","classification":"artifact_build","retryable":false,"safeMessage":"The artifact could not be built safely"}}}`;
+const frozenPublishRegistryStepOutputV2Waiting = `{"schemaVersion":2,"data":{"status":"waiting","retryAfterMs":60000}}`;
+const frozenFailureRecordStepResultV1Recovered = `{"schemaVersion":1,"data":{"status":"recovered_succeeded","value":{"releaseId":"${frozenReleaseId}","changed":true,"recovery":"recovered"}}}`;
+const frozenFailureRecordStepResultV2Waiting = `{"schemaVersion":2,"data":{"status":"waiting","retryAfterMs":60000}}`;
+const frozenWorkflowResultV1Succeeded = `{"schemaVersion":1,"data":{"status":"succeeded","releaseId":"${frozenReleaseId}","changed":true,"assetObjectCount":2,"verifiedAssetCount":2,"artifactSha256":"${'a'.repeat(64)}","artifactByteLength":512}}`;
+
+describe('frozen publication Workflow envelope bytes', () => {
+  it('reads shipped frozen v1 step input bytes', () => {
+    expect(decodeFrozenBytes(publicationWorkflowInputCodec, frozenWorkflowInputV1))
+      .toEqual({ schemaVersion: 1, data: input });
+
+    const claimed = decodeFrozenBytes(
+      publicationWorkflowClaimedStepInputCodec,
+      frozenClaimedStepInputV1,
+    );
+    expect(claimed.schemaVersion).toBe(1);
+    expect(claimed.data.generation).toBe(generation);
+
+    const assetWork = decodeFrozenBytes(
+      publicationWorkflowAssetWorkStepInputCodec,
+      frozenAssetWorkStepInputV1,
+    );
+    expect(assetWork.schemaVersion).toBe(1);
+    expect(assetWork.data.objectId).toBe(assetObjectId);
+
+    const publishInput = decodeFrozenBytes(
+      publicationWorkflowPublishRegistryStepInputCodec,
+      frozenPublishRegistryStepInputV1,
+    );
+    expect(publishInput.schemaVersion).toBe(1);
+    expect(publishInput.data.fence.workflowRunId).toBe(workflowRunId);
+
+    const failureInput = decodeFrozenBytes(
+      publicationWorkflowFailureStepInputCodec,
+      frozenFailureStepInputV1,
+    );
+    expect(failureInput.schemaVersion).toBe(1);
+    expect(failureInput.data.phase).toEqual({ owner: 'core', phase: 'build_artifact' });
+  });
+
+  it('reads shipped frozen v1 step output bytes for every durable step', () => {
+    expect(decodeFrozenBytes(publicationWorkflowClaimStepOutputCodec, frozenClaimStepOutputV1))
+      .toEqual({ schemaVersion: 1, data: { status: 'completed', value: { status: 'acquired', generation } } });
+    expect(decodeFrozenBytes(publicationWorkflowAssetStepOutputCodec, frozenAssetStepOutputV1))
+      .toEqual({ schemaVersion: 1, data: { status: 'completed', value: { verifiedCount: 2 } } });
+    expect(decodeFrozenBytes(publicationWorkflowAssetWorkStepOutputCodec, frozenAssetWorkStepOutputV1))
+      .toEqual({ schemaVersion: 1, data: { status: 'completed', value: { objectIds: [assetObjectId] } } });
+    expect(decodeFrozenBytes(publicationWorkflowArtifactStepOutputCodec, frozenArtifactStepOutputV1))
+      .toEqual({
+        schemaVersion: 1,
+        data: {
+          status: 'completed',
+          value: { assetObjectCount: 2, artifactSha256: 'a'.repeat(64), byteLength: 512 },
+        },
+      });
+    expect(decodeFrozenBytes(
+      publicationWorkflowPrepareRegistryStepOutputCodec,
+      frozenPrepareRegistryStepOutputV1,
+    )).toEqual({
+      schemaVersion: 1,
+      data: {
+        status: 'completed',
+        value: {
+          fence: { ...input, generation, workflowRunId },
+          registryRequestId,
+        },
+      },
+    });
+  });
+
+  it('migrates frozen v1 Registry publication outputs to the v2 reader shape', () => {
+    const failed = decodeFrozenBytes(
+      publicationWorkflowPublishRegistryStepOutputCodec,
+      frozenPublishRegistryStepOutputV1Failed,
+    );
+    expect(failed.schemaVersion).toBe(2);
+    expect(failed.data.status).toBe('failed');
+    // The shipped v1 writer could not express a Registry wait result.
+    expect(publicationWorkflowPublishRegistryStepOutputCodec.safeDecode({
+      schemaVersion: 1,
+      data: { status: 'waiting', retryAfterMs: 60_000 },
+    }).success).toBe(false);
+
+    const waiting = decodeFrozenBytes(
+      publicationWorkflowPublishRegistryStepOutputCodec,
+      frozenPublishRegistryStepOutputV2Waiting,
+    );
+    expect(waiting.schemaVersion).toBe(2);
+    expect(waiting.data).toEqual({ status: 'waiting', retryAfterMs: 60_000 });
+  });
+
+  it('migrates frozen v1 failure-record acknowledgements and reads current wait bytes', () => {
+    const recovered = decodeFrozenBytes(
+      publicationWorkflowFailureRecordStepResultCodec,
+      frozenFailureRecordStepResultV1Recovered,
+    );
+    expect(recovered.schemaVersion).toBe(2);
+    expect(recovered.data).toEqual({
+      status: 'recovered_succeeded',
+      value: { releaseId: frozenReleaseId, changed: true, recovery: 'recovered' },
+    });
+
+    const waiting = decodeFrozenBytes(
+      publicationWorkflowFailureRecordStepResultCodec,
+      frozenFailureRecordStepResultV2Waiting,
+    );
+    expect(waiting.schemaVersion).toBe(2);
+    expect(waiting.data).toEqual({ status: 'waiting', retryAfterMs: 60_000 });
+  });
+
+  it('reads shipped frozen v1 workflow result bytes', () => {
+    const decoded = decodeFrozenBytes(publicationWorkflowResultCodec, frozenWorkflowResultV1Succeeded);
+    expect(decoded.schemaVersion).toBe(1);
+    const succeeded = decoded.data;
+    if (succeeded.status !== 'succeeded') {
+      throw new Error('Frozen result bytes must decode to a succeeded workflow result');
+    }
+    expect(succeeded.releaseId).toBe(frozenReleaseId);
   });
 });

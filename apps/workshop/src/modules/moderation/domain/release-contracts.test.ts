@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   projectWorkshopPackageReleaseModerationHttpMutation,
@@ -288,6 +289,57 @@ describe('Workshop release moderation errors', () => {
     expect(error).toMatchObject({
       name: 'WorkshopReleaseModerationError',
       code: 'RELEASE_STATE_CONFLICT',
+    });
+  });
+});
+
+describe('Workshop release moderation frozen v1 bytes', () => {
+  // Frozen bytes of the release-revision v1 writers; every moderation codec is
+  // single-version, so each fixture pins the current reader against them.
+  it('reads the shipped frozen yank and restore command bytes', () => {
+    expect(decodeFrozenBytes(
+      yankWorkshopPackageReleaseCommandCodec,
+      '{"schemaVersion":1,"data":{"mutationId":"019b1022-8a8e-7a86-96e8-3d458ac39304","packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac39301","releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302","expectedAvailability":"available","expectedAvailabilityRevision":2,"expectedAvailabilityUpdatedAt":"2026-07-20T00:00:00.000Z","reason":"Registry policy violation"}}',
+    ).data).toMatchObject({
+      mutationId,
+      expectedAvailability: 'available',
+      expectedAvailabilityRevision: 2,
+    });
+    expect(decodeFrozenBytes(
+      restoreWorkshopPackageReleaseCommandCodec,
+      '{"schemaVersion":1,"data":{"mutationId":"019b1022-8a8e-7a86-96e8-3d458ac39305","packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac39301","releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302","expectedAvailability":"yanked","expectedAvailabilityRevision":3,"expectedAvailabilityUpdatedAt":"2026-07-20T01:00:00.000Z","reason":"Appeal accepted"}}',
+    ).data).toMatchObject({
+      mutationId: restoreMutationId,
+      expectedAvailability: 'yanked',
+      expectedAvailabilityRevision: 3,
+    });
+  });
+
+  it('reads the shipped frozen HTTP response bytes', () => {
+    const decoded = decodeFrozenBytes(
+      workshopPackageReleaseModerationHttpResponseCodec,
+      '{"schemaVersion":1,"data":{"mutationId":"019b1022-8a8e-7a86-96e8-3d458ac39304","changed":true,"state":{"packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac39301","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302","version":"1.2.3","publishedAt":"2026-07-20T00:00:00.000Z","availability":"yanked","availabilityRevision":3,"availabilityUpdatedAt":"2026-07-20T01:00:00.000Z","yankedAt":"2026-07-20T01:00:00.000Z"}}}',
+    );
+
+    expect(decoded.data.state).toMatchObject({
+      packageId,
+      availability: 'yanked',
+      availabilityRevision: 3,
+      yankedAt,
+    });
+    expect(decoded.data.state).not.toHaveProperty('yankedByProfileId');
+  });
+
+  it('reads the shipped frozen audit bytes', () => {
+    const decoded = decodeFrozenBytes(
+      workshopPackageReleaseModerationAuditCodec,
+      '{"schemaVersion":1,"data":{"mutationId":"019b1022-8a8e-7a86-96e8-3d458ac39304","action":"yank","actor":{"profileId":"019b1022-8a8e-7a86-96e8-3d458ac39303"},"target":{"packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac39301","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302","version":"1.2.3"},"before":{"availability":"available","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T00:00:00.000Z","yankedAt":null,"yankedByProfileId":null},"after":{"availability":"yanked","availabilityRevision":3,"availabilityUpdatedAt":"2026-07-20T01:00:00.000Z","yankedAt":"2026-07-20T01:00:00.000Z","yankedByProfileId":"019b1022-8a8e-7a86-96e8-3d458ac39303"},"reason":"Registry policy violation"}}',
+    );
+
+    expect(decoded.data).toMatchObject({
+      action: 'yank',
+      before: { availability: 'available', availabilityRevision: 2 },
+      after: { availability: 'yanked', availabilityRevision: 3 },
     });
   });
 });

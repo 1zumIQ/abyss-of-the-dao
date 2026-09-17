@@ -12,6 +12,7 @@ const renderWithNotices = (ui: Parameters<typeof render>[0]) => render(ui, { wra
 
 const observability = vi.hoisted(() => ({
   reportWorkshopClientFailure: vi.fn(),
+  reportWorkshopClientWatermark: vi.fn(),
 }));
 
 const privateArtifacts = vi.hoisted(() => ({
@@ -1343,6 +1344,69 @@ describe('Workshop preview React session boundary', () => {
     expect(workerFactory).toHaveBeenCalledTimes(1);
     expect(registryLoad).toHaveBeenCalledTimes(1);
     expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
+  });
+
+  it('reports one water level per session when a check nears the closure budget', async () => {
+    let currentState = READY_STATE;
+    let revision = 1;
+    const listeners = new Set<() => void>();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
+      createTestPreviewSessionPort({
+        getSnapshot: () => currentState,
+        getRevision: () => revision,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      })
+    ));
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <StableClientProbe onRender={() => undefined} />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'start indexed preview' }));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    observability.reportWorkshopClientWatermark.mockClear();
+
+    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+      ...READY_STATE,
+      projection: {
+        ...createEmptyLocalPreviewProjectionV1(),
+        closure: { releases: 600, entries: 9_000, releaseDocumentBytes: 1 },
+      },
+    });
+    revision += 1;
+    await act(async () => {
+      for (const listener of listeners) listener();
+    });
+
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledWith({
+      operation: 'local_preview_check',
+      counters: { releases: 600, entries: 9_000, releaseDocumentBytes: 1 },
+    });
+
+    // The same water level never reports twice in one session.
+    revision += 1;
+    await act(async () => {
+      for (const listener of listeners) listener();
+    });
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
+
+    // A projection below the ratio stays silent.
+    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
+      ...READY_STATE,
+      projection: {
+        ...createEmptyLocalPreviewProjectionV1(),
+        closure: { releases: 1, entries: 1, releaseDocumentBytes: 1 },
+      },
+    });
+    revision += 1;
+    await act(async () => {
+      for (const listener of listeners) listener();
+    });
+    expect(observability.reportWorkshopClientWatermark).toHaveBeenCalledTimes(1);
   });
 
   it('retains removed actual state and isolates unrelated package renders', async () => {

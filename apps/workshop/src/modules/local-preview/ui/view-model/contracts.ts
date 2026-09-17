@@ -4,6 +4,7 @@ import {
   localPreviewActualDiagnosticCodes,
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
+  localPreviewClosureBudgetNamesV1,
   localPreviewResolutionDiagnosticCodes,
   localPreviewVerdictDiagnosticEffectV1,
 } from '@/modules/local-preview/domain';
@@ -14,6 +15,7 @@ import { availablePackageUpdateVersion } from './package-update';
 import {
   localPreviewResolutionExplanationMaxLengthV1,
   localPreviewDiagnosticDetailMaxLengthV1,
+  localPreviewReportableProfileNamesV1,
   localPreviewViewModelProfileV1,
   localPreviewViewModelTextMaxLengthV1,
 } from './profile';
@@ -674,19 +676,21 @@ export const localPreviewUnifiedDiffViewModelSchemaV1 = z.object({
   }
 }) satisfies z.ZodType<LocalPreviewUnifiedDiffViewModelV1>;
 
+// Every emitted reference is filtered to the graph it belongs to, so each
+// reference list is bounded by the matching graph dimension.
 const referencedNodeIdsSchema = boundedArray(
   viewModelIdSchema,
-  localPreviewViewModelProfileV1.minimumConflictNodeIds,
+  localPreviewViewModelProfileV1.graphNodes,
   'Referenced node IDs',
 );
 const referencedEdgeIdsSchema = boundedArray(
   viewModelIdSchema,
-  localPreviewViewModelProfileV1.minimumConflictEdgeIds,
+  localPreviewViewModelProfileV1.graphEdges,
   'Referenced edge IDs',
 );
 const referencedUnresolvedIdsSchema = boundedArray(
   viewModelIdSchema,
-  localPreviewViewModelProfileV1.minimumConflictUnresolvedRelationIds,
+  localPreviewViewModelProfileV1.graphUnresolvedRelations,
   'Referenced unresolved relation IDs',
 );
 
@@ -916,7 +920,44 @@ export const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
   }),
 ]).nullable();
 
+/**
+ * A client profile limit that a check actually reached: the closed dimension
+ * name plus the numbers, so the UI can name the budget it exceeded. Only
+ * dimensions that own a live assertion appear here; the remaining profile
+ * entries are schema backstops and truncation limits behind them.
+ */
+export const localPreviewProfileViolationSchemaV1 = z.strictObject({
+  budget: z.enum([
+    ...localPreviewClosureBudgetNamesV1,
+    ...localPreviewReportableProfileNamesV1,
+  ]),
+  actual: safeCountSchema,
+  limit: safeCountSchema,
+});
+
+export type LocalPreviewProfileViolationV1 = z.infer<
+  typeof localPreviewProfileViolationSchemaV1
+>;
+
+/**
+ * Counters of the release closure this projection was built from. Additive
+ * observability: a client derives its water level from these numbers without
+ * carrying its own copy of the closure budget or its dimension names.
+ *
+ * The default keeps shipped v1/v2 projection bytes decodable: the versioned
+ * codec re-validates every historical message with this current schema, so a
+ * required key would reject released workers outright. Constructed projections
+ * still carry the counters because the inferred output type keeps them
+ * required; only the decoded input treats absence as null.
+ */
+const localPreviewClosureUsageSchemaV1 = z.strictObject({
+  releases: safeCountSchema,
+  entries: safeCountSchema,
+  releaseDocumentBytes: safeCountSchema,
+}).nullable().default(null);
+
 const localPreviewProjectionShapeV1 = {
+  closure: localPreviewClosureUsageSchemaV1,
   packages: localPreviewPackageSelectionsSchemaV1,
   capabilities: z.strictObject({
     repair: z.boolean(),

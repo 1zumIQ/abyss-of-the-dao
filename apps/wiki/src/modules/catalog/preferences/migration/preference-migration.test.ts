@@ -87,6 +87,20 @@ describe('preference migration helpers', () => {
     })))).toEqual(expected);
   });
 
+  it('decodes the shipped legacy v1 migration code as frozen bytes', () => {
+    // Frozen base64url transport bytes of the shipped v1 writer. They carry the
+    // JSON: {"schemaVersion":1,"favorites":["韩立","林若悠"],"defaultVersion":"v51","returnTo":"/v51","exportedAt":"2026-07-02T00:00:00.000Z"}
+    const frozenMigrationPayloadV1Code =
+      'eyJzY2hlbWFWZXJzaW9uIjoxLCJmYXZvcml0ZXMiOlsi6Z-p56uLIiwi5p6X6Iul5oKgIl0sImRlZmF1bHRWZXJzaW9uIjoidjUxIiwicmV0dXJuVG8iOiIvdjUxIiwiZXhwb3J0ZWRBdCI6IjIwMjYtMDctMDJUMDA6MDA6MDAuMDAwWiJ9';
+
+    expect(expectOk(decodeMigrationCode(frozenMigrationPayloadV1Code))).toEqual({
+      favorites: ['韩立', '林若悠'],
+      defaultVersion: 'v51',
+      returnTo: '/v51',
+      exportedAt: '2026-07-02T00:00:00.000Z',
+    });
+  });
+
   it('rejects malformed base64url, malformed JSON, and unknown schema versions', () => {
     expect(decodeMigrationCode('not valid+code')).toMatchObject({ ok: false });
 

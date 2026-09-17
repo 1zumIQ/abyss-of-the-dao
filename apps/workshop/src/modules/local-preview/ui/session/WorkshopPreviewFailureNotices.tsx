@@ -40,7 +40,13 @@ export function WorkshopPreviewFailureNotices({
     >
       {errors.map((error) => error.message).join('；')}
       {errors.map((error, index) => (
-        <WorkshopFailureDetails key={index} failureId={error.failureId} code={error.diagnosticCode ?? error.code} stage={error.stage} />
+        <WorkshopFailureDetails
+          key={index}
+          failureId={error.failureId}
+          code={error.diagnosticCode ?? error.code}
+          stage={error.stage}
+          profileViolation={error.profileViolation ?? null}
+        />
       ))}
     </WorkshopNotice>
   );

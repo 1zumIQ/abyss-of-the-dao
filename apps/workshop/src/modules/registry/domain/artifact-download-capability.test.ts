@@ -2,6 +2,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import { describe, expect, it } from 'vitest';
 
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+
 import {
   artifactDownloadCapabilityResponseCodec,
   artifactDownloadCapabilityResponseDataSchemaV1,
@@ -37,6 +39,27 @@ describe('artifact download capability codec', () => {
       schemaVersion: 1,
       data: { ...data, privatePathname: 'secret' },
     })).toThrow();
+  });
+
+  it('reads the shipped V1 capability bytes frozen at the release reader', () => {
+    // Frozen bytes of the e693288 private artifact capability writer.
+    expect(decodeFrozenBytes(
+      artifactDownloadCapabilityResponseCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.capability","version":"1.2.3","artifact":{"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","byteLength":2048,"mediaType":"application/vnd.daoyuan.dymod+zip"},"signingKeyId":"preview-key","download":{"url":"https://private.example/exact/artifact.dymod?token=secret","validUntil":"2026-07-24T12:05:00.000Z"}}}',
+    ).data).toEqual({
+      packageId: 'dlc:daoyuan.capability',
+      version: '1.2.3',
+      artifact: {
+        sha256: 'b'.repeat(64),
+        byteLength: 2_048,
+        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+      },
+      signingKeyId: 'preview-key',
+      download: {
+        url: 'https://private.example/exact/artifact.dymod?token=secret',
+        validUntil: '2026-07-24T12:05:00.000Z',
+      },
+    });
   });
 
   it.each([

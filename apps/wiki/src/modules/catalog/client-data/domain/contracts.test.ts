@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  decodeFrozenBytes,
+  safeDecodeFrozenBytes,
+} from '@daoyuan/schema/versioned-envelope-testing';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 import {
@@ -53,6 +57,35 @@ describe('Wiki Catalog detail projection contracts', () => {
         descriptions: [],
       },
     })).toThrow();
+  });
+
+  it('decodes the shipped v1 Fortune and v2 modal links asset bytes as frozen literals', () => {
+    // Frozen bytes of the shipped CDN asset writers; strictObject key sets are pinned.
+    const frozenFortuneDescriptionsV1Json =
+      '{"schemaVersion":1,"data":{"sourceVersion":"v52","generatedAt":"2026-07-16T11:36:40.000Z","descriptions":[{"id":1,"description":"大吉"}]}}';
+    const frozenModalLinksAssetV2Json =
+      '{"schemaVersion":2,"data":{"sourceVersion":"v52","charactersForNavigation":[{"id":2,"name":"林若悠","aliases":["玉灵宫圣女"]}],"loreEntriesForLinks":[{"id":3,"category":"境界体系","title":"炼气期","keys":["炼气期"]}]}}';
+
+    expect(decodeFrozenBytes(fortuneDescriptionsCodec, frozenFortuneDescriptionsV1Json)).toEqual({
+      schemaVersion: FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
+      data: {
+        sourceVersion: 'v52',
+        generatedAt: GENERATED_AT,
+        descriptions: [{ id: 1, description: '大吉' }],
+      },
+    });
+    expect(decodeFrozenBytes(modalLinksAssetCodec, frozenModalLinksAssetV2Json)).toEqual({
+      schemaVersion: 2,
+      data: {
+        sourceVersion: 'v52',
+        charactersForNavigation: [{ id: 2, name: '林若悠', aliases: ['玉灵宫圣女'] }],
+        loreEntriesForLinks: [{ id: 3, category: '境界体系', title: '炼气期', keys: ['炼气期'] }],
+      },
+    });
+    expect(safeDecodeFrozenBytes(
+      modalLinksAssetCodec,
+      '{"schemaVersion":3,"data":{"sourceVersion":"v52","charactersForNavigation":[],"loreEntriesForLinks":[]}}',
+    ).success).toBe(false);
   });
 
   it('pins retained detail URLs to their projection revision', () => {

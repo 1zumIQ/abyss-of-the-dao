@@ -42,6 +42,7 @@ import {
 } from './preview-release-document-fetch';
 import {
   WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+  WorkshopPreviewReleaseDocumentReadError,
   WorkshopPreviewSession,
   type WorkshopPreviewLifecycleTarget,
   type WorkshopPreviewRegistrySnapshotSourceV1,
@@ -509,6 +510,55 @@ describe('Workshop preview client session', () => {
       { signal: expect.any(AbortSignal) },
     );
     expect(documentBytes.byteLength).toBe(0);
+  });
+
+  it('reports a refused read as the client profile stop it measured', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const violation = { budget: 'releases', actual: 769, limit: 768 } as const;
+    const session = new WorkshopPreviewSession({
+      ...fixture.options, lifecycleTarget: null,
+      registryResources: { fetchReleaseDocuments: async () => {
+        throw new WorkshopPreviewReleaseDocumentReadError(violation);
+      } },
+    });
+    try {
+      const started = session.start();
+      await nextMicrotask();
+      fake.emit(responseFor(fake.requests[0]!));
+      await started;
+      const outcome = session.importTavernSnapshot({
+        snapshotId: 'snapshot_profile_limit',
+        snapshotBytes: new Uint8Array([1]),
+      }).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-tavern-snapshot'));
+      fake.emit(responseFor(fake.requests[1]!));
+      await vi.waitFor(() => expect(
+        fake.requests[2]?.kind,
+      ).toBe('prepare-actual-release-documents'));
+      const request = fake.requests[2]!;
+      fake.emit({ kind: 'release-document-fetch-plan', sessionRevision: request.sessionRevision,
+        actionId: request.actionId, requestId: request.actionId, resources: [] });
+
+      // The class is what the UI dispatches on: a measured limit has to arrive
+      // as the same class the Worker gives one, or its copy never names it.
+      await expect(outcome).resolves.toMatchObject({
+        stage: 'release-document-load',
+        cause: {
+          failure: {
+            category: 'action',
+            code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+            diagnostic: {
+              stage: 'release-document-load',
+              code: 'RELEASE_DOCUMENT_LOAD_FAILED',
+              profileViolation: violation,
+            },
+          },
+        },
+      });
+    } finally {
+      session.dispose();
+    }
   });
 
   it.each(['release-document-load', 'automatic-check'] as const)('retains %s failures through automatic Tavern import', async (stage) => {
