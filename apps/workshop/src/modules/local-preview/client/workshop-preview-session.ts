@@ -859,23 +859,29 @@ export class WorkshopPreviewSession {
           controller.abort();
         }
         this.#resourceAbortController = null;
-        // A closure budget that stopped the read keeps its dimension and
-        // numbers, so the failure names what is too large instead of asking
-        // for a retry that cannot succeed.
+        // A limit the port measured is a client profile stop rather than an
+        // unreadable document, so it takes the class a measured limit always
+        // takes: the dimension and its numbers then reach the one failure copy
+        // that names what is too large instead of asking for a retry that
+        // cannot succeed.
         const profileViolation = cause instanceof WorkshopPreviewReleaseDocumentReadError
           ? cause.profileViolation
           : undefined;
-        this.#setState(incompleteState(
-          this.#state,
-          workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-        ));
+        const failure = workerFailureFromErrorCode(
+          profileViolation === undefined
+            ? 'RELEASE_DOCUMENT_CLOSURE_INVALID'
+            : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        );
+        this.#setState(incompleteState(this.#state, failure));
         throw new WorkshopPreviewWorkerActionError(
-          { ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
+          {
+            ...failure,
             diagnostic: {
               stage: 'release-document-load',
               code: 'RELEASE_DOCUMENT_LOAD_FAILED',
               ...(profileViolation === undefined ? {} : { profileViolation }),
-            } },
+            },
+          },
           { cause },
         );
       }
