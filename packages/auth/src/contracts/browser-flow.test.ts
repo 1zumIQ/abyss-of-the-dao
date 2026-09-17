@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
@@ -111,6 +112,23 @@ describe('auth result messages', () => {
       ok: false,
       error: 'failed',
     })).toBeNull();
+  });
+
+  it('reads the shipped flat result and channel bytes frozen at the legacy reader', () => {
+    // Frozen bytes of the shipped popup/channel writers; the current-shape
+    // member inside the legacy union is what keeps new required fields from
+    // silently rejecting shipped storage.
+    expect(decodeFrozenBytes({ decode: decodeAuthResultMessage }, '{"type":"daoyuan:discord-auth-result","ok":true,"surface":"embed","grant":"grant"}')).toEqual({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      ok: true,
+      surface: 'embed',
+      grant: 'grant',
+    });
+    expect(decodeFrozenBytes({ decode: decodeAuthResultChannelMessage }, '{"schemaVersion":1,"type":"auth-result","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","message":{"type":"daoyuan:discord-auth-result","ok":false,"error":"failed"}}')).toEqual({
+      type: 'auth-result',
+      requestId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      message: { type: AUTH_POPUP_MESSAGE_TYPE, ok: false, error: 'failed' },
+    });
   });
 
   it('resolves a generic callback failure against the pending auth surface', () => {

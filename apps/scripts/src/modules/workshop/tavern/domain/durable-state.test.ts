@@ -293,4 +293,59 @@ describe('Workshop Tavern durable state', () => {
       data: ledger,
     }))).toBeNull();
   });
+
+  it('reads frozen shipped v1 ledger and component selection bytes', () => {
+    // Frozen envelope bytes of the released writer (revision e693288); the
+    // surrounding worldbook control entry is only a transport carrier.
+    const frozenShippedLedgerV1Envelope = {
+      schemaVersion: 1,
+      data: {
+        kind: 'installation-ledger',
+        installationId,
+        revision: 1,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
+        planHash: sha256,
+        packages: [{
+          packageId: 'mod:publisher.example',
+          displayName: '雪境奇谭',
+          installationOwnership: 'automatic',
+          version: '1.0.0',
+          artifactSha256: sha256,
+          releaseDocumentSha256: sha256,
+          entries: [],
+        }],
+      },
+    } as const;
+    expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope(frozenShippedLedgerV1Envelope)))
+      .toMatchObject({
+        kind: 'installation-ledger',
+        installationId,
+        packages: [{
+          packageId: 'mod:publisher.example',
+          installationOwnership: 'automatic',
+          entries: [],
+        }],
+      });
+
+    const frozenShippedSelectionV1Envelope = {
+      schemaVersion: 1,
+      data: {
+        kind: 'component-selection',
+        installationId,
+        revision: 1,
+        planHash: sha256,
+        coreVersion: '5.3.0',
+        cardManifestHash: `sha256:${'b'.repeat(64)}`,
+        selectedComponentIds: ['daoyuan.example'],
+      },
+    } as const;
+    const selectionEntry = {
+      ...createWorkshopTavernControlEntry('ledger', 11, exactLedger()),
+      extra: { [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: frozenShippedSelectionV1Envelope },
+    };
+    expect(inspectWorkshopTavernComponentSelectionEntry(selectionEntry)).toEqual({
+      status: 'valid',
+      data: frozenShippedSelectionV1Envelope.data,
+    });
+  });
 });
