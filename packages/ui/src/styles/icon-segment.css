@@ -1,5 +1,7 @@
 .c-icon-segment {
   --sort-control-height: 1.75rem;
+  /* 选项格比高度更宽,金色指示块保持横长胶囊,不会挤成正圆。 */
+  --sort-control-option-width: calc(var(--sort-control-height) + 0.625rem);
   --sort-control-count: 3;
   --sort-control-index: 0;
   display: flex;
@@ -16,7 +18,7 @@
   position: relative;
   isolation: isolate;
   flex: 0 0 auto;
-  width: calc((var(--sort-control-height) * var(--sort-control-count)) - (var(--sort-control-border-width) * 4));
+  width: calc((var(--sort-control-option-width) * var(--sort-control-count)) - (var(--sort-control-border-width) * 4));
   height: var(--sort-control-height);
   padding: 0;
   overflow: hidden;
