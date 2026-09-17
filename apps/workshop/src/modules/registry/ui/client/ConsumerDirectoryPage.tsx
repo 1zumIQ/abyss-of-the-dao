@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo } from 'react';
-import { parseAsStringLiteral, useQueryState } from 'nuqs';
 
 import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
@@ -21,7 +20,7 @@ import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
-import { useDirectoryQueryState } from './use-directory-query-state';
+import { useDirectoryQueryState, useDirectorySortState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useDirectoryCollection } from './use-directory-collection';
 import { useDirectoryEntrySearch } from './use-directory-entry-search';
@@ -50,6 +49,7 @@ export function ConsumerDirectoryPage({
     setTag,
     setType,
   } = useDirectoryQueryState();
+  const { sort, setSort } = useDirectorySortState();
   const { type, tag } = query;
   // Legacy search cursors describe metadata-only results, not the expanded entry search.
   const cursor = query.query === null ? query.cursor : null;
@@ -64,7 +64,6 @@ export function ConsumerDirectoryPage({
     routeKey,
   });
   const result = pinned.projection;
-  const [sort, setSort] = useQueryState('sort', parseAsStringLiteral(['latest', 'downloads'] as const).withDefault('latest'));
   const collection = useDirectoryCollection(result, registryQuery);
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
@@ -110,9 +109,8 @@ export function ConsumerDirectoryPage({
       <ConsumerPackageDirectory
         status={<DirectoryEntrySearchStatus search={entrySearch} />}
         items={visibleItems}
-        sortable
         sort={sort}
-        onSortChange={(value) => { if (value === 'downloads') setCursor(null); void setSort(value); }}
+        onSortChange={setSort}
         emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
         layout="gallery"
@@ -122,7 +120,7 @@ export function ConsumerDirectoryPage({
           onScopeChange={onScopeChange}
           onInstalledScopeChange={onInstalledScopeChange}
         />}
-        title={hasActiveFilters ? '筛选结果' : '最新发布'}
+        title={hasActiveFilters ? '筛选结果' : '目录内容'}
         titleId="workshop-directory-title"
         hasActiveFilters={hasActiveFilters && scope !== 'installed'}
         emptyTitle={scopeEmpty?.title}

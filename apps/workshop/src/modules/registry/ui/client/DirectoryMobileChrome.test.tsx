@@ -13,6 +13,8 @@ import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PublicDirectorySort } from '@/modules/registry/domain/directory-sort';
+
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
@@ -25,10 +27,10 @@ vi.mock('./use-package-download-counts', () => ({
 }));
 
 function SortMenuHarness() {
-  const [sort, setSort] = useState<'latest' | 'downloads'>('latest');
+  const [sort, setSort] = useState<PublicDirectorySort>('latest');
   return <DirectorySortMenuProvider>
     <DirectoryMobileChrome />
-    <ConsumerPackageDirectory items={[]} sortable sort={sort} onSortChange={setSort}
+    <ConsumerPackageDirectory items={[]} sort={sort} onSortChange={setSort}
       title="公开内容" titleId="sort-test-title" />
   </DirectorySortMenuProvider>;
 }
@@ -60,14 +62,18 @@ describe('DirectoryMobileChrome', () => {
     const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
     openMenu();
     const menu = await screen.findByRole('menu');
-    const downloads = within(menu).getByRole('radio', { name: '下载量' });
+    const random = within(menu).getByRole('radio', { name: '随机排序' });
+    fireEvent.click(random);
+    expect(random).toHaveAttribute('aria-checked', 'true');
+    const downloads = within(menu).getByRole('radio', { name: '按下载量排序' });
+    expect(downloads).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(downloads);
     expect(downloads).toHaveAttribute('aria-checked', 'true');
     expect(menu).toBeInTheDocument();
     fireEvent.keyDown(downloads, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     openMenu();
-    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '下载量' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(await screen.findByRole('menu')).getByRole('radio', { name: '按下载量排序' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('offers installed scope in the menu, preserves it on reopen, and leaves favorites disabled', async () => {

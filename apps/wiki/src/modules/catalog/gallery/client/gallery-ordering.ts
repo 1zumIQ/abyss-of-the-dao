@@ -7,6 +7,7 @@ import {
   realmSortWeight,
 } from '@daoyuan/catalog/character/domain';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
+import { mixUint32 } from '@daoyuan/ui/stable-random';
 import type {
   GalleryCharacter,
   GalleryFeaturedRow,
@@ -44,13 +45,6 @@ export interface GalleryOrderingResult {
   characters: GalleryCharacter[];
   featuredRow?: GalleryFeaturedRow;
   appliedMode: 'legacy' | 'random' | 'ranked';
-}
-
-function mixUint32(value: number): number {
-  let mixed = value >>> 0;
-  mixed = Math.imul(mixed ^ (mixed >>> 16), 0x45d9f3b);
-  mixed = Math.imul(mixed ^ (mixed >>> 16), 0x45d9f3b);
-  return (mixed ^ (mixed >>> 16)) >>> 0;
 }
 
 function seededCharacterScore(seed: number, characterId: number): number {

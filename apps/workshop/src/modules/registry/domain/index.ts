@@ -7,6 +7,7 @@ export * from './bounded-release-relations';
 export * from './artifact-download-capability';
 export * from './contracts';
 export * from './cursor';
+export * from './directory-sort';
 export * from './download-rankings';
 export * from './errors';
 export * from './metadata-queue-message';
