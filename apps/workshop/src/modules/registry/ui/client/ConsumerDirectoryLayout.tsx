@@ -3,8 +3,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
-import { X } from 'lucide-react';
-import { workshopPackageTagLabel } from '@/modules/content/domain/package-tags';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
 
@@ -18,7 +16,6 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
   navigation?: ReactNode;
   source: string;
 }) {
-  const { query, setQuery, setTag } = controls;
   return <DirectorySortMenuProvider><div className="c-directory" data-registry-source={source}>
     <PageScrollProgress label="目录浏览进度" />
     {navigation}
@@ -29,10 +26,6 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
     </>} />
     <div className="c-directory__main">
       {banner}
-      {query.tag || query.query ? <div className="c-directory__filters" aria-label="当前筛选">
-        {query.tag ? <button type="button" onClick={() => setTag(null)} aria-label="清除主题筛选">{workshopPackageTagLabel(query.tag)}<X aria-hidden="true" /></button> : null}
-        {query.query ? <button type="button" onClick={() => setQuery(null)} aria-label="清除搜索">{query.query}<X aria-hidden="true" /></button> : null}
-      </div> : null}
       {children}
     </div>
   </div></DirectorySortMenuProvider>;

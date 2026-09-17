@@ -185,6 +185,65 @@
   color: var(--muted-foreground);
 }
 
+/* The native cancel button cannot clear the tag filter with the query and has
+ * no hover or press feedback, so the directory replaces it with this button. */
+.c-topbar__search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.c-topbar__search-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999rem;
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+  animation: c-topbar-search-clear-in 160ms ease;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    transform 120ms ease;
+}
+
+.c-topbar__search-clear:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.c-topbar__search-clear:focus-visible {
+  outline: 0.125rem solid var(--ring, var(--foreground));
+  outline-offset: 0.0625rem;
+}
+
+.c-topbar__search-clear:active {
+  transform: scale(0.9);
+}
+
+.c-topbar__search-clear svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+@keyframes c-topbar-search-clear-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-topbar__search-clear {
+    animation: none;
+    transition: none;
+  }
+}
+
 .c-topbar__actions {
   display: flex;
   flex: 0 0 auto;

@@ -31,6 +31,21 @@
   align-content: center;
 }
 
+/* The desktop sidebar is a fixed panel whose bottom edge sits 1rem above the
+ * viewport. With an empty results column the page is short, so stretch the
+ * column (header top -> sidebar bottom) and let the flex chain above carry
+ * the empty box's dashed border down to that same edge. The main area's own
+ * comfortable bottom padding yields to the same 1rem line while it shows. */
+@media (width > 40rem) {
+  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) {
+    padding-block-end: 1rem;
+  }
+
+  .c-workshop-main:has(.c-directory__main > .l-stack > .c-empty) .c-directory__main {
+    min-height: calc(100dvh - var(--workshop-header-block-size) - 1rem);
+  }
+}
+
 .c-directory__main > .l-stack:not(:has(.c-pub-card)) > .c-directory-load-status {
   display: flex;
   flex: 1;
@@ -40,7 +55,7 @@
   gap: var(--space-3);
 }
 
-.c-directory-sidebar, .c-directory__banner, .c-directory__filters {
+.c-directory-sidebar, .c-directory__banner {
   display: none;
 }
 
@@ -323,39 +338,6 @@
     margin: 0.125rem 0 0;
     color: var(--text-muted);
     font-size: 0.875rem;
-  }
-
-  .c-directory__filters {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .c-directory__filters > :is(span, button) {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.375rem 0.875rem;
-    border: 0.0625rem solid var(--line);
-    border-radius: 999rem;
-    background: var(--panel);
-    font-size: 0.8125rem;
-  }
-
-  .c-directory__filters > span {
-    border-color: var(--line-gold);
-    color: var(--gold-bright);
-    background: var(--gold-softer);
-  }
-
-  .c-directory__filters > button {
-    cursor: pointer;
-  }
-
-  .c-directory__filters svg {
-    width: 0.875rem;
-    height: 0.875rem;
   }
 
 

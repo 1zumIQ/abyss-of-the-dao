@@ -52,6 +52,37 @@ describe('WorkshopHeaderSearch', () => {
     expect(params.has('cursor')).toBe(false);
   });
 
+  it('clears the query and tag filters together from the search field', async () => {
+    const onUrlUpdate = vi.fn();
+    render(
+      <NuqsTestingAdapter searchParams="?query=shan+hai&tag=story" hasMemory onUrlUpdate={onUrlUpdate}>
+        <WorkshopHeaderSearch directory />
+      </NuqsTestingAdapter>,
+    );
+    const clear = screen.getByRole('button', { name: '清空筛选' });
+    fireEvent.click(clear);
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams as URLSearchParams;
+    expect(params.has('query')).toBe(false);
+    expect(params.has('tag')).toBe(false);
+  });
+
+  it('hides the filter clear button without active filters and on other routes', () => {
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <WorkshopHeaderSearch directory />
+      </NuqsTestingAdapter>,
+    );
+    expect(screen.queryByRole('button', { name: '清空筛选' })).not.toBeInTheDocument();
+
+    render(
+      <NuqsTestingAdapter searchParams="?query=shan+hai" hasMemory>
+        <WorkshopHeaderSearch directory={false} />
+      </NuqsTestingAdapter>,
+    );
+    expect(screen.queryByRole('button', { name: '清空筛选' })).not.toBeInTheDocument();
+  });
+
   it('keeps publisher search on the publisher route even before hydration', () => {
     const action = '/workshop/publishers/pub_v1_example';
     render(<NuqsTestingAdapter><WorkshopHeaderSearch directory action={action} /></NuqsTestingAdapter>);
