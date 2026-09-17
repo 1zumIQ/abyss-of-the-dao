@@ -82,7 +82,9 @@
             "height": 768
           },
           "theme": "swimsuit",
-          "tags": [],
+          "tags": [
+            "WIKI-2026-W33"
+          ],
           "comment": "泳装"
         },
         {
@@ -114,6 +116,22 @@
             "WIKI-2026-W35"
           ],
           "comment": "真人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.2fb4cae30b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZQAAp1bCscf2AAA/tz7Cio6NvSG959P1TlP9pSiXZyc9vuCs8x+6m+hs1egExj8tVMEv2TJjAgA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.og.348ddb0225.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37"
+          ],
+          "comment": "魔法学院"
         }
       ]
     }

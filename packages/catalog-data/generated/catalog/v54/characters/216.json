@@ -60,6 +60,22 @@
           },
           "theme": "special",
           "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%B8%9D.image.a2cbfb60a6.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAQCdASoHAAoAAkA4JaACdAD0S/ovnVAA/t3+RVzSglPTfg+mPjtDRR/d8q7Y1Kxu6qOzPRcZtmvNPEppEJTaXHxhZDYnOFKUfxfOEUzIHo78WnwAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%B8%9D.og.13ad5934ce.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37"
+          ],
+          "comment": "魔法学院"
         }
       ]
     }
