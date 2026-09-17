@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@/modules/assets/domain';
 import {
@@ -1138,5 +1139,274 @@ describe('opening preset immutable publication closure', () => {
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
     expect(normalized.schemaVersion).toBe(3);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Frozen-byte conformance fixtures (docs/architecture/schema-evolution.md §7).
+// Every string below is hand-authored from the release-revision (e69328810b)
+// writer shapes for its envelope version and pinned as literal bytes; fixtures
+// must never be regenerated from the live schema.
+// ---------------------------------------------------------------------------
+
+const frozenWorldbookJson = JSON.stringify(worldbook());
+const frozenAssetPathname = `packages/${ids.packageRecord}/releases/${version}/assets/${assetSha}.webp`;
+const frozenAssetUrl = `${origin}/${frozenAssetPathname}`;
+const frozenArtifactPathname = `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`;
+const frozenWorldbookArchivePath = `worldbooks/${entryId}.json`;
+const frozenPresetId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
+
+const frozenPackageIdentityJson = `{"type":"mod","id":"${packageId}","name":"${packageName}","version":"${version}","displayName":"Snow","publisherId":"${publisherId}"}`;
+
+const frozenSourceLineageJson = `{"releasePublicationId":"${ids.releasePublication}","approvalDecisionId":"${ids.approval}","submissionId":"${ids.submission}","packageRecordId":"${ids.packageRecord}","workItemId":"${ids.workItem}","snapshotId":"${ids.snapshot}","snapshotHash":"${hashes.snapshot}","validationRunId":"${ids.validationRun}","rulesetVersion":"workshop-ruleset-v1","reportHash":"${hashes.report}","contentHash":"${hashes.content}","packageId":"${packageId}","version":"${version}","baseReleaseId":null}`;
+
+const frozenContentEntryJson = `{"${entryId}":{"type":"worldbook","content":{"displayName":"Snow","worldbook":${frozenWorldbookJson},"images":[{"assetId":"${assetId}","theme":"default","tags":["snow"],"comment":"Snow portrait"}]}}}`;
+
+const frozenContentAssetJson = `{"${assetId}":{"label":"Snow","path":"assets/snow.webp","blobId":"${assetBlobId}","source":{"kind":"inherited_release","environment":"preview","releaseId":"${ids.release}","assetId":"${assetId}","normalizerVersion":"static-lossless-webp-v3","blobId":"${assetBlobId}","sha256":"${assetSha}","mimeType":"image/webp","width":64,"height":64,"byteLength":128,"blurDataURL":"data:image/webp;base64,AAAA"}}}`;
+
+const frozenOpeningPresetJson = `{"displayName":"起步","scope":"partial","values":{"protagonist":{"identity":"山中人"}}}`;
+
+const frozenContentV1DataJson = `{"package":${frozenPackageIdentityJson},"summary":"A snow package","tags":["story"],"dependencies":{"daoyuan.core":"^5.2.0"},"conflicts":{},"entries":${frozenContentEntryJson},"ordering":{"worldbookOrder":["${entryId}"],"regexOrder":[],"styleOrder":[]},"readme":"![Snow](assets/snow.webp)","styles":{},"assets":${frozenContentAssetJson}}`;
+
+const frozenContentV2DataJson = `{"package":${frozenPackageIdentityJson},"summary":"A snow package","tags":["story"],"dependencies":{"daoyuan.core":"^5.2.0"},"conflicts":{},"entries":${frozenContentEntryJson},"openingPresets":{"${frozenPresetId}":${frozenOpeningPresetJson}},"ordering":{"worldbookOrder":["${entryId}"],"regexOrder":[],"styleOrder":[],"openingPresetOrder":["${frozenPresetId}"]},"readme":"![Snow](assets/snow.webp)","styles":{},"assets":${frozenContentAssetJson}}`;
+
+const frozenSnapshotV1 = `{"schemaVersion":1,"data":{"releaseId":"${ids.release}","packageRecordId":"${ids.packageRecord}","packageId":"${packageId}","version":"${version}","sourceSubmissionId":"${ids.submission}","sourceContentHash":"${hashes.content}","environment":"preview","content":{"schemaVersion":1,"data":${frozenContentV1DataJson}}}}`;
+
+const frozenSnapshotV2 = `{"schemaVersion":2,"data":{"releaseId":"${ids.release}","packageRecordId":"${ids.packageRecord}","packageId":"${packageId}","version":"${version}","sourceSubmissionId":"${ids.submission}","sourceContentHash":"${hashes.content}","environment":"preview","content":{"schemaVersion":2,"data":${frozenContentV2DataJson}}}}`;
+
+const frozenManifestFilesJson = `[{"path":"README.md","sha256":"${'e'.repeat(64)}","byteLength":100},{"path":"${frozenWorldbookArchivePath}","sha256":"${hashes.entry}","byteLength":512}]`;
+const frozenManifestAssetsJson = `{"${assetId}":{"label":"Snow","path":"assets/snow.webp","blobId":"${assetBlobId}"}}`;
+const frozenManifestBlobsJson = `[{"blobId":"${assetBlobId}","url":"${frozenAssetUrl}","sha256":"${assetSha}","mimeType":"image/webp","width":64,"height":64,"byteLength":128}]`;
+const frozenManifestEntriesJson = `{"${entryId}":{"type":"worldbook","path":"${frozenWorldbookArchivePath}","defaultEnabled":true}}`;
+const frozenManifestSignatureJson = `{"algorithm":"Ed25519","keyId":"workshop-preview-2026-01","value":"${'A'.repeat(86)}"}`;
+
+const frozenManifestV1Json = `{"schemaVersion":1,"payload":{"package":${frozenPackageIdentityJson},"dependencies":{"daoyuan.core":"^5.2.0"},"conflicts":{},"entries":${frozenManifestEntriesJson},"ordering":{"worldbookOrder":["${entryId}"],"regexOrder":[],"styleOrder":[]},"files":${frozenManifestFilesJson},"assets":${frozenManifestAssetsJson},"blobs":${frozenManifestBlobsJson}},"signature":${frozenManifestSignatureJson}}`;
+
+const frozenManifestV2Json = `{"schemaVersion":2,"payload":{"package":${frozenPackageIdentityJson},"dependencies":{"daoyuan.core":"^5.2.0"},"conflicts":{},"entries":${frozenManifestEntriesJson},"openingPresets":{"${frozenPresetId}":${frozenOpeningPresetJson}},"ordering":{"worldbookOrder":["${entryId}"],"regexOrder":[],"styleOrder":[],"openingPresetOrder":["${frozenPresetId}"]},"files":${frozenManifestFilesJson},"assets":${frozenManifestAssetsJson},"blobs":${frozenManifestBlobsJson}},"signature":${frozenManifestSignatureJson}}`;
+
+const frozenArchiveProfileJson = JSON.stringify({
+  schemaVersion: 1,
+  container: 'zip',
+  compression: 'store',
+  compressionMethod: 0,
+  entryOrder: 'manifest_first_then_payload_files_utf8_lexicographic',
+  includeDirectoryEntries: false,
+  timestamp: {
+    year: 1980,
+    monthIndex: 0,
+    day: 1,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+    milliseconds: 0,
+    interpretation: 'local',
+  },
+  versionNeededToExtract: 10,
+  versionMadeBy: 0x0314,
+  unixMode: 0o100644,
+  externalFileAttributes: 0o100644 * 0x10000,
+  internalFileAttributes: 0,
+  utf8Flag: true,
+  zip64: false,
+  dataDescriptor: false,
+  encrypted: false,
+  splitArchive: false,
+  extraFields: 'forbidden',
+  archiveComment: '',
+  entryComment: '',
+  prependedData: 'forbidden',
+  appendedData: 'forbidden',
+  limits: {
+    maxArtifactBytes: 16 * 1024 * 1024,
+    maxArchiveEntries: 512,
+    maxManifestBytes: 2 * 1024 * 1024,
+    maxEntryDocumentBytes: 1024 * 1024,
+    maxReadmeBytes: 2 * 1024 * 1024,
+    maxCssFileBytes: 512 * 1024,
+    maxPayloadFileBytes: 8 * 1024 * 1024,
+    maxTotalUncompressedBytes: 10 * 1024 * 1024,
+    maxEntryPathBytes: 240,
+  },
+});
+
+const frozenPlanBuildProfileV1Json = `{"contentCompiler":{"schemaVersion":1,"profile":"workshop-dymod-content-v1"},"archive":${frozenArchiveProfileJson}}`;
+const frozenPlanBuildProfileV2Json = `{"contentCompiler":{"schemaVersion":2,"profile":"workshop-dymod-content-v2"},"archive":${frozenArchiveProfileJson}}`;
+const frozenApprovalCatalogJson = `{"schemaVersion":1,"data":{"cardManifests":[],"packages":[]}}`;
+
+const frozenPlanV1DataJson = `{"configuration":"configured","plannedReleaseId":"${ids.release}","sourceLineage":${frozenSourceLineageJson},"environment":"preview","trustDomain":"preview","keyId":"workshop-preview-2026-01","buildProfile":${frozenPlanBuildProfileV1Json},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","approvalCatalog":${frozenApprovalCatalogJson},"approvalCatalogHash":"${hashes.catalog}","frozenAt":"${times.created}"}`;
+
+const frozenPlanV2DataJson = `{"configuration":"configured","plannedReleaseId":"${ids.release}","sourceLineage":${frozenSourceLineageJson},"environment":"preview","trustDomain":"preview","keyId":"workshop-preview-2026-01","buildProfile":${frozenPlanBuildProfileV2Json},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","approvalCatalog":${frozenApprovalCatalogJson},"approvalCatalogHash":"${hashes.catalog}","frozenAt":"${times.created}"}`;
+
+const frozenPlanV1 = `{"schemaVersion":1,"data":${frozenPlanV1DataJson}}`;
+const frozenPlanV2 = `{"schemaVersion":2,"data":${frozenPlanV2DataJson}}`;
+
+const frozenSignedManifestV1Json = `{"manifest":${frozenManifestV1Json},"sha256":"${hashes.manifest}","byteLength":2048,"signature":{"algorithm":"Ed25519","keyId":"workshop-preview-2026-01","trustDomain":"preview"}}`;
+const frozenSignedManifestV2Json = `{"manifest":${frozenManifestV2Json},"sha256":"${hashes.manifest}","byteLength":2048,"signature":{"algorithm":"Ed25519","keyId":"workshop-preview-2026-01","trustDomain":"preview"}}`;
+
+const frozenBuildCommonJson = `"buildId":"${ids.build}","releasePublicationId":"${ids.releasePublication}","buildPlanHash":"${hashes.plan}","buildProfileHash":"${hashes.profile}","objectInventoryHash":"${hashes.inventory}","artifactObjectId":"${ids.artifactObject}","assetObjectIds":["${ids.object}"],"artifact":{"sha256":"${hashes.artifact}","byteLength":4096},"verification":"hostile_reader_verified","builtAt":"${times.finished}"`;
+
+const frozenBuildV1 = `{"schemaVersion":1,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV1},"signedManifest":${frozenSignedManifestV1Json}}}`;
+const frozenBuildV2 = `{"schemaVersion":2,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV1},"signedManifest":${frozenSignedManifestV2Json}}}`;
+const frozenBuildV3 = `{"schemaVersion":3,"data":{${frozenBuildCommonJson},"buildPlan":${frozenPlanV2},"signedManifest":${frozenSignedManifestV2Json}}}`;
+
+const frozenReleaseRelationsJson = `[{"relationKind":"dependency","targetKind":"component","targetId":"daoyuan.core","targetPackageRecordId":null,"versionRange":"^5.2.0"}]`;
+const frozenReleaseEntriesJson = `[{"entryId":"${entryId}","kind":"worldbook","orderGroup":"worldbook","ordinal":0,"archivePath":"${frozenWorldbookArchivePath}","defaultEnabled":true,"contentHash":"${hashes.entry}","byteLength":512}]`;
+const frozenReleaseArtifactJson = `{"access":"private","objectId":"${ids.artifactObject}","storeIdentity":"workshop-preview-blob-private","pathname":"${frozenArtifactPathname}","etag":"etag-preview-artifact-1","contentType":"application/octet-stream","sha256":"${hashes.artifact}","byteLength":4096}`;
+const frozenReleaseAssetsJson = `[{"objectId":"${ids.object}","publicStoreIdentity":"workshop-preview-blob-public","pathname":"${frozenAssetPathname}","url":"${frozenAssetUrl}","downloadUrl":"${frozenAssetUrl}?download=1","etag":"etag-preview-asset-1","assetId":"${assetId}","label":"Snow","virtualPath":"assets/snow.webp","contentType":"image/webp","normalizerVersion":"static-lossless-webp-v3","blobId":"${assetBlobId}","sha256":"${assetSha}","mimeType":"image/webp","width":64,"height":64,"byteLength":128,"blurDataURL":"data:image/webp;base64,AAAA"}]`;
+
+const frozenReleaseCommonJson = `"releaseId":"${ids.release}","releasePublicationId":"${ids.releasePublication}","sourceLineage":${frozenSourceLineageJson},"environment":"preview","authoringSnapshotHash":"${hashes.authoring}","relations":${frozenReleaseRelationsJson},"entries":${frozenReleaseEntriesJson},"artifact":${frozenReleaseArtifactJson},"assets":${frozenReleaseAssetsJson},"publishedAt":"${times.published}"`;
+
+const frozenReleaseV1 = `{"schemaVersion":1,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV1},"authoringSnapshot":${frozenSnapshotV1}}}`;
+const frozenReleaseV2 = `{"schemaVersion":2,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV2},"authoringSnapshot":${frozenSnapshotV2}}}`;
+const frozenReleaseV3 = `{"schemaVersion":3,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV3},"authoringSnapshot":${frozenSnapshotV2}}}`;
+
+const frozenFailureV1 = `{"schemaVersion":1,"data":{"code":"PUBLICATION_INFRASTRUCTURE_FAILED","classification":"infrastructure","retryable":true,"safeMessage":"Publication infrastructure is temporarily unavailable"}}`;
+
+const frozenLeaseDataJson = `{"releasePublicationId":"${ids.releasePublication}","attemptId":"${ids.attempt}","generation":1,"workflowRunId":"wrun_preview_01","acquiredAt":"${times.started}","renewedAt":"${times.renewed}","expiresAt":"${times.expires}"}`;
+const frozenLeaseV1 = `{"schemaVersion":1,"data":${frozenLeaseDataJson}}`;
+
+const frozenAttemptRunningV1 = `{"schemaVersion":1,"data":{"attemptId":"${ids.attempt}","releasePublicationId":"${ids.releasePublication}","reason":"initial","initiatedByProfileId":"${ids.actor}","createdAt":"${times.created}","status":"running","generation":1,"workflowRunId":"wrun_preview_01","lease":{"schemaVersion":1,"data":${frozenLeaseDataJson}},"startedAt":"${times.started}","finishedAt":null,"failure":null}}`;
+
+const frozenCleanupRunV1 = `{"schemaVersion":1,"data":{"cleanupBatchId":"${ids.cleanupBatch}","sourceReleasePublicationId":"${ids.releasePublication}","workflowRunId":"wrun_preview_01","status":"active","registeredAt":"${times.created}","terminalAt":null}}`;
+
+const frozenCleanupBatchV1 = `{"schemaVersion":1,"data":{"cleanupBatchId":"${ids.cleanupBatch}","sourcePackageRecordId":"${ids.packageRecord}","sourceReleasePublicationIds":["${ids.releasePublication}"],"environment":"preview","publicStoreIdentity":"workshop-preview-blob-public","workflowRuns":[{"cleanupBatchId":"${ids.cleanupBatch}","sourceReleasePublicationId":"${ids.releasePublication}","workflowRunId":"wrun_preview_01","status":"active","registeredAt":"${times.created}","terminalAt":null}],"itemCount":1,"deletedItemCount":0,"createdAt":"${times.created}","updatedAt":"${times.created}","status":"waiting_for_workflows","startedAt":null,"finishedAt":null,"failure":null}}`;
+
+const frozenCleanupItemV1 = `{"schemaVersion":1,"data":{"cleanupItemId":"${ids.cleanupItem}","cleanupBatchId":"${ids.cleanupBatch}","sourceReleasePublicationId":"${ids.releasePublication}","sourceObjectId":"${ids.object}","ordinal":101,"buildPlanHash":null,"objectInventoryHash":null,"environment":"preview","store":"public","storeIdentity":"workshop-preview-blob-public","publicOrigin":"${origin}","owner":{"packageRecordId":"${ids.packageRecord}","packageId":"${packageId}","version":"${version}"},"pathname":"packages/${ids.packageRecord}/releases/${version}/release-document.json","object":{"kind":"registry_release_document","sha256":"${hashes.manifest}","byteLength":128,"mediaType":"application/json"},"destination":null,"attemptCount":0,"createdAt":"${times.created}","updatedAt":"${times.created}","status":"pending","nextAttemptAt":null,"deletedAt":null,"failure":null}}`;
+
+describe('frozen publication failure bytes', () => {
+  it('reads shipped v1 failure bytes without reinterpretation', () => {
+    const decoded = decodeFrozenBytes(publicationFailureCodec, frozenFailureV1);
+    expect(decoded.schemaVersion).toBe(1);
+    expect(decoded.data.code).toBe('PUBLICATION_INFRASTRUCTURE_FAILED');
+    expect(decoded.data.classification).toBe('infrastructure');
+    expect(decoded.data.retryable).toBe(true);
+  });
+});
+
+describe('frozen publication attempt bytes', () => {
+  it('reads shipped v1 lease bytes and a running attempt with its embedded lease', () => {
+    const lease = decodeFrozenBytes(publicationExecutionLeaseCodec, frozenLeaseV1);
+    expect(lease.schemaVersion).toBe(1);
+    expect(lease.data.generation).toBe(1);
+
+    const attempt = decodeFrozenBytes(publicationAttemptCodec, frozenAttemptRunningV1);
+    expect(attempt.schemaVersion).toBe(1);
+    const running = attempt.data;
+    if (running.status !== 'running' || running.lease === null) {
+      throw new Error('Frozen attempt bytes must decode to a claimed running attempt');
+    }
+    expect(running.lease.data.attemptId).toBe(ids.attempt);
+    expect(running.startedAt).toBe(running.lease.data.acquiredAt);
+    expect(running.failure).toBeNull();
+  });
+});
+
+describe('frozen publication cleanup bytes', () => {
+  it('reads shipped v1 workflow run, batch, and item bytes', () => {
+    const run = decodeFrozenBytes(blobCleanupWorkflowRunCodec, frozenCleanupRunV1);
+    expect(run.schemaVersion).toBe(1);
+    expect(run.data.status).toBe('active');
+
+    const batch = decodeFrozenBytes(blobCleanupBatchCodec, frozenCleanupBatchV1);
+    expect(batch.schemaVersion).toBe(1);
+    expect(batch.data.status).toBe('waiting_for_workflows');
+    expect(batch.data.workflowRuns[0]?.workflowRunId).toBe('wrun_preview_01');
+
+    const item = decodeFrozenBytes(blobCleanupItemCodec, frozenCleanupItemV1);
+    expect(item.schemaVersion).toBe(1);
+    expect(item.data.object.kind).toBe('registry_release_document');
+    expect(item.data.buildPlanHash).toBeNull();
+  });
+});
+
+describe('frozen publication build plan bytes', () => {
+  it('migrates shipped frozen v1 plan bytes to the v2 reader with the v1 compiler profile', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV1);
+    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.data.buildProfile.contentCompiler).toEqual({
+      schemaVersion: 1,
+      profile: 'workshop-dymod-content-v1',
+    });
+    expect(decoded.data.sourceLineage.baseReleaseId).toBeNull();
+    expect(decoded.data.publicStoreIdentity).toBe('workshop-preview-blob-public');
+  });
+
+  it('reads current frozen v2 plan bytes without reinterpreting them', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV2);
+    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.data.buildProfile.contentCompiler).toEqual({
+      schemaVersion: 2,
+      profile: 'workshop-dymod-content-v2',
+    });
+  });
+});
+
+describe('frozen publication build bytes', () => {
+  it('migrates shipped frozen v1 and v2 build bytes to the v3 reader and preserves the embedded plan', () => {
+    const v1 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV1);
+    expect(v1.schemaVersion).toBe(3);
+    expect(v1.data.buildPlan.schemaVersion).toBe(1);
+    expect(v1.data.signedManifest.manifest.schemaVersion).toBe(1);
+    expect(v1.data.signedManifest.manifest.payload.package.id).toBe(packageId);
+
+    const v2 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV2);
+    expect(v2.schemaVersion).toBe(3);
+    expect(v2.data.buildPlan.schemaVersion).toBe(1);
+    expect(v2.data.signedManifest.manifest.schemaVersion).toBe(2);
+    const v2Manifest = v2.data.signedManifest.manifest;
+    if (v2Manifest.schemaVersion !== 2) throw new Error('Frozen v2 build bytes must carry a v2 manifest');
+    expect(v2Manifest.payload.openingPresets[frozenPresetId])
+      .toEqual({ displayName: '起步', scope: 'partial', values: { protagonist: { identity: '山中人' } } });
+  });
+
+  it('reads current frozen v3 build bytes without reinterpreting them', () => {
+    const v3 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV3);
+    expect(v3.schemaVersion).toBe(3);
+    expect(v3.data.buildPlan.schemaVersion).toBe(2);
+    expect(v3.data.buildPlan.data.buildProfile.contentCompiler).toEqual({
+      schemaVersion: 2,
+      profile: 'workshop-dymod-content-v2',
+    });
+  });
+});
+
+describe('frozen PackageRelease bytes', () => {
+  it('migrates shipped frozen v1 release bytes to the v3 reader and preserves the v1 nested envelopes', () => {
+    const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV1);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.build.schemaVersion).toBe(1);
+    expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(1);
+    expect(decoded.data.authoringSnapshot.schemaVersion).toBe(1);
+    expect(decoded.data.authoringSnapshot.data.content.schemaVersion).toBe(1);
+    // The v1 nested envelopes stay unmigrated inside the release aggregate.
+    expect('openingPresets' in decoded.data.authoringSnapshot.data.content.data).toBe(false);
+    expect(decoded.data.relations).toEqual([{
+      relationKind: 'dependency',
+      targetKind: 'component',
+      targetId: 'daoyuan.core',
+      targetPackageRecordId: null,
+      versionRange: '^5.2.0',
+    }]);
+  });
+
+  it('reads frozen v2 release bytes with the opening-preset lineage intact', () => {
+    const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.build.schemaVersion).toBe(2);
+    expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(2);
+    const content = decoded.data.authoringSnapshot.data.content;
+    if (content.schemaVersion !== 2) throw new Error('Frozen v2 release bytes must carry a v2 snapshot');
+    expect(content.data.ordering.openingPresetOrder).toEqual([frozenPresetId]);
+  });
+
+  it('reads current frozen v3 release bytes without reinterpreting them', () => {
+    const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV3);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.build.schemaVersion).toBe(3);
+    expect(decoded.data.build.data.buildPlan.schemaVersion).toBe(2);
+    const content = decoded.data.authoringSnapshot.data.content;
+    if (content.schemaVersion !== 2) throw new Error('Frozen v3 release bytes must carry a v2 snapshot');
+    expect(content.data.openingPresets[frozenPresetId])
+      .toEqual({ displayName: '起步', scope: 'partial', values: { protagonist: { identity: '山中人' } } });
   });
 });

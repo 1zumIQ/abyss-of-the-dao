@@ -1,4 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
   fingerprintPackageListQuery,
   fingerprintRegistryTargetsQuery,
 } from './index';
+import { packageListCursorCodec, registryTargetsCursorCodec } from './cursor';
 
 const position = {
   latestPublishedAt: '2026-07-19T02:00:00.123456Z',
@@ -219,6 +221,31 @@ describe('Workshop registry opaque cursor', () => {
       .resolves.toEqual(targetPosition);
     await expect(decodeRegistryTargetsCursor(future, targetQuery))
       .rejects.toMatchObject({ code: 'INVALID_CURSOR' });
+  });
+
+  it('reads the shipped V1 cursor envelope bytes frozen at the release reader', async () => {
+    // Frozen bytes of the e693288 cursor writer: the canonical JSON envelope
+    // that the opaque Base64URL cursor transports. Both lineages are
+    // single-version.
+    const decodedPackageList = decodeFrozenBytes(
+      packageListCursorCodec,
+      '{"schemaVersion":1,"data":{"latestPublishedAt":"2026-07-19T02:00:00.123456Z","packageId":"dlc:daoyuan.snow","queryFingerprint":"f45c68e67e0ea396016c747ee9239716ab880425fd1f7d9db991995f876c85fd"}}',
+    );
+    expect(decodedPackageList.data).toEqual({ ...position, queryFingerprint: 'f45c68e67e0ea396016c747ee9239716ab880425fd1f7d9db991995f876c85fd' });
+    // The frozen fingerprint must keep binding the same normalized query.
+    await expect(fingerprintPackageListQuery({
+      query: '  cafe\u0301  snow  ',
+      type: 'dlc',
+      tag: 'story',
+    })).resolves.toBe(decodedPackageList.data.queryFingerprint);
+
+    const decodedTargets = decodeFrozenBytes(
+      registryTargetsCursorCodec,
+      '{"schemaVersion":1,"data":{"targetId":"daoyuan.core","queryFingerprint":"f46122b8abfc016814e8407cfd9b038af729d8fdaade6a983ed3554598d42fbc"}}',
+    );
+    expect(decodedTargets.data.targetId).toBe('daoyuan.core');
+    await expect(fingerprintRegistryTargetsQuery({ query: ' café snow ' }))
+      .resolves.toBe(decodedTargets.data.queryFingerprint);
   });
 
   it('classifies a well-formed fingerprint mismatch separately', async () => {

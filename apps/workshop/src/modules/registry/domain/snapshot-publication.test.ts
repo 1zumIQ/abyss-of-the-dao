@@ -2,6 +2,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 import { describe, expect, it } from 'vitest';
 
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+
 import {
   REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES,
   registryReleasePublishedMutationSchemaV2,
@@ -119,6 +121,39 @@ describe('RegistrySnapshot publication source envelope', () => {
     const historical = {schemaVersion: 1, data: {...releasePublished, release: historicalRelease, targetPackage: {...releasePublished.targetPackage, releases: [historicalRelease]}}};
     expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 3, data: releasePublished});
     expect(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: releasePublished})).toThrow();
+  });
+
+  it('reads the shipped V1/V2 source bytes frozen at their e693288 writers', () => {
+    // Frozen bytes of the e693288 V1 writer and the post-release V2 writer.
+    // Historical release and restored mutations normalize zero preset counts
+    // onto the current V3 reader.
+    const frozenV1ReleaseJson = '{"version":"1.0.0","availability":"available","displayName":"Publication fixture","summary":"A frozen Registry publication source","tags":["story"],"publishedAt":"2026-07-20T00:00:00.000Z","counts":{"dependencies":1,"conflicts":0,"worldbookEntries":1,"characterEntries":0,"regexEntries":0,"styles":0,"assets":0},"dependencies":{"daoyuan.core":">=5.2.0 <6.0.0"},"conflicts":{},"thumbnail":null,"releaseDocument":{"pathname":"packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/release-document.json","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","byteLength":1024,"mediaType":"application/json"},"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":2048,"mediaType":"application/vnd.daoyuan.dymod+zip"}}';
+    const frozenV2ReleaseJson = frozenV1ReleaseJson.replace(
+      '"counts":{"dependencies":1',
+      '"counts":{"openingPresets":0,"dependencies":1',
+    );
+
+    const v1Published = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV1ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`);
+    expect(v1Published.schemaVersion).toBe(3);
+    if (v1Published.data.kind !== 'release_published') throw new Error('Expected a published source');
+    expect(v1Published.data.release.counts.openingPresets).toBe(0);
+    expect(v1Published.data.targetPackage.releases[0]!.counts.openingPresets).toBe(0);
+
+    const v2Published = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":2,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV2ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV2ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`);
+    expect(v2Published.schemaVersion).toBe(3);
+    if (v2Published.data.kind !== 'release_published') throw new Error('Expected a published source');
+    expect(v2Published.data.release.counts.openingPresets).toBe(0);
+
+    const v1Restored = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"package_restored","packageRecordId":"018f0000-0000-7000-8000-000000000001","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T02:00:00.000Z","package":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]}}}`);
+    expect(v1Restored.schemaVersion).toBe(3);
+    if (v1Restored.data.kind !== 'package_restored') throw new Error('Expected a restored source');
+    expect(v1Restored.data.kind).toBe('package_restored');
+    expect(v1Restored.data.package.releases[0]!.counts.openingPresets).toBe(0);
+
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({
+      schemaVersion: 4,
+      data: { kind: 'snapshot_renewal', indexIdentity: { sha256: sha('d'), byteLength: 4_096 } },
+    }).success).toBe(false);
   });
 
   it('reads frozen V2 facts and writes V3 avatar changes', () => {
