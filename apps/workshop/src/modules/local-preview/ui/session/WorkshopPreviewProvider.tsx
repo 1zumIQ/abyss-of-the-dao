@@ -14,6 +14,7 @@ import {
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { BrowserAuthFacade } from '@daoyuan/auth/browser';
+import pMap from 'p-map';
 import {
   useCallback,
   useContext,
@@ -108,6 +109,10 @@ type TavernFailureOperation = Extract<
 >;
 
 const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 240_000;
+// Four concurrent downloads overlap the capability and artifact round trips
+// while keeping in-flight buffers small and far from the per-consumer
+// download limiter (120 capability requests per minute).
+const TAVERN_ARTIFACT_DOWNLOAD_CONCURRENCY = 4;
 
 function tavernPreparationAbortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error
@@ -1379,21 +1384,34 @@ class WorkshopPreviewReactStore {
         bridge,
         bridgeState,
       );
-      const artifacts: WorkshopTavernArtifactTransferV1[] = [];
-      for (const download of preparation.downloads) {
-        if (!artifactClient) throw new WorkshopPreviewWorkerProtocolError();
-        const artifact = await settleBeforeTavernPreparationAbort(
-          artifactClient.download({ ...download, signal }),
-          signal,
-        );
-        this.#assertTavernPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
-        artifacts.push(artifact);
+      let artifacts: WorkshopTavernArtifactTransferV1[];
+      try {
+        artifacts = await settleBeforeTavernPreparationAbort(pMap(
+          preparation.downloads,
+          async (download) => {
+            if (!artifactClient || !bridge) {
+              throw new WorkshopPreviewWorkerProtocolError();
+            }
+            const artifact = await artifactClient.download({
+              ...download,
+              signal,
+            });
+            this.#assertTavernPreSendCurrent(
+              tavernGeneration,
+              session,
+              sessionRevision,
+              bridge,
+              bridgeState,
+            );
+            return artifact;
+          },
+          { concurrency: TAVERN_ARTIFACT_DOWNLOAD_CONCURRENCY, signal },
+        ), signal);
+      } catch (error) {
+        // pMap abandons already-started downloads on the first failure; abort
+        // the shared signal so they stop instead of finishing discarded.
+        controller.abort(error);
+        throw error;
       }
       preparationStage = 'controller-prepare';
       const preview = await settleBeforeTavernPreparationAbort(
