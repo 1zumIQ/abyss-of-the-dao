@@ -19,6 +19,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@/modules/registry/domain/public-index-query';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
@@ -212,12 +213,9 @@ export function ConsumerReleaseView({
       ) : null}
 
       {release.availability === 'yanked' ? (
-        <section className="c-empty c-pub-empty" role="status" aria-label="版本安装状态">
-          <h2 className="c-empty__title">这个版本已撤回</h2>
-          <p className="c-empty__description">
-            不能再选择这个版本。如果已经安装，仍可卸载。
-          </p>
-        </section>
+        <WorkshopNotice role="status" title="这个版本已撤回" tone="warning">
+          无法再安装这个版本。已安装的用户不受影响，可以继续使用，也可以随时卸载。
+        </WorkshopNotice>
       ) : null}
 
       <div className="c-pub-release__layout">
@@ -228,7 +226,6 @@ export function ConsumerReleaseView({
             packageName={release.displayName}
             presetOnly={presetOnly}
             version={release.version}
-            availability={release.availability}
             regionId={regionId}
           />
         </div>

@@ -867,12 +867,6 @@ a.c-pub-byline:hover strong {
   margin-block: var(--space-8);
 }
 
-/* ---- 面板内的小型空态(去掉外框与大留白) ---- */
-.c-pub-empty {
-  padding: var(--space-6) var(--space-4);
-  border: 0;
-}
-
 .c-pub-markdown-image-note {
   display: inline-flex;
   padding: var(--space-2) var(--space-3);

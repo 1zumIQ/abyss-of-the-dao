@@ -233,12 +233,10 @@ function oversizedEntryDetail(
 }
 
 function renderShowcase(
-  availability: 'available' | 'yanked' = 'available',
   key = `${packageId}@${version}`,
 ) {
   return render(
     <ConsumerReleaseShowcase
-      availability={availability}
       key={key}
       packageId={packageId}
       version={version}
@@ -551,7 +549,6 @@ describe('ConsumerReleaseShowcase', () => {
 
     view.rerender(
       <ConsumerReleaseShowcase
-        availability="available"
         key={`${packageId}@2.0.0`}
         packageId={packageId}
         version="2.0.0"
@@ -822,11 +819,11 @@ describe('ConsumerReleaseShowcase', () => {
       .toBeInTheDocument();
   });
 
-  it('keeps a yanked document readable and labels it read-only', async () => {
+  it('keeps a yanked document readable while the release view carries the notice', async () => {
     releaseContent.open.mockResolvedValue(overview('yanked'));
-    renderShowcase('yanked');
+    renderShowcase();
 
-    await screen.findByText(/这个版本已撤回，以下内容仅供查看/);
+    await screen.findByRole('heading', { name: 'Verified README' });
     expect(document.body).not.toHaveTextContent('安装');
   });
 });

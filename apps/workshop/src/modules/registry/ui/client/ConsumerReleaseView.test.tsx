@@ -198,12 +198,13 @@ describe('ConsumerReleaseView', () => {
     expect(sectionNames).toEqual(['图片资源', '版本说明', '条目', '样式']);
   });
 
-  it('uses uninstall wording for the yanked empty state', () => {
-    // 空态不依赖版本文档:让读取挂起,避免异步更新泄漏到测试外。
+  it('notifies the withdrawal with uninstall wording for the yanked release', () => {
+    // 提示不依赖版本文档:让读取挂起,避免异步更新泄漏到测试外。
     releaseContent.open.mockReturnValue(new Promise(() => undefined));
     renderReleaseView({ availability: 'yanked' });
 
-    expect(screen.getByText(/仍可卸载/)).toBeInTheDocument();
+    expect(screen.getByText(/这个版本已撤回/)).toBeInTheDocument();
+    expect(screen.getByText(/随时卸载/)).toBeInTheDocument();
     expect(screen.queryByText(/本地预览中移除/)).not.toBeInTheDocument();
   });
 
