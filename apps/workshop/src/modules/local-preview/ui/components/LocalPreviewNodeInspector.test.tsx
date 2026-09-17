@@ -368,7 +368,7 @@ describe('LocalPreviewNodeInspector', () => {
     expect(secondToggle).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('offers a retry after a failed content detail load', async () => {
+  it('asks for a re-open instead of a retry when a content detail fails', async () => {
     let calls = 0;
     const loadEntryContentDetail = vi.fn(async () => {
       calls += 1;
@@ -385,12 +385,17 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '查看内容变化' }));
+    const toggle = screen.getByRole('button', { name: '查看内容变化' });
+    fireEvent.click(toggle);
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '正文' })).not.toBeInTheDocument();
+    // A failed read may be a deterministic capacity fact, so the panel never
+    // offers a retry; it names the recovery that does re-read the entry.
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('请收起后重新打开该条目');
+    expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
 
     expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
     expect(loadEntryContentDetail).toHaveBeenCalledTimes(2);
@@ -470,14 +475,14 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
     expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
     expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('1 / 2 页 · 共 7 项');
+      .toHaveTextContent('已显示至 6 / 7');
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
 
     expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
     expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
     expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('2 / 2 页');
+      .toHaveTextContent('已显示至 7 / 7');
   });
 
   it('distinguishes component activation from package installation in header metadata', () => {

@@ -34,8 +34,8 @@ import {
 import { draftStylePathSchemaV1 } from '@/modules/content/domain';
 
 import {
-  REGISTRY_PREVIEW_MAX_ENTRIES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
   ReleaseDocumentSchemaVersion,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
@@ -138,8 +138,8 @@ const releaseDocumentObjectBaseShape = {
       'ReleaseDocument must contain at least one entry',
     )
     .refine(
-      (entries) => Object.keys(entries).length <= REGISTRY_PREVIEW_MAX_ENTRIES,
-      `ReleaseDocument cannot contain more than ${REGISTRY_PREVIEW_MAX_ENTRIES} entries`,
+      (entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES,
+      `ReleaseDocument cannot contain more than ${RELEASE_DOCUMENT_MAX_ENTRIES} entries`,
     ),
   ordering: z.strictObject({
     worldbookOrder: z.array(entryIdSchema),
@@ -266,7 +266,7 @@ export const releaseDocumentWireSchemaV1 =
 const releaseDocumentObjectSchemaV2 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
   schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
-  entries: z.record(entryIdSchema, releaseDocumentEntrySchema).refine(entries => Object.keys(entries).length <= REGISTRY_PREVIEW_MAX_ENTRIES),
+  entries: z.record(entryIdSchema, releaseDocumentEntrySchema).refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
   openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
   ordering: releaseDocumentObjectBaseShape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),

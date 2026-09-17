@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   getReviewAssetPreviewCommandSchemaV1,
@@ -166,6 +167,42 @@ describe('Workshop review V1 contracts', () => {
     expect(reviewQueueItemSchemaV1.safeParse({
       ...queueItem,
       ownerProfileId: ids.profileId,
+    }).success).toBe(false);
+  });
+});
+
+/**
+ * Frozen bytes of the release-revision v1 writer. Both persistence envelopes
+ * are single-version lineages whose persisted branch has kept the same shape
+ * since the shipped baseline, so one fixture per codec pins those bytes.
+ */
+const frozenReviewFeedbackPayloadV1 = `{"source":"review","feedbackId":"${ids.feedbackId}","code":"review_issue","message":"Clarify this field.","locator":{"area":"package","target":{"kind":"package"},"pointer":"/summary"},"relatedLocators":[]}`;
+const frozenReviewFeedbackV1 = `{"schemaVersion":1,"data":${frozenReviewFeedbackPayloadV1}}`;
+const frozenReviewDecisionDetailsV1 = `{"schemaVersion":1,"data":{"outcome":"rejected","reason":"Needs revision.","feedback":[${frozenReviewFeedbackPayloadV1}]}}`;
+
+describe('frozen review persistence envelopes', () => {
+  it('reads frozen v1 review feedback bytes without reinterpretation', () => {
+    const decoded = decodeFrozenBytes(reviewFeedbackCodec, frozenReviewFeedbackV1);
+
+    expect(decoded.schemaVersion).toBe(1);
+    expect(decoded.data).toEqual(feedback);
+  });
+
+  it('reads frozen v1 review decision details bytes without reinterpretation', () => {
+    const decoded = decodeFrozenBytes(reviewDecisionDetailsCodec, frozenReviewDecisionDetailsV1);
+
+    expect(decoded.schemaVersion).toBe(1);
+    expect(decoded.data).toEqual({
+      outcome: 'rejected',
+      reason: 'Needs revision.',
+      feedback: [feedback],
+    });
+  });
+
+  it('fails closed on a future review feedback envelope version', () => {
+    expect(reviewFeedbackCodec.safeDecode({
+      schemaVersion: 2,
+      data: {},
     }).success).toBe(false);
   });
 });

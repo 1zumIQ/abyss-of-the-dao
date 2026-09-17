@@ -41,6 +41,8 @@ import {
   localPreviewViewModelNodeId,
   uniqueSortedViewModelText,
 } from './shared';
+import type { LocalPreviewClosureUsageV1 } from '@/modules/local-preview/domain';
+
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import { createLocalPreviewResolutionExplanationsV1 } from './resolution-explanations';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
@@ -596,6 +598,7 @@ function assembleProjection(
   readOnly: boolean,
   tavernApply: LocalPreviewTavernApplyCapabilityV1,
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
+  closureUsage: LocalPreviewClosureUsageV1 | null,
 ): LocalPreviewProjectionV1 {
   const graph = createLocalPreviewGraphViewModelV1({
     state,
@@ -613,6 +616,7 @@ function assembleProjection(
   const minimumConflict = minimumConflictForState(state, graph);
   const projection = localPreviewProjectionSchemaV1.parse({
     kind,
+    closure: closureUsage === null ? null : { ...closureUsage },
     packages: createPackageSelections(state, packageIntents),
     capabilities: {
       repair: isLocalPreviewRepairAvailableV1({ state, verdict, readOnly }),
@@ -663,5 +667,12 @@ export function createLocalPreviewProjectionV1(
     input.readOnly,
     createTavernApplyCapability(input, verdict),
     input.packageContent,
+    input.closure === null
+      ? null
+      : Object.freeze({
+          releases: input.closure.usage.releases,
+          entries: input.closure.usage.entries,
+          releaseDocumentBytes: input.closure.usage.releaseDocumentBytes,
+        }),
   );
 }

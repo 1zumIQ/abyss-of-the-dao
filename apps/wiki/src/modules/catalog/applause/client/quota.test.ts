@@ -158,6 +158,76 @@ describe('applause quota persistence contract', () => {
     )).toEqual(characterValue);
   });
 
+  it('decodes the shipped v2/v3 legacy and v4 current bytes frozen at the shipped reader', () => {
+    // Frozen bytes of the shipped localStorage/postMessage writers (Beijing day
+    // 2026-07-10 ends at epoch 1783699200000; character 2 is a shipped active id).
+    const frozenQuotaSessionV2Json =
+      '{"schemaVersion":2,"sessionKey":"session_key_0123456789abcdef","request":{"dayId":"2026-07-10","resetAtEpochMs":1783699200000,"hasLocalAuthority":false}}';
+    const frozenQuotaSessionV3Json =
+      '{"schemaVersion":3,"sessionKey":"session_key_0123456789abcdef","request":{"dayId":"2026-07-10","resetAtEpochMs":1783699200000,"hasLocalAuthority":true},"localSnapshot":{"policy":"applause-day","dayId":"2026-07-10","remaining":17,"resetAtEpochMs":1783699200000},"characters":[]}';
+    const frozenQuotaSessionV4Json =
+      '{"schemaVersion":4,"data":{"sessionKey":"session_key_0123456789abcdef","request":{"dayId":"2026-07-10","resetAtEpochMs":1783699200000,"hasLocalAuthority":true},"localSnapshot":{"policy":"applause-day","dayId":"2026-07-10","remaining":17,"resetAtEpochMs":1783699200000},"characters":[{"characterId":2,"request":{"dayId":"2026-07-10","resetAtEpochMs":1783699200000,"hasLocalAuthority":true},"localSnapshot":{"policy":"applause-character-day","characterId":2,"dayId":"2026-07-10","remaining":42,"resetAtEpochMs":1783699200000}}]}}';
+    const frozenQuotaBroadcastV2Json =
+      '{"schemaVersion":2,"policy":"applause-day","dayId":"2026-07-10","remaining":173,"resetAtEpochMs":1783699200000}';
+    const frozenQuotaBroadcastV3Json =
+      '{"schemaVersion":3,"policy":"applause-character-day","characterId":2,"dayId":"2026-07-10","remaining":42,"resetAtEpochMs":1783699200000}';
+    const frozenQuotaBroadcastV4Json =
+      '{"schemaVersion":4,"data":{"policy":"applause-day","dayId":"2026-07-10","remaining":173,"resetAtEpochMs":1783699200000}}';
+
+    const receivedAt = Date.parse('2026-07-10T12:00:00.000Z');
+    const characterValue: ApplauseCharacterQuotaValue = {
+      policy: 'applause-character-day',
+      characterId: 2,
+      dayId: '2026-07-10',
+      remaining: 42,
+      resetAtEpochMs: RESET_AT,
+    };
+    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV2Json, receivedAt)).toEqual({
+      sessionKey: 'session_key_0123456789abcdef',
+      request: {
+        dayId: '2026-07-10',
+        resetAtEpochMs: RESET_AT,
+        hasLocalAuthority: false,
+      },
+      characters: [],
+    });
+    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV3Json, receivedAt)).toEqual({
+      sessionKey: 'session_key_0123456789abcdef',
+      request: {
+        dayId: '2026-07-10',
+        resetAtEpochMs: RESET_AT,
+        hasLocalAuthority: true,
+      },
+      localSnapshot,
+      characters: [],
+    });
+    expect(parseApplauseQuotaSessionRecord(frozenQuotaSessionV4Json, receivedAt)).toEqual({
+      sessionKey: 'session_key_0123456789abcdef',
+      request: {
+        dayId: '2026-07-10',
+        resetAtEpochMs: RESET_AT,
+        hasLocalAuthority: true,
+      },
+      localSnapshot,
+      characters: [{
+        characterId: 2,
+        request: {
+          dayId: '2026-07-10',
+          resetAtEpochMs: RESET_AT,
+          hasLocalAuthority: true,
+        },
+        localSnapshot: characterValue,
+      }],
+    });
+
+    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV2Json)))
+      .toEqual({ ...localSnapshot, remaining: 173 });
+    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV3Json)))
+      .toEqual(characterValue);
+    expect(parseApplauseQuotaBroadcastMessage(JSON.parse(frozenQuotaBroadcastV4Json)))
+      .toEqual({ ...localSnapshot, remaining: 173 });
+  });
+
   it('computes the local marker window at Beijing midnight', () => {
     expect(getClientBeijingDayWindow(Date.parse('2026-07-10T15:59:59.000Z'))).toEqual({
       dayId: '2026-07-10',

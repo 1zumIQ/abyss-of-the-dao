@@ -3,6 +3,8 @@ import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 
 import { describe, expect, it } from 'vitest';
 
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+
 import { decodeReleaseDocumentWire } from './release-document';
 import {
   releaseDocumentMatchesEntryQuery,
@@ -848,6 +850,91 @@ describe('consumer ReleaseDocument presentation', () => {
         },
       },
     })).toThrow();
+  });
+
+  it('reads the shipped consumer presentation bytes frozen at the release reader', () => {
+    // Frozen bytes of the e693288 browser presentation writers. Every lineage
+    // is single-version; the frozen content omits the post-release optional
+    // openingPresets summary so legacy bytes keep projecting no presets.
+    const frozenAssetJson = '{"assetId":"asset_018f0000-0000-7000-8000-000000000022","label":"Frozen asset","path":"assets/frozen.webp","blobId":"sha256:abababababababababababababababababababababababababababababababab","sha256":"abababababababababababababababababababababababababababababababab","mimeType":"image/webp","width":64,"height":96,"byteLength":1024,"url":"https://workshop-content.example/packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/assets/abababababababababababababababababababababababababababababababab.webp"}';
+
+    const content = decodeFrozenBytes(
+      consumerReleaseContentCodec,
+      `{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","availability":"available","readme":{"preview":"# Frozen","totalByteLength":8,"truncated":false,"allowedImageUrls":[]},"entries":{"items":[{"entryId":"entry_018f0000-0000-7000-8000-000000000021","kind":"worldbook","ordinal":0,"defaultEnabled":true,"label":"Frozen entry"}],"totalCount":1,"truncated":false},"assets":{"items":[${frozenAssetJson}],"totalCount":1,"truncated":false},"styles":{"items":[{"path":"assets/frozen.css","ordinal":0,"byteLength":32}],"totalCount":1,"truncated":false},"relations":{"dependencies":[{"targetId":"daoyuan.core","range":"^5.2.0"}],"conflicts":[],"totalCount":1,"truncated":false}}}`,
+    );
+    expect(content.data.entries.items).toEqual([
+      expect.objectContaining({ entryId: 'entry_018f0000-0000-7000-8000-000000000021', label: 'Frozen entry' }),
+    ]);
+    expect(content.data.styles).toEqual({
+      items: [{ path: 'assets/frozen.css', ordinal: 0, byteLength: 32 }],
+      totalCount: 1,
+      truncated: false,
+    });
+    expect(content.data.relations).toMatchObject({ totalCount: 1, truncated: false });
+    expect(content.data.openingPresets).toBeUndefined();
+
+    const entryPage = decodeFrozenBytes(
+      consumerReleaseEntryPageCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","offset":0,"items":[{"entryId":"entry_018f0000-0000-7000-8000-000000000021","kind":"regex","ordinal":0,"defaultEnabled":true,"label":"Frozen regex"}],"totalCount":1,"nextOffset":null}}',
+    );
+    expect(entryPage.data.items).toEqual([
+      expect.objectContaining({ entryId: 'entry_018f0000-0000-7000-8000-000000000021', label: 'Frozen regex' }),
+    ]);
+    expect(entryPage.data.nextOffset).toBeNull();
+
+    const assetPage = decodeFrozenBytes(
+      consumerReleaseAssetPageCodec,
+      `{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","offset":0,"items":[${frozenAssetJson}],"totalCount":1,"nextOffset":null}}`,
+    );
+    expect(assetPage.data.items).toHaveLength(1);
+    expect(assetPage.data.items[0]!.url).toBe(
+      'https://workshop-content.example/packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/assets/abababababababababababababababababababababababababababababababab.webp',
+    );
+
+    const stylePage = decodeFrozenBytes(
+      consumerReleaseStylePageCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","offset":0,"items":[{"path":"assets/frozen.css","ordinal":0,"byteLength":32}],"totalCount":1,"nextOffset":null}}',
+    );
+    expect(stylePage.data.items).toEqual([
+      { path: 'assets/frozen.css', ordinal: 0, byteLength: 32 },
+    ]);
+
+    expect(decodeFrozenBytes(
+      consumerReleaseReadmePageCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","page":{"offset":0,"source":"# Frozen","totalLength":8,"totalByteLength":8,"nextOffset":null}}}',
+    ).data.page).toEqual({
+      offset: 0,
+      source: '# Frozen',
+      totalLength: 8,
+      totalByteLength: 8,
+      nextOffset: null,
+    });
+
+    const entryDetail = decodeFrozenBytes(
+      consumerReleaseEntryDetailPageCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","entryId":"entry_018f0000-0000-7000-8000-000000000021","presentation":"source","kind":"regex","page":{"offset":0,"source":"find=>x","totalLength":7,"totalByteLength":7,"nextOffset":null}}}',
+    );
+    if (entryDetail.data.presentation !== 'source') throw new Error('Expected source presentation');
+    expect(entryDetail.data.entryId).toBe('entry_018f0000-0000-7000-8000-000000000021');
+    expect(entryDetail.data.kind).toBe('regex');
+    expect(entryDetail.data.page.totalLength).toBe(7);
+
+    expect(decodeFrozenBytes(
+      consumerReleaseStyleDetailPageCodec,
+      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","path":"assets/frozen.css","page":{"offset":0,"source":":root{}","totalLength":7,"totalByteLength":7,"nextOffset":null}}}',
+    ).data.page).toMatchObject({ offset: 0, totalLength: 7, nextOffset: null });
+
+    expect(consumerReleaseEntryPageCodec.safeDecode({
+      schemaVersion: 2,
+      data: {
+        packageId: 'dlc:daoyuan.presentation',
+        version: '1.0.0',
+        offset: 0,
+        items: [],
+        totalCount: 1,
+        nextOffset: null,
+      },
+    }).success).toBe(false);
   });
 });
 

@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
-  REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryAvailablePackageV3,
@@ -53,7 +53,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('entries'),
     offset: z.number().int().nonnegative()
-      .max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+      .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   }),
   z.object({
     kind: z.literal('assets'),
@@ -63,7 +63,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('styles'),
     offset: z.number().int().nonnegative()
-      .max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+      .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   }),
   z.object({
     kind: z.literal('readme'),

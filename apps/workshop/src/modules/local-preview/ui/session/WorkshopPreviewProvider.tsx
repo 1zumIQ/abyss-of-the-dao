@@ -60,6 +60,9 @@ import {
   WorkshopTavernSessionTerminatedError,
   type WorkshopTavernTransportDiagnostic,
 } from '@/modules/local-preview/client/workshop-preview-errors';
+import {
+  localPreviewClosureWatermarksV1,
+} from '@/modules/local-preview/domain';
 import type {
   WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
@@ -72,7 +75,10 @@ import {
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';
-import { reportWorkshopClientFailure } from '@/platform/observability/client';
+import {
+  reportWorkshopClientFailure,
+  reportWorkshopClientWatermark,
+} from '@/platform/observability/client';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 import {
   loadBrowserWorkshopPreviewSession,
@@ -335,6 +341,7 @@ class WorkshopPreviewReactStore {
   #disconnectSession: (() => void) | null = null;
   #unsubscribeSession: (() => void) | null = null;
   #snapshot = INITIAL_REACT_SNAPSHOT;
+  #reportedProfileWatermarks = new Set<string>();
   #packageSelections = new Map<string, WorkshopPreviewPackageSelection>();
   #unsupportedCard = false;
   #tavernSnapshotId: string | null = null;
@@ -640,6 +647,8 @@ class WorkshopPreviewReactStore {
         }
         try {
           this.#session = session;
+          // The water level is per worker session, not per mounted provider.
+          this.#reportedProfileWatermarks.clear();
           this.#unsubscribeSession = session.subscribe(() => {
             const { changed, changedPackageIds } = this.#syncSnapshot();
             if (!this.#isSessionWritable(session)) {
@@ -712,6 +721,7 @@ class WorkshopPreviewReactStore {
       actionError: this.#snapshot.actionError,
       tavern: this.#snapshot.tavern,
     });
+    this.#reportClosureWatermark(state);
     return { changed: true, changedPackageIds };
   }
 
@@ -897,6 +907,29 @@ class WorkshopPreviewReactStore {
     this.#unsubscribeSession = null;
     this.#session?.dispose();
     this.#session = null;
+  }
+
+  /**
+   * A check that is close to a client profile limit is worth knowing about
+   * before it fails. Reported once per session per water level, with counters
+   * only: no package, card or entry content ever enters the payload.
+   */
+  #reportClosureWatermark(state: WorkshopPreviewWorkerViewState): void {
+    const usage = state.projection.closure;
+    if (usage === null) return;
+    const watermarks = localPreviewClosureWatermarksV1(usage);
+    if (watermarks.length === 0) return;
+    const key = [...watermarks].sort().join(',');
+    if (this.#reportedProfileWatermarks.has(key)) return;
+    this.#reportedProfileWatermarks.add(key);
+    reportWorkshopClientWatermark({
+      operation: 'local_preview_check',
+      counters: {
+        releases: usage.releases,
+        entries: usage.entries,
+        releaseDocumentBytes: usage.releaseDocumentBytes,
+      },
+    });
   }
 
   #reportFailure(

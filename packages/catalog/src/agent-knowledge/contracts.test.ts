@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
+  agentKnowledgeErrorResponseCodec,
   agentKnowledgeReadInputSchema,
+  agentKnowledgeReadResponseCodec,
   agentKnowledgeSearchInputSchema,
   agentKnowledgeSearchPageInputSchema,
   agentKnowledgeSearchPageResponseCodec,
@@ -128,5 +131,57 @@ describe('Agent knowledge contracts', () => {
     expect(agentKnowledgeSearchPageInputSchema.safeParse({
       query: '境界', cursor: 'a'.repeat(4097),
     }).success).toBe(false);
+  });
+
+  it('reads frozen shipped v1 bytes for search, read, and error responses', () => {
+    // Frozen bytes of the shipped v1 writers; each decode re-validates the
+    // historical shape through the current v1 reader (schema-evolution.md §7.2).
+    const frozenSearchResponseBytes = '{"schemaVersion":1,"data":{"query":"林若悠","scope":"characters","version":"v53","results":[{"kind":"character","title":"林若悠","version":"v53","canonicalPath":"/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0","aliases":["雪儿"],"affiliation":"广寒宫","gender":"女","world":"玄天界","realm":"金丹期","realmTier":"金丹期"}]}}';
+    expect(decodeFrozenBytes(agentKnowledgeSearchResponseCodec, frozenSearchResponseBytes)).toEqual({
+      schemaVersion: 1,
+      data: {
+        query: '林若悠',
+        scope: 'characters',
+        version: 'v53',
+        results: [{
+          kind: 'character',
+          title: '林若悠',
+          version: 'v53',
+          canonicalPath: '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+          aliases: ['雪儿'],
+          affiliation: '广寒宫',
+          gender: '女',
+          world: '玄天界',
+          realm: '金丹期',
+          realmTier: '金丹期',
+        }],
+      },
+    });
+    expect(decodeFrozenBytes(agentKnowledgeReadResponseCodec,
+      '{"schemaVersion":1,"data":{"canonicalPath":"/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0","markdown":"# 林若悠\\n\\n广寒宫圣女。"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: {
+        canonicalPath: '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+        markdown: '# 林若悠\n\n广寒宫圣女。',
+      },
+    });
+    expect(decodeFrozenBytes(agentKnowledgeErrorResponseCodec,
+      '{"schemaVersion":1,"data":{"error":{"code":"STALE_RESOURCE","message":"资源已过期，请刷新后重试"}}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: { error: { code: 'STALE_RESOURCE', message: '资源已过期，请刷新后重试' } },
+    });
+    for (const frozenFutureVersionBytes of [
+      '{"schemaVersion":2,"data":{"canonicalPath":"/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0","markdown":"# 林若悠"}}',
+      '{"schemaVersion":2,"data":{"error":{"code":"STALE_RESOURCE","message":"资源已过期，请刷新后重试"}}}',
+    ]) {
+      expect(agentKnowledgeReadResponseCodec.safeDecode(
+        JSON.parse(frozenFutureVersionBytes),
+      ).success).toBe(false);
+      expect(agentKnowledgeErrorResponseCodec.safeDecode(
+        JSON.parse(frozenFutureVersionBytes),
+      ).success).toBe(false);
+    }
   });
 });

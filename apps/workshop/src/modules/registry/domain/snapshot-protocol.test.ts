@@ -8,11 +8,9 @@ import {
   REGISTRY_INDEX_MAX_BROTLI_BYTES,
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  REGISTRY_PREVIEW_MAX_RELEASES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryClientProfileLimitExceededError,
   RegistryProtocolBudgetExceededError,
   RegistrySnapshotFreshnessError,
   RegistrySnapshotLinkageVerificationError,
@@ -30,7 +28,6 @@ import {
   identifyRegistryIndex,
   identifyReleaseDocument,
   inspectRegistryIndexBudgetsV1,
-  inspectRegistryPreviewClosureBudgetsV1,
   registryArtifactPathnameSchemaV1,
   registryAssetPathnameSchemaV1,
   registryIndexPathnameSchemaV1,
@@ -1434,9 +1431,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       REGISTRY_INDEX_MAX_BROTLI_BYTES + 1,
     )).toThrow(RegistryProtocolBudgetExceededError);
 
-    expect(() => inspectRegistryPreviewClosureBudgetsV1(
-      Array.from({ length: REGISTRY_PREVIEW_MAX_RELEASES + 1 }, () => releaseDocument),
-    )).toThrow(RegistryClientProfileLimitExceededError);
   });
 
   it('reports and warns on the maximum releases carried by one package', () => {

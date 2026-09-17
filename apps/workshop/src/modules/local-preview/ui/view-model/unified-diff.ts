@@ -293,7 +293,8 @@ function nodeAccessibleText(
 export function createLocalPreviewUnifiedDiffViewModelV1(
   input: LocalPreviewUnifiedDiffViewModelInputV1,
 ): LocalPreviewUnifiedDiffViewModelV1 {
-  assertLocalPreviewViewModelProfileV1('diffNodeItems', input.diff.nodes.length);
+  // The diff's node list is the graph's own node set (`assertDiffCoversState`
+  // proves the equality), so the graph assertion has already bounded it.
   assertLocalPreviewViewModelProfileV1(
     'diffEntryItems',
     input.diff.nodes.reduce((count, node) => count + node.entries.filter(

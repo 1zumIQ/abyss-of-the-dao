@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   grantWorkshopPublisherRoleCommandSchemaV1,
@@ -101,6 +102,19 @@ describe('Workshop publisher administration contracts', () => {
         after: { ...data.after, securityRevision: 2 },
       },
     }).success).toBe(false);
+  });
+
+  it('reads the shipped frozen v1 audit bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 audit writer; the codec is
+    // single-version, so the fixture pins the current reader against them.
+    expect(decodeFrozenBytes(
+      workshopPublisherAdministrationAuditCodec,
+      '{"schemaVersion":1,"data":{"action":"status_changed","mutationId":"01890d57-02d8-7cc1-98a1-123456789abc","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"Repeated publication policy violations","before":{"securityRevision":0,"status":"active","roles":["moderator"]},"after":{"securityRevision":1,"status":"banned","roles":["moderator"]}}}',
+    ).data).toMatchObject({
+      action: 'status_changed',
+      before: { securityRevision: 0, status: 'active' },
+      after: { securityRevision: 1, status: 'banned' },
+    });
   });
 
   it('preserves auth-valid Discord display data in safe publisher DTOs', () => {

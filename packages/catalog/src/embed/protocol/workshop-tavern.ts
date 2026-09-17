@@ -41,18 +41,25 @@ export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-host' as const;
 
+/**
+ * One installation's release and entry closure, shared by the Tavern host and
+ * the Workshop browser preview. `packages` bounds the installed set, an apply
+ * plan's source/target, the selected components, and the plan evidence alike;
+ * `entries` bounds one plan's logical entry closure. The preview derives its
+ * client profile from these two values instead of carrying its own numbers, so
+ * a previewable closure is always appliable. Raising either only widens what a
+ * reader admits.
+ */
 export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
-  artifacts: 256,
   artifactAggregateBytes: 128 * 1_024 * 1_024,
   registryDescriptorBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   diagnostics: 256,
-  entries: 4_096,
+  entries: 10_240,
   identifier: 256,
-  packages: 256,
+  packages: 768,
   snapshotBytes: 16 * 1_024 * 1_024,
   text: 1_024 * 1_024,
-  worldbooks: 256,
 } as const);
 
 export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 60_000;
@@ -1435,7 +1442,7 @@ export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
   registry: workshopTavernRegistryIdentitySchemaV1,
   evidence: z.array(workshopTavernReleaseIdentitySchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   source: workshopTavernApplySourceSchemaV1,
   target: workshopTavernApplyTargetSchemaV1,
 }).superRefine((plan, context) => {
@@ -1585,7 +1592,7 @@ export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
 
 export const workshopTavernArtifactTransfersSchemaV1 = z.array(
   workshopTavernArtifactTransferSchemaV1,
-).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts).superRefine(
+).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).superRefine(
   (artifacts, context) => {
     if (exceedsArtifactAggregateBudget(
       artifacts.map(({ artifactBytes }) => artifactBytes.byteLength),

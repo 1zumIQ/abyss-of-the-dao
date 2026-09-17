@@ -94,6 +94,31 @@ describe('Redis external embed Auth attempt repository', () => {
     );
   });
 
+  it('reads the shipped v2 attempt state bytes as frozen literals', async () => {
+    // Frozen bytes of the release-revision Redis writer (schema v2, strict key sets).
+    const frozenCreatedStateJson =
+      '{"schemaVersion":2,"data":{"status":"created","secretDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","legalVersion":"2026-08-28"}}';
+    const frozenCompletedStateJson =
+      '{"schemaVersion":2,"data":{"status":"completed","secretDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","legalVersion":"2026-08-28","result":{"ok":true,"sessionToken":"encrypted-session"}}}';
+
+    const store = redisStore();
+    const repository = new RedisExternalEmbedAttemptRepository(store, { environment: 'preview' });
+    store.get
+      .mockResolvedValueOnce(JSON.parse(frozenCreatedStateJson))
+      .mockResolvedValueOnce(JSON.parse(frozenCompletedStateJson));
+    await expect(repository.read('a'.repeat(32))).resolves.toEqual({
+      status: 'created',
+      secretDigest: 'b'.repeat(64),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
+    await expect(repository.read('a'.repeat(32))).resolves.toEqual({
+      status: 'completed',
+      secretDigest: 'b'.repeat(64),
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      result: { ok: true, sessionToken: 'encrypted-session' },
+    });
+  });
+
   it('strips additions and rejects malformed or future persisted state', async () => {
     const store = redisStore();
     const repository = new RedisExternalEmbedAttemptRepository(store, { environment: 'production' });

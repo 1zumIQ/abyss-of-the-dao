@@ -29,6 +29,7 @@ import {
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import {
   localPreviewAnalysisPresentationV1,
+  type LocalPreviewProfileViolationV1,
 } from '@/modules/local-preview/ui/view-model';
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -81,6 +82,7 @@ export type WorkshopPreviewUiError = Readonly<{
   status?: number | null;
   retryAfterMilliseconds?: number | null;
   resourceViolation?: LocalSnapshotResourceViolation;
+  profileViolation?: LocalPreviewProfileViolationV1;
   category: WorkshopPreviewFailureCategory;
   message: string;
   retryable: boolean;
@@ -295,6 +297,53 @@ function inputFailurePresentation(
   });
 }
 
+/**
+ * User-facing names for the dimensions a check can report. The map is
+ * exhaustive over the reported dimension set, so a budget cannot be reported
+ * without a name a user can read, and an unreachable dimension cannot linger.
+ */
+const profileBudgetLabels: Record<
+  LocalPreviewProfileViolationV1['budget'],
+  string
+> = {
+  releases: '已安装扩展数',
+  entries: '内容条目数',
+  releaseDocumentBytes: '安装内容大小',
+  graphNodes: '扩展与组件数',
+  graphRelationFactsPerSide: '依赖与冲突关系数',
+  packageSelections: '安装清单条目数',
+  diffEntryItems: '变更的条目数',
+};
+
+function formatProfileBudgetValue(
+  budget: LocalPreviewProfileViolationV1['budget'],
+  value: number,
+): string {
+  return budget === 'releaseDocumentBytes'
+    ? `${Math.ceil(value / (1_024 * 1_024)).toLocaleString('en-US')} MiB`
+    : value.toLocaleString('en-US');
+}
+
+/**
+ * A profile limit is a deterministic capacity fact: the copy names the budget
+ * and the numbers, and never invites a retry that cannot succeed.
+ */
+function profileViolationPresentation(
+  violation: LocalPreviewProfileViolationV1,
+): WorkshopPreviewUiError {
+  const label = profileBudgetLabels[violation.budget];
+  return Object.freeze({
+    code: WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete.code,
+    category: 'action',
+    message: `内容过多：${label}已达 ${formatProfileBudgetValue(violation.budget, violation.actual)}`
+      + `（上限 ${formatProfileBudgetValue(violation.budget, violation.limit)}）。`
+      + '请减少已安装的扩展或内容后重新检查。',
+    retryable: false,
+    stage: null,
+    profileViolation: violation,
+  });
+}
+
 function presentationForWorkerFailure(
   failure: WorkshopPreviewWorkerFailure,
   registryFailureReason: WorkshopRegistrySnapshotFailureReason | null = null,
@@ -305,6 +354,13 @@ function presentationForWorkerFailure(
     && failure.reason === 'preset-only-package'
   ) {
     return WORKSHOP_PREVIEW_UI_ERRORS.presetOnlyPackage;
+  }
+  if (
+    failure.category === 'action'
+    && failure.code === 'CLIENT_PROFILE_LIMIT_EXCEEDED'
+    && failure.diagnostic?.profileViolation
+  ) {
+    return profileViolationPresentation(failure.diagnostic.profileViolation);
   }
   if (failure.category === 'input') {
     return inputFailurePresentation(failure);

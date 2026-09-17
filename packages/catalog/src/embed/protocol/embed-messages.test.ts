@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION,
+  DAOYUAN_EMBED_MESSAGE_SOURCE,
   DAOYUAN_EMBED_MESSAGE_VERSION,
   createEmbedCloseMessage,
   createEmbedCloseRequestMessage,
@@ -135,5 +136,24 @@ describe('embed message protocol', () => {
     expect(decodeIframeToParentEmbedMessage(parentMessage)).toBeNull();
     expect(isIframeToParentEmbedMessage(iframeMessage)).toBe(true);
     expect(isParentToIframeEmbedMessage(parentMessage)).toBe(true);
+  });
+
+  it('reads frozen shipped flat v1 and envelope v2 message bytes', () => {
+    // Frozen bytes of the shipped flat v1 writer and the v2 envelope writer;
+    // each decode normalizes onto the same message body
+    // (schema-evolution.md §7.2).
+    const frozenLegacyBytes = '{"version":1,"source":"daoyuan-embed","type":"route-change","payload":{"path":"/v52/characters/%E6%9E%97%E9%9B%AA"}}';
+    const frozenEnvelopeBytes = '{"schemaVersion":2,"data":{"source":"daoyuan-embed","type":"share","payload":{"path":"/v52"}}}';
+
+    expect(decodeDaoyuanEmbedMessage(JSON.parse(frozenLegacyBytes))).toEqual({
+      source: DAOYUAN_EMBED_MESSAGE_SOURCE,
+      type: 'route-change',
+      payload: { path: '/v52/characters/%E6%9E%97%E9%9B%AA' },
+    });
+    expect(decodeDaoyuanEmbedMessage(JSON.parse(frozenEnvelopeBytes))).toEqual({
+      source: DAOYUAN_EMBED_MESSAGE_SOURCE,
+      type: 'share',
+      payload: { path: '/v52' },
+    });
   });
 });

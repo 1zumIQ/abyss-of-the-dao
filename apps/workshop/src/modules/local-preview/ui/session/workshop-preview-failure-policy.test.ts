@@ -183,6 +183,95 @@ describe('local input and download recovery', () => {
     expect(result.report).toBeNull();
   });
 
+  it('names the exceeded client profile budget instead of inviting a retry', () => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'automatic-check',
+        profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+      },
+    }));
+
+    expect(result.ui?.error).toMatchObject({
+      retryable: false,
+      profileViolation: { budget: 'entries', actual: 10_241, limit: 10_240 },
+    });
+    expect(result.ui?.error.message).toContain('内容过多');
+    expect(result.ui?.error.message).toContain('10,241');
+    expect(result.ui?.error.message).toContain('10,240');
+    expect(result.ui?.error.message).not.toContain('请重试');
+    expect(result.report).toBeNull();
+  });
+
+  it('names the budget a refused release-document read measured', () => {
+    // The shape the client fetch-plan guard produces: the closure read stopped
+    // inside the release-document stage, and the numbers the port measured have
+    // to survive the import context into the same copy.
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError(
+      'release-document-load',
+      new WorkshopPreviewWorkerActionError({
+        category: 'action',
+        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        stage: null,
+        diagnostic: {
+          stage: 'release-document-load',
+          code: 'RELEASE_DOCUMENT_LOAD_FAILED',
+          profileViolation: { budget: 'releases', actual: 769, limit: 768 },
+        },
+      }),
+    ));
+
+    expect(result.ui?.error).toMatchObject({
+      diagnosticCode: 'RELEASE_DOCUMENT_LOAD_FAILED',
+      stage: 'release-document-load',
+      retryable: false,
+      profileViolation: { budget: 'releases', actual: 769, limit: 768 },
+    });
+    expect(result.ui?.error.message).toContain('内容过多');
+    expect(result.ui?.error.message).toContain('已安装扩展数');
+    expect(result.ui?.error.message).toContain('769');
+    expect(result.ui?.error.message).not.toContain('请重试');
+  });
+
+  it('describes a graph-dimension overflow with countable content', () => {
+    // The graph node list is what a card declaring more packages than the host
+    // ceiling fills first; its name has to mean something the user can count.
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'automatic-check',
+        profileViolation: { budget: 'graphNodes', actual: 1_537, limit: 1_536 },
+      },
+    }));
+
+    expect(result.ui?.error.message).toContain('扩展与组件数');
+    expect(result.ui?.error.message).toContain('1,537');
+    expect(result.ui?.error.message).not.toContain('graphNodes');
+    expect(result.ui?.error.retryable).toBe(false);
+  });
+
+  it('states byte budgets in MiB', () => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+      category: 'action',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      stage: null,
+      diagnostic: {
+        stage: 'release-document-load',
+        profileViolation: {
+          budget: 'releaseDocumentBytes',
+          actual: 65 * 1_024 * 1_024,
+          limit: 64 * 1_024 * 1_024,
+        },
+      },
+    }));
+    expect(result.ui?.error.message).toContain('65 MiB');
+    expect(result.ui?.error.message).toContain('64 MiB');
+  });
+
   it('states the resource bound and preserves its safe diagnostic', () => {
     const resourceViolation = { resource: 'local-entries', limit: 4096, actual: 4097, stage: 'json-structure' } as const;
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
+  boundDpopAttemptCodec,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
@@ -85,6 +87,37 @@ describe('Redis DPoP attempt repository', () => {
         JSON.stringify({ ok: true, grant: 'grant.payload.signature' }),
       ],
     );
+  });
+
+  it('reads the shipped v2 attempt state and nested binding Envelope as frozen bytes', async () => {
+    // Frozen bytes of the release-revision Redis writer (schema v2, strict key sets).
+    const frozenBindingEnvelopeJson =
+      '{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}}';
+    const frozenCreatedStateJson =
+      '{"schemaVersion":2,"data":{"status":"created","attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"secretDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}';
+    const frozenCompletedStateJson =
+      '{"schemaVersion":2,"data":{"status":"completed","attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"secretDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","result":{"ok":true,"grant":"grant.payload.signature"}}}';
+
+    expect(decodeFrozenBytes(boundDpopAttemptCodec, frozenBindingEnvelopeJson)).toEqual(
+      ATTEMPT,
+    );
+
+    const store = redisStore();
+    const repository = new RedisDpopAttemptRepository(store, { environment: 'preview' });
+    store.get
+      .mockResolvedValueOnce(JSON.parse(frozenCreatedStateJson))
+      .mockResolvedValueOnce(JSON.parse(frozenCompletedStateJson));
+    await expect(repository.read('a'.repeat(32))).resolves.toEqual({
+      status: 'created',
+      attempt: ATTEMPT,
+      secretDigest: 'd'.repeat(64),
+    });
+    await expect(repository.read('a'.repeat(32))).resolves.toEqual({
+      status: 'completed',
+      attempt: ATTEMPT,
+      secretDigest: 'd'.repeat(64),
+      result: { ok: true, grant: 'grant.payload.signature' },
+    });
   });
 
   it('rejects future state and mismatched completed binding when reading', async () => {
