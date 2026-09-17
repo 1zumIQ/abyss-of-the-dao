@@ -51,8 +51,8 @@ export async function generateMetadata({
 }
 
 /**
- * Renders only the first publisher package page; keyset pagination lives in
- * the client URL state (nuqs), so the route stays ISR-cacheable.
+ * Renders only the first publisher package page; the client walks the Registry
+ * cursor chain from it, so the route stays ISR-cacheable.
  */
 export default async function PublisherPage({ params }: PublisherPageProps) {
   const { publisherId } = await params;

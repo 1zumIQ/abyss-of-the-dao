@@ -25,7 +25,8 @@ export interface ConsumerPackageDirectoryProps<
   emptyPending?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
-  pagination?: ReactNode;
+  /** 完整目录续读的加载/失败状态,渲染在列表之后。 */
+  loadStatus?: ReactNode;
   status?: ReactNode;
   headingActions?: ReactNode;
   showPublisher?: boolean;
@@ -52,7 +53,7 @@ export function ConsumerPackageDirectory<
   emptyPending = false,
   emptyTitle = '公开目录还没有内容',
   emptyDescription = '首个通过审核并完成发布的版本会出现在这里。',
-  pagination,
+  loadStatus,
   status,
   headingActions,
   showPublisher = true,
@@ -114,7 +115,7 @@ export function ConsumerPackageDirectory<
       <DirectorySortMenuContent><DirectorySortControl {...sortControlProps} mobile /></DirectorySortMenuContent>
       {status}
       {content}
-      {pagination}
+      {loadStatus}
     </section>
   );
 }

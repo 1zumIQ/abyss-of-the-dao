@@ -33,22 +33,23 @@ type ScopeItem = Readonly<{ packageId: string; latestRelease: { version: string 
 
 const EMPTY_INSTALLED_PACKAGES: ReadonlySet<string> = new Set();
 
+/**
+ * 目录范围是会话内的展示筛选:只作用于已加载的条目集合,不写 URL、不影响
+ * Registry 查询,所以切换范围只是换一个过滤视图。
+ */
 export function useDirectoryScope<Item extends ScopeItem>(
   items: readonly Item[],
   installedPackageIds: ReadonlySet<string> = EMPTY_INSTALLED_PACKAGES,
-  resetCursor: (cursor: string | null) => void,
   isPackageUpdatable?: IsPackageUpdatable,
-) {
+): {
+  scope: DirectoryScope;
+  installedScope: DirectoryInstalledScope;
+  onScopeChange: (scope: DirectoryScope) => void;
+  onInstalledScopeChange: (scope: DirectoryInstalledScope) => void;
+  visibleItems: readonly Item[];
+} {
   const [scope, setScope] = useState<DirectoryScope>('all');
   const [installedScope, setInstalledScope] = useState<DirectoryInstalledScope>('all');
-  const onScopeChange = useCallback((next: DirectoryScope) => {
-    setScope(next);
-    resetCursor(null);
-  }, [resetCursor]);
-  const onInstalledScopeChange = useCallback((next: DirectoryInstalledScope) => {
-    setInstalledScope(next);
-    resetCursor(null);
-  }, [resetCursor]);
   const visibleItems = useMemo(() => {
     if (scope !== 'installed') return items;
     return items.filter((item) => (
@@ -57,7 +58,13 @@ export function useDirectoryScope<Item extends ScopeItem>(
         || isPackageUpdatable?.(item.packageId, item.latestRelease.version) === true)
     ));
   }, [installedPackageIds, installedScope, isPackageUpdatable, items, scope]);
-  return { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems };
+  return {
+    scope,
+    installedScope,
+    onScopeChange: setScope,
+    onInstalledScopeChange: setInstalledScope,
+    visibleItems,
+  };
 }
 
 /**

@@ -44,22 +44,19 @@ export function ConsumerDirectoryPage({
   } = actionSlots;
   const {
     query,
-    setCursor,
     setQuery,
     setTag,
     setType,
   } = useDirectoryQueryState();
   const { sort, setSort } = useDirectorySortState();
   const { type, tag } = query;
-  // Legacy search cursors describe metadata-only results, not the expanded entry search.
-  const cursor = query.query === null ? query.cursor : null;
   const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
-    query: packageListQueryCodec.encode({ cursor, type, tag, query: null, limit: 60 }),
-  }), [cursor, tag, type]);
-  const routeKey = workshopDirectoryPath({ ...query, cursor, query: null });
+    query: packageListQueryCodec.encode({ cursor: null, type, tag, query: null, limit: 60 }),
+  }), [tag, type]);
+  const routeKey = workshopDirectoryPath({ query: null, type, tag });
   const pinned = usePinnedDirectoryProjection({
-    initialProjection: cursor === null && type === 'all' && tag === null ? initialProjection : null,
+    initialProjection: type === 'all' && tag === null ? initialProjection : null,
     query: registryQuery,
     routeKey,
   });
@@ -70,7 +67,6 @@ export function ConsumerDirectoryPage({
   const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems } = useDirectoryScope(
     entrySearch.items,
     installedPackageIds,
-    setCursor,
     isPackageUpdatable,
   );
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
@@ -99,13 +95,8 @@ export function ConsumerDirectoryPage({
           <ConsumerMissingContent checking={pinned.status === 'loading'}
             failureReason={pinned.failureReason} failureId={pinned.failureId}
             onRetry={pinned.retry} unavailable={pinned.unavailable} />
-          {query.cursor ? <button className="c-button c-button--outline" type="button"
-            onClick={() => setCursor(null)}>
-            回到首页
-          </button> : null}
         </div>
       ) : (
-      <>
       <ConsumerPackageDirectory
         status={<DirectoryEntrySearchStatus search={entrySearch} />}
         items={visibleItems}
@@ -125,9 +116,9 @@ export function ConsumerDirectoryPage({
         hasActiveFilters={hasActiveFilters && scope !== 'installed'}
         emptyTitle={scopeEmpty?.title}
         emptyDescription={scopeEmpty?.description}
-        pagination={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多内容…</p>
+        loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多内容…</p>
           : collection.failed ? <div role="alert">其余内容暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
-          : query.cursor ? <button type="button" className="c-button c-button--outline" onClick={() => setCursor(null)}>回到目录开头</button> : null}
+          : null}
         renderAction={(item) => (
           <DirectoryPackageAction
             item={item}
@@ -141,7 +132,6 @@ export function ConsumerDirectoryPage({
           />
         )}
       />
-      </>
       )}
       <span aria-atomic="true" aria-live="polite" className="sr-only">
         {`${collection.items.length} 项目录结果已加载`}

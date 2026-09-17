@@ -119,7 +119,6 @@ describe('useDirectoryScope', () => {
     const { result } = renderHook(() => useDirectoryScope(
       items,
       installed,
-      vi.fn(),
       (packageId, latestAvailableVersion) => (
         latestAvailableVersion === '2.0.0' && installed.has(packageId)
       ),

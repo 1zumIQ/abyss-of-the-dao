@@ -32,11 +32,12 @@ export const metadata: Metadata = createWorkshopPageMetadata(
 );
 
 /**
- * Renders only the default directory projection. Filters, search, and keyset
- * pagination live in the client URL state (nuqs), so route changes never
- * re-render the page. Cloudflare retains this projection as long-lived ISR;
- * the historical Vercel provider defers only this Registry read to request
- * time because its build environment cannot access the runtime Registry.
+ * Renders only the default directory projection. Filters and search live in the
+ * client URL state (nuqs), so route changes never re-render the page; the client
+ * then walks the Registry cursor chain for one virtualized collection.
+ * Cloudflare retains this projection as long-lived ISR; the historical Vercel
+ * provider defers only this Registry read to request time because its build
+ * environment cannot access the runtime Registry.
  */
 export default async function WorkshopDirectoryPage() {
   await waitForWorkshopPublicDirectoryRequest();
