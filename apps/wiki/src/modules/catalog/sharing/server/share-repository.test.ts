@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   SHARE_FRAGMENT_MAX_LENGTH,
   SHARE_MESSAGE_MAX_LENGTH,
@@ -7,6 +8,7 @@ import {
   createRedisShareStore,
   createShareId,
   parseStoredSharePayload,
+  sharePayloadCodec,
   SHARE_SCHEMA_VERSION,
 } from './share-repository';
 import type { RedisStringStore } from '@/platform/redis/server';
@@ -93,6 +95,34 @@ describe('stored share payload parsing', () => {
       name: '韩立',
       version: 'v52',
       createdAt: '2026-06-08T00:00:00.000Z',
+    });
+  });
+
+  it('decodes the shipped legacy v1 and current v2 payload bytes as frozen literals', () => {
+    // Frozen bytes of the pre-envelope Redis writer and the v2 envelope writer.
+    const frozenSharePayloadV1Json =
+      '{"schemaVersion":1,"name":"林若悠","version":"v51","rev":1,"portrait":"female","message":"来看看这位角色","createdAt":"2026-06-08T00:00:00.000Z"}';
+    const frozenSharePayloadV2Json =
+      '{"schemaVersion":2,"data":{"name":"韩立","createdAt":"2026-06-08T00:00:00.000Z","fragment":"第一行\\n第二行"}}';
+
+    expect(decodeFrozenBytes(sharePayloadCodec, frozenSharePayloadV1Json)).toEqual({
+      schemaVersion: SHARE_SCHEMA_VERSION,
+      data: {
+        name: '林若悠',
+        version: 'v51',
+        rev: 1,
+        portrait: 'female',
+        message: '来看看这位角色',
+        createdAt: '2026-06-08T00:00:00.000Z',
+      },
+    });
+    expect(decodeFrozenBytes(sharePayloadCodec, frozenSharePayloadV2Json)).toEqual({
+      schemaVersion: SHARE_SCHEMA_VERSION,
+      data: {
+        name: '韩立',
+        fragment: '第一行\n第二行',
+        createdAt: '2026-06-08T00:00:00.000Z',
+      },
     });
   });
 

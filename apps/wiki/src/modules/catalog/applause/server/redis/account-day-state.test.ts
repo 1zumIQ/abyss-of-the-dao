@@ -79,6 +79,30 @@ describe('account-day persistence schema', () => {
     }, dayBucket)).toEqual(createAccountDayState(dayBucket));
   });
 
+  it('decodes the shipped legacy tuple and v2 envelope bytes as frozen literals', () => {
+    // Frozen bytes of the pre-envelope Redis writer and the v2 envelope writer.
+    const frozenAccountDayTupleV1Bytes = '[1,20280,50]';
+    const frozenAccountDayEnvelopeV2Json =
+      '{"schemaVersion":2,"data":{"dayBucket":20280,"accountAppliedDelta":50,"characterAppliedDeltas":{"2":50}}}';
+
+    expect(migrateAccountDayState(JSON.parse(frozenAccountDayTupleV1Bytes), 20280)).toEqual({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket: 20280,
+        accountAppliedDelta: 50,
+        characterAppliedDeltas: {},
+      },
+    });
+    expect(migrateAccountDayState(JSON.parse(frozenAccountDayEnvelopeV2Json), 20280)).toEqual({
+      schemaVersion: APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
+      data: {
+        dayBucket: 20280,
+        accountAppliedDelta: 50,
+        characterAppliedDeltas: { '2': 50 },
+      },
+    });
+  });
+
   it('rejects future buckets, non-canonical ids, and inconsistent totals', () => {
     expect(() => migrateAccountDayState([1, dayBucket + 1, 1], dayBucket)).toThrow();
     expect(accountDayStateSchema.safeParse({

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   DYMOD_MAX_TRUSTED_PUBLIC_KEYS,
@@ -74,6 +75,15 @@ describe('dymod public key registry contract', () => {
         'workshop-preview-alias': registry.keys['workshop-preview-v1'],
       },
     }).success).toBe(false);
+  });
+
+  it('reads the shipped frozen v1 registry bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 registry writer; the codec is
+    // single-version, so the fixture pins the current reader against them.
+    expect(decodeFrozenBytes(
+      dymodPublicKeyRegistryCodec,
+      '{"schemaVersion":1,"data":{"trustDomain":"preview","keys":{"workshop-preview-v1":{"algorithm":"Ed25519","format":"raw","encoding":"base64url","value":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}}',
+    ).data).toEqual(createRegistry());
   });
 
   it('rejects prototype mutation key IDs before Zod record cloning', () => {

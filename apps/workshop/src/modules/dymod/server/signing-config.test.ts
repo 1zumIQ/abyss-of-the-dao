@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   generateKeyPairSync,
   sign as signEd25519,
@@ -73,6 +74,19 @@ function createRawEd25519KeyPair(): Readonly<{ privateSeed: string; publicKey: s
 }
 
 describe('Workshop .dymod signing configuration', () => {
+  it('reads the shipped frozen v1 keyring bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 keyring env writer using the
+    // RFC 8032 Ed25519 test seed; the codec is single-version, so the fixture
+    // pins the current reader against those bytes.
+    expect(decodeFrozenBytes(
+      dymodSigningKeyringConfigCodec,
+      '{"schemaVersion":1,"data":{"trustDomain":"preview","active":{"keyId":"preview-rfc8032-v1","algorithm":"Ed25519","format":"raw-seed","encoding":"base64url","value":"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"},"retained":[]}}',
+    ).data.active).toMatchObject({
+      keyId: 'preview-rfc8032-v1',
+      value: rfc8032Seed,
+    });
+  });
+
   it('strips same-version root and data additions from the signing keyring envelope', () => {
     const serialized = JSON.parse(validEnvironment()[
       WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring

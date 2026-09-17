@@ -160,6 +160,23 @@ describe('Workshop identity key config', () => {
     });
   });
 
+  it('reads the shipped frozen v1 key config bytes at the current reader', () => {
+    // Frozen env bytes of the release-revision v1 writers; both key codecs are
+    // single-version and private, so the fixtures go through the module's
+    // public reader and pin it against those bytes.
+    const frozenDiscordSubjectKeyringV1 = '{"schemaVersion":1,"data":{"active":{"keyVersion":2,"key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"retained":[{"keyVersion":1,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}]}}';
+    const frozenPublisherKeyV1 = '{"schemaVersion":1,"data":{"keyVersion":3,"key":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="}}';
+    const config = parseWorkshopIdentityKeyConfigSchema({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: frozenDiscordSubjectKeyringV1,
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: frozenPublisherKeyV1,
+    });
+
+    expect(config.invalidVariables).toEqual([]);
+    expect(config.config?.discordSubjectLookup.active).toMatchObject({ keyVersion: 2 });
+    expect(config.config?.discordSubjectLookup.retained).toHaveLength(1);
+    expect(config.config?.publisher).toMatchObject({ keyVersion: 3 });
+  });
+
   it('rejects retained key versions that are not strictly descending', () => {
     const environment = validEnvironment({
       [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({

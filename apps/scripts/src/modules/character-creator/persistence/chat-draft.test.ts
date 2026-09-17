@@ -97,6 +97,45 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(restored.pending?.mvu).toBeNull();
     expect(openingChatDraftCodec.decode(openingChatDraftCodec.encode(restored)).data).toEqual(restored);
   });
+  it('reads frozen shipped v2 bytes and preserves stored setting entries verbatim', () => {
+    // Frozen bytes of the shipped v2 writer: the pending block drops the v1
+    // cardManifestHash/baseline snapshot fields and persists settingEntries;
+    // the v2 reader must keep the stored prose instead of rebuilding it and
+    // fill the post-v2 mvu field as null (schema-evolution.md §7.2).
+    const frozenV2PendingBytes = JSON.stringify({
+      schemaVersion: 2,
+      data: {
+        values: rawPendingV53.data.values,
+        step: 4,
+        pending: {
+          attemptId: '1418445e-2430-487f-a990-f92439be774c',
+          values: rawPendingV53.data.pending.values,
+          target: {
+            avatar: 'same-name:card.png',
+            chatId: 'chat:one',
+            characterName: '《道渊》v5.3',
+            coreVersion: '5.3.0',
+            messageId: 0,
+            swipeId: 1,
+          },
+          baseline: { message: { mes: '[重塑仙缘]', is_user: false }, worldbookName: '共享原书' },
+          settingEntries: [{ comment: '开局设定', content: '自定义已存设定文本（v2 存档原文）' }],
+          firstText: '晨光映入山门，你踏上新的旅途。',
+          worldbookName: '道渊开局 · 1418445e-2430-487f-a990-f92439be774c',
+        },
+      },
+    });
+    const restored = decodeFrozenBytes(openingChatDraftCodec, frozenV2PendingBytes).data;
+    expect(restored.step).toBe(4);
+    expect(restored.pending?.mvu).toBeNull();
+    expect(restored.pending?.settingEntries).toEqual([
+      { comment: '开局设定', content: '自定义已存设定文本（v2 存档原文）' },
+    ]);
+    expect(restored.pending?.baseline).toEqual({
+      message: { mes: '[重塑仙缘]', is_user: false },
+      worldbookName: '共享原书',
+    });
+  });
   it('prevents a stale store from overwriting a concurrently updated draft', () => {
     const key = openingDraftKey(target);
     localStorage.setItem(key, JSON.stringify(rawPendingV53));

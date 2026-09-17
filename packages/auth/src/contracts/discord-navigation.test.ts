@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   AUTH_RETURN_TO_MAX_CHARS,
@@ -125,6 +126,47 @@ describe('browser-safe Discord auth navigation', () => {
         returnTo: '/v52',
         legalVersion: '2026-01-01',
       },
+    })).toBeNull();
+  });
+});
+
+describe('frozen Discord auth start bytes', () => {
+  const FROZEN_REQUEST_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+  it('pins the shipped v1 start-request and start-response bytes', () => {
+    // The start envelope has shipped only schemaVersion 1; freezing its bytes
+    // keeps request/response field additions from rejecting in-flight pages.
+    expect(decodeFrozenBytes(
+      { decode: decodeDiscordAuthStartRequest },
+      '{"schemaVersion":1,"data":{"surface":"embed","mode":"popup","returnTo":"/embed/v52/characters/example","requestId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","legalVersion":"2026-08-28"}}',
+    )).toEqual({
+      surface: 'embed',
+      mode: 'popup',
+      returnTo: '/embed/v52/characters/example',
+      requestId: FROZEN_REQUEST_ID,
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeDiscordAuthStartResponse },
+      '{"schemaVersion":1,"data":{"authorizeUrl":"https://discord.com/oauth2/authorize?state=frozen"}}',
+    )).toEqual({ authorizeUrl: 'https://discord.com/oauth2/authorize?state=frozen' });
+  });
+
+  it('rejects future-version start envelopes', () => {
+    expect(decodeDiscordAuthStartRequest({
+      schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION + 1,
+      data: {
+        surface: 'embed',
+        mode: 'popup',
+        returnTo: '/embed/v52',
+        requestId: FROZEN_REQUEST_ID,
+        legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+      },
+    })).toBeNull();
+    expect(decodeDiscordAuthStartResponse({
+      schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION + 1,
+      data: { authorizeUrl: 'https://discord.com/oauth2/authorize' },
     })).toBeNull();
   });
 });

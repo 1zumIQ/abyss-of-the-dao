@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   applauseCharacterRegistryCodec,
   projectPublishedActiveApplauseCharacters,
@@ -27,6 +28,26 @@ describe('published applause registry projection', () => {
       schemaVersion: 3,
       data: { characters },
     }).success).toBe(false);
+  });
+
+  it('reads frozen shipped v1 flat and v2 envelope registry bytes', () => {
+    // Frozen bytes of the shipped flat v1 writer and the v2 envelope writer;
+    // each decode normalizes onto the current v2 envelope (schema-evolution.md §7.2).
+    const frozenLegacyBytes = '{"schemaVersion":1,"characters":[{"characterId":2,"name":"林若悠","status":"active"},{"characterId":3,"name":"宫银叶","status":"active"}]}';
+    const frozenEnvelopeBytes = '{"schemaVersion":2,"data":{"characters":[{"characterId":2,"name":"林若悠","status":"active"}]}}';
+    expect(decodeFrozenBytes(applauseCharacterRegistryCodec, frozenLegacyBytes)).toEqual({
+      schemaVersion: 2,
+      data: {
+        characters: [
+          { characterId: 2, name: '林若悠', status: 'active' },
+          { characterId: 3, name: '宫银叶', status: 'active' },
+        ],
+      },
+    });
+    expect(decodeFrozenBytes(applauseCharacterRegistryCodec, frozenEnvelopeBytes)).toEqual({
+      schemaVersion: 2,
+      data: { characters: [{ characterId: 2, name: '林若悠', status: 'active' }] },
+    });
   });
 
   it('keeps full tombstones separate from published active identities', () => {

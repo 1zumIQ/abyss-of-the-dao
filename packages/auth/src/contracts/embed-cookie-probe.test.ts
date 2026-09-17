@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
@@ -62,6 +63,27 @@ describe('embed Cookie capability probe contract', () => {
     },
   ])('rejects flat, future, and indeterminate responses', (value) => {
     expect(decodeEmbedCookieProbeResponse(value)).toBeNull();
+  });
+
+  it('pins the shipped v1 probe request and response bytes', () => {
+    // The probe protocol has shipped only schemaVersion 1; freezing both
+    // operation arms keeps additive operations from rejecting served bytes.
+    expect(decodeFrozenBytes(
+      { decode: decodeEmbedCookieProbeRequest },
+      '{"schemaVersion":1,"data":{"operation":"issue"}}',
+    )).toEqual({ operation: 'issue' });
+    expect(decodeFrozenBytes(
+      { decode: decodeEmbedCookieProbeRequest },
+      '{"schemaVersion":1,"data":{"operation":"confirm","challenge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
+    )).toEqual({ operation: 'confirm', challenge: CHALLENGE });
+    expect(decodeFrozenBytes(
+      { decode: decodeEmbedCookieProbeResponse },
+      '{"schemaVersion":1,"data":{"operation":"issued","challenge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
+    )).toEqual({ operation: 'issued', challenge: CHALLENGE });
+    expect(decodeFrozenBytes(
+      { decode: decodeEmbedCookieProbeResponse },
+      '{"schemaVersion":1,"data":{"operation":"confirmed","cookieRoundTrip":"available"}}',
+    )).toEqual({ operation: 'confirmed', cookieRoundTrip: 'available' });
   });
 });
 

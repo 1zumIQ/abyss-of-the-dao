@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   workshopConfigurationReadRetired,
@@ -131,6 +132,31 @@ describe('Workshop configuration retirement responses', () => {
         message: 'Server-side Workshop configurations are no longer available',
       },
     }).success).toBe(false);
+  });
+
+  it('reads the shipped frozen v1 retirement bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 writer; the retirement codecs are
+    // single-version, so each fixture pins the current reader against those bytes.
+    expect(decodeFrozenBytes(
+      workshopConfigurationWriteRetirementResponseCodec,
+      '{"schemaVersion":1,"data":{"code":"CONFIGURATION_WRITES_RETIRED","message":"Server-side Workshop configurations no longer accept changes"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'CONFIGURATION_WRITES_RETIRED',
+        message: 'Server-side Workshop configurations no longer accept changes',
+      },
+    });
+    expect(decodeFrozenBytes(
+      workshopConfigurationReadRetirementResponseCodec,
+      '{"schemaVersion":1,"data":{"code":"CONFIGURATION_READS_RETIRED","message":"Server-side Workshop configurations are no longer available"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'CONFIGURATION_READS_RETIRED',
+        message: 'Server-side Workshop configurations are no longer available',
+      },
+    });
   });
 
   it('returns a bodyless HEAD with the exact GET status and headers', async () => {

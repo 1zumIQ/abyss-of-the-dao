@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   buildPublicApplauseCharacterRegistry,
@@ -106,6 +107,20 @@ describe('applause character registry', () => {
       schemaVersion: 2,
       data: { characters: { 林若悠: 2, 宫银叶: 2 } },
     }).success).toBe(false);
+  });
+
+  it('reads frozen shipped v1 flat and v2 envelope public registry bytes', () => {
+    // Frozen bytes of the shipped flat v1 writer and the v2 envelope writer;
+    // each decode normalizes onto the current v2 envelope
+    // (schema-evolution.md §7.2).
+    const frozenLegacyBytes = '{"schemaVersion":1,"characters":{"林若悠":2,"宫银叶":3}}';
+    const frozenEnvelopeBytes = '{"schemaVersion":2,"data":{"characters":{"林若悠":2,"宫银叶":3}}}';
+    const expected = { schemaVersion: 2, data: { characters: { 林若悠: 2, 宫银叶: 3 } } };
+
+    expect(decodeFrozenBytes(publicApplauseCharacterRegistryCodec, frozenLegacyBytes))
+      .toEqual(expected);
+    expect(decodeFrozenBytes(publicApplauseCharacterRegistryCodec, frozenEnvelopeBytes))
+      .toEqual(expected);
   });
 
   it('rejects unsafe canonical path names', () => {
