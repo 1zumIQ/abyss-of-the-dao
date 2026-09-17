@@ -3,7 +3,7 @@ feature: workshop-preview-client-profile-alignment
 status: delivered
 updated: 2026-09-17
 branch: ui
-commits: 566f0864187490e779e041a8f7e655ff6d37c780..237048f52
+commits: 566f0864187490e779e041a8f7e655ff6d37c780..09ca3801a
 ---
 
 # Workshop 预览客户端预算与宿主协议对齐
