@@ -702,7 +702,6 @@ null，`z.infer` 输出类型不变，投影构造方仍必须携带计数器。
   （以 helper import 或 `frozen` 常量为机器标记），`grandfathered` 行登记一行理由
   并按需迁移为 `fixture`。新增多版本 codec 未登记即失败。
 
-
 ## Reader 冻结判定（2026-09-17）
 
 第 2.1 节新增变更前的三问：字节是否跨部署存活、改动是否属于加必填键／删 `.optional()` 或
