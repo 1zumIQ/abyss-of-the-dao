@@ -68,7 +68,7 @@ export function ConsumerPackageDirectory<
   const { counts: downloadCounts, failed: countsFailed, retry: retryCounts } = usePackageDownloadCounts(packageIds);
 
   const sortedItems = useDirectorySortedItems(items, sort, downloadCounts);
-  const orderPending = useDirectoryOrderPending(sort);
+  const orderPending = useDirectoryOrderPending();
   const downloadsSortPending = downloadCounts === null || collectionPending;
 
   const content = items.length === 0
