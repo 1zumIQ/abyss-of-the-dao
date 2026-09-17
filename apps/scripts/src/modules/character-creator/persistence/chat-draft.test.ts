@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
+import { decodeFrozenBytes, safeDecodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
-import { openingChatDraftCodec } from './contracts';
+import { openingChatDraftCodec, openingOwnershipCodec } from './contracts';
 import rawPendingV52 from './fixtures/chat-draft-v1-pending-5.2.0.json';
 import rawPendingV53 from './fixtures/chat-draft-v1-pending-5.3.0.json';
 
@@ -151,5 +152,25 @@ describe('chat-scoped drafts and read-only legacy import', () => {
   });
   it('rejects future envelopes even when old-looking fields are present', () => {
     expect(() => decodeOpeningPresetImport('{"schemaVersion":20,"charName":"青禾"}')).toThrow('版本');
+  });
+});
+
+describe('shipped opening ownership bytes', () => {
+  it('reads frozen shipped entry ownership and rejects unknown versions', () => {
+    const frozenShippedOwnershipEnvelope = '{"schemaVersion":1,"data":{"attemptId":"01890d57-02d8-4cc1-98a1-123456789abc","avatar":"same-name:card.png","chatId":"chat:one","retainedHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","settingHash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}';
+    expect(decodeFrozenBytes(openingOwnershipCodec, frozenShippedOwnershipEnvelope)).toEqual({
+      schemaVersion: 1,
+      data: {
+        attemptId: '01890d57-02d8-4cc1-98a1-123456789abc',
+        avatar: 'same-name:card.png',
+        chatId: 'chat:one',
+        retainedHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        settingHash: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      },
+    });
+    expect(safeDecodeFrozenBytes(
+      openingOwnershipCodec,
+      frozenShippedOwnershipEnvelope.replace('"schemaVersion":1', '"schemaVersion":2'),
+    ).success).toBe(false);
   });
 });

@@ -8,7 +8,8 @@
     "./platform-provider": "./src/platform-provider.ts",
     "./runtime-environment": "./src/runtime-environment.ts",
     "./text": "./src/text.ts",
-    "./versioned-envelope": "./src/versioned-envelope.ts"
+    "./versioned-envelope": "./src/versioned-envelope.ts",
+    "./versioned-envelope-testing": "./src/versioned-envelope-testing.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

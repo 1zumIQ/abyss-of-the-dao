@@ -436,7 +436,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Cloudflare 线已实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
 | Workshop dependency Resolver request / response | shipped baseline Envelope v1；请求直接携带精确 canonical `coreVersion`，以及 Package 安装根、组件激活/替换偏好、package candidate/pin/exclusion，响应只含选中闭包与 load order | 当前不读取未发布的 pre-v1；后续版本须按页面/Worker mixed lifecycle 保留 v1 reader，不通过卡名解析版本，未知未来版本失败关闭 | `apps/workshop/src/modules/resolution/domain/contracts.ts` |
-| Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | Local Preview 写 Envelope v2，保留输入原因/资源限制及已有本地报告编号；apply/detail/resolver 三条 lineage 仍写 v1。Preview Projection 仍拥有 graph/diff/overlay、repair/Tavern apply capabilities 与 selections；历史缺失的 availableUpdateVersion 归一为 null | Local Preview 读 v1/v2，历史失败不伪造具体原因；其余各读 v1。旧页面、iframe、缓存/CDN asset 与 Worker 仍可能混用，未知/损坏/未来版本失败关闭；部署与回滚必须保留已发版本 reader | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
+| Workshop Local Preview / Tavern apply / detail / resolver Worker `postMessage` | Local Preview 写 Envelope v2，保留输入原因/资源限制及已有本地报告编号；apply/detail/resolver 三条 lineage 仍写 v1。Preview Projection 仍拥有 graph/diff/overlay、repair/Tavern apply capabilities 与 selections；历史缺失的 availableUpdateVersion 与 closure 归一为 null | Local Preview 读 v1/v2，历史失败不伪造具体原因；其余各读 v1。旧页面、iframe、缓存/CDN asset 与 Worker 仍可能混用，未知/损坏/未来版本失败关闭；部署与回滚必须保留已发版本 reader | `local-preview/worker/protocol.ts` / `tavern-apply-protocol.ts` / `local-preview-detail-protocol.ts` / `resolver-worker-protocol.ts` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 
@@ -609,7 +609,7 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 
 密码学 strict 例外把第 3 项替换为“当前版本任意层级未知字段都拒绝”，并额外覆盖 protected 字段篡改、非 canonical JSON/Base64URL、unknown key/trust domain、历史验签后迁移和未知未来版本 fail closed。
 
-架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。
+架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。冻结字节兼容夹具与多版本 codec 登记门禁已于 2026-09-17 实现于 `tooling/verification/tests/schema-frozen-fixtures.test.ts`；JSON/storage 别名与赋值扫描仍待实现。
 
 ## Registry Discord 公开头像（2026-09-13）
 
@@ -677,6 +677,30 @@ Scripts 的 owner bridge 与 Controller 分别打包，内部宿主错误使用�
 历史无标识错误保留未分类结果，不解析异常文本猜测原因。该 live 错误不持久化。
 复制详情与远程投影共用 Tavern 的单一诊断描述函数；Console 保留本地原始异常，Sentry
 仍经过既有白名单隐私过滤。上报故障不替换原错误，不改变业务成功/失败或 mutation 权限。
+
+## Schema 兼容冻结字节夹具与门禁（2026-09-17）
+
+Local Preview Worker 协议的 `projection.closure` 曾被改为必填，发布版 Worker 写出的
+v1/v2 投影消息因此被新 reader 拒绝；已恢复 `closure` 的 `null` 默认：读侧缺键归一为
+null，`z.infer` 输出类型不变，投影构造方仍必须携带计数器。多版本 codec 的历史分支
+复用/派生当前 schema 时，兼容责任在于新键是否带默认值或 `migrate` 是否显式补齐——
+本仓库 codec 的 `decode` 会把历史分支的解析结果再用当前 `dataSchema` 复验一次，
+"冻结历史分支"本身不足以保住兼容。
+
+据此落实 §7 的冻结字节要求与门禁：
+
+- `@daoyuan/schema/versioned-envelope-testing` 提供测试专用冻结字节解码 helper；
+  兼容夹具必须是测试内固定的 JSON/对象字面量，不得由当前 schema 或当前 encoder
+  现场生成。快照等带 canonical 校验的字节使用 RFC 8785 canonical 字面量。
+- 本次已覆盖：Local Preview Worker 协议（v1/v2 请求/响应含 state 投影）、Tavern
+  ledger v1/v2 与 component selection v1、Tavern 快照 raw v1 与 envelope v2/v3/v4、
+  Tavern host 消息 v1 failure diagnostic、applause wire 的 flat legacy 与 v2、auth
+  popup/result channel 的无版本 legacy、shipped opening ownership v1、authoring
+  draft slice v1 envelope 与 basic/ordering slice value。
+- 门禁实现于 `tooling/verification/tests/schema-frozen-fixtures.test.ts`：扫描生产
+  源码中声明多版本 codec 的文件并要求登记；`fixture` 行必须有同目录冻结字节测试
+  （以 helper import 或 `frozen` 常量为机器标记），`grandfathered` 行登记一行理由
+  并按需迁移为 `fixture`。新增多版本 codec 未登记即失败。
 
 
 ## Reader 冻结判定（2026-09-17）

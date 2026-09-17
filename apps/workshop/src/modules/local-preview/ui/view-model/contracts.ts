@@ -943,12 +943,18 @@ export type LocalPreviewProfileViolationV1 = z.infer<
  * Counters of the release closure this projection was built from. Additive
  * observability: a client derives its water level from these numbers without
  * carrying its own copy of the closure budget or its dimension names.
+ *
+ * The default keeps shipped v1/v2 projection bytes decodable: the versioned
+ * codec re-validates every historical message with this current schema, so a
+ * required key would reject released workers outright. Constructed projections
+ * still carry the counters because the inferred output type keeps them
+ * required; only the decoded input treats absence as null.
  */
 const localPreviewClosureUsageSchemaV1 = z.strictObject({
   releases: safeCountSchema,
   entries: safeCountSchema,
   releaseDocumentBytes: safeCountSchema,
-}).nullable();
+}).nullable().default(null);
 
 const localPreviewProjectionShapeV1 = {
   closure: localPreviewClosureUsageSchemaV1,
