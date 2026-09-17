@@ -79,6 +79,22 @@
           "theme": "nai",
           "tags": [],
           "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.04cacaeb5b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZQC7AD0X2UdNwAA/vTD557IAeml8Sn9xwmM5ZBIGhdU0BmhAflWYr5FsMKovEgF0AAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.0635324fed.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37"
+          ],
+          "comment": "魔法学院"
         }
       ]
     }

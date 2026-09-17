@@ -119,6 +119,22 @@
             "WIKI-2026-W35"
           ],
           "comment": "旗袍"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AB%A3%E9%9B%A8%E7%83%9F.image.def038440b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZQC7AYtzkQkW4AA9rfGIln1/KPsaP5UjjoqSuc6TD1noC95RTih8zqLtbMD+DM+Jw/7c9yL5nF6VfDgAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AB%A3%E9%9B%A8%E7%83%9F.og.96c3fda497.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37"
+          ],
+          "comment": "魔法学院"
         }
       ]
     }

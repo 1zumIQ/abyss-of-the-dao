@@ -14,7 +14,8 @@ Wiki 的 `v54` 是持续更新的 5.4 系列，当前由 Catalog Registry 选择
 - 原始 PNG SHA-256：`be01fe299e179ea8c008d5cd81a4129ed9c7b6e9a76dd63c6af2e2396634afed`。
 - metadata 更新自用户提供的修复版 `v5.4.png`，SHA-256 为 `f9d51a9970c10f7d6c1117631c2d8e4aef927bab561885dbe582a610453c6dc4`；`data/cards/5.4.0/source.json` 与其内嵌 JSON 完全一致，移出本目录时保持全部字节不变。该修复仅修正道渊工坊脚本导入、启用小手机 CDN 版并移除小手机测试脚本，Worldbook 与 Regex 不变。
 - 历史精确卡源保留内嵌 JSON 的全部字段与值；`cover.png` 保留原封面像素，去除角色卡文本元数据。
-- `images.json` 固定自 [YttriumCarbide/Daoyuan 的 4825f17719da1e11f4d8d254e08a13a24022478c](https://github.com/YttriumCarbide/Daoyuan/blob/4825f17719da1e11f4d8d254e08a13a24022478c/images.json)，包含 224 个实体。源快照不随本地修正改写。
+- `images.json` 固定自 [YttriumCarbide/Daoyuan 的 fe3d9fc16e238cbc7517cb95c4c85ec56972ed5f](https://github.com/YttriumCarbide/Daoyuan/blob/fe3d9fc16e238cbc7517cb95c4c85ec56972ed5f/images.json)，包含 224 个实体（200 人物、24 宗门）与 759 张人物图片。源快照不随本地修正改写。
+- 2026-09-14 上游快照（"magic academy portraits"）在 28 个角色上新增 32 张图片（`magic` ×24，`special` ×3，`default`/`female`/`swimsuit`/`qipao`/`jk` 各 1），并替换檀虹羽 `default` 与绯萝 `special` 的上游 URL。两处被替换 URL 的受管对象都留在保留集合：绯萝旧 special 仍被 v53 当前 usage 引用，manifest 条目保留；檀虹羽旧 default 经 `character-overrides.json` 的 `$historyImages.v54.default` 追加为末位 `default` 图，同步零上传复用原受管对象，不进入 `sync:image:clean` 清理集合。
 - 樊月汐的上游 special 图片返回 404；通过 `character-overrides.json` 的 v54 图片覆盖沿用 v53 已核实的同图受管资源。名称、“练气”拼写及无冒号段落标题导致的境界串联修正，同样只作用于 v54 提取结果。
 - 词条摘要按当前正文核对；未变的摘要保留 v53 来源，新增与变化的摘要在本次 Codex 会话中整理，不调用外部付费生成接口。
 - 宗门归属优先读取明确的所属字段；身份、职位与职业仅提取开头的归属陈述，不把后续合作、对抗或过往身份中的势力混入。慕欣心的天庭／云上瑶池双重归属作为已核实覆盖保留，v49–v53 人物结果不变。
