@@ -43,7 +43,6 @@ describe('ReviewQueue capability filters', () => {
   it('does not offer the DLC filter to a MOD-only moderator', () => {
     const markup = renderToStaticMarkup(
       <ReviewQueue
-        nextHref={null}
         packageType="all"
         queue={queue(['mod'])}
       />,
@@ -57,7 +56,6 @@ describe('ReviewQueue capability filters', () => {
   it('offers the DLC filter when the server projects that capability', () => {
     const markup = renderToStaticMarkup(
       <ReviewQueue
-        nextHref={null}
         packageType="all"
         queue={queue(['mod', 'dlc'])}
       />,

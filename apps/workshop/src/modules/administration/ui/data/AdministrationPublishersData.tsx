@@ -7,6 +7,7 @@ import type {
   ListWorkshopPublishersQueryV1,
 } from '@/modules/identity/domain';
 import { shouldWithdrawWorkshopData } from '@/modules/client-data';
+import { useCursorPages } from '@/modules/shell/ui';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherList } from '../publisher-list';
@@ -20,19 +21,23 @@ import { useAdministrationPublishers } from './hooks';
 export function AdministrationPublishersData({
   query,
 }: Readonly<{ query: ListWorkshopPublishersQueryV1 }>) {
-  const state = useAdministrationPublishers(query);
+  const pages = useCursorPages({
+    initial: { publishers: query.cursor },
+    hrefFor: (cursors) => publisherAdministrationListRoute({
+      cursor: cursors.publishers,
+      role: query.role,
+      status: query.status,
+    }),
+  });
+  const state = useAdministrationPublishers({
+    ...query,
+    cursor: pages.cursors.publishers,
+  });
   const returnTo = publisherAdministrationListRoute({
-    cursor: query.cursor,
+    cursor: pages.cursors.publishers,
     role: query.role,
     status: query.status,
   });
-  const nextHref = state.data?.nextCursor
-    ? publisherAdministrationListRoute({
-        cursor: state.data.nextCursor,
-        role: query.role,
-        status: query.status,
-      })
-    : null;
 
   return (
     <AdministrationPage
@@ -52,7 +57,10 @@ export function AdministrationPublishersData({
           reset={() => { void state.mutate(); }}
         >
           <PublisherList
-            nextHref={nextHref}
+            pager={pages.pager('publishers', {
+              nextCursor: state.data?.nextCursor,
+              pending: state.isLoading,
+            })}
             publishers={state.data}
             role={query.role}
             status={query.status}

@@ -6,6 +6,7 @@ import type {
   WorkshopPublicationOperationsData,
 } from '@/modules/publication/domain/browser-transport';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
+import { WorkshopListPager } from '@/modules/shell/ui';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import {
@@ -21,12 +22,14 @@ export function PublicationOperations({
   hasPreviousPage,
   onNextPage,
   onPreviousPage,
+  pending = false,
   renderRetry,
 }: Readonly<{
   operations: WorkshopPublicationOperationsData;
   hasPreviousPage: boolean;
   onNextPage: (() => void) | null;
   onPreviousPage: () => void;
+  pending?: boolean;
   renderRetry: (operation: WorkshopPublicationOperationsData['items'][number]) => ReactNode;
 }>) {
   return (
@@ -84,28 +87,13 @@ export function PublicationOperations({
             })}
           </ul>
         )}
-        {hasPreviousPage || onNextPage ? (
-          <nav aria-label="发布任务分页" className="c-review-pagination">
-            {hasPreviousPage ? (
-              <button
-                className="c-button c-button--outline"
-                onClick={onPreviousPage}
-                type="button"
-              >
-                上一页
-              </button>
-            ) : null}
-            {onNextPage ? (
-              <button
-                className="c-button c-button--outline"
-                onClick={onNextPage}
-                type="button"
-              >
-                下一页
-              </button>
-            ) : null}
-          </nav>
-        ) : null}
+        <WorkshopListPager
+          nextAvailable={onNextPage !== null}
+          onNext={() => onNextPage?.()}
+          onPrevious={onPreviousPage}
+          pending={pending}
+          previousAvailable={hasPreviousPage}
+        />
       </div>
     </section>
   );

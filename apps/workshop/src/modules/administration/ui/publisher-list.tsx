@@ -4,7 +4,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
-import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import type {
   WorkshopPublisherListReadModelV1,
@@ -22,12 +22,12 @@ export function PublisherList({
   publishers,
   status,
   role,
-  nextHref,
+  pager,
 }: Readonly<{
   publishers: WorkshopPublisherListReadModelV1;
   status: 'active' | 'all' | 'banned';
   role: 'admin' | 'all' | 'moderator';
-  nextHref: Route | null;
+  pager?: ReactNode;
 }>) {
   return (
     <section aria-label="发布者列表" className="l-stack">
@@ -108,13 +108,7 @@ export function PublisherList({
         </div>
       )}
 
-      {nextHref ? (
-        <div className="c-admin-pagination">
-          <Button asChild variant="outline">
-            <WorkshopNavigationLink href={nextHref}>下一页</WorkshopNavigationLink>
-          </Button>
-        </div>
-      ) : null}
+      {pager}
     </section>
   );
 }

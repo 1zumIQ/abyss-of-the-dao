@@ -39,6 +39,12 @@ export function reviewPublicationOperationsRefreshInterval(
   ) ? 5_000 : 0;
 }
 
+/** 列表 hook 共用:翻页换 key 时保留上一页数据,列表与分页控件不卸载。 */
+const listOptions = Object.freeze({
+  keepPreviousData: true,
+  refreshInterval: reviewPublicationOperationsRefreshInterval,
+});
+
 export function useReviewPublicationOperations(
   query: WorkshopPublicationOperationsQuery,
 ) {
@@ -48,9 +54,7 @@ export function useReviewPublicationOperations(
   >(
     workshopDataKeys.reviewPublicationOperations(query),
     () => getReviewPublicationOperations(query),
-    {
-      refreshInterval: reviewPublicationOperationsRefreshInterval,
-    },
+    listOptions,
   );
 }
 
@@ -61,6 +65,7 @@ export function useReviewQueue(query: ListReviewQueueQueryV1) {
   >(
     workshopDataKeys.reviewQueue(query),
     () => getReviewQueue(query),
+    { keepPreviousData: true },
   );
 }
 

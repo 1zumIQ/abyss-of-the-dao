@@ -102,11 +102,6 @@
   margin-inline-start: auto;
 }
 
-.c-review-pagination {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* ---- 提交详情 ---- */
 .c-review-detail {
   display: grid;

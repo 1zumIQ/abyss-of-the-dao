@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkshopListPager } from '@/modules/shell/ui';
+
 export function ConsumerReleaseTextPager({
   caption,
   nextOffset,
@@ -16,27 +18,16 @@ export function ConsumerReleaseTextPager({
   previousAvailable: boolean;
 }>) {
   return (
-    <div className="c-pub-content-pager" aria-label="原文分页">
-      <span>{caption}</span>
-      <div>
-        <button
-          className="c-button c-button--ghost c-button--sm"
-          type="button"
-          disabled={!previousAvailable || pending}
-          onClick={onPrevious}
-        >
-          上一段
-        </button>
-        <button
-          className="c-button c-button--ghost c-button--sm"
-          type="button"
-          disabled={nextOffset === null || pending}
-          onClick={onNext}
-        >
-          下一段
-        </button>
-      </div>
-    </div>
+    <WorkshopListPager
+      caption={caption}
+      labels="segment"
+      nextAvailable={nextOffset !== null}
+      onNext={onNext}
+      onPrevious={onPrevious}
+      pending={pending}
+      previousAvailable={previousAvailable}
+      variant="ghost"
+    />
   );
 }
 

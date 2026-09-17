@@ -1,6 +1,6 @@
 'use client';
 
-import type { Route } from 'next';
+import type { ReactNode } from 'react';
 
 import { ReviewNavigationLink } from './review-navigation-link';
 
@@ -16,12 +16,12 @@ import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
 type ReviewQueueProps = Readonly<{
   queue: ReviewQueueTransportV1;
   packageType: 'all' | 'dlc' | 'mod';
-  nextHref: Route | null;
+  pager?: ReactNode;
 }>;
 
 const typeLabels = Object.freeze({ dlc: '官方 DLC', mod: '社区 MOD' });
 
-export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) {
+export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
   const availableFilters = ['all', ...queue.allowedPackageTypes] as const;
   return (
     <section aria-label="待审核的提交" className="l-stack l-stack--lg">
@@ -77,13 +77,7 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
         </ul>
       )}
 
-      {nextHref ? (
-        <div className="c-review-pagination">
-          <ReviewNavigationLink className="c-button c-button--outline c-button--lg" href={nextHref}>
-            下一页
-          </ReviewNavigationLink>
-        </div>
-      ) : null}
+      {pager}
     </section>
   );
 }

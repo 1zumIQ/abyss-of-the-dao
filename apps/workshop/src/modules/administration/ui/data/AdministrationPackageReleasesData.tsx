@@ -12,6 +12,7 @@ import {
 import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
 } from '@/modules/moderation/domain';
+import { useCursorPages } from '@/modules/shell/ui';
 
 import { AdministrationPage } from '../admin-page';
 import { ReleaseGovernance } from '../release-governance';
@@ -30,15 +31,19 @@ export function AdministrationPackageReleasesData({
   query: ListWorkshopPackageReleaseGovernanceQueryV1;
 }>) {
   const { mutate } = useSWRConfig();
-  const state = useAdministrationPackageReleases(packageRecordId, query);
-  const returnTo = packageReleaseGovernanceRoute(packageRecordId, {
-    cursor: query.cursor,
+  const pages = useCursorPages({
+    initial: { releases: query.cursor },
+    hrefFor: (cursors) => packageReleaseGovernanceRoute(packageRecordId, {
+      cursor: cursors.releases,
+    }),
   });
-  const nextHref = state.data?.nextCursor
-    ? packageReleaseGovernanceRoute(packageRecordId, {
-        cursor: state.data.nextCursor,
-      })
-    : null;
+  const state = useAdministrationPackageReleases(packageRecordId, {
+    ...query,
+    cursor: pages.cursors.releases,
+  });
+  const returnTo = packageReleaseGovernanceRoute(packageRecordId, {
+    cursor: pages.cursors.releases,
+  });
 
   return (
     <AdministrationPage
@@ -60,13 +65,16 @@ export function AdministrationPackageReleasesData({
         >
           <ReleaseGovernance
             actionsDisabled={Boolean(state.error)}
-            nextHref={nextHref}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPackageReleaseChanged(
                 packageRecordId,
-                query,
+                { ...query, cursor: pages.cursors.releases },
               ).map((key) => mutate(key)),
             )}
+            pager={pages.pager('releases', {
+              nextCursor: state.data?.nextCursor,
+              pending: state.isLoading,
+            })}
             releases={state.data}
           />
         </AdministrationStaleData>

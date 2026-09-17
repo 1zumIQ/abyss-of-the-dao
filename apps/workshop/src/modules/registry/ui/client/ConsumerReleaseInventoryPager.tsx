@@ -1,5 +1,7 @@
 'use client';
 
+import { WorkshopListPager } from '@/modules/shell/ui';
+
 export function ConsumerReleaseInventoryPager({
   currentEnd,
   nextOffset,
@@ -17,28 +19,15 @@ export function ConsumerReleaseInventoryPager({
   previousAvailable: boolean;
   totalCount: number;
 }>) {
-  if (!previousAvailable && nextOffset === null) return null;
   return (
-    <div className="c-pub-content-pager" aria-label="清单分页">
-      <span>已显示至 {currentEnd} / {totalCount}</span>
-      <div>
-        <button
-          className="c-button c-button--ghost c-button--sm"
-          type="button"
-          disabled={!previousAvailable || pending}
-          onClick={onPrevious}
-        >
-          上一页
-        </button>
-        <button
-          className="c-button c-button--ghost c-button--sm"
-          type="button"
-          disabled={nextOffset === null || pending}
-          onClick={onNext}
-        >
-          下一页
-        </button>
-      </div>
-    </div>
+    <WorkshopListPager
+      caption={`已显示至 ${currentEnd} / ${totalCount}`}
+      nextAvailable={nextOffset !== null}
+      onNext={onNext}
+      onPrevious={onPrevious}
+      pending={pending}
+      previousAvailable={previousAvailable}
+      variant="ghost"
+    />
   );
 }

@@ -9,6 +9,7 @@ import {
   shouldWithdrawWorkshopData,
   workshopDataInvalidations,
 } from '@/modules/client-data';
+import { useCursorPages } from '@/modules/shell/ui';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherDetail } from '../publisher-detail';
@@ -22,15 +23,19 @@ import type {
 } from './client';
 import { useAdministrationPublisherDetail } from './hooks';
 
-function routeQuery(queries: PublisherAdministrationDetailQueries) {
+function detailRouteQuery(cursors: Readonly<{
+  punishments: PublisherAdministrationDetailQueries['punishments']['cursor'];
+  releases: PublisherAdministrationDetailQueries['releases']['cursor'];
+  roles: PublisherAdministrationDetailQueries['roles']['cursor'];
+}>) {
   return {
-    punishmentCursorEventId: queries.punishments.cursor?.eventId,
-    punishmentCursorOccurredAt: queries.punishments.cursor?.occurredAt,
-    releaseCursorPackageId: queries.releases.cursor?.packageId,
-    releaseCursorPublishedAt: queries.releases.cursor?.publishedAt,
-    releaseCursorVersion: queries.releases.cursor?.version,
-    roleCursorEventId: queries.roles.cursor?.eventId,
-    roleCursorOccurredAt: queries.roles.cursor?.occurredAt,
+    punishmentCursorEventId: cursors.punishments?.eventId,
+    punishmentCursorOccurredAt: cursors.punishments?.occurredAt,
+    releaseCursorPackageId: cursors.releases?.packageId,
+    releaseCursorPublishedAt: cursors.releases?.publishedAt,
+    releaseCursorVersion: cursors.releases?.version,
+    roleCursorEventId: cursors.roles?.eventId,
+    roleCursorOccurredAt: cursors.roles?.occurredAt,
   };
 }
 
@@ -42,33 +47,41 @@ export function AdministrationPublisherDetailData({
   queries: PublisherAdministrationDetailQueries;
 }>) {
   const { mutate } = useSWRConfig();
-  const state = useAdministrationPublisherDetail(publisherId, queries);
-  const base = routeQuery(queries);
-  const returnTo = publisherAdministrationDetailRoute(publisherId, base);
+  const pages = useCursorPages({
+    initial: {
+      punishments: queries.punishments.cursor ?? null,
+      releases: queries.releases.cursor ?? null,
+      roles: queries.roles.cursor ?? null,
+    },
+    hrefFor: (cursors) => publisherAdministrationDetailRoute(
+      publisherId,
+      detailRouteQuery(cursors),
+    ),
+  });
+  const currentQueries: PublisherAdministrationDetailQueries = {
+    punishments: { ...queries.punishments, cursor: pages.cursors.punishments },
+    releases: { ...queries.releases, cursor: pages.cursors.releases },
+    roles: { ...queries.roles, cursor: pages.cursors.roles },
+  };
+  const state = useAdministrationPublisherDetail(publisherId, currentQueries);
+  const returnTo = publisherAdministrationDetailRoute(
+    publisherId,
+    detailRouteQuery(pages.cursors),
+  );
   const data = state.data;
-  const nextHrefs = data ? {
-    punishments: data.punishments.nextCursor
-      ? publisherAdministrationDetailRoute(publisherId, {
-          ...base,
-          punishmentCursorEventId: data.punishments.nextCursor.eventId,
-          punishmentCursorOccurredAt: data.punishments.nextCursor.occurredAt,
-        })
-      : null,
-    releases: data.releases.nextCursor
-      ? publisherAdministrationDetailRoute(publisherId, {
-          ...base,
-          releaseCursorPackageId: data.releases.nextCursor.packageId,
-          releaseCursorPublishedAt: data.releases.nextCursor.publishedAt,
-          releaseCursorVersion: data.releases.nextCursor.version,
-        })
-      : null,
-    roles: data.roleHistory.nextCursor
-      ? publisherAdministrationDetailRoute(publisherId, {
-          ...base,
-          roleCursorEventId: data.roleHistory.nextCursor.eventId,
-          roleCursorOccurredAt: data.roleHistory.nextCursor.occurredAt,
-        })
-      : null,
+  const pagers = data ? {
+    punishments: pages.pager('punishments', {
+      nextCursor: data.punishments.nextCursor,
+      pending: state.isLoading,
+    }),
+    releases: pages.pager('releases', {
+      nextCursor: data.releases.nextCursor,
+      pending: state.isLoading,
+    }),
+    roles: pages.pager('roles', {
+      nextCursor: data.roleHistory.nextCursor,
+      pending: state.isLoading,
+    }),
   } : null;
 
   return (
@@ -84,7 +97,7 @@ export function AdministrationPublisherDetailData({
           reset={() => { void state.mutate(); }}
           returnTo={returnTo}
         />
-      ) : data && nextHrefs ? (
+      ) : data && pagers ? (
         <AdministrationStaleData
           error={state.error}
           reset={() => { void state.mutate(); }}
@@ -92,13 +105,13 @@ export function AdministrationPublisherDetailData({
           <PublisherDetail
             {...data}
             actionsDisabled={Boolean(state.error)}
-            nextHrefs={nextHrefs}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPublisherChanged(
                 publisherId,
-                queries,
+                currentQueries,
               ).map((key) => mutate(key)),
             )}
+            pagers={pagers}
           />
         </AdministrationStaleData>
       ) : state.error ? (

@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe('ReleaseGovernance', () => {
   it('renders exact release authority inside a withdrawn package', () => {
-    render(<ReleaseGovernance nextHref={null} releases={releases} />);
+    render(<ReleaseGovernance releases={releases} />);
 
     expect(screen.getByText('内容包已下架')).toBeInTheDocument();
     expect(screen.getByText('已撤下')).toBeInTheDocument();
