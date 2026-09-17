@@ -27,11 +27,12 @@ export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
 }
 
 /**
- * 展示顺序是否尚未就绪:随机排序在 document seed 就绪前(服务端与 hydration
- * 阶段)无法给出最终顺序,界面应当呈现加载态而不是一版注定被替换的顺序。
+ * 展示顺序是否尚未就绪:document seed 就绪前(服务端与 hydration 阶段)无法给
+ * 出最终随机顺序,界面应当呈现加载态而不是一版注定被替换的顺序。判定必须与
+ * 排序词无关:ISR 壳对排序无感知,水合帧只有同样输出骨架才不会失配。
  */
-export function useDirectoryOrderPending(sort: PublicDirectorySort): boolean {
+export function useDirectoryOrderPending(): boolean {
   const seed = useDocumentShuffleSeed();
 
-  return sort === 'random' && seed === null;
+  return seed === null;
 }

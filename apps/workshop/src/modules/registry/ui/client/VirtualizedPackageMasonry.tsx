@@ -11,7 +11,9 @@ import type { PackageGridProps } from './package-grid-props';
 import { animateGridFrames, captureGridFrames, observeGridResize, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-const INITIAL_VISIBLE_ITEMS = 12;
+
+/** 首屏静态窗口大小;目录骨架瓦片数与它保持一致。 */
+export const INITIAL_VISIBLE_ITEMS = 12;
 
 /* 揭示窗口内卡片的错落节奏:按 index 递增、封顶,与 masonry.css 的揭示动画配套。 */
 const REVEAL_STAGGER_STEP_MS = 30;
