@@ -35,6 +35,7 @@
     "./textarea": "./src/components/textarea.tsx",
     "./grid-reflow": "./src/lib/grid-reflow.ts",
     "./live-grid-reflow": "./src/lib/live-grid-reflow.ts",
+    "./stable-random": "./src/lib/stable-random.ts",
     "./live-grid-reflow.css": "./src/styles/live-grid-reflow.css",
     "./sidebar-state": "./src/components/sidebar-state.ts",
     "./page-scroll-progress": "./src/components/page-scroll-progress.tsx",
@@ -45,6 +46,7 @@
     "./toggle": "./src/components/toggle.tsx",
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./window-virtualizer": "./src/components/window-virtualizer.ts",
+    "./use-document-shuffle-seed": "./src/components/use-document-shuffle-seed.ts",
     "./cn": "./src/lib/cn.ts",
     "./tokens.css": "./src/styles/tokens.css",
     "./scrollbars.css": "./src/styles/scrollbars.css",
@@ -56,8 +58,9 @@
     "./dialog.css": "./src/styles/dialog.css"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src --max-warnings=0"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "catalog:",
@@ -80,6 +83,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -95,7 +95,8 @@ GalleryData
 | `src/modules/catalog/gallery/client/character-search.ts` | 从已验证的全文 Map 读取搜索文本，并计算现有搜索相关性层级 |
 | `src/modules/catalog/gallery/client/filter-characters.ts` | 只裁剪候选，不排序 |
 | `src/modules/catalog/gallery/client/gallery-ordering.ts` | 传统/稳定随机/周榜 comparator、完整快照验证、共享 resolved Top 注入与去重 |
-| `src/modules/catalog/gallery/client/document-shuffle-seed.ts` | 在真实 `Document` 上创建并保存一次 uint32 seed |
+| `packages/ui/src/lib/stable-random.ts` | 共享原语：`mixUint32` 与「每个 `Document` 一次 uint32 seed」 |
+| `packages/ui/src/components/use-document-shuffle-seed.ts` | 把当前 `Document` 的 seed 以 `number \| null` 交给消费者；seed 未知时的展示顺序由消费者决定 |
 | `src/modules/catalog/gallery/client/use-gallery-ordering.ts` | 连接 SSR/client seed、周榜快照、列数和纯排序模型 |
 | `src/modules/catalog/gallery/client/use-gallery-filters.ts` | 管理 URL、modal background search、候选集与活跃筛选判断 |
 | `src/modules/catalog/gallery/ui/VirtualizedCharacterGrid.tsx` | 测量列数、分行、虚拟化、首行骨架和 featured chrome |
@@ -107,14 +108,14 @@ GalleryData
 
 ### 5.1 生命周期
 
-seed 保存于当前 `Document` 的非枚举 `Symbol.for('daoyuan.gallery.shuffle-seed')` 属性：
+seed 是 `@daoyuan/ui/stable-random` 提供的共享原语，保存于当前 `Document` 的非枚举 `Symbol.for('daoyuan.document.shuffle-seed')` 属性；同一 seed 也服务于 Workshop 目录的随机排序：
 
 - 同一 document 的搜索、筛选、排序切换、resize、modal 打开/关闭和 Fast Refresh 模块副本都读取同一值；传统排序不消费 seed，但切回随机时继续使用原值。
 - 完整刷新和新标签页创建新 `Document`，自然获得新 seed。
 - 不使用 `localStorage` 或 `sessionStorage`，因为它们会跨刷新保留。
 - 不使用模块级 `let`、组件 `useRef` 或 `useState` 作为事实源，因为模块替换和组件重挂载会缩短生命周期。
 
-客户端使用 `crypto.getRandomValues()` 生成 seed。SSR 的 seed snapshot 是 `undefined`；服务端不能伪造一个稍后会与客户端不同的随机顺序。
+客户端使用 `crypto.getRandomValues()` 生成 seed。SSR 与 hydration 阶段 `useDocumentShuffleSeed()` 返回 `null`；服务端不能伪造一个稍后会与客户端不同的随机顺序，消费方必须自己决定 seed 未知时显示什么（本页在 seed pending 只输出骨架）。
 
 ### 5.2 稳定总序
 
@@ -279,12 +280,12 @@ Segmented control 必须紧邻“返回顶部”右侧并留在同一个 toolbar
 修改 comparator、seed、周榜状态或响应式行模型时，至少运行：
 
 ```bash
+pnpm --filter @daoyuan/ui test:unit
 pnpm --filter @daoyuan/wiki exec vitest run \
   src/modules/catalog/gallery/client/gallery-ordering.test.ts \
   src/modules/catalog/gallery/client/use-gallery-search-index.test.tsx \
   src/modules/catalog/gallery/client/character-search.test.ts \
   src/modules/catalog/gallery/client/filter-characters.test.ts \
-  src/modules/catalog/gallery/client/document-shuffle-seed.test.ts \
   src/modules/catalog/gallery/client/GalleryClient.test.tsx \
   src/modules/catalog/gallery/server/gallery-data.test.ts \
   src/modules/catalog/gallery/testing/integration/gallery-application.test.tsx \

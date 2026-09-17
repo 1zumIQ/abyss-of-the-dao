@@ -1,0 +1,45 @@
+/** @vitest-environment jsdom */
+
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { getOrCreateDocumentShuffleSeed } from '@daoyuan/ui/stable-random';
+
+import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
+import { orderDirectoryItems } from '@/modules/registry/domain/directory-sort';
+
+import { useDirectorySortedItems } from './use-directory-sort';
+
+const items = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'].map((name) => ({
+  packageId: `dlc:daoyuan.${name}`,
+} as PublicPackageListItemV1));
+
+function ids(ordered: readonly PublicPackageListItemV1[]): string[] {
+  return ordered.map(({ packageId }) => packageId);
+}
+
+describe('directory sorted items', () => {
+  it('orders random items by the document seed and keeps that order across renders', () => {
+    const seed = getOrCreateDocumentShuffleSeed(document, () => 0x0bad_c0de);
+    let currentItems = items;
+    const view = renderHook(() => useDirectorySortedItems(currentItems, 'random', null));
+    const expected = ids(orderDirectoryItems(items, 'random', { seed, downloadCounts: null }));
+    expect(ids(view.result.current)).toEqual(expected);
+
+    // 等价但换掉的数组仍必须给出同一顺序:顺序只由 seed 和 packageId 决定。
+    currentItems = items.map((item) => ({ ...item }));
+    view.rerender();
+    expect(ids(view.result.current)).toEqual(expected);
+  });
+
+  it('keeps the registry order for latest and applies download counts when they arrive', () => {
+    const latest = renderHook(() => useDirectorySortedItems(items, 'latest', null));
+    expect(ids(latest.result.current)).toEqual(ids(items));
+
+    const counts = new Map([
+      ['dlc:daoyuan.alpha', 1],
+      ['dlc:daoyuan.beta', 5],
+    ]);
+    const downloads = renderHook(() => useDirectorySortedItems(items, 'downloads', counts));
+    expect(ids(downloads.result.current)[0]).toBe('dlc:daoyuan.beta');
+  });
+});

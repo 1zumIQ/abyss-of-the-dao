@@ -5,5 +5,6 @@
     "jsx": "react-jsx",
     "tsBuildInfoFile": "../../node_modules/.tmp/ui-tsconfig.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }

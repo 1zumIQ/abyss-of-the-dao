@@ -431,7 +431,9 @@ describe('consumer directory Registry takeover', () => {
       initialProjection={consumerPublisherPageCodec.encode({ publisher, packages: first })} /></NuqsTestingAdapter>);
     await screen.findByRole('heading', { name: 'Beta Character' });
     expect(screen.getByRole('heading', { name: 'Scoped Author' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: '下载量' }));
+    // 作者页与公开目录共用同一默认排序:随机,不承诺 Registry 先后。
+    expect(screen.getByRole('radio', { name: '随机排序' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
     await waitFor(() => expect(within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading')
       .map((heading) => heading.textContent)).toEqual(['Beta Character', 'Alpha Story']));
     const filters = within(screen.getByRole('complementary', { name: '目录筛选' }));
@@ -624,16 +626,46 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
     expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: '下载量' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '随机排序' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
     await act(async () => resolveNext({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) }));
     await screen.findByRole('heading', { name: /^Second Page/ });
     const titles = () => within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading').map((heading) => heading.textContent);
-    expect(titles()).toEqual(['First Page', 'Second Page']);
-    fireEvent.click(screen.getByRole('radio', { name: '下载量' }));
+    // 默认随机顺序对页面内的每项都保持同一总序,但不承诺 Registry 的先后。
+    expect(titles().slice().sort()).toEqual(['First Page', 'Second Page']);
+    fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
     await waitFor(() => expect(titles()).toEqual(['Second Page', 'First Page']));
-    fireEvent.click(screen.getByRole('radio', { name: '最新发布' }));
+    fireEvent.click(screen.getByRole('radio', { name: '按发布时间排序' }));
     await waitFor(() => expect(titles()).toEqual(['First Page', 'Second Page']));
     expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
+  });
+
+  it('drops the keyset cursor only for the sort that needs the whole directory', async () => {
+    const onUrlUpdate = vi.fn();
+    const first = directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0');
+    mockedRegistry.query.mockResolvedValue({
+      kind: 'directory',
+      projection: consumerDirectoryPageCodec.encode(first),
+    });
+    render(
+      <NuqsTestingAdapter searchParams="?cursor=legacy_cursor" hasMemory
+        resetUrlUpdateQueueOnMount={false} onUrlUpdate={onUrlUpdate}>
+        <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
+      </NuqsTestingAdapter>,
+      { wrapper: WorkshopNoticeRegion },
+    );
+    await screen.findByRole('heading', { name: 'First Page' });
+    const lastSearchParams = () => onUrlUpdate.mock.calls.at(-1)?.[0].searchParams as URLSearchParams;
+
+    fireEvent.click(screen.getByRole('radio', { name: '按发布时间排序' }));
+    await waitFor(() => expect(lastSearchParams().get('sort')).toBe('latest'));
+    // Registry 顺序只对当前游标有效,所以分页内的排序必须保留页位置。
+    expect(lastSearchParams().get('cursor')).toBe('legacy_cursor');
+
+    fireEvent.click(screen.getByRole('radio', { name: '按下载量排序' }));
+    await waitFor(() => expect(lastSearchParams().get('sort')).toBe('downloads'));
+    // 全目录排名必须先丢掉游标,否则页内最高会被当成目录最高。
+    expect(lastSearchParams().has('cursor')).toBe(false);
   });
 
   it('retains readable cards after a continuation fails and retries without duplicates', async () => {
@@ -648,7 +680,7 @@ describe('consumer directory Registry takeover', () => {
     render(<NuqsTestingAdapter><ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} /></NuqsTestingAdapter>);
     await screen.findByRole('button', { name: '重试加载' });
     expect(screen.getByRole('heading', { name: 'First Page' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '下载量' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
     unavailable = false;
     fireEvent.click(screen.getByRole('button', { name: '重试加载' }));
     await screen.findByRole('heading', { name: 'Second Page' });

@@ -552,8 +552,12 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 - Wiki 与 Workshop 共用的 provider-neutral 账户设置弹窗纯 UI。
 - Wiki 与 Workshop 共用的 App Router/TanStack window virtualizer 生命周期；
   业务 grid、测量参数、fallback markup 与 presentation 仍由消费 app 拥有。
+- Wiki Gallery 与 Workshop 公开目录共用的稳定随机原语：`@daoyuan/ui/stable-random`
+  提供 `mixUint32` 与每个 `Document` 一次的 uint32 seed，显式 client-only 的
+  `@daoyuan/ui/use-document-shuffle-seed` 把它作为 `number | null` 交给消费侧；
+  score 函数、tie-break、排序词表与 seed 未知时的展示顺序仍由各 app 拥有。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/legal-consent`、`@daoyuan/ui/field`、`@daoyuan/ui/markdown`）、显式 client-only 的 `@daoyuan/ui/window-virtualizer`，以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/markdown.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`、`@daoyuan/ui/legal-consent.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/legal-consent`、`@daoyuan/ui/field`、`@daoyuan/ui/markdown`）、显式 client-only 的 `@daoyuan/ui/window-virtualizer` 与 `@daoyuan/ui/use-document-shuffle-seed`，以及 `@daoyuan/ui/stable-random`、`@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/markdown.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`、`@daoyuan/ui/legal-consent.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 

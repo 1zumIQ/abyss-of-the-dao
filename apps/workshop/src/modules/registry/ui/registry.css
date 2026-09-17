@@ -48,12 +48,6 @@
   font-weight: 600;
 }
 
-.c-pub-list-head__count {
-  flex: 0 0 auto;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
 /* ---- 公开内容卡片栅格 ---- */
 .c-pub-grid {
   display: grid;
