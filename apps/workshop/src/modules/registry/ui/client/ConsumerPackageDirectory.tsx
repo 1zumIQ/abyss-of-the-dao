@@ -7,7 +7,8 @@ import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contract
 import type { PublicDirectorySort } from '@/modules/registry/domain/directory-sort';
 
 import { DirectorySortControl } from './DirectorySortControl';
-import { useDirectorySortedItems } from './use-directory-sort';
+import { DirectoryOrderReveal } from './DirectoryOrderReveal';
+import { useDirectoryOrderPending, useDirectorySortedItems } from './use-directory-sort';
 import { usePackageDownloadCounts } from './use-package-download-counts';
 import { VirtualizedPackageGrid } from './VirtualizedPackageGrid';
 
@@ -67,6 +68,7 @@ export function ConsumerPackageDirectory<
   const { counts: downloadCounts, failed: countsFailed, retry: retryCounts } = usePackageDownloadCounts(packageIds);
 
   const sortedItems = useDirectorySortedItems(items, sort, downloadCounts);
+  const orderPending = useDirectoryOrderPending(sort);
   const downloadsSortPending = downloadCounts === null || collectionPending;
 
   const content = items.length === 0
@@ -88,14 +90,16 @@ export function ConsumerPackageDirectory<
             : collectionPending ? '正在准备完整目录，可切换其他排序继续浏览。' : '正在读取下载量…'}
         </div>
       : (
-      <VirtualizedPackageGrid
-        downloadCounts={downloadCounts}
-        items={sortedItems}
-        layout={layout}
-        renderAction={renderAction}
-        renderStatus={renderStatus}
-        showPublisher={showPublisher}
-      />
+      <DirectoryOrderReveal orderPending={orderPending}>
+        <VirtualizedPackageGrid
+          downloadCounts={downloadCounts}
+          items={sortedItems}
+          layout={layout}
+          renderAction={renderAction}
+          renderStatus={renderStatus}
+          showPublisher={showPublisher}
+        />
+      </DirectoryOrderReveal>
     );
 
   const sortControlProps = {
