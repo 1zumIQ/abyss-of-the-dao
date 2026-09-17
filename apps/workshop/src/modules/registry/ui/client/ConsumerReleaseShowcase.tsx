@@ -20,7 +20,6 @@ export interface ConsumerReleaseShowcaseProps {
   packageName?: string;
   presetOnly?: boolean;
   version: string;
-  availability: 'available' | 'yanked';
   /** 分区锚点 id 前缀;hero 内容芯片跳转时传入,缺省内部生成。 */
   regionId?: string;
 }
@@ -30,7 +29,6 @@ export interface ConsumerReleaseShowcaseProps {
  * 条目 → 样式 → 开局预设 的阅读顺序呈现;加载失败可原地重试,快照过期时要求刷新。
  */
 export function ConsumerReleaseShowcase({
-  availability,
   packageId,
   packageName = packageId,
   presetOnly = false,
@@ -95,10 +93,6 @@ export function ConsumerReleaseShowcase({
 
       {overview ? (
         <>
-          {availability === 'yanked' ? (
-            <p className="c-pub-note">这个版本已撤回，以下内容仅供查看。</p>
-          ) : null}
-
           {viewError ? (
             <p className="c-pub-note" role="alert">
               这部分内容暂时无法读取，其他内容仍可查看。
