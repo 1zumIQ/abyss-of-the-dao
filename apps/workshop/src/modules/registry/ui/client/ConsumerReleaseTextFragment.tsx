@@ -19,6 +19,7 @@ export function ConsumerReleaseTextPager({
 }>) {
   return (
     <WorkshopListPager
+      ariaLabel="原文分页"
       caption={caption}
       labels="segment"
       nextAvailable={nextOffset !== null}

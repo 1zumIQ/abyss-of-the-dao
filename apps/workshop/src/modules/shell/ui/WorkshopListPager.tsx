@@ -18,6 +18,7 @@ const pagerLabels = Object.freeze({
  * 不占用文档流。
  */
 export function WorkshopListPager({
+  ariaLabel,
   caption,
   labels = 'page',
   nextAvailable,
@@ -30,6 +31,8 @@ export function WorkshopListPager({
   /** 左侧计数说明,例如"已显示至 N / T";有说明时单页列表也渲染。 */
   caption?: ReactNode;
   labels?: keyof typeof pagerLabels;
+  /** 分页条的可访问名;沿用各调用方既有的区域命名。 */
+  ariaLabel?: string;
   nextAvailable: boolean;
   onNext(): void;
   onPrevious(): void;
@@ -40,7 +43,10 @@ export function WorkshopListPager({
 }>) {
   if (!previousAvailable && !nextAvailable && !caption) return null;
   return (
-    <div className={`c-list-pagination c-list-pagination--${variant}`}>
+    <div
+      aria-label={ariaLabel}
+      className={`c-list-pagination c-list-pagination--${variant}`}
+    >
       {caption ? <span className="c-list-pagination__caption">{caption}</span> : null}
       <div className="c-list-pagination__actions">
         <button

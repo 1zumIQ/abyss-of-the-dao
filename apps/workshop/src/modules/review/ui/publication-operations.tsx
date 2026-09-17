@@ -88,6 +88,7 @@ export function PublicationOperations({
           </ul>
         )}
         <WorkshopListPager
+          ariaLabel="发布任务分页"
           nextAvailable={onNextPage !== null}
           onNext={() => onNextPage?.()}
           onPrevious={onPreviousPage}
