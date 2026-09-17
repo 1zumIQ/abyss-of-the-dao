@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
  */
 
 const root = process.cwd();
-const FACTORY_CALL = 'createVersionedEnvelopeCodec(';
+const FACTORY_CALL = /createVersionedEnvelopeCodec[<(]/;
 const FROZEN_BYTES_HELPER = '@daoyuan/schema/versioned-envelope-testing';
 const FACTORY_OWNER = 'packages/schema/src/versioned-envelope.ts';
 
@@ -36,7 +36,7 @@ function scannedCodecFiles(): string[] {
     .flatMap(walkProductionFiles))
     .map((path) => path.slice(root.length + 1))
     .filter((path) => path !== FACTORY_OWNER)
-    .filter((path) => readFileSync(join(root, path), 'utf8').includes(FACTORY_CALL))
+    .filter((path) => FACTORY_CALL.test(readFileSync(join(root, path), 'utf8')))
     .sort();
 }
 
@@ -197,6 +197,12 @@ const GRANDFATHERED_FILES: Record<string, string> = {
     '已登记 §3「Applause iframe / modal iframe postMessage」；冻结夹具待补',
   'packages/catalog/src/embed/protocol/embed-messages.ts':
     '已登记 §3「Applause iframe / modal iframe postMessage」；冻结夹具待补',
+  'packages/catalog/src/terms/index/term-index-codec.ts':
+    '已登记 §3「Term index / term summaries」；冻结夹具待补',
+  'packages/catalog-data/src/terms/term-summary-contract.ts':
+    '已登记 §3「Term index / term summaries」；冻结夹具待补',
+  'apps/scripts/tooling/script-release-manifest.ts':
+    '已登记 §3「Script release manifest / public applause registry」；冻结夹具待补',
 };
 
 describe('schema frozen-byte fixture gate', () => {
