@@ -701,11 +701,11 @@ null，`z.infer` 输出类型不变，投影构造方仍必须携带计数器。
   源码中声明多版本 codec 的文件并要求登记；`fixture` 行必须有同目录冻结字节测试
   （以 helper import 或 `frozen` 常量为机器标记），`grandfathered` 行登记一行理由
   并按需迁移为 `fixture`。新增多版本 codec 未登记即失败。
-- 同日完成 conformance 补全：全部 74 个多版本 codec 文件逐 codec 钉住已登记历史
-  版本的冻结字节（历史分支形状以发布 revision `e693288` 或引入提交的 writer 为准），
-  仅剩 2 个同进程/同 build 的本地 harness（image-normalizer 测量、浏览器导航 e2e
-  fixture）按理由保持 grandfathered；current-only codec 按决定不纳入（无历史
-  reader，声明历史版本时自动进入本门禁）。扫描同时修正为兼容
+- 同日完成 conformance 补全：74 个登记文件中，72 个多版本 codec 文件已逐 codec
+  钉住已登记历史版本的冻结字节（历史分支形状以发布 revision `e693288` 或引入提交
+  的 writer 为准）；仅剩 2 个同进程/同 build 的本地 harness（image-normalizer 测量、
+  浏览器导航 e2e fixture）按理由保持 grandfathered；current-only codec 按决定不纳入
+  （无历史 reader，声明历史版本时自动进入本门禁）。扫描同时修正为兼容
   `createVersionedEnvelopeCodec<...>(` 泛型声明形式。
 
 ## Reader 冻结判定（2026-09-17）
