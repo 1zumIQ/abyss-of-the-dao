@@ -408,7 +408,7 @@ export function LocalPreviewNodeInspector({
                     '已恢复默认开关。',
                   );
                 }}
-                size="icon-xs"
+                size="icon-sm"
                 title="恢复默认开关"
                 type="button"
                 variant="ghost"

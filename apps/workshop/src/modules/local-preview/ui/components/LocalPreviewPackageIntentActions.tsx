@@ -123,7 +123,7 @@ export function LocalPreviewPackageIntentActions({
                 '已准备移除该扩展。',
               );
             }}
-            size="icon-xs"
+            size="icon-sm"
             title={`移除 ${node.title}`}
             type="button"
             variant="destructive"
@@ -141,7 +141,7 @@ export function LocalPreviewPackageIntentActions({
                 '已取消安装。',
               );
             }}
-            size="icon-xs"
+            size="icon-sm"
             title="取消准备安装"
             type="button"
             variant="ghost"
