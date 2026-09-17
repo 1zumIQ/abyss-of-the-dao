@@ -13,6 +13,14 @@ import { animateGridFrames, captureGridFrames, observeGridResize, type GridFrame
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const INITIAL_VISIBLE_ITEMS = 12;
 
+/* 揭示窗口内卡片的错落节奏:按 index 递增、封顶,与 masonry.css 的揭示动画配套。 */
+const REVEAL_STAGGER_STEP_MS = 30;
+const REVEAL_STAGGER_CAP_MS = 240;
+
+function revealDelayMs(index: number): string {
+  return `${Math.min(index * REVEAL_STAGGER_STEP_MS, REVEAL_STAGGER_CAP_MS)}ms`;
+}
+
 type MasonryMetrics = {
   columns: number;
   columnWidth: number;
@@ -25,6 +33,7 @@ type MasonryStyle = CSSProperties & {
   '--masonry-item-width'?: string;
   '--masonry-item-x'?: string;
   '--masonry-item-y'?: string;
+  '--reveal-delay'?: string;
 };
 
 /** Variable-height cards occupy the shortest lane; only the visible window is mounted. */
@@ -186,6 +195,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
                 '--masonry-item-width': `${metrics.columnWidth}px`,
                 '--masonry-item-x': `${entry.lane * (metrics.columnWidth + metrics.gap)}px`,
                 '--masonry-item-y': `${entry.start - metrics.scrollMargin}px`,
+                '--reveal-delay': revealDelayMs(entry.index),
               } as MasonryStyle}>
               {card(items[entry.index])}
             </div>
@@ -193,9 +203,12 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
         </div>
       ) : (
         <div className="c-directory-masonry__initial">
-          {items.slice(0, INITIAL_VISIBLE_ITEMS).map((item) => (
+          {items.slice(0, INITIAL_VISIBLE_ITEMS).map((item, index) => (
             <div className="c-directory-masonry__initial-item" key={item.packageId}
-              style={{ viewTransitionName: gridItemTransitionName('workshop-card', item.packageId) }}>{card(item)}</div>
+              style={{
+                viewTransitionName: gridItemTransitionName('workshop-card', item.packageId),
+                '--reveal-delay': revealDelayMs(index),
+              } as MasonryStyle}>{card(item)}</div>
           ))}
         </div>
       )}

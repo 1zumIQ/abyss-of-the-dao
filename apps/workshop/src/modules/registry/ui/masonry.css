@@ -1,7 +1,12 @@
 .c-directory-masonry {
-  --directory-card-min: 15;
   min-width: 0;
   column-gap: 0.75rem;
+}
+
+/* 骨架瓦片网格复用同一套列宽变量,保证与真实瀑布流布局对齐。 */
+.c-directory-masonry,
+.c-directory-order__tiles {
+  --directory-card-min: 15;
 }
 
 .c-directory-masonry__canvas {
@@ -29,12 +34,153 @@
 }
 
 @media (width <= 40rem) {
-  .c-directory-masonry {
+  .c-directory-masonry,
+  .c-directory-order__tiles {
     --directory-columns: 2;
+  }
+  .c-directory-masonry {
     column-gap: 0.625rem;
   }
   .c-directory-masonry__initial {
     grid-template-columns: repeat(var(--directory-columns), minmax(0, 1fr));
     gap: 0.625rem;
+  }
+}
+
+/* ---- 随机序初始加载:骨架遮罩与揭示 ----
+   服务端 HTML 里网格 hidden、骨架替代绘制,时间序不会出现在任何 painted 帧;
+   顺序就绪的揭示窗口内卡片错落上浮、骨架淡出、进度发丝线走满。骨架瓦片复用
+   .c-directory-masonry__initial 的栅格几何,与真实卡片布局对齐。 */
+.c-directory-order {
+  display: grid;
+}
+
+.c-directory-order > * {
+  grid-area: 1 / 1;
+}
+
+.c-directory-order__skeleton {
+  min-width: 0;
+}
+
+.c-directory-order__progress {
+  position: relative;
+  height: 0.0625rem;
+  margin-block-end: var(--space-4);
+  background: var(--line);
+}
+
+.c-directory-order__progress::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--gold-bright) 35%,
+    var(--gold-bright) 65%,
+    transparent
+  ) no-repeat;
+  background-size: 32% 100%;
+  content: "";
+  animation: c-directory-order-progress-travel 1.6s ease-in-out infinite;
+}
+
+@keyframes c-directory-order-progress-travel {
+  0% {
+    background-position-x: 0%;
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    background-position-x: 100%;
+    opacity: 0;
+  }
+}
+
+.c-directory-order__tiles {
+  margin-block-start: var(--space-4);
+}
+
+.c-directory-order__tile {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.c-directory-order__tile-media {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+/* 错落的媒体比例让骨架瓦片预演真实瀑布流的节奏。 */
+.c-directory-order__tile:nth-child(3n + 2) .c-directory-order__tile-media {
+  aspect-ratio: 4 / 3;
+}
+
+.c-directory-order__tile:nth-child(3n) .c-directory-order__tile-media {
+  aspect-ratio: 1 / 1;
+}
+
+.c-directory-order__tile-line {
+  height: 0.875rem;
+}
+
+.c-directory-order__tile-line--short {
+  width: 55%;
+}
+
+/* ---- 揭示窗口 ----
+   上浮放在卡片根而不是 masonry 定位包装上,避免与 translate 定位冲突;
+   backwards 让延迟帧保持不可见,动画结束后立即释放卡片自己的悬停 transform。 */
+.c-directory-order--completing .c-directory-order__skeleton {
+  pointer-events: none;
+  animation: c-directory-order-skeleton-out 300ms cubic-bezier(0.22, 1, 0.36, 1) 100ms forwards;
+}
+
+@keyframes c-directory-order-skeleton-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.c-directory-order--completing .c-directory-order__progress::before {
+  background: var(--gold-bright);
+  animation: c-directory-order-progress-fill 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes c-directory-order-progress-fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+.c-directory-order--completing .c-directory-masonry__item > *,
+.c-directory-order--completing .c-directory-masonry__initial-item > * {
+  animation: c-pub-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-directory-order__progress::before,
+  .c-directory-order--completing .c-directory-order__progress::before,
+  .c-directory-order--completing .c-directory-order__skeleton,
+  .c-directory-order--completing .c-directory-masonry__item > *,
+  .c-directory-order--completing .c-directory-masonry__initial-item > * {
+    animation: none;
   }
 }
