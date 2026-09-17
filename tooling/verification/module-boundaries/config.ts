@@ -3314,6 +3314,16 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/shell/ui/useWorkshopEmbedMode.tsx',
         importPath: '@/modules/shell/ui/useWorkshopEmbedMode',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopListPager.tsx',
+        importPath: '@/modules/shell/ui/WorkshopListPager',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/use-cursor-pages.tsx',
+        importPath: '@/modules/shell/ui/use-cursor-pages',
+      },
     ],
     runtimeKind: 'client',
   },
