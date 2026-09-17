@@ -153,7 +153,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('decodes the shipped v1 projection state without closure counters', () => {
     // Frozen bytes of the released Worker (revision e693288): the projection
-    // carries no closure key and graph nodes carry no availableUpdateVersion.
+    // carries no closure key, so the current schema must decode it as null.
     const shippedV1StateMessage = `{
       "schemaVersion": 1,
       "data": {
