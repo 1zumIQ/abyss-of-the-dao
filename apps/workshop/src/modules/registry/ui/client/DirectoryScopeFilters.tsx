@@ -268,7 +268,12 @@ export function DirectoryScopeFilters({
                       key={sub.value}
                       data-preview={previewScope === sub.value ? 'true' : undefined}
                     >
-                      {compact ? <sub.icon aria-hidden="true" /> : sub.label}
+                      {compact ? <sub.icon aria-hidden="true" /> : (
+                        <>
+                          <sub.icon aria-hidden="true" />
+                          {sub.label}
+                        </>
+                      )}
                     </span>
                   ))}
                 </p>
@@ -290,7 +295,12 @@ export function DirectoryScopeFilters({
                     ))}
                   </div>
                 )}
-                <div className="c-directory-scope__sub" role="radiogroup" aria-label="已安装范围">
+                <div
+                  className="c-directory-scope__sub"
+                  role="radiogroup"
+                  aria-label="已安装范围"
+                  data-checked={installedScope}
+                >
                   {INSTALLED_SCOPE_OPTIONS.map((sub, subIndex) => (
                     <ScopeOption
                       key={sub.value}
