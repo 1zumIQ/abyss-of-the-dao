@@ -19,8 +19,10 @@ export function ConsumerReleaseInventoryPager({
   previousAvailable: boolean;
   totalCount: number;
 }>) {
+  if (!previousAvailable && nextOffset === null) return null;
   return (
     <WorkshopListPager
+      ariaLabel="清单分页"
       caption={`已显示至 ${currentEnd} / ${totalCount}`}
       nextAvailable={nextOffset !== null}
       onNext={onNext}
