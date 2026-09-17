@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
@@ -119,5 +120,59 @@ describe('external embed Auth bridge contracts', () => {
       ...capability,
       schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION + 1,
     })).toBeNull();
+  });
+});
+
+describe('frozen external embed Auth v2 bytes', () => {
+  it('pins the shipped attempt HTTP bytes', () => {
+    // All six external-auth envelopes have shipped only schemaVersion 2;
+    // freezing them keeps additive fields from rejecting served bytes.
+    expect(decodeFrozenBytes(
+      { decode: decodeExternalAuthAttemptCreateRequest },
+      '{"schemaVersion":2,"data":{"returnTo":"/embed/v52/characters/example?tab=profile#detail","legalVersion":"2026-08-28"}}',
+    )).toEqual({
+      returnTo: '/embed/v52/characters/example?tab=profile#detail',
+      legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeExternalAuthAttemptCreateResponse },
+      '{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pollSecret":"sssssssssssssssssssssssssssssssssssssssssss","expiresAt":"2026-07-21T08:05:00.000Z","startUrl":"https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external&attemptId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
+    )).toMatchObject({
+      attemptId,
+      pollSecret,
+      expiresAt: '2026-07-21T08:05:00.000Z',
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeExternalAuthAttemptResultRequest },
+      '{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pollSecret":"sssssssssssssssssssssssssssssssssssssssssss"}}',
+    )).toEqual({ attemptId, pollSecret });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeExternalAuthAttemptResultResponse },
+      '{"schemaVersion":2,"data":{"status":"succeeded"}}',
+    )).toEqual({ status: 'succeeded' });
+  });
+
+  it('pins the shipped bridge capability and open-request bytes', () => {
+    expect(decodeFrozenBytes(
+      { decode: decodeExternalAuthHostCapability },
+      '{"schemaVersion":2,"data":{"source":"daoyuan-auth-host","type":"external-auth-capability","bridgeId":"bbbbbbbbbbbbbbbbbbbbbb"}}',
+    )).toEqual({
+      source: EXTERNAL_AUTH_HOST_SOURCE,
+      type: 'external-auth-capability',
+      bridgeId,
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeExternalAuthOpenRequest },
+      '{"schemaVersion":2,"data":{"source":"daoyuan-auth-frame","type":"open-external-auth","bridgeId":"bbbbbbbbbbbbbbbbbbbbbb","href":"https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external"}}',
+    )).toEqual({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-external-auth',
+      bridgeId,
+      href: 'https://daoyuan.example/api/auth/discord/start?surface=embed&mode=external',
+    });
   });
 });

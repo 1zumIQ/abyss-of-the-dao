@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   assetExpiryMessageCodec,
@@ -39,5 +40,31 @@ describe('Workshop cleanup Queue messages', () => {
     });
     expect(assetGcMessageCodec.safeDecode(expiry).success).toBe(false);
     expect(publicationCleanupMessageCodec.safeDecode(expiry).success).toBe(false);
+  });
+
+  it('reads the shipped frozen v1 Queue message bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 outbox writers; each lane codec
+    // is single-version, so the fixtures pin the current readers against them.
+    expect(decodeFrozenBytes(
+      assetExpiryMessageCodec,
+      '{"schemaVersion":1,"data":{"outboxId":"019b1022-8a8e-7a86-96e8-3d458ac31001","uploadIntentId":"019b1022-8a8e-7a86-96e8-3d458ac31002"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: { outboxId: ids.outbox, uploadIntentId: ids.uploadIntent },
+    });
+    expect(decodeFrozenBytes(
+      assetGcMessageCodec,
+      '{"schemaVersion":1,"data":{"outboxId":"019b1022-8a8e-7a86-96e8-3d458ac31001","privateObjectId":"019b1022-8a8e-7a86-96e8-3d458ac31003"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: { outboxId: ids.outbox, privateObjectId: ids.privateObject },
+    });
+    expect(decodeFrozenBytes(
+      publicationCleanupMessageCodec,
+      '{"schemaVersion":1,"data":{"outboxId":"019b1022-8a8e-7a86-96e8-3d458ac31001","cleanupBatchId":"019b1022-8a8e-7a86-96e8-3d458ac31004"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: { outboxId: ids.outbox, cleanupBatchId: ids.cleanupBatch },
+    });
   });
 });

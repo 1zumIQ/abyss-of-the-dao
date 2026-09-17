@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   DPOP_CONSUMER_SCHEMA_VERSION,
@@ -159,5 +160,73 @@ describe('DPoP consumer contracts', () => {
       method,
       path,
     )).toBe(expected);
+  });
+});
+
+describe('frozen DPoP consumer v2 Envelope bytes', () => {
+  const FROZEN_ATTEMPT_ENVELOPE_JSON =
+    '{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}}';
+
+  it('pins the shipped attempt binding bytes', () => {
+    expect(decodeFrozenBytes({ decode: decodeBoundDpopAttempt }, FROZEN_ATTEMPT_ENVELOPE_JSON))
+      .toEqual(ATTEMPT);
+  });
+
+  it('pins the shipped attempt create/result exchange bytes', () => {
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopAttemptCreateResponse },
+      '{"schemaVersion":2,"data":{"attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"pollSecret":"ppppppppppppppppppppppppppppppppppppppppppp","expiresAt":"2026-07-23T08:05:00.000Z","startUrl":"https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}',
+    )).toMatchObject({
+      attempt: { schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION, data: ATTEMPT },
+      pollSecret: POLL_SECRET,
+      expiresAt: '2026-07-23T08:05:00.000Z',
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopAttemptResultRequest },
+      '{"schemaVersion":2,"data":{"attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"pollSecret":"ppppppppppppppppppppppppppppppppppppppppppp"}}',
+    )).toMatchObject({
+      attempt: { schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION, data: ATTEMPT },
+      pollSecret: POLL_SECRET,
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopAttemptResultResponse },
+      '{"schemaVersion":2,"data":{"status":"succeeded","attempt":{"schemaVersion":2,"data":{"attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consumerPolicyId":"wiki.applause.v1","jkt":"jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","legalVersion":"2026-08-28"}},"grant":"grant.header.signature"}}',
+    )).toMatchObject({
+      status: 'succeeded',
+      attempt: { schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION, data: ATTEMPT },
+      grant: 'grant.header.signature',
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopAttemptResultResponse },
+      '{"schemaVersion":2,"data":{"status":"pending"}}',
+    )).toEqual({ status: 'pending' });
+  });
+
+  it('pins the shipped grant exchange request, success, and failure bytes', () => {
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopTokenExchangeRequest },
+      '{"schemaVersion":2,"data":{"grant":"grant.header.signature","consumerPolicyId":"workshop.artifact-download.v1"}}',
+    )).toEqual({
+      grant: 'grant.header.signature',
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopTokenExchangeSuccess },
+      '{"schemaVersion":2,"data":{"consumerPolicyId":"workshop.artifact-download.v1","tokenType":"DPoP","accessToken":"access.header.signature","expiresAt":"2026-07-24T08:05:00.000Z"}}',
+    )).toMatchObject({
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      tokenType: 'DPoP',
+      accessToken: 'access.header.signature',
+      expiresAt: '2026-07-24T08:05:00.000Z',
+    });
+
+    expect(decodeFrozenBytes(
+      { decode: decodeDpopTokenExchangeError },
+      '{"schemaVersion":2,"data":{"error":"reauth-required"}}',
+    )).toEqual({ error: 'reauth-required' });
   });
 });

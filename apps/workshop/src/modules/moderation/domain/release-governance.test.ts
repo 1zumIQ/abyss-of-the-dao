@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   listWorkshopPackageReleaseGovernanceQuerySchemaV1,
@@ -163,5 +164,26 @@ describe('Workshop package release governance response', () => {
         nextCursor: null,
       },
     }).success).toBe(false);
+  });
+
+  it('reads the shipped frozen v1 governance response bytes at the current reader', () => {
+    // Frozen bytes of the release-revision v1 governance writer; the codec is
+    // single-version, so the fixture pins the current reader against them.
+    const decoded = decodeFrozenBytes(
+      workshopPackageReleaseGovernanceResponseCodec,
+      '{"schemaVersion":1,"data":{"package":{"packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac39301","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","packageType":"mod","ownerPublisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","firstPublishedAt":"2026-07-20T00:00:00.000Z","availability":"available","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T00:00:00.000Z"},"items":[{"releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302","version":"1.2.3","publishedAt":"2026-07-20T00:00:00.000Z","availability":"available","availabilityRevision":0,"availabilityUpdatedAt":"2026-07-20T00:00:00.000Z","yankedAt":null}],"nextCursor":{"publishedAt":"2026-07-20T00:00:00.000Z","releaseId":"019b1022-8a8e-7a86-96e8-3d458ac39302"}}}',
+    );
+
+    expect(decoded.data.package).toMatchObject({
+      packageId,
+      packageType: 'mod',
+      availabilityRevision: 2,
+    });
+    expect(decoded.data.items[0]).toMatchObject({
+      releaseId,
+      availability: 'available',
+      availabilityRevision: 0,
+    });
+    expect(decoded.data.nextCursor).toEqual({ publishedAt, releaseId });
   });
 });
