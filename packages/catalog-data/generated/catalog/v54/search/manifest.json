@@ -8,7 +8,7 @@
       "rankingFingerprint": "catalog-ranking:v3:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-09-08T12:00:12.000Z",
+    "generatedAt": "2026-09-17T12:00:13.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
@@ -16,7 +16,7 @@
             "sha256": "sha256:2933a43ac8fd26d1167dd88d0d9453aace72574a30268a10baaf1a667aa75041"
           },
           "orama": {
-            "sha256": "sha256:87162fb74618563e03a5cc004adad3ccf70a23bdd584b151cefb46c888ff47bc"
+            "sha256": "sha256:d744157846b6562cf14384ad03b20b65218dc352ef108ef56e42356a3ebfb1e6"
           }
         },
         "documentCount": 197,
@@ -28,7 +28,7 @@
             "sha256": "sha256:9d40f35ab4ee6178a1df7451819cfa148b50dfcb2484ea50daf963a79c866dba"
           },
           "orama": {
-            "sha256": "sha256:c21e04fe3d0792000396f036025ee6ba34b4fabbc6174053c461ae27ee138038"
+            "sha256": "sha256:d939ae87d7e763f6631fd5bbab31b77dfaabdf3580bfa3af9c67795fa40b0108"
           }
         },
         "documentCount": 749,
@@ -40,14 +40,14 @@
             "sha256": "sha256:1dd49f559be1d63ec5c99506400651237272184bf0ac0038ffeb4a7ef93a1cd3"
           },
           "orama": {
-            "sha256": "sha256:6485027a5eb94728949c53656a7f0bace5a41b2899b4656fb0a4f02a022af1d3"
+            "sha256": "sha256:704e597a528c35f443db17054f28f8257b59e9ceca1afce0fcd3c02adad448b9"
           }
         },
         "documentCount": 139,
         "documentSetHash": "sha256:71b0c9423e52312b0d8edb2bb93dfdb1feb2ecaf7261837de758b92b9bc1476e"
       }
     },
-    "searchRevision": "sha256:92910a5b2c3e31f398c4289dddd0ad52d75bd409e76f6d44b15ccbf71f5ea3cf",
+    "searchRevision": "sha256:ad7cbb5f0060db417b1c6d53c13b17aa966aa7a6c38233575ea93ffbd0ab55f2",
     "sourceVersion": "v54"
   },
   "schemaVersion": 1
