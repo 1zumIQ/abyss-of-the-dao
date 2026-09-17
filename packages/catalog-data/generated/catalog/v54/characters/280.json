@@ -132,6 +132,22 @@
             "v5.4"
           ],
           "comment": "幼年"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.5f05f59604.webp",
+          "width": 1055,
+          "height": 1491,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdAD5jiSMBwAA/vn8PHMy+gJALfSj44WjQoPZz85a1OjtClF0kyD5XIS6Zfea00fErndaFIAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.og.f9ef231415.jpg",
+            "width": 512,
+            "height": 724
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37"
+          ],
+          "comment": "魔法学院"
         }
       ]
     }
