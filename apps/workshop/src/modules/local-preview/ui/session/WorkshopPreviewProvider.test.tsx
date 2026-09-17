@@ -656,16 +656,30 @@ function tavernApplyDraft() {
   };
 }
 
-function tavernArtifactApplyDraft() {
-  const releases = [0, 1].map((index) => ({
+function deferredGate(): Readonly<{
+  promise: Promise<void>;
+  resolve(): void;
+  reject(error: unknown): void;
+}> {
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((settle, fail) => {
+    resolve = settle;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+function tavernArtifactApplyDraft(releaseCount = 2) {
+  const releases = Array.from({ length: releaseCount }, (_, index) => ({
     packageId: `mod:publisher.example-${index}`,
     version: '1.0.0',
     artifact: {
-      sha256: (index === 0 ? 'b' : 'c').repeat(64),
+      sha256: String(index).padStart(2, '0').repeat(32),
       byteLength: 1,
       mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
     },
-    releaseDocumentSha256: (index === 0 ? 'd' : 'e').repeat(64),
+    releaseDocumentSha256: String(index + 40).padStart(2, '0').repeat(32),
   }));
   return {
     workerResponse: {
@@ -2106,7 +2120,7 @@ describe('Workshop preview React session boundary', () => {
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
   });
 
-  it('bounds the complete sequential artifact preparation deadline', async () => {
+  it('bounds the complete artifact preparation deadline', async () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -2175,6 +2189,124 @@ describe('Workshop preview React session boundary', () => {
       consoleError.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it('downloads artifacts concurrently within the bounded pool and keeps evidence order', async () => {
+    resetTavernBridgeTestClient();
+    privateArtifacts.download.mockReset();
+    const releaseCount = 6;
+    const gates = Array.from({ length: releaseCount }, () => deferredGate());
+    let inFlight = 0;
+    let peakInFlight = 0;
+    privateArtifacts.download.mockImplementation(async (input) => {
+      const index = Number(input.release.packageId.split('-').pop());
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      try {
+        await gates[index].promise;
+        return {
+          release: input.release,
+          releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
+          artifactBytes: Uint8Array.from([index + 1]),
+        };
+      } finally {
+        inFlight -= 1;
+      }
+    });
+    const view = renderWithNotices(
+      <WorkshopPreviewSessionBoundary
+        artifactAuthorization={{
+          require: vi.fn(async () => true),
+          fetchCapability: vi.fn(async () => new Response(null)),
+        }}
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernArtifactApplyDraft(releaseCount),
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => {
+      expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
+    });
+    expect(peakInFlight).toBe(4);
+
+    gates[3].resolve();
+    gates[1].resolve();
+    await waitFor(() => {
+      expect(privateArtifacts.download).toHaveBeenCalledTimes(releaseCount);
+    });
+    gates[0].resolve();
+    gates[2].resolve();
+    gates[4].resolve();
+    gates[5].resolve();
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
+    });
+
+    const [, , artifacts] = tavernBridge.client.prepareApply.mock.calls[0];
+    expect(artifacts.map((artifact) => artifact.release.packageId)).toEqual(
+      Array.from(
+        { length: releaseCount },
+        (_, index) => `mod:publisher.example-${index}`,
+      ),
+    );
+    expect(artifacts.map((artifact) => artifact.artifactBytes[0])).toEqual(
+      [1, 2, 3, 4, 5, 6],
+    );
+    view.unmount();
+  });
+
+  it('aborts in-flight artifact downloads when one download fails', async () => {
+    resetTavernBridgeTestClient();
+    privateArtifacts.download.mockReset();
+    const gates = Array.from({ length: 4 }, () => deferredGate());
+    const inFlightSignals: Array<AbortSignal | undefined> = [];
+    privateArtifacts.download.mockImplementation(async (input) => {
+      const index = Number(input.release.packageId.split('-').pop());
+      if (index > 0) inFlightSignals.push(input.signal);
+      await gates[index].promise;
+      return {
+        release: input.release,
+        releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
+        artifactBytes: Uint8Array.from([index + 1]),
+      };
+    });
+    const view = renderWithNotices(
+      <WorkshopPreviewSessionBoundary
+        artifactAuthorization={{
+          require: vi.fn(async () => true),
+          fetchCapability: vi.fn(async () => new Response(null)),
+        }}
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernArtifactApplyDraft(4),
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => {
+      expect(privateArtifacts.download).toHaveBeenCalledTimes(4);
+    });
+    gates[0].reject(new WorkshopPrivateArtifactReadError(
+      'release-unavailable',
+      'artifact',
+    ));
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent(
+        'prepare-failed',
+      );
+    });
+
+    expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
+    for (const signal of inFlightSignals) {
+      expect(signal?.aborted).toBe(true);
+    }
+    view.unmount();
   });
 
   it.each(['plan-generation', 'authorization', 'controller-prepare'] as const)(
@@ -2250,7 +2382,7 @@ describe('Workshop preview React session boundary', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
-    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledOnce());
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: 'change preview during apply' }));
 
     await waitFor(() => {
