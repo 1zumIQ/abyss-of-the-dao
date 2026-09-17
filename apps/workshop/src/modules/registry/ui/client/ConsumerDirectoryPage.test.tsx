@@ -295,7 +295,7 @@ describe('consumer directory Registry takeover', () => {
       items: [...installed.items, ...pending.items], nextCursor: null,
     })} />);
 
-    const scope = screen.getByRole('group', { name: '目录范围' });
+    const scope = screen.getByRole('radiogroup', { name: '目录范围' });
     expect(within(scope).getByRole('radio', { name: '已收藏' })).toBeDisabled();
     fireEvent.click(within(scope).getByRole('radio', { name: '已安装' }));
     expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();

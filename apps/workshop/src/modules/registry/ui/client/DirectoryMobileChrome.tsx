@@ -108,7 +108,13 @@ function DirectoryFilterRadioGroup<Value extends string>({
  * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
  * 类型和主题筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
-export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', onScopeChange }: { title?: string } & Partial<DirectoryScopeControls>) {
+export function DirectoryMobileChrome({
+  title = '公开目录',
+  scope = 'all',
+  installedScope = 'all',
+  onScopeChange,
+  onInstalledScopeChange,
+}: { title?: string } & Partial<DirectoryScopeControls>) {
   const { searchMode, setSearchMode } = useDirectorySearchMode();
   const setSortMenuTarget = useDirectorySortMenuTarget();
   const {
@@ -227,7 +233,17 @@ export function DirectoryMobileChrome({ title = '公开目录', scope = 'all', o
           label: '目录筛选与设置',
           badgeCount: activeFilterCount,
           items: [
-            ...(onScopeChange ? [{ kind: 'custom' as const, key: 'directory-scope', content: <DirectoryScopeFilters compact scope={scope} onScopeChange={onScopeChange} /> }] : []),
+            ...(onScopeChange ? [{
+              kind: 'custom' as const,
+              key: 'directory-scope',
+              content: <DirectoryScopeFilters
+                compact
+                scope={scope}
+                installedScope={installedScope}
+                onScopeChange={onScopeChange}
+                onInstalledScopeChange={onInstalledScopeChange}
+              />,
+            }] : []),
             { kind: 'custom', key: 'directory-sort', content: <div ref={setSortMenuTarget} /> },
             ...menuItems,
           ],
