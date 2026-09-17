@@ -8,7 +8,7 @@
       "rankingFingerprint": "catalog-ranking:v3:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-09-08T18:55:42.000Z",
+    "generatedAt": "2026-09-17T09:57:38.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
@@ -16,7 +16,7 @@
             "sha256": "sha256:83b48f7abf521717cb22ab6cd141d561f78f4e454119aa0431770fc90f8dfc9a"
           },
           "orama": {
-            "sha256": "sha256:8d10a93b249060609db2a405d22e0729041d719d04cc35907cda5787273ddcff"
+            "sha256": "sha256:0921ef1a6b4b6144c1fea24041b3e832be09ae9a49dc15dba60d332fc69c9374"
           }
         },
         "documentCount": 146,
@@ -28,7 +28,7 @@
             "sha256": "sha256:43d3e474af0a9c83524e936c56c2bbc3d8ff50eb385f1681b2ff40feca921d07"
           },
           "orama": {
-            "sha256": "sha256:5f980d41e71c722a6ebc5b49395bcbe86c74c24f461416e403a230352109269a"
+            "sha256": "sha256:0420d2ecf737ba7761ee5908841298fb3971399c2e1ac20e8b7f22fa6c5017e3"
           }
         },
         "documentCount": 749,
@@ -40,14 +40,14 @@
             "sha256": "sha256:91c43454917ad02141f58811c09b69f0f750058d5f930692d4f210f91813770c"
           },
           "orama": {
-            "sha256": "sha256:470bf23b5f637d82a3a67b5da03b3b630e794d11b61890307fd9c5a34fe2d081"
+            "sha256": "sha256:a8f898aa12919d1cddf5466771e25951b467fa23ee5be76375fb1f2802d23ee4"
           }
         },
         "documentCount": 133,
         "documentSetHash": "sha256:7cfbab8a0fe5a17bb8d8fde6a4bf5e7389267a315d09f1ab4e054b5e815a99a9"
       }
     },
-    "searchRevision": "sha256:8e4267fef404c13152307df4ad087f3f14d3f36301a490347457448d2fb08294",
+    "searchRevision": "sha256:5d69d85f5a80055190f226797ed970dbcac125149816b4113ef0284a39b6d46f",
     "sourceVersion": "v50"
   },
   "schemaVersion": 1
