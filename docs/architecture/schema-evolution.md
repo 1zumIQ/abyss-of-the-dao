@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-13
+> 最近更新：2026-09-17
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -67,12 +67,39 @@ reader 才是兼容性要求。典型边界包括：
 schema、migration、alias 或双写；陈旧 bytes 的恢复方式是重新生成，或由 reader 失败关闭。
 新增历史 reader 的提案必须先记录具体的混合生命周期路径与保留窗口。
 
+任何改变已登记 lineage 形状的改动，在动 schema 之前先回答三问；三问都答“是”时，兼容性由
+本次改动的写法承担，而不是由 `schemaVersion` 号或 schema 命名承担：
+
+1. **这份 schema 的字节会不会跨部署存活？** 按本节与第 2.2 节的边界判断：browser/Tavern
+   durable 值、Worker 或 iframe `postMessage`、HTTP 响应与 RSC payload、`localStorage` /
+   `sessionStorage` / BroadcastChannel、签名 artifact、公开 API 与历史不可变 artifact 都会。
+   只有同一 checkout 全量原子重建、且不存在把旧 bytes 送给新 reader 的受支持路径的 lineage
+   才是 current-only。
+2. **本次改动是不是加必填键、删 `.optional()` 或 `.default()`、收紧枚举、加 `.strict()`、
+   降低上界？** 这些都会让旧 bytes 在新 reader 失败关闭。`.nullable()` 仍是必填键：字段可为
+   null 不等于历史 bytes 可以缺该 key。
+3. **读这些字节的历史分支绑的是冻结副本还是活对象？** 历史分支直接引用当前 schema、由当前
+   schema `.extend()` / `createUnversionedLegacySchema()` 派生、或经恒等 `migrate` 后再用
+   当前 schema 复核，都是活对象。`schemaVersion` 号、`...SchemaV1` 命名与“保留 v1 reader”
+   的注释都不构成冻结证据；嵌套结构同理——顶层看似冻结而内嵌 live schema 时，冻结只在名义上
+   成立。
+
+历史分支绑的是活对象时，本次改动只能选一条：给新增字段默认值或归一化规则（见第 2 节约束 6）、
+把该分支改为冻结副本、或为真正的破坏性变化递增 `schemaVersion` 并让旧版本分支指向冻结副本。
+冻结只能由**固定在旧字节上的 fixture** 证明：用当前 schema 或当前 encoder 现场生成的“历史”
+夹具会随形状一起变，证明不了任何冻结（见第 7 节）。
+
 ### 2.2 Workshop 发布后的兼容边界
 
-Workshop 已于 2026-08-30 进入发布后生命周期。发布时已经进入 Production 的当前 schema 是各自
-lineage 的首个 shipped baseline；从未发布的更早开发形状无需补回 reader，但后续不能复用同一
-版本号改变 shipped 格式或语义。此前文档中的 `pre-launch`、`first-release closure` 与“原子
-rebaseline”只记录发布前已经完成的收敛，不再构成新变更的授权。
+Workshop 已于 2026-08-30 进入发布后生命周期。发布基线固定为源码 revision
+`b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` 与 Production Scripts release
+`20260829181215-e693288`，见
+[发布后兼容 ADR](../decisions/2026-08-30-workshop-post-launch-compatibility.md)；兼容判断以这个
+不可变身份为准，分支名、`main..HEAD` 范围或 rebaseline 前的开发形状都不能代替它。
+发布时已经进入 Production 的当前 schema 是各自 lineage 的首个 shipped baseline；从未发布的
+更早开发形状无需补回 reader，但后续不能复用同一版本号改变 shipped 格式或语义。此前文档中的
+`pre-launch`、`first-release closure` 与“原子 rebaseline”只记录发布前已经完成的收敛，不再
+构成新变更的授权。
 
 Workshop、Scripts 与 Tavern 之间存在独立发布、CDN cache、旧页面和 durable state；Neon、R2、
 Registry、ReleaseDocument、CardManifest、签名 `.dymod` 与公开 API 也会让旧 bytes 跨部署存活。
@@ -572,7 +599,8 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 每个 codec 至少覆盖：
 
 1. 当前 encoder → 当前 decoder。
-2. 兼容 lineage：每个已登记历史 fixture → 当前归一化结果；current-only lineage：代表性
+2. 兼容 lineage：每个已登记历史 fixture → 当前归一化结果，且该 fixture 必须是**固定在旧字节
+   上的冻结字节**，不得由当前 schema 或当前 encoder 现场生成；current-only lineage：代表性
    旧版本被拒绝。
 3. 当前版本中的未知可选字段被安全剥离。
 4. 未知未来版本被拒绝。
@@ -649,3 +677,23 @@ Scripts 的 owner bridge 与 Controller 分别打包，内部宿主错误使用�
 历史无标识错误保留未分类结果，不解析异常文本猜测原因。该 live 错误不持久化。
 复制详情与远程投影共用 Tavern 的单一诊断描述函数；Console 保留本地原始异常，Sentry
 仍经过既有白名单隐私过滤。上报故障不替换原错误，不改变业务成功/失败或 mutation 权限。
+
+
+## Reader 冻结判定（2026-09-17）
+
+第 2.1 节新增变更前的三问：字节是否跨部署存活、改动是否属于加必填键／删 `.optional()` 或
+`.default()`／收紧枚举／加 `.strict()`／降低上界、读这些字节的历史分支绑的是冻结副本还是
+活对象。第三问来自一次未发布改动的评审发现：`schemaVersion` 号与 `...SchemaV1` 命名会让
+审阅者以为形状已冻结，而历史分支实际引用 live schema，或在恒等 `migrate` 之后再用当前
+schema 复核一遍——于是“读 v1/v2”这样的声明在数据结构上是空的，形状一变即失效，信封号
+变不变都不影响。历史分支绑活对象时，改动必须在三种写法里选一条：给新增字段默认值或归一化
+规则、把该分支改为冻结副本、或递增 `schemaVersion` 并让旧版本分支指向冻结副本。同一节的
+冻结判定还覆盖嵌套结构：顶层 schema 引用 live 嵌套 schema 时冻结只在名义上成立。
+
+第 7 节的兼容 fixture 同时收紧：历史 fixture 必须是固定在旧字节上的冻结字节，禁止由当前
+schema 或当前 encoder 现场生成——这类“历史”夹具会随活 schema 一起变，形状被改也照样通过。
+本条只强化判定与测试要求，不改变任何已登记 lineage 的形状、读写方向、部署顺序或既有 reader
+的存留；第 3 节登记表的兼容窗口与删除条件仍按各自 lineage 的证据决定。发布 floor 在本节
+写作时固定为 revision `b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` 与 Scripts release
+`20260829181215-e693288`，见第 2.2 节与
+[发布后兼容 ADR](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
