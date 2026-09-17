@@ -10,7 +10,12 @@ import type {
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { Boxes } from 'lucide-react';
 import { ConsumerDirectoryLayout } from './ConsumerDirectoryLayout';
-import { DirectoryScopeFilters, useDirectoryScope } from './DirectoryScopeFilters';
+import {
+  DirectoryScopeFilters,
+  directoryScopeEmptyState,
+  useDirectoryScope,
+  type IsPackageUpdatable,
+} from './DirectoryScopeFilters';
 import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
@@ -26,10 +31,12 @@ export function ConsumerDirectoryPage({
   actionSlots,
   initialProjection,
   installedPackageIds,
+  isPackageUpdatable,
 }: Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown;
   installedPackageIds?: ReadonlySet<string>;
+  isPackageUpdatable?: IsPackageUpdatable;
 }>) {
   const {
     DirectoryPackageAction,
@@ -61,12 +68,23 @@ export function ConsumerDirectoryPage({
   const collection = useDirectoryCollection(result, registryQuery);
   const { searchMode } = useDirectorySearchMode();
   const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
-  const { scope, onScopeChange, visibleItems } = useDirectoryScope(entrySearch.items, installedPackageIds, setCursor);
+  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems } = useDirectoryScope(
+    entrySearch.items,
+    installedPackageIds,
+    setCursor,
+    isPackageUpdatable,
+  );
+  const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
 
   return (
     <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
-      source={pinned.source} mobileChrome={<DirectoryMobileChrome scope={scope} onScopeChange={onScopeChange} />}
+      source={pinned.source} mobileChrome={<DirectoryMobileChrome
+        scope={scope}
+        installedScope={installedScope}
+        onScopeChange={onScopeChange}
+        onInstalledScopeChange={onInstalledScopeChange}
+      />}
       banner={<div className="c-directory__banner"><Boxes aria-hidden="true" />
         <div><h1>公开目录</h1><p>浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。</p></div>
       </div>}>
@@ -98,12 +116,17 @@ export function ConsumerDirectoryPage({
         emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionPending={collection.loading || collection.failed}
         layout="gallery"
-        headingActions={<DirectoryScopeFilters scope={scope} onScopeChange={onScopeChange} />}
+        headingActions={<DirectoryScopeFilters
+          scope={scope}
+          installedScope={installedScope}
+          onScopeChange={onScopeChange}
+          onInstalledScopeChange={onInstalledScopeChange}
+        />}
         title={hasActiveFilters ? '筛选结果' : '最新发布'}
         titleId="workshop-directory-title"
         hasActiveFilters={hasActiveFilters && scope !== 'installed'}
-        emptyTitle={scope === 'installed' ? '当前筛选下没有已安装的内容' : undefined}
-        emptyDescription={scope === 'installed' ? '待安装的内容在应用到角色卡后才会出现在这里。' : undefined}
+        emptyTitle={scopeEmpty?.title}
+        emptyDescription={scopeEmpty?.description}
         pagination={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多内容…</p>
           : collection.failed ? <div role="alert">其余内容暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
           : query.cursor ? <button type="button" className="c-button c-button--outline" onClick={() => setCursor(null)}>回到目录开头</button> : null}

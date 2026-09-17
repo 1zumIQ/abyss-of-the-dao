@@ -383,20 +383,34 @@
 .c-directory-scope {
   --scope-control-height: 2.25rem;
   --scope-control-count: 3;
-  --scope-control-index: 0;
+  /* The installed segment carries the flat sub options, so it keeps a wider
+   * share of the track than the two single-label segments. */
+  --scope-control-installed-weight: 1.5;
+  --scope-control-total: calc(var(--scope-control-count) + var(--scope-control-installed-weight) - 1);
   --scope-control-border-width: 0.0625rem;
   --scope-control-inset: 0.1875rem;
-  --scope-control-indicator-height: calc(var(--scope-control-height) - (var(--scope-control-inset) * 2));
-  --scope-control-indicator-width: calc((100% / var(--scope-control-count)) - (var(--scope-control-inset) * 2));
-  --scope-control-indicator-center: calc(100% * (var(--scope-control-index) + 0.5) / var(--scope-control-count));
+  /* Both levels carry one real border of the same width plus one inset, so
+   * the browser snaps both identically: the dark band around the capsule and
+   * the gold ring around the pill stay equal at any root font size. */
+  /* Text metrics of both levels. Compact layouts shrink the segments and show
+   * the hint and sub options as icons, so those two icon sizes only render
+   * there and need no desktop counterpart. */
+  --scope-control-option-gap: 0.375rem;
+  --scope-control-option-padding: 0 0.5rem;
+  --scope-control-option-icon: 0.875rem;
+  --scope-control-hint-gap: 0.125rem;
+  --scope-control-hint-icon: 0.75rem;
+  --scope-control-sub-padding: 0 0.375rem;
+  --scope-control-sub-font-size: 0.625rem;
+  --scope-control-sub-icon: 0.8125rem;
 
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 0;
   flex: 0 0 auto;
-  width: 20.25rem;
+  width: 24rem;
   max-width: 100%;
   height: var(--scope-control-height);
   padding: 0;
@@ -417,45 +431,100 @@
     0 0.125rem 0.375rem color-mix(in srgb, var(--shadow-color) 8%, transparent);
 }
 
+/* The indicator spans the active segment; segment widths follow the cell
+ * weights, so each state carries its own left/width pair and both animate. */
 .c-directory-scope::before {
   content: "";
   position: absolute;
   z-index: 0;
-  top: 50%;
-  left: calc(var(--scope-control-indicator-center) - (var(--scope-control-indicator-width) / 2));
-  width: var(--scope-control-indicator-width);
-  height: var(--scope-control-indicator-height);
-  border-radius: calc(var(--scope-control-indicator-height) / 2);
+  top: var(--scope-control-inset);
+  left: var(--scope-control-inset);
+  width: calc(100% / var(--scope-control-total) - (var(--scope-control-inset) * 2));
+  height: calc(100% - (var(--scope-control-inset) * 2));
+  border-radius: 999rem;
   background: var(--gold-bright);
   box-shadow: 0 0.0625rem 0.1875rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
   pointer-events: none;
-  transform: translateY(-50%);
-  will-change: left;
+  will-change: left, width;
   transition:
-    left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms ease,
     opacity 180ms ease;
 }
 
-.c-directory-scope [data-slot='toggle-group-item'] {
+.c-directory-scope[data-scope='installed']::before {
+  left: calc(100% / var(--scope-control-total) + var(--scope-control-inset));
+  width: calc(
+    100% * var(--scope-control-installed-weight) / var(--scope-control-total)
+    - (var(--scope-control-inset) * 2)
+  );
+}
+
+/* Hovering the installed segment must not move the indicator: the collapsed
+ * cell stays put and only the sub option text under the caret strengthens.
+ * The real expansion happens on click. The preview keeps the original segment
+ * control language: a soft gold tint plus a brighter label, no outline. */
+.c-directory-scope__cell::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--scope-control-inset);
+  border-radius: 999rem;
+  background: color-mix(in srgb, var(--gold-bright) 7%, transparent);
+  opacity: 0;
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+/* Cells must stay padding-free: cell padding joins the flex free-space
+ * distribution, so the cells stop matching the weight-based indicator math. */
+.c-directory-scope__cell {
   position: relative;
   z-index: 1;
   flex: 1 1 0;
   min-width: 0;
-  width: auto;
-  height: 100%;
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.125rem;
+}
+
+.c-directory-scope__cell--installed {
+  flex: var(--scope-control-installed-weight) 1 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-directory-scope__cell:not([data-active='true']):not(:has(> .c-directory-scope__option:disabled)):hover::after {
+    opacity: 1;
+  }
+
+  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option:not(:disabled) {
+    color: var(--gold-bright);
+  }
+
+  .c-directory-scope__cell:not([data-active='true']):hover .c-directory-scope__option:not(:disabled) svg {
+    opacity: 1;
+    transform: translateY(-0.0625rem) scale(1.08);
+  }
+}
+
+.c-directory-scope__option {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
-  padding: 0 0.5rem;
+  gap: var(--scope-control-option-gap);
+  min-width: 0;
+  min-height: 1rem;
+  padding: var(--scope-control-option-padding);
   border: 0;
   border-radius: 999rem;
   color: color-mix(in srgb, var(--gold-bright) 72%, transparent);
   background: transparent;
   box-shadow: none;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -464,43 +533,39 @@
   cursor: pointer;
   transition:
     color 160ms ease,
-    background-color 160ms ease,
-    opacity 160ms ease;
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .c-directory-scope [data-slot='toggle-group-item']:hover:not(:disabled):not([data-state="on"]) {
-    color: var(--gold-bright);
-    background: color-mix(in srgb, var(--gold-bright) 7%, transparent);
-  }
-
-  .c-directory-scope [data-slot='toggle-group-item']:hover:not(:disabled) svg {
-    opacity: 1;
-    transform: translateY(-0.0625rem) scale(1.08);
-  }
+/* The label is shorter than the cell it labels, but the hover tint and the
+ * segment split promise the whole cell as the target, so the hit area grows to
+ * the control's bounds; the control's own overflow clips the excess. */
+.c-directory-scope__option::before {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--scope-control-height) / -2);
+  inset-inline: 0;
 }
 
-.c-directory-scope [data-slot='toggle-group-item'][data-state='on'] {
+.c-directory-scope__option[aria-checked='true'] {
   color: var(--panel);
   font-weight: 600;
-  background: transparent;
-  box-shadow: none;
 }
 
-.c-directory-scope [data-slot='toggle-group-item']:disabled {
+.c-directory-scope__option:disabled {
   opacity: 0.38;
   cursor: not-allowed;
-  pointer-events: auto;
 }
 
-.c-directory-scope [data-slot='toggle-group-item']:focus-visible {
+.c-directory-scope__option:focus-visible,
+.c-directory-scope__sub-option:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: -0.125rem;
 }
 
-.c-directory-scope [data-slot='toggle-group-item'] svg {
-  width: 0.875rem;
-  height: 0.875rem;
+.c-directory-scope__option svg {
+  width: var(--scope-control-option-icon);
+  height: var(--scope-control-option-icon);
   flex-shrink: 0;
   stroke-width: 2.25;
   opacity: 0.82;
@@ -510,49 +575,206 @@
     transform 180ms ease;
 }
 
-.c-directory-scope [data-slot='toggle-group-item'][data-state='on'] svg {
+.c-directory-scope__option[aria-checked='true'] svg {
   opacity: 1;
   transform: scale(1);
 }
 
-.c-directory-scope [data-slot='toggle-group-item']:active:not(:disabled) svg {
+.c-directory-scope__option:active:not(:disabled) svg {
   transform: scale(0.95);
 }
 
+/* Collapsed installed cell: the level-1 label with a muted preview of the sub
+ * options below it. The preview entries answer to the caret with a stronger
+ * tone; the whole layer yields once the scope is selected. */
+.c-directory-scope__hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scope-control-hint-gap);
+  min-width: 0;
+  margin: 0;
+  font-size: 0.5625rem;
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition:
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Entries are flex containers of their own: the theme reset makes every svg
+ * block-level, and a block-level icon inside a plain entry would drop the
+ * separator and the icon onto separate lines. */
+.c-directory-scope__hint > * {
+  display: flex;
+  align-items: center;
+  transition: color 140ms ease;
+}
+
+/* The separator belongs to the spacing, so it stays out of the markup. */
+.c-directory-scope__hint > * + *::before {
+  content: "·";
+  margin-inline-end: var(--scope-control-hint-gap);
+  color: var(--text-muted);
+}
+
+.c-directory-scope__hint svg {
+  width: var(--scope-control-hint-icon);
+  height: var(--scope-control-hint-icon);
+}
+
+/* The collapsed installed cell splits into one pointer half per sub option:
+ * the caret anywhere in a half clicks that option, and the matching preview
+ * entry lights up while it is there. The labels sit next to each other in the
+ * middle of the cell, so they cannot also be the left and right hit targets —
+ * the halves are the one layer that has to be drawn separately. */
+.c-directory-scope__halves {
+  position: absolute;
+  z-index: 2;
+  inset: var(--scope-control-inset);
+  display: flex;
+}
+
+.c-directory-scope__half {
+  flex: 1 1 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.c-directory-scope__hint [data-preview='true'] {
+  color: var(--gold-bright);
+}
+
+/* Expanded sub options split the indicator capsule into two even halves —
+ * the active half carries the surface pill. The frame border paints about
+ * one and a half of its nominal width once antialiasing is counted, so the
+ * visible dark gap left beside it is inset - border / 2. The pill's ring
+ * repeats that same reduced value: the sub adds it as padding (and no border
+ * of its own) while the pill stretches to fill the remainder. */
+.c-directory-scope__sub {
+  --scope-control-ring: calc(var(--scope-control-inset) - (var(--scope-control-border-width) / 2));
+
+  position: absolute;
+  z-index: 1;
+  inset: var(--scope-control-inset);
+  display: flex;
+  align-items: stretch;
+  gap: var(--scope-control-inset);
+  padding: var(--scope-control-ring);
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.375rem);
+  pointer-events: none;
+  transition:
+    opacity 180ms ease 60ms,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+    visibility 240ms;
+}
+
+/* Selecting the installed scope hands the cell over to the sub options, so
+ * the level-1 label and its preview step aside instead of sitting behind. */
+.c-directory-scope__cell--installed[data-active='true'] > .c-directory-scope__option,
+.c-directory-scope__cell--installed[data-active='true'] > .c-directory-scope__hint {
+  opacity: 0;
+  transform: translateY(-0.25rem);
+  pointer-events: none;
+}
+
+.c-directory-scope__cell--installed[data-active='true'] .c-directory-scope__sub {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+}
+
+.c-directory-scope__sub-option {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--scope-control-sub-padding);
+  border: 0;
+  border-radius: 999rem;
+  background: transparent;
+  color: color-mix(in srgb, var(--panel) 76%, var(--gold-bright));
+  font-size: var(--scope-control-sub-font-size);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.c-directory-scope__sub-option svg {
+  width: var(--scope-control-sub-icon);
+  height: var(--scope-control-sub-icon);
+}
+
+.c-directory-scope__sub-option[aria-checked='true'] {
+  background: var(--panel);
+  color: var(--gold-bright);
+  font-weight: 600;
+  box-shadow: 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 45%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-directory-scope__sub-option:hover:not([aria-checked='true']) {
+    background: color-mix(in srgb, var(--panel) 26%, transparent);
+  }
+}
+
+/* Compact layouts shrink the segments and show icons instead of labels; a
+ * narrow viewport applies the same metrics to the desktop heading control. */
 .c-mobile-menu__custom .c-directory-scope,
 .c-directory-scope--compact {
   --scope-control-height: 2.5rem;
   --scope-control-inset: 0.25rem;
+  --scope-control-option-gap: 0.25rem;
+  --scope-control-option-padding: 0 0.25rem;
+  --scope-control-option-icon: 1rem;
+  --scope-control-hint-gap: 0.25rem;
+  --scope-control-sub-padding: 0 0.25rem;
+  --scope-control-sub-font-size: 0.5625rem;
   width: 100%;
-}
-
-.c-mobile-menu__custom .c-directory-scope [data-slot='toggle-group-item'],
-.c-directory-scope--compact [data-slot='toggle-group-item'] {
-  gap: 0.25rem;
-  padding: 0 0.25rem;
 }
 
 @media (width <= 40rem) {
   .c-directory-scope {
     --scope-control-height: 2.5rem;
     --scope-control-inset: 0.25rem;
+    --scope-control-option-gap: 0.25rem;
+    --scope-control-option-padding: 0 0.25rem;
+    --scope-control-option-icon: 1rem;
+    --scope-control-hint-gap: 0.25rem;
+    --scope-control-sub-padding: 0 0.25rem;
+    --scope-control-sub-font-size: 0.5625rem;
     width: 100%;
-  }
-
-  .c-directory-scope [data-slot='toggle-group-item'] {
-    gap: 0.25rem;
-    padding: 0 0.25rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .c-directory-scope::before,
-  .c-directory-scope [data-slot='toggle-group-item'],
-  .c-directory-scope [data-slot='toggle-group-item'] svg {
+  .c-directory-scope__cell::after,
+  .c-directory-scope__option,
+  .c-directory-scope__option svg,
+  .c-directory-scope__sub-option,
+  .c-directory-scope__hint,
+  .c-directory-scope__hint > *,
+  .c-directory-scope__sub {
     transition: none;
   }
 
-  .c-directory-scope [data-slot='toggle-group-item']:is(:hover, :active, [data-state]):not(:disabled) svg {
+  .c-directory-scope__option:is(:hover, :active, [aria-checked='true']):not(:disabled) svg {
     transform: none;
   }
 }
