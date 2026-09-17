@@ -7,7 +7,7 @@ import type {
   ListWorkshopPublishersQueryV1,
 } from '@/modules/identity/domain';
 import { shouldWithdrawWorkshopData } from '@/modules/client-data';
-import { useCursorPages } from '@/modules/shell/ui';
+import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherList } from '../publisher-list';

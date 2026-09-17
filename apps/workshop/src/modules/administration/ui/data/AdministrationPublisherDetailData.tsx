@@ -9,7 +9,7 @@ import {
   shouldWithdrawWorkshopData,
   workshopDataInvalidations,
 } from '@/modules/client-data';
-import { useCursorPages } from '@/modules/shell/ui';
+import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherDetail } from '../publisher-detail';

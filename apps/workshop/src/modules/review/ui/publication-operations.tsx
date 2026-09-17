@@ -6,7 +6,7 @@ import type {
   WorkshopPublicationOperationsData,
 } from '@/modules/publication/domain/browser-transport';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
-import { WorkshopListPager } from '@/modules/shell/ui';
+import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import {

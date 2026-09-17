@@ -10,7 +10,7 @@ import {
 import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@/modules/moderation/domain';
-import { useCursorPages } from '@/modules/shell/ui';
+import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PackageGovernance } from '../package-governance';

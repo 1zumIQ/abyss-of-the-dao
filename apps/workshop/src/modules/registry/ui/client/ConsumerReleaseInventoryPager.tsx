@@ -1,6 +1,6 @@
 'use client';
 
-import { WorkshopListPager } from '@/modules/shell/ui';
+import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
 
 export function ConsumerReleaseInventoryPager({
   currentEnd,

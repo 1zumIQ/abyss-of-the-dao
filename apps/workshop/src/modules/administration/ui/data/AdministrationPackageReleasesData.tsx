@@ -12,7 +12,7 @@ import {
 import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
 } from '@/modules/moderation/domain';
-import { useCursorPages } from '@/modules/shell/ui';
+import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { ReleaseGovernance } from '../release-governance';

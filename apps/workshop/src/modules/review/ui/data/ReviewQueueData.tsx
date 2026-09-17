@@ -10,7 +10,7 @@ import type {
 import {
   shouldWithdrawWorkshopData,
 } from '@/modules/client-data';
-import { useCursorPages } from '@/modules/shell/ui';
+import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import { ReviewQueue } from '@/modules/review/ui/review-queue';
