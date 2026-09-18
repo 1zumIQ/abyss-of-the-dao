@@ -1,73 +1,57 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DirectoryGridGeometry } from './directory-grid-geometry';
 import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
 
-/** 1440px 宽、5 列的桌面容器(masonry.css 默认 `--directory-card-min: 15rem`、gap 12px)。 */
-function desktopGeometry(): DirectoryGridGeometry {
-  return { columns: 5, columnWidth: 276, gap: 12, textHeight: 128 };
-}
+/** 1440px 宽、5 列:最矮的一档预览(4:3 横图,276.2px 宽)约 251px 高。 */
+const DESKTOP = { columns: 5, minTileHeightPx: 251 };
 
 describe('directory skeleton tiles', () => {
-  it('covers the first screen with whole rows plus one band of margin', () => {
-    // 行高 = 276 × 2:3 + 128 = 542;900px 要 2 行,加一条余量 = 3 行 × 5 列。
+  it('counts rows against the shortest tile so the first screen is covered', () => {
+    // 674px 首屏(900 高、骨架顶端 226)÷ 251 = 2.7 → 3 行,加一条余量 = 4 行 × 5 列。
     expect(resolveDirectorySkeletonTiles({
-      geometry: desktopGeometry(),
-      firstScreenHeightPx: 900,
+      ...DESKTOP,
+      firstScreenHeightPx: 674,
       itemCount: 120,
-    })).toBe(15);
+    })).toBe(20);
 
-    // 2400px 高:5 行 + 余量 = 6 行。
+    // 2174px 首屏:9 行 + 余量 = 10 行。
     expect(resolveDirectorySkeletonTiles({
-      geometry: desktopGeometry(),
-      firstScreenHeightPx: 2_400,
+      ...DESKTOP,
+      firstScreenHeightPx: 2_174,
       itemCount: 120,
-    })).toBe(30);
+    })).toBe(50);
   });
 
-  it('scales with the column count instead of a fixed tile budget', () => {
-    const narrow: DirectoryGridGeometry = { columns: 2, columnWidth: 190, gap: 10, textHeight: 128 };
-
-    // 移动端 390×844:行高 = 190 × 2:3 + 128 = 413;3 行 + 余量 = 4 行 × 2 列。
-    expect(resolveDirectorySkeletonTiles({
-      geometry: narrow,
-      firstScreenHeightPx: 844,
-      itemCount: 120,
-    })).toBe(8);
-  });
-
-  it('covers the first screen for every viewport it is given', () => {
-    const geometry = desktopGeometry();
-    const rowHeight = geometry.columnWidth * 1.5 + geometry.textHeight;
-
-    for (const firstScreenHeightPx of [320, 640, 844, 900, 1_080, 1_440, 2_400]) {
+  it('covers the first screen with whole rows for every viewport it is given', () => {
+    for (const firstScreenHeightPx of [320, 640, 844, 900, 1_080, 1_440, 2_174, 3_524]) {
       const tiles = resolveDirectorySkeletonTiles({
-        geometry,
+        ...DESKTOP,
         firstScreenHeightPx,
         itemCount: 1_000,
       });
-      const coveredHeight = Math.ceil(tiles / geometry.columns) * rowHeight;
+      // 每一行至少和除数的瓦片一样高,所以行数 × 除数就是覆盖高度的下界。
+      const coveredHeight = Math.ceil(tiles / DESKTOP.columns) * DESKTOP.minTileHeightPx;
       expect(coveredHeight, `first screen ${firstScreenHeightPx}px`).toBeGreaterThanOrEqual(firstScreenHeightPx);
     }
   });
 
   it('never sketches more cards than the directory holds', () => {
     expect(resolveDirectorySkeletonTiles({
-      geometry: desktopGeometry(),
-      firstScreenHeightPx: 2_400,
+      ...DESKTOP,
+      firstScreenHeightPx: 2_174,
       itemCount: 4,
     })).toBe(4);
 
     expect(resolveDirectorySkeletonTiles({
-      geometry: desktopGeometry(),
-      firstScreenHeightPx: 2_400,
+      ...DESKTOP,
+      firstScreenHeightPx: 2_174,
       itemCount: 0,
     })).toBe(0);
   });
 
   it('still produces one row when the first screen is not visible', () => {
     expect(resolveDirectorySkeletonTiles({
-      geometry: desktopGeometry(),
+      ...DESKTOP,
       firstScreenHeightPx: 0,
       itemCount: 120,
     })).toBe(5);

@@ -64,11 +64,15 @@ function useDirectorySkeletonTiles(
     const update = () => {
       const bounds = element.getBoundingClientRect();
       if (bounds.width <= 0) return;
+      const tileHeights = Array.from(element.children, (tile) => tile.getBoundingClientRect().height)
+        .filter((height) => height > 0);
+      if (tileHeights.length === 0) return;
       setTileCount(resolveDirectorySkeletonTiles({
-        geometry: readDirectoryGridGeometry(element, bounds.width),
+        columns: readDirectoryGridGeometry(element, bounds.width).columns,
         // 读者可能已经滚过骨架顶边,那时最多也只补满一屏。
         firstScreenHeightPx: window.innerHeight - Math.max(0, bounds.top),
         itemCount,
+        minTileHeightPx: Math.min(...tileHeights),
       }));
     };
 

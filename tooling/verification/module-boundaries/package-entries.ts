@@ -85,6 +85,9 @@ const sources: ExportSource[] = [
     importPrefix: '@daoyuan/ui',
     runtimeKind: (key, target) => {
       if (key === './markdown') return 'browser-safe';
+      // 这个入口自带 React hook(useGridReorderFlip),按路径判成 browser-safe 会与
+      // "browser-safe 不得 import react" 冲突;它只被客户端组件使用。
+      if (key === './live-grid-reflow') return 'client';
       if (target.includes('/src/components/')) return 'client';
       if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
       return 'browser-safe';

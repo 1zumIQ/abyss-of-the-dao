@@ -151,35 +151,38 @@ test('a filter change under the downloads ranking keeps the skeleton until the c
 /**
  * 骨架要预演读者看得见的那一屏:瓦片数由列数与首屏高度算出,而不是一个固定值,
  * 否则高视口下揭示会让首屏凭空长出一排卡片。瓦片数不模仿瀑布流的 overscan
- * (那是屏幕外的滚动缓冲),所以这里断言的是"铺满首屏"这个可观察性质。
+ * (那是屏幕外的滚动缓冲),所以这里断言的是"铺满首屏"这个可观察性质;目录条目比
+ * 首屏还少时骨架只铺满条目数(那是内容本身的高度),所以这里用未被筛选的完整目录。
  */
-test('the skeleton fills the first screen while the grid is hidden', async ({ page }) => {
-  const viewport = { width: 1440, height: 2_400 };
-  await page.setViewportSize(viewport);
-  await openDirectory(page);
-  await sampleClick(page, 'sort-downloads');
+for (const viewport of [{ width: 1440, height: 2_400 }, { width: 2160, height: 3_750 }]) {
+  test(`the skeleton fills the first screen while the grid is hidden at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openDirectory(page);
 
-  await page.getByRole('button', { name: 'filter-toggle', exact: true }).click();
-  await expect(page.getByRole('status')).toBeVisible();
+    // 下载量排序要等完整计数:遮罩在这里出现,目录仍是完整的一百多条。
+    await page.getByRole('button', { name: 'sort-downloads', exact: true }).click();
+    await expect(page.getByRole('status')).toBeVisible();
+    await expect(page.getByRole('region', { name: '公开内容', exact: true })).not.toBeVisible();
 
-  const covered = await page.evaluate(() => {
-    const tiles = document.querySelector('.c-directory-order__tiles');
-    if (!tiles) return null;
-    const bounds = tiles.getBoundingClientRect();
-    return {
-      count: tiles.children.length,
-      top: Math.round(bounds.top),
-      bottom: Math.round(bounds.bottom),
-      innerHeight: window.innerHeight,
-    };
+    const covered = await page.evaluate(() => {
+      const tiles = document.querySelector('.c-directory-order__tiles');
+      if (!tiles) return null;
+      const bounds = tiles.getBoundingClientRect();
+      return {
+        count: tiles.children.length,
+        top: Math.round(bounds.top),
+        bottom: Math.round(bounds.bottom),
+        innerHeight: window.innerHeight,
+      };
+    });
+    if (!covered) throw new Error('Skeleton tiles are unavailable');
+    expect(covered.count).toBeGreaterThan(0);
+    expect(
+      covered.bottom,
+      `skeleton covered ${covered.top}–${covered.bottom} of a ${covered.innerHeight}px screen`,
+    ).toBeGreaterThanOrEqual(covered.innerHeight);
+
+    await expect.poll(() => page.getByRole('article').count()).toBeGreaterThan(3);
+    await expect(page.getByRole('status')).toHaveCount(0);
   });
-  if (!covered) throw new Error('Skeleton tiles are unavailable');
-  expect(covered.count).toBeGreaterThan(0);
-  expect(
-    covered.bottom,
-    `skeleton covered ${covered.top}–${covered.bottom} of a ${covered.innerHeight}px screen`,
-  ).toBeGreaterThanOrEqual(covered.innerHeight);
-
-  await expect.poll(() => page.getByRole('article').count()).toBeGreaterThan(3);
-  await expect(page.getByRole('status')).toHaveCount(0);
-});
+}
