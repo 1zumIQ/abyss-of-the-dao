@@ -2,6 +2,7 @@ import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
 } from '@daoyuan/catalog/applause/protocol';
+import { createEmbedRandomId } from '@/modules/catalog/embed';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
@@ -81,7 +82,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       return ['aria-label', 'character-id', 'disabled', 'version'];
     }
 
-    readonly ownerId = createId(12);
+    readonly ownerId = createEmbedRandomId(window, 12);
     revision = 0;
     private config?: ApplauseElementConfig;
     private connected = false;
@@ -465,13 +466,4 @@ export function findApplauseScriptAppOrigin(): string | undefined {
       'script[data-daoyuan-applause-surface][data-app-origin]',
     )?.getAttribute('data-app-origin')
     ?? undefined;
-}
-
-function createId(bytesLength: number): string {
-  const bytes = new Uint8Array(bytesLength);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  }
-  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2).padEnd(16, '0')}`;
 }

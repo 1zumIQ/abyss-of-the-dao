@@ -21,7 +21,7 @@ import {
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
 import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
-import { getHostThemeObserver } from '@/modules/catalog/embed';
+import { createEmbedRandomId, getHostThemeObserver } from '@/modules/catalog/embed';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
@@ -139,7 +139,7 @@ export function getApplauseSurfaceRuntime(
 }
 
 class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
-  readonly channelId = createId(16);
+  readonly channelId = createEmbedRandomId(window, 16);
   private readonly elements = new Set<DaoyuanApplauseElementPort>();
   private readonly observedWindows = new Map<Window, number>();
   private readonly observedWindowsByElement = new Map<DaoyuanApplauseElementPort, Window[]>();
@@ -731,15 +731,6 @@ function supportsTopLayer(surfaceWindow: Window): boolean {
   }).HTMLElement;
   return typeof elementConstructor?.prototype.showPopover === 'function'
     && typeof elementConstructor.prototype.hidePopover === 'function';
-}
-
-function createId(bytesLength: number): string {
-  const bytes = new Uint8Array(bytesLength);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  }
-  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2).padEnd(16, '0')}`;
 }
 
 function now(): number {

@@ -8,6 +8,7 @@ export {
   type AbortTimeoutSignal,
   type AbortTimeoutStrategy,
 } from './abort-timeout';
+export { createEmbedRandomId } from './random-id';
 export { getHostThemeObserver, resolveHostTheme, type HostThemeObserver } from './host-theme';
 export {
   EMBED_FRAME_DIAGNOSTICS_STYLES,
