@@ -7,6 +7,7 @@ import {
 } from '../domain/durable-state';
 import { WorkshopTavernHostError } from '../shared/diagnostics';
 import { postTavern, postTavernJson } from '../shared/persistence-http';
+import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
@@ -195,27 +196,39 @@ function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
   return context;
 }
 
+/**
+ * Missing interfaces are safe to name in user-facing notices; the capability
+ * identifier is the only actionable detail a Tavern screenshot can carry.
+ */
+function throwMissingHostApi(owner: 'SillyTavern' | 'JS-Slash-Runner', api: string): never {
+  throw new WorkshopBootstrapError(
+    'host-api-missing',
+    `${owner} capability is missing: ${api}`,
+    api,
+  );
+}
+
 function requireOwnerRuntimeCapabilities(
   sourceWindow: Window,
   characterRefresh?: WorkshopTavernCharacterRefresh,
 ): WorkshopTavernCharacterRefresh {
   const source = sourceWindow as Window & Record<string, unknown>;
   if (typeof source.fetch !== 'function') {
-    throw new TypeError('SillyTavern capability is missing: fetch');
+    throwMissingHostApi('SillyTavern', 'fetch');
   }
   const document = source.document;
   if (!isRecord(document) || typeof document.querySelector !== 'function') {
-    throw new TypeError('SillyTavern capability is missing: document.querySelector');
+    throwMissingHostApi('SillyTavern', 'document.querySelector');
   }
   const context = getSillyTavernContext(sourceWindow);
   for (const name of requiredOwnerContextFunctions) {
     if (typeof context[name] !== 'function') {
-      throw new TypeError(`SillyTavern capability is missing: ${name}`);
+      throwMissingHostApi('SillyTavern', name);
     }
   }
   const getOneCharacter = characterRefresh ?? context.getOneCharacter;
   if (typeof getOneCharacter !== 'function') {
-    throw new TypeError('SillyTavern capability is missing: getOneCharacter');
+    throwMissingHostApi('SillyTavern', 'getOneCharacter');
   }
   return (getOneCharacter as WorkshopTavernCharacterRefresh).bind(context);
 }
@@ -1686,7 +1699,7 @@ export function createWorkshopTavernOwnerBridge(
   for (const name of requiredOwnerFunctions) {
     const candidate = source[name];
     if (typeof candidate !== 'function') {
-      throw new TypeError(`JS-Slash-Runner capability is missing: ${name}`);
+      throwMissingHostApi('JS-Slash-Runner', name);
     }
     if ((requiredBridgeFunctions as readonly string[]).includes(name)) {
       bridge[name] = candidate.bind(sourceWindow);
@@ -1695,30 +1708,24 @@ export function createWorkshopTavernOwnerBridge(
 
   const eventOnCandidate = source.eventOn;
   if (typeof eventOnCandidate !== 'function') {
-    throw new TypeError('JS-Slash-Runner capability is missing: eventOn');
+    throwMissingHostApi('JS-Slash-Runner', 'eventOn');
   }
   const eventOn = eventOnCandidate as TavernEventOn;
   const eventRemoveListenerCandidate = source.eventRemoveListener;
   if (typeof eventRemoveListenerCandidate !== 'function') {
-    throw new TypeError(
-      'JS-Slash-Runner capability is missing: eventRemoveListener',
-    );
+    throwMissingHostApi('JS-Slash-Runner', 'eventRemoveListener');
   }
   const eventRemoveListener = eventRemoveListenerCandidate as TavernEventRemoveListener;
   const createOrReplaceWorldbookCandidate = source.createOrReplaceWorldbook;
   if (typeof createOrReplaceWorldbookCandidate !== 'function') {
-    throw new TypeError(
-      'JS-Slash-Runner capability is missing: createOrReplaceWorldbook',
-    );
+    throwMissingHostApi('JS-Slash-Runner', 'createOrReplaceWorldbook');
   }
   const createOrReplaceWorldbook = createOrReplaceWorldbookCandidate as (
     ...args: unknown[]
   ) => unknown;
   const builtin = source.builtin;
   if (!isRecord(builtin) || typeof builtin.saveSettings !== 'function') {
-    throw new TypeError(
-      'JS-Slash-Runner capability is missing: builtin.saveSettings',
-    );
+    throwMissingHostApi('JS-Slash-Runner', 'builtin.saveSettings');
   }
   const saveSettings = builtin.saveSettings.bind(builtin) as TavernSettingsWriter;
   const persistedWorldbooks = createPersistedWorldbookStore(sourceWindow);

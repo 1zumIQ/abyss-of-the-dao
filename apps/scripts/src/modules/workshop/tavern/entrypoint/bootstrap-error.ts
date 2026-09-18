@@ -2,7 +2,11 @@ import { brandWorkshopTavernFailure } from '../runtime/contracts';
 
 /** Local bootstrap diagnostics; never persisted or sent across the bridge. */
 export class WorkshopBootstrapError extends Error {
-  constructor(readonly reason: WorkshopBootstrapFailureReason, message: string) {
+  constructor(
+    readonly reason: WorkshopBootstrapFailureReason,
+    message: string,
+    readonly capability?: string,
+  ) {
     super(message);
     this.name = 'WorkshopBootstrapError';
     brandWorkshopTavernFailure(this, reason);
@@ -10,7 +14,7 @@ export class WorkshopBootstrapError extends Error {
 }
 
 export type WorkshopBootstrapFailureReason =
-  | 'helper-api-missing' | 'host-unavailable' | 'context-unavailable'
+  | 'helper-api-missing' | 'host-api-missing' | 'host-unavailable' | 'context-unavailable'
   | 'character-refresh-unavailable' | 'character-refresh-timeout'
   | 'controller-timeout' | 'public-api-conflict' | 'public-api-publication-failed'
   | 'button-api-missing' | 'slash-command-unavailable' | 'slash-command-registration-failed';
