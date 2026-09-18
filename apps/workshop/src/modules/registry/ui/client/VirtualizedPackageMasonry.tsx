@@ -74,6 +74,9 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const [metrics, setMetrics] = useState<MasonryMetrics>({
     columns: 1, columnWidth: 280, gap: 12, scrollMargin: 0, textHeight: 128,
   });
+  // 网格是否有真实盒子。被揭示遮罩隐藏时读数是零,此时必须让虚拟化停用:零尺寸下
+  // TanStack 的窗口会塌成全量,整份列表都会被挂载(实测 120 项 620px 画布)。
+  const [measurable, setMeasurable] = useState(false);
 
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
@@ -82,7 +85,11 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
       const style = getComputedStyle(grid);
       const gap = Number.parseFloat(style.columnGap) || 12;
       const width = grid.getBoundingClientRect().width;
-      if (width <= 0) return;
+      if (width <= 0) {
+        setMeasurable(false);
+        return;
+      }
+      setMeasurable(true);
       const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const minimumWidth = (Number.parseFloat(style.getPropertyValue('--directory-card-min')) || 15) * rootFontSize;
       const fixedColumns = Number.parseInt(style.getPropertyValue('--directory-columns'), 10);
@@ -142,6 +149,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   ), [items.length, reflowing]);
 
   const { isActive, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
+    enabled: measurable,
     count: items.length,
     lanes: metrics.columns,
     laneAssignmentMode: 'measured',
@@ -218,9 +226,13 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     // 得到从零放大的闪动。
     const usable = previous !== null
       && Array.from(previous.values()).some((frame) => frame.width > 0 && frame.height > 0);
+    // 网格没有盒子时(揭示遮罩期间)不补间:没人看得见,而且从隐藏状态读到的是零尺寸。
+    // 这里读实时盒子而不是 measurable 状态,后者要等下一次 ResizeObserver 才更新,
+    // 会漏掉"隐藏与重排落在同一提交"的那一次。
     // 侧栏列宽变化由 observeGridResize 的 FLIP 负责,它在 RO 回调里同步置位
     // `reflowing`(早于度量提交),因此这里不会再同时驱动同一批元素。
-    if (reordered && usable && !reflowing) {
+    const visible = grid.getBoundingClientRect().width > 0;
+    if (reordered && usable && visible && !reflowing) {
       const cards = Array.from(grid.querySelectorAll<HTMLElement>('article'));
       // 只认 CSS 入场动画(揭示的 c-pub-rise):悬停过渡与本地 FLIP 由 animateGridFrames
       // 自己重定向,不该拦住这次重排。jsdom 没有 getAnimations,取不到就当作没有动画。

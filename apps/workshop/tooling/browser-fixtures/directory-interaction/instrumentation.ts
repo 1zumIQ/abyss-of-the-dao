@@ -2,8 +2,10 @@ export type SampleFrame = Readonly<{
   /** Milliseconds since the sample started. */
   time: number;
   scrollY: number;
-  /** 作用在瀑布流卡片包装节点上的动画数(重排 FLIP 与入场淡入)。 */
+  /** 作用在瀑布流包装节点上的 WAAPI 动画(重排 FLIP 与入场淡入)。 */
   itemAnimations: number;
+  /** 作用在卡片根上的 CSS 动画(揭示的 c-pub-rise)。 */
+  cardAnimations: number;
   /** Position of every mounted card, keyed by its view-transition name. */
   cards: readonly Readonly<{ key: string; x: number; y: number; width: number; height: number }>[];
 }>;
@@ -103,13 +105,22 @@ export function beginSample(label: string): void {
   window.__directorySample = null;
   const sample = () => {
     const time = performance.now() - start;
+    const animations = document.getAnimations();
+    const targetOf = (animation: Animation) => (
+      animation.effect instanceof KeyframeEffect ? animation.effect.target : null
+    );
     frames.push({
       time,
       scrollY: window.scrollY,
-      itemAnimations: document.getAnimations().filter((animation) => {
-        const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+      itemAnimations: animations.filter((animation) => {
+        const target = targetOf(animation);
         return target instanceof Element && target.classList.contains('c-directory-masonry__item');
       }).length,
+      cardAnimations: animations.filter((animation) => (
+        targetOf(animation) instanceof HTMLElement
+        && (targetOf(animation) as HTMLElement).tagName === 'ARTICLE'
+        && 'animationName' in animation
+      )).length,
       cards: readCards(),
     });
     if (time < SAMPLE_DURATION_MS) {
