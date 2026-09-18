@@ -59,6 +59,10 @@ const notices: Record<WorkshopRuntimeAdmissionReason | WorkshopBootstrapFailureR
     title: '酒馆助手接口不可用',
     message: '酒馆助手未提供创意工坊需要的共享接口。请确认酒馆助手已启用、版本支持当前创意工坊，并通过酒馆助手运行此脚本。',
   },
+  'host-api-missing': {
+    title: '酒馆接口不完整',
+    message: '当前酒馆缺少创意工坊需要的「{capability}」接口。请将酒馆助手更新到受支持的版本；若更新后仍出现，请检查酒馆本体版本是否兼容。保存内容并刷新整个酒馆页面重试。',
+  },
   'host-unavailable': {
     title: '无法连接酒馆页面',
     message: '创意工坊无法访问所在的酒馆页面。请在酒馆助手中运行脚本，并确认酒馆主页面已加载完成。',
@@ -105,10 +109,17 @@ const notices: Record<WorkshopRuntimeAdmissionReason | WorkshopBootstrapFailureR
   },
 };
 
+const CAPABILITY_PLACEHOLDER = '{capability}';
 const noticesByReason = new Map(Object.entries(notices));
 
 function describeWorkshopBootstrapFailure(failure: unknown): FailureNotice {
   const reason = readWorkshopTavernFailureReason(failure);
-  return (typeof reason === 'string' ? noticesByReason.get(reason) : undefined)
+  const notice = (typeof reason === 'string' ? noticesByReason.get(reason) : undefined)
     ?? notices.unknown;
+  if (!notice.message.includes(CAPABILITY_PLACEHOLDER)) return notice;
+  const capability = typeof failure === 'object' && failure !== null
+    ? (failure as { capability?: unknown }).capability
+    : undefined;
+  const name = typeof capability === 'string' && capability !== '' ? capability : '未知';
+  return { ...notice, message: notice.message.replace(CAPABILITY_PLACEHOLDER, () => name) };
 }

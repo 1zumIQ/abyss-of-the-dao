@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
+import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 
 function withRequiredOwnerCapabilities(
@@ -56,6 +57,15 @@ function setCharacterEditorJsonData(value: string): void {
   field.id = 'character_json_data';
   field.value = value;
   document.body.replaceChildren(field);
+}
+
+function bridgeConstructionFailure(source: Window): unknown {
+  try {
+    createWorkshopTavernOwnerBridge(source);
+  } catch (error) {
+    return error;
+  }
+  return undefined;
 }
 
 function persistedTavernSettings(
@@ -175,6 +185,47 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern lifecycle bridge', () => {
+  it('classifies missing host interfaces with their names instead of unknown errors', () => {
+    const source = {
+      fetch: vi.fn(),
+      eventOn: vi.fn(),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      setCurrentCharLorebooks: vi.fn(),
+      eventRemoveListener: vi.fn(),
+      builtin: { saveSettings: vi.fn() },
+      SillyTavern: {
+        getContext: () => ({ getRequestHeaders: () => ({}) }),
+      },
+    } as unknown as Window;
+
+    const missingRunnerApi = bridgeConstructionFailure(
+      withRequiredOwnerCapabilities(source),
+    );
+    expect(missingRunnerApi).toBeInstanceOf(WorkshopBootstrapError);
+    expect(missingRunnerApi).toMatchObject({
+      reason: 'host-api-missing',
+      capability: 'createOrReplaceWorldbook',
+    });
+
+    const missingContextApi = bridgeConstructionFailure({
+      ...source,
+      document,
+      SillyTavern: {
+        getContext: () => ({
+          getRequestHeaders: () => ({}),
+          getOneCharacter: vi.fn(),
+          reloadCurrentChat: vi.fn(),
+        }),
+      },
+    } as unknown as Window);
+    expect(missingContextApi).toMatchObject({
+      reason: 'host-api-missing',
+      capability: 'selectCharacterById',
+    });
+  });
+
   it('exposes narrow lifecycle operations with durable binding confirmation', async () => {
     const listener = vi.fn();
     const eventOn = vi.fn();

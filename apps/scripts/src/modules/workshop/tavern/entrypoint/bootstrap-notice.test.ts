@@ -50,6 +50,7 @@ describe('Workshop bootstrap failure notice', () => {
 
   it.each([
     ['helper-api-missing', '酒馆助手'],
+    ['host-api-missing', '酒馆助手'],
     ['host-unavailable', '酒馆助手中运行'],
     ['context-unavailable', '上下文'],
     ['character-refresh-unavailable', '角色刷新'],
@@ -69,6 +70,23 @@ describe('Workshop bootstrap failure notice', () => {
   it('does not infer a known diagnosis from an arbitrary error message', () => {
     const [, title] = notice(new Error('JS-Slash-Runner initializeGlobal is unavailable'));
     expect(title).toContain('启动异常');
+  });
+
+  it('names the missing interface and its restore path for capability failures', () => {
+    const [message, title] = notice(new WorkshopBootstrapError(
+      'host-api-missing',
+      'JS-Slash-Runner capability is missing: getCurrentCharacterId',
+      'getCurrentCharacterId',
+    ));
+    expect(title).toContain('接口不完整');
+    expect(message).toContain('getCurrentCharacterId');
+    expect(message).toContain('酒馆助手');
+    expect(message).toContain('[DaoYuan Workshop]');
+  });
+
+  it('renders a capability failure without the template placeholder when the name is absent', () => {
+    const [message] = notice(new WorkshopBootstrapError('host-api-missing', 'capability is missing'));
+    expect(message).not.toContain('{capability}');
   });
 
   it('recognizes a foreign realm copy of the classified errors through the reason brand', () => {
