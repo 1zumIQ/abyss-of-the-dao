@@ -2789,6 +2789,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/ui/client/ConsumerPackageDirectory.tsx',
+        importPath:
+          '@/modules/registry/ui/client/ConsumerPackageDirectory',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/ui/client/ConsumerExactReleasePage.tsx',
         importPath:
           '@/modules/registry/ui/client/ConsumerExactReleasePage',
