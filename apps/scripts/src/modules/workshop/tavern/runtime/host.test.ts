@@ -1283,6 +1283,7 @@ describe('Workshop Tavern parent host', () => {
       expect(modal.textContent).toContain('运行时能力');
       expect(modal.textContent).toContain('浏览器');
       expect(modal.textContent).toContain(window.navigator.userAgent);
+      expect(modal.textContent).toMatch(/运行时能力\s*(全部可用|缺少 )/u);
       const statusFrame = modal.querySelector<HTMLIFrameElement>(
         'iframe[title="DaoYuan 服务状态"]',
       );

@@ -43,6 +43,8 @@ describe('embed browser capabilities', () => {
       structuredClone: false,
     });
     expect(readEmbedCapabilities(undefined)).toEqual(bare);
+    expect(readEmbedCapabilities(createWindow({ document: {} })).moduleScript)
+      .toBe(false);
   });
 
   it('reads module-script support from the given window document', () => {

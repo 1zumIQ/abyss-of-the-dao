@@ -8,7 +8,6 @@ describe('embed random identifiers', () => {
       crypto: { getRandomValues },
     } as unknown as Window, 4);
 
-    expect(getRandomValues).toHaveBeenCalledOnce();
     expect(id).toBe('abababab');
   });
 

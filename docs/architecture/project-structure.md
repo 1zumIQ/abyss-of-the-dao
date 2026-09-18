@@ -351,7 +351,7 @@ loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod`
 降级。浏览器能力事实的唯一共享来源是 `apps/scripts/src/modules/catalog/embed`（`capabilities.ts`
 的 `readEmbedCapabilities`，及其上层的 `abort-timeout.ts`、`random-id.ts` 降级原语）；它只回答
 “这个引擎有什么”，各脚本自己的需求集与缺失后的行为（分类通知、静默降级或回退）仍由各脚本在
-自己模块内决定。探测结果只用于诊断自证：Term Widget 的 `[运行时能力]` 区块、Workshop 失败恢复卡
+自己模块内决定，需求集内的局部判定（如 Applause 的顶层 popover 支持）也留在各自模块。探测结果只用于诊断自证：Term Widget 的 `[运行时能力]` 区块、Workshop 失败恢复卡
 的运行时能力与浏览器字段，都必须能在截图里直接定级，不上传、不当作鉴权或兼容性事实来源。
 
 Term Widget 先从静态 Wiki TermIndex 安装现有单一 matcher / streaming controller / MutationObserver，
