@@ -1,13 +1,55 @@
 ---
 feature: scripts-browser-capability-diagnostics
-status: in-progress
+status: delivered
 updated: 2026-09-18
 branch: compose/scripts-browser-capabilities
+commits: 20b92cf362920af2b3483750425cf05462430065..db7fff255
 ---
 
 # Scripts Browser Capability Diagnostics
 
 ## Report
+
+**What was built** — 三个 Scripts 交付面的浏览器能力处理收敛到同一条基线与同一个事实来源。引擎基线记录为
+**Chrome/Edge 111+、Firefox 111+、Safari 16.4+**（即 iframe 内 Next 构建 app 的官方支持面，
+`project-structure.md` Scripts 章节 + tavern 集成文档指针），因此 `structuredClone`、
+`signal.reason`、`AbortSignal.timeout`、`PointerEvent`、Custom Elements/Shadow DOM/MutationObserver
+都在基线之内，不为它们新增 gate 或降级。共享落点是既有公开叶 `apps/scripts/src/modules/catalog/embed`：
+新增 `capabilities.ts`（`readEmbedCapabilities`，13 项布尔事实，只回答“引擎有什么”）、`random-id.ts`
+（`createEmbedRandomId`，crypto → 时间/随机兜底），并把 `abort-timeout.ts` 从 Term Widget 移入，
+`inspectAbortTimeoutCapabilities` 由纯函数 `resolveAbortTimeoutStrategy(capabilities)` 取代以消除重复探测。
+
+各脚本保持自己的需求集与策略：Term Widget 的 fail-closed gate、`[运行时能力]` 文本与三级超时策略
+逐字不变，只改为消费共享探测；Applause 的两处重复 `createId` 收敛为共享降级原语（`Math.random`
+兜底保留），缺 `customElements` 仍静默 return，PointerEvent 不加回退（Chrome 55/Safari 13，低于任何
+候选基线）；Workshop 只做诊断自证——最终失败恢复卡新增 `运行时能力`（缺失清单或「全部可用」）与
+`浏览器`（UA）两个字段，连接中/成功/重新加载态不显示，`cloneHostValue` 区分“浏览器缺
+`structuredClone`”与“宿主值不可克隆”，p-map 调用点注明其 signal 契约依赖 `signal.reason`。
+
+**Verification** — 聚焦 `vitest run`（catalog/embed、catalog/terms、catalog/applause、workshop/tavern）全绿；
+`pnpm --filter @daoyuan/scripts test:unit` 70 文件 966 测试通过；Scripts `typecheck`/`lint`、Workshop
+`typecheck` 通过；`pnpm validate:module-boundaries` 4062 个 production source 通过；
+`pnpm --filter @daoyuan/scripts build:script` 通过且 prod controller 产物含新字段与能力名；浏览器验收
+`playwright test -c workshop-runtime.playwright.config.ts`（chromium/webkit）40/40 通过；失败恢复卡在
+真实 Chromium 440×900 下渲染出全部五个字段、UA 正常换行、卡片无横向溢出（临时 spec 用后删除）。
+红绿证据：卡片字段测试在旧 `host.ts` 上失败、`cloneHostValue` 测试在旧消息上失败后才转绿。
+独立审查（含复杂度合理性审计）对规格符合性、正确性、代码库一致性均无 critical/major，复杂度判定
+reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw、卡片断言取值格式、文档“唯一来源”
+措辞限定、移除 mock 编排式断言与局部变量遮蔽），处理后重跑聚焦与全量脚本测试、typecheck、lint 与边界校验。
+
+**Journey log**
+
+1. 基线证据来自 iframe 内 app 的实际依赖：Next 16.3.3 的官方支持面文档（Chrome 111+/Safari 16.4+），
+   而不是脚本 esbuild `target: es2022`——后者只是语法下限，把它当兼容基线会要求为
+   `structuredClone`/`signal.reason` 造无人验证的降级。
+2. 用户表中“applause PointerEvent 无回退”一项经核对不是缺口：PointerEvent 是 Chrome 55/Safari 13，
+   低于所有候选基线，为它写 touch/mouse 手势回退属于超出基线的复杂度，本次明确不做。
+3. 共享与本地按“事实 vs 策略”切分：探测与降级原语进叶子，需求集与缺失行为留在各脚本；Workshop 的
+   `randomToken` 因此**没有**改用带 `Math.random` 兜底的 ID 原语，安全相关令牌继续 fail-closed。
+4. 验收发现控制器产物入口是 `installWorkshopTavernController`（不是 host installer），临时视觉 fixture
+   据此改成调用入口函数，才渲染出真实恢复卡。
+5. 审查指出 `readEmbedCapabilities` 对 `{document: {}}` 这类窗口形状对象仍会抛错；改为
+   `typeof document?.createElement === 'function'` 守卫，让 JSDoc 的 never-throw 契约诚实成立。
 
 ## [S1] Problem
 
@@ -40,8 +82,8 @@ branch: compose/scripts-browser-capabilities
 
 ## Tasks
 
-- [ ] T1: 共享能力探测与 abort 降级原语迁入 `catalog.embed` — acceptance: `readEmbedCapabilities` / `resolveAbortTimeoutStrategy` / `createAbortTimeoutSignal` 经 `@/modules/catalog/embed` 导出，term widget 全部改为消费它且 features 字段、诊断文本、fail-closed 结论、超时策略不变，既有 abort-timeout/runtime/preview-diagnostics 测试通过 (covers: S2.1)
-- [ ] T2: applause 能力守卫去重 — acceptance: 两处 `createId` 的 crypto 判定收敛为共享探测事实并保留 `Math.random` 兜底，PointerEvent 与 customElements 语义不变，applause 测试通过 (covers: S2.2; depends: T1)
-- [ ] T3: workshop 诊断自证与消息修正 — acceptance: 最终失败恢复卡显示 `运行时能力`（缺失清单或「全部可用」）与 `浏览器`（UA），其它状态不显示；`cloneHostValue` 缺 `structuredClone` 时给出诚实消息且不改变宿主值不可克隆语义；p-map 调用点注释注明 signal 契约 (covers: S2.2; depends: T1)
-- [ ] T4: 记录引擎基线与探测约定 — acceptance: `docs/architecture/project-structure.md` 的 Scripts 章节记录引擎基线与"探测只用于诊断、需求集与策略各脚本自持"的约定，tavern 集成文档给出指针 (covers: S2.1)
-- [ ] T5: 验证与独立审查 — acceptance: 聚焦 vitest、Scripts `test:unit`/typecheck/lint、`validate:module-boundaries`、`build:script`、浏览器验收（workshop-runtime acceptance 与失败恢复卡真实渲染）通过；独立审查含复杂度合理性审计且无 critical finding (covers: S2.1, S2.2, S3; depends: T1, T2, T3, T4)
+- [x] T1: 共享能力探测与 abort 降级原语迁入 `catalog.embed` — acceptance: `readEmbedCapabilities` / `resolveAbortTimeoutStrategy` / `createAbortTimeoutSignal` 经 `@/modules/catalog/embed` 导出，term widget 全部改为消费它且 features 字段、诊断文本、fail-closed 结论、超时策略不变，既有 abort-timeout/runtime/preview-diagnostics 测试通过 (covers: S2.1)
+- [x] T2: applause 能力守卫去重 — acceptance: 两处 `createId` 的 crypto 判定收敛为共享探测事实并保留 `Math.random` 兜底，PointerEvent 与 customElements 语义不变，applause 测试通过 (covers: S2.2; depends: T1)
+- [x] T3: workshop 诊断自证与消息修正 — acceptance: 最终失败恢复卡显示 `运行时能力`（缺失清单或「全部可用」）与 `浏览器`（UA），其它状态不显示；`cloneHostValue` 缺 `structuredClone` 时给出诚实消息且不改变宿主值不可克隆语义；p-map 调用点注释注明 signal 契约 (covers: S2.2; depends: T1)
+- [x] T4: 记录引擎基线与探测约定 — acceptance: `docs/architecture/project-structure.md` 的 Scripts 章节记录引擎基线与"探测只用于诊断、需求集与策略各脚本自持"的约定，tavern 集成文档给出指针 (covers: S2.1)
+- [x] T5: 验证与独立审查 — acceptance: 聚焦 vitest、Scripts `test:unit`/typecheck/lint、`validate:module-boundaries`、`build:script`、浏览器验收（workshop-runtime acceptance 与失败恢复卡真实渲染）通过；独立审查含复杂度合理性审计且无 critical finding (covers: S2.1, S2.2, S3; depends: T1, T2, T3, T4)
