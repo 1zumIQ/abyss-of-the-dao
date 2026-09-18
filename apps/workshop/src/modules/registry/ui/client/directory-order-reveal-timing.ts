@@ -14,12 +14,13 @@ const REVEAL_PROGRESS_MS = 280;
 const REVEAL_SETTLE_MARGIN_MS = 240;
 
 /**
- * 揭示窗口 = max(卡片错落上浮, 骨架淡出) + 余量;窗口结束后骨架卸载、
- * `--completing` 移除,后续的筛选与滚动重挂载不再回放入场。
+ * 揭示窗口 = max(卡片错落上浮, 骨架淡出, 进度线走满) + 余量;窗口结束后骨架
+ * 卸载、`--completing` 移除,后续的筛选与滚动重挂载不再回放入场。
  */
 export const REVEAL_WINDOW_MS = Math.max(
   REVEAL_STAGGER_CAP_MS + REVEAL_RISE_MS,
   REVEAL_SKELETON_EXIT_DELAY_MS + REVEAL_SKELETON_EXIT_MS,
+  REVEAL_PROGRESS_MS,
 ) + REVEAL_SETTLE_MARGIN_MS;
 
 /** 卡片错落延迟:按 index 递增、封顶。 */
