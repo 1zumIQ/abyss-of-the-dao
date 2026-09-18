@@ -31,6 +31,28 @@ type MasonryStyle = CSSProperties & {
   '--reveal-delay'?: string;
 };
 
+/**
+ * 重排的基准帧:正在播放的 FLIP 用它的目标帧而不是当前视觉位置。动画途中读到的
+ * 矩形是过渡态,把它当基准会让下一次重排先把卡片倒回中间位置。
+ */
+function captureSettledFrames(
+  grid: HTMLElement,
+  elements: Iterable<HTMLElement>,
+  motions: ReadonlyMap<HTMLElement, GridMotion>,
+): Map<string | HTMLElement, GridFrame> {
+  const origin = grid.getBoundingClientRect();
+  return new Map(Array.from(elements, (element) => {
+    const settled = motions.get(element)?.frame;
+    if (settled) return [element.style.viewTransitionName || element, settled];
+    const rect = element.getBoundingClientRect();
+    return [element.style.viewTransitionName || element, {
+      x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height,
+    }];
+  }));
+}
+
+const ITEM_ELEMENTS = '.c-directory-masonry__item';
+
 /** Variable-height cards occupy the shortest lane; only the visible window is mounted. */
 export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>({
   items,
@@ -164,16 +186,18 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   }), []);
 
   const entries = virtualizer.getVirtualItems();
+  const itemTargets = useCallback(() => entries.flatMap((entry) => {
+    const element = virtualizer.elementsCache.get(entry.key);
+    return element ? [{ element, width: metrics.columnWidth,
+      x: entry.lane * (metrics.columnWidth + metrics.gap), y: entry.start - metrics.scrollMargin }] : [];
+  }), [entries, metrics.columnWidth, metrics.gap, metrics.scrollMargin, virtualizer]);
+
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
     if (!reflowing || !grid) return;
-    animateGridFrames(grid, entries.flatMap((entry) => {
-      const element = virtualizer.elementsCache.get(entry.key);
-      return element ? [{ element, width: metrics.columnWidth,
-        x: entry.lane * (metrics.columnWidth + metrics.gap), y: entry.start - metrics.scrollMargin }] : [];
-    }), previousFrames.current, motions.current);
+    animateGridFrames(grid, itemTargets(), previousFrames.current, motions.current);
     previousFrames.current = null;
-  }, [entries, metrics, reflowing, virtualizer]);
+  }, [entries, itemTargets, reflowing]);
 
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
@@ -195,22 +219,28 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     reorderLayoutKey.current = layoutKey;
     // 顺序变化(切换排序或筛选)用一次 FLIP 把卡片从原位滑到新位;首帧(服务端顺序)
     // 与揭示窗口内都不参与——`c-pub-rise` 入场动画正持有这些卡片,两段动画叠加会打架。
-    if (reordered && previous && !relaidOut && !reflowing) {
+    // 只有仍然可用的基准才成画面:网格曾被隐藏时捕获到的是零尺寸帧,从那里补间会
+    // 得到从零放大的闪动。
+    const usable = previous !== null
+      && Array.from(previous.values()).some((frame) => frame.width > 0 && frame.height > 0);
+    if (reordered && usable && !relaidOut && !reflowing) {
       const cards = Array.from(grid.querySelectorAll<HTMLElement>('article'));
-      // jsdom 没有 getAnimations:取不到就当作没有动画,后续的 element.animate 同样有守卫。
+      // 只认 CSS 入场动画(揭示的 c-pub-rise):悬停过渡与本地 FLIP 由 animateGridFrames
+      // 自己重定向,不该拦住这次重排。jsdom 没有 getAnimations,取不到就当作没有动画。
       const animating = cards.some((card) => (
-        typeof card.getAnimations === 'function' && card.getAnimations().length > 0
+        typeof card.getAnimations === 'function'
+        && card.getAnimations().some((animation) => 'animationName' in animation)
       ));
       if (!animating && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-        animateGridFrames(grid, entries.flatMap((entry) => {
-          const element = virtualizer.elementsCache.get(entry.key);
-          return element ? [{ element, width: metrics.columnWidth,
-            x: entry.lane * (metrics.columnWidth + metrics.gap), y: entry.start - metrics.scrollMargin }] : [];
-        }), previous, motions.current);
+        animateGridFrames(grid, itemTargets(), previous, motions.current);
       }
     }
-    reorderFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>('[data-index]'));
-  }, [entries, metrics, virtualizer]);
+    reorderFrames.current = captureSettledFrames(
+      grid,
+      grid.querySelectorAll<HTMLElement>(ITEM_ELEMENTS),
+      motions.current,
+    );
+  }, [entries, itemTargets, items, metrics, reflowing, virtualizer]);
 
   const card = (item: Item) => (
     <MasonryPackageCard item={item}

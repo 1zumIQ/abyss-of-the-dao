@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { startStaticReactSpa, type StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
 
 type CardRect = { key: string; x: number; y: number; width: number; height: number };
-type Frame = { time: number; cards: CardRect[]; scrollY: number; animations: number; itemAnimations: number };
+type Frame = { time: number; cards: CardRect[]; scrollY: number; itemAnimations: number };
 type Sample = {
   label: string;
   frames: Frame[];
@@ -125,7 +125,7 @@ test('directory reorder animates the cards and stays within the interaction budg
     const start = performance.now();
     const sample = () => {
       const time = performance.now() - start;
-      frames.push({ time, scrollY: window.scrollY, animations: 0, itemAnimations: 0, cards: [] });
+      frames.push({ time, scrollY: window.scrollY, itemAnimations: 0, cards: [] });
       if (time < 900) requestAnimationFrame(sample);
       else {
         window.__directorySample = {

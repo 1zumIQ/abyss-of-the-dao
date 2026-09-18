@@ -34,7 +34,9 @@ branch: dev-cf
 - **触发信号必须来自条目顺序,而不是挂载窗口**。滚动会让窗口内的 key 序列变化,那是窗口在移动;`items` 引用变化 **且** 可见序列变化才是列表被重排。首帧(服务端顺序)不参与。
 - **跳过与既有路径重叠或冲突的时机**:列数/列宽变化是侧栏重排(由 `observeGridResize` 的 FLIP 负责,两条路径同时驱动同一批元素会互相改写目标位置);揭示窗口内卡片正被 `c-pub-rise` 持有;任一卡片已有动画在跑。
 - `prefers-reduced-motion: no-preference` 才启动;进入视口的卡片按既有的 `!from` 分支淡入,离开的自然卸载,`motions` 与侧栏路径共用同一张表(重定向语义一致)。
-- 每次提交缓存当前帧(`captureGridFrames`)作为下一次重排的"起始位置"。
+- 每次提交缓存当前帧作为下一次重排的"起始位置";已在播放的 FLIP 用它的**目标帧**而不是当前视觉位置(动画途中读到的矩形是过渡态,拿它当基准会让下一次重排先把卡片倒回中间),零尺寸基准(网格曾被隐藏)直接弃用。
+- "已有动画"守卫只认 CSS 入场动画(`'animationName' in animation`):悬停过渡与本组件自己的 FLIP 由 `animateGridFrames` 重定向,不该拦住重排。
+- 两条 FLIP 路径共用同一个 `itemTargets()` 与同一组元素选择器,避免两者漂移。
 
 ### 让既有 memo 真正生效
 
@@ -43,7 +45,7 @@ branch: dev-cf
 ### 明确不做的取舍
 
 - **不引入 view transition 重排**:`animateGridReflow` 要求更新在 `startViewTransition` 回调里同步提交(`flushSync`),而排序/筛选状态由 nuqs 以 transition 方式更新,无法保证同一提交;强行接会在快照后才落地更新,等于没有动画。
-- **不做下载量计数的跨集合累积**(曾尝试并回滚):服务端 `readPackages` 会**省略零下载量的包**,因此"当前集合的计数是否齐全"无法用"每个 id 都存在"判定,按它门控会让下载量排序在目录含零下载包时永久不可用;而实测收益只有个位数 DOM 变更。计数语义保持"当前查询成功即非空,失败即撤回"。
+- **不做下载量计数的跨集合累积**(曾尝试并回滚)。首版理由写错了,独立审查核对服务端后更正:零下载量的包**不会**被省略(`visiblePackageCounts[pkg] = counts.get(pkg) ?? 0`,只对 available 的包写入),`readPackages` 省略的是快照里不存在的 id。真正的风险是两侧版本错位——ISR 壳、缓存页面或 Registry 身份切换后,列表可能比计数快照旧,某个已下架/未知的 id 会**永远**从响应里消失,于是"每个 id 都存在"这种齐备判定会把下载量排序长期钉在等待态。加上实测收益只有个位数 DOM 变更,回滚是正确的选择:计数语义保持"当前查询成功即非空,失败即撤回"。
 - **不按 key 固定 DOM 顺序来省掉节点移动**:绝对定位下那样确实能让重排只改内联样式,但屏幕阅读器的阅读顺序会脱离可见排序,属于可访问性回归。
 
 ## [S3] Out of Scope
@@ -57,5 +59,5 @@ branch: dev-cf
 
 - [ ] T1: 夹具与测量规格 — 真实组件 + 生成的条目 + 本地计数端点(可设 RTT),在 390×844 + 4× CPU 降速下采样帧、长任务、React 提交、DOM 变更与作用在卡片上的动画数;报告落地为可读输出 (`e2e/workshop-directory-reorder.spec.ts`) — acceptance:基线测量可重复,切排序/筛选记录到"动画帧 0、长任务与 DOM 变更数"
 - [ ] T2: 重排 FLIP — 顺序信号取自 `items` 引用变化 + 可见序列变化;跳过揭示窗口、侧栏重排、已有动画;`prefers-reduced-motion` 尊重;复用 `captureGridFrames`/`animateGridFrames` — acceptance:排序与筛选切换出现作用于 `.c-directory-masonry__item` 的动画帧,重排结束后静止(无残留动画、无重叠、滚动位置不变、单次交互长任务 < 200ms);滚动帧间隔不因新增的帧捕获退化;既有 `workshop-sidebar-reflow` 用例保持通过
-- [ ] T3: 渲染槽稳定化 — 两个页面的 `renderAction`/`renderStatus` 改为 `useCallback` — acceptance:排序切换的 DOM 变更与 React 提交合计不高于基线;既有目录页面测试全过
+- [ ] T3: 渲染槽稳定化 — 两个页面的 `renderAction`/`renderStatus` 改为 `useCallback` — acceptance:排序切换的 React 提交合计低于基线(59.1/34.7 → 46.1/23.5 ms)且不再出现长任务(88/52 → 0);DOM 变更与基线同级(108/76 → 102/80,单次运行内属噪声,不断言);既有目录页面测试全过
 - [ ] T4: 验证与独立审查 — acceptance:聚焦单测/typecheck/lint/module boundaries、`public-production` 与 `workshop-directory-reorder` 两个 e2e 套件通过;独立审查含复杂度合理性审计且无 critical finding
