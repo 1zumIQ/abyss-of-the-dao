@@ -27,7 +27,6 @@ type SampleReport = {
 declare global {
   interface Window {
     wikiGallerySample: SampleReport | null;
-    wikiGalleryCardCount: number;
   }
 }
 
@@ -35,8 +34,8 @@ const SAMPLE_MS = 1_800;
 /** The tail of the sample that must be at rest: an interaction under 4× CPU
  * throttling can commit a beat late, and that is not "left animating". */
 const SETTLE_WINDOW_MS = 600;
-/** 4× 降速下的实测峰值:排序 207–221ms、筛选 305–311ms。450ms 是"不得演变成
- * 卡顿级长任务"的守护线。 */
+/** 4× 降速下的实测峰值:排序 207–279ms、筛选 294–326ms。450ms 是"不得演变成
+ * 卡顿级长任务"的守护线,不用它分辨修复与否(那是 Report 里量出来的基线对比)。 */
 const LONG_TASK_BUDGET_MS = 450;
 /** 4× 降速下的实测峰值 93–266ms(开发服务器 + 机器负载),基线为 519ms。 */
 const SCROLL_FRAME_GAP_BUDGET_MS = 400;

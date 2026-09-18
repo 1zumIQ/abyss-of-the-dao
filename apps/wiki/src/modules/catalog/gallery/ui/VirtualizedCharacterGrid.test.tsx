@@ -116,14 +116,18 @@ function installAnimationRecorder({ playing = false }: { playing?: boolean } = {
     else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 
+  const onCards = () => animations.filter((entry) => (
+    entry.target?.getAttribute('data-testid')?.startsWith('character-card-')
+  ));
+
   return {
     animations,
+    /** Reorder tweens only: the fade-in of a card entering the window is a
+     * different animation, and the two are asserted separately. */
     cardAnimations() {
-      return animations.filter((entry) => (
-        entry.duration === GRID_REFLOW_DURATION
-        && entry.target?.getAttribute('data-testid')?.startsWith('character-card-')
-      ));
+      return onCards().filter((entry) => entry.duration === GRID_REFLOW_DURATION);
     },
+    allCardAnimations: onCards,
   };
 }
 
@@ -686,9 +690,10 @@ describe('VirtualizedCharacterGrid', () => {
       recorder.animations.length = 0;
       view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
 
-      // 窗口确实换了(第 2 行进场),但条目数组没变,这不是重排。
+      // 窗口确实换了(第 2 行进场),但条目数组没变,这不是重排:连进场的淡入都
+      // 不该有,否则就是把滚动当成了重排。
       expect(screen.getByText('测试角色07')).toBeInTheDocument();
-      expect(recorder.cardAnimations()).toHaveLength(0);
+      expect(recorder.allCardAnimations()).toHaveLength(0);
     });
 
     it('skips the tween while the gallery is frozen behind a modal', async () => {
