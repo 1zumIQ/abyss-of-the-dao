@@ -8,15 +8,29 @@ import { useDocumentShuffleSeed } from '@daoyuan/ui/use-document-shuffle-seed';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
+import { usePackageDownloadCounts } from './use-package-download-counts';
 
 // seed 的 null → uint32 生命周期由 useSyncExternalStore 的快照契约决定,这里
 // 固定该边界,让测试能分别驱动「水合帧(pending)」与「seed 就绪后」两个状态。
 vi.mock('@daoyuan/ui/use-document-shuffle-seed', () => ({
   useDocumentShuffleSeed: vi.fn<() => number | null>(),
 }));
+// 下载量读取有三种状态(未就绪 / 就绪 / 失败),各自对应不同的阻断与恢复路径,
+// 因此在这里固定边界而不是依赖真实请求的结果。
+vi.mock('./use-package-download-counts', () => ({
+  usePackageDownloadCounts: vi.fn(),
+}));
 
 function mockSeed(seed: number | null) {
   vi.mocked(useDocumentShuffleSeed).mockReturnValue(seed);
+}
+
+function mockCounts(state: Readonly<{ ready?: number; failed?: boolean }> = {}) {
+  vi.mocked(usePackageDownloadCounts).mockReturnValue({
+    counts: state.ready === undefined ? null : new Map([[items[0].packageId, state.ready]]),
+    failed: state.failed ?? false,
+    retry: () => undefined,
+  });
 }
 
 const items: PublicPackageListItemV1[] = [{
@@ -57,35 +71,37 @@ async function renderDirectory(sort: 'random' | 'downloads') {
 describe('consumer package directory branch selection', () => {
   afterEach(() => {
     vi.mocked(useDocumentShuffleSeed).mockReset();
+    vi.mocked(usePackageDownloadCounts).mockReset();
   });
 
-  it('keeps the reveal branch (skeleton with hidden grid) pending regardless of sort', async () => {
+  it('keeps the loading skeleton (and hides the grid) on a downloads deep link, with the shell copy', async () => {
     mockSeed(null);
+    mockCounts();
     await renderDirectory('downloads');
 
-    // 下载量深链的水合帧与壳一致:骨架在,下载量等待文字不在,网格隐藏在 HTML 里。
+    // 水合帧与 ISR 壳一致:骨架在、网格隐藏在 HTML 里,通告文案不含排序相关的等待原因。
     expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
     expect(screen.queryByText('正在读取下载量…')).not.toBeInTheDocument();
-    expect(screen.queryByText('正在准备完整目录，可切换其他排序继续浏览。')).not.toBeInTheDocument();
     expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
   });
 
-  it('switches to the downloads wait state only after the order resolves', async () => {
+  it('keeps the skeleton with the download-counts reason while the counts load', async () => {
     mockSeed(0x0bad_c0de);
+    mockCounts();
     await renderDirectory('downloads');
 
-    // 纯客户端挂载(seed 已存在)没有骨架,直接进入下载量等待态。
-    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
-    const waitStatus = screen.queryByRole('status') ?? screen.queryByRole('alert');
-    expect(waitStatus).not.toBeNull();
+    // 阻断原因换成了读取下载量,但表达方式仍是同一段加载动画,网格继续隐藏。
+    expect(screen.getByText('正在读取下载量…')).toBeInTheDocument();
+    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
   });
 
-  it('drops the skeleton as soon as the order resolves on a downloads deep link', async () => {
-    mockSeed(null);
-    const view = await renderDirectory('downloads');
-    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
-
+  it('reveals the grid through the same animation once the counts arrive', async () => {
     mockSeed(0x0bad_c0de);
+    mockCounts();
+    const view = await renderDirectory('downloads');
+    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+
+    mockCounts({ ready: 12 });
     view.rerender(
       <ConsumerPackageDirectory
         items={items}
@@ -98,13 +114,25 @@ describe('consumer package directory branch selection', () => {
     );
     await flushPendingUpdates();
 
+    // 解除阻断走的是同一次揭示:网格可见,骨架转入退出状态(仍在 DOM、aria-hidden)。
+    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+  });
+
+  it('keeps a visible retry instead of the skeleton when the counts fail', async () => {
+    mockSeed(0x0bad_c0de);
+    mockCounts({ failed: true });
+    await renderDirectory('downloads');
+
+    // 失败不是加载态:仍然是可见的 alert 与重试入口,不套加载动画。
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByRole('button', { name: '重试下载量' })).toBeVisible();
     expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
-    const waitStatus = screen.queryByRole('status') ?? screen.queryByRole('alert');
-    expect(waitStatus).not.toBeNull();
   });
 
   it('keeps the reveal branch pending for the random default', async () => {
     mockSeed(null);
+    mockCounts({ ready: 12 });
     await renderDirectory('random');
 
     expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();

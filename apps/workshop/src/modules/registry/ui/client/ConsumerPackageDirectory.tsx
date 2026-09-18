@@ -70,11 +70,22 @@ export function ConsumerPackageDirectory<
   const sortedItems = useDirectorySortedItems(items, sort, downloadCounts);
   const orderPending = useDirectoryOrderPending();
   const downloadsSortPending = downloadCounts === null || collectionPending;
+  // 下载量排序需要完整目录的计数,读不到之前不能展示(缺项会被当成 0 参与排名)。
+  // 阻断与"随机序未就绪"是同一件事:展示顺序还不是最终顺序,因此复用同一个揭示
+  // ——网格保持挂载但在 hidden 下,骨架替代绘制,解除后再走一次揭示。失败是另一种
+  // 状态:它不是加载中,继续用可见的 alert + 重试替换网格。
+  const rankingPending = sort === 'downloads' && downloadsSortPending;
+  const displayPending = orderPending || (rankingPending && !countsFailed);
 
-  // 水合帧的内容分支必须与排序无关:ISR 壳按默认状态烘焙,任何 sort 相关的
-  // 分支选择(下载量等待态)都要等展示顺序就绪后再生效,否则深链会水合失配。
   const grid = (
-    <DirectoryOrderReveal orderPending={orderPending}>
+    <DirectoryOrderReveal
+      orderPending={displayPending}
+      // 水合帧的文案必须与 ISR 壳一致(壳只烘焙默认排序),所以排序相关的等待原因
+      // 只在展示顺序就绪后才换上;之前用通用的「正在整理目录内容」。
+      label={!orderPending && rankingPending
+        ? (collectionPending ? '正在准备完整目录，可切换其他排序继续浏览。' : '正在读取下载量…')
+        : undefined}
+    >
       <VirtualizedPackageGrid
         downloadCounts={downloadCounts}
         items={sortedItems}
@@ -99,10 +110,9 @@ export function ConsumerPackageDirectory<
         </p>
       </section>
     )
-    : !orderPending && sort === 'downloads' && downloadsSortPending
-      ? <div role={countsFailed ? 'alert' : 'status'} className="c-directory-load-status">
-          {countsFailed ? <>下载量读取失败。<button type="button" className="c-button c-button--outline" onClick={retryCounts}>重试下载量</button></>
-            : collectionPending ? '正在准备完整目录，可切换其他排序继续浏览。' : '正在读取下载量…'}
+    : rankingPending && countsFailed
+      ? <div role="alert" className="c-directory-load-status">
+          下载量读取失败。<button type="button" className="c-button c-button--outline" onClick={retryCounts}>重试下载量</button>
         </div>
       : grid;
 

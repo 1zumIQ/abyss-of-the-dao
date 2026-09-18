@@ -39,8 +39,9 @@ async function sampleClick(page: Page, name: string): Promise<SampleReport> {
   // wait it out instead of polling, so the measurement is not interleaved with reads.
   await page.waitForTimeout(1_900);
   const sample = await page.evaluate(() => window.__directorySample);
-  expect(sample?.label, `Sample for ${name} was not recorded`).toBe(name);
-  return sample!;
+  if (!sample) throw new Error(`Sample for ${name} was not recorded`);
+  expect(sample.label).toBe(name);
+  return sample;
 }
 
 function slowestFrameGap(frames: readonly SampleFrame[]): number {
@@ -115,24 +116,28 @@ test('directory reorder animates the cards and stays within the interaction budg
 });
 
 /**
- * 下载量排序需要完整目录的计数,因此它下面切换筛选不是"重排",而是刻意换成等待态再
- * 回来(见 workshop-directory-loading-reveal 的深链时间线)。这条用例钉住该行为:
- * 等待态出现、随后回到网格且布局无重叠。
+ * 下载量排序需要完整目录的计数,因此它下面切换筛选会先阻断展示。阻断不再是换成
+ * 一整行等待文字,而是复用目录自己的加载动画:骨架在、网格隐藏,计数到达后同一次
+ * 揭示让网格浮现(见 workshop-directory-downloads-wait-reveal)。
  */
-test('a filter change under the downloads ranking waits for the counts and returns to the grid', async ({ page }) => {
+test('a filter change under the downloads ranking keeps the skeleton until the counts arrive', async ({ page }) => {
   const region = await openDirectory(page);
   await sampleClick(page, 'sort-downloads');
 
   await page.getByRole('button', { name: 'filter-toggle', exact: true }).click();
-  await expect(page.getByText('正在读取下载量…', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toBeVisible();
+  await expect(region).not.toBeVisible();
+  await expect(page.getByText('正在读取下载量…')).toBeAttached();
 
   await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
-  await expect(page.getByText('正在读取下载量…', { exact: true })).toHaveCount(0);
-  const cards = await region.getByRole('article').evaluateAll((elements) => (
-    elements.map((card) => {
-      const box = card.getBoundingClientRect();
-      return { key: card.querySelector('a')?.getAttribute('href') ?? '', x: box.x, y: box.y, width: box.width, height: box.height };
-    })
-  ));
-  expectNoOverlap(cards);
+  await expect(region).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+
+  // 解除阻断走的是同一次揭示动画,而不是瞬间出现。
+  await expect.poll(() => page.evaluate(() => window.__directorySample !== null)).toBe(true);
+  const sample = await page.evaluate(() => window.__directorySample);
+  if (!sample) throw new Error('Directory sample is unavailable');
+  expect(sample.label).toBe('filter-toggle');
+  expect(sample.frames.some((frame) => frame.itemAnimations > 0)).toBe(true);
+  expectNoOverlap(sample.frames.at(-1)!.cards);
 });

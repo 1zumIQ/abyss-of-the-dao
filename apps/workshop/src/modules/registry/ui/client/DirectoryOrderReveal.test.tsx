@@ -67,6 +67,35 @@ describe('directory order reveal', () => {
     expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
   });
 
+  it('re-enters the skeleton when the wait returns and reveals again when it clears', () => {
+    const view = renderReveal(false);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    // 第二次等待(下载量读取、完整目录续读):骨架重现,网格重新隐藏。
+    view.rerender(
+      <DirectoryOrderReveal orderPending label="正在读取下载量…">
+        <div>grid content</div>
+      </DirectoryOrderReveal>,
+    );
+    expect(screen.getByRole('status')).toBeVisible();
+    expect(screen.getByText('正在读取下载量…')).toBeInTheDocument();
+    expect(screen.getByText('grid content')).not.toBeVisible();
+
+    // 解除后走同一次揭示:网格可见、骨架退出,窗口结束卸载。
+    view.rerender(
+      <DirectoryOrderReveal orderPending={false} label="正在读取下载量…">
+        <div>grid content</div>
+      </DirectoryOrderReveal>,
+    );
+    expect(screen.getByText('grid content')).toBeVisible();
+    expect(screen.getByText('正在读取下载量…')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText('grid content')).toBeVisible();
+  });
+
   it('ships the skeleton and a hidden grid in the SSR markup', () => {
     const markup = renderToStaticMarkup(
       <DirectoryOrderReveal orderPending>
