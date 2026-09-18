@@ -247,6 +247,18 @@ export function UserPreferencesProvider({
     };
   }, [favoriteList, setStoredFavoriteList, setStoredVersion]);
 
+  // 收藏切换是 memo 卡片的 props,标识不能随收藏列表变化:在 context value 的 useMemo
+  // 里现建会让一次收藏重渲染整张网格。仍然以 sanitize 后的列表为准(与 favoriteNames
+  // 一致),storage 的归一化由上面的 effect 负责。
+  const toggleFavorite = useCallback((name: string) => {
+    setStoredFavoriteList((previous) => {
+      const list = sanitizeFavoriteList(previous);
+      return list.includes(name)
+        ? list.filter((item) => item !== name)
+        : [...list, name];
+    });
+  }, [setStoredFavoriteList]);
+
   const value = useMemo<UserPreferencesContextValue>(() => ({
     favoriteNames,
     favoriteList,
@@ -259,11 +271,7 @@ export function UserPreferencesProvider({
     setDefaultVersion: setStoredVersion,
     setPortraitPreference,
     setImagePreference,
-    toggleFavorite(name: string) {
-      setStoredFavoriteList(favoriteNames.has(name)
-        ? favoriteList.filter((item) => item !== name)
-        : [...favoriteList, name]);
-    },
+    toggleFavorite,
     mergeImportedPreferences,
   }), [
     defaultVersion,
@@ -277,8 +285,8 @@ export function UserPreferencesProvider({
     portraitPreferences,
     setImagePreference,
     setPortraitPreference,
-    setStoredFavoriteList,
     setStoredVersion,
+    toggleFavorite,
   ]);
 
   return (

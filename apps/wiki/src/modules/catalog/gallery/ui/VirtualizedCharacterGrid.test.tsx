@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
+import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
@@ -88,6 +89,62 @@ function makeCharacters(count: number): GalleryCharacter[] {
   return Array.from({ length: count }, (_, index) => makeCharacter(index + 1));
 }
 
+type RecordedAnimation = { target: Element | null; duration: number | undefined };
+
+/** jsdom implements neither `Element.animate` nor `getAnimations`; recording the
+ * calls is what makes "did this reorder tween the cards" observable. */
+const animationRecorderCleanups: (() => void)[] = [];
+
+function installAnimationRecorder() {
+  const animations: RecordedAnimation[] = [];
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+
+  Object.defineProperty(HTMLElement.prototype, 'animate', {
+    configurable: true,
+    writable: true,
+    value(this: Element, _keyframes: unknown, options?: number | KeyframeAnimationOptions) {
+      const raw = typeof options === 'number' ? options : options?.duration;
+      animations.push({ target: this, duration: typeof raw === 'number' ? raw : undefined });
+      return { finished: Promise.resolve(), cancel: () => undefined } as unknown as Animation;
+    },
+  });
+  animationRecorderCleanups.push(() => {
+    if (original) Object.defineProperty(HTMLElement.prototype, 'animate', original);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+
+  return {
+    animations,
+    cardAnimations() {
+      return animations.filter((entry) => (
+        entry.duration === GRID_REFLOW_DURATION
+        && entry.target?.getAttribute('data-testid')?.startsWith('character-card-')
+      ));
+    },
+  };
+}
+
+/** The reorder tween only runs under `prefers-reduced-motion: no-preference`,
+ * which jsdom has no media query engine for. */
+function installMotionPreference(matches = true): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(prefers-reduced-motion: no-preference)' ? matches : false,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+}
+
+/** jsdom lays nothing out, so the box metrics a FLIP reads are all zero. */
+function installCardBoxes(): void {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(194);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(427);
+}
+
 function installLayoutMocks(initialGridWidth = 1248) {
   let gridWidth = initialGridWidth;
 
@@ -161,7 +218,9 @@ describe('VirtualizedCharacterGrid', () => {
   });
 
   afterEach(() => {
+    for (const cleanup of animationRecorderCleanups.splice(0)) cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('server-renders an aria-busy grid before columns are measured', () => {
@@ -508,5 +567,126 @@ describe('VirtualizedCharacterGrid', () => {
     expect(onColumnCountChange).toHaveBeenCalledWith(6);
 
     await flushPendingUpdates();
+  });
+
+  describe('order changes', () => {
+    const gridProps = {
+      version: 'v52' as const,
+      favoriteNames: new Set<string>(),
+      onToggleFavorite: () => undefined,
+      onOpen: () => undefined,
+    };
+    /** Moves the first row's characters into a new order while keeping every
+     * mounted card the same character. */
+    const permutedHead = (characters: GalleryCharacter[]) => (
+      [...characters.slice(0, 6)].reverse().concat(characters.slice(6))
+    );
+
+    it('tweens the mounted cards when the order changes', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes();
+      const recorder = installAnimationRecorder();
+      const characters = makeCharacters(24);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+
+      view.rerender(
+        <VirtualizedCharacterGrid {...gridProps} characters={permutedHead(characters)} />,
+      );
+
+      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
+    });
+
+    it('tweens a grid that is still rendered statically', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes();
+      const recorder = installAnimationRecorder();
+      const characters = makeCharacters(8);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+
+      view.rerender(
+        <VirtualizedCharacterGrid {...gridProps} characters={permutedHead(characters)} />,
+      );
+
+      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
+    });
+
+    it('leaves the cards alone when the array is rebuilt in the same order', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes();
+      const recorder = installAnimationRecorder();
+      const characters = makeCharacters(24);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+
+      // 收藏变化会重建 candidates 与排序结果(新数组),但顺序没有变。
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={[...characters]} />);
+
+      expect(recorder.cardAnimations()).toHaveLength(0);
+    });
+
+    it('leaves the cards alone when only the mounted window moves', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes();
+      const recorder = installAnimationRecorder();
+      const characters = makeCharacters(24);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+
+      mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
+        createMockWindowVirtualizer(options, [{
+          index: 1,
+          key: options.getItemKey(1),
+          start: options.scrollMargin ?? 0,
+          size: options.estimateSize(1),
+        }])
+      ));
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+
+      expect(recorder.cardAnimations()).toHaveLength(0);
+    });
+
+    it('skips the tween while the gallery is frozen behind a modal', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes();
+      const recorder = installAnimationRecorder();
+      const characters = makeCharacters(24);
+      const view = render(
+        <VirtualizedCharacterGrid {...gridProps} characters={characters} freezeMeasurements />,
+      );
+      await flushPendingUpdates();
+
+      view.rerender(
+        <VirtualizedCharacterGrid
+          {...gridProps}
+          characters={permutedHead(characters)}
+          freezeMeasurements
+        />,
+      );
+
+      expect(recorder.cardAnimations()).toHaveLength(0);
+    });
+
+    it('skips the tween when the reader asked for reduced motion', async () => {
+      installLayoutMocks();
+      installMotionPreference(false);
+      installCardBoxes();
+      const recorder = installAnimationRecorder();
+      const characters = makeCharacters(24);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+
+      view.rerender(
+        <VirtualizedCharacterGrid {...gridProps} characters={permutedHead(characters)} />,
+      );
+
+      expect(recorder.cardAnimations()).toHaveLength(0);
+    });
   });
 });

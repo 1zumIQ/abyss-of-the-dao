@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import {
   normalizePortraitVariant,
@@ -21,6 +21,8 @@ import {
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,
 } from './gallery-modal-routes';
+
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type UseGalleryModalOpeningInput = {
   version: VersionKey;
@@ -110,22 +112,44 @@ export function useGalleryModalOpening({
     };
   }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, resolveGalleryRoute, version]);
 
+  // 打开详情的回调是 memo 卡片的 props:标识随列表变化会让重排那一次提交顺带重渲染
+  // 整个已挂载网格。最新输入在提交后写入 ref,点击时读取——行为仍取最新值,标识稳定。
+  const latestOpeningInput = useRef({
+    characterSequenceEntries,
+    galleryModalRouteScope,
+    portraitPreferences,
+    version,
+  });
+  useBrowserLayoutEffect(() => {
+    latestOpeningInput.current = {
+      characterSequenceEntries,
+      galleryModalRouteScope,
+      portraitPreferences,
+      version,
+    };
+  });
+
   const selectCharacter = useCallback((
     character: GalleryCharacter,
     imageHandoff?: DecodedImageHandoff,
   ) => {
+    const {
+      characterSequenceEntries,
+      galleryModalRouteScope,
+      portraitPreferences,
+      version,
+    } = latestOpeningInput.current;
     const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
     const portrait = galleryPortraitFor(character, portraitVariant);
     const path = characterPathWithPortrait(version, character, portraitVariant);
-    const modalRouteScope = getGalleryModalRouteScope();
     const targetRoute = resolveGalleryRoute(path);
     openRouteModal({
       source: 'gallery',
       targetRoute,
-      backgroundPath: `${versionPath(version)}${modalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
+      backgroundPath: `${versionPath(version)}${galleryModalRouteScope.backgroundSearch ?? ''}` as import('next').Route,
       context: {
         variant: 'gallery',
-        backgroundSearch: modalRouteScope.backgroundSearch,
+        backgroundSearch: galleryModalRouteScope.backgroundSearch,
         closeToPath: undefined,
         closeStrategy: undefined,
         characterSequenceVersion: version,
@@ -136,7 +160,7 @@ export function useGalleryModalOpening({
       openingImage: portrait ? { portrait, handoff: imageHandoff } : undefined,
       label: `正在打开 ${character.name} 详情`,
     });
-  }, [characterSequenceEntries, getGalleryModalRouteScope, openRouteModal, portraitPreferences, resolveGalleryRoute, version]);
+  }, [openRouteModal, resolveGalleryRoute]);
 
   const buildCharacterRouteTarget = useCallback((character: GalleryCharacter) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);

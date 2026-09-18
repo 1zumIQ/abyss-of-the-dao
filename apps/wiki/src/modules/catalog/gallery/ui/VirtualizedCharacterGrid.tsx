@@ -1,7 +1,15 @@
 'use client';
 
 import { gridItemTransitionName, isGridReflowActive } from '@daoyuan/ui/grid-reflow';
-import { animateGridFrames, captureGridFrames, observeGridResize, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
+import {
+  animateGridFrames,
+  captureSettledFrames,
+  observeGridResize,
+  useGridReorderFlip,
+  type GridFrame,
+  type GridMotion,
+  type GridTarget,
+} from '@daoyuan/ui/live-grid-reflow';
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 
@@ -95,6 +103,31 @@ const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const gridMetricsCache = new Map<VersionKey, GridMetrics>();
+/** The mounted cards; both FLIP paths and the order signal read this one set. */
+const CARD_ELEMENTS = '.c-character-card';
+
+/**
+ * Cards relative to the grid origin. Both layouts read the same way: in the
+ * virtualized branch a card sits inside a transformed row wrapper, so the
+ * wrapper's visual rect plus the card's own untransformed offset gives the
+ * position the user sees. The sidebar reflow and the order-change reflow must
+ * share this — two different geometries would tween cards toward the other
+ * path's target.
+ */
+function captureCardTargets(grid: HTMLElement): GridTarget[] {
+  const origin = grid.getBoundingClientRect();
+  return Array.from(grid.querySelectorAll<HTMLElement>(CARD_ELEMENTS), (element) => {
+    const parent = element.offsetParent?.getBoundingClientRect() ?? origin;
+    return {
+      element,
+      x: parent.x + element.offsetLeft - origin.x,
+      y: parent.y + element.offsetTop - origin.y,
+      width: element.offsetWidth,
+      transformX: 0,
+      transformY: 0,
+    };
+  });
+}
 
 function getRootFontSize(): number {
   if (typeof window === 'undefined') return 16;
@@ -342,7 +375,13 @@ export function VirtualizedCharacterGrid({
     if (freezeMeasurements) return undefined;
 
     const updateMetrics = (animate = false) => {
-      if (animate) previousFrames.current = captureGridFrames(element, element.querySelectorAll<HTMLElement>('.c-character-card'));
+      if (animate) {
+        previousFrames.current = captureSettledFrames(
+          element,
+          element.querySelectorAll<HTMLElement>(CARD_ELEMENTS),
+          motions.current,
+        );
+      }
       const next = measureGrid(element);
       gridMetricsCache.set(version, next);
       reportColumnCount(next.columns);
@@ -496,13 +535,20 @@ export function VirtualizedCharacterGrid({
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
     if (!reflowing || !grid || freezeMeasurements) return;
-    const origin = grid.getBoundingClientRect();
-    animateGridFrames(grid, Array.from(grid.querySelectorAll<HTMLElement>('.c-character-card'), (element) => {
-      const parent = element.offsetParent?.getBoundingClientRect() ?? origin;
-      return { element, x: parent.x + element.offsetLeft - origin.x, y: parent.y + element.offsetTop - origin.y,
-        width: element.offsetWidth, transformX: 0, transformY: 0 };
-    }), previousFrames.current, motions.current);
+    animateGridFrames(grid, captureCardTargets(grid), previousFrames.current, motions.current);
     previousFrames.current = null;
+  });
+
+  // 顺序变化(切换排序、筛选、搜索命中或周榜到达)用一次 FLIP 把卡片从原位滑到新位。
+  // 侧栏列宽变化由 observeGridResize 的 FLIP 负责;route modal 打开时网格被冻结在背景,
+  // 两条路径都不该补间。
+  useGridReorderFlip({
+    grid: gridRef,
+    items: characters,
+    itemSelector: CARD_ELEMENTS,
+    targets: () => (gridRef.current ? captureCardTargets(gridRef.current) : []),
+    motions,
+    suspended: reflowing || freezeMeasurements,
   });
 
   if (!isVirtualizing) {
