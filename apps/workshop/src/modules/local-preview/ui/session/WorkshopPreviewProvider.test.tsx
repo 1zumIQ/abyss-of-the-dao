@@ -2309,7 +2309,12 @@ describe('Workshop preview React session boundary', () => {
     view.unmount();
   });
 
-  it.each(['plan-generation', 'authorization', 'controller-prepare'] as const)(
+  it.each([
+    'plan-generation',
+    'authorization',
+    'artifact-download',
+    'controller-prepare',
+  ] as const)(
     'identifies %s when the overall preparation budget expires',
     async (stage) => {
       vi.useFakeTimers();
@@ -2319,13 +2324,19 @@ describe('Workshop preview React session boundary', () => {
         enteredStage = true;
         return new Promise<never>(() => undefined);
       };
+      const startedSignals: Array<AbortSignal | undefined> = [];
       try {
         resetTavernBridgeTestClient();
-        privateArtifacts.download.mockImplementation(async (input) => ({
-          release: input.release,
-          releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
-          artifactBytes: new Uint8Array([1]),
-        }));
+        privateArtifacts.download.mockImplementation(async (input) => {
+          startedSignals.push(input.signal);
+          // 下载在途时预算到期:池里已有的下载必须随共享 signal 一起中止。
+          if (stage === 'artifact-download') return stall();
+          return {
+            release: input.release,
+            releaseDocumentBytes: Uint8Array.from(input.releaseDocumentBytes),
+            artifactBytes: new Uint8Array([1]),
+          };
+        });
         if (stage === 'controller-prepare') tavernBridge.client.prepareApply.mockImplementationOnce(stall);
         const view = renderWithNotices(
           <WorkshopPreviewSessionBoundary
@@ -2350,6 +2361,13 @@ describe('Workshop preview React session boundary', () => {
         expect(alert).toHaveTextContent('timeout');
         expect(alert).toHaveTextContent('240000 ms');
         expect(tavernBridge.client.applyPrepared).not.toHaveBeenCalled();
+        if (stage === 'artifact-download') {
+          expect(startedSignals.length).toBeGreaterThan(1);
+          expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
+        }
+        for (const signal of startedSignals) {
+          expect(signal?.aborted).toBe(true);
+        }
         view.unmount();
       } finally {
         consoleError.mockRestore();
