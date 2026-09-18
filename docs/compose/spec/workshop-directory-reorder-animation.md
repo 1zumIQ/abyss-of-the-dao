@@ -1,11 +1,38 @@
 ---
 feature: workshop-directory-reorder-animation
-status: in-progress
+status: delivered
 updated: 2026-09-18
 branch: dev-cf
+commits: 5e52fe71c..5f9318e42
 ---
 
 # Workshop 目录重排动画与切换开销
+
+## Report
+
+**What was built** — 目录切换排序或筛选时,卡片不再瞬间跳位:顺序变化用一次 FLIP 接管(复用侧栏重排同一套 `captureGridFrames` / `animateGridFrames`),进入视口的卡片淡入,重排结束后停止在静止布局。触发信号取自"`items` 引用变化 + 可见 key 序列变化";滚动只会让挂载窗口移动,不会误触发。揭示窗口(卡片被 `c-pub-rise` 持有)、侧栏列宽变化(由 `observeGridResize` 负责)与 `prefers-reduced-motion` 都会跳过。
+
+同时让既有的卡片 `memo` 真正生效:两个页面把 `renderAction` / `renderStatus` 从每次渲染新建的箭头函数改为 `useCallback`,无关的页面渲染(集合续读、计数到达、搜索状态翻转)不再重渲染整个网格。
+
+**Verification** — 测量夹具(`apps/workshop/tooling/browser-fixtures/directory-interaction`:真实 `ConsumerPackageDirectory` + 生成条目 + 本地计数端点可设 RTT)与 `e2e/workshop-directory-reorder.spec.ts` 在 390×844 + 4× CPU 降速下同时断言行为与开销:
+
+| 交互(4× 降速) | 重排动画帧 | 结束残留动画 | 最长长任务 | React 提交合计 | DOM 变更 | 最大帧间隔 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 基线·切按时间排序 | 0 | 0 | 88ms | 59.1ms | 108 | 34ms |
+| 基线·切随机排序 | 0 | 0 | 52ms | 34.7ms | 76 | 14.6ms |
+| 基线·随机下切筛选 | 0 | 0 | 0 | 24.1ms | 64 | 13.9ms |
+| 现在·切按时间排序 | 38 | 0 | 0 | 46.1ms | 102 | 32.3ms |
+| 现在·切随机排序 | 41 | 0 | 0 | 23.5ms | 80 | 10.9ms |
+| 现在·随机下切筛选 | 39 | 0 | 0 | 45.7ms | 114 | 27.5ms |
+
+滚动帧间隔 21.4ms → 19.8ms(重排与滚动共用帧捕获,未退化)。命令:`pnpm check:affected` 34/34 tasks(workshop 605 文件 5232 测试、e2e 与 workshop 的 typecheck/lint、module boundaries 4063 sources);`apps/workshop` 聚焦 93 文件 1145 测试;`pnpm test:e2e:public-production` 6 passed / 9 skipped / 0 failed;`e2e/workshop-directory-reorder.spec.ts` 与 `e2e/workshop-sidebar-reflow.spec.ts` 合计 6/6。独立审查一轮 + 跟进复核一轮,均 FINAL: APPROVE(无 critical/major);复核提出的三处文本级收尾(共用元素选择器常量、删掉未使用的参数、补全基准帧注释)随最终提交一并落库。
+
+**Journey log**
+
+1. 触发信号第一版取"挂载窗口的 key 序列",被 `workshop-sidebar-reflow` 的既有用例抓出真实回归:滚动会让窗口 key 变化,于是每一步滚动都触发 FLIP,卡片被补间到过期的视口坐标并重叠。改成 `items` 引用变化 + 可见序列变化后两套用例同时转绿——**信号必须来自条目顺序,不是窗口**。
+2. view transition(`animateGridReflow`)看似是首选(仓库已有全局 CSS 与 `registerGridReflowLayout`),但它的更新必须在 `startViewTransition` 回调里同步提交,而排序/筛选状态由 nuqs 以 `startTransition` 更新,快照会取在新旧之间——放弃,改用与侧栏同族的 WAAPI FLIP,它对更新时机没有要求。
+3. "下载量计数跨集合累积"尝试后回滚。首版理由(服务端省略零下载量的包)经独立审查核对为**错误**:零下载量的 available 包会以 0 返回,省略的是快照里不存在的 id;真正的风险是列表与计数快照版本错位后某个 id 永久缺失,按"每个 id 都存在"门控会把下载量排序钉在等待态。收益本来也只有个位数 DOM 变更。
+4. 独立审查还抓出两处基准帧缺陷:动画途中捕获的"当前矩形"是过渡态,会让下一次重排先把卡片倒回中间;网格曾被隐藏时捕获到零尺寸帧,从那里补间会从零放大。现在分别用"进行中 FLIP 的目标帧"与"至少一个非零尺寸帧"守卫。
 
 ## [S1] Problem
 
@@ -57,7 +84,7 @@ branch: dev-cf
 
 ## Tasks
 
-- [ ] T1: 夹具与测量规格 — 真实组件 + 生成的条目 + 本地计数端点(可设 RTT),在 390×844 + 4× CPU 降速下采样帧、长任务、React 提交、DOM 变更与作用在卡片上的动画数;报告落地为可读输出 (`e2e/workshop-directory-reorder.spec.ts`) — acceptance:基线测量可重复,切排序/筛选记录到"动画帧 0、长任务与 DOM 变更数"
-- [ ] T2: 重排 FLIP — 顺序信号取自 `items` 引用变化 + 可见序列变化;跳过揭示窗口、侧栏重排、已有动画;`prefers-reduced-motion` 尊重;复用 `captureGridFrames`/`animateGridFrames` — acceptance:排序与筛选切换出现作用于 `.c-directory-masonry__item` 的动画帧,重排结束后静止(无残留动画、无重叠、滚动位置不变、单次交互长任务 < 200ms);滚动帧间隔不因新增的帧捕获退化;既有 `workshop-sidebar-reflow` 用例保持通过
-- [ ] T3: 渲染槽稳定化 — 两个页面的 `renderAction`/`renderStatus` 改为 `useCallback` — acceptance:排序切换的 React 提交合计低于基线(59.1/34.7 → 46.1/23.5 ms)且不再出现长任务(88/52 → 0);DOM 变更与基线同级(108/76 → 102/80,单次运行内属噪声,不断言);既有目录页面测试全过
-- [ ] T4: 验证与独立审查 — acceptance:聚焦单测/typecheck/lint/module boundaries、`public-production` 与 `workshop-directory-reorder` 两个 e2e 套件通过;独立审查含复杂度合理性审计且无 critical finding
+- [x] T1: 夹具与测量规格 — 真实组件 + 生成的条目 + 本地计数端点(可设 RTT),在 390×844 + 4× CPU 降速下采样帧、长任务、React 提交、DOM 变更与作用在卡片上的动画数;报告落地为可读输出 (`e2e/workshop-directory-reorder.spec.ts`) — acceptance:基线测量可重复,切排序/筛选记录到"动画帧 0、长任务与 DOM 变更数"
+- [x] T2: 重排 FLIP — 顺序信号取自 `items` 引用变化 + 可见序列变化;跳过揭示窗口、侧栏重排、已有动画;`prefers-reduced-motion` 尊重;复用 `captureGridFrames`/`animateGridFrames` — acceptance:排序与筛选切换出现作用于 `.c-directory-masonry__item` 的动画帧,重排结束后静止(无残留动画、无重叠、滚动位置不变、单次交互长任务 < 200ms);滚动帧间隔不因新增的帧捕获退化;既有 `workshop-sidebar-reflow` 用例保持通过
+- [x] T3: 渲染槽稳定化 — 两个页面的 `renderAction`/`renderStatus` 改为 `useCallback` — acceptance:排序切换的 React 提交合计低于基线(59.1/34.7 → 46.1/23.5 ms)且不再出现长任务(88/52 → 0);DOM 变更与基线同级(108/76 → 102/80,单次运行内属噪声,不断言);既有目录页面测试全过
+- [x] T4: 验证与独立审查 — acceptance:聚焦单测/typecheck/lint/module boundaries、`public-production` 与 `workshop-directory-reorder` 两个 e2e 套件通过;独立审查含复杂度合理性审计且无 critical finding

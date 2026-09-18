@@ -33,7 +33,8 @@ type MasonryStyle = CSSProperties & {
 
 /**
  * 重排的基准帧:正在播放的 FLIP 用它的目标帧而不是当前视觉位置。动画途中读到的
- * 矩形是过渡态,把它当基准会让下一次重排先把卡片倒回中间位置。
+ * 矩形是过渡态,拿它当基准会让下一次重排先把卡片倒回中间;而目标帧是这次重排的
+ * 终点,连续切换之间只会从上一个终点继续。
  */
 function captureSettledFrames(
   grid: HTMLElement,
@@ -94,7 +95,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
         scrollMargin: grid.getBoundingClientRect().top + window.scrollY,
         textHeight: rootFontSize * 8,
       };
-      if (animate) previousFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>('.c-directory-masonry__item'));
+      if (animate) previousFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>(ITEM_ELEMENTS));
       setMetrics((current) => Object.keys(next).some((key) => (
         Math.abs(current[key as keyof MasonryMetrics] - next[key as keyof MasonryMetrics]) > 0.5
       )) ? next : current);

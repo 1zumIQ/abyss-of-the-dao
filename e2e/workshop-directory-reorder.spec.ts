@@ -30,7 +30,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
-async function openDirectory(page: Page, search = '') {
+async function openDirectory(page: Page) {
   await page.route('https://directory.example/card/*.svg', async (route) => {
     const index = Number(new URL(route.request().url()).pathname.split('/').at(-1)?.replace('.svg', ''));
     const height = [300, 600, 500, 720][index % 4];
@@ -40,7 +40,7 @@ async function openDirectory(page: Page, search = '') {
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${height}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl(${hue} 40% 24%)"/><stop offset="1" stop-color="hsl(${hue + 60} 55% 65%)"/></linearGradient></defs><path fill="url(#g)" d="M0 0h400v${height}H0z"/><text x="32" y="${height - 36}" fill="#fff" font-size="56">${index + 1}</text></svg>`,
     });
   });
-  await page.goto(`${fixture.origin}${search}`);
+  await page.goto(fixture.origin);
   await expect(page.getByRole('region', { name: '公开内容', exact: true })).toBeAttached();
   const region = page.getByRole('region', { name: '公开内容', exact: true });
   await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
