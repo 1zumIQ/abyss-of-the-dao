@@ -35,9 +35,9 @@ amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendmen
 | 1440×2400 | 5 | 50(25) | 4724 ≥ 2400 | 40 | 27 |
 | 2160×3750 | 8 | 120(条目封顶) | 6667 ≥ 3750 | 88 | 69 |
 
-瓦片数与覆盖高度随首屏与列数变化,逐行的具体数值也受骨架顶端偏移影响(它由视口宽度决定);可见瓦片数与揭示后的可见卡片数在常见视口相差一两张、宽而矮的视口可差三张(瓦片与真实卡片的高度比例不同,属既有的"高度对不上")。
+瓦片数与覆盖高度随首屏与列数变化,而行数落在 `ceil` 边界上:列宽 1% 级的差异(例如是否出现经典滚动条)就会让某一行多铺或少铺一整行,所以逐行数值会随环境浮动;可见瓦片数与揭示后的可见卡片数在常见视口相差一两张、宽而矮的视口可差三张(瓦片与真实卡片的高度比例不同,属既有的"高度对不上")。
 
-amendment 验证:`pnpm vitest run --config vitest.config.ts src/modules/registry/ui/client` 28 文件 / 180 测试 PASS(瓦片数规则 5 例、骨架接线 4 例);workshop 四个 tsconfig `tsc --noEmit`、`eslint --max-warnings=0`、`pnpm validate:module-boundaries`(4065 sources)过;fixture e2e 新增两个视口的「骨架铺满首屏」用例,修复前分别只覆盖到 1419px / 1028px(变异验证)。
+amendment 验证:`pnpm vitest run --config vitest.config.ts src/modules/registry/ui/client` 28 文件 / 180 测试 PASS(瓦片数规则 5 例、骨架接线 4 例);workshop 四个 tsconfig `tsc --noEmit`、`eslint --max-warnings=0`、`pnpm validate:module-boundaries`(4065 sources)过;fixture e2e 新增两个视口的「骨架铺满首屏」用例,修复前分别只覆盖到 1419px / 1028px(变异验证)。本次 reviewed amendment 为 `b6f4e5999..354c07a5a`(随后的 Report 恢复与措辞修正为文档提交,落在范围之外)。
 
 **Journey log** —
 
