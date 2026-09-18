@@ -42,6 +42,10 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const gridRef = useRef<HTMLElement>(null);
   const measureGridRef = useRef<() => void>(() => undefined);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+  const reorderFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+  const reorderSignature = useRef<string | null>(null);
+  const reorderLayoutKey = useRef<string | null>(null);
+  const reorderItems = useRef<readonly Item[] | null>(null);
   const motions = useRef(new Map<HTMLElement, GridMotion>());
   const retainedIndices = useRef<number[]>([]);
   const [reflowing, setReflowing] = useState(false);
@@ -170,6 +174,43 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     }), previousFrames.current, motions.current);
     previousFrames.current = null;
   }, [entries, metrics, reflowing, virtualizer]);
+
+  useBrowserLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const signature = entries.map((entry) => String(entry.key)).join('|');
+    const layoutKey = `${metrics.columns}:${metrics.columnWidth}`;
+    const previous = reorderFrames.current;
+    // 顺序信号必须来自条目顺序而不是挂载窗口:滚动会让窗口的 key 序列变化,
+    // 那是窗口在移动,不是列表被重排。items 引用变化 + 可见序列变化才是重排。
+    const orderCandidate = reorderItems.current !== null && reorderItems.current !== items;
+    reorderItems.current = items;
+    const reordered = orderCandidate
+      && reorderSignature.current !== null
+      && reorderSignature.current !== signature;
+    // 列数/列宽变化是侧栏重排,不是顺序变化:那一段由 observeGridResize 的 FLIP 负责,
+    // 两条路径同时驱动同一批元素会互相改写目标位置。
+    const relaidOut = reorderLayoutKey.current !== null && reorderLayoutKey.current !== layoutKey;
+    reorderSignature.current = signature;
+    reorderLayoutKey.current = layoutKey;
+    // 顺序变化(切换排序或筛选)用一次 FLIP 把卡片从原位滑到新位;首帧(服务端顺序)
+    // 与揭示窗口内都不参与——`c-pub-rise` 入场动画正持有这些卡片,两段动画叠加会打架。
+    if (reordered && previous && !relaidOut && !reflowing) {
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>('article'));
+      // jsdom 没有 getAnimations:取不到就当作没有动画,后续的 element.animate 同样有守卫。
+      const animating = cards.some((card) => (
+        typeof card.getAnimations === 'function' && card.getAnimations().length > 0
+      ));
+      if (!animating && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+        animateGridFrames(grid, entries.flatMap((entry) => {
+          const element = virtualizer.elementsCache.get(entry.key);
+          return element ? [{ element, width: metrics.columnWidth,
+            x: entry.lane * (metrics.columnWidth + metrics.gap), y: entry.start - metrics.scrollMargin }] : [];
+        }), previous, motions.current);
+      }
+    }
+    reorderFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>('[data-index]'));
+  }, [entries, metrics, virtualizer]);
 
   const card = (item: Item) => (
     <MasonryPackageCard item={item}

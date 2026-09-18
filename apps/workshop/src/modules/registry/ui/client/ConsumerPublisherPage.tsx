@@ -1,10 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { publisherPackageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import { PublisherProfile } from '@/modules/registry/ui/PublisherProfile';
-import type { ConsumerRegistryActionSlots } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import type {
+  ConsumerDirectoryPackageActionProps,
+  ConsumerRegistryActionSlots,
+} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
@@ -58,6 +61,13 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
     installedPackageIds,
     isPackageUpdatable,
   );
+  // 卡片是 memo 的:渲染槽保持稳定引用,页面渲染不会连带重渲染整个网格。
+  const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
+    <DirectoryPackageAction item={item} interactive={pinned.interactive} />
+  ), [DirectoryPackageAction, pinned.interactive]);
+  const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
+    <DirectoryPackageStatus item={item} interactive={pinned.interactive} />
+  ), [DirectoryPackageStatus, pinned.interactive]);
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
 
@@ -94,8 +104,8 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
           : collection.failed ? <div role="alert">其余作品暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
           : null}
         showPublisher={false}
-        renderAction={(item) => <DirectoryPackageAction item={item} interactive={pinned.interactive} />}
-        renderStatus={(item) => <DirectoryPackageStatus item={item} interactive={pinned.interactive} />} />
+        renderAction={renderDirectoryAction}
+        renderStatus={renderDirectoryStatus} />
     </>}
   </ConsumerDirectoryLayout>;
 }

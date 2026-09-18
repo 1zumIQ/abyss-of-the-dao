@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import type {
+  ConsumerDirectoryPackageActionProps,
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { Boxes } from 'lucide-react';
@@ -71,6 +72,20 @@ export function ConsumerDirectoryPage({
   );
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope);
   const hasActiveFilters = query.query !== null || query.type !== 'all' || query.tag !== null || scope !== 'all';
+  // 卡片是 memo 的:这两个渲染槽必须是稳定引用,否则任何一次页面渲染(集合续读、
+  // 计数到达、搜索状态翻转)都会重渲染整个网格。
+  const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
+    <DirectoryPackageAction
+      item={item}
+      interactive={pinned.interactive}
+    />
+  ), [DirectoryPackageAction, pinned.interactive]);
+  const renderDirectoryStatus = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
+    <DirectoryPackageStatus
+      item={item}
+      interactive={pinned.interactive}
+    />
+  ), [DirectoryPackageStatus, pinned.interactive]);
 
   return (
     <ConsumerDirectoryLayout query={query} setQuery={setQuery} setTag={setTag} setType={setType}
@@ -119,18 +134,8 @@ export function ConsumerDirectoryPage({
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">正在加载更多内容…</p>
           : collection.failed ? <div role="alert">其余内容暂不可用。<button type="button" className="c-button c-button--outline" onClick={collection.retry}>重试加载</button></div>
           : null}
-        renderAction={(item) => (
-          <DirectoryPackageAction
-            item={item}
-            interactive={pinned.interactive}
-          />
-        )}
-        renderStatus={(item) => (
-          <DirectoryPackageStatus
-            item={item}
-            interactive={pinned.interactive}
-          />
-        )}
+        renderAction={renderDirectoryAction}
+        renderStatus={renderDirectoryStatus}
       />
       )}
       <span aria-atomic="true" aria-live="polite" className="sr-only">
