@@ -66,6 +66,7 @@ export class WorkshopRuntimeAdmissionError extends Error {
     };
     super(messages[reason]);
     this.name = 'WorkshopRuntimeAdmissionError';
+    brandWorkshopTavernFailure(this, reason);
   }
 }
 
@@ -92,6 +93,20 @@ function ownData(value: unknown, key: PropertyKey): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor && 'value' in descriptor ? descriptor.value : undefined;
+}
+
+// Classified failures carry their reason across the loader and controller
+// bundles, whose class copies live in different realms; readers validate the
+// branded string against the reasons they know.
+export const WORKSHOP_TAVERN_FAILURE_REASON =
+  Symbol.for('@daoyuan/workshop/tavern/failure-reason');
+
+export function brandWorkshopTavernFailure(target: object, reason: string): void {
+  Object.defineProperty(target, WORKSHOP_TAVERN_FAILURE_REASON, { value: reason });
+}
+
+export function readWorkshopTavernFailureReason(failure: unknown): unknown {
+  return ownData(failure, WORKSHOP_TAVERN_FAILURE_REASON);
 }
 
 function frozenObject(value: unknown): value is object {

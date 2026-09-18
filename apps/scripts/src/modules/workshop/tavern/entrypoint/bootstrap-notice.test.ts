@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { WorkshopRuntimeAdmissionError } from '../runtime/contracts';
+import {
+  WorkshopRuntimeAdmissionError,
+  brandWorkshopTavernFailure,
+} from '../runtime/contracts';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
 
@@ -66,6 +69,22 @@ describe('Workshop bootstrap failure notice', () => {
   it('does not infer a known diagnosis from an arbitrary error message', () => {
     const [, title] = notice(new Error('JS-Slash-Runner initializeGlobal is unavailable'));
     expect(title).toContain('启动异常');
+  });
+
+  it('recognizes a foreign realm copy of the classified errors through the reason brand', () => {
+    const foreignRealmError = new Error('Workshop runtime has been disposed');
+    brandWorkshopTavernFailure(foreignRealmError, 'disposed');
+    const [message, title] = notice(foreignRealmError);
+    expect(title).toContain('已停止运行');
+    expect(message).toContain('错误详情');
+  });
+
+  it('escalates a reason this release does not recognize instead of guessing', () => {
+    const futureReleaseError = new Error('Workshop runtime requires a newer loader');
+    brandWorkshopTavernFailure(futureReleaseError, 'future-reason');
+    const [message, title] = notice(futureReleaseError);
+    expect(title).toContain('启动异常');
+    expect(message).not.toContain('future-reason');
   });
 
   it('does not replace the original failure when host presentation is unavailable', () => {
