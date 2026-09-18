@@ -1,9 +1,9 @@
 ---
 feature: scripts-browser-capability-diagnostics
-status: in-progress
+status: delivered
 updated: 2026-09-18
 branch: compose/scripts-browser-capabilities
-commits: 20b92cf362920af2b3483750425cf05462430065..db7fff255
+commits: 795fe53f8..6af906a18
 ---
 
 # Scripts Browser Capability Diagnostics
@@ -29,9 +29,10 @@ commits: 20b92cf362920af2b3483750425cf05462430065..db7fff255
 **本次 amendment（2026-09-18）** — 交付后审查指出共享探测比它替换掉的 inline 检查更重：`createEmbedRandomId`
 每个 widget 实例调用一次，却会物化整份 13 项快照（含一次 `document.createElement('script')`）。现在
 `capabilities.ts` 另导出单项事实 `embedHasRandomValues`，`readEmbedCapabilities` 的
-`cryptoRandomValues` 由它给出（事实仍只有一处定义），`createEmbedRandomId` 只读这一项。同时明确**不做**
+`cryptoRandomValues` 由它给出（事实仍只有一处定义），`createEmbedRandomId` 只读这一项；新增用例以「读取 `document` 即抛错」的窗口 double 钉住这条契约（旧实现会失败）。同时明确**不做**
 整份快照的每 window 缓存：探测必须如实反映调用时刻的 window，而既有诊断测试正是靠改写同一个 jsdom
 window 的 `AbortSignal.timeout` 覆盖回退分支，缓存会让该覆盖失真——省下的属性读取不值得这个语义代价。
+本次 reviewed amendment 为 `795fe53f8..6af906a18`；独立审查一轮 + 跟进复核一轮，均 FINAL: APPROVE。
 
 **Verification** — 聚焦 `vitest run`（catalog/embed、catalog/terms、catalog/applause、workshop/tavern）全绿；
 `pnpm --filter @daoyuan/scripts test:unit` 70 文件 966 测试通过；Scripts `typecheck`/`lint`、Workshop
@@ -43,6 +44,10 @@ window 的 `AbortSignal.timeout` 覆盖回退分支，缓存会让该覆盖失�
 独立审查（含复杂度合理性审计）对规格符合性、正确性、代码库一致性均无 critical/major，复杂度判定
 reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw、卡片断言取值格式、文档“唯一来源”
 措辞限定、移除 mock 编排式断言与局部变量遮蔽），处理后重跑聚焦与全量脚本测试、typecheck、lint 与边界校验。
+amendment（2026-09-18）：`pnpm check:affected` 33/33 tasks PASS（scripts 70 文件 / 967 测试，含新增用例）；
+聚焦 `catalog/embed` 4 文件 / 20 测试；never-throw 矩阵（`undefined`、`{}`、`{document:{}}`、`{crypto:null}`）
+与快照/单项事实一致性经复核；红绿实测 —— 把 `random-id` 换回整份快照读取时新用例失败。独立审查一轮 +
+跟进复核一轮，均 FINAL: APPROVE。
 
 **Journey log**
 
@@ -98,4 +103,4 @@ reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw
 - [x] T3: workshop 诊断自证与消息修正 — acceptance: 最终失败恢复卡显示 `运行时能力`（缺失清单或「全部可用」）与 `浏览器`（UA），其它状态不显示；`cloneHostValue` 缺 `structuredClone` 时给出诚实消息且不改变宿主值不可克隆语义；p-map 调用点注释注明 signal 契约 (covers: S2.2; depends: T1)
 - [x] T4: 记录引擎基线与探测约定 — acceptance: `docs/architecture/project-structure.md` 的 Scripts 章节记录引擎基线与"探测只用于诊断、需求集与策略各脚本自持"的约定，tavern 集成文档给出指针 (covers: S2.1)
 - [x] T5: 验证与独立审查 — acceptance: 聚焦 vitest、Scripts `test:unit`/typecheck/lint、`validate:module-boundaries`、`build:script`、浏览器验收（workshop-runtime acceptance 与失败恢复卡真实渲染）通过；独立审查含复杂度合理性审计且无 critical finding (covers: S2.1, S2.2, S3; depends: T1, T2, T3, T4)
-- [ ] T6: 随机 ID 只读单项事实 — acceptance: `createEmbedRandomId` 不再物化整份快照（无 `document.createElement` 探测副作用），`cryptoRandomValues` 与随机 ID 判定共用 `embedHasRandomValues` 这一处定义，并以「读取 `document` 即抛错」的窗口 double 钉住热路径不触碰 document；`catalog/embed` 与 applause 测试全过 (covers: S2.1; depends: T1)
+- [x] T6: 随机 ID 只读单项事实 — acceptance: `createEmbedRandomId` 不再物化整份快照（无 `document.createElement` 探测副作用），`cryptoRandomValues` 与随机 ID 判定共用 `embedHasRandomValues` 这一处定义，并以「读取 `document` 即抛错」的窗口 double 钉住热路径不触碰 document；`catalog/embed` 与 applause 测试全过 (covers: S2.1; depends: T1)
