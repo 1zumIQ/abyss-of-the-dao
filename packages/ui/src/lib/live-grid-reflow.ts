@@ -107,9 +107,11 @@ export function captureSettledFrames(
   }));
 }
 
-/** Read all current visual positions before cancelling/writing any animation.
- * Retargeting from those positions keeps a reversal continuous. Only transforms
- * animate; actual card widths and measured heights change once per layout. */
+/** Writes one frame per target, cancelling and retargeting any FLIP already in
+ * flight (see the `from` precedence below). All rects are read before any
+ * animation is cancelled or written, so a retarget cannot observe its own write.
+ * Only transforms animate; actual card widths and measured heights change once
+ * per layout. */
 export function animateGridFrames(
   grid: HTMLElement,
   targets: readonly GridTarget[],
@@ -124,6 +126,13 @@ export function animateGridFrames(
       Math.abs(frame[key as keyof GridFrame] - running.frame[key as keyof GridFrame]) < 0.5
     ))) return [];
     const rect = running ? element.getBoundingClientRect() : null;
+    // The settled baseline wins over the live rect: it holds the previous
+    // reflow's endpoint (or a settled measurement), so a reflow that lands while
+    // an element is still moving continues from where that reflow was headed
+    // instead of from a mid-flight position. The live rect only answers for a
+    // tween already in flight that the baseline cannot place (the resize path
+    // consumes its baseline after one use); an element the baseline never saw and
+    // that is not moving has no `from` at all and fades in.
     const from = previous?.get(element.style.viewTransitionName || element) ?? (rect
       ? { x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height }
       : null);
