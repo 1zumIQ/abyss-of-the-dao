@@ -5,9 +5,10 @@ import type {
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
 import {
-  inspectAbortTimeoutCapabilities,
+  readEmbedCapabilities,
+  resolveAbortTimeoutStrategy,
   type AbortTimeoutStrategy,
-} from '../abort-timeout';
+} from '@/modules/catalog/embed';
 
 export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
@@ -134,18 +135,12 @@ export function readPreviewDiagnosticsEnvironment(
   diagnosticBubble?: Element,
 ): PreviewDiagnosticsEnvironment {
   const document = targetWindow.document;
-  const constructors = targetWindow as Window & {
-    HTMLElement?: typeof HTMLElement;
-    MutationObserver?: typeof MutationObserver;
-    PointerEvent?: typeof PointerEvent;
-    ShadowRoot?: typeof ShadowRoot;
-  };
   const messages = Array.from(document.querySelectorAll('#chat > .mes'));
   const roots = Array.from(document.querySelectorAll('#chat > .mes .mes_text'));
   const eligibleMessageCount = messages.filter(isDomEligibleTavernMessage).length;
   const highlights = Array.from(document.querySelectorAll('dao-term'));
   const configHelper = document.querySelector('#bp-switch-bubble, .bp-switch-bubble');
-  const abortTimeout = inspectAbortTimeoutCapabilities(targetWindow);
+  const capabilities = readEmbedCapabilities(targetWindow);
 
   return {
     pageUrl: String(targetWindow.location?.href ?? ''),
@@ -175,16 +170,16 @@ export function readPreviewDiagnosticsEnvironment(
       ),
     ),
     features: {
-      moduleScript: 'noModule' in document.createElement('script'),
-      fetch: typeof targetWindow.fetch === 'function',
-      abortController: abortTimeout.abortController,
-      abortSignalTimeout: abortTimeout.abortSignalTimeout,
-      abortTimeoutStrategy: abortTimeout.strategy,
-      customElements: typeof targetWindow.customElements !== 'undefined',
-      shadowRoot: typeof constructors.ShadowRoot !== 'undefined',
-      attachShadow: typeof constructors.HTMLElement?.prototype?.attachShadow === 'function',
-      mutationObserver: typeof constructors.MutationObserver !== 'undefined',
-      pointerEvents: typeof constructors.PointerEvent === 'function',
+      moduleScript: capabilities.moduleScript,
+      fetch: capabilities.fetch,
+      abortController: capabilities.abortController,
+      abortSignalTimeout: capabilities.abortSignalTimeout,
+      abortTimeoutStrategy: resolveAbortTimeoutStrategy(capabilities),
+      customElements: capabilities.customElements,
+      shadowRoot: capabilities.shadowRoot,
+      attachShadow: capabilities.attachShadow,
+      mutationObserver: capabilities.mutationObserver,
+      pointerEvents: capabilities.pointerEvents,
     },
   };
 }

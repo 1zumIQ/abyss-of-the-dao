@@ -13,9 +13,13 @@ import {
   type EmbedFrameState,
 } from './embed-frame-state';
 import {
+  createAbortTimeoutSignal,
   createEmbedFrameDiagnostics,
   EMBED_FRAME_DIAGNOSTICS_STYLES,
+  getHostThemeObserver,
+  readEmbedCapabilities,
   resolveEmbedFrameCopy,
+  type HostThemeObserver,
 } from '@/modules/catalog/embed';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
@@ -41,8 +45,6 @@ import {
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
 import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
-import { getHostThemeObserver, type HostThemeObserver } from '@/modules/catalog/embed';
-import { createAbortTimeoutSignal } from './abort-timeout';
 import {
   attachWorkshopEntrySource,
   type WorkshopTermOverlay,
@@ -2149,13 +2151,14 @@ function isEmbedCloseSurfaceRoute(path: string): boolean {
 }
 
 function supportsWidgetRuntime(): boolean {
-  return typeof window !== 'undefined'
-    && typeof document !== 'undefined'
-    && typeof customElements !== 'undefined'
-    && typeof HTMLElement !== 'undefined'
-    && typeof ShadowRoot !== 'undefined'
-    && typeof MutationObserver !== 'undefined'
-    && typeof HTMLElement.prototype.attachShadow === 'function';
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return false;
+  }
+  const capabilities = readEmbedCapabilities(window);
+  return capabilities.customElements
+    && capabilities.shadowRoot
+    && capabilities.attachShadow
+    && capabilities.mutationObserver;
 }
 
 function resolveConfiguredDefaultVersion(): string {

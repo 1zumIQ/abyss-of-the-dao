@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readEmbedCapabilities } from './capabilities';
 import {
   createAbortTimeoutSignal,
-  inspectAbortTimeoutCapabilities,
+  resolveAbortTimeoutStrategy,
 } from './abort-timeout';
 
 describe('abort timeout compatibility', () => {
@@ -18,11 +19,8 @@ describe('abort timeout compatibility', () => {
       AbortController,
     });
 
-    expect(inspectAbortTimeoutCapabilities(targetWindow)).toEqual({
-      abortController: true,
-      abortSignalTimeout: true,
-      strategy: 'abort-signal-timeout',
-    });
+    expect(resolveAbortTimeoutStrategy(readEmbedCapabilities(targetWindow)))
+      .toBe('abort-signal-timeout');
 
     const result = createAbortTimeoutSignal(targetWindow, 20_000);
 
@@ -38,11 +36,8 @@ describe('abort timeout compatibility', () => {
       AbortController,
     });
 
-    expect(inspectAbortTimeoutCapabilities(targetWindow)).toEqual({
-      abortController: true,
-      abortSignalTimeout: false,
-      strategy: 'abort-controller-fallback',
-    });
+    expect(resolveAbortTimeoutStrategy(readEmbedCapabilities(targetWindow)))
+      .toBe('abort-controller-fallback');
 
     const result = createAbortTimeoutSignal(targetWindow, 20_000);
 
@@ -69,11 +64,8 @@ describe('abort timeout compatibility', () => {
   it('reports unavailable cancellation without touching missing globals', () => {
     const targetWindow = createTargetWindow({});
 
-    expect(inspectAbortTimeoutCapabilities(targetWindow)).toEqual({
-      abortController: false,
-      abortSignalTimeout: false,
-      strategy: 'unavailable',
-    });
+    expect(resolveAbortTimeoutStrategy(readEmbedCapabilities(targetWindow)))
+      .toBe('unavailable');
     const result = createAbortTimeoutSignal(targetWindow, 20_000);
     expect(result).toMatchObject({
       strategy: 'unavailable',
