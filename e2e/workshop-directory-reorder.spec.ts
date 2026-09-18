@@ -1,23 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startStaticReactSpa, type StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
-
-type CardRect = { key: string; x: number; y: number; width: number; height: number };
-type Frame = { time: number; cards: CardRect[]; scrollY: number; itemAnimations: number };
-type Sample = {
-  label: string;
-  frames: Frame[];
-  longTasks: { start: number; duration: number }[];
-  mutations: number;
-  commits: { phase: string; actualDuration: number }[];
-  commitTotal: number;
-  commitMax: number;
-};
-declare global {
-  interface Window {
-    __directorySample: Sample | null;
-    __directorySampleDone: boolean;
-  }
-}
+import type {
+  SampleFrame,
+  SampleReport,
+} from '../apps/workshop/tooling/browser-fixtures/directory-interaction/instrumentation';
+import { expectNoOverlap, stubDirectoryCardImages } from './fixtures/workshop-directory-cards';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 390, height: 844 } });
@@ -31,22 +18,14 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await fixture?.close(); });
 
 async function openDirectory(page: Page) {
-  await page.route('https://directory.example/card/*.svg', async (route) => {
-    const index = Number(new URL(route.request().url()).pathname.split('/').at(-1)?.replace('.svg', ''));
-    const height = [300, 600, 500, 720][index % 4];
-    const hue = (index * 43) % 360;
-    await route.fulfill({
-      contentType: 'image/svg+xml',
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${height}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl(${hue} 40% 24%)"/><stop offset="1" stop-color="hsl(${hue + 60} 55% 65%)"/></linearGradient></defs><path fill="url(#g)" d="M0 0h400v${height}H0z"/><text x="32" y="${height - 36}" fill="#fff" font-size="56">${index + 1}</text></svg>`,
-    });
-  });
+  await stubDirectoryCardImages(page, 'https://directory.example');
   await page.goto(fixture.origin);
-  await expect(page.getByRole('region', { name: '公开内容', exact: true })).toBeAttached();
   const region = page.getByRole('region', { name: '公开内容', exact: true });
+  await expect(region).toBeAttached();
   await expect.poll(() => region.getByRole('article').count()).toBeGreaterThan(3);
   await page.evaluate(() => document.fonts.ready);
-  // The reveal window must be over before geometry sampling: its entry animation
-  // is a transform that would be read as card movement.
+  // The reveal window animates the same cards: its entry animation must be over
+  // before the reorder measurements mean anything.
   await expect.poll(() => page.evaluate(() => (
     Array.from(document.querySelectorAll('.c-directory-masonry__item article'))
       .every((card) => getComputedStyle(card).transform === 'none')
@@ -54,7 +33,7 @@ async function openDirectory(page: Page) {
   return region;
 }
 
-async function sampleClick(page: Page, name: string): Promise<Sample> {
+async function sampleClick(page: Page, name: string): Promise<SampleReport> {
   await page.getByRole('button', { name, exact: true }).click();
   // The fixture arms the sample inside the click handler and finishes after 1.5s;
   // wait it out instead of polling, so the measurement is not interleaved with reads.
@@ -64,21 +43,10 @@ async function sampleClick(page: Page, name: string): Promise<Sample> {
   return sample!;
 }
 
-function slowestFrameGap(frames: readonly Frame[]): number {
+function slowestFrameGap(frames: readonly SampleFrame[]): number {
   return frames.reduce((value, frame, index) => (
     index === 0 ? value : Math.max(value, frame.time - frames[index - 1].time)
   ), 0);
-}
-
-function expectNoOverlap(cards: readonly CardRect[]) {
-  for (let index = 0; index < cards.length; index += 1) {
-    for (const other of cards.slice(index + 1)) {
-      const card = cards[index];
-      const overlapsX = Math.min(card.x + card.width, other.x + other.width) - Math.max(card.x, other.x);
-      const overlapsY = Math.min(card.y + card.height, other.y + other.height) - Math.max(card.y, other.y);
-      expect(overlapsX < 1 || overlapsY < 1, `Overlapping cards: ${card.key}, ${other.key}`).toBe(true);
-    }
-  }
 }
 
 /**
@@ -107,7 +75,6 @@ test('directory reorder animates the cards and stays within the interaction budg
       maxFrameGap: Math.round(slowestFrameGap(frames) * 10) / 10,
       commitTotal: sample.commitTotal,
       commitMax: sample.commitMax,
-      mutations: sample.mutations,
     };
     // 采样在揭示结束、卡片回到静止布局之后点击,因此这里的动画只可能来自本次重排。
     expect(animatedFrames, `${control} did not animate the reorder`).toBeGreaterThan(0);
@@ -121,7 +88,7 @@ test('directory reorder animates the cards and stays within the interaction budg
   // 滚动的帧间隔与重排共用同一套帧捕获,不得因此退化。
   await page.evaluate(() => {
     window.__directorySample = null;
-    const frames: Frame[] = [];
+    const frames: SampleFrame[] = [];
     const start = performance.now();
     const sample = () => {
       const time = performance.now() - start;
@@ -129,7 +96,7 @@ test('directory reorder animates the cards and stays within the interaction budg
       if (time < 900) requestAnimationFrame(sample);
       else {
         window.__directorySample = {
-          label: 'scroll', frames, longTasks: [], mutations: 0, commitTotal: 0, commitMax: 0, commits: [],
+          label: 'scroll', frames, longTasks: [], commitTotal: 0, commitMax: 0,
         };
       }
     };

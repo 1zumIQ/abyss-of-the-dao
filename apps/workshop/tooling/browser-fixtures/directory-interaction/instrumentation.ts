@@ -1,4 +1,4 @@
-type SampleFrame = Readonly<{
+export type SampleFrame = Readonly<{
   /** Milliseconds since the sample started. */
   time: number;
   scrollY: number;
@@ -12,8 +12,7 @@ export type SampleReport = Readonly<{
   label: string;
   frames: readonly SampleFrame[];
   longTasks: readonly Readonly<{ start: number; duration: number }>[];
-  mutations: number;
-  commits: readonly Readonly<{ phase: string; actualDuration: number }>[];
+  /** 采样窗口内的 React 提交耗时(Profiler),用于区分"渲染"与"布局/绘制"。 */
   commitTotal: number;
   commitMax: number;
 }>;
@@ -21,9 +20,16 @@ export type SampleReport = Readonly<{
 declare global {
   interface Window {
     __directorySample: SampleReport | null;
-    __directorySampleDone: boolean;
-    __directoryCommits: { phase: string; actualDuration: number }[];
   }
+}
+
+let directoryCommitTotal = 0;
+let directoryCommitMax = 0;
+
+/** 由夹具里的 Profiler 调用;采样开始时归零。 */
+export function recordDirectoryCommit(actualDuration: number): void {
+  directoryCommitTotal += actualDuration;
+  directoryCommitMax = Math.max(directoryCommitMax, actualDuration);
 }
 
 const SAMPLE_DURATION_MS = 1_500;
@@ -77,19 +83,14 @@ function readCards() {
   );
 }
 
-/** Samples frames, long tasks, DOM mutations and running animations after a click. */
+/** Samples frames, long tasks, card animations and React commit cost after a click. */
 export function beginSample(label: string): void {
   const frames: SampleFrame[] = [];
   const longTasks: SampleReport['longTasks'][number][] = [];
-  let mutations = 0;
   const start = performance.now();
+  directoryCommitTotal = 0;
+  directoryCommitMax = 0;
 
-  const mutationObserver = new MutationObserver((records) => { mutations += records.length; });
-  mutationObserver.observe(document.body, {
-    attributes: true,
-    childList: true,
-    subtree: true,
-  });
   const longTaskObserver = typeof PerformanceObserver === 'undefined'
     ? null
     : new PerformanceObserver((list) => {
@@ -100,8 +101,6 @@ export function beginSample(label: string): void {
   longTaskObserver?.observe({ entryTypes: ['longtask'] });
 
   window.__directorySample = null;
-  window.__directorySampleDone = false;
-  window.__directoryCommits = [];
   const sample = () => {
     const time = performance.now() - start;
     frames.push({
@@ -117,22 +116,14 @@ export function beginSample(label: string): void {
       requestAnimationFrame(sample);
       return;
     }
-    mutationObserver.disconnect();
     longTaskObserver?.disconnect();
     window.__directorySample = {
       label,
       frames,
       longTasks,
-      mutations,
-      commits: window.__directoryCommits,
-      commitTotal: Math.round(
-        window.__directoryCommits.reduce((sum, commit) => sum + commit.actualDuration, 0) * 10,
-      ) / 10,
-      commitMax: Math.round(
-        window.__directoryCommits.reduce((value, commit) => Math.max(value, commit.actualDuration), 0) * 10,
-      ) / 10,
+      commitTotal: Math.round(directoryCommitTotal * 10) / 10,
+      commitMax: Math.round(directoryCommitMax * 10) / 10,
     };
-    window.__directorySampleDone = true;
   };
   requestAnimationFrame(sample);
 }

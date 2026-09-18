@@ -5,18 +5,18 @@ import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contract
 import type { PublicDirectorySort } from '@/modules/registry/domain/directory-sort';
 import { ConsumerPackageDirectory } from '@/modules/registry/ui/client/ConsumerPackageDirectory';
 
-import { beginSample, installDownloadCountsStub } from './instrumentation';
+import { beginSample, installDownloadCountsStub, recordDirectoryCommit } from './instrumentation';
 
 import 'tailwindcss/preflight.css';
 import '@/modules/registry/ui/registry.css';
 import './fixture.css';
 
-const parameters = new URLSearchParams(location.search);
-const totalItems = Number(parameters.get('items') ?? 120);
-const countsRttMs = Number(parameters.get('rtt') ?? 150);
+/** 固定规模与延迟:用例断言的是这些取值下的行为,不做参数化。 */
+const TOTAL_ITEMS = 120;
+const COUNTS_RTT_MS = 150;
 
 /** Mirrors the production spread of card heights (portrait / landscape / square). */
-const allItems: PublicPackageListItemV1[] = Array.from({ length: totalItems }, (_, index) => {
+const allItems: PublicPackageListItemV1[] = Array.from({ length: TOTAL_ITEMS }, (_, index) => {
   const height = [300, 600, 500, 720][index % 4];
   return {
     packageId: `dlc:daoyuan.motion_${index}`,
@@ -62,14 +62,13 @@ function App() {
   return (
     <>
       <div className="fixture-controls">
-        <button type="button" onClick={() => beginSample('noop')}>noop</button>
         <button type="button" onClick={() => changeSort('latest')}>sort-latest</button>
         <button type="button" onClick={() => changeSort('random')}>sort-random</button>
         <button type="button" onClick={() => changeSort('downloads')}>sort-downloads</button>
         <button type="button" onClick={toggleSubset}>filter-toggle</button>
       </div>
-      <Profiler id="directory" onRender={(_id, phase, actualDuration) => {
-        (window.__directoryCommits ??= []).push({ phase, actualDuration });
+      <Profiler id="directory" onRender={(_id, _phase, actualDuration) => {
+        recordDirectoryCommit(actualDuration);
       }}>
         <ConsumerPackageDirectory
           items={items}
@@ -84,5 +83,5 @@ function App() {
   );
 }
 
-installDownloadCountsStub(countsRttMs);
+installDownloadCountsStub(COUNTS_RTT_MS);
 createRoot(document.getElementById('root')!).render(<App />);
