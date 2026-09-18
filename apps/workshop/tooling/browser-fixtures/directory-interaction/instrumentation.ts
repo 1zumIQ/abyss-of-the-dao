@@ -2,8 +2,7 @@ type SampleFrame = Readonly<{
   /** Milliseconds since the sample started. */
   time: number;
   scrollY: number;
-  /** 整个文档在跑的动画数与其中作用在瀑布流卡片上的动画数。 */
-  animations: number;
+  /** 作用在瀑布流卡片包装节点上的动画数(重排 FLIP 与入场淡入)。 */
   itemAnimations: number;
   /** Position of every mounted card, keyed by its view-transition name. */
   cards: readonly Readonly<{ key: string; x: number; y: number; width: number; height: number }>[];
@@ -105,12 +104,10 @@ export function beginSample(label: string): void {
   window.__directoryCommits = [];
   const sample = () => {
     const time = performance.now() - start;
-    const animations = document.getAnimations();
     frames.push({
       time,
       scrollY: window.scrollY,
-      animations: animations.length,
-      itemAnimations: animations.filter((animation) => {
+      itemAnimations: document.getAnimations().filter((animation) => {
         const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
         return target instanceof Element && target.classList.contains('c-directory-masonry__item');
       }).length,
