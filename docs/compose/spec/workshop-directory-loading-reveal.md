@@ -1,6 +1,6 @@
 ---
 feature: workshop-directory-loading-reveal
-status: delivered
+status: in-progress
 updated: 2026-09-18
 branch: dev-cf
 commits: 795fe53f8..6af906a18
@@ -29,6 +29,7 @@ amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendmen
 - `useDocumentShuffleSeed` 的 getSnapshot 在纯客户端挂载即创建 seed,pending 只存在于 SSR/水合帧 —— 单测须 mock seed 边界才能测到 true。
 - amendment(2026-09-18):揭示时长一度分散在三处,`REVEAL_WINDOW_MS = 900` 实为对 CSS 时长的重述;改为 TS 单源 + CSS 变量消费。CSS 侧刻意不写 `var(..., 420ms)` 默认值 —— 变量由持有 `--completing` 的同一元素注入,回退默认值等于把毫秒数重新抄一遍。
 - amendment(2026-09-18):脚本未执行时的骨架滞留经过一次明确取舍。JS 兜底在脚本未执行时不可能触发(组件不会挂载),CSS 兜底要换掉 `hidden` 遮罩并依赖基线之外的离散 `display` 动画,属于病态场景下的过度设计;决定记录为已知代价而非实现。
+- 交付时漏跑的一层:揭示窗口内的卡片上浮是 `transform`,而 `getBoundingClientRect` 会把它算进几何——`public-production` e2e 的移动端间距断言正好在揭示期间测量,得到 `gaps [12.09, 10.03, …]`,静止后全部一致为 `10.03`。该套件在 dev-cf 上从未运行(交付只跑了 `workshop-runtime` acceptance + 组件测试),pre-push 才第一次撞上;修法放在 fixture 的就绪等待里,产品动画与断言都不动。
 
 ## [S1] Problem
 
@@ -79,3 +80,4 @@ amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendmen
 - [x] T6: 下载量等待态分支受 `!orderPending` 门控 + 组件级契约测试(ConsumerPackageDirectory.test) — acceptance:`?sort=downloads` 水合帧渲染揭示分支(骨架 + hidden 网格、无等待文字);seed 翻转后切等待文字;纯客户端挂载(seed 已在)直接等待态;random 默认行为不变 (covers: S2; depends: T2)
 - [x] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导(仍为 900ms);`.c-directory-order` 注入四个自定义属性,masonry.css 无揭示时长字面量(每卡 `--reveal-delay` 的中性默认 `0ms` 除外);DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
 - [x] T8: 记录脚本未执行时的遮罩代价与取舍 — acceptance:Out of Scope 注明骨架滞留是已接受代价、JS 兜底不可行、CSS 兜底被否的原因;组件 JSDoc 指向该记录 (covers: S3)
+- [ ] T9: 公开目录 production e2e 的几何断言等待揭示结束 — acceptance:`public-production.spec.ts` 的移动端卡片间距断言先等网格已揭示且卡片 `transform: none` 再测量;修复前 3/3 失败、修复后 3/3 通过,断言本身不放宽(重叠与间距一致性照旧) (covers: S2)
