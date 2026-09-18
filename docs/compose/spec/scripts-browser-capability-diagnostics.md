@@ -98,4 +98,4 @@ reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw
 - [x] T3: workshop 诊断自证与消息修正 — acceptance: 最终失败恢复卡显示 `运行时能力`（缺失清单或「全部可用」）与 `浏览器`（UA），其它状态不显示；`cloneHostValue` 缺 `structuredClone` 时给出诚实消息且不改变宿主值不可克隆语义；p-map 调用点注释注明 signal 契约 (covers: S2.2; depends: T1)
 - [x] T4: 记录引擎基线与探测约定 — acceptance: `docs/architecture/project-structure.md` 的 Scripts 章节记录引擎基线与"探测只用于诊断、需求集与策略各脚本自持"的约定，tavern 集成文档给出指针 (covers: S2.1)
 - [x] T5: 验证与独立审查 — acceptance: 聚焦 vitest、Scripts `test:unit`/typecheck/lint、`validate:module-boundaries`、`build:script`、浏览器验收（workshop-runtime acceptance 与失败恢复卡真实渲染）通过；独立审查含复杂度合理性审计且无 critical finding (covers: S2.1, S2.2, S3; depends: T1, T2, T3, T4)
-- [ ] T6: 随机 ID 只读单项事实 — acceptance: `createEmbedRandomId` 不再物化整份快照（无 `document.createElement` 探测副作用），`cryptoRandomValues` 与随机 ID 判定共用 `embedHasRandomValues` 这一处定义；`catalog/embed` 与 applause 测试全过 (covers: S2.1; depends: T1)
+- [ ] T6: 随机 ID 只读单项事实 — acceptance: `createEmbedRandomId` 不再物化整份快照（无 `document.createElement` 探测副作用），`cryptoRandomValues` 与随机 ID 判定共用 `embedHasRandomValues` 这一处定义，并以「读取 `document` 即抛错」的窗口 double 钉住热路径不触碰 document；`catalog/embed` 与 applause 测试全过 (covers: S2.1; depends: T1)
