@@ -1,14 +1,43 @@
 ---
 feature: gallery-placeholders-and-weekly-top10
-status: designed
+status: delivered
 updated: 2026-09-18
 branch: preview-cf
-commits: # filled at delivery
+commits: 7a4022bb1..c55b764c9
 ---
 
 # Gallery 首屏占位与周榜前十
 
 ## Report
+
+**What was built** — 首屏占位窗口收敛成一个数字：`ui/grid-window.ts` 的 `INITIAL_STATIC_CARD_COUNT`（12）同时驱动整屏骨架（路由 `loading.tsx`）、网格列数测量前的静态窗口、虚拟化阈值和网格未测列数行，`RESPONSIVE_SKELETON_CARD_COUNT = 8` 删除；整屏骨架按同一份 `.l-character-grid` 列模板铺满，因此骨架与它替换的首屏网格同列数、同瓦片尺寸、同高度。页面内层 `<Suspense>` 删除后段级 `loading.tsx` 成为唯一骨架边界，dev 流式 HTML 的整屏骨架副本由 3 份降到 2 份。唯一残留位移是周榜框的 chrome（行首 18px、整行 26px），路由骨架在数据到达前无法知道该版本是否有周榜组，这是 §8.2 已纳入 virtualizer estimate 的既定几何。
+
+周榜组上限 7 → 10；网格第 0 行的加载态现在渲染与真实周榜行逐槽位同形的占位：`min(列数, 10)` 张组内骨架位于同一个金框（含标签位骨架药丸），其余列是普通卡骨架，槽位总数恒等于该行实际会渲染的卡数，行 0 的 chrome padding 与其 virtualizer estimate/measurement key 共用同一个 `rowShowsFeaturedGroup` 判定，不产生持续抖动或滚动改写。成组资格按架构文档 §6.3 收口：零赞人物不是合法首行候选，`resolveTop` 先过滤 `count > 0` 再取前 10，稀疏周不补齐（顺带删除与该过滤重复的 `hasPositiveCount` 守卫）。
+
+**Verification** —
+
+- `pnpm --filter @daoyuan/wiki exec vitest run src/modules/catalog/gallery src/modules/catalog/applause` → PASS，43 files passed / 1 skipped，519 passed / 24 skipped
+- `pnpm --filter @daoyuan/wiki test:unit`（全量）→ PASS，253 files passed / 5 skipped，1780 passed / 34 skipped
+- `pnpm --filter @daoyuan/catalog test:unit` → PASS，51 files，362 passed
+- `pnpm --filter @daoyuan/ui typecheck` → PASS；`pnpm --filter @daoyuan/ui test:unit` → 4 passed
+- `pnpm --filter @daoyuan/wiki typecheck` → PASS
+- `pnpm --filter @daoyuan/wiki lint`、`pnpm --filter @daoyuan/catalog lint`、`pnpm --filter @daoyuan/verification lint` → PASS
+- `pnpm validate:module-boundaries` → PASS（4064 production sources；base 上该项为 FAIL，见 journey log ⑤）
+- 提交钩子 `pnpm check:affected`（`turbo typecheck lint test:unit test:resolver-wasm test:workflow test:workflow:cloudflare validate:module-boundaries --affected`）→ 45/45 tasks PASS
+- 浏览器实测（本地 vinext dev server，临时 Playwright spec 用后删除；骨架用 `javaScriptEnabled: false` 读取，避免流式内容替换掉 fallback）：390 / 1440 / 2600px 三视口 3/3 通过 —— 骨架恒为 12 张、列数 2/5/11，瓦片盒与真实卡盒逐视口相等（180×393 / 187×404 / 182×396），骨架 span 2408 / 1243 / 807 vs 同槽位真实行 2408 / 1244 / 808，无残留骨架，行 1 位移 26px（断言小于半行 pitch）
+- 周榜组在真实页面按 `min(列数, 10)` 成组（11 列视口实测组内 10 张、标签「上周 Top 10」；5 列 5 张；2 列 2 张）
+
+**Journey log** —
+
+① 既有分析来自另一份 worktree（`.codex/worktrees/bdeb`），本 worktree 的代码与它一致但必须重新取证：用 `data-probe` 属性临时区分两个 fallback 后，流式 HTML 里的 3 份整屏骨架并非"两处边界各一份"，而是框架把段级 loading 边界套了两层（`<template id="B:0">` 与 `<div hidden id="S:0">` 内各一份）+ 页面内层 Suspense 一份。所以"收敛到一处"的可达结论是删掉页面级那份后仍余 2 份同形副本，可删的只有一份。
+
+② 用户未回答"保留哪处边界"的选择题，按 Never-Ask 取推荐项：保留路由 `loading.tsx`（首屏流式与客户端切换版本共用），删页面内层 `<Suspense>`。fallback 组件不变，可见行为不变。
+
+③ 加载行"与真实周榜组同形"要求行 0 的 chrome padding 和 virtualizer 的 estimate/measurement key 同源：`min(列数, 10)` > 0 时行网格进入 `--featured`（padding-block 26px），若 estimate 仍按普通行算，第 1 行起会整体偏 26px。因此把"该行是否渲染周榜组"提成一个判定，父组件用它同时算占位跨度、estimate 与 measurement key。
+
+④ 审查提出的三处收口：网格原本 `import ... from '@daoyuan/catalog/applause/protocol'`，会把 zod/wire-codec/character-registry 闭包带进客户端组件，改为 `.../applause/domain/contracts`（与 `gallery-ordering.ts` 同一说明符）并注册更窄的依赖边；放大上限会把零赞人物补进「上周 Top N」（§6.3 明确零赞不是合法候选；dev 数据实测上一周仅 7 人有赞，收口前会补成 10 人组），改为先过滤 `count > 0`；`parseFeaturedTop` 的上限分支补上用例。
+
+⑤ base 提交（`3dd8ff951`）把带 `'use client'` 的 hook 模块放在 `packages/ui/src/lib`，被入口规则判为 browser-safe 后在 `validate:module-boundaries` 报 `runtime-boundary`，会挡住任何提交；本特性单独一个前置提交把它移到 `src/components`（与该包 `window-virtualizer` / `use-document-shuffle-seed` 的既有约定一致），只改路径不动内容。
 
 ## [S1] Problem
 
@@ -84,8 +113,8 @@ loading + 列数未测:    slotCount = 首屏占位窗口,          featuredCoun
 
 ## Tasks
 
-- [ ] T1: 抽出 `ui/grid-window.ts` 的共享占位窗口，整屏骨架与网格未测列数行改用它，删除 `RESPONSIVE_SKELETON_CARD_COUNT` — acceptance: 单测断言整屏骨架、网格测量前静态窗口、网格未测列数行三处占位数量相同；浏览器实测骨架与它替换的网格同列数、同 tile 尺寸、同 span（差值 ≤2px），唯一残留位移是周榜框 chrome（18px 行首 / 26px 整行，小于半行）(covers: S2.1)
-- [ ] T2: 删除 `page.tsx` 内层 `<Suspense>`，仅保留路由 `loading.tsx` — acceptance: dev 流式 HTML 的整屏骨架副本由 3 份降为 2 份（框架段级边界自身），首屏仍显示骨架、内容正常流式渲染 (covers: S2.2)
-- [ ] T3: `APPLAUSE_FEATURED_TOP_LIMIT` 改为 10，并让成组资格收敛到「上一周有点赞」 — acceptance: 12 位候选、列数 ≥ 10 时成组 10 人；wire reader 拒绝超过上限 1 位的负载；上一周仅 3 人有点赞时不补齐（组内 `week > 0`）(covers: S2.3)
-- [ ] T4: loading 行按 `min(列数, 10)` 渲染 featured 组骨架 + 普通卡骨架尾部 — acceptance: 列数 > 10 时该行出现金色整框 + 10 张组内骨架 + 列数-10 张组外骨架，且组成与「替换它的真实行」逐槽位一致；列数 ≤ 10 时整行都是同一组骨架 (covers: S2.4)
-- [ ] T5: 同步 `gallery-ordering-architecture.md` — acceptance: 文档不再出现 7 人上限与 8 张未测量骨架的描述，术语、§6.3 零赞规则与 §8.1 与本设计一致 (covers: S2.5)
+- [x] T1: 抽出 `ui/grid-window.ts` 的共享占位窗口，整屏骨架与网格未测列数行改用它，删除 `RESPONSIVE_SKELETON_CARD_COUNT` — acceptance: 单测断言整屏骨架、网格测量前静态窗口、网格未测列数行三处占位数量相同；浏览器实测骨架与它替换的网格同列数、同 tile 尺寸、同 span（差值 ≤2px），唯一残留位移是周榜框 chrome（18px 行首 / 26px 整行，小于半行）(covers: S2.1)
+- [x] T2: 删除 `page.tsx` 内层 `<Suspense>`，仅保留路由 `loading.tsx` — acceptance: dev 流式 HTML 的整屏骨架副本由 3 份降为 2 份（框架段级边界自身），首屏仍显示骨架、内容正常流式渲染 (covers: S2.2)
+- [x] T3: `APPLAUSE_FEATURED_TOP_LIMIT` 改为 10，并让成组资格收敛到「上一周有点赞」 — acceptance: 12 位候选、列数 ≥ 10 时成组 10 人；wire reader 拒绝超过上限 1 位的负载；上一周仅 3 人有点赞时不补齐（组内 `week > 0`）(covers: S2.3)
+- [x] T4: loading 行按 `min(列数, 10)` 渲染 featured 组骨架 + 普通卡骨架尾部 — acceptance: 列数 > 10 时该行出现金色整框 + 10 张组内骨架 + 列数-10 张组外骨架，且组成与「替换它的真实行」逐槽位一致；列数 ≤ 10 时整行都是同一组骨架 (covers: S2.4)
+- [x] T5: 同步 `gallery-ordering-architecture.md` — acceptance: 文档不再出现 7 人上限与 8 张未测量骨架的描述，术语、§6.3 零赞规则与 §8.1 与本设计一致 (covers: S2.5)
