@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/catalog/applause/domain';
 import {
   APPLAUSE_SCHEMA_VERSION,
+  APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTop,
 } from './contracts';
 import {
@@ -228,6 +229,15 @@ describe('applause client response validation', () => {
       ...ready,
       characters: [{ characterId: 999_999, week: 3 }],
     });
+    // The cap is a hard read boundary: one entry past it is rejected rather
+    // than silently trimmed.
+    expect(parseFeaturedTop({
+      ...ready,
+      characters: Array.from({ length: APPLAUSE_FEATURED_TOP_LIMIT + 1 }, (_, index) => ({
+        characterId: ACTIVE_APPLAUSE_CHARACTERS[index]!.characterId,
+        week: 2,
+      })),
+    }, previousWeekId)).toBeNull();
   });
 
   it('requires POST applied entries to match request order and deltas exactly', () => {

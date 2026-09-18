@@ -1,9 +1,7 @@
-import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning/policy';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning/normalization';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { GalleryLoadingState } from '@/modules/catalog/gallery/ui/GalleryLoadingState';
 
 export const dynamicParams = false;
 // Upstash intentionally performs an uncached fetch while Gallery regenerates;
@@ -23,11 +21,7 @@ export default async function VersionPage({ params }: { params: Promise<{ versio
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  return (
-    <>
-      <Suspense fallback={<GalleryLoadingState />}>
-        <VersionGallery version={version} />
-      </Suspense>
-    </>
-  );
+  // Version data suspends into the segment's own loading.tsx boundary; a second
+  // boundary here would only re-emit the same skeleton.
+  return <VersionGallery version={version} />;
 }

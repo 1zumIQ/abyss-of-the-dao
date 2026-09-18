@@ -17,6 +17,9 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterCardRouteTarget } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
+import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
+import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useHydrated } from '@/shared/ui/useHydrated';
@@ -78,6 +81,8 @@ interface CharacterRowGridProps {
   row: GridRow;
   columns: number;
   columnsMeasured: boolean;
+  /** Featured slots a loading row stands in with; 0 renders no group and no frame. */
+  loadingFeaturedSlots: number;
   featuredRow?: ReadyFeaturedRow;
   version: VersionKey;
   favoriteNames: Set<string>;
@@ -88,9 +93,7 @@ interface CharacterRowGridProps {
   getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
 }
 
-const INITIAL_STATIC_CARD_COUNT = 12;
 const VIRTUALIZATION_THRESHOLD = INITIAL_STATIC_CARD_COUNT;
-const RESPONSIVE_SKELETON_CARD_COUNT = 8;
 const DEFAULT_GRID_CARD_MIN_REM = 11.125;
 const DEFAULT_GRID_GAP_REM = 1;
 const DEFAULT_CARD_BODY_HEIGHT_REM = 7.75;
@@ -235,10 +238,19 @@ function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 
   );
 }
 
+function FeaturedRowLabelPlaceholder() {
+  return (
+    <span className="c-character-virtual-grid__featured-label">
+      <LoadingSkeleton className="c-loading-skeleton--featured-label" />
+    </span>
+  );
+}
+
 const CharacterRowGrid = memo(function CharacterRowGrid({
   row,
   columns,
   columnsMeasured,
+  loadingFeaturedSlots,
   featuredRow,
   version,
   favoriteNames,
@@ -253,7 +265,14 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
   const confirmedFeaturedCount = !isLoading
     ? Math.min(Math.max(featuredRow?.count ?? 0, 0), characters.length)
     : 0;
-  const isFeatured = confirmedFeaturedCount > 0;
+  // The loading row stands in for the row that replaces it: the same featured
+  // span over the same ordinary tail. Slot 0 is the group, so the frame, its
+  // label and the row's chrome padding come from one shared geometry.
+  const featuredSlots = isLoading ? loadingFeaturedSlots : confirmedFeaturedCount;
+  const slotCount = isLoading
+    ? (columnsMeasured ? columns : INITIAL_STATIC_CARD_COUNT)
+    : characters.length;
+  const isFeatured = featuredSlots > 0;
   const featuredLabel = featuredRow
     ? featuredRowLabel(featuredRow.source, confirmedFeaturedCount)
     : '';
@@ -272,20 +291,26 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
       portraitPreferences={portraitPreferences} getRouteTarget={getRouteTarget}
       imageLoading={!isLoading && row.characterRowIndex === 0 ? 'eager' : 'lazy'} />
   );
+  const renderSlots = (count: number, offset: number) => (isLoading
+    ? Array.from({ length: count }, (_, index) => (
+      <CharacterCardSkeleton key={offset + index} index={offset + index} />
+    ))
+    : characters.slice(offset, offset + count).map(renderCard));
 
   return (
     <div className={className} aria-hidden={isLoading ? 'true' : undefined}>
-      {isLoading ? Array.from({ length: columnsMeasured ? columns : RESPONSIVE_SKELETON_CARD_COUNT },
-        (_, index) => <CharacterCardSkeleton key={index} index={index} />)
-        : <>
-          {isFeatured && featuredRow ? <div className="c-character-virtual-grid__featured-group"
-            role="group" aria-label={`${featuredLabel}，共 ${confirmedFeaturedCount} 位人物`}
-            style={{ gridColumn: `span ${confirmedFeaturedCount}`, '--featured-columns': confirmedFeaturedCount } as CSSProperties}>
-            <FeaturedRowMarker source={featuredRow.source} count={confirmedFeaturedCount} />
-            {characters.slice(0, confirmedFeaturedCount).map(renderCard)}
-          </div> : null}
-          {characters.slice(confirmedFeaturedCount).map(renderCard)}
-        </>}
+      {isFeatured ? (
+        <div className="c-character-virtual-grid__featured-group"
+          role={isLoading ? undefined : 'group'}
+          aria-label={isLoading ? undefined : `${featuredLabel}，共 ${featuredSlots} 位人物`}
+          style={{ gridColumn: `span ${featuredSlots}`, '--featured-columns': featuredSlots } as CSSProperties}>
+          {isLoading ? <FeaturedRowLabelPlaceholder />
+            : featuredRow ? <FeaturedRowMarker source={featuredRow.source} count={featuredSlots} />
+              : null}
+          {renderSlots(featuredSlots, 0)}
+        </div>
+      ) : null}
+      {renderSlots(slotCount - featuredSlots, featuredSlots)}
     </div>
   );
 });
@@ -421,6 +446,17 @@ export function VirtualizedCharacterGrid({
 
   const isFeaturedRowLoading = featuredRow?.state === 'loading';
   const hasFeaturedCharacterRow = featuredRow?.state === 'ready' && featuredRow.count > 0;
+  // A loading row may only promise the weekly group once the measured columns
+  // bound its span; `min(columns, limit)` is that bound, and row 0 owns the
+  // frame chrome exactly when it renders the group — placeholder or resolved.
+  const loadingFeaturedSlots = isFeaturedRowLoading && columnsMeasured
+    ? Math.min(metrics.columns, APPLAUSE_FEATURED_TOP_LIMIT)
+    : 0;
+  const rowShowsFeaturedGroup = useCallback((row: GridRow | undefined) => (
+    row?.kind === 'loading'
+      ? loadingFeaturedSlots > 0
+      : isFeaturedCharacterRow(row, hasFeaturedCharacterRow)
+  ), [hasFeaturedCharacterRow, loadingFeaturedSlots]);
   const rows = useMemo(
     () => buildGridRows(characters, metrics.columns, isFeaturedRowLoading),
     [characters, isFeaturedRowLoading, metrics.columns],
@@ -436,8 +472,8 @@ export function VirtualizedCharacterGrid({
     })])].sort((a, b) => a - b) : defaultRangeExtractor(range)
   ), [indexByName, isFeaturedRowLoading, metrics.columns, reflowing]);
   const estimateSize = useCallback((index: number) => (
-    metrics.rowHeightPx + (isFeaturedCharacterRow(rows[index], hasFeaturedCharacterRow) ? metrics.featuredRowChromePx : 0)
-  ), [hasFeaturedCharacterRow, metrics.featuredRowChromePx, metrics.rowHeightPx, rows]);
+    metrics.rowHeightPx + (rowShowsFeaturedGroup(rows[index]) ? metrics.featuredRowChromePx : 0)
+  ), [metrics.featuredRowChromePx, metrics.rowHeightPx, rowShowsFeaturedGroup, rows]);
   const getItemKey = useCallback((index: number) => {
     const row = rows[index];
     if (!row) return index;
@@ -473,7 +509,7 @@ export function VirtualizedCharacterGrid({
   };
 
   const rowMeasurementKey = [
-    hasFeaturedCharacterRow,
+    rowShowsFeaturedGroup(rows[0]),
     metrics.columns,
     metrics.featuredRowChromePx,
     metrics.gapPx,
@@ -575,6 +611,7 @@ export function VirtualizedCharacterGrid({
               row={row}
               columns={metrics.columns}
               columnsMeasured={columnsMeasured}
+              loadingFeaturedSlots={loadingFeaturedSlots}
               featuredRow={resolveFeaturedRowForRow(row, featuredRow)}
               version={version}
               favoriteNames={favoriteNames}
@@ -628,6 +665,7 @@ export function VirtualizedCharacterGrid({
             <div key="featured-loading" className="c-character-virtual-grid__row"
               style={{ '--virtual-row-start': `${start}px` } as VirtualGridStyle}>
               <CharacterRowGrid row={row} columns={metrics.columns} columnsMeasured={columnsMeasured}
+                loadingFeaturedSlots={loadingFeaturedSlots}
                 version={version} favoriteNames={favoriteNames} onToggleFavorite={onToggleFavorite}
                 onOpen={onOpen} portraitPreferences={portraitPreferences} />
             </div>,

@@ -11,7 +11,7 @@ import {
   resolveGalleryFeaturedTop,
 } from './featured-top';
 
-const candidateIds = ACTIVE_APPLAUSE_CHARACTERS.slice(0, 8).map(({ characterId }) => characterId);
+const candidateIds = ACTIVE_APPLAUSE_CHARACTERS.slice(0, 12).map(({ characterId }) => characterId);
 
 const candidates = candidateIds.map((id, index) => ({
   id,
@@ -27,7 +27,7 @@ function loadDataset(versionToFail?: string) {
 }
 
 describe('weekly featured Top N resolver', () => {
-  it('selects each version’s previous-week Top N with the shared tie-break and seven-item cap', async () => {
+  it('selects each version’s previous-week Top N with the shared tie-break and ten-item cap', async () => {
     const previousCounts = new Map(candidates.map((character, index) => [character.id, 100 - index]));
 
     const result = await resolveFeaturedTopByVersion({
@@ -42,8 +42,30 @@ describe('weekly featured Top N resolver', () => {
         state: 'ready', source: 'previous', weekId: '2026-W27',
       });
       if (result[version].state !== 'ready') throw new Error('Expected ready featured top');
-      expect(result[version].characters.map(({ characterId }) => characterId)).toEqual(candidateIds.slice(0, 7));
-      expect(result[version].characters).toHaveLength(7);
+      expect(result[version].characters.map(({ characterId }) => characterId)).toEqual(candidateIds.slice(0, 10));
+      expect(result[version].characters).toHaveLength(10);
+    }
+  });
+
+  it('keeps a sparse previous week to the characters it applauded', async () => {
+    const applaudedIds = new Set(candidateIds.slice(0, 3));
+    const previousCounts = new Map(candidates.map(({ id }, index) => [
+      id,
+      applaudedIds.has(id) ? 5 - index : 0,
+    ]));
+
+    const result = await resolveFeaturedTopByVersion({
+      previousWeekId: '2026-W27',
+      previousCounts,
+      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
+      loadDataset: loadDataset(),
+    });
+
+    for (const version of PUBLISHED_VERSION_KEYS) {
+      const featured = result[version];
+      if (featured.state !== 'ready') throw new Error('Expected ready featured top');
+      expect(featured.characters.map(({ characterId }) => characterId)).toEqual(candidateIds.slice(0, 3));
+      expect(featured.characters.every(({ week }) => week > 0)).toBe(true);
     }
   });
 

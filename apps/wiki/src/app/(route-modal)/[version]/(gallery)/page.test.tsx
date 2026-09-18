@@ -4,10 +4,6 @@ vi.mock('@/app/composition/VersionGallery', () => ({
   VersionGallery: () => null,
 }));
 
-vi.mock('@/modules/catalog/gallery/ui/GalleryLoadingState', () => ({
-  GalleryLoadingState: () => null,
-}));
-
 import * as galleryPage from './page';
 
 describe('Gallery page cache contract', () => {

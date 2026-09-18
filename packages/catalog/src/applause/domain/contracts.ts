@@ -12,7 +12,9 @@ export const APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED = (
 export const APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION = 2 as const;
 export const APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES = 1_000;
 export const APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS = 86_400;
-export const APPLAUSE_FEATURED_TOP_LIMIT = 7;
+// Widening only: readers that still hold a seven-character payload keep every
+// entry, and older clients render the first seven of a ten-character one.
+export const APPLAUSE_FEATURED_TOP_LIMIT = 10;
 
 export const APPLAUSE_PERIOD_KEYS = ['day', 'week', 'month', 'year'] as const;
 export type ApplausePeriodKey = (typeof APPLAUSE_PERIOD_KEYS)[number];
@@ -41,6 +43,7 @@ export type ApplauseFeaturedTop =
     state: 'ready';
     source: ApplauseFeaturedTopSource;
     weekId: string;
+    /** Producers emit positive weeks only; readers keep accepting `week >= 0`. */
     characters: ApplauseWeeklyCharacter[];
   }
   | {
