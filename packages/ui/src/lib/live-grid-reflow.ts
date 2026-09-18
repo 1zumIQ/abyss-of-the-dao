@@ -27,6 +27,15 @@ export function observeGridResize(grid: HTMLElement, {
   };
   const resize = () => {
     const width = grid.getBoundingClientRect().width;
+    // 宽度变成零(被遮罩隐藏)或从零回来(重新可见)是显隐切换,不是重排:立即测量,
+    // 不走延迟 + 动画的那条路。延迟会让虚拟化在隐藏期间按旧测量继续撑窗口(整份列表
+    // 被挂载),也会让重新可见后的窗口迟迟不接管。
+    if (width <= 0 || lastWidth <= 0) {
+      lastWidth = width;
+      end();
+      measure(false);
+      return;
+    }
     if (Math.abs(width - lastWidth) < 0.5) {
       if (!release) measure(false);
       return;
