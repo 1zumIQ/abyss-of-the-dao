@@ -35,6 +35,16 @@ describe('directory skeleton tiles', () => {
     }
   });
 
+  it('scales with the column count instead of a fixed tile budget', () => {
+    // 移动端 390×844:2 列,列宽 190 → 最矮一档(4:3)约 186.5px;首屏 618 → 4 行 + 余量 = 5 行。
+    expect(resolveDirectorySkeletonTiles({
+      columns: 2,
+      minTileHeightPx: 186.5,
+      firstScreenHeightPx: 618,
+      itemCount: 120,
+    })).toBe(10);
+  });
+
   it('never sketches more cards than the directory holds', () => {
     expect(resolveDirectorySkeletonTiles({
       ...DESKTOP,
