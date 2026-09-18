@@ -93,7 +93,7 @@ test('directory reorder animates the cards and stays within the interaction budg
     const start = performance.now();
     const sample = () => {
       const time = performance.now() - start;
-      frames.push({ time, scrollY: window.scrollY, itemAnimations: 0, cards: [] });
+      frames.push({ time, scrollY: window.scrollY, itemAnimations: 0, cardAnimations: 0, cards: [] });
       if (time < 900) requestAnimationFrame(sample);
       else {
         window.__directorySample = {
@@ -133,11 +133,17 @@ test('a filter change under the downloads ranking keeps the skeleton until the c
   await expect(region).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
 
-  // 解除阻断走的是同一次揭示动画,而不是瞬间出现。
+  // 解除阻断走的是同一次揭示动画(卡片根上的 CSS 上浮),而不是瞬间出现;
+  // 隐藏期间不得有重排 FLIP —— 那只会是看不见又白做的补间。
   await expect.poll(() => page.evaluate(() => window.__directorySample !== null)).toBe(true);
   const sample = await page.evaluate(() => window.__directorySample);
   if (!sample) throw new Error('Directory sample is unavailable');
   expect(sample.label).toBe('filter-toggle');
-  expect(sample.frames.some((frame) => frame.itemAnimations > 0)).toBe(true);
+  expect(sample.frames.some((frame) => frame.cardAnimations > 0)).toBe(true);
+  const blockedFrames = sample.frames.filter((frame) => (
+    frame.cards.length > 0 && frame.cards.every((card) => card.width === 0)
+  ));
+  expect(blockedFrames.length).toBeGreaterThan(0);
+  expect(blockedFrames.every((frame) => frame.itemAnimations === 0)).toBe(true);
   expectNoOverlap(sample.frames.at(-1)!.cards);
 });

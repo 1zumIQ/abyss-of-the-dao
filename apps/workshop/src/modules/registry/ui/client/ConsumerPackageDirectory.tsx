@@ -110,7 +110,9 @@ export function ConsumerPackageDirectory<
         </p>
       </section>
     )
-    : rankingPending && countsFailed
+    // `!orderPending` 是结构层面的水合保证:水合帧(seed 未就绪)永远走揭示分支,
+    // 与排序无关,失败分支只在展示顺序就绪后才可能出现。
+    : !orderPending && rankingPending && countsFailed
       ? <div role="alert" className="c-directory-load-status">
           下载量读取失败。<button type="button" className="c-button c-button--outline" onClick={retryCounts}>重试下载量</button>
         </div>

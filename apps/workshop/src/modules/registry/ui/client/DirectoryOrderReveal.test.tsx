@@ -96,6 +96,42 @@ describe('directory order reveal', () => {
     expect(screen.getByText('grid content')).toBeVisible();
   });
 
+  it('restarts the reveal cleanly when the wait returns mid-window', () => {
+    const view = renderReveal(true);
+    view.rerender(
+      <DirectoryOrderReveal orderPending={false}>
+        <div>grid content</div>
+      </DirectoryOrderReveal>,
+    );
+    expect(screen.getByText('grid content')).toBeVisible();
+
+    // 窗口内再次等待:网格重新隐藏、骨架回到 pending 态(不再处于退出中)。
+    view.rerender(
+      <DirectoryOrderReveal orderPending label="正在读取下载量…">
+        <div>grid content</div>
+      </DirectoryOrderReveal>,
+    );
+    expect(screen.getByRole('status')).toBeVisible();
+    expect(screen.getByText('grid content')).not.toBeVisible();
+
+    // 解除后计时器重新开始,窗口结束才卸载骨架。
+    view.rerender(
+      <DirectoryOrderReveal orderPending={false}>
+        <div>grid content</div>
+      </DirectoryOrderReveal>,
+    );
+    expect(screen.getByText('grid content')).toBeVisible();
+    act(() => {
+      vi.advanceTimersByTime(899);
+    });
+    // 窗口内骨架处于退出状态(aria-hidden),用它的 sr-only 文本定位。
+    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+  });
+
   it('ships the skeleton and a hidden grid in the SSR markup', () => {
     const markup = renderToStaticMarkup(
       <DirectoryOrderReveal orderPending>

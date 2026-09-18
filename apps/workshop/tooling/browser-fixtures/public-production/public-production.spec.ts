@@ -325,6 +325,30 @@ test('the client preview surface is responsive and keyboard operable', async ({
   expect(browserErrors).toEqual([]);
 });
 
+test('a downloads-sorted deep link hydrates on the loading shell and then reveals the grid', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  const browserErrors = captureBrowserErrors(page, origin);
+  await routeFixtureRegistryIndex(page, origin);
+  await routeEmptyDownloadCounts(page);
+
+  const response = await page.goto('/workshop?sort=downloads');
+
+  expect(response?.status()).toBe(200);
+  await expect(page.getByText('13 项目录结果已加载', { exact: true })).toBeAttached();
+  await expect(
+    page.getByRole('region', { name: '公开内容', exact: true }).getByRole('article').first(),
+  ).toBeVisible();
+  // 水合帧必须与 ISR 壳(骨架 + 隐藏网格)一致:任何结构性失配都会以 console error 暴露。
+  expect(browserErrors).toEqual([]);
+});
+
 test('the mobile directory keeps variable-height cards separated while scrolling', async ({
   page,
 }, testInfo) => {
