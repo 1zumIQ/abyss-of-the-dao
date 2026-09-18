@@ -60,6 +60,9 @@ release 与部署状态仍按每次交付证据另行核验。
   `sourceWindow.SillyTavern` context 暴露 slash-command parser、当前角色世界书
   绑定、世界书读取/创建/替换/删除，
   以及角色级、全局级和预设级 Tavern Regex 读写 API。
+- 浏览器引擎基线（Chrome/Edge 111+、Firefox 111+、Safari 16.4+）、共享能力探测落点与
+  “需求集/策略各脚本自持”的约定见
+  [`project-structure.md`](./project-structure.md) 的 Scripts 章节。
 
 ### 2.2 V2 新增能力
 

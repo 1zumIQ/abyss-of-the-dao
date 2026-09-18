@@ -343,6 +343,17 @@ loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod`
 公开运行时状态、DOM 计数和公开 term-index，不上传聊天正文；它直接挂载到可访问的宿主页面，使用
 独立命名空间、低于“道渊配置小助手”的层级和隔离的点击/拖拽事件。
 
+三个 Scripts 交付面（Term Widget、Applause Widget、Workshop Tavern）跑在同一段浏览器里，因此共享
+一条引擎基线：**Chrome/Edge 111+、Firefox 111+、Safari 16.4+**，即它们所嵌入的 Next 构建 app 的
+官方支持面（`apps/workshop/node_modules/next/dist/docs/03-architecture/supported-browsers.md`）。
+低于该档不承诺支持，也不再为基线之内的能力（`structuredClone`、`signal.reason`、
+`AbortSignal.timeout`、`PointerEvent`、Custom Elements/Shadow DOM/MutationObserver）另加 gate 或
+降级。浏览器能力事实的唯一共享来源是 `apps/scripts/src/modules/catalog/embed`（`capabilities.ts`
+的 `readEmbedCapabilities`，及其上层的 `abort-timeout.ts`、`random-id.ts` 降级原语）；它只回答
+“这个引擎有什么”，各脚本自己的需求集与缺失后的行为（分类通知、静默降级或回退）仍由各脚本在
+自己模块内决定。探测结果只用于诊断自证：Term Widget 的 `[运行时能力]` 区块、Workshop 失败恢复卡
+的运行时能力与浏览器字段，都必须能在截图里直接定级，不上传、不当作鉴权或兼容性事实来源。
+
 Term Widget 先从静态 Wiki TermIndex 安装现有单一 matcher / streaming controller / MutationObserver，
 再把 `DaoyuanWorkshopAPI.getEntry()` 的 accepted current revision 作为动态 overlay 合并进同一 record
 registry。相同 API identity + revision 不重编 matcher 或重扫 DOM；缺 API、非法 envelope、origin 拒绝、
