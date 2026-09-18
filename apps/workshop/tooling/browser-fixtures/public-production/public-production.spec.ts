@@ -128,6 +128,14 @@ async function expectDirectoryCardsSeparated(
   const cards = page
     .getByRole('region', { name: '公开内容' })
     .getByRole('article');
+  // 目录的加载揭示让卡片带错落上浮动画(reveal window 内的 transform),而
+  // getBoundingClientRect 会把这段位移算进间距;网格揭示完成、卡片回到静止布局
+  // 之后再测量,否则测到的是动画中间帧。动画结束后这里一次命中。
+  await expect.poll(async () => cards.evaluateAll((elements) => (
+    elements.length > 0
+    && elements.every((card) => card.getBoundingClientRect().height > 0)
+    && elements.every((card) => getComputedStyle(card).transform === 'none')
+  ))).toBe(true);
   const bounds = await cards.evaluateAll((elements) => (
     elements.map((card) => {
       const box = card.getBoundingClientRect();
