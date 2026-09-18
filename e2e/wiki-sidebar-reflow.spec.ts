@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  expectNoOverlap,
+  settleCards,
+  type WikiCardFrame,
+} from './fixtures/wiki-gallery-cards';
 
-type WikiCardFrame = { key: string; x: number; y: number; width: number; height: number };
 type WikiFrame = { time: number; cards: WikiCardFrame[]; scroll: number; overflow: boolean };
 declare global {
   interface Window {
@@ -45,35 +49,6 @@ async function captureNextClick(page: Page) {
   });
 }
 
-function assertSeparated(cards: WikiCardFrame[]) {
-  for (let i = 0; i < cards.length; i += 1) {
-    const card = cards[i];
-    for (const other of cards.slice(i + 1)) {
-      const x = Math.min(card.x + card.width, other.x + other.width) - Math.max(card.x, other.x);
-      const y = Math.min(card.y + card.height, other.y + other.height) - Math.max(card.y, other.y);
-      expect(x < 1 || y < 1, `${JSON.stringify(card)} overlaps ${JSON.stringify(other)}`).toBe(true);
-    }
-  }
-}
-
-async function settledCards(page: Page): Promise<WikiCardFrame[]> {
-  const read = () => page.getByRole('region', { name: '人物列表', exact: true }).getByRole('article')
-    .evaluateAll((cards) => cards.map((card) => {
-      const { x, y, width, height } = card.getBoundingClientRect();
-      return { key: card.querySelector('h2')?.textContent ?? '', x, y, width, height };
-    }));
-  let result: WikiCardFrame[] = [];
-  await expect(async () => {
-    const before = await read();
-    // Longer than the shared coalescing interval, so a gap between the CSS
-    // transition and the next grid update cannot masquerade as completion.
-    await page.waitForTimeout(200);
-    result = await read();
-    expect(result).toEqual(before);
-  }).toPass({ timeout: 10_000 });
-  return result;
-}
-
 test('Wiki uses the same delayed live reflow without losing visible characters or the weekly group', async ({ page }) => {
   const toggle = await openGallery(page);
   for (let index = 0; index < 2; index += 1) {
@@ -94,7 +69,7 @@ test('Wiki uses the same delayed live reflow without losing visible characters o
       for (const card of initialVisible) expect(frame.cards.some((item) => item.key === card.key)).toBe(true);
     }
     expect(frames.every((frame) => !frame.overflow)).toBe(true);
-    assertSeparated(await settledCards(page));
+    expectNoOverlap(await settleCards(page));
     const group = page.getByRole('group', { name: /^(本周|上周) Top \d+，共 \d+ 位人物$/ });
     if (await group.count()) {
       const label = await group.getAttribute('aria-label');
@@ -129,7 +104,7 @@ for (const top of [0, 1800]) {
     await expect.poll(() => page.evaluate(() => window.wikiReflowDone)).toBe(true);
     const frames = await page.evaluate(() => window.wikiReflowFrames);
     expect(frames.every((frame) => Math.abs(frame.scroll - top) < 1 && !frame.overflow)).toBe(true);
-    assertSeparated(await settledCards(page));
+    expectNoOverlap(await settleCards(page));
     expect(await page.evaluate(() => scrollY)).toBe(top);
     expect(await toggle.boundingBox()).toEqual(position);
     if (top > 0) {
