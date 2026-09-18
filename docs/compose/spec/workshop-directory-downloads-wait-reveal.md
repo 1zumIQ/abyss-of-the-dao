@@ -1,6 +1,6 @@
 ---
 feature: workshop-directory-downloads-wait-reveal
-status: designed
+status: in-progress
 updated: 2026-09-18
 branch: dev-cf
 ---
