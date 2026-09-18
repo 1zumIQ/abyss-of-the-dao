@@ -1,6 +1,6 @@
 ---
 feature: scripts-browser-capability-diagnostics
-status: delivered
+status: in-progress
 updated: 2026-09-18
 branch: compose/scripts-browser-capabilities
 commits: 20b92cf362920af2b3483750425cf05462430065..db7fff255
@@ -26,6 +26,13 @@ commits: 20b92cf362920af2b3483750425cf05462430065..db7fff255
 `浏览器`（UA）两个字段，连接中/成功/重新加载态不显示，`cloneHostValue` 区分“浏览器缺
 `structuredClone`”与“宿主值不可克隆”，p-map 调用点注明其 signal 契约依赖 `signal.reason`。
 
+**本次 amendment（2026-09-18）** — 交付后审查指出共享探测比它替换掉的 inline 检查更重：`createEmbedRandomId`
+每个 widget 实例调用一次，却会物化整份 13 项快照（含一次 `document.createElement('script')`）。现在
+`capabilities.ts` 另导出单项事实 `embedHasRandomValues`，`readEmbedCapabilities` 的
+`cryptoRandomValues` 由它给出（事实仍只有一处定义），`createEmbedRandomId` 只读这一项。同时明确**不做**
+整份快照的每 window 缓存：探测必须如实反映调用时刻的 window，而既有诊断测试正是靠改写同一个 jsdom
+window 的 `AbortSignal.timeout` 覆盖回退分支，缓存会让该覆盖失真——省下的属性读取不值得这个语义代价。
+
 **Verification** — 聚焦 `vitest run`（catalog/embed、catalog/terms、catalog/applause、workshop/tavern）全绿；
 `pnpm --filter @daoyuan/scripts test:unit` 70 文件 966 测试通过；Scripts `typecheck`/`lint`、Workshop
 `typecheck` 通过；`pnpm validate:module-boundaries` 4062 个 production source 通过；
@@ -50,6 +57,9 @@ reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw
    据此改成调用入口函数，才渲染出真实恢复卡。
 5. 审查指出 `readEmbedCapabilities` 对 `{document: {}}` 这类窗口形状对象仍会抛错；改为
    `typeof document?.createElement === 'function'` 守卫，让 JSDoc 的 never-throw 契约诚实成立。
+6. amendment（2026-09-18）曾按“热路径提升探测结果”的思路给快照加每 window 缓存，随即发现它与诊断
+   测试的语义冲突（用同一个 jsdom window 改写全局再断言回退分支），且省下的只是十几次属性读取；
+   改为在事实模块导出单项读取 `embedHasRandomValues`，热路径按需取一项——共享事实不变，缓存不做。
 
 ## [S1] Problem
 
@@ -64,6 +74,7 @@ reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw
 - **引擎基线 = iframe 内 app 的官方支持面：Chrome/Edge 111+、Firefox 111+、Safari 16.4+**（低于此档不承诺支持）。基线之内 `structuredClone`/`signal.reason`/`AbortSignal.timeout` 全部可用，因此不为它们新增 gate、分类通知或降级；低于基线时的用户可见失败由诊断自证解释。
 - 共享落点沿用已注册的公开叶 `apps/scripts/src/modules/catalog/embed/`（`tooling/verification/module-boundaries/config.ts:1050-1060`，`runtimeKind: browser-safe`，同交付单元内 4 个消费方），不新建 package、不触碰跨 app 边界。
 - 新增 `capabilities.ts`：`readEmbedCapabilities(targetWindow: Window | undefined): EmbedCapabilities`，never-throw、纯布尔事实（term widget 现有 9 项 + `abortSignalReason`/`cryptoRandomValues`/`messageChannel`/`structuredClone`）。语义与 term widget 现有探测逐项一致（全部读 `targetWindow` 的全局与 `targetWindow.document`）；`signal.reason` 用 `'reason' in AbortSignal.prototype` 判定。
+- **事实的两种读法**（T6）：整份快照 `readEmbedCapabilities` 供诊断与策略判定；单项事实 `embedHasRandomValues` 供热路径（每个 widget 实例取随机 ID）——它不含 `document.createElement` 之类的探测副作用，快照的 `cryptoRandomValues` 也由它给出，因此事实仍只有一处定义。不为整份快照引入每 window 缓存：探测要如实反映调用时刻的 window，缓存与既有"改写全局再断言诊断"的测试语义冲突，收益不抵。
 - `abort-timeout.ts` 从 term widget 移入该叶：`AbortTimeoutSignal`/`AbortTimeoutStrategy` 语义与三级策略不变，`createAbortTimeoutSignal` 内部使用共享探测；`inspectAbortTimeoutCapabilities` 由纯函数 `resolveAbortTimeoutStrategy(capabilities)` 取代（两个布尔已由探测提供，不重复探测）。
 - **需求集与策略不进共享模块**：每个脚本缺能力时是分类通知、静默降级还是回退，由各脚本在自己的模块内决定。
 
@@ -87,3 +98,4 @@ reasonable；其 4 条 minor 已处理（探测对窗口形状对象 never-throw
 - [x] T3: workshop 诊断自证与消息修正 — acceptance: 最终失败恢复卡显示 `运行时能力`（缺失清单或「全部可用」）与 `浏览器`（UA），其它状态不显示；`cloneHostValue` 缺 `structuredClone` 时给出诚实消息且不改变宿主值不可克隆语义；p-map 调用点注释注明 signal 契约 (covers: S2.2; depends: T1)
 - [x] T4: 记录引擎基线与探测约定 — acceptance: `docs/architecture/project-structure.md` 的 Scripts 章节记录引擎基线与"探测只用于诊断、需求集与策略各脚本自持"的约定，tavern 集成文档给出指针 (covers: S2.1)
 - [x] T5: 验证与独立审查 — acceptance: 聚焦 vitest、Scripts `test:unit`/typecheck/lint、`validate:module-boundaries`、`build:script`、浏览器验收（workshop-runtime acceptance 与失败恢复卡真实渲染）通过；独立审查含复杂度合理性审计且无 critical finding (covers: S2.1, S2.2, S3; depends: T1, T2, T3, T4)
+- [ ] T6: 随机 ID 只读单项事实 — acceptance: `createEmbedRandomId` 不再物化整份快照（无 `document.createElement` 探测副作用），`cryptoRandomValues` 与随机 ID 判定共用 `embedHasRandomValues` 这一处定义；`catalog/embed` 与 applause 测试全过 (covers: S2.1; depends: T1)

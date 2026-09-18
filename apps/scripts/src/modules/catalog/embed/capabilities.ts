@@ -35,12 +35,22 @@ type CapabilityWindow = Window & {
   structuredClone?: typeof structuredClone;
 };
 
+/**
+ * 单点事实:crypto 随机数。随机 ID 这类热路径(每个 widget 实例一次)只需要
+ * 这一项,不必物化整份快照;完整快照的 cryptoRandomValues 由它给出,事实仍只有
+ * 一处定义。不缓存整份探测结果:能力探测必须如实反映调用时刻的 window(测试与
+ * 宿主页面都可能改写全局),用缓存换来的省几个属性读取不值得这个语义代价。
+ */
+export function embedHasRandomValues(targetWindow: Window | undefined): boolean {
+  const source = targetWindow as (Window & { crypto?: Crypto }) | undefined;
+  return typeof source?.crypto?.getRandomValues === 'function';
+}
+
 /** Reads only global lookups and `targetWindow.document`; never throws. */
 export function readEmbedCapabilities(targetWindow: Window | undefined): EmbedCapabilities {
   const surface = targetWindow as CapabilityWindow | undefined;
   const document = surface?.document;
   const AbortSignalConstructor = surface?.AbortSignal;
-  const cryptoSource = surface?.crypto;
   return Object.freeze({
     moduleScript: typeof document?.createElement === 'function'
       && 'noModule' in document.createElement('script'),
@@ -53,7 +63,7 @@ export function readEmbedCapabilities(targetWindow: Window | undefined): EmbedCa
     attachShadow: typeof surface?.HTMLElement?.prototype?.attachShadow === 'function',
     mutationObserver: typeof surface?.MutationObserver !== 'undefined',
     pointerEvents: typeof surface?.PointerEvent === 'function',
-    cryptoRandomValues: typeof cryptoSource?.getRandomValues === 'function',
+    cryptoRandomValues: embedHasRandomValues(targetWindow),
     messageChannel: typeof surface?.MessageChannel === 'function',
     structuredClone: typeof surface?.structuredClone === 'function',
   });
