@@ -46,12 +46,12 @@ commits: 490cc10ff..96c4baf1f
 `.c-directory-order` grid-stack 叠层容器包住网格,phase `'pending' | 'revealing' | 'settled'`:
 
 - **pending**:网格 wrapper 置 `hidden`(卡片仍留在 SSR HTML —— 爬虫可抓链接、无 JS 时可经 noscript 恢复、卡片图片照常预加载),同时渲染 `DirectoryOrderSkeleton`。随机重排发生在 hidden 网格内,任何 painted 帧都不会出现时间序。
-- **revealing**(orderPending 解除后经渲染期前值守卫同步进入,骨架从 pending 一路延续到 revealing,无跳变帧):网格显示,卡片以 `c-pub-rise`(共享 bezier `cubic-bezier(0.22, 1, 0.36, 1)`)错落上浮浮现 —— 作用在 `.c-directory-masonry__item > *` 与 `__initial-item > *`(卡片根),内联 `--reveal-delay = min(index × 30ms, 240ms)`,`animation-fill-mode: backwards`,不碰 masonry 定位 transform;悬停 transform 在动画结束后自然释放。骨架整体淡出,金色进度线以 clip-path 走满。约 900ms(240ms 错落上限 + 420ms 上浮 + 余量)后 effect 落到 **settled**,骨架卸载、`--completing` 类移除,后续重挂载(筛选、滚动)不再回放。
+- **revealing**(orderPending 解除后经渲染期前值守卫同步进入,骨架从 pending 一路延续到 revealing,无跳变帧):网格显示,卡片以 `c-pub-rise`(共享 bezier `cubic-bezier(0.22, 1, 0.36, 1)`)错落上浮浮现 —— 作用在 `.c-directory-masonry__item > *` 与 `__initial-item > *`(卡片根),内联 `--reveal-delay = min(index × 30ms, 240ms)`,`animation-fill-mode: backwards`,不碰 masonry 定位 transform;悬停 transform 在动画结束后自然释放。骨架整体淡出,金色进度线以 clip-path 走满。约 900ms(窗口由 `directory-order-reveal-timing.ts` 的常量推导,见下条)后 effect 落到 **settled**,骨架卸载、`--completing` 类移除,后续重挂载(筛选、滚动)不再回放。
 - **settled**:与现状完全一致。纯客户端挂载(路由返回,seed 已存在)直接 settled,不渲染骨架。
 - `?sort=latest` 等深链:静态壳无法分辨排序,SSR 渲染骨架,水合帧同为 pending(判定排序无关),水合后走同一揭示。
 - **分支选择不变量**(T6 补齐):`ConsumerPackageDirectory` 的下载量等待文字态同样受 `!orderPending` 门控 —— 水合帧的内容分支必须与排序无关(壳按默认状态烘焙),sort 相关的分支只能等顺序就绪后生效。`?sort=downloads` 深链时间线:骨架 → 等待文字 → 网格;爬虫可抓、noscript 恢复、缩略图预加载三项保障不变。
 - 空目录(items 为 0)直接走现有空态,不渲染骨架;纯客户端挂载(路由返回,seed 已存在)直接进入当前 sort 的稳态分支。
-- **时间线单一来源**(T7):错落步长/上限、上浮、骨架淡出与其延迟、进度线走满的时长集中在 `directory-order-reveal-timing.ts`,揭示窗口由同一组常量推导(`max(错落上限 + 上浮, 骨架延迟 + 淡出) + 余量`);`.c-directory-order` 把时长内联注入为 `--reveal-rise-ms` / `--reveal-skeleton-delay-ms` / `--reveal-skeleton-exit-ms` / `--reveal-progress-ms`,`masonry.css` 只消费变量,不再写死毫秒。
+- **时间线单一来源**(T7):错落步长/上限、上浮、骨架淡出与其延迟、进度线走满的时长集中在 `directory-order-reveal-timing.ts`,揭示窗口由同一组常量推导(`max(错落上限 + 上浮, 骨架延迟 + 淡出, 进度线走满) + 余量`);`.c-directory-order` 把时长内联注入为 `--reveal-rise-ms` / `--reveal-skeleton-delay-ms` / `--reveal-skeleton-exit-ms` / `--reveal-progress-ms`,`masonry.css` 只消费变量,不再写死揭示时长(每卡 `--reveal-delay` 的中性默认 `0ms` 除外)。
 
 ### 骨架视觉
 
@@ -75,5 +75,5 @@ commits: 490cc10ff..96c4baf1f
 - [x] T4: `VirtualizedPackageMasonry` 卡片内联 `--reveal-delay` — acceptance:canvas 与 initial 卡片按 index 递增延迟,cap 240ms (covers: S2; depends: T2)
 - [x] T5: 视觉验证(临时 fixture:慢速动画 + 计算样式断言)与相关检查(聚焦测试、registry 全量测试、四 tsconfig、lint、module boundaries) — acceptance:加载期无时间序内容可见,揭示动画按设计播放 (covers: S2; depends: T3, T4)
 - [x] T6: 下载量等待态分支受 `!orderPending` 门控 + 组件级契约测试(ConsumerPackageDirectory.test) — acceptance:`?sort=downloads` 水合帧渲染揭示分支(骨架 + hidden 网格、无等待文字);seed 翻转后切等待文字;纯客户端挂载(seed 已在)直接等待态;random 默认行为不变 (covers: S2; depends: T2)
-- [ ] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导;`.c-directory-order` 注入四个自定义属性,masonry.css 无毫秒字面量;DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
+- [ ] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导(仍为 900ms);`.c-directory-order` 注入四个自定义属性,masonry.css 无揭示时长字面量(每卡 `--reveal-delay` 的中性默认 `0ms` 除外);DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
 - [ ] T8: 记录脚本未执行时的遮罩代价与取舍 — acceptance:Out of Scope 注明骨架滞留是已接受代价、JS 兜底不可行、CSS 兜底被否的原因;组件 JSDoc 指向该记录 (covers: S3)
