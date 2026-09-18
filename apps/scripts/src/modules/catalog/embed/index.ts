@@ -1,3 +1,13 @@
+export {
+  readEmbedCapabilities,
+  type EmbedCapabilities,
+} from './capabilities';
+export {
+  createAbortTimeoutSignal,
+  resolveAbortTimeoutStrategy,
+  type AbortTimeoutSignal,
+  type AbortTimeoutStrategy,
+} from './abort-timeout';
 export { getHostThemeObserver, resolveHostTheme, type HostThemeObserver } from './host-theme';
 export {
   EMBED_FRAME_DIAGNOSTICS_STYLES,
