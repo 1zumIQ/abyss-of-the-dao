@@ -3,7 +3,9 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
+import { GalleryLoadingState } from './GalleryLoadingState';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
@@ -381,15 +383,99 @@ describe('VirtualizedCharacterGrid', () => {
     await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
   });
 
-  it('limits the weekly group to ranked characters when a row has more than seven columns', async () => {
+  it('limits the weekly group to its ten-character cap when a row has more columns', async () => {
     installLayoutMocks(2200);
     render(<VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
       favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
-      featuredRow={{ state: 'ready', count: 7, source: 'previous' }} />);
-    const group = await screen.findByRole('group', { name: '上周 Top 7，共 7 位人物' });
-    expect(within(group).getAllByRole('link')).toHaveLength(7);
-    expect(within(group).queryByRole('link', { name: /测试角色08/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /测试角色08/ })).toBeInTheDocument();
+      featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />);
+    const group = await screen.findByRole('group', { name: `上周 Top ${APPLAUSE_FEATURED_TOP_LIMIT}，共 ${APPLAUSE_FEATURED_TOP_LIMIT} 位人物` });
+    expect(within(group).getAllByRole('link')).toHaveLength(APPLAUSE_FEATURED_TOP_LIMIT);
+    expect(within(group).queryByRole('link', { name: /测试角色11/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /测试角色11/ })).toBeInTheDocument();
+  });
+
+  it('reserves the gallery loading shell’s window as the grid’s pre-measure placeholder count', () => {
+    const shell = render(<GalleryLoadingState />);
+    const shellPlaceholders = shell.container.querySelectorAll('.c-character-card--loading').length;
+    shell.unmount();
+
+    const preMeasureMarkup = renderToString(
+      <VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
+        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />,
+    );
+    const preMeasureCards = preMeasureMarkup.split('data-testid="character-card-').length - 1;
+    const unmeasuredRowMarkup = renderToString(
+      <VirtualizedCharacterGrid characters={[]} version="v52"
+        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
+        featuredRow={{ state: 'loading' }} />,
+    );
+    const unmeasuredPlaceholders = unmeasuredRowMarkup.split('c-character-card--loading').length - 1;
+
+    expect(preMeasureCards).toBeGreaterThan(0);
+    expect(shellPlaceholders).toBe(preMeasureCards);
+    expect(unmeasuredPlaceholders).toBe(shellPlaceholders);
+  });
+
+  it('puts the whole loading row inside the weekly group while the columns fit the cap', async () => {
+    installLayoutMocks();
+    const loading = render(
+      <VirtualizedCharacterGrid characters={makeCharacters(12)} version="v52"
+        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
+        featuredRow={{ state: 'loading' }} />,
+    );
+
+    await waitFor(() => {
+      expect(loading.container.querySelector('.c-character-virtual-grid__featured-group')).not.toBeNull();
+    });
+    const row = loading.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
+    const groupSlots = row.querySelector('.c-character-virtual-grid__featured-group')!
+      .querySelectorAll('.c-character-card--loading').length;
+
+    expect(groupSlots).toBeGreaterThan(1);
+    // Narrower than the cap: the span follows the measured columns, so a group
+    // that fell back to the cap would be wider than the row.
+    expect(groupSlots).toBeLessThan(APPLAUSE_FEATURED_TOP_LIMIT);
+    expect(row.querySelectorAll('.c-character-card--loading').length).toBe(groupSlots);
+    await flushPendingUpdates();
+  });
+
+  it('shapes the weekly loading row like the row it is replaced by', async () => {
+    installLayoutMocks(2200);
+    const props = {
+      characters: makeCharacters(12),
+      version: 'v52' as const,
+      favoriteNames: new Set<string>(),
+      onToggleFavorite: () => undefined,
+      onOpen: () => undefined,
+    };
+    const loading = render(
+      <VirtualizedCharacterGrid {...props} featuredRow={{ state: 'loading' }} />,
+    );
+
+    await waitFor(() => {
+      expect(loading.container.querySelector('.c-character-virtual-grid__featured-group')).not.toBeNull();
+    });
+    const loadingRow = loading.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
+    const loadingGroup = loadingRow.querySelector('.c-character-virtual-grid__featured-group')!;
+    const loadingGroupSlots = loadingGroup.querySelectorAll('.c-character-card--loading').length;
+    const loadingTailSlots = loadingRow.querySelectorAll('.c-character-card--loading').length - loadingGroupSlots;
+
+    expect(loadingGroupSlots).toBe(APPLAUSE_FEATURED_TOP_LIMIT);
+    expect(loadingTailSlots).toBeGreaterThan(0);
+    loading.unmount();
+
+    const resolved = render(
+      <VirtualizedCharacterGrid {...props}
+        featuredRow={{ state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous' }} />,
+    );
+    const resolvedRow = resolved.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
+    const resolvedGroup = within(resolvedRow).getByRole('group');
+    const resolvedGroupSlots = resolvedGroup.querySelectorAll('.c-character-card').length;
+
+    expect(resolvedGroupSlots).toBe(loadingGroupSlots);
+    expect(resolvedRow.querySelectorAll('.c-character-card').length - resolvedGroupSlots)
+      .toBe(loadingTailSlots);
+    await flushPendingUpdates();
   });
 
   it('keeps first-screen cards visible until the virtualizer publishes visible rows', async () => {

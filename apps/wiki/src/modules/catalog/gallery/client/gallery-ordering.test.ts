@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/protocol';
 import type { RealmTier } from '@daoyuan/catalog/character/domain';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
@@ -116,8 +117,8 @@ describe('gallery discovery ordering', () => {
     expect(result.featuredRow).toEqual({ state: 'ready', count: 5, source: 'previous' });
   });
 
-  it('caps the SSR featured row at seven characters', () => {
-    const manyCandidates = Array.from({ length: 8 }, (_, index) => (
+  it('caps the SSR featured row at ten characters', () => {
+    const manyCandidates = Array.from({ length: 12 }, (_, index) => (
       character(index + 21, `角色${index + 1}`, '金丹期')
     ));
     const counts = new Map(manyCandidates.map((item, index) => [item.id, 100 - index]));
@@ -126,13 +127,16 @@ describe('gallery discovery ordering', () => {
       featuredTop: {
         state: 'ready',
         source: 'previous',
-        characterIds: manyCandidates.slice(0, 7).map(({ id }) => id),
+        characterIds: manyCandidates.map(({ id }) => id),
       },
       featuredColumnCount: 12,
     }));
 
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 7, source: 'previous' });
-    expect(ids(result).slice(0, 7)).toEqual(manyCandidates.slice(0, 7).map(({ id }) => id));
+    expect(result.featuredRow).toEqual({
+      state: 'ready', count: APPLAUSE_FEATURED_TOP_LIMIT, source: 'previous',
+    });
+    expect(ids(result).slice(0, APPLAUSE_FEATURED_TOP_LIMIT))
+      .toEqual(manyCandidates.slice(0, APPLAUSE_FEATURED_TOP_LIMIT).map(({ id }) => id));
     expect(new Set(ids(result)).size).toBe(manyCandidates.length);
   });
 });

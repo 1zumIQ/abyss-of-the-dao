@@ -2,8 +2,11 @@
 
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
+import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 
-const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);
+// Same window as the grid's own first paint; the auto-fill column template below
+// then spreads them over exactly the rows the real cards will occupy.
+const galleryLoadingCards = Array.from({ length: INITIAL_STATIC_CARD_COUNT }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
 
 function GalleryTopbarLoading() {
