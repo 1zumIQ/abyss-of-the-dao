@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,9 +9,7 @@ import { INITIAL_VISIBLE_ITEMS } from './VirtualizedPackageMasonry';
 
 const ITEM_COUNT = 120;
 
-type Box = { width: number; top: number };
-
-/** 与 masonry.css 默认值一致:gap 12px、`--directory-card-min: 15rem`、根字号 16px。 */
+/** 与 masonry.css 的默认值对应:gap 12px、`--directory-card-min: 15rem`、根字号 16px。 */
 function installGridStyle() {
   vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({
     columnGap: '12px',
@@ -20,32 +18,42 @@ function installGridStyle() {
   } as unknown as CSSStyleDeclaration));
 }
 
-function installBox(box: Box) {
+/**
+ * 容器给一个盒子,瓦片给三种高度(错落预览:**规则只该看最矮的那一张**)。数值本身
+ * 不必等于 CSS,这里要证明的是"按哪一个高度算"。
+ */
+function installBoxes(box: { width: number; top: number }) {
+  const heights = [500, 200, 320];
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function bounds(this: HTMLElement) {
+    const index = Array.from(document.querySelectorAll('.c-directory-order__tile')).indexOf(this);
     return {
-      x: 0, y: box.top, top: box.top, left: 0, right: box.width, bottom: box.top, width: box.width, height: 0,
+      x: 0, y: box.top, top: box.top, left: 0, right: box.width, bottom: box.top,
+      width: box.width, height: index < 0 ? 0 : heights[index % heights.length]!,
       toJSON: () => ({}),
     } as DOMRect;
   });
 }
 
-function installViewportHeight(height: number) {
-  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
+function installViewport(viewport: { height: number }) {
+  vi.spyOn(window, 'innerHeight', 'get').mockImplementation(() => viewport.height);
 }
 
 function tileCount(): number {
-  return document.querySelectorAll('.c-directory-order__tile').length;
+  const status = screen.getByRole('status');
+  // 骨架结构是 [进度线, 瓦片容器, sr-only 文案]。
+  return status.children[1]!.children.length;
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('directory order skeleton tiles', () => {
   it('falls back to the static window before the container has a box', () => {
     installGridStyle();
-    installBox({ width: 0, top: 226 });
-    installViewportHeight(2_400);
+    installBoxes({ width: 0, top: 226 });
+    installViewport({ height: 2_400 });
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={ITEM_COUNT} />);
 
@@ -54,21 +62,20 @@ describe('directory order skeleton tiles', () => {
 
   it('covers the first screen once the container can be measured', () => {
     installGridStyle();
-    // 1429px 宽 → 5 列 × 276.2px;视口 2400px 高、骨架顶端 226px。
-    installBox({ width: 1429, top: 226 });
-    installViewportHeight(2_400);
+    installBoxes({ width: 1429, top: 226 });
+    installViewport({ height: 2_400 });
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={ITEM_COUNT} />);
 
-    // 行高 = 276.2 × 2:3 + 128 = 542.3;2174px 要 5 行(含余量)… 共 6 行 × 5 列。
-    expect(tileCount()).toBe(30);
+    // 5 列;首屏 2400 − 226 = 2174,除以最矮的 200px 瓦片 = 11 行,加余量 = 12 行 × 5 列。
+    expect(tileCount()).toBe(60);
   });
 
-  it('recomputes when the container box changes', () => {
+  it('recomputes when the viewport changes', () => {
+    const viewport = { height: 2_400 };
     installGridStyle();
-    const box: Box = { width: 1429, top: 226 };
-    installBox(box);
-    installViewportHeight(2_400);
+    installBoxes({ width: 1429, top: 226 });
+    installViewport(viewport);
 
     let notify: (() => void) | undefined;
     vi.stubGlobal('ResizeObserver', class {
@@ -78,21 +85,21 @@ describe('directory order skeleton tiles', () => {
     });
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={ITEM_COUNT} />);
-    expect(tileCount()).toBe(30);
+    expect(tileCount()).toBe(60);
 
-    // 窗口被拉窄:2 列 × 294px → 行高 569px,仍是 5 行。
+    // 视口变矮:首屏 900 − 226 = 674,除以 200 = 4 行 + 余量 = 5 行 × 5 列。
     act(() => {
-      box.width = 600;
+      viewport.height = 900;
       notify?.();
     });
 
-    expect(tileCount()).toBe(10);
+    expect(tileCount()).toBe(25);
   });
 
   it('sketches at most as many tiles as the directory holds', () => {
     installGridStyle();
-    installBox({ width: 1429, top: 226 });
-    installViewportHeight(2_400);
+    installBoxes({ width: 1429, top: 226 });
+    installViewport({ height: 2_400 });
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={4} />);
 
