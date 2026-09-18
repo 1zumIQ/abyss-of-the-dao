@@ -35,14 +35,15 @@ type CapabilityWindow = Window & {
   structuredClone?: typeof structuredClone;
 };
 
-/** Reads only global lookups and `targetWindow.document`; never throws on a same-origin window. */
+/** Reads only global lookups and `targetWindow.document`; never throws. */
 export function readEmbedCapabilities(targetWindow: Window | undefined): EmbedCapabilities {
   const surface = targetWindow as CapabilityWindow | undefined;
   const document = surface?.document;
   const AbortSignalConstructor = surface?.AbortSignal;
-  const crypto = surface?.crypto;
+  const cryptoSource = surface?.crypto;
   return Object.freeze({
-    moduleScript: document !== undefined && 'noModule' in document.createElement('script'),
+    moduleScript: typeof document?.createElement === 'function'
+      && 'noModule' in document.createElement('script'),
     fetch: typeof surface?.fetch === 'function',
     abortController: typeof surface?.AbortController === 'function',
     abortSignalTimeout: typeof AbortSignalConstructor?.timeout === 'function',
@@ -52,7 +53,7 @@ export function readEmbedCapabilities(targetWindow: Window | undefined): EmbedCa
     attachShadow: typeof surface?.HTMLElement?.prototype?.attachShadow === 'function',
     mutationObserver: typeof surface?.MutationObserver !== 'undefined',
     pointerEvents: typeof surface?.PointerEvent === 'function',
-    cryptoRandomValues: typeof crypto?.getRandomValues === 'function',
+    cryptoRandomValues: typeof cryptoSource?.getRandomValues === 'function',
     messageChannel: typeof surface?.MessageChannel === 'function',
     structuredClone: typeof surface?.structuredClone === 'function',
   });
