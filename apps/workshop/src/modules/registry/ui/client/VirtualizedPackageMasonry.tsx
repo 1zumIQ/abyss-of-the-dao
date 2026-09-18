@@ -9,7 +9,14 @@ import { revealDelayMs } from './directory-order-reveal-timing';
 import { MasonryPackageCard } from './MasonryPackageCard';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
-import { animateGridFrames, captureGridFrames, observeGridResize, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
+import {
+  animateGridFrames,
+  captureSettledFrames,
+  observeGridResize,
+  useGridReorderFlip,
+  type GridFrame,
+  type GridMotion,
+} from '@daoyuan/ui/live-grid-reflow';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -31,27 +38,7 @@ type MasonryStyle = CSSProperties & {
   '--reveal-delay'?: string;
 };
 
-/**
- * 重排的基准帧:正在播放的 FLIP 用它的目标帧而不是当前视觉位置。动画途中读到的
- * 矩形是过渡态,拿它当基准会让下一次重排先把卡片倒回中间;而目标帧是这次重排的
- * 终点,连续切换之间只会从上一个终点继续。
- */
-function captureSettledFrames(
-  grid: HTMLElement,
-  elements: Iterable<HTMLElement>,
-  motions: ReadonlyMap<HTMLElement, GridMotion>,
-): Map<string | HTMLElement, GridFrame> {
-  const origin = grid.getBoundingClientRect();
-  return new Map(Array.from(elements, (element) => {
-    const settled = motions.get(element)?.frame;
-    if (settled) return [element.style.viewTransitionName || element, settled];
-    const rect = element.getBoundingClientRect();
-    return [element.style.viewTransitionName || element, {
-      x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height,
-    }];
-  }));
-}
-
+/** The mounted masonry items; reorder FLIP and resize reflow share this one set. */
 const ITEM_ELEMENTS = '.c-directory-masonry__item';
 
 /** Variable-height cards occupy the shortest lane; only the visible window is mounted. */
@@ -65,9 +52,6 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const gridRef = useRef<HTMLElement>(null);
   const measureGridRef = useRef<() => void>(() => undefined);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
-  const reorderFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
-  const reorderSignature = useRef<string | null>(null);
-  const reorderItems = useRef<readonly Item[] | null>(null);
   const motions = useRef(new Map<HTMLElement, GridMotion>());
   const retainedIndices = useRef<number[]>([]);
   const [reflowing, setReflowing] = useState(false);
@@ -101,7 +85,13 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
         scrollMargin: grid.getBoundingClientRect().top + window.scrollY,
         textHeight: rootFontSize * 8,
       };
-      if (animate) previousFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>(ITEM_ELEMENTS));
+      if (animate) {
+        previousFrames.current = captureSettledFrames(
+          grid,
+          grid.querySelectorAll<HTMLElement>(ITEM_ELEMENTS),
+          motions.current,
+        );
+      }
       setMetrics((current) => Object.keys(next).some((key) => (
         Math.abs(current[key as keyof MasonryMetrics] - next[key as keyof MasonryMetrics]) > 0.5
       )) ? next : current);
@@ -207,49 +197,17 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     previousFrames.current = null;
   }, [entries, itemTargets, reflowing]);
 
-  useBrowserLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    const signature = entries.map((entry) => String(entry.key)).join('|');
-    const previous = reorderFrames.current;
-    // 顺序信号必须来自条目顺序而不是挂载窗口:滚动会让窗口的 key 序列变化,
-    // 那是窗口在移动,不是列表被重排。items 引用变化 + 可见序列变化才是重排。
-    const orderCandidate = reorderItems.current !== null && reorderItems.current !== items;
-    reorderItems.current = items;
-    const reordered = orderCandidate
-      && reorderSignature.current !== null
-      && reorderSignature.current !== signature;
-    reorderSignature.current = signature;
-    // 顺序变化(切换排序或筛选)用一次 FLIP 把卡片从原位滑到新位;首帧(服务端顺序)
-    // 与揭示窗口内都不参与——`c-pub-rise` 入场动画正持有这些卡片,两段动画叠加会打架。
-    // 只有仍然可用的基准才成画面:网格曾被隐藏时捕获到的是零尺寸帧,从那里补间会
-    // 得到从零放大的闪动。
-    const usable = previous !== null
-      && Array.from(previous.values()).some((frame) => frame.width > 0 && frame.height > 0);
-    // 网格没有盒子时(揭示遮罩期间)不补间:没人看得见,而且从隐藏状态读到的是零尺寸。
-    // 这里读实时盒子而不是 measurable 状态,后者要等下一次 ResizeObserver 才更新,
-    // 会漏掉"隐藏与重排落在同一提交"的那一次。
-    // 侧栏列宽变化由 observeGridResize 的 FLIP 负责,它在 RO 回调里同步置位
-    // `reflowing`(早于度量提交),因此这里不会再同时驱动同一批元素。
-    const visible = grid.getBoundingClientRect().width > 0;
-    if (reordered && usable && visible && !reflowing) {
-      const cards = Array.from(grid.querySelectorAll<HTMLElement>('article'));
-      // 只认 CSS 入场动画(揭示的 c-pub-rise):悬停过渡与本地 FLIP 由 animateGridFrames
-      // 自己重定向,不该拦住这次重排。jsdom 没有 getAnimations,取不到就当作没有动画。
-      const animating = cards.some((card) => (
-        typeof card.getAnimations === 'function'
-        && card.getAnimations().some((animation) => 'animationName' in animation)
-      ));
-      if (!animating && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-        animateGridFrames(grid, itemTargets(), previous, motions.current);
-      }
-    }
-    reorderFrames.current = captureSettledFrames(
-      grid,
-      grid.querySelectorAll<HTMLElement>(ITEM_ELEMENTS),
-      motions.current,
-    );
-  }, [entries, itemTargets, items, metrics, reflowing, virtualizer]);
+  // 顺序变化(切换排序或筛选)用一次 FLIP 把卡片从原位滑到新位。侧栏列宽变化由
+  // observeGridResize 的 FLIP 负责,它在 RO 回调里同步置位 `reflowing`(早于度量提交),
+  // 因此两条路径不会同时驱动同一批元素。
+  useGridReorderFlip({
+    grid: gridRef,
+    items,
+    itemSelector: ITEM_ELEMENTS,
+    targets: itemTargets,
+    motions,
+    suspended: reflowing,
+  });
 
   const card = (item: Item) => (
     <MasonryPackageCard item={item}

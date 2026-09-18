@@ -1,9 +1,22 @@
+'use client';
+
 import { holdGridReflow } from '@daoyuan/ui/grid-reflow';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 export type GridFrame = { x: number; y: number; width: number; height: number };
 export type GridMotion = { frame: GridFrame; animation: Animation };
+export type GridTarget = {
+  element: HTMLElement;
+  x: number;
+  y: number;
+  width: number;
+  transformX?: number;
+  transformY?: number;
+};
 export const GRID_REFLOW_INTERVAL = 150;
 export const GRID_REFLOW_DURATION = 320;
+
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** Shared resize cadence and scroll guard. Layout and visible-item ownership
  * stay with each grid; neither observer nor animation interrupts input. */
@@ -71,11 +84,26 @@ export function observeGridResize(grid: HTMLElement, {
   };
 }
 
-export function captureGridFrames(grid: HTMLElement, elements: Iterable<HTMLElement>): Map<string | HTMLElement, GridFrame> {
+/** The baseline for the next reflow: a playing FLIP contributes its target frame
+ * rather than its current visual position. A rect read mid-animation is a
+ * transition state, and tweening from it makes the next reflow first pull the
+ * card back toward the middle; the target frame is where this reflow ends, so
+ * consecutive reflows continue from the previous end. Elements are keyed by
+ * their view-transition name, so a baseline still matches after React remounts
+ * the node. */
+export function captureSettledFrames(
+  grid: HTMLElement,
+  elements: Iterable<HTMLElement>,
+  motions: ReadonlyMap<HTMLElement, GridMotion>,
+): Map<string | HTMLElement, GridFrame> {
   const origin = grid.getBoundingClientRect();
   return new Map(Array.from(elements, (element) => {
+    const settled = motions.get(element)?.frame;
+    if (settled) return [element.style.viewTransitionName || element, settled];
     const rect = element.getBoundingClientRect();
-    return [element.style.viewTransitionName || element, { x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height }];
+    return [element.style.viewTransitionName || element, {
+      x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height,
+    }];
   }));
 }
 
@@ -84,7 +112,7 @@ export function captureGridFrames(grid: HTMLElement, elements: Iterable<HTMLElem
  * animate; actual card widths and measured heights change once per layout. */
 export function animateGridFrames(
   grid: HTMLElement,
-  targets: { element: HTMLElement; x: number; y: number; width: number; transformX?: number; transformY?: number }[],
+  targets: readonly GridTarget[],
   previous: Map<string | HTMLElement, GridFrame> | null,
   motions: Map<HTMLElement, GridMotion>,
 ): void {
@@ -125,4 +153,107 @@ export function animateGridFrames(
       motions.delete(element);
     }
   }
+}
+
+/** The mounted items' visible key sequence, in document order. The key is the
+ * view-transition name: it is also how a baseline matches an element, so a
+ * remounted node still reads as the same item. */
+function mountedItemSequence(grid: HTMLElement, itemSelector: string): string {
+  return Array.from(
+    grid.querySelectorAll<HTMLElement>(itemSelector),
+    (element) => element.style.viewTransitionName,
+  ).join('\n');
+}
+
+function hasUsableBaseline(
+  frames: ReadonlyMap<string | HTMLElement, GridFrame> | null,
+): frames is Map<string | HTMLElement, GridFrame> {
+  return frames !== null
+    && Array.from(frames.values()).some((frame) => frame.width > 0 && frame.height > 0);
+}
+
+/** A CSS entrance animation on a card root means something else already owns the
+ * card's motion, and a second tween on top of it fights. Hover transitions and
+ * this module's own FLIPs are not that: the former are not Animations, the
+ * latter are retargeted by `animateGridFrames` itself. Environments without
+ * `getAnimations` (jsdom) are read as "no animation". */
+function hasEntryAnimation(grid: HTMLElement): boolean {
+  return Array.from(grid.querySelectorAll<HTMLElement>('article'), (card) => (
+    typeof card.getAnimations === 'function'
+    && card.getAnimations().some((animation) => 'animationName' in animation)
+  )).some(Boolean);
+}
+
+/**
+ * Tween the mounted items from where they were to where this commit put them.
+ * Layout and visible-item ownership stay with each grid: the caller supplies the
+ * item selector and the final geometry, this hook owns the reorder signal, the
+ * guards, and the baseline.
+ *
+ * It runs after *every* commit on purpose: the signal is this commit's sequence
+ * compared with the previous commit's, so a dependency list would skip the
+ * commits whose sequence it needs to see, and a baseline that lags behind the
+ * layout would tween the next reorder from a stale position.
+ */
+export function useGridReorderFlip({
+  grid: gridRef,
+  items,
+  itemSelector,
+  targets,
+  motions,
+  suspended,
+}: {
+  /** The grid container; the origin every frame is measured against. */
+  grid: RefObject<HTMLElement | null>;
+  /** The ordered items. Only a change of this reference can be a reorder. */
+  items: readonly unknown[];
+  /** Mounted item elements; their view-transition names are the sequence. */
+  itemSelector: string;
+  /** Where this commit put the mounted items. Read only when a tween starts. */
+  targets: () => readonly GridTarget[];
+  motions: RefObject<Map<HTMLElement, GridMotion>>;
+  /** A resize reflow owns these elements, or the grid is frozen behind a modal. */
+  suspended: boolean;
+}): void {
+  const itemsRef = useRef<readonly unknown[] | null>(null);
+  const sequenceRef = useRef<string | null>(null);
+  const framesRef = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+
+  useBrowserLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const running = motions.current;
+    const previous = framesRef.current;
+    const sequence = mountedItemSequence(grid, itemSelector);
+    // The reorder signal must come from the item order, not from the mounted
+    // window: scrolling moves the window and changes its key sequence, which is
+    // the window moving rather than the list being reordered. A new item array
+    // *and* a changed visible sequence together are a reorder; the first frame
+    // (server order, no sequence yet) never takes part.
+    const orderCandidate = itemsRef.current !== null && itemsRef.current !== items;
+    itemsRef.current = items;
+    const reordered = orderCandidate
+      && sequenceRef.current !== null
+      && sequenceRef.current !== sequence;
+    sequenceRef.current = sequence;
+    // Only a usable baseline makes a picture: a grid captured while hidden holds
+    // zero-size frames, and tweening from those would grow the cards out of
+    // nothing. A hidden grid must not tween either — nobody would see it, and a
+    // resize reflow can own the same elements in that commit.
+    if (
+      reordered
+      && !suspended
+      && hasUsableBaseline(previous)
+      && grid.getBoundingClientRect().width > 0
+      && !hasEntryAnimation(grid)
+      && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+    ) {
+      animateGridFrames(grid, targets(), previous, running);
+    }
+    framesRef.current = captureSettledFrames(
+      grid,
+      grid.querySelectorAll<HTMLElement>(itemSelector),
+      running,
+    );
+  });
 }
