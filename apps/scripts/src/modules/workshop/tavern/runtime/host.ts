@@ -20,7 +20,9 @@ import {
   EMBED_FRAME_DIAGNOSTICS_STYLES,
   createEmbedFrameDiagnostics,
   getHostThemeObserver,
+  readEmbedCapabilities,
   resolveEmbedFrameCopy,
+  type EmbedCapabilities,
 } from '@/modules/catalog/embed';
 import {
   createExternalAuthHostBridge,
@@ -132,6 +134,8 @@ type ModalElements = Readonly<{
   failureCode: HTMLElement;
   failureOperation: HTMLElement;
   failureContent: HTMLElement;
+  failureCapabilities: HTMLElement;
+  failureBrowser: HTMLElement;
   diagnostics: HTMLDivElement;
   frameSlot: HTMLDivElement;
   reloadButton: HTMLButtonElement;
@@ -380,6 +384,8 @@ function createModal(document: Document, state: HostState): ModalElements {
   const failureCode = createFailureField('错误码');
   const failureOperation = createFailureField('失败阶段');
   const failureContent = createFailureField('错误内容');
+  const failureCapabilities = createFailureField('运行时能力');
+  const failureBrowser = createFailureField('浏览器');
 
   const diagnostics = document.createElement('div');
   diagnostics.className = 'daoyuan-workshop-host-diagnostics';
@@ -425,6 +431,8 @@ function createModal(document: Document, state: HostState): ModalElements {
     failureCode,
     failureOperation,
     failureContent,
+    failureCapabilities,
+    failureBrowser,
     diagnostics,
     frameSlot,
     reloadButton,
@@ -464,6 +472,24 @@ function showRecovery(
   }
 }
 
+/**
+ * 引擎低于声明的浏览器基线时，这张卡片是现场唯一的证据：只报告 workshop
+ * 真正依赖的能力，缺失后怎么做仍由各调用方自己决定。
+ */
+const WORKSHOP_BROWSER_CAPABILITIES: readonly (readonly [keyof EmbedCapabilities, string])[] = [
+  ['structuredClone', 'structuredClone'],
+  ['abortSignalReason', 'signal.reason'],
+  ['messageChannel', 'MessageChannel'],
+  ['cryptoRandomValues', 'crypto.getRandomValues'],
+];
+
+function describeWorkshopBrowserCapabilities(capabilities: EmbedCapabilities): string {
+  const missing = WORKSHOP_BROWSER_CAPABILITIES
+    .filter(([capability]) => !capabilities[capability])
+    .map(([, label]) => label);
+  return missing.length === 0 ? '全部可用' : `缺少 ${missing.join('、')}`;
+}
+
 function showConnectionFailure(
   modal: ModalElements,
   failure: WorkshopTavernFailurePresentation,
@@ -472,6 +498,10 @@ function showConnectionFailure(
   modal.failureCode.textContent = failure.code;
   modal.failureOperation.textContent = failure.operation;
   modal.failureContent.textContent = failure.details;
+  modal.failureCapabilities.textContent = describeWorkshopBrowserCapabilities(
+    readEmbedCapabilities(document.defaultView ?? undefined),
+  );
+  modal.failureBrowser.textContent = document.defaultView?.navigator?.userAgent ?? '未知';
   modal.failureDetails.hidden = false;
   if (modal.diagnostics.childElementCount === 0) {
     modal.diagnostics.append(createEmbedFrameDiagnostics(

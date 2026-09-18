@@ -1386,6 +1386,8 @@ class WorkshopPreviewReactStore {
       );
       let artifacts: WorkshopTavernArtifactTransferV1[];
       try {
+        // pMap's signal contract rejects with `signal.reason`, which the
+        // documented embed browser baseline (Chrome 111+/Safari 16.4+) provides.
         artifacts = await settleBeforeTavernPreparationAbort(pMap(
           preparation.downloads,
           async (download) => {

@@ -234,13 +234,15 @@ function requireOwnerRuntimeCapabilities(
 }
 
 function cloneHostValue<T>(sourceWindow: Window, value: T): T {
+  const clone = (sourceWindow as Window & Record<string, unknown>)
+    .structuredClone;
+  if (typeof clone !== 'function' && typeof structuredClone !== 'function') {
+    throw new TypeError('structuredClone is unavailable in this browser');
+  }
   try {
-    const clone = (sourceWindow as Window & Record<string, unknown>)
-      .structuredClone;
-    if (typeof clone === 'function') {
-      return clone.call(sourceWindow, value) as T;
-    }
-    return structuredClone(value);
+    return typeof clone === 'function'
+      ? clone.call(sourceWindow, value) as T
+      : structuredClone(value);
   } catch {
     throw new TypeError('SillyTavern host data is incompatible');
   }
