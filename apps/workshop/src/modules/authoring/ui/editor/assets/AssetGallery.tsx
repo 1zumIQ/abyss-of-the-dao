@@ -11,7 +11,7 @@ import {
 } from 'react';
 import {
   animateGridFrames,
-  captureGridFrames,
+  captureSettledFrames,
   observeGridResize,
   type GridFrame,
   type GridMotion,
@@ -96,7 +96,13 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
         scrollMargin: grid.getBoundingClientRect().top + window.scrollY,
         textHeight: rootFontSize * CARD_TEXT_HEIGHT_REM,
       };
-      if (animate) previousFrames.current = captureGridFrames(grid, grid.querySelectorAll<HTMLElement>('.c-assets-gallery__item'));
+      if (animate) {
+        previousFrames.current = captureSettledFrames(
+          grid,
+          grid.querySelectorAll<HTMLElement>('.c-assets-gallery__item'),
+          motions.current,
+        );
+      }
       setMetrics((current) => Object.keys(next).some((key) => (
         Math.abs(current[key as keyof MasonryMetrics] - next[key as keyof MasonryMetrics]) > 0.5
       )) ? next : current);
