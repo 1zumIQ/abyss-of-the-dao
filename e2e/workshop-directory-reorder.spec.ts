@@ -147,3 +147,39 @@ test('a filter change under the downloads ranking keeps the skeleton until the c
   expect(blockedFrames.every((frame) => frame.itemAnimations === 0)).toBe(true);
   expectNoOverlap(sample.frames.at(-1)!.cards);
 });
+
+/**
+ * 骨架要预演读者看得见的那一屏:瓦片数由列数与首屏高度算出,而不是一个固定值,
+ * 否则高视口下揭示会让首屏凭空长出一排卡片。瓦片数不模仿瀑布流的 overscan
+ * (那是屏幕外的滚动缓冲),所以这里断言的是"铺满首屏"这个可观察性质。
+ */
+test('the skeleton fills the first screen while the grid is hidden', async ({ page }) => {
+  const viewport = { width: 1440, height: 2_400 };
+  await page.setViewportSize(viewport);
+  await openDirectory(page);
+  await sampleClick(page, 'sort-downloads');
+
+  await page.getByRole('button', { name: 'filter-toggle', exact: true }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+
+  const covered = await page.evaluate(() => {
+    const tiles = document.querySelector('.c-directory-order__tiles');
+    if (!tiles) return null;
+    const bounds = tiles.getBoundingClientRect();
+    return {
+      count: tiles.children.length,
+      top: Math.round(bounds.top),
+      bottom: Math.round(bounds.bottom),
+      innerHeight: window.innerHeight,
+    };
+  });
+  if (!covered) throw new Error('Skeleton tiles are unavailable');
+  expect(covered.count).toBeGreaterThan(0);
+  expect(
+    covered.bottom,
+    `skeleton covered ${covered.top}–${covered.bottom} of a ${covered.innerHeight}px screen`,
+  ).toBeGreaterThanOrEqual(covered.innerHeight);
+
+  await expect.poll(() => page.getByRole('article').count()).toBeGreaterThan(3);
+  await expect(page.getByRole('status')).toHaveCount(0);
+});

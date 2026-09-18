@@ -80,6 +80,7 @@ export function ConsumerPackageDirectory<
   const grid = (
     <DirectoryOrderReveal
       orderPending={displayPending}
+      itemCount={sortedItems.length}
       // 水合帧的文案必须与 ISR 壳一致(壳只烘焙默认排序),所以排序相关的等待原因
       // 只在展示顺序就绪后才换上;之前用通用的「正在整理目录内容」。
       label={!orderPending && rankingPending

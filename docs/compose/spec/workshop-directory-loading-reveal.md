@@ -20,12 +20,27 @@ commits: 795fe53f8..286213a12
 
 amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendment 提交的树)33/33 tasks PASS —— workshop 605 文件 / 5232 测试、scripts 70 文件 / 967 测试、双端 typecheck、`eslint --max-warnings=0`、`validate:module-boundaries` 4063 sources;聚焦 workshop `registry/ui/client` 26 文件 / 168 测试(SSR 契约、900ms 窗口、不重放);`REVEAL_WINDOW_MS` 经模块求值为 900,自定义属性为 `420ms/100ms/300ms/280ms`;真实 Chromium fixture 加载真实 `masonry.css` 后计算样式:注入变量时卡片上浮 `0.42s`/延迟 `0.03s`/`backwards`、骨架淡出 `0.3s`/延迟 `0.1s`、进度线 `0.28s`,去掉变量的对照组全部 `0s`/`none`(证明 CSS 不再自带毫秒字面量)。独立审查一轮 + 跟进复核一轮,均 FINAL: APPROVE。
 
+**本次 amendment(2026-09-18,骨架瓦片数)** — 瓦片数原为固定 12(与瀑布流的静态窗口常量共用),但"首屏要铺几张"取决于视口与列数:实测 `1440×2400` 的首屏揭示后有 26 张可见卡片而骨架只有 12 张,揭示时首屏下方凭空长出一排,文档高度从 ~1.4k 跳到 4k。现在瓦片数由与瀑布流同一套几何算出:列数/列宽取自 `readDirectoryGridGeometry`(从 masonry 的 `measure()` 里原样抽出、两处共用),行高按骨架自己的最高一档预览媒体(2:3)加正文高估算 —— 骨架每一行都含一张竖图,所以这就是它自己的行高;行数为 `ceil(首屏高 / 行高) + 1`(补那条只露出一半的底带),再按目录里真实存在的条目数封顶,小结果集不再被铺长。水合帧之前仍用 `INITIAL_VISIBLE_ITEMS`(此时网格还没有盒子,首屏无从算起),水合帧的布局 effect 立即换成实测值,因此没有"先少后多"的可见跳变;盒子或视口变化时重算。瀑布流挂载窗口里的 overscan(屏幕外的补间缓冲)不模仿 —— 骨架只预演读者看得见的一屏,所以两边 DOM 数量本就不该相等,可见数量才是对齐目标。
+
+实测(浏览器 fixture,120 条,下载量等待触发遮罩;修复前瓦片恒为 12):
+
+| 视口 | 列 | 瓦片(可见) | 揭示后挂载 | 揭示后可见 |
+| --- | --- | --- | --- | --- |
+| 390×844 | 2 | 6(6) | 12 | 6 |
+| 900×1200 | 3 | 9(9) | 15 | 8 |
+| 1440×900 | 5 | 15(10) | 25 | 10 |
+| 1920×1080 | 7 | 21(21) | 35 | 18 |
+| 1440×2400 | 5 | 30(25) | 40 | 26 |
+
+可见瓦片数与揭示后的可见卡片数相差至多一张(瓦片与真实卡片的高度比例不同,属既有的"高度对不上")。amendment 验证:`pnpm vitest run --config vitest.config.ts src/modules/registry/ui/client` 28 文件 / 180 测试 PASS(新增瓦片数规则 5 例、骨架接线 4 例);workshop 四个 tsconfig `tsc --noEmit` 与 `eslint --max-warnings=0` 过;fixture e2e 新增用例「骨架铺满首屏」在修复前失败(只覆盖到 1410px)、修复后通过。
+
 **Journey log** —
 - pending 判定最初写成 `sort === 'random' && seed === null`,被独立审查证伪:`?sort=latest` 深链的水合帧能读到真实 query,与排序无感知的 ISR 壳结构性失配。修正为只看 `seed === null`,判定与排序词无关 —— 这条约束已写进 hook 注释,防止将来被重新收窄。
 - 同族第二处失配(下载量等待分支)由内容分支选择层补齐:`!orderPending &&` 门控。不变量现在有两个真实执法点 —— hook 层(顺序判定)与组件层(分支选择),各自注明因果;审查确认这是最小的闭合方式,更深的状态机/抽象反而违背克制原则。
 - 视觉 fixture 踩坑记录:`next/image` 在裸 esbuild bundle 里互操作为 object,必须走 `conditions: ['cloudflare']` 的纯客户端 image adapter;`.c-skeleton` 在 `primitives.css`、设计 token 在 `@daoyuan/ui/tokens.css`,fixture 需显式引入;`.c-directory` 在真实布局中是"侧栏 + 主区"grid 类,fixture 不可复用为包装器。
 - 渲染隐藏网格的组件测试必须用 `flushPendingUpdates()` 沉降 masonry 虚拟化器的微任务更新,否则 act 警告被 fail-on-console 放大成失败,且污染后续用例的 DOM 断言。
 - 骨架瓦片数直接复用 `VirtualizedPackageMasonry` 导出的 `INITIAL_VISIBLE_ITEMS`,避免第二处魔法数。
+- amendment(2026-09-18):这条复用后来被证伪 —— "首屏要几张"根本不是常量:1440×2400 下列表演示出 26 张可见卡片,而骨架恒铺 12 张,揭示时首屏下方凭空长出一排。现在瓦片数是同一套几何算出的公式(连"第二处魔法数"也不再存在),`INITIAL_VISIBLE_ITEMS` 只剩"量到几何之前"的含义。同一次修正顺手把列数/列宽公式从 masonry 的 `measure()` 抽成 `readDirectoryGridGeometry`:骨架与瀑布流共用一处,才是"布局对齐"的真正保证。
 - `useDocumentShuffleSeed` 的 getSnapshot 在纯客户端挂载即创建 seed,pending 只存在于 SSR/水合帧 —— 单测须 mock seed 边界才能测到 true。
 - amendment(2026-09-18):揭示时长一度分散在三处,`REVEAL_WINDOW_MS = 900` 实为对 CSS 时长的重述;改为 TS 单源 + CSS 变量消费。CSS 侧刻意不写 `var(..., 420ms)` 默认值 —— 变量由持有 `--completing` 的同一元素注入,回退默认值等于把毫秒数重新抄一遍。
 - amendment(2026-09-18):脚本未执行时的骨架滞留经过一次明确取舍。JS 兜底在脚本未执行时不可能触发(组件不会挂载),CSS 兜底要换掉 `hidden` 遮罩并依赖基线之外的离散 `display` 动画,属于病态场景下的过度设计;决定记录为已知代价而非实现。
@@ -58,7 +73,7 @@ amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendmen
 
 ### 骨架视觉
 
-- `DirectoryOrderSkeleton`(registry/ui/client):金色进度发丝线(0.0625rem,`--line` 轨道 + `--gold-bright` 线段往复行进)+ 12 张错落骨架卡(媒体块 + 标题行 + 次行,`.c-skeleton` 微光原语;瓦片数复用 `VirtualizedPackageMasonry` 导出的 `INITIAL_VISIBLE_ITEMS`,栅格复用 `.c-directory-masonry__initial` 几何,保证与真实卡片布局对齐)。
+- `DirectoryOrderSkeleton`(registry/ui/client):金色进度发丝线(0.0625rem,`--line` 轨道 + `--gold-bright` 线段往复行进)+ 错落骨架卡(媒体块 + 标题行 + 次行,`.c-skeleton` 微光原语;栅格复用 `.c-directory-masonry__initial` 几何,保证与真实卡片布局对齐)。瓦片数按首屏算出(见 amendment「骨架瓦片数」):列数/列宽来自 `readDirectoryGridGeometry`,行高按自身最高一档预览媒体估算,并以目录条目数封顶;水合帧之前用 `INITIAL_VISIBLE_ITEMS` 作后备。
 - 语义:`role="status"` + sr-only「正在整理目录内容」,单一定位声明;revealing 期间骨架 `aria-hidden` + `pointer-events: none`。
 - `prefers-reduced-motion: reduce`:禁用微光、行进、走满与上浮;骨架静默显示至水合完成。
 - `<noscript>`:隐藏骨架并强制显示网格,无 JS 时退回时间序可浏览(渐进增强)。
