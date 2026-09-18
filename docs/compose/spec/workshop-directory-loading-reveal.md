@@ -1,9 +1,9 @@
 ---
 feature: workshop-directory-loading-reveal
-status: in-progress
+status: delivered
 updated: 2026-09-18
 branch: dev-cf
-commits: 490cc10ff..96c4baf1f
+commits: ce74463c5..edda72d5c
 ---
 
 # Workshop 目录加载揭示动画
@@ -14,9 +14,11 @@ commits: 490cc10ff..96c4baf1f
 
 后续修正(96c4baf1f):下载量深链的水合帧失配同族修复 —— `?sort=downloads` 时壳烘焙的是揭示分支,而水合帧原会在计数未就绪时选中"正在读取下载量…"文字分支,产生结构性水合失配。现在下载量等待态同样等展示顺序就绪(seed 翻转)后才可选中:水合帧的内容分支与排序无关,深链时间线变为骨架 → 等待文字 → 网格,爬虫可抓、noscript、预加载三项保障不变。
 
-**本次 amendment(2026-09-18)** — 交付后审查提出的两项收尾。其一,揭示时间线原先分散在三处(组件的窗口常量 `900ms`、masonry 的错落常量、CSS 的毫秒字面量),窗口值实为 CSS 时长的重述;现在集中到 `directory-order-reveal-timing.ts`,窗口由同一组常量推导,`.c-directory-order` 把时长内联注入为 `--reveal-*-ms`,CSS 只消费变量。其二,把"脚本加载或执行失败时骨架与 `hidden` 网格会一直保留"这一遮罩代价写入 Out of Scope,连同被否的 CSS 兜底方案,避免后人把已知取舍当成缺陷重复排查。
+**本次 amendment(2026-09-18)** — 交付后审查提出的两项收尾。其一,揭示时间线原先分散在三处(组件的窗口常量 `900ms`、masonry 的错落常量、CSS 的毫秒字面量),窗口值实为 CSS 时长的重述;现在集中到 `directory-order-reveal-timing.ts`,窗口由同一组常量推导(含跟进提交 `863d49ea2` 把进度线走满纳入 `max()`),`.c-directory-order` 把时长内联注入为 `--reveal-*-ms`,CSS 只消费变量。其二,把"脚本加载或执行失败时骨架与 `hidden` 网格会一直保留"这一遮罩代价写入 Out of Scope,连同被否的 CSS 兜底方案,避免后人把已知取舍当成缺陷重复排查。本次 reviewed amendment 为 `ce74463c5..edda72d5c`;独立审查与跟进复核均 FINAL: APPROVE,无 critical/major。
 
 **Verification** — `pnpm vitest run --config vitest.config.ts src/modules/registry`:88 文件 723 测试全过;聚焦测试(use-directory-sort / use-directory-order-pending / DirectoryOrderReveal / ConsumerPackageDirectory)12 项全过,含 `renderToStaticMarkup` SSR 契约(hidden + 骨架进 HTML)与下载量深链分支选择契约(水合帧不选等待态、seed 翻转后切文字态、纯客户端挂载直接等待态);workshop 四个 tsconfig `tsc --noEmit` 全过;`eslint --max-warnings=0` 过;`pnpm validate:module-boundaries` 过(4060 sources,审查者复核);浏览器 fixture(慢速注入 + 计算样式断言)验证 pending/revealing/settled 三阶段、0s/0.03s 错落、骨架卸载与不重放、排序切换、移动端 390px。两轮独立审查均 PASS,复杂度审计确认分支修复为最小根因形态。提交时跳过了 husky `check:affected`(dev-cf 上该钩子以 HEAD 为 base 实为空集),以上手动检查覆盖并超出其范围;`verify:local` 与推送未执行,需另行授权。
+
+amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendment 提交的树)33/33 tasks PASS —— workshop 605 文件 / 5232 测试、scripts 70 文件 / 967 测试、双端 typecheck、`eslint --max-warnings=0`、`validate:module-boundaries` 4063 sources;聚焦 workshop `registry/ui/client` 26 文件 / 168 测试(SSR 契约、900ms 窗口、不重放);`REVEAL_WINDOW_MS` 经模块求值为 900,自定义属性为 `420ms/100ms/300ms/280ms`;真实 Chromium fixture 加载真实 `masonry.css` 后计算样式:注入变量时卡片上浮 `0.42s`/延迟 `0.03s`/`backwards`、骨架淡出 `0.3s`/延迟 `0.1s`、进度线 `0.28s`,去掉变量的对照组全部 `0s`/`none`(证明 CSS 不再自带毫秒字面量)。独立审查一轮 + 跟进复核一轮,均 FINAL: APPROVE。
 
 **Journey log** —
 - pending 判定最初写成 `sort === 'random' && seed === null`,被独立审查证伪:`?sort=latest` 深链的水合帧能读到真实 query,与排序无感知的 ISR 壳结构性失配。修正为只看 `seed === null`,判定与排序词无关 —— 这条约束已写进 hook 注释,防止将来被重新收窄。
@@ -75,5 +77,5 @@ commits: 490cc10ff..96c4baf1f
 - [x] T4: `VirtualizedPackageMasonry` 卡片内联 `--reveal-delay` — acceptance:canvas 与 initial 卡片按 index 递增延迟,cap 240ms (covers: S2; depends: T2)
 - [x] T5: 视觉验证(临时 fixture:慢速动画 + 计算样式断言)与相关检查(聚焦测试、registry 全量测试、四 tsconfig、lint、module boundaries) — acceptance:加载期无时间序内容可见,揭示动画按设计播放 (covers: S2; depends: T3, T4)
 - [x] T6: 下载量等待态分支受 `!orderPending` 门控 + 组件级契约测试(ConsumerPackageDirectory.test) — acceptance:`?sort=downloads` 水合帧渲染揭示分支(骨架 + hidden 网格、无等待文字);seed 翻转后切等待文字;纯客户端挂载(seed 已在)直接等待态;random 默认行为不变 (covers: S2; depends: T2)
-- [ ] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导(仍为 900ms);`.c-directory-order` 注入四个自定义属性,masonry.css 无揭示时长字面量(每卡 `--reveal-delay` 的中性默认 `0ms` 除外);DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
-- [ ] T8: 记录脚本未执行时的遮罩代价与取舍 — acceptance:Out of Scope 注明骨架滞留是已接受代价、JS 兜底不可行、CSS 兜底被否的原因;组件 JSDoc 指向该记录 (covers: S3)
+- [x] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导(仍为 900ms);`.c-directory-order` 注入四个自定义属性,masonry.css 无揭示时长字面量(每卡 `--reveal-delay` 的中性默认 `0ms` 除外);DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
+- [x] T8: 记录脚本未执行时的遮罩代价与取舍 — acceptance:Out of Scope 注明骨架滞留是已接受代价、JS 兜底不可行、CSS 兜底被否的原因;组件 JSDoc 指向该记录 (covers: S3)

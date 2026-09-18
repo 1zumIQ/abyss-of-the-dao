@@ -1,9 +1,9 @@
 ---
 feature: tavern-apply-artifact-concurrent-download
-status: in-progress
+status: delivered
 updated: 2026-09-18
 branch: preview-cf
-commits: 490cc10ff7eff5e2b6d3b0e35257c08fa4e0d9ab..f1e40ea5d
+commits: ce74463c5..24d3d5504
 ---
 
 # Tavern 应用准备阶段的 artifact 有界并发下载
@@ -16,7 +16,7 @@ commits: 490cc10ff7eff5e2b6d3b0e35257c08fa4e0d9ab..f1e40ea5d
 
 测试：`tavernArtifactApplyDraft` 参数化支持 N 个 release；新增两条行为测试（并发重叠且峰值恰为 4、乱序完成后 `prepareApply` 仍收到 evidence 同序 artifacts；单点失败时在途下载被 abort 且不调用 `prepareApply`），两条都在串行实现上按预期失败后才实现。既有 supersede 测试中"下载只被调用一次"的断言放宽为"已启动"——那是串行调度的副产品，supersede 的全部不变量（superseded reason 中止、operation 回 idle、无失败上报）保留。
 
-**本次 amendment（2026-09-18）** — 交付后审查指出预算超时用例只覆盖 plan-generation / authorization / controller-prepare 三阶段，而并行化之后"下载在途时 240 秒到期"正是最需要钉住的路径。现把 `artifact-download` 加入同一 `it.each`：下载在途时预算到期必须给出 `stage=artifact-download` 的类型化 timeout 失败、中止池里已启动的下载、且不调用 `prepareApply`。红绿实测：把 `preparationStage = 'artifact-download'` 改成别的阶段名时该用例失败。审查同时确认原实现的失败路径（p-map 以首错 reject → 编排 abort 共享 signal → 在途下载停止且不产生二次失败上报）成立，本次不改行为。
+**本次 amendment（2026-09-18）** — 交付后审查指出预算超时用例只覆盖 plan-generation / authorization / controller-prepare 三阶段，而并行化之后"下载在途时 240 秒到期"正是最需要钉住的路径。现把 `artifact-download` 加入同一 `it.each`：下载在途时预算到期必须给出 `stage=artifact-download` 的类型化 timeout 失败、中止池里已启动的下载、且不调用 `prepareApply`。红绿实测：把 `preparationStage = 'artifact-download'` 改成别的阶段名时该用例失败。审查同时确认原实现的失败路径（p-map 以首错 reject → 编排 abort 共享 signal → 在途下载停止且不产生二次失败上报）成立，本次不改行为。本次 reviewed amendment 为 `ce74463c5..24d3d5504`，独立审查 FINAL: APPROVE。
 
 **Verification** —
 - `vitest run src/modules/local-preview/ui/session/WorkshopPreviewProvider.test.tsx`：56/56 PASS（新用例先行确认在串行实现上失败）
@@ -24,6 +24,7 @@ commits: 490cc10ff7eff5e2b6d3b0e35257c08fa4e0d9ab..f1e40ea5d
 - `pnpm typecheck`（workshop 四个 tsconfig project）：PASS
 - `pnpm lint`（workshop，--max-warnings=0）：PASS
 - pre-commit `pnpm check:affected`：30/30 tasks PASS（含 workshop 完整单测 5221 条）
+- amendment（2026-09-18）：`pnpm check:affected` 33/33 tasks PASS（workshop 605 文件 / 5232 测试）；聚焦 `WorkshopPreviewProvider.test.tsx` 57 测试，预算到期四阶段 4/4；红绿双向复核 —— 改错 `preparationStage` 使新用例失败，移除 pMap catch 的 `controller.abort` 使既有兄弟用例失败；独立审查一轮 + 跟进复核一轮，均 FINAL: APPROVE。
 
 **Journey log** —
 - p-map v7 语义关键点：`stopOnError` 默认首错即 reject 且不再启动新任务，但已在途任务会继续跑完——失败时必须显式 abort 共享 signal，否则在途下载会带着注定被丢弃的结果耗完带宽；`signal` 选项则让外部 abort 直接阻止新任务启动。
@@ -59,4 +60,4 @@ Tavern 集成的应用准备阶段（`#prepareTavernApply`）逐个串行下载 
 
 - [x] T1: 行为测试——参数化 `tavernArtifactApplyDraft` 支持 N 个 release；新增两条用例：多个下载并发重叠且不超过并发上限、完成乱序时 `prepareApply` 收到的 artifacts 仍按 evidence 同序且逐 release 对应；单个下载失败时准备失败且在途下载被 abort、`prepareApply` 不被调用 — acceptance: 在串行实现上运行按预期失败（无法观测到并发重叠/在途 abort） (covers: S2)
 - [x] T2: 实现有界并发下载与失败中止 — acceptance: T1 用例转绿；既有 deadline/supersede/stage 用例全部保持通过 (covers: S2; depends: T1)
-- [ ] T3: 补齐 `artifact-download` 阶段的预算到期回归用例 — acceptance: 下载在途时 240 秒到期 → 类型化 timeout 失败且 `stage=artifact-download`、已启动下载的 signal 已中止、`prepareApply` 未被调用；改错阶段标记时用例失败 (covers: S2; depends: T2)
+- [x] T3: 补齐 `artifact-download` 阶段的预算到期回归用例 — acceptance: 下载在途时 240 秒到期 → 类型化 timeout 失败且 `stage=artifact-download`、已启动下载的 signal 已中止、`prepareApply` 未被调用；改错阶段标记时用例失败 (covers: S2; depends: T2)
