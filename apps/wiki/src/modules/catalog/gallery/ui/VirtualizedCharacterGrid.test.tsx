@@ -95,9 +95,12 @@ type RecordedAnimation = { target: Element | null; duration: number | undefined 
  * calls is what makes "did this reorder tween the cards" observable. */
 const animationRecorderCleanups: (() => void)[] = [];
 
-function installAnimationRecorder() {
+function installAnimationRecorder({ playing = false }: { playing?: boolean } = {}) {
   const animations: RecordedAnimation[] = [];
   const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+  // A tween that never finishes keeps `motions` populated, which is how a
+  // back-to-back reorder sees an animation already in flight.
+  const finished = playing ? new Promise<never>(() => undefined) : Promise.resolve();
 
   Object.defineProperty(HTMLElement.prototype, 'animate', {
     configurable: true,
@@ -105,7 +108,7 @@ function installAnimationRecorder() {
     value(this: Element, _keyframes: unknown, options?: number | KeyframeAnimationOptions) {
       const raw = typeof options === 'number' ? options : options?.duration;
       animations.push({ target: this, duration: typeof raw === 'number' ? raw : undefined });
-      return { finished: Promise.resolve(), cancel: () => undefined } as unknown as Animation;
+      return { finished, cancel: () => undefined } as unknown as Animation;
     },
   });
   animationRecorderCleanups.push(() => {
@@ -139,10 +142,18 @@ function installMotionPreference(matches = true): void {
   }));
 }
 
-/** jsdom lays nothing out, so the box metrics a FLIP reads are all zero. */
-function installCardBoxes(): void {
+/** jsdom lays nothing out, so the box metrics a FLIP reads are all zero.
+ * `orderAware` stacks the cards in document order instead, which is what makes a
+ * reordered card's target frame differ from the previous one. */
+function installCardBoxes({ orderAware = false }: { orderAware?: boolean } = {}): void {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(194);
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(427);
+  if (!orderAware) return;
+  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(this: HTMLElement) {
+    const cards = Array.from(document.querySelectorAll('.c-character-card'));
+    const index = cards.indexOf(this);
+    return (index < 0 ? 0 : index) * 500;
+  });
 }
 
 function installLayoutMocks(initialGridWidth = 1248) {
@@ -581,6 +592,7 @@ describe('VirtualizedCharacterGrid', () => {
     const permutedHead = (characters: GalleryCharacter[]) => (
       [...characters.slice(0, 6)].reverse().concat(characters.slice(6))
     );
+    const firstCardName = () => screen.getAllByRole('article')[0]?.querySelector('h2')?.textContent;
 
     it('tweens the mounted cards when the order changes', async () => {
       installLayoutMocks();
@@ -591,10 +603,12 @@ describe('VirtualizedCharacterGrid', () => {
       const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
       await flushPendingUpdates();
 
-      view.rerender(
-        <VirtualizedCharacterGrid {...gridProps} characters={permutedHead(characters)} />,
-      );
+      // 只认这次重排产生的动画:挂载与度量那几次提交已经动过卡片。
+      recorder.animations.length = 0;
+      const reordered = permutedHead(characters);
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
 
+      expect(firstCardName()).toBe(reordered[0].name);
       expect(recorder.cardAnimations().length).toBeGreaterThan(0);
     });
 
@@ -607,9 +621,30 @@ describe('VirtualizedCharacterGrid', () => {
       const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
       await flushPendingUpdates();
 
-      view.rerender(
-        <VirtualizedCharacterGrid {...gridProps} characters={permutedHead(characters)} />,
-      );
+      recorder.animations.length = 0;
+      const reordered = permutedHead(characters);
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
+
+      expect(firstCardName()).toBe(reordered[0].name);
+      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
+    });
+
+    it('still tweens when the next reorder lands while the previous tween plays', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes({ orderAware: true });
+      const recorder = installAnimationRecorder({ playing: true });
+      const characters = makeCharacters(24);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+
+      recorder.animations.length = 0;
+      const once = permutedHead(characters);
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={once} />);
+      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
+
+      recorder.animations.length = 0;
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={permutedHead(once)} />);
 
       expect(recorder.cardAnimations().length).toBeGreaterThan(0);
     });
@@ -623,9 +658,11 @@ describe('VirtualizedCharacterGrid', () => {
       const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
       await flushPendingUpdates();
 
+      recorder.animations.length = 0;
       // 收藏变化会重建 candidates 与排序结果(新数组),但顺序没有变。
       view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={[...characters]} />);
 
+      expect(firstCardName()).toBe(characters[0].name);
       expect(recorder.cardAnimations()).toHaveLength(0);
     });
 
@@ -646,8 +683,11 @@ describe('VirtualizedCharacterGrid', () => {
           size: options.estimateSize(1),
         }])
       ));
+      recorder.animations.length = 0;
       view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
 
+      // 窗口确实换了(第 2 行进场),但条目数组没变,这不是重排。
+      expect(screen.getByText('测试角色07')).toBeInTheDocument();
       expect(recorder.cardAnimations()).toHaveLength(0);
     });
 
@@ -662,14 +702,13 @@ describe('VirtualizedCharacterGrid', () => {
       );
       await flushPendingUpdates();
 
+      recorder.animations.length = 0;
+      const reordered = permutedHead(characters);
       view.rerender(
-        <VirtualizedCharacterGrid
-          {...gridProps}
-          characters={permutedHead(characters)}
-          freezeMeasurements
-        />,
+        <VirtualizedCharacterGrid {...gridProps} characters={reordered} freezeMeasurements />,
       );
 
+      expect(firstCardName()).toBe(reordered[0].name);
       expect(recorder.cardAnimations()).toHaveLength(0);
     });
 
@@ -682,10 +721,11 @@ describe('VirtualizedCharacterGrid', () => {
       const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
       await flushPendingUpdates();
 
-      view.rerender(
-        <VirtualizedCharacterGrid {...gridProps} characters={permutedHead(characters)} />,
-      );
+      recorder.animations.length = 0;
+      const reordered = permutedHead(characters);
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
 
+      expect(firstCardName()).toBe(reordered[0].name);
       expect(recorder.cardAnimations()).toHaveLength(0);
     });
   });
