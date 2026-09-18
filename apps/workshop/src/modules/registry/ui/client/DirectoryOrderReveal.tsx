@@ -3,12 +3,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
-
-/**
- * 揭示窗口 = 240ms 错落上限 + 420ms 上浮 + 余量;窗口结束后骨架卸载、
- * `--completing` 移除,后续的筛选与滚动重挂载不再回放入场。
- */
-const REVEAL_WINDOW_MS = 900;
+import {
+  DIRECTORY_ORDER_REVEAL_TIMINGS,
+  REVEAL_WINDOW_MS,
+} from './directory-order-reveal-timing';
 
 type DirectoryOrderPhase = 'pending' | 'revealing' | 'settled';
 
@@ -17,6 +15,10 @@ type DirectoryOrderPhase = 'pending' | 'revealing' | 'settled';
  * 爬虫与 noscript 读者,缩略图照常预加载),骨架替代绘制;顺序就绪后网格转为
  * 可见、骨架淡出,随后卸载回到常规渲染。水合帧始终输出与 SSR 一致的骨架,
  * 因此时间序永远不会出现在任何 painted 帧上。
+ *
+ * 遮罩由脚本解除:noscript 只覆盖"脚本被禁用",脚本加载或执行失败时骨架会一直
+ * 保留。任何 JS 兜底都无法在脚本未执行时生效,这是遮罩换取的已知代价,取舍与
+ * 被否方案记录在 spec 的 Out of Scope。
  */
 export function DirectoryOrderReveal({
   orderPending,
@@ -46,6 +48,7 @@ export function DirectoryOrderReveal({
   return (
     <div
       className={`c-directory-order${phase === 'revealing' ? ' c-directory-order--completing' : ''}`}
+      style={DIRECTORY_ORDER_REVEAL_TIMINGS}
     >
       <noscript>
         <style>{'.c-directory-order__grid[hidden]{display:block!important}.c-directory-order__skeleton{display:none!important}'}</style>

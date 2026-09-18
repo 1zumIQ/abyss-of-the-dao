@@ -1,6 +1,6 @@
 ---
 feature: workshop-directory-loading-reveal
-status: delivered
+status: in-progress
 updated: 2026-09-18
 branch: dev-cf
 commits: c869ead4f..1f6a48e17
@@ -14,6 +14,8 @@ commits: c869ead4f..1f6a48e17
 
 后续修正(1f6a48e17):下载量深链的水合帧失配同族修复 —— `?sort=downloads` 时壳烘焙的是揭示分支,而水合帧原会在计数未就绪时选中"正在读取下载量…"文字分支,产生结构性水合失配。现在下载量等待态同样等展示顺序就绪(seed 翻转)后才可选中:水合帧的内容分支与排序无关,深链时间线变为骨架 → 等待文字 → 网格,爬虫可抓、noscript、预加载三项保障不变。
 
+**本次 amendment(2026-09-18)** — 交付后审查提出的两项收尾。其一,揭示时间线原先分散在三处(组件的窗口常量 `900ms`、masonry 的错落常量、CSS 的毫秒字面量),窗口值实为 CSS 时长的重述;现在集中到 `directory-order-reveal-timing.ts`,窗口由同一组常量推导,`.c-directory-order` 把时长内联注入为 `--reveal-*-ms`,CSS 只消费变量。其二,把"脚本加载或执行失败时骨架与 `hidden` 网格会一直保留"这一遮罩代价写入 Out of Scope,连同被否的 CSS 兜底方案,避免后人把已知取舍当成缺陷重复排查。
+
 **Verification** — `pnpm vitest run --config vitest.config.ts src/modules/registry`:88 文件 723 测试全过;聚焦测试(use-directory-sort / use-directory-order-pending / DirectoryOrderReveal / ConsumerPackageDirectory)12 项全过,含 `renderToStaticMarkup` SSR 契约(hidden + 骨架进 HTML)与下载量深链分支选择契约(水合帧不选等待态、seed 翻转后切文字态、纯客户端挂载直接等待态);workshop 四个 tsconfig `tsc --noEmit` 全过;`eslint --max-warnings=0` 过;`pnpm validate:module-boundaries` 过(4060 sources,审查者复核);浏览器 fixture(慢速注入 + 计算样式断言)验证 pending/revealing/settled 三阶段、0s/0.03s 错落、骨架卸载与不重放、排序切换、移动端 390px。两轮独立审查均 PASS,复杂度审计确认分支修复为最小根因形态。提交时跳过了 husky `check:affected`(dev-cf 上该钩子以 HEAD 为 base 实为空集),以上手动检查覆盖并超出其范围;`verify:local` 与推送未执行,需另行授权。
 
 **Journey log** —
@@ -23,6 +25,8 @@ commits: c869ead4f..1f6a48e17
 - 渲染隐藏网格的组件测试必须用 `flushPendingUpdates()` 沉降 masonry 虚拟化器的微任务更新,否则 act 警告被 fail-on-console 放大成失败,且污染后续用例的 DOM 断言。
 - 骨架瓦片数直接复用 `VirtualizedPackageMasonry` 导出的 `INITIAL_VISIBLE_ITEMS`,避免第二处魔法数。
 - `useDocumentShuffleSeed` 的 getSnapshot 在纯客户端挂载即创建 seed,pending 只存在于 SSR/水合帧 —— 单测须 mock seed 边界才能测到 true。
+- amendment(2026-09-18):揭示时长一度分散在三处,`REVEAL_WINDOW_MS = 900` 实为对 CSS 时长的重述;改为 TS 单源 + CSS 变量消费。CSS 侧刻意不写 `var(..., 420ms)` 默认值 —— 变量由持有 `--completing` 的同一元素注入,回退默认值等于把毫秒数重新抄一遍。
+- amendment(2026-09-18):脚本未执行时的骨架滞留经过一次明确取舍。JS 兜底在脚本未执行时不可能触发(组件不会挂载),CSS 兜底要换掉 `hidden` 遮罩并依赖基线之外的离散 `display` 动画,属于病态场景下的过度设计;决定记录为已知代价而非实现。
 
 ## [S1] Problem
 
@@ -47,6 +51,7 @@ commits: c869ead4f..1f6a48e17
 - `?sort=latest` 等深链:静态壳无法分辨排序,SSR 渲染骨架,水合帧同为 pending(判定排序无关),水合后走同一揭示。
 - **分支选择不变量**(T6 补齐):`ConsumerPackageDirectory` 的下载量等待文字态同样受 `!orderPending` 门控 —— 水合帧的内容分支必须与排序无关(壳按默认状态烘焙),sort 相关的分支只能等顺序就绪后生效。`?sort=downloads` 深链时间线:骨架 → 等待文字 → 网格;爬虫可抓、noscript 恢复、缩略图预加载三项保障不变。
 - 空目录(items 为 0)直接走现有空态,不渲染骨架;纯客户端挂载(路由返回,seed 已存在)直接进入当前 sort 的稳态分支。
+- **时间线单一来源**(T7):错落步长/上限、上浮、骨架淡出与其延迟、进度线走满的时长集中在 `directory-order-reveal-timing.ts`,揭示窗口由同一组常量推导(`max(错落上限 + 上浮, 骨架延迟 + 淡出) + 余量`);`.c-directory-order` 把时长内联注入为 `--reveal-rise-ms` / `--reveal-skeleton-delay-ms` / `--reveal-skeleton-exit-ms` / `--reveal-progress-ms`,`masonry.css` 只消费变量,不再写死毫秒。
 
 ### 骨架视觉
 
@@ -60,6 +65,7 @@ commits: c869ead4f..1f6a48e17
 - 下载量排序等待计数与滚动追加加载的等待态视觉(维持现有文字提示)。`?sort=downloads` 的水合帧分支失配已由 T6 修复;`?query=…` 等筛选深链维持现状(筛选不改变内容分支的树结构,风险面与分支级失配不同)。
 - 排序/筛选切换后的列表重排动画(现状保留)。
 - 服务端排序契约、Registry 查询、游标语义、URL 状态协议不变。
+- **脚本未执行时不提供兜底**(T8,已接受取舍):遮罩的解除依赖脚本执行,`<noscript>` 只覆盖"脚本被禁用";脚本加载或执行失败(陈旧 chunk、CSP、挂载前崩溃)时骨架与 `hidden` 网格会一直保留,直到脚本恢复。JS 侧兜底在脚本根本没执行时不可能触发(组件不会挂载);CSS 侧兜底需要把 pending 遮罩从 `hidden` 换成 `visibility` + 延迟揭示动画,并依赖基线(Chrome 111 / Safari 16.4)之外的离散 `display` 动画,等于为病态场景引入第二套揭示机制与不可单测的引擎差异。整页其余部分同样依赖 JS,该代价与既有取舍一致,记录于此避免被当成缺陷重复排查。
 
 ## Tasks
 
@@ -69,3 +75,5 @@ commits: c869ead4f..1f6a48e17
 - [x] T4: `VirtualizedPackageMasonry` 卡片内联 `--reveal-delay` — acceptance:canvas 与 initial 卡片按 index 递增延迟,cap 240ms (covers: S2; depends: T2)
 - [x] T5: 视觉验证(临时 fixture:慢速动画 + 计算样式断言)与相关检查(聚焦测试、registry 全量测试、四 tsconfig、lint、module boundaries) — acceptance:加载期无时间序内容可见,揭示动画按设计播放 (covers: S2; depends: T3, T4)
 - [x] T6: 下载量等待态分支受 `!orderPending` 门控 + 组件级契约测试(ConsumerPackageDirectory.test) — acceptance:`?sort=downloads` 水合帧渲染揭示分支(骨架 + hidden 网格、无等待文字);seed 翻转后切等待文字;纯客户端挂载(seed 已在)直接等待态;random 默认行为不变 (covers: S2; depends: T2)
+- [ ] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导;`.c-directory-order` 注入四个自定义属性,masonry.css 无毫秒字面量;DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
+- [ ] T8: 记录脚本未执行时的遮罩代价与取舍 — acceptance:Out of Scope 注明骨架滞留是已接受代价、JS 兜底不可行、CSS 兜底被否的原因;组件 JSDoc 指向该记录 (covers: S3)

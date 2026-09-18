@@ -137,11 +137,13 @@
 }
 
 /* ---- 揭示窗口 ----
-   上浮放在卡片根而不是 masonry 定位包装上,避免与 translate 定位冲突;
-   backwards 让延迟帧保持不可见,动画结束后立即释放卡片自己的悬停 transform。 */
+   时长由 .c-directory-order 内联注入的自定义属性提供(唯一来源见
+   directory-order-reveal-timing.ts),这里只负责动画本身。上浮放在卡片根而不是
+   masonry 定位包装上,避免与 translate 定位冲突;backwards 让延迟帧保持不可见,
+   动画结束后立即释放卡片自己的悬停 transform。 */
 .c-directory-order--completing .c-directory-order__skeleton {
   pointer-events: none;
-  animation: c-directory-order-skeleton-out 300ms cubic-bezier(0.22, 1, 0.36, 1) 100ms forwards;
+  animation: c-directory-order-skeleton-out var(--reveal-skeleton-exit-ms) cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-skeleton-delay-ms) forwards;
 }
 
 @keyframes c-directory-order-skeleton-out {
@@ -155,7 +157,7 @@
 
 .c-directory-order--completing .c-directory-order__progress::before {
   background: var(--gold-bright);
-  animation: c-directory-order-progress-fill 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: c-directory-order-progress-fill var(--reveal-progress-ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes c-directory-order-progress-fill {
@@ -171,7 +173,7 @@
 
 .c-directory-order--completing .c-directory-masonry__item > *,
 .c-directory-order--completing .c-directory-masonry__initial-item > * {
-  animation: c-pub-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: c-pub-rise var(--reveal-rise-ms) cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: var(--reveal-delay, 0ms);
 }
 

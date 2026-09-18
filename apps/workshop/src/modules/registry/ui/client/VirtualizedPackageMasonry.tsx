@@ -5,6 +5,7 @@ import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } 
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
+import { revealDelayMs } from './directory-order-reveal-timing';
 import { MasonryPackageCard } from './MasonryPackageCard';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
@@ -14,14 +15,6 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 /** 首屏静态窗口大小;目录骨架瓦片数与它保持一致。 */
 export const INITIAL_VISIBLE_ITEMS = 12;
-
-/* 揭示窗口内卡片的错落节奏:按 index 递增、封顶,与 masonry.css 的揭示动画配套。 */
-const REVEAL_STAGGER_STEP_MS = 30;
-const REVEAL_STAGGER_CAP_MS = 240;
-
-function revealDelayMs(index: number): string {
-  return `${Math.min(index * REVEAL_STAGGER_STEP_MS, REVEAL_STAGGER_CAP_MS)}ms`;
-}
 
 type MasonryMetrics = {
   columns: number;
