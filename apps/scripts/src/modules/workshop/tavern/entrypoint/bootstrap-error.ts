@@ -1,8 +1,11 @@
+import { brandWorkshopTavernFailure } from '../runtime/contracts';
+
 /** Local bootstrap diagnostics; never persisted or sent across the bridge. */
 export class WorkshopBootstrapError extends Error {
   constructor(readonly reason: WorkshopBootstrapFailureReason, message: string) {
     super(message);
     this.name = 'WorkshopBootstrapError';
+    brandWorkshopTavernFailure(this, reason);
   }
 }
 

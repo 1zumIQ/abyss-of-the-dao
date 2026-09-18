@@ -1,5 +1,8 @@
-import { WorkshopRuntimeAdmissionError, type WorkshopRuntimeAdmissionReason } from '../runtime/contracts';
-import { WorkshopBootstrapError, type WorkshopBootstrapFailureReason } from './bootstrap-error';
+import {
+  readWorkshopTavernFailureReason,
+  type WorkshopRuntimeAdmissionReason,
+} from '../runtime/contracts';
+import type { WorkshopBootstrapFailureReason } from './bootstrap-error';
 
 /** JS-Slash-Runner exposes the host's Toastr in its script iframe. */
 export function showWorkshopBootstrapFailure(source: Window, failure: unknown): void {
@@ -102,8 +105,10 @@ const notices: Record<WorkshopRuntimeAdmissionReason | WorkshopBootstrapFailureR
   },
 };
 
+const noticesByReason = new Map(Object.entries(notices));
+
 function describeWorkshopBootstrapFailure(failure: unknown): FailureNotice {
-  const reason = failure instanceof WorkshopRuntimeAdmissionError || failure instanceof WorkshopBootstrapError
-    ? failure.reason : 'unknown';
-  return notices[reason];
+  const reason = readWorkshopTavernFailureReason(failure);
+  return (typeof reason === 'string' ? noticesByReason.get(reason) : undefined)
+    ?? notices.unknown;
 }
