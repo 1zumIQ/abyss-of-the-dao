@@ -26,10 +26,13 @@ type DirectoryOrderPhase = 'pending' | 'revealing' | 'settled';
  */
 export function DirectoryOrderReveal({
   orderPending,
+  itemCount,
   label,
   children,
 }: Readonly<{
   orderPending: boolean;
+  /** 目录里可展示的条目数:骨架据此封顶,不会为小结果集铺出更长的占位。 */
+  itemCount: number;
   /** 等待原因的 sr-only 文案;缺省为「正在整理目录内容」。 */
   label?: string;
   children: ReactNode;
@@ -63,7 +66,9 @@ export function DirectoryOrderReveal({
         <style>{'.c-directory-order__grid[hidden]{display:block!important}.c-directory-order__skeleton{display:none!important}'}</style>
       </noscript>
       <div className="c-directory-order__grid" hidden={phase === 'pending'}>{children}</div>
-      {phase !== 'settled' && <DirectoryOrderSkeleton exiting={phase === 'revealing'} label={label} />}
+      {phase !== 'settled' && (
+        <DirectoryOrderSkeleton exiting={phase === 'revealing'} itemCount={itemCount} label={label} />
+      )}
     </div>
   );
 }

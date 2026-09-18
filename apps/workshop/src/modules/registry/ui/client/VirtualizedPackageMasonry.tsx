@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { revealDelayMs } from './directory-order-reveal-timing';
 import { MasonryPackageCard } from './MasonryPackageCard';
+import { readDirectoryGridGeometry, type DirectoryGridGeometry } from './directory-grid-geometry';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
 import {
@@ -20,15 +21,15 @@ import {
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-/** 首屏静态窗口大小;目录骨架瓦片数与它保持一致。 */
+/**
+ * 网格还没有真实盒子时(揭示遮罩期间、首帧尚未测量)能画出的静态窗口大小。骨架在水合帧
+ * 之前沿用这个数,量到几何后换成按首屏覆盖算出的瓦片数
+ * (见 directory-order-skeleton-tiles)。
+ */
 export const INITIAL_VISIBLE_ITEMS = 12;
 
-type MasonryMetrics = {
-  columns: number;
-  columnWidth: number;
-  gap: number;
+type MasonryMetrics = DirectoryGridGeometry & {
   scrollMargin: number;
-  textHeight: number;
 };
 
 type MasonryStyle = CSSProperties & {
@@ -66,24 +67,15 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     const grid = gridRef.current;
     if (!grid) return;
     const measure = (animate = false) => {
-      const style = getComputedStyle(grid);
-      const gap = Number.parseFloat(style.columnGap) || 12;
       const width = grid.getBoundingClientRect().width;
       if (width <= 0) {
         setMeasurable(false);
         return;
       }
       setMeasurable(true);
-      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const minimumWidth = (Number.parseFloat(style.getPropertyValue('--directory-card-min')) || 15) * rootFontSize;
-      const fixedColumns = Number.parseInt(style.getPropertyValue('--directory-columns'), 10);
-      const columns = fixedColumns > 0 ? fixedColumns : Math.max(1, Math.floor((width + gap) / (minimumWidth + gap)));
       const next: MasonryMetrics = {
-        columns,
-        columnWidth: (width - gap * (columns - 1)) / columns,
-        gap,
+        ...readDirectoryGridGeometry(grid, width),
         scrollMargin: grid.getBoundingClientRect().top + window.scrollY,
-        textHeight: rootFontSize * 8,
       };
       if (animate) {
         previousFrames.current = captureSettledFrames(
