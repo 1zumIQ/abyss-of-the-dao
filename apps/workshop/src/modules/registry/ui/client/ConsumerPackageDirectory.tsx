@@ -71,6 +71,21 @@ export function ConsumerPackageDirectory<
   const orderPending = useDirectoryOrderPending();
   const downloadsSortPending = downloadCounts === null || collectionPending;
 
+  // 水合帧的内容分支必须与排序无关:ISR 壳按默认状态烘焙,任何 sort 相关的
+  // 分支选择(下载量等待态)都要等展示顺序就绪后再生效,否则深链会水合失配。
+  const grid = (
+    <DirectoryOrderReveal orderPending={orderPending}>
+      <VirtualizedPackageGrid
+        downloadCounts={downloadCounts}
+        items={sortedItems}
+        layout={layout}
+        renderAction={renderAction}
+        renderStatus={renderStatus}
+        showPublisher={showPublisher}
+      />
+    </DirectoryOrderReveal>
+  );
+
   const content = items.length === 0
     ? emptyPending ? null : (
       <section className="c-empty">
@@ -84,23 +99,12 @@ export function ConsumerPackageDirectory<
         </p>
       </section>
     )
-    : sort === 'downloads' && downloadsSortPending
+    : !orderPending && sort === 'downloads' && downloadsSortPending
       ? <div role={countsFailed ? 'alert' : 'status'} className="c-directory-load-status">
           {countsFailed ? <>下载量读取失败。<button type="button" className="c-button c-button--outline" onClick={retryCounts}>重试下载量</button></>
             : collectionPending ? '正在准备完整目录，可切换其他排序继续浏览。' : '正在读取下载量…'}
         </div>
-      : (
-      <DirectoryOrderReveal orderPending={orderPending}>
-        <VirtualizedPackageGrid
-          downloadCounts={downloadCounts}
-          items={sortedItems}
-          layout={layout}
-          renderAction={renderAction}
-          renderStatus={renderStatus}
-          showPublisher={showPublisher}
-        />
-      </DirectoryOrderReveal>
-    );
+      : grid;
 
   const sortControlProps = {
     sort,
