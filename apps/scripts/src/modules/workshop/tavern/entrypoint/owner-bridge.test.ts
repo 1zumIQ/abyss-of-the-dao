@@ -185,6 +185,42 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern lifecycle bridge', () => {
+  it('attributes a missing browser structuredClone instead of host data', () => {
+    const source = {
+      eventOn: vi.fn(),
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      setCurrentCharLorebooks: vi.fn(),
+      eventRemoveListener: vi.fn(),
+      createOrReplaceWorldbook: vi.fn(),
+      builtin: { saveSettings: vi.fn(async () => undefined) },
+      SillyTavern: {
+        getContext: () => ({
+          getRequestHeaders: () => ({}),
+          extensionSettings: { regex: [{ id: 'global' }] },
+        }),
+      },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernOwnerBridge(
+      withRequiredOwnerCapabilities(source),
+    );
+    const originalStructuredClone = globalThis.structuredClone;
+    try {
+      Object.defineProperty(globalThis, 'structuredClone', {
+        value: undefined,
+        configurable: true,
+      });
+      expect(() => (bridge.getWorkshopGlobalRegexes as () => unknown)())
+        .toThrow('structuredClone is unavailable in this browser');
+    } finally {
+      Object.defineProperty(globalThis, 'structuredClone', {
+        value: originalStructuredClone,
+        configurable: true,
+      });
+    }
+  });
+
   it('classifies missing host interfaces with their names instead of unknown errors', () => {
     const source = {
       fetch: vi.fn(),
