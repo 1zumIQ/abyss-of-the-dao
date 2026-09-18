@@ -16,4 +16,15 @@ describe('embed random identifiers', () => {
 
     expect(id).toMatch(/^[a-z0-9]+_[a-z0-9]+$/u);
   });
+
+  it('never touches the document on the hot path', () => {
+    const targetWindow = {
+      crypto: { getRandomValues: (bytes: Uint8Array) => bytes.fill(0x01) },
+      get document(): never {
+        throw new Error('document must not be probed for a random id');
+      },
+    } as unknown as Window;
+
+    expect(() => createEmbedRandomId(targetWindow, 4)).not.toThrow();
+  });
 });
