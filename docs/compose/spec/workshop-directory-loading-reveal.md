@@ -12,7 +12,7 @@ commits: 795fe53f8..286213a12
 
 **What was built** — `/workshop` 的 ISR 静态壳原本以 Registry 时间序渲染前 12 张卡片,水合拿到浏览器端随机 seed 后立即重排,形成"先时间排序 → 闪烁 → 随机"的可见跳变。现在网格在服务端 HTML 中即以 `hidden` 交付(卡片仍留在 HTML 供爬虫与 noscript 读者,缩略图照常预加载),同层渲染一个加载骨架:金色发丝进度线往复行进 + 12 张错落微光瓦片(复用 `.c-skeleton` 与 `.c-directory-masonry__initial` 栅格几何)。seed 就绪后的 900ms 揭示窗口内,卡片以共享 bezier 的 `c-pub-rise` 按 index 错落上浮浮现(内联 `--reveal-delay`,cap 240ms,`backwards` 填充,作用在卡片根以避让 masonry 定位 transform),骨架淡出、进度线走满,随后卸载;`--completing` 类随之移除,后续筛选/滚动重挂载不再回放。`prefers-reduced-motion` 下全部动画关闭;无 JS 时 `<noscript>` 隐藏骨架并恢复网格显示。已通过浏览器 fixture 验证三个阶段、排序切换不重放、移动端 2 列布局。
 
-后续修正(1f6a48e17):下载量深链的水合帧失配同族修复 —— `?sort=downloads` 时壳烘焙的是揭示分支,而水合帧原会在计数未就绪时选中"正在读取下载量…"文字分支,产生结构性水合失配。现在下载量等待态同样等展示顺序就绪(seed 翻转)后才可选中:水合帧的内容分支与排序无关,深链时间线变为骨架 → 等待文字 → 网格,爬虫可抓、noscript、预加载三项保障不变。
+后续修正(1f6a48e17):下载量深链的水合帧失配同族修复 —— `?sort=downloads` 时壳烘焙的是揭示分支,而水合帧原会在计数未就绪时选中"正在读取下载量…"文字分支,产生结构性水合失配。当时把下载量等待态排在展示顺序就绪之后,水合帧的内容分支因此与排序无关。**后续(workshop-directory-downloads-wait-reveal)把这段等待也交给了同一个揭示**:深链时间线由"骨架 → 等待文字 → 网格"收敛为"骨架 → 网格",`!orderPending` 门控随之不再需要——水合帧与壳都停在骨架,内容分支结构不变。
 
 **本次 amendment(2026-09-18)** — 交付后审查提出的两项收尾。其一,揭示时间线原先分散在三处(组件的窗口常量 `900ms`、masonry 的错落常量、CSS 的毫秒字面量),窗口值实为 CSS 时长的重述;现在集中到 `directory-order-reveal-timing.ts`,窗口由同一组常量推导(含跟进提交 `a2cd31372` 把进度线走满纳入 `max()`),`.c-directory-order` 把时长内联注入为 `--reveal-*-ms`,CSS 只消费变量。其二,把"脚本加载或执行失败时骨架与 `hidden` 网格会一直保留"这一遮罩代价写入 Out of Scope,连同被否的 CSS 兜底方案,避免后人把已知取舍当成缺陷重复排查。本次 reviewed amendment 为 `795fe53f8..6af906a18`;独立审查与跟进复核均 FINAL: APPROVE,无 critical/major。
 
@@ -52,7 +52,7 @@ amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendmen
 - **revealing**(orderPending 解除后经渲染期前值守卫同步进入,骨架从 pending 一路延续到 revealing,无跳变帧):网格显示,卡片以 `c-pub-rise`(共享 bezier `cubic-bezier(0.22, 1, 0.36, 1)`)错落上浮浮现 —— 作用在 `.c-directory-masonry__item > *` 与 `__initial-item > *`(卡片根),内联 `--reveal-delay = min(index × 30ms, 240ms)`,`animation-fill-mode: backwards`,不碰 masonry 定位 transform;悬停 transform 在动画结束后自然释放。骨架整体淡出,金色进度线以 clip-path 走满。约 900ms(窗口由 `directory-order-reveal-timing.ts` 的常量推导,见下条)后 effect 落到 **settled**,骨架卸载、`--completing` 类移除,后续重挂载(筛选、滚动)不再回放。
 - **settled**:与现状完全一致。纯客户端挂载(路由返回,seed 已存在)直接 settled,不渲染骨架。
 - `?sort=latest` 等深链:静态壳无法分辨排序,SSR 渲染骨架,水合帧同为 pending(判定排序无关),水合后走同一揭示。
-- **分支选择不变量**(T6 补齐):`ConsumerPackageDirectory` 的下载量等待文字态同样受 `!orderPending` 门控 —— 水合帧的内容分支必须与排序无关(壳按默认状态烘焙),sort 相关的分支只能等顺序就绪后生效。`?sort=downloads` 深链时间线:骨架 → 等待文字 → 网格;爬虫可抓、noscript 恢复、缩略图预加载三项保障不变。
+- **分支选择不变量**(T6 补齐,后由 workshop-directory-downloads-wait-reveal 收敛):水合帧的内容分支必须与排序无关(壳按默认状态烘焙)。下载量等待后来改为复用本揭示而非文字态,因此 `?sort=downloads` 深链时间线是骨架 → 网格;爬虫可抓、noscript 恢复、缩略图预加载三项保障不变。
 - 空目录(items 为 0)直接走现有空态,不渲染骨架;纯客户端挂载(路由返回,seed 已存在)直接进入当前 sort 的稳态分支。
 - **时间线单一来源**(T7):错落步长/上限、上浮、骨架淡出与其延迟、进度线走满的时长集中在 `directory-order-reveal-timing.ts`,揭示窗口由同一组常量推导(`max(错落上限 + 上浮, 骨架延迟 + 淡出, 进度线走满) + 余量`);`.c-directory-order` 把时长内联注入为 `--reveal-rise-ms` / `--reveal-skeleton-delay-ms` / `--reveal-skeleton-exit-ms` / `--reveal-progress-ms`,`masonry.css` 只消费变量,不再写死揭示时长(每卡 `--reveal-delay` 的中性默认 `0ms` 除外)。
 
@@ -77,7 +77,7 @@ amendment 验证(2026-09-18):`pnpm check:affected`(pre-commit,含全部 amendmen
 - [x] T3: CSS(`masonry.css`):叠层容器、骨架卡、进度线、揭示/走满动画、reduced-motion、noscript — acceptance:SSR HTML 中网格 wrapper 带 hidden;reduced-motion 下无任何动画 (covers: S2; depends: T2)
 - [x] T4: `VirtualizedPackageMasonry` 卡片内联 `--reveal-delay` — acceptance:canvas 与 initial 卡片按 index 递增延迟,cap 240ms (covers: S2; depends: T2)
 - [x] T5: 视觉验证(临时 fixture:慢速动画 + 计算样式断言)与相关检查(聚焦测试、registry 全量测试、四 tsconfig、lint、module boundaries) — acceptance:加载期无时间序内容可见,揭示动画按设计播放 (covers: S2; depends: T3, T4)
-- [x] T6: 下载量等待态分支受 `!orderPending` 门控 + 组件级契约测试(ConsumerPackageDirectory.test) — acceptance:`?sort=downloads` 水合帧渲染揭示分支(骨架 + hidden 网格、无等待文字);seed 翻转后切等待文字;纯客户端挂载(seed 已在)直接等待态;random 默认行为不变 (covers: S2; depends: T2)
+- [x] T6: 下载量等待态分支受 `!orderPending` 门控 + 组件级契约测试(ConsumerPackageDirectory.test) — acceptance:`?sort=downloads` 水合帧渲染揭示分支(骨架 + hidden 网格、无等待文字);seed 翻转后才允许选排序相关分支;纯客户端挂载(seed 已在)直接进入该排序的稳态分支;random 默认行为不变。后续该门控被"等待也走揭示"取代,见 workshop-directory-downloads-wait-reveal (covers: S2; depends: T2)
 - [x] T7: 揭示时间线收敛为单一来源(`directory-order-reveal-timing.ts`)+ CSS 变量消费 — acceptance:错落/上浮/骨架淡出/进度线时长只在该模块定义,窗口由常量推导(仍为 900ms);`.c-directory-order` 注入四个自定义属性,masonry.css 无揭示时长字面量(每卡 `--reveal-delay` 的中性默认 `0ms` 除外);DirectoryOrderReveal 与 ConsumerPackageDirectory 现有行为测试全过(SSR 契约、900ms 窗口、不重放) (covers: S2)
 - [x] T8: 记录脚本未执行时的遮罩代价与取舍 — acceptance:Out of Scope 注明骨架滞留是已接受代价、JS 兜底不可行、CSS 兜底被否的原因;组件 JSDoc 指向该记录 (covers: S3)
 - [x] T9: 公开目录 production e2e 的几何断言等待揭示结束 — acceptance:`public-production.spec.ts` 的移动端卡片间距断言先等网格已揭示且卡片 `transform: none` 再测量;修复前 3/3 失败、修复后 3/3 通过,断言本身不放宽(重叠与间距一致性照旧) (covers: S2)

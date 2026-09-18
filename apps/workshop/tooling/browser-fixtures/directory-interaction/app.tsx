@@ -11,9 +11,12 @@ import 'tailwindcss/preflight.css';
 import '@/modules/registry/ui/registry.css';
 import './fixture.css';
 
-/** 固定规模与延迟:用例断言的是这些取值下的行为,不做参数化。 */
+/**
+ * 固定规模与延迟:用例断言的是这些取值下的行为,不做参数化。计数端点延迟取
+ * 移动端冷启动量级——既真实,也让"阻断期间看得到加载动画"这一段可稳定断言。
+ */
 const TOTAL_ITEMS = 120;
-const COUNTS_RTT_MS = 150;
+const COUNTS_RTT_MS = 600;
 
 /** Mirrors the production spread of card heights (portrait / landscape / square). */
 const allItems: PublicPackageListItemV1[] = Array.from({ length: TOTAL_ITEMS }, (_, index) => {
