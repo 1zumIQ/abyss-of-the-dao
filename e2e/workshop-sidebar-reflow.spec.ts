@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startStaticReactSpa, type StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
+import { expectNoOverlap, stubDirectoryCardImages, type DirectoryCardRect } from './fixtures/workshop-directory-cards';
 
-type CardRect = { key: string; x: number; y: number; width: number; height: number };
-type Frame = { time: number; cards: CardRect[]; scrollY: number; overflow: boolean };
+type Frame = { time: number; cards: DirectoryCardRect[]; scrollY: number; overflow: boolean };
 declare global {
   interface Window {
     masonryFrames: Frame[];
@@ -23,12 +23,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await fixture?.close(); });
 
 async function openDirectory(page: Page) {
-  await page.route('https://masonry.example/card/*.svg', async (route) => {
-    const index = Number(new URL(route.request().url()).pathname.split('/').at(-1)?.replace('.svg', ''));
-    const height = [300, 600, 500, 720][index % 4];
-    const hue = (index * 43) % 360;
-    await route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${height}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl(${hue} 40% 24%)"/><stop offset="1" stop-color="hsl(${hue + 60} 55% 65%)"/></linearGradient></defs><path fill="url(#g)" d="M0 0h400v${height}H0z"/><circle fill="#fff" opacity=".2" cx="320" cy="120" r="170"/><text x="32" y="${height - 36}" fill="#fff" font-size="56">${index + 1}</text></svg>` });
-  });
+  await stubDirectoryCardImages(page, 'https://masonry.example');
   await page.goto(fixture.origin);
   await expect(page.getByRole('heading', { name: '120 项公开内容' })).toBeVisible();
   const content = page.getByRole('region', { name: '公开内容', exact: true });
@@ -60,17 +55,6 @@ async function sampleNextClick(page: Page) {
       sample();
     }, { once: true });
   });
-}
-
-function expectNoOverlap(cards: CardRect[]) {
-  for (let i = 0; i < cards.length; i += 1) {
-    for (const other of cards.slice(i + 1)) {
-      const card = cards[i];
-      const overlapsX = Math.min(card.x + card.width, other.x + other.width) - Math.max(card.x, other.x);
-      const overlapsY = Math.min(card.y + card.height, other.y + other.height) - Math.max(card.y, other.y);
-      expect(overlapsX < 1 || overlapsY < 1, `Overlapping cards: ${card.key}, ${other.key}`).toBe(true);
-    }
-  }
 }
 
 test('many cards move with the sidebar before changing columns and settle without gaps or overlap', async ({ page }) => {

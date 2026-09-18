@@ -67,7 +67,6 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
   const reorderFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
   const reorderSignature = useRef<string | null>(null);
-  const reorderLayoutKey = useRef<string | null>(null);
   const reorderItems = useRef<readonly Item[] | null>(null);
   const motions = useRef(new Map<HTMLElement, GridMotion>());
   const retainedIndices = useRef<number[]>([]);
@@ -204,7 +203,6 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     const grid = gridRef.current;
     if (!grid) return;
     const signature = entries.map((entry) => String(entry.key)).join('|');
-    const layoutKey = `${metrics.columns}:${metrics.columnWidth}`;
     const previous = reorderFrames.current;
     // 顺序信号必须来自条目顺序而不是挂载窗口:滚动会让窗口的 key 序列变化,
     // 那是窗口在移动,不是列表被重排。items 引用变化 + 可见序列变化才是重排。
@@ -213,18 +211,16 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     const reordered = orderCandidate
       && reorderSignature.current !== null
       && reorderSignature.current !== signature;
-    // 列数/列宽变化是侧栏重排,不是顺序变化:那一段由 observeGridResize 的 FLIP 负责,
-    // 两条路径同时驱动同一批元素会互相改写目标位置。
-    const relaidOut = reorderLayoutKey.current !== null && reorderLayoutKey.current !== layoutKey;
     reorderSignature.current = signature;
-    reorderLayoutKey.current = layoutKey;
     // 顺序变化(切换排序或筛选)用一次 FLIP 把卡片从原位滑到新位;首帧(服务端顺序)
     // 与揭示窗口内都不参与——`c-pub-rise` 入场动画正持有这些卡片,两段动画叠加会打架。
     // 只有仍然可用的基准才成画面:网格曾被隐藏时捕获到的是零尺寸帧,从那里补间会
     // 得到从零放大的闪动。
     const usable = previous !== null
       && Array.from(previous.values()).some((frame) => frame.width > 0 && frame.height > 0);
-    if (reordered && usable && !relaidOut && !reflowing) {
+    // 侧栏列宽变化由 observeGridResize 的 FLIP 负责,它在 RO 回调里同步置位
+    // `reflowing`(早于度量提交),因此这里不会再同时驱动同一批元素。
+    if (reordered && usable && !reflowing) {
       const cards = Array.from(grid.querySelectorAll<HTMLElement>('article'));
       // 只认 CSS 入场动画(揭示的 c-pub-rise):悬停过渡与本地 FLIP 由 animateGridFrames
       // 自己重定向,不该拦住这次重排。jsdom 没有 getAnimations,取不到就当作没有动画。

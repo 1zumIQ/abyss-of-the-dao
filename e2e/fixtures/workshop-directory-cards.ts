@@ -1,0 +1,37 @@
+import { expect, type Page } from '@playwright/test';
+
+export type DirectoryCardRect = Readonly<{
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}>;
+
+/**
+ * 目录卡片的本地缩略图:按 index 生成不同比例的 SVG,既不依赖外部网络,也保留
+ * "同一张图在多次重排之间不发生解码变化"这一前提。
+ */
+export async function stubDirectoryCardImages(page: Page, origin: string): Promise<void> {
+  await page.route(`${origin}/card/*.svg`, async (route) => {
+    const index = Number(new URL(route.request().url()).pathname.split('/').at(-1)?.replace('.svg', ''));
+    const height = [300, 600, 500, 720][index % 4];
+    const hue = (index * 43) % 360;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${height}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl(${hue} 40% 24%)"/><stop offset="1" stop-color="hsl(${hue + 60} 55% 65%)"/></linearGradient></defs><path fill="url(#g)" d="M0 0h400v${height}H0z"/><circle fill="#fff" opacity=".2" cx="320" cy="120" r="170"/><text x="32" y="${height - 36}" fill="#fff" font-size="56">${index + 1}</text></svg>`,
+    });
+  });
+}
+
+/** 瀑布流卡片之间不得重叠:水平区间相交的两张卡片,垂直区间也必须分离。 */
+export function expectNoOverlap(cards: readonly DirectoryCardRect[]): void {
+  for (let index = 0; index < cards.length; index += 1) {
+    for (const other of cards.slice(index + 1)) {
+      const card = cards[index];
+      const overlapsX = Math.min(card.x + card.width, other.x + other.width) - Math.max(card.x, other.x);
+      const overlapsY = Math.min(card.y + card.height, other.y + other.height) - Math.max(card.y, other.y);
+      expect(overlapsX < 1 || overlapsY < 1, `Overlapping cards: ${card.key}, ${other.key}`).toBe(true);
+    }
+  }
+}
