@@ -546,7 +546,7 @@ export function VirtualizedCharacterGrid({
     grid: gridRef,
     items: characters,
     itemSelector: CARD_ELEMENTS,
-    targets: () => (gridRef.current ? captureCardTargets(gridRef.current) : []),
+    targets: captureCardTargets,
     motions,
     suspended: reflowing || freezeMeasurements,
   });

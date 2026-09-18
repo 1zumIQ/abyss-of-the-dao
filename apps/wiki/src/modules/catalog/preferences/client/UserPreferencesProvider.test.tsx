@@ -355,4 +355,36 @@ describe('UserPreferencesProvider', () => {
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(previousFavoriteListRaw);
     expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(previousVersionRaw);
   });
+
+  it('keeps the favorite toggle identity stable across a favorite change', async () => {
+    const user = userEvent.setup();
+    const identities: ((name: string) => void)[] = [];
+
+    function IdentityProbe() {
+      const { favoriteNames, toggleFavorite } = useUserPreferences();
+      identities.push(toggleFavorite);
+
+      return (
+        <button type="button" onClick={() => toggleFavorite('林若悠')}>
+          {String(favoriteNames.size)}
+        </button>
+      );
+    }
+
+    render(
+      <UserPreferencesProvider initialVersion="v51">
+        <IdentityProbe />
+      </UserPreferencesProvider>,
+    );
+
+    const toggle = await screen.findByRole('button');
+    await user.click(toggle);
+    // 收藏列表一变,context value 就会重建;这个回调是 memo 卡片的 props,标识必须
+    // 保持同一个,否则一次收藏就把整张人物网格重渲染一遍。
+    await waitFor(() => expect(toggle).toHaveTextContent('1'));
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).toHaveTextContent('0'));
+
+    expect(new Set(identities).size).toBe(1);
+  });
 });

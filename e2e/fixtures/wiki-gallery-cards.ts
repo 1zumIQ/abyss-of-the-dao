@@ -8,7 +8,8 @@ export type WikiCardFrame = {
   height: number;
 };
 
-const CARD_SELECTOR = 'section[aria-label="人物列表"] article';
+/** The mounted gallery cards; the reorder sampler reads the same set. */
+export const CARD_SELECTOR = 'section[aria-label="人物列表"] article';
 
 /** Every mounted card's viewport frame, keyed by the name the card shows. */
 export async function readCardFrames(page: Page): Promise<WikiCardFrame[]> {

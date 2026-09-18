@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  CARD_SELECTOR,
   expectNoOverlap,
   settleCards,
   type WikiCardFrame,
@@ -34,12 +35,11 @@ const SAMPLE_MS = 1_800;
 /** The tail of the sample that must be at rest: an interaction under 4× CPU
  * throttling can commit a beat late, and that is not "left animating". */
 const SETTLE_WINDOW_MS = 600;
-const CARD_SELECTOR = 'section[aria-label="人物列表"] article';
 /** 4× 降速下的实测峰值:排序 207–221ms、筛选 305–311ms。450ms 是"不得演变成
  * 卡顿级长任务"的守护线。 */
 const LONG_TASK_BUDGET_MS = 450;
-/** 4× 降速下的实测峰值 103–108ms。 */
-const SCROLL_FRAME_GAP_BUDGET_MS = 350;
+/** 4× 降速下的实测峰值 93–266ms(开发服务器 + 机器负载),基线为 519ms。 */
+const SCROLL_FRAME_GAP_BUDGET_MS = 400;
 
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 1730, height: 1000 } });
 

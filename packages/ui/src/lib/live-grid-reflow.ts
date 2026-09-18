@@ -173,10 +173,13 @@ function hasUsableBaseline(
 }
 
 /** A CSS entrance animation on a card root means something else already owns the
- * card's motion, and a second tween on top of it fights. Hover transitions and
- * this module's own FLIPs are not that: the former are not Animations, the
- * latter are retargeted by `animateGridFrames` itself. Environments without
- * `getAnimations` (jsdom) are read as "no animation". */
+ * card's motion, and a second tween on top of it fights — the reveal windows in
+ * both grids put theirs on the card root, which is an `article`. `getAnimations`
+ * reports only animations on that element and its own pseudo-elements, so a
+ * descendant's feedback (a skeleton shimmer, an applause pulse) never suppresses
+ * a reorder, and neither do this module's own FLIPs: `animateGridFrames`
+ * retargets those itself. Environments without `getAnimations` (jsdom) are read
+ * as "no animation". */
 function hasEntryAnimation(grid: HTMLElement): boolean {
   return Array.from(grid.querySelectorAll<HTMLElement>('article'), (card) => (
     typeof card.getAnimations === 'function'
@@ -210,7 +213,7 @@ export function useGridReorderFlip({
   /** Mounted item elements; their view-transition names are the sequence. */
   itemSelector: string;
   /** Where this commit put the mounted items. Read only when a tween starts. */
-  targets: () => readonly GridTarget[];
+  targets: (grid: HTMLElement) => readonly GridTarget[];
   motions: RefObject<Map<HTMLElement, GridMotion>>;
   /** A resize reflow owns these elements, or the grid is frozen behind a modal. */
   suspended: boolean;
@@ -248,7 +251,7 @@ export function useGridReorderFlip({
       && !hasEntryAnimation(grid)
       && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
     ) {
-      animateGridFrames(grid, targets(), previous, running);
+      animateGridFrames(grid, targets(grid), previous, running);
     }
     framesRef.current = captureSettledFrames(
       grid,
