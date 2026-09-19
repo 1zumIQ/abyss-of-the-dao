@@ -202,7 +202,7 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 
 首屏占位窗口只有一个数字（`ui/grid-window.ts` 的 `INITIAL_STATIC_CARD_COUNT`）：它是网格测量前的静态窗口、虚拟化阈值、网格未测列数行的 placeholder 数量，也是整屏骨架的片数。骨架与网格铺同一份窗口、同一个列模板（`@daoyuan/ui/grid-geometry` 是两边共用的列宽算术），所以同列、同瓦片尺寸、替换时首屏不跳；手机上 12 张会摊开近三屏，由 CSS 把骨架块裁到一屏之内（`.c-gallery-loading__grid { max-block-size: 100dvh; overflow: clip }`）——骨架在 hydration 之前就是服务端 HTML，客户端量测不可能成为用户看到的那一帧，因此封顶只能由 CSS 负责。窗口与列数不必相等：占位数量决定单行占位铺到第几列，窗口大于可见列数时多出的占位被 CSS 裁切（常态、按设计），窗口小于可见列数时占位行只铺满左侧若干列、行高与行数不变。未测量行仍渲染单行 inert placeholder：CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。
 
-首屏就绪后由 `@daoyuan/ui/reveal` 的相位机播一次揭示：卡片按 `--reveal-delay` 错落上浮，进度发丝线走满，窗口（`REVEAL_WINDOW_MS`）结束后状态类移除、不再回放。骨架微光、列几何、首屏覆盖与揭示时间线都是 wiki 与 workshop 共用的原语（`packages/ui`），两侧不再各持一份实现。
+首屏就绪后由 `@daoyuan/ui/reveal` 的相位机播一次揭示：卡片按 `--reveal-delay` 错落上浮，进度发丝线走满，窗口（`REVEAL_WINDOW_MS`）结束后状态类移除、不再回放。骨架微光、列几何与揭示时间线是 wiki 与 workshop 共用的原语（`packages/ui`）；首屏片数的规则各随其加载壳的寿命——wiki 的壳在 hydration 前就是最终输出，用静态窗口加 CSS 封顶，workshop 的目录壳活到 seed 就绪，用应用内的实测覆盖。
 
 ### 8.2 测量同源
 

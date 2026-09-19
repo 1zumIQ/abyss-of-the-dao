@@ -1,13 +1,36 @@
 ---
 feature: shared-skeleton-primitives
-status: designed
+status: delivered
 updated: 2026-09-19
 branch: dev-cf
+commits: fb4dcd35f..a5e30e317
 ---
 
 # 共享骨架原语与首屏揭示对齐
 
 ## Report
+
+**What was built** — wiki 画廊与 workshop 目录的首屏加载不再各持一套实现。`packages/ui` 收下四个真正共用的原语：`styles/skeleton.css`（金调微光，取代 wiki 的 `.c-loading-skeleton` 与 workshop 的 `.c-skeleton` 两份定义）、`styles/reveal.css`（金色发丝进度线、`c-reveal-rise` 关键帧、`c-reveal-completing` 状态类）、`lib/grid-geometry`（列数与列宽的算术，两侧的 CSS 变量词汇留在各自 app）、`components/reveal`（相位机 `useRevealPhase`、时间线常量与注入的 `--reveal-*-ms`、`REVEAL_STATE_CLASS`）；`tokens.css` 新增 `--ease-standard`，9 个 CSS 文件与 `live-grid-reflow.ts` 的缓动字面量随之收敛。
+
+wiki 侧：整屏骨架固定为网格的静态窗口（`INITIAL_STATIC_CARD_COUNT`，与网格铺同一份窗口、同一个列模板），块高由 CSS 封顶到一屏（`.c-gallery-loading__grid { max-block-size: 100dvh; overflow: clip }`），手机上不再铺出近三屏；固定居中的金环 sigil 浮层与 `stageOnly` 变体删除，改为共享进度发丝线 + 结果区骨架；门控打开时卡片按序号错落上浮（`useRevealPhase` + `--reveal-delay`），窗口结束不再回放。workshop 侧：目录揭示改用共享相位、时长、进度线与微光，列几何走共享算术；首屏覆盖的测量模块留在应用内（只有一个消费方）。
+
+**Verification** —
+
+- `pnpm --filter @daoyuan/ui test:unit` → PASS（2 文件 / 7 测试）
+- `pnpm --filter @daoyuan/wiki test:unit` → PASS（253 文件 / 1780 测试，34 skipped）
+- `pnpm --filter @daoyuan/workshop test:unit` → PASS（607 文件 / 5244 测试）
+- `pnpm check:affected`（typecheck、lint、test:unit、resolver-wasm、workflow、workflow:cloudflare、validate:module-boundaries）→ 45/45 与修复后 43/43 tasks PASS
+- `pnpm validate:module-boundaries` → PASS（4068 production sources）
+- 浏览器实测（真实 dev server，Chrome/CDP；临时探针页用后删除）——wiki 390×844：骨架 12 张、2 列、块高被裁到 844（内容 2359）、文档高 1015、共享金调微光与行进发丝线生效；1440×900：5 列、块高 900、首屏填满；`/v54` 带 JS：骨架（12 张 + 行进）→ 200ms 后 `main.c-reveal-completing` 且卡片 `animationName: c-reveal-rise` → 约 1s 后类移除、页面稳态。workshop `/workshop`：骨架（行进 + 条目封顶瓦片）→ `c-reveal-completing`（进度线走满 + 骨架淡出）→ 卡片 `c-reveal-rise` → 稳态卸载骨架；`--reveal-rise-ms: 420ms` 注入正常。
+- 独立审查两轮：首轮 2 critical（wiki 测试仍在切分 HTML 字符串 / 文档声称已弃用的测量机制）+ 5 minor，逐条修掉后复核全部确认修复，无残留 critical；复杂度审计结论为「新增原语各有 ≥2 消费方，收益真实；可删除项为不可达分支与过时文档，已删除」。
+
+**Journey log** —
+
+1. 浏览器实测推翻了两个先验。其一，wiki 的加载壳是**服务端 HTML**（路由 `loading.tsx` 与流式内容同形，`GalleryClient` 在 `!hydrated` 帧渲染同一个壳），客户端测量不可能成为用户看到的那一帧，因此「一屏」只能由 CSS 封顶；据此撤回了 `@daoyuan/ui/first-screen-tiles` 的提取（只剩 workshop 一个消费方，按仓库规则不该进 `packages/*`）。其二，`useRevealPhase` 一开始被传了「就绪」而不是「等待」信号，揭示从未播放——单测全绿而浏览器里什么都不动，回归用例随后补上。
+2. 微光统一到金调是用户选择（另一选项是统一成中性）；共享文件因此只写一套机制、颜色取自 `--text`/`--gold-bright`，wiki 的亮色主题覆盖随基类一起搬进共享文件。
+3. wiki 不做骨架淡出：骨架与内容分处路由/门控边界两侧，同一棵树里没有「骨架 + 内容」共存的帧，制造共存只能让真实页面在 hydration 前渲染，那正是既有记录要避免的失配面。
+4. 测试去重按「同一算术不在两层断言」执行：workshop 骨架组件测试只证明接线（量测后比水合帧多铺、视口变矮铺得更少、条目封顶），精确覆盖不变式留在唯一实现所在的纯函数测试；wiki 的窗口契约改用测试 id 计数，不再切分 HTML 或按 BEM 类查询。
+5. `REVEAL_WINDOW_MS` 与 `REVEAL_STATE_CLASS` 从共享模块导出后，workshop 测试的 `advanceTimersByTime(900)` 改为引用常量——断言窗口值而不是把 900 抄一遍。
 
 ## [S1] Problem
 
@@ -33,7 +56,7 @@ wiki 的 `c-loading-skeleton` 前缀消失：修饰类机械改名为 `c-skeleto
 
 ```text
 resolveGridGeometry({ width, cardMinPx, gapPx, fixedColumns? }) -> { columns, columnWidth }
-columns     = max(1, fixedColumns ?? floor((width + gapPx) / (cardMinPx + gapPx)))
+columns     = fixedColumns > 0 ? floor(fixedColumns) : max(1, floor((width + gapPx) / (cardMinPx + gapPx)))
 columnWidth = (width - gapPx * (columns - 1)) / columns
 ```
 
@@ -107,12 +130,12 @@ workshop 的目录壳是 ISR 静态 HTML、骨架在客户端寿命长（seed �
 
 ## Tasks
 
-- [ ] T1: 新增 `packages/ui/src/styles/skeleton.css`（金调微光基准）与 `reveal.css`（发丝线、`c-reveal-rise`、`c-reveal-completing`、reduced-motion），`tokens.css` 增加 `--ease-standard` — acceptance: `.c-skeleton` 只有一份定义；两处样式文件被两个 app 全局引入；`live-grid-reflow.css` 与其余 10 个 CSS 文件不再出现缓动字面量 (covers: S2.1, S2.4, S2.5)
-- [ ] T2: 新增 `packages/ui/src/lib/grid-geometry.ts` 与单测 — acceptance: 给定宽/卡最小宽/间距得到列数与卡宽；`columns` 覆盖生效；窄于一列时为 1 (covers: S2.2)
-- [ ] T3: 首屏覆盖按各自可行机制落地 — acceptance: wiki 骨架块在 390×844 下不超过一屏（`max-block-size` 生效、内容被裁）且片数仍等于网格静态窗口；workshop 的 `directory-order-skeleton-tiles.ts` 与其 hook 留在应用内、行为不变（不抽共享包：只有一个消费方）(covers: S2.3)
-- [ ] T4: 新增 `packages/ui/src/components/reveal.ts`（常量、`REVEAL_WINDOW_MS`、`revealDelayMs`、`REVEAL_TIMINGS`、`useRevealPhase`）— acceptance: 挂载即就绪时 `settled`、不播动画；等待变真回 `pending`、变假进 `revealing`，窗口后 `settled`；`REVEAL_WINDOW_MS` 仍为 900 (covers: S2.4)
-- [ ] T5: wiki 骨架与揭示接入（`GalleryLoadingState` 一屏封顶 + 进度线 + 删 sigil/`stageOnly`；`GalleryClient` 相位 + `--reveal-delay`；`c-loading-skeleton*` → `c-skeleton*` 改名，删 `loading-skeleton.css`）— acceptance: 骨架片数等于网格静态窗口、骨架块被裁到一屏之内；加载态仍有 `role="status"`；门控打开后卡片带 `c-reveal-completing` 窗口并在窗口结束后移除；`c-loading-skeleton` 在仓库内无残留 (covers: S2.1, S2.3, S2.6)
-- [ ] T6: workshop 改用共享原语（`directory-grid-geometry` 调共享算术、`DirectoryOrderReveal` 用共享相位与时长、骨架用共享进度线与微光）— acceptance: workshop 目录的揭示行为与测试口径不变（水合帧 12 张、量测后覆盖一屏、itemCount 封顶、900ms 窗口、不重放）；`directory-order-reveal-timing.ts` 删除，首屏覆盖模块留在应用内 (covers: S2.1, S2.4, S2.7)
-- [ ] T7: 清理重复测试（workshop 骨架组件测试改为接线断言、去掉私有结构索引；wiki 换掉已失效的片数相等断言并删除 stageOnly 用例）— acceptance: 同一算术不在两层断言；组件测试不再索引 `children[n]` 或切分 HTML 字符串 (covers: S2.8)
-- [ ] T8: 文档同步（架构 §8.1、三份既有 spec 的 supersession 行）与边界登记（package.json 导出 + module-boundaries family 集与依赖边）— acceptance: `pnpm validate:module-boundaries` 通过且新增入口在 family 集内；架构文档不再声称「三处片数必须相等」 (covers: S2.9)
-- [ ] T9: 验证与独立审查 — acceptance: 聚焦单测（wiki gallery、workshop registry/ui）、两端 typecheck、`eslint --max-warnings=0`、`pnpm validate:module-boundaries`、`pnpm check:affected` 全绿；浏览器夹具复核 wiki 390 / 1440 视口的骨架覆盖与揭示窗口；独立审查含**新增复杂度是否合理**的专项结论 (covers: S2; depends: T1-T8)
+- [x] T1: 新增 `packages/ui/src/styles/skeleton.css`（金调微光基准）与 `reveal.css`（发丝线、`c-reveal-rise`、`c-reveal-completing`、reduced-motion），`tokens.css` 增加 `--ease-standard` — acceptance: `.c-skeleton` 只有一份定义；两处样式文件被两个 app 全局引入；`live-grid-reflow.css` 与其余 10 个 CSS 文件不再出现缓动字面量 (covers: S2.1, S2.4, S2.5)
+- [x] T2: 新增 `packages/ui/src/lib/grid-geometry.ts` 与单测 — acceptance: 给定宽/卡最小宽/间距得到列数与卡宽；`columns` 覆盖生效；窄于一列时为 1 (covers: S2.2)
+- [x] T3: 首屏覆盖按各自可行机制落地 — acceptance: wiki 骨架块在 390×844 下不超过一屏（`max-block-size` 生效、内容被裁）且片数仍等于网格静态窗口；workshop 的 `directory-order-skeleton-tiles.ts` 与其 hook 留在应用内、行为不变（不抽共享包：只有一个消费方）(covers: S2.3)
+- [x] T4: 新增 `packages/ui/src/components/reveal.ts`（常量、`REVEAL_WINDOW_MS`、`revealDelayMs`、`REVEAL_TIMINGS`、`useRevealPhase`）— acceptance: 挂载即就绪时 `settled`、不播动画；等待变真回 `pending`、变假进 `revealing`，窗口后 `settled`；`REVEAL_WINDOW_MS` 仍为 900 (covers: S2.4)
+- [x] T5: wiki 骨架与揭示接入（`GalleryLoadingState` 一屏封顶 + 进度线 + 删 sigil/`stageOnly`；`GalleryClient` 相位 + `--reveal-delay`；`c-loading-skeleton*` → `c-skeleton*` 改名，删 `loading-skeleton.css`）— acceptance: 骨架片数等于网格静态窗口、骨架块被裁到一屏之内；加载态仍有 `role="status"`；门控打开后卡片带 `c-reveal-completing` 窗口并在窗口结束后移除；`c-loading-skeleton` 在仓库内无残留 (covers: S2.1, S2.3, S2.6)
+- [x] T6: workshop 改用共享原语（`directory-grid-geometry` 调共享算术、`DirectoryOrderReveal` 用共享相位与时长、骨架用共享进度线与微光）— acceptance: workshop 目录的揭示行为与测试口径不变（水合帧 12 张、量测后覆盖一屏、itemCount 封顶、900ms 窗口、不重放）；`directory-order-reveal-timing.ts` 删除，首屏覆盖模块留在应用内 (covers: S2.1, S2.4, S2.7)
+- [x] T7: 清理重复测试（workshop 骨架组件测试改为接线断言、去掉私有结构索引；wiki 换掉已失效的片数相等断言并删除 stageOnly 用例）— acceptance: 同一算术不在两层断言；组件测试不再索引 `children[n]` 或切分 HTML 字符串 (covers: S2.8)
+- [x] T8: 文档同步（架构 §8.1、三份既有 spec 的 supersession 行）与边界登记（package.json 导出 + module-boundaries family 集与依赖边）— acceptance: `pnpm validate:module-boundaries` 通过且新增入口在 family 集内；架构文档不再声称「三处片数必须相等」 (covers: S2.9)
+- [x] T9: 验证与独立审查 — acceptance: 聚焦单测（wiki gallery、workshop registry/ui）、两端 typecheck、`eslint --max-warnings=0`、`pnpm validate:module-boundaries`、`pnpm check:affected` 全绿；浏览器夹具复核 wiki 390 / 1440 视口的骨架覆盖与揭示窗口；独立审查含**新增复杂度是否合理**的专项结论 (covers: S2; depends: T1-T8)
