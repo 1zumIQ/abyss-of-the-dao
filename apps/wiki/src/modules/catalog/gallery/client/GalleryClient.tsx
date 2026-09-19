@@ -18,6 +18,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
+import { REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
@@ -256,9 +257,14 @@ function GalleryClientContent({
         : undefined;
   const hasResultsState = searchIndexState.status === 'error'
     || candidates.length === 0;
+  // 门控:水合帧与 ?fromHome 深链要等偏好就绪后才能渲染真实页面。门控打开的那一帧
+  // 就是首屏揭示(卡片错落上浮),窗口结束后不再回放。
+  const galleryPending = !hydrated
+    || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version));
+  const revealPhase = useRevealPhase(galleryPending);
 
   if (!hydrated) {
-    return <GalleryLoadingState stageOnly />;
+    return <GalleryLoadingState />;
   }
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
@@ -266,7 +272,10 @@ function GalleryClientContent({
   }
 
   return (
-    <main className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}`}>
+    <main
+      className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ' c-reveal-completing' : ''}`}
+      style={REVEAL_TIMINGS}
+    >
       <PageScrollProgress label="人物列表浏览进度" />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome

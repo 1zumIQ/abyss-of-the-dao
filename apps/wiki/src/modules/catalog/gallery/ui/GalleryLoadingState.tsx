@@ -4,25 +4,22 @@ import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 
-// Same window as the grid's own first paint; the auto-fill column template below
-// then spreads them over exactly the rows the real cards will occupy.
-const galleryLoadingCards = Array.from({ length: INITIAL_STATIC_CARD_COUNT }, (_, index) => index);
 const galleryLoadingFilterGroups = ['性别', '世界', '境界', '宗门/势力'] as const;
 
 function GalleryTopbarLoading() {
   return (
     <header className="c-gallery-topbar" aria-hidden="true">
       <div className="c-topbar">
-        <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+        <LoadingSkeleton className="c-skeleton--icon-button" />
         <span className="c-topbar__brand">道渊 <em>WIKI</em></span>
-        <LoadingSkeleton className="c-loading-skeleton--control" />
-        <LoadingSkeleton className="c-loading-skeleton--control" />
+        <LoadingSkeleton className="c-skeleton--control" />
+        <LoadingSkeleton className="c-skeleton--control" />
         <div className="c-topbar__search">
-          <LoadingSkeleton className="c-loading-skeleton--search" />
+          <LoadingSkeleton className="c-skeleton--search" />
         </div>
         <div className="c-topbar__actions">
-          <LoadingSkeleton className="c-loading-skeleton--icon-button" />
-          <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+          <LoadingSkeleton className="c-skeleton--icon-button" />
+          <LoadingSkeleton className="c-skeleton--icon-button" />
         </div>
       </div>
     </header>
@@ -35,15 +32,15 @@ function GalleryFilterLoading() {
       <div className="c-filter-panel__toolbar">
         <div className="c-filter-panel__toolbar-status" aria-hidden="true">
           <div className="c-filter-panel__toolbar-meta">
-            <LoadingSkeleton className="c-loading-skeleton--badge" />
+            <LoadingSkeleton className="c-skeleton--badge" />
           </div>
 
           <div className="c-filter-panel__toolbar-actions">
-            <LoadingSkeleton className="c-loading-skeleton--quick-toggle" />
-            <LoadingSkeleton className="c-loading-skeleton--control" />
-            <LoadingSkeleton className="c-loading-skeleton--quick-toggle" />
-            <LoadingSkeleton className="c-loading-skeleton--quick-toggle" />
-            <LoadingSkeleton className="c-loading-skeleton--quick-toggle" />
+            <LoadingSkeleton className="c-skeleton--quick-toggle" />
+            <LoadingSkeleton className="c-skeleton--control" />
+            <LoadingSkeleton className="c-skeleton--quick-toggle" />
+            <LoadingSkeleton className="c-skeleton--quick-toggle" />
+            <LoadingSkeleton className="c-skeleton--quick-toggle" />
           </div>
         </div>
       </div>
@@ -53,15 +50,15 @@ function GalleryFilterLoading() {
           {galleryLoadingFilterGroups.map((group) => (
             <div className="c-filter-group c-filter-group--loading" key={group}>
               <div className="c-filter-group__head">
-                <LoadingSkeleton className="c-loading-skeleton--group-title" />
-                <LoadingSkeleton className="c-loading-skeleton--tiny-action" />
-                <LoadingSkeleton className="c-loading-skeleton--tiny-action" />
+                <LoadingSkeleton className="c-skeleton--group-title" />
+                <LoadingSkeleton className="c-skeleton--tiny-action" />
+                <LoadingSkeleton className="c-skeleton--tiny-action" />
               </div>
               <div className="c-filter-group__options">
-                <LoadingSkeleton className="c-loading-skeleton--option" />
-                <LoadingSkeleton className="c-loading-skeleton--option c-loading-skeleton--option-long" />
-                <LoadingSkeleton className="c-loading-skeleton--option" />
-                <LoadingSkeleton className="c-loading-skeleton--option c-loading-skeleton--option-short" />
+                <LoadingSkeleton className="c-skeleton--option" />
+                <LoadingSkeleton className="c-skeleton--option c-skeleton--option-long" />
+                <LoadingSkeleton className="c-skeleton--option" />
+                <LoadingSkeleton className="c-skeleton--option c-skeleton--option-short" />
               </div>
             </div>
           ))}
@@ -71,43 +68,31 @@ function GalleryFilterLoading() {
   );
 }
 
-export function GalleryLoadingState({ stageOnly = false }: { stageOnly?: boolean } = {}) {
+/**
+ * 画廊的首屏加载壳:页面 chrome 的骨架 + 结果区的一屏骨架。片数就是网格测量前的
+ * 静态窗口——骨架与替换它的网格铺同一份窗口、同一个列模板(`.l-character-grid`),
+ * 因此同列同瓦片尺寸、替换时首屏不跳。摊开的骨架块由 CSS 裁到一屏之内
+ * (`c-gallery-loading__grid`),手机上不会铺出三屏占位。
+ */
+export function GalleryLoadingState() {
   return (
-    <main
-      className={stageOnly
-        ? 'c-gallery-loading c-gallery-loading--stage-only'
-        : 'l-app-shell c-gallery-page c-gallery-loading'}
-      aria-busy="true"
-    >
-      {!stageOnly ? (
-        <div className="c-gallery-loading__page" aria-hidden="true">
-          <GalleryTopbarLoading />
+    <main className="l-app-shell c-gallery-page c-gallery-loading" aria-busy="true">
+      <GalleryTopbarLoading />
 
-          <div className="l-content-layout">
-            <GalleryFilterLoading />
+      <div className="l-content-layout">
+        <GalleryFilterLoading />
 
-            <div className="l-results-panel c-character-virtual-grid">
-              <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
-                {galleryLoadingCards.map((index) => (
-                  <CharacterCardSkeleton key={index} index={index} />
-                ))}
-              </section>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="c-gallery-loading__stage" role="status" aria-live="polite">
-        <div className="c-gallery-loading__focus">
-          <div className="c-gallery-loading__sigil" aria-hidden="true">
-            <span className="c-gallery-loading__sigil-ring" />
-            <span className="c-gallery-loading__sigil-ring c-gallery-loading__sigil-ring--inner" />
-            <span className="c-gallery-loading__sigil-core" />
-          </div>
-          <p className="c-gallery-loading__message">正在加载人物列表…</p>
-          <p className="c-gallery-loading__hint">人物资料即将显示</p>
+        <div className="l-results-panel c-character-virtual-grid">
+          <div className="c-reveal-progress c-gallery-loading__progress" />
+          <section className="l-character-grid c-gallery-loading__grid" aria-hidden="true">
+            {Array.from({ length: INITIAL_STATIC_CARD_COUNT }, (_, index) => (
+              <CharacterCardSkeleton key={index} index={index} />
+            ))}
+          </section>
         </div>
       </div>
+
+      <p className="sr-only" role="status">正在加载人物列表…</p>
     </main>
   );
 }

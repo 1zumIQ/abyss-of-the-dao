@@ -101,6 +101,8 @@ const sources: ExportSource[] = [
       './theme.css': 'ui.theme-styles',
       './topbar.css': 'ui.topbar-styles',
       './live-grid-reflow.css': 'ui.live-grid-reflow-styles',
+      './reveal.css': 'ui.reveal-styles',
+      './skeleton.css': 'ui.skeleton-styles',
       './icon-segment.css': 'ui.icon-segment-styles',
     },
     grouping: 'file',

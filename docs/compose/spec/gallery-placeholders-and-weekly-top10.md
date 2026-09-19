@@ -8,6 +8,10 @@ commits: b6f4e5999..ca6ae1d08
 
 # Gallery 首屏占位与周榜前十
 
+> 由 [shared-skeleton-primitives](shared-skeleton-primitives.md) 接续:S2.1 的「三处片数必须相等」与
+> `c-loading-skeleton--*` 类名已被取代——整屏骨架改为按首屏覆盖测量,微光与揭示原语进了
+> `packages/ui`。本文其余设计(周榜上限、同形加载行、单一骨架边界)仍然有效。
+
 ## Report
 
 **What was built** — 首屏占位窗口收敛成一个数字：`ui/grid-window.ts` 的 `INITIAL_STATIC_CARD_COUNT`（12）同时驱动整屏骨架（路由 `loading.tsx`）、网格列数测量前的静态窗口、虚拟化阈值和网格未测列数行，`RESPONSIVE_SKELETON_CARD_COUNT = 8` 删除；整屏骨架按同一份 `.l-character-grid` 列模板铺满，因此骨架与它替换的首屏网格同列数、同瓦片尺寸、同高度。页面内层 `<Suspense>` 删除后段级 `loading.tsx` 成为唯一骨架边界，dev 流式 HTML 的整屏骨架副本由 3 份降到 2 份。唯一残留位移是周榜框的 chrome（行首 18px、整行 26px），路由骨架在数据到达前无法知道该版本是否有周榜组，这是 §8.2 已纳入 virtualizer estimate 的既定几何。

@@ -166,12 +166,12 @@
   gap: 0.5rem;
 }
 
-.c-loading-skeleton--fortune-description {
+.c-skeleton--fortune-description {
   width: 100%;
   height: 0.875rem;
 }
 
-.c-loading-skeleton--fortune-description-short {
+.c-skeleton--fortune-description-short {
   width: 68%;
 }
 

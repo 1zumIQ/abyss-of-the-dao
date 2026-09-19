@@ -1,5 +1,5 @@
 :root {
-  --topbar-scroll-motion: 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  --topbar-scroll-motion: 300ms var(--ease-standard);
 }
 
 .c-topbar {
@@ -399,7 +399,7 @@
 
 ::view-transition-group(*) {
   animation-duration: 280ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-timing-function: var(--ease-standard);
 }
 
 ::view-transition-old(*), ::view-transition-new(*) {

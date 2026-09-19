@@ -218,7 +218,7 @@
     .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical {
     --portrait-switch-position-motion: var(
       --modal-media-motion,
-      0.84s cubic-bezier(0.22, 1, 0.36, 1)
+      0.84s var(--ease-standard)
     );
   }
 

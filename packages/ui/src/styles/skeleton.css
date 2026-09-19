@@ -1,0 +1,44 @@
+/*
+ * 骨架微光:wiki 与 workshop 共用的唯一实现。基类只负责底色、流光与色调,
+ * 尺寸与形状由使用方的修饰类决定(`.c-skeleton--card-title` 等)。
+ * 呈现取自 wiki 的既有骨架(墨金:金色带 + 流光 + 细环),workshop 骨架随之统一。
+ */
+.c-skeleton {
+  --skeleton-shine: rgba(255, 248, 222, 0.1);
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 0.3125rem;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent), color-mix(in srgb, var(--gold-bright) 14%, transparent), color-mix(in srgb, var(--text) 5%, transparent));
+  background-size: 220% 100%;
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
+}
+
+.c-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+  transform: translateX(-100%);
+  animation: c-skeleton-shimmer 1.45s ease-in-out infinite;
+}
+
+@keyframes c-skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .c-skeleton::after {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* ---- 亮色主题 ---- */
+[data-theme='light'] .c-skeleton {
+  --skeleton-shine: rgba(255, 255, 255, 0.5);
+}

@@ -7,6 +7,8 @@
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/topbar.css";
 @import "@daoyuan/ui/icon-segment.css";
+@import "@daoyuan/ui/skeleton.css";
+@import "@daoyuan/ui/reveal.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/catalog/modal/styles.css";
 @import "@daoyuan/catalog/modal/portrait-controls.css";
@@ -26,7 +28,6 @@
 @import "../modules/catalog/preferences/ui/favorites.css";
 @import "../modules/catalog/preferences/ui/image-settings.css";
 @import "../modules/catalog/gallery/ui/loading.css";
-@import "../shared/ui/loading-skeleton.css";
 @import "../modules/catalog/gallery/ui/loading-context.css";
 @import "../modules/catalog/modal/loading/modal-loading.css";
 @import "../modules/catalog/gallery/ui/loading-variants.css";

@@ -761,6 +761,21 @@ describe('GalleryClient', () => {
     );
   });
 
+  it('plays the first-screen reveal when the gate opens and never replays it', async () => {
+    window.history.replaceState({}, '', '/v51?fromHome=true');
+    nextSearchParamsOverride.current = '';
+
+    renderGallery();
+
+    // 揭示状态类就是 reveal.css 的契约(卡片错落上浮、进度线走满),窗口结束后移除。
+    await waitFor(() => {
+      expect(screen.getByRole('main')).toHaveClass('c-reveal-completing');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('main')).not.toHaveClass('c-reveal-completing');
+    }, { timeout: 2_000 });
+  });
+
   it('cleans the home redirect marker from the browser URL under force-static', async () => {
     window.history.replaceState({}, '', '/v51?sort=legacy&fromHome=true');
     nextSearchParamsOverride.current = '';

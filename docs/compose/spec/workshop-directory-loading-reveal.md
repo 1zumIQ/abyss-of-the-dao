@@ -8,6 +8,10 @@ commits: ce74463c5..b966b3b61
 
 # Workshop 目录加载揭示动画
 
+> 由 [shared-skeleton-primitives](shared-skeleton-primitives.md) 接续:揭示时间线、相位机与首屏瓦片数
+> 已迁到 `packages/ui` 并在 wiki 画廊复用;本文记录的行为契约(遮罩语义、noscript、reduced-motion、
+> 不重放)不变。
+
 ## Report
 
 **What was built** — `/workshop` 的 ISR 静态壳原本以 Registry 时间序渲染前 12 张卡片,水合拿到浏览器端随机 seed 后立即重排,形成"先时间排序 → 闪烁 → 随机"的可见跳变。现在网格在服务端 HTML 中即以 `hidden` 交付(卡片仍留在 HTML 供爬虫与 noscript 读者,缩略图照常预加载),同层渲染一个加载骨架:金色发丝进度线往复行进 + 12 张错落微光瓦片(复用 `.c-skeleton` 与 `.c-directory-masonry__initial` 栅格几何)。seed 就绪后的 900ms 揭示窗口内,卡片以共享 bezier 的 `c-pub-rise` 按 index 错落上浮浮现(内联 `--reveal-delay`,cap 240ms,`backwards` 填充,作用在卡片根以避让 masonry 定位 transform),骨架淡出、进度线走满,随后卸载;`--completing` 类随之移除,后续筛选/滚动重挂载不再回放。`prefers-reduced-motion` 下全部动画关闭;无 JS 时 `<noscript>` 隐藏骨架并恢复网格显示。已通过浏览器 fixture 验证三个阶段、排序切换不重放、移动端 2 列布局。

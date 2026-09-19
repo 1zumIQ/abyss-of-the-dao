@@ -568,7 +568,7 @@
   }
 
   .c-modal-entry--media-top.is-expanding {
-    --modal-entry-collapse-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
+    --modal-entry-collapse-motion: 0.84s var(--ease-standard);
   }
 
   .c-modal-entry--media-top .c-modal-entry__media {
@@ -860,7 +860,7 @@
   }
 
   .c-modal-portrait.is-expanding {
-    --modal-media-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
+    --modal-media-motion: 0.84s var(--ease-standard);
   }
 
   .c-modal-portrait.is-collapsed .c-modal-portrait__media {

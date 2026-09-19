@@ -431,8 +431,8 @@
   pointer-events: none;
   will-change: left, width;
   transition:
-    left 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 240ms var(--ease-standard),
+    width 240ms var(--ease-standard),
     background-color 180ms ease,
     opacity 180ms ease;
 }
@@ -518,7 +518,7 @@
   transition:
     color 160ms ease,
     opacity 160ms ease,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 220ms var(--ease-standard);
 }
 
 /* The label is shorter than the cell it labels, but the hover tint and the
@@ -584,7 +584,7 @@
   white-space: nowrap;
   transition:
     opacity 160ms ease,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 220ms var(--ease-standard);
 }
 
 /* Entries are flex containers of their own: the theme reset makes every svg
@@ -662,7 +662,7 @@
   pointer-events: none;
   transition:
     opacity 180ms ease 60ms,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+    transform 240ms var(--ease-standard) 60ms,
     visibility 240ms;
 }
 
@@ -679,7 +679,7 @@
   box-shadow: 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 45%, transparent);
   pointer-events: none;
   will-change: left;
-  transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: left 240ms var(--ease-standard);
 }
 
 .c-directory-scope__sub[data-checked='updatable']::before {
@@ -1001,7 +1001,7 @@
   align-items: center;
   gap: 0.125rem;
   opacity: 1;
-  transition: inline-size 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+  transition: inline-size 220ms var(--ease-standard), opacity 160ms ease;
 }
 
 .c-pub-card-placeholders[data-collapsed="true"] {

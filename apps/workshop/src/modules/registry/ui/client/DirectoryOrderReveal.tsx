@@ -1,14 +1,10 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+
+import { useRevealPhase, REVEAL_TIMINGS } from '@daoyuan/ui/reveal';
 
 import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
-import {
-  DIRECTORY_ORDER_REVEAL_TIMINGS,
-  REVEAL_WINDOW_MS,
-} from './directory-order-reveal-timing';
-
-type DirectoryOrderPhase = 'pending' | 'revealing' | 'settled';
 
 /**
  * 展示顺序遮罩:顺序未最终确定时网格隐藏(卡片留在 HTML 里供爬虫与 noscript
@@ -37,30 +33,12 @@ export function DirectoryOrderReveal({
   label?: string;
   children: ReactNode;
 }>) {
-  // 纯客户端挂载(路由返回)时无需等待,从未展示过骨架,直接 settled。
-  const [phase, setPhase] = useState<DirectoryOrderPhase>(
-    () => (orderPending ? 'pending' : 'settled'),
-  );
-  // 等待信号在渲染期同步跟进:变真回到 pending,变假进入 revealing。放在渲染期
-  // 是为了让网格显隐与 --completing 类落在同一帧,骨架不会先消失再淡出。
-  const [previousPending, setPreviousPending] = useState(orderPending);
-  if (previousPending !== orderPending) {
-    setPreviousPending(orderPending);
-    setPhase((current) => (
-      orderPending ? 'pending' : current === 'pending' ? 'revealing' : current
-    ));
-  }
-
-  useEffect(() => {
-    if (phase !== 'revealing') return undefined;
-    const timer = window.setTimeout(() => setPhase('settled'), REVEAL_WINDOW_MS);
-    return () => window.clearTimeout(timer);
-  }, [phase]);
+  const phase = useRevealPhase(orderPending);
 
   return (
     <div
-      className={`c-directory-order${phase === 'revealing' ? ' c-directory-order--completing' : ''}`}
-      style={DIRECTORY_ORDER_REVEAL_TIMINGS}
+      className={`c-directory-order${phase === 'revealing' ? ' c-reveal-completing' : ''}`}
+      style={REVEAL_TIMINGS}
     >
       <noscript>
         <style>{'.c-directory-order__grid[hidden]{display:block!important}.c-directory-order__skeleton{display:none!important}'}</style>

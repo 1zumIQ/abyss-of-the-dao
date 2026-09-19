@@ -18,6 +18,8 @@ import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterCardRouteTarget } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
+import { revealDelayMs } from '@daoyuan/ui/reveal';
+import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
@@ -241,7 +243,7 @@ function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 
 function FeaturedRowLabelPlaceholder() {
   return (
     <span className="c-character-virtual-grid__featured-label">
-      <LoadingSkeleton className="c-loading-skeleton--featured-label" />
+      <LoadingSkeleton className="c-skeleton--featured-label" />
     </span>
   );
 }
@@ -283,9 +285,12 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
     isFeatured ? 'c-character-virtual-grid__row-grid--featured' : '',
   ].filter(Boolean).join(' ');
 
-  const renderCard = (character: GalleryCharacter) => (
+  // 首屏揭示的错落延迟按整格的序号递增(行 × 列 + 槽位),加载行不参与。
+  const revealIndexBase = (isLoading ? 0 : row.characterRowIndex) * columns;
+  const renderCard = (character: GalleryCharacter, slotIndex: number) => (
     <CharacterCard key={character.id} character={character}
       transitionName={gridItemTransitionName('wiki-card', `${version}:${character.id}`)}
+      revealDelay={revealDelayMs(revealIndexBase + slotIndex)}
       version={version} favorite={favoriteNames.has(character.name)}
       onToggleFavorite={onToggleFavorite} onOpen={onOpen} onRouteIntent={onRouteIntent}
       portraitPreferences={portraitPreferences} getRouteTarget={getRouteTarget}
@@ -295,7 +300,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
     ? Array.from({ length: count }, (_, index) => (
       <CharacterCardSkeleton key={offset + index} index={offset + index} />
     ))
-    : characters.slice(offset, offset + count).map(renderCard));
+    : characters.slice(offset, offset + count).map((character, index) => renderCard(character, offset + index)));
 
   return (
     <div className={className} aria-hidden={isLoading ? 'true' : undefined}>
@@ -333,8 +338,9 @@ function measureGrid(element: HTMLElement): GridMetrics {
   const cardMinPx = readCssLength(style, '--character-grid-card-min', DEFAULT_GRID_CARD_MIN_REM);
   const bodyHeightPx = readCssLength(style, '--character-card-body-height', DEFAULT_CARD_BODY_HEIGHT_REM);
   const featuredRowChromePx = measureFeaturedRowChromePx(style);
-  const columns = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
-  const cardWidth = Math.max(cardMinPx, (width - gapPx * (columns - 1)) / columns);
+  const geometry = resolveGridGeometry({ width, cardMinPx, gapPx });
+  const columns = geometry.columns;
+  const cardWidth = Math.max(cardMinPx, geometry.columnWidth);
   const card = element.querySelector<HTMLElement>('.c-character-card');
   const measuredCardHeight = card?.offsetHeight || card?.getBoundingClientRect().height;
   const rowHeightPx = measuredCardHeight && measuredCardHeight > 0
@@ -633,9 +639,10 @@ export function VirtualizedCharacterGrid({
   const featuredCharacters = feature && featuredVirtualRow && rows[featuredVirtualRow.index]?.kind === 'characters'
     ? (rows[featuredVirtualRow.index] as CharacterGridRow).characters.slice(0, feature.count)
     : [];
-  const renderCharacter = (character: GalleryCharacter, firstRow: boolean) => (
+  const renderCharacter = (character: GalleryCharacter, firstRow: boolean, revealIndex: number) => (
     <CharacterCard character={character} version={version}
       transitionName={gridItemTransitionName('wiki-card', `${version}:${character.id}`)}
+      revealDelay={revealDelayMs(revealIndex)}
       favorite={favoriteNames.has(character.name)} onToggleFavorite={onToggleFavorite}
       onOpen={onOpen} onRouteIntent={onRouteIntent} portraitPreferences={portraitPreferences}
       getRouteTarget={getRouteTarget} imageLoading={firstRow ? 'eager' : 'lazy'} />
@@ -654,7 +661,9 @@ export function VirtualizedCharacterGrid({
               transform: `translateY(calc(${featuredVirtualRow.start - metrics.scrollMargin}px + var(--featured-row-padding-block-start)))`,
             } as CSSProperties}>
             <FeaturedRowMarker source={feature.source} count={featuredCharacters.length} />
-            {featuredCharacters.map((character) => <div key={character.id}>{renderCharacter(character, true)}</div>)}
+            {featuredCharacters.map((character, column) => (
+              <div key={character.id}>{renderCharacter(character, true, column)}</div>
+            ))}
           </div>
         ) : null}
         {virtualRows.flatMap((virtualRow) => {
@@ -677,7 +686,7 @@ export function VirtualizedCharacterGrid({
               <div key={character.id} className="c-character-virtual-grid__item"
                 style={{ width: `${metrics.cardWidthPx}px`,
                   transform: `translate(${column * (metrics.cardWidthPx + metrics.gapPx)}px, calc(${start}px + ${featured ? 'var(--featured-row-padding-block-start)' : '0px'}))` }}>
-                {renderCharacter(character, row.characterRowIndex === 0)}
+                {renderCharacter(character, row.characterRowIndex === 0, row.characterRowIndex * metrics.columns + column)}
               </div>,
             ];
           });

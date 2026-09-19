@@ -15,6 +15,9 @@ export type GridTarget = {
 };
 export const GRID_REFLOW_INTERVAL = 150;
 export const GRID_REFLOW_DURATION = 320;
+/** Web Animations API 读不到 CSS 变量,这里保留唯一的 TS 侧缓动字面量;
+ * CSS 侧同名曲线是 tokens.css 的 `--ease-standard`。 */
+export const GRID_REFLOW_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -148,7 +151,7 @@ export function animateGridFrames(
     const animation = element.animate([
       { transform: `translate(${transformX + from.x - frame.x}px, ${transformY + from.y - frame.y}px) scale(${from.width / frame.width}, ${from.height / Math.max(1, frame.height)})` },
       { transform: `translate(${transformX}px, ${transformY}px) scale(1)` },
-    ], { duration: GRID_REFLOW_DURATION, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+    ], { duration: GRID_REFLOW_DURATION, easing: GRID_REFLOW_EASING, fill: 'both' });
     motions.set(element, { frame, animation });
     void animation.finished.then(() => {
       if (motions.get(element)?.animation !== animation) return;

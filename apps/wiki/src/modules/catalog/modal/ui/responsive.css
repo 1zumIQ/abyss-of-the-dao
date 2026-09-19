@@ -167,20 +167,20 @@
     height: 0.625rem;
   }
 
-  .c-loading-skeleton--modal-title {
+  .c-skeleton--modal-title {
     width: min(9rem, 48vw);
   }
 
-  .c-loading-skeleton--version-tag {
+  .c-skeleton--version-tag {
     width: 2.75rem;
     height: var(--modal-header-chip-height);
   }
 
-  .c-info-grid--loading .c-loading-skeleton--info-label {
+  .c-info-grid--loading .c-skeleton--info-label {
     height: calc(0.72rem * 1.2);
   }
 
-  .c-info-grid--loading .c-loading-skeleton--info-value {
+  .c-info-grid--loading .c-skeleton--info-value {
     height: 0.96rem;
     margin-top: 0.0625rem;
   }

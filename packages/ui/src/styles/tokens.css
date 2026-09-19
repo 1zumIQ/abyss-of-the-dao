@@ -29,6 +29,8 @@
   --content-card-hover-bg: #101010;
   --content-card-hover-transform: translateY(-0.125rem);
   --content-card-transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  /* 全站共用缓动:揭示、栅格重排与外壳过渡只有这一条曲线。 */
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --text: #dedede;
   --text-muted: #a3a3a3;
   --gold: #c8a45a;

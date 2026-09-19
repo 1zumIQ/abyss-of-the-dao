@@ -1,6 +1,9 @@
+import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
+
 /**
  * 目录栅格的列数与列宽。瀑布流与骨架必须走同一套变量与公式:骨架在同一个叠层容器里
  * 量自己的盒子,算出的列数就是瀑布流将要使用的列数——否则"预演首屏"不成立。
+ * 算术本身在 `@daoyuan/ui/grid-geometry`,这里只负责目录的 CSS 词汇。
  */
 export type DirectoryGridGeometry = {
   columns: number;
@@ -25,13 +28,16 @@ export function readDirectoryGridGeometry(element: HTMLElement, width: number): 
   const minimumWidth = (Number.parseFloat(style.getPropertyValue('--directory-card-min'))
     || DEFAULT_CARD_MIN_REM) * rootFontSize;
   const fixedColumns = Number.parseInt(style.getPropertyValue('--directory-columns'), 10);
-  const columns = fixedColumns > 0
-    ? fixedColumns
-    : Math.max(1, Math.floor((width + gap) / (minimumWidth + gap)));
+  const { columns, columnWidth } = resolveGridGeometry({
+    width,
+    cardMinPx: minimumWidth,
+    gapPx: gap,
+    fixedColumns,
+  });
 
   return {
     columns,
-    columnWidth: (width - gap * (columns - 1)) / columns,
+    columnWidth,
     gap,
     textHeight: rootFontSize * CARD_TEXT_HEIGHT_REM,
   };

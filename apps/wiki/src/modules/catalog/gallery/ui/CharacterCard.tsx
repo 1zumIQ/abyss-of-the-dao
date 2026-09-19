@@ -1,4 +1,4 @@
-import { memo, type MouseEvent } from 'react';
+import { memo, type CSSProperties, type MouseEvent } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   displayRealmLabel,
@@ -35,6 +35,8 @@ export type CharacterCardRouteTarget = {
 
 interface CharacterCardProps {
   transitionName?: string;
+  /** 首屏揭示的错落延迟,由栅格按卡片序号给出;窗口之外没有任何效果。 */
+  revealDelay?: string;
   character: GalleryCharacter;
   version: VersionKey;
   favorite: boolean;
@@ -60,9 +62,22 @@ const GALLERY_PORTRAIT_SIZES = [
 
 const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
 
+type CharacterCardStyle = CSSProperties & { '--reveal-delay'?: string };
+
+/** 两条栅格编排:View Transition 的具名目标与首屏揭示的错落延迟。 */
+function cardStyle(transitionName?: string, revealDelay?: string): CharacterCardStyle | undefined {
+  if (!transitionName && !revealDelay) return undefined;
+
+  return {
+    ...(transitionName ? { viewTransitionName: transitionName } : {}),
+    ...(revealDelay ? { '--reveal-delay': revealDelay } : {}),
+  };
+}
+
 function CharacterCardComponent({
   character,
   transitionName,
+  revealDelay,
   version,
   favorite,
   onToggleFavorite,
@@ -85,7 +100,7 @@ function CharacterCardComponent({
   const resolvedRouteTarget = { href, displayPath: displayHref };
 
   return (
-    <article style={transitionName ? { viewTransitionName: transitionName } : undefined} className="c-character-card" data-testid={`character-card-${character.name}`}>
+    <article style={cardStyle(transitionName, revealDelay)} className="c-character-card" data-testid={`character-card-${character.name}`}>
       <IntentLink
         href={displayHref}
         prefetch={false}

@@ -1,5 +1,5 @@
 :root {
-  --grid-sidebar-motion: 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  --grid-sidebar-motion: 300ms var(--ease-standard);
   --grid-sidebar-duration: 300ms;
 }
 
