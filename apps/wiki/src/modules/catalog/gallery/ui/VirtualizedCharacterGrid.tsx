@@ -285,8 +285,8 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
     isFeatured ? 'c-character-virtual-grid__row-grid--featured' : '',
   ].filter(Boolean).join(' ');
 
-  // 首屏揭示的错落延迟按整格的序号递增(行 × 列 + 槽位),加载行不参与。
-  const revealIndexBase = (isLoading ? 0 : row.characterRowIndex) * columns;
+  // 首屏揭示的错落延迟按整格的序号递增(行 × 列 + 槽位);加载行只渲染骨架,没有序号。
+  const revealIndexBase = (row.kind === 'characters' ? row.characterRowIndex : 0) * columns;
   const renderCard = (character: GalleryCharacter, slotIndex: number) => (
     <CharacterCard key={character.id} character={character}
       transitionName={gridItemTransitionName('wiki-card', `${version}:${character.id}`)}

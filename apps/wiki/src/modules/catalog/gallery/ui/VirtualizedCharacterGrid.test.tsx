@@ -163,6 +163,11 @@ function installCardBoxes({ orderAware = false }: { orderAware?: boolean } = {})
   });
 }
 
+/** 数 SSR 标记里的节点:解析成 DOM 再按测试 id 查询,不切分字符串、不认 BEM 类名。 */
+function countInMarkup(markup: string, selector: string): number {
+  return new DOMParser().parseFromString(markup, 'text/html').querySelectorAll(selector).length;
+}
+
 function installLayoutMocks(initialGridWidth = 1248) {
   let gridWidth = initialGridWidth;
 
@@ -397,26 +402,25 @@ describe('VirtualizedCharacterGrid', () => {
 
   it('gives the loading shell the grid\u2019s pre-measure window', () => {
     const shell = render(<GalleryLoadingState />);
-    const shellPlaceholders = shell.container.querySelectorAll('.c-character-card--loading').length;
+    expect(shell.getAllByTestId('card-skeleton')).toHaveLength(INITIAL_STATIC_CARD_COUNT);
     shell.unmount();
 
     const preMeasureMarkup = renderToString(
       <VirtualizedCharacterGrid characters={makeCharacters(24)} version="v52"
         favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />,
     );
-    const preMeasureCards = preMeasureMarkup.split('data-testid="character-card-').length - 1;
     const unmeasuredRowMarkup = renderToString(
       <VirtualizedCharacterGrid characters={[]} version="v52"
         favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined}
         featuredRow={{ state: 'loading' }} />,
     );
-    const unmeasuredPlaceholders = unmeasuredRowMarkup.split('c-character-card--loading').length - 1;
 
     // 骨架与网格铺同一份窗口,替换时首屏不跳;「不超过一屏」由 CSS 裁剪负责
     // (见 .c-gallery-loading__grid)。
-    expect(preMeasureCards).toBe(INITIAL_STATIC_CARD_COUNT);
-    expect(shellPlaceholders).toBe(INITIAL_STATIC_CARD_COUNT);
-    expect(unmeasuredPlaceholders).toBe(INITIAL_STATIC_CARD_COUNT);
+    expect(countInMarkup(preMeasureMarkup, '[data-testid^="character-card-"]'))
+      .toBe(INITIAL_STATIC_CARD_COUNT);
+    expect(countInMarkup(unmeasuredRowMarkup, '[data-testid="card-skeleton"]'))
+      .toBe(INITIAL_STATIC_CARD_COUNT);
   });
 
   it('puts the whole loading row inside the weekly group while the columns fit the cap', async () => {

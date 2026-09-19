@@ -32,8 +32,8 @@ wiki 的 `c-loading-skeleton` 前缀消失：修饰类机械改名为 `c-skeleto
 新增 `packages/ui/src/lib/grid-geometry.ts`（browser-safe，纯函数）：
 
 ```text
-resolveGridGeometry({ width, cardMinPx, gapPx, columns? }) -> { columns, columnWidth }
-columns     = max(1, columns ?? floor((width + gapPx) / (cardMinPx + gapPx)))
+resolveGridGeometry({ width, cardMinPx, gapPx, fixedColumns? }) -> { columns, columnWidth }
+columns     = max(1, fixedColumns ?? floor((width + gapPx) / (cardMinPx + gapPx)))
 columnWidth = (width - gapPx * (columns - 1)) / columns
 ```
 
@@ -79,16 +79,16 @@ workshop 的目录壳是 ISR 静态 HTML、骨架在客户端寿命长（seed �
 
 ### S2.7 workshop 改用共享原语（对外行为不变）
 
-- `DirectoryOrderSkeleton` 改用 `useFirstScreenTileCount`（`fallbackCount = INITIAL_VISIBLE_ITEMS`、`maxTiles = itemCount`）；`directory-order-skeleton-tiles.ts` 与其单测移入共享包。
+- `DirectoryOrderSkeleton` 的首屏覆盖保持原样（`resolveDirectorySkeletonTiles` + `useDirectorySkeletonTiles` 留在应用内，只有这一个消费方）；它改用的共享原语是微光与进度线。
 - `directory-grid-geometry.ts` 的算术改为调用 `resolveGridGeometry`（保留 `--directory-*` 词汇与 `textHeight`）。
 - `DirectoryOrderReveal` 改用 `useRevealPhase` + 共享 `REVEAL_TIMINGS`；`DirectoryOrderSkeleton` 的进度线用共享 `.c-reveal-progress`；骨架瓦片、叠层容器、`hidden` 网格、`noscript`、淡出与 `--completing` 的现有行为全部保留（仅类名与模块来源变化）。
 - `directory-order-reveal-timing.ts` 删除（内容进共享包）。
 
 ### S2.8 测试边界去重
 
-- 共享包补纯函数测试：`resolveGridGeometry` 的列数/卡宽边界；`resolveFirstScreenTileCount` 的覆盖不变式与封顶（由 workshop 现有的 `directory-order-skeleton-tiles.test.ts` 迁入并改写，不新造第二份）。
+- 共享包补纯函数测试：`resolveGridGeometry` 的列数/卡宽边界。workshop 现有的 `directory-order-skeleton-tiles.test.ts` 原地保留（覆盖不变式与封顶仍在唯一实现所在层）。
 - 删除跨层重复断言：`DirectoryOrderSkeleton.test.tsx` 不再复算 `60 / 25` 这类与纯函数测试重复的精确值，改为「量测后比水合帧多铺」「视口变矮后铺得更多」「不超过 itemCount」这类只证明**接线**的断言；不再用 `status.children[1].children.length` 这类私有结构索引，改为按骨架瓦片的公开类查询。
-- wiki 侧删掉「整屏骨架片数 == 网格静态窗口片数」这条已不再成立的断言，换成「未量测时骨架片数 = 网格静态窗口（水合契约）」+「给盒子与视口后骨架片数增加（接线）」。
+- wiki 侧的片数断言保留（骨架与网格铺同一份窗口仍然是契约），但改用测试 id 计数，不再切分 HTML 字符串或按 BEM 类查询。
 - 既有 `apps/wiki/src/app/loading-state.test.tsx` 的 stageOnly 用例随变体删除而删除，`VersionLoading` 的 `role="status"` 契约用例保留。
 
 ### S2.9 文档与边界登记
@@ -102,7 +102,7 @@ workshop 的目录壳是 ISR 静态 HTML、骨架在客户端寿命长（seed �
 - 不改 workshop 目录的排序契约、`hidden` 网格遮罩语义、下载量等待的复用与 `noscript`：这些是已交付行为，本 spec 只换原语来源。
 - 不给 wiki 增加遮罩/骨架淡出（理由见 S2.6）；不改 gallery 的筛选面板、空态/错误态、搜索与周榜逻辑。
 - 不改 `CharacterCardSkeleton` / `MasonryPackageCard` / `PackageCard` 的结构与卡片视觉，只让它们的分片尺寸类改名或复用共享微光。
-- 不改两边的路由 `loading.tsx` 之外的 route loading 骨架（admin / drafts / create / configurations / dashboard / review、`CatalogRouteLoading`）：它们的微光随共享类一起变金调，其余不动。
+- 不改两边的 route loading 骨架结构（admin / drafts / create / configurations / dashboard / review、`CatalogRouteLoading`）：它们随共享基类一起变金调，并接受随之而来的圆角（`0.3125rem`）与金色细环；布局、尺寸类与文案不动。
 - 不新增 e2e；首屏覆盖的几何等价由纯函数测试 + 组件级接线测试 + 既有的浏览器夹具口径覆盖，不把一次性测量固化成重型用例。
 
 ## Tasks

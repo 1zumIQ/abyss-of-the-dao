@@ -6,7 +6,11 @@ interface CharacterCardSkeletonProps {
 
 export function CharacterCardSkeleton({ index = 0 }: CharacterCardSkeletonProps) {
   return (
-    <article className="c-character-card c-character-card--loading" aria-hidden="true">
+    <article
+      className="c-character-card c-character-card--loading"
+      data-testid="card-skeleton"
+      aria-hidden="true"
+    >
       <div className="c-character-card__open-btn">
         <LoadingSkeleton className="c-character-card__image-skeleton" />
         <div className="c-character-card__body">

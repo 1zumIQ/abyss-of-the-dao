@@ -200,7 +200,7 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 
 传统模式的尾部顺序不依赖随机 seed，因此 SSR 可以在热榜骨架之后直接输出确定的传统排序人物；列数测量后只把 SSR Top N 从同一尾部抽出并注入第 0 行，不重排剩余人物。本周周榜只影响 `ranked` 尾部，不参与首行时序：周榜在途、失败或计数不完整都不延迟或取消首行。
 
-首屏占位窗口只有一个数字（`ui/grid-window.ts` 的 `INITIAL_STATIC_CARD_COUNT`）：它是网格测量前的静态窗口、虚拟化阈值、网格未测列数行的 placeholder 数量，也是整屏骨架量到盒子之前的片数。量到盒子之后骨架不再用这个窗口，而是按首屏覆盖算出的片数（`@daoyuan/ui/first-screen-tiles`：行数 = `ceil(首屏高 / 最矮一张已渲染瓦片) + 1 行余量`，列数与网格同源——`@daoyuan/ui/grid-geometry`），所以骨架始终盖满一屏、不铺出多余的屏；骨架与网格仍同列模板、同瓦片尺寸。窗口与列数不必相等：占位数量决定单行占位铺到第几列，窗口大于可见列数时多出的占位被 CSS 裁切（常态、按设计），窗口小于可见列数时占位行只铺满左侧若干列、行高与行数不变。未测量行仍渲染单行 inert placeholder：CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。
+首屏占位窗口只有一个数字（`ui/grid-window.ts` 的 `INITIAL_STATIC_CARD_COUNT`）：它是网格测量前的静态窗口、虚拟化阈值、网格未测列数行的 placeholder 数量，也是整屏骨架的片数。骨架与网格铺同一份窗口、同一个列模板（`@daoyuan/ui/grid-geometry` 是两边共用的列宽算术），所以同列、同瓦片尺寸、替换时首屏不跳；手机上 12 张会摊开近三屏，由 CSS 把骨架块裁到一屏之内（`.c-gallery-loading__grid { max-block-size: 100dvh; overflow: clip }`）——骨架在 hydration 之前就是服务端 HTML，客户端量测不可能成为用户看到的那一帧，因此封顶只能由 CSS 负责。窗口与列数不必相等：占位数量决定单行占位铺到第几列，窗口大于可见列数时多出的占位被 CSS 裁切（常态、按设计），窗口小于可见列数时占位行只铺满左侧若干列、行高与行数不变。未测量行仍渲染单行 inert placeholder：CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。
 
 首屏就绪后由 `@daoyuan/ui/reveal` 的相位机播一次揭示：卡片按 `--reveal-delay` 错落上浮，进度发丝线走满，窗口（`REVEAL_WINDOW_MS`）结束后状态类移除、不再回放。骨架微光、列几何、首屏覆盖与揭示时间线都是 wiki 与 workshop 共用的原语（`packages/ui`），两侧不再各持一份实现。
 
