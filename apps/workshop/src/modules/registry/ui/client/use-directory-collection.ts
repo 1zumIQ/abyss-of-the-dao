@@ -7,11 +7,18 @@ import { consumerDirectoryPageCodec, consumerPublisherPageCodec, type ConsumerDi
 import { useWorkshopConsumerRegistry } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 /**
- * 已完成续读按「快照来源 + 查询范围」记忆,每个 registry 会话一份(与 pinned 会话
- * 同构的 WeakMap:会话被替换即随之释放)。续读是(快照, 查询)的纯函数,而快照在
- * 文档内一次性加载、仅在过期重试时被替换,所以会话内的路由重挂载不必重走本地游标链。
- * 只记忆成功结果(重试必须真的重走);快照会话离开 ready 即整体失效。快照在目录
- * 未挂载窗口内被替换时的存续与 pinned 路由缓存的陈旧窗口同级,是既有缓存的一致取舍。
+ * 已完成续读按「快照来源 + 起始页游标 + 查询范围」记忆,每个 registry 会话一份
+ * (与 pinned 会话同构的 WeakMap:会话被替换即随之释放)。续读是(快照, 起始页,
+ * 查询)的纯函数,而快照在文档内一次性加载、仅在过期重试时被替换,所以会话内的
+ * 路由重挂载不必重走本地游标链。只记忆成功结果(重试必须真的重走);快照会话离开
+ * ready 即整体失效。
+ *
+ * 游标参与键:ISR 壳的第一页与快照自己的第一页在壳陈旧时内容不同(游标随之不同),
+ * 两者的续读结果不得互相套用——registry 是内容的权威,壳只是起点;重挂载复现的
+ * 是同一页(同快照、同查询),游标相同,照旧命中。
+ *
+ * 条目上限是保留量的界,不是范围覆盖的界:一条完整集合持有整份条目数组,16 条与
+ * pinned 会话 32 条路由页的保留量同量级;被淘汰的范围只是重走一次本地游标链。
  */
 const MAX_COMPLETED_COLLECTIONS = 16;
 
@@ -55,7 +62,7 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
     failed: boolean;
   } | null>(null);
   const scope = JSON.stringify(query);
-  const cacheKey = `${String(registrySnapshotSource)}:${scope}`;
+  const cacheKey = `${String(registrySnapshotSource)}:${firstPage?.nextCursor ?? ''}:${scope}`;
 
   useEffect(() => {
     // 快照会话离开 ready(过期、重试)意味着文档内的快照将被替换:已完成的续读整体失效。
