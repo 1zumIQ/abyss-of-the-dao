@@ -13,8 +13,9 @@ export const DEFAULT_PUBLIC_DIRECTORY_SORT: PublicDirectorySort = 'random';
 
 /**
  * 只有下载量排序要求先拿到完整目录:它是全目录排名,只对当前已加载或已筛选出的
- * 子集排序,会把子集内的最高误读成目录最高。随机排序对任意子集都给出同一稳定
- * 总序,不在此列。
+ * 子集排序,会把子集内的最高误读成目录最高。随机排序不需要完整目录就能给出稳定
+ * 总序,不在此列——但它的**展示**仍要等集合到齐才是最终排列(续读会插到可见卡片
+ * 之前),那段等待由揭示门控处理,见 ConsumerPackageDirectory。
  */
 export function needsCompleteDirectory(sort: PublicDirectorySort): boolean {
   return sort === 'downloads';
@@ -43,7 +44,8 @@ function comparePackageIds(left: string, right: string): number {
 /**
  * 稳定随机总序:`seed + packageId` 决定 score,packageId 作为碰撞兜底。同一
  * seed 和同一集合总得到同一顺序,与输入顺序无关;筛选成子集后剩余项的相对顺序
- * 不变,所以搜索、筛选或后续分页都不会重新洗牌。
+ * 不变,所以搜索与筛选不会重新洗牌。续读分页只插入新条目、不改既有条目的相对
+ * 顺序,但插入会落在可见卡片之前,所以展示仍要等集合到齐才是最终排列。
  */
 function orderedByStableRandom<Item extends { packageId: string }>(
   items: readonly Item[],

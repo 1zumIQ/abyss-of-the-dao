@@ -2,9 +2,46 @@
 
 import { useEffect, useState } from 'react';
 import { packageListQueryCodec, publisherPackageListQueryCodec } from '@/modules/registry/domain/contracts';
-import type { WorkshopConsumerRegistryQueryV1 } from '@/modules/registry/client';
+import type { WorkshopConsumerRegistryClient, WorkshopConsumerRegistryQueryV1 } from '@/modules/registry/client';
 import { consumerDirectoryPageCodec, consumerPublisherPageCodec, type ConsumerDirectoryPageV1 } from '@/modules/registry/domain/public-index-query';
 import { useWorkshopConsumerRegistry } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
+
+/**
+ * 已完成续读按「快照来源 + 查询范围」记忆,每个 registry 会话一份(与 pinned 会话
+ * 同构的 WeakMap:会话被替换即随之释放)。续读是(快照, 查询)的纯函数,而快照在
+ * 文档内一次性加载、仅在过期重试时被替换,所以会话内的路由重挂载不必重走本地游标链。
+ * 只记忆成功结果(重试必须真的重走);快照会话离开 ready 即整体失效。快照在目录
+ * 未挂载窗口内被替换时的存续与 pinned 路由缓存的陈旧窗口同级,是既有缓存的一致取舍。
+ */
+const MAX_COMPLETED_COLLECTIONS = 16;
+
+const completedCollections = new WeakMap<
+  WorkshopConsumerRegistryClient,
+  Map<string, ConsumerDirectoryPageV1['items']>
+>();
+
+function completedCollectionsFor(
+  client: WorkshopConsumerRegistryClient,
+): Map<string, ConsumerDirectoryPageV1['items']> {
+  const existing = completedCollections.get(client);
+  if (existing) return existing;
+  const created = new Map<string, ConsumerDirectoryPageV1['items']>();
+  completedCollections.set(client, created);
+  return created;
+}
+
+function rememberCompletedCollection(
+  client: WorkshopConsumerRegistryClient,
+  key: string,
+  items: ConsumerDirectoryPageV1['items'],
+): void {
+  const entries = completedCollectionsFor(client);
+  if (!entries.has(key) && entries.size >= MAX_COMPLETED_COLLECTIONS) {
+    const oldest = entries.keys().next();
+    if (!oldest.done) entries.delete(oldest.value);
+  }
+  entries.set(key, items);
+}
 
 /** The signed registry already lives in the browser. Walk its existing cursor API
  * to build one collection for virtual scrolling and whole-directory sorting. */
@@ -18,9 +55,15 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
     failed: boolean;
   } | null>(null);
   const scope = JSON.stringify(query);
+  const cacheKey = `${String(registrySnapshotSource)}:${scope}`;
 
   useEffect(() => {
-    if (!firstPage?.nextCursor || status !== 'ready') return;
+    // 快照会话离开 ready(过期、重试)意味着文档内的快照将被替换:已完成的续读整体失效。
+    if (status !== 'ready') {
+      completedCollections.get(consumerRegistry)?.clear();
+      return;
+    }
+    if (!firstPage?.nextCursor || completedCollections.get(consumerRegistry)?.has(cacheKey)) return;
     let cancelled = false;
     const read = async () => {
       let cursor: string | null = firstPage.nextCursor;
@@ -40,18 +83,26 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
         for (const item of next.items) items.set(item.packageId, item);
         cursor = next.nextCursor;
       }
-      if (!cancelled) setResult({ firstPage, scope, items: [...items.values()], failed: false });
+      if (!cancelled) {
+        const collected = [...items.values()];
+        rememberCompletedCollection(consumerRegistry, cacheKey, collected);
+        setResult({ firstPage, scope, items: collected, failed: false });
+      }
     };
     void read().catch(() => {
       if (!cancelled) setResult({ firstPage, scope, items: firstPage.items, failed: true });
     });
     return () => { cancelled = true; };
-  }, [attempt, consumerRegistry, firstPage, query, registrySnapshotSource, scope, status]);
+  }, [attempt, cacheKey, consumerRegistry, firstPage, query, scope, status]);
 
   const current = result?.firstPage === firstPage && result.scope === scope ? result : null;
+  // 缓存只在快照就绪时读取:快照替换的过渡帧不得把旧集合当成完整集合展示。
+  const cached = status === 'ready'
+    ? completedCollections.get(consumerRegistry)?.get(cacheKey) ?? null
+    : null;
   return {
-    items: current?.items ?? firstPage?.items ?? [],
-    loading: Boolean(firstPage?.nextCursor && !current),
+    items: current?.items ?? cached ?? firstPage?.items ?? [],
+    loading: Boolean(firstPage?.nextCursor && !current && !cached),
     failed: current?.failed ?? false,
     retry: () => { setResult(null); setAttempt((value) => value + 1); },
   };

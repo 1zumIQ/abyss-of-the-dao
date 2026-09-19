@@ -18,7 +18,10 @@ export interface ConsumerPackageDirectoryProps<
   items: readonly Item[];
   sort: PublicDirectorySort;
   onSortChange: (sort: PublicDirectorySort) => void;
-  collectionPending?: boolean;
+  /** 完整目录续读仍在加载:随机排序要等集合到齐才揭示,下载量排序要等完整目录。 */
+  collectionLoading?: boolean;
+  /** 完整目录续读失败:下载量排序保持阻断(部分排名会把缺项当成 0),随机排序揭示部分集合。 */
+  collectionFailed?: boolean;
   layout?: 'list' | 'gallery';
   title: string;
   titleId: string;
@@ -47,7 +50,8 @@ export function ConsumerPackageDirectory<
   layout = 'list',
   sort,
   onSortChange,
-  collectionPending = false,
+  collectionLoading = false,
+  collectionFailed = false,
   title,
   titleId,
   hasActiveFilters = false,
@@ -69,13 +73,18 @@ export function ConsumerPackageDirectory<
 
   const sortedItems = useDirectorySortedItems(items, sort, downloadCounts);
   const orderPending = useDirectoryOrderPending();
+  const collectionPending = collectionLoading || collectionFailed;
   const downloadsSortPending = downloadCounts === null || collectionPending;
   // 下载量排序需要完整目录的计数,读不到之前不能展示(缺项会被当成 0 参与排名)。
   // 阻断与"随机序未就绪"是同一件事:展示顺序还不是最终顺序,因此复用同一个揭示
   // ——网格保持挂载但在 hidden 下,骨架替代绘制,解除后再走一次揭示。失败是另一种
   // 状态:它不是加载中,继续用可见的 alert + 重试替换网格。
   const rankingPending = sort === 'downloads' && downloadsSortPending;
-  const displayPending = orderPending || (rankingPending && !countsFailed);
+  // 稳定随机对任意子集给出同一总序,但完整集合到齐之前排列不是最终排列:续读会把
+  // 新条目按分数插到可见卡片之前。这段等待与 seed 等待、下载量等待同属"顺序未最终
+  // 确定",交给同一个揭示;计数失败不得旁路它——随机排序不消费计数,两者无关。
+  const insertionPending = sort === 'random' && collectionLoading;
+  const displayPending = orderPending || insertionPending || (rankingPending && !countsFailed);
 
   const grid = (
     <DirectoryOrderReveal

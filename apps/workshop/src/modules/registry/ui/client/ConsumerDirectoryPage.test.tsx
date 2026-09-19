@@ -604,7 +604,7 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getByRole('radio', { name: '全部主题' })).toBeChecked();
   });
 
-  it('keeps filters and existing cards while completing the directory, then sorts the full collection', async () => {
+  it('holds the partial collection behind the reveal until the walk completes, then sorts the full collection', async () => {
     const first = { ...directoryPage('dlc:daoyuan.first', 'First Page', '1.0.0'), nextCursor: 'page_two' };
     const second = directoryPage('dlc:daoyuan.second', 'Second Page', '1.0.0');
     mockedDownloadCounts.counts = new Map([['dlc:daoyuan.first', 1], ['dlc:daoyuan.second', 9]]);
@@ -619,14 +619,20 @@ describe('consumer directory Registry takeover', () => {
         <ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(first)} />
       </NuqsTestingAdapter>,
     );
-    await screen.findByRole('heading', { name: /^First Page/ });
+    // 续读完成前第一页不绘制:随机总序在完整集合上才是最终排列,提前画出会被续读
+    // 插入的条目重排(见 workshop-directory-random-final-order)。
+    await screen.findByRole('heading', { name: /^First Page/, hidden: true });
     await waitFor(() => expect(resolveNext).toBeTypeOf('function'));
+    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^First Page/, hidden: true })).not.toBeVisible();
+    // 筛选与排序控件在等待期间保持可交互。
     expect(screen.getByRole('complementary', { name: '目录筛选' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: '剧情' })).toBeChecked();
     expect(screen.getByRole('radio', { name: '随机排序' })).toBeChecked();
     expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
     await act(async () => resolveNext({ kind: 'directory', projection: consumerDirectoryPageCodec.encode(second) }));
     await screen.findByRole('heading', { name: /^Second Page/ });
+    expect(screen.getByRole('heading', { name: /^First Page/ })).toBeVisible();
     const titles = () => within(screen.getByRole('region', { name: '公开内容' })).getAllByRole('heading').map((heading) => heading.textContent);
     // 默认随机顺序对页面内的每项都保持同一总序,但不承诺 Registry 的先后。
     expect(titles().slice().sort()).toEqual(['First Page', 'Second Page']);
