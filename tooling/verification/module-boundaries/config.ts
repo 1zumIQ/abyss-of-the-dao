@@ -4163,6 +4163,8 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.gallery.ui', to: 'catalog.character.routes' },
   { from: 'catalog.gallery.ui', to: 'catalog.character.ui' },
   { from: 'catalog.gallery.ui', to: 'catalog.applause.ui' },
+  // The grid sizes the weekly group's placeholder span from the shared Top-N cap.
+  { from: 'catalog.gallery.ui', to: 'catalog.applause.domain' },
   { from: 'catalog.gallery.ui', to: 'catalog.preferences.ui' },
   { from: 'catalog.gallery.ui', to: 'catalog.preferences.domain' },
   { from: 'catalog.gallery.ui', to: 'catalog.gallery.contracts' },

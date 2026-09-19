@@ -42,8 +42,11 @@ function resolveTop(
   candidates: readonly WeeklySortableCharacter[],
   counts: ReadonlyMap<number, number>,
 ): ApplauseFeaturedTop {
+  // A zero-applause character is not a legitimate first-row candidate, so a
+  // sparse previous week yields a shorter row instead of padding to the cap.
+  const applauded = candidates.filter(({ id }) => (counts.get(id) ?? 0) > 0);
   const characters = selectTopWeeklyCharacters(
-    candidates,
+    applauded,
     counts,
     APPLAUSE_FEATURED_TOP_LIMIT,
   ).map((character) => ({
@@ -58,13 +61,6 @@ function resolveTop(
     weekId,
     characters,
   };
-}
-
-function hasPositiveCount(
-  candidates: readonly WeeklySortableCharacter[],
-  counts: ReadonlyMap<number, number>,
-): boolean {
-  return candidates.some((character) => (counts.get(character.id) ?? 0) > 0);
 }
 
 /**
@@ -82,9 +78,6 @@ export async function resolveFeaturedTopByVersion({
     try {
       const dataset = await loadDataset(version);
       const candidates = dataset.characters.filter(({ id }) => ACTIVE_CHARACTER_ID_SET.has(id));
-      if (!hasPositiveCount(candidates, previousCounts)) {
-        return [version, unavailableFeaturedTop()] as const;
-      }
       return [
         version,
         resolveTop(previousWeekId, candidates, previousCounts),
