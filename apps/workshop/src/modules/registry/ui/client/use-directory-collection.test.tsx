@@ -47,7 +47,7 @@ function directoryPage(
 }
 
 /** 每个用例用不同的 tag 取一个独立查询范围:续读缓存按会话共享,范围即隔离。 */
-function directoryQuery(tag: 'story' | 'character' | null) {
+function directoryQuery(tag: 'story' | 'character' | 'gameplay' | null) {
   return {
     kind: 'directory' as const,
     query: packageListQueryCodec.encode({ cursor: null, type: 'all', tag, query: null, limit: 60 }),
@@ -100,6 +100,48 @@ describe('directory collection walk', () => {
       'dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma',
     ]);
     expect(mockedRegistry.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('never serves a collection that belongs to a different first page', async () => {
+    const query = directoryQuery('gameplay');
+    const shellFirstPage: ConsumerDirectoryPageV1 = { ...firstPage, nextCursor: 'page-2' };
+    const registryFirstPage = directoryPage(
+      ['dlc:daoyuan.alpha', 'dlc:daoyuan.fresh'],
+      'page-2-fresh',
+    );
+    mockedRegistry.query.mockImplementation((input: { query: { data: { cursor: string | null } } }) => (
+      Promise.resolve({
+        kind: 'directory',
+        projection: consumerDirectoryPageCodec.encode(
+          input.query.data.cursor === 'page-2' ? secondPage
+            : input.query.data.cursor === 'page-2-fresh' ? directoryPage(['dlc:daoyuan.delta'], null)
+              : shellFirstPage,
+        ),
+      })
+    ));
+    const view = renderHook(
+      ({ page }: { page: ConsumerDirectoryPageV1 }) => useDirectoryCollection(page, query),
+      { initialProps: { page: shellFirstPage } },
+    );
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    expect(view.result.current.items.map((item) => item.packageId)).toEqual([
+      'dlc:daoyuan.alpha', 'dlc:daoyuan.beta', 'dlc:daoyuan.gamma',
+    ]);
+
+    // 壳陈旧时快照的第一页是内容权威:同一范围换了起始页就必须重走,而不是沿用旧集合。
+    view.rerender({ page: registryFirstPage });
+    await waitFor(() => expect(view.result.current.items.map((item) => item.packageId)).toEqual([
+      'dlc:daoyuan.alpha', 'dlc:daoyuan.fresh', 'dlc:daoyuan.delta',
+    ]));
+    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
+
+    // 新起始页自己重复出现(重挂载)时才命中:游标相同。
+    view.unmount();
+    const remounted = renderHook(() => useDirectoryCollection(registryFirstPage, query));
+    expect(remounted.result.current.items.map((item) => item.packageId)).toEqual([
+      'dlc:daoyuan.alpha', 'dlc:daoyuan.fresh', 'dlc:daoyuan.delta',
+    ]);
+    expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
   });
 
   it('re-walks after the snapshot session leaves ready', async () => {
