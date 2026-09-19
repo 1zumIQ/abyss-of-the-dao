@@ -4,6 +4,8 @@ import { act, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { REVEAL_WINDOW_MS } from '@daoyuan/ui/reveal';
+
 import { DirectoryOrderReveal } from './DirectoryOrderReveal';
 
 const ITEM_COUNT = 120;
@@ -46,7 +48,7 @@ describe('directory order reveal', () => {
     expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(900);
+      vi.advanceTimersByTime(REVEAL_WINDOW_MS);
     });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -80,7 +82,7 @@ describe('directory order reveal', () => {
     expect(screen.getByText('grid content')).toBeVisible();
     expect(screen.getByText('正在读取下载量…')).toBeInTheDocument();
     act(() => {
-      vi.advanceTimersByTime(900);
+      vi.advanceTimersByTime(REVEAL_WINDOW_MS);
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('grid content')).toBeVisible();
@@ -100,7 +102,7 @@ describe('directory order reveal', () => {
     view.rerender(reveal(false));
     expect(screen.getByText('grid content')).toBeVisible();
     act(() => {
-      vi.advanceTimersByTime(899);
+      vi.advanceTimersByTime(REVEAL_WINDOW_MS - 1);
     });
     // 窗口内骨架处于退出状态(aria-hidden),用它的 sr-only 文本定位。
     expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();

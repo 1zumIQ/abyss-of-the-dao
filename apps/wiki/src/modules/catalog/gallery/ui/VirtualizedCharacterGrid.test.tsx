@@ -436,13 +436,13 @@ describe('VirtualizedCharacterGrid', () => {
     });
     const row = loading.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
     const groupSlots = row.querySelector('.c-character-virtual-grid__featured-group')!
-      .querySelectorAll('.c-character-card--loading').length;
+      .querySelectorAll('[data-testid="card-skeleton"]').length;
 
     expect(groupSlots).toBeGreaterThan(1);
     // Narrower than the cap: the span follows the measured columns, so a group
     // that fell back to the cap would be wider than the row.
     expect(groupSlots).toBeLessThan(APPLAUSE_FEATURED_TOP_LIMIT);
-    expect(row.querySelectorAll('.c-character-card--loading').length).toBe(groupSlots);
+    expect(row.querySelectorAll('[data-testid="card-skeleton"]').length).toBe(groupSlots);
     await flushPendingUpdates();
   });
 
@@ -464,8 +464,8 @@ describe('VirtualizedCharacterGrid', () => {
     });
     const loadingRow = loading.container.querySelector<HTMLElement>('.c-character-virtual-grid__static-row')!;
     const loadingGroup = loadingRow.querySelector('.c-character-virtual-grid__featured-group')!;
-    const loadingGroupSlots = loadingGroup.querySelectorAll('.c-character-card--loading').length;
-    const loadingTailSlots = loadingRow.querySelectorAll('.c-character-card--loading').length - loadingGroupSlots;
+    const loadingGroupSlots = loadingGroup.querySelectorAll('[data-testid="card-skeleton"]').length;
+    const loadingTailSlots = loadingRow.querySelectorAll('[data-testid="card-skeleton"]').length - loadingGroupSlots;
 
     expect(loadingGroupSlots).toBe(APPLAUSE_FEATURED_TOP_LIMIT);
     expect(loadingTailSlots).toBeGreaterThan(0);

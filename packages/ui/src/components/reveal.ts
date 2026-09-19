@@ -18,7 +18,8 @@ const REVEAL_SETTLE_MARGIN_MS = 240;
 
 /**
  * 揭示窗口 = max(卡片错落上浮, 骨架淡出, 进度线走满) + 余量;窗口结束后状态类移除,
- * 之后的筛选、排序与滚动重挂载不再回放入场。
+ * 之后的筛选、排序与滚动重挂载不再回放入场。导出的原因只有一个:测试要断言这个
+ * 窗口的值,而不是把 900 抄一遍。
  */
 export const REVEAL_WINDOW_MS = Math.max(
   REVEAL_STAGGER_CAP_MS + REVEAL_RISE_MS,
