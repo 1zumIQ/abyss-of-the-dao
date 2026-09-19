@@ -88,116 +88,25 @@
   isolation: isolate;
 }
 
-.c-gallery-loading__page {
-  opacity: 0.42;
+/* 结果区骨架的顶部发丝进度线;骨架本身由 @daoyuan/ui/skeleton.css 提供微光。 */
+.c-gallery-loading__progress {
+  margin-block-end: 1rem;
 }
 
-.c-gallery-loading__stage {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-dropdown) + 1);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  pointer-events: none;
-}
-
-.c-gallery-loading--stage-only .c-gallery-loading__stage {
-  background: var(--bg);
-}
-
-.c-gallery-loading__focus {
-  display: grid;
-  justify-items: center;
-  gap: 0.75rem;
-  width: min(22rem, calc(100vw - 2rem));
-  padding: 1.35rem 1.5rem 1.25rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 34%, transparent);
-  border-radius: 0.375rem;
-  text-align: center;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 9%, transparent), color-mix(in srgb, var(--jade) 5.5%, transparent)),
-    color-mix(in srgb, var(--bg) 86%, transparent);
-  box-shadow:
-    0 1.25rem 4rem color-mix(in srgb, var(--shadow-color) 55%, transparent),
-    inset 0 0 0 0.0625rem color-mix(in srgb, var(--text) 5.5%, transparent);
-  backdrop-filter: blur(0.625rem);
-  -webkit-backdrop-filter: blur(0.625rem);
-}
-
-.c-gallery-loading__sigil {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 5.25rem;
-  height: 5.25rem;
-  color: var(--gold-bright);
-}
-
-.c-gallery-loading__sigil-ring {
-  position: absolute;
-  inset: 0.25rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 28%, transparent);
-  border-top-color: var(--gold-bright);
-  border-right-color: color-mix(in srgb, var(--jade) 72%, transparent);
-  border-radius: 999rem;
-  animation: c-gallery-loading-spin 1.8s linear infinite;
-}
-
-.c-gallery-loading__sigil-ring--inner {
-  inset: 1.05rem;
-  border-top-color: color-mix(in srgb, var(--text) 78%, transparent);
-  border-right-color: var(--gold);
-  opacity: 0.86;
-  animation-duration: 2.4s;
-  animation-direction: reverse;
-}
-
-.c-gallery-loading__sigil-core {
-  width: 0.76rem;
-  height: 0.76rem;
-  border-radius: 0.125rem;
-  background: var(--gold-bright);
-  box-shadow: 0 0 1.25rem color-mix(in srgb, var(--gold-bright) 72%, transparent);
-  transform: rotate(45deg);
-  animation: c-gallery-loading-pulse 1.6s ease-in-out infinite;
-}
-
-.c-gallery-loading__message,
-.c-gallery-loading__hint {
-  margin: 0;
-}
-
-.c-gallery-loading__message {
-  color: var(--text);
-  font-family: var(--font-serif);
-  font-size: 1.15rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.c-gallery-loading__hint {
-  color: var(--text-muted);
-  font-size: 0.82rem;
-  line-height: 1.5;
+/*
+ * 骨架的两种偏差各由一处负责,不要合并:
+ * - 封顶:服务端 HTML 只能按静态窗口铺 12 张,手机上那是近三屏;CSS 把骨架块裁到
+ *   一屏之内,量测做不到这件事(骨架在 hydration 之前就是最终输出)。
+ * - 铺满:宽而高的视口里 12 张填不满首屏,由 useFirstScreenTileCount 按实测盒子补足
+ *   (它的目标就是一屏 + 一条余量行,裁掉余量行无害)。
+ */
+.c-gallery-loading__grid {
+  max-block-size: 100dvh;
+  overflow: clip;
 }
 
 @keyframes c-gallery-loading-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes c-gallery-loading-pulse {
-
-  0%,
-  100% {
-    opacity: 0.62;
-    transform: rotate(45deg) scale(0.82);
-  }
-
-  50% {
-    opacity: 1;
-    transform: rotate(45deg) scale(1.08);
   }
 }

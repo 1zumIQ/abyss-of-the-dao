@@ -8,6 +8,9 @@ commits: 6bc74cad2..c7b90ba60
 
 # 下载量读取期间复用目录加载动画
 
+> 由 [shared-skeleton-primitives](shared-skeleton-primitives.md) 接续:复用的揭示组件现由 `@daoyuan/ui/reveal`
+> 提供相位与时长;本文的等待接入语义不变。
+
 ## Report
 
 **What was built** — 下载量排序等待计数期间不再把网格换成一行等待文字:`ConsumerPackageDirectory` 把这段阻断也交给 `DirectoryOrderReveal`(网格保持挂载但在 `hidden` 下、骨架替代绘制,计数到达后同一次"错落上浮 + 骨架淡出"让网格浮现),失败仍是可见的 alert + 重试。`DirectoryOrderReveal` 的相位机因此支持重入(等待再变真回到 pending、变假重新走揭示),骨架/揭示新增可选 `label` 承载等待原因(sr-only,缺省「正在整理目录内容」,水合帧仍用通用文案以与排序无感知的 ISR 壳一致)。`?sort=downloads` 深链的时间线由"骨架 → 等待文字 → 网格"收敛为"骨架 → 网格"。

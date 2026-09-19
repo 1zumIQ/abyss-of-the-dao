@@ -23,7 +23,7 @@ const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
 const portraitLoadingSkeleton = (
   <LoadingSkeleton
-    className="c-loading-skeleton--modal-portrait"
+    className="c-skeleton--modal-portrait"
     data-testid="modal-loading-portrait-skeleton"
   />
 );
@@ -85,8 +85,8 @@ export function CharacterModalLoadingState({
           aria-busy="true"
         >
           <div className="c-character-modal__absolute-controls" aria-hidden={onCancel ? undefined : 'true'}>
-            <LoadingSkeleton className="c-loading-skeleton--icon-button c-desktop-only" />
-            <LoadingSkeleton className="c-loading-skeleton--icon-button c-desktop-only" />
+            <LoadingSkeleton className="c-skeleton--icon-button c-desktop-only" />
+            <LoadingSkeleton className="c-skeleton--icon-button c-desktop-only" />
             {onCancel ? (
               <button
                 type="button"
@@ -97,7 +97,7 @@ export function CharacterModalLoadingState({
                 <X aria-hidden="true" className="size-5" />
               </button>
             ) : (
-              <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+              <LoadingSkeleton className="c-skeleton--icon-button" />
             )}
           </div>
 
@@ -131,21 +131,21 @@ export function CharacterModalLoadingState({
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">
-                    <LoadingSkeleton className="c-loading-skeleton--modal-title" />
-                    <LoadingSkeleton className="c-character-gender-symbol c-loading-skeleton--gender" />
-                    <LoadingSkeleton className="c-loading-skeleton--version-tag" />
+                    <LoadingSkeleton className="c-skeleton--modal-title" />
+                    <LoadingSkeleton className="c-character-gender-symbol c-skeleton--gender" />
+                    <LoadingSkeleton className="c-skeleton--version-tag" />
                   </div>
                 </div>
                 <div className="c-character-modal__mobile-action-menu" aria-hidden="true">
-                  <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+                  <LoadingSkeleton className="c-skeleton--icon-button" />
                 </div>
               </div>
 
               <div className="c-info-grid c-info-grid--loading" aria-hidden="true">
                 {modalLoadingInfoCards.map((index) => (
                   <div key={index} className={modalLoadingInfoCardClassName(index)}>
-                    <LoadingSkeleton className="c-loading-skeleton--info-label" />
-                    <LoadingSkeleton className={index === 4 ? 'c-loading-skeleton--info-value c-loading-skeleton--info-value-long' : 'c-loading-skeleton--info-value'} />
+                    <LoadingSkeleton className="c-skeleton--info-label" />
+                    <LoadingSkeleton className={index === 4 ? 'c-skeleton--info-value c-skeleton--info-value-long' : 'c-skeleton--info-value'} />
                   </div>
                 ))}
               </div>
@@ -154,9 +154,9 @@ export function CharacterModalLoadingState({
             <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading c-modal-portrait__loading-body" aria-hidden="true">
               {modalLoadingSections.map((index) => (
                 <div className="c-markdown c-markdown--loading" key={index}>
-                  <LoadingSkeleton className="c-loading-skeleton--markdown-heading" />
-                  <LoadingSkeleton className="c-loading-skeleton--line" />
-                  <LoadingSkeleton className={index === 1 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
+                  <LoadingSkeleton className="c-skeleton--markdown-heading" />
+                  <LoadingSkeleton className="c-skeleton--line" />
+                  <LoadingSkeleton className={index === 1 ? 'c-skeleton--line c-skeleton--line-short' : 'c-skeleton--line c-skeleton--line-medium'} />
                 </div>
               ))}
             </section>
@@ -218,7 +218,7 @@ export function LoreModalLoadingState({
                 <X aria-hidden="true" className="size-5" />
               </button>
             ) : (
-              <LoadingSkeleton className="c-loading-skeleton--icon-button" />
+              <LoadingSkeleton className="c-skeleton--icon-button" />
             )}
           </div>
 
@@ -227,21 +227,21 @@ export function LoreModalLoadingState({
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row">
-                    <LoadingSkeleton className="c-loading-skeleton--modal-title" />
-                    <LoadingSkeleton className="c-loading-skeleton--version-tag" />
-                    <LoadingSkeleton className="c-loading-skeleton--badge" />
+                    <LoadingSkeleton className="c-skeleton--modal-title" />
+                    <LoadingSkeleton className="c-skeleton--version-tag" />
+                    <LoadingSkeleton className="c-skeleton--badge" />
                   </div>
                 </div>
               </div>
 
               <div className="c-info-grid c-info-grid--loading c-lore-info-grid" aria-hidden="true">
                 <div>
-                  <LoadingSkeleton className="c-loading-skeleton--info-label" />
-                  <LoadingSkeleton className="c-loading-skeleton--info-value" />
+                  <LoadingSkeleton className="c-skeleton--info-label" />
+                  <LoadingSkeleton className="c-skeleton--info-value" />
                 </div>
                 <div className="c-info-grid__alias">
-                  <LoadingSkeleton className="c-loading-skeleton--info-label" />
-                  <LoadingSkeleton className="c-loading-skeleton--info-value c-loading-skeleton--info-value-long" />
+                  <LoadingSkeleton className="c-skeleton--info-label" />
+                  <LoadingSkeleton className="c-skeleton--info-value c-skeleton--info-value-long" />
                 </div>
               </div>
             </div>
@@ -249,9 +249,9 @@ export function LoreModalLoadingState({
             <section className="c-character-modal__markdown-section c-character-modal__markdown-section--loading" aria-hidden="true">
               {modalLoadingSections.map((index) => (
                 <div className="c-markdown c-markdown--loading" key={index}>
-                  <LoadingSkeleton className="c-loading-skeleton--markdown-heading" />
-                  <LoadingSkeleton className="c-loading-skeleton--line" />
-                  <LoadingSkeleton className={index === 1 ? 'c-loading-skeleton--line c-loading-skeleton--line-short' : 'c-loading-skeleton--line c-loading-skeleton--line-medium'} />
+                  <LoadingSkeleton className="c-skeleton--markdown-heading" />
+                  <LoadingSkeleton className="c-skeleton--line" />
+                  <LoadingSkeleton className={index === 1 ? 'c-skeleton--line c-skeleton--line-short' : 'c-skeleton--line c-skeleton--line-medium'} />
                 </div>
               ))}
             </section>

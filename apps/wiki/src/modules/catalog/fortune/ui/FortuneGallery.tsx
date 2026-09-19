@@ -299,8 +299,8 @@ function FortuneDetailLoading({ message }: { message: string }) {
     >
       <span className="sr-only">{message}</span>
       <div className="c-fortune-description-state__skeletons" aria-hidden="true">
-        <LoadingSkeleton className="c-loading-skeleton--fortune-description" />
-        <LoadingSkeleton className="c-loading-skeleton--fortune-description c-loading-skeleton--fortune-description-short" />
+        <LoadingSkeleton className="c-skeleton--fortune-description" />
+        <LoadingSkeleton className="c-skeleton--fortune-description c-skeleton--fortune-description-short" />
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } 
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
-import { revealDelayMs } from './directory-order-reveal-timing';
+import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { MasonryPackageCard } from './MasonryPackageCard';
 import { readDirectoryGridGeometry, type DirectoryGridGeometry } from './directory-grid-geometry';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';

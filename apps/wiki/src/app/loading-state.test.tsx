@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import VersionLoading from './(route-modal)/[version]/(gallery)/loading';
 import FortuneLoading from './[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
-import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 
 describe('route loading states', () => {
@@ -59,12 +58,6 @@ describe('route loading states', () => {
 
   it('renders a loading status for the gallery route', () => {
     render(<VersionLoading />);
-
-    expect(screen.getByRole('status')).toBeInTheDocument();
-  });
-
-  it('renders a loading status for the hydration loading stage', () => {
-    render(<GalleryLoadingState stageOnly />);
 
     expect(screen.getByRole('status')).toBeInTheDocument();
   });

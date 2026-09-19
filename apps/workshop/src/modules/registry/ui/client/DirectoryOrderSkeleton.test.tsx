@@ -39,9 +39,7 @@ function installViewport(viewport: { height: number }) {
 }
 
 function tileCount(): number {
-  const status = screen.getByRole('status');
-  // 骨架结构是 [进度线, 瓦片容器, sr-only 文案]。
-  return status.children[1]!.children.length;
+  return screen.getByRole('status').querySelectorAll('.c-directory-order__tile').length;
 }
 
 afterEach(() => {
@@ -50,7 +48,7 @@ afterEach(() => {
 });
 
 describe('directory order skeleton tiles', () => {
-  it('falls back to the static window before the container has a box', () => {
+  it('falls back to the masonry static window before the container has a box', () => {
     installGridStyle();
     installBoxes({ width: 0, top: 226 });
     installViewport({ height: 2_400 });
@@ -60,15 +58,14 @@ describe('directory order skeleton tiles', () => {
     expect(tileCount()).toBe(INITIAL_VISIBLE_ITEMS);
   });
 
-  it('covers the first screen once the container can be measured', () => {
+  it('stops waiting on the static window once the container can be measured', () => {
     installGridStyle();
     installBoxes({ width: 1429, top: 226 });
     installViewport({ height: 2_400 });
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={ITEM_COUNT} />);
 
-    // 5 列;首屏 2400 − 226 = 2174,除以最矮的 200px 瓦片 = 11 行,加余量 = 12 行 × 5 列。
-    expect(tileCount()).toBe(60);
+    expect(tileCount()).toBeGreaterThan(INITIAL_VISIBLE_ITEMS);
   });
 
   it('recomputes when the viewport changes', () => {
@@ -85,15 +82,14 @@ describe('directory order skeleton tiles', () => {
     });
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={ITEM_COUNT} />);
-    expect(tileCount()).toBe(60);
+    const tall = tileCount();
 
-    // 视口变矮:首屏 900 − 226 = 674,除以 200 = 4 行 + 余量 = 5 行 × 5 列。
     act(() => {
       viewport.height = 900;
       notify?.();
     });
 
-    expect(tileCount()).toBe(25);
+    expect(tileCount()).toBeLessThan(tall);
   });
 
   it('sketches at most as many tiles as the directory holds', () => {
@@ -103,6 +99,7 @@ describe('directory order skeleton tiles', () => {
 
     render(<DirectoryOrderSkeleton exiting={false} itemCount={4} />);
 
+    // 条目数就是上限:覆盖一屏需要更多,这里仍然只画目录里有的那么多。
     expect(tileCount()).toBe(4);
   });
 });

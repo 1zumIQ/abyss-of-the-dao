@@ -63,44 +63,9 @@
   min-width: 0;
 }
 
+/* 进度线的轨道、行进与走满来自 @daoyuan/ui/reveal.css,这里只给目录的间距。 */
 .c-directory-order__progress {
-  position: relative;
-  height: 0.0625rem;
   margin-block-end: var(--space-4);
-  background: var(--line);
-}
-
-.c-directory-order__progress::before {
-  position: absolute;
-  inset-block: 0;
-  inset-inline: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--gold-bright) 35%,
-    var(--gold-bright) 65%,
-    transparent
-  ) no-repeat;
-  background-size: 32% 100%;
-  content: "";
-  animation: c-directory-order-progress-travel 1.6s ease-in-out infinite;
-}
-
-@keyframes c-directory-order-progress-travel {
-  0% {
-    background-position-x: 0%;
-    opacity: 0;
-  }
-  18% {
-    opacity: 1;
-  }
-  82% {
-    opacity: 1;
-  }
-  100% {
-    background-position-x: 100%;
-    opacity: 0;
-  }
 }
 
 .c-directory-order__tiles {
@@ -137,13 +102,13 @@
 }
 
 /* ---- 揭示窗口 ----
-   时长由 .c-directory-order 内联注入的自定义属性提供(唯一来源见
-   directory-order-reveal-timing.ts),这里只负责动画本身。上浮放在卡片根而不是
-   masonry 定位包装上,避免与 translate 定位冲突;backwards 让延迟帧保持不可见,
-   动画结束后立即释放卡片自己的悬停 transform。 */
-.c-directory-order--completing .c-directory-order__skeleton {
+   时长由容器内联注入的自定义属性提供(唯一来源见 @daoyuan/ui/reveal),这里只负责
+   遮罩自身的退场与选择器:进度线走满、关键帧与状态类由 reveal.css 提供。上浮放在
+   卡片根而不是 masonry 定位包装上,避免与 translate 定位冲突;backwards 让延迟帧
+   保持不可见,动画结束后立即释放卡片自己的悬停 transform。 */
+.c-reveal-completing .c-directory-order__skeleton {
   pointer-events: none;
-  animation: c-directory-order-skeleton-out var(--reveal-skeleton-exit-ms) cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-skeleton-delay-ms) forwards;
+  animation: c-directory-order-skeleton-out var(--reveal-skeleton-exit-ms) var(--ease-standard) var(--reveal-skeleton-delay-ms) forwards;
 }
 
 @keyframes c-directory-order-skeleton-out {
@@ -155,34 +120,16 @@
   }
 }
 
-.c-directory-order--completing .c-directory-order__progress::before {
-  background: var(--gold-bright);
-  animation: c-directory-order-progress-fill var(--reveal-progress-ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes c-directory-order-progress-fill {
-  from {
-    clip-path: inset(0 100% 0 0);
-    opacity: 1;
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-    opacity: 1;
-  }
-}
-
-.c-directory-order--completing .c-directory-masonry__item > *,
-.c-directory-order--completing .c-directory-masonry__initial-item > * {
-  animation: c-pub-rise var(--reveal-rise-ms) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+.c-reveal-completing .c-directory-masonry__item > *,
+.c-reveal-completing .c-directory-masonry__initial-item > * {
+  animation: c-reveal-rise var(--reveal-rise-ms) var(--ease-standard) backwards;
   animation-delay: var(--reveal-delay, 0ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-directory-order__progress::before,
-  .c-directory-order--completing .c-directory-order__progress::before,
-  .c-directory-order--completing .c-directory-order__skeleton,
-  .c-directory-order--completing .c-directory-masonry__item > *,
-  .c-directory-order--completing .c-directory-masonry__initial-item > * {
+  .c-reveal-completing .c-directory-order__skeleton,
+  .c-reveal-completing .c-directory-masonry__item > *,
+  .c-reveal-completing .c-directory-masonry__initial-item > * {
     animation: none;
   }
 }

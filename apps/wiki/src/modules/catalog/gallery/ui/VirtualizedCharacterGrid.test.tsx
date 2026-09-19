@@ -6,6 +6,7 @@ import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { GalleryLoadingState } from './GalleryLoadingState';
+import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
@@ -394,7 +395,7 @@ describe('VirtualizedCharacterGrid', () => {
     expect(screen.getByRole('link', { name: /测试角色11/ })).toBeInTheDocument();
   });
 
-  it('reserves the gallery loading shell’s window as the grid’s pre-measure placeholder count', () => {
+  it('gives the loading shell the grid\u2019s pre-measure window', () => {
     const shell = render(<GalleryLoadingState />);
     const shellPlaceholders = shell.container.querySelectorAll('.c-character-card--loading').length;
     shell.unmount();
@@ -411,9 +412,11 @@ describe('VirtualizedCharacterGrid', () => {
     );
     const unmeasuredPlaceholders = unmeasuredRowMarkup.split('c-character-card--loading').length - 1;
 
-    expect(preMeasureCards).toBeGreaterThan(0);
-    expect(shellPlaceholders).toBe(preMeasureCards);
-    expect(unmeasuredPlaceholders).toBe(shellPlaceholders);
+    // 骨架与网格铺同一份窗口,替换时首屏不跳;「不超过一屏」由 CSS 裁剪负责
+    // (见 .c-gallery-loading__grid)。
+    expect(preMeasureCards).toBe(INITIAL_STATIC_CARD_COUNT);
+    expect(shellPlaceholders).toBe(INITIAL_STATIC_CARD_COUNT);
+    expect(unmeasuredPlaceholders).toBe(INITIAL_STATIC_CARD_COUNT);
   });
 
   it('puts the whole loading row inside the weekly group while the columns fit the cap', async () => {

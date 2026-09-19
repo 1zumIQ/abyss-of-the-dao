@@ -3,7 +3,7 @@
   --desktop-filter-width: 24.5rem;
   --desktop-filter-gap: 1rem;
   --filter-panel-motion-duration: 180ms;
-  --filter-panel-motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --filter-panel-motion-easing: var(--ease-standard);
   --desktop-filter-rail: calc(var(--desktop-page-gutter) + var(--desktop-filter-width) + var(--desktop-filter-gap));
   --desktop-safe-content-width: calc(100vw - var(--desktop-filter-rail) - var(--desktop-filter-rail));
   --desktop-content-shift: calc((var(--desktop-filter-width) + var(--desktop-filter-gap)) / 2);
