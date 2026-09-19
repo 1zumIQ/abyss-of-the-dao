@@ -52,13 +52,20 @@ const items: PublicPackageListItemV1[] = [{
   },
 } as PublicPackageListItemV1];
 
-async function renderDirectory(sort: 'random' | 'downloads') {
+type CollectionState = Readonly<{ loading?: boolean; failed?: boolean }>;
+
+async function renderDirectory(
+  sort: 'random' | 'downloads' | 'latest',
+  collection: CollectionState = {},
+) {
   const view = render(
     <ConsumerPackageDirectory
       items={items}
       layout="gallery"
       sort={sort}
       onSortChange={() => undefined}
+      collectionLoading={collection.loading ?? false}
+      collectionFailed={collection.failed ?? false}
       title="目录内容"
       titleId="workshop-directory-title"
     />,
@@ -137,5 +144,68 @@ describe('consumer package directory branch selection', () => {
 
     expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
     expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+  });
+
+  it('keeps the skeleton while the random collection is still walking, even with the seed ready', async () => {
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 12 });
+    await renderDirectory('random', { loading: true });
+
+    // 稳定随机在完整集合上才是最终排列:续读会把新条目插到可见卡片之前,所以
+    // seed 就绪不足以揭示——这段等待与 seed 等待共用同一次揭示。
+    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+  });
+
+  it('reveals the random collection through the same animation once the walk completes', async () => {
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 12 });
+    const view = await renderDirectory('random', { loading: true });
+    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+
+    view.rerender(
+      <ConsumerPackageDirectory
+        items={items}
+        layout="gallery"
+        sort="random"
+        onSortChange={() => undefined}
+        title="目录内容"
+        titleId="workshop-directory-title"
+      />,
+    );
+    await flushPendingUpdates();
+
+    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+  });
+
+  it('reveals the random collection it has when the walk fails', async () => {
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 12 });
+    await renderDirectory('random', { failed: true });
+
+    // 失败不是加载态:随机对部分集合完全可用,揭示已读到的条目并保留下方的重试。
+    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.getByText('分支选择测试内容')).toBeVisible();
+  });
+
+  it('keeps the random gate while the download counts fail', async () => {
+    mockSeed(0x0bad_c0de);
+    mockCounts({ failed: true });
+    await renderDirectory('random', { loading: true });
+
+    // 随机排序不消费下载量计数:计数失败与集合是否到齐无关,不得旁路这道门控。
+    expect(screen.getByText('正在整理目录内容')).toBeInTheDocument();
+    expect(screen.getByText('分支选择测试内容')).not.toBeVisible();
+  });
+
+  it('reveals the latest order as soon as the seed is ready, collection or not', async () => {
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 12 });
+    await renderDirectory('latest', { loading: true });
+
+    // Registry 顺序只往末尾追加,首屏永不重排,不需要等集合到齐。
+    expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument();
+    expect(screen.getByText('分支选择测试内容')).toBeVisible();
   });
 });
