@@ -1,14 +1,38 @@
 ---
 feature: workshop-directory-random-final-order
-status: in-progress
+status: delivered
 updated: 2026-09-19
 branch: workshop-random-order-reveal
-commits: <base-sha>..<head-sha> # filled at delivery
+commits: 5194eccae..b472a2806
 ---
 
 # 随机排序的揭示等待完整目录（/workshop 加载后重排的根因修复）
 
 ## Report
+
+**What was built** — `/workshop`（与作者作品页共用同一目录组件）默认随机排序的揭示不再播出"注定被改写"的排列。随机序是稳定随机总序,已加载条目之间的相对顺序永不变,但**完整集合到齐之前不是最终排列**:续读到达的新条目会按分数插到可见卡片之前。揭示门控因此补上缺失的那块信号——`ConsumerPackageDirectory` 的等待现在由三部分构成:seed 未就绪、`sort === 'random' && collectionLoading`(新增)、下载量排名等待(不变);计数失败不旁路随机门控(随机不消费计数),续读失败则揭示已读到的部分集合(失败不是加载态,可操作的重试仍在页面下方的 `loadStatus`)。组件输入随之拆成 `collectionLoading` / `collectionFailed` 两个原始状态,下载量排序的阻断语义逐字不变;**wiki 画廊无需改动**,它的数据在水合时就是完整列表,揭示播出的必然是最终顺序。
+
+`useDirectoryCollection` 的完成态续读按「快照来源 + 起始页游标 + 查询范围」记入会话缓存(每个 registry 客户端一份的 `WeakMap`,与 pinned 会话同构):路由返回与筛选往返的重挂载首帧即得到完整集合,不闪骨架、不重播揭示,`latest` 的"返回后末尾追加一截"也随之消失。起始页游标进键是独立审查后的修正——壳陈旧时壳的第一页与快照的第一页是两个窗口,壳起步的续读不得挡住 registry 的权威页;重挂载复现同一页,命中不变。缓存只记忆成功结果(失败与重试必须真的重走),快照会话离开 `ready` 即失效,上限 16 是保留量的界(一条完整集合持有整份条目数组)。
+
+代价是明确的:冷访问的骨架窗口从"seed 就绪"延长到"快照就绪 + 续读完成"(续读是本地快照上的两页游标,网络长杆仍是快照本身);壳陈旧窗口内以壳起步的续读若先于 pinned 换页完成,会先播一次揭示再走一次,规范把它记为已接受残留。
+
+**Verification** —
+
+- `pnpm check:affected` → 30/30 tasks PASS(workshop 四个 tsconfig typecheck、`eslint --max-warnings=0`、`test:unit` 608 文件 / 5253 测试、`validate:module-boundaries`);提交 `b472a2806` 的 pre-commit 复跑同样 30/30。
+- `npx vitest run src/modules/registry src/modules/local-preview` → 154 文件 / 1695 测试 PASS(含新增 hook 用例与改写后的页面级用例)。
+- `pnpm validate:module-boundaries` → PASS(4068 production sources)。
+- 真浏览器(静态夹具,`PLAYWRIGHT_BASE_URL` 指向空地址以避免启动 dev server):`npx playwright test e2e/workshop-directory-reorder.spec.ts` → 4 passed(揭示/重排/骨架覆盖的浏览器路径无回归)。
+- 变异验证(每条只让对应用例失败):门控置 `false` → 3 个组件用例失败;缓存读取置 `null` → 重挂载用例失败;删掉失效清除 → 快照离开 ready 的用例失败;键里去掉起始页游标 → "不同第一页不得复用"用例失败。
+- 未验证:真实 Rust/Neon registry 上的端到端时间线(本地无可用快照);浏览器层未新增续读用例,理由见 S2.4。
+- 独立审查两轮:首轮 APPROVE(3 minor:缓存键的首帧盲区、上限取值缺依据、S2.4 夹具理由引错)+ 跟进复核 APPROVE(确认键修正正确充分、16 的取向成立、复杂度审计无新增冗余)。
+
+**Journey log** —
+
+1. 根因不在揭示机制而在**门控信号**:揭示原语早已与 wiki 共用,但 workshop 的"顺序未最终确定"只覆盖了 seed 与下载量排名;集合仍在增长这件事没人告诉它。顺着"谁在顺序确定前修改 items"排查,自然落在续读上。
+2. 页面级用例 "keeps filters and existing cards while completing the directory" 的旧前提正是本次要取消的行为(续读期间画出部分集合),改写为"未完成不绘制 + 控件可交互 + 完成后可排序";组件级补充失败路径用例,保证"部分集合仍可读"这条旧契约没有丢失。
+3. 缓存作用域踩坑:模块级 `Map` 让同 scope 的不同 registry(测试替身)互相穿透,一个无关用例因此变红;改为按 registry 客户端实例的 `WeakMap`(仓库既有 pinned 会话形状)后,会话作用域与测试隔离同时成立。
+4. 独立审查的第一轮指出键只看到(来源, 范围)会让壳起步的续读挡住快照页——"会话内一致性 vs 权威内容"的取舍被重新裁定为内容权威优先;游标只标识窗口起点(等量增删的巧合不保证同集合),这条残留与"壳先于换页完成"一起写进规范的残留窗口,不再继续加门控。
+5. 浏览器 e2e 不可得的边界:签名 registry 夹具的条目上限(30)低于页大小(60),游标链在夹具里根本不会出现;浏览器套件里的静态页直接以 props 挂载组件,加开关只会重证 prop 接线。同一条 `displayPending → DirectoryOrderReveal` 路径已由下载量阻断用例在浏览器里覆盖。
 
 ## [S1] Problem
 
@@ -66,7 +90,7 @@ wiki 画廊没有这个现象,原因不是揭示原语不同——`useRevealPhas
 
 ## Tasks
 
-- [ ] T1: `useDirectoryCollection` 完成态记忆(按 registry 会话的模块缓存 + 失效规则)+ hook 测试 — acceptance: 重挂载立即得到完整集合且不重走;状态离开 ready 后重走;失败不缓存 (covers: S2.2)
-- [ ] T2: 组件等待信号补全(prop 拆分为 loading/failed、`insertionPending` 接入门控、`countsFailed` 不旁路)+ 两个调用方跟随 + 组件测试 — acceptance: 随机默认在续读期间保持骨架、续读完成走揭示、失败揭示部分集合、latest 不受门控 (covers: S2.1, S2.3)
-- [ ] T3: 页面级集成用例改到新契约(续读期间不绘制第一页、控件可交互、完成后揭示完整集合)— acceptance: 原"续读期间保留既有卡片"用例被替换为新契约且通过 (covers: S2.4)
-- [ ] T4: 验证与独立审查 — acceptance: 聚焦单测/typecheck/lint/`validate:module-boundaries`/`check:affected` 全绿;独立审查含"新增复杂度是否合理"专项结论且无 critical finding (depends: T1, T2, T3)
+- [x] T1: `useDirectoryCollection` 完成态记忆(按 registry 会话的模块缓存 + 失效规则)+ hook 测试 — acceptance: 重挂载立即得到完整集合且不重走;状态离开 ready 后重走;失败不缓存 (covers: S2.2)
+- [x] T2: 组件等待信号补全(prop 拆分为 loading/failed、`insertionPending` 接入门控、`countsFailed` 不旁路)+ 两个调用方跟随 + 组件测试 — acceptance: 随机默认在续读期间保持骨架、续读完成走揭示、失败揭示部分集合、latest 不受门控 (covers: S2.1, S2.3)
+- [x] T3: 页面级集成用例改到新契约(续读期间不绘制第一页、控件可交互、完成后揭示完整集合)— acceptance: 原"续读期间保留既有卡片"用例被替换为新契约且通过 (covers: S2.4)
+- [x] T4: 验证与独立审查 — acceptance: 聚焦单测/typecheck/lint/`validate:module-boundaries`/`check:affected` 全绿;独立审查含"新增复杂度是否合理"专项结论且无 critical finding (depends: T1, T2, T3)
