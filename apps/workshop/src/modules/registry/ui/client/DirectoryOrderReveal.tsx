@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import { useRevealPhase, REVEAL_TIMINGS } from '@daoyuan/ui/reveal';
+import { REVEAL_STATE_CLASS, useRevealPhase, REVEAL_TIMINGS } from '@daoyuan/ui/reveal';
 
 import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
 
@@ -37,7 +37,7 @@ export function DirectoryOrderReveal({
 
   return (
     <div
-      className={`c-directory-order${phase === 'revealing' ? ' c-reveal-completing' : ''}`}
+      className={`c-directory-order${phase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
       style={REVEAL_TIMINGS}
     >
       <noscript>

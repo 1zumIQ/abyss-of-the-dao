@@ -18,7 +18,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
-import { REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
+import { REVEAL_STATE_CLASS, REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
@@ -273,7 +273,7 @@ function GalleryClientContent({
 
   return (
     <main
-      className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ' c-reveal-completing' : ''}`}
+      className={`l-app-shell c-gallery-page${isFilterPanelCollapsed ? ' is-filter-panel-collapsed' : ''}${revealPhase === 'revealing' ? ` ${REVEAL_STATE_CLASS}` : ''}`}
       style={REVEAL_TIMINGS}
     >
       <PageScrollProgress label="人物列表浏览进度" />

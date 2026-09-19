@@ -49,6 +49,12 @@ export const REVEAL_TIMINGS: RevealTimingStyle = Object.freeze({
 export type RevealPhase = 'pending' | 'revealing' | 'settled';
 
 /**
+ * 揭示窗口的状态类:两个 app 挂在各自的容器上(wiki 是页面根、workshop 是叠层容器),
+ * `reveal.css` 的同名规则消费它。改动这里就必须同步改那条规则。
+ */
+export const REVEAL_STATE_CLASS = 'c-reveal-completing';
+
+/**
  * 揭示相位机。等待信号可以再次变真(挂载后再次等待),那时回到 `pending`、就绪后再走
  * 一次同样的揭示;挂载时无需等待(纯客户端路由返回)直接 `settled`,不凭空播动画。
  *

@@ -4,7 +4,7 @@ export type SampleFrame = Readonly<{
   scrollY: number;
   /** 作用在瀑布流包装节点上的 WAAPI 动画(重排 FLIP 与入场淡入)。 */
   itemAnimations: number;
-  /** 作用在卡片根上的 CSS 动画(揭示的 c-pub-rise)。 */
+  /** 作用在卡片根上的 CSS 动画(揭示的 c-reveal-rise)。 */
   cardAnimations: number;
   /** Position of every mounted card, keyed by its view-transition name. */
   cards: readonly Readonly<{ key: string; x: number; y: number; width: number; height: number }>[];

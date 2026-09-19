@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { REVEAL_STATE_CLASS } from '@daoyuan/ui/reveal';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import {
   PORTRAIT_STORAGE_KEY,
@@ -767,12 +768,12 @@ describe('GalleryClient', () => {
 
     renderGallery();
 
-    // 揭示状态类就是 reveal.css 的契约(卡片错落上浮、进度线走满),窗口结束后移除。
+    // 揭示状态类是共享契约(reveal.css 的窗口规则消费它),窗口结束后移除。
     await waitFor(() => {
-      expect(screen.getByRole('main')).toHaveClass('c-reveal-completing');
+      expect(screen.getByRole('main')).toHaveClass(REVEAL_STATE_CLASS);
     });
     await waitFor(() => {
-      expect(screen.getByRole('main')).not.toHaveClass('c-reveal-completing');
+      expect(screen.getByRole('main')).not.toHaveClass(REVEAL_STATE_CLASS);
     }, { timeout: 2_000 });
   });
 
