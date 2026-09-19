@@ -23,8 +23,8 @@ Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-m
 - **最终数组**：候选集经过 `legacy`、`discovery` 或 `ranked` 策略后的唯一人物顺序。可见卡片和 modal 前后人物序列必须共用它。
 - **允许热榜首行**：`isFilteredView === false`。版本、立绘偏好和 modal 状态不参与判断。
 - **完整本周 Map**：`/api/v1/characters/applause/rankings/weekly` 的 v1/v2 版本联合经 Zod 解码、迁移和语义验证后发布的本周 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整本周 Map。
-- **resolved featured Top**：SSR 阶段由服务端针对当前版本给出的最终首行候选，状态为 `ready` 或 `unavailable`，随 `GalleryData.featuredTop` 携带。`ready` 时来源固定为 `previous`，包含 weekId 与最多 7 位人物：上一周读取成功且该版本任一人物有点赞才产生；上一周全零、历史读取不可用或单版本静态元数据异常时均为 `unavailable`，客户端不渲染首行，也不派生本周 Top N。历史 wire 中的 `current` 来源在 reader 层级迁移为 `unavailable`。
-- **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数；首行人数为 `min(列数, 7, 候选数)`，不是固定设备断点。
+- **resolved featured Top**：SSR 阶段由服务端针对当前版本给出的最终首行候选，状态为 `ready` 或 `unavailable`，随 `GalleryData.featuredTop` 携带。`ready` 时来源固定为 `previous`，包含 weekId 与最多 10 位人物：上一周读取成功且该版本任一人物有点赞才产生；上一周全零、历史读取不可用或单版本静态元数据异常时均为 `unavailable`，客户端不渲染首行，也不派生本周 Top N。历史 wire 中的 `current` 来源在 reader 层级迁移为 `unavailable`。
+- **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数；首行人数为 `min(列数, 10, 候选数)`，不是固定设备断点。
 - **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由实际渲染使用的 `--featured-row-padding-block-start` 与 `--featured-row-padding-block-end` 相加得到。
 
 ## 3. 状态模型
@@ -164,7 +164,7 @@ realmSortWeight 升序（低境界在前，未知最后）
 → characterId 升序
 ```
 
-本周 `ranked` 与服务端生成的每版本 Top 7 使用：
+本周 `ranked` 与服务端生成的每版本 Top 10 使用：
 
 ```text
 weekCount 降序
@@ -173,7 +173,7 @@ weekCount 降序
 → characterId 升序
 ```
 
-`ranked` 在它之前增加搜索相关性；`discovery` 尾部使用 document seed 的稳定随机总序。上一周按当前版本全员为零时结果为 `unavailable`，不渲染首行；上一周的零赞不是合法首行候选。三种模式都先把 resolved Top N 注入第 0 行，再按 ID 从各自尾部去重。
+`ranked` 在它之前增加搜索相关性；`discovery` 尾部使用 document seed 的稳定随机总序。上一周按当前版本全员为零时结果为 `unavailable`，不渲染首行；上一周的零赞不是合法首行候选，因此成组人数等于该版本上一周实际有点赞的人物数，不足 10 位时不补齐。三种模式都先把 resolved Top N 注入第 0 行，再按 ID 从各自尾部去重。
 
 ## 7. 周榜加载、失败与重试
 
@@ -196,11 +196,11 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 
 1. **seed pending（SSR/hydration）**：服务端不知道 document seed，只输出首行骨架，不输出随机人物尾部。
 2. **columns pending**：客户端已有 seed 后可以显示稳定随机尾部；网格尚未测得精确列数时继续显示响应式单行骨架。列数未知是 featured 骨架的唯一来源——SSR Top N 数据已随 RSC 就绪，但服务端无法预知视口列数，首行只能在列数测量后渲染。
-3. **measured**：网格报告实际列数，骨架数量、人物分行和 Top N 全部使用 `min(列数, 7)` 的同一上限。
+3. **measured**：网格报告实际列数，人物分行与周榜行全部使用同一个 `min(列数, 10)` 上限；列数测量完成后、周榜行渲染前，第 0 行按 `min(列数, 10)` 渲染同一个金色组框的占位（框 + 标签位骨架药丸 + 组内瓦片）以及列数减去该值张普通卡骨架，与替换它的真实周榜行同槽位同形状。
 
 传统模式的尾部顺序不依赖随机 seed，因此 SSR 可以在热榜骨架之后直接输出确定的传统排序人物；列数测量后只把 SSR Top N 从同一尾部抽出并注入第 0 行，不重排剩余人物。本周周榜只影响 `ranked` 尾部，不参与首行时序：周榜在途、失败或计数不完整都不延迟或取消首行。
 
-未测量骨架当前渲染 8 个 inert placeholder。CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。若未来 shell 最大列数超过 8，必须一起更新常量和 SSR 回归测试。
+首屏占位窗口只有一个数字（`ui/grid-window.ts` 的 `INITIAL_STATIC_CARD_COUNT`）：它同时是网格测量前的静态窗口、虚拟化阈值、整屏骨架（路由 `loading.tsx`）的瓦片数和网格未测列数行的 placeholder 数量。三者必须相等——骨架与替换它的首屏网格同形同高，替换不改变首屏高度；窗口与列数不必相等：占位数量决定单行占位铺到第几列，窗口大于可见列数时多出的占位被 CSS 裁切（常态、按设计），窗口小于可见列数时占位行只铺满左侧若干列、行高与行数不变；骨架与网格仍然同形，因为两者都渲染同一份窗口和同一个列模板。未测量行仍渲染单行 inert placeholder：CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。
 
 ### 8.2 测量同源
 
