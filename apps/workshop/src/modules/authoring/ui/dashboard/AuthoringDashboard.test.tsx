@@ -119,10 +119,13 @@ describe('AuthoringDashboard', () => {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [dashboardPackage({ stage })],
     })).toBe(true);
-    expect(authoringDashboardRefreshInterval({
+    const interval = authoringDashboardRefreshInterval({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [dashboardPackage({ stage })],
-    })).toBe(5_000);
+    });
+    // Each poll reloads every Draft and pending Submission payload; the cadence
+    // is pinned so a future edit cannot silently reintroduce a 5-second reload.
+    expect(interval).toBe(30_000);
     const stable = {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [dashboardPackage({ stage: 'draft' })],

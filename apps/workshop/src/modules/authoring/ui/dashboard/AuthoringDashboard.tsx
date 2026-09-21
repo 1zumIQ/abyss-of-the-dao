@@ -46,6 +46,14 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
   'publishing',
 ]);
 
+/**
+ * Transient stages are observed through the full dashboard read model, which
+ * reloads every draft and pending Submission payload. Validation, review
+ * handoff, and publication each take tens of seconds, so a 5-second cadence
+ * re-fetched megabytes per stage transition without observing anything new.
+ */
+const TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS = 30_000;
+
 export function hasTransientDashboardStage(
   dashboard: WorkshopAuthoringDashboardV1,
 ): boolean {
@@ -55,7 +63,9 @@ export function hasTransientDashboardStage(
 export function authoringDashboardRefreshInterval(
   dashboard: WorkshopAuthoringDashboardV1 | undefined,
 ): number {
-  return dashboard && hasTransientDashboardStage(dashboard) ? 5_000 : 0;
+  return dashboard && hasTransientDashboardStage(dashboard)
+    ? TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS
+    : 0;
 }
 
 export interface AuthoringDashboardProps {
