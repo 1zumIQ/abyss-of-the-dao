@@ -3,7 +3,7 @@ feature: workshop-database-egress-reduction
 status: delivered
 updated: 2026-09-21
 branch: dev-cf
-commits: 239ea37a1..e0a042f8e
+commits: 239ea37a1..330b5eac6
 ---
 
 # Workshop 数据库出网流量削减（Neon 网络传输）
@@ -16,23 +16,38 @@ workshop 语句合计 ≈1.9 GB，而该窗口事务量已超过 10 天总量）
 两个高开销路径承担」的结论**已推翻并更正**。本轮改动仍是真实的效率修复（单次 796 kB → 161 B），
 但节省的是 GB 的一小部分，而不是 57 GB 的一大块。
 
-**What was built** — 本轮交付第 1、2、4 项，全部在读取路径上，未改 schema、migration 或数据。
+**What was built** — 本轮交付第 2、4 项，全部在读取路径上，未改 schema、migration 或数据。
+第 1 项（catalog 端口的 transaction 作用域 memo）已在交付后撤回，理由与证据见 S8。
 
 编辑器读取路径不再整份解码验证快照：`validationSnapshotCoreSelection` 用 JSON 路径投影
 `baseRelease`/`catalogHash`/`packageId`/`packageType` 四个标量，四条身份断言与改动前逐字一致。
 生产库实测单次传输从最坏 1,845 kB / 均值 796 kB 降到 **185 B / 161 B**。
 
-validation catalog 端口把冻结结果按事务对象记入 `WeakMap`，同一端口实例 + 同一事务内
-`readCurrent` 至多重建一次，失败不缓存；端口契约写明该保证不得跨事务，因为 `catalogHash`
-是校验与评审判断「目录已变更」的信号。
+validation catalog 端口在本轮曾把冻结结果按事务对象记入 `WeakMap`（同一端口实例 + 同一事务内
+`readCurrent` 至多重建成一次，失败不缓存）；该 memo 已在交付后撤回——它在生产路径上没有消费者，
+且引入了一条未写进契约的「同事务内写目录后再读」语义。端口现在回到「每次调用各自重建」，
+去重责任留在调用点，见 S8。
 
 dashboard 瞬态轮询由 5 秒改为具名常量 30 秒（每次轮询都会重载全部草稿与待审 submission 信封）。
 
-**Verification** — `pnpm check`（typecheck、lint、unit、resolver-wasm、workflow、module-boundaries）PASS；
-`pnpm validate:module-boundaries` PASS（4068 源）；受影响范围 vitest 20 文件 / 198 用例 PASS，
-其中集成测试断言语义为「编辑器请求内对快照信封列的 4 处引用全部是 JSON 路径投影」，
-`canonical.test.ts` 9 例覆盖首版信封的空值与缺键同判定、缺 version、多余字段、非 UUID、
-异族 packageId、未知 packageType、坏 hash 与非字符串 hash。A/B 字节计量在生产库只读执行。
+**S9 追加（信封身份投影收敛）** — 复审发现「只读身份标量却整包解码」的路径实际有 4 条（编辑器、
+run-status 读模型、提交版本投影、可复用候选扫描），其中 run-status 每 1.5–6 s 被轮询一次、候选扫描每次
+prepare 最多解码 32 个信封。本轮把 S2.2 的 4 字段投影升级为**从信封 schema 派生的唯一一份身份投影**
+（9 个标量、统一 `#>` 以保住 `revision` 是 number），四条路径改用它，并保留各自原有的关系型断言——
+编辑器路径因此恢复了「信封内副本 == 自己的行」这条链。**轮询节拍未改**：单次轮询字节从约 2.15 MB
+（目录重建 1,377 kB + 信封 777 kB）降到约 1.38 MB，剩余部分几乎全是目录重建（见 S4/S8 未闭合项）。
+评审读路径**不投影**：其读模型契约携带完整快照，且 `read-operations.ts` 会消费 `trustedCatalog`。
+验收守卫改为与表限定名无关、不锚定计数，并有单元用例证明它会拦下裸列读与别名裸列读。
+
+**Verification** — 本轮（S9）实测命令与结果：`pnpm --filter @daoyuan/workshop lint` PASS（eslint
+src tooling，`--max-warnings=0`）；`pnpm typecheck`（app / cloudflare / test / workers-test 四个 tsconfig）
+PASS；`pnpm validate:module-boundaries` PASS（4068 源）；`tooling/verification` 包 118 用例 + 其 lint/typecheck
+PASS；受影响范围 vitest（`validation`/`authoring`/`review`/`api`/`tooling/testing`）146 文件 / 1156 用例 PASS；
+三个 PGlite 集成套件（真 Postgres）全绿——编辑器读模型 9、validation 持久化 21、review 持久化 13；
+提交期 `pnpm check:affected` 跑完整 workshop 单测 610 文件 / 5268 用例 PASS。守卫的非恒真性由
+`tooling/testing/query-log.test.ts` 6 例（裸列读、别名裸列读、混合、空日志）与一次真实失败证明。
+上一轮（S2.2/S8）的 `pnpm check`、`validate:module-boundaries` 与 20 文件 / 198 用例结论仍然成立。
+未验证：生产库上的前后字节对比（本轮改动尚未部署，见 S7）。
 
 **Journey log**
 
@@ -40,12 +55,20 @@ dashboard 瞬态轮询由 5 秒改为具名常量 30 秒（每次轮询都会重
   以及把「每请求 ≤1 次目录重建」写成已交付。三者都已修复，复审确认关闭且无新增 critical。
 - 审查建议「用快照表自身的 package_id 列恢复断言」不成立——该表没有这两列，字段只在信封里；
   正确做法是把它们一并纳入投影，从而做到断言逐字不变。
-- 恒真守卫是实测发现的：新断言先因把草稿信封算进来而失败，再因期望值写错而失败，
-  两次失败证明它确实会拦下「丢失 JSON 路径」的回归。
-- 端口级 memo 无法消除 `service.ts` 单次提交里的跨事务重复读取（每个事务各自建连接），
-  已在 S4 记录为后续工作，不列入本轮达标指标。
+- 恒真守卫是实测发现的：新断言先因把草稿信封算进来而失败，再因期望值写错而失败，两次失败证明它确实
+  会拦下「丢失 JSON 路径」的回归。这条经验在 S9 决定重写守卫时直接复用。
+- 端口级 memo 两次被否定：先是跨事务无效（每次身份读各自建事务，缓存跨不过去），交付后又发现同事务内
+  也没有消费者（7 处 `readCurrent` 调用点每处至多读一次）。撤回是行为中性的：生产路径上缓存从未命中。
 - 目录重建的历史次数估算（顺序扫描行数 ÷ 行数）偏高，经字节预算闭合校验作废；
   两分支对照（Preview 10 MB / 612 行却产生更多读取与事务）才是根因的关键证据。
+- S9 的教训是「按机制找，而不是按已知路径找」：只有把「整包解码却只用标量」当作一类缺陷去枚举，
+  才会发现被轮询的 run-status 路径和 32 次候选扫描；反向的误判也来自同一处——评审读路径看起来只做
+  血缘断言，实际其读模型契约携带完整快照且被 `read-operations.ts` 消费，投影它会被 typecheck 拦住。
+  判据是「读完是否还需要正文」，不是「断言了几段」。
+- 旧守卫的失效机制是实测出来的：Drizzle 在没有 join 的语句里省略表限定名、别名表也按别名渲染，
+  所以锚定 `"表"."列"` 且固定计数的写法会漏过整列读；守卫应锚定「列名 + 紧随的 JSON 路径」。
+  同时投影的代价在既有集成用例上显形：读模型过去借整包解码拒绝「外层合法、嵌套非法」的行，
+  投影后该拒绝移到 claim 阶段，用例被改写为边界断言（读模型接受 + claim 拒绝）并记录在 S9。
 
 ## 排查报告
 
@@ -104,9 +127,11 @@ Storage 395.3 MB、History 16.83 MB。
 1. **`readCurrent()` 每次调用都从零重建整份 trusted catalog，且没有任何缓存。**
    `validation/server/catalog.ts` 的端口直接 `freezeCatalog(await load(transaction))`，
    `resolution/server/drizzle-trusted-package-catalog.ts` 的 `readCatalogRows` 是 5 条无界全表读
-   （`limit` 只到 10 万–25 万行）。调用点共 8 处：`editor-query.ts`（`loadEditorContext`）、
-   `validation/server/service.ts`（一次校验运行内最多 4 次身份读取）、`run-read.ts`、
-   `review/read-operations.ts`、`review/decision-operation.ts`、`resolution-preview-runtime.ts`。
+   （`limit` 只到 10 万–25 万行）。`.readCurrent(` 调用点共 7 处：`editor-query.ts`（`loadEditorContext`）、
+   `validation/server/service.ts`（prepare、promote 与一次校验运行内最多 4 次身份读取）、`run-read.ts`、
+   `review/read-operations.ts`、`review/decision-operation.ts`。
+   （更正：早前把 `resolution-preview-runtime.ts` 也列为调用点有误——它直接调用
+   `createPublishedWorkshopTrustedCatalogLoader`，不经过该端口，因此端口级缓存对它无效。）
 
 2. **编辑器上下文为了读几个标量字段而整包解码 774 kB 快照。**
    `authoring/server/editor-query.ts` 的 `loadEditorEvidence` 选中 `workshopValidationSnapshots.contentEnvelope`
@@ -122,7 +147,10 @@ Storage 395.3 MB、History 16.83 MB。
 
 5. **Dashboard 在瞬态阶段每 5 秒轮询整套读模型。** `AuthoringDashboard.tsx` 在
    `validating / approved / publishing` 阶段返回 5,000 ms，而每次轮询都重跑
-   `readMaterializedAuthoringDrafts`（全部草稿信封 + 切片）与 `loadEditorContext`（含目录重建）。
+   `readMaterializedAuthoringDrafts`（全部草稿信封 + 切片）以及待审 submission 的信封。
+   （更正：该读模型**不含** `loadEditorContext`，也不读 trusted catalog——`readAuthoringDashboard`
+   只经 `dashboard-query.ts` 的包/工作流/提交联结与草稿物化，所以这项节拍的收益只覆盖
+   草稿与 submission 信封，不含目录重建。）
 
 ### 结论
 
@@ -180,6 +208,25 @@ Workshop 在用户请求路径上反复整块读取大 JSONB 信封与整份目�
 - 目录重建的 5 条查询本身保持无界语义与既有完整性校验（它们同时是完整性证明），只消除重复执行。
 - 失败不缓存：`load` 抛错时不得写入 memo，否则一次瞬时故障会在整个事务内被固化成失败。
 
+**修正（2026-09-21，交付后独立审查）：本节设计已撤回，端口不实现 memo。**
+
+- 依据：全部 `.readCurrent(` 生产调用点共 7 处，每处在同一事务内至多读一次——`service.ts:341/371`
+  由本地 `catalog ??=` 保证只跑一次，其余 5 处（`run-read.ts`、review 的 `getSubmission` 与
+  approve 决策、`editor-query.ts`）都是单读；`service.ts:139` 的 4 次身份读取各自
+  `runTransaction` 新建事务对象，memo 跨不过去。因此缓存命中次数在生产上恒为 0：
+  它既不能减少本轮已记录的真实重复读（跨事务），也没有把任何一次的字节降下来。
+  `editor-query.ts` 每次现造端口这一点，让「先落地不变量、以后再接线」的后半段也不会自然发生。
+- 代价：端口用在写路径（review 决策、validation prepare/promote），这些事务是 READ COMMITTED
+  （只有身份读路径显式 `repeatable read`），所以「同事务内写目录 → 再读目录」会静默读到写前快照；
+  这是为 0 收益新增的隐性语义。键还是未校验的裸对象，长生命周期对象传进来会退化成进程级缓存。
+- 结果：`catalog.ts` 恢复为「每次调用各自重建」，端口契约只保留事实描述与调用方指引
+  （需要同一目录多次时读一次并把冻结结果传下去），不再承诺缓存；`catalog.test.ts` 改为覆盖
+  端口真正的契约（冻结 + 深冻结、provider 失败映射为 `CATALOG_SNAPSHOT_FAILED`、
+  非法目录同样映射、`WorkshopValidationError` 原样透传）。
+- 仍未闭合：`service.ts` 单次 attempt 内 3–4 次跨事务身份读取（每次 1,410 kB）依旧存在，
+  仍是该路径上最大的一笔；它的正解是在一次 attempt 内把冻结目录传下去，而不是缓存，
+  见 S4 后续工作。
+
 ### S2.2 编辑器上下文不再整包解码快照
 
 `loadEditorContext` 需要快照的血缘字段，但不需要 774 kB 的正文。设计：
@@ -199,12 +246,16 @@ Workshop 在用户请求路径上反复整块读取大 JSONB 信封与整份目�
   schema 与哈希；改为投影后，编辑器路径不再做这两项读取时校验，改为断言
   投影返回的 `baseRelease` / `catalogHash` / `packageId` / `packageType` 与原实现同样参与断言，
   因此这四项断言的**语义完全等价**（区别只是信封字段改为经 JSON 路径取回）。真正被移除的是
-  整份信封的三项读取时校验：schema 解析、`snapshotHash`/`payloadBytes` 与字节的一致性、
-  以及「内嵌 trustedCatalog 的哈希 == catalogHash」。
+  整份信封的四类读取时校验：schema 解析、`snapshotHash`/`payloadBytes` 与字节的一致性、
+  「内嵌 trustedCatalog 的哈希 == catalogHash」，以及 `decodeValidationSnapshotWithLineage` 做的
+  **信封内副本与快照行标量列的等值校验**（`data.{packageRecordId, workItemId, draftId, revision,
+  sourceDraftHash}`）。最后一类在 S2.2 交付时只剩「快照行列 ↔ 草稿/运行列」这一段比较（对编辑器判定
+  「这份快照属不属于该草稿与修订」足够）；S9 把身份投影扩到这 5 个标量后，这条链已恢复且零额外字节，
+  编辑器路径现在重新断言「信封内副本 == 自己的行」。
   **残留风险**：信封哈希与 schema 只由写入路径保证——`workshop_validation_snapshots` 的 check 约束
   仅校验 `snapshot_hash` 是 64 位十六进制形态与信封外壳形状，并不把哈希绑定到字节；因此绕过应用
-  直接改写数据库行时，编辑器路径不再即时发现。真正消费快照内容的路径（校验执行、发布、评审）
-  仍走完整解码，仍会拒绝这类行。
+  直接改写数据库行时，编辑器路径不再即时发现。真正消费快照内容的路径（校验执行、提交候选/发布、
+  评审决策）仍走完整解码或实时目录校验，仍会拒绝这类行。
 
 ### S2.3 findings 分页从报告信封派生
 
@@ -253,24 +304,29 @@ Workshop 在用户请求路径上反复整块读取大 JSONB 信封与整份目�
 - 不改变校验规则、评审决策语义与完整性断言强度；不为了省流量放宽任何校验。
 - 不在本方案中迁移到 Neon 更高档位、开启 Hyperdrive query cache、或改动 Cloudflare/Vercel 部署拓扑
   （Hyperdrive query cache 与秒级 fresh-read 语义冲突，如需评估另立规格）。
+- 不消除 run-status 每次轮询的目录重建（1,377 kB）：该读模型用实时 `catalogHash` 判定
+  `staleReasons`/`canSubmit`，不能省略，也无法由端口 memo 合并（每次轮询是独立事务），见 S4/S8。
+- 不为其他大列（草稿信封、发布 input/build 信封、切片）引入投影：那需要新的读模型形状，超出本轮。
+- 不合并测试内其余既有 `inLoggedTransaction` 本地助手（S9 只把本轮用到的三处接到共享实现上）。
+- 不改评审读模型契约里 `validationSnapshot` 携带完整快照这一现状：它属于评审侧读模型的形状问题，与出网字节无关。
 
 ## [S4] 目标与非目标指标
 
-本轮交付范围经用户确认为**第 1、2、4 项**（目录重建去重、编辑器上下文投影、瞬态轮询节拍），
-findings 分页与草稿物化去重不在本轮。
+本轮交付范围经用户确认为本清单，findings 分页与草稿物化去重不在本轮。
+其中第 1 项（目录重建去重）已撤回，等价于本轮不交付任何目录重建侧的字节下降，见 S8。
 
 主指标是**每次用户动作的应用侧出网字节**，而不是绝对 GB（绝对归因受 Neon 监控与项目级统计影响，见 App.3）：
 
-- 目录重建：**同一端口实例 + 同一事务**内 `readCurrent` 至多执行一次目录重建。
-  说明：本轮先落地端口级不变量；审计发现需要多次相同目录的 4 次读取
-  （`validation/server/service.ts` 的身份读取）各自运行在**独立事务**中，端口级 memo 无法跨事务合并，
-  因此该路径的字节下降尚未发生——它需要把冻结目录在同一事务内传递，属后续工作。
+- 目录重建：**本轮未交付任何下降**（端口级 memo 已撤回，见 S8）。审计确认需要多次相同目录的 4 次读取
+  （`validation/server/service.ts` 的身份读取）各自运行在**独立事务**中，任何以事务为键的缓存都合并不了，
+  该路径的字节下降需要把冻结目录在同一事务内传递，属后续工作。
 - 编辑器打开：不再传输 `workshop_validation_snapshots.content_envelope`（774 kB/次 → 约 1 kB）。
 - 瞬态轮询：dashboard 在 `validating / approved / publishing` 阶段的轮询次数按节拍比例下降
   （5 秒 → 30 秒即约 6 倍），阶段跃迁仍能被观察到。
 - **本轮不宣称任何整体 GB 降幅**：实测应用侧只占项目级流量的约 1–3%，在取得 Neon 分支级
   `data_transfer_bytes` 之前无法验证总量变化。达标指标限定为**单次调用的字节成本**：
-  编辑器/findings 路径的信封列引用数（4 处、全部为 JSON 路径投影，改前为整列传输 796 kB）。
+  信封身份投影的 5 条读取路径（S9）中，每一处 `content_envelope` 引用都是 JSON 路径投影
+  （改前为整列传输 796 kB；S2.2 交付时只有编辑器一条路径被覆盖）。
 - 目录重建次数与瞬态轮询间隔**均不列入达标指标**：前者跨事务重复尚未消除；后者实测三段瞬态
   合计仅占 57 GB 的约 1%（校验中位 4 秒、发布中位 121 秒），属卫生性修复。
 - 非目标：不在本方案内解释或削减 Neon 监控 agent / 内部维护产生的那部分流量；
@@ -383,14 +439,17 @@ Neon API 分支级 `data_transfer_bytes` 的情况下定量确认。
 | 改动后：投影 4 个标量（`baseRelease`/`catalogHash`/`packageId`/`packageType`） | **185 B** | **161 B** |
 
 即编辑器每次打开该快照的传输量下降约 **99.99%**；且该查询在编辑器请求内只执行一次。
-集成测试断言语义为：编辑器请求内对信封列的**每一处引用**都是 JSON 路径投影
-（4 处引用、4 处带 `#>`），不存在整列选择。
+集成测试当时的断言语义为：编辑器请求内对信封列的**每一处引用**都是 JSON 路径投影（当时是 4 处引用、
+4 处带 `#>`）。**该断言形状已被 S9 取代**（9 个标量、改为与限定名无关且不锚定计数的共享守卫），
+上面的生产字节数仍是这一段投影的实测值。
 
 投影逻辑另有 9 个直接单元用例覆盖：首版信封的 `baseRelease: null` 与缺键在投影后同为 SQL NULL、
 必须同判定；缺 version、多余字段、非 UUID、异族 packageId、未知 packageType、坏 catalogHash 全部拒绝。
+（S9 扩到 9 个字段后为 13 例，见 S9。）
 
-目录重建去重由 `catalog.test.ts` 的 5 个用例证明：同一 transaction 只读一次、并发合并、
-不同 transaction 各自读取、失败不缓存、非对象事务保守不缓存。
+目录重建侧本轮无验收项：端口级 memo 已撤回（见 S8），`catalog.test.ts` 现在 4 个用例覆盖端口
+真正的契约——冻结与深冻结、provider 失败映射为 `CATALOG_SNAPSHOT_FAILED`、非法目录同样映射、
+`WorkshopValidationError` 原样透传。
 
 瞬态轮询由 5 秒降为 30 秒（`TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS`），
 同一发布流程内的轮询次数按比例降为约 1/6。
@@ -402,16 +461,101 @@ Neon API 分支级 `data_transfer_bytes` 的情况下定量确认。
   「快照信封读取次数」「瞬态轮询次数」三个计数复查。
 - 归因总量仍受 Neon 监控 agent 与项目级统计影响（见 App.3 / S5），本轮不改变该结论。
 
+## [S8] 撤回记录：validation catalog 端口 memo（2026-09-21）
+
+交付后复核的结论是：**该 memo 在生产路径上零消费者，已删除；端口恢复为每次调用各自重建。**
+
+判定依据（可复核）：
+
+- `.readCurrent(` 生产调用点共 7 处，每处在同一事务内至多读一次：
+  `validation/server/service.ts` 的 prepare（`catalog ??=` 本地去重）、promote、4 次身份读取
+  （各自独立事务）、`run-read.ts`、`review/read-operations.ts` 的 `getSubmission`、
+  `review/decision-operation.ts` 的 approve、`editor-query.ts` 的编辑器上下文。
+- `editor-query.ts` 每次现造端口（`validationCatalog(options)` 在路由不传 options 时新建），
+  `resolution-preview-runtime.ts` 更是直接用 `createPublishedWorkshopTrustedCatalogLoader`，
+  连端口都不经过。因此缓存命中次数恒为 0。
+- 结论：它不减少任何一次读取，却新增两条隐性语义——写路径是 READ COMMITTED，
+  「同事务内写目录 → 再读目录」会读到写前快照；键是未校验对象，长生命周期对象传入即退化为进程级缓存。
+- 删除是行为中性的：既然每处在同一事务内至多读一次，移除缓存不改变任何一次调用。
+
+保留的部分与替代指引：端口契约仍描述事实（每次调用重建）并写明去重责任在调用方——
+需要同一目录多次时读一次、把冻结结果传下去。`catalog.test.ts` 由 5 个 memo 用例改为 4 个契约用例
+（冻结与深冻结、provider 失败 → `CATALOG_SNAPSHOT_FAILED`、非法目录同样映射、类型化错误原样透传）。
+那个 1,410 kB 的真实重复读（单次 attempt 内 3–4 次跨事务身份读取）**不在**本 memo 能覆盖的范围，
+仍待 S4 记录的后续工作解决。
+
+## [S9] 信封身份投影：单一定义，全线血缘读取路径（2026-09-21 追加）
+
+S2.2 只覆盖了编辑器路径，但「只读信封身份标量、读完不再需要正文」的路径实际有 4 条。其中
+`drizzle-run-read.ts` 服务的正是**被轮询的 run-status 端点**（编辑器在 run 处于 `queued`/`running`
+期间以 1.5 s→6 s 退避轮询），所以同一份 777 kB 信封每次轮询都在传输；
+`findReusableValidationSnapshotCandidate` 更按 `WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE`
+（32）逐个候选整包解码，最坏 32 × 777 kB。
+
+设计：
+
+- **把 S2.2 的 4 字段投影升级为唯一的一份信封身份投影**，字段集合从
+  `validationSnapshotDataSchemaV1Base` 派生：`.pick({ ...9 个身份字段 })`，即 base schema 的 9 个标量
+  （等同 `omit({ draft, assetSources, trustedCatalog })`，但用 pick 可保证将来新增的大字段不会自动
+  进入投影；代价是将来新增的**标量**身份字段也需显式加入 pick 列表，这属于应当显式审阅的改动）。V1/V2 共用同一份字段定义且 `data` 都是扁平结构，
+  字段名与 JSON 路径叶子一一对应，因此 schema、SQL 路径与解码由同一键集合生成——不存在第二处
+  手写清单，也不会与信封布局漂移。
+- **统一用 `#>`**（jsonb 语义，按 JSON 类型还原）：`revision` 必须保持 number——用 `#>>` 会把它
+  变成字符串并被 `z.number()` 拒绝；字符串字段行为不变。
+- 一个 `decodeValidationSnapshotIdentity(row)`，沿用既有 `SNAPSHOT_LINEAGE_MISMATCH` 错误码，
+  不新增错误分类，也不新增 schema 版本。
+- 消费方（4 条，只做血缘/身份断言）：
+  1. 编辑器上下文（S2.2 交付；S9 起额外恢复「信封内副本 == 自己的行」那 5 条比较，见 S2.2 修正）；
+  2. `drizzle-run-read.ts` 的运行读模型（run-status 端点 + 8 处内部读模型调用）——本轮主目标；
+  3. `projectSubmittedVersion`（只取 `catalogHash`）；
+  4. `findReusableValidationSnapshotCandidate`（候选循环，只取 `catalogHash`）。
+- **评审读路径不投影（实施期纠正）**：`ReviewSubmissionRead.validationSnapshot` 是完整快照的契约字段，
+  `review/server/read-operations.ts` 会读它的 `trustedCatalog.data`，因此 `drizzle-read-persistence.ts`
+  与 `drizzle-submission-lineage.ts` 保持整包解码。判据是「读完之后是否还需要正文」，而不是「断言了几段」。
+- **不削弱任何关系型断言**：上述每条路径原有的「信封内副本 == 该行标量列」以及
+  「信封 ↔ 草稿/运行/报告」比较全部保留，只是改为比较投影值。被移除的仍限于 S2.2 已记录的
+  读取时信封自洽校验（schema 解析、`snapshotHash`/`payloadBytes` 与字节的一致性、内嵌
+  trustedCatalog 的哈希、整份 `decodeValidationSnapshotWithLineage`）。
+- **消费正文的路径保持整包解码**：规则执行（`claimRun`）、提交候选与发布（`decodeSnapshotRow` 的
+  两个调用点）、Workflow 派发。
+- **轮询节拍不变**（1.5 s → 6 s）：本轮以单次字节下降换收益，不用延迟换字节。
+- 验收守卫改为**与限定名无关、也不锚定计数**：只看「触及 `workshop_validation_snapshots` 的语句」里
+  每一处 `"content_envelope"` 是否紧跟 `#>`，且至少出现一次。Drizzle 在没有 join 的语句里会省略表限定名
+  （实测为 `select "content_envelope" from "workshop_validation_snapshots"`），别名表同样省略限定名，
+  所以旧写法（锚定 `"workshop_validation_snapshots"."content_envelope"` 并固定数 4 处）实测会漏过这两种
+  整列读。守卫自身有单元用例，证明它会拦下裸列读、别名裸列读与「根本没读快照」三件事。
+- **不适用守卫的路径**：同一事务里既读正文又做血缘断言的请求（提交候选加载、评审读路径）不能被该守卫
+  覆盖，因为其中的整包读取是必要的；守卫只用在纯血缘请求上。守卫的粒度是**算子级**而非路径级：它拦的是
+  「没有 JSON 路径」，而不是「路径取得太粗」（`#> '{data,draft}'` 这类粗投影仍会通过），也不区分该列只是
+  被服务端谓词消费（那种情况会被误报）。
+
+**契约变化（显式记录，实施期由既有集成用例发现）**：run 读模型（`decodePersistedValidationRun`）过去借
+整包解码顺带拒绝「外层格式合法、嵌套语义非法」的快照行。投影后它只读身份标量，因此这类行现在**能被读出
+并展示**，也可能被候选复用接受；但永远无法执行——`claimRun` 仍整包解码，会在规则执行前以
+`VALIDATION_INFRASTRUCTURE_FAILED` 拒绝它。既有集成用例已从「读模型拒绝」改写为在这条边界上重新断言
+（`drizzle-persistence.integration.test.ts`：读模型接受该行 + claim 拒绝），因此该保证仍有测试覆盖，
+只是位置从读取移到了执行。同一类容忍度变化还有两处：复用候选被接受的坏行会在 claim 阶段失败，而不再像
+以前那样在扫描时被跳过并新建一次运行；`projectSubmittedVersion` 在其唯一调用点（`beginSubmission` 的
+replay 分支）不再**因为这个原因**拒绝这类行的重放（是否最终成功仍取决于工作流状态与草稿冻结）。三处都无法经写入路径触达
+（`claimRun`/`finalizeRun` 仍整包解码）。
+
+**残留风险**：与 S2.2 相同——信封哈希、schema 与 trustedCatalog 绑定仅由写入路径保证；绕过应用直接
+改写数据库行的身份字段时，上述 4 条读取路径不再即时发现。规则执行、提交、发布与评审决策仍走完整
+解码或实时目录校验（`decision-operation.ts` 的 approve 会重读并校验实时目录）。
+
 ## Tasks
 
-本轮范围：第 1、2、4 项。前置的 `findings` 分页（原 T3）、草稿物化去重（原 T4）与
-dashboard 读模型瘦身不在本轮，已在 S3/S4 记录为非目标。
+本轮范围：第 2、4 项；第 1 项已撤回（见 S8），另加 S9 追加的信封身份投影全线收敛。前置的
+`findings` 分页（原 T3）、草稿物化去重（原 T4）与 dashboard 读模型瘦身不在本轮，已在 S3/S4 记录为非目标。
 
-- [x] T1: 在 validation catalog 端口内实现 transaction 作用域 memo — acceptance: 同一 transaction 上重复 `readCurrent` 只触发一次 5 条目录查询；不同 transaction 各自重新读取；`load` 抛错不进入缓存 (covers: S2.1)
-- [x] T2: `loadEditorContext` 改为 SQL 侧投影快照标量 — acceptance: 编辑器读取路径的查询不再选择 `content_envelope` 整列，`baseRelease` / `catalogHash` 仍参与既有断言；快照非法时按现有自愈语义返回只读权限而不抛穿 (covers: S2.2; depends: T1)
+- [x] T1: 在 validation catalog 端口内实现 transaction 作用域 memo — **已撤回**：落地后经独立审查判定为零消费者抽象，且引入未记录的「同事务内写目录后再读」语义；`catalog.ts` 恢复为每次调用各自重建，去重责任留在调用点。理由与证据见 S2.1 修正与 S8 (covers: S2.1)
+- [x] T2: `loadEditorContext` 改为 SQL 侧投影快照标量 — acceptance: 编辑器读取路径的查询不再选择 `content_envelope` 整列，`baseRelease` / `catalogHash` 仍参与既有断言；快照非法时按现有自愈语义返回只读权限而不抛穿 (covers: S2.2)
 - [x] T4: 把 dashboard 瞬态轮询间隔收敛为具名常量并调整节拍 — acceptance: 该常量与 `hasTransientDashboardStage` 同模块导出、被测试覆盖；`validating / approved / publishing` 阶段返回新的间隔值，非瞬态仍返回 0 (covers: S2.7)
-- [x] T6: 复测与验收 — acceptance: 记录编辑器路径的信封引用数（4 处且全部为 JSON 路径投影）、同一端口+事务内的目录重建次数（≤1）、瞬态轮询间隔（30 s）；并用 S5 的闭合模型给出结论与残留差距（见 S6/S7） (covers: S2.6, S4; depends: T1, T2, T4)
+- [x] T6: 复测与验收 — acceptance: 记录编辑器路径的信封引用数（4 处且全部为 JSON 路径投影）、瞬态轮询间隔（30 s）；并用 S5 的闭合模型给出结论与残留差距（见 S6/S7）。目录重建计数一项目前无达标口径（T1 已撤回）(covers: S2.6, S4; depends: T2, T4)
 - [x] T7: 全量校验与独立审查 — acceptance: `pnpm check`、`pnpm validate:module-boundaries` 与相关 Workshop 测试通过；独立审查对规格符合性、正确性、代码库一致性无 critical finding，且**专门审查新增复杂度是否合理、是否存在功能重叠的冗余实现** (covers: S2.6; depends: T1, T2, T4)
+- [x] T8: 把 S2.2 的 4 字段投影升级为从 `validationSnapshotDataSchemaV1Base` 派生的 9 字段身份投影（单一定义、单一解码、统一 `#>`） — acceptance: 身份字段清单只有一处且由 schema 派生，`draft`/`assetSources`/`trustedCatalog` 不在投影内；缺键或类型不符解码为 `SNAPSHOT_LINEAGE_MISMATCH` (covers: S9)
+- [x] T9: 4 条血缘读取路径改用该投影，并保留各自原有的关系型断言 — acceptance: 四处查询都不再选择 `content_envelope` 整列，且 run-status 读模型的信封↔行与报告血缘比较、提交版本投影与候选循环的 `catalogHash` 比较逐条保留；评审读路径按 S9 明确保持整包解码 (covers: S9; depends: T8)
+- [x] T10: 验收守卫与节拍复核 — acceptance: 编辑器 shell 与运行读模型的查询日志守卫断言「触及快照表的语句里每一处 `content_envelope` 引用都带 JSON 路径」；守卫自身有单元用例证明裸列读、别名裸列读与空日志都会被拦下；瞬态轮询间隔仍为 30 s (covers: S9; depends: T8, T9)
 
 ## Appendix — 测量方法与限制
 
