@@ -4013,6 +4013,11 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
     importPath: '#test/publication-artifact-fixtures',
   },
   {
+    id: 'workshop.test.query-log',
+    entryFile: 'apps/workshop/tooling/testing/query-log.ts',
+    importPath: '#test/query-log',
+  },
+  {
     id: 'workshop.test.validation-catalog',
     entryFile: 'apps/workshop/tooling/testing/validation-catalog.ts',
     importPath: '#test/validation-catalog',
