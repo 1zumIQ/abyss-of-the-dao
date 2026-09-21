@@ -3,7 +3,7 @@ feature: workshop-database-egress-reduction
 status: delivered
 updated: 2026-09-21
 branch: dev-cf
-commits: beab8cbf2..d123236f8
+commits: beab8cbf2..dd4405145
 ---
 
 # Workshop 数据库出网流量削减（Neon 网络传输）
