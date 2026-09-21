@@ -135,16 +135,7 @@ export function decodeValidationSnapshotWithLineage(
   }>,
 ): EncodedValidationSnapshot {
   const decoded = decodeValidationSnapshot(persisted, expected);
-  const snapshot = decoded.envelope.data;
-  if (
-    snapshot.packageRecordId !== expected.packageRecordId
-    || snapshot.workItemId !== expected.workItemId
-    || snapshot.draftId !== expected.draftId
-    || snapshot.revision !== expected.revision
-    || snapshot.sourceDraftHash !== expected.sourceDraftHash
-  ) {
-    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
-  }
+  assertValidationSnapshotIdentityMatchesRow(decoded.envelope.data, expected);
   return decoded;
 }
 
