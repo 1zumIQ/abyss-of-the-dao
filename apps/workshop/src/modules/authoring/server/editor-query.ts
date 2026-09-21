@@ -12,12 +12,13 @@ import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
 import type {
   ValidationExecutionReportDataV1,
-  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain/contracts';
 import {
   decodeValidationExecutionReport,
-  decodeValidationSnapshotWithLineage,
+  decodeValidationSnapshotCore,
   sha256CanonicalJson,
+  validationSnapshotCoreSelection,
+  type ValidationSnapshotCore,
 } from '@/modules/validation/server/canonical';
 import type {
   WorkshopValidationCatalogPort,
@@ -89,7 +90,10 @@ type EditorEvidenceRow = Readonly<{
   validationCreatedAt: Date | null;
   validationStartedAt: Date | null;
   validationCompletedAt: Date | null;
-  persistedSnapshotEnvelope: unknown;
+  snapshotBaseRelease: unknown;
+  snapshotCatalogHash: unknown;
+  snapshotPackageId: unknown;
+  snapshotPackageType: unknown;
   persistedSnapshotHash: string | null;
   persistedSnapshotPayloadBytes: number | null;
   persistedSnapshotPackageRecordId: string | null;
@@ -144,7 +148,6 @@ function decodeValidation(
     || !row.validationSnapshotHash
     || !row.validationStatus
     || !row.validationCreatedAt
-    || row.persistedSnapshotEnvelope === null
     || !row.persistedSnapshotHash
     || row.persistedSnapshotPayloadBytes === null
     || !row.persistedSnapshotPackageRecordId
@@ -156,22 +159,10 @@ function decodeValidation(
     return integrityFailure('Workshop validation identity is incomplete');
   }
 
-  let snapshot: ValidationSnapshotDataV2;
+  let snapshot: ValidationSnapshotCore;
   try {
-    snapshot = decodeValidationSnapshotWithLineage(
-      row.persistedSnapshotEnvelope,
-      {
-        snapshotHash: row.persistedSnapshotHash,
-        payloadBytes: row.persistedSnapshotPayloadBytes,
-        packageRecordId: row.persistedSnapshotPackageRecordId,
-        workItemId: row.persistedSnapshotWorkItemId,
-        draftId: row.persistedSnapshotDraftId,
-        revision: row.persistedSnapshotRevision,
-        sourceDraftHash: row.persistedSnapshotSourceDraftHash,
-      },
-    ).envelope.data;
-  } catch (error) {
-    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    snapshot = decodeValidationSnapshotCore(row);
+  } catch {
     return integrityFailure('Workshop validation snapshot is not current-readable');
   }
 
@@ -186,7 +177,7 @@ function decodeValidation(
     || row.validationRevision > row.revision
     || (
       row.validationRevision === row.revision
-      && snapshot.sourceDraftHash !== row.contentHash
+      && row.persistedSnapshotSourceDraftHash !== row.contentHash
     )
     || (snapshot.baseRelease?.releaseId ?? null) !== row.baseReleaseId
     || (snapshot.baseRelease?.version ?? null) !== row.baseReleaseVersion
@@ -272,7 +263,7 @@ function decodeValidation(
     || report.revision !== row.validationRevision
     || report.snapshotHash !== row.validationSnapshotHash
     || report.rulesetVersion !== row.validationRulesetVersion
-    || report.sourceDraftHash !== snapshot.sourceDraftHash
+    || report.sourceDraftHash !== row.persistedSnapshotSourceDraftHash
     || report.catalogHash !== snapshot.catalogHash
   ) {
     return integrityFailure('Workshop validation report does not match its run lineage');
@@ -441,7 +432,7 @@ async function loadEditorEvidence(
     validationCreatedAt: latestValidation.createdAt,
     validationStartedAt: latestValidation.startedAt,
     validationCompletedAt: latestValidation.completedAt,
-    persistedSnapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
+    ...validationSnapshotCoreSelection,
     persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
     persistedSnapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
     persistedSnapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
