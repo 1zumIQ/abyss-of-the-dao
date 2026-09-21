@@ -1180,9 +1180,31 @@ describe('Workshop authoring private read models', () => {
       await database.exec('set session_replication_role = origin');
     }
 
-    const shell = await inTransaction(
+    const shellQueries: QueryLogEntry[] = [];
+    const shell = await inLoggedTransaction(
+      shellQueries,
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     );
+    // The editor asserts snapshot lineage without transferring the sealed snapshot:
+    // every reference to the envelope column is a JSON path projection, so the
+    // sealed draft, asset sources and trusted catalog never leave the database.
+    const snapshotQueries = shellQueries.filter(({ query }) => (
+      query.includes('"workshop_validation_snapshots"."content_envelope"')
+    ));
+    const envelopeReferences = snapshotQueries.flatMap(({ query }) => (
+      query.match(/"workshop_validation_snapshots"\."content_envelope"[\s\S]{0,12}/gu) ?? []
+    ));
+    // baseRelease, catalogHash, packageId and packageType — and nothing else.
+    expect(envelopeReferences).toHaveLength(4);
+    expect(envelopeReferences.filter(
+      (reference) => reference.includes('#>'),
+    )).toHaveLength(4);
+    expect(snapshotQueries.filter(({ query }) => (
+      query.includes("{data,baseRelease}")
+    ))).toHaveLength(1);
+    expect(snapshotQueries.filter(({ query }) => (
+      query.includes("{data,catalogHash}")
+    ))).toHaveLength(1);
     expect(shell).toMatchObject({
       draft: {
         draftId: ids.activeDraft,

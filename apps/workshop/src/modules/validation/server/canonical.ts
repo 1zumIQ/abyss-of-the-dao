@@ -3,11 +3,14 @@ import 'server-only';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { sql, type SQL } from 'drizzle-orm';
+import { z } from 'zod';
 
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
+  validationSnapshotDataSchemaV1Base,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
   validationExecutionReportCodec,
@@ -16,6 +19,7 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 
 import { cloneAndDeepFreeze } from './deep-freeze';
 
@@ -142,6 +146,62 @@ export function decodeValidationSnapshotWithLineage(
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
   }
   return decoded;
+}
+
+/**
+ * The snapshot identities that validation and review compare against relational
+ * lineage, read without transferring the full snapshot envelope.
+ *
+ * These fields live at the top level of `data` in both envelope versions, so one
+ * JSON path serves every persisted row. Use this wherever a caller asserts
+ * snapshot lineage but never consumes the sealed draft, asset sources, or
+ * trusted catalog.
+ */
+export const validationSnapshotCoreSchema = z.strictObject({
+  baseRelease: validationSnapshotDataSchemaV1Base.shape.baseRelease,
+  catalogHash: validationSnapshotDataSchemaV1Base.shape.catalogHash,
+  packageId: validationSnapshotDataSchemaV1Base.shape.packageId,
+  packageType: validationSnapshotDataSchemaV1Base.shape.packageType,
+});
+
+export type ValidationSnapshotCore = z.infer<typeof validationSnapshotCoreSchema>;
+
+export type ValidationSnapshotCoreSelection = Readonly<{
+  snapshotBaseRelease: SQL<unknown>;
+  snapshotCatalogHash: SQL<unknown>;
+  snapshotPackageId: SQL<unknown>;
+  snapshotPackageType: SQL<unknown>;
+}>;
+
+export const validationSnapshotCoreSelection: ValidationSnapshotCoreSelection = {
+  snapshotBaseRelease: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
+    #> '{data,baseRelease}'`,
+  snapshotCatalogHash: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
+    #>> '{data,catalogHash}'`,
+  snapshotPackageId: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
+    #>> '{data,packageId}'`,
+  snapshotPackageType: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
+    #>> '{data,packageType}'`,
+};
+
+export function decodeValidationSnapshotCore(
+  selection: Readonly<{
+    snapshotBaseRelease: unknown;
+    snapshotCatalogHash: unknown;
+    snapshotPackageId: unknown;
+    snapshotPackageType: unknown;
+  }>,
+): ValidationSnapshotCore {
+  const parsed = validationSnapshotCoreSchema.safeParse({
+    baseRelease: selection.snapshotBaseRelease,
+    catalogHash: selection.snapshotCatalogHash,
+    packageId: selection.snapshotPackageId,
+    packageType: selection.snapshotPackageType,
+  });
+  if (!parsed.success) {
+    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
+  }
+  return parsed.data;
 }
 
 export function encodeValidationExecutionReport(

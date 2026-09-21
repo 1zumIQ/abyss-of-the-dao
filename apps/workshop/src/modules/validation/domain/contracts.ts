@@ -88,7 +88,12 @@ const packageIdSchemaV1 = z.union([
   modPackageSchemaV1.shape.id,
 ]);
 
-const validationSnapshotDataSchemaV1Base = z.object({
+/**
+ * The unrefined envelope body, exported so callers that read a subset of the
+ * snapshot can select those fields from the same schema instead of restating
+ * their shapes.
+ */
+export const validationSnapshotDataSchemaV1Base = z.object({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
