@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { drizzle } from 'drizzle-orm/pglite';
 
 import {
   authoringDraftDataSchemaV2,
@@ -28,13 +27,16 @@ import {
   sha256CanonicalJson,
 } from '@/modules/validation/server';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
+import {
+  expectValidationSnapshotEnvelopesAreProjected,
+  inLoggedTransaction,
+  type QueryLogEntry,
+} from '#test/query-log';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
-import * as workshopSchema from '@/platform/database/schema';
-import type { WorkshopDatabase } from '@/platform/database/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
@@ -226,8 +228,6 @@ function createTrustedCatalogFixture() {
   });
 }
 
-type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
-
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 const editorQueryOptions: AuthoringEditorQueryOptions = {
@@ -285,21 +285,6 @@ function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
   return testDatabase.execute((db) => db.transaction(operation));
-}
-
-function inLoggedTransaction<Result>(
-  entries: QueryLogEntry[],
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  const loggedDatabase = drizzle(database, {
-    schema: workshopSchema,
-    logger: {
-      logQuery(query, params) {
-        entries.push({ query, params: [...params] });
-      },
-    },
-  });
-  return (loggedDatabase as unknown as WorkshopDatabase).transaction(operation);
 }
 
 async function insertDraft(
@@ -808,6 +793,7 @@ describe('Workshop authoring private read models', () => {
   it('builds one card per accessible package with active-first workflow selection', async () => {
     const queries: QueryLogEntry[] = [];
     const dashboard = await inLoggedTransaction(
+      database,
       queries,
       (transaction) => readModel.readDashboard(transaction, owner),
     );
@@ -1182,29 +1168,13 @@ describe('Workshop authoring private read models', () => {
 
     const shellQueries: QueryLogEntry[] = [];
     const shell = await inLoggedTransaction(
+      database,
       shellQueries,
       (transaction) => readModel.readEditorShell(transaction, owner, ids.activeDraft),
     );
-    // The editor asserts snapshot lineage without transferring the sealed snapshot:
-    // every reference to the envelope column is a JSON path projection, so the
-    // sealed draft, asset sources and trusted catalog never leave the database.
-    const snapshotQueries = shellQueries.filter(({ query }) => (
-      query.includes('"workshop_validation_snapshots"."content_envelope"')
-    ));
-    const envelopeReferences = snapshotQueries.flatMap(({ query }) => (
-      query.match(/"workshop_validation_snapshots"\."content_envelope"[\s\S]{0,12}/gu) ?? []
-    ));
-    // baseRelease, catalogHash, packageId and packageType — and nothing else.
-    expect(envelopeReferences).toHaveLength(4);
-    expect(envelopeReferences.filter(
-      (reference) => reference.includes('#>'),
-    )).toHaveLength(4);
-    expect(snapshotQueries.filter(({ query }) => (
-      query.includes("{data,baseRelease}")
-    ))).toHaveLength(1);
-    expect(snapshotQueries.filter(({ query }) => (
-      query.includes("{data,catalogHash}")
-    ))).toHaveLength(1);
+    // The editor asserts snapshot lineage without transferring the sealed
+    // snapshot: every reference to the envelope column is a JSON path projection.
+    expectValidationSnapshotEnvelopesAreProjected(shellQueries);
     expect(shell).toMatchObject({
       draft: {
         draftId: ids.activeDraft,
@@ -1244,6 +1214,7 @@ describe('Workshop authoring private read models', () => {
 
     const assetQueries: QueryLogEntry[] = [];
     const assets = await inLoggedTransaction(
+      database,
       assetQueries,
       (transaction) => readModel.readAssets(transaction, owner, ids.activeDraft),
     );
@@ -1274,6 +1245,7 @@ describe('Workshop authoring private read models', () => {
 
     const bundleQueries: QueryLogEntry[] = [];
     const bundle = await inLoggedTransaction(
+      database,
       bundleQueries,
       (transaction) => readModel.readEditorPageBundle(
         transaction,

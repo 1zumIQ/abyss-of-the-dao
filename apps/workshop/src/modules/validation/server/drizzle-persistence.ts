@@ -66,12 +66,15 @@ import { v7 as uuidV7 } from 'uuid';
 
 import {
   ValidationCanonicalError,
+  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
+  decodeValidationSnapshotIdentity,
   decodeValidationSnapshotWithLineage,
   encodeSubmissionReviewQueueSummary,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
+  validationSnapshotIdentitySelection,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
 import {
@@ -261,9 +264,8 @@ async function projectSubmittedVersion(
   changed: boolean,
 ): Promise<SubmittedVersionV1 | null> {
   const [snapshot] = await transaction.select({
-    contentEnvelope: workshopValidationSnapshots.contentEnvelope,
+    ...validationSnapshotIdentitySelection,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
-    payloadBytes: workshopValidationSnapshots.payloadBytes,
     packageRecordId: workshopValidationSnapshots.packageRecordId,
     workItemId: workshopValidationSnapshots.workItemId,
     draftId: workshopValidationSnapshots.draftId,
@@ -277,18 +279,8 @@ async function projectSubmittedVersion(
   ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId));
   if (!snapshot) return null;
   try {
-    const decodedSnapshot = decodeValidationSnapshotWithLineage(
-      snapshot.contentEnvelope,
-      {
-        snapshotHash: snapshot.snapshotHash,
-        payloadBytes: snapshot.payloadBytes,
-        packageRecordId: snapshot.packageRecordId,
-        workItemId: snapshot.workItemId,
-        draftId: snapshot.draftId,
-        revision: snapshot.revision,
-        sourceDraftHash: snapshot.sourceDraftHash,
-      },
-    ).envelope.data;
+    const identity = decodeValidationSnapshotIdentity(snapshot);
+    assertValidationSnapshotIdentityMatchesRow(identity, snapshot);
     return submittedVersionSchemaV1.parse({
       submissionId: row.submissionId,
       packageRecordId: row.packageRecordId,
@@ -298,7 +290,7 @@ async function projectSubmittedVersion(
       revision: snapshot.revision,
       validationRunId: row.validationRunId,
       snapshotHash: snapshot.snapshotHash,
-      catalogHash: decodedSnapshot.catalogHash,
+      catalogHash: identity.catalogHash,
       rulesetVersion: snapshot.rulesetVersion,
       reportHash: snapshot.reportHash,
       contentHash: row.contentHash,
@@ -338,12 +330,10 @@ async function readReusableValidationRunCandidate(
   identity: ValidationRunPreparationAdmissionInput,
 ) {
   const candidates = await transaction.select({
+    ...validationSnapshotIdentitySelection,
     validationRunId: workshopValidationRuns.validationRunId,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
-    snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
-    snapshotHash: workshopValidationSnapshots.snapshotHash,
-    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
     packageRecordId: workshopValidationSnapshots.packageRecordId,
     workItemId: workshopValidationSnapshots.workItemId,
     draftId: workshopValidationSnapshots.draftId,
@@ -405,21 +395,11 @@ async function readReusableValidationRunCandidate(
       continue;
     }
     try {
-      const snapshot = decodeValidationSnapshotWithLineage(
-        candidate.snapshotEnvelope,
-        {
-          snapshotHash: candidate.snapshotHash,
-          payloadBytes: candidate.snapshotPayloadBytes,
-          packageRecordId: candidate.packageRecordId,
-          workItemId: candidate.workItemId,
-          draftId: candidate.draftId,
-          revision: candidate.revision,
-          sourceDraftHash: candidate.sourceDraftHash,
-        },
-      ).envelope.data;
+      const snapshotIdentity = decodeValidationSnapshotIdentity(candidate);
+      assertValidationSnapshotIdentityMatchesRow(snapshotIdentity, candidate);
       if (
         identity.catalogHash === undefined
-        || snapshot.catalogHash === identity.catalogHash
+        || snapshotIdentity.catalogHash === identity.catalogHash
       ) {
         return candidate;
       }

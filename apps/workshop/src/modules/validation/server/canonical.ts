@@ -149,59 +149,118 @@ export function decodeValidationSnapshotWithLineage(
 }
 
 /**
- * The snapshot identities that validation and review compare against relational
- * lineage, read without transferring the full snapshot envelope.
+ * The snapshot identities that validation, review and authoring compare against
+ * relational lineage, read without transferring the full snapshot envelope.
  *
- * These fields live at the top level of `data` in both envelope versions, so one
- * JSON path serves every persisted row. Use this wherever a caller asserts
- * snapshot lineage but never consumes the sealed draft, asset sources, or
- * trusted catalog.
+ * These fields sit at the top level of `data` in both envelope versions, so the
+ * key is the JSON path leaf for every persisted row. The projection is derived
+ * from the envelope body schema, so the schema, the SQL paths and the decoder
+ * cannot drift apart.
  */
-export const validationSnapshotCoreSchema = z.strictObject({
-  baseRelease: validationSnapshotDataSchemaV1Base.shape.baseRelease,
-  catalogHash: validationSnapshotDataSchemaV1Base.shape.catalogHash,
-  packageId: validationSnapshotDataSchemaV1Base.shape.packageId,
-  packageType: validationSnapshotDataSchemaV1Base.shape.packageType,
+const validationSnapshotIdentitySchema = validationSnapshotDataSchemaV1Base.pick({
+  packageRecordId: true,
+  packageId: true,
+  packageType: true,
+  workItemId: true,
+  draftId: true,
+  revision: true,
+  sourceDraftHash: true,
+  baseRelease: true,
+  catalogHash: true,
 });
 
-export type ValidationSnapshotCore = z.infer<typeof validationSnapshotCoreSchema>;
+export type ValidationSnapshotIdentity = z.infer<typeof validationSnapshotIdentitySchema>;
 
-export type ValidationSnapshotCoreSelection = Readonly<{
-  snapshotBaseRelease: SQL<unknown>;
-  snapshotCatalogHash: SQL<unknown>;
-  snapshotPackageId: SQL<unknown>;
-  snapshotPackageType: SQL<unknown>;
+/**
+ * Selected keys are prefixed so one query can project the identity alongside the
+ * snapshot row's own relational columns without a name collision: `envelope*`
+ * names the copy inside the envelope, `snapshot*` names the row column.
+ */
+export type ValidationSnapshotIdentityRowKey =
+  `envelope${Capitalize<keyof ValidationSnapshotIdentity & string>}`;
+
+type ValidationSnapshotIdentityField = Readonly<{
+  key: keyof ValidationSnapshotIdentity;
+  rowKey: ValidationSnapshotIdentityRowKey;
 }>;
 
-export const validationSnapshotCoreSelection: ValidationSnapshotCoreSelection = {
-  snapshotBaseRelease: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
-    #> '{data,baseRelease}'`,
-  snapshotCatalogHash: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
-    #>> '{data,catalogHash}'`,
-  snapshotPackageId: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
-    #>> '{data,packageId}'`,
-  snapshotPackageType: sql<unknown>`${workshopValidationSnapshots.contentEnvelope}
-    #>> '{data,packageType}'`,
-};
+const validationSnapshotIdentityFields: readonly ValidationSnapshotIdentityField[] = (
+  Object.keys(validationSnapshotIdentitySchema.shape) as Array<
+    keyof ValidationSnapshotIdentity
+  >
+).map((key) => ({
+  key,
+  rowKey: identityRowKey(key),
+}));
 
-export function decodeValidationSnapshotCore(
-  selection: Readonly<{
-    snapshotBaseRelease: unknown;
-    snapshotCatalogHash: unknown;
-    snapshotPackageId: unknown;
-    snapshotPackageType: unknown;
-  }>,
-): ValidationSnapshotCore {
-  const parsed = validationSnapshotCoreSchema.safeParse({
-    baseRelease: selection.snapshotBaseRelease,
-    catalogHash: selection.snapshotCatalogHash,
-    packageId: selection.snapshotPackageId,
-    packageType: selection.snapshotPackageType,
-  });
+function identityRowKey(
+  key: keyof ValidationSnapshotIdentity,
+): ValidationSnapshotIdentityRowKey {
+  const capitalized = `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+  return `envelope${capitalized}` as ValidationSnapshotIdentityRowKey;
+}
+
+export type ValidationSnapshotIdentitySelection = Readonly<
+  Record<ValidationSnapshotIdentityRowKey, SQL<unknown>>
+>;
+
+/** A query result that projected the identity alongside whatever else it needed. */
+export type ValidationSnapshotIdentityRow = Readonly<
+  Record<ValidationSnapshotIdentityRowKey, unknown>
+>;
+
+export const validationSnapshotIdentitySelection: ValidationSnapshotIdentitySelection = (
+  Object.freeze(Object.fromEntries(
+    validationSnapshotIdentityFields.map(({ key, rowKey }) => [
+      rowKey,
+      // `#>` keeps JSON types: `revision` arrives as a number, which `#>>` would
+      // stringify and the schema would then reject.
+      sql<unknown>`${workshopValidationSnapshots.contentEnvelope} #> ${sql.raw(
+        `'{data,${key}}'`,
+      )}`,
+    ]),
+  )) as ValidationSnapshotIdentitySelection
+);
+
+export function decodeValidationSnapshotIdentity(
+  row: ValidationSnapshotIdentityRow,
+): ValidationSnapshotIdentity {
+  const parsed = validationSnapshotIdentitySchema.safeParse(Object.fromEntries(
+    validationSnapshotIdentityFields.map(({ key, rowKey }) => [key, row[rowKey]]),
+  ));
   if (!parsed.success) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
   }
   return parsed.data;
+}
+
+/** The snapshot row's own lineage columns, of which the envelope carries a copy. */
+export type ValidationSnapshotRelationalLineage = Readonly<{
+  packageRecordId: string;
+  workItemId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+}>;
+
+/**
+ * Keeps the invariant `decodeValidationSnapshotWithLineage` enforced while it
+ * held the whole envelope: the envelope's identity copies equal their own row.
+ * Callers that project the identity run this instead of relying on the body.
+ */
+export function assertValidationSnapshotIdentityMatchesRow(
+  identity: ValidationSnapshotIdentity,
+  lineage: ValidationSnapshotRelationalLineage,
+): void {
+  if (
+    identity.packageRecordId !== lineage.packageRecordId
+    || identity.workItemId !== lineage.workItemId
+    || identity.draftId !== lineage.draftId
+    || identity.revision !== lineage.revision
+    || identity.sourceDraftHash !== lineage.sourceDraftHash
+  ) {
+    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
+  }
 }
 
 export function encodeValidationExecutionReport(

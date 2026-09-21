@@ -14,11 +14,13 @@ import type {
   ValidationExecutionReportDataV1,
 } from '@/modules/validation/domain/contracts';
 import {
+  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
-  decodeValidationSnapshotCore,
+  decodeValidationSnapshotIdentity,
   sha256CanonicalJson,
-  validationSnapshotCoreSelection,
-  type ValidationSnapshotCore,
+  validationSnapshotIdentitySelection,
+  type ValidationSnapshotIdentity,
+  type ValidationSnapshotIdentityRow,
 } from '@/modules/validation/server/canonical';
 import type {
   WorkshopValidationCatalogPort,
@@ -90,10 +92,6 @@ type EditorEvidenceRow = Readonly<{
   validationCreatedAt: Date | null;
   validationStartedAt: Date | null;
   validationCompletedAt: Date | null;
-  snapshotBaseRelease: unknown;
-  snapshotCatalogHash: unknown;
-  snapshotPackageId: unknown;
-  snapshotPackageType: unknown;
   persistedSnapshotHash: string | null;
   persistedSnapshotPayloadBytes: number | null;
   persistedSnapshotPackageRecordId: string | null;
@@ -112,7 +110,7 @@ type EditorEvidenceRow = Readonly<{
   revisedDecisionDetailsEnvelope: unknown;
   revisedDecisionDetailsHash: string | null;
   revisedDecidedAt: Date | null;
-}> & PublicationEvidenceRow;
+}> & PublicationEvidenceRow & ValidationSnapshotIdentityRow;
 
 type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 
@@ -159,9 +157,16 @@ function decodeValidation(
     return integrityFailure('Workshop validation identity is incomplete');
   }
 
-  let snapshot: ValidationSnapshotCore;
+  let snapshot: ValidationSnapshotIdentity;
   try {
-    snapshot = decodeValidationSnapshotCore(row);
+    snapshot = decodeValidationSnapshotIdentity(row);
+    assertValidationSnapshotIdentityMatchesRow(snapshot, {
+      packageRecordId: row.persistedSnapshotPackageRecordId,
+      workItemId: row.persistedSnapshotWorkItemId,
+      draftId: row.persistedSnapshotDraftId,
+      revision: row.persistedSnapshotRevision,
+      sourceDraftHash: row.persistedSnapshotSourceDraftHash,
+    });
   } catch {
     return integrityFailure('Workshop validation snapshot is not current-readable');
   }
@@ -432,7 +437,7 @@ async function loadEditorEvidence(
     validationCreatedAt: latestValidation.createdAt,
     validationStartedAt: latestValidation.startedAt,
     validationCompletedAt: latestValidation.completedAt,
-    ...validationSnapshotCoreSelection,
+    ...validationSnapshotIdentitySelection,
     persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
     persistedSnapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
     persistedSnapshotPackageRecordId: workshopValidationSnapshots.packageRecordId,
