@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
-import type { TrustedPackageV1 } from '@/modules/resolution/domain';
+import type {
+  TrustedCatalogSnapshotDataV1,
+  TrustedPackageV1,
+} from '@/modules/resolution/domain';
+import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import { createWorkshopValidationCatalogPort } from './catalog';
 
@@ -31,80 +34,50 @@ function packageFixture(slug: string, version: string): TrustedPackageV1 {
 }
 
 describe('Workshop validation catalog port', () => {
-  it('reads the catalog once per transaction', async () => {
-    const transaction = {};
-    let loads = 0;
-    const port = createWorkshopValidationCatalogPort(async () => {
-      loads += 1;
-      return catalogFixture([packageFixture('alpha', '1.0.0')]);
-    });
+  it('freezes an immutable catalog identity', async () => {
+    const port = createWorkshopValidationCatalogPort(async () => (
+      catalogFixture([packageFixture('alpha', '1.0.0')])
+    ));
 
-    const first = await port.readCurrent(transaction);
-    const second = await port.readCurrent(transaction);
+    const catalog = await port.readCurrent({});
 
-    expect(loads).toBe(1);
-    expect(second).toBe(first);
-  });
-
-  it('coalesces concurrent reads on one transaction', async () => {
-    const transaction = {};
-    let loads = 0;
-    const port = createWorkshopValidationCatalogPort(async () => {
-      loads += 1;
-      return catalogFixture([packageFixture('alpha', '1.0.0')]);
-    });
-
-    const [first, second] = await Promise.all([
-      port.readCurrent(transaction),
-      port.readCurrent(transaction),
+    expect(catalog.catalogHash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(catalog.envelope.data.packages).toMatchObject([
+      { id: `mod:${publisherId}.alpha` },
     ]);
-
-    expect(loads).toBe(1);
-    expect(second).toBe(first);
+    expect(Object.isFrozen(catalog)).toBe(true);
+    expect(Object.isFrozen(catalog.envelope.data.packages)).toBe(true);
   });
 
-  it('reads again for a different transaction', async () => {
-    let loads = 0;
+  it('reports a catalog that cannot be frozen as CATALOG_SNAPSHOT_FAILED', async () => {
     const port = createWorkshopValidationCatalogPort(async () => {
-      loads += 1;
-      return catalogFixture([packageFixture('alpha', '1.0.0')]);
+      throw new Error('provider unavailable');
     });
 
-    await port.readCurrent({});
-    await port.readCurrent({});
-
-    expect(loads).toBe(2);
-  });
-
-  it('does not freeze a failed read for the rest of the transaction', async () => {
-    const transaction = {};
-    let loads = 0;
-    const port = createWorkshopValidationCatalogPort(async () => {
-      loads += 1;
-      if (loads === 1) throw new Error('provider unavailable');
-      return catalogFixture([packageFixture('alpha', '1.0.0')]);
-    });
-
-    await expect(port.readCurrent(transaction)).rejects.toMatchObject({
+    await expect(port.readCurrent({})).rejects.toMatchObject({
       code: 'CATALOG_SNAPSHOT_FAILED',
     });
-    await expect(port.readCurrent(transaction)).resolves.toMatchObject({
-      catalogHash: expect.stringMatching(/^[0-9a-f]{64}$/u),
-    });
-
-    expect(loads).toBe(2);
   });
 
-  it('reads without caching when the provider ignores its transaction', async () => {
-    let loads = 0;
+  it('rejects a provider catalog that is not a valid trusted snapshot', async () => {
+    const port = createWorkshopValidationCatalogPort(async () => (
+      catalogFixture([{
+        ...packageFixture('snow', '1.0.0'),
+        id: 'dlc:daoyuan.snow',
+      }])
+    ));
+
+    await expect(port.readCurrent({})).rejects.toMatchObject({
+      code: 'CATALOG_SNAPSHOT_FAILED',
+    });
+  });
+
+  it('keeps a typed provider error instead of masking it', async () => {
+    const failure = new WorkshopValidationError('DRAFT_NOT_FOUND', 'missing draft');
     const port = createWorkshopValidationCatalogPort(async () => {
-      loads += 1;
-      return catalogFixture([packageFixture('alpha', '1.0.0')]);
+      throw failure;
     });
 
-    await port.readCurrent(undefined);
-    await port.readCurrent(undefined);
-
-    expect(loads).toBe(2);
+    await expect(port.readCurrent({})).rejects.toBe(failure);
   });
 });
