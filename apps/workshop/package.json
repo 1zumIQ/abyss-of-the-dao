@@ -115,7 +115,8 @@
     "#test/pglite-database": "./tooling/testing/pglite-database.ts",
     "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",
     "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts",
-    "#test/validation-catalog": "./tooling/testing/validation-catalog.ts"
+    "#test/validation-catalog": "./tooling/testing/validation-catalog.ts",
+    "#test/query-log": "./tooling/testing/query-log.ts"
   },
   "scripts": {
     "dev:cloudflare": "node --import tsx tooling/environment/run-cloudflare-development.ts",

@@ -39,6 +39,11 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 import {
+  expectValidationSnapshotEnvelopesAreProjected,
+  inLoggedTransaction,
+  type QueryLogEntry,
+} from '#test/query-log';
+import {
   createDrizzleWorkshopWorkflowDispatchPersistence,
 } from '@/platform/workflow-dispatch';
 import { asc, eq } from 'drizzle-orm';
@@ -952,6 +957,37 @@ describe('Drizzle Workshop validation persistence', () => {
     }]);
   });
 
+  it('reads run lineage and reusable candidates without the snapshot envelope', async () => {
+    await prepareOwnerRun();
+
+    // The run read model backs the run-status endpoint the editor polls while a
+    // run is queued or running, so it must not transfer the sealed snapshot.
+    const runQueries: QueryLogEntry[] = [];
+    const run = await inLoggedTransaction(
+      testDatabase.database,
+      runQueries,
+      (transaction) => persistence.readRun(transaction, {
+        actor,
+        validationRunId: validationTestIds.validationRunId,
+      }),
+    );
+    expect(run).toMatchObject({
+      ok: true,
+      value: { validationRunId: validationTestIds.validationRunId, revision: 7 },
+    });
+    expectValidationSnapshotEnvelopesAreProjected(runQueries);
+
+    // Reuse scans up to the retained-snapshot limit before it answers, so its
+    // catalog comparison must read one scalar per candidate, not one envelope.
+    const reuseQueries: QueryLogEntry[] = [];
+    await inLoggedTransaction(
+      testDatabase.database,
+      reuseQueries,
+      (transaction) => admitOwnerPreparation(transaction),
+    );
+    expectValidationSnapshotEnvelopesAreProjected(reuseQueries);
+  });
+
   it('reuses the exact run before full rate, active, and retention gates', async () => {
     const first = await prepareOwnerRun();
     const seededSnapshots = Array.from({ length: 31 }, (_, index) => ({
@@ -1167,10 +1203,24 @@ describe('Drizzle Workshop validation persistence', () => {
       activeWorkshopValidationRuleset.rulesetVersion,
       profileId,
     ])).resolves.toBeDefined();
+    // The read model projects the envelope identity, so it accepts this row's
+    // outer format — the nested semantics are only reachable by decoding the body.
     await expect(inTransaction((transaction) => persistence.readRun(transaction, {
       actor,
       validationRunId,
-    }))).resolves.toEqual({
+    }))).resolves.toMatchObject({
+      ok: true,
+      value: { validationRunId, catalogHash: envelope.data.catalogHash },
+    });
+
+    // Execution still holds the whole envelope, so a nested-invalid snapshot
+    // never reaches the rule runner.
+    await expect(inTransaction((transaction) => persistence.claimRun(
+      transaction,
+      validationRunId,
+      workflowRunId,
+      claimToken,
+    ))).resolves.toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
     });

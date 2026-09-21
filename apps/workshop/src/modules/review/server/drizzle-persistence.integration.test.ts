@@ -1,5 +1,4 @@
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -17,8 +16,6 @@ import {
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
 } from '@/modules/validation/server';
-import * as workshopSchema from '@/platform/database/schema';
-import type { WorkshopDatabase } from '@/platform/database/server';
 import {
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
@@ -26,6 +23,10 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
+import {
+  inLoggedTransaction,
+  type QueryLogEntry,
+} from '#test/query-log';
 
 import {
   encodePublicationBuildPlan,
@@ -308,23 +309,6 @@ function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
   return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
-}
-
-type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
-
-function inLoggedTransaction<Result>(
-  entries: QueryLogEntry[],
-  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-): Promise<Result> {
-  const loggedDatabase = drizzle(database, {
-    schema: workshopSchema,
-    logger: {
-      logQuery(query, params) {
-        entries.push({ query, params: [...params] });
-      },
-    },
-  });
-  return (loggedDatabase as unknown as WorkshopDatabase).transaction(operation);
 }
 
 async function persistApproval() {
@@ -1007,6 +991,7 @@ describe('Drizzle Workshop review persistence', () => {
     const persistence = createTestReviewPersistence();
     const queries: QueryLogEntry[] = [];
     const queue = await inLoggedTransaction(
+      database,
       queries,
       (transaction) => persistence.listQueue(transaction, {
         packageType: 'all',
@@ -1131,6 +1116,7 @@ describe('Drizzle Workshop review persistence', () => {
 
     const queries: QueryLogEntry[] = [];
     const nextPage = await inLoggedTransaction(
+      database,
       queries,
       (transaction) => persistence.listQueue(transaction, {
         packageType: 'all',

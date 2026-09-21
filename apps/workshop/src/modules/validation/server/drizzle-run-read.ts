@@ -24,8 +24,10 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 
 import {
+  assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
-  decodeValidationSnapshotWithLineage,
+  decodeValidationSnapshotIdentity,
+  validationSnapshotIdentitySelection,
 } from './canonical';
 import type {
   PersistedValidationRunRead,
@@ -48,9 +50,8 @@ export async function decodePersistedValidationRun(
   run: RunRow,
 ): Promise<PersistedValidationRunRead | null> {
   const [lineage] = await transaction.select({
-    snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
+    ...validationSnapshotIdentitySelection,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
-    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
     packageRecordId: workshopValidationSnapshots.packageRecordId,
     workItemId: workshopValidationSnapshots.workItemId,
     draftId: workshopValidationSnapshots.draftId,
@@ -73,19 +74,9 @@ export async function decodePersistedValidationRun(
 
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
-    const snapshot = decodeValidationSnapshotWithLineage(
-      lineage.snapshotEnvelope,
-      {
-        snapshotHash,
-        payloadBytes: lineage.snapshotPayloadBytes,
-        packageRecordId: lineage.packageRecordId,
-        workItemId: lineage.workItemId,
-        draftId: lineage.draftId,
-        revision: lineage.revision,
-        sourceDraftHash: lineage.sourceDraftHash,
-      },
-    ).envelope.data;
-    const catalogHash = sha256Schema.parse(snapshot.catalogHash);
+    const identity = decodeValidationSnapshotIdentity(lineage);
+    assertValidationSnapshotIdentityMatchesRow(identity, lineage);
+    const catalogHash = sha256Schema.parse(identity.catalogHash);
     let reportHash: string | null = null;
     let report: ValidationExecutionReportDataV1 | null = null;
     if (run.reportEnvelope !== null) {
@@ -101,9 +92,9 @@ export async function decodePersistedValidationRun(
         || !validationExecutionReportMatchesLineage(report, {
           validationRunId: run.validationRunId,
           snapshotId: run.snapshotId,
-          draftId: snapshot.draftId,
-          revision: snapshot.revision,
-          sourceDraftHash: snapshot.sourceDraftHash,
+          draftId: identity.draftId,
+          revision: identity.revision,
+          sourceDraftHash: identity.sourceDraftHash,
           snapshotHash,
           catalogHash,
           rulesetVersion: run.rulesetVersion,
