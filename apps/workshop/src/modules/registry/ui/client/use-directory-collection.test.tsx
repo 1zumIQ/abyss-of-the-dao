@@ -60,11 +60,11 @@ const secondPage = directoryPage(['dlc:daoyuan.gamma'], null);
 /** 一个用例内的 registry 客户端保持同一身份:完成态记忆按会话共享。 */
 let client: { query: typeof mockedRegistry.query };
 
-function useStatus(status: 'loading' | 'ready') {
+function useStatus(status: 'loading' | 'ready' | 'failed' | 'expired') {
   mockedRegistry.context.value = {
     consumerRegistry: client,
     status,
-    registrySnapshotSource: status === 'ready' ? 'current' : null,
+    registrySnapshotSource: status === 'ready' || status === 'expired' ? 'current' : null,
   };
 }
 
@@ -160,6 +160,20 @@ describe('directory collection walk', () => {
     expect(expired.result.current.items).toHaveLength(3);
     expect(mockedRegistry.query).toHaveBeenCalledTimes(2);
   });
+
+  it.each(['failed', 'expired'] as const)(
+    'keeps the first page readable when the Registry is %s',
+    (status) => {
+      useStatus(status);
+      const view = renderHook(() => useDirectoryCollection(firstPage, directoryQuery('story')));
+
+      expect(view.result.current.items).toEqual(firstPage.items);
+      expect(view.result.current.loading).toBe(false);
+      expect(view.result.current.failed).toBe(false);
+      expect(view.result.current.unavailable).toBe(true);
+      expect(mockedRegistry.query).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not remember a failed walk and retries it for real', async () => {
     const query = directoryQuery('character');

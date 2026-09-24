@@ -117,9 +117,9 @@ export function ConsumerDirectoryPage({
         items={visibleItems}
         sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
-        collectionFailed={collection.failed}
+        collectionFailed={collection.failed || collection.unavailable}
         layout="gallery"
         headingActions={<DirectoryScopeFilters
           scope={scope}
