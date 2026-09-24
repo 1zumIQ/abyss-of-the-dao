@@ -118,7 +118,8 @@ export function ConsumerDirectoryPage({
         sort={sort}
         onSortChange={setSort}
         emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
-        collectionPending={collection.loading || collection.failed}
+        collectionLoading={collection.loading}
+        collectionFailed={collection.failed}
         layout="gallery"
         headingActions={<DirectoryScopeFilters
           scope={scope}
