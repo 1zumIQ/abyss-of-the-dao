@@ -90,7 +90,8 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
       <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} layout="gallery" sort={sort}
         onSortChange={setSort}
         emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
-        collectionPending={collection.loading || collection.failed}
+        collectionLoading={collection.loading}
+        collectionFailed={collection.failed}
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}
