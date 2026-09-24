@@ -3,12 +3,14 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { Redis } from '@upstash/redis';
-
-import { ArtifactRedisTimeoutError } from './artifact-download-diagnostics';
 import { z } from 'zod';
 
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { packageVersionSchema, sha256Schema } from '@/modules/content/domain';
+import {
+  ARTIFACT_REDIS_DEADLINE_MS,
+  withArtifactRedisDeadline,
+} from './artifact-redis-deadline';
 
 export const ARTIFACT_CONSUMER_LIMIT = 120 as const;
 export const ARTIFACT_CONSUMER_WINDOW_MS = 60_000 as const;
@@ -201,20 +203,6 @@ function decodeScriptJson(value: unknown): unknown {
   return JSON.parse(value) as unknown;
 }
 
-async function withDeadline<Result>(operation: Promise<Result>): Promise<Result> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timeoutId = setTimeout(
-      () => reject(new ArtifactRedisTimeoutError()),
-      2_000,
-    );
-    timeoutId.unref?.();
-  });
-  return Promise.race([operation, timeout]).finally(() => {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
-  });
-}
-
 export function createRedisArtifactDownloadAuthority(options: Readonly<{
   environment: 'preview' | 'production';
   redis: ArtifactRedisBoundary;
@@ -233,7 +221,7 @@ export function createRedisArtifactDownloadAuthority(options: Readonly<{
       async admit(rawIdentifier: string) {
         const identifier = requireIdentifier(rawIdentifier);
         const decoded = limiterResultSchemaV1.parse(decodeScriptJson(
-          await withDeadline(limiterScript.eval(
+          await withArtifactRedisDeadline(limiterScript.eval(
             [`${namespace}:limiter:${identifier}`],
             [],
           )),
@@ -267,7 +255,7 @@ export function createRedisArtifactDownloadAuthority(options: Readonly<{
           String(day),
         ].join('\0'), 'utf8').digest('hex');
         const decoded = countResultSchemaV1.parse(decodeScriptJson(
-          await withDeadline(countScript.eval(
+          await withArtifactRedisDeadline(countScript.eval(
             [`${namespace}:dedupe:${day}:${eventIdentity}`, countsKey],
             [String(day), input.packageId],
           )),
@@ -282,7 +270,7 @@ export function createRedisArtifactDownloadAuthority(options: Readonly<{
       },
       async readSnapshot() {
         const decoded = countSnapshotResultSchemaV1.parse(decodeScriptJson(
-          await withDeadline(snapshotScript.eval([countsKey], [])),
+          await withArtifactRedisDeadline(snapshotScript.eval([countsKey], [])),
         ));
         if (decoded.data.kind === 'failure') {
           throw new Error('Artifact download count authority is unavailable');
@@ -321,6 +309,7 @@ function createUpstashArtifactRedisClient(config: ArtifactRedisConfig): Redis {
     retry: { retries: 0 },
     enableAutoPipelining: false,
     enableTelemetry: false,
+    signal: () => AbortSignal.timeout(ARTIFACT_REDIS_DEADLINE_MS),
   });
 }
 
@@ -333,7 +322,7 @@ export function createUpstashArtifactRedisBoundary(
 export async function probeArtifactRedisReadinessFromClient(
   redis: Readonly<{ ping(): Promise<unknown> }>,
 ): Promise<void> {
-  const response = await withDeadline(redis.ping());
+  const response = await withArtifactRedisDeadline(redis.ping());
   if (response !== 'PONG') {
     throw new Error('Artifact Redis readiness response is invalid');
   }

@@ -104,4 +104,25 @@ describe('Workshop artifact DPoP replay port', () => {
     await expect(replay.claimProof({ ...claim, ttlSeconds: 301 }))
       .rejects.toThrow('Artifact DPoP replay claim is invalid');
   });
+
+  it('bounds a stalled replay claim by the shared Redis deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const replay = createArtifactDpopReplayPort({
+        environment: 'preview',
+        store: { setIfAbsent: () => new Promise(() => undefined) },
+      });
+      const pending = replay.claimProof(claim);
+      let settled = false;
+      void pending.finally(() => { settled = true; }).catch(() => undefined);
+
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).rejects.toThrow('Artifact Redis operation timed out');
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
 });

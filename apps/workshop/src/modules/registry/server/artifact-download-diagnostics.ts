@@ -2,12 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-export class ArtifactRedisTimeoutError extends Error {
-  constructor() {
-    super('Artifact Redis operation timed out');
-    this.name = 'ArtifactRedisTimeoutError';
-  }
-}
+import { ArtifactRedisTimeoutError } from './artifact-redis-deadline';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
 
