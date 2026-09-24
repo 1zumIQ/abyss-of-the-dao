@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkshopBlobRateLimitedError } from '@/platform/blob/server';
+import { PublicationImageProviderError } from './image-verifier-error';
 import {
   classifyPublicationFailure,
   publicationError,
@@ -84,6 +85,35 @@ describe('publication failure boundary', () => {
       retryable: false,
       safeMessage: 'A publication object failed immutable identity verification',
     });
+  });
+
+  it.each([
+    ['provider_internal_error', 'PUBLICATION_IMAGE_PROVIDER_UNAVAILABLE', 'infrastructure', true],
+    ['provider_exception', 'PUBLICATION_IMAGE_PROVIDER_UNAVAILABLE', 'infrastructure', true],
+    ['provider_rejected', 'PUBLICATION_IMAGE_PROVIDER_UNAVAILABLE', 'infrastructure', true],
+    ['provider_invalid_input', 'PUBLICATION_IMAGE_PROVIDER_REJECTED', 'object_verification', false],
+    ['provider_decode_mismatch', 'PUBLICATION_IMAGE_PROVIDER_REJECTED', 'object_verification', false],
+    ['provider_output_limit', 'PUBLICATION_IMAGE_PROVIDER_OUTPUT_LIMIT', 'object_verification', false],
+    ['provider_usage_limit', 'PUBLICATION_IMAGE_PROVIDER_USAGE_LIMIT', 'configuration', false],
+    ['provider_binding_unavailable', 'PUBLICATION_IMAGE_PROVIDER_CONFIGURATION_INVALID', 'configuration', false],
+  ] as const)('classifies image provider %s without persisting its raw cause', (
+    reason,
+    code,
+    classification,
+    retryable,
+  ) => {
+    const classified = classifyPublicationFailure(
+      'asset_copy',
+      new PublicationImageProviderError(
+        'readback_main_output',
+        reason,
+        { cause: new Error('token=secret pathname=private/object') },
+      ),
+    );
+
+    expect(classified.failure).toMatchObject({ code, classification, retryable });
+    expect(JSON.stringify(classified)).not.toContain('secret');
+    expect(JSON.stringify(classified)).not.toContain('private/object');
   });
 
   it('classifies deterministic planning failures as non-retryable content failures', () => {

@@ -258,7 +258,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       byteLength: task.source.metadata.byteLength,
       contentType: task.source.metadata.mimeType,
     });
-    await verifyNormalizedPublicationImage(source.bytes, task.source.metadata);
+    await verifyNormalizedPublicationImage(source.bytes, task.source.metadata, 'source');
     await renewFence(fence);
 
     const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
@@ -288,6 +288,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       validate: (readback) => verifyNormalizedPublicationImage(
         readback,
         publicationAssetImageMetadata(task.ledger.object),
+        'readback',
       ),
     });
     const destination = {

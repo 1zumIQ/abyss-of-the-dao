@@ -7,6 +7,11 @@ import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
+import {
+  createSanitizedWorkshopFailure,
+  type SanitizedWorkshopFailure,
+} from '@/platform/observability';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { normalizeWorkshopImage } from './image-normalizer';
 import { verifyNormalizedPublicationImage } from './publication-image-verifier';
@@ -26,6 +31,16 @@ const lossyWebp = Buffer.from(
   'UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoIAAoAAkA4JQBOgMVfyZMQ51mAAP76kqALgUTW7cyTtS34M/0JtsqtW/GrBLoE2S+0atPYpIR9n8PZ4WPbpa+oDHvYM3z9DAgAAA==',
   'base64',
 );
+const publicationMetadata = Object.freeze({
+  normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  blobId: 'sha256:b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
+  sha256: 'b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
+  mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  width: 8,
+  height: 10,
+  byteLength: normalizedWebp.byteLength,
+  blurDataURL: `data:image/webp;base64,${normalizedWebp.toString('base64')}`,
+});
 
 function losslessWebpFixture(width: number, height: number): Buffer {
   const fixture = Buffer.from(normalizedWebp);
@@ -121,6 +136,7 @@ function animatedWebp(): Uint8Array {
 
 afterEach(() => {
   delete (env as Partial<Cloudflare.Env>).IMAGES;
+  installWorkshopFailureReporter(() => undefined);
 });
 
 describe('Cloudflare image normalization', () => {
@@ -489,19 +505,108 @@ describe('Cloudflare publication image verification', () => {
     ]);
     Object.assign(env, { IMAGES: provider.binding });
 
-    await expect(verifyNormalizedPublicationImage(normalizedWebp, {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
-      blobId: 'sha256:b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
-      sha256: 'b0da7ccc30c87e0386b76a9dc9c10eecef541c7ac85864defeddfd8db5c21e84',
-      mimeType: 'image/webp',
-      width: 8,
-      height: 10,
-      byteLength: normalizedWebp.byteLength,
-      blurDataURL: `data:image/webp;base64,${normalizedWebp.toString('base64')}`,
-    })).resolves.toBeUndefined();
+    await expect(verifyNormalizedPublicationImage(normalizedWebp, publicationMetadata))
+      .resolves.toBeUndefined();
     expect(provider.info).toHaveBeenCalledTimes(2);
     expect(provider.input).toHaveBeenCalledTimes(2);
     expect(provider.output).toHaveBeenCalledTimes(2);
+  });
+
+  it('separates a readback provider failure from identical verified source bytes', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = createSanitizedWorkshopFailure(
+        error,
+        'cloudflare-worker',
+        context,
+        'test',
+      );
+      if (report) reports.push(report);
+      return report;
+    });
+    const provider = imagesBinding([], {
+      format: 'image/webp',
+      fileSize: normalizedWebp.byteLength,
+      width: 8,
+      height: 10,
+    }, [
+      { width: 8, height: 10 },
+      { width: 8, height: 10 },
+      { width: 8, height: 10 },
+    ]);
+    provider.output.mockResolvedValueOnce(transformationResult(normalizedWebp));
+    provider.output.mockResolvedValueOnce(transformationResult(normalizedWebp));
+    provider.output.mockRejectedValueOnce(imagesError(9516));
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(verifyNormalizedPublicationImage(
+      normalizedWebp,
+      publicationMetadata,
+      'source',
+    )).resolves.toBeUndefined();
+    await expect(verifyNormalizedPublicationImage(
+      normalizedWebp,
+      publicationMetadata,
+      'readback',
+    )).rejects.toMatchObject({
+      code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
+      phase: 'readback_main_output',
+      reason: 'provider_internal_error',
+    });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({
+      operation: 'verify_publication_image',
+      error: {
+        code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
+        phase: 'readback_main_output',
+        reason: 'provider_internal_error',
+      },
+    });
+    expect(JSON.stringify(reports)).not.toContain('private provider detail');
+  });
+
+  it('identifies a provider failure while reading the low-quality image', async () => {
+    const provider = imagesBinding([normalizedWebp], {
+      format: 'image/webp',
+      fileSize: normalizedWebp.byteLength,
+      width: 8,
+      height: 10,
+    });
+    provider.info.mockRejectedValueOnce(imagesError(9432));
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(verifyNormalizedPublicationImage(
+      normalizedWebp,
+      publicationMetadata,
+      'readback',
+    )).rejects.toMatchObject({
+      code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
+      phase: 'readback_lqip_info',
+      reason: 'provider_binding_unavailable',
+    });
+  });
+
+  it('classifies oversized provider output separately from frozen image bytes', async () => {
+    const provider = imagesBinding([
+      normalizedWebp,
+      Buffer.alloc(2_048),
+    ], {
+      format: 'image/webp',
+      fileSize: normalizedWebp.byteLength,
+      width: 8,
+      height: 10,
+    }, [{ width: 8, height: 10 }]);
+    Object.assign(env, { IMAGES: provider.binding });
+
+    await expect(verifyNormalizedPublicationImage(
+      normalizedWebp,
+      publicationMetadata,
+      'readback',
+    )).rejects.toMatchObject({
+      code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
+      phase: 'readback_lqip_stream',
+      reason: 'provider_output_limit',
+    });
   });
 
   it('rejects a fully decodable lossy main image', async () => {
@@ -522,6 +627,6 @@ describe('Cloudflare publication image verification', () => {
       height: 10,
       byteLength: lossyWebp.byteLength,
       blurDataURL: `data:image/webp;base64,${normalizedWebp.toString('base64')}`,
-    })).rejects.toBeDefined();
+    })).rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED' });
   });
 });

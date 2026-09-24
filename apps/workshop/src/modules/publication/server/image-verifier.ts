@@ -12,6 +12,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
+import type { PublicationImageVerificationSite } from './image-verifier-error';
 
 export { PublicationImageVerificationError } from './image-verifier-error';
 import { PublicationImageVerificationError } from './image-verifier-error';
@@ -74,6 +75,7 @@ async function fullyDecodeStaticWebp(
 export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
+  _site: PublicationImageVerificationSite = 'source',
 ): Promise<void> {
   const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!parsed.success) fail(parsed.error);
