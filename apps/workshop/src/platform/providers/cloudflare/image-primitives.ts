@@ -1,12 +1,10 @@
 import 'server-only';
 
-import { env } from 'cloudflare:workers';
 import { WEBP } from 'image-size/types/webp';
 
 import {
   assertWorkshopWebpContainer,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-  WORKSHOP_IMAGE_NORMALIZATION_PROFILE,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
@@ -280,28 +278,4 @@ export function requireRasterInfo(
     );
   }
   return info;
-}
-
-export async function verifyProviderDecode(
-  bytes: Uint8Array,
-  expected: Readonly<{ width: number; height: number }>,
-  maximumSize: number,
-): Promise<void> {
-  const info = requireRasterInfo(await env.IMAGES.info(imageStream(bytes)));
-  if (
-    info.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-    || info.width !== expected.width
-    || info.height !== expected.height
-  ) throw new TypeError('Provider decode metadata does not match');
-
-  // Force a complete provider decode; info alone may only inspect headers.
-  const decoded = await env.IMAGES.input(imageStream(bytes)).output({
-    format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-    quality: CLOUDFLARE_LOSSLESS_WEBP_QUALITY,
-    anim: WORKSHOP_IMAGE_NORMALIZATION_PROFILE.output.animated,
-  });
-  if (decoded.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
-    throw new TypeError('Provider decode returned an unexpected media type');
-  }
-  await boundedBytes(decoded.image(), maximumSize);
 }
