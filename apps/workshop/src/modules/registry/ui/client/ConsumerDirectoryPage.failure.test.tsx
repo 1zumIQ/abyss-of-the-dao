@@ -61,7 +61,21 @@ it.each([
         }}>
           <ConsumerDirectoryPage
             initialProjection={content === 'missing' ? null : consumerDirectoryPageCodec.encode({
-              items: [], nextCursor: null,
+              items: [{
+                packageId: 'dlc:daoyuan.fallback',
+                type: 'dlc',
+                publisher: null,
+                thumbnail: null,
+                latestRelease: {
+                  version: '1.0.0',
+                  displayName: '可浏览的首屏内容',
+                  summary: 'Registry 暂不可用时保留只读首屏',
+                  tags: [],
+                  publishedAt: '2026-07-20T00:00:00.000Z',
+                },
+                recentAvailableVersions: ['1.0.0'],
+              }],
+              nextCursor: 'page_two',
             })}
           />
         </WorkshopPreviewSessionBoundary>
@@ -80,6 +94,11 @@ it.each([
   if (content === 'server') {
     expect(screen.getByRole('heading', { name: '公开目录', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('安装调整已暂停');
+    expect(screen.getByRole('heading', { name: /可浏览的首屏内容/ })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText('正在整理目录内容')).not.toBeInTheDocument());
+    expect(screen.queryByText('正在加载更多内容…')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '按下载量排序' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '重试加载' })).not.toBeInTheDocument();
   } else {
     expect(screen.getByRole('alert')).toHaveTextContent('公开目录');
   }

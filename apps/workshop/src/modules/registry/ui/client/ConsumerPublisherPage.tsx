@@ -89,9 +89,9 @@ export function ConsumerPublisherPage({ actionSlots, initialProjection, publishe
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
       <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} layout="gallery" sort={sort}
         onSortChange={setSort}
-        emptyPending={collection.loading || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
+        emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
-        collectionFailed={collection.failed}
+        collectionFailed={collection.failed || collection.unavailable}
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}

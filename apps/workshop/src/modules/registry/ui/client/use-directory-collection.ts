@@ -107,10 +107,15 @@ export function useDirectoryCollection(firstPage: ConsumerDirectoryPageV1 | null
   const cached = status === 'ready'
     ? completedCollections.get(consumerRegistry)?.get(cacheKey) ?? null
     : null;
+  const complete = !firstPage?.nextCursor || cached !== null || current?.failed === false;
+  // A failed or expired Registry cannot finish the cursor walk. Keep the first
+  // page readable while the Registry status handles recovery or refresh.
+  const unavailable = !complete && (status === 'failed' || status === 'expired');
   return {
     items: current?.items ?? cached ?? firstPage?.items ?? [],
-    loading: Boolean(firstPage?.nextCursor && !current && !cached),
-    failed: current?.failed ?? false,
+    loading: !complete && !current && !unavailable,
+    failed: !unavailable && (current?.failed ?? false),
+    unavailable,
     retry: () => { setResult(null); setAttempt((value) => value + 1); },
   };
 }
