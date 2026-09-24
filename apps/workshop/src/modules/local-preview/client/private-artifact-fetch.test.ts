@@ -508,6 +508,46 @@ describe('Workshop private artifact client', () => {
     }
   });
 
+  it('allows a delayed capability response within the download budget', async () => {
+    const data = await fixture();
+    vi.useFakeTimers();
+    try {
+      const capabilityHeaders = deferred<Response>();
+      const capabilityFetchStarted = deferred<void>();
+      const fetchCapability = vi.fn(() => {
+        capabilityFetchStarted.resolve();
+        return capabilityHeaders.promise;
+      });
+      const fetch = vi.fn(async () => response(
+        data.artifactBytes,
+        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+      ));
+      const client = createWorkshopPrivateArtifactClient({
+        fetch,
+        fetchCapability,
+        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        origin,
+      });
+      const pending = client.download({
+        release: data.release,
+        releaseDocumentBytes: data.releaseDocumentBytes,
+      });
+      await capabilityFetchStarted.promise;
+
+      await vi.advanceTimersByTimeAsync(35_000);
+      capabilityHeaders.resolve(response(data.capabilityBytes, 'application/json'));
+      await expect(pending).resolves.toEqual({
+        release: data.release,
+        releaseDocumentBytes: data.releaseDocumentBytes,
+        artifactBytes: data.artifactBytes,
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
   it('enforces the deadline while a response stream read is hung', async () => {
     const data = await fixture();
     vi.useFakeTimers();

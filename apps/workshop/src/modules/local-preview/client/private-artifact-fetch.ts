@@ -31,7 +31,7 @@ import {
 export { WorkshopPrivateArtifactReadError } from './workshop-preview-errors';
 
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
-const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 30_000;
+const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 60_000;
 
 export type WorkshopArtifactCapabilityFetch = (
   input: string | URL,

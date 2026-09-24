@@ -95,12 +95,32 @@ describe('download failure diagnostics at the HTTP boundary', () => {
       return { allowed: true };
     });
     const pending = f.request();
-    await vi.advanceTimersByTimeAsync(2_001);
+    await vi.advanceTimersByTimeAsync(10_001);
     expect((await pending).status).toBe(503);
     expect(f.failures[0]!.error.classification).toBe('timeout');
     f.loadPrivateFact.mockRejectedValueOnce(z.string().safeParse(42).error);
     await f.request();
     expect(f.failures[1]!.error).toMatchObject({ phase: 'file-check', classification: 'invalid-data' });
+  });
+
+  it('classifies an Upstash request-signal timeout as an owned Redis timeout', async () => {
+    const f = fixture();
+    const authority = createRedisArtifactDownloadAuthority({
+      environment: 'production',
+      redis: { createScript: () => ({
+        eval: () => Promise.reject(new DOMException('expired', 'TimeoutError')),
+      }) },
+    });
+    f.admit.mockImplementationOnce(async () => {
+      await authority.limiter.admit('c'.repeat(64));
+      return { allowed: true };
+    });
+
+    expect((await f.request()).status).toBe(503);
+    expect(f.failures[0]!.error).toMatchObject({
+      phase: 'limiter',
+      classification: 'timeout',
+    });
   });
 
   it('preserves a missing release as 404 and reports HEAD file-check failures without issuing a download', async () => {

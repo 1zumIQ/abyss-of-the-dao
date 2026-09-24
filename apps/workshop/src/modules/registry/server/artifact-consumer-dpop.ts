@@ -20,8 +20,11 @@ import { z } from 'zod';
 import type {
   ArtifactConsumerDpopVerifier,
 } from './artifact-consumer-auth';
+import {
+  ARTIFACT_REDIS_DEADLINE_MS,
+  withArtifactRedisDeadline,
+} from './artifact-redis-deadline';
 
-const DPOP_REPLAY_DEADLINE_MS = 2_000;
 const replayWriteResultSchema = z.union([z.literal('OK'), z.null()]);
 
 export type ArtifactDpopReplayStore = Readonly<{
@@ -31,20 +34,6 @@ export type ArtifactDpopReplayStore = Readonly<{
     ttlSeconds: number,
   ): Promise<unknown>;
 }>;
-
-async function withDeadline<Result>(operation: Promise<Result>): Promise<Result> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timeoutId = setTimeout(
-      () => reject(new Error('Artifact DPoP replay operation timed out')),
-      DPOP_REPLAY_DEADLINE_MS,
-    );
-    timeoutId.unref?.();
-  });
-  return Promise.race([operation, timeout]).finally(() => {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
-  });
-}
 
 export function createArtifactDpopReplayPort(options: Readonly<{
   environment: AuthEnvironment;
@@ -59,7 +48,7 @@ export function createArtifactDpopReplayPort(options: Readonly<{
       ) {
         throw new TypeError('Artifact DPoP replay claim is invalid');
       }
-      const result = replayWriteResultSchema.parse(await withDeadline(
+      const result = replayWriteResultSchema.parse(await withArtifactRedisDeadline(
         options.store.setIfAbsent(
           createDpopProofReplayKey(options.environment, claim),
           '1',
@@ -81,6 +70,7 @@ export function createUpstashArtifactDpopReplayStore(config: Readonly<{
     retry: { retries: 0 },
     enableAutoPipelining: false,
     enableTelemetry: false,
+    signal: () => AbortSignal.timeout(ARTIFACT_REDIS_DEADLINE_MS),
   });
   return Object.freeze({
     setIfAbsent(key, value, ttlSeconds) {

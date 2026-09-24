@@ -121,7 +121,9 @@ Wiki Multi-Zone rewrite 与 Workshop upstream；不要改成直接 Workshop orig
     Neon 的 Monitor 统一为 `1800` 秒，并尽量保持在同一分钟；
   - Workshop 浏览、其它不访问 Neon 的公共 Monitor 与内部 `healthz` 使用当前
     Free 账户可选的 `180` 秒。
-- Request timeout：`15` 秒。
+- Request timeout：默认 `15` 秒。Workshop 下载探针的 Redis 操作截止时间为
+  `10` 秒；部署该版本前须将 `[Production] Workshop 下载` Monitor 调整为
+  `30` 秒并回读确认，为并行的 Registry／Neon 检查留出余量。
 - Follow redirects：默认关闭，以免错误跳转被当成成功；只有
   `[Production] 网站与图鉴` 开启，因为 `/` 会按用户偏好跳转到当前版本页，
   该 Monitor 应继续验证最终页面为 `200`。
