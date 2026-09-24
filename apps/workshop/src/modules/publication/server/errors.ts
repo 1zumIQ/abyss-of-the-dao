@@ -22,7 +22,10 @@ import {
 } from '@/modules/publication/domain';
 import { PublicationAuthoringSnapshotError } from './authoring-snapshot';
 import { PublicationArtifactInputError } from './artifact-input-error';
-import { PublicationImageVerificationError } from './image-verifier-error';
+import {
+  PublicationImageProviderError,
+  PublicationImageVerificationError,
+} from './image-verifier-error';
 import { PublicationObjectStorageError } from './object-storage';
 import { PublicationPlanningError } from './planner';
 import {
@@ -77,6 +80,49 @@ function safeFailure(
   });
 }
 
+function imageProviderFailure(error: PublicationImageProviderError): PublicationFailureV1 {
+  switch (error.reason) {
+    case 'provider_invalid_input':
+    case 'provider_input_area_limit':
+    case 'provider_decode_mismatch':
+    case 'provider_output_mismatch':
+      return safeFailure(
+        'PUBLICATION_IMAGE_PROVIDER_REJECTED',
+        'object_verification',
+        false,
+        'Image verification could not confirm the frozen image',
+      );
+    case 'provider_output_limit':
+      return safeFailure(
+        'PUBLICATION_IMAGE_PROVIDER_OUTPUT_LIMIT',
+        'object_verification',
+        false,
+        'Image verification output exceeded its safety limit',
+      );
+    case 'provider_usage_limit':
+      return safeFailure(
+        'PUBLICATION_IMAGE_PROVIDER_USAGE_LIMIT',
+        'configuration',
+        false,
+        'Image verification service usage limit was reached',
+      );
+    case 'provider_binding_unavailable':
+      return safeFailure(
+        'PUBLICATION_IMAGE_PROVIDER_CONFIGURATION_INVALID',
+        'configuration',
+        false,
+        'Image verification service is unavailable for this account',
+      );
+    default:
+      return safeFailure(
+        'PUBLICATION_IMAGE_PROVIDER_UNAVAILABLE',
+        'infrastructure',
+        true,
+        'Image verification service is temporarily unavailable',
+      );
+  }
+}
+
 /**
  * Converts a raw provider/runtime exception into the only value allowed to
  * cross a Workflow step boundary. Causes, credentials, and pathnames stay in
@@ -110,6 +156,11 @@ export function classifyPublicationFailure(
           : 'A publication object failed immutable identity verification',
       ),
     });
+  }
+
+  if (error instanceof PublicationImageProviderError) {
+    const failure = imageProviderFailure(error);
+    return Object.freeze({ failure });
   }
 
   if (error instanceof PublicationImageVerificationError) {
