@@ -40,6 +40,8 @@ export type PublicationWorkflowTestPhase =
   | 'publish_assets'
   | 'build_artifact'
   | 'prepare_registry_publication'
+  | 'seal_registry_snapshot'
+  | 'commit_registry_snapshot'
   | 'publish_registry_snapshot'
   | 'record_execution_failure';
 
@@ -90,6 +92,17 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
     prepareRegistryPublication: vi.fn(async () => {
       order.push('prepare_registry_publication');
       return { registryRequestId: publicationWorkflowTestRegistryRequestId };
+    }),
+    sealRegistrySnapshot: vi.fn(async () => {
+      order.push('seal_registry_snapshot');
+    }),
+    commitRegistrySnapshot: vi.fn(async () => {
+      order.push('commit_registry_snapshot');
+      return {
+        releaseId: publicationWorkflowTestReleaseId,
+        changed: true,
+        recovery: 'committed' as const,
+      };
     }),
     publishRegistrySnapshot: vi.fn(async () => {
       order.push('publish_registry_snapshot');

@@ -26,7 +26,9 @@ import type {
   WorkshopValidationCatalogPort,
 } from './catalog';
 import type {
+  ClaimValidationRunResult,
   EncodedSubmissionContent,
+  ValidationWorkflowRecoveryClaim,
   WorkshopValidationPersistence,
 } from './persistence';
 import {
@@ -95,6 +97,9 @@ export type WorkshopValidationService<Transaction> = Readonly<{
     validationRunId: string,
     workflowRunId: string,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
+  settleExhaustedRecoveryClaim: (
+    recovery: ValidationWorkflowRecoveryClaim,
+  ) => Promise<WorkshopValidationExecutionAttemptResult | Readonly<{ kind: 'lost' }>>;
   executeValidationRun: (
     validationRunId: string,
     workflowRunId?: string,
@@ -139,22 +144,10 @@ export function createWorkshopValidationService<Transaction>(
     currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
   ));
 
-  async function executeAttempt(
-    validationRunId: string,
-    rawWorkflowRunId: string,
+  async function finishAttempt(
+    claimed: ClaimValidationRunResult,
     settleOnly: boolean,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
-    const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
-    const claimed = await options.runTransaction(async (transaction) => (
-      unwrapValidationPersistenceResult(
-        await options.persistence.claimRun(
-          transaction,
-          validationRunId,
-          workflowRunId,
-          generateId(),
-        ),
-      )
-    ));
     if (claimed.kind === 'settled') {
       const run = projectPersistedValidationRun(
         claimed.run,
@@ -324,6 +317,25 @@ export function createWorkshopValidationService<Transaction>(
     return Object.freeze({ kind: 'settled' as const, run });
   }
 
+  async function executeAttempt(
+    validationRunId: string,
+    rawWorkflowRunId: string,
+    settleOnly: boolean,
+  ): Promise<WorkshopValidationExecutionAttemptResult> {
+    const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
+    const claimed = await options.runTransaction(async (transaction) => (
+      unwrapValidationPersistenceResult(
+        await options.persistence.claimRun(
+          transaction,
+          validationRunId,
+          workflowRunId,
+          generateId(),
+        ),
+      )
+    ));
+    return finishAttempt(claimed, settleOnly);
+  }
+
   return Object.freeze({
     async prepareValidationRun(actor, transaction, command) {
       requireWorkshopCapability(actor, 'submit_owned_mod');
@@ -397,6 +409,21 @@ export function createWorkshopValidationService<Transaction>(
 
     settleValidationRun(validationRunId, workflowRunId) {
       return executeAttempt(validationRunId, workflowRunId, true);
+    },
+
+    async settleExhaustedRecoveryClaim(recovery) {
+      const claimed = await options.runTransaction(async (transaction) => (
+        unwrapValidationPersistenceResult(
+          await options.persistence.claimRunForRecovery(
+            transaction,
+            recovery,
+            generateId(),
+          ),
+        )
+      ));
+      return claimed === null
+        ? Object.freeze({ kind: 'lost' as const })
+        : finishAttempt(claimed, true);
     },
 
     async executeValidationRun(validationRunId, workflowRunId = `direct:${generateId()}`) {

@@ -87,7 +87,8 @@ it('executes the publication step sequence', async () => {
       (objectId) => `publish asset ${objectId}`,
     ),
     'prepare registry publication',
-    'publish registry snapshot',
+    'seal registry snapshot',
+    'commit registry snapshot',
     'refresh workshop consumer pages',
   ]);
   expect(order).toEqual([
@@ -97,7 +98,8 @@ it('executes the publication step sequence', async () => {
     'publish_assets',
     'publish_assets',
     'prepare_registry_publication',
-    'publish_registry_snapshot',
+    'seal_registry_snapshot',
+    'commit_registry_snapshot',
   ]);
   for (const call of harness.calls) {
     expect(call.attempts).toBe(1);
@@ -111,7 +113,7 @@ it('refreshes after a recovered publish even when changed is false', async () =>
   ));
   installVinextFetchHandlerStub(fetch);
   const { registryService } = installPublicationWorkflowTestContext();
-  registryService.publishRegistrySnapshot.mockResolvedValue({
+  registryService.commitRegistrySnapshot.mockResolvedValue({
     releaseId: publicationWorkflowTestReleaseId,
     changed: false,
     recovery: 'recovered',
@@ -148,7 +150,7 @@ it('refreshes after failure recording recovers an already committed publish', as
   installVinextFetchHandlerStub(fetch);
   const publishFailure = new Error('lost Registry publish response');
   const { registryService } = installPublicationWorkflowTestContext();
-  registryService.publishRegistrySnapshot.mockRejectedValue(publishFailure);
+  registryService.commitRegistrySnapshot.mockRejectedValue(publishFailure);
   registryService.classifyFailure.mockReturnValue({
     failure: {
       code: 'REGISTRY_POINTER_RESULT_AMBIGUOUS',
@@ -239,7 +241,7 @@ it('retries only the consumer refresh after Registry publication succeeds', asyn
     data: { status: 'succeeded' },
   });
 
-  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  expect(registryService.commitRegistrySnapshot).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledTimes(2);
   const refreshCall = harness.calls.find(
     (call) => call.name === 'refresh workshop consumer pages',
@@ -260,7 +262,7 @@ it('does not record publication failure when consumer refresh retries exhaust', 
     harness.step,
   )).rejects.toThrow();
 
-  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  expect(registryService.commitRegistrySnapshot).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledTimes(4);
   const refreshCall = harness.calls.find(
     (call) => call.name === 'refresh workshop consumer pages',
@@ -346,7 +348,7 @@ it('durably waits beyond the step retry limit for the Registry FIFO turn', async
   const { registryService } = installPublicationWorkflowTestContext();
   registryService.classifyFailure.mockReturnValue(registryQueueBusyFailure);
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    registryService.publishRegistrySnapshot.mockRejectedValueOnce(queueBusy);
+    registryService.sealRegistrySnapshot.mockRejectedValueOnce(queueBusy);
   }
   const harness = createRecordingWorkflowStep();
 
@@ -358,10 +360,10 @@ it('durably waits beyond the step retry limit for the Registry FIFO turn', async
     data: { status: 'succeeded' },
   });
 
-  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledTimes(6);
+  expect(registryService.sealRegistrySnapshot).toHaveBeenCalledTimes(6);
   expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
   expect(harness.stepNames().filter(
-    (name) => name === 'publish registry snapshot',
+    (name) => name === 'seal registry snapshot',
   )).toHaveLength(6);
   const waits = harness.calls.filter(
     (call) => call.name === 'wait for registry writer',
@@ -375,7 +377,7 @@ it('durably waits to reconcile Registry failure without stranding the head', asy
   const queueBusy = new Error('Registry writer is still active');
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { registryService } = installPublicationWorkflowTestContext();
-  registryService.publishRegistrySnapshot.mockRejectedValue(publishFailure);
+  registryService.commitRegistrySnapshot.mockRejectedValue(publishFailure);
   registryService.classifyFailure.mockImplementation((_phase, error) => (
     error === publishFailure
       ? {
@@ -398,7 +400,7 @@ it('durably waits to reconcile Registry failure without stranding the head', asy
     harness.step,
   )).rejects.toThrow('Release publication failed safely');
 
-  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledOnce();
+  expect(registryService.commitRegistrySnapshot).toHaveBeenCalledOnce();
   expect(registryService.recordExecutionFailure).toHaveBeenCalledTimes(6);
   expect(harness.stepNames().filter(
     (name) => name === 'record publication failure',

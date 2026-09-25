@@ -97,6 +97,22 @@ export type ClaimValidationRunResult =
   }>
   | Readonly<{ kind: 'settled'; run: PersistedValidationRunRead }>;
 
+export type ValidationWorkflowRecoveryCandidate = Readonly<{
+  validationRunId: string;
+  workflowRunId: string;
+  claimToken: string;
+  claimGeneration: number;
+  claimExpiresAt: Date;
+  deadlineAt: Date;
+  recoveryAttemptCount: number;
+  recoveryObservedAt: Date | null;
+}>;
+
+export type ValidationWorkflowRecoveryClaim = Omit<
+  ValidationWorkflowRecoveryCandidate,
+  'recoveryObservedAt'
+> & Readonly<{ recoveryObservedAt: Date }>;
+
 export type FinalizeValidationRunRecord = Readonly<{
   claim: ValidationRunClaim;
   report: ValidationExecutionReportDataV1;
@@ -204,6 +220,11 @@ export interface WorkshopValidationPersistence<Transaction> {
     workflowRunId: string,
     claimToken: string,
   ): Promise<ValidationPersistenceResult<ClaimValidationRunResult>>;
+  claimRunForRecovery(
+    transaction: Transaction,
+    recovery: ValidationWorkflowRecoveryClaim,
+    claimToken: string,
+  ): Promise<ValidationPersistenceResult<ClaimValidationRunResult | null>>;
   renewRunClaim(
     transaction: Transaction,
     claim: ValidationRunClaim,

@@ -11,6 +11,7 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   identifyRegistryCanonicalJson,
+  inspectRegistryIndexBudgetsV1,
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV3,
   registrySnapshotPublicationSourceCodec,
@@ -20,7 +21,9 @@ import {
 import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
+  type RegistryIndexBootstrapBaseV1,
   type RegistryIndexCompositionBaseV1,
+  type RegistryIndexPublicationCompositionV1,
 } from './index-composer';
 
 const sha = (character: string) => character.repeat(64);
@@ -270,6 +273,18 @@ async function composeMutation(
   });
 }
 
+function expectCanonicalComposition(
+  result: RegistryIndexPublicationCompositionV1 | RegistryIndexBootstrapBaseV1,
+): void {
+  if (!('brotliBytes' in result)) throw new Error('Expected materialized Registry Index');
+  const bytes = result.verifiedIndex.identity.bytes;
+  expect(Uint8Array.from(brotliDecompressSync(result.brotliBytes))).toEqual(bytes);
+  expect(result.budgetUsage).toEqual(inspectRegistryIndexBudgetsV1(
+    JSON.parse(result.verifiedIndex.identity.canonicalJson) as unknown,
+    result.brotliBytes.byteLength,
+  ));
+}
+
 describe('Registry Index publication composer v1', () => {
   it('replays a frozen V2 plan byte-for-byte and uses V3 for a new plan', async () => {
     const historical = await identifyRegistryCanonicalJson(registryIndexWireSchemaV2, {
@@ -279,9 +294,11 @@ describe('Registry Index publication composer v1', () => {
     const sourceEnvelope = { schemaVersion: 2, data: { kind: 'card_manifests_changed', cardManifests: [] } };
     const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
     const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: historical });
+    expectCanonicalComposition(recovered);
     expect(recovered.verifiedIndex.sourceSchemaVersion).toBe(2);
     expect(recovered.verifiedIndex.identity.bytes).toEqual(historical.bytes);
     const fresh = await composeRegistryIndexPublicationV1(input);
+    expectCanonicalComposition(fresh);
     expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(3);
     const retried = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: fresh.verifiedIndex.identity });
     expect(retried.verifiedIndex.identity.bytes).toEqual(fresh.verifiedIndex.identity.bytes);
@@ -300,6 +317,7 @@ describe('Registry Index publication composer v1', () => {
     const input = { base, sourceEnvelope, expectedReleaseExecutionIdentity: null };
 
     const recovered = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: frozen });
+    expectCanonicalComposition(recovered);
     expect(recovered).toMatchObject({
       kind: 'card_manifests_changed', openingDirectory: null,
       verifiedIndex: { sourceSchemaVersion: 1, identity: { sha256: frozen.sha256, byteLength: frozen.byteLength } },
@@ -350,6 +368,7 @@ describe('Registry Index publication composer v1', () => {
       composeRegistryBootstrapBaseV1(bootstrapInput),
       composeRegistryBootstrapBaseV1(bootstrapInput),
     ]);
+    expectCanonicalComposition(bootstrap);
     expect(bootstrap.verifiedIndex.identity.sha256)
       .toBe(retriedBootstrap.verifiedIndex.identity.sha256);
     expect(bootstrap.verifiedIndex.identity.bytes)
