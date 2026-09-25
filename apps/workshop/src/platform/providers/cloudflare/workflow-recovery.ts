@@ -76,7 +76,9 @@ async function recoverValidation(
     try {
       if (!candidate.workflowRunId.startsWith(`validation-${candidate.validationRunId}-`)) {
         await recovery.observeExpiredValidationWorkflowRun(candidate);
-        reportRecoveryIssue('validation', 'recover_validation_run_invalid');
+        reportRecoveryIssue(
+          'validation', 'recover_validation_run_invalid', candidate.validationRunId,
+        );
         continue;
       }
       const instance = await binding.get(candidate.workflowRunId);
@@ -84,7 +86,9 @@ async function recoverValidation(
       if (status.status !== 'errored' && status.status !== 'terminated') {
         await recovery.observeExpiredValidationWorkflowRun(candidate);
         if (status.status === 'complete' || status.status === 'unknown') {
-          reportRecoveryIssue('validation', 'recover_validation_provider_mismatch');
+          reportRecoveryIssue(
+            'validation', 'recover_validation_provider_mismatch', candidate.validationRunId,
+          );
         }
         continue;
       }
@@ -94,7 +98,9 @@ async function recoverValidation(
       } else if (claim.kind === 'settle_exhausted') {
         const settled = await recovery.settleExhaustedValidationWorkflowRun(claim);
         if (settled.kind !== 'settled') {
-          reportRecoveryIssue('validation', 'recover_validation_settlement_incomplete');
+          reportRecoveryIssue(
+            'validation', 'recover_validation_settlement_incomplete', candidate.validationRunId,
+          );
         }
       }
     } catch (error) {
@@ -103,6 +109,7 @@ async function recoverValidation(
         boundary: 'scheduled',
         subsystem: 'validation',
         operation: 'recover_validation_instance',
+        requestId: candidate.validationRunId,
         retryable: true,
       });
     }
