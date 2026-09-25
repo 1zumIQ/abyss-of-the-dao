@@ -2364,6 +2364,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/publication/server/expired-workflow-recovery.ts',
+        importPath: '@/modules/publication/server/expired-workflow-recovery',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/publication/server/canonical.ts',
         importPath: '@/modules/publication/server/canonical',
       },
@@ -3398,6 +3403,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/validation/server/recovery.ts',
+        importPath: '@/modules/validation/server/recovery',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/validation/server/drizzle-catalog.ts',
         importPath: '@/modules/validation/server/drizzle-catalog',
       },
@@ -3677,6 +3687,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts',
         importPath: '@/platform/providers/cloudflare/maintenance-request',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/workflow-recovery.ts',
+        importPath: '@/platform/providers/cloudflare/workflow-recovery',
       },
       {
         entryFile:

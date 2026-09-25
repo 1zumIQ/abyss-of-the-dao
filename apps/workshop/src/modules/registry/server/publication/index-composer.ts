@@ -22,7 +22,7 @@ import {
   openingDirectoryLocator,
   type VerifiedOpeningDirectoryV1,
   RegistryProtocolBudgetExceededError,
-  inspectRegistryIndexBudgetsV1,
+  assessRegistryIndexBudgetUsageV1,
   parseRegistryReleaseLocatorPathnameV1,
   registryAvailablePackageSchemaV3,
   registryCardManifestSchemaV1,
@@ -38,6 +38,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV3,
   type RegistryCardManifestV1,
+  type RegistryIndexBudgetCountersV1,
   type RegistryIndexBudgetUsageV1,
   type RegistryIndex,
   type RegistryIndexWireV1,
@@ -521,7 +522,10 @@ function overlayMutation(
   }
 }
 
-function assertPrecompressionBudgets(index: RegistryIndex | RegistryIndexWireV1 | RegistryIndexWireV2): Uint8Array {
+function assertPrecompressionBudgets(index: RegistryIndex | RegistryIndexWireV1 | RegistryIndexWireV2): Readonly<{
+  canonical: Uint8Array;
+  counters: Omit<RegistryIndexBudgetCountersV1, 'indexBrotliBytes'>;
+}> {
   const releaseCount = index.packages.reduce(
     (count, pkg) => count + pkg.releases.length,
     0,
@@ -552,7 +556,17 @@ function assertPrecompressionBudgets(index: RegistryIndex | RegistryIndexWireV1 
   if (bytes.byteLength > REGISTRY_INDEX_MAX_CANONICAL_BYTES) {
     fail('composed-index-budget-exceeded');
   }
-  return bytes;
+  return {
+    canonical: bytes,
+    counters: {
+      indexCanonicalBytes: bytes.byteLength,
+      packages: index.packages.length,
+      releases: releaseCount,
+      releasesPerPackage,
+      relationEdges,
+      cardManifests: index.cardManifests.length,
+    },
+  };
 }
 
 async function verifyComposedIndex(
@@ -573,11 +587,9 @@ async function materializeRegistryIndex(
   budgetUsage: RegistryIndexBudgetUsageV1;
 }>> {
   try {
-    const canonical = assertPrecompressionBudgets(input);
-    const encoded = input.schemaVersion === 1
-      ? registryIndexWireSchemaV1.parse(input)
-      : input.schemaVersion === 2 ? registryIndexWireSchemaV2.parse(input) : registryIndexWireSchemaV3.parse(input);
-    inspectRegistryIndexBudgetsV1(encoded, 0);
+    const { canonical, counters } = assertPrecompressionBudgets(input);
+    // The canonical-byte verifier validates the complete wire, including every
+    // Index schema budget. Reuse the counters measured for those exact bytes.
     const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical, expectedIdentity);
     const brotliBytes = Uint8Array.from(brotliCompressSync(canonical, {
       params: {
@@ -586,10 +598,10 @@ async function materializeRegistryIndex(
         [zlibConstants.BROTLI_PARAM_SIZE_HINT]: canonical.byteLength,
       },
     }));
-    const budgetUsage = inspectRegistryIndexBudgetsV1(
-      encoded,
-      brotliBytes.byteLength,
-    );
+    const budgetUsage = assessRegistryIndexBudgetUsageV1({
+      ...counters,
+      indexBrotliBytes: brotliBytes.byteLength,
+    });
     return Object.freeze({ verifiedIndex, brotliBytes, budgetUsage });
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
@@ -632,7 +644,6 @@ async function renewVerifiedIndex(
       identity.bytes,
       source.indexIdentity,
     );
-    inspectRegistryIndexBudgetsV1(JSON.parse(verifiedIndex.identity.canonicalJson), 0);
     return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex });
   } catch (error) {
     fail('renewal-index-invalid', { cause: error });

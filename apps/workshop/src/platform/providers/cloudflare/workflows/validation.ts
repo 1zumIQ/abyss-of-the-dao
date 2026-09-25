@@ -15,8 +15,10 @@ import {
   executeValidationRunOperation,
   settleValidationRunOperation,
   ValidationWorkflowBoundaryError,
-  ValidationWorkflowRetryError,
 } from '@/modules/validation/workflow/operations';
+import {
+  WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
+} from '@/platform/database/schema';
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
@@ -26,11 +28,9 @@ import { reportWorkshopFailure } from '@/platform/observability/server';
 const RETRIES = Object.freeze({
   limit: 2,
   backoff: 'constant' as const,
-  delay: ({ error }: Readonly<{ error: Error }>) => (
-    error instanceof ValidationWorkflowRetryError
-      ? error.retryAfterMs
-      : 1_000
-  ),
+  // Workflows can pass a plain serialized Error to delay callbacks. Every
+  // retry must outwait a claim that the previous attempt may have acquired.
+  delay: (WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1) * 1_000,
 });
 
 async function runStep(

@@ -377,7 +377,8 @@ create instance
   → publish deterministic asset batches
   → build and publish private artifact
   → prepare Registry request/fence
-  → publish signed Registry snapshot and CAS pointer
+  → compose, verify and seal immutable Registry snapshot
+  → CAS current pointer and finalize signed snapshot
   → durable finalization or recorded recovery
 ```
 
@@ -521,10 +522,13 @@ Registry HTTP 缓存按数据用途区分，完整契约见
   Flagship 不替代 Auth/RBAC；紧急全局停服继续走 zone/WAF emergency stop，不能把
   target 删除当同步 kill switch。完整隐私与 HTTP 契约见
   [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
-- Preview 与 Production 各配置 `10 */2 * * *` Cron Trigger。custom Worker entry 的
-  `scheduled()` 并发、有界地补发三个 cleanup topic 中已提交但未成功交接的 Outbox，观测 overdue，
-  并向 Registry metadata Queue 发送 `scheduled_reconciliation`；它不加载 CardManifest、不直接发布
-  Registry、不扫描领域表，也不执行 Asset/Publication provider cleanup。
+- Preview 与 Production 各配置 `10 */2 * * *` maintenance Cron 和 `*/10 * * * *`
+  Workflow recovery Cron。前者并发、有界地补发三个 cleanup topic 中已提交但未成功交接的
+  Outbox、观测 overdue，并向 Registry metadata Queue 发送 `scheduled_reconciliation`；它不加载
+  CardManifest、不直接发布 Registry，也不执行 Asset/Publication provider cleanup。后者只读取
+  租约已过期的 release-owned Registry 队首与有界批次的过期 Validation run，核对原 Workflow
+  状态与持久 fence 后按冷却时间和次数上限重启已停止的实例。Validation 的恢复预算耗尽后，
+  通过原有 claim/report owner 落终态失败报告；两条 Cron 都不直接组成或发布业务对象。
 - Asset、Publication 与 Registry 的 retired direct-maintenance routes 均已删除。只保留 Publication
   Workflow 实际调用的 consumer-cache revalidation route；没有 HTTP self-fetch、跨环境 relay 或
   `registry:publish:*` CLI。

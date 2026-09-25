@@ -18,6 +18,9 @@ import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
 import {
+  recoverWorkshopExpiredWorkflows,
+} from '@/platform/providers/cloudflare/workflow-recovery';
+import {
   routeWorkshopCleanupQueueBatch,
 } from '@/platform/providers/cloudflare/cleanup-consumers';
 import {
@@ -45,6 +48,13 @@ const workshopCloudflareHandler = {
 
   async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
+    if (controller.cron === '*/10 * * * *') {
+      await recoverWorkshopExpiredWorkflows(workerEnv);
+      return;
+    }
+    if (controller.cron !== '10 */2 * * *') {
+      throw new Error('Unknown Workshop scheduled trigger');
+    }
     await runWorkshopScheduledMaintenance(
       controller.scheduledTime,
       workerEnv.DAOYUAN_ENVIRONMENT,

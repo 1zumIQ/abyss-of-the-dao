@@ -8,6 +8,8 @@ import { buildAppPageTags } from '../../node_modules/vinext/dist/server/implicit
 import { runCdnRoute } from '../../tooling/testing/vinext-cdn-admission';
 
 const mocks = vi.hoisted(() => ({
+  recoverWorkflows: vi.fn(async () => undefined),
+  scheduledMaintenance: vi.fn(async () => undefined),
   drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
   maintainRegistry: async () => ({
     initialDrain: {
@@ -15,6 +17,13 @@ const mocks = vi.hoisted(() => ({
     },
     action: { kind: 'none', reason: 'descriptor_fresh' },
   }),
+}));
+
+vi.mock('@/platform/providers/cloudflare/workflow-recovery', () => ({
+  recoverWorkshopExpiredWorkflows: mocks.recoverWorkflows,
+}));
+vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', () => ({
+  runWorkshopScheduledMaintenance: mocks.scheduledMaintenance,
 }));
 
 vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
@@ -163,6 +172,29 @@ it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(typeof worker.fetch).toBe('function');
   expect(typeof worker.scheduled).toBe('function');
   expect(typeof worker.queue).toBe('function');
+});
+
+it('routes ten-minute recovery separately from two-hour maintenance', async () => {
+  if (worker.scheduled === undefined) throw new Error('Worker schedule unavailable');
+  const environment = {
+    DAOYUAN_ENVIRONMENT: 'preview',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+  } as CloudflareEnv;
+  const context = {
+    waitUntil(_promise: Promise<unknown>) {},
+  } as ExecutionContext;
+  await worker.scheduled({
+    cron: '*/10 * * * *',
+    scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
+  } as ScheduledController, environment, context);
+  expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment);
+  expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
+
+  await worker.scheduled({
+    cron: '10 */2 * * *',
+    scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
+  } as ScheduledController, environment, context);
+  expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
 });
 
 it.each([

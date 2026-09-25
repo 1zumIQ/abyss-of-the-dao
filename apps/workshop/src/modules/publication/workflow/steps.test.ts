@@ -55,6 +55,8 @@ const {
   } as Mocked<WorkshopPublicationWorkflowStepService>,
   mockRegistryStepService: {
     prepareRegistryPublication: vi.fn(),
+    sealRegistrySnapshot: vi.fn(),
+    commitRegistrySnapshot: vi.fn(),
     publishRegistrySnapshot: vi.fn(),
     classifyFailure: vi.fn(),
     recordExecutionFailure: vi.fn(),
