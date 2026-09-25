@@ -135,6 +135,30 @@ it('observes an active overdue validation so later runs can enter the bounded sc
   expect(validation.restart).not.toHaveBeenCalled();
 });
 
+it('identifies the overdue validation when its Workflow state requires investigation', async () => {
+  const candidate = {
+    validationRunId,
+    workflowRunId: `validation-${validationRunId}-${attemptId}`,
+  };
+  mocks.validationRuns.mockResolvedValue([candidate]);
+  mocks.observeValidation.mockResolvedValue('observed');
+  const publication = workflowBinding('running');
+  const validation = workflowBinding('unknown');
+
+  await recoverWorkshopExpiredWorkflows(environment(
+    publication.binding,
+    validation.binding,
+  ));
+
+  expect(mocks.report).toHaveBeenCalledWith(
+    expect.any(Error),
+    expect.objectContaining({
+      operation: 'recover_validation_provider_mismatch',
+      requestId: validationRunId,
+    }),
+  );
+});
+
 it('continues to the next validation after a provider status failure', async () => {
   const nextRunId = '019b1022-8a8e-7a86-96e8-3d458ac37108';
   const first = {
@@ -165,6 +189,9 @@ it('continues to the next validation after a provider status failure', async () 
   expect(validation.restart).toHaveBeenCalledOnce();
   expect(mocks.report).toHaveBeenCalledWith(
     expect.any(Error),
-    expect.objectContaining({ operation: 'recover_validation_instance' }),
+    expect.objectContaining({
+      operation: 'recover_validation_instance',
+      requestId: validationRunId,
+    }),
   );
 });
