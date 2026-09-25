@@ -12,17 +12,22 @@ import {
   runReleasePublicationWorkflow,
 } from '@/modules/publication/workflow/orchestration';
 import {
+  publicationWorkflowPublishRegistryStepOutputCodec,
+  publicationWorkflowSealRegistryStepOutputCodec,
+} from '@/modules/publication/domain';
+import {
   projectPublicationWorkflowError,
 } from '@/modules/publication/workflow/terminal-error';
 import {
   buildPublicationArtifactOperation,
+  commitRegistrySnapshotOperation,
   listUnverifiedPublicationAssetsOperation,
   prepareRegistryPublicationOperation,
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
   PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
   publishPublicationAssetOperation,
-  publishRegistrySnapshotOperation,
+  sealRegistrySnapshotOperation,
   recordPublicationExecutionFailureOperation,
   registerPublicationAttemptOperation,
   type PublicationWorkflowOperationContext,
@@ -41,7 +46,8 @@ type PublicationOperationResult =
   | Awaited<ReturnType<typeof listUnverifiedPublicationAssetsOperation>>
   | Awaited<ReturnType<typeof prepareRegistryPublicationOperation>>
   | Awaited<ReturnType<typeof publishPublicationAssetOperation>>
-  | Awaited<ReturnType<typeof publishRegistrySnapshotOperation>>
+  | Awaited<ReturnType<typeof sealRegistrySnapshotOperation>>
+  | Awaited<ReturnType<typeof commitRegistrySnapshotOperation>>
   | Awaited<ReturnType<typeof recordPublicationExecutionFailureOperation>>
   | Awaited<ReturnType<typeof registerPublicationAttemptOperation>>;
 
@@ -127,11 +133,26 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           prepareRegistryPublicationOperation,
         ),
-        publishRegistry: (input) => run(
-          'publish registry snapshot',
-          input,
-          publishRegistrySnapshotOperation,
-        ),
+        publishRegistry: async (input) => {
+          const persistedSeal = await run(
+            'seal registry snapshot',
+            input,
+            sealRegistrySnapshotOperation,
+          );
+          const sealed = publicationWorkflowSealRegistryStepOutputCodec.decode(
+            persistedSeal,
+          ).data;
+          if (sealed.status !== 'completed') {
+            return publicationWorkflowPublishRegistryStepOutputCodec.encode(
+              sealed,
+            );
+          }
+          return run(
+            'commit registry snapshot',
+            input,
+            commitRegistrySnapshotOperation,
+          );
+        },
         recordFailure: (input) => run(
           'record publication failure',
           input,

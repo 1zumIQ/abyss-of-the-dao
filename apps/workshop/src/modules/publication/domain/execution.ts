@@ -446,6 +446,14 @@ export const publicationWorkflowPrepareRegistryStepOutputEnvelopeSchemaV1 =
 export const publicationWorkflowPrepareRegistryStepOutputCodec =
   publicationWorkflowPrepareRegistryStepOutputContract.codec;
 
+const publicationWorkflowSealRegistryStepOutputContract =
+  createPublicationWorkflowStepOutputContractFromDataSchema(z.union([
+    publicationWorkflowStepOutcomeSchema(z.null()),
+    publicationWorkflowRegistryWaitResultSchema,
+  ]));
+export const publicationWorkflowSealRegistryStepOutputCodec =
+  publicationWorkflowSealRegistryStepOutputContract.codec;
+
 export const publicationWorkflowPublishRegistryStepOutputDataSchemaV1 =
   publicationWorkflowStepOutcomeSchema(
     publicationWorkflowPublishRegistryResultSchema,
@@ -750,6 +758,13 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
   prepareRegistryPublication(
     input: PrepareRegistryPublicationWorkflowStepInput,
   ): Promise<Readonly<{ registryRequestId: string }>>;
+  sealRegistrySnapshot(
+    input: PublishRegistrySnapshotWorkflowStepInput,
+  ): Promise<void>;
+  commitRegistrySnapshot(
+    input: PublishRegistrySnapshotWorkflowStepInput,
+  ): Promise<PublicationWorkflowPublishRegistryResult>;
+  /** Historical WDK step calls the same two operations in sequence. */
   publishRegistrySnapshot(
     input: PublishRegistrySnapshotWorkflowStepInput,
   ): Promise<PublicationWorkflowPublishRegistryResult>;

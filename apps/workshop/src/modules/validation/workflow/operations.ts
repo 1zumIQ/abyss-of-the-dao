@@ -21,7 +21,7 @@ export class ValidationWorkflowBoundaryError extends Error {
 export class ValidationWorkflowRetryError extends Error {
   readonly code = 'VALIDATION_WORKFLOW_RETRY';
 
-  constructor(readonly retryAfterMs: number) {
+  constructor() {
     super('Validation execution is waiting for a durable database claim');
     this.name = 'ValidationWorkflowRetryError';
   }
@@ -46,9 +46,7 @@ function requireSettled(
   operation: 'execute_validation' | 'settle_validation',
 ): ValidationExecutionWorkflowResultEnvelopeV1 {
   if (result.kind !== 'settled') {
-    const error = new ValidationWorkflowRetryError(
-      result.retryAfterSeconds * 1_000,
-    );
+    const error = new ValidationWorkflowRetryError();
     reportWorkshopFailure(error, {
       level: 'warning',
       boundary: 'workflow',

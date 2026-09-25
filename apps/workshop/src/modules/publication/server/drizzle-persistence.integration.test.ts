@@ -82,6 +82,10 @@ import { createWorkshopPublicationAdministrationRuntime } from './administration
 import {
   createWorkshopPublicationAdministrationMutationService,
 } from './request-orchestration-runtime';
+import {
+  claimExpiredPublicationWorkflow,
+  readExpiredPublicationWorkflowHead,
+} from './expired-workflow-recovery';
 import { createWorkshopPublicationStepService } from './service';
 
 const ids = {
@@ -1433,7 +1437,10 @@ function registryDescriptor(generation: string) {
   } as const;
 }
 
-async function prepareRegistrySnapshotFixture() {
+async function prepareRegistrySnapshotFixture(options: Readonly<{
+  claimToken?: string;
+  claimedBy?: string;
+}> = {}) {
   const persistence = createDrizzleRegistryPublicationPersistence();
   await inTransaction((transaction) => persistence.prepareRequest(transaction, {
     requestId: registryFixture.request,
@@ -1453,8 +1460,8 @@ async function prepareRegistrySnapshotFixture() {
     {
       environment: 'preview',
       trustDomain: 'preview',
-      claimedBy: 'publication-integration',
-      claimToken: registryFixture.claim,
+      claimedBy: options.claimedBy ?? 'publication-integration',
+      claimToken: options.claimToken ?? registryFixture.claim,
       leaseSeconds: 60,
       claimScope: 'release',
       expectedRequestId: registryFixture.request,
@@ -1465,7 +1472,7 @@ async function prepareRegistrySnapshotFixture() {
   }
   const fence = {
     requestId: registryFixture.request,
-    claimToken: registryFixture.claim,
+    claimToken: options.claimToken ?? registryFixture.claim,
   } as const;
   const publishObject = async (objectId: string) => inTransaction(async (transaction) => {
     await persistence.recordObjectWritten(transaction, {
@@ -1512,6 +1519,137 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop publication runtime', () => {
+  it('claims an expired Registry head recovery once without crossing the Publication fence', async () => {
+    await seedPackageRelationPublication();
+    const workflowRunId = `publication-${ids.initialAttempt}`;
+    const service = createStepService();
+    await service.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    });
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId,
+    } as const;
+    await service.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(service, fence);
+    await prepareRegistrySnapshotFixture({
+      claimToken: ids.initialAttempt,
+      claimedBy: `release-publication:${ids.initialAttempt}`,
+    });
+    expect(await inTransaction((transaction) => (
+      readExpiredPublicationWorkflowHead(transaction, 'preview')
+    ))).toBeNull();
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        begin;
+        update workshop_registry_publication_requests
+        set lease_expires_at = statement_timestamp() - interval '1 minute'
+        where request_id = '${registryFixture.request}';
+        update workshop_publication_attempts
+        set lease_acquired_at = statement_timestamp() - interval '11 minutes',
+          lease_renewed_at = statement_timestamp() - interval '11 minutes',
+          lease_expires_at = statement_timestamp() - interval '1 minute'
+        where attempt_id = '${ids.initialAttempt}';
+        update workshop_release_publications publication
+        set lease_acquired_at = attempt.lease_acquired_at,
+          lease_renewed_at = attempt.lease_renewed_at,
+          lease_expires_at = attempt.lease_expires_at
+        from workshop_publication_attempts attempt
+        where publication.release_publication_id = '${ids.publication}'
+          and attempt.attempt_id = '${ids.initialAttempt}';
+        commit;
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    const [lease] = (await testDatabase.database.query<{
+      acquired_equal: boolean;
+      renewed_equal: boolean;
+      expires_equal: boolean;
+      workflow_equal: boolean;
+      generation_equal: boolean;
+    }>(`
+      select attempt.lease_acquired_at = publication.lease_acquired_at acquired_equal,
+        attempt.lease_renewed_at = publication.lease_renewed_at renewed_equal,
+        attempt.lease_expires_at = publication.lease_expires_at expires_equal,
+        attempt.workflow_run_id = publication.active_workflow_run_id workflow_equal,
+        attempt.generation = publication.lease_generation generation_equal
+      from workshop_publication_attempts attempt
+      join workshop_release_publications publication using (release_publication_id)
+      where attempt.attempt_id = '${ids.initialAttempt}'
+    `)).rows;
+    expect(lease).toEqual({
+      acquired_equal: true,
+      renewed_equal: true,
+      expires_equal: true,
+      workflow_equal: true,
+      generation_equal: true,
+    });
+
+    const candidate = await inTransaction((transaction) => (
+      readExpiredPublicationWorkflowHead(transaction, 'preview')
+    ));
+    expect(candidate).toMatchObject({
+      kind: 'eligible',
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+      recoveryAttemptCount: 0,
+    });
+    if (candidate?.kind !== 'eligible') throw new TypeError('Expected expired workflow');
+    expect(await inTransaction((transaction) => (
+      claimExpiredPublicationWorkflow(transaction, 'preview', candidate)
+    ))).toBe('claimed');
+    expect(await inTransaction((transaction) => (
+      claimExpiredPublicationWorkflow(transaction, 'preview', candidate)
+    ))).toBe('lost');
+    const current = await inTransaction((transaction) => (
+      readExpiredPublicationWorkflowHead(transaction, 'preview')
+    ));
+    if (current?.kind !== 'eligible') throw new TypeError('Expected recoverable workflow');
+    expect(await inTransaction((transaction) => (
+      claimExpiredPublicationWorkflow(transaction, 'preview', current)
+    ))).toBe('cooldown');
+
+    for (const expectedCount of [1, 2]) {
+      await testDatabase.database.exec('set session_replication_role = replica');
+      try {
+        await testDatabase.database.query(`
+          update workshop_publication_attempts
+          set recovery_claimed_at = statement_timestamp() - interval '6 minutes'
+          where attempt_id = $1
+        `, [ids.initialAttempt]);
+      } finally {
+        await testDatabase.database.exec('set session_replication_role = origin');
+      }
+      const retry = await inTransaction((transaction) => (
+        readExpiredPublicationWorkflowHead(transaction, 'preview')
+      ));
+      expect(retry).toMatchObject({
+        kind: 'eligible',
+        recoveryAttemptCount: expectedCount,
+      });
+      if (retry?.kind !== 'eligible') throw new TypeError('Expected retry candidate');
+      expect(await inTransaction((transaction) => (
+        claimExpiredPublicationWorkflow(transaction, 'preview', retry)
+      ))).toBe('claimed');
+    }
+
+    const exhausted = await inTransaction((transaction) => (
+      readExpiredPublicationWorkflowHead(transaction, 'preview')
+    ));
+    if (exhausted?.kind !== 'eligible') throw new TypeError('Expected exhausted candidate');
+    expect(await inTransaction((transaction) => (
+      claimExpiredPublicationWorkflow(transaction, 'preview', exhausted)
+    ))).toBe('exhausted');
+  });
+
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
     const administration = createWorkshopPublicationAdministrationRuntime({}, testDatabase.execute);
     const service = createStepService();

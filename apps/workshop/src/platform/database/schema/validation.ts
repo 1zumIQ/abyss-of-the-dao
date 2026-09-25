@@ -41,6 +41,7 @@ import {
   WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
   WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS,
   WORKSHOP_VALIDATION_MAX_ATTEMPTS,
+  WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
 } from './validation-limits';
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
@@ -182,6 +183,8 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   attemptCount: integer('attempt_count').notNull().default(0),
   claimAcquiredAt: timestamp('claim_acquired_at', { withTimezone: true, mode: 'date' }),
   claimExpiresAt: timestamp('claim_expires_at', { withTimezone: true, mode: 'date' }),
+  recoveryAttemptCount: integer('recovery_attempt_count').notNull().default(0),
+  recoveryObservedAt: timestamp('recovery_observed_at', { withTimezone: true, mode: 'date' }),
   reportEnvelope: jsonb('report_envelope').$type<unknown>(),
   reportHash: text('report_hash'),
   errorCount: integer('error_count'),
@@ -264,6 +267,12 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
             <= ${table.claimAcquiredAt} + interval '45 seconds'
         ))
       and (${table.status} <> 'running' or ${table.claimGeneration} > 0)`,
+  ),
+  check(
+    'workshop_validation_runs_recovery_shape',
+    sql`${table.recoveryAttemptCount} between 0 and ${sql.raw(String(WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS))}
+      and (${table.recoveryAttemptCount} = 0
+        or ${table.recoveryObservedAt} is not null)`,
   ),
   check(
     'workshop_validation_runs_workflow_run_id',

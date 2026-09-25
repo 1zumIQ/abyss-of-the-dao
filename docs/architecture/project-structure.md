@@ -1034,8 +1034,10 @@ Git push 创建 deployment，不停止或回滚现有 deployment，也不暂停�
 Workshop 还必须完成获准的数据库 rebaseline、环境、主域路由与浏览器验收，
 并由用户显式批准恢复。历史 Vercel Registry Cron 已删除；Asset expiry、Asset GC 与
 Publication cleanup 的当前正常执行面是 Cloudflare 三条 Queue，Registry metadata 使用第四条且唯一的
-Queue。两小时 Cloudflare Cron 仅补发 committed pending cleanup Outbox、观测 overdue，并发送一次
-Registry scheduled reconciliation。CardManifest 漂移由 active Cloudflare deployment 成功后的 Queue
+Queue。两小时 Cloudflare maintenance Cron 仅补发 committed pending cleanup Outbox、观测 overdue，
+并发送一次 Registry scheduled reconciliation；另有十分钟 Workflow recovery Cron 仅处理租约过期且
+原执行实例已停止的 Publication/Validation 工作，受持久 fence、冷却时间和次数上限约束。
+CardManifest 漂移由 active Cloudflare deployment 成功后的 Queue
 hook 触发；不能仅凭本地配置推断远端 Queue、hook 或 Registry 已经在线。
 
 四个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的对应端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。

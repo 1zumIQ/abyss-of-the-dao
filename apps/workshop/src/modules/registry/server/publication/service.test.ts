@@ -1640,6 +1640,56 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
   });
 
+  it('resumes a sealed snapshot in a later durable publication step', async () => {
+    const harness = createHarness();
+    const prepared = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    const input = {
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    };
+
+    await harness.service.sealRegistrySnapshot(input);
+    expect(harness.getSnapshot()?.status).toBe('ready');
+    expect(harness.getPointer()).toBeNull();
+    expect(harness.mutations).toEqual([]);
+
+    await harness.service.sealRegistrySnapshot(input);
+    const published = await harness.service.commitRegistrySnapshot(input);
+
+    expect(published).toEqual({
+      releaseId: IDS.release,
+      changed: true,
+      recovery: 'committed',
+    });
+    expect(harness.getSnapshot()?.status).toBe('published');
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.materialize',
+      'registry.finalize',
+      'core.complete',
+    ]);
+  });
+
+  it('reconciles a lost pointer response across the Registry step boundary', async () => {
+    const harness = createHarness({ pointerMode: 'lost-response' });
+    const prepared = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    const input = {
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    };
+
+    await harness.service.sealRegistrySnapshot(input);
+    await expect(harness.service.commitRegistrySnapshot(input)).resolves.toEqual({
+      releaseId: IDS.release,
+      changed: true,
+      recovery: 'recovered',
+    });
+    expect(harness.getRequest()?.status).toBe('succeeded');
+  });
+
   it('keeps a committed publication successful when immediate cleanup deferral is unavailable', async () => {
     const harness = createHarness({ failCleanupDeferral: true });
 
@@ -1713,6 +1763,33 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.renewLease).toHaveBeenCalledTimes(2);
     expect(harness.mutations).toEqual([]);
     expect(harness.getRequest()?.status).toBe('pending');
+  });
+
+  it('does not hot-poll an expired writer owned by another release', async () => {
+    const harness = createHarness({
+      claimBlocker: {
+        requestStatus: 'running',
+        leaseExpiresAt: '2026-07-20T03:04:04.006Z',
+      },
+    });
+    const prepared = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+
+    const failure = await harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    }).catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure(
+      'publish_registry_snapshot',
+      failure,
+    )).toMatchObject({
+      failure: { code: 'REGISTRY_PUBLICATION_QUEUE_BUSY', retryable: true },
+      retryAfterMs: 60_000,
+    });
+    expect(harness.getRequest()?.status).toBe('pending');
+    expect(harness.mutations).toEqual([]);
   });
 
   it('records core failure before releasing the Registry request fence', async () => {

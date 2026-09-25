@@ -42,6 +42,7 @@ import {
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
   WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_ATTEMPTS,
+  WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
   WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE,
   WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES,
@@ -1110,6 +1111,40 @@ export function createDrizzleWorkshopValidationPersistence(
         kind: exhausted ? 'exhausted' as const : 'claimed' as const,
         value,
       });
+    },
+
+    async claimRunForRecovery(transaction, recovery, claimToken) {
+      const [eligible] = await transaction.select({
+        validationRunId: workshopValidationRuns.validationRunId,
+      }).from(workshopValidationRuns).where(and(
+        eq(workshopValidationRuns.validationRunId, recovery.validationRunId),
+        eq(workshopValidationRuns.status, 'running'),
+        eq(workshopValidationRuns.workflowRunId, recovery.workflowRunId),
+        eq(workshopValidationRuns.claimToken, recovery.claimToken),
+        eq(workshopValidationRuns.claimGeneration, recovery.claimGeneration),
+        eq(
+          workshopValidationRuns.recoveryAttemptCount,
+          WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
+        ),
+        eq(
+          workshopValidationRuns.recoveryAttemptCount,
+          recovery.recoveryAttemptCount,
+        ),
+        eq(workshopValidationRuns.recoveryObservedAt, recovery.recoveryObservedAt),
+        lte(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`),
+        lte(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
+      )).limit(1).for('update');
+      if (!eligible) return success(null);
+      const claimed = await persistence.claimRun(
+        transaction,
+        recovery.validationRunId,
+        recovery.workflowRunId,
+        claimToken,
+      );
+      if (!claimed.ok) return claimed;
+      return claimed.value.kind === 'claimed' || claimed.value.kind === 'exhausted'
+        ? claimed
+        : failure('VALIDATION_INFRASTRUCTURE_FAILED');
     },
 
     async renewRunClaim(transaction, claim) {

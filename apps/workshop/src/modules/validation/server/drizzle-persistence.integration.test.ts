@@ -56,6 +56,8 @@ import {
 } from './canonical';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
+import { createWorkshopValidationRecoveryService } from './recovery';
+import { createWorkshopValidationService } from './service';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
   createValidTrustedCatalog,
@@ -70,6 +72,8 @@ const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
 const workflowRunId = 'validation:test-run';
+const secondRecoveryRunId = '01890d57-02d8-7cc1-98a1-123456789ae1';
+const secondRecoveryWorkflowRunId = 'validation:second-observation';
 const staleClaimToken = '01890d57-02d8-7cc1-98a1-123456789aa2';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789aa3';
 const usedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa4';
@@ -238,6 +242,67 @@ async function claimOwnerRun(token = claimToken) {
     workflowRunId,
     token,
   ));
+}
+
+async function expireRunClaimAndDeadline(
+  validationRunId: string,
+  executionAttemptCount = 1,
+): Promise<void> {
+  await testDatabase.database.exec(`
+    alter table workshop_validation_runs disable trigger user;
+  `);
+  try {
+    await testDatabase.database.query(`
+      update workshop_validation_runs
+      set created_at = statement_timestamp() - interval '20 minutes',
+          started_at = statement_timestamp() - interval '19 minutes',
+          deadline_at = statement_timestamp() - interval '17 minutes',
+          claim_acquired_at = statement_timestamp() - interval '10 minutes',
+          claim_expires_at = statement_timestamp() - interval '9 minutes 15 seconds',
+          claim_generation = $2,
+          attempt_count = $2
+      where validation_run_id = $1
+    `, [validationRunId, executionAttemptCount]);
+  } finally {
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs enable trigger user;
+    `);
+  }
+}
+
+async function elapseRecoveryCooldown(
+  validationRunId = validationTestIds.validationRunId,
+): Promise<void> {
+  await testDatabase.database.exec(`
+    alter table workshop_validation_runs disable trigger user;
+  `);
+  try {
+    await testDatabase.database.query(`
+      update workshop_validation_runs
+      set recovery_observed_at = date_trunc(
+        'milliseconds', statement_timestamp() - interval '6 minutes'
+      )
+      where validation_run_id = $1
+    `, [validationRunId]);
+  } finally {
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs enable trigger user;
+    `);
+  }
+}
+
+function validationRecoveryService() {
+  const executionService = createWorkshopValidationService({
+    persistence,
+    catalog: catalogPort(),
+    registry: activeWorkshopValidationRuleset,
+    runTransaction: inTransaction,
+    generateId: () => staleClaimToken,
+  });
+  return createWorkshopValidationRecoveryService({
+    runDatabaseOperation: testDatabase.execute,
+    settleExhaustedRecoveryClaim: executionService.settleExhaustedRecoveryClaim,
+  });
 }
 
 async function ageValidationDispatchAcknowledgement(): Promise<void> {
@@ -851,6 +916,183 @@ describe('Drizzle Workshop validation persistence', () => {
         workflow_run_id: null,
         dispatch_acknowledged_at: null,
       }],
+    });
+  });
+
+  it('claims one bounded restart at a time and settles an exhausted overdue run once', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    await expect(claimOwnerRun()).resolves.toMatchObject({
+      ok: true,
+      value: { kind: 'claimed' },
+    });
+    const recovery = validationRecoveryService();
+    await expect(recovery.listExpiredValidationWorkflowRuns()).resolves.toEqual([]);
+    await expireRunClaimAndDeadline(validationTestIds.validationRunId, 3);
+
+    for (let expectedAttempt = 1; expectedAttempt <= 3; expectedAttempt += 1) {
+      const [candidate] = await recovery.listExpiredValidationWorkflowRuns();
+      if (!candidate) throw new Error('Expected an expired validation run');
+      const [first, concurrent] = await Promise.all([
+        recovery.claimExpiredValidationWorkflowRun(candidate),
+        recovery.claimExpiredValidationWorkflowRun(candidate),
+      ]);
+      expect([first.kind, concurrent.kind].sort()).toEqual(['lost', 'restart']);
+      const restart = first.kind === 'restart' ? first : concurrent;
+      if (restart.kind !== 'restart') throw new Error('Expected one restart claim');
+      expect(restart.recoveryAttemptCount).toBe(expectedAttempt);
+      await expect(recovery.listExpiredValidationWorkflowRuns()).resolves.toEqual([]);
+      await elapseRecoveryCooldown();
+    }
+
+    const [exhaustedCandidate] = await recovery.listExpiredValidationWorkflowRuns();
+    if (!exhaustedCandidate) throw new Error('Expected an exhausted validation run');
+    const exhausted = await recovery.claimExpiredValidationWorkflowRun(
+      exhaustedCandidate,
+    );
+    expect(exhausted.kind).toBe('settle_exhausted');
+    if (exhausted.kind !== 'settle_exhausted') {
+      throw new Error('Expected the exhausted recovery claim');
+    }
+    const settled = await recovery.settleExhaustedValidationWorkflowRun(exhausted);
+    expect(settled).toMatchObject({
+      kind: 'settled',
+      run: {
+        status: 'failed',
+        report: {
+          failure: {
+            code: 'rule_execution_timed_out',
+            retryable: false,
+          },
+        },
+      },
+    });
+    const [persisted] = await testDatabase.database.query<{
+      status: string;
+      report_hash: string;
+      recovery_attempt_count: number;
+    }>(`
+      select status, report_hash, recovery_attempt_count
+      from workshop_validation_runs
+      where validation_run_id = $1
+    `, [validationTestIds.validationRunId]).then((result) => result.rows);
+    expect(persisted).toMatchObject({
+      status: 'failed',
+      recovery_attempt_count: 3,
+    });
+    expect(persisted?.report_hash).toMatch(/^[0-9a-f]{64}$/);
+    await expect(claimOwnerRun(staleClaimToken)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        kind: 'settled',
+        run: {
+          status: 'failed',
+          reportHash: persisted?.report_hash,
+        },
+      },
+    });
+    await expect(recovery.settleExhaustedValidationWorkflowRun(exhausted))
+      .resolves.toEqual({ kind: 'lost' });
+    const [replayed] = await testDatabase.database.query<{ report_hash: string }>(`
+      select report_hash from workshop_validation_runs where validation_run_id = $1
+    `, [validationTestIds.validationRunId]).then((result) => result.rows);
+    expect(replayed?.report_hash).toBe(persisted?.report_hash);
+  });
+
+  it('rotates a bounded recovery scan past repeatedly observed active runs', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    await expect(claimOwnerRun()).resolves.toMatchObject({
+      ok: true,
+      value: { kind: 'claimed' },
+    });
+    await inTransaction(async (transaction) => {
+      await transaction.insert(workshopValidationRuns).values({
+        validationRunId: secondRecoveryRunId,
+        snapshotId: validationTestIds.snapshotId,
+        rulesetVersion: 'recovery-observation-v1',
+        createdByProfileId: profileId,
+      });
+      await expect(persistence.claimRun(
+        transaction,
+        secondRecoveryRunId,
+        secondRecoveryWorkflowRunId,
+        staleClaimToken,
+      )).resolves.toMatchObject({
+        ok: true,
+        value: { kind: 'claimed' },
+      });
+    });
+    await expireRunClaimAndDeadline(validationTestIds.validationRunId);
+    await expireRunClaimAndDeadline(secondRecoveryRunId);
+    const recovery = validationRecoveryService();
+    const [oldest] = await recovery.listExpiredValidationWorkflowRuns(1);
+    expect(oldest?.validationRunId).toBe(validationTestIds.validationRunId);
+    if (!oldest) throw new Error('Expected the oldest expired validation run');
+
+    const observations = await Promise.all([
+      recovery.observeExpiredValidationWorkflowRun(oldest),
+      recovery.observeExpiredValidationWorkflowRun(oldest),
+    ]);
+    expect(observations.sort()).toEqual(['lost', 'observed']);
+    await expect(recovery.claimExpiredValidationWorkflowRun(oldest))
+      .resolves.toEqual({ kind: 'lost' });
+    await expect(testDatabase.database.query<{
+      recovery_attempt_count: number;
+      recovery_observed_at: Date | null;
+    }>(`
+      select recovery_attempt_count, recovery_observed_at
+      from workshop_validation_runs where validation_run_id = $1
+    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
+      rows: [{ recovery_attempt_count: 0, recovery_observed_at: expect.any(Date) }],
+    });
+
+    // Simulate the next scheduled tick, after the short cooldown elapsed.
+    await elapseRecoveryCooldown();
+    const [next] = await recovery.listExpiredValidationWorkflowRuns(1);
+    expect(next?.validationRunId).toBe(secondRecoveryRunId);
+    if (!next) throw new Error('Expected the unobserved validation run');
+    await expect(recovery.observeExpiredValidationWorkflowRun(next))
+      .resolves.toBe('observed');
+    const [afterSecondObservation] = await recovery.listExpiredValidationWorkflowRuns(1);
+    expect(afterSecondObservation?.validationRunId).toBe(
+      validationTestIds.validationRunId,
+    );
+  });
+
+  it('refuses exhausted recovery settlement after the workflow claim generation changes', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    await expect(claimOwnerRun()).resolves.toMatchObject({
+      ok: true,
+      value: { kind: 'claimed' },
+    });
+    await expireRunClaimAndDeadline(validationTestIds.validationRunId);
+    const recovery = validationRecoveryService();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const [candidate] = await recovery.listExpiredValidationWorkflowRuns();
+      if (!candidate) throw new Error('Expected a recoverable validation run');
+      await expect(recovery.claimExpiredValidationWorkflowRun(candidate))
+        .resolves.toMatchObject({ kind: 'restart' });
+      await elapseRecoveryCooldown();
+    }
+    const [candidate] = await recovery.listExpiredValidationWorkflowRuns();
+    if (!candidate) throw new Error('Expected an exhausted validation run');
+    const exhausted = await recovery.claimExpiredValidationWorkflowRun(candidate);
+    if (exhausted.kind !== 'settle_exhausted') {
+      throw new Error('Expected the exhausted recovery claim');
+    }
+
+    await expect(claimOwnerRun(staleClaimToken)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        kind: 'claimed',
+        value: { claim: { claimGeneration: 2 } },
+      },
+    });
+    await expect(recovery.settleExhaustedValidationWorkflowRun(exhausted))
+      .resolves.toEqual({ kind: 'lost' });
+    await expect(testDatabase.database.query<{ status: string }>(`
+      select status from workshop_validation_runs where validation_run_id = $1
+    `, [validationTestIds.validationRunId])).resolves.toMatchObject({
+      rows: [{ status: 'running' }],
     });
   });
 

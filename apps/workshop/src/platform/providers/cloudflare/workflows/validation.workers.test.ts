@@ -1,7 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import type {
+  WorkflowDelayFunction,
+  WorkflowStep,
+  WorkflowStepConfig,
+  WorkflowStepContext,
+  WorkflowSleepDuration,
+} from 'cloudflare:workers';
 
 import {
   validationExecutionWorkflowInputCodec,
+  type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@/modules/validation/domain';
 import {
   WorkshopValidationWorkflow,
@@ -96,7 +104,7 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
   expect(order).toEqual(['execute', 'execute', 'execute', 'settle']);
   const [executeCall, settleCall] = harness.calls;
   expect(executeCall?.attempts).toBe(3);
-  expect(executeCall?.delays).toEqual([7_000, 7_000]);
+  expect(executeCall?.delays).toEqual([46_000, 46_000]);
   expect(settleCall?.attempts).toBe(1);
   expect(settleCall?.delays).toEqual([]);
   expect(service.executeValidationAttempt).toHaveBeenCalledTimes(3);
@@ -115,4 +123,75 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
       retryable: true,
     });
   }
+});
+
+it('waits out a live claim after a transient database error even when Workflow serializes retry errors', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const { service, order } = installValidationWorkflowTestContext();
+  service.executeValidationAttempt.mockImplementationOnce(async () => {
+    order.push('execute');
+    throw new Error('database temporarily unavailable');
+  }).mockImplementation(async () => {
+    order.push('execute');
+    return {
+      kind: 'busy' as const,
+      run: validationWorkflowTestTerminalRun,
+      retryAfterSeconds: 46,
+    };
+  });
+  service.settleValidationRun.mockImplementationOnce(async () => {
+    order.push('settle');
+    return {
+      kind: 'busy' as const,
+      run: validationWorkflowTestTerminalRun,
+      retryAfterSeconds: 46,
+    };
+  }).mockImplementation(async () => {
+    order.push('settle');
+    return { kind: 'settled' as const, run: validationWorkflowTestTerminalRun };
+  });
+  const harness = createRecordingWorkflowStep();
+  const serializeRetryError = ((
+    name: string,
+    config: WorkflowStepConfig,
+    callback: (ctx: WorkflowStepContext<WorkflowSleepDuration>) =>
+      Promise<ValidationExecutionWorkflowResultEnvelopeV1>,
+  ) => harness.step.do(name, {
+      ...config,
+      retries: config.retries && {
+        ...config.retries,
+        delay: ({ ctx, error }: {
+          ctx: WorkflowStepContext<WorkflowDelayFunction>;
+          error: Error;
+        }) => {
+          const serialized = new Error(error.message);
+          return typeof config.retries?.delay === 'function'
+            ? config.retries.delay({ ctx, error: serialized })
+            : config.retries?.delay ?? 1_000;
+        },
+      },
+    }, callback)) as WorkflowStep['do'];
+  const step = new Proxy(harness.step, {
+    get(target, property, receiver) {
+      return property === 'do'
+        ? serializeRetryError
+        : Reflect.get(target, property, receiver);
+    },
+  });
+  const workflow = new WorkshopValidationWorkflow(
+    createWorkflowEntrypointTestContext(),
+    {} as CloudflareEnv,
+  );
+
+  await expect(workflow.run(createWorkflowEvent(), step)).resolves.toEqual({
+    schemaVersion: 1,
+    data: {
+      validationRunId: validationWorkflowTestRunId,
+      status: 'failed',
+    },
+  });
+  expect(order).toEqual(['execute', 'execute', 'execute', 'settle', 'settle']);
+  expect(harness.calls[0]?.delays).toEqual([46_000, 46_000]);
+  expect(harness.calls[1]?.delays).toEqual([46_000]);
+  expect(consoleWarn).toHaveBeenCalledTimes(3);
 });
