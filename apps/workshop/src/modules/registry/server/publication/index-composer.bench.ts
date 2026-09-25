@@ -1,141 +1,237 @@
 import 'server-only';
 
-// Run from apps/workshop with:
+// Read-only production profile. Run from apps/workshop with:
 // node --conditions=react-server --import tsx src/modules/registry/server/publication/index-composer.bench.ts
 
-import { brotliCompressSync, constants as zlibConstants } from 'node:zlib';
+import { createHash } from 'node:crypto';
 
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import semver from 'semver';
 
 import {
-  identifyRegistryIndex,
-  inspectRegistryIndexBudgetsV1,
-  registryIndexWireSchemaV3,
+  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  assertRegistrySnapshotDescriptorFreshAtV1,
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  parseRegistryReleaseLocatorPathnameV1,
   registrySnapshotPublicationSourceCodec,
+  verifyOpeningDirectoryCanonicalBytes,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistryIndexCanonicalBytes,
-  type RegistryIndexWireV3,
+  type RegistryIndex,
+  type RegistryReleasePublishedMutationV3,
 } from '@/modules/registry/domain';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
-const publisherId = `pub_v1_${'a'.repeat(32)}`;
-const openingDirectory = {
-  pathname: 'workshop-static/registry/v1/opening-directories/067120783ddd58c9c2b137d00ebbdbd42393d00543116b955d77036e44706680.json',
-  sha256: '067120783ddd58c9c2b137d00ebbdbd42393d00543116b955d77036e44706680',
-  byteLength: 65,
-};
-
-function packageFixture(index: number): RegistryIndexWireV3['packages'][number] {
-  const packageRecordId = `018f0000-0000-7000-8000-${index.toString(16).padStart(12, '0')}`;
-  return {
-    packageId: `mod:${publisherId}.profile_${index.toString().padStart(5, '0')}`,
-    type: 'mod',
-    availability: 'available',
-    publisher: {
-      publisherId,
-      currentDisplayName: 'Registry profile publisher',
-      currentAvatarUrl: null,
-    },
-    releases: [{
-      version: '1.0.0',
-      displayName: 'Registry profile release',
-      summary: 'A representative published package with one release and one dependency',
-      tags: ['story'],
-      publishedAt: '2026-07-20T00:00:00.000Z',
-      counts: {
-        openingPresets: 0,
-        dependencies: 1,
-        conflicts: 0,
-        worldbookEntries: 1,
-        characterEntries: 0,
-        regexEntries: 0,
-        styles: 0,
-        assets: 0,
-      },
-      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-      conflicts: {},
-      thumbnail: null,
-      releaseDocument: {
-        pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
-        sha256: 'b'.repeat(64),
-        byteLength: 1_024,
-        mediaType: 'application/json',
-      },
-      availability: 'available',
-      artifact: {
-        sha256: 'f'.repeat(64),
-        byteLength: 2_048,
-        mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-      },
-    }],
-  };
-}
-
-function representativeIndex(): RegistryIndexWireV3 {
-  const packages: RegistryIndexWireV3['packages'] = [];
-  const index: RegistryIndexWireV3 = {
-    schemaVersion: 3,
-    openingDirectory,
-    cardManifests: [],
-    packages,
-  };
-  const encoder = new TextEncoder();
-  const emptyBytes = encoder.encode(requireCanonicalJson(index)).byteLength;
-  packages.push(packageFixture(0));
-  const onePackageBytes = encoder.encode(requireCanonicalJson(index)).byteLength;
-  const packageCount = Math.ceil((1_600_000 - emptyBytes + 1) / (onePackageBytes - emptyBytes + 1));
-  for (let packageIndex = 1; packageIndex < packageCount; packageIndex += 1) {
-    packages.push(packageFixture(packages.length));
-  }
-  return index;
-}
+const CURRENT_URL = 'https://daoyuan.mayuworld.com/workshop-static/registry/v1/current.json';
+const CONTENT_BASE_URL = 'https://workshop-objects.daoyuan.mayuworld.com/';
+const READ_TIMEOUT_MS = 30_000;
+const SAMPLE_COUNT = 3;
+const releasePublicationId = '018f0000-0000-7000-8000-000000000010';
+const plannedReleaseId = '018f0000-0000-7000-8000-000000000011';
 
 type Sample = Readonly<{ wallMs: number; cpuMs: number }>;
 
-async function sample(action: () => unknown | Promise<unknown>): Promise<Sample> {
-  const beforeCpu = process.cpuUsage();
-  const beforeWall = performance.now();
+async function fetchBytesWithinLimit(url: string, maxBytes: number): Promise<Uint8Array> {
+  const response = await fetch(url, {
+    method: 'GET',
+    redirect: 'error',
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
+    throw new Error(`Registry profile read failed: ${url} (${response.status})`);
+  }
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength !== null && Number(declaredLength) > maxBytes) {
+    throw new RangeError(`Registry profile object exceeds ${maxBytes} bytes: ${url}`);
+  }
+  if (response.body === null) throw new Error(`Registry profile object has no body: ${url}`);
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > maxBytes) {
+      await reader.cancel();
+      throw new RangeError(`Registry profile object exceeds ${maxBytes} bytes: ${url}`);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+function immutableUrl(pathname: string): string {
+  const url = new URL(pathname, CONTENT_BASE_URL);
+  if (url.toString() !== `${CONTENT_BASE_URL}${pathname}`) {
+    throw new TypeError('Registry immutable pathname escaped the production content origin');
+  }
+  return url.toString();
+}
+
+function localHash(label: string): string {
+  return createHash('sha256').update(`read-only registry profile: ${label}`).digest('hex');
+}
+
+function localReleaseMutation(
+  index: RegistryIndex,
+  publishedAt: string,
+): RegistryReleasePublishedMutationV3 {
+  const pkg = index.packages.find((candidate) => (
+    candidate.availability === 'available'
+    && candidate.type === 'mod'
+    && candidate.releases.length < REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE
+    && candidate.releases[0]?.availability === 'available'
+    && candidate.releases.every((release) => release.counts.openingPresets === 0)
+  ));
+  if (!pkg || pkg.availability !== 'available' || pkg.type !== 'mod') {
+    throw new Error('No existing MOD package can accept a local release without changing the OpeningDirectory');
+  }
+  const latest = pkg.releases[0];
+  if (latest.availability !== 'available') throw new Error('Expected an available latest release');
+  const version = semver.inc(latest.version, 'patch');
+  if (version === null) throw new Error('Unable to increment the latest release version');
+  const locator = parseRegistryReleaseLocatorPathnameV1(latest.releaseDocument.pathname);
+  if (locator === null) throw new Error('Verified release has no package record locator');
+
+  const nextRelease = {
+    ...latest,
+    version,
+    publishedAt,
+    thumbnail: null,
+    releaseDocument: {
+      ...latest.releaseDocument,
+      pathname: `packages/${locator.packageRecordId}/releases/${version}/release-document.json`,
+      sha256: localHash(`${pkg.packageId}:${version}:document`),
+    },
+    artifact: {
+      ...latest.artifact,
+      sha256: localHash(`${pkg.packageId}:${version}:artifact`),
+    },
+  };
+  return {
+    kind: 'release_published',
+    releasePublicationId,
+    plannedReleaseId,
+    package: {
+      packageRecordId: locator.packageRecordId,
+      packageId: pkg.packageId,
+      type: 'mod',
+      publisher: pkg.publisher,
+    },
+    release: nextRelease,
+    targetPackage: { ...pkg, releases: [nextRelease, ...pkg.releases] },
+    publisherAuthority: {
+      type: 'mod',
+      publisher: {
+        publisherId: pkg.publisher.publisherId,
+        publicProjectionRevision: 1,
+        publicProjectionChangedAt: publishedAt,
+      },
+    },
+  };
+}
+
+async function measure(action: () => unknown | Promise<unknown>): Promise<Sample> {
+  const cpuStart = process.cpuUsage();
+  const wallStart = performance.now();
   await action();
-  const wallMs = performance.now() - beforeWall;
-  const cpu = process.cpuUsage(beforeCpu);
-  return { wallMs, cpuMs: (cpu.user + cpu.system) / 1_000 };
+  const cpu = process.cpuUsage(cpuStart);
+  return {
+    wallMs: performance.now() - wallStart,
+    cpuMs: (cpu.user + cpu.system) / 1_000,
+  };
 }
 
 async function profile(label: string, action: () => unknown | Promise<unknown>): Promise<void> {
   await action();
   const samples: Sample[] = [];
-  for (let index = 0; index < 3; index += 1) samples.push(await sample(action));
-  const sort = (key: keyof Sample) => samples.map((value) => value[key]).sort((a, b) => a - b)[1];
-  process.stdout.write(`${label}: wall=${sort('wallMs')?.toFixed(1)}ms cpu=${sort('cpuMs')?.toFixed(1)}ms\n`);
+  for (let index = 0; index < SAMPLE_COUNT; index += 1) {
+    samples.push(await measure(action));
+  }
+  const median = (key: keyof Sample) => samples.map((sample) => sample[key])
+    .sort((left, right) => left - right)[Math.floor(SAMPLE_COUNT / 2)];
+  process.stdout.write(`${label}: wall=${median('wallMs')?.toFixed(1)}ms cpu=${median('cpuMs')?.toFixed(1)}ms\n`);
 }
 
 async function main(): Promise<void> {
-  const index = representativeIndex();
-  const canonical = new TextEncoder().encode(requireCanonicalJson(index));
-  const base = { kind: 'previous' as const, verifiedIndex: await verifyRegistryIndexCanonicalBytes(canonical) };
-  const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode({
-    kind: 'card_manifests_changed', cardManifests: [],
-  });
-  process.stdout.write(`index: ${index.packages.length} packages, ${canonical.byteLength} canonical bytes\n`);
+  const descriptorBytes = await fetchBytesWithinLimit(
+    CURRENT_URL,
+    REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  );
+  const verifiedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes);
+  const descriptor = verifiedDescriptor.wire;
+  if (descriptor.trustDomain !== 'production' || descriptor.contentBaseUrl !== CONTENT_BASE_URL) {
+    throw new Error('Current descriptor does not identify the pinned production content origin');
+  }
+  assertRegistrySnapshotDescriptorFreshAtV1(descriptor, Date.now());
 
-  await profile('canonical encode', () => new TextEncoder().encode(requireCanonicalJson(index)));
-  await profile('wire schema parse', () => registryIndexWireSchemaV3.parse(index));
-  await profile('budget inspect', () => inspectRegistryIndexBudgetsV1(index, 0));
-  await profile('canonical byte verify', () => verifyRegistryIndexCanonicalBytes(canonical));
-  await profile('brotli quality 11', () => brotliCompressSync(canonical, {
-    params: {
-      [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
-      [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
-      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: canonical.byteLength,
-    },
-  }));
-  await profile('full composition', () => composeRegistryIndexPublicationV1({
-    base,
+  const indexBytes = await fetchBytesWithinLimit(
+    immutableUrl(descriptor.indexPath),
+    REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  );
+  const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes);
+  const directoryLocator = verifiedIndex.current.openingDirectory;
+  if (directoryLocator === null) throw new Error('Current Index has no OpeningDirectory');
+  const directoryBytes = await fetchBytesWithinLimit(
+    immutableUrl(directoryLocator.pathname),
+    OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  );
+  const verifiedDirectory = await verifyOpeningDirectoryCanonicalBytes(
+    directoryBytes,
+    directoryLocator,
+  );
+
+  const mutation = localReleaseMutation(verifiedIndex.current, descriptor.createdAt);
+  const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(mutation);
+  const compositionInput = {
+    base: { kind: 'previous' as const, verifiedIndex },
     sourceEnvelope,
-    expectedReleaseExecutionIdentity: null,
-  }));
-  const identity = await identifyRegistryIndex(index);
-  process.stdout.write(`identity: ${identity.sha256}\n`);
+    expectedReleaseExecutionIdentity: {
+      releasePublicationId,
+      plannedReleaseId,
+      packageRecordId: mutation.package.packageRecordId,
+      version: mutation.release.version,
+    },
+    resolveOpeningDirectory: async () => verifiedDirectory,
+  };
+  const releaseCount = verifiedIndex.current.packages.reduce(
+    (count, pkg) => count + pkg.releases.length,
+    0,
+  );
+  process.stdout.write(`current: generation=${descriptor.generation} packages=${verifiedIndex.current.packages.length} releases=${releaseCount} cardManifests=${verifiedIndex.current.cardManifests.length} indexBytes=${indexBytes.byteLength} openingDirectoryBytes=${directoryBytes.byteLength} sha256=${verifiedIndex.identity.sha256}\n`);
+  process.stdout.write(`local mutation: package=${mutation.package.packageId} version=${mutation.release.version} existingReleases=${mutation.targetPackage.releases.length - 1}\n`);
+
+  await profile('current Index verification', () => verifyRegistryIndexBytesAgainstDescriptorV1(
+    descriptor,
+    indexBytes,
+  ));
+  const composed = await composeRegistryIndexPublicationV1(compositionInput);
+  if (composed.kind !== 'release_published') throw new Error('Expected a composed release');
+  await profile('release Index composition', () => composeRegistryIndexPublicationV1(compositionInput));
+  const composedBytes = composed.verifiedIndex.identity.bytes;
+  await profile('composed bytes re-verification', () => verifyRegistryIndexCanonicalBytes(
+    composedBytes,
+    composed.verifiedIndex.identity,
+  ));
+  const readback = await verifyRegistryIndexCanonicalBytes(
+    composedBytes,
+    composed.verifiedIndex.identity,
+  );
+  if (readback.identity.sha256 !== composed.verifiedIndex.identity.sha256) {
+    throw new Error('Composed Index identity changed on readback');
+  }
+  process.stdout.write(`composed: packages=${composed.verifiedIndex.current.packages.length} releases=${releaseCount + 1} canonicalBytes=${composedBytes.byteLength} brotliBytes=${composed.brotliBytes.byteLength} sha256=${readback.identity.sha256}\n`);
 }
 
 await main();
