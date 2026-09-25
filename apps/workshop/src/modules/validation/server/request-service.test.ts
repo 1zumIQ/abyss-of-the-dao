@@ -179,6 +179,7 @@ function serviceWith(
     prepareValidationRun: unused,
     executeValidationAttempt: unused,
     settleValidationRun: unused,
+    settleExhaustedRecoveryClaim: unused,
     executeValidationRun: unused,
     promoteValidatedSubmission: unused,
     ...overrides,

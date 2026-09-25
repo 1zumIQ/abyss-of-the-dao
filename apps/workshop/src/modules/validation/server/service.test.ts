@@ -54,6 +54,7 @@ function persistenceMock<Transaction = null>(
     admitRunPreparation: unused,
     prepareRun: unused,
     claimRun: unused,
+    claimRunForRecovery: unused,
     renewRunClaim: unused,
     releaseRunClaim: unused,
     finalizeRun: unused,

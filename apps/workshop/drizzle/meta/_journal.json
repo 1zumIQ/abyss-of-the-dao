@@ -78,6 +78,13 @@
       "when": 1789292189373,
       "tag": "20260913093629_contract_registry_discord_avatars",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1790307600000,
+      "tag": "20260925034000_expand_workflow_recovery_claims",
+      "breakpoints": true
     }
   ]
 }

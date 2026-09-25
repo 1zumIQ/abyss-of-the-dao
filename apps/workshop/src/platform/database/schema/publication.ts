@@ -55,6 +55,8 @@ import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
 } from '@/platform/workflow-dispatch/policy';
 
+export const WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS = 3;
+
 const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
   (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
   or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-public')
@@ -229,6 +231,8 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
   ),
   status: workshopPublicationAttemptStatus('status').notNull().default('pending'),
   workflowRunId: text('workflow_run_id'),
+  recoveryAttemptCount: integer('recovery_attempt_count').notNull().default(0),
+  recoveryClaimedAt: timestamp('recovery_claimed_at', { withTimezone: true, mode: 'date' }),
   dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
   nextDispatchAt: timestamp('next_dispatch_at', { withTimezone: true, mode: 'date' })
     .defaultNow(),
@@ -262,6 +266,11 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
     .defaultNow(),
 }, (table) => [
   check('workshop_publication_attempts_id_v7', uuidV7Check(table.attemptId)),
+  check(
+    'workshop_publication_attempts_recovery_shape',
+    sql`${table.recoveryAttemptCount} between 0 and ${sql.raw(String(WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS))}
+      and (${table.recoveryAttemptCount} = 0) = (${table.recoveryClaimedAt} is null)`,
+  ),
   check(
     'workshop_publication_attempts_dispatch_lease_token_v7',
     sql`${table.dispatchLeaseToken} is null or ${uuidV7Check(table.dispatchLeaseToken)}`,

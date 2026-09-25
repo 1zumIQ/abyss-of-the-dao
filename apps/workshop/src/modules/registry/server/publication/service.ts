@@ -208,6 +208,9 @@ function registryQueueRetryAfterMilliseconds(
   if (!Number.isFinite(leaseExpiration) || !Number.isFinite(observation)) {
     return REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS;
   }
+  if (leaseExpiration <= observation) {
+    return REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS;
+  }
   return Math.min(
     REGISTRY_QUEUE_OBSERVATION_INTERVAL_MILLISECONDS,
     Math.max(
@@ -1825,11 +1828,11 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     return Object.freeze({ registryRequestId: prepared.request.requestId });
   }
 
-  async function publishRegistrySnapshot(
+  async function claimReleaseRequest(
     input: Parameters<WorkshopRegistryPublicationWorkflowStepService[
       'publishRegistrySnapshot'
     ]>[0],
-  ): Promise<PublicationWorkflowPublishRegistryResult> {
+  ) {
     const publicationFence = publicationBusiness.parseExecutionFence(input.fence);
     const existingRequest = await runTransaction((transaction) => (
       registryPersistence.readRequest(transaction, input.registryRequestId)
@@ -1838,7 +1841,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       requireReleaseRequestLineage(existingRequest, publicationFence);
     }
     if (existingRequest?.status === 'succeeded') {
-      return confirmSucceededRequest(existingRequest);
+      return Object.freeze({
+        kind: 'succeeded' as const,
+        request: existingRequest,
+      });
     }
     if (existingRequest === null || existingRequest.status === 'failed') {
       throw serviceError(
@@ -1850,24 +1856,30 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
 
     const claimed = await claimRequest(input.registryRequestId, publicationFence);
-    requireReleaseRequestLineage(claimed.request, publicationFence);
+    const request = claimed.request;
+    requireReleaseRequestLineage(request, publicationFence);
+    return Object.freeze({
+      kind: 'claimed' as const,
+      publicationFence,
+      claimed: Object.freeze({ ...claimed, request }),
+    });
+  }
+
+  async function sealRegistrySnapshot(
+    input: Parameters<WorkshopRegistryPublicationWorkflowStepService[
+      'sealRegistrySnapshot'
+    ]>[0],
+  ): Promise<void> {
+    const request = await claimReleaseRequest(input);
+    if (request.kind === 'succeeded') return;
+    const { publicationFence, claimed } = request;
     const frozenReleaseSource = claimed.request.source;
 
     const existingSnapshot = await runTransaction((transaction) => (
       registryPersistence.readSnapshotByRequest(transaction, claimed.request.requestId)
     ));
     if (existingSnapshot?.status === 'ready') {
-      return switchPointerAndFinalize(
-        claimed.fence,
-        claimed.request.claimedBy,
-        (snapshotId, currentEtag, recovery) => finalizeAfterCas(
-          publicationFence,
-          claimed.fence,
-          snapshotId,
-          currentEtag,
-          recovery,
-        ),
-      );
+      return;
     }
 
     const projection = await projectReleasePublication(
@@ -1961,7 +1973,29 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         }
       },
     });
+  }
 
+  async function commitRegistrySnapshot(
+    input: Parameters<WorkshopRegistryPublicationWorkflowStepService[
+      'commitRegistrySnapshot'
+    ]>[0],
+  ): Promise<PublicationWorkflowPublishRegistryResult> {
+    const request = await claimReleaseRequest(input);
+    if (request.kind === 'succeeded') {
+      return confirmSucceededRequest(request.request);
+    }
+    const { publicationFence, claimed } = request;
+    const ready = await runTransaction((transaction) => (
+      registryPersistence.readSnapshotByRequest(transaction, claimed.request.requestId)
+    ));
+    if (ready?.status !== 'ready') {
+      throw serviceError(
+        'REGISTRY_SNAPSHOT_NOT_READY',
+        'finalization',
+        false,
+        'Registry snapshot is not ready for publication',
+      );
+    }
     return switchPointerAndFinalize(
       claimed.fence,
       claimed.request.claimedBy,
@@ -1973,6 +2007,15 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         recovery,
       ),
     );
+  }
+
+  async function publishRegistrySnapshot(
+    input: Parameters<WorkshopRegistryPublicationWorkflowStepService[
+      'publishRegistrySnapshot'
+    ]>[0],
+  ): Promise<PublicationWorkflowPublishRegistryResult> {
+    await sealRegistrySnapshot(input);
+    return commitRegistrySnapshot(input);
   }
 
   async function finalizeMetadataAfterCas(
@@ -2368,6 +2411,8 @@ export function createWorkshopRegistryPublicationService<Transaction>(
 
   return Object.freeze({
     prepareRegistryPublication,
+    sealRegistrySnapshot,
+    commitRegistrySnapshot,
     publishRegistrySnapshot,
     drainNextMetadataRequest,
     publishPreparedSnapshotRenewal,

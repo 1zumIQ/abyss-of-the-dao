@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import {
   publicationWorkflowArtifactStepOutputCodec,
@@ -22,6 +22,7 @@ import {
   publicationWorkflowPublishRegistryResultSchema,
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
+  publicationWorkflowSealRegistryStepOutputCodec,
   publicationWorkflowRunIdSchema,
   type ClassifiedPublicationWorkflowFailure,
   type PublicationWorkflowArtifactStepOutputEnvelopeV1,
@@ -302,6 +303,51 @@ export async function publishRegistrySnapshotOperation(
     context.attempt,
     publicationWorkflowPublishRegistryResultSchema,
     () => service.publishRegistrySnapshot(input),
+  );
+  return publicationWorkflowPublishRegistryStepOutputCodec.encode(outcome);
+}
+
+export async function sealRegistrySnapshotOperation(
+  persisted: unknown,
+  context: PublicationWorkflowOperationContext,
+) {
+  const input = registryInput(persisted);
+  const workflowRunId = runId(context.workflowRunId);
+  if (input.fence.workflowRunId !== workflowRunId) {
+    throw new PublicationWorkflowBoundaryError(
+      'Registry publication Workflow fence is invalid',
+    );
+  }
+  const service = getWorkshopRegistryPublicationWorkflowStepService();
+  const outcome = await executeRegistryQueueOperation(
+    service,
+    context.attempt,
+    z.null(),
+    async () => {
+      await service.sealRegistrySnapshot(input);
+      return null;
+    },
+  );
+  return publicationWorkflowSealRegistryStepOutputCodec.encode(outcome);
+}
+
+export async function commitRegistrySnapshotOperation(
+  persisted: unknown,
+  context: PublicationWorkflowOperationContext,
+) {
+  const input = registryInput(persisted);
+  const workflowRunId = runId(context.workflowRunId);
+  if (input.fence.workflowRunId !== workflowRunId) {
+    throw new PublicationWorkflowBoundaryError(
+      'Registry publication Workflow fence is invalid',
+    );
+  }
+  const service = getWorkshopRegistryPublicationWorkflowStepService();
+  const outcome = await executeRegistryQueueOperation(
+    service,
+    context.attempt,
+    publicationWorkflowPublishRegistryResultSchema,
+    () => service.commitRegistrySnapshot(input),
   );
   return publicationWorkflowPublishRegistryStepOutputCodec.encode(outcome);
 }

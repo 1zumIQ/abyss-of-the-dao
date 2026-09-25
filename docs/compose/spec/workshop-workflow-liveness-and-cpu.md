@@ -1,0 +1,61 @@
+---
+feature: workshop-workflow-liveness-and-cpu
+status: in-progress
+updated: 2026-09-25
+branch: ui
+commits: 96fde82da05611f5d75355646c3ac0ecf0d0b632..HEAD
+---
+
+# Workshop Workflow Liveness and CPU
+
+## Report
+
+## [S1] Problem
+
+Production Registry publication sometimes exhausts the Workshop script's 60-second CPU limit while executing `publish registry snapshot`. The terminated Workflow can leave its exact Registry request as the running FIFO head. The next publication cannot claim that head, and its expired lease makes the queue-turn delay fall to one second. On 2026-09-24/25 this produced a ten-hour wait and 5,816 repeated publish observations before the original publication was manually retried.
+
+Validation has a separate liveness failure. A transient database error left a claim with a 45-second lease; the Cloudflare retry callback observed a plain serialized Error and retried every second, exhausting execute and settle attempts before the lease expired. The Workflow errored while its database run remained `running`. Completed validation reports with content findings are expected rule results and must continue to block submission.
+
+The existing Registry serialization-wait specification covers healthy single-writer contention. This feature extends that behavior to lost Workflow executors; it does not replace the Registry ledger or its FIFO authority.
+
+## [S2] Registry CPU boundary and publication integrity
+
+- Keep HTTP publication admission and dispatch lightweight. Cloudflare Workflow owns all publication execution. Split its Registry work at the already durable `ready` snapshot checkpoint: one step claims, composes, verifies and seals the immutable snapshot; a later step performs current-pointer CAS and fenced post-CAS finalization. An existing `ready` snapshot skips composition on replay. Both steps use the same Registry business owner; the historical WDK adapter may call a sequential wrapper around those operations.
+- Persist only compact identities and outcomes at Workflow step boundaries. Index and ReleaseDocument bytes remain in the existing content-addressed R2 objects and Registry ledgers; a non-stream Workflow step result never carries the full Index. Re-entry verifies persisted identities before use.
+- Keep canonical bytes, SHA-256, signatures, bounded decoding, object readback, Registry request and Publication execution fences, FIFO, CAS, and post-CAS reconciliation. Remove repeated complete parsing of the same already-verified immutable value within one execution only when the existing verified capability proves the same invariant. Do not change public wire formats or weaken a boundary check.
+- Keep the configured 60-second CPU limit as the delivery target. Use a representative current-size Registry fixture and phase-level profiling to identify remaining CPU cost. A higher global Worker CPU limit is only a separately reviewable fallback if the split still exceeds the target; it is not the primary repair.
+
+## [S3] Lost-executor recovery and bounded queue observation
+
+- Reuse Workshop's existing scheduled handler and Cloudflare Workflow bindings. Add a focused ten-minute recovery trigger while retaining the existing two-hour cleanup/metadata trigger. The recovery branch reads at most the expired Registry release-owned FIFO head and a bounded batch of expired validation runs; it does not compose Registry content or perform business publication in the scheduled Worker.
+- A publication is eligible only when the exact Registry head, active Publication attempt and their leases have expired and their persisted run IDs and fences still agree. A validation run is eligible only after its execution deadline and claim lease have expired. The recovery branch checks the addressed Workflow instance; it restarts an `errored` or `terminated` instance with its original ID and payload. An active instance is left alone. Unknown or inconsistent provider/business state is reported and remains fail closed. For bounded Validation batches, recording a non-actionable observation without consuming a restart rotates older active/unknown runs out of the next scan so later failed runs can progress.
+- Make recovery claims atomic in the existing rows, with a short cooldown and a bounded restart count. A repeated scheduled invocation cannot restart the same run concurrently or forever. Append a forward migration for the claim metadata with defaults that old deployments ignore; no new table, Queue, generic scheduler or separate business state machine is introduced. When the bound is exhausted, emit an actionable structured failure and retain the existing manual Publication recovery path. After bounded recovery attempts, an overdue validation must reach a terminal infrastructure report rather than remain `running` indefinitely.
+- A later Registry request never steals, skips or fails an earlier release-owned head. When an unrelated head's lease is already expired, wait on the normal 60-second observation interval, not the one-second lease-margin minimum. Recovery of the original owner, or its existing safe failure reconciliation, is what frees the head.
+
+## [S4] Validation retry and terminal behavior
+
+- Cloudflare validation retries must not depend on JavaScript subclass identity surviving the Workflow boundary. A busy claim waits past the persisted 45-second claim lease before retrying. An initial transient error may retry, but execute and settle cannot exhaust solely while the same claim is still live.
+- After the aggregate deadline, the owning validation service writes its existing failed report with a stable infrastructure/deadline reason, preserving claim fencing and report identity. Restart or repeated dispatch must return the same settled run rather than create a second report. Existing completed reports with rule findings, including all security and data-integrity findings, remain unchanged.
+- Preserve shipped validation and publication step readers. New durable step outputs use new stable step names and validated current shapes; no shipped schema version is redefined or historical reader removed.
+
+## [S5] Verification and operational boundary
+
+- Regression tests reproduce: CPU-interrupted Registry step followed by an expired head and a second queued release; safe recovery of the original owner then FIFO progress without hot polling; concurrent recovery ticks claim at most one restart; post-CAS recovery and stale-fence rejection; validation database failure followed by lease-aware retry and a terminal result after the deadline.
+- Run focused Registry, publication, validation, Workflow-runtime and scheduled-handler tests; Workshop typecheck and lint; database migration/lineage, module-boundary and Cloudflare build checks. A representative current-size Index benchmark is evidence for CPU direction, not a deterministic CI timing assertion. Review the full diff for correctness and for unnecessary layers, duplicate state machines, compatibility aliases or repeated validation work.
+- Local code and migration are delivered without applying them to Preview/Production. Deployment order is forward migration, Worker/Workflow deployment, then read-only checks of CPU outcomes, recovered runs and queue depth. Existing remote stuck records require separately authorized incident action if ordinary upgraded recovery cannot settle them.
+
+## [S6] Out of scope
+
+- No bypass of content validation, image integrity, Registry signatures, immutable-object verification, FIFO or pointer CAS.
+- No remote database mutation, Workflow restart, deploy, release, push, rebaseline or cleanup in this local task.
+- No new delivery unit, external job system, general-purpose retry framework or public API change.
+
+## Tasks
+
+- [ ] T1: Reproduce the two liveness failures — acceptance: focused tests fail against current 1-second Registry expired-head observation and validation retry exhaustion; existing content-rule results remain passing (covers: S1, S3, S4, S5)
+- [ ] T2: Split Registry Workflow work at the ready checkpoint — acceptance: Cloudflare uses two durable Registry steps with compact validated outputs; replay from `ready`, stale fence, post-CAS recovery and WDK sequential behavior pass focused tests (covers: S2, S4, S5; depends: T1)
+- [ ] T3: Add bounded lost-executor recovery — acceptance: ten-minute scheduled branch claims only eligible expired runs, restarts each exact instance at most once per cooldown and at most the configured bound, observes non-actionable Validation candidates so the bounded scan rotates fairly, and leaves active/unknown/inconsistent runs without business mutation; append migration and compatibility checks pass (covers: S3, S5; depends: T1)
+- [ ] T4: Repair validation retry and settlement — acceptance: a transient database error cannot consume all retries before the 45-second claim expires; an overdue run reaches one persisted terminal report without changing rule findings (covers: S4, S5; depends: T1)
+- [ ] T5: Remove proven redundant Registry CPU work — acceptance: representative current-size profile shows the retained checks and their phase costs; safe internal reuse reduces measured local CPU without changing canonical identities, budget decisions or object readback (covers: S2, S5; depends: T2)
+- [ ] T6: Verify integrated behavior and boundaries — acceptance: specified focused tests, typecheck, lint, migration/lineage checks, module boundaries, Cloudflare build and `git diff --check` have fresh results, with every failure classified (covers: S2, S3, S4, S5, S6; depends: T2, T3, T4, T5)
+- [ ] T7: Independent correctness and complexity review — acceptance: a fresh reviewer confirms every criterion, security/data integrity, codebase consistency and proportionate complexity, with no unresolved critical finding (covers: S5, S6; depends: T6)
