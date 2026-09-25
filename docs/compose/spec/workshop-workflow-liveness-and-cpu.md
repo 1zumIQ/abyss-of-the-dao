@@ -1,14 +1,27 @@
 ---
 feature: workshop-workflow-liveness-and-cpu
-status: in-progress
+status: delivered
 updated: 2026-09-25
 branch: ui
-commits: 7d68a32ad9cda0da578bb21767ce595fe70f9b1a..HEAD
+commits: 5f69db8ce28375d60a59b16cf059fe223cb497a1..9fd33720c430abee97aa73393b6a6a1c57461984
 ---
 
 # Workshop Workflow Liveness and CPU
 
 ## Report
+
+**What was built** — Publication now seals the immutable Registry snapshot and commits the current pointer in separate durable Cloudflare Workflow steps, retaining the existing CAS, signature, readback and fence checks. The Index composer reuses verified canonical bytes and budget counters instead of repeatedly parsing the same value. An expired release-owned FIFO head is observed at a 60-second interval; the existing scheduled Worker checks the exact original Workflow and makes bounded, fenced restart claims every ten minutes. Validation retries outwait its 45-second database claim and settles an overdue run through the existing report owner after bounded recovery. Content-rule findings remain ordinary completed validation results.
+
+The 2026-09-18–24 UTC read-only production sample contained 116 Publication JavaScript RPC records totaling **4,580.864 seconds CPU** (39.49 seconds per record on average; 19 CPU-limit outcomes), and 128 Validation records totaling **537.408 seconds CPU** (4.20 seconds per record on average; zero CPU-limit outcomes). A later blocked release waited about ten hours and made 5,816 one-second observations behind the expired head. These are observed invocation totals, not a post-change per-step CPU forecast. The read-only current Production Index profile used generation 415 with 130 packages, 334 releases, seven CardManifests and 1,593,729 canonical bytes. On the same snapshot and local release mutation, median Node process CPU for Index composition was **1,319.0 ms before** and **1,129.9 ms after** the change (three samples each); retained current-Index verification and composed-byte verification measured about 0.3 seconds each. Workflow steps still execute in a Worker script under the configured 60-second CPU limit. The new seal and commit step CPU, failure rate, and FIFO depth require read-only production observation after an authorized deployment.
+
+**Verification** — `pnpm check`: 57/57 tasks, Workshop 611 files and 5,298 tests. `pnpm build:cloudflare` and `pnpm build:vercel`: 5/5 tasks each. `pnpm --filter @daoyuan/workshop db:check`: 12 migrations. `pnpm --filter @daoyuan/workshop db:verify-current-lineage`: 12 first applications, zero second applications. `pnpm validate:module-boundaries`: 4,073 production sources. Focused Publication PGlite integration: 31/31. Read-only Production-shape benchmark, `git diff --check`, and the 39/39 affected pre-commit tasks passed. The optional native PostgreSQL 17 lineage check could not run because OrbStack's Docker socket was unavailable; run it before applying the forward migration remotely. An independent read-only review of `5f69db8ce..9fd33720c` found no unresolved critical issue and judged the added complexity proportionate. No remote data, deployment, release, or push was changed.
+
+**Journey log**
+
+- Cloudflare Workflows are Worker scripts with a CPU budget per step; moving work out of HTTP admission alone does not remove that budget. The durable `ready` checkpoint provides a narrow step boundary without a new queue or execution framework.
+- A synthetic Index profile understated the release path. Replacing it with the current public Index and OpeningDirectory gave reproducible, read-only composition evidence while keeping live Worker CPU as a deployment telemetry gate.
+- The integrated recovery test must preserve the original attempt's lease and start-time identity. An expired execution can safely terminalize with the existing lease-expired failure code, then release its Registry head for the next request.
+- An intervening artifact Redis commit was outside this feature. The reviewed base is `5f69db8ce`, which excludes that unrelated change.
 
 ## [S1] Problem
 
@@ -52,10 +65,10 @@ The existing Registry serialization-wait specification covers healthy single-wri
 
 ## Tasks
 
-- [ ] T1: Reproduce the two liveness failures — acceptance: focused tests fail against current 1-second Registry expired-head observation and validation retry exhaustion; existing content-rule results remain passing (covers: S1, S3, S4, S5)
-- [ ] T2: Split Registry Workflow work at the ready checkpoint — acceptance: Cloudflare uses two durable Registry steps with compact validated outputs; replay from `ready`, stale fence, post-CAS recovery and WDK sequential behavior pass focused tests (covers: S2, S4, S5; depends: T1)
-- [ ] T3: Add bounded lost-executor recovery — acceptance: ten-minute scheduled branch claims only eligible expired runs, restarts each exact instance at most once per cooldown and at most the configured bound, observes non-actionable Validation candidates so the bounded scan rotates fairly, and leaves active/unknown/inconsistent runs without business mutation; append migration and compatibility checks pass (covers: S3, S5; depends: T1)
-- [ ] T4: Repair validation retry and settlement — acceptance: a transient database error cannot consume all retries before the 45-second claim expires; an overdue run reaches one persisted terminal report without changing rule findings (covers: S4, S5; depends: T1)
-- [ ] T5: Remove proven redundant Registry CPU work — acceptance: representative current-size profile shows the retained checks and their phase costs; safe internal reuse reduces measured local CPU without changing canonical identities, budget decisions or object readback (covers: S2, S5; depends: T2)
-- [ ] T6: Verify integrated behavior and boundaries — acceptance: specified focused tests, typecheck, lint, migration/lineage checks, module boundaries, Cloudflare build and `git diff --check` have fresh results, with every failure classified (covers: S2, S3, S4, S5, S6; depends: T2, T3, T4, T5)
-- [ ] T7: Independent correctness and complexity review — acceptance: a fresh reviewer confirms every criterion, security/data integrity, codebase consistency and proportionate complexity, with no unresolved critical finding (covers: S5, S6; depends: T6)
+- [x] T1: Reproduce the two liveness failures — acceptance: focused tests fail against current 1-second Registry expired-head observation and validation retry exhaustion; existing content-rule results remain passing (covers: S1, S3, S4, S5)
+- [x] T2: Split Registry Workflow work at the ready checkpoint — acceptance: Cloudflare uses two durable Registry steps with compact validated outputs; replay from `ready`, stale fence, post-CAS recovery and WDK sequential behavior pass focused tests (covers: S2, S4, S5; depends: T1)
+- [x] T3: Add bounded lost-executor recovery — acceptance: ten-minute scheduled branch claims only eligible expired runs, restarts each exact instance at most once per cooldown and at most the configured bound, observes non-actionable Validation candidates so the bounded scan rotates fairly, and leaves active/unknown/inconsistent runs without business mutation; append migration and compatibility checks pass (covers: S3, S5; depends: T1)
+- [x] T4: Repair validation retry and settlement — acceptance: a transient database error cannot consume all retries before the 45-second claim expires; an overdue run reaches one persisted terminal report without changing rule findings (covers: S4, S5; depends: T1)
+- [x] T5: Remove proven redundant Registry CPU work — acceptance: representative current-size profile shows the retained checks and their phase costs; safe internal reuse reduces measured local CPU without changing canonical identities, budget decisions or object readback (covers: S2, S5; depends: T2)
+- [x] T6: Verify integrated behavior and boundaries — acceptance: specified focused tests, typecheck, lint, migration/lineage checks, module boundaries, Cloudflare build and `git diff --check` have fresh results, with every failure classified (covers: S2, S3, S4, S5, S6; depends: T2, T3, T4, T5)
+- [x] T7: Independent correctness and complexity review — acceptance: a fresh reviewer confirms every criterion, security/data integrity, codebase consistency and proportionate complexity, with no unresolved critical finding (covers: S5, S6; depends: T6)
