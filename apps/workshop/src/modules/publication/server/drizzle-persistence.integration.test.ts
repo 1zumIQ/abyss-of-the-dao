@@ -26,6 +26,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
+  publicationAttemptLeaseExpiredFailureV1,
   frozenPublicationPlanDataSchemaV1,
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV1,
@@ -36,7 +37,10 @@ import {
   type PublicationObjectDescriptor,
 } from '@/modules/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
-import { createDrizzleRegistryPublicationPersistence } from '@/modules/registry/server';
+import {
+  createDrizzleRegistryPublicationPersistence,
+  registryPublicationFailureCodec,
+} from '@/modules/registry/server';
 import {
   trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
@@ -1502,6 +1506,35 @@ async function prepareRegistrySnapshotFixture(options: Readonly<{
   });
 }
 
+async function expireRegistryAndPublicationLeases(): Promise<void> {
+  await testDatabase.database.exec('set session_replication_role = replica');
+  try {
+    await testDatabase.database.exec(`
+      begin;
+      update workshop_registry_publication_requests
+      set lease_expires_at = statement_timestamp() - interval '1 minute'
+      where request_id = '${registryFixture.request}';
+      update workshop_publication_attempts
+      set created_at = statement_timestamp() - interval '12 minutes',
+        started_at = statement_timestamp() - interval '11 minutes',
+        lease_acquired_at = statement_timestamp() - interval '11 minutes',
+        lease_renewed_at = statement_timestamp() - interval '11 minutes',
+        lease_expires_at = statement_timestamp() - interval '1 minute'
+      where attempt_id = '${ids.initialAttempt}';
+      update workshop_release_publications publication
+      set lease_acquired_at = attempt.lease_acquired_at,
+        lease_renewed_at = attempt.lease_renewed_at,
+        lease_expires_at = attempt.lease_expires_at
+      from workshop_publication_attempts attempt
+      where publication.release_publication_id = '${ids.publication}'
+        and attempt.attempt_id = '${ids.initialAttempt}';
+      commit;
+    `);
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
+  }
+}
+
 const actor: WorkshopActor = {
   profileId: ids.profile,
   publisherId,
@@ -1544,30 +1577,7 @@ describe('Drizzle Workshop publication runtime', () => {
       readExpiredPublicationWorkflowHead(transaction, 'preview')
     ))).toBeNull();
 
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
-      await testDatabase.database.exec(`
-        begin;
-        update workshop_registry_publication_requests
-        set lease_expires_at = statement_timestamp() - interval '1 minute'
-        where request_id = '${registryFixture.request}';
-        update workshop_publication_attempts
-        set lease_acquired_at = statement_timestamp() - interval '11 minutes',
-          lease_renewed_at = statement_timestamp() - interval '11 minutes',
-          lease_expires_at = statement_timestamp() - interval '1 minute'
-        where attempt_id = '${ids.initialAttempt}';
-        update workshop_release_publications publication
-        set lease_acquired_at = attempt.lease_acquired_at,
-          lease_renewed_at = attempt.lease_renewed_at,
-          lease_expires_at = attempt.lease_expires_at
-        from workshop_publication_attempts attempt
-        where publication.release_publication_id = '${ids.publication}'
-          and attempt.attempt_id = '${ids.initialAttempt}';
-        commit;
-      `);
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    await expireRegistryAndPublicationLeases();
 
     const [lease] = (await testDatabase.database.query<{
       acquired_equal: boolean;
@@ -1648,6 +1658,177 @@ describe('Drizzle Workshop publication runtime', () => {
     expect(await inTransaction((transaction) => (
       claimExpiredPublicationWorkflow(transaction, 'preview', exhausted)
     ))).toBe('exhausted');
+  });
+
+  it('recovers an interrupted Registry head before a later release advances', async () => {
+    await seedPackageRelationPublication();
+    const firstWorkflowRunId = `publication-${ids.initialAttempt}`;
+    const service = createStepService();
+    await service.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: firstWorkflowRunId,
+    });
+    const firstFence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: firstWorkflowRunId,
+    } as const;
+    await service.buildAndPublishArtifact(firstFence);
+    await publishPreparedAssets(service, firstFence);
+    const registry = await prepareRegistrySnapshotFixture({
+      claimToken: ids.initialAttempt,
+      claimedBy: `release-publication:${ids.initialAttempt}`,
+    });
+
+    const later = {
+      publication: publicationFixtureUuid(0x310),
+      decision: publicationFixtureUuid(0x311),
+      submission: publicationFixtureUuid(0x312),
+      release: publicationFixtureUuid(0x313),
+      request: publicationFixtureUuid(0x314),
+      document: publicationFixtureUuid(0x315),
+      attempt: publicationFixtureUuid(0x316),
+    } as const;
+    const laterVersion = '1.1.0';
+    const laterPlan = {
+      ...buildPlanEnvelope,
+      data: {
+        ...buildPlanEnvelope.data,
+        plannedReleaseId: later.release,
+        sourceLineage: {
+          ...buildPlanEnvelope.data.sourceLineage,
+          releasePublicationId: later.publication,
+          approvalDecisionId: later.decision,
+          submissionId: later.submission,
+          version: laterVersion,
+        },
+      },
+    };
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        insert into workshop_release_publications (
+          release_publication_id, approval_decision_id, submission_id,
+          package_record_id, version, planned_release_id, input_envelope, input_hash
+        ) values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+      `, [
+        later.publication,
+        later.decision,
+        later.submission,
+        ids.packageRecord,
+        laterVersion,
+        later.release,
+        JSON.stringify(laterPlan),
+        canonicalHash(laterPlan),
+      ]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    const originalSource = registryReleaseSource().data;
+    if (originalSource.kind !== 'release_published') {
+      throw new TypeError('Expected Registry release source');
+    }
+    const laterRelease = {
+      ...originalSource.release,
+      version: laterVersion,
+      releaseDocument: {
+        ...originalSource.release.releaseDocument,
+        pathname: `packages/${ids.packageRecord}/releases/${laterVersion}/release-document.json`,
+        sha256: 'b'.repeat(64),
+      },
+    };
+    const laterSource = registrySnapshotPublicationSourceCodec.encode({
+      ...originalSource,
+      releasePublicationId: later.publication,
+      plannedReleaseId: later.release,
+      release: laterRelease,
+      targetPackage: {
+        ...originalSource.targetPackage,
+        releases: [laterRelease],
+      },
+    });
+    await inTransaction((transaction) => registry.persistence.prepareRequest(transaction, {
+      requestId: later.request,
+      environment: 'preview',
+      trustDomain: 'preview',
+      idempotencyKey: `release:${later.publication}`,
+      sourceChangedAt: laterRelease.publishedAt,
+      sourceEnvelope: laterSource,
+      packageRecordId: ids.packageRecord,
+      relatedPackageRecords: {
+        [relationTargetPackageId]: relationTargetPackageRecordId,
+      },
+      releaseDocumentObjectId: later.document,
+    }));
+    const claimLater = () => inTransaction((transaction) => (
+      registry.persistence.claimNextRequest(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+        claimedBy: `release-publication:${later.attempt}`,
+        claimToken: later.attempt,
+        leaseSeconds: 60,
+        claimScope: 'release',
+        expectedRequestId: later.request,
+      })
+    ));
+    expect(await claimLater()).toMatchObject({
+      status: 'busy', requestId: registryFixture.request,
+    });
+    await expireRegistryAndPublicationLeases();
+    expect(await claimLater()).toMatchObject({
+      status: 'busy', requestId: registryFixture.request,
+    });
+
+    const candidate = await inTransaction((transaction) => (
+      readExpiredPublicationWorkflowHead(transaction, 'preview')
+    ));
+    if (candidate?.kind !== 'eligible') throw new TypeError('Expected expired first owner');
+    expect(await inTransaction((transaction) => (
+      claimExpiredPublicationWorkflow(transaction, 'preview', candidate)
+    ))).toBe('claimed');
+    const resumed = await inTransaction((transaction) => registry.persistence.claimNextRequest(
+      transaction,
+      {
+        environment: 'preview',
+        trustDomain: 'preview',
+        claimedBy: `release-publication:${ids.initialAttempt}`,
+        claimToken: ids.initialAttempt,
+        leaseSeconds: 60,
+        claimScope: 'release',
+        expectedRequestId: registryFixture.request,
+      },
+    ));
+    expect(resumed).toMatchObject({
+      status: 'claimed', claim: { recovery: 'resumed' },
+    });
+
+    const failure = publicationAttemptLeaseExpiredFailureV1;
+    const registryFailure = registryPublicationFailureCodec.encode({
+      code: failure.code,
+      phase: 'publish_objects',
+      retryable: failure.retryable,
+    });
+    await inTransaction(async (transaction) => {
+      const recorded = await createDrizzleWorkshopPublicationPersistence().recordFailure(
+        transaction,
+        {
+          ...firstFence,
+          failure,
+          failedAt: new Date().toISOString(),
+        },
+      );
+      expect(recorded).toMatchObject({ ok: true, value: { changed: true } });
+      await registry.persistence.recordPreCasFailure(transaction, {
+        ...registry.fence,
+        failureEnvelope: registryFailure,
+      });
+    });
+    expect(await readPublicationStatus(ids.publication)).toMatchObject({ status: 'failed' });
+    expect(await claimLater()).toMatchObject({
+      status: 'claimed', claim: { request: { requestId: later.request } },
+    });
   });
 
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
