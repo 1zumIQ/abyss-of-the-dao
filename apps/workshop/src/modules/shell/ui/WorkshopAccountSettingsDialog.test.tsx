@@ -32,6 +32,7 @@ function createSettingsFixture(
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
+  let now = Date.now();
   const issuedAt = Math.floor(Date.now() / 1_000)
     - (options.expired ? DPOP_GRANT_TTL_SECONDS + 1 : 0);
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -162,24 +163,27 @@ function createSettingsFixture(
       subscribeVisible: subscribe,
     },
     clock: {
-      now: Date.now,
+      now: () => now,
       setTimeout: (callback, delay) => setTimeout(callback, delay),
       clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
       delay: async () => undefined,
     },
   };
   const facade = createBrowserAuthFacade({ surface: 'workshop-top-level', ports });
-  render(
+  const settings = (open: boolean) => (
     <WorkshopBrowserAuthProvider createFacade={() => facade}>
-      <WorkshopAccountSettingsDialog open onOpenChange={() => undefined} returnTo="/workshop" />
-    </WorkshopBrowserAuthProvider>,
+      <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />
+    </WorkshopBrowserAuthProvider>
   );
+  const view = render(settings(true));
   if (options.startDisconnected) facade.setSurface('workshop-tavern-iframe');
   return {
     facade,
     navigatedUrls,
     readStoredCredential: () => state.credential,
     allowStorageClear: () => { clearStorageFails = false; },
+    setOpen: (open: boolean) => view.rerender(settings(open)),
+    expireAuthorization: () => { now += (DPOP_GRANT_TTL_SECONDS + 1) * 1_000; },
   };
 }
 
@@ -255,12 +259,21 @@ describe('Workshop account settings consumer authorization', () => {
     expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
   });
 
-  it('does not present expired authorization as connected', async () => {
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { expired: true });
+  it.each([true, false])('offers re-login for expired authorization (expired on mount: %s)', async (expired) => {
+    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { expired });
+    if (!expired) {
+      await screen.findByText('已连接');
+      fixture.setOpen(false);
+      fixture.expireAuthorization();
+      fixture.setOpen(true);
+    }
 
     expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
     expect(screen.queryByText('已连接')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeEnabled();
+    expect(fixture.facade.getSnapshot().session).toBeUndefined();
   });
 
   it('preserves the full account identity and logout path when a Cookie session exists', async () => {
