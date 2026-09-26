@@ -162,9 +162,6 @@ export function WorkshopAccountSettingsDialog({
         secondaryLabel: `@${session.profile.username}`,
       } : undefined}
       connected={hasDownloadAuthorization}
-      accountSupplement={!session ? (
-        <p>可下载并应用 Workshop 内容。创建 MOD、编辑草稿等功能需从对应入口继续登录。</p>
-      ) : undefined}
       disconnectedDescription={consumerPolicyId
         ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
         : '登录 Discord 后即可下载并应用 Workshop 内容。创建 MOD、编辑草稿时会继续验证登录。'}
