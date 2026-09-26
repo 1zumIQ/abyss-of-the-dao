@@ -1,19 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Fully routed fixture OAuth; real browser WebCrypto, IndexedDB and auth adapters.
+// External-host routed fixtures plus native cross-site OAuth; real WebCrypto and IndexedDB.
 export default defineConfig({
-  testDir: './cross-zone',
-  testMatch: 'applause-external-auth.spec.ts',
-  grep: /consumer binds real browser DPoP/u,
+  testDir: '.',
+  testMatch: ['cross-zone/applause-external-auth.spec.ts', 'embedded-consumer-auth.acceptance.ts'],
+  grep: /consumer binds real browser DPoP|cross-site settings login/u,
   outputDir: '/tmp/daoyuan-dpop-browser-results',
   workers: 1,
   timeout: 30_000,
   use: {
     baseURL: 'https://dpop-fixture.test',
+    ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // Playwright's iPad device emulation is not physical iPadOS or TauriTavern evidence.
+    { name: 'webkit-ipad', use: { ...devices['iPad (gen 7)'] }, testIgnore: 'cross-zone/**' },
   ],
 });

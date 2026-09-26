@@ -134,7 +134,27 @@ describe('AuthPlanPolicy', () => {
   });
 
   it.each([
-    ['wiki-iframe', 'consumer'],
+    ['wiki-iframe', WIKI_APPLAUSE_CONSUMER_POLICY_ID, 'popup'],
+    ['workshop-tavern-iframe', WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, 'popup'],
+  ] as const)('selects registered %s consumer %s without a native host', (surface, consumerPolicyId, navigation) => {
+    const request: AuthPlanInput = {
+      ...input(surface, { ...AVAILABLE, embedCookieRoundTrip: 'unavailable', dpopKey: 'available' }),
+      accessClass: 'consumer',
+      consumerPolicyId,
+    };
+    expect(selectAuthPlan(request)).toEqual({
+      kind: 'selected',
+      plan: { kind: 'dpop-consumer', navigation, session: 'dpop', consumerPolicyId },
+    });
+    expect(selectAuthPlan({
+      ...request, capabilities: { ...request.capabilities, embedCookieRoundTrip: 'unknown' },
+    })).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
+    expect(selectAuthPlan({
+      ...request, capabilities: { ...request.capabilities, embedCookieRoundTrip: 'available' },
+    })).toMatchObject({ plan: { kind: 'cookie-session' } });
+  });
+
+  it.each([
     ['workshop-tavern-iframe', 'full-session'],
     ['workshop-tavern-iframe', 'consumer'],
   ] as const)('does not grant DPoP to %s %s access', (surface, accessClass) => {

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import type { DpopBrowserScenario } from './dpop-browser-acceptance';
 
 export type AuthHttpEvidence = {
   method: string;
@@ -19,6 +20,8 @@ export type AuthHttpEvidence = {
   setCookies: string[];
   location: string | null;
   responseBody: string;
+  authorization: string | undefined;
+  dpop: string | undefined;
 };
 
 type AuthRouteBundle = {
@@ -26,7 +29,10 @@ type AuthRouteBundle = {
   providerRequests: Array<{ url: string; body: string }>;
 };
 
-export async function startCookieAuthFixture(withoutOpener = false) {
+export async function startCookieAuthFixture(
+  withoutOpener = false,
+  options: Readonly<{ consumer?: DpopBrowserScenario }> = {},
+) {
   const root = path.resolve(import.meta.dirname, '../..');
   const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
   const certificatePath = path.join(directory, 'certificate.pem');
@@ -49,19 +55,23 @@ export async function startCookieAuthFixture(withoutOpener = false) {
     void (async () => {
       const url = new URL(incoming.url ?? '/', `https://${incoming.headers.host}`);
       if (url.pathname === '/host') {
+        const framePath = options.consumer === 'workshop'
+          ? '/workshop/__e2e__/dpop?consumer=workshop'
+          : `/embed/applause${options.consumer ? '?consumer=wiki' : ''}`;
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
         outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
-          <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}/embed/applause" referrerpolicy="no-referrer"
-          allow="storage-access" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation" style="width:95vw;height:70vh"></iframe>`);
+          <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}${framePath}" referrerpolicy="no-referrer"
+          ${options.consumer ? '' : 'allow="storage-access"'} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox${options.consumer ? '' : ' allow-storage-access-by-user-activation'}" style="width:95vw;height:70vh"></iframe>`);
         return;
       }
-      if (url.pathname === '/embed/applause' || url.pathname === '/v52') {
+      if (url.pathname === '/embed/applause' || url.pathname === '/v52' || url.pathname === '/workshop/__e2e__/dpop') {
         outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
         outgoing.end(`<!doctype html><html lang="zh-CN"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
           <h1>Wiki 登录</h1><label><input id="consent" type="checkbox">我已阅读并同意当前协议</label>
           <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
           <button id="cancel" hidden>取消登录</button>
           <output id="status" aria-live="polite">尚未登录</output>
+          ${options.consumer ? '<button id="resource">请求受保护资源</button><button id="logout" hidden>退出登录</button><p id="resource-result"></p>' : ''}
           <script type="module" src="/browser.js"></script></html>`);
         return;
       }
@@ -99,6 +109,12 @@ export async function startCookieAuthFixture(withoutOpener = false) {
       if (location?.startsWith('https://discord.com/oauth2/authorize?')) {
         response.headers.set('location', `${hostOrigin}/provider/authorize${new URL(location).search}`);
       }
+      // Model a denied third-party Cookie write while keeping the production
+      // issue/confirm handlers and their fresh challenge validation unchanged.
+      // The sandbox also denies Storage Access through the browser's native API.
+      if (options.consumer && url.pathname === '/api/auth/embed/cookie-probe') {
+        response.headers.delete('set-cookie');
+      }
       const responseBody = await response.text();
       const setCookies = response.headers.getSetCookie();
       evidence.push({
@@ -107,6 +123,8 @@ export async function startCookieAuthFixture(withoutOpener = false) {
         destination: incoming.headers['sec-fetch-dest'] as string | undefined,
         body, status: response.status, setCookies,
         location: response.headers.get('location'), responseBody,
+        authorization: incoming.headers.authorization,
+        dpop: typeof incoming.headers.dpop === 'string' ? incoming.headers.dpop : undefined,
       });
       outgoing.writeHead(response.status, {
         ...Object.fromEntries(response.headers),
@@ -154,24 +172,44 @@ export async function startCookieAuthFixture(withoutOpener = false) {
     const routeModules = {
       start: 'discord/start', callback: 'discord/callback',
       bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
+      cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
+      dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
     };
     const source = `${Object.entries(routeModules).map(([name, route]) => (
       `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
     )).join('\n')}
       import { NextRequest } from 'next/server';
+      import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
+      import { WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+      import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/modules/auth/server/config.ts'))};
+      import { createRuntimeDpopSecurityRepository } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
       export { providerRequests } from ${JSON.stringify(providerPath)};
       const routes = { ${Object.entries(routeModules).map(([name, route]) => (
         `${JSON.stringify(`/api/auth/${route}`)}: ${name}`
       )).join(',')} };
       export async function handle(url, init) {
         const request = new NextRequest(url, init);
+        const resourcePolicyId = request.nextUrl.pathname === '/api/v1/characters/applause/quota'
+          ? WIKI_APPLAUSE_CONSUMER_POLICY_ID
+          : request.nextUrl.pathname === '/workshop/api/registry/packages/browser-fixture/releases/v1/artifact'
+            ? WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID : null;
+        if (resourcePolicyId) {
+          const config = readDpopConsumerRuntimeConfig();
+          const security = createRuntimeDpopSecurityRepository();
+          const result = await authenticateDpopConsumerRequest(request, {
+            policy: getDpopConsumerPolicy(resourcePolicyId), tokenConfig: config,
+            publicOrigin: config.authOrigin, clock: SYSTEM_DPOP_CONSUMER_CLOCK,
+            replay: { claimProof: (claim) => security.claimProof(claim.policyId, claim.jkt, claim.proofId, claim.ttlSeconds) },
+          });
+          return new Response(null, { status: result.kind === 'authenticated' ? 204 : 401 });
+        }
         const handler = routes[request.nextUrl.pathname]?.[request.method];
         return handler ? handler(request) : new Response(null, { status: 404 });
       }
     `;
     const wikiRequire = createRequire(path.join(root, 'apps/wiki/package.json'));
     await build({
-      stdin: { contents: source, resolveDir: root, loader: 'ts' },
+      stdin: { contents: source, resolveDir: path.join(root, 'e2e'), loader: 'ts' },
       outfile: routePath, bundle: true, platform: 'node', format: 'cjs',
       tsconfig: path.join(root, 'apps/wiki/tsconfig.json'),
       logOverride: { 'empty-import-meta': 'silent' },
@@ -179,12 +217,16 @@ export async function startCookieAuthFixture(withoutOpener = false) {
       define: { 'process.env': JSON.stringify({
         DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_AUTH_ORIGIN: authOrigin,
         DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),
+        APPLAUSE_IP_HMAC_SECRET: randomBytes(32).toString('base64'),
         DAOYUAN_DISCORD_CLIENT_ID: '123456789', DAOYUAN_DISCORD_CLIENT_SECRET: 'fixture-only',
       }) },
       plugins: [{ name: 'isolated-auth-fixture', setup(builder) {
         builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: wikiRequire.resolve('next/server'), external: true }));
         builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
         builder.onResolve({ filter: /\/redis-embed-grant-repository$/ }, () => ({ path: 'grant-store', namespace: 'fixture' }));
+        builder.onResolve({ filter: /\/redis-dpop-(attempt|security)-repository$/ }, () => ({
+          path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
+        }));
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
           contents: fixture === 'server-only' ? '' : `
             const grants = new Map();
@@ -207,7 +249,9 @@ export async function startCookieAuthFixture(withoutOpener = false) {
     routes = createRequire(import.meta.url)(routePath) as AuthRouteBundle;
     const browser = await build({
       absWorkingDir: root,
-      entryPoints: ['e2e/fixtures/cookie-auth-browser.ts'],
+      entryPoints: [options.consumer
+        ? 'e2e/fixtures/dpop-browser-acceptance.ts'
+        : 'e2e/fixtures/cookie-auth-browser.ts'],
       bundle: true, format: 'esm', target: 'es2022', write: false,
     });
     browserBundle = browser.outputFiles[0]!.text;

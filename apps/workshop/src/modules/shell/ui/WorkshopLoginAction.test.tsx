@@ -10,8 +10,13 @@ import {
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   DAOYUAN_WIKI_LEGAL_VERSION,
+  EXTERNAL_AUTH_HOST_SOURCE,
   decodeDiscordAuthStartRequest,
+  decodeEmbedCookieProbeRequest,
   encodeAuthResultMessage,
+  encodeEmbedCookieProbeResponse,
+  encodeExternalAuthHostCapability,
+  workshopAuthRecoveryCodec,
 } from '@daoyuan/auth/contracts';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -47,7 +52,7 @@ function authenticatedSessionResponse(): Response {
         avatarUrl: null,
       },
       sessionKey: 's'.repeat(24),
-      expiresAt: '2026-08-14T00:00:00.000Z',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
     },
   });
 }
@@ -57,6 +62,13 @@ function unauthenticatedSessionResponse(): Response {
     schemaVersion: 2,
     data: { authenticated: false, reason: 'cookie-missing' },
   });
+}
+
+function availableCookieProbe(init?: RequestInit): Response {
+  const request = decodeEmbedCookieProbeRequest(JSON.parse(String(init?.body)));
+  return Response.json(encodeEmbedCookieProbeResponse(request?.operation === 'issue'
+    ? { operation: 'issued', challenge: 'c'.repeat(43) }
+    : { operation: 'confirmed', cookieRoundTrip: 'available' }));
 }
 
 function captureSubmittedStarts() {
@@ -114,6 +126,66 @@ describe('Workshop login surfaces', () => {
     if (originalParentDescriptor) Object.defineProperty(window, 'parent', originalParentDescriptor);
     Reflect.deleteProperty(document, 'requestStorageAccess');
     Reflect.deleteProperty(document, 'hasStorageAccess');
+  });
+
+  it.each([false, true])('offers the same authoring page after Cookie refusal (native recovery: %s)', async (nativeRecovery) => {
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const refresh = vi.fn();
+    mockUseRouter.mockReturnValue({ refresh });
+    const requests = captureSubmittedStarts();
+    const returnTo = '/workshop/admin/packages?status=active#current';
+    vi.stubGlobal('fetch', vi.fn(async (input, init) => {
+      if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
+      if (String(input) === '/api/auth/embed/cookie-probe') {
+        const request = decodeEmbedCookieProbeRequest(JSON.parse(String(init?.body)));
+        return Response.json(encodeEmbedCookieProbeResponse(request?.operation === 'issue'
+          ? { operation: 'issued', challenge: 'c'.repeat(43) }
+          : { operation: 'confirmed', cookieRoundTrip: 'unavailable' }));
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    }));
+    await act(async () => {
+      render(<WorkshopBrowserAuthProvider><WorkshopLoginAction returnTo={returnTo} /></WorkshopBrowserAuthProvider>);
+    });
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        data: encodeExternalAuthHostCapability({
+          source: EXTERNAL_AUTH_HOST_SOURCE,
+          type: 'external-auth-capability',
+          bridgeId: 'b'.repeat(32),
+        }),
+        source: parent,
+        origin: 'tauri://localhost',
+      }));
+      if (nativeRecovery) window.dispatchEvent(new MessageEvent('message', {
+        data: workshopAuthRecoveryCodec.encode({
+          source: EXTERNAL_AUTH_HOST_SOURCE,
+          type: 'workshop-recovery-capability',
+          bridgeId: 'b'.repeat(32),
+        }),
+        source: parent,
+        origin: 'tauri://localhost',
+      }));
+    });
+    await acceptAndLogin();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法保存 Workshop 登录状态');
+    const recovery = await screen.findByRole('link', { name: '在浏览器中继续使用 Workshop' });
+    expect(recovery).toHaveAttribute('href', returnTo);
+    expect(recovery).toHaveAttribute('target', '_blank');
+    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(requests).toHaveLength(0);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fireEvent.click(recovery)).toBe(!nativeRecovery);
+    if (nativeRecovery) {
+      const [message, targetOrigin] = vi.mocked(parent.postMessage).mock.calls.at(-1)!;
+      expect(workshopAuthRecoveryCodec.decode(message).data).toMatchObject({
+        type: 'open-workshop',
+        returnTo,
+      });
+      expect(targetOrigin).toBe('tauri://localhost');
+    }
   });
 
   it('keeps the Workshop document alive and refreshes data after authoritative session confirmation', async () => {
@@ -268,6 +340,7 @@ describe('Workshop login surfaces', () => {
         value: requestStorageAccess,
       });
       const fetchMock = vi.fn(async (input, init) => {
+        if (String(input) === '/api/auth/embed/cookie-probe') return availableCookieProbe(init);
         if (String(input) === '/api/auth/session') {
           return storageGranted ? authenticatedSessionResponse() : unauthenticatedSessionResponse();
         }
@@ -318,7 +391,8 @@ describe('Workshop login surfaces', () => {
       configurable: true,
       value: requestStorageAccess,
     });
-    vi.stubGlobal('fetch', vi.fn(async (input) => {
+    vi.stubGlobal('fetch', vi.fn(async (input, init) => {
+      if (String(input) === '/api/auth/embed/cookie-probe') return availableCookieProbe(init);
       if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
       throw new Error(`Unexpected request ${String(input)}`);
     }));
@@ -347,7 +421,8 @@ describe('Workshop login surfaces', () => {
       configurable: true,
       value: vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')),
     });
-    vi.stubGlobal('fetch', vi.fn(async (input) => {
+    vi.stubGlobal('fetch', vi.fn(async (input, init) => {
+      if (String(input) === '/api/auth/embed/cookie-probe') return availableCookieProbe(init);
       if (String(input) === '/api/auth/session') return unauthenticatedSessionResponse();
       throw new Error(`Unexpected request ${String(input)}`);
     }));

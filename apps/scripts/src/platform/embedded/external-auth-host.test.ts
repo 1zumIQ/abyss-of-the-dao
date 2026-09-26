@@ -14,6 +14,13 @@ import {
 
 const APP_ORIGIN = 'https://daoyuan.example';
 const ATTEMPT_ID = 'a'.repeat(32);
+const CAPABILITY_REQUEST = {
+  schemaVersion: 2,
+  data: {
+    source: EXTERNAL_AUTH_FRAME_SOURCE,
+    type: 'request-external-auth-capability',
+  },
+};
 
 function startUrl(overrides?: Record<string, string>): string {
   const url = new URL('/api/auth/discord/start', APP_ORIGIN);
@@ -57,9 +64,74 @@ function dispatchFrameMessage(frameWindow: Window, data: unknown, origin = APP_O
 afterEach(() => {
   Reflect.deleteProperty(window, '__TAURITAVERN__');
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('external Auth host bridge', () => {
+  it('waits for the owning frame handshake before responding to discovery', () => {
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window, frameWindow, appOrigin: APP_ORIGIN,
+    })!;
+    try {
+      dispatchFrameMessage(frameWindow, CAPABILITY_REQUEST);
+      expect(frameWindow.postMessage).not.toHaveBeenCalled();
+      bridge.announce();
+      expect(frameWindow.postMessage).toHaveBeenCalledWith(expect.anything(), APP_ORIGIN);
+    } finally {
+      bridge.dispose();
+    }
+  });
+
+  it('reannounces its existing capability to a late frame after ready announcements finish', () => {
+    vi.useFakeTimers();
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })!;
+    try {
+      bridge.announce();
+      vi.runAllTimers();
+      const postMessage = vi.mocked(frameWindow.postMessage);
+      const originalCapability = decodeExternalAuthHostCapability(postMessage.mock.calls[0]?.[0]);
+      expect(originalCapability).not.toBeNull();
+      postMessage.mockClear();
+
+      dispatchFrameMessage(frameWindow, CAPABILITY_REQUEST);
+
+      expect(postMessage.mock.calls.map(([message]) => decodeExternalAuthHostCapability(message)))
+        .toContainEqual(originalCapability);
+      expect(postMessage).toHaveBeenCalledWith(expect.anything(), APP_ORIGIN);
+    } finally {
+      bridge.dispose();
+    }
+  });
+
+  it('ignores capability requests from spoofed frames, origins, and after disposal', () => {
+    vi.useFakeTimers();
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })!;
+    bridge.announce();
+    vi.runAllTimers();
+    vi.mocked(frameWindow.postMessage).mockClear();
+
+    dispatchFrameMessage({} as Window, CAPABILITY_REQUEST);
+    dispatchFrameMessage(frameWindow, CAPABILITY_REQUEST, 'https://untrusted.example');
+    bridge.dispose();
+    dispatchFrameMessage(frameWindow, CAPABILITY_REQUEST);
+
+    expect(frameWindow.postMessage).not.toHaveBeenCalled();
+  });
+
   it('opens a Workshop recovery URL through the host and revokes it on disposal', () => {
     installTauriHost();
     const frameWindow = { postMessage: vi.fn() } as unknown as Window;
