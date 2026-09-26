@@ -2106,9 +2106,17 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   }
 
   #syncConsumerAuthorizations(): void {
+    const authorizations = this.#currentConsumerAuthorizations();
+    const previous = this.#snapshot.consumerAuthorizations;
+    if (previous.length === authorizations.length && authorizations.every((next, index) => {
+      const current = previous[index];
+      return current?.consumerPolicyId === next.consumerPolicyId
+        && current.authorizationId === next.authorizationId
+        && current.expiresAt === next.expiresAt;
+    })) return;
     this.#snapshot = {
       ...this.#snapshot,
-      consumerAuthorizations: this.#currentConsumerAuthorizations(),
+      consumerAuthorizations: authorizations,
     };
     this.#emitSnapshot();
   }
@@ -2160,7 +2168,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       ? decodeDpopGrantMetadata(adopted.credential.grant)
         ?? undefined
       : undefined;
-    if (changed) this.#syncConsumerAuthorizations();
+    // Time can expire a grant without a storage mutation or a new generation.
+    this.#syncConsumerAuthorizations();
     return adopted;
   }
 
