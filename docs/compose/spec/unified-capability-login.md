@@ -1,13 +1,94 @@
 ---
 feature: unified-capability-login
-status: in-progress
+status: delivered
 updated: 2026-09-26
 branch: codex/unified-capability-login
+commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..55c490187f0dafbf05cd0ff6184c36940003c425
 ---
 
 # Unified Wiki and Workshop Login
 
 ## Report
+
+**What was built** — Wiki and Workshop account settings now use the same shared
+login operation as registered consumer actions. Embedded login requests Storage
+Access on the real click, preserves native Cookie navigation when access is
+granted, and selects the registered DPoP consumer after an explicit Cookie
+round-trip miss. Browser and native-host flows reuse the existing bound attempt,
+polling, cancellation, deadlines, nonextractable key and persistent generation
+CAS. Async browser preparation uses the existing continuation button and native
+navigation without depending on an opener or popup handle.
+
+Both account settings surfaces present one connected state and logout action.
+Consumer credentials show a generic Discord identity; real profile data and
+Cookie session remain distinct. Authoring retains its full-session requirement
+and now exposes the existing top-level browser recovery action. Failed logout
+remains retryable. Re-reading a grant also refreshes its time-dependent public
+authorization projection, so a grant that expires during a long-lived page no
+longer hides re-login. No new dependency or authentication authority was added.
+
+Late native-host subscribers request the existing capability after installing
+their listener. The host responds only after its owning ready handshake and
+retains its unsolicited announcements for older frames. Independent review
+approved spec compliance, correctness/security, consistency and complexity for
+the recorded range after one expiry-state correction. This is a local source
+delivery; the capability-discovery repair needs an updated Scripts host alongside
+the application deployments. No push, deployment or asset release was performed.
+
+**Verification**
+
+| Command / check | Observed result |
+| --- | --- |
+| `pnpm check --concurrency=2` | 57/57 tasks passed before the narrow review correction. Wiki: 1782 passed / 34 conditional skips; Workshop: 5302 passed; Scripts: 970 passed. |
+| Normal correction commit hook, `pnpm check:affected` | 44/44 tasks passed after the correction, covering affected sources. Workshop: 5303 passed; Wiki: 1782 passed / 34 conditional skips; Scripts: 970 passed; Auth: 298 passed. |
+| `pnpm --filter @daoyuan/auth exec vitest run` | 24 files / 298 tests passed after the correction. |
+| `pnpm --filter @daoyuan/auth typecheck` and `pnpm --filter @daoyuan/auth lint` | Passed after the correction. |
+| `pnpm --filter @daoyuan/workshop exec vitest run src/modules/shell/ui/WorkshopAccountSettingsDialog.test.tsx src/modules/shell/ui/WorkshopHeader.test.tsx src/modules/shell/ui/WorkshopLoginAction.test.tsx src/modules/shell/ui/useWorkshopBrowserAuth.test.tsx` | 4 files / 35 tests passed after the correction, including expiry while the same page remains alive. |
+| `pnpm --filter @daoyuan/workshop exec tsc -p tsconfig.test.json --noEmit` and focused settings-test ESLint | Passed after the correction. |
+| `pnpm --filter @daoyuan/wiki exec vitest run src/app/composition/AuthClientComposition.test.tsx` | 51 tests passed after the correction. |
+| `pnpm validate:module-boundaries` | Passed for 4073 production sources; the repository gates also include this check. |
+| `pnpm build:cloudflare` | Repeated after the correction: 5/5 tasks passed. |
+| `pnpm build:vercel` | Repeated after the correction: 5/5 tasks passed. |
+| `pnpm exec playwright test --config e2e/dpop-browser.playwright.config.ts --reporter=line` | Repeated after the correction: 10/10 passed, including existing external-host coverage and real cross-site iframe settings flows in Chromium, WebKit and an iPad WebKit context. |
+| `pnpm test:e2e:auth:cookie-flow` | Repeated after the correction: 10/10 Chromium/WebKit cases passed. |
+| Shared `AccountSettingsDialog` rendered with agent-browser | Local component fixture at 1024×768 and 390×844: connected state, logout, consent and reconnect verified; screenshots inspected; no console errors or clipping observed. |
+| `git diff --check` | Passed. Own build-generated Catalog search changes were restored and excluded from the feature. |
+
+Fail-first regressions reproduced the settings/consumer split, ordinary iframe
+policy gap, late host discovery, pre-ready discovery rejection, long Storage
+Access prompt timing, missing authoring recovery, restored Wiki OAuth error
+loading, and same-page authorization expiry. The final regression assertions
+verify visible controls, public state, messages, navigation and persisted effects.
+
+The browser tests run actual OAuth/PKCE, signing, proof verification, WebCrypto
+and IndexedDB with local provider and persistence fixtures. Cookie loss is
+controlled by dropping the probe writer's `Set-Cookie`; Chromium explicitly
+simulates absent Storage Access APIs, while WebKit uses native denied access.
+The settings browser entry is a minimal facade harness; actual component wiring
+is covered by React integration tests and the shared-component rendering check.
+Tests verify the registered resource-authentication boundary, not actual artifact
+bytes or production rate-limit storage. Reload persistence is not native cold
+restart persistence. Real Discord, a physical iPadOS 26.3.1 device, and native
+TauriTavern on that OS were not verified; their reported failure cannot be declared
+reproduced or fixed solely from these fixtures. No reliable browser fail-first
+claim is made for early fixture capability-arrangement failures.
+
+**Journey log**
+
+1. Settings requested a complete Cookie session while downloads requested a
+   registered consumer. Unifying the operation required preserving permission
+   classes separately from the visible connection state.
+2. Safari navigation must stay inside native Storage Access fulfillment. Human
+   permission-response time also needs the existing login deadline, rather than
+   the shorter network-preflight deadline.
+3. A fresh continuation click can start bound DPoP navigation without a popup
+   handle, opener or BroadcastChannel; the existing attempt poll owns completion.
+4. One ready announcement and a next-task repeat cannot guarantee late
+   subscription. A single discovery request recovers an already-announced
+   capability; installing the host listener at ready preserves the handshake gate.
+5. Independent review caught time expiry without a generation change. Refreshing
+   the existing public projection on reads, with equality suppression, restored
+   re-login without introducing UI timers or another authorization state source.
 
 ## [S1] Problem
 
@@ -116,4 +197,4 @@ consent/legal versions; external writes, push, deploy or release.
 - [x] T2: Reuse bound DPoP attempts through native browser navigation — acceptance: a fresh continuation click opens the verified attempt without a popup handle; polling completes safely or terminates on cancellation/deadline; existing host navigation passes. (covers: S3; depends: T1)
 - [x] T3: Connect Wiki and Workshop account dialogs — acceptance: users can connect and disconnect from settings in Cookie-free environments, see one truthful connected state, and retain full-session authoring recovery. (covers: S2; depends: T1)
 - [x] T4: Verify the browser matrix and integration boundaries — acceptance: focused and browser regressions, repository checks and builds have recorded results; any device/environment limits are explicit. (covers: S3, S4; depends: T2, T3)
-- [ ] T5: Independently review and finalize delivery — acceptance: spec/correctness/consistency/complexity findings are resolved or documented; delivery evidence and reviewed commit range are recorded. (covers: S4; depends: T4)
+- [x] T5: Independently review and finalize delivery — acceptance: spec/correctness/consistency/complexity findings are resolved or documented; delivery evidence and reviewed commit range are recorded. (covers: S4; depends: T4)
