@@ -65,6 +65,10 @@ const externalAuthHostCapabilityDataSchema = z.strictObject({
   type: z.literal('external-auth-capability'),
   bridgeId: externalAuthBridgeIdSchema,
 });
+const externalAuthCapabilityRequestDataSchema = z.object({
+  source: z.literal(EXTERNAL_AUTH_FRAME_SOURCE),
+  type: z.literal('request-external-auth-capability'),
+});
 const externalAuthOpenRequestDataSchema = z.strictObject({
   source: z.literal(EXTERNAL_AUTH_FRAME_SOURCE),
   type: z.literal('open-external-auth'),
@@ -97,6 +101,9 @@ export const externalAuthAttemptResultResponseCodec = currentCodec(
 export const externalAuthHostCapabilityCodec = currentCodec(
   externalAuthHostCapabilityDataSchema,
 );
+export const externalAuthCapabilityRequestCodec = currentCodec(
+  externalAuthCapabilityRequestDataSchema,
+);
 export const externalAuthOpenRequestCodec = currentCodec(
   externalAuthOpenRequestDataSchema,
 );
@@ -114,6 +121,7 @@ export type ExternalAuthAttemptResultResponse = z.infer<
   typeof externalAuthAttemptResultResponseDataSchema
 >;
 export type ExternalAuthHostCapability = z.infer<typeof externalAuthHostCapabilityDataSchema>;
+export type ExternalAuthCapabilityRequest = z.infer<typeof externalAuthCapabilityRequestDataSchema>;
 export type ExternalAuthOpenRequest = z.infer<typeof externalAuthOpenRequestDataSchema>;
 
 /** Host-owned navigation port shared by embedded DaoYuan surfaces. */
@@ -181,6 +189,16 @@ export function decodeExternalAuthHostCapability(
   value: unknown,
 ): ExternalAuthHostCapability | null {
   return decodedData(externalAuthHostCapabilityCodec.safeDecode(value));
+}
+
+export function encodeExternalAuthCapabilityRequest(value: ExternalAuthCapabilityRequest) {
+  return externalAuthCapabilityRequestCodec.encode(value);
+}
+
+export function decodeExternalAuthCapabilityRequest(
+  value: unknown,
+): ExternalAuthCapabilityRequest | null {
+  return decodedData(externalAuthCapabilityRequestCodec.safeDecode(value));
 }
 
 export function encodeExternalAuthOpenRequest(value: ExternalAuthOpenRequest) {

@@ -1,5 +1,6 @@
 import {
   createBrowserAuthFacade,
+  isBrowserAuthLoginPending,
   type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import {
@@ -58,6 +59,17 @@ declare global {
     runDpopBrowserAcceptance?: (scenario?: DpopBrowserScenario) => Promise<DpopBrowserAcceptanceResult>;
     startDpopBrowserRestoreAcceptance?: (scenario?: DpopBrowserScenario) => Promise<DpopBrowserRestoreStartResult>;
     finishDpopBrowserRestoreAcceptance?: () => Promise<DpopBrowserRestoreFinishResult>;
+    readEmbeddedDpopEvidence?: () => Promise<Readonly<{
+      embedded: boolean;
+      broadcastChannelUnavailable: boolean;
+      fullSessionAuthenticated: boolean;
+      authorizationCount: number;
+      loginResult: BrowserAuthLoginResult | undefined;
+      generation: string;
+      credentialPresent: boolean;
+      keyExtractable: boolean | null;
+      persistedValues: string[];
+    }>>;
   }
 }
 
@@ -352,3 +364,84 @@ async function finishDpopBrowserRestoreAcceptance(): Promise<DpopBrowserRestoreF
 
 window.startDpopBrowserRestoreAcceptance = startDpopBrowserRestoreAcceptance;
 window.finishDpopBrowserRestoreAcceptance = finishDpopBrowserRestoreAcceptance;
+
+const embeddedConsumer = new URL(location.href).searchParams.get('consumer');
+if (embeddedConsumer === 'wiki' || embeddedConsumer === 'workshop') {
+  // This small DOM harness exercises the production facade and default browser
+  // ports. Product account dialog presentation is covered by its React tests.
+  const scenario = scenarios[embeddedConsumer];
+  const auth = createBrowserAuthFacade({ surface: scenario.surface });
+  const login = document.querySelector<HTMLButtonElement>('#login')!;
+  const consent = document.querySelector<HTMLInputElement>('#consent')!;
+  const continuation = document.querySelector<HTMLButtonElement>('#continue')!;
+  const cancel = document.querySelector<HTMLButtonElement>('#cancel')!;
+  const logout = document.querySelector<HTMLButtonElement>('#logout')!;
+  const status = document.querySelector<HTMLOutputElement>('#status')!;
+  const resource = document.querySelector<HTMLButtonElement>('#resource')!;
+  const resourceResult = document.querySelector<HTMLParagraphElement>('#resource-result')!;
+  let loginResult: BrowserAuthLoginResult | undefined;
+
+  function render() {
+    const snapshot = auth.getSnapshot();
+    const pending = isBrowserAuthLoginPending(snapshot.flow);
+    const connected = snapshot.consumerAuthorizations.some((authorization) => (
+      authorization.consumerPolicyId === scenario.policyId
+    ));
+    consent.disabled = pending;
+    login.disabled = !consent.checked || pending;
+    login.hidden = connected;
+    logout.hidden = !connected;
+    cancel.hidden = !pending;
+    continuation.hidden = !snapshot.flow.continuation;
+    continuation.textContent = snapshot.flow.continuation === 'authorize'
+      ? '继续 Discord 登录'
+      : '已完成授权，继续';
+    status.textContent = connected
+      ? '已连接：Discord'
+      : snapshot.flow.notice ?? '尚未登录';
+  }
+
+  consent.addEventListener('change', render);
+  login.addEventListener('click', () => {
+    if (!consent.checked) return;
+    consent.checked = false;
+    auth.startLogin('settings', {
+      returnTo: location.pathname,
+      consumerPolicyId: scenario.policyId,
+    });
+    render();
+  });
+  continuation.addEventListener('click', () => auth.continueLogin());
+  cancel.addEventListener('click', () => auth.cancelLogin());
+  logout.addEventListener('click', () => {
+    void auth.logout().then((result) => {
+      render();
+      if (result.kind === 'failure') status.textContent = result.presentation.message;
+    });
+  });
+  resource.addEventListener('click', () => {
+    void auth.fetchConsumer(scenario.policyId, scenario.resource).then((response) => {
+      resourceResult.textContent = `资源响应：${response.status}`;
+    });
+  });
+  auth.subscribe(render);
+  auth.subscribeLoginResults((result) => { loginResult = result; });
+  auth.start();
+  void auth.loadSession();
+  render();
+  window.readEmbeddedDpopEvidence = async () => {
+    const state = await readActiveState();
+    const snapshot = auth.getSnapshot();
+    return {
+      embedded: window.self !== window.top,
+      broadcastChannelUnavailable: typeof BroadcastChannel !== 'function',
+      fullSessionAuthenticated: snapshot.session !== undefined,
+      authorizationCount: snapshot.consumerAuthorizations.length,
+      loginResult,
+      generation: state.generation,
+      credentialPresent: state.credential !== null,
+      keyExtractable: state.credential?.privateKey.extractable ?? null,
+      persistedValues: [...storageValues(localStorage), ...storageValues(sessionStorage)],
+    };
+  };
+}

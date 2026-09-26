@@ -32,6 +32,7 @@ import {
   encodeDiscordAuthStartRequest,
   encodeExternalAuthAttemptCreateRequest,
   encodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthCapabilityRequest,
   encodeExternalAuthOpenRequest,
   encodePendingAuthRedirect,
   normalizeAuthReturnToLocation,
@@ -611,6 +612,26 @@ function createNavigationPort(): AuthNavigationPort {
         return false;
       }
     },
+    submitDpopLogin(href) {
+      let link: HTMLAnchorElement | undefined;
+      try {
+        // The facade has verified the exact origin, path and bound attempt ID.
+        // Polling owns completion, so neither an opener nor a WindowProxy is needed.
+        link = document.createElement('a');
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.hidden = true;
+        document.body.appendChild(link);
+        link.click();
+        const submittedLink = link;
+        window.setTimeout(() => submittedLink.remove(), 0);
+        return true;
+      } catch {
+        link?.remove();
+        return false;
+      }
+    },
     popupSource(source) {
       if (typeof source !== 'object' || source === null) return null;
       try {
@@ -780,6 +801,18 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
       if (!listening) {
         listening = true;
         window.addEventListener('message', onMessage);
+        if (parent() !== window) {
+          try {
+            // Announcements may predate hydration. Ask only the actual parent;
+            // old hosts ignore this additive message and keep their ready path.
+            parent().postMessage(encodeExternalAuthCapabilityRequest({
+              source: EXTERNAL_AUTH_FRAME_SOURCE,
+              type: 'request-external-auth-capability',
+            }), '*');
+          } catch {
+            // A detached parent cannot provide a capability.
+          }
+        }
       }
       return () => {
         listeners.delete(listener);
