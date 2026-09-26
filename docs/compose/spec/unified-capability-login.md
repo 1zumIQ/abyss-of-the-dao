@@ -1,6 +1,6 @@
 ---
 feature: unified-capability-login
-status: delivered
+status: in-progress
 updated: 2026-09-26
 branch: codex/unified-capability-login
 commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..55c490187f0dafbf05cd0ff6184c36940003c425
@@ -9,6 +9,18 @@ commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..55c490187f0dafbf05cd0ff6184c3
 # Unified Wiki and Workshop Login
 
 ## Report
+
+**Amendment in progress** — The specifically identified connected-account
+explanation has been removed; the other privacy, legal and account UI is retained.
+The focused settings suite passes 7 tests and ESLint, and the updated component
+was rendered at 390×844. Native reproduction is now running in iPad Pro 13-inch
+(M5), iPadOS 26.5, TauriTavern 2.2.0 (`3a8c5401c859`). The original app origin is
+`tauri://localhost`; the Production applause widget and Wiki iframe have reached
+a real DPoP attempt (`201`) and result polling (`200`). The simulator is waiting
+at Discord account login. A fresh authorization attempt is required after that
+interactive login to avoid confusing setup-time expiry with the reported failure.
+No callback outcome or reproduction of the reported post-authorization failure
+has been established yet. The observations do not verify reported iPadOS 26.3.1.
 
 **What was built** — Wiki and Workshop account settings now use the same shared
 login operation as registered consumer actions. Embedded login requests Storage
@@ -100,8 +112,8 @@ The connected consumer is then presented alongside another login button.
 Ordinary browser embeds unconditionally select Cookie navigation. Only an
 external-browser host can reach the existing DPoP attempt and polling path. This
 omits Cookie-blocked Safari/iPad browser embeds from the capability matrix.
-iPadOS 26.3.1 is reported as failing inside TauriTavern. Its exact failing step
-has not yet been supplied. Audit the native capability announcement, original
+iPadOS 26.3.1 is reported as failing inside TauriTavern after Discord authorization
+succeeds. Audit the native capability announcement, original
 iframe, external-browser return and credential storage as that report's path;
 the ordinary browser gap is a separate matrix omission, not its proven cause.
 
@@ -191,10 +203,26 @@ Expanding DPoP into authoring, review, publication, private assets or admin APIs
 native TauriTavern/WebKit changes; new credentials or auth infrastructure; changing
 consent/legal versions; external writes, push, deploy or release.
 
+## [S6] Focused copy removal and native iPad reproduction
+
+The user narrowed the UI amendment to the screenshot's Workshop connected-account
+supplement beginning “可下载并应用 Workshop 内容”. Remove that explanatory paragraph
+without replacement. Preserve the rest of the account layout, privacy disclosure,
+legal document link, explicit consent, and current protocol version.
+
+Reproduce the clarified failure in an actual iPad simulator running TauriTavern:
+Discord authorizes successfully, then login fails. Record app/runtime versions,
+loaded application origin and asset provenance, callback outcome and the original
+iframe's result/credential-establishment outcome. Observe only sanitized status,
+path and error facts; never log Cookie, token, grant, poll secret or private keys.
+Use the available iPadOS 26.5 runtime and disclose that it differs from reported
+26.3.1. Do not substitute Playwright device emulation for this native run. Correct
+a demonstrated DaoYuan root cause at its existing owner, retaining S2/S3 boundaries;
+do not weaken native storage/Cookie policy or credential protection to make a test
+pass. Record an unreproduced result or concrete environmental blocker honestly.
+
 ## Tasks
 
-- [x] T1: Unify the browser login operation and capability matrix — acceptance: account intent can use registered consumers; ordinary embedded Cookie misses select DPoP; delayed subscribers recover host capability through one validated request; Cookie/full-session and probe-error boundaries remain proven. (covers: S2, S3)
-- [x] T2: Reuse bound DPoP attempts through native browser navigation — acceptance: a fresh continuation click opens the verified attempt without a popup handle; polling completes safely or terminates on cancellation/deadline; existing host navigation passes. (covers: S3; depends: T1)
-- [x] T3: Connect Wiki and Workshop account dialogs — acceptance: users can connect and disconnect from settings in Cookie-free environments, see one truthful connected state, and retain full-session authoring recovery. (covers: S2; depends: T1)
-- [x] T4: Verify the browser matrix and integration boundaries — acceptance: focused and browser regressions, repository checks and builds have recorded results; any device/environment limits are explicit. (covers: S3, S4; depends: T2, T3)
-- [x] T5: Independently review and finalize delivery — acceptance: spec/correctness/consistency/complexity findings are resolved or documented; delivery evidence and reviewed commit range are recorded. (covers: S4; depends: T4)
+- [x] T6: Remove the specifically identified explanatory paragraph — acceptance: connected Workshop settings omit the screenshot's paragraph; other account, privacy and consent UI is preserved. (covers: S6)
+- [ ] T7: Reproduce the post-authorization outcome in native iPad TauriTavern — acceptance: actual simulator/app versions, callback and original-frame outcomes are captured with sanitized evidence and precise limitations. (covers: S6)
+- [ ] T8: Resolve demonstrated login blockers and independently review the amendment — acceptance: any in-scope cause found by T7 has a focused regression and verified repair; UI/native findings and complexity review are recorded. (covers: S6; depends: T6, T7)

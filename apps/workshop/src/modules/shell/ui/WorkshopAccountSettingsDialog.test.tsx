@@ -212,7 +212,6 @@ describe('Workshop account settings consumer authorization', () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
 
     await screen.findByText('已连接');
-    expect(screen.getByText(/下载并应用/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
