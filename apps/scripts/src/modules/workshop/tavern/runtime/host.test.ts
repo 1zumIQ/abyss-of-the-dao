@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
 
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
@@ -33,7 +34,43 @@ import {
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from './entry-index-state';
 import { installWorkshopTavernHost } from './host';
 import * as sentryReporter from './sentry-reporter';
+import { reportWorkshopTavernFailure } from './console-diagnostics';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
+
+const sentryDelivery = vi.hoisted(() => ({ envelopes: [] as unknown[] }));
+
+vi.mock('./daoyuan-workshop-sentry.js', async () => {
+  const sdk = await vi.importActual<typeof import('@sentry/browser')>('@sentry/browser');
+  return {
+    BrowserClient: sdk.BrowserClient,
+    Scope: sdk.Scope,
+    defaultStackParser: sdk.defaultStackParser,
+    linkedErrorsIntegration: sdk.linkedErrorsIntegration,
+    makeFetchTransport: () => ({
+      send: (envelope: unknown) => {
+        sentryDelivery.envelopes.push(envelope);
+        return Promise.resolve({ statusCode: 200 });
+      },
+      flush: () => Promise.resolve(true),
+    }),
+  };
+});
+
+const reportingDsn = 'https://browser@example.ingest.sentry.io/2';
+
+function reportObservedFailure(message: string): void {
+  reportWorkshopTavernFailure('message handling', new Error(message));
+}
+
+function sentErrorMessages(): string[] {
+  return sentryDelivery.envelopes.flatMap((envelope) => {
+    const items = (envelope as readonly [unknown, readonly (readonly [unknown, unknown])[]])[1];
+    return items.flatMap(([, payload]) => (
+      (payload as { exception?: { values?: readonly { value?: string }[] } })
+        .exception?.values?.map(({ value }) => value ?? '') ?? []
+    ));
+  });
+}
 
 const modalId = 'daoyuan-workshop-modal';
 
@@ -435,6 +472,7 @@ async function connectTerminalReplay(
 
 afterEach(() => {
   vi.useRealTimers();
+  sentryDelivery.envelopes = [];
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
@@ -462,10 +500,10 @@ describe('Workshop Tavern parent host', () => {
   it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    const consent = vi.spyOn(sentryReporter, 'setWorkshopTavernReportingConsent');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
       api.open();
       const { frameWindow, offer } = await connectOpenModal();
       const message = workshopTavernReportingMessageCodec.encode({
@@ -476,8 +514,6 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: offer.sessionNonce,
         enabled: true,
       });
-      const enabledCalls = () => consent.mock.calls.filter(([value]) => value === true).length;
-
       window.dispatchEvent(new MessageEvent('message', {
         data: message,
         origin: window.location.origin,
@@ -496,26 +532,26 @@ describe('Workshop Tavern parent host', () => {
         ...message.data,
         connectionActionId: 'connect_stale_12345678',
       }));
-      expect(enabledCalls()).toBe(0);
+      reportObservedFailure('untrusted consent');
 
       dispatchFrameMessage(frameWindow, message);
-      expect(enabledCalls()).toBe(1);
+      reportObservedFailure('current connection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['current connection']));
       dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
         ...message.data,
         enabled: false,
       }));
-      expect(consent).toHaveBeenLastCalledWith(false);
+      reportObservedFailure('explicitly revoked');
       dispatchFrameMessage(frameWindow, message);
       window.dispatchEvent(new Event('pagehide'));
-      expect(consent).toHaveBeenLastCalledWith(false);
+      reportObservedFailure('hidden page');
 
       api.close();
-      expect(consent).toHaveBeenLastCalledWith(false);
       api.open();
       const next = await connectOpenModal();
       dispatchFrameMessage(frameWindow, message);
       dispatchFrameMessage(next.frameWindow, message);
-      expect(enabledCalls()).toBe(2);
+      reportObservedFailure('stale connection');
       dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
         source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
         type: 'consent',
@@ -524,15 +560,17 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: next.offer.sessionNonce,
         enabled: true,
       }));
-      expect(enabledCalls()).toBe(3);
+      reportObservedFailure('new connection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+        'current connection', 'new connection',
+      ]));
       api.uninstall();
-      expect(consent).toHaveBeenLastCalledWith(false);
-      const callsAfterUninstall = consent.mock.calls.length;
       window.dispatchEvent(new Event('pagehide'));
       dispatchFrameMessage(next.frameWindow, message);
-      expect(consent).toHaveBeenCalledTimes(callsAfterUninstall);
+      reportObservedFailure('uninstalled host');
+      expect(sentErrorMessages()).toEqual(['current connection', 'new connection']);
     } finally {
-      consent.mockRestore();
+      consoleError.mockRestore();
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
@@ -2505,17 +2543,13 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('keeps the admitted reporter instance on an active same-release reinjection', async () => {
+  it('resumes reporting only after a fresh connection on same-release reinjection', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    const configure = vi.spyOn(sentryReporter, 'configureWorkshopTavernSentryReporter');
-    const consent = vi.spyOn(sentryReporter, 'setWorkshopTavernReportingConsent');
-    const capture = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
-      .mockImplementation(() => undefined);
-    const dsn = 'https://browser@example.ingest.sentry.io/2';
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'), window, null, dsn);
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
       api.open();
       const { frameWindow, offer } = await connectOpenModal();
       dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
@@ -2526,18 +2560,27 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: offer.sessionNonce,
         enabled: true,
       }));
-      expect(consent).toHaveBeenLastCalledWith(true);
-      const bridge = Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'));
-      expect(configure).toHaveBeenCalledTimes(1);
+      reportObservedFailure('before reinjection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before reinjection']));
 
-      expect(installWorkshopTavernHost(registration('release-1'), window, null, dsn)).toBe(api);
-      expect(configure).toHaveBeenCalledTimes(1);
-      expect(Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'))).toBe(bridge);
-      expect(consent).toHaveBeenLastCalledWith(false);
+      expect(installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn)).toBe(api);
+      reportObservedFailure('during reconnection');
+      screen.getByRole('button', { name: '重新加载' }).click();
+      const next = await connectOpenModal();
+      dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: next.offer.actionId,
+        channelId: next.offer.channelId,
+        sessionNonce: next.offer.sessionNonce,
+        enabled: true,
+      }));
+      reportObservedFailure('after reconnection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+        'before reinjection', 'after reconnection',
+      ]));
     } finally {
-      configure.mockRestore();
-      consent.mockRestore();
-      capture.mockRestore();
+      consoleError.mockRestore();
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
@@ -2545,16 +2588,12 @@ describe('Workshop Tavern parent host', () => {
   it('does not revoke active consent when a mismatched install is rejected', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    const configure = vi.spyOn(sentryReporter, 'configureWorkshopTavernSentryReporter');
-    const consent = vi.spyOn(sentryReporter, 'setWorkshopTavernReportingConsent');
-    const capture = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
-      .mockImplementation(() => undefined);
-    const dsn = 'https://browser@example.ingest.sentry.io/2';
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'), window, null, dsn);
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
       api.open();
-      const { iframe, frameWindow, offer } = await connectOpenModal();
+      const { frameWindow, offer } = await connectOpenModal();
       dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
         source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
         type: 'consent',
@@ -2563,21 +2602,18 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: offer.sessionNonce,
         enabled: true,
       }));
-      const bridge = Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'));
-      const consentCalls = consent.mock.calls.length;
-      expect(configure).toHaveBeenCalledTimes(1);
+      reportObservedFailure('before rejected install');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before rejected install']));
 
       expect(() => installWorkshopTavernHost(registration('release-2'), window, null, null))
         .toThrow(expect.objectContaining({ reason: 'different-release' }));
-      expect(configure).toHaveBeenCalledTimes(1);
-      expect(consent).toHaveBeenCalledTimes(consentCalls);
-      expect(Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'))).toBe(bridge);
-      expect(document.querySelector(`#${modalId} iframe`)).toBe(iframe);
-      expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(api);
+      reportObservedFailure('after rejected install');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+        'before rejected install', 'after rejected install',
+      ]));
+      expect(screen.getByRole('dialog')).toBeInstanceOf(HTMLElement);
     } finally {
-      configure.mockRestore();
-      consent.mockRestore();
-      capture.mockRestore();
+      consoleError.mockRestore();
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
