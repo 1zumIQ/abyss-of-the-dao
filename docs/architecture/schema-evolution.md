@@ -136,10 +136,12 @@ Installation Ledger、entry index 或 ImageIndex 的 shipped JSON lineage，也�
 的依据；此前未限定 release 的重载叙述由本次决策收紧，历史 Report 不改写。
 
 当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope
-v2-v4，writer 只输出 Envelope v5；v3 将 mutable latest 的浏览器策略收紧为每次重新验证，
-v5 在保留该浏览器策略的同时把共享 Edge TTL 从 5 分钟提高到 1 天。历史 reader 统一归一化到
-当前策略。本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，
-禁止直接转发未经验证的 manifest bytes。
+v2-v5，writer 只输出 Envelope v6；v3 将 mutable latest 的浏览器策略收紧为每次重新验证，
+v5 在保留该浏览器策略的同时把共享 Edge TTL 从 5 分钟提高到 1 天。v6 为 Workshop
+可选错误报告增加一个仅在用户同意后加载的 Sentry 脚本资产；历史 v1-v5 manifest 不含此文件，
+新 reader 不推测它存在。发布、latest 提升及逐字节验证必须按 manifest 声明处理该资产。
+历史 reader 统一归一化到当前缓存策略。本地 build、publish 重写和远端 promotion 都必须
+通过同一个 decoder/encoder，禁止直接转发未经验证的 manifest bytes。
 
 Modal route history 保持既有 `sessionStorage` key；session reader 支持 legacy raw path、无版本 flat 对象、flat v1 与 Envelope v2，并在读取 legacy 时惰性重写为 v2。depth、pending timestamp、pending path、close path 与 share handoff reader 支持旧 scalar，读取后统一归一化并惰性重写为 Envelope v1；不能使用 `parseInt` 宽松截断、字符串真值判断或路径类型断言。
 
@@ -675,8 +677,8 @@ phase 复用为诊断 stage。生产投影与 Sentry sanitizer 随同一个 Work
 Scripts 的 owner bridge 与 Controller 分别打包，内部宿主错误使用固定 code/owner 标识，
 从 unknown 经同一诊断枚举验证后读取 reason/status，不依赖跨 bundle 的 instanceof；
 历史无标识错误保留未分类结果，不解析异常文本猜测原因。该 live 错误不持久化。
-复制详情与远程投影共用 Tavern 的单一诊断描述函数；Console 保留本地原始异常，Sentry
-仍经过既有白名单隐私过滤。上报故障不替换原错误，不改变业务成功/失败或 mutation 权限。
+复制详情与默认远程投影共用 Tavern 的单一诊断描述函数；Console 保留本地原始异常，默认
+Sentry 仍经过既有白名单隐私过滤。上报故障不替换原错误，不改变业务成功/失败或 mutation 权限。
 
 ## Schema 兼容冻结字节夹具与门禁（2026-09-17）
 
@@ -726,3 +728,19 @@ schema 或当前 encoder 现场生成——这类“历史”夹具会随活 sch
 写作时固定为 revision `b191b830fb2c3f14b6c660ff1a1ecbfc6e2bfab2` 与 Scripts release
 `20260829181215-e693288`，见第 2.2 节与
 [发布后兼容 ADR](../decisions/2026-08-30-workshop-post-launch-compatibility.md)。
+
+## 用户可控错误报告（2026-09-29）
+
+Workshop 浏览器设置新增独立的本地 Envelope v1，记录用户是否主动开启错误报告。
+缺失、非法、未知未来版本或存储读取失败均归一化为关闭；writer 只写 v1。它属于跨部署
+存活的 browser durable lineage，后续改变语义或形状时须保留仍可达的 v1 reader。
+不同浏览器存储上下文不推断同意状态。
+
+Workshop iframe 向 Scripts 宿主传递同意状态使用另一个独立 Envelope v1，只携带布尔值与
+当前连接身份；双方从 `unknown` 解码，并验证窗口、origin、连接 identity。该消息不通过
+已有 frame v1 / host v6 的业务 MessagePort，旧版本忽略它，已有业务协议与兼容 reader 保持。
+同意仅属于当前连接，失效后撤销；宿主没有可以跨会话误用的同意持久记录。没有有效同意时，
+Tavern 原始异常仍只在本地 Console。开启后，Tavern 在本 realm 直接向错误报告服务发送原始
+Error；Workshop 浏览器仅允许异常名称、文字、堆栈和 Error cause 链通过最终发送门，仍排除
+任意对象属性、请求/身份数据、附件和面包屑。异常文字本身可能含用户私有内容，产品设置负责
+明确告知。设计与交付证据见[用户可控错误报告](../compose/spec/workshop-consented-error-reporting.md)。

@@ -374,6 +374,11 @@ channel，并要求调用环境提供匹配注册表：release CLI 按环境变�
 `apps/scripts/.env.{channel}.local` → `apps/workshop/.env.cloudflare.{channel}` 的顺序解析，
 注册表缺失时在任何构建步骤前失败关闭。
 
+Workshop 错误报告由用户在设置中主动开启。Scripts 的可选 Sentry SDK 是同一 channel
+Manifest 声明的独立资产，仅在当前 Tavern 会话收到用户同意后加载。Scripts release 使用与
+Workshop 浏览器构建相同 channel 的公开 `NEXT_PUBLIC_SENTRY_DSN`；缺失时只保留本地控制台
+诊断。普通 build/deploy 仍不发布 CDN，只有显式 `release:script:*` 才会发布该资产。
+
 Streaming browser smoke 只从 `public/scripts/prod/latest/manifest.json` 的当前 channel root
 派生 Widget、runtime 和 term-index，并验证 manifest identity 与必需文件闭包；不保留历史
 worktree comparator、scratch bundle fallback 或 `no-llm-baseline` term summary 放行入口。

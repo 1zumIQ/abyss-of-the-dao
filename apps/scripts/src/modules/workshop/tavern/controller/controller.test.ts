@@ -4147,6 +4147,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects binding drift outside the prepared target', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -4183,6 +4184,13 @@ describe('Workshop Tavern controller', () => {
         field: 'snapshot',
       },
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_binding_tamper_01'),
+      expect.objectContaining({
+        message: 'Final installation verification failed: worldbook-bindings',
+      }),
+    );
+    consoleError.mockRestore();
   });
 
   it('rejects a broken managed inventory in the final committed baseline', async () => {

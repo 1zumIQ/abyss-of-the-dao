@@ -421,13 +421,12 @@ describe('WorkshopHeader', () => {
     fireEvent.click(settingsButton);
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('button', { name: '账户' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '账户' })).toBeInTheDocument();
     await waitFor(() => {
-      const realActions = [
-        within(dialog).getByRole('button', { name: '关闭' }),
-        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
-      ];
-      expect(realActions).toContain(document.activeElement);
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement)) throw new Error('Expected a focused dialog control');
+      expect(dialog).toContainElement(focused);
+      expect(focused).toHaveAttribute('type', 'button');
     });
 
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
@@ -460,11 +459,10 @@ describe('WorkshopHeader', () => {
     let dialog = await screen.findByRole('dialog');
     expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
     await waitFor(() => {
-      const realActions = [
-        within(dialog).getByRole('button', { name: '关闭' }),
-        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
-      ];
-      expect(realActions).toContain(document.activeElement);
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement)) throw new Error('Expected a focused dialog control');
+      expect(dialog).toContainElement(focused);
+      expect(focused).toHaveAttribute('type', 'button');
     });
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
     await waitFor(() => expect(menuTrigger).toHaveFocus());

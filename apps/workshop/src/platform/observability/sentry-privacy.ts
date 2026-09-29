@@ -115,6 +115,34 @@ function sanitizeFrame(frame: StackFrame): StackFrame | null {
   };
 }
 
+function originalErrorFrame(frame: StackFrame): StackFrame {
+  return {
+    ...(typeof frame.filename === 'string' ? { filename: frame.filename } : {}),
+    ...(typeof frame.abs_path === 'string' ? { abs_path: frame.abs_path } : {}),
+    ...(typeof frame.function === 'string' ? { function: frame.function } : {}),
+    ...(typeof frame.module === 'string' ? { module: frame.module } : {}),
+    ...(typeof frame.lineno === 'number' ? { lineno: frame.lineno } : {}),
+    ...(typeof frame.colno === 'number' ? { colno: frame.colno } : {}),
+    ...(typeof frame.in_app === 'boolean' ? { in_app: frame.in_app } : {}),
+  };
+}
+
+function originalErrorException(event: ErrorEvent, error: Error): ErrorEvent['exception'] {
+  const values = event.exception?.values?.slice(-6).flatMap((value) => {
+    if (typeof value.type !== 'string' || typeof value.value !== 'string') return [];
+    return [{
+      type: value.type,
+      value: value.value,
+      ...(value.stacktrace?.frames === undefined
+        ? {}
+        : { stacktrace: { frames: value.stacktrace.frames.slice(-64).map(originalErrorFrame) } }),
+    }];
+  });
+  return values === undefined || values.length === 0
+    ? { values: [{ type: error.name, value: error.message }] }
+    : { values };
+}
+
 function sanitizeDebugMeta(event: ErrorEvent): ErrorEvent['debug_meta'] {
   try {
     const images = event.debug_meta?.images?.flatMap((image) => {
@@ -146,6 +174,7 @@ function failureFromEvent(event: ErrorEvent): SanitizedWorkshopFailure | null {
 export function sanitizeWorkshopSentryEvent(
   event: ErrorEvent,
   hint: EventHint,
+  options: Readonly<{ allowOriginalError?: boolean }> = {},
 ): ErrorEvent | null {
   try {
     const failure = failureFromEvent(event);
@@ -181,7 +210,7 @@ export function sanitizeWorkshopSentryEvent(
     const release = operationalLabel(event.release);
     const dist = operationalLabel(event.dist);
     const environment = operationalLabel(event.environment);
-    return {
+    const sanitized: ErrorEvent = {
       type: undefined,
       ...(eventId === undefined ? {} : { event_id: eventId }),
       ...(timestamp === undefined ? {} : { timestamp }),
@@ -209,6 +238,13 @@ export function sanitizeWorkshopSentryEvent(
         ? {}
         : { contexts: { workshop: safeFailure } }),
     };
+    return options.allowOriginalError === true && hint.originalException instanceof Error
+      ? {
+          ...sanitized,
+          exception: originalErrorException(event, hint.originalException),
+          message: undefined,
+        }
+      : sanitized;
   } catch {
     return null;
   }

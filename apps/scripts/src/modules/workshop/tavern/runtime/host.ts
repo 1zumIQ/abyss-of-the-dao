@@ -6,6 +6,9 @@ import {
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
+  workshopTavernReportingMessageCodec,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
+import {
   withEmbedThemeQuery,
   type EmbedTheme,
 } from '@daoyuan/catalog/embed/protocol/theme';
@@ -61,6 +64,11 @@ import {
   type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
+import {
+  configureWorkshopTavernSentryReporter,
+  removeWorkshopTavernSentryBridge,
+  setWorkshopTavernReportingConsent,
+} from './sentry-reporter';
 
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
@@ -556,6 +564,7 @@ function disposeExternalAuthBridge(session: ActiveSession): void {
 }
 
 function disposeSession(session: ActiveSession): void {
+  setWorkshopTavernReportingConsent(false);
   if (session.retryTimer !== null) clearTimeout(session.retryTimer);
   if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
   disposeExternalAuthBridge(session);
@@ -676,10 +685,24 @@ function receiveLifecycleMessage(
   if (
     !session
     || !attempt
+    || state.disposed
     || session.phase !== 'handshake-confirmed'
+    || session.recovery !== null
     || event.source !== session.iframe.contentWindow
     || event.origin !== state.registration.workshopOrigin
   ) {
+    return;
+  }
+  const reporting = workshopTavernReportingMessageCodec.safeDecode(event.data);
+  if (reporting.success) {
+    const message = reporting.data.data;
+    if (
+      message.connectionActionId === attempt.attemptId
+      && message.channelId === attempt.channelId
+      && message.sessionNonce === attempt.sessionNonce
+    ) {
+      setWorkshopTavernReportingConsent(message.enabled);
+    }
     return;
   }
   const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
@@ -726,6 +749,7 @@ function enterSessionRecovery(
   session: ActiveSession,
   recovery: SessionRecovery,
 ): void {
+  setWorkshopTavernReportingConsent(false);
   session.recovery = recovery;
   disposeExternalAuthBridge(session);
   isolateFrame(session.iframe);
@@ -1158,6 +1182,7 @@ function startTerminalReplayAttempt(
   ) {
     return;
   }
+  setWorkshopTavernReportingConsent(false);
   const terminalActionId = mutation.actionId;
 
   enterSessionRecovery(state, session, {
@@ -1353,6 +1378,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   ) {
     return;
   }
+  setWorkshopTavernReportingConsent(false);
 
   if (session.retryTimer !== null) {
     clearTimeout(session.retryTimer);
@@ -1631,6 +1657,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
 function startSession(state: HostState): void {
   const modal = state.modal;
   if (!modal || modal.root.hidden || state.mutation !== null) return;
+  setWorkshopTavernReportingConsent(false);
   terminateSession(state, 'closed');
   showRecovery(modal, '正在连接本地控制器');
   modal.reloadButton.textContent = '重新加载';
@@ -1779,6 +1806,9 @@ function createRuntime(
     stopCharacterRefresh: null,
     disposed: false,
   };
+  const revokeOnPageHide = (): void => {
+    setWorkshopTavernReportingConsent(false);
+  };
 
   const ensureThemeObservation = (): void => {
     if (state.stopThemeObserver !== null) return;
@@ -1823,6 +1853,8 @@ function createRuntime(
     uninstall(): void {
       if (state.disposed) return;
       state.disposed = true;
+      removeWorkshopTavernSentryBridge();
+      window.removeEventListener('pagehide', revokeOnPageHide);
       stopContentRuntimeRefresh(state);
       const attempt = beginContentRuntimeAttempt(state);
       settleContentRuntimeAttempt(
@@ -1862,6 +1894,7 @@ function createRuntime(
   ensureStyles(document);
   ensureLifecycleListener(state);
   ensureThemeObservation();
+  window.addEventListener('pagehide', revokeOnPageHide);
 
   return runtime;
 }
@@ -1870,7 +1903,9 @@ export function installWorkshopTavernHost(
   registration: WorkshopTavernRuntimeRegistration,
   targetWindow: Window = window,
   publicKeyRegistry: unknown = null,
+  sentryDsn: unknown = null,
 ): DaoyuanWorkshopRuntime {
+  configureWorkshopTavernSentryReporter(sentryDsn);
   const target = targetWindow as Window & Record<string, unknown>;
   if (targetWindow !== window) {
     throw new TypeError('Workshop controller must execute in the target window');
