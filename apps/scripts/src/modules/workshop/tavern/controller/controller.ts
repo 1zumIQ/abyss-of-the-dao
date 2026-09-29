@@ -2108,6 +2108,13 @@ function finalReadbackMismatch(
   return null;
 }
 
+class WorkshopTavernFinalCaptureError extends TypeError {
+  constructor(cause: unknown) {
+    super('Final snapshot capture failed', { cause });
+    this.name = 'WorkshopTavernFinalCaptureError';
+  }
+}
+
 export class WorkshopTavernController {
   readonly #adapter: WorkshopTavernAdapter;
   readonly #artifactVerifier: WorkshopTavernArtifactVerifier;
@@ -2847,11 +2854,16 @@ export class WorkshopTavernController {
         stage: 'apply-final-verification',
         field: 'snapshot',
       };
-      const finalCapture = await this.#captureCurrent(
-        prepared.capture.installationId,
-      );
+      let finalCapture: CaptureRecord;
+      try {
+        finalCapture = await this.#captureCurrent(
+          prepared.capture.installationId,
+        );
+      } catch (cause) {
+        throw new WorkshopTavernFinalCaptureError(cause);
+      }
       if (!this.#isActionCurrent(actionEpoch)) {
-        throw new TypeError('Controller session was invalidated');
+        throw new TypeError('Final installation verification failed: session-invalidated');
       }
       const mismatch = finalReadbackMismatch(prepared, finalCapture);
       if (mismatch !== null) {
@@ -2885,7 +2897,7 @@ export class WorkshopTavernController {
         reportWorkshopTavernFailure('prepared apply', error, message.actionId);
       }
       const diagnostic = safeFailureDiagnostic(
-        error,
+        error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
         !mutated
           && error instanceof WorkshopTavernAdapterError
           && error.submission === 'not-submitted'

@@ -4,6 +4,7 @@ import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
 
 type SentryModule = typeof import('./daoyuan-workshop-sentry.js');
 type SentryClient = InstanceType<SentryModule['BrowserClient']>;
+type SentryEnvelope = Parameters<ReturnType<SentryModule['makeFetchTransport']>['send']>[0];
 
 let configuredDsn: string | null = null;
 let mayUseControllerBridge = true;
@@ -12,6 +13,7 @@ let consentEpoch = 0;
 let sdk: SentryModule | null = null;
 let client: SentryClient | null = null;
 let loading: Promise<void> | null = null;
+const sanitizedEvents = new WeakMap<object, number>();
 
 const consentEpochTag = 'daoyuan.internal_consent_epoch';
 const actionIdPattern = /^[a-zA-Z0-9_-]{8,128}$/u;
@@ -130,7 +132,7 @@ function sanitizeTavernEvent(
 
     const operation = event.tags?.['workshop.operation'];
     const actionId = event.tags?.['workshop.action_id'];
-    return {
+    const sanitized: SentryBrowser.ErrorEvent = {
       type: undefined,
       event_id: event.event_id,
       timestamp: event.timestamp,
@@ -143,8 +145,25 @@ function sanitizeTavernEvent(
           ? { 'workshop.action_id': actionId } : {}),
       },
     };
+    sanitizedEvents.set(sanitized, consentEpoch);
+    return sanitized;
   } catch {
     return null;
+  }
+}
+
+function maySendEnvelope(envelope: SentryEnvelope, dsn: string): boolean {
+  try {
+    if (!consentEnabled || configuredDsn !== dsn) return false;
+    const items = envelope[1];
+    if (items.length !== 1) return false;
+    const [header, payload] = items[0]!;
+    return header.type === 'event'
+      && typeof payload === 'object'
+      && payload !== null
+      && sanitizedEvents.get(payload) === consentEpoch;
+  } catch {
+    return false;
   }
 }
 
@@ -155,7 +174,15 @@ async function loadSentry(dsn: string): Promise<void> {
     const initialized = new imported.BrowserClient({
       dsn,
       stackParser: imported.defaultStackParser,
-      transport: imported.makeFetchTransport,
+      transport: (options) => {
+        const transport = imported.makeFetchTransport(options);
+        return {
+          send: (envelope) => maySendEnvelope(envelope, dsn)
+            ? transport.send(envelope)
+            : Promise.resolve({}),
+          flush: (timeout) => transport.flush(timeout),
+        };
+      },
       integrations: [imported.linkedErrorsIntegration()],
       sendDefaultPii: false,
       sendClientReports: false,

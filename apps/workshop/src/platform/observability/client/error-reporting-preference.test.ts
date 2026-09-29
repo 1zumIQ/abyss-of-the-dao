@@ -66,6 +66,16 @@ describe('Workshop error reporting preference', () => {
     expect(readWorkshopErrorReportingPreference()).toEqual({ enabled: false, storageAvailable: true });
   });
 
+  it('does not enable when a storage write cannot be read back', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
+    expect(writeWorkshopErrorReportingPreference(true)).toBe(false);
+    expect(readWorkshopErrorReportingPreference()).toEqual({ enabled: false, storageAvailable: false });
+    setItem.mockRestore();
+
+    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(readWorkshopErrorReportingPreference()).toEqual({ enabled: true, storageAvailable: true });
+  });
+
   it('publishes relevant cross-tab changes', () => {
     const listener = vi.fn();
     const unsubscribe = subscribeWorkshopErrorReportingPreference(listener);

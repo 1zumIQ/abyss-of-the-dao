@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type * as BrowserSDK from '@sentry/browser';
+
+type SentryEnvelope = Parameters<ReturnType<typeof BrowserSDK.makeFetchTransport>['send']>[0];
 
 const sentry = vi.hoisted(() => ({
   options: null as Record<string, unknown> | null,
@@ -218,6 +221,76 @@ describe('Tavern Sentry reporter', () => {
       } else {
         Reflect.set(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY, originalRuntime);
       }
+    }
+  });
+
+  it('blocks SDK internal bypass events and stale approved envelopes at the transport', async () => {
+    const sent: SentryEnvelope[] = [];
+    const clientHolder: { current: BrowserSDK.BrowserClient | null } = { current: null };
+    vi.doMock('./daoyuan-workshop-sentry.js', async () => {
+      const actual = await vi.importActual<typeof import('@sentry/browser')>('@sentry/browser');
+      return {
+        BrowserClient: class extends actual.BrowserClient {
+          constructor(options: ConstructorParameters<typeof actual.BrowserClient>[0]) {
+            super(options);
+            clientHolder.current = this;
+          }
+        },
+        Scope: actual.Scope,
+        defaultStackParser: actual.defaultStackParser,
+        linkedErrorsIntegration: actual.linkedErrorsIntegration,
+        makeFetchTransport: () => ({
+          send: (envelope: SentryEnvelope) => {
+            sent.push(envelope);
+            return Promise.resolve({ statusCode: 200 });
+          },
+          flush: () => Promise.resolve(true),
+        }),
+      };
+    });
+    vi.resetModules();
+    const reporter = await import('./sentry-reporter');
+    try {
+      reporter.configureWorkshopTavernSentryReporter(dsn);
+      reporter.setWorkshopTavernReportingConsent(true);
+      reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('approved error'));
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      const client = clientHolder.current;
+      if (client === null) throw new Error('Expected initialized Sentry client');
+      const approvedEnvelope = sent[0]!;
+      expect(approvedEnvelope[1].map(([header]) => header.type)).toEqual(['event']);
+
+      const actual = await vi.importActual<typeof import('@sentry/browser')>('@sentry/browser');
+      const scope = new actual.Scope();
+      scope.setClient(client);
+      scope.setUser({ id: 'private user' });
+      scope.addAttachment({ filename: 'private.txt', data: 'private attachment' });
+      const transportSend = vi.spyOn(client.getTransport()!, 'send');
+      scope.captureException(new Error('internal error'), { data: { __sentry__: true } });
+      await client.flush(1_000);
+      expect(transportSend).toHaveBeenCalledTimes(1);
+      expect(transportSend.mock.calls[0]![0][1].some(([header]) => header.type === 'attachment'))
+        .toBe(true);
+      expect(sent).toHaveLength(1);
+
+      reporter.setWorkshopTavernReportingConsent(false);
+      await client.getTransport()!.send(approvedEnvelope);
+      expect(sent).toHaveLength(1);
+      reporter.setWorkshopTavernReportingConsent(true);
+      await client.getTransport()!.send(approvedEnvelope);
+      expect(sent).toHaveLength(1);
+
+      const withAttachment = [approvedEnvelope[0], [
+        ...approvedEnvelope[1],
+        [{ type: 'attachment', length: 7, filename: 'private.txt' }, 'private'],
+      ]] as unknown as SentryEnvelope;
+      await client.getTransport()!.send(withAttachment);
+      expect(sent).toHaveLength(1);
+    } finally {
+      reporter.removeWorkshopTavernSentryBridge();
+      reporter.configureWorkshopTavernSentryReporter(null);
+      vi.doUnmock('./daoyuan-workshop-sentry.js');
+      vi.resetModules();
     }
   });
 });

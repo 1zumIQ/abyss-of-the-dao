@@ -1905,7 +1905,6 @@ export function installWorkshopTavernHost(
   publicKeyRegistry: unknown = null,
   sentryDsn: unknown = null,
 ): DaoyuanWorkshopRuntime {
-  configureWorkshopTavernSentryReporter(sentryDsn);
   const target = targetWindow as Window & Record<string, unknown>;
   if (targetWindow !== window) {
     throw new TypeError('Workshop controller must execute in the target window');
@@ -1923,6 +1922,7 @@ export function installWorkshopTavernHost(
   }
 
   const runtime = createRuntime(registration, publicKeyRegistry);
+  configureWorkshopTavernSentryReporter(sentryDsn);
   target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
   try {
     runtime.registerBridge(registration);

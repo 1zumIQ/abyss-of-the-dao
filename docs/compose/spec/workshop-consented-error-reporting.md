@@ -34,7 +34,9 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 - 部署级公开启用开关和有效 DSN 仍是必要条件；满足后由用户选择决定是否发送。
   初次关闭时不初始化 Sentry SDK；开启后才动态初始化。关闭后即使 SDK 已加载，
-  最终 `beforeSend` 也同步重新读取选择并丢弃后续事件；报告失败不得改变业务结果或设置状态。
+  `beforeSend` 清除附件并过滤事件，最终 transport 只接受该过滤器标记的单个错误事件，
+  且发送前同步重新读取选择；SDK 自身跳过 `beforeSend` 的内部事件和附件不能绕过此门。
+  报告失败不得改变业务结果或设置状态。
 - 已同意的浏览器事件保留原始 `Error` 名称、message、stack 和由 SDK 支持的 Error cause 链，
   以便 Sentry 显示真正的异常。SDK 不另附加用户身份、请求/响应、Cookie、headers、面包屑、附件、
   Session Replay、性能追踪、任意 Error 自有属性或浏览器页面内容；异常文字本身可能包含这些
@@ -60,6 +62,7 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 - Scripts 的公开 DSN 由当前 channel 的显式构建输入注入，并与 Workshop 使用同一目的地；
   缺失或非法时只保留本地 Console。Scripts SDK 不启用自动全局捕获、用户数据、请求信息、
   附件、面包屑、Replay 或 tracing。SDK 是独立的可选 ESM 资产，仅在同意后加载；
+  Scripts 的最终 transport 同样只发送经本地过滤器标记且当前连接同意仍有效的错误事件；
   Script Release Manifest writer 升至 v6，明确将该资产纳入发布和逐字节验证闭包，
   v1-v5 历史 reader 继续可用。异常不是 `Error` 时只报告固定类别，绝不遍历任意对象。
 - 在 iframe 尚未建立并确认用户选择前，尤其是首次启动和 iframe 无法加载时，Tavern 没有

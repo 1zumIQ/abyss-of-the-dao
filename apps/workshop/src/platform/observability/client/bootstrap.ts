@@ -1,9 +1,13 @@
+import { makeFetchTransport } from '@sentry/browser';
 import * as Sentry from '@sentry/nextjs';
 
 import {
   readWorkshopBrowserSentryDsn,
 } from '@/platform/observability';
-import { sanitizeConsentedWorkshopBrowserSentryEvent } from './sentry-privacy';
+import {
+  guardWorkshopBrowserTransport,
+  sanitizeConsentedWorkshopBrowserSentryEvent,
+} from './sentry-privacy';
 
 export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,
@@ -18,6 +22,9 @@ export function initializeWorkshopBrowserObservability(
       sendClientReports: false,
       enableLogs: false,
       defaultIntegrations: false,
+      transport: (options: Parameters<typeof makeFetchTransport>[0]) => (
+        guardWorkshopBrowserTransport(makeFetchTransport(options))
+      ),
       tracePropagationTargets: [],
       integrations: [
         Sentry.inboundFiltersIntegration(),

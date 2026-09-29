@@ -1,12 +1,13 @@
 'use client';
 
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WORKSHOP_ERROR_REPORTING_STORAGE_KEY = 'daoyuan_workshop_error_reporting';
 
-const preferenceSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.object({ enabled: z.boolean() }),
+const preferenceCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({ enabled: z.boolean() }),
 });
 
 export type WorkshopErrorReportingPreference = Readonly<{
@@ -24,13 +25,8 @@ let blockedByFailedWrite = false;
 
 function decodePreference(stored: string | null): boolean {
   if (stored === null) return false;
-  try {
-    const parsed: unknown = JSON.parse(stored);
-    const result = preferenceSchema.safeParse(parsed);
-    return result.success && result.data.data.enabled;
-  } catch {
-    return false;
-  }
+  const result = preferenceCodec.safeDecodeJson(stored);
+  return result.success && result.data.data.enabled;
 }
 
 function notifyPreferenceChanged(): void {
@@ -60,10 +56,10 @@ export function writeWorkshopErrorReportingPreference(enabled: boolean): boolean
   try {
     const storage = window.localStorage;
     if (enabled) {
-      storage.setItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY, JSON.stringify({
-        schemaVersion: 1,
-        data: { enabled: true },
-      }));
+      storage.setItem(
+        WORKSHOP_ERROR_REPORTING_STORAGE_KEY,
+        preferenceCodec.encodeJson({ enabled: true }),
+      );
     } else {
       storage.removeItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY);
     }
