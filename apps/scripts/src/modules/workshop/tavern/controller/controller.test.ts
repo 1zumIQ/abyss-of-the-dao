@@ -4009,6 +4009,8 @@ describe('Workshop Tavern controller', () => {
     async (tamperKind) => {
       const adapter = new FakeAdapter();
       const harness = createHarness(adapter);
+      const consoleError = vi.spyOn(console, 'error')
+        .mockImplementation(() => undefined);
       const snapshot = await capture(harness);
       const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0, 1]);
       const prepared = await prepare(harness, selectedPlan);
@@ -4041,11 +4043,20 @@ describe('Workshop Tavern controller', () => {
           field: 'snapshot',
         },
       });
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining(`action_apply_final_regex_${tamperKind}_01`),
+        expect.objectContaining({
+          name: 'WorkshopTavernApplyReadbackMismatchError',
+          slot: 'workshop-regexes',
+        }),
+      );
     },
   );
 
   it('rejects primary Worldbook drift outside the prepared target', async () => {
     const adapter = new FakeAdapter();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const primaryEntry = {
       ...entry(),
       uid: 41,
@@ -4101,6 +4112,13 @@ describe('Workshop Tavern controller', () => {
         field: 'snapshot',
       },
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_primary_tamper_01'),
+      expect.objectContaining({
+        name: 'WorkshopTavernApplyReadbackMismatchError',
+        slot: 'primary-worldbooks',
+      }),
+    );
   });
 
   it('rejects managed Worldbook drift outside the prepared target', async () => {

@@ -57,4 +57,36 @@ describe('Tavern action failure presentation', () => {
         stage: 'content-projection',
       }))).toContain('本地 Tavern 数据无法安全读取');
   });
+
+  it('tells the user the write completed when final verification found later changes', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error',
+      }));
+    expect(message).toContain('内容已写入');
+    expect(message).toContain('随后有变化');
+    expect(message).toContain('请重新读取当前角色确认结果');
+    expect(message).toContain('最终状态核对');
+    expect(message).not.toContain('写入中途失败');
+  });
+
+  it('does not claim later changes when the final readback itself failed', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'snapshot', reason: 'host-request-failed',
+      }));
+    expect(message).toContain('内容已写入');
+    expect(message).toContain('最终核对未能完成');
+    expect(message).toContain('请求酒馆失败');
+    expect(message).not.toContain('随后有变化');
+  });
+
+  it('keeps the midway-failure wording for partial writes outside final verification', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-write', field: 'regexes',
+      }));
+    expect(message).toContain('写入中途失败');
+    expect(message).not.toContain('内容已写入');
+  });
 });
