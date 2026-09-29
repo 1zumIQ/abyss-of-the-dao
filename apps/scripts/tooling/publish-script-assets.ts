@@ -197,6 +197,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     appOrigin,
     includeApplause: sourceManifest.files.applause !== undefined,
     includeWorkshop: sourceManifest.files.workshop !== undefined,
+    includeWorkshopSentry: sourceManifest.files.workshopSentry !== undefined,
   });
   const filesWithManifest = replaceManifestFile(
     rewriteTermIndexFiles(files, { assetOrigin, appOrigin }),
@@ -534,6 +535,7 @@ function manifestFilePaths(manifest: ScriptReleaseManifest): string[] {
       files.workshopMin,
       files.workshopController,
       files.workshopControllerMin,
+      ...(files.workshopSentry ? [files.workshopSentry] : []),
     ]
     : [];
   return [

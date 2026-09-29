@@ -2,14 +2,14 @@ import * as Sentry from '@sentry/nextjs';
 
 import {
   readWorkshopBrowserSentryDsn,
-  sanitizeWorkshopSentryEvent,
 } from '@/platform/observability';
+import { sanitizeConsentedWorkshopBrowserSentryEvent } from './sentry-privacy';
 
 export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,
-): void {
+): boolean {
   const dsn = readWorkshopBrowserSentryDsn('true', configuredDsn);
-  if (dsn === null) return;
+  if (dsn === null) return false;
 
   try {
     Sentry.init({
@@ -23,13 +23,16 @@ export function initializeWorkshopBrowserObservability(
         Sentry.inboundFiltersIntegration(),
         Sentry.functionToStringIntegration(),
         Sentry.globalHandlersIntegration(),
+        Sentry.linkedErrorsIntegration(),
         Sentry.dedupeIntegration(),
       ],
-      beforeSend: sanitizeWorkshopSentryEvent,
+      beforeSend: sanitizeConsentedWorkshopBrowserSentryEvent,
       beforeSendTransaction: () => null,
       beforeBreadcrumb: () => null,
     });
+    return true;
   } catch {
     // Browser observability must never prevent application hydration.
+    return false;
   }
 }

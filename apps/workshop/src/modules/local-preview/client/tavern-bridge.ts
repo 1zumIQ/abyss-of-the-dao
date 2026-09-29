@@ -10,8 +10,13 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+  workshopTavernReportingMessageCodec,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 
+import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,
@@ -29,6 +34,10 @@ import {
   WorkshopTavernClientRuntimeError,
   type WorkshopTavernClientFailureOperation,
 } from './tavern-diagnostics';
+import {
+  readWorkshopErrorReportingPreference,
+  subscribeWorkshopErrorReportingPreference,
+} from '@/platform/observability/client/error-reporting-preference';
 
 export {
   WorkshopTavernBridgeActionError,
@@ -201,6 +210,40 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let connectionFailureReported = false;
   let deferredInvalidation: DeferredSessionInvalidation | null = null;
   let consumedApplyTerminal: ConsumedApplyTerminal | null = null;
+  let stopReportingPreferenceSubscription: (() => void) | null = null;
+  let reportingConsentSent: Readonly<{ attemptId: string; enabled: boolean }> | null = null;
+
+  function sendReportingConsent(enabled: boolean): void {
+    const active = connection;
+    if (!active?.ready || parentOrigin === null) return;
+    if (
+      reportingConsentSent?.attemptId === active.attemptId
+      && reportingConsentSent.enabled === enabled
+    ) return;
+    if (!enabled && reportingConsentSent?.attemptId !== active.attemptId) return;
+    try {
+      options.targetWindow.parent.postMessage(
+        workshopTavernReportingMessageCodec.encode({
+          source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+          type: 'consent',
+          connectionActionId: active.attemptId,
+          channelId: active.channelId,
+          sessionNonce: active.sessionNonce,
+          enabled,
+        }),
+        parentOrigin === 'null' ? '*' : parentOrigin,
+      );
+      reportingConsentSent = { attemptId: active.attemptId, enabled };
+    } catch {
+      // Optional reporting must not break the Tavern business connection.
+    }
+  }
+
+  function synchronizeReportingConsent(): void {
+    const available = process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED === 'true'
+      && readWorkshopBrowserSentryDsn('true', process.env.NEXT_PUBLIC_SENTRY_DSN) !== null;
+    sendReportingConsent(available && readWorkshopErrorReportingPreference().enabled);
+  }
 
   function publish(next: WorkshopTavernBridgeState): void {
     if (
@@ -294,11 +337,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function discardAttempt(): void {
     connection?.port.close();
     connection = null;
+    reportingConsentSent = null;
   }
 
   function closeConnection(
     next: WorkshopTavernBridgeState = UNAVAILABLE_STATE,
   ): void {
+    sendReportingConsent(false);
     cancelConnectionDeadline();
     rejectPending();
     discardAttempt();
@@ -574,6 +619,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         generation: message.generation,
         dismissible,
       });
+      synchronizeReportingConsent();
       return;
     }
     if (!active.ready || state.status !== 'ready') {
@@ -878,9 +924,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function onPageHide(): void {
-    parentOrigin = null;
     modalControl = null;
     closeConnection(UNAVAILABLE_STATE);
+    parentOrigin = null;
   }
 
   function requestModalDismissal(): boolean {
@@ -931,6 +977,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
         options.targetWindow.addEventListener('keydown', receiveKeyDown);
         options.targetWindow.addEventListener('pagehide', onPageHide);
+        stopReportingPreferenceSubscription = subscribeWorkshopErrorReportingPreference(
+          synchronizeReportingConsent,
+        );
         if (options.targetWindow.parent === options.targetWindow) {
           publish(UNAVAILABLE_STATE);
         } else {
@@ -944,6 +993,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         connected = false;
         leases -= 1;
         if (leases === 0) {
+          stopReportingPreferenceSubscription?.();
+          stopReportingPreferenceSubscription = null;
           options.targetWindow.removeEventListener('message', receiveWindowMessage);
           options.targetWindow.removeEventListener(
             'messageerror',

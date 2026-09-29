@@ -11,7 +11,7 @@ import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
 } from '@daoyuan/catalog/versioning';
-import { buildScriptAssets, getScriptOutputPaths } from './build-script-assets';
+import { buildScriptAssets, getScriptOutputPaths, type BuildScriptAssetsOptions } from './build-script-assets';
 import {
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   decodeScriptReleaseManifestJson,
@@ -40,6 +40,14 @@ const productionPublicKeyRegistry = {
     },
   },
 };
+
+type BundleOptions = Parameters<NonNullable<BuildScriptAssetsOptions['bundleBuilder']>>[0];
+
+function writeTestBundle(options: BundleOptions, contents: string): void {
+  const outfile = options.outfile;
+  fs.mkdirSync(path.dirname(outfile), { recursive: true });
+  fs.writeFileSync(outfile, contents);
+}
 
 function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
@@ -138,6 +146,7 @@ describe('buildScriptAssets', () => {
         workshopMin: 'daoyuan-workshop.min.js',
         workshopController: 'daoyuan-workshop-controller.js',
         workshopControllerMin: 'daoyuan-workshop-controller.min.js',
+        workshopSentry: 'daoyuan-workshop-sentry.js',
         termIndexLatest: 'term-index/latest.json',
       });
     } finally {
@@ -149,23 +158,22 @@ describe('buildScriptAssets', () => {
   it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const build = vi.fn(async (options: { entryPoints: string[]; outfile: string; minify: boolean }) => {
+    const build = vi.fn(async (options: BundleOptions) => {
       let contents: string;
-      if (options.outfile.endsWith('daoyuan-term-widget.runtime.min.js')) {
+      if (options.outfile?.endsWith('daoyuan-term-widget.runtime.min.js')) {
         contents = 'min runtime bundle with autoInstall';
-      } else if (options.outfile.endsWith('daoyuan-term-widget.runtime.js')) {
+      } else if (options.outfile?.endsWith('daoyuan-term-widget.runtime.js')) {
         contents = 'runtime bundle with autoInstall';
-      } else if (options.outfile.endsWith('daoyuan-term-widget.min.js')) {
+      } else if (options.outfile?.endsWith('daoyuan-term-widget.min.js')) {
         contents = 'min loader bundle with daoyuan-term-widget.runtime.min.js';
-      } else if (options.outfile.endsWith('daoyuan-applause.min.js')) {
+      } else if (options.outfile?.endsWith('daoyuan-applause.min.js')) {
         contents = 'min applause bundle with daoyuan-applause';
-      } else if (options.outfile.endsWith('daoyuan-applause.js')) {
+      } else if (options.outfile?.endsWith('daoyuan-applause.js')) {
         contents = 'applause bundle with daoyuan-applause';
       } else {
         contents = 'loader bundle with daoyuan-term-widget.runtime.js';
       }
-      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
-      fs.writeFileSync(options.outfile, contents);
+      writeTestBundle(options, contents);
     });
     try {
       await buildScriptAssets({
@@ -174,6 +182,7 @@ describe('buildScriptAssets', () => {
         canonicalOrigin: 'https://daoyuan.mayuworld.com',
         assetOrigin: 'http://127.0.0.1:3000',
         appOrigin: 'http://127.0.0.1:3000',
+        sentryDsn: 'https://browser@example.ingest.sentry.io/2',
         bundleBuilder: build,
       });
 
@@ -188,13 +197,14 @@ describe('buildScriptAssets', () => {
       expect(fs.existsSync(paths.workshopMinBundle)).toBe(true);
       expect(fs.existsSync(paths.workshopControllerBundle)).toBe(true);
       expect(fs.existsSync(paths.workshopControllerMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopSentryBundle)).toBe(true);
       expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.js');
       expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.min.js');
       expect(fs.readFileSync(paths.runtimeBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.runtimeMinBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.applauseBundle, 'utf8')).toContain('daoyuan-applause');
       expect(fs.readFileSync(paths.applauseMinBundle, 'utf8')).toContain('daoyuan-applause');
-      expect(build).toHaveBeenCalledTimes(10);
+      expect(build).toHaveBeenCalledTimes(11);
       expect(build).toHaveBeenCalledWith(expect.objectContaining({
         outfile: paths.loaderBundle,
         minify: false,
@@ -205,13 +215,30 @@ describe('buildScriptAssets', () => {
       }));
       expect(build).toHaveBeenCalledWith(expect.objectContaining({
         outfile: paths.workshopControllerMinBundle,
+        external: ['./daoyuan-workshop-sentry.js'],
         minify: true,
         define: expect.objectContaining({
           __DAOYUAN_WORKSHOP_APP_ORIGIN__: '"http://127.0.0.1:3000"',
           __DAOYUAN_WORKSHOP_CHANNEL__: '"prod"',
           __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
           __DAOYUAN_WORKSHOP_RELEASE_ID__: '"local"',
+          __DAOYUAN_WORKSHOP_SENTRY_DSN__: '"https://browser@example.ingest.sentry.io/2"',
         }),
+      }));
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.workshopBundle,
+        external: ['./daoyuan-workshop-sentry.js'],
+        define: expect.not.objectContaining({
+          __DAOYUAN_WORKSHOP_SENTRY_DSN__: expect.anything(),
+        }),
+      }));
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.workshopMinBundle,
+        external: ['./daoyuan-workshop-sentry.js'],
+      }));
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.workshopSentryBundle,
+        minify: true,
       }));
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
@@ -223,17 +250,18 @@ describe('buildScriptAssets', () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));
     const summaryRoot = makeStrictSummaryRoot();
     let controllerRevision = 1;
+    let reporterRevision = 1;
     const build: NonNullable<Parameters<typeof buildScriptAssets>[0]>['bundleBuilder'] = async (options) => {
       const entry = options.entryPoints[0]!;
       let content = '// fixture';
       if (entry.includes('workshop-')) {
         content = `globalThis.buildIdentity = ${options.define?.__DAOYUAN_WORKSHOP_BUILD_ID__ ?? 'undefined'};`;
         if (entry.includes('controller')) content += `\n// controller revision ${controllerRevision}`;
+        if (entry.includes('sentry')) content += `\n// reporter revision ${reporterRevision}`;
       } else if (entry.endsWith('/loader.ts')) {
         content = `// daoyuan-term-widget.runtime${options.minify ? '.min' : ''}.js`;
       }
-      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
-      fs.writeFileSync(options.outfile, content);
+      writeTestBundle(options, content);
     };
     const readIdentities = () => {
       const paths = getScriptOutputPaths(outputRoot, 'prod');
@@ -257,6 +285,9 @@ describe('buildScriptAssets', () => {
       const updated = readIdentities();
       expect(new Set(updated).size).toBe(1);
       expect(updated[0]).not.toBe(first[0]);
+      reporterRevision = 2;
+      await buildScriptAssets(options);
+      expect(readIdentities()[0]).not.toBe(updated[0]);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
@@ -297,14 +328,13 @@ describe('buildScriptAssets', () => {
   it('builds diagnostics only into readable and minified preview loaders', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const build = vi.fn(async (options: { entryPoints: string[]; outfile: string }) => {
+    const build = vi.fn(async (options: BundleOptions) => {
       const entryPoint = options.entryPoints[0] ?? '';
       const isPreviewLoader = entryPoint.endsWith('/preview-loader.ts');
       const contents = isPreviewLoader
         ? `preview loader ${PREVIEW_DIAGNOSTICS_MARKER}`
         : 'runtime or applause bundle';
-      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
-      fs.writeFileSync(options.outfile, contents);
+      writeTestBundle(options, contents);
     });
 
     try {

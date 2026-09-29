@@ -1,0 +1,96 @@
+---
+feature: workshop-consented-error-reporting
+status: in-progress
+updated: 2026-09-29
+branch: codex/workshop-consented-sentry
+---
+
+# Workshop 用户可控错误报告
+
+## Report
+
+## [S1] Problem
+
+Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原始异常留在宿主控制台，
+`apply-final-verification / snapshot / unexpected-error` 等报告无法区分最终读取、目标不一致和
+会话中断。浏览器 Sentry 还同时受部署时开关控制；诊断编号是本地生成的，不能证明报告已经送达。
+用户需要在工坊设置中自行选择是否把详细错误发送给道渊，并能在关闭时继续使用本地诊断。
+
+## [S2] Design
+
+### [S2.1] 用户选择与文案
+
+- 在现有「设置」对话框中增加「错误报告」分区，复用 `AccountSettingsDialog.sections`，
+  对登录和未登录用户均可见。使用有标签和描述的开关；文案面向用户，说明开启后会自动尝试发送
+  错误的名称、文字、堆栈及原因链，可能包含酒馆角色、世界书或 Regex 内容；关闭后不再发送新的报告。
+- 默认关闭。选择按当前 Workshop 浏览器存储上下文保存在一个新 key 的 Envelope v1 中，
+  从 `unknown` 经 Zod 解码；缺失、损坏、未知未来版本或存储不可用一律视为关闭。
+  写入并回读成功后才更新可见状态；失败时保持关闭并给出用户可理解的提示。
+- 部署未启用浏览器错误报告或未提供有效 DSN 时，开关明确显示当前不可用，不能让用户误以为已发送。
+  开关控制该浏览器上下文中的 Workshop 页面和嵌入页错误；服务器和后台任务的运维监控
+  不受个人设置影响。不同站点或隔离的第三方浏览器存储上下文不承诺同步选择。
+
+### [S2.2] Workshop 浏览器发送
+
+- 部署级公开启用开关和有效 DSN 仍是必要条件；满足后由用户选择决定是否发送。
+  初次关闭时不初始化 Sentry SDK；开启后才动态初始化。关闭后即使 SDK 已加载，
+  最终 `beforeSend` 也同步重新读取选择并丢弃后续事件；报告失败不得改变业务结果或设置状态。
+- 已同意的浏览器事件保留原始 `Error` 名称、message、stack 和由 SDK 支持的 Error cause 链，
+  以便 Sentry 显示真正的异常。SDK 不另附加用户身份、请求/响应、Cookie、headers、面包屑、附件、
+  Session Replay、性能追踪、任意 Error 自有属性或浏览器页面内容；异常文字本身可能包含这些
+  信息，设置须据实告知。未同意时远程事件为零，
+  本地 Console 与复制诊断继续可用。
+- 本地诊断编号继续作为反馈关联值，不宣称它是送达回执；Tavern `actionId` 继续用于
+  宿主与 Workshop 事件关联。现有可行动/预期业务失败分类不变。
+
+### [S2.3] Tavern 原始异常
+
+- Scripts 仍由已有 `reportWorkshopTavernFailure` 唯一捕获所有 24 类宿主故障；它继续原样输出
+  Tavern 控制台。取得当前 Workshop iframe 的明确开启信号后，使用维护中的 Sentry Browser SDK
+  在 Tavern realm 直接 capture 原始 `Error`，避免复制、重建或跨 realm 传输用户异常。
+  Bootstrap 与 Controller 是独立 bundle；前者仅在同窗口当前 Controller 已安装且同意有效时
+  委托其上报闭包，未安装时仍只记录本地日志，不新增公开 runtime ABI。
+  原有 Workshop 安全摘要继续作为旧 Scripts 和宿主上报不可用时的回退；同一次应用故障在
+  新宿主上可能产生一条原始异常事件和一条安全摘要事件，二者以现有 `actionId` 关联，
+  不增加第二次宿主原始 capture 或业务重试。
+- 开启信号使用独立的、Zod 解码的诊断控制 Envelope v1，经 `window.postMessage` 传递布尔值和
+  当前连接的 `channelId/sessionNonce`。宿主只接受来自当前 iframe `contentWindow`、精确 Workshop
+  origin、当前连接身份的消息；关闭、页面离开和连接失效立即撤销本页同意。旧页面和旧 Scripts
+  忽略该独立消息；已发布 frame v1/host v6 业务协议、握手和错误 payload 保持不变。
+- Scripts 的公开 DSN 由当前 channel 的显式构建输入注入，并与 Workshop 使用同一目的地；
+  缺失或非法时只保留本地 Console。Scripts SDK 不启用自动全局捕获、用户数据、请求信息、
+  附件、面包屑、Replay 或 tracing。SDK 是独立的可选 ESM 资产，仅在同意后加载；
+  Script Release Manifest writer 升至 v6，明确将该资产纳入发布和逐字节验证闭包，
+  v1-v5 历史 reader 继续可用。异常不是 `Error` 时只报告固定类别，绝不遍历任意对象。
+- 在 iframe 尚未建立并确认用户选择前，尤其是首次启动和 iframe 无法加载时，Tavern 没有
+  可验证的同意，原始异常仅留在本地。这是默认关闭的必要边界，UI 不承诺每次故障都能送达。
+
+### [S2.4] 失败分类与交付
+
+- 把最终捕获失败、最终状态与目标不一致、会话失效区别为固定的本地异常类别；
+  对不一致只记录发生差异的受控范围，不记录名称、正文、Regex、hash 或实际值。
+  现有安全 failure code、stage/field/reason 和 `partial-apply` 恢复语义不因上报改变。
+- Workshop 与 Scripts 是独立交付单元。新选择 key 是新 browser durable lineage，首版只写 v1，
+  后续更改须保留可达的 v1 reader；诊断控制消息是独立的新 v1 lineage，旧业务消息字节不变。
+  若将来扩展控制消息，先扩读侧再切 writer。新增的 Script Release Manifest v6 只写当前版本，
+  保留已发布的 v1-v5 reader；更新原有隐私文档，明确仅用户主动开启后的原始异常允许进入遥测。
+- 验证涵盖：默认关闭、开启/关闭与存储失败、跨标签页状态更新、全局未捕获错误和显式报告的
+  最终发送门、Tavern 来源/身份拒绝、旧版本互通、原始 Error 与非 Error、Sentry 不可用、
+  现有业务行为、模块边界及相关构建。部署模板要求启用远端上报前核对 Sentry 的保存期限与
+  处理地点，并更新公开声明和法律版本；这与 DSN 配置、部署、CDN 发布一起留待明确上线授权。
+
+## [S3] Out of Scope
+
+- 不主动读取或附加完整角色卡、世界书、Regex、快照、安装计划、协议消息或任意错误对象属性；
+  仅用户开启后发送异常自身的名称、文字、堆栈和 Error cause 链，且 UI 明示这些文字可能包含私有内容。
+- 不新增账户级偏好、数据库、服务端同意查询、Sentry 项目管理、Source Map 发布或新的通用遥测框架。
+- 不保证 iframe 尚未提供有效同意时可以上传 Tavern 的启动或连接失败；不据诊断编号承诺送达。
+- 不执行 push、部署、Script CDN release、远端监控配置或生产数据写入。
+
+## Tasks
+
+- [ ] T1: 固定同意存储和独立控制协议 — acceptance: 无效存储失败关闭，旧业务协议字节不变，伪造来源或过期连接不能开启 Tavern 上报 (covers: S2.1, S2.3, S2.4)
+- [ ] T2: 接入用户设置和浏览器 Sentry — acceptance: 用户能在设置中理解并切换选择，默认不发送，开启后原始异常到达受控发送边界，关闭或存储失败后无新上传 (covers: S2.1, S2.2)
+- [ ] T3: 接入 Tavern 原始异常报告 — acceptance: 当前会话同意后全部既有本地故障 owner 使用同一直接报告入口；可选 SDK 资产仅在同意后加载并进入 Manifest v6 的验证闭包；未同意、旧端、非法 DSN 与发送异常都保留原行为且不泄漏 (covers: S2.3; depends: T1)
+- [ ] T4: 收紧最终核对分类并更新隐私说明 — acceptance: 不同最终核对故障能通过不含私有值的本地异常类别区分，原安全恢复语义不变，文档准确解释同意边界 (covers: S2.4; depends: T3)
+- [ ] T5: 完成分层验证与独立审查 — acceptance: 相关测试、typecheck、lint、模块图、Cloudflare/Vercel 与 Scripts 构建均有新鲜结果；审查分别确认契约、正确性、隐私和新增复杂度合理 (covers: S2.1, S2.2, S2.3, S2.4; depends: T2, T3, T4)

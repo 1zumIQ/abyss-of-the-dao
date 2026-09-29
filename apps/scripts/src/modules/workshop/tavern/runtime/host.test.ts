@@ -5,6 +5,7 @@ import {
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
+import { getHostThemeObserver } from '@/modules/catalog/embed';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -13,6 +14,10 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+  workshopTavernReportingMessageCodec,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 
 import {
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
@@ -27,6 +32,7 @@ import {
 } from './content';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from './entry-index-state';
 import { installWorkshopTavernHost } from './host';
+import * as sentryReporter from './sentry-reporter';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
 
 const modalId = 'daoyuan-workshop-modal';
@@ -434,6 +440,7 @@ afterEach(() => {
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
+  sentryReporter.configureWorkshopTavernSentryReporter(null);
   document.getElementById(modalId)?.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
   document.documentElement.removeAttribute('data-theme');
@@ -452,11 +459,90 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern parent host', () => {
+  it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const consent = vi.spyOn(sentryReporter, 'setWorkshopTavernReportingConsent');
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { frameWindow, offer } = await connectOpenModal();
+      const message = workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: offer.actionId,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        enabled: true,
+      });
+      const enabledCalls = () => consent.mock.calls.filter(([value]) => value === true).length;
+
+      window.dispatchEvent(new MessageEvent('message', {
+        data: message,
+        origin: window.location.origin,
+        source: window,
+      }));
+      window.dispatchEvent(new MessageEvent('message', {
+        data: message,
+        origin: 'https://foreign.example',
+        source: frameWindow,
+      }));
+      dispatchFrameMessage(frameWindow, {
+        ...message,
+        schemaVersion: 2,
+      });
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        ...message.data,
+        connectionActionId: 'connect_stale_12345678',
+      }));
+      expect(enabledCalls()).toBe(0);
+
+      dispatchFrameMessage(frameWindow, message);
+      expect(enabledCalls()).toBe(1);
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        ...message.data,
+        enabled: false,
+      }));
+      expect(consent).toHaveBeenLastCalledWith(false);
+      dispatchFrameMessage(frameWindow, message);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(consent).toHaveBeenLastCalledWith(false);
+
+      api.close();
+      expect(consent).toHaveBeenLastCalledWith(false);
+      api.open();
+      const next = await connectOpenModal();
+      dispatchFrameMessage(frameWindow, message);
+      dispatchFrameMessage(next.frameWindow, message);
+      expect(enabledCalls()).toBe(2);
+      dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: next.offer.actionId,
+        channelId: next.offer.channelId,
+        sessionNonce: next.offer.sessionNonce,
+        enabled: true,
+      }));
+      expect(enabledCalls()).toBe(3);
+      api.uninstall();
+      expect(consent).toHaveBeenLastCalledWith(false);
+      const callsAfterUninstall = consent.mock.calls.length;
+      window.dispatchEvent(new Event('pagehide'));
+      dispatchFrameMessage(next.frameWindow, message);
+      expect(consent).toHaveBeenCalledTimes(callsAfterUninstall);
+    } finally {
+      consent.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('inherits the host theme for the modal, frame URL, and live session', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       document.documentElement.dataset.theme = 'light';
+      await vi.waitFor(() => expect(getHostThemeObserver(document).getTheme()).toBe('light'));
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
 
@@ -2512,4 +2598,5 @@ describe('Workshop Tavern parent host', () => {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
+
 });

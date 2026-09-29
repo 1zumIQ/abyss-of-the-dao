@@ -2089,18 +2089,23 @@ function primaryWorldbookChanges(
   }));
 }
 
-function finalReadbackMatchesTarget(
+function finalReadbackMismatch(
   prepared: PreparedRecord,
   finalCapture: CaptureRecord,
-): boolean {
-  try {
-    return sameJson(
-      normalizeApplyState(finalCapture, prepared.scope),
-      prepared.targetState,
-    );
-  } catch {
-    return false;
+): 'snapshot' | 'worldbook-bindings' | 'worldbook' | 'regexes' | null {
+  const actual = normalizeApplyState(finalCapture, prepared.scope);
+  const target = prepared.targetState;
+  if (actual.characterId !== target.characterId || actual.blocked !== target.blocked) {
+    return 'snapshot';
   }
+  if (!sameJson(actual.bindings, target.bindings)) return 'worldbook-bindings';
+  if (!sameJson(actual.managedWorldbook, target.managedWorldbook)) return 'worldbook';
+  if (
+    !sameJson(actual.workshopRegexes, target.workshopRegexes)
+    || !sameJson(actual.cardRegexes, target.cardRegexes)
+  ) return 'regexes';
+  if (!sameJson(actual.primaryWorldbooks, target.primaryWorldbooks)) return 'worldbook';
+  return null;
 }
 
 export class WorkshopTavernController {
@@ -2848,8 +2853,9 @@ export class WorkshopTavernController {
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Controller session was invalidated');
       }
-      if (!finalReadbackMatchesTarget(prepared, finalCapture)) {
-        throw new TypeError('Final installation verification failed');
+      const mismatch = finalReadbackMismatch(prepared, finalCapture);
+      if (mismatch !== null) {
+        throw new TypeError(`Final installation verification failed: ${mismatch}`);
       }
       this.#capture = finalCapture;
       const outcome: ApplyOutcome = {
