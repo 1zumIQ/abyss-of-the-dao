@@ -1757,21 +1757,34 @@ function buildManagedWorldbook(
   ]);
 }
 
+function findUniqueRegexLocator(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  locator: Readonly<{ id: string; scriptName: string }>,
+): WorkshopTavernObservedRegexV1 | null {
+  const matches = regexes.filter((regex) => (
+    regex.id === locator.id
+  ));
+  return matches.length === 1 && matches[0]!.scriptName === locator.scriptName
+    ? matches[0]!
+    : null;
+}
+
 function requireUniqueRegexLocator(
   regexes: readonly WorkshopTavernObservedRegexV1[],
   locator: Readonly<{ id: string; scriptName: string }>,
 ): WorkshopTavernObservedRegexV1 {
-  const matches = regexes.filter((regex) => (
-    regex.id === locator.id
-  ));
-  if (
-    matches.length !== 1
-    || matches[0]!.id !== locator.id
-    || matches[0]!.scriptName !== locator.scriptName
-  ) {
-    throw new TypeError('Regex target locator is ambiguous');
-  }
-  return matches[0]!;
+  const match = findUniqueRegexLocator(regexes, locator);
+  if (match === null) throw new TypeError('Regex target locator is ambiguous');
+  return match;
+}
+
+function findUniquePrimaryWorldbookEntry(
+  capture: CaptureRecord,
+  source: ApplyReadbackScope['primaryWorldbooks'][number],
+): NonNullable<ReturnType<typeof findWorldbook>>['entries'][number] | null {
+  const matches = findWorldbook(capture.state, source.worldbookName)
+    ?.entries.filter(({ uid }) => uid === source.uid) ?? [];
+  return matches.length === 1 ? matches[0]! : null;
 }
 
 function cardRegexObservable(
@@ -1865,14 +1878,11 @@ function normalizeApplyState(
       regex: requireUniqueRegexLocator(capture.state.regexes, identity),
     }))),
     primaryWorldbooks: Object.freeze(scope.primaryWorldbooks.map((source) => {
-      const matches = findWorldbook(capture.state, source.worldbookName)
-        ?.entries.filter(({ uid }) => uid === source.uid) ?? [];
-      if (matches.length !== 1) {
-        throw new TypeError('Primary Worldbook readback is ambiguous');
-      }
+      const entry = findUniquePrimaryWorldbookEntry(capture, source);
+      if (entry === null) throw new TypeError('Primary Worldbook readback is ambiguous');
       return {
         ...source,
-        entry: matches[0]!,
+        entry,
       };
     })),
   });
@@ -2093,6 +2103,12 @@ function finalReadbackMismatch(
   prepared: PreparedRecord,
   finalCapture: CaptureRecord,
 ): 'snapshot' | 'worldbook-bindings' | 'worldbook' | 'regexes' | null {
+  if (prepared.scope.cardRegexes.some(({ identity }) => (
+    findUniqueRegexLocator(finalCapture.state.regexes, identity) === null
+  ))) return 'regexes';
+  if (prepared.scope.primaryWorldbooks.some((source) => (
+    findUniquePrimaryWorldbookEntry(finalCapture, source) === null
+  ))) return 'worldbook';
   const actual = normalizeApplyState(finalCapture, prepared.scope);
   const target = prepared.targetState;
   if (actual.characterId !== target.characterId || actual.blocked !== target.blocked) {
