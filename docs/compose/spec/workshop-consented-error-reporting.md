@@ -1,13 +1,26 @@
 ---
 feature: workshop-consented-error-reporting
-status: in-progress
+status: delivered
 updated: 2026-09-29
 branch: codex/workshop-consented-sentry
+commits: a58accb85557efd8c6a8f34c9600e260cac255ef..0667bd09ec2005ed0ec768e3f6880afcd12f57fa
 ---
 
 # Workshop 用户可控错误报告
 
 ## Report
+
+**What was built** — 工坊设置新增面向用户的「错误报告」开关，默认关闭。用户开启后，Workshop 浏览器和当前酒馆连接才会尝试发送原始异常名称、文字、堆栈和原因链；设置明确告知这些文字可能包含角色、世界书或正则规则内容。偏好按当前浏览器存储上下文保存，读写失败时停止上报。浏览器与酒馆脚本都在最终发送边界复核同意状态，并过滤 SDK 内部事件、附件及无关元数据；本地控制台和复制诊断仍可使用。
+
+酒馆脚本在原始异常所在的宿主环境直接报告，复用既有故障入口，并以独立、带当前连接身份的同意消息控制上报；已发布业务协议保持原样。可选 SDK 作为独立资源纳入 Script Release Manifest v6 的发布校验。最终核对现在把快照读取失败、会话失效、目标缺失或状态不一致区分为固定的本地类别，保留既有 `partial-apply` 恢复语义。代码交付没有启用生产上报；启用前还须核实 Sentry 的保存期限和处理地点、更新公开声明及法律版本，并完成单独授权的配置、部署和脚本发布。
+
+**Verification** — `pnpm check` 57/57 通过（Scripts 71 个测试文件、984 项测试；此前同一实现的完整检查中 Workshop 614 个测试文件、5316 项测试通过）；定向 Controller/Host 172/172 通过；Scripts typecheck、ESLint、模块边界检查通过。`pnpm --filter @daoyuan/scripts build:script --channel preview --app-origin http://127.0.0.1:3001` 通过，`pnpm build:cloudflare` 和 `pnpm build:vercel` 各 5/5 通过。使用本地假 DSN 和临时启用标志，在桌面 1280×800、手机 390×844 验证了匿名用户设置、默认关闭、开启/关闭及隐私文案，未见横向溢出或前端异常。独立审查最终未发现剩余的规格、正确性、隐私、兼容性或新增复杂度问题。
+
+**Journey log**
+
+- 已发布的 Tavern 业务消息只传安全摘要；独立同意消息让旧页面与旧脚本继续按原协议运行，原始异常留在宿主环境发送。
+- Sentry 的 SDK 内部事件可能绕过 `beforeSend`，附件也可能由 hint 加入；因此两端都在 transport 处再做一次发送门控。
+- 最终读回目标消失或重复会在常规比对前抛错；复用唯一定位检查后，这类故障也能得到受控类别而不暴露目标内容。
 
 ## [S1] Problem
 
@@ -92,8 +105,8 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [ ] T1: 固定同意存储和独立控制协议 — acceptance: 无效存储失败关闭，旧业务协议字节不变，伪造来源或过期连接不能开启 Tavern 上报 (covers: S2.1, S2.3, S2.4)
-- [ ] T2: 接入用户设置和浏览器 Sentry — acceptance: 用户能在设置中理解并切换选择，默认不发送，开启后原始异常到达受控发送边界，关闭或存储失败后无新上传 (covers: S2.1, S2.2)
-- [ ] T3: 接入 Tavern 原始异常报告 — acceptance: 当前会话同意后全部既有本地故障 owner 使用同一直接报告入口；可选 SDK 资产仅在同意后加载并进入 Manifest v6 的验证闭包；未同意、旧端、非法 DSN 与发送异常都保留原行为且不泄漏 (covers: S2.3; depends: T1)
-- [ ] T4: 收紧最终核对分类并更新隐私说明 — acceptance: 不同最终核对故障能通过不含私有值的本地异常类别区分，原安全恢复语义不变，文档准确解释同意边界 (covers: S2.4; depends: T3)
-- [ ] T5: 完成分层验证与独立审查 — acceptance: 相关测试、typecheck、lint、模块图、Cloudflare/Vercel 与 Scripts 构建均有新鲜结果；审查分别确认契约、正确性、隐私和新增复杂度合理 (covers: S2.1, S2.2, S2.3, S2.4; depends: T2, T3, T4)
+- [x] T1: 固定同意存储和独立控制协议 — acceptance: 无效存储失败关闭，旧业务协议字节不变，伪造来源或过期连接不能开启 Tavern 上报 (covers: S2.1, S2.3, S2.4)
+- [x] T2: 接入用户设置和浏览器 Sentry — acceptance: 用户能在设置中理解并切换选择，默认不发送，开启后原始异常到达受控发送边界，关闭或存储失败后无新上传 (covers: S2.1, S2.2)
+- [x] T3: 接入 Tavern 原始异常报告 — acceptance: 当前会话同意后全部既有本地故障 owner 使用同一直接报告入口；可选 SDK 资产仅在同意后加载并进入 Manifest v6 的验证闭包；未同意、旧端、非法 DSN 与发送异常都保留原行为且不泄漏 (covers: S2.3; depends: T1)
+- [x] T4: 收紧最终核对分类并更新隐私说明 — acceptance: 不同最终核对故障能通过不含私有值的本地异常类别区分，原安全恢复语义不变，文档准确解释同意边界 (covers: S2.4; depends: T3)
+- [x] T5: 完成分层验证与独立审查 — acceptance: 相关测试、typecheck、lint、模块图、Cloudflare/Vercel 与 Scripts 构建均有新鲜结果；审查分别确认契约、正确性、隐私和新增复杂度合理 (covers: S2.1, S2.2, S2.3, S2.4; depends: T2, T3, T4)
