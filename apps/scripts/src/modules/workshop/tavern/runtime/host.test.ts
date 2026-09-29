@@ -2505,6 +2505,83 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('keeps the admitted reporter instance on an active same-release reinjection', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const configure = vi.spyOn(sentryReporter, 'configureWorkshopTavernSentryReporter');
+    const consent = vi.spyOn(sentryReporter, 'setWorkshopTavernReportingConsent');
+    const capture = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
+      .mockImplementation(() => undefined);
+    const dsn = 'https://browser@example.ingest.sentry.io/2';
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, dsn);
+      api.open();
+      const { frameWindow, offer } = await connectOpenModal();
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: offer.actionId,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        enabled: true,
+      }));
+      expect(consent).toHaveBeenLastCalledWith(true);
+      const bridge = Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'));
+      expect(configure).toHaveBeenCalledTimes(1);
+
+      expect(installWorkshopTavernHost(registration('release-1'), window, null, dsn)).toBe(api);
+      expect(configure).toHaveBeenCalledTimes(1);
+      expect(Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'))).toBe(bridge);
+      expect(consent).toHaveBeenLastCalledWith(false);
+    } finally {
+      configure.mockRestore();
+      consent.mockRestore();
+      capture.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('does not revoke active consent when a mismatched install is rejected', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const configure = vi.spyOn(sentryReporter, 'configureWorkshopTavernSentryReporter');
+    const consent = vi.spyOn(sentryReporter, 'setWorkshopTavernReportingConsent');
+    const capture = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
+      .mockImplementation(() => undefined);
+    const dsn = 'https://browser@example.ingest.sentry.io/2';
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, dsn);
+      api.open();
+      const { iframe, frameWindow, offer } = await connectOpenModal();
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: offer.actionId,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        enabled: true,
+      }));
+      const bridge = Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'));
+      const consentCalls = consent.mock.calls.length;
+      expect(configure).toHaveBeenCalledTimes(1);
+
+      expect(() => installWorkshopTavernHost(registration('release-2'), window, null, null))
+        .toThrow(expect.objectContaining({ reason: 'different-release' }));
+      expect(configure).toHaveBeenCalledTimes(1);
+      expect(consent).toHaveBeenCalledTimes(consentCalls);
+      expect(Reflect.get(globalThis, Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1'))).toBe(bridge);
+      expect(document.querySelector(`#${modalId} iframe`)).toBe(iframe);
+      expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBe(api);
+    } finally {
+      configure.mockRestore();
+      consent.mockRestore();
+      capture.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('cleans the connected character-change listener on hot reload', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });

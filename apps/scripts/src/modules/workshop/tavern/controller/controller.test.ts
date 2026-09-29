@@ -4193,6 +4193,77 @@ describe('Workshop Tavern controller', () => {
     consoleError.mockRestore();
   });
 
+  it('keeps the final capture cause while distinguishing a failed read from target drift', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    const readFailure = new WorkshopTavernAdapterError({
+      stage: 'content-projection',
+      field: 'worldbook-entry',
+      reason: 'host-operation-timeout',
+    });
+    tamperBeforeFinalCapture(adapter, () => { throw readFailure; });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_capture_failure_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: {
+        stage: 'apply-final-verification',
+        field: 'worldbook-entry',
+        reason: 'host-operation-timeout',
+      },
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_capture_failure_01'),
+      expect.objectContaining({
+        name: 'WorkshopTavernFinalCaptureError',
+        message: 'Final snapshot capture failed',
+        cause: readFailure,
+      }),
+    );
+    consoleError.mockRestore();
+  });
+
+  it('labels a session invalidated during final verification without changing recovery', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    tamperBeforeFinalCapture(adapter, () => { harness.controller.invalidate(); });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_invalidation_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_invalidation_01'),
+      expect.objectContaining({
+        message: 'Final installation verification failed: session-invalidated',
+      }),
+    );
+    consoleError.mockRestore();
+  });
+
   it('rejects a broken managed inventory in the final committed baseline', async () => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);

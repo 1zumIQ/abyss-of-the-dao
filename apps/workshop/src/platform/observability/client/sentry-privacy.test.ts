@@ -1,13 +1,26 @@
 /** @vitest-environment jsdom */
 
-import type { ErrorEvent } from '@sentry/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { Envelope, ErrorEvent, Transport } from '@sentry/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_ERROR_REPORTING_STORAGE_KEY,
   writeWorkshopErrorReportingPreference,
 } from './error-reporting-preference';
-import { sanitizeConsentedWorkshopBrowserSentryEvent } from './sentry-privacy';
+import {
+  guardWorkshopBrowserTransport,
+  sanitizeConsentedWorkshopBrowserSentryEvent,
+} from './sentry-privacy';
+
+function eventEnvelope(event: ErrorEvent, attachment?: string): Envelope {
+  return [{ event_id: '0123456789abcdef0123456789abcdef', sent_at: new Date().toISOString() }, [
+    [{ type: 'event' }, event],
+    ...(attachment === undefined ? [] : [[
+      { type: 'attachment', filename: 'private.txt', length: attachment.length },
+      attachment,
+    ]]),
+  ]] as Envelope;
+}
 
 describe('consented Workshop browser Sentry privacy gate', () => {
   beforeEach(() => {
@@ -113,5 +126,60 @@ describe('consented Workshop browser Sentry privacy gate', () => {
       value: 'UnknownFailure',
     });
     expect(JSON.stringify(sent)).not.toContain('unsafe raw value');
+  });
+
+  it('clears attachments and admits only one sanitized event at the final transport', async () => {
+    writeWorkshopErrorReportingPreference(true);
+    const send = vi.fn(async () => ({ statusCode: 200 }));
+    const flush = vi.fn(async () => true);
+    const transport = guardWorkshopBrowserTransport({ send, flush } satisfies Transport);
+    const error = new Error('角色的秘密');
+    const hint = { originalException: error, attachments: [{ filename: 'private.txt', data: 'private attachment' }] };
+    const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent({
+      type: undefined,
+      exception: { values: [{ type: 'Error', value: error.message }] },
+    }, hint);
+
+    expect(hint.attachments).toEqual([]);
+    expect(sanitized).not.toBeNull();
+    await transport.send(eventEnvelope(sanitized!, 'private attachment'));
+    expect(send).not.toHaveBeenCalled();
+
+    const sanitizedAgain = sanitizeConsentedWorkshopBrowserSentryEvent({
+      type: undefined,
+      exception: { values: [{ type: 'Error', value: error.message }] },
+    }, { originalException: error });
+    await transport.send(eventEnvelope(sanitizedAgain!));
+    expect(send).toHaveBeenCalledOnce();
+    await transport.send(eventEnvelope(sanitizedAgain!));
+    expect(send).toHaveBeenCalledOnce();
+    await transport.flush(100);
+    expect(flush).toHaveBeenCalledWith(100);
+  });
+
+  it('blocks SDK-internal events and revokes an already sanitized queued event', async () => {
+    writeWorkshopErrorReportingPreference(true);
+    const send = vi.fn(async () => ({ statusCode: 200 }));
+    const transport = guardWorkshopBrowserTransport({
+      send,
+      flush: async () => true,
+    });
+    const error = new Error('内部异常可能含私有内容');
+    const internalEvent: ErrorEvent = {
+      type: undefined,
+      exception: { values: [{ type: 'Error', value: error.message }] },
+    };
+    await transport.send(eventEnvelope(internalEvent));
+    expect(send).not.toHaveBeenCalled();
+
+    const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent(internalEvent, { originalException: error });
+    expect(sanitized).not.toBeNull();
+    writeWorkshopErrorReportingPreference(false);
+    await transport.send(eventEnvelope(sanitized!));
+    expect(send).not.toHaveBeenCalled();
+
+    writeWorkshopErrorReportingPreference(true);
+    await transport.send(eventEnvelope(sanitized!));
+    expect(send).not.toHaveBeenCalled();
   });
 });
