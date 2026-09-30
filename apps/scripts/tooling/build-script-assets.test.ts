@@ -162,6 +162,8 @@ describe('buildScriptAssets', () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
     const outputs = new Map<string, Metafile['outputs'][string]>();
+    const paths = getScriptOutputPaths(outputRoot, channel);
+    const sentryDsn = 'https://browser@example.ingest.sentry.io/2';
     try {
       const manifest = await buildScriptAssets({
         outputRoot,
@@ -170,16 +172,31 @@ describe('buildScriptAssets', () => {
         canonicalOrigin: 'https://daoyuan.mayuworld.com',
         assetOrigin: 'http://127.0.0.1:3000',
         appOrigin: 'http://127.0.0.1:3000',
-        sentryDsn: 'https://browser@example.ingest.sentry.io/2',
+        sentryDsn,
         bundleBuilder: async (options) => {
           const result = await build({ ...options, metafile: true });
           for (const [file, output] of Object.entries(result.metafile.outputs)) {
             outputs.set(path.resolve(options.absWorkingDir, file), output);
           }
+          if (options.outfile === paths.workshopControllerBundle) {
+            const controller = await build({
+              ...options, format: 'cjs', write: false,
+              plugins: [{ name: 'controller-install-port', setup(builder) {
+                builder.onResolve({ filter: /^@\/modules\/workshop\/tavern\/runtime$/ }, ({ path: modulePath }) => (
+                  { path: modulePath, namespace: 'controller-install-port' }
+                ));
+                builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({
+                  contents: 'export const installWorkshopTavernHost = (_registration, _window, _registry, dsn) => dsn;',
+                }));
+              } }],
+            });
+            const controllerModule = { exports: {} as { installWorkshopTavernController: () => unknown } };
+            runInNewContext(controller.outputFiles[0]!.text, { module: controllerModule, window: {} });
+            expect(controllerModule.exports.installWorkshopTavernController()).toBe(sentryDsn);
+          }
         },
       });
 
-      const paths = getScriptOutputPaths(outputRoot, channel);
       const files = Object.values(manifest.files).flat();
       for (const relativePath of files) {
         expect(fs.statSync(path.join(paths.channelRoot, relativePath)).size).toBeGreaterThan(0);
