@@ -1,9 +1,9 @@
 ---
 feature: workshop-consented-error-reporting
-status: in-progress
+status: delivered
 updated: 2026-09-30
 branch: codex/workshop-consented-sentry
-commits: a58accb85557efd8c6a8f34c9600e260cac255ef..161eb6144e5473004b5212abd3d241a2804f6111
+commits: a58accb85557efd8c6a8f34c9600e260cac255ef..2066da9738efaa656d9eff5129ee329b6cf57c8b
 ---
 
 # Workshop 用户可控错误报告
@@ -14,9 +14,11 @@ commits: a58accb85557efd8c6a8f34c9600e260cac255ef..161eb6144e5473004b5212abd3d24
 
 酒馆脚本在原始异常所在的宿主环境直接报告，复用既有故障入口，并以独立、带当前连接身份的同意消息控制上报；已发布业务协议保持原样。可选 SDK 作为独立资源纳入 Script Release Manifest v6 的发布校验。最终核对现在把快照读取失败、会话失效、目标缺失或状态不一致区分为固定的本地类别，保留既有 `partial-apply` 恢复语义。代码交付没有启用生产上报；启用前还须核实 Sentry 的保存期限和处理地点、更新公开声明及法律版本，并完成单独授权的配置、部署和脚本发布。
 
-上报测试改为在各自边界验证实际行为：Tavern 使用真实 SDK 和内存 transport；Workshop 合并 loader/bootstrap 验证全局异常、加载中撤销与失败重试；设置验证开关和分区重访，存储验证重新导入后的选择；构建验证真实 esbuild 产物、依赖图和编译入口传入的 DSN，发布验证相同资产字节。删除手写 SDK、固定构建次数、完整配置对象、JSON 排版、整段文案和未发布 v6 的冻结副本。首轮 SDK 夹具收敛净减少 46 行；本轮独立测试清理提交净减少 129 行测试，保留已发布 v1-v5 字节与全部必要边界。期间整合共享工作树已发起的 dev-cf 合并，保留其登录和 slot 诊断更新，以及本分支的上报设置、最终读取原因链和会话保护。
+测试在实际边界验证行为：真实 SDK 与内存 transport、编译入口的 DSN/registration、产物依赖图与上传字节、独立 v1 wire、持久化选择与可见开关。删除手写 SDK、虚构构建身份、固定次数、完整配置对象、JSON 排版、整段文案、重复对象身份和未发布 v6 的冻结副本。修正 Host 异步误发送被后续同意版本变化掩盖的漏洞，在每个阻断阶段处理完报告再验证结果，三项连接身份分别验证拒绝。已发布 v1-v5 字节及存储失败、原始异常、隐私边界均保留；共享工作树的 dev-cf 合并已整合，保留登录、slot 诊断与本分支上报行为。
 
-**Verification** — 2026-09-30 最终整合：提交检查 `pnpm check:affected` 57/57 通过，包含 Scripts 71 个文件 / 989 项测试、Workshop 613 个文件 / 5324 项测试；两 app typecheck、lint 和模块边界通过。Tooling 定向 40/40、Workshop 行为与设置 39/39、Controller 117/117 通过；Cloudflare/Vercel 构建各 5/5 通过。临时回归试验分别取消加载中撤销复核、复制私有栈帧内容、漏写 SDK Manifest 资产、将编译 DSN 写成 null，均在对应行为断言失败；源码恢复后正常测试再次通过。独立审查及受影响区域复核确认覆盖、测试有效性和复杂度合理。
+**Verification** — 2026-09-30 最终审计：`pnpm check` 与提交检查各 57/57 通过，包含 Scripts 71 个文件 / 989 项测试、Workshop 613 个文件 / 5324 项测试；相关 typecheck、lint 和模块边界通过。Tavern 定向 182/182、Workshop 62/62、Catalog 控制协议 8/8、通用 Envelope 7/7、Tooling 40/40 通过。临时移除 Controller 身份转交后，真实身份用例因 undefined 失败；将拒绝来源输入改成有效来源时，旧 Host 用例通过而修订用例捕获误发送；分别删除 channelId/sessionNonce 比较时，修订用例均捕获错误授权。试验全部恢复后正常检查再次通过，独立审查及修订复核通过。
+
+前轮整合：Cloudflare/Vercel 构建各 5/5 通过；临时取消加载中撤销复核、复制私有栈帧内容、漏写 SDK Manifest 资产、将编译 DSN 写成 null，均被对应行为断言捕获。本轮只有测试与文档变化，未重复 app 构建或视觉检查。
 
 2026-09-29 功能交付：Controller/Host 定向 172/172、Scripts 构建与两套 app 构建通过。使用本地假 DSN 和临时启用标志，在桌面 1280×800、手机 390×844 验证了匿名用户设置、默认关闭、开启/关闭及隐私文案，未见横向溢出或前端异常。本轮未重复浏览器视觉检查。
 
@@ -143,7 +145,7 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [ ] T13: 验证真实构建身份 — acceptance: 从编译入口读取身份，稳定/配置变化/SDK字节变化均有实际结果证据 (covers: S2.7)
-- [ ] T14: 修正异步宿主测试与去重 — acceptance: 每个阻断阶段独立证明零发送，移除重复身份与同步状态断言，原功能/隐私/兼容边界保留 (covers: S2.7)
-- [ ] T15: 收敛桥接与协议验证 — acceptance: 具体wire与非法同意验证保留，使用已有Window夹具按消息内容检查授权和撤销 (covers: S2.7)
-- [ ] T16: 验证并独立审查 — acceptance: 相关检查通过，审查确认行为覆盖、异步测试有效性和复杂度合理 (covers: S2.7; depends: T13, T14, T15)
+- [x] T13: 验证真实构建身份 — acceptance: 从编译入口读取身份，稳定/配置变化/SDK字节变化均有实际结果证据 (covers: S2.7)
+- [x] T14: 修正异步宿主测试与去重 — acceptance: 每个阻断阶段独立证明零发送，移除重复身份与同步状态断言，原功能/隐私/兼容边界保留 (covers: S2.7)
+- [x] T15: 收敛桥接与协议验证 — acceptance: 具体wire与非法同意验证保留，使用已有Window夹具按消息内容检查授权和撤销 (covers: S2.7)
+- [x] T16: 验证并独立审查 — acceptance: 相关检查通过，审查确认行为覆盖、异步测试有效性和复杂度合理 (covers: S2.7; depends: T13, T14, T15)
