@@ -1,9 +1,9 @@
 ---
 feature: workshop-consented-error-reporting
-status: in-progress
+status: delivered
 updated: 2026-09-30
 branch: codex/workshop-consented-sentry
-commits: a58accb85557efd8c6a8f34c9600e260cac255ef..0667bd09ec2005ed0ec768e3f6880afcd12f57fa
+commits: a58accb85557efd8c6a8f34c9600e260cac255ef..37d46764b763861b5f46a4b5145466ae3156b4d6
 ---
 
 # Workshop 用户可控错误报告
@@ -14,13 +14,18 @@ commits: a58accb85557efd8c6a8f34c9600e260cac255ef..0667bd09ec2005ed0ec768e3f6880
 
 酒馆脚本在原始异常所在的宿主环境直接报告，复用既有故障入口，并以独立、带当前连接身份的同意消息控制上报；已发布业务协议保持原样。可选 SDK 作为独立资源纳入 Script Release Manifest v6 的发布校验。最终核对现在把快照读取失败、会话失效、目标缺失或状态不一致区分为固定的本地类别，保留既有 `partial-apply` 恢复语义。代码交付没有启用生产上报；启用前还须核实 Sentry 的保存期限和处理地点、更新公开声明及法律版本，并完成单独授权的配置、部署和脚本发布。
 
-**Verification** — `pnpm check` 57/57 通过（Scripts 71 个测试文件、984 项测试；此前同一实现的完整检查中 Workshop 614 个测试文件、5316 项测试通过）；定向 Controller/Host 172/172 通过；Scripts typecheck、ESLint、模块边界检查通过。`pnpm --filter @daoyuan/scripts build:script --channel preview --app-origin http://127.0.0.1:3001` 通过，`pnpm build:cloudflare` 和 `pnpm build:vercel` 各 5/5 通过。使用本地假 DSN 和临时启用标志，在桌面 1280×800、手机 390×844 验证了匿名用户设置、默认关闭、开启/关闭及隐私文案，未见横向溢出或前端异常。独立审查最终未发现剩余的规格、正确性、隐私、兼容性或新增复杂度问题。
+上报测试进一步收敛为真实 SDK 和内存 transport：Tavern reporter 与 host 共用 33 行夹具，删除了手写 `Scope`、捕获和过滤替身。测试通过最终事件、可选模块请求和平台异常回调证明原因链、隐私过滤、普通附件清除、同意撤销、SDK 故障与控制器替换；Workshop 验证真实全局错误及未处理的 Promise 拒绝。测试与夹具相对首轮交付净减少 46 行，生产代码与契约没有改动。
+
+**Verification** — 2026-09-30 测试收敛：`pnpm check` 57/57 通过，包含 Scripts 71 个文件 / 987 项测试、Workshop 614 个文件 / 5317 项测试；两 app typecheck、lint 和模块边界通过。修订后的 Reporter/Host 定向 65/65 通过，提交检查 `pnpm check:affected` 57/57 通过，`git diff --check` 通过。独立审查及修订复核确认既有覆盖保留、异步与隔离可靠、夹具复用和新增复杂度合理。
+
+2026-09-29 功能交付：Controller/Host 定向 172/172、Scripts 构建、`pnpm build:cloudflare` 和 `pnpm build:vercel` 各 5/5 通过。使用本地假 DSN 和临时启用标志，在桌面 1280×800、手机 390×844 验证了匿名用户设置、默认关闭、开启/关闭及隐私文案，未见横向溢出或前端异常。测试收敛没有改动生产代码，因此未重复这些构建和浏览器检查。
 
 **Journey log**
 
 - 已发布的 Tavern 业务消息只传安全摘要；独立同意消息让旧页面与旧脚本继续按原协议运行，原始异常留在宿主环境发送。
 - Sentry 的 SDK 内部事件可能绕过 `beforeSend`，附件也可能由 hint 加入；因此两端都在 transport 处再做一次发送门控。
 - 最终读回目标消失或重复会在常规比对前抛错；复用唯一定位检查后，这类故障也能得到受控类别而不暴露目标内容。
+- 收敛测试时须保留可选 SDK 懒加载与普通错误清除附件后仍送达的证据；真实 SDK、内存 transport 和现有动态导入等待工具能直接证明这些边界。
 
 ## [S1] Problem
 
@@ -115,6 +120,6 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [ ] T6: 统一 Tavern SDK 测试夹具 — acceptance: reporter 与 host 共用真实 SDK 的内存 transport，原始异常、隐私、撤销、故障隔离与独立 bundle 行为均由发送结果证明 (covers: S2.5)
-- [ ] T7: 收敛 Workshop 上报测试 — acceptance: 真实全局异常证明初始化与同意行为，过滤测试覆盖安全边界且没有重复完整预期对象 (covers: S2.5)
-- [ ] T8: 验证并独立审查 — acceptance: 两个 app 的相关测试、typecheck 和 lint 通过，独立审查确认覆盖未降低、复用与新增复杂度合理 (covers: S2.5; depends: T6, T7)
+- [x] T6: 统一 Tavern SDK 测试夹具 — acceptance: reporter 与 host 共用真实 SDK 的内存 transport，原始异常、隐私、撤销、故障隔离与独立 bundle 行为均由发送结果证明 (covers: S2.5)
+- [x] T7: 收敛 Workshop 上报测试 — acceptance: 真实全局异常证明初始化与同意行为，过滤测试覆盖安全边界且没有重复完整预期对象 (covers: S2.5)
+- [x] T8: 验证并独立审查 — acceptance: 两个 app 的相关测试、typecheck 和 lint 通过，独立审查确认覆盖未降低、复用与新增复杂度合理 (covers: S2.5; depends: T6, T7)
