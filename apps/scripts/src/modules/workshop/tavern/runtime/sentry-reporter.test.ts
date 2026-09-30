@@ -4,14 +4,9 @@ import { BrowserClient, Scope } from '@sentry/browser';
 import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
 import { sentSentryEvent, type SentryDelivery, type SentryEnvelope } from './__fixtures__/sentry-delivery';
 
-const delivery = vi.hoisted(() => ({ envelopes: [], client: null } as SentryDelivery));
-
-vi.mock('./daoyuan-workshop-sentry.js', async () => {
-  const { createSentrySdkFixture } = await import('./__fixtures__/sentry-delivery');
-  return createSentrySdkFixture(delivery);
-});
-
+const delivery: SentryDelivery = { envelopes: [], client: null };
 const dsn = 'https://browser@example.ingest.sentry.io/2';
+let sdkRequested = false;
 let reporter: typeof import('./sentry-reporter');
 
 function sentMessages(): string[] {
@@ -29,6 +24,12 @@ beforeEach(async () => {
   vi.resetModules();
   delivery.envelopes = [];
   delivery.client = null;
+  sdkRequested = false;
+  vi.doMock('./daoyuan-workshop-sentry.js', async () => {
+    sdkRequested = true;
+    const { createSentrySdkFixture } = await import('./__fixtures__/sentry-delivery');
+    return createSentrySdkFixture(delivery);
+  });
   reporter = await import('./sentry-reporter');
 });
 
@@ -37,6 +38,7 @@ afterEach(async () => {
   reporter.configureWorkshopTavernSentryReporter(null);
   await delivery.client?.close(1_000);
   vi.restoreAllMocks();
+  vi.doUnmock('./daoyuan-workshop-sentry.js');
 });
 
 describe('Tavern Sentry reporter', () => {
@@ -48,6 +50,9 @@ describe('Tavern Sentry reporter', () => {
     reporter.configureWorkshopTavernSentryReporter(configuredDsn);
     reporter.setWorkshopTavernReportingConsent(consent);
     reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('blocked'));
+    await vi.dynamicImportSettled();
+    expect(sdkRequested).toBe(false);
+    expect(delivery.client).toBeNull();
 
     reporter.configureWorkshopTavernSentryReporter(dsn);
     reporter.setWorkshopTavernReportingConsent(true);
@@ -62,21 +67,24 @@ describe('Tavern Sentry reporter', () => {
     const client = await waitForMessages(['initialize']);
     delivery.envelopes = [];
     const privateData = 'unrelated private data';
-    client.addEventProcessor(event => ({
-      ...event,
-      user: { id: privateData },
-      request: { url: privateData },
-      extra: { privateData },
-      contexts: { private: { privateData } },
-      breadcrumbs: [{ message: privateData }],
-      tags: { ...event.tags, private: privateData },
-      exception: { values: event.exception?.values?.map(value => ({
-        ...value,
-        stacktrace: { frames: value.stacktrace?.frames?.map(frame => ({
-          ...frame, context_line: privateData, vars: { privateData },
+    client.addEventProcessor((event, hint) => {
+      hint.attachments = [{ filename: 'private.txt', data: privateData }];
+      return {
+        ...event,
+        user: { id: privateData },
+        request: { url: privateData },
+        extra: { privateData },
+        contexts: { private: { privateData } },
+        breadcrumbs: [{ message: privateData }],
+        tags: { ...event.tags, private: privateData },
+        exception: { values: event.exception?.values?.map(value => ({
+          ...value,
+          stacktrace: { frames: value.stacktrace?.frames?.map(frame => ({
+            ...frame, context_line: privateData, vars: { privateData },
+          })) },
         })) },
-      })) },
-    }));
+      };
+    });
     const cause = new Error('private cause');
     cause.stack = 'Error: private cause\n    at readWorldbook (https://tavern.example/cause.js?secret=1:8:4)';
     const error = Object.assign(new TypeError('private Tavern text', { cause }), { privateData });
@@ -155,6 +163,7 @@ describe('Tavern Sentry reporter', () => {
     let current: typeof reporter | undefined;
     let previousClient: BrowserClient | undefined;
     try {
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('without a controller'));
       Reflect.set(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY, {});
       vi.resetModules();
       previous = await import('./sentry-reporter');
