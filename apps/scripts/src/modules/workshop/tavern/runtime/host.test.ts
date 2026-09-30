@@ -520,10 +520,16 @@ describe('Workshop Tavern parent host', () => {
         ...message,
         schemaVersion: 2,
       });
-      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
-        ...message.data,
-        connectionActionId: 'connect_stale_12345678',
-      }));
+      for (const mismatchedIdentity of [
+        { connectionActionId: 'connect_stale_12345678' },
+        { channelId: 'channel_stale_12345678' },
+        { sessionNonce: 'session_stale_12345678' },
+      ]) {
+        dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+          ...message.data,
+          ...mismatchedIdentity,
+        }));
+      }
       reportObservedFailure('untrusted consent');
       await flushSentryDelivery();
       expect(sentErrorMessages()).toEqual([]);
