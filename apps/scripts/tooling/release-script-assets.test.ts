@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -244,7 +246,7 @@ describe('releaseScriptAssets', () => {
     expect(runPnpm).not.toHaveBeenCalled();
   });
 
-  it('injects the resolved registry only into the build step and logs its source', async () => {
+  it('injects the resolved registry and Sentry destination into script bundling', async () => {
     const calls: Array<[string[], Record<string, string> | undefined]> = [];
     const logs: string[] = [];
 

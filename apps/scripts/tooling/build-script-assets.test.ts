@@ -1,8 +1,11 @@
+// @vitest-environment node
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import os from 'node:os';
 import path from 'node:path';
+import { build, type Metafile } from 'esbuild';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
@@ -155,96 +158,58 @@ describe('buildScriptAssets', () => {
     }
   });
 
-  it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
+  it.each(['prod', 'preview'] as const)('builds a complete %s package with a deferred Sentry SDK', async (channel) => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const build = vi.fn(async (options: BundleOptions) => {
-      let contents: string;
-      if (options.outfile?.endsWith('daoyuan-term-widget.runtime.min.js')) {
-        contents = 'min runtime bundle with autoInstall';
-      } else if (options.outfile?.endsWith('daoyuan-term-widget.runtime.js')) {
-        contents = 'runtime bundle with autoInstall';
-      } else if (options.outfile?.endsWith('daoyuan-term-widget.min.js')) {
-        contents = 'min loader bundle with daoyuan-term-widget.runtime.min.js';
-      } else if (options.outfile?.endsWith('daoyuan-applause.min.js')) {
-        contents = 'min applause bundle with daoyuan-applause';
-      } else if (options.outfile?.endsWith('daoyuan-applause.js')) {
-        contents = 'applause bundle with daoyuan-applause';
-      } else {
-        contents = 'loader bundle with daoyuan-term-widget.runtime.js';
-      }
-      writeTestBundle(options, contents);
-    });
+    const outputs = new Map<string, Metafile['outputs'][string]>();
     try {
-      await buildScriptAssets({
+      const manifest = await buildScriptAssets({
         outputRoot,
         summaryRoot,
+        channel,
         canonicalOrigin: 'https://daoyuan.mayuworld.com',
         assetOrigin: 'http://127.0.0.1:3000',
         appOrigin: 'http://127.0.0.1:3000',
         sentryDsn: 'https://browser@example.ingest.sentry.io/2',
-        bundleBuilder: build,
+        bundleBuilder: async (options) => {
+          const result = await build({ ...options, metafile: true });
+          for (const [file, output] of Object.entries(result.metafile.outputs)) {
+            outputs.set(path.resolve(options.absWorkingDir, file), output);
+          }
+        },
       });
 
-      const paths = getScriptOutputPaths(outputRoot, 'prod');
-      expect(fs.existsSync(paths.loaderBundle)).toBe(true);
-      expect(fs.existsSync(paths.loaderMinBundle)).toBe(true);
-      expect(fs.existsSync(paths.runtimeBundle)).toBe(true);
-      expect(fs.existsSync(paths.runtimeMinBundle)).toBe(true);
-      expect(fs.existsSync(paths.applauseBundle)).toBe(true);
-      expect(fs.existsSync(paths.applauseMinBundle)).toBe(true);
-      expect(fs.existsSync(paths.workshopBundle)).toBe(true);
-      expect(fs.existsSync(paths.workshopMinBundle)).toBe(true);
-      expect(fs.existsSync(paths.workshopControllerBundle)).toBe(true);
-      expect(fs.existsSync(paths.workshopControllerMinBundle)).toBe(true);
-      expect(fs.existsSync(paths.workshopSentryBundle)).toBe(true);
-      expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.js');
-      expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.min.js');
-      expect(fs.readFileSync(paths.runtimeBundle, 'utf8')).toContain('autoInstall');
-      expect(fs.readFileSync(paths.runtimeMinBundle, 'utf8')).toContain('autoInstall');
-      expect(fs.readFileSync(paths.applauseBundle, 'utf8')).toContain('daoyuan-applause');
-      expect(fs.readFileSync(paths.applauseMinBundle, 'utf8')).toContain('daoyuan-applause');
-      expect(build).toHaveBeenCalledTimes(11);
-      expect(build).toHaveBeenCalledWith(expect.objectContaining({
-        outfile: paths.loaderBundle,
-        minify: false,
-      }));
-      expect(build).toHaveBeenCalledWith(expect.objectContaining({
-        outfile: paths.loaderMinBundle,
-        minify: true,
-      }));
-      expect(build).toHaveBeenCalledWith(expect.objectContaining({
-        outfile: paths.workshopControllerMinBundle,
-        external: ['./daoyuan-workshop-sentry.js'],
-        minify: true,
-        define: expect.objectContaining({
-          __DAOYUAN_WORKSHOP_APP_ORIGIN__: '"http://127.0.0.1:3000"',
-          __DAOYUAN_WORKSHOP_CHANNEL__: '"prod"',
-          __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
-          __DAOYUAN_WORKSHOP_RELEASE_ID__: '"local"',
-          __DAOYUAN_WORKSHOP_SENTRY_DSN__: '"https://browser@example.ingest.sentry.io/2"',
-        }),
-      }));
-      expect(build).toHaveBeenCalledWith(expect.objectContaining({
-        outfile: paths.workshopBundle,
-        external: ['./daoyuan-workshop-sentry.js'],
-        define: expect.not.objectContaining({
-          __DAOYUAN_WORKSHOP_SENTRY_DSN__: expect.anything(),
-        }),
-      }));
-      expect(build).toHaveBeenCalledWith(expect.objectContaining({
-        outfile: paths.workshopMinBundle,
-        external: ['./daoyuan-workshop-sentry.js'],
-      }));
-      expect(build).toHaveBeenCalledWith(expect.objectContaining({
-        outfile: paths.workshopSentryBundle,
-        minify: true,
-      }));
+      const paths = getScriptOutputPaths(outputRoot, channel);
+      const files = Object.values(manifest.files).flat();
+      for (const relativePath of files) {
+        expect(fs.statSync(path.join(paths.channelRoot, relativePath)).size).toBeGreaterThan(0);
+      }
+      const diagnosticFiles = files.filter((relativePath) => relativePath.endsWith('.js')
+        && fs.readFileSync(path.join(paths.channelRoot, relativePath), 'utf8').includes(PREVIEW_DIAGNOSTICS_MARKER));
+      expect(diagnosticFiles.sort()).toEqual(channel === 'preview'
+        ? [manifest.files.loader, manifest.files.loaderMin].sort() : []);
+
+      expect(manifest.files.workshopSentry).toBe('daoyuan-workshop-sentry.js');
+      for (const file of [paths.workshopBundle, paths.workshopMinBundle,
+        paths.workshopControllerBundle, paths.workshopControllerMinBundle]) {
+        const output = outputs.get(file);
+        expect(output).toBeDefined();
+        expect(Object.keys(output!.inputs).some((input) => input.includes('/@sentry/'))).toBe(false);
+        const sdkReferences = output!.imports.filter((dependency) => (
+          dependency.path === `./${manifest.files.workshopSentry}`
+        ));
+        expect(sdkReferences.length).toBeGreaterThan(0);
+        expect(sdkReferences.every((dependency) => dependency.kind === 'dynamic-import' && dependency.external)).toBe(true);
+      }
+      const sdk = outputs.get(paths.workshopSentryBundle);
+      expect(sdk).toBeDefined();
+      expect(Object.keys(sdk!.inputs).some((input) => input.includes('/@sentry/'))).toBe(true);
+      expect(sdk!.imports.some((dependency) => dependency.external)).toBe(false);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('identifies mutable local Workshop builds by stable emitted code, not the local label', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));
@@ -292,7 +257,7 @@ describe('buildScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('distinguishes registry schema, trust-domain, and release requirements', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
@@ -322,43 +287,6 @@ describe('buildScriptAssets', () => {
       );
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('builds diagnostics only into readable and minified preview loaders', async () => {
-    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
-    const summaryRoot = makeStrictSummaryRoot();
-    const build = vi.fn(async (options: BundleOptions) => {
-      const entryPoint = options.entryPoints[0] ?? '';
-      const isPreviewLoader = entryPoint.endsWith('/preview-loader.ts');
-      const contents = isPreviewLoader
-        ? `preview loader ${PREVIEW_DIAGNOSTICS_MARKER}`
-        : 'runtime or applause bundle';
-      writeTestBundle(options, contents);
-    });
-
-    try {
-      await buildScriptAssets({
-        outputRoot,
-        summaryRoot,
-        channel: 'preview',
-        canonicalOrigin: 'https://preview.daoyuan.mayuworld.com',
-        assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
-        appOrigin: 'https://preview.daoyuan.mayuworld.com',
-        bundleBuilder: build,
-      });
-
-      const paths = getScriptOutputPaths(outputRoot, 'preview');
-      expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain(PREVIEW_DIAGNOSTICS_MARKER);
-      expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain(PREVIEW_DIAGNOSTICS_MARKER);
-      const loaderCalls = build.mock.calls
-        .map(([options]) => options)
-        .filter((options) => options.outfile === paths.loaderBundle || options.outfile === paths.loaderMinBundle);
-      expect(loaderCalls).toHaveLength(2);
-      expect(loaderCalls.every((options) => options.entryPoints[0]?.endsWith('/preview-loader.ts'))).toBe(true);
-    } finally {
-      fs.rmSync(outputRoot, { recursive: true, force: true });
-      fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
   });
 

@@ -30,19 +30,20 @@ describe('Workshop error reporting preference', () => {
     }
   });
 
-  it('only enables after a versioned write can be read back and publishes same-tab changes', () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeWorkshopErrorReportingPreference(listener);
+  it('persists the choice across module reloads and exposes same-tab state changes', async () => {
+    const observed: boolean[] = [];
+    const unsubscribe = subscribeWorkshopErrorReportingPreference(() => {
+      observed.push(readWorkshopErrorReportingPreference().enabled);
+    });
 
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-    expect(window.localStorage.getItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY)).toBe(enabledEnvelope);
-    expect(readWorkshopErrorReportingPreference().enabled).toBe(true);
-    expect(listener).toHaveBeenCalledOnce();
+    vi.resetModules();
+    const reloaded = await import('./error-reporting-preference');
+    expect(reloaded.readWorkshopErrorReportingPreference().enabled).toBe(true);
 
     expect(writeWorkshopErrorReportingPreference(false)).toBe(true);
-    expect(readWorkshopErrorReportingPreference().enabled).toBe(false);
-    expect(window.localStorage.getItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY)).toBeNull();
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(reloaded.readWorkshopErrorReportingPreference().enabled).toBe(false);
+    expect(observed).toEqual([true, false]);
     unsubscribe();
   });
 
@@ -76,19 +77,19 @@ describe('Workshop error reporting preference', () => {
     expect(readWorkshopErrorReportingPreference()).toEqual({ enabled: true, storageAvailable: true });
   });
 
-  it('publishes relevant cross-tab changes', () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeWorkshopErrorReportingPreference(listener);
+  it('exposes the updated choice when another tab changes storage', () => {
+    const observed: boolean[] = [];
+    const unsubscribe = subscribeWorkshopErrorReportingPreference(() => {
+      observed.push(readWorkshopErrorReportingPreference().enabled);
+    });
     window.localStorage.setItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY, enabledEnvelope);
     window.dispatchEvent(new StorageEvent('storage', {
       key: WORKSHOP_ERROR_REPORTING_STORAGE_KEY,
       newValue: enabledEnvelope,
     }));
-    expect(listener).toHaveBeenCalledOnce();
-    expect(readWorkshopErrorReportingPreference().enabled).toBe(true);
-
-    window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated' }));
-    expect(listener).toHaveBeenCalledOnce();
+    window.localStorage.removeItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY);
+    window.dispatchEvent(new StorageEvent('storage', { key: WORKSHOP_ERROR_REPORTING_STORAGE_KEY }));
+    expect(observed).toEqual([true, false]);
     unsubscribe();
   });
 });

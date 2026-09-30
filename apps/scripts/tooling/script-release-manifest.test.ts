@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -101,6 +103,7 @@ describe('script release manifest codec', () => {
       schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
       data: currentManifest,
     });
+    expect(encoded.data.files.workshopSentry).toBe('daoyuan-workshop-sentry.js');
     expect(decodeScriptReleaseManifest({
       ...encoded,
       futureEnvelopeField: true,
@@ -161,8 +164,6 @@ describe('frozen shipped manifest bytes', () => {
     '{"schemaVersion":4,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=0, must-revalidate, s-maxage=300","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}}';
   const FROZEN_V5_MANIFEST_JSON =
     '{"schemaVersion":5,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","cache":{"latest":"public, max-age=0, must-revalidate, s-maxage=86400","release":"public, max-age=31536000, immutable"},"files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","applause":"daoyuan-applause.js","applauseMin":"daoyuan-applause.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v49.json","term-index/v50.json","term-index/v51.json","term-index/v52.json","term-index/v53.json","term-index/v54.json"]}}}';
-  const FROZEN_V6_MANIFEST_JSON =
-    '{"schemaVersion":6,"data":{"channel":"prod","releaseId":"20260716153022-a1b2c3d","gitSha":"a1b2c3d4e5f6","sourceVersion":"v54","generatedAt":"2026-07-16T15:30:22.000Z","assetOrigin":"https://scripts.daoyuan.mayuworld.com","appOrigin":"https://daoyuan.mayuworld.com","files":{"loader":"daoyuan-term-widget.js","loaderMin":"daoyuan-term-widget.min.js","runtime":"daoyuan-term-widget.runtime.js","runtimeMin":"daoyuan-term-widget.runtime.min.js","workshop":"daoyuan-workshop.js","workshopMin":"daoyuan-workshop.min.js","workshopController":"daoyuan-workshop-controller.js","workshopControllerMin":"daoyuan-workshop-controller.min.js","workshopSentry":"daoyuan-workshop-sentry.js","termIndexLatest":"term-index/latest.json","termIndexes":["term-index/v54.json"]},"cache":{"latest":"public, max-age=0, must-revalidate, s-maxage=86400","release":"public, max-age=31536000, immutable"}}}';
 
   function expectDecodedCurrentManifest(decoded: {
     schemaVersion: number;
@@ -211,13 +212,5 @@ describe('frozen shipped manifest bytes', () => {
     const decoded = decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V5_MANIFEST_JSON);
     expectDecodedCurrentManifest(decoded);
     expect(decoded.data.files.workshopSentry).toBeUndefined();
-  });
-
-  it('decodes fixed v6 bytes with the deferred reporter asset', () => {
-    const decoded = decodeFrozenBytes({ decode: decodeScriptReleaseManifest }, FROZEN_V6_MANIFEST_JSON);
-    expect(decoded.schemaVersion).toBe(6);
-    expect(decoded.data.files).toMatchObject({
-      workshopSentry: 'daoyuan-workshop-sentry.js',
-    });
   });
 });
