@@ -1,9 +1,9 @@
 ---
 feature: workshop-consented-error-reporting
-status: in-progress
+status: delivered
 updated: 2026-09-30
 branch: codex/workshop-consented-sentry
-commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..e42883ad08d1f0930a8cba5b6ec886840e414a22
+commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..6f1b6b3db6dc38aae1336bd3f5069718c7f9a178
 ---
 
 # Workshop 用户可控错误报告
@@ -14,11 +14,11 @@ commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..e42883ad08d1f0930a8cba5b6ec88
 
 酒馆脚本在原始异常所在的宿主环境直接报告，复用既有故障入口，并以独立、带当前连接身份的同意消息控制上报；已发布业务协议保持原样。可选 SDK 作为独立资源纳入 Script Release Manifest v6 的发布校验。最终核对现在把快照读取失败、会话失效、目标缺失或状态不一致区分为固定的本地类别，保留既有 `partial-apply` 恢复语义。代码交付没有启用生产上报；启用前还须核实 Sentry 的保存期限和处理地点、更新公开声明及法律版本，并完成单独授权的配置、部署和脚本发布。
 
-上报测试进一步收敛为真实 SDK 和内存 transport：Tavern reporter 与 host 共用 33 行夹具，删除了手写 `Scope`、捕获和过滤替身。测试通过最终事件、可选模块请求和平台异常回调证明原因链、隐私过滤、普通附件清除、同意撤销、SDK 故障与控制器替换；Workshop 验证真实全局错误及未处理的 Promise 拒绝。测试与夹具相对首轮交付净减少 46 行，生产代码与契约没有改动。
+上报测试改为在各自边界验证实际行为：Tavern 使用真实 SDK 和内存 transport；Workshop 合并 loader/bootstrap 验证全局异常、加载中撤销与失败重试；设置验证开关和分区重访，存储验证重新导入后的选择；构建验证真实 esbuild 产物、依赖图和编译入口传入的 DSN，发布验证相同资产字节。删除手写 SDK、固定构建次数、完整配置对象、JSON 排版、整段文案和未发布 v6 的冻结副本。首轮 SDK 夹具收敛净减少 46 行；本轮独立测试清理提交净减少 129 行测试，保留已发布 v1-v5 字节与全部必要边界。期间整合共享工作树已发起的 dev-cf 合并，保留其登录和 slot 诊断更新，以及本分支的上报设置、最终读取原因链和会话保护。
 
-**Verification** — 2026-09-30 测试收敛：`pnpm check` 57/57 通过，包含 Scripts 71 个文件 / 987 项测试、Workshop 614 个文件 / 5317 项测试；两 app typecheck、lint 和模块边界通过。修订后的 Reporter/Host 定向 65/65 通过，提交检查 `pnpm check:affected` 57/57 通过，`git diff --check` 通过。独立审查及修订复核确认既有覆盖保留、异步与隔离可靠、夹具复用和新增复杂度合理。
+**Verification** — 2026-09-30 最终整合：提交检查 `pnpm check:affected` 57/57 通过，包含 Scripts 71 个文件 / 989 项测试、Workshop 613 个文件 / 5324 项测试；两 app typecheck、lint 和模块边界通过。Tooling 定向 40/40、Workshop 行为与设置 39/39、Controller 117/117 通过；Cloudflare/Vercel 构建各 5/5 通过。临时回归试验分别取消加载中撤销复核、复制私有栈帧内容、漏写 SDK Manifest 资产、将编译 DSN 写成 null，均在对应行为断言失败；源码恢复后正常测试再次通过。独立审查及受影响区域复核确认覆盖、测试有效性和复杂度合理。
 
-2026-09-29 功能交付：Controller/Host 定向 172/172、Scripts 构建、`pnpm build:cloudflare` 和 `pnpm build:vercel` 各 5/5 通过。使用本地假 DSN 和临时启用标志，在桌面 1280×800、手机 390×844 验证了匿名用户设置、默认关闭、开启/关闭及隐私文案，未见横向溢出或前端异常。测试收敛没有改动生产代码，因此未重复这些构建和浏览器检查。
+2026-09-29 功能交付：Controller/Host 定向 172/172、Scripts 构建与两套 app 构建通过。使用本地假 DSN 和临时启用标志，在桌面 1280×800、手机 390×844 验证了匿名用户设置、默认关闭、开启/关闭及隐私文案，未见横向溢出或前端异常。本轮未重复浏览器视觉检查。
 
 **Journey log**
 
@@ -26,6 +26,7 @@ commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..e42883ad08d1f0930a8cba5b6ec88
 - Sentry 的 SDK 内部事件可能绕过 `beforeSend`，附件也可能由 hint 加入；因此两端都在 transport 处再做一次发送门控。
 - 最终读回目标消失或重复会在常规比对前抛错；复用唯一定位检查后，这类故障也能得到受控类别而不暴露目标内容。
 - 收敛测试时须保留可选 SDK 懒加载与普通错误清除附件后仍送达的证据；真实 SDK、内存 transport 和现有动态导入等待工具能直接证明这些边界。
+- 构建配置断言改成实际产物验证时，还须观察目的地经过编译入口传入运行时；依赖图不能单独证明配置值。纯 Node 工具测试使用 Node 环境，多次构建仅设局部集成超时。
 
 ## [S1] Problem
 
@@ -132,7 +133,7 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [ ] T9: 清理构建与发布测试 — acceptance: 真实产物证明 SDK 发布闭包，缺失资产与历史 Manifest 兼容保留，没有自写自验或内部构建次数断言 (covers: S2.6)
-- [ ] T10: 合并浏览器上报入口验证 — acceptance: 真实 SDK 验证开关、加载撤销和重试，删除重复 bootstrap 替身及初始化编排断言 (covers: S2.6)
-- [ ] T11: 清理存储、设置与隐私断言 — acceptance: 选择持久化、通知产生的状态、可见失败和隐私边界可观察，不依赖 JSON 排版、整段文案或内部状态名称 (covers: S2.6)
-- [ ] T12: 验证并独立审查 — acceptance: 必要检查通过，审查逐项说明保留的行为与安全边界，且没有用新测试框架替换原有复杂度 (covers: S2.6; depends: T9, T10, T11)
+- [x] T9: 清理构建与发布测试 — acceptance: 真实产物证明 SDK 发布闭包，缺失资产与历史 Manifest 兼容保留，没有自写自验或内部构建次数断言 (covers: S2.6)
+- [x] T10: 合并浏览器上报入口验证 — acceptance: 真实 SDK 验证开关、加载撤销和重试，删除重复 bootstrap 替身及初始化编排断言 (covers: S2.6)
+- [x] T11: 清理存储、设置与隐私断言 — acceptance: 选择持久化、通知产生的状态、可见失败和隐私边界可观察，不依赖 JSON 排版、整段文案或内部状态名称 (covers: S2.6)
+- [x] T12: 验证并独立审查 — acceptance: 必要检查通过，审查逐项说明保留的行为与安全边界，且没有用新测试框架替换原有复杂度 (covers: S2.6; depends: T9, T10, T11)
