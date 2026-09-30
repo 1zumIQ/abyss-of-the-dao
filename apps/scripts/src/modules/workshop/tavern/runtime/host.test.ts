@@ -36,24 +36,13 @@ import { installWorkshopTavernHost } from './host';
 import * as sentryReporter from './sentry-reporter';
 import { reportWorkshopTavernFailure } from './console-diagnostics';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
+import { sentSentryEvent, type SentryDelivery } from './__fixtures__/sentry-delivery';
 
-const sentryDelivery = vi.hoisted(() => ({ envelopes: [] as unknown[] }));
+const sentryDelivery = vi.hoisted(() => ({ envelopes: [], client: null } as SentryDelivery));
 
 vi.mock('./daoyuan-workshop-sentry.js', async () => {
-  const sdk = await vi.importActual<typeof import('@sentry/browser')>('@sentry/browser');
-  return {
-    BrowserClient: sdk.BrowserClient,
-    Scope: sdk.Scope,
-    defaultStackParser: sdk.defaultStackParser,
-    linkedErrorsIntegration: sdk.linkedErrorsIntegration,
-    makeFetchTransport: () => ({
-      send: (envelope: unknown) => {
-        sentryDelivery.envelopes.push(envelope);
-        return Promise.resolve({ statusCode: 200 });
-      },
-      flush: () => Promise.resolve(true),
-    }),
-  };
+  const { createSentrySdkFixture } = await import('./__fixtures__/sentry-delivery');
+  return createSentrySdkFixture(sentryDelivery);
 });
 
 const reportingDsn = 'https://browser@example.ingest.sentry.io/2';
@@ -63,13 +52,9 @@ function reportObservedFailure(message: string): void {
 }
 
 function sentErrorMessages(): string[] {
-  return sentryDelivery.envelopes.flatMap((envelope) => {
-    const items = (envelope as readonly [unknown, readonly (readonly [unknown, unknown])[]])[1];
-    return items.flatMap(([, payload]) => (
-      (payload as { exception?: { values?: readonly { value?: string }[] } })
-        .exception?.values?.map(({ value }) => value ?? '') ?? []
-    ));
-  });
+  return sentryDelivery.envelopes.flatMap(envelope => (
+    sentSentryEvent(envelope).exception?.values?.map(({ value }) => value ?? '') ?? []
+  ));
 }
 
 const modalId = 'daoyuan-workshop-modal';
@@ -470,15 +455,17 @@ async function connectTerminalReplay(
   return { childPort, offer };
 }
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
-  sentryDelivery.envelopes = [];
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
   sentryReporter.configureWorkshopTavernSentryReporter(null);
+  await sentryDelivery.client?.close(1_000);
+  sentryDelivery.envelopes = [];
+  sentryDelivery.client = null;
   document.getElementById(modalId)?.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
   document.documentElement.removeAttribute('data-theme');
