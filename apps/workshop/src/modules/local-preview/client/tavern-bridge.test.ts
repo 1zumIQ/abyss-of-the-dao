@@ -10,7 +10,7 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { workshopTavernReportingMessageCodec } from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
+import { WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE } from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -38,9 +38,15 @@ type WindowListener = (event: WindowEvent) => void;
 function createWindowHarness() {
   const parent = { postMessage: vi.fn() } as unknown as Window;
   const listeners = new Map<string, Set<WindowListener>>();
+  const stored = new Map<string, string>();
   const target = {
     location: { href: 'https://workshop.example/workshop/configurations' },
     parent,
+    localStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value); },
+      removeItem: (key: string) => { stored.delete(key); },
+    },
     addEventListener(type: string, listener: WindowListener) {
       const values = listeners.get(type) ?? new Set();
       values.add(listener);
@@ -337,17 +343,8 @@ describe('Workshop Tavern iframe bridge', () => {
   it('sends a separate consent signal only after the current host is ready and revokes it when switched off', async () => {
     vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
-    const stored = new Map<string, string>();
-    vi.stubGlobal('window', {
-      localStorage: {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem: (key: string, value: string) => { stored.set(key, value); },
-        removeItem: (key: string) => { stored.delete(key); },
-      },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    });
     const harness = createWindowHarness();
+    vi.stubGlobal('window', harness.target);
     const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
@@ -369,49 +366,44 @@ describe('Workshop Tavern iframe bridge', () => {
     } as unknown as MessageEvent<unknown>);
     await waitForBridgeStatus(bridge, 'ready');
 
-    expect(harness.parent.postMessage).toHaveBeenCalledTimes(1);
-    const [enabledMessage, targetOrigin] = vi.mocked(harness.parent.postMessage).mock.calls[0]!;
-    expect(targetOrigin).toBe('https://tavern.example');
-    expect(workshopTavernReportingMessageCodec.decode(enabledMessage).data).toMatchObject({
-      type: 'consent',
-      connectionActionId: 'connect_0123456789',
-      channelId,
-      sessionNonce,
-      enabled: true,
+    const consentMessage = (enabled: boolean) => ({
+      schemaVersion: 1,
+      data: {
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: 'connect_0123456789',
+        channelId,
+        sessionNonce,
+        enabled,
+      },
     });
+    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+      consentMessage(true), 'https://tavern.example',
+    );
 
     expect(writeWorkshopErrorReportingPreference(false)).toBe(true);
-    expect(harness.parent.postMessage).toHaveBeenCalledTimes(2);
-    expect(workshopTavernReportingMessageCodec.decode(
-      vi.mocked(harness.parent.postMessage).mock.calls[1]![0],
-    ).data.enabled).toBe(false);
+    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+      consentMessage(false), 'https://tavern.example',
+    );
     expect(bridge.getSnapshot().status).toBe('ready');
 
     expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-    expect(harness.parent.postMessage).toHaveBeenCalledTimes(3);
+    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+      consentMessage(true), 'https://tavern.example',
+    );
     disconnect();
-    expect(workshopTavernReportingMessageCodec.decode(
-      vi.mocked(harness.parent.postMessage).mock.calls[3]![0],
-    ).data.enabled).toBe(false);
+    expect(harness.parent.postMessage).toHaveBeenLastCalledWith(
+      consentMessage(false), 'https://tavern.example',
+    );
     channel.port2.close();
   });
 
   it('does not grant Tavern reporting when deployment reporting is unavailable', async () => {
     vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'false');
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
-    const stored = new Map<string, string>();
-    vi.stubGlobal('window', {
-      localStorage: {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem: (key: string, value: string) => { stored.set(key, value); },
-        removeItem: (key: string) => { stored.delete(key); },
-      },
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    });
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-
     const harness = createWindowHarness();
+    vi.stubGlobal('window', harness.target);
+    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
     const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();

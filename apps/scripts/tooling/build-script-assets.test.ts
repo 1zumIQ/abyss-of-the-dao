@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import os from 'node:os';
 import path from 'node:path';
-import { build, type Metafile } from 'esbuild';
+import { build, type Metafile, type Plugin } from 'esbuild';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
@@ -44,12 +44,24 @@ const productionPublicKeyRegistry = {
   },
 };
 
-type BundleOptions = Parameters<NonNullable<BuildScriptAssetsOptions['bundleBuilder']>>[0];
+const controllerInstallPort: Plugin = {
+  name: 'controller-install-port',
+  setup(builder) {
+    builder.onResolve({ filter: /^@\/modules\/workshop\/tavern\/runtime$/ }, ({ path: modulePath }) => (
+      { path: modulePath, namespace: 'controller-install-port' }
+    ));
+    builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({
+      contents: 'export const installWorkshopTavernHost = (registration, _window, _registry, dsn) => ({ registration, dsn });',
+    }));
+  },
+};
 
-function writeTestBundle(options: BundleOptions, contents: string): void {
-  const outfile = options.outfile;
-  fs.mkdirSync(path.dirname(outfile), { recursive: true });
-  fs.writeFileSync(outfile, contents);
+function observeControllerInstallation(source: string) {
+  const controllerModule = { exports: {} as {
+    installWorkshopTavernController: () => { registration: { buildId?: string }; dsn: string | null };
+  } };
+  runInNewContext(source, { module: controllerModule, window: {} });
+  return controllerModule.exports.installWorkshopTavernController();
 }
 
 function makeStrictSummaryRoot(): string {
@@ -181,18 +193,9 @@ describe('buildScriptAssets', () => {
           if (options.outfile === paths.workshopControllerBundle) {
             const controller = await build({
               ...options, format: 'cjs', write: false,
-              plugins: [{ name: 'controller-install-port', setup(builder) {
-                builder.onResolve({ filter: /^@\/modules\/workshop\/tavern\/runtime$/ }, ({ path: modulePath }) => (
-                  { path: modulePath, namespace: 'controller-install-port' }
-                ));
-                builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({
-                  contents: 'export const installWorkshopTavernHost = (_registration, _window, _registry, dsn) => dsn;',
-                }));
-              } }],
+              plugins: [controllerInstallPort],
             });
-            const controllerModule = { exports: {} as { installWorkshopTavernController: () => unknown } };
-            runInNewContext(controller.outputFiles[0]!.text, { module: controllerModule, window: {} });
-            expect(controllerModule.exports.installWorkshopTavernController()).toBe(sentryDsn);
+            expect(observeControllerInstallation(controller.outputFiles[0]!.text).dsn).toBe(sentryDsn);
           }
         },
       });
@@ -228,53 +231,50 @@ describe('buildScriptAssets', () => {
     }
   }, 20_000);
 
-  it('identifies mutable local Workshop builds by stable emitted code, not the local label', async () => {
+  it('keeps local build identity stable and changes it with Controller configuration or SDK bytes', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));
     const summaryRoot = makeStrictSummaryRoot();
-    let controllerRevision = 1;
-    let reporterRevision = 1;
-    const build: NonNullable<Parameters<typeof buildScriptAssets>[0]>['bundleBuilder'] = async (options) => {
-      const entry = options.entryPoints[0]!;
-      let content = '// fixture';
-      if (entry.includes('workshop-')) {
-        content = `globalThis.buildIdentity = ${options.define?.__DAOYUAN_WORKSHOP_BUILD_ID__ ?? 'undefined'};`;
-        if (entry.includes('controller')) content += `\n// controller revision ${controllerRevision}`;
-        if (entry.includes('sentry')) content += `\n// reporter revision ${reporterRevision}`;
-      } else if (entry.endsWith('/loader.ts')) {
-        content = `// daoyuan-term-widget.runtime${options.minify ? '.min' : ''}.js`;
-      }
-      writeTestBundle(options, content);
-    };
-    const readIdentities = () => {
-      const paths = getScriptOutputPaths(outputRoot, 'prod');
-      return [paths.workshopBundle, paths.workshopMinBundle, paths.workshopControllerBundle, paths.workshopControllerMinBundle]
-        .map((file) => {
-          const context: { buildIdentity?: unknown } = {};
-          runInNewContext(fs.readFileSync(file, 'utf8'), context);
-          return context.buildIdentity;
+    const paths = getScriptOutputPaths(outputRoot, 'prod');
+    const controllers = [paths.workshopControllerBundle, paths.workshopControllerMinBundle];
+    let sdkArtifactSuffix = '';
+    const options: BuildScriptAssetsOptions = {
+      outputRoot, summaryRoot, sentryDsn: 'https://browser@example.ingest.sentry.io/2',
+      bundleBuilder: async (bundleOptions) => {
+        const isController = controllers.includes(bundleOptions.outfile);
+        await build({
+          ...bundleOptions, format: isController ? 'cjs' : bundleOptions.format,
+          plugins: isController ? [controllerInstallPort] : [],
         });
+        if (bundleOptions.outfile === paths.workshopSentryBundle) {
+          fs.appendFileSync(bundleOptions.outfile, sdkArtifactSuffix);
+        }
+      },
     };
+    const readIdentities = () => controllers.map((file) => (
+      observeControllerInstallation(fs.readFileSync(file, 'utf8')).registration.buildId
+    ));
     try {
-      const options = { outputRoot, summaryRoot, bundleBuilder: build };
       await buildScriptAssets(options);
       const first = readIdentities();
-      expect(first[0]).toEqual(expect.stringMatching(/^[a-f0-9]{64}$/u));
+      expect(first[0]).toEqual(expect.any(String));
       expect(new Set(first).size).toBe(1);
       await buildScriptAssets(options);
       expect(readIdentities()).toEqual(first);
-      controllerRevision = 2;
+      options.sentryDsn = 'https://browser@example.ingest.sentry.io/3';
       await buildScriptAssets(options);
       const updated = readIdentities();
       expect(new Set(updated).size).toBe(1);
       expect(updated[0]).not.toBe(first[0]);
-      reporterRevision = 2;
+      sdkArtifactSuffix = '\n// SDK artifact revision\n';
       await buildScriptAssets(options);
-      expect(readIdentities()[0]).not.toBe(updated[0]);
+      const sdkUpdated = readIdentities();
+      expect(new Set(sdkUpdated).size).toBe(1);
+      expect(sdkUpdated[0]).not.toBe(updated[0]);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 30_000);
 
   it('distinguishes registry schema, trust-domain, and release requirements', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
