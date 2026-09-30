@@ -144,6 +144,18 @@ export function presentWorkshopTavernActionError(
     return `${actionLabel}失败：操作未完成，请重试；`
       + '若会话已刷新，请重新打开 Workshop。';
   }
+  if (
+    error.controllerCode === 'partial-apply'
+    && error.diagnostic?.stage === 'apply-final-verification'
+  ) {
+    const outcome = error.diagnostic.reason === undefined
+      || error.diagnostic.reason === 'unexpected-error'
+      ? '内容已写入，但最终核对发现本地状态随后有变化；'
+      : '内容已写入，但最终核对未能完成；';
+    return `${actionLabel}失败：${outcome}`
+      + '请重新读取当前角色确认结果。'
+      + formatDiagnostic(error.diagnostic);
+  }
   const partial = error.partial
     && error.controllerCode !== 'partial-apply'
     && error.controllerCode !== 'apply-outcome-unknown'

@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-17
+> 最近更新：2026-09-26
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -356,6 +356,23 @@ BroadcastChannel 保留原外层 ID，关联成功不替代 grant 和最终 sess
 reader 不改变。这次没有旧页面、callback 或存储记录已不可达的清理证明，因此不删除其 reader；
 后续删除必须先按第 2.2 节登记保留期、清理/迁移与部署顺序证据。
 
+Auth host/frame bridge 另有独立发布生命周期：Scripts CDN host、已打开或缓存的 Wiki/Workshop
+iframe 可跨版本互通，不能借外部登录 attempt 的五分钟 TTL 将 bridge 消息归类为 current-only。
+已发布 `external-auth-capability`、`open-external-auth` Envelope v2 与恢复导航 Envelope v1
+保持原形状、writer 和 reader；当前固定旧字节继续可解码，未取得清理/退出窗口证据前不得删除。
+
+2026-09-26 新增独立消息类型 `request-external-auth-capability`，沿用 Envelope v2，data 只有
+`source: 'daoyuan-auth-frame'` 与该 type，不携带 bridgeId、凭据或 URL。frame 安装 listener
+后向真实 parent 请求一次，host 从 `unknown` 解码并验证精确 frame window 与 app origin，重发同一
+bridge 的既有 capability；不更改旧 schema、不增加 ACK、retry 或持久状态。原 ready 公告保留，
+旧 host 忽略新消息，旧 frame 仍消费原公告；新 frame 错过旧 host 全部公告时不保证恢复，延迟
+订阅恢复需要更新 host。未知 request 版本失败关闭，不把其它消息解释为该请求。
+
+统一设置入口与普通 iframe consumer 选路只改变共享 client 编排。短期 external/DPoP attempt
+沿用既有过期和重新创建规则；其 HTTP/Redis/OAuth 绑定、Cookie grant、DPoP grant/token、
+IndexedDB state 和所有现有 reader/encoder 版本均不改变，也不以 consumer 成功构造 Cookie
+session 或 Workshop actor。协议与存储迁移窗口仍按各自 lineage 判断，不能由本次 UI 统一推导。
+
 ## 3. 当前边界登记
 
 Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前无 pre-v1”只表示没有义务补读从未
@@ -376,7 +393,9 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Auth popup result / result channel | Envelope v2；result 新增可选 requestId，来自已验证 OAuth state；channel 既有外层 requestId 保持不变 | 保留无 requestId 的 shipped v2、既有无版本 popup legacy 和 v1 channel；旧 v2 reader 剥离新增字段，新 reader 按来源绑定规则使用可选 ID，未知未来版本拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/discord-oauth/server/callback-response.ts` |
 | Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |
 | Auth embed Cookie 往返 probe | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
-| Auth external embed bridge/attempt/result 与 Redis attempt | current-only Envelope v2，attempt 创建与 Redis state 包含精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；5 分钟 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/external-embed` / `apps/scripts/src/platform/embedded` |
+| Auth external embed bridge capability/open | 已发布 Envelope v2 形状保持不变 | 保留 shipped v2 reader；无已发布 pre-v2，flat/未知版本拒绝。独立 Scripts host、缓存 frame 与旧页面仍可提供 v2，attempt TTL 不构成删除依据 | `@daoyuan/auth/contracts` / `apps/scripts/src/platform/embedded` |
+| Auth external embed capability request | 新增独立消息 `request-external-auth-capability`，首次使用 Envelope v2 | 只读该消息 v2，未知版本拒绝；旧 host 安全忽略，保留原 unsolicited capability 公告；延迟发现须更新 host | `@daoyuan/auth/contracts` / `@daoyuan/auth/browser` / `apps/scripts/src/platform/embedded` |
+| Auth external embed attempt/result 与 Redis attempt | current-only Envelope v2，attempt 创建与 Redis state 包含精确当前 `legalVersion`；本次格式不变 | 维持原 v2 reader，v1、flat 与未知未来版本失败关闭；5 分钟 attempt 重新创建；此范围不包含 host/frame bridge 消息 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/external-embed` |
 | Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | current-only Envelope v2，绑定精确当前 `legalVersion` | v1、flat 与未知未来版本失败关闭；旧 attempt 重新创建 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |
 | Auth DPoP grant / access-token JWT claims | current-only payload `schemaVersion: 2`、v2 HKDF key lineage，包含精确当前 `legalVersion` | v1、缺失/旧版协议与声明版本与未知未来版本失败关闭；客户端走 `reauth-required` | `@daoyuan/auth/server/dpop-consumer` |
 | Auth DPoP IndexedDB active state | current-only schema v2；credential grant metadata 包含精确当前 `legalVersion` | v1、损坏与未知未来值改写为新的匿名 v2 generation；不读取旧 credential | `@daoyuan/auth/browser` |

@@ -8,11 +8,12 @@ import {
   type BrowserAuthLoginResult,
   type BrowserAuthSnapshot,
 } from '@daoyuan/auth/browser';
-import type {
-  AuthPromptState,
-  AuthSessionResponse,
-  AuthStatus,
-  ConsumerPolicyId,
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  type AuthPromptState,
+  type AuthSessionResponse,
+  type AuthStatus,
+  type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import {
   createContext,
@@ -60,8 +61,11 @@ export type AuthSettingsDialogRenderProps = AuthLoginDialogRenderProps & {
   onOpenChange(open: boolean): void;
   status: AuthStatus;
   session?: Extract<AuthSessionResponse, { authenticated: true }>;
+  consumerAuthorizations: readonly BrowserConsumerAuthorization[];
   error?: string;
   notice?: string;
+  logoutPending: boolean;
+  logoutFailed: boolean;
   onLogin(): void;
   onLogout(): void;
 };
@@ -121,6 +125,8 @@ export function AuthProvider({
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState<string>();
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const [prompt, setPrompt] = useState<AuthPromptState>({
     open: false,
     reason: 'required',
@@ -188,6 +194,7 @@ export function AuthProvider({
         case 'authenticated':
           promptConsumerPolicyId.current = undefined;
           setSettingsError(undefined);
+          setLogoutFailed(false);
           if (result.intent === 'settings') {
             setSettingsOpen(true);
             return;
@@ -202,6 +209,12 @@ export function AuthProvider({
           return;
         case 'authorized':
           promptConsumerPolicyId.current = undefined;
+          setSettingsError(undefined);
+          setLogoutFailed(false);
+          if (result.intent === 'settings') {
+            setSettingsOpen(true);
+            return;
+          }
           setPrompt((current) => ({
             ...current,
             open: false,
@@ -212,31 +225,15 @@ export function AuthProvider({
           return;
         case 'user-cancelled':
           if (result.intent === 'settings') {
-            setSettingsOpen(false);
-            setSettingsError(undefined);
-            notify?.({
-              message: result.presentation.message,
-              tone: 'info',
-            });
+            setSettingsOpen(true);
+            setSettingsError(result.presentation.message);
             return;
           }
           showPrompt('required', result.presentation.message);
           return;
         case 'failure':
-          if (
-            result.intent === 'settings'
-            && result.failure.kind === 'terminal'
-            && result.failure.stage === 'oauth-callback'
-          ) {
-            setSettingsOpen(false);
-            setSettingsError(undefined);
-            notify?.({
-              message: result.presentation.message,
-              tone: 'error',
-            });
-            return;
-          }
           if (result.intent === 'settings') {
+            setSettingsOpen(true);
             setSettingsError(result.presentation.message);
             return;
           }
@@ -272,6 +269,17 @@ export function AuthProvider({
     return () => facade.stop();
   }, [facade]);
 
+  useEffect(() => {
+    if (!settingsOpen) return;
+    let active = true;
+    void facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID).then((result) => {
+      if (active && result.kind === 'failure') {
+        setSettingsError((current) => current ?? result.presentation.message);
+      }
+    });
+    return () => { active = false; };
+  }, [facade, settingsOpen]);
+
   const dismissPrompt = useCallback(() => {
     facade.cancelLogin();
     promptConsumerPolicyId.current = undefined;
@@ -284,6 +292,7 @@ export function AuthProvider({
   }, [facade]);
 
   const requireSession = useCallback(async (): Promise<boolean> => {
+    promptConsumerPolicyId.current = undefined;
     if (facade.getSnapshot().session) return true;
     const outcome = await facade.requireSession();
     if (outcome.kind === 'authenticated') return true;
@@ -329,14 +338,14 @@ export function AuthProvider({
     if (isEmbed) return;
     dismissPrompt();
     setSettingsOpen(true);
-    setSettingsError(undefined);
-    void facade.loadSession();
-  }, [dismissPrompt, facade, isEmbed]);
+    if (!logoutFailed) setSettingsError(undefined);
+  }, [dismissPrompt, isEmbed, logoutFailed]);
 
   const startDiscordLogin = useCallback((
     intent: 'settings' | 'prompt',
   ) => {
     setSettingsError(undefined);
+    setLogoutFailed(false);
     setPrompt((current) => ({
       ...current,
       error: undefined,
@@ -344,19 +353,18 @@ export function AuthProvider({
     }));
     const consumerPolicyId = intent === 'prompt'
       ? promptConsumerPolicyId.current
-      : undefined;
-    if (consumerPolicyId) {
-      facade.startConsumerLogin(consumerPolicyId);
-      return;
-    }
-    facade.startLogin(intent);
+      : WIKI_APPLAUSE_CONSUMER_POLICY_ID;
+    facade.startLogin(intent, consumerPolicyId ? { consumerPolicyId } : undefined);
   }, [facade]);
 
   const logout = useCallback(async (): Promise<boolean> => {
     setSettingsError(undefined);
+    setLogoutPending(true);
     const result = await facade.logout();
+    setLogoutPending(false);
+    setLogoutFailed(result.kind === 'failure');
     if (result.kind === 'failure') {
-      setSettingsError('退出失败，请稍后重试');
+      setSettingsError(result.presentation.message);
       return false;
     }
     return true;
@@ -414,6 +422,9 @@ export function AuthProvider({
               ...loginFlow,
               notice: snapshot.flow.notice,
               status,
+              consumerAuthorizations: snapshot.consumerAuthorizations,
+              logoutPending,
+              logoutFailed,
               ...(session ? { session } : {}),
               ...(settingsError ? { error: settingsError } : {}),
               onLogin: () => startDiscordLogin('settings'),
