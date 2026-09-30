@@ -1,6 +1,6 @@
 ---
 feature: workshop-consented-error-reporting
-status: delivered
+status: in-progress
 updated: 2026-09-30
 branch: codex/workshop-consented-sentry
 commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..e42883ad08d1f0930a8cba5b6ec886840e414a22
@@ -110,6 +110,18 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
   过滤器测试保留必要的安全边界，缩减重复完整预期对象。
 - 不为测试增加生产 API、通用测试框架或新的运行时契约；保留全部现存行为与安全不变量。
 
+### [S2.6] 清理无行为价值的测试断言
+
+- 构建测试使用真实构建产物及 bundler 依赖图验证可选 SDK 的发布闭包，移除测试自己写入
+  字符串再读回的断言、固定构建次数和内部构建配置编排。保留已发布 Manifest v1-v5
+  字节兼容、缺失资产阻止发布、发布与读取使用同一资产等真实边界。
+- 浏览器上报入口用真实 SDK 验证部署开关、用户选择、延迟加载、失败后重试和异常发送；
+  不再分别以 mocked bootstrap 调用次数和 SDK 配置验证同一行为。
+- 存储与设置测试验证重新读取选择、可见开关和失败状态；移除 JSON 字符串排版、完整文案
+  和 listener mock 次数断言。隐私测试保留允许的异常数据与禁止的内容，缩减重复预期对象。
+- 已发布 wire/storage 字节、安全分类、实际发送目的地与可访问性名称可以是固定夹具；
+  每条保留的断言须对应可说明的行为回归，不以测试数量或删除行数作为验收标准。
+
 ## [S3] Out of Scope
 
 - 不主动读取或附加完整角色卡、世界书、Regex、快照、安装计划、协议消息或任意错误对象属性；
@@ -120,6 +132,7 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [x] T6: 统一 Tavern SDK 测试夹具 — acceptance: reporter 与 host 共用真实 SDK 的内存 transport，原始异常、隐私、撤销、故障隔离与独立 bundle 行为均由发送结果证明 (covers: S2.5)
-- [x] T7: 收敛 Workshop 上报测试 — acceptance: 真实全局异常证明初始化与同意行为，过滤测试覆盖安全边界且没有重复完整预期对象 (covers: S2.5)
-- [x] T8: 验证并独立审查 — acceptance: 两个 app 的相关测试、typecheck 和 lint 通过，独立审查确认覆盖未降低、复用与新增复杂度合理 (covers: S2.5; depends: T6, T7)
+- [ ] T9: 清理构建与发布测试 — acceptance: 真实产物证明 SDK 发布闭包，缺失资产与历史 Manifest 兼容保留，没有自写自验或内部构建次数断言 (covers: S2.6)
+- [ ] T10: 合并浏览器上报入口验证 — acceptance: 真实 SDK 验证开关、加载撤销和重试，删除重复 bootstrap 替身及初始化编排断言 (covers: S2.6)
+- [ ] T11: 清理存储、设置与隐私断言 — acceptance: 选择持久化、通知产生的状态、可见失败和隐私边界可观察，不依赖 JSON 排版、整段文案或内部状态名称 (covers: S2.6)
+- [ ] T12: 验证并独立审查 — acceptance: 必要检查通过，审查逐项说明保留的行为与安全边界，且没有用新测试框架替换原有复杂度 (covers: S2.6; depends: T9, T10, T11)
