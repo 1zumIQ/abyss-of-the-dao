@@ -13,12 +13,22 @@ import {
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import { Button } from '@daoyuan/ui/button';
+import { ShieldAlert } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
+
+import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
+import {
+  readWorkshopErrorReportingPreference,
+  subscribeWorkshopErrorReportingPreference,
+  writeWorkshopErrorReportingPreference,
+} from '@/platform/observability/client/error-reporting-preference';
+import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 
 import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
 import {
@@ -35,6 +45,72 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   onConsumerAuthorized?(): void;
   onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
 }>;
+
+function WorkshopErrorReportingSettings() {
+  const descriptionId = useId();
+  const [preference, setPreference] = useState(() => ({
+    enabled: false,
+    storageAvailable: true,
+  }));
+  const reportingAvailable = readWorkshopBrowserSentryDsn(
+    process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+    process.env.NEXT_PUBLIC_SENTRY_DSN,
+  ) !== null;
+
+  useEffect(() => {
+    const refresh = () => setPreference(readWorkshopErrorReportingPreference());
+    refresh();
+    return subscribeWorkshopErrorReportingPreference(refresh);
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <h2 className="text-xl font-semibold">错误报告</h2>
+        <p id={descriptionId} className="text-sm text-muted-foreground">
+          默认关闭。开启后，道渊会自动尝试接收错误的名称、文字、发生位置和关联原因。这些信息可能包含你在酒馆中的角色、世界书或正则规则等私人内容。关闭后不再发送新的错误报告。
+        </p>
+        <p className="text-sm text-muted-foreground">
+          此选择只影响你正在使用的这个浏览器中的工坊页面和嵌入页面。换设备或在别的酒馆里使用，需要重新选择。网站自身的运行问题仍可能由道渊记录。
+        </p>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="font-medium">自动发送错误报告</span>
+        <Button
+          type="button"
+          variant="outline"
+          role="switch"
+          aria-label="自动发送错误报告"
+          aria-describedby={descriptionId}
+          aria-checked={preference.enabled}
+          disabled={!reportingAvailable && !preference.enabled}
+          onClick={() => {
+            const enabled = !preference.enabled;
+            if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
+              loadWorkshopBrowserObservability(
+                process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+                process.env.NEXT_PUBLIC_SENTRY_DSN,
+              );
+            }
+            setPreference(readWorkshopErrorReportingPreference());
+          }}
+        >
+          {preference.enabled ? '已开启' : '已关闭'}
+        </Button>
+      </div>
+      {!reportingAvailable ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          当前无法发送错误报告。你仍可在浏览器中查看错误信息。
+        </p>
+      ) : null}
+      {!preference.storageAvailable ? (
+        <p role="alert" className="text-sm text-destructive">
+          无法保存你的选择。这个页面已暂停发送错误报告；再次打开前请重试确认。
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export function WorkshopAccountSettingsDialog({
   open,
@@ -143,6 +219,12 @@ export function WorkshopAccountSettingsDialog({
 
   return (
     <AccountSettingsDialog
+      sections={[{
+        id: 'error-reporting',
+        label: '错误报告',
+        icon: <ShieldAlert aria-hidden="true" />,
+        content: <WorkshopErrorReportingSettings />,
+      }]}
       classNames={WORKSHOP_MODAL_CHROME_CLASSES}
       open={open}
       onOpenChange={(nextOpen) => {

@@ -99,6 +99,10 @@ V2 在不改变 V1 Registry、ReleaseDocument、resolver 与 `actual` /
   hash、`SourceBinding` 实际定位值和本地安装登记均是用户私有数据。
 - 上述数据不得进入 Workshop/Wiki HTTP 请求、Neon、Redis、Blob、Runtime
   Cache、日志、分析或遥测。
+- 唯一由用户主动控制的例外是工坊设置中的错误报告：默认关闭；用户开启后，异常自身的
+  名称、错误文字、堆栈和原因链可以发送至错误报告服务。这些异常文字可能含有本地角色、
+  世界书或 Regex 内容，因此设置必须直白告知，关闭后不得发送新的报告。报告不主动附加
+  快照、安装计划、协议消息或完整宿主数据；Tavern 与 Workshop 的业务消息仍只传安全诊断。
 - Workshop 可以匿名获取相同的 RegistrySnapshot、Index、ReleaseDocument
   和正式图片；`.dymod` 按 Patch 1 只允许登录后从 private Blob 的短期签名
   URL 获取。不得把本地快照作为获取公开资源或 artifact 授权的请求参数。

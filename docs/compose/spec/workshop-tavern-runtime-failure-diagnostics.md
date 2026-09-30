@@ -10,6 +10,9 @@ commits:
 
 # Workshop Tavern Runtime Failure Diagnostics
 
+> 本规格记录 2026-08-23 交付时的默认隐私边界；后续用户主动开启错误报告的例外由
+> [workshop-consented-error-reporting.md](./workshop-consented-error-reporting.md) 规定。
+
 ## Report
 
 ### Implementation

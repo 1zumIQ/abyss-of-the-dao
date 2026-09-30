@@ -3558,11 +3558,18 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/observability/client',
     entryFile: 'apps/workshop/src/platform/observability/client/index.ts',
     importPath: '@/platform/observability/client',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/platform/observability/client/loader.ts',
-      importPath: '@/platform/observability/client/loader',
-    }],
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/client/loader.ts',
+        importPath: '@/platform/observability/client/loader',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/observability/client/error-reporting-preference.ts',
+        importPath: '@/platform/observability/client/error-reporting-preference',
+      },
+    ],
     runtimeKind: 'client',
   },
   {

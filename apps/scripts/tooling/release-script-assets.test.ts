@@ -1,11 +1,44 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { releaseScriptAssets } from './release-script-assets';
+import {
+  WORKSHOP_PUBLIC_SENTRY_DSN_ENV,
+  releaseScriptAssets,
+  resolveWorkshopPublicSentryDsn,
+} from './release-script-assets';
 import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './workshop-dymod-public-key-registry';
 
 const registryStub = () => ({
   value: '{}',
   source: 'fixture',
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('Workshop public Sentry DSN release resolution', () => {
+  it('uses the selected channel environment file and rejects invalid or conflicting destinations', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-release-dsn-'));
+    const scripts = path.join(directory, 'scripts.env');
+    const workshop = path.join(directory, 'workshop.env');
+    const dsn = 'https://browser@example.ingest.sentry.io/2';
+    vi.stubEnv(WORKSHOP_PUBLIC_SENTRY_DSN_ENV, '');
+    try {
+      fs.writeFileSync(scripts, 'NEXT_PUBLIC_SENTRY_DSN=\n');
+      fs.writeFileSync(workshop, `NEXT_PUBLIC_SENTRY_DSN=${dsn}\n`);
+      expect(resolveWorkshopPublicSentryDsn('preview', [scripts, workshop]))
+        .toMatchObject({ value: dsn });
+      fs.writeFileSync(scripts, 'NEXT_PUBLIC_SENTRY_DSN=https://browser@example.ingest.sentry.io/3\n');
+      expect(() => resolveWorkshopPublicSentryDsn('preview', [scripts, workshop]))
+        .toThrow('Conflicting NEXT_PUBLIC_SENTRY_DSN');
+      fs.writeFileSync(scripts, 'NEXT_PUBLIC_SENTRY_DSN=http://browser@example.ingest.sentry.io/2\n');
+      expect(() => resolveWorkshopPublicSentryDsn('preview', [scripts, workshop]))
+        .toThrow('Invalid NEXT_PUBLIC_SENTRY_DSN');
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('releaseScriptAssets', () => {
@@ -31,6 +64,7 @@ describe('releaseScriptAssets', () => {
       ],
       runPnpm,
       readWorkshopDymodPublicKeyRegistry: registryStub,
+      readWorkshopPublicSentryDsn: () => undefined,
       getGitSha: async () => 'a1b2c3d4e5f6',
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: (message) => logs.push(message),
@@ -103,6 +137,7 @@ describe('releaseScriptAssets', () => {
         calls.push(args);
       },
       readWorkshopDymodPublicKeyRegistry: registryStub,
+      readWorkshopPublicSentryDsn: () => undefined,
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: () => undefined,
     });
@@ -138,6 +173,7 @@ describe('releaseScriptAssets', () => {
         calls.push(args);
       },
       readWorkshopDymodPublicKeyRegistry: registryStub,
+      readWorkshopPublicSentryDsn: () => undefined,
       getGitSha: async () => 'a1b2c3d4e5f6',
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: () => undefined,
@@ -174,6 +210,7 @@ describe('releaseScriptAssets', () => {
       getGitStatus,
       getGitSha: async () => 'a1b2c3d4e5f6',
       readWorkshopDymodPublicKeyRegistry: registryStub,
+      readWorkshopPublicSentryDsn: () => undefined,
       runPnpm: async (args) => {
         calls.push(args);
       },
@@ -222,6 +259,10 @@ describe('releaseScriptAssets', () => {
         value: 'trust-root',
         source: 'apps/scripts/.env.preview.local',
       }),
+      readWorkshopPublicSentryDsn: () => ({
+        value: 'https://browser@example.ingest.sentry.io/2',
+        source: 'apps/workshop/.env.cloudflare.preview',
+      }),
       runPnpm: async (args, env) => {
         calls.push([args, env]);
       },
@@ -233,6 +274,7 @@ describe('releaseScriptAssets', () => {
     expect(calls[0][1]).toBeUndefined();
     expect(calls[1][1]).toEqual({
       [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: 'trust-root',
+      [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: 'https://browser@example.ingest.sentry.io/2',
     });
     expect(calls[2][1]).toBeUndefined();
     expect(logs.join('\n')).toContain('trust root: apps/scripts/.env.preview.local');

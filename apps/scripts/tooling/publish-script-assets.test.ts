@@ -93,6 +93,32 @@ function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
   return root;
 }
 
+function makeWorkshopV6PackageRoot(): string {
+  const root = makePackageRoot();
+  const packageRoot = path.join(root, 'public', 'scripts', 'prod', 'latest');
+  const legacy = legacyScriptReleaseManifestV1();
+  const workshopFiles = {
+    workshop: 'daoyuan-workshop.js',
+    workshopMin: 'daoyuan-workshop.min.js',
+    workshopController: 'daoyuan-workshop-controller.js',
+    workshopControllerMin: 'daoyuan-workshop-controller.min.js',
+    workshopSentry: 'daoyuan-workshop-sentry.js',
+  } as const;
+  for (const name of Object.values(workshopFiles)) {
+    fs.writeFileSync(path.join(packageRoot, name), `fixture ${name}`);
+  }
+  fs.writeFileSync(path.join(packageRoot, 'manifest.json'), JSON.stringify({
+    schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+    data: {
+      ...legacy,
+      schemaVersion: undefined,
+      cache: { latest: LATEST_CACHE_CONTROL, release: RELEASE_CACHE_CONTROL },
+      files: { ...legacy.files, ...workshopFiles },
+    },
+  }));
+  return root;
+}
+
 function makePackageRootWithLocalhostTermIndex(channel: 'prod' | 'preview' = 'prod'): string {
   const root = makePackageRoot(channel);
   const packageRoot = path.join(root, 'public', 'scripts', channel, 'latest');
@@ -163,6 +189,44 @@ describe('parsePublishScriptArgs', () => {
 });
 
 describe('publishScriptAssets', () => {
+  it('publishes and verifies the lazy Sentry module with its controllers', async () => {
+    const outputRoot = makeWorkshopV6PackageRoot();
+    const uploads: string[] = [];
+    const verify = vi.fn(async () => undefined);
+    try {
+      await publishScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        getGitStatus: async () => '',
+        uploadObject: async ({ key }) => { uploads.push(key); },
+        objectExists: async (key) => uploads.includes(key),
+        purgeLatestPrefix: async () => undefined,
+        verifyLatestPackage: verify,
+      });
+      const name = 'daoyuan-workshop-sentry.js';
+      expect(uploads).toContain(`scripts/prod/releases/20260707153022-a1b2c3d/${name}`);
+      expect(uploads).toContain(`scripts/prod/latest/${name}`);
+      expect(verify).toHaveBeenCalledWith(expect.objectContaining({
+        files: expect.arrayContaining([expect.objectContaining({ relativePath: name })]),
+      }));
+
+      fs.rmSync(path.join(outputRoot, 'public', 'scripts', 'prod', 'latest',
+        'daoyuan-workshop-sentry.js'));
+      const uploadMissing = vi.fn(async () => undefined);
+      await expect(publishScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        getGitStatus: async () => '',
+        uploadObject: uploadMissing,
+      })).rejects.toThrow();
+      expect(uploadMissing).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
   it('uploads a complete release package before updating channel latest and purging latest', async () => {
     const outputRoot = makePackageRoot();
     const uploads: Array<{ key: string; cacheControl: string; contentType: string; bytes: string }> = [];
