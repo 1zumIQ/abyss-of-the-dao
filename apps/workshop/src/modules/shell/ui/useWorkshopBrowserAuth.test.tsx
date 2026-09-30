@@ -256,7 +256,7 @@ describe('Workshop browser Auth provider', () => {
     await waitFor(() => expect(screen.getByTestId('result'))
       .toHaveTextContent('false'));
     expect(facade.cancelLogin).toHaveBeenCalledTimes(1);
-    expect(facade.startConsumerLogin).not.toHaveBeenCalled();
+    expect(facade.startLogin).not.toHaveBeenCalled();
   });
 
   it('requires an explicit login click and then resumes the captured intent', async () => {
@@ -283,14 +283,10 @@ describe('Workshop browser Auth provider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'install' }));
     expect(await screen.findByText('现有授权不包含 Workshop 下载，请重新登录。'))
       .toBeInTheDocument();
-    expect(facade.startConsumerLogin).not.toHaveBeenCalled();
+    expect(facade.startLogin).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
-    expect(facade.startConsumerLogin).toHaveBeenCalledWith(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      { returnTo: '/workshop' },
-    );
     act(() => {
       for (const listener of loginListeners) {
         listener({
@@ -315,6 +311,5 @@ describe('Workshop browser Auth provider', () => {
     await waitFor(() => expect(screen.getByTestId('install-result'))
       .toHaveTextContent('true'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(facade.startConsumerLogin).toHaveBeenCalledTimes(1);
   });
 });

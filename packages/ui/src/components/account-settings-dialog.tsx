@@ -57,6 +57,7 @@ type AccountSettingsDialogCommonProps = Readonly<{
   providerLabel: string;
   loading: boolean;
   account?: AccountSettingsIdentity;
+  connected?: boolean;
   accountSupplement?: ReactNode;
   disconnectedDescription: ReactNode;
   privacyDescription: ReactNode;
@@ -220,6 +221,7 @@ export function AccountSettingsDialog({
   providerLabel,
   loading,
   account,
+  connected = false,
   accountSupplement,
   disconnectedDescription,
   privacyDescription,
@@ -248,6 +250,7 @@ export function AccountSettingsDialog({
   const [activeSectionId, setActiveSectionId] = useState('account');
   const activeSection = sections?.find((section) => section.id === activeSectionId);
   const hasNavigableSections = Boolean(sections?.length);
+  const isConnected = Boolean(account) || connected;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -309,7 +312,7 @@ export function AccountSettingsDialog({
                   <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
                   <div className="c-settings-dialog__section-title-row">
                     <h2 id={accountTitleId}>{providerLabel} 账户</h2>
-                    {account ? (
+                    {isConnected ? (
                       <span className="c-settings-account__status">
                         <CircleCheck aria-hidden="true" />
                         {connectedLabel}
@@ -323,14 +326,25 @@ export function AccountSettingsDialog({
                   <LoaderCircle aria-hidden="true" />
                   {loadingLabel}
                 </div>
-              ) : account ? (
+              ) : isConnected ? (
                 <div className="c-settings-account">
                   <div className="c-settings-account__identity">
-                    <AccountSettingsAvatar key={account.identityKey} account={account} />
-                    <div>
-                      <strong>{account.displayName}</strong>
-                      <span>{account.secondaryLabel}</span>
-                    </div>
+                    {account ? (
+                      <>
+                        <AccountSettingsAvatar key={account.identityKey} account={account} />
+                        <div>
+                          <strong>{account.displayName}</strong>
+                          <span>{account.secondaryLabel}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <span className="c-settings-account__avatar-frame" aria-hidden="true">
+                          <UserRound />
+                        </span>
+                        <strong>{providerLabel} 已连接</strong>
+                      </>
+                    )}
                   </div>
                   {accountSupplement}
                   <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>

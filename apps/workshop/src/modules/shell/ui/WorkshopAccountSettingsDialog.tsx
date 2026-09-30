@@ -13,7 +13,7 @@ import {
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import { Button } from '@daoyuan/ui/button';
-import { CircleCheck, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -126,6 +126,13 @@ export function WorkshopAccountSettingsDialog({
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
+  const loginPolicyId = consumerPolicyId ?? WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID;
+  const consumerCompleted = useRef(false);
+  const completeConsumer = useCallback(() => {
+    if (!consumerPolicyId || consumerCompleted.current) return;
+    consumerCompleted.current = true;
+    onConsumerAuthorized?.();
+  }, [consumerPolicyId, onConsumerAuthorized]);
   const loginGeneration = useRef<number | undefined>(undefined);
   const cancelOwnLogin = useCallback(() => {
     if (loginGeneration.current === facade.getSnapshot().flow.generation) {
@@ -140,13 +147,13 @@ export function WorkshopAccountSettingsDialog({
         case 'authenticated':
           setError(undefined);
           setLogoutFailed(false);
-          if (consumerPolicyId) onConsumerAuthorized?.();
+          completeConsumer();
           return;
         case 'authorized':
-          if (result.authorization.consumerPolicyId !== consumerPolicyId) return;
+          if (result.authorization.consumerPolicyId !== loginPolicyId) return;
           setError(undefined);
           setLogoutFailed(false);
-          onConsumerAuthorized?.();
+          completeConsumer();
           return;
         case 'failure':
           setError(result.presentation.message);
@@ -159,9 +166,9 @@ export function WorkshopAccountSettingsDialog({
       }
     });
   }, [
-    consumerPolicyId,
+    completeConsumer,
     facade,
-    onConsumerAuthorized,
+    loginPolicyId,
   ]);
 
   useEffect(() => {
@@ -171,10 +178,11 @@ export function WorkshopAccountSettingsDialog({
         active = false;
       };
     }
-    void facade.loadSession().then((result) => {
+    consumerCompleted.current = false;
+    void facade.requireConsumer(loginPolicyId).then((result) => {
       if (!active) return;
-      if (result.kind === 'authenticated') {
-        if (consumerPolicyId) onConsumerAuthorized?.();
+      if (result.kind === 'authorized') {
+        completeConsumer();
         return;
       }
       if (result.kind === 'failure') {
@@ -185,9 +193,9 @@ export function WorkshopAccountSettingsDialog({
       active = false;
     };
   }, [
-    consumerPolicyId,
+    completeConsumer,
     facade,
-    onConsumerAuthorized,
+    loginPolicyId,
     open,
   ]);
 
@@ -235,30 +243,15 @@ export function WorkshopAccountSettingsDialog({
         displayName: session.profile.displayName,
         secondaryLabel: `@${session.profile.username}`,
       } : undefined}
-      disconnectedDescription={hasDownloadAuthorization ? (
-        <span className="flex flex-col gap-4">
-          <span className="flex flex-col items-start gap-3 rounded-xl border border-[var(--success)] bg-[var(--success-soft)] p-4 text-foreground">
-            <span role="status" className="flex items-start gap-3">
-              <CircleCheck aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-[var(--success)]" />
-              <span className="flex flex-col gap-1">
-                <strong className="text-base font-semibold">已授权 Workshop 下载</strong>
-                <span className="text-sm">仅用于下载并应用内容。</span>
-              </span>
-            </span>
-            <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>
-              {logoutPending ? '正在退出授权' : '退出授权'}
-            </Button>
-          </span>
-          <span>登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。</span>
-        </span>
-      ) : consumerPolicyId
+      connected={hasDownloadAuthorization}
+      disconnectedDescription={consumerPolicyId
         ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
-        : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
+        : '登录 Discord 后即可下载并应用 Workshop 内容。创建 MOD、编辑草稿时会继续验证登录。'}
       privacyDescription={`${DAOYUAN_DISCORD_LOGIN_DISCLOSURE} 发布作品后，Discord 昵称和头像会公开展示；头像由 Discord CDN 提供，地址包含你的 Discord 用户 ID。`}
       error={error}
-      errorAction={logoutFailed ? (
+      errorAction={logoutFailed && !session && !hasDownloadAuthorization ? (
         <Button type="button" variant="outline" disabled={logoutPending} onClick={() => { void logout(); }}>
-          {session ? '重试退出登录' : '重试退出授权'}
+          重试退出登录
         </Button>
       ) : undefined}
       notice={snapshot.flow.notice}
@@ -270,16 +263,14 @@ export function WorkshopAccountSettingsDialog({
         onContinue: () => facade.continueLogin(),
       } : undefined}
       logoutPending={logoutPending}
+      logoutLabel={logoutFailed ? '重试退出登录' : undefined}
       onLogin={() => {
         setError(undefined);
         setLogoutFailed(false);
-        if (consumerPolicyId) {
-          facade.startConsumerLogin(consumerPolicyId, {
-            returnTo: safeReturnTo,
-          });
-        } else {
-          facade.startLogin('settings', { returnTo: safeReturnTo });
-        }
+        facade.startLogin(consumerPolicyId ? 'prompt' : 'settings', {
+          returnTo: safeReturnTo,
+          consumerPolicyId: loginPolicyId,
+        });
         loginGeneration.current = facade.getSnapshot().flow.generation;
       }}
       onLogout={() => {

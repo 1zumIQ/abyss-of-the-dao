@@ -8,12 +8,14 @@ import {
   decodeExternalAuthAttemptCreateResponse,
   decodeExternalAuthAttemptResultRequest,
   decodeExternalAuthAttemptResultResponse,
+  decodeExternalAuthCapabilityRequest,
   decodeExternalAuthHostCapability,
   decodeExternalAuthOpenRequest,
   encodeExternalAuthAttemptCreateRequest,
   encodeExternalAuthAttemptCreateResponse,
   encodeExternalAuthAttemptResultRequest,
   encodeExternalAuthAttemptResultResponse,
+  encodeExternalAuthCapabilityRequest,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
   isExternalAuthEmbedReturnTo,
@@ -87,6 +89,43 @@ describe('external embed Auth HTTP contracts', () => {
 });
 
 describe('external embed Auth bridge contracts', () => {
+  it('round-trips a capability request without a bridge ID or credential', () => {
+    const request = encodeExternalAuthCapabilityRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'request-external-auth-capability',
+    });
+
+    expect(request).toEqual({
+      schemaVersion: 2,
+      data: {
+        source: 'daoyuan-auth-frame',
+        type: 'request-external-auth-capability',
+      },
+    });
+    expect(decodeExternalAuthCapabilityRequest(request)).toEqual(request.data);
+    expect(decodeExternalAuthHostCapability(request)).toBeNull();
+    expect(decodeExternalAuthOpenRequest(request)).toBeNull();
+    expect(decodeExternalAuthCapabilityRequest({
+      ...request,
+      extra: true,
+      data: { ...request.data, extra: true },
+    })).toEqual(request.data);
+  });
+
+  it.each([
+    null,
+    '{broken',
+    { source: EXTERNAL_AUTH_FRAME_SOURCE, type: 'request-external-auth-capability' },
+    { schemaVersion: 1, data: { source: EXTERNAL_AUTH_FRAME_SOURCE, type: 'request-external-auth-capability' } },
+    { schemaVersion: 3, data: { source: EXTERNAL_AUTH_FRAME_SOURCE, type: 'request-external-auth-capability' } },
+    { schemaVersion: 2, data: { type: 'request-external-auth-capability' } },
+    { schemaVersion: 2, data: { source: EXTERNAL_AUTH_FRAME_SOURCE } },
+    { schemaVersion: 2, data: { source: EXTERNAL_AUTH_HOST_SOURCE, type: 'request-external-auth-capability' } },
+    { schemaVersion: 2, data: { source: EXTERNAL_AUTH_FRAME_SOURCE, type: 1 } },
+  ])('rejects malformed or unsupported capability request %j', (value) => {
+    expect(decodeExternalAuthCapabilityRequest(value)).toBeNull();
+  });
+
   it('round-trips capability and open messages without secrets', () => {
     const capability = encodeExternalAuthHostCapability({
       source: EXTERNAL_AUTH_HOST_SOURCE,
@@ -125,7 +164,7 @@ describe('external embed Auth bridge contracts', () => {
 
 describe('frozen external embed Auth v2 bytes', () => {
   it('pins the shipped attempt HTTP bytes', () => {
-    // All six external-auth envelopes have shipped only schemaVersion 2;
+    // The six original external-auth envelopes shipped only schemaVersion 2;
     // freezing them keeps additive fields from rejecting served bytes.
     expect(decodeFrozenBytes(
       { decode: decodeExternalAuthAttemptCreateRequest },

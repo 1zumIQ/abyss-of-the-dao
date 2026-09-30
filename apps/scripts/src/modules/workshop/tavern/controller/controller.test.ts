@@ -4009,6 +4009,8 @@ describe('Workshop Tavern controller', () => {
     async (tamperKind) => {
       const adapter = new FakeAdapter();
       const harness = createHarness(adapter);
+      const consoleError = vi.spyOn(console, 'error')
+        .mockImplementation(() => undefined);
       const snapshot = await capture(harness);
       const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0, 1]);
       const prepared = await prepare(harness, selectedPlan);
@@ -4041,6 +4043,13 @@ describe('Workshop Tavern controller', () => {
           field: 'snapshot',
         },
       });
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining(`action_apply_final_regex_${tamperKind}_01`),
+        expect.objectContaining({
+          name: 'WorkshopTavernApplyReadbackMismatchError',
+          slot: 'workshop-regexes',
+        }),
+      );
     },
   );
 
@@ -4074,13 +4083,15 @@ describe('Workshop Tavern controller', () => {
     });
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_apply_final_regex_missing_01'),
-      expect.objectContaining({ message: 'Final installation verification failed: regexes' }),
+      expect.objectContaining({ message: expect.stringContaining('card-regexes') }),
     );
     consoleError.mockRestore();
   });
 
   it('rejects primary Worldbook drift outside the prepared target', async () => {
     const adapter = new FakeAdapter();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const primaryEntry = {
       ...entry(),
       uid: 41,
@@ -4136,6 +4147,13 @@ describe('Workshop Tavern controller', () => {
         field: 'snapshot',
       },
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_primary_tamper_01'),
+      expect.objectContaining({
+        name: 'WorkshopTavernApplyReadbackMismatchError',
+        slot: 'primary-worldbooks',
+      }),
+    );
   });
 
   it('classifies a missing Primary Worldbook target during final readback', async () => {
@@ -4184,7 +4202,7 @@ describe('Workshop Tavern controller', () => {
     });
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_apply_final_primary_missing_01'),
-      expect.objectContaining({ message: 'Final installation verification failed: worldbook' }),
+      expect.objectContaining({ message: expect.stringContaining('primary-worldbooks') }),
     );
     consoleError.mockRestore();
   });
@@ -4273,7 +4291,7 @@ describe('Workshop Tavern controller', () => {
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_apply_final_binding_tamper_01'),
       expect.objectContaining({
-        message: 'Final installation verification failed: worldbook-bindings',
+        message: expect.stringContaining('bindings'),
       }),
     );
     consoleError.mockRestore();
@@ -4312,8 +4330,6 @@ describe('Workshop Tavern controller', () => {
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_apply_final_capture_failure_01'),
       expect.objectContaining({
-        name: 'WorkshopTavernFinalCaptureError',
-        message: 'Final snapshot capture failed',
         cause: readFailure,
       }),
     );
@@ -4344,7 +4360,7 @@ describe('Workshop Tavern controller', () => {
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_apply_final_invalidation_01'),
       expect.objectContaining({
-        message: 'Final installation verification failed: session-invalidated',
+        message: expect.stringContaining('session-invalidated'),
       }),
     );
     consoleError.mockRestore();

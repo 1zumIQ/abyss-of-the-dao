@@ -1,5 +1,6 @@
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
+  decodeExternalAuthCapabilityRequest,
   decodeExternalAuthOpenRequest,
   dpopAttemptIdSchema,
   encodeExternalAuthHostCapability,
@@ -129,8 +130,22 @@ export function createExternalAuthHostBridge({
     type: 'workshop-recovery-capability',
     bridgeId,
   });
+  let disposed = false;
+  const postCapability = () => {
+    if (disposed) return;
+    try {
+      frameWindow.postMessage(capability, normalizedOrigin);
+      frameWindow.postMessage(recoveryCapability, normalizedOrigin);
+    } catch {
+      // A detached or replaced frame can disappear between ready and announce.
+    }
+  };
   const onMessage = (event: MessageEvent<unknown>) => {
-    if (event.source !== frameWindow || event.origin !== normalizedOrigin) return;
+    if (disposed || event.source !== frameWindow || event.origin !== normalizedOrigin) return;
+    if (decodeExternalAuthCapabilityRequest(event.data)) {
+      postCapability();
+      return;
+    }
     const recovery = workshopAuthRecoveryCodec.safeDecode(event.data);
     if (recovery.success && recovery.data.data.type === 'open-workshop') {
       const request = recovery.data.data;
@@ -154,23 +169,15 @@ export function createExternalAuthHostBridge({
       // The frame keeps its bounded attempt and exposes a retryable timeout.
     }
   };
-  surfaceWindow.addEventListener('message', onMessage);
-
-  let disposed = false;
   let deferredAnnouncement: number | undefined;
-  const postCapability = () => {
-    if (disposed) return;
-    try {
-      frameWindow.postMessage(capability, normalizedOrigin);
-      frameWindow.postMessage(recoveryCapability, normalizedOrigin);
-    } catch {
-      // A detached or replaced frame can disappear between ready and announce.
-    }
-  };
   return {
     announce() {
+      if (disposed) return;
+      // Discovery can repeat an announced capability, never bypass the owning
+      // widget/controller's ready handshake. Re-adding this listener is idempotent.
+      surfaceWindow.addEventListener('message', onMessage);
       postCapability();
-      if (disposed || deferredAnnouncement !== undefined) return;
+      if (deferredAnnouncement !== undefined) return;
       // Embed children can publish their ready event before a parent AuthProvider
       // effect subscribes. Repeat once in the next task after the mount commit.
       deferredAnnouncement = surfaceWindow.setTimeout(() => {

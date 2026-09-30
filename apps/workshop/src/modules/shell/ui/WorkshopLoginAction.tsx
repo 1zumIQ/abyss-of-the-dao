@@ -118,6 +118,18 @@ export function WorkshopLoginAction({
           {presentation.message}
         </p>
       ) : null}
+      {presentation?.actions.includes('open-top-level-workshop') ? (
+        <a
+          href={safeReturnTo}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => {
+            if (facade.openTopLevelWorkshop(safeReturnTo)) event.preventDefault();
+          }}
+        >
+          在浏览器中继续使用 Workshop
+        </a>
+      ) : null}
     </>
   );
 }

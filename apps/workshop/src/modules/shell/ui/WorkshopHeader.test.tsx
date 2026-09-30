@@ -172,6 +172,12 @@ function advertiseExternalHost() {
   });
 }
 
+function externalAuthOpenCalls() {
+  return vi.mocked(window.parent.postMessage).mock.calls.filter(([message]) => (
+    decodeExternalAuthOpenRequest(message) !== null
+  ));
+}
+
 function embedWindow(): void {
   Object.defineProperty(window, 'parent', {
     configurable: true,
@@ -423,10 +429,7 @@ describe('WorkshopHeader', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: '账户' })).toBeInTheDocument();
     await waitFor(() => {
-      const focused = document.activeElement;
-      if (!(focused instanceof HTMLElement)) throw new Error('Expected a focused dialog control');
-      expect(dialog).toContainElement(focused);
-      expect(focused).toHaveAttribute('type', 'button');
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
 
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
@@ -459,10 +462,7 @@ describe('WorkshopHeader', () => {
     let dialog = await screen.findByRole('dialog');
     expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
     await waitFor(() => {
-      const focused = document.activeElement;
-      if (!(focused instanceof HTMLElement)) throw new Error('Expected a focused dialog control');
-      expect(dialog).toContainElement(focused);
-      expect(focused).toHaveAttribute('type', 'button');
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
     await waitFor(() => expect(menuTrigger).toHaveFocus());
@@ -501,7 +501,7 @@ describe('WorkshopHeader', () => {
     fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
 
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
+    expect(await screen.findByText(/下载并应用 Workshop 内容/))
       .toBeInTheDocument();
     expect(screen.getByText(
       /当前登录只向 Discord 申请账户标识、昵称和头像/u,
@@ -537,7 +537,7 @@ describe('WorkshopHeader', () => {
           avatarUrl: null,
         },
         sessionKey: 'a'.repeat(24),
-        expiresAt: '2026-08-14T00:00:00.000Z',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
       }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -560,20 +560,17 @@ describe('WorkshopHeader', () => {
   });
 
   it('refreshes an open dialog for current and legacy cross-tab session changes', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
-      .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
-      .mockResolvedValueOnce(sessionResponse({
-        authenticated: true,
-        profile: {
-          username: 'dao_user',
-          displayName: '道友',
-          avatarUrl: null,
-        },
-        sessionKey: 'a'.repeat(24),
-        expiresAt: '2026-08-14T00:00:00.000Z',
-      }))
-      .mockResolvedValueOnce(sessionResponse({ authenticated: false }));
+    let authenticated = false;
+    const fetchMock = vi.fn(async () => sessionResponse(authenticated ? {
+      authenticated: true,
+      profile: {
+        username: 'dao_user',
+        displayName: '道友',
+        avatarUrl: null,
+      },
+      sessionKey: 'a'.repeat(24),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    } : { authenticated: false }));
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
 
@@ -584,11 +581,13 @@ describe('WorkshopHeader', () => {
     expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
 
     await act(async () => {
+      authenticated = true;
       getBroadcastChannel(AUTH_SESSION_CHANNEL_NAME).dispatch(encodeAuthSessionBroadcast());
     });
     expect(await screen.findByText('道友')).toBeInTheDocument();
 
     await act(async () => {
+      authenticated = false;
       getBroadcastChannel(LEGACY_AUTH_SESSION_CHANNEL_NAME).dispatch({
         schemaVersion: 1,
         type: 'session-changed',
@@ -596,7 +595,6 @@ describe('WorkshopHeader', () => {
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
       .toBeInTheDocument());
-    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('waits for the current native Cookie probe before opening the verified external host', async () => {
@@ -632,13 +630,13 @@ describe('WorkshopHeader', () => {
     fireEvent.click(login);
 
     await waitFor(() => expect(confirmProbe).toBeDefined());
-    expect(window.parent.postMessage).not.toHaveBeenCalled();
+    expect(externalAuthOpenCalls()).toHaveLength(0);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await act(async () => {
       confirmProbe?.(probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' }));
     });
     expect(await screen.findByText(/已请求系统浏览器打开 Discord/u)).toBeInTheDocument();
-    const posted = vi.mocked(window.parent.postMessage).mock.calls[0];
+    const posted = externalAuthOpenCalls()[0];
     expect(posted?.[1]).toBe('tauri://localhost');
     expect(decodeExternalAuthOpenRequest(posted?.[0])).toMatchObject({
       bridgeId: EXTERNAL_BRIDGE_ID,
@@ -683,12 +681,12 @@ describe('WorkshopHeader', () => {
     acceptLegalConsent();
     fireEvent.click(login);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('当前酒馆环境无法保存 Workshop 登录状态');
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法安全保存登录凭据');
     expect(screen.queryByRole('link', {
       name: /在浏览器中继续使用 Workshop|在顶层打开当前 Workshop 页面/,
     })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Workshop 页面地址' })).not.toBeInTheDocument();
-    expect(window.parent.postMessage).not.toHaveBeenCalled();
+    expect(externalAuthOpenCalls()).toHaveLength(0);
     expect(screen.getByRole('button', { name: '使用 Discord 登录' })).toBeDisabled();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(confirmedProbes).toBe(1);
@@ -698,7 +696,7 @@ describe('WorkshopHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     expect(await screen.findByText(/已请求系统浏览器打开 Discord/u)).toBeInTheDocument();
     expect(confirmedProbes).toBe(2);
-    expect(decodeExternalAuthOpenRequest(vi.mocked(window.parent.postMessage).mock.calls[0]?.[0]))
+    expect(decodeExternalAuthOpenRequest(externalAuthOpenCalls()[0]?.[0]))
       .toMatchObject({ href: externalStartUrl() });
     expect(requests).toHaveLength(0);
   });

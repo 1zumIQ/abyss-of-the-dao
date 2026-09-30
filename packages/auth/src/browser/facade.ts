@@ -96,14 +96,15 @@ type PopupAttempt = {
   storageAccess?: Promise<StorageAccessResult>;
 };
 
-type ExternalAttempt = {
-  kind: 'external';
+type RelayAttempt = {
+  kind: 'relay';
   flow: AuthFlowHandle<BrowserAuthLoginResult>;
   meta: FlowMeta;
   resultAccepted: boolean;
+  authorize?: () => void;
 };
 
-type BrowserAttempt = PopupAttempt | ExternalAttempt;
+type BrowserAttempt = PopupAttempt | RelayAttempt;
 
 type ConsumerRequirement = Readonly<{
   controller: AbortController;
@@ -132,6 +133,8 @@ export type BrowserAuthFacadeOptions = Readonly<{
 
 export type BrowserAuthLoginOptions = Readonly<{
   returnTo?: string;
+  /** Allows the registered consumer when an embedded Cookie cannot return. */
+  consumerPolicyId?: ConsumerPolicyId;
 }>;
 
 export type BrowserAuthFacade = Readonly<{
@@ -579,45 +582,50 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (session.kind === 'failure') return this.#publicConsumerResult(session);
     }
 
-    const persistent = await this.#refreshPersistentDpopState();
-    const interrupted = this.#consumerRequirementInterruption(requirement);
-    if (interrupted) return interrupted;
-    if ('kind' in persistent) {
-      return {
-        kind: 'failure',
-        failure: persistent,
-        presentation: presentAuthFailure(persistent, this.#presentationContext()),
-      };
-    }
-    const authorization = this.#persistentConsumerAuthorization(consumerPolicyId);
-    if (authorization) {
-      return {
-        kind: 'authorized',
-        context: {
-          kind: 'dpop-consumer',
-          transport: 'dpop',
-          authorizationClass: 'consumer',
+    // Missing optional DPoP storage must not block the normal Cookie login
+    // action. Supported storage that fails remains a typed, fail-closed error.
+    if (this.#ports.dpopStorage.isSupported()) {
+      const persistent = await this.#refreshPersistentDpopState();
+      const interrupted = this.#consumerRequirementInterruption(requirement);
+      if (interrupted) return interrupted;
+      if ('kind' in persistent) {
+        return {
+          kind: 'failure',
+          failure: persistent,
+          presentation: presentAuthFailure(persistent, this.#presentationContext()),
+        };
+      }
+      const authorization = this.#persistentConsumerAuthorization(consumerPolicyId);
+      if (authorization) {
+        return {
+          kind: 'authorized',
+          context: {
+            kind: 'dpop-consumer',
+            transport: 'dpop',
+            authorizationClass: 'consumer',
+            consumerPolicyId,
+          },
+          authorization,
+        };
+      }
+      if (persistent.credential && this.#persistentDpopMetadata) {
+        const reason = this.#persistentDpopMetadata.consumerPolicyIds.includes(
           consumerPolicyId,
-        },
-        authorization,
-      };
-    }
-    if (persistent.credential && this.#persistentDpopMetadata) {
-      const reason = this.#persistentDpopMetadata.consumerPolicyIds.includes(
-        consumerPolicyId,
-      )
-        ? 'reauth-required'
-        : 'consumer-not-authorized';
-      const failure: AuthAdapterFailure = {
-        kind: 'terminal',
-        stage: 'grant-exchange',
-        reason,
-      };
-      return {
-        kind: 'failure',
-        failure,
-        presentation: presentAuthFailure(failure, this.#presentationContext()),
-      };
+        )
+          ? 'reauth-required'
+          : 'consumer-not-authorized';
+        const failure: AuthAdapterFailure = {
+          kind: 'terminal',
+          stage: 'grant-exchange',
+          reason,
+        };
+        return {
+          kind: 'failure',
+          failure,
+          presentation: presentAuthFailure(failure, this.#presentationContext()),
+        };
+      }
+
     }
 
     const outcome = observedSession ?? await (requirement
@@ -650,147 +658,72 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     intent: BrowserAuthLoginIntent,
     options: BrowserAuthLoginOptions = {},
   ): void {
+    if (
+      options.consumerPolicyId
+      && this.#attempt?.flow.isActive()
+      && this.#attempt.meta.surface === 'wiki-iframe'
+    ) return;
     this.#invalidateConsumerRequirement();
-    const externalBridge = this.#ports.externalBrowser.currentCapability();
     const configuredSurface = this.#surface;
-    const surface = configuredSurface === 'wiki-iframe' && externalBridge
+    const bridge = this.#isTopLevelSurface(configuredSurface)
+      ? null
+      : this.#ports.externalBrowser.currentCapability();
+    const surface = configuredSurface === 'wiki-iframe' && bridge
       ? 'tauri-wiki-iframe'
       : configuredSurface;
     const returnTo = this.#resolveReturnTo(surface, options.returnTo);
-    if (!returnTo) {
-      const plan: AuthPlan = {
-        kind: 'cookie-session',
-        navigation: 'popup',
-        session: this.#isTopLevelSurface(surface) ? 'primary-cookie' : 'embed-cookie',
-      };
-      const meta: FlowMeta = {
-        intent,
-        plan,
-        protocolSurface: protocolSurfaceFor(surface, intent),
-        returnTo: this.#ports.navigation.currentReturnTo(),
-        surface,
-      };
-      this.#beginFlow(meta, 'authorizing').fail({
-        kind: 'terminal',
-        stage: 'navigation',
-        reason: 'invalid-request',
-      });
-      return;
-    }
-    if (!this.#isTopLevelSurface(surface) && externalBridge) {
-      this.#startExternalSessionLogin(intent, surface, returnTo, externalBridge);
-      return;
-    }
-    const decision = selectAuthPlan({
-      surface,
-      accessClass: 'full-session',
-      capabilities: {
-        embedCookieRoundTrip: 'unknown',
-        dpopKey: 'unavailable',
-        storageAccess: 'unknown',
-        externalBrowser: externalBridge ? 'available' : 'unavailable',
-      },
-      consumerPolicyId: null,
-      preferredTopLevelNavigation: this.#preferredTopLevelNavigation(surface),
-    });
-
-    if (decision.kind !== 'selected') {
-      const plan: AuthPlan = {
-        kind: 'cookie-session',
-        navigation: 'popup',
-        session: surface === 'wiki-top-level' || surface === 'workshop-top-level'
-          ? 'primary-cookie'
-          : 'embed-cookie',
-      };
-      const meta: FlowMeta = {
-        intent,
-        plan,
-        protocolSurface: protocolSurfaceFor(surface, intent),
-        returnTo,
-        surface,
-      };
-      const flow = this.#beginFlow(meta, 'authorizing');
-      flow.fail({
-        kind: 'capability-unavailable',
-        reason: 'verified-host-unsupported',
-      });
-      return;
-    }
-
     const meta: FlowMeta = {
       intent,
-      plan: decision.plan,
+      plan: {
+        kind: 'cookie-session',
+        navigation: bridge ? 'external-browser'
+          : this.#isTopLevelSurface(surface) ? this.#preferredTopLevelNavigation(surface) : 'popup',
+        session: this.#isTopLevelSurface(surface) ? 'primary-cookie' : 'embed-cookie',
+      },
       protocolSurface: protocolSurfaceFor(surface, intent),
-      returnTo,
+      returnTo: returnTo ?? this.#ports.navigation.currentReturnTo(),
       surface,
     };
-    this.#startPopupOrRedirect(meta);
+    const flow = this.#beginFlow(meta, 'probing');
+    if (!returnTo) {
+      flow.fail({ kind: 'terminal', stage: 'navigation', reason: 'invalid-request' });
+      return;
+    }
+    const consumerPolicyId = options.consumerPolicyId ?? null;
+    if (this.#isTopLevelSurface(surface) || (!bridge && !consumerPolicyId)) {
+      this.#startCookieNavigation(flow, meta);
+      return;
+    }
+    const attempt: RelayAttempt = { kind: 'relay', flow, meta, resultAccepted: false };
+    this.#attempt = attempt;
+    if (bridge) {
+      void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, bridge);
+      return;
+    }
+    flow.setDeadline(this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS, {
+      kind: 'retryable', stage: 'navigation', reason: 'deadline-exceeded',
+    });
+    // Request on the login gesture. A granted WebKit gesture must navigate in
+    // the native fulfillment callback, before any session/probe network work.
+    void this.#ports.storageAccess.request((storage) => {
+      if (!flow.isActive()) return;
+      if (storage.granted) {
+        this.#startCookieNavigation(flow, meta, storage);
+      } else {
+        void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null);
+      }
+    }).catch(() => {
+      if (flow.isActive()) flow.fail({
+        kind: 'terminal', stage: 'capability-probe', reason: 'storage-unavailable',
+      });
+    });
   }
 
   startConsumerLogin(
     consumerPolicyId: ConsumerPolicyId,
     options: BrowserAuthLoginOptions = {},
   ): void {
-    if (
-      this.#attempt?.flow.isActive()
-      && this.#attempt.meta.surface === 'wiki-iframe'
-    ) return;
-    const externalBridge = this.#ports.externalBrowser.currentCapability();
-    const configuredSurface = this.#surface;
-    const surface = configuredSurface === 'wiki-iframe' && externalBridge
-      ? 'tauri-wiki-iframe'
-      : configuredSurface;
-    const returnTo = this.#resolveReturnTo(surface, options.returnTo);
-    const preferredTopLevelNavigation = this.#preferredTopLevelNavigation(surface);
-    const initialPlan: AuthPlan = {
-      kind: 'cookie-session',
-      navigation: externalBridge
-        ? 'external-browser'
-        : this.#isTopLevelSurface(surface)
-          ? preferredTopLevelNavigation
-          : 'popup',
-      session: this.#isTopLevelSurface(surface) ? 'primary-cookie' : 'embed-cookie',
-    };
-    const initialMeta: FlowMeta = {
-      intent: 'prompt',
-      plan: initialPlan,
-      protocolSurface: protocolSurfaceFor(surface, 'prompt'),
-      returnTo: returnTo ?? this.#ports.navigation.currentReturnTo(),
-      surface,
-    };
-    const flow = this.#beginFlow(initialMeta, 'probing');
-    if (!returnTo) {
-      flow.fail({
-        kind: 'terminal',
-        stage: 'navigation',
-        reason: 'invalid-request',
-      });
-      return;
-    }
-    if (!externalBridge) {
-      this.#startCookieNavigation(flow, initialMeta);
-      return;
-    }
-    const attempt: ExternalAttempt = {
-      kind: 'external',
-      flow,
-      meta: initialMeta,
-      resultAccepted: false,
-    };
-    this.#attempt = attempt;
-    flow.setDeadline(this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS, {
-      kind: 'retryable',
-      stage: 'session-confirmation',
-      reason: 'deadline-exceeded',
-    });
-
-    void this.#runExternalLoginPreflight(
-      flow,
-      attempt,
-      initialMeta,
-      consumerPolicyId,
-      externalBridge,
-    );
+    this.startLogin('prompt', { ...options, consumerPolicyId });
   }
 
   async fetchConsumer(
@@ -1038,14 +971,17 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     });
   }
 
-  async #runExternalLoginPreflight(
+  async #runLoginPreflight(
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
-    attempt: ExternalAttempt,
+    attempt: RelayAttempt,
     initialMeta: FlowMeta,
     consumerPolicyId: ConsumerPolicyId | null,
     bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): Promise<void> {
     try {
+      flow.setDeadline(this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS, {
+        kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded',
+      });
       const existingSession = await this.#reloadSession({
         signal: flow.signal,
         requireFreshResponse: true,
@@ -1100,12 +1036,18 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           flow.fail(unexpectedFailure('capability-probe'));
           return;
         }
-        this.#continueExternalCookieLogin(
-          flow,
-          attempt,
-          { ...initialMeta, plan: decision.plan },
-          bridge,
-        );
+        const meta = { ...initialMeta, plan: decision.plan };
+        if (bridge) {
+          this.#continueExternalCookieLogin(flow, attempt, meta, bridge);
+        } else {
+          flow.setDeadline(this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS, {
+            kind: 'retryable', stage: 'navigation', reason: 'deadline-exceeded',
+          });
+          await this.#waitForLoginGesture(attempt, () => {
+            this.#startCookieNavigation(flow, meta, { attempted: false, granted: false });
+            return true;
+          });
+        }
         return;
       }
       if (probe.failure.kind !== 'capability-unavailable' || !consumerPolicyId) {
@@ -1129,9 +1071,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (
         decision.kind !== 'selected'
         || decision.plan.kind !== 'dpop-consumer'
-        || decision.plan.navigation !== 'external-browser'
-        || !bridge
-        || attempt.kind !== 'external'
       ) {
         flow.fail(probe.failure);
         return;
@@ -1204,7 +1143,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         stage: 'result-poll',
         reason: 'deadline-exceeded',
       });
-      if (!this.#ports.externalBrowser.open(bridge, created.startUrl)) {
+      const navigated = bridge
+        ? this.#ports.externalBrowser.open(bridge, created.startUrl)
+        : await this.#waitForLoginGesture(
+            attempt,
+            () => this.#ports.navigation.submitDpopLogin(created.startUrl),
+          );
+      if (!flow.isActive()) return;
+      if (!navigated) {
         flow.fail({
           kind: 'terminal',
           stage: 'navigation',
@@ -1215,7 +1161,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       this.#setFlow({
         generation: flow.generation,
         phase: 'waiting-result',
-        notice: '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
+        notice: '请在打开的页面完成 Discord 授权，返回后会自动继续。',
       });
 
       let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
@@ -1335,9 +1281,35 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     }
   }
 
+  #waitForLoginGesture(attempt: RelayAttempt, navigate: () => boolean): Promise<boolean> {
+    const { flow } = attempt;
+    return new Promise((resolve) => {
+      const cancelled = () => resolve(false);
+      flow.signal.addEventListener('abort', cancelled, { once: true });
+      attempt.authorize = () => {
+        attempt.authorize = undefined;
+        flow.signal.removeEventListener('abort', cancelled);
+        // Invoke navigation on the continuation click, before resolving the
+        // promise that resumes bound-attempt polling.
+        flow.transition('authorizing');
+        try {
+          resolve(navigate());
+        } catch {
+          resolve(false);
+        }
+      };
+      this.#setFlow({
+        generation: flow.generation,
+        phase: 'authorizing',
+        continuation: 'authorize',
+        notice: '登录已准备好，请继续 Discord 登录。',
+      });
+    });
+  }
+
   #continueExternalCookieLogin(
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
-    attempt: ExternalAttempt,
+    attempt: RelayAttempt,
     meta: FlowMeta,
     bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
@@ -1355,47 +1327,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#runExternalLogin(flow, attempt, meta, bridge);
   }
 
-  #startExternalSessionLogin(
-    intent: BrowserAuthLoginIntent,
-    surface: AuthSurface,
-    returnTo: string,
-    bridge: NonNullable<ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>>,
-  ): void {
-    const meta: FlowMeta = {
-      intent,
-      plan: {
-        kind: 'cookie-session',
-        navigation: 'external-browser',
-        session: 'embed-cookie',
-      },
-      protocolSurface: 'embed',
-      returnTo,
-      surface,
-    };
-    const flow = this.#beginFlow(meta, 'probing');
-    const attempt: ExternalAttempt = {
-      kind: 'external',
-      flow,
-      meta,
-      resultAccepted: false,
-    };
-    this.#attempt = attempt;
-    flow.setDeadline(this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS, {
-      kind: 'retryable',
-      stage: 'session-confirmation',
-      reason: 'deadline-exceeded',
-    });
-    void this.#runExternalLoginPreflight(flow, attempt, meta, null, bridge);
-  }
-
-  #startPopupOrRedirect(meta: FlowMeta): void {
-    const flow = this.#beginFlow(meta, 'authorizing');
-    this.#startCookieNavigation(flow, meta);
-  }
-
   #startCookieNavigation(
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
     meta: FlowMeta,
+    storageAccess?: StorageAccessResult,
   ): void {
     if (meta.plan.navigation === 'redirect') {
       this.#ports.navigation.storePendingRedirect({
@@ -1443,6 +1378,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       reason: 'deadline-exceeded',
     });
     if (meta.protocolSurface !== 'embed') {
+      this.#submitPopupLogin(attempt);
+      return;
+    }
+    if (storageAccess) {
+      attempt.storageAccess = Promise.resolve(storageAccess);
       this.#submitPopupLogin(attempt);
       return;
     }
@@ -1507,6 +1447,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   continueLogin(): void {
     const attempt = this.#attempt;
     const continuation = this.#snapshot.flow.continuation;
+    if (attempt?.kind === 'relay' && attempt.flow.isActive() && continuation === 'authorize') {
+      attempt.authorize?.();
+      return;
+    }
     if (
       !attempt
       || attempt.kind !== 'popup'
@@ -1562,7 +1506,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
   #runExternalLogin(
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
-    attempt: ExternalAttempt,
+    attempt: RelayAttempt,
     meta: FlowMeta,
     bridge: NonNullable<ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>>,
   ): void {
@@ -1751,11 +1695,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (!flow.isActive()) return;
 
       flow.transition('verifying-session');
-      const sessionOutcome = attempt?.kind !== 'external' && embedSessionReady && this.#session
+      const sessionOutcome = attempt?.kind !== 'relay' && embedSessionReady && this.#session
         ? { kind: 'authenticated', session: this.#session } satisfies SessionLoadOutcome
         : await this.#reloadSession({
             signal: flow.signal,
-            requireFreshResponse: attempt?.kind === 'external',
+            requireFreshResponse: attempt?.kind === 'relay',
           });
       if (!flow.isActive()) return;
       if (sessionOutcome.kind !== 'authenticated') {
@@ -2162,9 +2106,17 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   }
 
   #syncConsumerAuthorizations(): void {
+    const authorizations = this.#currentConsumerAuthorizations();
+    const previous = this.#snapshot.consumerAuthorizations;
+    if (previous.length === authorizations.length && authorizations.every((next, index) => {
+      const current = previous[index];
+      return current?.consumerPolicyId === next.consumerPolicyId
+        && current.authorizationId === next.authorizationId
+        && current.expiresAt === next.expiresAt;
+    })) return;
     this.#snapshot = {
       ...this.#snapshot,
-      consumerAuthorizations: this.#currentConsumerAuthorizations(),
+      consumerAuthorizations: authorizations,
     };
     this.#emitSnapshot();
   }
@@ -2216,7 +2168,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       ? decodeDpopGrantMetadata(adopted.credential.grant)
         ?? undefined
       : undefined;
-    if (changed) this.#syncConsumerAuthorizations();
+    // Time can expire a grant without a storage mutation or a new generation.
+    this.#syncConsumerAuthorizations();
     return adopted;
   }
 

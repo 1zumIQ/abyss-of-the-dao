@@ -1,6 +1,7 @@
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
   encodeExternalAuthHostCapability,
+  decodeExternalAuthCapabilityRequest,
   workshopAuthRecoveryCodec,
 } from '@daoyuan/auth/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ function fixture() {
   vi.stubGlobal('window', Object.assign(surface, { parent }));
   const port = createDefaultBrowserAuthPorts().externalBrowser;
   const stop = port.subscribeCapability(() => undefined);
+  parent.postMessage.mockClear();
   const capability = workshopAuthRecoveryCodec.encode({
     source: EXTERNAL_AUTH_HOST_SOURCE,
     type: 'workshop-recovery-capability',
@@ -32,6 +34,32 @@ function fixture() {
 }
 
 describe('Workshop recovery navigation', () => {
+  it('discovers the current host after its unsolicited announcement has already passed', () => {
+    const surface = new EventTarget();
+    const parent = {
+      postMessage(data: unknown) {
+        if (!decodeExternalAuthCapabilityRequest(data)) return;
+        surface.dispatchEvent(Object.assign(new Event('message'), {
+          origin: 'null', source: parent,
+          data: encodeExternalAuthHostCapability({
+            source: EXTERNAL_AUTH_HOST_SOURCE,
+            type: 'external-auth-capability',
+            bridgeId: 'b'.repeat(32),
+          }),
+        }));
+      },
+    };
+    vi.stubGlobal('window', Object.assign(surface, { parent }));
+    const port = createDefaultBrowserAuthPorts().externalBrowser;
+    expect(port.currentCapability()).toBeNull();
+    const stop = port.subscribeCapability(() => undefined);
+    expect(port.currentCapability()).toEqual({
+      parent, targetOrigin: '*', bridgeId: 'b'.repeat(32),
+    });
+    stop();
+    expect(port.currentCapability()).toBeNull();
+  });
+
   it('retires recovery when the host replaces its bridge with an older capability', () => {
     const { port, stop, parent, capability, authCapability, receive } = fixture();
     receive(authCapability, 'tauri://localhost');

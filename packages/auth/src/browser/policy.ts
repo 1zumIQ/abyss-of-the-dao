@@ -35,7 +35,8 @@ function cookieTransport(input: AuthPlanInput): Exclude<AuthSessionTransport, 'd
 export function selectAuthPlan(input: AuthPlanInput): AuthPlanDecision {
   const transport = cookieTransport(input);
   if (transport === 'primary-cookie' || (
-    input.capabilities.externalBrowser === 'unavailable'
+    input.accessClass === 'full-session'
+    && input.capabilities.externalBrowser === 'unavailable'
     && (input.surface === 'wiki-iframe' || input.surface === 'workshop-tavern-iframe')
   )) {
     return {
@@ -48,7 +49,7 @@ export function selectAuthPlan(input: AuthPlanInput): AuthPlanDecision {
     };
   }
 
-  if (input.capabilities.embedCookieRoundTrip === 'available') {
+  if (input.capabilities.embedCookieRoundTrip === 'available' || input.capabilities.storageAccess === 'granted') {
     return {
       kind: 'selected',
       plan: {
@@ -62,9 +63,8 @@ export function selectAuthPlan(input: AuthPlanInput): AuthPlanDecision {
     return { kind: 'indeterminate', reason: 'capability-unknown' };
   }
 
-  const consumerSurface = input.surface === 'tauri-wiki-iframe' || (
+  const consumerSurface = input.surface === 'wiki-iframe' || input.surface === 'tauri-wiki-iframe' || (
     input.surface === 'workshop-tavern-iframe'
-    && input.capabilities.externalBrowser === 'available'
     && input.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID
   );
   if (consumerSurface && input.accessClass === 'consumer' && input.consumerPolicyId !== null) {

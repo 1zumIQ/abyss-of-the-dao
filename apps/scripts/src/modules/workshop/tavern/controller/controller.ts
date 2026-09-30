@@ -275,6 +275,26 @@ class WorkshopTavernTargetMaterializationError extends TypeError {
   }
 }
 
+/** Console/Sentry-only triage label; the user-facing diagnostic stays 'snapshot'. */
+type WorkshopTavernApplyReadbackSlot =
+  | 'character-id'
+  | 'bindings'
+  | 'managed-worldbook'
+  | 'workshop-regexes'
+  | 'card-regexes'
+  | 'primary-worldbooks'
+  | 'blocked';
+
+class WorkshopTavernApplyReadbackMismatchError extends TypeError {
+  constructor(
+    readonly slot: WorkshopTavernApplyReadbackSlot,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WorkshopTavernApplyReadbackMismatchError';
+  }
+}
+
 function targetMaterializationFailure(
   field: WorkshopTavernTargetMaterializationError['field'],
   message: string,
@@ -1861,30 +1881,14 @@ function normalizeApplyState(
   capture: CaptureRecord,
   scope: ApplyReadbackScope,
 ): NormalizedApplyState {
-  const managed = findWorldbook(capture.state, scope.managedName);
   return Object.freeze({
     characterId: capture.characterId,
-    blocked: capture.blocked,
-    bindings: capture.state.bindings,
-    managedWorldbook: managed === undefined
-      ? null
-      : Object.freeze({ name: managed.name, entries: managed.entries }),
-    workshopRegexes: Object.freeze(capture.state.regexes.filter(
-      (regex) => parseWorkshopManagedEntryMarker(regex.scriptName) !== null
-        || (capture.inventory !== null && managedIdentityForRegex(regex, capture.inventory) !== null),
-    )),
-    cardRegexes: Object.freeze(scope.cardRegexes.map(({ sourceId, identity }) => ({
-      sourceId,
-      regex: requireUniqueRegexLocator(capture.state.regexes, identity),
-    }))),
-    primaryWorldbooks: Object.freeze(scope.primaryWorldbooks.map((source) => {
-      const entry = findUniquePrimaryWorldbookEntry(capture, source);
-      if (entry === null) throw new TypeError('Primary Worldbook readback is ambiguous');
-      return {
-        ...source,
-        entry,
-      };
-    })),
+    blocked: finalReadbackSlotReaders.blocked(capture),
+    bindings: finalReadbackSlotReaders.bindings(capture),
+    managedWorldbook: finalReadbackSlotReaders.managedWorldbook(capture, scope),
+    workshopRegexes: finalReadbackSlotReaders.workshopRegexes(capture),
+    cardRegexes: finalReadbackSlotReaders.cardRegexes(capture, scope),
+    primaryWorldbooks: finalReadbackSlotReaders.primaryWorldbooks(capture, scope),
   });
 }
 
@@ -2099,29 +2103,85 @@ function primaryWorldbookChanges(
   }));
 }
 
-function finalReadbackMismatch(
+const finalReadbackSlotReaders = Object.freeze({
+  blocked: (capture: CaptureRecord): boolean => capture.blocked,
+  bindings: (capture: CaptureRecord) => capture.state.bindings,
+  managedWorldbook: (capture: CaptureRecord, scope: ApplyReadbackScope) => {
+    const managed = findWorldbook(capture.state, scope.managedName);
+    return managed === undefined
+      ? null
+      : Object.freeze({ name: managed.name, entries: managed.entries });
+  },
+  workshopRegexes: (capture: CaptureRecord) => Object.freeze(
+    capture.state.regexes.filter(
+      (regex) => parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+        || (
+          capture.inventory !== null
+          && managedIdentityForRegex(regex, capture.inventory) !== null
+        ),
+    ),
+  ),
+  cardRegexes: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
+    scope.cardRegexes.map(({ sourceId, identity }) => ({
+      sourceId,
+      regex: requireUniqueRegexLocator(capture.state.regexes, identity),
+    })),
+  ),
+  primaryWorldbooks: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
+    scope.primaryWorldbooks.map((source) => {
+      const entry = findUniquePrimaryWorldbookEntry(capture, source);
+      if (entry === null) throw new TypeError('Primary Worldbook readback is ambiguous');
+      return { ...source, entry };
+    }),
+  ),
+});
+
+const finalReadbackSlotComparisons: readonly Readonly<{
+  slot: WorkshopTavernApplyReadbackSlot;
+  key: keyof typeof finalReadbackSlotReaders;
+}>[] = [
+  { slot: 'blocked', key: 'blocked' },
+  { slot: 'bindings', key: 'bindings' },
+  { slot: 'managed-worldbook', key: 'managedWorldbook' },
+  { slot: 'workshop-regexes', key: 'workshopRegexes' },
+  { slot: 'card-regexes', key: 'cardRegexes' },
+  { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
+];
+
+function assertFinalReadbackMatchesTarget(
   prepared: PreparedRecord,
   finalCapture: CaptureRecord,
-): 'snapshot' | 'worldbook-bindings' | 'worldbook' | 'regexes' | null {
-  if (prepared.scope.cardRegexes.some(({ identity }) => (
-    findUniqueRegexLocator(finalCapture.state.regexes, identity) === null
-  ))) return 'regexes';
-  if (prepared.scope.primaryWorldbooks.some((source) => (
-    findUniquePrimaryWorldbookEntry(finalCapture, source) === null
-  ))) return 'worldbook';
-  const actual = normalizeApplyState(finalCapture, prepared.scope);
-  const target = prepared.targetState;
-  if (actual.characterId !== target.characterId || actual.blocked !== target.blocked) {
-    return 'snapshot';
+): void {
+  if (finalCapture.characterId !== prepared.targetState.characterId) {
+    throw new WorkshopTavernApplyReadbackMismatchError(
+      'character-id',
+      'Final installation verification failed at slot character-id',
+    );
   }
-  if (!sameJson(actual.bindings, target.bindings)) return 'worldbook-bindings';
-  if (!sameJson(actual.managedWorldbook, target.managedWorldbook)) return 'worldbook';
-  if (
-    !sameJson(actual.workshopRegexes, target.workshopRegexes)
-    || !sameJson(actual.cardRegexes, target.cardRegexes)
-  ) return 'regexes';
-  if (!sameJson(actual.primaryWorldbooks, target.primaryWorldbooks)) return 'worldbook';
-  return null;
+  for (const { slot, key } of finalReadbackSlotComparisons) {
+    let observed: unknown;
+    try {
+      observed = finalReadbackSlotReaders[key](finalCapture, prepared.scope);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new WorkshopTavernApplyReadbackMismatchError(
+        slot,
+        `Final installation readback failed while reading slot ${slot}: ${message}`,
+      );
+    }
+    let equal = false;
+    try {
+      equal = sameJson(observed, prepared.targetState[key]);
+    } catch {
+      equal = false;
+    }
+    if (!equal) {
+      throw new WorkshopTavernApplyReadbackMismatchError(
+        slot,
+        `Final installation verification failed at slot ${slot}`,
+      );
+    }
+  }
 }
 
 class WorkshopTavernFinalCaptureError extends TypeError {
@@ -2881,10 +2941,7 @@ export class WorkshopTavernController {
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Final installation verification failed: session-invalidated');
       }
-      const mismatch = finalReadbackMismatch(prepared, finalCapture);
-      if (mismatch !== null) {
-        throw new TypeError(`Final installation verification failed: ${mismatch}`);
-      }
+      assertFinalReadbackMatchesTarget(prepared, finalCapture);
       this.#capture = finalCapture;
       const outcome: ApplyOutcome = {
         kind: 'result',
