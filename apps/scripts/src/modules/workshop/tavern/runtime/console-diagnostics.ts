@@ -1,3 +1,5 @@
+import { reportWorkshopTavernErrorToSentry } from './sentry-reporter';
+
 const reportedFailures = new WeakSet<object>();
 
 export type WorkshopTavernFailureOperation =
@@ -172,5 +174,10 @@ export function reportWorkshopTavernFailure(
     console.error(`[DaoYuan Workshop] Tavern ${operation} failed${correlation}`, error);
   } catch {
     // Diagnostics must not replace the already-handled Tavern failure.
+  }
+  try {
+    reportWorkshopTavernErrorToSentry(operation, error, actionId);
+  } catch {
+    // Remote diagnostics must not replace the local failure or business result.
   }
 }

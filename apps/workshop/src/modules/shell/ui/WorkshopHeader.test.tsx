@@ -427,12 +427,11 @@ describe('WorkshopHeader', () => {
     fireEvent.click(settingsButton);
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('button', { name: '账户' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '账户' })).toBeInTheDocument();
     await waitFor(() => {
       const realActions = [
-        within(dialog).getByRole('button', { name: '关闭' }),
-        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
-        ...within(dialog).queryAllByRole('checkbox', { name: '我已阅读并同意' }),
+        ...within(dialog).getAllByRole('button'),
+        ...within(dialog).queryAllByRole('checkbox'),
       ];
       expect(realActions).toContain(document.activeElement);
     });
@@ -468,9 +467,8 @@ describe('WorkshopHeader', () => {
     expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
     await waitFor(() => {
       const realActions = [
-        within(dialog).getByRole('button', { name: '关闭' }),
-        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
-        ...within(dialog).queryAllByRole('checkbox', { name: '我已阅读并同意' }),
+        ...within(dialog).getAllByRole('button'),
+        ...within(dialog).queryAllByRole('checkbox'),
       ];
       expect(realActions).toContain(document.activeElement);
     });

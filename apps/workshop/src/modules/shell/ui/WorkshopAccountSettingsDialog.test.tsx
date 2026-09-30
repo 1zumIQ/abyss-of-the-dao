@@ -15,8 +15,9 @@ import {
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WORKSHOP_ERROR_REPORTING_STORAGE_KEY } from '@/platform/observability/client/error-reporting-preference';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
@@ -188,6 +189,17 @@ function createSettingsFixture(
 }
 
 describe('Workshop account settings consumer authorization', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.example/42');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   it('connects from settings in a Cookie-free embed and leaves one connected account open', async () => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
       startDisconnected: true,
@@ -286,5 +298,54 @@ describe('Workshop account settings consumer authorization', () => {
     await screen.findByRole('button', { name: '使用 Discord 登录' });
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
     expect(fixture.readStoredCredential()).toBeNull();
+  });
+
+  it('shows the consent choice to signed-out users and saves only after a successful read-back', async () => {
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+
+    await screen.findByRole('button', { name: '使用 Discord 登录' });
+    act(() => { fireEvent.click(screen.getByRole('button', { name: '错误报告' })); });
+    const control = screen.getByRole('switch', { name: '自动发送错误报告' });
+    expect(control).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(/可能包含你在酒馆中的角色、世界书或正则规则等私人内容/)).toBeInTheDocument();
+
+    act(() => { fireEvent.click(control); });
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    expect(window.localStorage.getItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY)).toBe(
+      JSON.stringify({ schemaVersion: 1, data: { enabled: true } }),
+    );
+    act(() => { fireEvent.click(control); });
+    expect(control).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('keeps reporting off and explains a storage failure', async () => {
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+    await screen.findByRole('button', { name: '使用 Discord 登录' });
+    act(() => { fireEvent.click(screen.getByRole('button', { name: '错误报告' })); });
+    const control = screen.getByRole('switch', { name: '自动发送错误报告' });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+
+    act(() => { fireEvent.click(control); });
+
+    expect(control).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('alert')).toHaveTextContent(/无法保存你的选择/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/暂停发送错误报告/);
+  });
+
+  it.each([
+    { enabled: 'false', dsn: 'https://public@sentry.example/42' },
+    { enabled: 'true', dsn: 'invalid' },
+  ])('explains when error reporting is unavailable in this deployment ($enabled, $dsn)', async ({ enabled, dsn }) => {
+    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', enabled);
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', dsn);
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
+
+    await screen.findByText('道友');
+    act(() => { fireEvent.click(screen.getByRole('button', { name: '错误报告' })); });
+
+    expect(screen.getByRole('switch', { name: '自动发送错误报告' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(/当前无法发送错误报告/);
   });
 });

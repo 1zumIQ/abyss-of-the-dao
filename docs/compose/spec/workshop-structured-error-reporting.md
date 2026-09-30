@@ -8,6 +8,9 @@ commits: 8959f9364..fc10fe441
 
 # Workshop Error Observability
 
+> 本规格记录初版安全投影和默认关闭的远程上报；后续用户主动开启原始异常报告的浏览器/Tavern
+> 边界由 [workshop-consented-error-reporting.md](./workshop-consented-error-reporting.md) 规定。
+
 ## Report
 
 - `POST /workshop/api/assets/uploads` 的 `503` 已收敛到 Blob V1 grant 的 callback 二次校验：

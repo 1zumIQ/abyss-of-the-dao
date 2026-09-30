@@ -275,7 +275,7 @@ class WorkshopTavernTargetMaterializationError extends TypeError {
   }
 }
 
-/** Console/Sentry-only triage label; the user-facing diagnostic stays 'snapshot'. */
+/** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
 type WorkshopTavernApplyReadbackSlot =
   | 'character-id'
   | 'bindings'
@@ -1784,11 +1784,7 @@ function requireUniqueRegexLocator(
   const matches = regexes.filter((regex) => (
     regex.id === locator.id
   ));
-  if (
-    matches.length !== 1
-    || matches[0]!.id !== locator.id
-    || matches[0]!.scriptName !== locator.scriptName
-  ) {
+  if (matches.length !== 1 || matches[0]!.scriptName !== locator.scriptName) {
     throw new TypeError('Regex target locator is ambiguous');
   }
   return matches[0]!;
@@ -2174,6 +2170,13 @@ function assertFinalReadbackMatchesTarget(
         `Final installation verification failed at slot ${slot}`,
       );
     }
+  }
+}
+
+class WorkshopTavernFinalCaptureError extends TypeError {
+  constructor(cause: unknown) {
+    super('Final snapshot capture failed', { cause });
+    this.name = 'WorkshopTavernFinalCaptureError';
   }
 }
 
@@ -2916,11 +2919,16 @@ export class WorkshopTavernController {
         stage: 'apply-final-verification',
         field: 'snapshot',
       };
-      const finalCapture = await this.#captureCurrent(
-        prepared.capture.installationId,
-      );
+      let finalCapture: CaptureRecord;
+      try {
+        finalCapture = await this.#captureCurrent(
+          prepared.capture.installationId,
+        );
+      } catch (cause) {
+        throw new WorkshopTavernFinalCaptureError(cause);
+      }
       if (!this.#isActionCurrent(actionEpoch)) {
-        throw new TypeError('Controller session was invalidated');
+        throw new TypeError('Final installation verification failed: session-invalidated');
       }
       assertFinalReadbackMatchesTarget(prepared, finalCapture);
       this.#capture = finalCapture;
@@ -2951,7 +2959,7 @@ export class WorkshopTavernController {
         reportWorkshopTavernFailure('prepared apply', error, message.actionId);
       }
       const diagnostic = safeFailureDiagnostic(
-        error,
+        error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
         !mutated
           && error instanceof WorkshopTavernAdapterError
           && error.submission === 'not-submitted'

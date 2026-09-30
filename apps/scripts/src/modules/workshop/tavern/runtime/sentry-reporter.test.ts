@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BrowserClient, Scope } from '@sentry/browser';
+
+import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
+import { sentSentryEvent, type SentryDelivery, type SentryEnvelope } from './__fixtures__/sentry-delivery';
+
+const delivery: SentryDelivery = { envelopes: [], client: null };
+const dsn = 'https://browser@example.ingest.sentry.io/2';
+let sdkRequested = false;
+let reporter: typeof import('./sentry-reporter');
+
+function sentMessages(): string[] {
+  return delivery.envelopes.flatMap(envelope => (
+    sentSentryEvent(envelope).exception?.values?.map(({ value }) => value ?? '') ?? []
+  ));
+}
+
+async function waitForMessages(messages: string[]): Promise<BrowserClient> {
+  await vi.waitFor(() => expect(sentMessages()).toEqual(messages));
+  return delivery.client!;
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  delivery.envelopes = [];
+  delivery.client = null;
+  sdkRequested = false;
+  vi.doMock('./daoyuan-workshop-sentry.js', async () => {
+    sdkRequested = true;
+    const { createSentrySdkFixture } = await import('./__fixtures__/sentry-delivery');
+    return createSentrySdkFixture(delivery);
+  });
+  reporter = await import('./sentry-reporter');
+});
+
+afterEach(async () => {
+  reporter.removeWorkshopTavernSentryBridge();
+  reporter.configureWorkshopTavernSentryReporter(null);
+  await delivery.client?.close(1_000);
+  vi.restoreAllMocks();
+  vi.doUnmock('./daoyuan-workshop-sentry.js');
+});
+
+describe('Tavern Sentry reporter', () => {
+  it.each([
+    { label: 'missing DSN', configuredDsn: null, consent: true },
+    { label: 'invalid DSN', configuredDsn: 'http://browser@example.ingest.sentry.io/2', consent: true },
+    { label: 'no consent', configuredDsn: dsn, consent: false },
+  ])('keeps failures local with $label', async ({ configuredDsn, consent }) => {
+    reporter.configureWorkshopTavernSentryReporter(configuredDsn);
+    reporter.setWorkshopTavernReportingConsent(consent);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('blocked'));
+    await vi.dynamicImportSettled();
+    expect(sdkRequested).toBe(false);
+    expect(delivery.client).toBeNull();
+
+    reporter.configureWorkshopTavernSentryReporter(dsn);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('approved'));
+    await waitForMessages(['approved']);
+  });
+
+  it('delivers the original exception and cause while removing unrelated data', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('initialize'));
+    const client = await waitForMessages(['initialize']);
+    delivery.envelopes = [];
+    const privateData = 'unrelated private data';
+    client.addEventProcessor((event, hint) => {
+      hint.attachments = [{ filename: 'private.txt', data: privateData }];
+      return {
+        ...event,
+        user: { id: privateData },
+        request: { url: privateData },
+        extra: { privateData },
+        contexts: { private: { privateData } },
+        breadcrumbs: [{ message: privateData }],
+        tags: { ...event.tags, private: privateData },
+        exception: { values: event.exception?.values?.map(value => ({
+          ...value,
+          stacktrace: { frames: value.stacktrace?.frames?.map(frame => ({
+            ...frame, context_line: privateData, vars: { privateData },
+          })) },
+        })) },
+      };
+    });
+    const cause = new Error('private cause');
+    cause.stack = 'Error: private cause\n    at readWorldbook (https://tavern.example/cause.js?secret=1:8:4)';
+    const error = Object.assign(new TypeError('private Tavern text', { cause }), { privateData });
+    error.stack = 'TypeError: private Tavern text\n    at apply (https://tavern.example/apply.js?secret=1:12:3)';
+
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', error, 'action_apply_1234');
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.exception?.values).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'Error', value: cause.message }),
+      expect.objectContaining({ type: 'TypeError', value: error.message, stacktrace: {
+        frames: expect.arrayContaining([expect.objectContaining({
+          filename: 'https://tavern.example/apply.js', lineno: 12, colno: 3,
+        })]),
+      } }),
+    ]));
+    expect(event.tags).toEqual({
+      'workshop.operation': 'prepared apply', 'workshop.action_id': 'action_apply_1234',
+    });
+    expect(JSON.stringify(event)).not.toMatch(/unrelated private data|secret=1/u);
+    for (const field of ['user', 'request', 'extra', 'contexts', 'breadcrumbs']) {
+      expect(event).not.toHaveProperty(field);
+    }
+    expect(delivery.envelopes[0]![1].map(([header]) => header.type)).toEqual(['event']);
+  });
+
+  it('drops pending and approved events across revocation and re-enable', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('queued before revocation'));
+    reporter.setWorkshopTavernReportingConsent(false);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('current consent'));
+    const client = await waitForMessages(['current consent']);
+    const approvedEnvelope = delivery.envelopes[0]!;
+
+    reporter.setWorkshopTavernReportingConsent(false);
+    await client.getTransport()!.send(approvedEnvelope);
+    reporter.setWorkshopTavernReportingConsent(true);
+    await client.getTransport()!.send(approvedEnvelope);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('renewed consent'));
+    await waitForMessages(['current consent', 'renewed consent']);
+  });
+
+  it('classifies non-Errors without reading their contents', async () => {
+    const nonError = new Proxy({}, {
+      ownKeys: () => { throw new Error('must not inspect'); },
+      get: () => { throw new Error('must not inspect'); },
+      getPrototypeOf: () => { throw new Error('must not inspect'); },
+    });
+    reporter.configureWorkshopTavernSentryReporter(dsn);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('message handling', nonError);
+    await waitForMessages(['Tavern non-Error failure (object)']);
+  });
+
+  it.each(['init', 'captureException'] as const)('contains SDK %s failures and permits a later report', async (method) => {
+    vi.spyOn(BrowserClient.prototype, method).mockImplementationOnce(() => {
+      throw new Error('SDK unavailable');
+    });
+    reporter.configureWorkshopTavernSentryReporter(dsn);
+    reporter.setWorkshopTavernReportingConsent(true);
+    expect(() => reporter.reportWorkshopTavernErrorToSentry('bootstrap', new Error('failed capture')))
+      .not.toThrow();
+    await vi.waitFor(() => expect(delivery.client).not.toBeNull());
+    await delivery.client!.flush(1_000);
+
+    reporter.reportWorkshopTavernErrorToSentry('bootstrap', new Error('recovered'));
+    await waitForMessages(['recovered']);
+  });
+
+  it('keeps bootstrap delivery owned by the current controller during bundle replacement', async () => {
+    const bootstrap = reporter;
+    const originalRuntime = Reflect.get(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY);
+    let previous: typeof reporter | undefined;
+    let current: typeof reporter | undefined;
+    let previousClient: BrowserClient | undefined;
+    try {
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('without a controller'));
+      Reflect.set(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY, {});
+      vi.resetModules();
+      previous = await import('./sentry-reporter');
+      previous.configureWorkshopTavernSentryReporter(dsn);
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('without consent'));
+      previous.setWorkshopTavernReportingConsent(true);
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('previous controller'));
+      previousClient = await waitForMessages(['previous controller']);
+
+      vi.resetModules();
+      current = await import('./sentry-reporter');
+      current.configureWorkshopTavernSentryReporter(dsn);
+      current.setWorkshopTavernReportingConsent(true);
+      previous.removeWorkshopTavernSentryBridge();
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('current controller'));
+      await waitForMessages(['previous controller', 'current controller']);
+      current.setWorkshopTavernReportingConsent(false);
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('revoked'));
+      current.setWorkshopTavernReportingConsent(true);
+      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('renewed controller consent'));
+      await waitForMessages(['previous controller', 'current controller', 'renewed controller consent']);
+    } finally {
+      previous?.configureWorkshopTavernSentryReporter(null);
+      current?.configureWorkshopTavernSentryReporter(null);
+      await previousClient?.close(1_000);
+      if (originalRuntime === undefined) Reflect.deleteProperty(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY);
+      else Reflect.set(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY, originalRuntime);
+    }
+  });
+
+  it('blocks SDK internal bypass events and attachment envelopes', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('approved'));
+    const client = await waitForMessages(['approved']);
+    const scope = new Scope();
+    scope.setClient(client);
+    scope.setUser({ id: 'private user' });
+    scope.addAttachment({ filename: 'private.txt', data: 'private attachment' });
+    scope.captureException(new Error('internal error'), { data: { __sentry__: true } });
+    await client.flush(1_000);
+
+    const approvedEnvelope = delivery.envelopes[0]!;
+    await client.getTransport()!.send([approvedEnvelope[0], [
+      ...approvedEnvelope[1],
+      [{ type: 'attachment', length: 7, filename: 'private.txt' }, 'private'],
+    ]] as SentryEnvelope);
+    expect(sentMessages()).toEqual(['approved']);
+  });
+});
