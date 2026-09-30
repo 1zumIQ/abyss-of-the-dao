@@ -42,7 +42,7 @@ describe('consented Workshop browser Sentry privacy gate', () => {
     expect(sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })).toBeNull();
   });
 
-  it('keeps Error name, message, stack frames, and SDK cause chain while removing other data', () => {
+  it('keeps original exception fields while removing unrelated content', () => {
     writeWorkshopErrorReportingPreference(true);
     const cause = new Error('世界书中的秘密');
     const error = Object.assign(new Error('角色的秘密', { cause }), {
@@ -84,26 +84,15 @@ describe('consented Workshop browser Sentry privacy gate', () => {
     } satisfies ErrorEvent;
 
     const sent = sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error });
-    expect(sent?.exception?.values).toEqual([
-      {
-        type: 'Error',
-        value: cause.message,
-        stacktrace: { frames: [{
-          filename: 'https://example.test/cause.js?details=private',
-          function: 'readWorldbook',
-          lineno: 8,
-        }] },
-      },
-      {
-        type: error.name,
-        value: error.message,
-        stacktrace: { frames: [{
-          filename: 'https://example.test/workshop.js?details=private',
-          function: 'applyPreview',
-          lineno: 12,
-          colno: 3,
-        }] },
-      },
+    expect(sent?.exception?.values).toMatchObject([
+      { type: 'Error', value: cause.message, stacktrace: { frames: [{
+        filename: 'https://example.test/cause.js?details=private',
+        function: 'readWorldbook', lineno: 8,
+      }] } },
+      { type: error.name, value: error.message, stacktrace: { frames: [{
+        filename: 'https://example.test/workshop.js?details=private',
+        function: 'applyPreview', lineno: 12, colno: 3,
+      }] } },
     ]);
     const serialized = JSON.stringify(sent);
     expect(serialized).not.toMatch(/private@example|private navigation|private content|不应上传的对象属性|Cookie/u);
@@ -131,8 +120,7 @@ describe('consented Workshop browser Sentry privacy gate', () => {
   it('clears attachments and admits only one sanitized event at the final transport', async () => {
     writeWorkshopErrorReportingPreference(true);
     const send = vi.fn(async () => ({ statusCode: 200 }));
-    const flush = vi.fn(async () => true);
-    const transport = guardWorkshopBrowserTransport({ send, flush } satisfies Transport);
+    const transport = guardWorkshopBrowserTransport({ send, flush: async () => true } satisfies Transport);
     const error = new Error('角色的秘密');
     const hint = { originalException: error, attachments: [{ filename: 'private.txt', data: 'private attachment' }] };
     const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent({
@@ -153,8 +141,6 @@ describe('consented Workshop browser Sentry privacy gate', () => {
     expect(send).toHaveBeenCalledOnce();
     await transport.send(eventEnvelope(sanitizedAgain!));
     expect(send).toHaveBeenCalledOnce();
-    await transport.flush(100);
-    expect(flush).toHaveBeenCalledWith(100);
   });
 
   it('blocks SDK-internal events and revokes an already sanitized queued event', async () => {

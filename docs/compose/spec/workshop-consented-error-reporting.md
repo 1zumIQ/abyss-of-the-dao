@@ -1,7 +1,7 @@
 ---
 feature: workshop-consented-error-reporting
-status: delivered
-updated: 2026-09-29
+status: in-progress
+updated: 2026-09-30
 branch: codex/workshop-consented-sentry
 commits: a58accb85557efd8c6a8f34c9600e260cac255ef..0667bd09ec2005ed0ec768e3f6880afcd12f57fa
 ---
@@ -95,6 +95,16 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
   现有业务行为、模块边界及相关构建。部署模板要求启用远端上报前核对 Sentry 的保存期限与
   处理地点，并更新公开声明和法律版本；这与 DSN 配置、部署、CDN 发布一起留待明确上线授权。
 
+### [S2.5] 上报测试收敛
+
+- Tavern reporter 与 host 测试使用真实 Sentry Browser SDK 和一个本地内存 transport，
+  复用小型测试夹具，不再重写 `Scope`、异常捕获或过滤流程。
+- 以最终发出的事件验证原始异常、原因链、隐私过滤、同意撤销、独立 bundle 委托和旧 owner
+  清理行为；SDK 故障只在其公开调用边界注入，不断言内部配置名或调用编排。
+- Workshop 初始化测试实际触发浏览器全局异常，验证开启后的送达和关闭后的阻断；
+  过滤器测试保留必要的安全边界，缩减重复完整预期对象。
+- 不为测试增加生产 API、通用测试框架或新的运行时契约；保留全部现存行为与安全不变量。
+
 ## [S3] Out of Scope
 
 - 不主动读取或附加完整角色卡、世界书、Regex、快照、安装计划、协议消息或任意错误对象属性；
@@ -105,8 +115,6 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [x] T1: 固定同意存储和独立控制协议 — acceptance: 无效存储失败关闭，旧业务协议字节不变，伪造来源或过期连接不能开启 Tavern 上报 (covers: S2.1, S2.3, S2.4)
-- [x] T2: 接入用户设置和浏览器 Sentry — acceptance: 用户能在设置中理解并切换选择，默认不发送，开启后原始异常到达受控发送边界，关闭或存储失败后无新上传 (covers: S2.1, S2.2)
-- [x] T3: 接入 Tavern 原始异常报告 — acceptance: 当前会话同意后全部既有本地故障 owner 使用同一直接报告入口；可选 SDK 资产仅在同意后加载并进入 Manifest v6 的验证闭包；未同意、旧端、非法 DSN 与发送异常都保留原行为且不泄漏 (covers: S2.3; depends: T1)
-- [x] T4: 收紧最终核对分类并更新隐私说明 — acceptance: 不同最终核对故障能通过不含私有值的本地异常类别区分，原安全恢复语义不变，文档准确解释同意边界 (covers: S2.4; depends: T3)
-- [x] T5: 完成分层验证与独立审查 — acceptance: 相关测试、typecheck、lint、模块图、Cloudflare/Vercel 与 Scripts 构建均有新鲜结果；审查分别确认契约、正确性、隐私和新增复杂度合理 (covers: S2.1, S2.2, S2.3, S2.4; depends: T2, T3, T4)
+- [ ] T6: 统一 Tavern SDK 测试夹具 — acceptance: reporter 与 host 共用真实 SDK 的内存 transport，原始异常、隐私、撤销、故障隔离与独立 bundle 行为均由发送结果证明 (covers: S2.5)
+- [ ] T7: 收敛 Workshop 上报测试 — acceptance: 真实全局异常证明初始化与同意行为，过滤测试覆盖安全边界且没有重复完整预期对象 (covers: S2.5)
+- [ ] T8: 验证并独立审查 — acceptance: 两个 app 的相关测试、typecheck 和 lint 通过，独立审查确认覆盖未降低、复用与新增复杂度合理 (covers: S2.5; depends: T6, T7)
