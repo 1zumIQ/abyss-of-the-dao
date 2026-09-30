@@ -1,6 +1,6 @@
 ---
 feature: workshop-consented-error-reporting
-status: delivered
+status: in-progress
 updated: 2026-09-30
 branch: codex/workshop-consented-sentry
 commits: 1a435f7dd7abef17f6652d0746d396ab5c0c1311..6f1b6b3db6dc38aae1336bd3f5069718c7f9a178
@@ -123,6 +123,16 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 - 已发布 wire/storage 字节、安全分类、实际发送目的地与可访问性名称可以是固定夹具；
   每条保留的断言须对应可说明的行为回归，不以测试数量或删除行数作为验收标准。
 
+### [S2.7] 剩余断言与异步测试有效性
+
+- 本地构建身份从真实编译入口交给运行时的 registration 观察，证明稳定字节、Controller
+  配置变化与独立 SDK 字节变化的身份关系，不再编造独立的 buildIdentity 结果变量。
+- 来源拒绝、撤销和失效阶段先等待该阶段报告处理完成再验证零发送，避免下一次同意版本
+  变化替错误阻断的实现掩盖回归。重复公开返回值身份断言只由现有契约测试承担。
+- 协议验证具体的 v1 wire、与业务协议隔离和非法同意字段；通知与控制消息按内容验证。
+  复用现有 Window 夹具，移除重复存储替身及消息调用次数/索引编排。
+- 每类保留、迁移或删除的断言给出行为依据；没有实际问题的边界不为减少数量而删除。
+
 ## [S3] Out of Scope
 
 - 不主动读取或附加完整角色卡、世界书、Regex、快照、安装计划、协议消息或任意错误对象属性；
@@ -133,7 +143,7 @@ Workshop 的错误详情和 Sentry 目前只包含安全分类。Tavern 的原�
 
 ## Tasks
 
-- [x] T9: 清理构建与发布测试 — acceptance: 真实产物证明 SDK 发布闭包，缺失资产与历史 Manifest 兼容保留，没有自写自验或内部构建次数断言 (covers: S2.6)
-- [x] T10: 合并浏览器上报入口验证 — acceptance: 真实 SDK 验证开关、加载撤销和重试，删除重复 bootstrap 替身及初始化编排断言 (covers: S2.6)
-- [x] T11: 清理存储、设置与隐私断言 — acceptance: 选择持久化、通知产生的状态、可见失败和隐私边界可观察，不依赖 JSON 排版、整段文案或内部状态名称 (covers: S2.6)
-- [x] T12: 验证并独立审查 — acceptance: 必要检查通过，审查逐项说明保留的行为与安全边界，且没有用新测试框架替换原有复杂度 (covers: S2.6; depends: T9, T10, T11)
+- [ ] T13: 验证真实构建身份 — acceptance: 从编译入口读取身份，稳定/配置变化/SDK字节变化均有实际结果证据 (covers: S2.7)
+- [ ] T14: 修正异步宿主测试与去重 — acceptance: 每个阻断阶段独立证明零发送，移除重复身份与同步状态断言，原功能/隐私/兼容边界保留 (covers: S2.7)
+- [ ] T15: 收敛桥接与协议验证 — acceptance: 具体wire与非法同意验证保留，使用已有Window夹具按消息内容检查授权和撤销 (covers: S2.7)
+- [ ] T16: 验证并独立审查 — acceptance: 相关检查通过，审查确认行为覆盖、异步测试有效性和复杂度合理 (covers: S2.7; depends: T13, T14, T15)

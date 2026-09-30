@@ -89,9 +89,8 @@ describe('Workshop browser error reporting', () => {
     fixture.writeWorkshopErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn);
     await vi.dynamicImportSettled();
-    expect(getClient()).toBe(client);
     raise(new Error('after renewed consent'), kind);
-    await client.flush(1_000);
+    await getClient()!.flush(1_000);
     expect(delivered).toHaveLength(2);
   });
 
