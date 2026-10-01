@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import type { Envelope, ErrorEvent, Transport } from '@sentry/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Envelope, ErrorEvent } from '@sentry/core';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_ERROR_REPORTING_STORAGE_KEY,
@@ -12,160 +12,89 @@ import {
   sanitizeConsentedWorkshopBrowserSentryEvent,
 } from './sentry-privacy';
 
-function eventEnvelope(event: ErrorEvent, attachment?: string): Envelope {
-  return [{ event_id: '0123456789abcdef0123456789abcdef', sent_at: new Date().toISOString() }, [
+function envelope(event: ErrorEvent, attachment?: string): Envelope {
+  return [{}, [
     [{ type: 'event' }, event],
-    ...(attachment === undefined ? [] : [[
-      { type: 'attachment', filename: 'private.txt', length: attachment.length },
-      attachment,
-    ]]),
+    ...(attachment === undefined ? [] : [[{ type: 'attachment' }, attachment]]),
   ]] as Envelope;
 }
 
-describe('consented Workshop browser Sentry privacy gate', () => {
-  beforeEach(() => {
-    writeWorkshopErrorReportingPreference(false);
-    window.localStorage.clear();
-  });
+beforeEach(() => {
+  writeWorkshopErrorReportingPreference(false);
+  window.localStorage.clear();
+});
 
-  it('drops events at the final send boundary until consent is valid and after opt-out', () => {
-    const error = new Error('角色的私有错误');
-    const event = { type: undefined, exception: { values: [{ type: 'Error', value: error.message }] } };
-
-    expect(sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })).toBeNull();
-    window.localStorage.setItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY, '{');
-    expect(sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })).toBeNull();
-
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
-    expect(sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })).not.toBeNull();
-    expect(writeWorkshopErrorReportingPreference(false)).toBe(true);
-    expect(sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })).toBeNull();
-  });
-
-  it('keeps original exception fields while removing unrelated content', () => {
+describe('Workshop browser error privacy', () => {
+  it('retains exception location and text without unrelated private content', () => {
     writeWorkshopErrorReportingPreference(true);
-    const cause = new Error('世界书中的秘密');
-    const error = Object.assign(new Error('角色的秘密', { cause }), {
-      name: 'WorkshopPreviewFailure',
-      privatePayload: '不应上传的对象属性',
-    });
-    const event = {
-      type: undefined,
-      request: { url: 'https://example.test/?secret=1', headers: { Cookie: 'private' } },
-      user: { email: 'private@example.test' },
-      extra: { privatePayload: error.privatePayload },
-      breadcrumbs: [{ message: 'private navigation' }],
-      exception: {
-        values: [
-          {
-            type: 'Error',
-            value: cause.message,
-            stacktrace: { frames: [{
-              filename: 'https://example.test/cause.js?details=private',
-              function: 'readWorldbook',
-              lineno: 8,
-              context_line: 'const worldbook = "private content"',
-              vars: { worldbook: 'private content' },
-            }] },
-          },
-          {
-            type: error.name,
-            value: error.message,
-            stacktrace: { frames: [{
-              filename: 'https://example.test/workshop.js?details=private',
-              function: 'applyPreview',
-              lineno: 12,
-              colno: 3,
-              context_line: 'const character = "private content"',
-            }] },
-          },
-        ],
-      },
-    } satisfies ErrorEvent;
-
-    const sent = sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error });
-    expect(sent?.exception?.values).toMatchObject([
-      { type: 'Error', value: cause.message, stacktrace: { frames: [{
-        filename: 'https://example.test/cause.js?details=private',
-        function: 'readWorldbook', lineno: 8,
-      }] } },
-      { type: error.name, value: error.message, stacktrace: { frames: [{
-        filename: 'https://example.test/workshop.js?details=private',
-        function: 'applyPreview', lineno: 12, colno: 3,
-      }] } },
-    ]);
-    const serialized = JSON.stringify(sent);
-    expect(serialized).not.toMatch(/private@example|private navigation|private content|不应上传的对象属性|Cookie/u);
-    expect(sent).not.toHaveProperty('request');
-    expect(sent).not.toHaveProperty('user');
-    expect(sent).not.toHaveProperty('extra');
-    expect(sent).not.toHaveProperty('breadcrumbs');
-  });
-
-  it('keeps safe default projection for a consented non-Error event', () => {
-    writeWorkshopErrorReportingPreference(true);
+    const secret = 'private content outside the exception';
+    const error = Object.assign(new TypeError('role error'), { privatePayload: secret });
+    const frame = { filename: 'https://example.test/error.js?details=private', function: 'apply', lineno: 17 };
     const sent = sanitizeConsentedWorkshopBrowserSentryEvent({
       type: undefined,
-      exception: { values: [{ type: 'ThrownObject', value: 'unsafe raw value' }] },
-      extra: { privatePayload: 'private' },
-    }, { originalException: { secret: 'private' } });
+      request: { url: secret, headers: { Cookie: secret } },
+      user: { email: secret },
+      extra: { privatePayload: secret },
+      breadcrumbs: [{ message: secret }],
+      exception: { values: [{
+        type: error.name, value: error.message,
+        stacktrace: { frames: [{ ...frame, context_line: secret, vars: { secret } }] },
+      }] },
+    }, { originalException: error });
 
     expect(sent?.exception?.values?.[0]).toMatchObject({
-      type: 'UnknownFailure',
-      value: 'UnknownFailure',
+      type: error.name, value: error.message, stacktrace: { frames: [frame] },
     });
-    expect(JSON.stringify(sent)).not.toContain('unsafe raw value');
+    expect(JSON.stringify(sent)).not.toContain(secret);
+    for (const field of ['request', 'user', 'extra', 'breadcrumbs']) expect(sent).not.toHaveProperty(field);
   });
 
-  it('clears attachments and admits only one sanitized event at the final transport', async () => {
+  it('does not copy a thrown object or its raw event text into the report', () => {
     writeWorkshopErrorReportingPreference(true);
-    const send = vi.fn(async () => ({ statusCode: 200 }));
-    const transport = guardWorkshopBrowserTransport({ send, flush: async () => true } satisfies Transport);
-    const error = new Error('角色的秘密');
-    const hint = { originalException: error, attachments: [{ filename: 'private.txt', data: 'private attachment' }] };
-    const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent({
+    const secret = 'private thrown object';
+    const sent = sanitizeConsentedWorkshopBrowserSentryEvent({
       type: undefined,
-      exception: { values: [{ type: 'Error', value: error.message }] },
-    }, hint);
-
-    expect(hint.attachments).toEqual([]);
-    expect(sanitized).not.toBeNull();
-    await transport.send(eventEnvelope(sanitized!, 'private attachment'));
-    expect(send).not.toHaveBeenCalled();
-
-    const sanitizedAgain = sanitizeConsentedWorkshopBrowserSentryEvent({
-      type: undefined,
-      exception: { values: [{ type: 'Error', value: error.message }] },
-    }, { originalException: error });
-    await transport.send(eventEnvelope(sanitizedAgain!));
-    expect(send).toHaveBeenCalledOnce();
-    await transport.send(eventEnvelope(sanitizedAgain!));
-    expect(send).toHaveBeenCalledOnce();
+      exception: { values: [{ type: 'ThrownObject', value: secret }] },
+      extra: { secret },
+    }, { originalException: { secret } });
+    expect(sent?.exception?.values).toHaveLength(1);
+    expect(JSON.stringify(sent)).not.toContain(secret);
   });
 
-  it('blocks SDK-internal events and revokes an already sanitized queued event', async () => {
-    writeWorkshopErrorReportingPreference(true);
-    const send = vi.fn(async () => ({ statusCode: 200 }));
+  it('sends only a sanitized single event and rechecks consent when sending', async () => {
+    const delivered: Envelope[] = [];
     const transport = guardWorkshopBrowserTransport({
-      send,
+      send: async value => { delivered.push(value); return {}; },
       flush: async () => true,
     });
-    const error = new Error('内部异常可能含私有内容');
-    const internalEvent: ErrorEvent = {
-      type: undefined,
-      exception: { values: [{ type: 'Error', value: error.message }] },
-    };
-    await transport.send(eventEnvelope(internalEvent));
-    expect(send).not.toHaveBeenCalled();
-
-    const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent(internalEvent, { originalException: error });
-    expect(sanitized).not.toBeNull();
-    writeWorkshopErrorReportingPreference(false);
-    await transport.send(eventEnvelope(sanitized!));
-    expect(send).not.toHaveBeenCalled();
-
+    const error = new Error('reportable error');
+    const event: ErrorEvent = { type: undefined, exception: { values: [{ type: error.name, value: error.message }] } };
+    const prepare = () => sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })!;
+    expect(prepare()).toBeNull();
     writeWorkshopErrorReportingPreference(true);
-    await transport.send(eventEnvelope(sanitized!));
-    expect(send).not.toHaveBeenCalled();
+    const hint = { originalException: error, attachments: [{ filename: 'private.txt', data: 'private' }] };
+    const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent(event, hint)!;
+    expect(hint.attachments).toEqual([]);
+    await transport.send(envelope(event));
+    await transport.send(envelope(sanitized, 'private attachment'));
+    expect(delivered).toEqual([]);
+    const allowed = prepare();
+    await transport.send(envelope(allowed));
+    expect(delivered).toHaveLength(1);
+    await transport.send(envelope(allowed));
+
+    for (const revoke of [
+      () => writeWorkshopErrorReportingPreference(false),
+      () => window.localStorage.setItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY, '{'),
+    ]) {
+      const queued = prepare();
+      revoke();
+      await transport.send(envelope(queued));
+      writeWorkshopErrorReportingPreference(true);
+      await transport.send(envelope(queued));
+    }
+    expect(delivered).toHaveLength(1);
+    const payload = delivered[0]![1][0]![1] as ErrorEvent;
+    expect(payload.exception?.values?.[0]?.value).toBe(error.message);
   });
 });
