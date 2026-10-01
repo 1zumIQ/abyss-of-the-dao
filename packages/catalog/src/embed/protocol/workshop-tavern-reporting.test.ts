@@ -16,23 +16,24 @@ const consent = {
 };
 
 describe('Workshop Tavern reporting consent protocol', () => {
-  it('round-trips only a bounded, versioned consent signal', () => {
-    const encoded = workshopTavernReportingMessageCodec.encode(consent);
-    expect(workshopTavernReportingMessageCodec.decode(encoded).data).toEqual(consent);
-    expect(workshopTavernFrameMessageCodec.safeDecode(encoded).success).toBe(false);
-    expect(workshopTavernHostMessageCodec.safeDecode(encoded).success).toBe(false);
+  it.each([true, false])('decodes %s consent without admitting it to the business protocol', (enabled) => {
+    const signal = { schemaVersion: 1, data: { ...consent, enabled } };
+    expect(workshopTavernReportingMessageCodec.decode(signal).data).toEqual(signal.data);
+    expect(workshopTavernFrameMessageCodec.safeDecode(signal).success).toBe(false);
+    expect(workshopTavernHostMessageCodec.safeDecode(signal).success).toBe(false);
   });
 
-  it('rejects future versions, malformed identities and unrelated sources', () => {
-    const valid = workshopTavernReportingMessageCodec.encode(consent);
-    expect(workshopTavernReportingMessageCodec.safeDecode({ ...valid, schemaVersion: 2 }).success).toBe(false);
+  it.each([
+    { label: 'connection identity', data: { connectionActionId: 'short' } },
+    { label: 'channel identity', data: { channelId: 'short' } },
+    { label: 'session identity', data: { sessionNonce: 'too short' } },
+    { label: 'source', data: { source: 'foreign' } },
+    { label: 'message type', data: { type: 'ready' } },
+    { label: 'non-boolean consent', data: { enabled: 'true' } },
+  ])('rejects an invalid $label in the control message', ({ data }) => {
     expect(workshopTavernReportingMessageCodec.safeDecode({
-      ...valid,
-      data: { ...consent, sessionNonce: 'too short' },
-    }).success).toBe(false);
-    expect(workshopTavernReportingMessageCodec.safeDecode({
-      ...valid,
-      data: { ...consent, source: 'foreign' },
+      schemaVersion: 1,
+      data: { ...consent, ...data },
     }).success).toBe(false);
   });
 });

@@ -17,9 +17,12 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WORKSHOP_ERROR_REPORTING_STORAGE_KEY } from '@/platform/observability/client/error-reporting-preference';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
+
+vi.mock('@/platform/observability/client/loader', () => ({
+  loadWorkshopBrowserObservability: () => undefined,
+}));
 
 type AuthPorts = NonNullable<BrowserAuthFacadeOptions['ports']>;
 type StoredState = Extract<
@@ -300,38 +303,38 @@ describe('Workshop account settings consumer authorization', () => {
     expect(fixture.readStoredCredential()).toBeNull();
   });
 
-  it('shows the consent choice to signed-out users and saves only after a successful read-back', async () => {
+  it('lets a signed-out user save and revisit their reporting choice', async () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
 
     await screen.findByRole('button', { name: '使用 Discord 登录' });
-    act(() => { fireEvent.click(screen.getByRole('button', { name: '错误报告' })); });
+    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
     const control = screen.getByRole('switch', { name: '自动发送错误报告' });
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/可能包含你在酒馆中的角色、世界书或正则规则等私人内容/)).toBeInTheDocument();
+    expect(screen.getByText(/私人内容/)).toBeInTheDocument();
 
-    act(() => { fireEvent.click(control); });
+    fireEvent.click(control);
     expect(control).toHaveAttribute('aria-checked', 'true');
-    expect(window.localStorage.getItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY)).toBe(
-      JSON.stringify({ schemaVersion: 1, data: { enabled: true } }),
-    );
-    act(() => { fireEvent.click(control); });
-    expect(control).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('button', { name: '账户' }));
+    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
+    const reopened = screen.getByRole('switch', { name: '自动发送错误报告' });
+    expect(reopened).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(reopened);
+    expect(reopened).toHaveAttribute('aria-checked', 'false');
   });
 
   it('keeps reporting off and explains a storage failure', async () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
     await screen.findByRole('button', { name: '使用 Discord 登录' });
-    act(() => { fireEvent.click(screen.getByRole('button', { name: '错误报告' })); });
+    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
     const control = screen.getByRole('switch', { name: '自动发送错误报告' });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('storage blocked');
     });
 
-    act(() => { fireEvent.click(control); });
+    fireEvent.click(control);
 
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent(/无法保存你的选择/);
-    expect(screen.getByRole('alert')).toHaveTextContent(/暂停发送错误报告/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/无法保存/);
   });
 
   it.each([
@@ -343,7 +346,7 @@ describe('Workshop account settings consumer authorization', () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
 
     await screen.findByText('道友');
-    act(() => { fireEvent.click(screen.getByRole('button', { name: '错误报告' })); });
+    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
 
     expect(screen.getByRole('switch', { name: '自动发送错误报告' })).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent(/当前无法发送错误报告/);

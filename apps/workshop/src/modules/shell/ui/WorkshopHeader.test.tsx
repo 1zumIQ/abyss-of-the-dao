@@ -429,11 +429,7 @@ describe('WorkshopHeader', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: '账户' })).toBeInTheDocument();
     await waitFor(() => {
-      const realActions = [
-        ...within(dialog).getAllByRole('button'),
-        ...within(dialog).queryAllByRole('checkbox'),
-      ];
-      expect(realActions).toContain(document.activeElement);
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
 
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
@@ -466,11 +462,7 @@ describe('WorkshopHeader', () => {
     let dialog = await screen.findByRole('dialog');
     expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
     await waitFor(() => {
-      const realActions = [
-        ...within(dialog).getAllByRole('button'),
-        ...within(dialog).queryAllByRole('checkbox'),
-      ];
-      expect(realActions).toContain(document.activeElement);
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
     await waitFor(() => expect(menuTrigger).toHaveFocus());

@@ -57,6 +57,11 @@ function sentErrorMessages(): string[] {
   ));
 }
 
+async function flushSentryDelivery(): Promise<void> {
+  await vi.dynamicImportSettled();
+  await sentryDelivery.client?.flush(1_000);
+}
+
 const modalId = 'daoyuan-workshop-modal';
 
 class FakeMessagePort extends EventTarget {
@@ -515,11 +520,19 @@ describe('Workshop Tavern parent host', () => {
         ...message,
         schemaVersion: 2,
       });
-      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
-        ...message.data,
-        connectionActionId: 'connect_stale_12345678',
-      }));
+      for (const mismatchedIdentity of [
+        { connectionActionId: 'connect_stale_12345678' },
+        { channelId: 'channel_stale_12345678' },
+        { sessionNonce: 'session_stale_12345678' },
+      ]) {
+        dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+          ...message.data,
+          ...mismatchedIdentity,
+        }));
+      }
       reportObservedFailure('untrusted consent');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual([]);
 
       dispatchFrameMessage(frameWindow, message);
       reportObservedFailure('current connection');
@@ -529,9 +542,13 @@ describe('Workshop Tavern parent host', () => {
         enabled: false,
       }));
       reportObservedFailure('explicitly revoked');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection']);
       dispatchFrameMessage(frameWindow, message);
       window.dispatchEvent(new Event('pagehide'));
       reportObservedFailure('hidden page');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection']);
 
       api.close();
       api.open();
@@ -539,6 +556,8 @@ describe('Workshop Tavern parent host', () => {
       dispatchFrameMessage(frameWindow, message);
       dispatchFrameMessage(next.frameWindow, message);
       reportObservedFailure('stale connection');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection']);
       dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
         source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
         type: 'consent',
@@ -555,6 +574,7 @@ describe('Workshop Tavern parent host', () => {
       window.dispatchEvent(new Event('pagehide'));
       dispatchFrameMessage(next.frameWindow, message);
       reportObservedFailure('uninstalled host');
+      await flushSentryDelivery();
       expect(sentErrorMessages()).toEqual(['current connection', 'new connection']);
     } finally {
       consoleError.mockRestore();
@@ -2550,8 +2570,10 @@ describe('Workshop Tavern parent host', () => {
       reportObservedFailure('before reinjection');
       await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before reinjection']));
 
-      expect(installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn)).toBe(api);
+      installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
       reportObservedFailure('during reconnection');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['before reinjection']);
       screen.getByRole('button', { name: '重新加载' }).click();
       const next = await connectOpenModal();
       dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({

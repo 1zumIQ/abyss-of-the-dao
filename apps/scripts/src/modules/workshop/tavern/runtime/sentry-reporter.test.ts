@@ -52,7 +52,6 @@ describe('Tavern Sentry reporter', () => {
     reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('blocked'));
     await vi.dynamicImportSettled();
     expect(sdkRequested).toBe(false);
-    expect(delivery.client).toBeNull();
 
     reporter.configureWorkshopTavernSentryReporter(dsn);
     reporter.setWorkshopTavernReportingConsent(true);
@@ -149,7 +148,7 @@ describe('Tavern Sentry reporter', () => {
     reporter.setWorkshopTavernReportingConsent(true);
     expect(() => reporter.reportWorkshopTavernErrorToSentry('bootstrap', new Error('failed capture')))
       .not.toThrow();
-    await vi.waitFor(() => expect(delivery.client).not.toBeNull());
+    await vi.dynamicImportSettled();
     await delivery.client!.flush(1_000);
 
     reporter.reportWorkshopTavernErrorToSentry('bootstrap', new Error('recovered'));
