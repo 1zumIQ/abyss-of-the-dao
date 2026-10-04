@@ -97,8 +97,10 @@ describe('Registry current pointer CDN admission', () => {
     expect(failed.status).toBe(503); expectPrivate(failed);
   });
 
-  it('still applies the access gate to the opening directory API', async () => {
-    const response = await requestPointer({ path: '/workshop/api/registry/opening-directory' });
+  it('keeps authoring behind the Cookie access gate', async () => {
+    // Consumer preview authorization is tested with its own real handlers in
+    // registry/_lib/cache-admission.test.ts; authoring keeps the proxy gate.
+    const response = await requestPointer({ path: '/workshop/api/drafts' });
     expect(response.status).toBe(401); expectPrivate(response);
   });
 });

@@ -18,6 +18,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+import { WorkshopLoginAction } from './WorkshopLoginAction';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
 vi.mock('@/platform/observability/client/loader', () => ({
@@ -32,7 +35,7 @@ type StoredState = Extract<
 
 function createSettingsFixture(
   consumerPolicyId: ConsumerPolicyId,
-  options: { authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean } = {},
+  options: { authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean } = {},
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
@@ -67,6 +70,7 @@ function createSettingsFixture(
   if (!initialCredential) throw new Error('Expected a fixture credential');
   if (options.startDisconnected) state = { ...state, credential: null };
   const navigatedUrls: string[] = [];
+  const recoveryPaths: string[] = [];
   const unexpected = () => { throw new Error('Unexpected login or resource operation'); };
   const subscribe = () => () => undefined;
   const ports: AuthPorts = {
@@ -157,7 +161,7 @@ function createSettingsFixture(
     externalBrowser: {
       currentCapability: () => null,
       open: unexpected,
-      openWorkshop: unexpected,
+      openWorkshop: (path) => { recoveryPaths.push(path); return options.nativeRecovery ?? false; },
       subscribeCapability: subscribe,
     },
     sessionBroadcast: { broadcast: () => undefined, subscribe },
@@ -176,7 +180,9 @@ function createSettingsFixture(
   const facade = createBrowserAuthFacade({ surface: 'workshop-top-level', ports });
   const settings = (open: boolean) => (
     <WorkshopBrowserAuthProvider createFacade={() => facade}>
-      <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />
+      {options.inline
+        ? <WorkshopLoginAction returnTo="/workshop/authoring" />
+        : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
     </WorkshopBrowserAuthProvider>
   );
   const view = render(settings(true));
@@ -184,6 +190,7 @@ function createSettingsFixture(
   return {
     facade,
     navigatedUrls,
+    recoveryPaths,
     readStoredCredential: () => state.credential,
     allowStorageClear: () => { clearStorageFails = false; },
     setOpen: (open: boolean) => view.rerender(settings(open)),
@@ -203,9 +210,9 @@ describe('Workshop account settings consumer authorization', () => {
     vi.restoreAllMocks();
   });
 
-  it('connects from settings in a Cookie-free embed and leaves one connected account open', async () => {
+  it.each([false, true])('connects through the same Cookie-free login and shared state (inline: %s)', async (inline) => {
     const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      startDisconnected: true,
+      startDisconnected: true, inline,
     });
 
     await screen.findByRole('button', { name: '使用 Discord 登录' });
@@ -213,13 +220,35 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
     fireEvent.click(await screen.findByRole('button', { name: '继续 Discord 登录' }));
 
-    expect(await screen.findByText('已连接')).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    if (inline) {
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已连接 Discord'));
+      expect(screen.getByRole('link', { name: '在浏览器中继续使用 Workshop' }))
+        .toHaveAttribute('href', '/workshop/authoring');
+    } else {
+      expect(await screen.findByText('已连接')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1);
+    }
     expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: '退出登录' })).toHaveLength(1);
     expect(fixture.navigatedUrls).toHaveLength(1);
     expect(fixture.readStoredCredential()).not.toBeNull();
     expect(fixture.facade.getSnapshot().status).toBe('unauthenticated');
+    expect(fixture.facade.getSnapshot().session).toBeUndefined();
+  });
+
+  it.each([false, true])('restores inline connection and offers full-session recovery (native: %s)', async (nativeRecovery) => {
+    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      inline: true, nativeRecovery,
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('已连接 Discord');
+    expect(screen.queryByRole('button', { name: '使用 Discord 登录' })).not.toBeInTheDocument();
+    const recovery = screen.getByRole('link', { name: '在浏览器中继续使用 Workshop' });
+    expect(recovery).toHaveAttribute('href', '/workshop/authoring');
+    expect(recovery).toHaveAttribute('target', '_blank');
+    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+    fixture.facade.setSurface('workshop-tavern-iframe');
+    expect(fireEvent.click(recovery)).toBe(!nativeRecovery);
+    expect(fixture.recoveryPaths).toEqual(['/workshop/authoring']);
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
   });
 

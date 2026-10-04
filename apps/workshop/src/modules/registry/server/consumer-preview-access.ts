@@ -1,0 +1,38 @@
+import 'server-only';
+
+import { readWorkshopAccess } from '@/modules/access/server/policy';
+import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from './artifact-consumer-auth';
+import type { ArtifactConsumerLimiter } from './artifact-download-metrics';
+import { createArtifactConsumerRuntime } from './artifact-consumer-runtime';
+
+export type ConsumerPreviewAccess =
+  | Readonly<{ kind: 'allowed' }>
+  | Readonly<{ kind: 'unauthenticated' | 'denied' | 'unavailable' }>
+  | Readonly<{ kind: 'limited'; retryAfterSeconds: number }>;
+
+export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
+  readAccess?: typeof readWorkshopAccess;
+  authenticate: ArtifactConsumerAuthenticator;
+  limiter: ArtifactConsumerLimiter;
+}>) {
+  return async (request: Request, resource: ArtifactConsumerResource, environment: Readonly<Record<string, string | undefined>>): Promise<ConsumerPreviewAccess> => {
+    // Cookie identities retain their original access-flag decision. A denied
+    // Cookie must never gain access by presenting a second DPoP credential.
+    const access = await (dependencies.readAccess ?? readWorkshopAccess)(request, environment);
+    if (access.kind === 'denied' || access.kind === 'unavailable') return access;
+    const authentication = await dependencies.authenticate(request, resource, environment);
+    if (authentication.kind !== 'authenticated') return authentication;
+    if (authentication.principal.transport === 'cookie' && access.kind !== 'allowed') {
+      return { kind: 'unauthenticated' };
+    }
+    const limit = await dependencies.limiter.admit(authentication.principal.identifier);
+    return limit.allowed ? { kind: 'allowed' } : { kind: 'limited', retryAfterSeconds: limit.retryAfterSeconds };
+  };
+}
+
+export type ConsumerPreviewAuthorizer = ReturnType<typeof createConsumerPreviewAuthorizer>;
+let authorize: ConsumerPreviewAuthorizer | undefined;
+export const authorizeConsumerPreview: ConsumerPreviewAuthorizer = (request, resource, environment) => {
+  authorize ??= createConsumerPreviewAuthorizer(createArtifactConsumerRuntime(environment));
+  return authorize(request, resource, environment);
+};

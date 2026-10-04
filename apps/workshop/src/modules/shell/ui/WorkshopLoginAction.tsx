@@ -8,6 +8,7 @@ import {
 import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_VERSION,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { LegalConsent } from '@daoyuan/ui/legal-consent';
 import { useRouter } from 'next/navigation';
@@ -48,9 +49,21 @@ export function WorkshopLoginAction({
   const [legalAccepted, setLegalAccepted] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
   const pending = isBrowserAuthLoginPending(snapshot.flow);
+  const consumerConnected = !snapshot.session && snapshot.consumerAuthorizations.some(
+    (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  );
   const loginGeneration = useRef<number | undefined>(undefined);
 
+  useEffect(() => {
+    void facade.requireConsumer(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+  }, [facade]);
+
   useEffect(() => facade.subscribeLoginResults((result) => {
+    if (result.kind === 'authorized') {
+      setPresentation(undefined);
+      setLegalAccepted(false);
+      return;
+    }
     if (result.kind === 'authenticated') {
       setPresentation(undefined);
       setLegalAccepted(false);
@@ -69,7 +82,10 @@ export function WorkshopLoginAction({
 
   return (
     <>
-      {!pending && !snapshot.flow.continuation ? (
+      {consumerConnected ? (
+        <p role="status">已连接 Discord。此操作需要在浏览器中继续验证登录权限。</p>
+      ) : null}
+      {!consumerConnected && !pending && !snapshot.flow.continuation ? (
         <LegalConsent
           checked={legalAccepted}
           document={DAOYUAN_WIKI_LEGAL_DOCUMENT}
@@ -77,7 +93,7 @@ export function WorkshopLoginAction({
           onCheckedChange={setLegalAccepted}
         />
       ) : null}
-      <button
+      {!consumerConnected ? <button
         aria-busy={(pending && !snapshot.flow.continuation) || undefined}
         className={className}
         disabled={!snapshot.flow.continuation && (pending || !legalAccepted)}
@@ -90,14 +106,17 @@ export function WorkshopLoginAction({
           if (pending || !legalAccepted) return;
           setPresentation(undefined);
           setLegalAccepted(false);
-          facade.startLogin('prompt', { returnTo: safeReturnTo });
+          facade.startLogin('prompt', {
+            returnTo: safeReturnTo,
+            consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+          });
           loginGeneration.current = facade.getSnapshot().flow.generation;
         }}
       >
         {snapshot.flow.continuation === 'authorize' ? '继续 Discord 登录'
           : snapshot.flow.continuation === 'confirm-session' ? '已完成授权，继续'
             : pending ? '正在连接 Discord' : children}
-      </button>
+      </button> : null}
       {pending ? (
         <button
           className="c-button c-button--ghost"
@@ -118,7 +137,7 @@ export function WorkshopLoginAction({
           {presentation.message}
         </p>
       ) : null}
-      {presentation?.actions.includes('open-top-level-workshop') ? (
+      {consumerConnected || presentation?.actions.includes('open-top-level-workshop') ? (
         <a
           href={safeReturnTo}
           target="_blank"

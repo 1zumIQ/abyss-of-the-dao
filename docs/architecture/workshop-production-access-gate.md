@@ -180,7 +180,11 @@ provider error、target、rule 或 identity。
 session/访问名单，不向页面注入用户专属数据。2026-09-09 起，精确路径
 `/workshop/configurations`（含尾斜线）的 GET/HEAD 同样匿名放行，提供一年 ISR 的共享页面外壳；
 个人配置和 Tavern 状态在浏览器中读取，artifact 下载继续执行既有授权。
-其它方法、配置子路径、未单独登记的 API、embed、创作及审核仍按下述准入规则处理。页面 CDN 准入与失效见
+exact entry embed `/workshop/embed/packages/{packageId}/releases/{version}/entries/{entryId}`
+和 `/workshop/embed/opening-presets` 的 GET/HEAD 仅提供不可缓存、无内容与凭据的客户端登录外壳，
+不再在匿名 SSR 中读取投影。词条及目录内容仍通过下面的受保护消费者 API 获取，
+不会因为页面外壳可加载而匿名开放。其它方法、配置子路径、未登记 API/embed、创作及审核
+仍按下述准入规则处理。页面 CDN 准入与失效见
 [`workshop-cloudflare-runtime.md §8`](./workshop-cloudflare-runtime.md#8-cache-与-background-plane)。
 
 集中 `src/proxy.ts` 保护：
@@ -205,13 +209,17 @@ session/访问名单，不向页面注入用户专属数据。2026-09-09 起，�
 - `/workshop/api/registry/dymod-keys` 的 `OPTIONS`；
 - 精确 `/workshop/api/registry/packages/:packageId/releases/:version/artifact` 的 `GET/HEAD`，
   分类为 `registry-artifact-consumer`，保留 Proxy matcher 与 zone 检查后交给下载 handler；
+- 精确 `/workshop/api/registry/packages/:packageId/releases/:version/entries/:entryId/preview`
+  与 `/workshop/api/registry/opening-directory` 的无 query GET/HEAD，分类为
+  `registry-preview-consumer`；handler 仍拒绝匿名/无效凭据，响应 `private, no-store`；
+- 精确上述 preview/embed 登录外壳，分类为 `consumer-preview-shell`，zone 关闭仍 404；
 - framework/static assets 与 Workshop 之外的路径。
 
 已发布 Registry 的目录、package 最新/精确版本/历史、README（含 raw）、条目、资源、关系、
 发布者及其作品、targets，以及下载排行/批量与单包下载量，明确为匿名 GET/HEAD。
 仅这些已有路由形状被静态 matcher 排除，以保留其显式 CDN 策略；各 handler 仍自行检查
 zone 开关，非法输入、未找到与失败响应不缓存，未实现的方法由框架拒绝。未知路径和额外
-后缀默认继续匹配门禁。`opening-directory`、`dymod-keys` GET/HEAD、私有 artifact 下载、
+后缀默认继续匹配门禁。`dymod-keys` GET/HEAD、私有 artifact 下载、
 草稿、审核和管理接口不在公开集合中。规则由 Next 与 vinext 两个实际 matcher 及最终响应测试
 共同验证，不能用整个 `/workshop/api/registry/**` 前缀旁路代替精确分类。
 artifact 的独立 consumer class 不属于上述匿名集合：匿名、无效 token/proof、replay
@@ -219,6 +227,21 @@ artifact 的独立 consumer class 不属于上述匿名集合：匿名、无效 
 签发。其它 method、尾斜线、额外后缀和相邻 private 路径不进入该 class，未知请求默认
 保留用户门禁。不得以 Authorization header 存在作为放行依据，也不在 Proxy 复制
 DPoP verifier 或修改 flag targeting。
+预览资源是已授权 artifact 内容的只读表示：复用现有 `workshop.artifact-download.v1`
+policy/audience/scope、Cookie/DPoP verifier、replay 与同一 subject limiter，未新增 actor、
+角色或写权限。Cookie reader 保留原 access flag 的 allowed/denied/unavailable 决策；被拒绝
+Cookie 不得以附加 DPoP 绕过。无 Cookie 的 DPoP consumer 仅获得精确资源读取权限，
+不会生成 `WorkshopActor` 或还原 raw Discord identity。HEAD 同样鉴权、限流与验证内容存在性，
+但不返回正文，预览不签发 Blob URL、不计下载次数。
+
+词条 preview 在同一个已验证 snapshot 上先验证 descriptor freshness，再执行
+`projectMaterializedArtifactAdmission`，仅接受当前 available package/release 后读取并验证
+ReleaseDocument、投影 exact entry；读取完成再次验证 freshness。旧 SSR 能展示的 yanked
+条目不能因此成为 DPoP 新权限。开局目录保持其当前 available source set、hash/length、
+canonical bytes 及每次读取 freshness 校验。客户端通过统一 browser facade 的
+`fetchConsumer` 获取内容，解码 ModalAsset v4 并核对 route identity；OAuth token/key 不进入
+URL 或 Scripts host。成功登录在原 iframe 重试，登出/会话变更取消旧请求并撤销旧展示。
+
 完整分类与失效契约见 [Registry API 缓存规格](../compose/spec/workshop-registry-api-cache.md)。
 
 `/workshop-static/registry/v1/current.json` 是公开 discovery endpoint，不进入 Proxy matcher。
