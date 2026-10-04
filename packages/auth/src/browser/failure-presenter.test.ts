@@ -10,6 +10,22 @@ const context = {
 } as const;
 
 describe('Auth failure presenter', () => {
+  it('keeps a failed logout retryable without claiming the session is cleared', () => {
+    const presentation = presentAuthFailure({
+      kind: 'retryable', stage: 'session-confirmation', reason: 'network',
+    }, { ...context, operation: 'logout' });
+    expect(presentation.message).toContain('未能确认退出');
+    expect(presentation.actions).toEqual(['retry-current-stage']);
+  });
+
+  it('preserves the storage recovery instructions when logout cannot clear persistent credentials', () => {
+    const presentation = presentAuthFailure({
+      kind: 'terminal', stage: 'credential-storage', reason: 'storage-unavailable',
+    }, { ...context, operation: 'logout' });
+    expect(presentation.message).toContain('无法安全保存登录凭据');
+    expect(presentation.actions).toEqual(['update-host', 'retry-current-stage']);
+  });
+
   it.each([
     [
       { kind: 'retryable', stage: 'capability-probe', reason: 'network' },

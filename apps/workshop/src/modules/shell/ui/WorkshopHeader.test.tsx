@@ -539,7 +539,8 @@ describe('WorkshopHeader', () => {
         sessionKey: 'a'.repeat(24),
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(sessionResponse({ authenticated: false, reason: 'cookie-missing' }));
     vi.stubGlobal('fetch', fetchMock);
 
     await act(async () => {

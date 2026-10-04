@@ -71,7 +71,8 @@ export async function startCookieAuthFixture(
           <button id="login" disabled>登录 Discord</button><button id="continue" hidden></button>
           <button id="cancel" hidden>取消登录</button>
           <output id="status" aria-live="polite">尚未登录</output>
-          ${options.consumer ? '<button id="resource">请求受保护资源</button><button id="logout" hidden>退出登录</button><p id="resource-result"></p>' : ''}
+          <button id="logout" hidden>退出登录</button>
+          ${options.consumer ? '<button id="resource">请求受保护资源</button><p id="resource-result"></p>' : '<p id="logout-result" aria-live="polite"></p>'}
           <script type="module" src="/browser.js"></script></html>`);
         return;
       }

@@ -7,6 +7,7 @@ import type {
 } from './types';
 
 type PresentationContext = Readonly<{
+  operation?: 'logout';
   surface: AuthSurface;
   navigation: AuthNavigation | null;
   session: AuthSessionTransport | null;
@@ -108,6 +109,14 @@ export function presentAuthFailure(
           message: '当前宿主不支持嵌入登录。',
           actions: ['open-top-level-workshop', 'update-host'],
         };
+  }
+
+  if (context.operation === 'logout' && failure.reason !== 'storage-unavailable') {
+    return {
+      severity: 'error',
+      message: '未能确认退出，当前登录状态可能仍然有效。请重试。',
+      actions: ['retry-current-stage'],
+    };
   }
 
   const probePresentation = presentCapabilityProbeFailure(failure);
