@@ -1072,15 +1072,21 @@ Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner 断�
 `--assume-fresh` 读取钩子刚完成的 Vercel 产物）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
 显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
-`GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖
-`minimatch@3/5/9` 的 ESLint、Workflow CLI/build adapter 仍要求旧 major；
-这些路径不接收产品用户 glob 输入，因此本地门禁暂时显式忽略该公告，并把
-旧 major 固定到各自可用的最新补丁。依赖方发布兼容升级后必须删除该例外。
-`image-size` 的 `GHSA-w3rx-r6r6-pgpr`（ICNS）与 `GHSA-5p2g-fcmc-qvqq`
-（JXL/HEIF）无限循环公告同理：官方尚无修复版本发布，唯一调用方 vinext 仅在
-构建期读取仓库自有图片尺寸（`metadata-route-build-data`），不接触用户输入，
-因此本地门禁暂时显式忽略这两个公告；`packages/catalog-data` 中未使用的
-`image-size` 直接依赖已移除。上游发布修复后必须删除该例外。
+2026-10-04 安全依赖更新后，`brace-expansion` 的各旧 major 已有兼容补丁，
+`image-size@2.0.4` 已修复 ICNS/JXL/HEIF 无限循环；对应三个历史审计例外已删除。
+Next、Undici、Workflow 的序列化与构建工具传递依赖也使用当前兼容的修复版本，
+由根 catalog/overrides 和单一 lockfile 管理，不改写应用 API 或持久化 schema。
+唯一保留的 high 公告例外是
+[`GHSA-vfj7-8cjw-p6xm`](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)：
+截至 2026-10-04，`braces@3.0.3` 仍无上游修复发布。完整依赖路径是
+`vinext → vite-plugin-commonjs → vite-plugin-dynamic-import → fast-glob → micromatch → braces`
+以及 `eslint-config-next → @next/eslint-plugin-next → fast-glob → micromatch → braces`。
+前者由 Vite transform 从仓库源码的动态 import 表达式生成文件匹配 glob，
+后者由 ESLint 从仓库配置与源码目录生成 glob；均不接收产品请求、用户上传内容或
+跨用户 HTTP 缓存输入，不属于部署后的业务请求执行路径。
+此例外只接受受信任源码的构建/检查风险；若增加不受信任 glob 的调用方，必须先
+删除例外并修复该边界。上游发布兼容修复后，更新 lockfile 并删除例外；
+所有其它未显式评审的 high/critical 公告继续阻塞 pre-push。
 该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
 deployment、release 或其它外部写入。Cloudflare Workers Builds 的 Git deployment
 独立遵守

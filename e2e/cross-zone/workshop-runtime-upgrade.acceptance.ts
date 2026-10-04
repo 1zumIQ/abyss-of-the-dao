@@ -101,6 +101,7 @@ test.beforeAll(async () => {
           __DAOYUAN_WORKSHOP_CHANNEL__: JSON.stringify(variant.channel),
           __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(variant.releaseId),
           __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
+          __DAOYUAN_WORKSHOP_SENTRY_DSN__: 'null',
         },
       });
       const body = result.outputFiles[0]?.text;
