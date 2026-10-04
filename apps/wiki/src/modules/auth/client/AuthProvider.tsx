@@ -132,6 +132,7 @@ export function AuthProvider({
     reason: 'required',
   });
   const promptConsumerPolicyId = useRef<ConsumerPolicyId | undefined>(undefined);
+  const promptRequestGeneration = useRef(0);
 
   const showPrompt = useCallback((
     reason: AuthPromptState['reason'],
@@ -148,7 +149,9 @@ export function AuthProvider({
     consumerPolicyId: ConsumerPolicyId,
     reason: AuthPromptState['reason'],
   ): Promise<boolean> => {
+    const generation = ++promptRequestGeneration.current;
     const outcome = await facade.requireConsumer(consumerPolicyId);
+    if (generation !== promptRequestGeneration.current) return false;
     if (outcome.kind === 'authorized') {
       promptConsumerPolicyId.current = undefined;
       setPrompt((current) => ({
@@ -188,6 +191,7 @@ export function AuthProvider({
 
   useEffect(() => {
     const handleLoginResult = (result: BrowserAuthLoginResult) => {
+      promptRequestGeneration.current += 1;
       switch (result.kind) {
         case 'redirected':
           return;
@@ -266,7 +270,10 @@ export function AuthProvider({
 
   useEffect(() => {
     facade.start();
-    return () => facade.stop();
+    return () => {
+      promptRequestGeneration.current += 1;
+      facade.stop();
+    };
   }, [facade]);
 
   useEffect(() => {
@@ -281,6 +288,7 @@ export function AuthProvider({
   }, [facade, settingsOpen]);
 
   const dismissPrompt = useCallback(() => {
+    promptRequestGeneration.current += 1;
     facade.cancelLogin();
     promptConsumerPolicyId.current = undefined;
     setPrompt((current) => ({
@@ -292,9 +300,11 @@ export function AuthProvider({
   }, [facade]);
 
   const requireSession = useCallback(async (): Promise<boolean> => {
+    const generation = ++promptRequestGeneration.current;
     promptConsumerPolicyId.current = undefined;
     if (facade.getSnapshot().session) return true;
     const outcome = await facade.requireSession();
+    if (generation !== promptRequestGeneration.current) return false;
     if (outcome.kind === 'authenticated') return true;
     showPrompt(
       'required',
@@ -317,6 +327,7 @@ export function AuthProvider({
   }, [facade, requestConsumerPrompt]);
 
   const expireSession = useCallback((consumerPolicyId?: ConsumerPolicyId) => {
+    promptRequestGeneration.current += 1;
     facade.expireSession();
     if (consumerPolicyId) {
       promptConsumerPolicyId.current = consumerPolicyId;
@@ -344,6 +355,7 @@ export function AuthProvider({
   const startDiscordLogin = useCallback((
     intent: 'settings' | 'prompt',
   ) => {
+    promptRequestGeneration.current += 1;
     setSettingsError(undefined);
     setLogoutFailed(false);
     setPrompt((current) => ({
@@ -358,6 +370,7 @@ export function AuthProvider({
   }, [facade]);
 
   const logout = useCallback(async (): Promise<boolean> => {
+    promptRequestGeneration.current += 1;
     setSettingsError(undefined);
     setLogoutPending(true);
     const result = await facade.logout();

@@ -94,7 +94,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', 'GET', 'user'],
     ['/workshop/authoring-guide.md', 'GET', 'public-reference-read'],
     ['/workshop/mvu-fields.md', 'GET', 'public-reference-read'],
-    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'user'],
+    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'consumer-preview-shell'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD', 'registry-artifact-consumer'],
@@ -244,7 +244,7 @@ describe('Workshop access Proxy coverage', () => {
     destination,
   ) => {
     const gate = accessProxy(result);
-    const returnTo = '/workshop/embed/packages/example/releases/1.0.0/entries/example?theme=dark';
+    const returnTo = '/workshop/embed/private?theme=dark';
     const response = await gate.proxy(workshopRequest(returnTo));
     const rewritten = new URL(getRewrittenUrl(response) ?? '');
 
@@ -355,12 +355,12 @@ describe('Workshop access Proxy coverage', () => {
     const gate = accessProxy({ kind: 'denied' });
 
     const wiki = await gate.proxy(workshopRequest(
-      '/workshop/api/registry/opening-directory',
+      '/workshop/api/registry/private',
       {},
       'daoyuan.example',
     ));
     const direct = await gate.proxy(workshopRequest(
-      '/workshop/api/registry/opening-directory',
+      '/workshop/api/registry/private',
       {},
       'workshop.example',
     ));
@@ -487,7 +487,7 @@ describe('public configuration document', () => {
     ['/workshop/configurations', 'POST'],
     ['/workshop/api/configurations', 'GET'],
     ['/workshop/api/configurations', 'POST'],
-    ['/workshop/api/registry/opening-directory', 'GET'],
+    ['/workshop/api/registry/opening-directory/private', 'GET'],
   ])('keeps %s %s protected', async (pathname, method) => {
     const gate = accessProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(pathname, { method }));
@@ -526,12 +526,40 @@ describe('anonymous published Registry reads', () => {
   it.each([
     `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
     `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
-    '/workshop/api/registry/opening-directory', '/workshop/api/registry/dymod-keys',
+    '/workshop/api/registry/opening-directory/private', '/workshop/api/registry/dymod-keys',
     '/workshop/api/registry', '/workshop/api/registry/downloads', '/workshop/api/registry/publishers',
     '/workshop/api/registry/private', '/workshop/api/drafts', '/workshop/api/admin/packages',
   ])('keeps unknown and protected %s under the access gate', (pathname) => {
     expect(classifyWorkshopAccessRequest(pathname, 'GET')).toBe('user');
     expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
     expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(true);
+  });
+});
+
+
+describe('authenticated preview ingress', () => {
+  const preview = '/workshop/api/registry/packages/dlc%3Adaoyuan.example/releases/1.0.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc/preview';
+  it.each([preview, '/workshop/api/registry/opening-directory'])('delegates only GET/HEAD %s to consumer authorization', async path => {
+    for (const method of ['GET', 'HEAD']) {
+      expect(classifyWorkshopAccessRequest(path, method)).toBe('registry-preview-consumer');
+      expect(matchesMiddleware(path, [...PROXY_CONFIG.matcher])).toBe(true);
+      const gate = accessProxy({ kind: 'unauthenticated' });
+      expect((await gate.proxy(workshopRequest(path, { method }))).headers.get('x-middleware-next')).toBe('1');
+      expect(gate.readAccess).not.toHaveBeenCalled();
+    }
+    for (const method of ['POST', 'PATCH', 'DELETE', 'OPTIONS']) {
+      const gate = accessProxy({ kind: 'unauthenticated' });
+      expect((await gate.proxy(workshopRequest(path, { method }))).status).toBe(401);
+    }
+    expect(classifyWorkshopAccessRequest(`${path}/private`, 'GET')).toBe('user');
+  });
+  it.each(['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'])('serves only a no-store empty shell at %s, with zone disabled still closed', async path => {
+    const gate = accessProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(path));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(gate.readAccess).not.toHaveBeenCalled();
+    const disabled = createWorkshopAccessProxy({ readAccess: gate.readAccess, environment: {} });
+    expect((await disabled(workshopRequest(path))).status).toBe(404);
   });
 });

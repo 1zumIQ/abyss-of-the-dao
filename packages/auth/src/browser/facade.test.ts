@@ -1802,6 +1802,32 @@ describe('browser Auth facade characterization', () => {
     },
   );
 
+  it('does not restore persisted DPoP authorization from a read discarded by logout', async () => {
+    const harness = createHarness();
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade } = startFacade(harness);
+    await flushMicrotasks();
+    const previousCredential = persistentDpopState();
+    const pendingRead = deferred<Awaited<ReturnType<BrowserAuthPorts['dpopStorage']['read']>>>();
+    harness.readDpopStorage.mockReturnValueOnce(pendingRead.promise);
+    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+    const loading = facade.loadSession({ force: true });
+    await flushMicrotasks();
+
+    // PR4 confirms logout with a fresh authoritative Cookie session read.
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
+    pendingRead.resolve({ kind: 'success', state: previousCredential });
+
+    await expect(loading).resolves.toEqual({ kind: 'superseded' });
+    expect(facade.getSnapshot()).toMatchObject({
+      status: 'unauthenticated',
+      consumerAuthorizations: [],
+    });
+    expect(facade.getSnapshot().session).toBeUndefined();
+  });
+
   it('preserves Cookie-only logout when persistent DPoP storage is unsupported', async () => {
     const harness = createHarness();
     harness.setDpopStorageSupported(false);

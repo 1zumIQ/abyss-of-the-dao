@@ -168,8 +168,11 @@ discriminated union。Wiki branch 内嵌完整 Character v5 ordered `images`、s
 availability，静态同步先删除并全量重建 body、content-hash pathname 与 manifest reference
 closure，因此 v3、未知未来版本和 Workshop branch 在 Wiki reader 失败关闭，不保留 migration、
 alias 或双写。Workshop branch 只包含从一代已验签 Index 与 exact hash-bound ReleaseDocument
-选出的单个 character/worldbook entity；它只作为当前 RSC document 输入发送，不写 R2、数据库、
-Registry 或公共 JSON API。ReleaseDocument 是独立的 shipped strict lineage；新 build 写 v2，reader
+选出的单个 character/worldbook entity，不写 R2、数据库或 Registry。受保护的词条预览 HTTP
+GET 从 2026-10-04 起复用 Workshop branch 的 Envelope v4，客户端从 unknown 解码并核对
+请求的 package/version/entry；HEAD 无正文。这个独立 HTTP 消费路径使 v4 成为需要保留
+reader 的发布契约，不能再用 Wiki 生成物的原子重建理由删除 Workshop v4 reader。
+ReleaseDocument 是独立的 shipped strict lineage；新 build 写 v2，reader
 支持 v1/v2，历史 v1 在验证原始 identity 后补为空预设集合，Modal v4 不改变或包装其持久化身份。
 Modal Links writer/reader 继续只使用独立 Envelope v2。
 
@@ -418,7 +421,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Unified Catalog Search manifest / documents | Envelope v1 / Envelope v2 | deployment-local current-only；旧版与未知未来版本失败关闭 | `@daoyuan/catalog/search` |
-| Shared ModalAsset / Wiki Modal Links asset | ModalAsset Envelope v4，`wiki \| workshop` branch（workshop branch 图片携带可选成对宽高，由已验签 ReleaseDocument asset 回填）；Links Envelope v2 | Wiki v4 bytes 是 content-addressed current-only 完整重建，v3/future/cross-branch 失败关闭；Workshop v4 只随当前 RSC document 发送，不建立持久化 lineage | `@daoyuan/catalog/modal/asset` / `apps/wiki/src/modules/catalog/client-data/domain` |
+| Shared ModalAsset / Wiki Modal Links asset | ModalAsset Envelope v4，`wiki \| workshop` branch（workshop branch 图片携带可选成对宽高，由已验签 ReleaseDocument asset 回填）；Links Envelope v2 | Wiki v4 bytes 是 content-addressed current-only 完整重建，v3/future/cross-branch 失败关闭；Workshop v4 另用于受保护的词条预览 HTTP，独立客户端生命周期要求保留 v4 reader | `@daoyuan/catalog/modal/asset` / `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | 新批准计划的编译／签名只写 strict signed root v2；历史冻结执行遵循下述重放规则。payload 内联 `openingPresets` 与精确 `openingPresetOrder`；运行条目与预设合计至少一项，纯预设可无依赖／运行文件 | Workshop 与共享安装 verifier 读 v1/v2；先按原 strict schema、canonical bytes、protected message 验签及验文件闭包。已验证 Manifest 保留原 v1/v2 wire，不改写历史签名；未知未来版本失败关闭 | `workshop-dymod-format.md` / `dymod/domain/codec.ts` / `@daoyuan/catalog/embed/protocol/workshop-dymod/contracts` |

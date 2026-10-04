@@ -467,6 +467,33 @@ describe('AuthProvider', () => {
     }));
   });
 
+  it.each(['require applause', 'require applause consumer'])(
+    'keeps settings open when an earlier %s check completes',
+    async (action) => {
+      let resolveSession!: (response: Response) => void;
+      const session = new Promise<Response>((resolve) => { resolveSession = resolve; });
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        if (String(input) === '/api/auth/session') return session;
+        throw new Error(`Unexpected request ${String(input)}`);
+      });
+      renderProvider();
+
+      await userEvent.click(screen.getByRole('button', { name: action }));
+      await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
+      expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+      await act(async () => {
+        resolveSession(Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        })));
+      });
+
+      expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /使用 Discord 登录/u })).toHaveLength(1);
+    },
+  );
+
   it('renders the Discord avatar and falls back to the account initial when it fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({

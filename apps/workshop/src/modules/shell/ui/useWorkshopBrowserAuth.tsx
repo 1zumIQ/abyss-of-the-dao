@@ -69,11 +69,6 @@ function createWorkshopBrowserAuthFacade(): BrowserAuthFacade {
   });
 }
 
-type PendingConsumerAuthorization = Readonly<{
-  consumerPolicyId: ConsumerPolicyId;
-  resolve(authorized: boolean): void;
-}>;
-
 export function WorkshopBrowserAuthProvider({
   children,
   createFacade = createWorkshopBrowserAuthFacade,
@@ -83,11 +78,10 @@ export function WorkshopBrowserAuthProvider({
 }>) {
   const [facade] = useState<BrowserAuthFacade>(createFacade);
   const [dialog, setDialog] = useState<WorkshopAuthDialogState | null>(null);
-  const pendingConsumer = useRef<PendingConsumerAuthorization | null>(null);
   const activeConsumerRequest = useRef<Readonly<{
     consumerPolicyId: ConsumerPolicyId;
     promise: Promise<boolean>;
-    token: symbol;
+    resolve(authorized: boolean): void;
   }> | null>(null);
   const subscribe = useCallback(
     (listener: () => void) => facade.subscribe(listener),
@@ -105,16 +99,15 @@ export function WorkshopBrowserAuthProvider({
     facade.start();
     void facade.loadSession();
     return () => {
-      pendingConsumer.current?.resolve(false);
-      pendingConsumer.current = null;
+      activeConsumerRequest.current?.resolve(false);
       activeConsumerRequest.current = null;
       facade.stop();
     };
   }, [facade]);
 
   const finishPendingConsumer = useCallback((authorized: boolean) => {
-    const pending = pendingConsumer.current;
-    pendingConsumer.current = null;
+    const pending = activeConsumerRequest.current;
+    activeConsumerRequest.current = null;
     setDialog(null);
     pending?.resolve(authorized);
   }, []);
@@ -151,36 +144,40 @@ export function WorkshopBrowserAuthProvider({
         : Promise.resolve(false);
     }
 
-    const token = Symbol('workshop-consumer-authorization');
-    const operation = (async () => {
-      const outcome = await facade.requireConsumer(consumerPolicyId);
-      if (outcome.kind === 'authorized') return true;
-      if (outcome.kind === 'superseded') return false;
+    let resolveAuthorization!: (authorized: boolean) => void;
+    const promise = new Promise<boolean>((resolve) => {
+      resolveAuthorization = resolve;
+    });
+    const request = {
+      consumerPolicyId,
+      promise,
+      resolve: resolveAuthorization,
+    };
+    activeConsumerRequest.current = request;
+    void facade.requireConsumer(consumerPolicyId).then((outcome) => {
+      if (activeConsumerRequest.current !== request) return;
+      if (outcome.kind === 'authorized' || outcome.kind === 'superseded') {
+        activeConsumerRequest.current = null;
+        request.resolve(outcome.kind === 'authorized');
+        return;
+      }
       const returnTo = normalizeWorkshopReturnTo(
         `${window.location.pathname}${window.location.search}${window.location.hash}`,
       );
-      return new Promise<boolean>((resolve) => {
-        pendingConsumer.current = { consumerPolicyId, resolve };
-        setDialog({
-          kind: 'consumer',
-          consumerPolicyId,
-          returnTo,
-          ...(outcome.kind === 'failure'
-            ? { initialError: outcome.presentation.message }
-            : {}),
-        });
+      setDialog({
+        kind: 'consumer',
+        consumerPolicyId,
+        returnTo,
+        ...(outcome.kind === 'failure'
+          ? { initialError: outcome.presentation.message }
+          : {}),
       });
-    })().finally(() => {
-      if (activeConsumerRequest.current?.token === token) {
-        activeConsumerRequest.current = null;
-      }
+    }).catch(() => {
+      if (activeConsumerRequest.current !== request) return;
+      activeConsumerRequest.current = null;
+      request.resolve(false);
     });
-    activeConsumerRequest.current = {
-      consumerPolicyId,
-      promise: operation,
-      token,
-    };
-    return operation;
+    return promise;
   }, [facade]);
 
   const value = useMemo<WorkshopBrowserAuthContextValue>(() => ({
