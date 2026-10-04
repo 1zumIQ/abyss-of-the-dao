@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/catalog/opening/bridge';
+import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
 import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
 
 import { createOpeningDirectoryClient, type OpeningDirectoryClient } from './client';
@@ -58,12 +59,52 @@ beforeEach(() => {
 afterEach(() => {
   for (const client of clients.splice(0)) client.dispose();
   document.body.replaceChildren();
+  Reflect.deleteProperty(window, '__TAURITAVERN__');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('Opening directory client', () => {
+  it('announces host navigation only after trusted directory readiness and revokes it on unmount/dispose', () => {
+    Object.defineProperty(window, '__TAURITAVERN__', {
+      configurable: true, value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
+    });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const harness = createHarness();
+    const post = vi.spyOn(harness.iframe.contentWindow!, 'postMessage');
+    harness.message({ type: 'ready' }, 'https://untrusted.example');
+    harness.message({ type: 'ready' }, workshopOrigin, window);
+    expect(post).not.toHaveBeenCalled();
+    harness.ready();
+    const capability = decodeExternalAuthHostCapability(post.mock.calls[0]?.[0]);
+    expect(capability).not.toBeNull();
+    const data = encodeExternalAuthOpenRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE, type: 'open-external-auth',
+      bridgeId: capability!.bridgeId,
+      href: `${workshopOrigin}/api/auth/discord/start?mode=dpop&attemptId=${'a'.repeat(32)}`,
+    });
+    const source = harness.iframe.contentWindow;
+    const send = () => window.dispatchEvent(new MessageEvent('message', { source, origin: workshopOrigin, data }));
+    send();
+    expect(open).toHaveBeenCalledExactlyOnceWith(data.data.href, '_blank');
+    harness.unmount();
+    send();
+    expect(open).toHaveBeenCalledTimes(1);
+    harness.client.mountAccess(harness.container);
+    harness.ready();
+    const replacement = harness.sent.map(({ message }) => decodeExternalAuthHostCapability(message)).filter(Boolean).at(-1)!;
+    expect(replacement.bridgeId).not.toBe(capability!.bridgeId);
+    harness.client.dispose();
+    window.dispatchEvent(new MessageEvent('message', {
+      source: harness.iframe.contentWindow, origin: workshopOrigin,
+      data: { ...data, data: { ...data.data, bridgeId: replacement.bridgeId } },
+    }));
+    expect(open).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('keeps one mounted bridge, merges concurrent loads and reuses an already loaded directory', async () => {
     const harness = createHarness();
     const first = harness.client.load();

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '@daoyuan/catalog/opening/bridge';
 
-import { readWorkshopAccess } from '@/modules/access/server/policy';
+import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { getWorkshopMaterializedRegistryRuntime } from './materialized-read-runtime';
 import {
@@ -19,8 +19,9 @@ const privateHeaders = () => ({
   ...createWorkshopProviderCacheHeaders('no-store'),
 });
 
-function errorResponse(code: OpeningDirectoryErrorCode, status: number): Response {
-  return Response.json(openingDirectoryHttpErrorCodec.encode({ code }), { status, headers: privateHeaders() });
+function errorResponse(code: OpeningDirectoryErrorCode, status: number, request: Request): Response {
+  return request.method === 'HEAD' ? new Response(null, { status, headers: privateHeaders() })
+    : Response.json(openingDirectoryHttpErrorCodec.encode({ code }), { status, headers: privateHeaders() });
 }
 
 let loadDirectory: MaterializedOpeningDirectoryReader | undefined;
@@ -38,25 +39,38 @@ function loadRuntimeDirectory(): Promise<string> {
 /** The API enforces access itself; an upstream proxy rewrite is not authorization. */
 export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
-  readAccess?: typeof readWorkshopAccess;
+  authorize?: ConsumerPreviewAuthorizer;
   loadDirectory?: MaterializedOpeningDirectoryReader;
 }> = {}) {
   return async (request: Request): Promise<Response> => {
     const environment = dependencies.environment ?? process.env;
     if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return errorResponse('unavailable', 404);
+      return errorResponse('unavailable', 404, request);
+    }
+    const url = new URL(request.url);
+    if (url.pathname !== '/workshop/api/registry/opening-directory' || url.search || url.hash) {
+      return errorResponse('unavailable', 400, request);
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(null, { status: 405, headers: { ...privateHeaders(), Allow: 'GET, HEAD' } });
     }
     try {
-      const access = await (dependencies.readAccess ?? readWorkshopAccess)(request, environment);
-      if (access.kind === 'unauthenticated') return errorResponse('unauthenticated', 401);
-      if (access.kind === 'denied') return errorResponse('forbidden', 403);
-      if (access.kind !== 'allowed') return errorResponse('unavailable', 503);
+      const access = await (dependencies.authorize ?? authorizeConsumerPreview)(request, { method: request.method, canonicalPath: url.pathname }, environment);
+      if (access.kind === 'limited') {
+        const response = errorResponse('unavailable', 429, request);
+        response.headers.set('Retry-After', String(access.retryAfterSeconds));
+        return response;
+      }
+      if (access.kind === 'unauthenticated') return errorResponse('unauthenticated', 401, request);
+      if (access.kind === 'denied') return errorResponse('forbidden', 403, request);
+      if (access.kind !== 'allowed') return errorResponse('unavailable', 503, request);
       const canonicalJson = await (dependencies.loadDirectory ?? loadRuntimeDirectory)();
-      return new Response(canonicalJson, { status: 200, headers: privateHeaders() });
+      return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: privateHeaders() });
     } catch (error) {
       return errorResponse(
         error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable',
         503,
+        request,
       );
     }
   };

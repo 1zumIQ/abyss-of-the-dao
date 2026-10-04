@@ -2147,6 +2147,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     if (this.#persistentDpopRead) return this.#persistentDpopRead;
     const request = this.#ports.dpopStorage.read().then((result) => {
       if (result.kind === 'failure') return this.#storageFailure();
+      // Logout can discard this read while its IndexedDB transaction finishes.
+      // Only the current read may publish credentials back into shared state.
+      if (this.#persistentDpopRead !== request) {
+        return this.#persistentDpopState ?? this.#storageFailure();
+      }
       return this.#adoptPersistentDpopState(result.state);
     }).catch(() => this.#storageFailure()).finally(() => {
       if (this.#persistentDpopRead === request) this.#persistentDpopRead = undefined;

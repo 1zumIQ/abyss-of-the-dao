@@ -472,7 +472,8 @@ describe('monorepo operational safety', () => {
     );
     expect(affected).toContain('export TURBO_SCM_BASE');
     expect(affected).toContain(`turbo run ${gateTasks} --affected --output-logs=new-only`);
-    expect(complete).toBe(`turbo run ${gateTasks} --output-logs=new-only`);
+    expect(complete).toBe(`turbo run ${gateTasks} --output-logs=new-only --concurrency=100%`);
+    expect(affected).toContain('--concurrency=100%');
     expect(affected).not.toContain('pnpm validate:module-boundaries');
     expect(turbo.globalDependencies).toBeUndefined();
     expect(turbo.globalEnv).toBeUndefined();
@@ -553,10 +554,10 @@ describe('monorepo operational safety', () => {
       });
     }
     expect(rootPackage.scripts).toMatchObject({
-      test: `turbo run ${testTasks.join(' ')} --output-logs=new-only`,
+      test: `turbo run ${testTasks.join(' ')} --output-logs=new-only --concurrency=100%`,
       typecheck: 'turbo run typecheck --output-logs=new-only',
       lint: 'turbo run lint --output-logs=new-only',
-      check: `turbo run ${gateTasks} --output-logs=new-only`,
+      check: `turbo run ${gateTasks} --output-logs=new-only --concurrency=100%`,
     });
     expect(rootPackage.scripts?.check).not.toContain('check:root');
     expect(affected).not.toContain('check:root');
@@ -615,6 +616,8 @@ describe('monorepo operational safety', () => {
     for (const required of [
       'pnpm audit:prod',
       'pnpm check',
+      'test:e2e:auth:cookie-flow',
+      'test:e2e:auth:dpop-flow',
       'db:check',
       'db:verify-current-lineage',
       'verify:resolver-wasm',

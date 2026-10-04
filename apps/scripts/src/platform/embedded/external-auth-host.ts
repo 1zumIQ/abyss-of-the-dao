@@ -10,6 +10,8 @@ import {
   type ExternalAuthNavigator,
 } from '@daoyuan/auth/contracts';
 
+import { findAccessibleParentWindow } from './parent-window';
+
 export type ExternalAuthHostBridge = {
   announce(): void;
   dispose(): void;
@@ -114,10 +116,17 @@ export function createExternalAuthHostBridge({
   surfaceWindow,
   frameWindow,
   appOrigin,
-  navigator = defaultNavigator(surfaceWindow),
+  navigator,
 }: ExternalAuthHostBridgeOptions): ExternalAuthHostBridge | undefined {
   const normalizedOrigin = normalizedHttpOrigin(appOrigin);
-  if (!normalizedOrigin || !isTauriTavernHost(surfaceWindow)) return undefined;
+  if (!normalizedOrigin) return undefined;
+  // A creator may itself live in a same-origin message iframe. Keep messages
+  // bound to that direct parent; only navigation uses the accessible host ABI.
+  const navigationWindow = isTauriTavernHost(surfaceWindow)
+    ? surfaceWindow
+    : findAccessibleParentWindow(surfaceWindow, isTauriTavernHost);
+  if (!navigationWindow) return undefined;
+  const externalNavigator = navigator ?? defaultNavigator(navigationWindow);
 
   const bridgeId = createBridgeId(surfaceWindow);
   const capability = encodeExternalAuthHostCapability({
@@ -151,7 +160,7 @@ export function createExternalAuthHostBridge({
       const request = recovery.data.data;
       if (request.bridgeId !== bridgeId) return;
       try {
-        navigator.openExternalAuth(new URL(request.returnTo, normalizedOrigin).href);
+        externalNavigator.openExternalAuth(new URL(request.returnTo, normalizedOrigin).href);
       } catch {
         // The recovery UI also exposes a copyable URL for unavailable openers.
       }
@@ -164,7 +173,7 @@ export function createExternalAuthHostBridge({
       || !isAllowedExternalAuthStartUrl(message.href, normalizedOrigin)
     ) return;
     try {
-      navigator.openExternalAuth(message.href);
+      externalNavigator.openExternalAuth(message.href);
     } catch {
       // The frame keeps its bounded attempt and exposes a retryable timeout.
     }

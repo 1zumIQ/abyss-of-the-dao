@@ -8,9 +8,9 @@ const directory = '{"data":{"atoms":{},"presets":[],"sources":[]},"schemaVersion
 const enabled = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' };
 
 function handler(access: WorkshopAccessResult) {
-  const readAccess = vi.fn(async () => access);
+  const authorize = vi.fn(async () => access);
   const loadDirectory = vi.fn(async () => directory);
-  return { readAccess, loadDirectory, get: createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, readAccess, loadDirectory }) };
+  return { authorize, loadDirectory, get: createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize, loadDirectory }) };
 }
 function expectNoStore(response: Response) {
   expect(response.headers.get('cache-control')).toBe('private, no-store');
@@ -27,7 +27,7 @@ describe('protected opening directory HTTP operation', () => {
     expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expectNoStore(response);
     await source.get(request());
-    expect(source.readAccess).toHaveBeenCalledTimes(2);
+    expect(source.authorize).toHaveBeenCalledTimes(2);
     expect(source.loadDirectory).toHaveBeenCalledTimes(2);
   });
 
@@ -44,19 +44,45 @@ describe('protected opening directory HTTP operation', () => {
     expect(source.loadDirectory).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, 'false', '1', 'TRUE'])('fails closed when the zone flag is %s', async (flag) => {
-    const readAccess = vi.fn(async () => ({ kind: 'allowed', source: 'development' } as const));
+  it.each(['allowed', 'unauthenticated', 'denied', 'unavailable'] as const)('HEAD %s keeps authorization and returns no body', async kind => {
     const loadDirectory = vi.fn(async () => directory);
-    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: flag }, readAccess, loadDirectory });
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize: async () => ({ kind }), loadDirectory });
+    const response = await get(new Request(request(), { method: 'HEAD' }));
+    expect(response.status).toBe(kind === 'allowed' ? 200 : kind === 'unauthenticated' ? 401 : kind === 'denied' ? 403 : 503);
+    expect(await response.text()).toBe('');
+    if (kind !== 'allowed') expect(loadDirectory).not.toHaveBeenCalled();
+  });
+
+  it.each(['?extra=1', '/', '/private'])('rejects noncanonical directory request %s before authorization', async suffix => {
+    const authorize = vi.fn();
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize });
+    const response = await get(new Request(request().url + suffix));
+    expect(response.status).toBe(400);
+    expect(authorize).not.toHaveBeenCalled();
+  });
+
+  it('does not load directory bytes when consumer quota is exhausted', async () => {
+    const loadDirectory = vi.fn();
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize: async () => ({ kind: 'limited', retryAfterSeconds: 30 }), loadDirectory });
+    const response = await get(request());
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('30');
+    expect(loadDirectory).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'false', '1', 'TRUE'])('fails closed when the zone flag is %s', async (flag) => {
+    const authorize = vi.fn(async () => ({ kind: 'allowed', source: 'development' } as const));
+    const loadDirectory = vi.fn(async () => directory);
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: flag }, authorize, loadDirectory });
     const response = await get(request());
     expect(response.status).toBe(404);
     expectNoStore(response);
-    expect(readAccess).not.toHaveBeenCalled();
+    expect(authorize).not.toHaveBeenCalled();
     expect(loadDirectory).not.toHaveBeenCalled();
   });
 
   it.each(['unavailable', 'incompatible', 'invalid-directory'] as const)('reports only the finite %s failure without server details', async code => {
-    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, readAccess: async () => ({ kind: 'allowed', source: 'access-flag' }), loadDirectory: async () => { throw new MaterializedOpeningDirectoryReadError(code); } });
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize: async () => ({ kind: 'allowed', source: 'access-flag' }), loadDirectory: async () => { throw new MaterializedOpeningDirectoryReadError(code); } });
     const response = await get(request());
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ schemaVersion: 1, data: { code } });
@@ -64,7 +90,7 @@ describe('protected opening directory HTTP operation', () => {
   });
 
   it('maps unexpected access or provider errors to unavailable and retains no-store', async () => {
-    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, readAccess: async () => { throw new Error('private provider URL and credentials'); } });
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize: async () => { throw new Error('private provider URL and credentials'); } });
     const response = await get(request());
     expect(await response.text()).not.toContain('credentials');
     expect(response.status).toBe(503);

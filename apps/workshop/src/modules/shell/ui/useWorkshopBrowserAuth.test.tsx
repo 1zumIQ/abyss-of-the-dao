@@ -113,8 +113,9 @@ function ConsumerProbe() {
       <button type="button" onClick={auth.closeDialog}>
         close
       </button>
-      <output data-testid="result">{result}</output>
-      <output data-testid="dialog">{auth.dialog?.kind ?? 'closed'}</output>
+      <button type="button" onClick={() => auth.openSettings('/workshop')}>settings</button>
+      <output aria-label="Authorization result" data-testid="result">{result}</output>
+      <output aria-label="Active dialog" data-testid="dialog">{auth.dialog?.kind ?? 'closed'}</output>
       <output data-testid="error">
         {auth.dialog?.kind === 'consumer'
           ? auth.dialog.initialError ?? 'none'
@@ -257,6 +258,48 @@ describe('Workshop browser Auth provider', () => {
       .toHaveTextContent('false'));
     expect(facade.cancelLogin).toHaveBeenCalledTimes(1);
     expect(facade.startLogin).not.toHaveBeenCalled();
+  });
+
+  it.each(['close', 'settings'] as const)(
+    'does not reopen consumer login when %s cancels a pending capability check',
+    async (action) => {
+      let finishCheck!: (result: BrowserAuthConsumerResult) => void;
+      const facade = createFacade(() => new Promise((resolve) => { finishCheck = resolve; }));
+      render(
+        <WorkshopBrowserAuthProvider createFacade={() => facade}>
+          <ConsumerProbe />
+        </WorkshopBrowserAuthProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'require' }));
+      fireEvent.click(screen.getByRole('button', { name: action }));
+      await waitFor(() => expect(screen.getByRole('status', { name: 'Authorization result' })).toHaveTextContent('false'));
+      await act(async () => {
+        finishCheck({ kind: 'unauthenticated', reason: 'cookie-missing' });
+      });
+      expect(screen.getByRole('status', { name: 'Active dialog' })).toHaveTextContent(action === 'settings' ? 'settings' : 'closed');
+    },
+  );
+
+  it('keeps a retry active when a cancelled capability check completes late', async () => {
+    const checks: Array<(result: BrowserAuthConsumerResult) => void> = [];
+    const facade = createFacade(() => new Promise((resolve) => { checks.push(resolve); }));
+    render(
+      <WorkshopBrowserAuthProvider createFacade={() => facade}>
+        <ConsumerProbe />
+      </WorkshopBrowserAuthProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'require' }));
+    fireEvent.click(screen.getByRole('button', { name: 'close' }));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Authorization result' })).toHaveTextContent('false'));
+    fireEvent.click(screen.getByRole('button', { name: 'require' }));
+    fireEvent.click(screen.getByRole('button', { name: 'require' }));
+    await act(async () => {
+      checks[1]!({ kind: 'unauthenticated', reason: 'cookie-missing' });
+      checks[0]!({ kind: 'superseded' });
+    });
+    expect(screen.getByRole('status', { name: 'Active dialog' })).toHaveTextContent('consumer');
+    fireEvent.click(screen.getByRole('button', { name: 'complete' }));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Authorization result' })).toHaveTextContent('true'));
   });
 
   it('requires an explicit login click and then resumes the captured intent', async () => {

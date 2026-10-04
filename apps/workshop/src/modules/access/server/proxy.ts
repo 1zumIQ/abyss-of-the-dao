@@ -71,6 +71,8 @@ export type WorkshopAccessRouteClass =
   | 'registry-cors-preflight'
   | 'registry-public-read'
   | 'registry-artifact-consumer'
+  | 'registry-preview-consumer'
+  | 'consumer-preview-shell'
   | 'public-reference-read'
   | 'workflow-machine';
 
@@ -80,6 +82,10 @@ const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:
 // The handler owns canonical parameters and Cookie/DPoP authentication. This
 // classification only delegates registered reads; it never trusts auth headers.
 const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
+
+// These documents contain no projection; their APIs always authenticate the reader.
+const CONSUMER_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/(?:opening-presets|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+)\/?$/u;
+const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)$/u;
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
@@ -124,6 +130,10 @@ export function classifyWorkshopAccessRequest(
     && (method === 'GET' || method === 'HEAD')
   ) {
     return 'registry-public-read';
+  }
+  if (method === 'GET' || method === 'HEAD') {
+    if (CONSUMER_PREVIEW_SHELL_PATH.test(pathname)) return 'consumer-preview-shell';
+    if (CONSUMER_PREVIEW_READ_PATH.test(pathname)) return 'registry-preview-consumer';
   }
   if ((method === 'GET' || method === 'HEAD') && REGISTRY_ARTIFACT_READ_PATH.test(pathname)) {
     return 'registry-artifact-consumer';
@@ -253,6 +263,7 @@ export function createWorkshopAccessProxy(
     ) {
       return disabledZoneResponse();
     }
+    if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), ACCESS_GATE_REJECTION_HEADERS);
     if (routeClass !== 'user') return NextResponse.next();
 
     if ((request.method === 'GET' || request.method === 'HEAD')
