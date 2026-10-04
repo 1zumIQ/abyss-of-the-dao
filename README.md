@@ -60,6 +60,9 @@ pnpm dev:check-ip    # 仅 Check IP
 
 默认 `pnpm dev` 使用各 app 的 Cloudflare 运行时；`pnpm dev:vercel` 使用各 app 已链接 Vercel Project 的 `vercel dev`。启动前先检查 3000 端口；若已由本项目提供服务，直接复用。每个 zone 都返回 `X-Daoyuan-Zone` 以确认端口与 rewrite 所有权。
 
+Codex Cloud 与 Dot 的远程源码环境、工具准备及 Preview 配置入口见
+[远程开发手册](./docs/operations/codex-cloud-development.md)。
+
 Preview origins：
 
 ```text
