@@ -1712,9 +1712,100 @@ describe('browser Auth facade characterization', () => {
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
   });
 
+  it('confirms Cookie deletion with a fresh read before reporting logout success', async () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness);
+    await facade.loadSession();
+    const confirmation = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockReturnValueOnce(confirmation.promise);
+    const logout = facade.logout();
+    await flushMicrotasks();
+    expect(facade.getSnapshot().status).toBe('authenticated');
+    confirmation.resolve(success(UNAUTHENTICATED_SESSION));
+    await expect(logout).resolves.toEqual({ kind: 'success' });
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
+  });
+
+  it('discards an ordinary session read started while logout was pending', async () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness);
+    const posted = deferred<AuthHttpResult<undefined>>();
+    const oldSession = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.logout.mockReturnValueOnce(posted.promise);
+    const logout = facade.logout();
+    await flushMicrotasks();
+    harness.readSession.mockReturnValueOnce(oldSession.promise);
+    const ordinaryRead = facade.loadSession();
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    posted.resolve(success(undefined));
+    await expect(logout).resolves.toEqual({ kind: 'success' });
+    oldSession.resolve(success(AUTHENTICATED_SESSION));
+    await ordinaryRead;
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
+  });
+
+  it('discards session adoption waiting for persistent credential cleanup after logout', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    const { facade } = startFacade(harness);
+    await flushMicrotasks();
+    const cleanup = deferred<Awaited<ReturnType<BrowserAuthPorts['dpopStorage']['clear']>>>();
+    harness.clearDpopStorage.mockReturnValueOnce(cleanup.promise);
+    const oldSession = facade.loadSession();
+    await flushMicrotasks();
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
+    cleanup.resolve({ kind: 'committed', state: harness.getDpopState() });
+    await expect(oldSession).resolves.toMatchObject({ kind: 'superseded' });
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
+  });
+
+  it('retains the server-confirmed session when the browser rejects Cookie deletion', async () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness);
+    await facade.loadSession();
+    harness.readSession.mockResolvedValue(success(REPLACEMENT_SESSION));
+    await expect(facade.logout()).resolves.toMatchObject({ kind: 'failure' });
+    expect(facade.getSnapshot()).toMatchObject({ status: 'authenticated', session: REPLACEMENT_SESSION });
+  });
+
+  it('does not report logout success when its confirmation cannot reach the server', async () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness);
+    await facade.loadSession();
+    const failure = { kind: 'retryable', stage: 'session-confirmation', reason: 'network' } as const;
+    harness.readSession.mockResolvedValue({ kind: 'failure', failure });
+    await expect(facade.logout()).resolves.toMatchObject({ kind: 'failure', failure });
+    expect(facade.getSnapshot().status).toBe('authenticated');
+  });
+
+  it.each(['login', 'logout', 'stop'] as const)(
+    'ignores an old logout confirmation after a newer %s', async (replacement) => {
+      const harness = createHarness();
+      const { facade } = startFacade(harness);
+      await facade.loadSession();
+      const confirmation = deferred<AuthHttpResult<AuthSessionResponse>>();
+      harness.readSession.mockReturnValueOnce(confirmation.promise);
+      const oldLogout = facade.logout();
+      await flushMicrotasks();
+      if (replacement === 'login') facade.startLogin('settings');
+      if (replacement === 'stop') facade.stop();
+      if (replacement === 'logout') {
+        harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+        await expect(facade.logout()).resolves.toMatchObject({ kind: 'failure' });
+      }
+      confirmation.resolve(success(UNAUTHENTICATED_SESSION));
+      await expect(oldLogout).resolves.toMatchObject({
+        kind: 'failure', failure: { reason: 'session-superseded' },
+      });
+      expect(facade.getSnapshot().status).toBe('authenticated');
+    },
+  );
+
   it('preserves Cookie-only logout when persistent DPoP storage is unsupported', async () => {
     const harness = createHarness();
     harness.setDpopStorageSupported(false);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade } = startFacade(harness);
 
     await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
