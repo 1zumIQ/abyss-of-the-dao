@@ -24,7 +24,6 @@ import {
 import { presentAuthFailure, presentUserCancelled } from './failure-presenter';
 import { selectAuthPlan } from './policy';
 import type {
-  AuthHttpResult,
   AuthDpopPersistentCredential,
   AuthDpopPersistentState,
   AuthDpopKeyHandle,
@@ -829,69 +828,71 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   async logout(): Promise<BrowserAuthLogoutResult> {
     this.#invalidateConsumerRequirement();
     this.#coordinator.cancel('replaced');
+    this.#invalidateSessionRequest();
+    const generation = this.#sessionRequestGeneration;
     const rejectedGeneration = this.#persistentDpopState?.generation;
     this.#dropDpopMemory();
     this.#logoutController?.abort(new DOMException('Logout replaced', 'AbortError'));
     const controller = new AbortController();
     this.#logoutController = controller;
-    let outcome: AuthHttpResult<undefined>;
+    const isCurrent = () => !controller.signal.aborted
+      && this.#logoutController === controller
+      && generation === this.#sessionRequestGeneration;
+    const failed = (failure: AuthAdapterFailure): BrowserAuthLogoutResult => ({
+      kind: 'failure',
+      failure,
+      presentation: presentAuthFailure(failure, {
+        ...this.#presentationContext(), operation: 'logout',
+      }),
+    });
+    const superseded = (): BrowserAuthLogoutResult => failed({
+      kind: 'terminal', stage: 'session-confirmation', reason: 'session-superseded',
+    });
     let broadcasted = false;
-    if (this.#ports.dpopStorage.isSupported()) {
-      const cleared = await this.#ports.dpopStorage.clear();
-      if (cleared.kind === 'failure') {
-        if (rejectedGeneration) {
-          this.#rejectPersistentDpopGeneration(rejectedGeneration);
-        }
-        const failure = this.#storageFailure();
-        return {
-          kind: 'failure',
-          failure,
-          presentation: presentAuthFailure(failure, this.#presentationContext()),
-        };
-      }
-      this.#adoptPersistentDpopState(cleared.state);
-      if (cleared.kind === 'committed') {
-        this.#ports.sessionBroadcast.broadcast();
-        broadcasted = true;
-      }
-    }
     try {
-      outcome = await this.#ports.http.logout(controller.signal);
-    } catch (error) {
-      if (controller.signal.aborted || isAbortError(error)) {
-        const failure = unexpectedFailure('credential-establishment');
-        return {
-          kind: 'failure',
-          failure,
-          presentation: presentAuthFailure(failure, this.#presentationContext()),
-        };
+      if (this.#ports.dpopStorage.isSupported()) {
+        const cleared = await this.#ports.dpopStorage.clear();
+        if (!isCurrent()) return superseded();
+        if (cleared.kind === 'failure') {
+          if (rejectedGeneration) this.#rejectPersistentDpopGeneration(rejectedGeneration);
+          return failed(this.#storageFailure());
+        }
+        this.#adoptPersistentDpopState(cleared.state);
+        if (cleared.kind === 'committed') {
+          this.#ports.sessionBroadcast.broadcast();
+          broadcasted = true;
+        }
       }
-      const failure = unexpectedFailure('credential-establishment');
-      return {
-        kind: 'failure',
-        failure,
-        presentation: presentAuthFailure(failure, this.#presentationContext()),
-      };
+      const outcome = await this.#ports.http.logout(controller.signal);
+      if (!isCurrent()) return superseded();
+      if (outcome.kind === 'failure') return failed(outcome.failure);
+
+      // A successful response cannot prove that the browser accepted Cookie
+      // deletion. Read the server again without joining an older session request.
+      const confirmation = await this.#ports.http.readSession(controller.signal);
+      if (!isCurrent()) return superseded();
+      if (confirmation.kind === 'failure') return failed(confirmation.failure);
+      // Persistent credentials were already cleared above; commit the confirmed
+      // Cookie state synchronously so a newer login cannot be overwritten.
+      this.#invalidateSessionRequest();
+      this.#commitSession(confirmation.value);
+      if (confirmation.value.authenticated) {
+        return failed(unexpectedFailure('session-confirmation'));
+      }
+      if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
+      return { kind: 'success' };
+    } catch {
+      return isCurrent() ? failed(unexpectedFailure('session-confirmation')) : superseded();
     } finally {
       if (this.#logoutController === controller) this.#logoutController = undefined;
     }
-    if (outcome.kind === 'failure') {
-      return {
-        kind: 'failure',
-        failure: outcome.failure,
-        presentation: presentAuthFailure(outcome.failure, this.#presentationContext()),
-      };
-    }
-    this.#invalidateSessionRequest();
-    void this.#applySession({ authenticated: false, reason: 'unknown' });
-    if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
-    return { kind: 'success' };
   }
 
   #beginFlow(
     meta: FlowMeta,
     phase: Exclude<AuthFlowPhase, 'idle' | 'failed' | 'cancelled'>,
   ): AuthFlowHandle<BrowserAuthLoginResult> {
+    this.#logoutController?.abort(new DOMException('Login replaced logout', 'AbortError'));
     const flow = this.#coordinator.begin(phase);
     this.#flowMeta.set(flow.generation, meta);
     return flow;
@@ -1945,10 +1946,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         return result;
       }
       if (result.value.authenticated) {
-        await this.#applySession(result.value);
+        if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
         return { kind: 'authenticated', session: result.value };
       }
-      await this.#applySession(result.value);
+      if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
       return { kind: 'unauthenticated', reason: result.value.reason };
     }).catch((error: unknown): SessionLoadOutcome => {
       if (!signal?.aborted && !isAbortError(error)) throw error;
@@ -1975,13 +1976,18 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#loadPromise = undefined;
   }
 
-  async #applySession(response: AuthSessionResponse): Promise<void> {
+  async #applySession(
+    response: AuthSessionResponse,
+    generation = this.#sessionRequestGeneration,
+  ): Promise<boolean> {
     if (response.authenticated) {
       const persistent = await this.#refreshPersistentDpopState();
+      if (generation !== this.#sessionRequestGeneration) return false;
       if ('kind' in persistent) {
         this.#dropDpopMemory();
       } else if (persistent.credential) {
         const cleared = await this.#ports.dpopStorage.clear(persistent.generation);
+        if (generation !== this.#sessionRequestGeneration) return false;
         if (cleared.kind === 'failure') {
           this.#rejectPersistentDpopGeneration(persistent.generation);
         } else {
@@ -1992,6 +1998,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
       }
     }
+    if (generation !== this.#sessionRequestGeneration) return false;
+    this.#commitSession(response);
+    return true;
+  }
+
+  #commitSession(response: AuthSessionResponse): void {
     this.#session = response.authenticated ? response : undefined;
     if (response.authenticated) this.#consumerCredentials.clear();
     this.#snapshot = {
