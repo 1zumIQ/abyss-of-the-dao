@@ -21,6 +21,7 @@ const sentrySdkStub: import('esbuild').Plugin = {
         const scope = { setTag() {}, setContext() {}, setFingerprint() {} };
         export function withScope(callback) { callback(scope); }
         export function captureException() {}
+        export function captureMessage() {}
       `,
       loader: 'js',
     }));
@@ -95,6 +96,7 @@ export async function startWorkshopViewportServer(
           __DAOYUAN_WORKSHOP_CHANNEL__: '"prod"',
           __DAOYUAN_WORKSHOP_RELEASE_ID__: '"viewport-test"',
           __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
+          __DAOYUAN_WORKSHOP_SENTRY_DSN__: 'null',
         },
       });
       assets.set(entry === 'bootstrap' ? '/daoyuan-workshop.js' : '/daoyuan-workshop-controller.js',
@@ -105,6 +107,10 @@ export async function startWorkshopViewportServer(
       entryPoints: ['tooling/e2e/workshop-viewport-fixture.tsx'],
       bundle: true, format: 'esm', target: 'es2022', write: false, outfile: '/tmp/client.js',
       tsconfig: 'tsconfig.json',
+      define: {
+        'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED': '"false"',
+        'process.env.NEXT_PUBLIC_SENTRY_DSN': '""',
+      },
       plugins: [sentrySdkStub],
     });
     for (const output of client.outputFiles) assets.set(`/${output.path.split('/').at(-1)}`, output.text);
