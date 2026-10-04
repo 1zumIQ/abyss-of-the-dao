@@ -123,7 +123,7 @@ async function main(): Promise<void> {
   const proxy = createWorkshopAccessProxy({readAccess, environment: accessEnvironment});
   const handleDirectory = createWorkshopOpeningDirectoryHttpHandler({
     environment: {DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'}, loadDirectory,
-    readAccess,
+    authorize: readAccess,
   });
   const bridge = await build({
     absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),

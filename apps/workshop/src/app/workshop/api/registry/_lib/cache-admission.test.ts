@@ -9,7 +9,12 @@ import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
+import { workshopEntryPreviewApiPath } from '@/modules/registry/domain/preview-route';
+import { createWorkshopEntryPreviewHttpHandler } from '@/modules/registry/server/entry-preview-http';
+import { createWorkshopOpeningDirectoryHttpHandler } from '@/modules/registry/server/opening-directory-http';
 import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import { createWorkshopModalTestDocument, workshopModalTestIds } from '#test/workshop-modal-asset-fixture';
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import type { DownloadRankingSnapshotRead } from '@/modules/registry/server/download-rankings';
 import { createWorkshopRegistryHttpHandlers } from './handlers';
@@ -94,12 +99,38 @@ describe('published Registry final CDN responses', () => {
     expect(await response.text()).not.toContain('private details');
   });
 
-  it('keeps opening directory authorization ahead of its handler', async () => {
-    const response = await read('/workshop/api/registry/opening-directory', async () => {
-      throw new Error('protected handler reached');
+  it.each(['directory', 'entry'] as const)('keeps %s preview responses private and authenticates before reading content', async (kind) => {
+    const params = workshopModalTestIds;
+    const path = kind === 'directory' ? '/workshop/api/registry/opening-directory' : workshopEntryPreviewApiPath(params);
+    const asset = workshopModalAssetCodecV4.encode({
+      type: 'workshop', packageId: params.packageId, version: params.version,
+      entryId: params.entryId, entryType: 'character', document: createWorkshopModalTestDocument(),
     });
-    expect(response.status).toBe(401);
-    expect(response.headers.get('cache-control')).toContain('no-store');
+    for (const allowed of [false, true]) {
+      const authorize = async () => ({ kind: allowed ? 'allowed' as const : 'unauthenticated' as const });
+      const loadDirectory = vi.fn(async () => '{"protected":"directory"}');
+      const loadEntry = vi.fn(async () => ({ ...params, asset }));
+      const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment, authorize, loadEntry });
+      const handler = kind === 'directory'
+        ? createWorkshopOpeningDirectoryHttpHandler({ environment, authorize, loadDirectory })
+        : (request: Request) => entryHandler(request, params);
+      for (const method of ['GET', 'HEAD'] as const) {
+        const response = await runCdnRoute(new Request(`https://workshop.example${path}`, {
+          method, headers: { Accept: 'application/json' },
+        }), {
+          middleware: { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) },
+          dynamic, handler,
+        });
+        expect(response.status).toBe(allowed ? 200 : 401);
+        // Vinext canonicalizes private/no-store and clears provider overrides.
+        expect(response.headers.get('cache-control')).toBe('no-store, must-revalidate');
+        expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
+        expect(response.headers.get('cdn-cache-control')).toBeNull();
+        expect(response.headers.get('cache-tag')).toBeNull();
+        if (method === 'HEAD') expect(await response.text()).toBe('');
+      }
+      expect(kind === 'directory' ? loadDirectory : loadEntry).toHaveBeenCalledTimes(allowed ? 2 : 0);
+    }
   });
 });
 

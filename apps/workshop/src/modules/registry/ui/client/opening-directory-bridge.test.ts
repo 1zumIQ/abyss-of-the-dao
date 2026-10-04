@@ -127,7 +127,7 @@ describe('Opening directory iframe bridge', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('re-enters the actual gate after the data API loses access and does not retry the same request', async () => {
+  it('keeps the current login shell after access is lost and does not retry the same request', async () => {
     const fetcher = vi.fn(async () => Response.json(openingDirectoryHttpErrorCodec.encode({ code: 'unauthenticated' }), { status: 401 }));
     vi.stubGlobal('fetch', fetcher);
     const harness = createHarness(undefined, undefined, true);
@@ -135,15 +135,15 @@ describe('Opening directory iframe bridge', () => {
     harness.send(request);
     await vi.advanceTimersByTimeAsync(0);
     expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unauthenticated' });
-    expect(harness.reload).toHaveBeenCalledTimes(1);
+    expect(harness.reload).not.toHaveBeenCalled();
     harness.send(request); await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(harness.reload).toHaveBeenCalledTimes(1);
+    expect(harness.reload).not.toHaveBeenCalled();
     harness.dispose();
     const gate = installOpeningDirectoryBridge(harness.frame, undefined, 'unauthenticated'); disposals.push(gate);
     harness.send(loadMessage()); await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(harness.reload).toHaveBeenCalledTimes(1);
+    expect(harness.reload).not.toHaveBeenCalled();
   });
 
   it('returns one timeout outcome, aborts the request and ignores a late resolution', async () => {

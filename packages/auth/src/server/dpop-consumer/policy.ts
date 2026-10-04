@@ -128,6 +128,20 @@ export const WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY = definePolicy({
         '/workshop/api/registry/packages/:packageId/releases/:version/artifact',
       query: 'forbidden',
     },
+    {
+      method: 'GET',
+      pathTemplate:
+        '/workshop/api/registry/packages/:packageId/releases/:version/entries/:entryId/preview',
+      query: 'forbidden',
+    },
+    {
+      method: 'HEAD',
+      pathTemplate:
+        '/workshop/api/registry/packages/:packageId/releases/:version/entries/:entryId/preview',
+      query: 'forbidden',
+    },
+    { method: 'GET', pathTemplate: '/workshop/api/registry/opening-directory', query: 'forbidden' },
+    { method: 'HEAD', pathTemplate: '/workshop/api/registry/opening-directory', query: 'forbidden' },
   ],
   rateLimit: {
     maxRequests: 120,
