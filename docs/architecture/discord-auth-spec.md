@@ -322,6 +322,13 @@ Cookie-only。设置从真实 Cookie session 或当前有效的对应 `consumerA
 呈现一个已连接/退出状态；consumer 没有 profile，不虚构用户名、头像、Cookie session、
 `WorkshopActor` 或 RBAC。Workshop consumer 文案说明可下载/应用，创作仍走原完整会话入口。
 退出复用 facade logout 与持久凭据 generation CAS，失败留在原 Dialog 并可重试。
+HTTP `204` 仅表示服务端已发出 Cookie 删除响应；facade 必须随后独立读取真实
+session，仅在权威结果为匿名时确认退出。若 Cookie 仍可读，保留服务端确认的
+会话；读取失败则不宣称退出成功。确认与退出共用取消生命周期，旧确认与正在
+清理持久凭据的旧会话读取，均不得覆盖后续登录或退出。
+Linux WebKit 可读取首方 Cookie 却拒绝第三方响应写入，不能用
+`hasStorageAccess()` 或 `204` 替代这项确认。该平台差异见
+[Playwright v1.61.1 的官方第三方 Cookie 测试](https://github.com/microsoft/playwright/blob/v1.61.1/tests/library/browsercontext-cookies-third-party.spec.ts#L125-L154)。
 
 已登记 artifact GET/HEAD 在 Proxy 的 zone 开关检查后交给原资源 handler，不先要求
 完整 Cookie/访问 flag。此 consumer class 不代表匿名访问；Cookie/DPoP、proof replay、
