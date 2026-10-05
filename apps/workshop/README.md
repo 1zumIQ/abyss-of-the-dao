@@ -24,6 +24,11 @@ Registry maintenance HTTP route、跨环境 relay 与 `registry:publish:*` CLI �
 同一 Queue 消息重投仍会补做失效，然后才确认完成；重试耗尽后由现有 DLQ 或下面的显式
 revalidation smoke 恢复，新的无变化 Cron 不再反复清理页面。
 
+精确词条 embed 与 opening-presets embed 也使用一年 ISR 的空外壳，不在 SSR 中读取内容或
+session。Production 的 preview/opening-directory API 只读取当前 available 的已发布公共
+内容，复用 Registry 标签与事件失效；Preview/Development 保留 Cookie/DPoP 鉴权和 no-store。
+公开客户端省略凭据。下载、草稿、审核及写操作继续执行原授权。
+
 部署后需要验证完整 revalidation 链路时，显式选择一个环境运行：
 
 ```sh

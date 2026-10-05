@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/catalog/modal/asset';
 import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
@@ -18,26 +18,29 @@ type PreviewContent = (
 );
 type PreviewState = PreviewContent & Readonly<{ revision: string; retry: number }>;
 
-function ConsumerPreview({ entry }: Readonly<{ entry?: WorkshopModalEntryRouteParams }>) {
-  const { facade, snapshot } = useWorkshopBrowserAuth();
+type PreviewProps = Readonly<{ entry?: WorkshopModalEntryRouteParams; publicPreview?: boolean }>;
+
+const fetchPublicPreview: typeof fetch = (input, init) => fetch(input, {
+  ...init, credentials: 'omit', cache: 'default',
+});
+
+function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: PreviewProps & Readonly<{
+  request: typeof fetch; sessionRevision: string;
+}>) {
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<PreviewState>({ kind: 'loading', revision: '', retry: -1 });
   const canonicalPath = entry
     ? workshopModalEntryEmbedPath(entry.packageId, entry.version, entry.entryId)
     : '/workshop/embed/opening-presets';
-  const authorizationId = snapshot.consumerAuthorizations.find(
-    authorization => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-  )?.authorizationId ?? '';
-  const revision = `${snapshot.sessionRevision}:${authorizationId}:${canonicalPath}`;
+  const revision = `${sessionRevision}:${canonicalPath}`;
 
   useEffect(() => {
     const controller = new AbortController();
     const commit = (value: PreviewContent) => {
       if (!controller.signal.aborted) setState({ ...value, revision, retry });
     };
-    const fetcher: typeof fetch = (input, init) => facade.fetchConsumer(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      typeof input === 'string' || input instanceof URL ? input : input.url,
+    const fetcher: typeof fetch = (input, init) => request(
+      input,
       { ...init, signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal },
     );
     if (!entry) {
@@ -68,7 +71,7 @@ function ConsumerPreview({ entry }: Readonly<{ entry?: WorkshopModalEntryRoutePa
       if (!controller.signal.aborted) setState({ kind: 'entry', asset, revision, retry });
     }).catch(() => commit({ kind: 'error' }));
     return () => controller.abort();
-  }, [facade, canonicalPath, entry, revision, retry]);
+  }, [request, canonicalPath, entry, revision, retry]);
 
   const current = state.revision === revision && state.retry === retry ? state : { kind: 'loading' as const };
   if (current.kind === 'entry' && entry) return (
@@ -77,19 +80,34 @@ function ConsumerPreview({ entry }: Readonly<{ entry?: WorkshopModalEntryRoutePa
     </EmbedModalBridge>
   );
   if (current.kind === 'directory') return null;
-  const login = current.kind === 'login' || current.kind === 'denied';
+  const login = !publicPreview && (current.kind === 'login' || current.kind === 'denied');
   return <WorkshopEmbedStatus
     canonicalPath={canonicalPath}
     presentation={entry ? 'modal' : 'page'}
     busy={current.kind === 'loading'}
-    title={current.kind === 'loading' ? '正在读取预览' : current.kind === 'login' ? '登录后继续预览' : current.kind === 'denied' ? '当前账户暂无访问权限' : current.kind === 'missing' ? '内容已不可用' : '暂时无法读取预览'}
-    description={current.kind === 'login' ? '登录 Discord 后即可继续预览。' : '预览仅包含当前可用的已发布内容。'}
+    title={current.kind === 'loading' ? '正在读取预览' : login ? current.kind === 'login' ? '登录后继续预览' : '当前账户暂无访问权限' : current.kind === 'missing' ? '内容已不可用' : '暂时无法读取预览'}
+    description={login ? '登录 Discord 后即可继续预览。' : '预览仅包含当前可用的已发布内容。'}
     action={login ? <WorkshopLoginAction returnTo={canonicalPath}>使用 Discord 登录</WorkshopLoginAction>
-      : current.kind === 'error' ? <button type="button" onClick={() => setRetry(value => value + 1)}>重新尝试</button> : undefined}
+      : current.kind === 'error' || (publicPreview && (current.kind === 'login' || current.kind === 'denied')) ? <button type="button" onClick={() => setRetry(value => value + 1)}>重新尝试</button> : undefined}
   />;
 }
 
-/** The document carries no protected content or credentials; all content comes from authenticated APIs. */
-export function WorkshopConsumerPreview({ entry }: Readonly<{ entry?: WorkshopModalEntryRouteParams }>) {
-  return <WorkshopBrowserAuthProvider><ConsumerPreview entry={entry} /></WorkshopBrowserAuthProvider>;
+function AuthorizedPreview({ entry }: PreviewProps) {
+  const { facade, snapshot } = useWorkshopBrowserAuth();
+  const request = useCallback<typeof fetch>((input, init) => facade.fetchConsumer(
+    WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    typeof input === 'string' || input instanceof URL ? input : input.url,
+    init,
+  ), [facade]);
+  const authorizationId = snapshot.consumerAuthorizations.find(
+    authorization => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  )?.authorizationId ?? '';
+  return <ConsumerPreview entry={entry} request={request} sessionRevision={`${snapshot.sessionRevision}:${authorizationId}`} />;
+}
+
+/** Cacheable identity-only shell; content admission remains at the published API. */
+export function WorkshopConsumerPreview({ entry, publicPreview = false }: PreviewProps) {
+  return publicPreview
+    ? <ConsumerPreview entry={entry} publicPreview request={fetchPublicPreview} sessionRevision="published" />
+    : <WorkshopBrowserAuthProvider><AuthorizedPreview entry={entry} /></WorkshopBrowserAuthProvider>;
 }
