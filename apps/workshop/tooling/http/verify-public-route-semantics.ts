@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
   workshopExactReleasePagePath,
+  workshopModalEntryEmbedPath,
   workshopPackagePagePath,
 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 
@@ -31,6 +32,10 @@ const CONFIGURATIONS_META = fileURLToPath(
 const HOST = '127.0.0.1';
 const REQUEST_DEADLINE_MILLISECONDS = 5_000;
 const CONFIGURATIONS_PATH = '/workshop/configurations';
+const EMBED_SHELL_PATHS = [
+  '/workshop/embed/opening-presets',
+  workshopModalEntryEmbedPath(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0', 'entry_01890d57-02d8-7cc1-98a1-123456789abc'),
+] as const;
 const AUTHORING_DOCUMENTS = ['authoring-guide.md', 'mvu-fields.md'] as const;
 // 目录筛选/搜索在客户端 URL 状态(nuqs)中解析,路由不再读取 searchParams:
 // 超长 query 被页面忽略并渲染默认目录投影(200),不再按无效参数 404。
@@ -270,6 +275,13 @@ async function verifyDisabledWorkshopGate(
       response.headers.get('location') === null,
       'Disabled Workshop gate unexpectedly redirected',
     );
+    for (const pathname of EMBED_SHELL_PATHS) {
+      const shell = await fetch(new URL(pathname, server.origin), {
+        signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+      });
+      assertHttp(shell.status === 404 && (await shell.text()) === '', 'Disabled Workshop exposed a cached embed shell');
+      assertHttp(shell.headers.get('cache-control') === 'private, no-store', 'Disabled embed shell lost no-store');
+    }
     for (const filename of AUTHORING_DOCUMENTS) {
       const document = await fetch(new URL(`/workshop/${filename}`, server.origin), {
         redirect: 'manual',
@@ -309,6 +321,22 @@ async function main(): Promise<void> {
     try {
       let result: ProbeResult;
       try {
+        const beforeShells = fixture.metrics();
+        for (const pathname of EMBED_SHELL_PATHS) {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const shell = await fetch(new URL(pathname, server.origin), {
+              signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+            });
+            assertHttp(shell.status === 200, `Cannot read ${pathname} embed shell: ${shell.status}`);
+            await shell.text();
+            assertHttp(shell.headers.get('set-cookie') === null, 'Shared embed shell set a Cookie');
+            if (attempt === 1) assertHttp(shell.headers.get('x-nextjs-cache') === 'HIT', 'Embed shell did not enter ISR');
+          }
+        }
+        const afterShells = fixture.metrics();
+        assertHttp(afterShells.currentReads === beforeShells.currentReads
+          && afterShells.indexReads === beforeShells.indexReads
+          && afterShells.unexpectedRequests === beforeShells.unexpectedRequests, 'Embed shell performed Registry I/O');
         result = await verifyWorkshopPublicRouteSemantics(server.origin);
         for (const filename of AUTHORING_DOCUMENTS) {
           const document = await fetch(new URL(`/workshop/${filename}`, server.origin), {

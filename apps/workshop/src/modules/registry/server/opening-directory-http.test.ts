@@ -19,6 +19,19 @@ function expectNoStore(response: Response) {
 }
 
 describe('protected opening directory HTTP operation', () => {
+  it.each(['GET', 'HEAD'])('serves only the published Production directory without a grant for %s', async method => {
+    const authorize = vi.fn();
+    const get = createWorkshopOpeningDirectoryHttpHandler({
+      environment: { ...enabled, VERCEL_ENV: 'production', DAOYUAN_ENVIRONMENT: 'production' }, authorize, loadDirectory: async () => directory,
+    });
+    const response = await get(new Request(request(), { method }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect(response.headers.get('cache-tag') ?? response.headers.get('vercel-cache-tag')).toBe('workshop-registry-public:v1:production');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(await response.text()).toBe(method === 'HEAD' ? '' : directory);
+    expect(authorize).not.toHaveBeenCalled();
+  });
   it('returns the exact canonical directory with private provider no-store headers', async () => {
     const source = handler({ kind: 'allowed', source: 'access-flag' });
     const response = await source.get(request());

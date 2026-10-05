@@ -42,7 +42,7 @@ import {
   workshopEncodedBrowserJsonResponse,
 } from '@/platform/browser-json';
 
-import { publicRegistryReadHeaders } from './cache-policy';
+import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
 
 import {
   projectWorkshopRegistryHttpError,

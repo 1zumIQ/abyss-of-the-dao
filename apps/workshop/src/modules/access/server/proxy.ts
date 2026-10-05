@@ -83,7 +83,7 @@ const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:
 // classification only delegates registered reads; it never trusts auth headers.
 const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
 
-// These documents contain no projection; their APIs always authenticate the reader.
+// These documents contain no projection. Only Production's published APIs are public.
 const CONSUMER_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/(?:opening-presets|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+)\/?$/u;
 const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)$/u;
 
@@ -263,7 +263,11 @@ export function createWorkshopAccessProxy(
     ) {
       return disabledZoneResponse();
     }
-    if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), ACCESS_GATE_REJECTION_HEADERS);
+    if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
+      ...PUBLIC_DOCUMENT_HEADERS,
+      'X-Daoyuan-Zone': 'workshop',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    });
     if (routeClass !== 'user') return NextResponse.next();
 
     if ((request.method === 'GET' || request.method === 'HEAD')

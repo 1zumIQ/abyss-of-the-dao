@@ -2707,6 +2707,10 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/server/entry-preview-http',
       },
       {
+        entryFile: 'apps/workshop/src/modules/registry/server/public-cache-policy.ts',
+        importPath: '@/modules/registry/server/public-cache-policy',
+      },
+      {
         entryFile:
           'apps/workshop/src/modules/registry/server/private-artifact-signer-port.ts',
         importPath:
