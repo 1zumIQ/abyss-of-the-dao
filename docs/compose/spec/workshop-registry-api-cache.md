@@ -8,6 +8,12 @@ commits: 6154b67dca8b7ee090674db5fc797fe596d6a47a..3676bcf67094fe47a999b3a4cd39b
 
 # Workshop Registry API 缓存分类与事件失效
 
+> 2026-10-05 修订：Production 的精确 entry preview 与 opening-directory GET/HEAD
+> 只读取当前 available 的已发布公共内容，加入同一长期 CDN 策略与环境隔离标签。
+> Preview/Development 继续鉴权且 no-store，artifact 下载授权不变。精确 embed 只缓存
+> 无内容与凭据的 ISR 外壳。实现、成本证据和交付状态见
+> [运行成本审计](../../reports/2026-10-05-runtime-cost-audit.md)。下面 Report 保留此前交付证据。
+
 ## Report
 
 **What was built** — 列明的已发布元数据 GET/HEAD 现按匿名公开读取分类，最终响应使用一年 CDN 缓存与环境隔离的公共标签；浏览器每次重验证。下载排行、批量和单包下载量保留 authority 时间预算，CDN 最多缓存 11 秒。非法、未找到、关闭及失败响应继续 `no-store`，私有接口保留原权限。
@@ -55,8 +61,9 @@ Registry API。直接给 API 增加一年 TTL 会使发布、撤回、恢复和�
 | 当前公开元数据 | `/packages`、`/packages/:id`、`/packages/:id/releases`、`/packages/:id/releases/:version` | CDN 31,536,000 秒，事件 purge |
 | 已发布内容分区 | `/packages/:id/releases/:version/readme`、`readme/raw`、`entries`、`assets`、`relations` | 与元数据共用长期 CDN 策略和失效标签 |
 | 发布者与候选 | `/publishers/:id`、`/publishers/:id/packages`、`/targets` | 与元数据共用长期 CDN 策略和失效标签；targets 仅返回已发布候选 |
+| Production 已发布预览 | `/packages/:id/releases/:version/entries/:entryId/preview`、`/opening-directory`，无 query | 同一长期 CDN 策略和失效标签；其它环境鉴权且 no-store |
 
-- 公开读取精确限定到这些路由形状。未知路径、额外后缀、私有 artifact、opening-directory、
+- 公开读取精确限定到这些路由形状和环境。未知路径、额外后缀、私有 artifact、非 Production 预览、
   dymod-keys 的 GET/HEAD、草稿、审核与管理 API 保持原访问规则。
 - 公开路由不进入会否决 CDN 准入的 Proxy matcher；每个业务 handler 继续自行检查
   `DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'`。这些只读路由不增加写方法，框架继续拒绝
@@ -118,7 +125,7 @@ Registry API。直接给 API 增加一年 TTL 会使发布、撤回、恢复和�
 
 - 已生效的 consumer 页面 ISR、current.json 的 60 秒策略，以及 public R2 不可变对象缓存。
 - 增加 Redis/KV/DO、缓存 ledger、事件总线、后台扫描器、按实体维护 tag 图或另一套发布机制。
-- 改变草稿、审核、管理、安装/下载授权、opening-directory 和密钥接口的安全边界。
+- 改变草稿、审核、管理、安装/下载授权、非 Production 预览和密钥接口的安全边界。
 - 删除已发布 API、改写历史 Envelope、数据库迁移或重新发布不可变 Registry 对象。
 
 ## Tasks

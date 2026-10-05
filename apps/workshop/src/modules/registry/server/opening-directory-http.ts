@@ -4,6 +4,8 @@ import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '
 
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
+import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { publicRegistryReadHeaders } from './public-cache-policy';
 import { getWorkshopMaterializedRegistryRuntime } from './materialized-read-runtime';
 import {
   createMaterializedOpeningDirectoryReader,
@@ -36,7 +38,7 @@ function loadRuntimeDirectory(): Promise<string> {
   return loadDirectory();
 }
 
-/** The API enforces access itself; an upstream proxy rewrite is not authorization. */
+/** Production reads only published public bytes; Preview retains its access gate. */
 export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
   authorize?: ConsumerPreviewAuthorizer;
@@ -55,7 +57,8 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
       return new Response(null, { status: 405, headers: { ...privateHeaders(), Allow: 'GET, HEAD' } });
     }
     try {
-      const access = await (dependencies.authorize ?? authorizeConsumerPreview)(request, { method: request.method, canonicalPath: url.pathname }, environment);
+      const publishedPublicRead = readWorkshopRuntimeEnvironment(environment) === 'production';
+      const access = publishedPublicRead ? { kind: 'allowed' as const } : await (dependencies.authorize ?? authorizeConsumerPreview)(request, { method: request.method, canonicalPath: url.pathname }, environment);
       if (access.kind === 'limited') {
         const response = errorResponse('unavailable', 429, request);
         response.headers.set('Retry-After', String(access.retryAfterSeconds));
@@ -65,7 +68,9 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
       if (access.kind === 'denied') return errorResponse('forbidden', 403, request);
       if (access.kind !== 'allowed') return errorResponse('unavailable', 503, request);
       const canonicalJson = await (dependencies.loadDirectory ?? loadRuntimeDirectory)();
-      return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: privateHeaders() });
+      return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: publishedPublicRead
+        ? { ...publicRegistryReadHeaders(environment), 'Content-Type': 'application/json; charset=utf-8' }
+        : privateHeaders() });
     } catch (error) {
       return errorResponse(
         error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable',

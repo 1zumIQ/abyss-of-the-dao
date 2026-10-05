@@ -65,6 +65,30 @@ async function read(path: string, handler: (request: Request) => Promise<Respons
 }
 
 describe('published Registry final CDN responses', () => {
+  it.each(['directory', 'entry'] as const)('admits only successful published Production %s previews to the existing public cache', async kind => {
+    const params = workshopModalTestIds;
+    const path = kind === 'directory' ? '/workshop/api/registry/opening-directory' : workshopEntryPreviewApiPath(params);
+    const production = { ...environment, VERCEL_ENV: 'production', DAOYUAN_ENVIRONMENT: 'production' };
+    const asset = workshopModalAssetCodecV4.encode({
+      type: 'workshop', ...params, entryType: 'character', document: createWorkshopModalTestDocument(),
+    });
+    const authorize = vi.fn();
+    const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment: production, authorize, loadEntry: async () => ({ ...params, asset }) });
+    const handler = kind === 'directory'
+      ? createWorkshopOpeningDirectoryHttpHandler({ environment: production, authorize, loadDirectory: async () => '{"published":true}' })
+      : (request: Request) => entryHandler(request, params);
+    for (const method of ['GET', 'HEAD'] as const) {
+      const response = await runCdnRoute(new Request(`https://workshop.example${path}`, { method, headers: { Cookie: 'ignored=untrusted' } }), {
+        middleware: { config, proxy: createWorkshopAccessProxy({ environment: production, readAccess: authorize }) }, dynamic, handler,
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=31536000(?:,|$)/u);
+      expect(response.headers.get('cache-tag')).toBe('workshop-registry-public:v1:production');
+      expect(response.headers.get('set-cookie')).toBeNull();
+      if (method === 'HEAD') expect(await response.text()).toBe('');
+    }
+    expect(authorize).not.toHaveBeenCalled();
+  });
   it.each(cases)('preserves long-lived policy and tag for anonymous %s', async (path, handler) => {
     for (const method of ['GET', 'HEAD'] as const) {
       const response = await read(path, handler, method);
