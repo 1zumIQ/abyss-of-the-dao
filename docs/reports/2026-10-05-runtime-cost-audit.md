@@ -9,10 +9,13 @@
 复用已发布且 fresh 验收的环境版本
 `6ac1bb27-ede2-4e8c-a64d-548213dc8d43~cecfgver_6ac3c3cfbf38819d99bbec32a2ee872f`。
 本实例从 `bab8aa7933201ff6833fb793dceddfa41ceb588d` 创建独立工作分支。
-只读远端核验显示 `dev-cf` 为 `0122b4325df992ae16d755db242aea5204573167`；
-[PR #6](https://github.com/1zumIQ/abyss-of-the-dao/pull/6) 仍为 open draft、未合并，
+审计开始时只读远端核验显示 `dev-cf` 为 `0122b4325df992ae16d755db242aea5204573167`；
+[PR #6](https://github.com/1zumIQ/abyss-of-the-dao/pull/6) 当时为 open draft、未合并，
 head 为上述 `bab8aa79`，包含 2 个环境配置提交、16 文件、+232/-10。
-本次业务 diff 以 PR #6 head 为依赖基线，不含重做的环境配置；不得独立落到旧 `dev-cf`。
+本次业务 diff 以 PR #6 head 为依赖基线，不含重做的环境配置。
+父级随后确认 PR #6 已正常合并，merge SHA 为
+`b911bd38bb5f322eb33cc1d69f2cbabc8edad1d3`，两个 Cloudflare 检查通过。
+成本 PR 以含该配置的 `dev-cf` 为目标，合并仍等待 Wiki 的明确集成信号。
 
 `pnpm` 11.6.0 管理 Node 24.15.0，Rust 1.92.0；未重装、未 source legacy activate、
 未降低 TLS/host 检查。四个开发变量由环境自动注入，未打印其值。
@@ -181,9 +184,12 @@ Cookie/DPoP 下载验证、replay、limiter、preview 能力和统一 browser au
 
 定向 Registry、preview/client、proxy、page 与真实 vinext cache admission 测试已通过；
 模块边界及 Workshop 类型检查已通过。最终空壳相关 3 文件 / 170 测试及 lint 通过。
-真实 Next 构建/HTTP 验收确认两空壳第二次 ISR HIT、无 Cookie、零额外 Registry I/O，
+真实 Next 构建/HTTP 验收确认两空壳进入 ISR HIT、无 Cookie、零额外 Registry I/O，
 同一构建运行时 zone 关闭仍返回 private no-store 404。该集成测试曾发现构建期读取 zone
 会生成 404，现由请求前 Proxy 判断 zone，保持空壳 prerender 与运行时 binding 分离。
+正常 pre-push 又发现复用构建中的既有 ISR 条目会先返回 STALE，后台再生成后才返回 HIT。
+HTTP 验收改为有限轮询等待实际 HIT，每次仍断言 200、无 Cookie，所有请求仍计入零
+Registry I/O 检查。修正后的定向 HTTP 验收和独立复审通过，持续 STALE 或动态响应仍失败。
 
 Fresh 独立 reviewer 已完成只读审查，无可行动正确性、授权、数据泄漏或回归 findings，
 复杂度判为合理简洁；核对了公共源、current/available/hash/freshness、Cookie/DPoP、

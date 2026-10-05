@@ -323,15 +323,22 @@ async function main(): Promise<void> {
       try {
         const beforeShells = fixture.metrics();
         for (const pathname of EMBED_SHELL_PATHS) {
-          for (let attempt = 0; attempt < 2; attempt++) {
+          // A reused build can contain an ISR entry from an earlier server.
+          // Next serves STALE while it finishes background revalidation.
+          const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
+          let cacheStatus: string | null = null;
+          do {
             const shell = await fetch(new URL(pathname, server.origin), {
               signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
             });
             assertHttp(shell.status === 200, `Cannot read ${pathname} embed shell: ${shell.status}`);
             await shell.text();
             assertHttp(shell.headers.get('set-cookie') === null, 'Shared embed shell set a Cookie');
-            if (attempt === 1) assertHttp(shell.headers.get('x-nextjs-cache') === 'HIT', 'Embed shell did not enter ISR');
-          }
+            cacheStatus = shell.headers.get('x-nextjs-cache');
+            if (cacheStatus === 'HIT') break;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          } while (Date.now() < deadline);
+          assertHttp(cacheStatus === 'HIT', `Embed shell did not enter ISR: ${pathname}, cache=${cacheStatus}`);
         }
         const afterShells = fixture.metrics();
         assertHttp(afterShells.currentReads === beforeShells.currentReads
