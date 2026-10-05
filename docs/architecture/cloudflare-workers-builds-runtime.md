@@ -218,7 +218,11 @@ delivery unit 配置：
   `pnpm-workspace.yaml`、`turbo.json`、`.node-version`。
 
 共同 build variables 为 `NODE_VERSION`、`PNPM_VERSION` 和显式目标
-`DAOYUAN_ENVIRONMENT`。Check IP 只需要共同变量：无 platform provider、无公开 origin、
+`DAOYUAN_ENVIRONMENT`。项目 Node 版本现由根 `package.json` 的
+`devEngines.runtime` 与 `pnpm-lock.yaml` 管理；`.node-version` 已移除，以上历史
+watch path 可保留为空匹配，`package.json` 与 lockfile 已覆盖运行时变更。
+Dashboard-owned 引导版本不因本地开发配置变更而自动更新。Check IP 只需要共同变量：
+无 platform provider、无公开 origin、
 无 runtime vars 或 bindings。Wiki 另有 `DAOYUAN_WIKI_PLATFORM_PROVIDER`、
 `DAOYUAN_ASSET_ORIGIN`、`DAOYUAN_ENABLE_AGENT_FRIENDLY`、`NEXT_PUBLIC_SITE_URL`、
 `NEXT_PUBLIC_CANONICAL_ORIGIN`、`CLOUDFLARE_WEB_ANALYTICS_TOKEN`；禁用的 legacy/applause

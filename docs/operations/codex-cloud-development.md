@@ -12,32 +12,63 @@ Cloudflare Preview 的 Git trigger 监听 `dev-cf`，所以推送会触发现有
 首次创建时选择该 GitHub 仓库，将环境保持为个人使用，并在 setup conversation 中要求：
 
 > 准备 daoyuan 的 dev-cf 源码开发环境。读取仓库 AGENTS.md、README.md、
-> .node-version、package.json、pnpm-lock.yaml 与
+> package.json、pnpm-lock.yaml 与
 > apps/workshop/solver/rust-toolchain.toml。使用仓库声明的工具版本，安装依赖与
-> Chromium/WebKit，验证 pnpm check 和 pnpm verify:local。把实际通过的安装步骤
+> Chromium/WebKit 浏览器文件，验证 pnpm check 和 pnpm verify:local:cloud。当前所选云镜像缺少
+> WebKit 的 libGLESv2.so.2，显式记录并跳过已确认受影响的 WebKit 覆盖：Cookie flow 6 个、
+> DPoP 22 个、Workshop runtime 20 个，共 48 个。其他用例继续执行，新增失败单独报告。
+> 把实际通过的安装步骤
 > 保存为 Install script，把启动命令与服务就绪检查保存为 Start skill。
 
 当前必须准备的工具：
 
 | 工具 | 版本事实源 | 用途 |
 | --- | --- | --- |
-| Node.js | 根 `.node-version`，当前 `24.15.0` | pnpm、构建与测试 |
+| Node.js | 根 `package.json` 的 `devEngines.runtime`，当前 `24.15.0` | pnpm 项目脚本、构建与测试 |
 | pnpm | 根 `package.json` 的 `packageManager`，当前 `11.6.0` | 单 lockfile workspace 安装 |
 | Rust | `apps/workshop/solver/rust-toolchain.toml`，当前 `1.92.0` | Resolver 源码与 WASM 验证 |
 | Rust target | 同文件的 `wasm32-unknown-unknown` | 重建已提交的 Resolver artifact |
-| Playwright | 根 pnpm catalog 与 lockfile | Chromium 和 WebKit 浏览器门禁 |
+| Playwright | 根 pnpm catalog 与 lockfile | 云端 Chromium 门禁；完整环境另覆盖 WebKit |
 
 Resolver bindings 由 `workshop-resolver-bindgen` workspace crate 生成，版本来自
 `apps/workshop/solver/Cargo.lock`；无需单独安装 `wasm-bindgen-cli`。
+
+Node 的项目版本由 pnpm 11 的 `devEngines.runtime` 管理，精确运行时与校验和保存在
+`pnpm-lock.yaml`。`pnpm install` 准备该运行时；根脚本、workspace 脚本及
+`pnpm exec node` 使用它，无需在 shell 中 source 激活脚本。启动 pnpm 本身仍需要
+平台提供 Node 22 或更新版本；独立 nonlogin shell 的裸 `node` 可以使用平台版本，
+项目执行入口统一使用 pnpm。验收需在独立 nonlogin 工具调用中执行
+`pnpm exec node --version` 与 `pnpm -r exec node --version`，不能仅检查 login shell。
+
+根 `.node-version` 已移除，避免另维护一个项目版本来源。Workers Builds 的
+Dashboard-owned `NODE_VERSION` 与 `PNPM_VERSION` 仍属于 provider 引导配置；
+本地开发配置变更不修改这些远端值。
 
 工具准备完成后，在仓库根运行这些现有命令：
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm exec playwright install --with-deps chromium webkit
+pnpm exec playwright install chromium webkit
 pnpm check
-pnpm verify:local
+pnpm verify:local:cloud
 ```
+
+当前所选云环境的普通变量设置 `DAOYUAN_CLOUD_SKIP_WEBKIT=true`。三套已确认
+缺库的隔离浏览器验收复用一个 Playwright 原生 `test.skip` 标记，并在报告里附上
+缺少 `libGLESv2.so.2` 的原因。当前 Cookie flow 跳过 6 个，DPoP 跳过 22 个
+（包含 WebKit iPad），Workshop runtime 跳过 20 个，共 48 个；对应的 38 个
+Chromium 用例仍执行。最初看到的 6 个只属于 Cookie flow，不能视为全部覆盖损失。
+`verify:local:cloud` 也显式设置该变量再调用同一个 `verify:local`，不会复制门禁
+阶段清单。未设置该变量的环境仍运行原来的全部浏览器项目，其他套件也保持原样。
+这项例外只用于当前缺库的所选云镜像，不设置到一般 CI；未知错误继续使门禁失败，
+依赖校验保持开启。报告云模式通过时仍须同时记录 WebKit 未覆盖和实际跳过数量。
+WebKit 浏览器文件仍须准备好，以便默认启动探测确认实际缺库原因；只有该缺库
+才触发跳过，系统依赖恢复后自动继续 WebKit 验收。
+
+该镜像的普通开发变量还需设置 `XDG_CONFIG_HOME=/workspace/.onboarding-cache/config`，
+使 Wrangler 本地配置写到允许写入的目录；安装步骤创建该目录。Vercel Wiki 构建的
+非空 `NEXT_PUBLIC_ASSET_CDN_BASE_URL` 在这个源码环境使用
+`http://127.0.0.1:3002`，作为本地公开资源 origin。它不连接生产资源、不启动业务服务。
 
 `verify:local` 包含数据库结构/lineage 本地验证、Resolver 重建、两种平台构建、
 HTTP 语义和浏览器验收。它自身不执行业务数据库 migration、部署或 CDN release。
@@ -46,6 +77,15 @@ HTTP 语义和浏览器验收。它自身不执行业务数据库 migration、�
 
 网络先使用环境的 Package managers preset，并按安装日志补充 Node 与 Playwright
 实际需要的下载主机。需要访问 Preview 服务时，再添加对应服务的精确域名。
+
+Turbo strict 环境过滤会移除未声明的父进程变量。根 `globalPassThroughEnv`
+按名称保留已有的 HTTP/HTTPS/ALL 代理、NO_PROXY（含小写形式）以及
+`NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`SSL_CERT_DIR`，供构建和开发工具
+复用同一网络传输配置；不在源码中设置代理地址或证书值，也不放宽到整个环境。
+这些传输值不进入任务缓存键，应用构建输入仍由各任务的 `env` 管理。
+Next/Vercel 的 Workshop 与 Wiki 构建会下载 Google Fonts，不能仅凭 curl 成功
+判断 Turbo 子进程也继承了代理。排障先核对 dry run 的 passthrough 名称，再验证
+实际构建；TLS 校验和未知网络错误保持原有失败行为。
 
 ## 启动应用与配置 Preview
 

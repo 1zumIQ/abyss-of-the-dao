@@ -2,6 +2,19 @@
   "$schema": "https://turborepo.com/schema.json",
   "cacheMaxAge": "7d",
   "cacheMaxSize": "10GB",
+  "globalPassThroughEnv": [
+    "ALL_PROXY",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NODE_EXTRA_CA_CERTS",
+    "NO_PROXY",
+    "SSL_CERT_DIR",
+    "SSL_CERT_FILE",
+    "all_proxy",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
