@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/app/workshop/api/_lib/http';
+import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
 import { WORKSHOP_REGISTRY_PUBLIC_CACHE_SECONDS, workshopRegistryPublicCacheTag } from '@/modules/registry/domain/public-cache-policy';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';

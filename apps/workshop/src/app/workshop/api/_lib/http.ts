@@ -1,15 +1,12 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
+export { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
 
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-
-export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
-  'X-Content-Type-Options': 'nosniff',
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
-} satisfies Readonly<Record<string, string>>);
 
 export const WORKSHOP_API_NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
