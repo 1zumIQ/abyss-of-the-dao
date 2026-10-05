@@ -14,7 +14,8 @@ vi.mock('next/link', () => ({
 const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
 
 afterEach(async () => {
-  await flushPendingUpdates();
+  // TanStack's 150ms scroll debounce can outlive jsdom unless it settles here.
+  await flushPendingUpdates(200);
   vi.restoreAllMocks();
   if (originalScrollY) Object.defineProperty(window, 'scrollY', originalScrollY);
 });
