@@ -78,6 +78,15 @@ HTTP 语义和浏览器验收。它自身不执行业务数据库 migration、�
 网络先使用环境的 Package managers preset，并按安装日志补充 Node 与 Playwright
 实际需要的下载主机。需要访问 Preview 服务时，再添加对应服务的精确域名。
 
+Turbo strict 环境过滤会移除未声明的父进程变量。根 `globalPassThroughEnv`
+按名称保留已有的 HTTP/HTTPS/ALL 代理、NO_PROXY（含小写形式）以及
+`NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`SSL_CERT_DIR`，供构建和开发工具
+复用同一网络传输配置；不在源码中设置代理地址或证书值，也不放宽到整个环境。
+这些传输值不进入任务缓存键，应用构建输入仍由各任务的 `env` 管理。
+Next/Vercel 的 Workshop 与 Wiki 构建会下载 Google Fonts，不能仅凭 curl 成功
+判断 Turbo 子进程也继承了代理。排障先核对 dry run 的 passthrough 名称，再验证
+实际构建；TLS 校验和未知网络错误保持原有失败行为。
+
 ## 启动应用与配置 Preview
 
 源码检查与本地夹具使用仓库提供的隔离测试配置。真正的 Workshop Cloudflare
