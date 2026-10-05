@@ -12,6 +12,9 @@ import {
   installHistoricalWorkshopRuntime,
   readHistoricalWorkshopState,
 } from '../fixtures/workshop-historical-runtime';
+import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
+
+skipUnavailableCloudWebkit('Workshop runtime');
 
 let origin: string;
 let server: ReturnType<typeof createServer>;
@@ -125,6 +128,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  if (!server) return;
   releaseDelayedController?.();
   server?.closeAllConnections();
   await new Promise<void>((resolve, reject) => {

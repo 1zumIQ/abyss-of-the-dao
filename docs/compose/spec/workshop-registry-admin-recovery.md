@@ -87,7 +87,7 @@ Administration pages have a separate transport and presentation defect. Their HT
 - Removing the repository-wide `.python-version` is the smallest compatible
   boundary: Cloudflare no longer detects Python from its documented version
   file, while Node and pnpm stay pinned by their existing build variables and
-  `.node-version`.
+  root `package.json`'s `devEngines.runtime` and `pnpm-lock.yaml`.
 - Workers Builds deploys preserve Dashboard-owned runtime variables with
   Wrangler `--keep-vars`. They do not combine that ownership model with
   `--strict`, because Wrangler classifies every intentionally omitted Dashboard
