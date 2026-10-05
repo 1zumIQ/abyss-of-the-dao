@@ -53,6 +53,8 @@ export async function tryResolveBoardPresentation(
     characters = undefined;
   }
 
+  const weeklyPortraitTag = board.period === 'weekly' ? `WIKI-${board.periodId}` : undefined;
+
   return {
     period: board.period,
     periodId: board.periodId,
@@ -61,7 +63,11 @@ export async function tryResolveBoardPresentation(
       .map((entry, index) => {
         const character = characters?.get(entry.characterId);
         const portrait = character
-          ? toWikiPortraitSource(characterPrimaryPortraitFor(character))
+          ? toWikiPortraitSource(
+            (weeklyPortraitTag
+              ? character.images?.find((image) => image.tags.includes(weeklyPortraitTag))
+              : undefined) ?? characterPrimaryPortraitFor(character),
+          )
           : undefined;
         return {
           rank: index + 1,
