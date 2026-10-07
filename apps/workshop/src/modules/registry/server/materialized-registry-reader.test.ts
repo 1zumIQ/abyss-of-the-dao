@@ -190,6 +190,52 @@ describe('materialized Registry SSR reader', () => {
     expect(secondSnapshot).toBe(firstSnapshot);
   });
 
+  it.each(['generation', 'indexSha256', 'signature'] as const)(
+    'rejects changed %s after warming the verified snapshot and recovers only with valid current',
+    async (field) => {
+      const chain = await createSignedChain();
+      let currentBytes: Uint8Array = Uint8Array.from(chain.descriptorBytes);
+      const fetchImmutableBytes = chainFetcher(chain);
+      const load = createMaterializedRegistryReader({
+        readCurrentPointer: async () => currentBytes,
+        fetchImmutableBytes,
+        builtInTrustRoot: trustRoot(chain.rawPublicKey),
+      });
+      const first = await load();
+      const displaced = structuredClone(chain.descriptor);
+      if (field === 'generation') displaced.generation = '43';
+      if (field === 'indexSha256') {
+        displaced.indexSha256 = 'f'.repeat(64);
+        displaced.indexPath = `workshop-static/registry/v1/indexes/${displaced.indexSha256}.json`;
+      }
+      if (field === 'signature') displaced.signature.value = 'A'.repeat(86);
+      const changed = encodeRegistryCanonicalJson(registrySnapshotDescriptorWireSchemaV1, displaced).bytes;
+      // Mutate the provider's original buffer too: the cache must own its bytes.
+      currentBytes.fill(0);
+      currentBytes = changed;
+      await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+      currentBytes = Uint8Array.from(chain.descriptorBytes);
+      await expect(load()).resolves.toBe(first);
+      expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('fails closed when current becomes malformed or unavailable after a warm read', async () => {
+    const chain = await createSignedChain();
+    const pointer = chainPointerReader(chain);
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer: pointer,
+      fetchImmutableBytes: chainFetcher(chain),
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+    const first = await load();
+    pointer.mockResolvedValueOnce(utf8Encoder.encode('{"schemaVersion":1,"schemaVersion":1}'));
+    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+    pointer.mockRejectedValueOnce(new Error('synthetic provider unavailable'));
+    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+    await expect(load()).resolves.toBe(first);
+  });
+
   it('does not retain a rejected singleflight and retries the same identity', async () => {
     const chain = await createSignedChain();
     let rejectFetch!: (error: Error) => void;

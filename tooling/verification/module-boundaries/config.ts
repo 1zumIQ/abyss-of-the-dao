@@ -2601,6 +2601,8 @@ const workshopEntries: PublicEntryDefinition[] = [
       { entryFile: 'apps/workshop/src/modules/registry/server/publication/signer.ts', importPath: '@/modules/registry/server/publication/signer' },
       { entryFile: 'apps/workshop/src/modules/registry/server/materialized-opening-directory.ts', importPath: '@/modules/registry/server/materialized-opening-directory' },
       { entryFile: 'apps/workshop/src/modules/registry/server/materialized-registry-reader.ts', importPath: '@/modules/registry/server/materialized-registry-reader' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-artifact.ts', importPath: '@/modules/registry/server/materialized-artifact' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/artifact-download-service.ts', importPath: '@/modules/registry/server/artifact-download-service' },
       { entryFile: 'apps/workshop/src/modules/registry/server/opening-directory-http.ts', importPath: '@/modules/registry/server/opening-directory-http' },
       {
         entryFile:

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   registryContentBaseUrlSchema,
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
@@ -82,6 +83,7 @@ const DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_CANONICAL_BYTES = 32 * 1024 * 1024;
 
 type VerifiedSnapshotCacheEntry = Readonly<{
   canonicalByteLength: number;
+  descriptorBytes: Uint8Array;
   snapshot: MaterializedRegistrySnapshot;
 }>;
 
@@ -223,6 +225,24 @@ export function createMaterializedRegistryReader(
   return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
     try {
       const descriptorBytes = await readCurrentPointer();
+      // Current is still read on every call. Only byte-for-byte equality with
+      // an owned, fully verified descriptor can skip repeated canonical decode;
+      // changed or invalid current bytes must pass the complete verifier.
+      if (
+        descriptorBytes instanceof Uint8Array
+        && descriptorBytes.byteLength <= REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES
+      ) {
+        const stableCurrentBytes = Uint8Array.from(descriptorBytes);
+        for (const [identity, entry] of verifiedSnapshots) {
+          if (
+            stableCurrentBytes.byteLength === entry.descriptorBytes.byteLength
+            && entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])
+          ) {
+            assertDescriptorHasStarted(entry.snapshot.descriptor);
+            return readCachedSnapshot(identity)!;
+          }
+        }
+      }
       const verifiedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
         descriptorBytes,
       );
@@ -259,6 +279,7 @@ export function createMaterializedRegistryReader(
         });
         cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
           canonicalByteLength: verifiedIndex.identity.byteLength,
+          descriptorBytes: verifiedDescriptor.identity.bytes,
           snapshot,
         }));
         return snapshot;
