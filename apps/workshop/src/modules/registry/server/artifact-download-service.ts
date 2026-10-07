@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  artifactDownloadCapabilityResponseCodec,
   artifactDownloadCapabilityResponseDataSchemaV1,
   type ArtifactDownloadCapabilityResponseDataV1,
 } from '@/modules/registry/domain';
@@ -129,11 +128,8 @@ export function createArtifactDownloadService(options: Readonly<{
         now: new Date(issuedAtMs),
       }));
 
-      // Encode/decode once at the service boundary so only the current writer
-      // shape can reach the HTTP adapter.
-      return artifactDownloadCapabilityResponseCodec.decode(
-        artifactDownloadCapabilityResponseCodec.encode(data),
-      ).data;
+      // Already validated above; the HTTP adapter owns the versioned writer.
+      return data;
     },
   });
 }
