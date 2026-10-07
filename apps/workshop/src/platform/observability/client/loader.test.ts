@@ -114,6 +114,7 @@ describe('Workshop browser error reporting', () => {
       expect(getClient()).toBeUndefined();
       fixture.writeWorkshopErrorReportingPreference(true);
       await vi.dynamicImportSettled();
+      await vi.waitFor(() => expect(getClient()).toBeDefined());
       const client = getClient()!;
       raise(new Error('after delayed opt-in'));
       await client.flush(1_000);
