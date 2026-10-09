@@ -542,7 +542,7 @@ describe('authenticated preview ingress', () => {
   it.each([preview, '/workshop/api/registry/opening-directory'])('delegates only GET/HEAD %s to consumer authorization', async path => {
     for (const method of ['GET', 'HEAD']) {
       expect(classifyWorkshopAccessRequest(path, method)).toBe('registry-preview-consumer');
-      expect(matchesMiddleware(path, [...PROXY_CONFIG.matcher])).toBe(true);
+      expect(matchesMiddleware(path, [...PROXY_CONFIG.matcher])).toBe(false);
       const gate = accessProxy({ kind: 'unauthenticated' });
       expect((await gate.proxy(workshopRequest(path, { method }))).headers.get('x-middleware-next')).toBe('1');
       expect(gate.readAccess).not.toHaveBeenCalled();
@@ -553,11 +553,12 @@ describe('authenticated preview ingress', () => {
     }
     expect(classifyWorkshopAccessRequest(`${path}/private`, 'GET')).toBe('user');
   });
-  it.each(['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'])('serves only a no-store empty shell at %s, with zone disabled still closed', async path => {
+  it.each(['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'])('serves a public identity-only shell at %s, with zone disabled still closed', async path => {
     const gate = accessProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(path));
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect(response.headers.get('set-cookie')).toBeNull();
     expect(gate.readAccess).not.toHaveBeenCalled();
     const disabled = createWorkshopAccessProxy({ readAccess: gate.readAccess, environment: {} });
     expect((await disabled(workshopRequest(path))).status).toBe(404);

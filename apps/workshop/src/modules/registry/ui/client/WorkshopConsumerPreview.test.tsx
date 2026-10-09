@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserConsumerAuthorization } from '@daoyuan/auth/browser';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
@@ -30,8 +30,17 @@ function asset(packageId = entry.packageId) {
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 
 beforeEach(() => { auth.fetchConsumer.mockReset(); auth.snapshot = { sessionRevision: 0, consumerAuthorizations: [] }; });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('consumer preview login and request lifecycle', () => {
+  it('renders a published public entry with no consumer grant or credentials', async () => {
+    const fetcher = vi.fn(async () => Response.json(asset()));
+    vi.stubGlobal('fetch', fetcher);
+    render(<WorkshopConsumerPreview entry={entry} publicPreview />);
+    expect(await screen.findByRole('heading', { name: '云海访客' })).toBeVisible();
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('/preview'), expect.objectContaining({ credentials: 'omit', cache: 'default' }));
+    expect(auth.fetchConsumer).not.toHaveBeenCalled();
+  });
   it('uses the shared consumer request and the same login action after an anonymous response', async () => {
     auth.fetchConsumer.mockResolvedValueOnce(new Response(null, { status: 401 }));
     const view = render(<WorkshopConsumerPreview entry={entry} />);

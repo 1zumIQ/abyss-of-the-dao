@@ -3,7 +3,6 @@ import 'server-only';
 import {
   getRequestExecutionContext,
 } from 'vinext/shims/request-context';
-import { z } from 'zod';
 
 import type {
   DownloadRankingBackgroundScheduler,
@@ -29,8 +28,9 @@ const cache: DownloadRankingRuntimeCacheBoundary = Object.freeze({
   async get(key) {
     const response = await defaultCache().match(cacheRequest(key));
     if (!response) return undefined;
-    const value: unknown = await response.json();
-    return z.json().parse(value);
+    // The owner decodes unknown with its complete versioned domain schema.
+    // A generic JSON walk here would repeat that work for the whole ranking.
+    return await response.json() as unknown;
   },
 
   async set(key, value, options) {
@@ -47,7 +47,7 @@ const cache: DownloadRankingRuntimeCacheBoundary = Object.freeze({
     }
     await defaultCache().put(
       cacheRequest(key),
-      new Response(JSON.stringify(z.json().parse(value)), { headers }),
+      new Response(JSON.stringify(value), { headers }),
     );
   },
 });

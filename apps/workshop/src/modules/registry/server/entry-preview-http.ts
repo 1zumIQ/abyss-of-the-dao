@@ -6,6 +6,8 @@ import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-hea
 import { decodeWorkshopPreviewRouteParams, workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { loadWorkshopModalEntry } from './modal-entry';
+import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { publicRegistryReadHeaders } from './public-cache-policy';
 
 const headers = () => ({
   'Cache-Control': 'private, no-store',
@@ -30,7 +32,8 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
     const url = new URL(request.url);
     if (url.pathname !== canonicalPath || url.search || url.hash) return empty(400);
     try {
-      const access = await (dependencies.authorize ?? authorizeConsumerPreview)(request, {
+      const publishedPublicRead = readWorkshopRuntimeEnvironment(environment) === 'production';
+      const access = publishedPublicRead ? { kind: 'allowed' as const } : await (dependencies.authorize ?? authorizeConsumerPreview)(request, {
         method: request.method, canonicalPath,
       }, environment);
       if (access.kind !== 'allowed') {
@@ -40,9 +43,12 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
       }
       const entry = await (dependencies.loadEntry ?? loadWorkshopModalEntry)(identity);
       if (!entry) return empty(404);
+      // Only current, available public Registry/ReleaseDocument bytes reach this
+      // projection. Draft/review content and artifact download grants are separate.
+      const responseHeaders = publishedPublicRead ? publicRegistryReadHeaders(environment) : headers();
       return request.method === 'HEAD'
-        ? empty(200)
-        : workshopBrowserJsonResponse(workshopModalAssetCodecV4.persistedSchema, entry.asset, { headers: headers() });
+        ? new Response(null, { headers: responseHeaders })
+        : workshopBrowserJsonResponse(workshopModalAssetCodecV4.persistedSchema, entry.asset, { headers: responseHeaders });
     } catch {
       return empty(503);
     }

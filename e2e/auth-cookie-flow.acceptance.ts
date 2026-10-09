@@ -84,7 +84,7 @@ for (const withoutOpener of [false, true]) {
       if (!popup.isClosed()) {
         await expect(popup.getByRole('heading', { name: 'Discord 已连接' })).toBeVisible();
         await expect(popup.getByRole('button', { name: '返回原页面' })).toBeVisible();
-        await popup.getByRole('button', { name: '返回原页面' }).click({ noWaitAfter: true });
+        await returnFromNativePopup(popup, page);
         await expect.poll(() => popup.isClosed()).toBe(true);
         await page.bringToFront();
         if (await confirm.isVisible()) await confirm.click();
@@ -299,7 +299,7 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     const failureScreenshot = testInfo.outputPath('invalid-state-recovery.png');
     await popup.screenshot({ path: failureScreenshot });
     await testInfo.attach('invalid-state-recovery', { path: failureScreenshot, contentType: 'image/png' });
-    await returnButton.click({ noWaitAfter: true });
+    await returnFromNativePopup(popup, page);
     await expect.poll(() => popup.isClosed()).toBe(true);
     await page.bringToFront();
     const cancel = embed.getByRole('button', { name: '取消登录', exact: true });
@@ -326,6 +326,23 @@ test('an invalid OAuth state stays readable and permits cancellation followed by
     await fixture.stop();
   }
 });
+
+async function returnFromNativePopup(popup: Page, host: Page): Promise<void> {
+  // A real return action (or confirmed session completion) can close the popup
+  // before the browser acknowledges native input. Other failures still fail.
+  const closed = popup.waitForEvent('close', { timeout: 8_000 });
+  const [closure, click] = await Promise.allSettled([
+    closed,
+    popup.getByRole('button', { name: '返回原页面' }).click({ noWaitAfter: true }),
+  ]);
+  if (closure.status === 'rejected') throw closure.reason;
+  if (click.status === 'rejected' && (!(click.reason instanceof Error)
+    || click.reason.message.split('\n')[0] !== 'locator.click: Target page, context or browser has been closed')) {
+    throw click.reason;
+  }
+  expect(popup.context().browser()?.isConnected()).toBe(true);
+  expect(host.isClosed()).toBe(false);
+}
 
 async function openNativeLogin(context: BrowserContext, embed: FrameLocator) {
   const pageCount = context.pages().length;
