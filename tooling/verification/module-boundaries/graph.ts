@@ -136,7 +136,11 @@ function parseGraphSource(file: string, text: string) {
   const environmentVariables = new Set<string>();
   let hasDynamicEnvironmentAccess = false;
   const addScript = (content: string, kind: ts.ScriptKind, lineOffset = 0) => {
-    const script = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, kind);
+    const script = ts.createSourceFile(file, content, {
+      languageVersion: ts.ScriptTarget.Latest,
+      // Graph facts do not consume JSDoc nodes or type-checking metadata.
+      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+    }, true, kind);
     references.push(...collectModuleReferences(script).map((reference) => ({
       ...reference, line: reference.line + lineOffset,
     })));
