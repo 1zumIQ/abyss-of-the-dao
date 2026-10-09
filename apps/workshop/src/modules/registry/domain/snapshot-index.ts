@@ -464,6 +464,17 @@ export const registryIndexWireSchemaV1 =
     { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
   );
 
+// Select the shipped version inside one lossless canonical boundary. Trying
+// each wrapped schema would canonicalize the entire Index for every version.
+const registryIndexPersistedWireSchema = createRegistryLosslessCanonicalWireSchema(
+  z.discriminatedUnion('schemaVersion', [
+    registryIndexObjectSchemaV1,
+    registryIndexObjectSchemaV2,
+    registryIndexObjectSchemaV3,
+  ]),
+  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
+
 export type RegistryCardManifestV1 = z.infer<typeof registryCardManifestSchemaV1>;
 export type RegistryAvailablePackageReleaseV1 = z.infer<
   typeof registryAvailablePackageReleaseSchemaV1
@@ -512,7 +523,7 @@ function requireRegistryIndexSchemaVersion(input: unknown): number {
 }
 
 function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 | RegistryIndexWireV2 | RegistryIndexWireV3 {
-  const parsed = z.union([registryIndexWireSchemaV1, registryIndexWireSchemaV2, registryIndexWireSchemaV3]).safeParse(input);
+  const parsed = registryIndexPersistedWireSchema.safeParse(input);
   if (parsed.success) return parsed.data;
 
   const schemaVersion = requireRegistryIndexSchemaVersion(input);
@@ -524,7 +535,7 @@ function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 |
       schemaVersion,
     );
   }
-  return registryIndexWireSchemaV3.parse(input);
+  return registryIndexPersistedWireSchema.parse(input);
 }
 
 export function decodeRegistryIndexVersionedWire(
@@ -544,5 +555,5 @@ export function decodeRegistryIndexWire(input: unknown): RegistryIndex {
 export function identifyRegistryIndex(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  return identifyRegistryCanonicalJson(z.union([registryIndexWireSchemaV1, registryIndexWireSchemaV2, registryIndexWireSchemaV3]), input);
+  return identifyRegistryCanonicalJson(registryIndexPersistedWireSchema, input);
 }

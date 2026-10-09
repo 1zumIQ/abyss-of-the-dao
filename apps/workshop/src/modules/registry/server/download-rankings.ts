@@ -4,8 +4,8 @@ import {
   DownloadRankingSchemaVersion,
   PackageDownloadCountsMaxItems,
   downloadRankingPageDataSchemaV1,
-  downloadRankingSnapshotDataSchemaV1,
   downloadRankingSnapshotCodec,
+  downloadRankingSnapshotEnvelopeSchemaV1,
   packageDownloadCountDataSchemaV1,
   packageDownloadCountsDataSchemaV1,
   type DownloadRankingPageDataV1,
@@ -64,7 +64,9 @@ export type DownloadRankingService = Readonly<{
   }>>;
 }>;
 
-const flights = new Map<string, Promise<DownloadRankingSnapshotDataV1>>();
+type DownloadRankingSnapshotEnvelope = ReturnType<typeof downloadRankingSnapshotCodec.encode>;
+
+const flights = new Map<string, Promise<DownloadRankingSnapshotEnvelope>>();
 
 function runtimeCacheKey(
   environment: 'preview' | 'production',
@@ -89,7 +91,7 @@ export function downloadRankingCacheTag(
 function projectSnapshot(
   registry: MaterializedRegistrySnapshot,
   counts: Awaited<ReturnType<ArtifactDownloadCountAuthority['readSnapshot']>>,
-): DownloadRankingSnapshotDataV1 {
+): DownloadRankingSnapshotEnvelope {
   const rankedItems: Array<{ packageId: string; downloadCount: number }> = [];
   const visiblePackageCounts: Record<string, number> = {};
   for (const workshopPackage of registry.index.packages) {
@@ -104,7 +106,7 @@ function projectSnapshot(
     right.downloadCount - left.downloadCount
     || (left.packageId < right.packageId ? -1 : left.packageId > right.packageId ? 1 : 0)
   ));
-  return downloadRankingSnapshotDataSchemaV1.parse({
+  return downloadRankingSnapshotCodec.encode({
     asOf: counts.asOf,
     registryIdentity: registry.descriptor.indexSha256,
     rankedItems,
@@ -164,7 +166,9 @@ export function createDownloadRankingService(options: Readonly<{
     const key = runtimeCacheKey(options.environment, registryIdentity);
     const nowMs = now();
     try {
-      const cached = downloadRankingSnapshotCodec.safeDecode(
+      // This disposable cache has one shipped envelope version and no
+      // migration. Its owning schema validates the entire projection once.
+      const cached = downloadRankingSnapshotEnvelopeSchemaV1.safeParse(
         await options.cache.get(key),
       );
       if (
@@ -187,7 +191,8 @@ export function createDownloadRankingService(options: Readonly<{
       });
       flights.set(flightKey, flight);
     }
-    const snapshot = await flight;
+    const envelope = await flight;
+    const snapshot = envelope.data;
     const metadata = cacheMetadata(snapshot, options.environment, now());
     if (metadata.sharedMaxAgeSeconds > 0) {
       try {
@@ -195,7 +200,7 @@ export function createDownloadRankingService(options: Readonly<{
           try {
             await options.cache.set(
               key,
-              downloadRankingSnapshotCodec.encode(snapshot),
+              envelope,
               {
                 name: 'workshop-artifact-download-rankings',
                 tags: [metadata.cacheTag],
