@@ -151,6 +151,7 @@
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "verify:next-build-budgets": "tsx tooling/performance/verify-next-build-budgets.ts",
     "profile:authoring-autosave": "node --conditions=react-server --import tsx tooling/performance/profile-authoring-autosave.ts",
+    "profile:registry-download-cpu": "node --conditions=react-server --conditions=cloudflare --import tsx tooling/performance/profile-registry-download-cpu.ts",
     "verify:http-semantics": "tsx tooling/http/verify-public-route-semantics.ts",
     "build:resolver-wasm": "cd solver && cargo run --locked -p workshop-resolver-bindgen",
     "preview:cloudflare": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3001",

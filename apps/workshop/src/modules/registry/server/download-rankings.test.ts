@@ -134,6 +134,7 @@ function createFixture(options: Readonly<{
   cacheGetError?: Error;
   cacheSetError?: Error;
   deferCounts?: boolean;
+  nowMs?: number;
 }> = {}) {
   const snapshot = registrySnapshot();
   let resolveCounts: (() => void) | undefined;
@@ -176,7 +177,7 @@ function createFixture(options: Readonly<{
         backgroundTasks.push(task);
       },
     },
-    now: () => authorityNow,
+    now: () => options.nowMs ?? authorityNow,
   });
   return {
     backgroundTasks,
@@ -287,6 +288,43 @@ describe('download ranking service', () => {
       { rank: 2, packageId: betaPackageId, downloadCount: 5 },
     ]);
     await expect(fixture.backgroundTasks[0]?.()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['fresh at the last admitted millisecond', 10_999, false, 0],
+    ['at the four-second safety headroom', 11_000, true, 0],
+    ['at the complete authority budget', 15_000, true, 0],
+    ['future authority timestamp', -1, true, 11],
+  ] as const)('%s retains the authority freshness gate', async (_name, ageMs, misses, ttl) => {
+    const cached = downloadRankingSnapshotCodec.encode({
+      asOf: new Date(authorityNow).toISOString(),
+      registryIdentity: registrySnapshot().descriptor.indexSha256,
+      rankedItems: [{ packageId: betaPackageId, downloadCount: 3 }],
+      visiblePackageCounts: { [betaPackageId]: 3 },
+    });
+    const fixture = createFixture({ cacheValue: cached, nowMs: authorityNow + ageMs });
+    const page = await fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledTimes(misses ? 1 : 0);
+    expect(page.cache.sharedMaxAgeSeconds).toBe(ttl);
+  });
+
+  it('rejects an internally inconsistent cached ranking and rechecks a changed Registry identity', async () => {
+    const cached = {
+      schemaVersion: 1,
+      data: {
+        asOf: new Date(authorityNow).toISOString(),
+        registryIdentity: registrySnapshot().descriptor.indexSha256,
+        rankedItems: [{ packageId: betaPackageId, downloadCount: 3 }],
+        visiblePackageCounts: { [betaPackageId]: 99 },
+      },
+    };
+    const fixture = createFixture({ cacheValue: cached });
+    await fixture.service.readPackage(betaPackageId);
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledOnce();
+    fixture.snapshot.descriptor.indexSha256 = sha('f');
+    await fixture.service.readPackage(betaPackageId);
+    expect(fixture.counts.readSnapshot).toHaveBeenCalledTimes(2);
+    expect(fixture.cache.get.mock.calls[0]).not.toEqual(fixture.cache.get.mock.calls[1]);
   });
 
   it('coalesces concurrent misses into one authority read', async () => {

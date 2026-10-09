@@ -29,7 +29,7 @@ import {
 import {
   projectWorkshopDymodRegexToTavernV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   CapturedWorkshopTavernState,
@@ -1675,27 +1675,42 @@ describe('Workshop Tavern controller', () => {
     expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
   });
 
-  it('omits a whole optional scope that exceeds canonical byte capacity', async () => {
-    const adapter = new FakeAdapter();
-    adapter.state = {
-      ...adapter.state,
-      regexes: [builtinRegex(0, 'Required character content')],
-      externalRegexes: [
-        ...Array.from({ length: 65 }, (_, index) => ({
-          scope: 'global' as const,
-          regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
-        })),
-        { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
-      ],
-    };
+  describe('optional scope canonical byte capacity', () => {
+    let adapter: FakeAdapter | undefined;
 
-    const snapshot = await capture(createHarness(adapter));
+    beforeEach(async () => {
+      adapter = new FakeAdapter();
+      adapter.state = {
+        ...adapter.state,
+        regexes: [builtinRegex(0, 'Required character content')],
+        externalRegexes: [
+          ...Array.from({ length: 65 }, (_, index) => ({
+            scope: 'global' as const,
+            regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
+          })),
+          { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
+        ],
+      };
 
-    expect(snapshot.regexes).toHaveLength(1);
-    expect(snapshot.externalRegexes).toMatchObject([
-      { scope: 'preset', regex: { replaceString: 'Active preset content' } },
-    ]);
-    expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
+      // Prepare the fake host read before timing the real controller capture.
+      const globalRegexes = await adapter.readGlobalRegexes();
+      adapter.readGlobalRegexes = async () => globalRegexes;
+    });
+
+    afterEach(() => {
+      adapter = undefined;
+    });
+
+    it('omits a whole optional scope that exceeds canonical byte capacity', async () => {
+      if (!adapter) throw new Error('Capacity fixture is unavailable');
+      const snapshot = await capture(createHarness(adapter));
+
+      expect(snapshot.regexes).toHaveLength(1);
+      expect(snapshot.externalRegexes).toMatchObject([
+        { scope: 'preset', regex: { replaceString: 'Active preset content' } },
+      ]);
+      expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
+    });
   });
 
   it('returns a successful apply when new required content displaces optional Regex coverage', async () => {

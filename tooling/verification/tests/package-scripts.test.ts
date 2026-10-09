@@ -455,12 +455,13 @@ describe('monorepo operational safety', () => {
       'test:workflow',
       'test:workflow:cloudflare',
     ];
-    const gateTasks = [
+    const staticTasks = [
       'typecheck',
       'lint',
-      ...testTasks,
       'validate:module-boundaries',
     ].join(' ');
+    const testCommand = `turbo run ${testTasks.join(' ')} --output-logs=new-only --concurrency=1`;
+    const checkCommand = `turbo run ${staticTasks} --output-logs=new-only --concurrency=100% && ${testCommand}`;
     const preCommitHook = readFileSync(
       resolve(root, '.husky/pre-commit'),
       'utf8',
@@ -471,9 +472,10 @@ describe('monorepo operational safety', () => {
       'TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)"',
     );
     expect(affected).toContain('export TURBO_SCM_BASE');
-    expect(affected).toContain(`turbo run ${gateTasks} --affected --output-logs=new-only`);
-    expect(complete).toBe(`turbo run ${gateTasks} --output-logs=new-only --concurrency=100%`);
-    expect(affected).toContain('--concurrency=100%');
+    expect(affected).toBe(
+      `TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)" && export TURBO_SCM_BASE && turbo run ${staticTasks} --affected --output-logs=new-only --concurrency=100% && turbo run ${testTasks.join(' ')} --affected --output-logs=new-only --concurrency=1`,
+    );
+    expect(complete).toBe(checkCommand);
     expect(affected).not.toContain('pnpm validate:module-boundaries');
     expect(turbo.globalDependencies).toBeUndefined();
     expect(turbo.globalEnv).toBeUndefined();
@@ -554,10 +556,10 @@ describe('monorepo operational safety', () => {
       });
     }
     expect(rootPackage.scripts).toMatchObject({
-      test: `turbo run ${testTasks.join(' ')} --output-logs=new-only --concurrency=100%`,
+      test: testCommand,
       typecheck: 'turbo run typecheck --output-logs=new-only',
       lint: 'turbo run lint --output-logs=new-only',
-      check: `turbo run ${gateTasks} --output-logs=new-only --concurrency=100%`,
+      check: checkCommand,
     });
     expect(rootPackage.scripts?.check).not.toContain('check:root');
     expect(affected).not.toContain('check:root');

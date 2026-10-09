@@ -2,6 +2,11 @@ import 'server-only';
 
 import type { z } from 'zod';
 
+export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+} satisfies Readonly<Record<string, string>>);
+
 /**
  * Leaves one megabyte of headroom under Vercel's non-streaming 4.5 MiB
  * request/response limit for platform framing, headers, and React Flight.

@@ -298,6 +298,11 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...pkg, publisher: { ...pkg.publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
     } : pkg) };
     expect(registryIndexWireSchemaV3.parse(current).packages).toEqual(current.packages);
+    const currentIdentity = await identifyRegistryIndex(current);
+    const verifiedCurrent = await verifyRegistryIndexCanonicalBytes(currentIdentity.bytes);
+    expect(verifiedCurrent.sourceSchemaVersion).toBe(3);
+    expect(verifiedCurrent.current).toEqual(current);
+    expect(verifiedCurrent.identity.bytes).toEqual(currentIdentity.bytes);
     expect(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 })).toThrow();
     const bad = structuredClone(current);
     const pkg = bad.packages[0];

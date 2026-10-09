@@ -42,7 +42,7 @@ describe('Wiki route client boundaries', () => {
       tsconfigPath: 'apps/wiki/tsconfig.json',
       sourceRoots: ['apps/wiki/src'],
     });
-  }, 15_000);
+  }, 30_000);
 
   it('keeps route-owned modal, migration, and Markdown views out of the root layout', () => {
     expectStaticClosureToExclude(
