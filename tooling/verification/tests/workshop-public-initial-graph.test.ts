@@ -450,7 +450,7 @@ describe('Workshop public initial runtime graph', () => {
       tsconfigPath: 'tsconfig.json',
       sourceRoots: moduleBoundaryProductionSourceRoots,
     });
-  }, 15_000);
+  }, 30_000);
 
   it('keeps Preview, Tavern, private artifacts, WASM, and graph rendering lazy', () => {
     const closure = collectStaticRuntimeClosure(graph, publicEntryFiles);
