@@ -33,10 +33,9 @@ export function readWorkshopTestExpectedMigrationJournal() {
   )));
 }
 
-export async function createWorkshopPGliteTestDatabase(): Promise<
-  WorkshopPGliteTestDatabase
-> {
-  const database = new PGlite();
+export async function createWorkshopPGliteTestDatabase(
+  database = new PGlite(),
+): Promise<WorkshopPGliteTestDatabase> {
   let closed = false;
 
   try {

@@ -84,4 +84,45 @@ describe('tryResolveBoardPresentation', () => {
     expect(presentation.entries[0].portrait).toBeUndefined();
     expect(presentation.entries[0].href).toContain('/characters/%E7%94%B2');
   });
+
+  it.each([
+    ['weekly', '2026-W33', '/portraits/swimsuit.webp'],
+    ['weekly', '2026-W35', '/portraits/qipao.webp'],
+    ['weekly', '2026-W32', '/portraits/default.webp'],
+    ['weekly', '2026-W53', '/portraits/year-end.webp'],
+    ['weekly', '2027-W01', '/portraits/new-year.webp'],
+    ['monthly', '2026-08', '/portraits/default.webp'],
+    ['yearly', '2026', '/portraits/default.webp'],
+  ] as const)('selects the portrait for the displayed %s period %s', async (period, periodId, expectedUrl) => {
+    const image = (url: string, theme: string, tags: string[]) => ({
+      url: `/portraits/${url}.webp`, theme, tags, width: 640, height: 960, blurDataURL: 'data:portrait',
+    });
+    getVersionDatasetMock.mockResolvedValue({
+      characters: [{
+        id: 1,
+        images: [
+          image('default', 'default', []),
+          image('near-match', 'special', ['WIKI-2026-W330', 'wiki-2026-W33']),
+          image('swimsuit', 'swimsuit', ['event', 'WIKI-2026-W33']),
+          image('second-match', 'special', ['WIKI-2026-W33']),
+          image('qipao', 'qipao', ['WIKI-2026-W35']),
+          image('year-end', 'jk', ['WIKI-2026-W53']),
+          image('new-year', 'magic', ['WIKI-2027-W01']),
+        ],
+      }],
+    });
+    const resolve = await loadResolver();
+    const board = {
+      ...boardOf([{ characterId: 1, name: '甲', count: 9 }]),
+      period,
+      periodId,
+      generatedAt: '2027-01-01T12:00:00.000Z',
+    };
+
+    const presentation = await resolve(board);
+
+    expect(presentation.entries[0].portrait).toEqual({
+      url: expectedUrl, width: 640, height: 960, blurDataURL: 'data:portrait',
+    });
+  });
 });

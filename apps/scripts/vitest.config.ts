@@ -11,6 +11,8 @@ export default defineConfig({
     clearMocks: true,
     environment: 'jsdom',
     globals: false,
+    // Capacity cases retain large payloads; bound competing file workers.
+    maxWorkers: '33%',
     include: [
       'src/**/*.test.{ts,tsx}',
       'tooling/**/*.test.{ts,tsx}',

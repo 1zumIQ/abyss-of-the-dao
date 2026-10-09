@@ -1061,7 +1061,7 @@ hook 触发；不能仅凭本地配置推断远端 Queue、hook 或 Registry 已
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
-Workshop 的公开 `test` 顺序聚合 Resolver、`test:unit`、`test:workflow` 与 `test:workflow:cloudflare`，保留直接 workspace 调试的既有语义。普通 Vitest workspace 将真实缓存任务统一命名为 `test:unit`；根 `pnpm test`、`pnpm check` 与 `pnpm check:affected` 直接请求 `test:unit` 及三项 Workshop 专属运行时任务，不经过 aggregate、`test:full` transit 或另一套 affected runner。四项 Workshop suite 使用安全的实际 package 输入独立缓存和并行执行；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob；真实 provider tests 继续显式执行且禁止缓存。
+Workshop 的公开 `test` 顺序聚合 Resolver、`test:unit`、`test:workflow` 与 `test:workflow:cloudflare`，保留直接 workspace 调试的既有语义。普通 Vitest workspace 将真实缓存任务统一命名为 `test:unit`；根 `pnpm test`、`pnpm check` 与 `pnpm check:affected` 直接请求 `test:unit` 及三项 Workshop 专属运行时任务，不经过 aggregate、`test:full` transit 或另一套 affected runner。四项 Workshop suite 使用安全的实际 package 输入独立缓存，按资源预算调度：根 check 先并行完成 typecheck、lint 与模块边界检查，成功后以 Turbo concurrency 1 执行原测试任务组；根 test 使用同一任务预算。Scripts 的大载荷容量用例使用 `maxWorkers: '33%'` 限制竞争的文件池；其余 suite 文件池和所有时限保留。affected 两阶段使用同一 merge-base，均保留 `--affected`。根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob；真实 provider tests 继续显式执行且禁止缓存。
 
 GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
