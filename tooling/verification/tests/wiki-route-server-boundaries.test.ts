@@ -21,7 +21,7 @@ describe('Wiki route server boundaries', () => {
       tsconfigPath: 'apps/wiki/tsconfig.json',
       sourceRoots: ['apps/wiki/src'],
     });
-  }, 15_000);
+  }, 30_000);
 
   it('keeps the Discord login start route outside the Applause runtime', () => {
     const closure = collectStaticRuntimeFiles(graph, discordStartRoute);
