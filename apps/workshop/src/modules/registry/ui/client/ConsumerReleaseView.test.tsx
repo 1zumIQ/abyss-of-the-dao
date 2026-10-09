@@ -2,7 +2,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/works
 
 /** @vitest-environment jsdom */
 
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -162,6 +162,9 @@ describe('ConsumerReleaseView', () => {
       downloadCount={null} history={history} isLatest
       release={{...release, contentCounts: {worldbook: 0, character: 0, regex: 0, styles: 0, assets: 0, openingPresets: 2}, relationCounts: {dependencies: 0, conflicts: 0}}}
     />);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     await screen.findByRole('heading', {name: 'Verified README'});
     const usePreset = screen.getByRole('link', {name: '查看使用方式'});
     expect(screen.queryByRole('button', {name: '安装此版本'})).not.toBeInTheDocument();
@@ -184,6 +187,9 @@ describe('ConsumerReleaseView', () => {
     ]);
 
     // 芯片来自 release.contentCounts,文档尚未加载完成时已可跳转。
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     await screen.findByRole('heading', { name: 'Verified README' });
     for (const chip of chips) {
       const href = chip.getAttribute('href');

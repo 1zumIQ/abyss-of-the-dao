@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopConsumerReleaseContentError as ReleaseContentError,
@@ -252,6 +252,11 @@ async function section(heading: string): Promise<HTMLElement> {
 }
 
 describe('ConsumerReleaseShowcase', () => {
+  beforeAll(async () => {
+    // Compile the real Markdown renderer before DOM wait timers start.
+    await import('@/modules/registry/ui/SafeReadme');
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });

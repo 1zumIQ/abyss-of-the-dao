@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 import { postEmbedClose } from '@daoyuan/catalog/embed/ui/modal-bridge';
@@ -12,6 +12,11 @@ import {
 } from '#test/workshop-modal-asset-fixture';
 
 import { WorkshopModalContent } from './WorkshopModalContent';
+
+beforeAll(async () => {
+  // Compile the real Markdown renderer before DOM wait timers start.
+  await import('@/modules/registry/ui/SafeMarkdown');
+});
 
 vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/catalog/embed/ui/modal-bridge')>(),
