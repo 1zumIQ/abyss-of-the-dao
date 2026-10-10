@@ -223,7 +223,11 @@ describe('OAuth callback response', () => {
     expect(decodeAuthResultMessage(JSON.parse(value))).toMatchObject({ ok: true, surface: 'settings' });
   });
 
-  it('renders an external completion page without browser transport', async () => {
+  it.each([
+    { ok: true },
+    { ok: false, error: 'cancelled' },
+    { ok: false, error: 'failed' },
+  ] as const)('renders an external completion page without browser transport (%j)', async (result) => {
     const response = createOAuthCallbackResponse(CONFIG, {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       state: 'a'.repeat(32),
@@ -232,11 +236,11 @@ describe('OAuth callback response', () => {
       mode: 'external',
       returnTo: '/embed/v52/characters/example',
       attemptId: 'b'.repeat(32),
-    }, { ok: true });
+    }, result);
     const { page, browser, broadcast } = await openCallbackPage(response);
 
-    expect(response.status).toBe(200);
-    expect(page.querySelector('p')?.textContent).toContain('请返回 TauriTavern');
+    expect(response.status).toBe(result.ok ? 200 : 400);
+    expect(page.querySelector('p')?.textContent).toContain('请返回原页面');
     expect(browser.close).not.toHaveBeenCalled();
     expect(browser.sessionStorage.setItem).not.toHaveBeenCalled();
     expect(broadcast.postMessage).not.toHaveBeenCalled();
