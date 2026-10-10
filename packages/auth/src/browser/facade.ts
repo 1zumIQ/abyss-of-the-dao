@@ -74,6 +74,8 @@ type SessionLoadOptions = Readonly<{
 type PrimarySessionAdoption = Readonly<{
   fallbackSynchronized: boolean;
   sessionReady: boolean;
+  session?: AuthenticatedSession;
+  failure?: AuthAdapterFailure;
 }>;
 
 type FlowMeta = Readonly<{
@@ -711,7 +713,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (storage.granted && surface !== 'workshop-tavern-iframe') {
         this.#startCookieNavigation(flow, meta, storage);
       } else {
-        void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null);
+        void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null, storage.granted);
       }
     }).catch(() => {
       if (flow.isActive()) flow.fail({
@@ -980,6 +982,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     initialMeta: FlowMeta,
     consumerPolicyId: ConsumerPolicyId | null,
     bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
+    storageAccessGranted = false,
   ): Promise<void> {
     try {
       flow.setDeadline(this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS, {
@@ -991,10 +994,23 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
       if (!flow.isActive()) return;
       if (existingSession.kind === 'authenticated') {
+        let session = existingSession.session;
+        if (initialMeta.surface === 'workshop-tavern-iframe' && !bridge && storageAccessGranted) {
+          const adoption = await this.#adoptPrimarySession({
+            requireFreshResponse: true,
+            signal: flow.signal,
+          });
+          if (!flow.isActive()) return;
+          if (!adoption.sessionReady || !adoption.session) {
+            flow.fail(adoption.failure ?? unexpectedFailure('session-confirmation'));
+            return;
+          }
+          session = adoption.session;
+        }
         flow.complete({
           kind: 'authenticated',
           intent: initialMeta.intent,
-          session: existingSession.session,
+          session,
           context: {
             kind: 'cookie-session',
             transport: this.#isEmbeddedSurface() ? 'embed-cookie' : 'primary-cookie',
@@ -1854,35 +1870,64 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       // pending. Confirm only after that write completes, then read/sync anew.
       return options.requireFreshResponse
         ? this.#primarySessionAdoption.then(() => this.#adoptPrimarySession({
+            requireFreshResponse: true,
             signal: options.signal,
           }))
         : this.#primarySessionAdoption;
     }
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    options.signal?.addEventListener('abort', abort, { once: true });
     this.#primarySessionAdoptionController = controller;
     const adoption = (async (): Promise<PrimarySessionAdoption> => {
       try {
         const visibleSession = await this.#ports.http.readSession(controller.signal);
-        if (
-          options.signal?.aborted
-          || visibleSession.kind !== 'success'
-          || !visibleSession.value.authenticated
-        ) {
+        if (controller.signal.aborted) {
           return { fallbackSynchronized: false, sessionReady: false };
         }
+        if (visibleSession.kind === 'failure') return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: visibleSession.failure,
+        };
+        if (!visibleSession.value.authenticated) return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: sessionFailure({ kind: 'unauthenticated', reason: visibleSession.value.reason }),
+        };
         const synchronized = await this.#ports.http.synchronizeEmbedFallback(
           controller.signal,
         );
-        if (options.signal?.aborted) return { fallbackSynchronized: false, sessionReady: false };
-        const session = await this.#reloadSession({ signal: controller.signal });
+        if (controller.signal.aborted) return { fallbackSynchronized: false, sessionReady: false };
+        if (synchronized.kind === 'failure') return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: synchronized.failure,
+        };
+        const session = await this.#reloadSession({
+          signal: controller.signal,
+          requireFreshResponse: true,
+        });
+        if (controller.signal.aborted) return { fallbackSynchronized: true, sessionReady: false };
+        if (session.kind !== 'authenticated') return {
+          fallbackSynchronized: true,
+          sessionReady: false,
+          failure: sessionFailure(session),
+        };
         return {
-          fallbackSynchronized: synchronized.kind === 'success',
-          sessionReady: synchronized.kind === 'success' && session.kind === 'authenticated',
+          fallbackSynchronized: true,
+          sessionReady: true,
+          session: session.session,
         };
       } catch {
-        return { fallbackSynchronized: false, sessionReady: false };
+        return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: unexpectedFailure('session-confirmation'),
+        };
       }
     })().finally(() => {
+      options.signal?.removeEventListener('abort', abort);
       if (this.#primarySessionAdoption === adoption) {
         this.#primarySessionAdoption = undefined;
         this.#primarySessionAdoptionController = undefined;
