@@ -1,5 +1,5 @@
 import { createSignedPublicRouteRegistryFixture, PUBLIC_ROUTE_FIXTURE_PACKAGE_ID } from './public-route-registry-fixture';
-import { decodeRegistryIndexWire, registryIndexCurrentSchema } from '@/modules/registry/domain/snapshot-index';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@/modules/registry/domain/snapshot-index';
 import { createPublicIndexQuery } from '@/modules/registry/domain/public-index-query';
 import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
 
@@ -11,12 +11,12 @@ const fixtureIndex = decodeRegistryIndexWire(wire);
 const seed = fixtureIndex.packages[0];
 if (seed.availability !== 'available' || seed.publisher === null) throw new Error('Benchmark requires a published MOD seed');
 const publisherId = seed.publisher.publisherId;
-const index = registryIndexCurrentSchema.parse({
+const index: RegistryIndex = {
   ...fixtureIndex,
   packages: [seed, ...Array.from({ length: 1_999 }, (_, ordinal) => ({
     ...seed, packageId: `mod:${publisherId}.z_cost_${String(ordinal).padStart(4, '0')}`,
   }))],
-});
+};
 const tasks = {
   exact: () => createPublicIndexQuery(index, fixture.contentBaseUrl).getExactRelease(PUBLIC_ROUTE_FIXTURE_PACKAGE_ID, '1.0.0'),
   directory: () => createPublicIndexQuery(index, fixture.contentBaseUrl).getConsumerDirectoryPage(packageListQueryCodec.encode({ query: null, type: 'all', tag: null, cursor: null, limit: 60 })),

@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-09-26
+> 最近更新：2026-10-10
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-08-30-workshop-post-launch-compatibility.md`](../decisions/2026-08-30-workshop-post-launch-compatibility.md)
 
@@ -436,7 +436,7 @@ Workshop 行直接登记当前 writer 版本与 reader 版本集合。“当前�
 | Workshop Submission 审核队列摘要 | Envelope v1；新 submission 与当前 writer 只写当前版本 | projection 引入前的 submission 只在显式数据库 backfill 中执行一次 `NULL -> deterministic v1` 初始物化，来源 content/hash/lineage 不改写；后续历史版本必须由 codec 读取，未知未来版本失败关闭 | `apps/workshop/src/modules/validation/domain/submission-content.ts` |
 | Workshop CardManifest 管理响应 | shipped Envelope v1（data 为 view v1）；当前 writer 只发 v1 | reader 支持 v1；当前无已发布 pre-v1，未知未来版本失败关闭 | `apps/workshop/src/modules/administration/domain/contracts.ts` |
 | Workshop signed RegistrySnapshot descriptor | shipped strict signed v1；当前 writer 只发 v1；raw canonical decoder、低层签名 primitive 与 freshness boundary 保持不变，descriptor/protected-message shape 由共享 protocol 唯一拥有，Workshop 只组合 build trust root 与 publication/acceptance | reader 支持 v1；当前无已发布 pre-v1；未来版本先按 v1 验签和验证 identity 再归一化 | `workshop-registry-wire-v1.md` / `@daoyuan/catalog/embed/protocol/workshop-registry-authority` / `registry/domain/snapshot-descriptor.ts` |
-| Workshop Registry Index | 新 composition 写 strict canonical v2，增加 `openingDirectory` locator、`counts.openingPresets` 与纯数据合法性；descriptor-only renewal 原样复用已验证 Index v1/v2 | 读 v1/v2；先验证原始 canonical identity，v1 归一化为预设计数 0、目录 locator 为 `null`，不生成伪目录。旧 reader 拒绝整个 v2 Index；descriptor/history 引用、旧页面与独立 Scripts release 未退出前保留 v1 reader | `registry/domain/snapshot-index.ts` / `registry/domain/snapshot-verification.ts` / `registry/server/publication/index-composer.ts` |
+| Workshop Registry Index | 新 composition 写 strict canonical v4，内联 CardManifest 与 package/release 字段采用无损紧凑投影；descriptor-only renewal 原样复用已验证历史 Index | 读 v1–v4；先验证原始 canonical identity，再恢复既有完整领域模型；v1 的 openingDirectory 仍为 null。冻结计划按原 hash/length 恢复，descriptor/history、旧页面及独立 Scripts release 可达期间保留历史 reader；先发布 Scripts reader 再切换 Workshop writer | [Index v4 规范](./workshop-registry-index-v4.md) / `registry/domain/snapshot-index.ts` / `registry/server/publication/index-composer.ts` |
 | Workshop OpeningDirectory / 受保护目录 HTTP | 新 Envelope v1，canonical UTF-8 最多 8 MiB；Registry publication 写 hash 路径 `workshop-static/registry/v1/opening-directories/<sha256>.json`，Index v2 绑定 pathname/hash/length；GET API 返回同一 canonical bytes | 只读首版 v1，未知版本拒绝；不可变对象、Index history、Workshop 与创建器独立发布使它不是 current-only。服务端每次读取重新验 descriptor 有效期并验目录 identity／来源闭包；v1 Index 的 `null` locator 返回 `incompatible` | `@daoyuan/catalog/opening/directory` / `registry/domain/opening-directory.ts` / `registry/server/materialized-opening-directory.ts` |
 | Workshop OpeningDirectory 桥／HTTP error | 两条新 lineage 均写 Envelope v1；桥仅 `ready / load / result / error`，load/result/error 带 nonce/requestId；HTTP error 只携带有限 code | 当前只读 v1，未知版本／无效响应不进入草稿；桥检查精确 origin/source 和请求关联，错误或超时失败关闭。旧创建器 Regex、已缓存 iframe 与 Workshop 可混用，未来升级须保留仍可达 v1 reader | `@daoyuan/catalog/opening/bridge` / `registry/ui/client/opening-directory-bridge.ts` / `apps/scripts/src/modules/character-creator/directory/client.ts` |
 | Workshop Registry metadata Queue wake-up | shipped Envelope v1；当前 writer 只发 v1；消息只携带 request correlation 或 reconciliation/continuation kind，持久 FIFO 与失败状态仍由 Registry ledger 拥有 | reader 支持 v1；当前无已发布 pre-v1，未知未来版本失败关闭；后续版本须覆盖 Queue 中仍可投递的 v1 | `apps/workshop/src/modules/registry/domain/metadata-queue-message.ts` |
@@ -638,6 +638,16 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 ## Registry Discord 公开头像（2026-09-13）
 
 Index 与 PublicationSource 新 writer 升级为 v3，保留原 v1/v2 reader。descriptor v1、ReleaseDocument v2 和 HTTP DTO envelope 不变。原始签名/hash 校验先于归一化；building 历史计划按原 identity 恢复，续期保留原 bytes。可达性、迁移顺序、独立 Scripts 发布与回滚限制见 [Discord 外链头像规范](./workshop-registry-discord-avatars.md)。本节是上述开局预设 v2 基线之后的增量演进，不重定义 v2。
+
+## Registry Index 无损精简（2026-10-10）
+
+新 Index composition 写 strict canonical v4，保持 CardManifest 与 packages 内联。
+省略可派生字段、固定 MIME、空默认值及重复路径；先验证原始 bytes，再恢复既有完整
+v3 领域模型和完全相同的 CardManifest v1 hash。v1/v2/v3 reader、冻结计划的精确身份恢复、
+descriptor-only renewal 原字节复用均保留。PublicationSource、数据库、HTTP DTO 与
+CardManifest 自身不变。先发布支持 v4 的 Scripts，再部署 Workshop writer；尚未部署。
+完整字段、生命周期、容量门禁精简及等价内容测量见
+[Index v4 规范](./workshop-registry-index-v4.md)。
 
 ## 下载失败诊断耗时（2026-09-13）
 

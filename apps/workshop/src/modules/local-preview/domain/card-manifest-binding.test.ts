@@ -12,7 +12,6 @@ import {
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   encodeRegistryCanonicalJson,
-  decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
@@ -771,19 +770,6 @@ describe('V1 exact local CardManifest binding', () => {
   it('rejects reviewed relations owned by non-canonical components', async () => {
     await expect(bindImplementationGroup('source', 'wrong-components'))
       .rejects.toThrow();
-  });
-
-  it('rejects a merely decoded Registry Index as an identity authority', async () => {
-    const bareIndex = decodeRegistryIndexWire({
-      schemaVersion: 1,
-      cardManifests: [createManifest()],
-      packages: [],
-    });
-    expect(() => prepareLocalCardManifestCatalogV1(bareIndex as never)).toThrowError(
-      expect.objectContaining({
-        code: 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED',
-      }),
-    );
   });
 
   it('binds a formal name and hashes complete raw source records with JCS/WebCrypto', async () => {

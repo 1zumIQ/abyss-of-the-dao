@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decodeRegistryIndexWire,
-  RegistryIndexSchemaVersion,
   type RegistryIndex,
 } from '@/modules/registry/domain';
 
@@ -24,7 +23,7 @@ function registryIndex(
   dependencyRange = '>=5.1.0 <6.0.0',
 ): RegistryIndex {
   return decodeRegistryIndexWire({
-    schemaVersion: RegistryIndexSchemaVersion,
+    schemaVersion: 3,
     openingDirectory: {pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`, sha256: 'a'.repeat(64), byteLength: 65},
     cardManifests: manifests,
     packages: [{
