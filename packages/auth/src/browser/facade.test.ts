@@ -467,10 +467,12 @@ const activeFacades: BrowserAuthFacade[] = [];
 function startFacade(
   harness: ReturnType<typeof createHarness>,
   surface: AuthSurface = 'wiki-top-level',
+  adoptGrantedStorageAccessOnStart = true,
 ) {
   const facade = createBrowserAuthFacade({
     surface,
     ports: harness.ports,
+    adoptGrantedStorageAccessOnStart,
   });
   const results: BrowserAuthLoginResult[] = [];
   facade.subscribeLoginResults((result) => results.push(result));
@@ -1058,6 +1060,198 @@ describe('browser Auth facade characterization', () => {
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await vi.advanceTimersByTimeAsync(500);
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
+    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
+  });
+
+  it('restores a Storage Access login in a new Workshop document without another login gesture', async () => {
+    const harness = createHarness();
+    let primaryAccessible = false;
+    let fallbackAvailable = false;
+    harness.readSession.mockImplementation(async () => success(
+      primaryAccessible || fallbackAvailable ? AUTHENTICATED_SESSION : UNAUTHENTICATED_SESSION,
+    ));
+    harness.storageAccessRequest.mockImplementation(async (onResult) => {
+      primaryAccessible = true;
+      const storage = { attempted: true, granted: true };
+      onResult?.(storage);
+      return storage;
+    });
+    harness.synchronizeEmbedFallback.mockImplementation(async () => {
+      if (!primaryAccessible) return {
+        kind: 'failure',
+        failure: { kind: 'terminal', stage: 'credential-establishment', reason: 'unauthorized' },
+      };
+      fallbackAvailable = true;
+      return success(undefined);
+    });
+    const first = startFacade(harness, 'workshop-tavern-iframe', false);
+    expect(await first.facade.loadSession()).toMatchObject({ kind: 'unauthenticated' });
+    first.facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(first.results).toMatchObject([{ kind: 'authenticated' }]);
+    first.facade.stop();
+
+    // A fresh document loses active Storage Access while retaining server-owned fallback state.
+    primaryAccessible = false;
+    const next = startFacade(harness, 'workshop-tavern-iframe', false);
+    expect(await next.facade.loadSession()).toMatchObject({ kind: 'authenticated' });
+    expect(next.facade.getSnapshot().status).toBe('authenticated');
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+  });
+
+  it('does not complete or start OAuth when restoring the Workshop fallback fails', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockImplementation(async (onResult) => {
+      const storage = { attempted: true, granted: true };
+      onResult?.(storage);
+      return storage;
+    });
+    harness.synchronizeEmbedFallback.mockResolvedValue({
+      kind: 'failure',
+      failure: { kind: 'retryable', stage: 'credential-establishment', reason: 'server-unavailable' },
+    });
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(results).toMatchObject([{
+      kind: 'failure',
+      failure: { kind: 'retryable', stage: 'credential-establishment', reason: 'server-unavailable' },
+    }]);
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(harness.createDpopAttempt).not.toHaveBeenCalled();
+  });
+
+  it('waits for fallback persistence and returns the final authoritative Workshop session', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: false, granted: true });
+    const persisted = deferred<AuthHttpResult<undefined>>();
+    harness.synchronizeEmbedFallback.mockReturnValue(persisted.promise);
+    harness.readSession
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(REPLACEMENT_SESSION));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(results).toEqual([]);
+    persisted.resolve(success(undefined));
+    await flushMicrotasks();
+    expect(results).toMatchObject([{ kind: 'authenticated', session: REPLACEMENT_SESSION }]);
+    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
+  });
+
+  it('fails closed if the Workshop session disappears after fallback persistence', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    harness.readSession
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(results).toMatchObject([{
+      kind: 'failure',
+      failure: { kind: 'terminal', stage: 'session-confirmation', reason: 'cookie-missing' },
+    }]);
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
+    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+  });
+
+  it('does not borrow another session when the final Workshop adoption read is superseded', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    const finalRead = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
+      .mockResolvedValueOnce(success(AUTHENTICATED_SESSION))
+      .mockReturnValueOnce(finalRead.promise)
+      .mockResolvedValue(success(REPLACEMENT_SESSION));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(results).toEqual([]);
+    expect(await facade.loadSession({ force: true })).toMatchObject({
+      kind: 'authenticated', session: REPLACEMENT_SESSION,
+    });
+    finalRead.resolve(success(AUTHENTICATED_SESSION));
+    await flushMicrotasks();
+    expect(results).toMatchObject([{
+      kind: 'failure', failure: { reason: 'session-superseded' },
+    }]);
+    expect(facade.getSnapshot().session).toEqual(REPLACEMENT_SESSION);
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending Workshop fallback adoption without accepting its later result', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    const persisted = deferred<AuthHttpResult<undefined>>();
+    let persistenceSignal: AbortSignal | undefined;
+    harness.synchronizeEmbedFallback.mockImplementation((signal) => {
+      persistenceSignal = signal;
+      return persisted.promise;
+    });
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(persistenceSignal?.aborted).toBe(false);
+    facade.cancelLogin();
+    expect(persistenceSignal?.aborted).toBe(true);
+    persisted.resolve(success(undefined));
+    await flushMicrotasks();
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow.phase).toBe('cancelled');
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+  });
+
+  it('confirms only the replacement Workshop attempt after an older fallback write settles', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    const oldPersistence = deferred<AuthHttpResult<undefined>>();
+    let primary = AUTHENTICATED_SESSION as AuthSessionResponse;
+    let fallback: AuthSessionResponse = UNAUTHENTICATED_SESSION;
+    harness.readSession.mockImplementation(async () => success(primary));
+    harness.synchronizeEmbedFallback.mockImplementationOnce(async () => {
+      const oldPrimary = primary;
+      const result = await oldPersistence.promise;
+      fallback = oldPrimary;
+      return result;
+    }).mockImplementation(async () => {
+      fallback = primary;
+      return success(undefined);
+    });
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    primary = REPLACEMENT_SESSION;
+    facade.startLogin('prompt', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+    expect(results.some((result) => result.kind === 'authenticated')).toBe(false);
+    oldPersistence.resolve(success(undefined));
+    await flushMicrotasks();
+    expect(results.filter((result) => result.kind === 'authenticated')).toMatchObject([{
+      kind: 'authenticated', intent: 'prompt', session: REPLACEMENT_SESSION,
+    }]);
+    facade.stop();
+    harness.readSession.mockImplementation(async () => success(fallback));
+    const next = startFacade(harness, 'workshop-tavern-iframe', false);
+    expect(await next.facade.loadSession()).toMatchObject({
+      kind: 'authenticated', session: REPLACEMENT_SESSION,
+    });
+  });
+
+  it('keeps an existing Workshop Cookie session without adopting ungranted primary storage', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe', false);
+    facade.startLogin('settings', { returnTo: '/workshop/configurations' });
+    await flushMicrotasks();
+    expect(results).toMatchObject([{ kind: 'authenticated', session: AUTHENTICATED_SESSION }]);
+    expect(harness.synchronizeEmbedFallback).not.toHaveBeenCalled();
     expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
   });
 
