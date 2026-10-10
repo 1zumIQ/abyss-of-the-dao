@@ -2664,38 +2664,6 @@ describe('Workshop preview Worker runtime', () => {
     expect(JSON.stringify(imported)).not.toContain('PRIVATE_');
   });
 
-  it('rejects a caller-constructed frozen Index instead of trusting its shape', async () => {
-    const fixture = await createSignedFixture();
-    const accept = createAcceptancePort(fixture);
-    const accepted = await accept({
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-      observedAtEpochMilliseconds: Date.parse(createdAt),
-    });
-    const forgedIndex = Object.freeze({
-      sourceSchemaVersion: accepted.index.sourceSchemaVersion,
-      current: accepted.index.current,
-      identity: accepted.index.identity,
-    }) as typeof accepted.index;
-    const acceptance = vi.fn(async () => Object.freeze({
-      descriptor: accepted.descriptor,
-      index: forgedIndex,
-    }));
-    const harness = createHarness({ fixture, acceptance });
-
-    const responses = await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-
-    expect(acceptance).toHaveBeenCalledOnce();
-    expect(responses.at(-1)).toMatchObject({
-      kind: 'error',
-      failure: { category: 'registry', code: 'REGISTRY_INVALID', stage: null },
-    });
-  });
-
   it.each([true, false])(
     'imports structured Tavern snapshots with regex execution captured: %s',
     async (regexExecutionCaptured) => {

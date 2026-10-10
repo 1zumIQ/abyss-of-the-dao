@@ -1401,8 +1401,9 @@ describe('Workshop Registry publication orchestration', () => {
     expect(indexPosition).toBeGreaterThan(directoryPosition);
     const [directoryPath, directory] = objects[directoryPosition];
     const index = JSON.parse(new TextDecoder().decode(objects[indexPosition][1].bytes));
-    expect(index.schemaVersion).toBe(3);
-    expect(index.openingDirectory).toEqual({pathname: directoryPath, sha256: createHash('sha256').update(directory.bytes).digest('hex'), byteLength: directory.bytes.byteLength});
+    expect(index.schemaVersion).toBe(4);
+    expect(index.openingDirectory).toEqual({sha256: createHash('sha256').update(directory.bytes).digest('hex'), byteLength: directory.bytes.byteLength});
+    expect(directoryPath).toBe(`workshop-static/registry/v1/opening-directories/${index.openingDirectory.sha256}.json`);
     expect(harness.getOpeningDirectoryObject()?.status).toBe('verified');
     expect(harness.getSnapshot()?.openingDirectoryObjectId).toBe(harness.getOpeningDirectoryObject()?.objectId);
     expect(harness.getPointer()).not.toBeNull();

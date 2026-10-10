@@ -1,11 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/modules/registry/domain', async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import('@/modules/registry/domain')
-  >();
-  return { ...actual, requireVerifiedRegistryIndex: (input: unknown) => input };
-});
+import { describe, expect, it } from 'vitest';
 
 import {
   analyzeLocalPreviewHistoricalRelationsV1,

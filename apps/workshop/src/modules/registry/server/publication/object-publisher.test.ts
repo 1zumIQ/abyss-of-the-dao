@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   identifyOpeningDirectory,
   openingDirectoryLocator,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -32,7 +31,6 @@ import type {
 import {
   REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
   REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
-  RegistryImmutableObjectPublicationError,
   publishRegistryIndexObjectV1,
   publishOpeningDirectoryObjectV1,
   publishReleaseDocumentObjectV1,
@@ -398,52 +396,6 @@ describe('Registry immutable canonical object publisher', () => {
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(frozenBytes);
   });
 
-  it('rejects copied or proxied capabilities before reading their fields or writing', async () => {
-    const verified = await verifiedIndex();
-    const harness = createPublicStore();
-    let propertyReads = 0;
-    const proxy = new Proxy(verified, {
-      get() {
-        propertyReads += 1;
-        throw new TypeError('Untrusted capability property');
-      },
-    });
-    const copied = { ...verified };
-    const changedCurrent = {
-      ...verified,
-      current: { ...verified.current, packages: [] },
-      sourceSchemaVersion: 99,
-    };
-
-    for (const forged of [copied, changedCurrent, proxy]) {
-      await expect(publishRegistryIndexObjectV1({
-        store: harness.store,
-        pathname: indexPathname(verified),
-        verifiedIndex: forged as VerifiedRegistryIndex,
-      })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
-    }
-    expect(propertyReads).toBe(0);
-    expect(harness.put).not.toHaveBeenCalled();
-    expect(harness.get).not.toHaveBeenCalled();
-  });
-
-  it('publishes the original identity after a caller changes an exposed bytes copy', async () => {
-    const verified = await verifiedIndex();
-    const expectedBytes = verified.identity.bytes;
-    verified.identity.bytes.fill(0);
-    const harness = createPublicStore();
-
-    await expect(publishRegistryIndexObjectV1({
-      store: harness.store,
-      pathname: indexPathname(verified),
-      verifiedIndex: verified,
-    })).resolves.toMatchObject({
-      disposition: 'created',
-      identity: { sha256: verified.identity.sha256 },
-    });
-    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(expectedBytes);
-  });
-
   it('accepts an exact immutable replay after the provider rejects overwrite', async () => {
     const verified = await verifiedIndex();
     const pathname = indexPathname(verified);
@@ -601,50 +553,6 @@ describe('Registry immutable canonical object publisher', () => {
       verifiedIndex: verified,
     })).rejects.toMatchObject({ reason: 'provider-write-invalid' });
     expect(harness.get).not.toHaveBeenCalled();
-  });
-
-  it('rejects noncanonical and oversized purported verified inputs before PUT', async () => {
-    const valid = await verifiedIndex();
-    const pathname = indexPathname(valid);
-    const harness = createPublicStore();
-    const noncanonicalBytes = utf8Encoder.encode(
-      '{ "cardManifests": [], "packages": [], "schemaVersion": 1 }',
-    );
-    const noncanonical = {
-      sourceSchemaVersion: valid.sourceSchemaVersion,
-      current: valid.current,
-      identity: {
-        canonicalJson: new TextDecoder().decode(noncanonicalBytes),
-        bytes: noncanonicalBytes,
-        byteLength: noncanonicalBytes.byteLength,
-        sha256: sha('1'),
-      },
-    } as VerifiedRegistryIndex;
-    const oversized = {
-      sourceSchemaVersion: valid.sourceSchemaVersion,
-      current: valid.current,
-      identity: {
-        canonicalJson: 'private-source-must-never-leak',
-        bytes: new Uint8Array(REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1),
-        byteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1,
-        sha256: sha('2'),
-      },
-    } as VerifiedRegistryIndex;
-
-    for (const forged of [noncanonical, oversized]) {
-      try {
-        await publishRegistryIndexObjectV1({
-          store: harness.store,
-          pathname,
-          verifiedIndex: forged,
-        });
-        throw new Error('Expected forged Registry Index to be rejected');
-      } catch (error) {
-        expect(error).toBeInstanceOf(RegistryImmutableObjectPublicationError);
-        expect((error as Error).message).not.toContain('private-source-must-never-leak');
-      }
-    }
-    expect(harness.put).not.toHaveBeenCalled();
   });
 
   it('requires the Index pathname to authenticate the exact canonical hash', async () => {

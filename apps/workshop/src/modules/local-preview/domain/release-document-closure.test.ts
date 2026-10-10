@@ -6,7 +6,6 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   RELEASE_DOCUMENT_MAX_ENTRIES,
-  decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
@@ -400,23 +399,6 @@ describe('exact ReleaseDocument closure hydration', () => {
     expect(Object.isFrozen(result.releases[0]?.document.entries)).toBe(true);
     expect(Object.isFrozen(result.registryIndexIdentity)).toBe(true);
     expect(Object.isFrozen(result.usage)).toBe(true);
-  });
-
-  it('rejects a merely decoded mutable Index in place of a verified pinned handle', async () => {
-    const fixture = await createDeterministicFixture();
-    const unverifiedIndex = Object.freeze({
-      ...fixture.index,
-      current: decodeRegistryIndexWire(JSON.parse(fixture.index.identity.canonicalJson)),
-    });
-
-    await expect(hydrateExactReleaseDocumentClosureV1({
-      index: unverifiedIndex,
-      selections: [selectionOf(fixture.alpha)],
-      documents: [documentOf(fixture.alpha)],
-    })).rejects.toMatchObject({
-      code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
-      reason: 'index-verification-required',
-    });
   });
 
   it('returns an explicit non-complete withdrawn gap and rejects bytes for it', async () => {

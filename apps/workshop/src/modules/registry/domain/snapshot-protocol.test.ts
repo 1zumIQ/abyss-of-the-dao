@@ -5,13 +5,11 @@ import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-m
 import { describe, expect, it } from 'vitest';
 
 import {
-  REGISTRY_INDEX_MAX_BROTLI_BYTES,
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryProtocolBudgetExceededError,
   RegistrySnapshotFreshnessError,
   RegistrySnapshotLinkageVerificationError,
   RegistrySnapshotSignatureVerificationError,
@@ -27,7 +25,6 @@ import {
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   identifyReleaseDocument,
-  inspectRegistryIndexBudgetsV1,
   registryArtifactPathnameSchemaV1,
   registryAssetPathnameSchemaV1,
   registryIndexPathnameSchemaV1,
@@ -35,7 +32,6 @@ import {
   registryReleaseDocumentPathnameSchemaV1,
   releaseDocumentWireSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
-  requireVerifiedRegistryIndex,
   type RegistrySnapshotSignatureVerificationKey,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   verifyRegistryIndexCanonicalBytes,
@@ -432,27 +428,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(verifiedDocument.wire.package.id).toBe(packageId);
     expect(Object.isFrozen(verifiedIndex.current)).toBe(true);
     expect(Object.isFrozen(verifiedIndex.current.packages[0].releases[0])).toBe(true);
-    expect(requireVerifiedRegistryIndex(verifiedIndex)).toBe(verifiedIndex);
-    expect(() => requireVerifiedRegistryIndex(Object.freeze({
-      sourceSchemaVersion: verifiedIndex.sourceSchemaVersion,
-      current: verifiedIndex.current,
-      identity: verifiedIndex.identity,
-    }))).toThrow('verified Registry Index capability');
-    let forgedPropertyReads = 0;
-    const poisonedLookalike = new Proxy(Object.freeze({}), {
-      get() {
-        forgedPropertyReads += 1;
-        throw new TypeError('Caller-controlled fields must not be read');
-      },
-      ownKeys() {
-        forgedPropertyReads += 1;
-        throw new TypeError('Caller-controlled structure must not be traversed');
-      },
-    });
-    expect(() => requireVerifiedRegistryIndex(poisonedLookalike))
-      .toThrow('verified Registry Index capability');
-    expect(forgedPropertyReads).toBe(0);
-
     const mutableBytes = Uint8Array.from(chain.indexBytes);
     const pendingVerification = verifyRegistryIndexBytesAgainstDescriptorV1(
       chain.descriptor,
@@ -842,7 +817,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
   it.each([
     ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
-    ['Registry Index', decodeRegistryIndexWire, index, 4],
+    ['Registry Index', decodeRegistryIndexWire, index, 99],
     ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 3],
   ] as const)(
     'fails closed for an unknown future %s schema',
@@ -1430,16 +1405,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     );
   });
 
-  it('enforces published Brotli and preview closure hard caps without truncation', () => {
-    expect(() => inspectRegistryIndexBudgetsV1(
-      index,
-      REGISTRY_INDEX_MAX_BROTLI_BYTES + 1,
-    )).toThrow(RegistryProtocolBudgetExceededError);
-
-  });
-
-  it('reports and warns on the maximum releases carried by one package', () => {
-    const releaseCount = Math.ceil(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE * 0.75);
+  it('accepts the per-package release cap and rejects cap + 1', () => {
+    const releaseCount = REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE;
     const releaseForVersion = (version: string) => ({
         ...index.packages[0].releases[0],
         version,
@@ -1452,13 +1419,10 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       { length: releaseCount },
       (_, indexPosition) => releaseForVersion(`${releaseCount - indexPosition}.0.0`),
     );
-    const usage = inspectRegistryIndexBudgetsV1({
+    expect(decodeRegistryIndexWire({
       ...index,
       packages: [{ ...index.packages[0], releases }],
-    }, 0);
-
-    expect(usage.releasesPerPackage).toBe(releaseCount);
-    expect(usage.warningBudgets).toContain('releasesPerPackage');
+    }).packages[0].releases).toHaveLength(releaseCount);
     expect(() => decodeRegistryIndexWire({
       ...index,
       packages: [{

@@ -8,7 +8,7 @@ import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   decodeRegistryIndexWire,
-  registryIndexCurrentSchema,
+  type RegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
   registryTargetsQueryCodec,
 } from '@/modules/registry/domain';
@@ -390,10 +390,10 @@ describe('materialized Registry public query', () => {
   it('projects target search and core paths from the same Index generation', async () => {
     const current = snapshot();
     const manifest = await loadPublishedCardManifest('5.2.0');
-    const index = registryIndexCurrentSchema.parse({
+    const index: RegistryIndex = {
       ...current.index,
       cardManifests: [manifest],
-    });
+    };
     const registry = createMaterializedRegistryQuery({ ...current, index });
 
     const components = await registry.listTargets(registryTargetsQueryCodec.encode({
