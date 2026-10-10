@@ -261,6 +261,7 @@ describe('default native login navigation', () => {
       rel: string;
       fields: Array<[string, string]>;
     }> = [];
+    const navigations: Array<{ href: string; target: string; rel: string }> = [];
     let connected = false;
     const form = {
       action: '', method: '', enctype: '', target: '', rel: '', hidden: false,
@@ -279,8 +280,17 @@ describe('default native login navigation', () => {
         });
       },
     };
+    const link = {
+      href: '', target: '', rel: '', hidden: false,
+      remove() { connected = false; },
+      click() {
+        if (submitFailure) throw submitFailure;
+        if (!connected) throw new Error('Link is not connected');
+        navigations.push({ href: link.href, target: link.target, rel: link.rel });
+      },
+    };
     vi.stubGlobal('document', {
-      createElement: (name: string) => name === 'form' ? form : {},
+      createElement: (name: string) => name === 'form' ? form : name === 'a' ? link : {},
       body: { appendChild() { connected = true; } },
     });
     vi.stubGlobal('window', {
@@ -292,6 +302,7 @@ describe('default native login navigation', () => {
     return {
       navigation: createDefaultBrowserAuthPorts().navigation,
       submissions,
+      navigations,
       isConnected: () => connected,
       fetchMock,
     };
@@ -319,6 +330,30 @@ describe('default native login navigation', () => {
     expect(window.open).not.toHaveBeenCalled();
     expect(fixture.isConnected()).toBe(true);
     vi.runAllTimers();
+    expect(fixture.isConnected()).toBe(false);
+  });
+
+  it.each(['dpop', 'external'])('dispatches a bound %s attempt as native GET navigation without an iframe request', (mode) => {
+    const fixture = formFixture();
+    const query = new URLSearchParams({ mode, attemptId: 'a'.repeat(32) });
+    if (mode === 'external') {
+      query.set('surface', 'embed');
+      query.set('returnTo', '/workshop');
+    }
+    const href = `https://wiki.example/api/auth/discord/start?${query}`;
+    expect(fixture.navigation.submitAuthAttempt(href)).toBe(true);
+    expect(fixture.navigations).toEqual([{ href, target: '_blank', rel: 'noopener noreferrer' }]);
+    expect(fixture.submissions).toEqual([]);
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+    expect(window.open).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(fixture.isConnected()).toBe(false);
+  });
+
+  it('reports a failed attempt navigation without leaving its link attached', () => {
+    const fixture = formFixture(new Error('Navigation is unavailable'));
+    expect(fixture.navigation.submitAuthAttempt('https://wiki.example/api/auth/discord/start?mode=dpop')).toBe(false);
+    expect(fixture.navigations).toEqual([]);
     expect(fixture.isConnected()).toBe(false);
   });
 

@@ -141,7 +141,7 @@ export type AuthNavigationPort = Readonly<{
   /** True means native submission was dispatched, not that a popup was opened. */
   submitLoginForm(request: DiscordAuthStartRequest): boolean;
   /** Dispatches native navigation on a fresh gesture; no popup handle is required. */
-  submitDpopLogin(href: string): boolean;
+  submitAuthAttempt(href: string): boolean;
   popupSource(source: unknown): AuthPopupHandle | null;
   closePopup(popup: AuthPopupHandle): void;
   isPopupClosed(popup: AuthPopupHandle | null): boolean;

@@ -249,7 +249,7 @@ function presentAuthTerminal(
 | --- | --- |
 | `EmbedCookieRoundTripProbe` | 在实际目标嵌入上下文设置并往返确认短期、无身份、无权限 probe Cookie；只报告能否回传 |
 | `StorageAccessAdapter` | 查询/请求 Storage Access，并报告能力或用户拒绝 |
-| `BrowserNavigationAdapter` | Cookie 的同源原生表单 POST、popup 来源绑定与结果通知，以及已验证 DPoP start URL 的原生新窗口链接；提交成功只表示已派发，不证明窗口打开 |
+| `BrowserNavigationAdapter` | Cookie 的同源原生表单 POST、popup 来源绑定与结果通知，以及已验证绑定 attempt start URL 的原生新窗口链接；提交成功只表示已派发，不证明窗口打开 |
 | `ExternalBrowserAdapter` | 验证宿主 capability，并使用受约束 Tauri ABI 打开已验证的 start URL；attempt 轮询仍由共享 facade 管理 |
 | `CookieSessionAdapter` | 建立 primary/embed Cookie，并执行最终 session probe |
 | `DpopConsumerAdapter` | 为已登记 consumer 生成当前流程独占的不可导出 key、短期 token proof 与精确资源请求；不得生成完整 Workshop actor |
@@ -278,9 +278,9 @@ type BoundDpopAttemptEnvelope = {
 
 #### 3.1.4 用户手势与授权前能力探测
 
-普通浏览器 Wiki/Workshop iframe 的已登记 consumer 登录先在确认协议与声明后的真实点击内请求 Storage Access。成功时在该原生 fulfillment callback 内同步提交 Cookie 表单；两者之间不等待 session、probe 或其它网络请求。Cookie 能力未知、初次读取不可用或异步计划未准备好，都不能阻止这次登录点击与 Storage Access 请求。
+普通浏览器 Wiki/Workshop iframe 的已登记 consumer 登录先在确认协议与声明后的真实点击内请求 Storage Access。Wiki 成功时在该原生 fulfillment callback 内同步提交 Cookie 表单；两者之间不等待 session、probe 或其它网络请求。Workshop 不因 Storage Access 获准直接提交表单，仍执行下述 fresh session/probe 与第 3.4 节的绑定 GET relay。Cookie 能力未知、初次读取不可用或异步计划未准备好，都不能阻止这次登录点击与 Storage Access 请求。
 
-Storage Access 被拒绝或 API 不受支持时，consumer 流程在当前 generation 内读取新的权威 Cookie session；已有合法 session 则直接完成，否则执行当前 iframe 的 Cookie 往返 probe。probe 成功选择 Cookie，只有明确的 capability miss 才可为已登记 consumer 选择 DPoP；异步准备后两者都使用现有 `authorize` continuation，由新点击执行导航。已验证 external/native 宿主跳过 Storage Access，保留 fresh session → probe → Cookie/DPoP 的原有选择顺序。未传 consumer policy 的普通 iframe 仍走第 5 节既有 Cookie 路径，不能升级为 DPoP；顶层始终保留 Cookie popup/redirect。
+Storage Access 被拒绝或 API 不受支持时，consumer 流程在当前 generation 内读取新的权威 Cookie session；已有合法 session 则直接完成，否则执行当前 iframe 的 Cookie 往返 probe。probe 成功选择 Cookie，只有明确的 capability miss 才可为已登记 consumer 选择 DPoP；异步准备后两者都使用现有 `authorize` continuation，由新点击执行导航。已验证 external/native 宿主跳过 Storage Access，保留 fresh session → probe → Cookie/DPoP 的原有选择顺序。未传 consumer policy 的普通 Wiki iframe 仍走第 5 节既有 Cookie 路径，不能升级为 DPoP；Workshop iframe 保留上述 fresh session/probe，未传 policy 时 Cookie miss 失败关闭；顶层始终保留 Cookie popup/redirect。
 
 probe 在实际 iframe 与当前顶层分区中使用独立短期随机值、`Secure; HttpOnly; SameSite=None; Partitioned; Path=/`、`private, no-store`，不包含身份、session、scope 或业务数据；服务端只返回是否在后续 probe 请求中收到匹配值，并立即清理当前可见 probe Cookie。
 
@@ -307,7 +307,7 @@ probe 只在 fresh session 确认未登录、且用户明确发起本次登录�
 | 普通浏览器 Wiki iframe | Cookie 能力未知仍可从 Storage Access 手势开始；授权后采用 primary 或兑换 grant，并在原上下文确认真实会话 | 先请求 Storage Access，成功立即 Cookie；拒绝/不支持后 fresh session/probe，明确 Cookie miss 才选择已登记 DPoP |
 | Tauri Wiki iframe | 可回传的 embed Cookie | 可回传的 embed Cookie；不能回传时可选择已登记 DPoP plan |
 | Workshop 顶层 | primary Cookie only | primary Cookie；顶层不主动选择 DPoP |
-| Workshop Tavern iframe | 普通浏览器同上；已验证 external/native 宿主保留 Cookie probe，明确不可用时显示错误并保留原登录入口；管理入口始终打开新的顶层页面 | 普通浏览器与已验证宿主都优先 Cookie；按第 3.1.4 节确认 miss 后仅允许 `workshop.artifact-download.v1` 选择 DPoP |
+| Workshop Tavern iframe | fresh session 与 Cookie probe；Cookie 可用时复用绑定 GET attempt 与结果轮询；明确不可用时显示错误，管理入口仍打开新的顶层页面 | 优先 Cookie 绑定 GET relay；确认 miss 后仅允许 `workshop.artifact-download.v1` 选择 DPoP |
 
 公开数据不需要 AuthPlan。Workshop Registry、ReleaseDocument、公开图片、本地
 Registry 验签、LocalSnapshot、本地预览和求解继续匿名。需要登录的词条嵌入预览与
@@ -431,6 +431,12 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 ### 3.4 嵌入窗口策略
 
+Workshop Tavern iframe 的 Cookie 登录使用既有 external attempt/result v2：无 native bridge 时，
+准备完成后由新的用户点击打开精确同源、绑定 attemptId/returnTo 的 GET start 链接。
+Storage Access 获准或 iframe Cookie probe 成功不证明宿主转交的系统浏览器共享 Cookie；
+state/PKCE Cookie 必须由处理 GET start 的浏览器建立。结果仍经一次性 poll 安装 embed Cookie，
+并独立 fresh session 确认。保留原 popup plan 和 Wiki 表单路径，不新增宿主 ABI、wire schema 或权限。
+
 人物 embed 运行在 SillyTavern 等任意 HTTP(S) 顶层站点时：
 
 - OAuth 由确认协议与声明后的明确点击开始；普通浏览器先按第 5 节处理 Storage Access。选中 Cookie 后原生提交 `_blank`、`rel="opener"` 的表单；选中 DPoP 后按第 3.1.3 节的新手势链接与绑定 attempt 轮询完成。已验证 external 宿主使用原 attempt relay，不导航 SillyTavern 顶层页面。
@@ -496,7 +502,7 @@ WKWebView 的实际往返检测（[WebKit Safari 26.2 发布说明](https://webk
 
 1. Discord 回到 `/api/auth/discord/callback` 后，Wiki 同时验证 query `state`、对应 state Cookie、JWE issuer/audience/时效、PKCE verifier 与内部 `returnTo`。state Cookie 在可恢复的 callback 成功或失败响应中都立即清除。
 2. 用户取消会向 attempt 写入 `cancelled`；Discord 错误、code 交换失败、User DTO 非法或接力存储失败写入 `failed`。成功时 callback 用 code + PKCE 交换 token，只调用一次 `/users/@me`，并只从已验证 state 取得当前 `legalVersion`，创建 30 天固定到期的 current-only Envelope v3 会话 JWE，再以“第一份结果获胜”写入 `started` attempt。
-3. callback 同时在**系统默认浏览器的 Cookie jar** 写入主会话 Cookie。external callback 页只显示“返回 TauriTavern”的静态结果，不依赖 opener、`postMessage`、BroadcastChannel、Web Storage 或 `window.close()`。
+3. callback 同时在**系统默认浏览器的 Cookie jar** 写入主会话 Cookie。external callback 页只显示“返回原页面”的静态结果，不依赖 opener、`postMessage`、BroadcastChannel、Web Storage 或 `window.close()`。
 4. 原 TauriTavern iframe 位于 **WebView 的 Cookie jar 及当前顶层分区**，不能假设看到系统浏览器在 callback 中写入的主 Cookie。两个 Cookie jar 之间不复制 Cookie；服务端 attempt 只以不暴露 JWE 的方式把同一会话结果接回原 iframe。
 
 #### 3.5.4 结果一次性消费、Partitioned Cookie 与最终确认

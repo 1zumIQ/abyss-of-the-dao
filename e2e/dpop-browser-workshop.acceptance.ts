@@ -56,7 +56,8 @@ for (const transport of ['cookie', 'dpop'] as const) {
         await expect(app.getByRole('status', { name: '共享认证状态' })).toHaveText(transport === 'cookie' ? 'Cookie 已连接' : 'DPoP 已连接');
         if (entry !== 'download') await app.getByRole('button', { name: '下载内容', exact: true }).click();
         await expect(app.getByRole('status', { name: '下载结果' })).toHaveText('资源响应：204');
-        expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start')).toHaveLength(1);
+        expect(fixture.evidence.filter((event) => event.path === '/api/auth/discord/start'))
+          .toEqual([expect.objectContaining({ method: 'GET' })]);
         expect(fixture.evidence.some((event) => event.path === '/api/auth/dpop/attempt')).toBe(transport === 'dpop');
         const resource = fixture.evidence.find((event) => event.path.endsWith('/artifact'))!;
         expect(resource.status).toBe(204);

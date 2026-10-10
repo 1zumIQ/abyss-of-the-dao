@@ -202,7 +202,7 @@ describe('/api/auth/discord/callback', () => {
       { ok: false, error: 'cancelled' },
     );
     expect(response.status).toBe(400);
-    expect(html).toContain('已取消 Discord 登录，请返回 TauriTavern 重试。');
+    expect(html).toContain('已取消 Discord 登录，请返回原页面重试。');
     expect(html).not.toContain('window.opener');
     expect(html).not.toContain(ATTEMPT_ID);
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
@@ -236,7 +236,7 @@ describe('/api/auth/discord/callback', () => {
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
     expect(response.status).toBe(200);
-    expect(html).toContain('Discord 已连接，请返回 TauriTavern；当前页面可以关闭。');
+    expect(html).toContain('Discord 已连接，请返回原页面；当前页面可以关闭。');
     expect(html).not.toContain(completion?.sessionToken);
     expect(response.headers.get('set-cookie')).toContain('__Host-daoyuan-session=');
     expect(response.headers.get('set-cookie')).toContain('HttpOnly');
