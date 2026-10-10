@@ -378,6 +378,72 @@ describe('Registry immutable canonical object publisher', () => {
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(canonical.bytes);
   });
 
+  it('publishes frozen V2 wire bytes without replacing them with the current model', async () => {
+    const frozenBytes = utf8Encoder.encode(
+      '{"cardManifests":[],"openingDirectory":{"byteLength":128,'
+      + '"pathname":"workshop-static/registry/v1/opening-directories/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",'
+      + '"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"packages":[],"schemaVersion":2}',
+    );
+    const verified = await verifyRegistryIndexCanonicalBytes(frozenBytes);
+    const harness = createPublicStore();
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: indexPathname(verified),
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({ disposition: 'created' });
+
+    expect(verified.sourceSchemaVersion).toBe(2);
+    expect(verified.current.schemaVersion).toBe(3);
+    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(frozenBytes);
+  });
+
+  it('rejects copied or proxied capabilities before reading their fields or writing', async () => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore();
+    let propertyReads = 0;
+    const proxy = new Proxy(verified, {
+      get() {
+        propertyReads += 1;
+        throw new TypeError('Untrusted capability property');
+      },
+    });
+    const copied = { ...verified };
+    const changedCurrent = {
+      ...verified,
+      current: { ...verified.current, packages: [] },
+      sourceSchemaVersion: 99,
+    };
+
+    for (const forged of [copied, changedCurrent, proxy]) {
+      await expect(publishRegistryIndexObjectV1({
+        store: harness.store,
+        pathname: indexPathname(verified),
+        verifiedIndex: forged as VerifiedRegistryIndex,
+      })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
+    }
+    expect(propertyReads).toBe(0);
+    expect(harness.put).not.toHaveBeenCalled();
+    expect(harness.get).not.toHaveBeenCalled();
+  });
+
+  it('publishes the original identity after a caller changes an exposed bytes copy', async () => {
+    const verified = await verifiedIndex();
+    const expectedBytes = verified.identity.bytes;
+    verified.identity.bytes.fill(0);
+    const harness = createPublicStore();
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: indexPathname(verified),
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({
+      disposition: 'created',
+      identity: { sha256: verified.identity.sha256 },
+    });
+    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(expectedBytes);
+  });
+
   it('accepts an exact immutable replay after the provider rejects overwrite', async () => {
     const verified = await verifiedIndex();
     const pathname = indexPathname(verified);
@@ -475,6 +541,37 @@ describe('Registry immutable canonical object publisher', () => {
       reason: 'readback-content-invalid',
     });
   });
+
+  it.each(['normal', 'lost-response'] as const)(
+    'rejects corrupt readback after a %s PUT response',
+    async (mode) => {
+      const verified = await verifiedIndex();
+      const harness = createPublicStore(mode);
+      harness.get.mockImplementationOnce(async (pathname) => {
+        const stored = harness.objects.get(pathname);
+        if (!stored) throw new TypeError('Expected the written fixture');
+        const bytes = cloneBytes(stored.bytes);
+        bytes[0] = '['.charCodeAt(0);
+        return {
+          metadata: stored.metadata,
+          stream: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(bytes);
+              controller.close();
+            },
+          }),
+        };
+      });
+
+      await expect(publishRegistryIndexObjectV1({
+        store: harness.store,
+        pathname: indexPathname(verified),
+        verifiedIndex: verified,
+      })).rejects.toMatchObject({ reason: 'readback-content-invalid' });
+      expect(harness.put).toHaveBeenCalledOnce();
+      expect(harness.get).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each([
     ['pathname', { pathname: 'workshop-static/registry/v1/indexes/tampered.json' }],
