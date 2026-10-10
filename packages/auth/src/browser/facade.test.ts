@@ -229,7 +229,7 @@ function createHarness() {
     BrowserAuthPorts['storageAccess']['query']
   >(async () => false);
   const submitLoginForm = vi.fn(() => true);
-  const submitDpopLogin = vi.fn(() => true);
+  const submitAuthAttempt = vi.fn(() => true);
   const closePopup = vi.fn<
     BrowserAuthPorts['navigation']['closePopup']
   >((handle) => {
@@ -310,7 +310,7 @@ function createHarness() {
       prefersRedirect: () => prefersRedirect,
       createRequestId: () => 'r'.repeat(32),
       submitLoginForm,
-      submitDpopLogin,
+      submitAuthAttempt,
       popupSource: (source) => source === popup ? popup : null,
       closePopup,
       isPopupClosed: (handle) => handle === null || (handle as typeof popup).closed,
@@ -391,7 +391,7 @@ function createHarness() {
 
   return {
     submitLoginForm,
-    submitDpopLogin,
+    submitAuthAttempt,
     ports,
     popup,
     readSession,
@@ -900,7 +900,7 @@ describe('browser Auth facade characterization', () => {
     harness.setExternalBridge(bridge);
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
-    facade.startLogin('prompt');
+    facade.startLogin('prompt', { returnTo: '/embed/applause' });
     await flushMicrotasks();
     await vi.advanceTimersByTimeAsync(500);
     await flushMicrotasks();
@@ -1061,16 +1061,165 @@ describe('browser Auth facade characterization', () => {
     expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
   });
 
-  it('starts ordinary Workshop iframe OAuth without probing before storage authorization', async () => {
+  it('refuses full-session Workshop login when the embed Cookie round trip is unavailable', async () => {
     const harness = createHarness();
     harness.setEmbedded(true);
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
+    });
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
     facade.startLogin('settings', { returnTo: '/workshop/configurations' });
     await flushMicrotasks();
-    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
-    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ surface: 'embed', mode: 'popup' }));
-    expect(results).toEqual([]);
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
+    });
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(harness.createExternalAttempt).not.toHaveBeenCalled();
+    expect(harness.createDpopAttempt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined, false],
+    [undefined, true],
+    [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, false],
+    [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, true],
+    [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, null],
+  ] as const)('relays Workshop Cookie login on a fresh GET gesture (consumer: %s, storage granted: %s)', async (consumerPolicyId, storageGranted) => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.storageAccessRequest.mockImplementation(async (onResult) => {
+      const storage = { attempted: storageGranted !== null, granted: storageGranted === true };
+      onResult?.(storage);
+      return storage;
+    });
+    harness.readSession
+      .mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION))
+      .mockResolvedValue(success(AUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32),
+      pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+
+    facade.startLogin('settings', {
+      returnTo: '/workshop/drafts/active',
+      ...(consumerPolicyId ? { consumerPolicyId } : {}),
+    });
+    await flushMicrotasks();
+
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+    expect(harness.pollExternalAttempt).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.continuation).toBe('authorize');
+    facade.continueLogin();
+    expect(harness.submitAuthAttempt).toHaveBeenCalledWith(WORKSHOP_EXTERNAL_AUTH_START_URL);
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'authenticated',
+      context: { kind: 'cookie-session', transport: 'embed-cookie', authorizationClass: 'full-session' },
+    });
+    expect(facade.getSnapshot().session).toEqual(AUTHENTICATED_SESSION);
+    expect(facade.getSnapshot().flow.continuation).toBeUndefined();
+    expect(harness.createDpopAttempt).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('rejects an external start URL outside the exact request binding (bridge: %s)', async (external) => {
+    const changes = [
+      (url: URL) => { url.hostname = 'other.example'; },
+      (url: URL) => { url.username = 'user'; },
+      (url: URL) => { url.hash = 'fragment'; },
+      (url: URL) => { url.pathname = '/api/auth/discord/callback'; },
+      (url: URL) => { url.searchParams.set('mode', 'dpop'); },
+      (url: URL) => { url.searchParams.set('surface', 'settings'); },
+      (url: URL) => { url.searchParams.set('attemptId', 'b'.repeat(32)); },
+      (url: URL) => { url.searchParams.set('returnTo', '/workshop/dashboard'); },
+      (url: URL) => { url.searchParams.append('attemptId', 'a'.repeat(32)); },
+      (url: URL) => { url.searchParams.set('extra', 'value'); },
+    ];
+    for (const change of changes) {
+      const url = new URL(WORKSHOP_EXTERNAL_AUTH_START_URL);
+      change(url);
+      const harness = createHarness();
+      harness.setEmbedded(true);
+      if (external) harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
+      harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+      harness.createExternalAttempt.mockResolvedValue(success({
+        attemptId: 'a'.repeat(32), pollSecret: 's'.repeat(43),
+        expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+        startUrl: url.href,
+      }));
+      const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+      facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+      await flushMicrotasks();
+      facade.continueLogin();
+      expect(results[0]).toMatchObject({ kind: 'failure', failure: { stage: 'attempt-create' } });
+      expect(harness.openExternal).not.toHaveBeenCalled();
+      expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+      expect(harness.submitLoginForm).not.toHaveBeenCalled();
+      facade.stop();
+    }
+  });
+
+  it.each(['cancel', 'replace', 'deadline'] as const)('does not navigate a prepared Workshop relay after %s', async (ending) => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32), pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+    facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+    expect(facade.getSnapshot().flow.continuation).toBe('authorize');
+    if (ending === 'cancel') facade.cancelLogin();
+    else if (ending === 'replace') {
+      harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+      facade.startLogin('settings', { returnTo: '/workshop/dashboard' });
+      await flushMicrotasks();
+    } else await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
+    facade.continueLogin();
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+    expect(harness.pollExternalAttempt).not.toHaveBeenCalled();
+    expect(harness.submitLoginForm).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.continuation).toBeUndefined();
+    if (ending === 'deadline') expect(results[0]).toMatchObject({
+      kind: 'failure', failure: { reason: 'deadline-exceeded' },
+    });
+  });
+
+  it('requires a fresh iframe session after relay success and rejects a late earlier read', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    const oldSession = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockReturnValueOnce(oldSession.promise)
+      .mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32), pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+    const earlierLoad = facade.loadSession();
+    facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+    facade.continueLogin();
+    await vi.advanceTimersByTimeAsync(500);
+    oldSession.resolve(success(AUTHENTICATED_SESSION));
+    await earlierLoad;
+    await flushMicrotasks();
+    expect(results[0]).toMatchObject({ kind: 'failure', failure: { stage: 'session-confirmation' } });
+    expect(facade.getSnapshot().session).toBeUndefined();
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
   });
 
   it('uses the verified external relay after the Workshop Cookie preflight without reserving a popup', async () => {
@@ -1294,10 +1443,10 @@ describe('browser Auth facade characterization', () => {
     await flushMicrotasks();
     if (!external) {
       expect(facade.getSnapshot().flow.continuation).toBe('authorize');
-      expect(harness.submitDpopLogin).not.toHaveBeenCalled();
+      expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
       facade.continueLogin();
       // Native navigation must happen in this click, not after another await.
-      expect(harness.submitDpopLogin).toHaveBeenCalledWith(
+      expect(harness.submitAuthAttempt).toHaveBeenCalledWith(
         `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${'r'.repeat(32)}`,
       );
     }
@@ -1355,7 +1504,7 @@ describe('browser Auth facade characterization', () => {
     else await vi.advanceTimersByTimeAsync(AUTH_ATTEMPT_TIMEOUT_MS);
     facade.continueLogin();
     await flushMicrotasks();
-    expect(harness.submitDpopLogin).not.toHaveBeenCalled();
+    expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
     expect(harness.getDpopState().credential).toBeNull();
     expect(facade.getSnapshot().flow.phase).toBe(ending === 'cancel' ? 'cancelled' : 'failed');
     if (ending === 'deadline') expect(results[0]).toMatchObject({

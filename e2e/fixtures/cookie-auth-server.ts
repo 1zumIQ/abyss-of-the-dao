@@ -190,6 +190,7 @@ export async function startCookieAuthFixture(
       bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
       cookieProbe: 'embed/cookie-probe', dpopAttempt: 'dpop/attempt',
       dpopResult: 'dpop/attempt/result', dpopToken: 'dpop/token',
+      externalAttempt: 'embed/external/attempt', externalResult: 'embed/external/attempt/result',
     };
     const source = `${Object.entries(routeModules).map(([name, route]) => (
       `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
@@ -276,6 +277,9 @@ export async function startCookieAuthFixture(
         builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
         builder.onResolve({ filter: /\/redis-embed-grant-repository$/ }, () => ({ path: 'grant-store', namespace: 'fixture' }));
         builder.onResolve({ filter: /\/redis-dpop-(attempt|security)-repository$/ }, () => ({
+          path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
+        }));
+        builder.onResolve({ filter: /\/redis-external-attempt-repository$/ }, () => ({
           path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
         }));
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({

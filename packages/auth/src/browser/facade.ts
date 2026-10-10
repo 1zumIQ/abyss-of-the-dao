@@ -252,20 +252,20 @@ function validFutureDeadline(
     : null;
 }
 
-function exactDpopStartUrl(
+function exactAuthAttemptStartUrl(
   value: string,
   origin: string,
-  attemptId: string,
+  parameters: Readonly<Record<string, string>>,
 ): boolean {
   try {
     const url = new URL(value);
+    const entries = Object.entries(parameters);
     return url.origin === origin
       && url.username === ''
       && url.password === ''
       && url.pathname === '/api/auth/discord/start'
-      && url.searchParams.size === 2
-      && url.searchParams.get('mode') === 'dpop'
-      && url.searchParams.get('attemptId') === attemptId
+      && url.searchParams.size === entries.length
+      && entries.every(([key, expected]) => url.searchParams.get(key) === expected)
       && url.hash === '';
   } catch {
     return false;
@@ -689,7 +689,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       return;
     }
     const consumerPolicyId = options.consumerPolicyId ?? null;
-    if (this.#isTopLevelSurface(surface) || (!bridge && !consumerPolicyId)) {
+    if (this.#isTopLevelSurface(surface) || (
+      !bridge && !consumerPolicyId && surface !== 'workshop-tavern-iframe'
+    )) {
       this.#startCookieNavigation(flow, meta);
       return;
     }
@@ -702,11 +704,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     flow.setDeadline(this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS, {
       kind: 'retryable', stage: 'navigation', reason: 'deadline-exceeded',
     });
-    // Request on the login gesture. A granted WebKit gesture must navigate in
-    // the native fulfillment callback, before any session/probe network work.
+    // Request on the login gesture. Wiki must navigate inside a granted WebKit
+    // fulfillment callback; Workshop prepares a bound GET for a fresh click.
     void this.#ports.storageAccess.request((storage) => {
       if (!flow.isActive()) return;
-      if (storage.granted) {
+      if (storage.granted && surface !== 'workshop-tavern-iframe') {
         this.#startCookieNavigation(flow, meta, storage);
       } else {
         void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null);
@@ -1038,7 +1040,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           return;
         }
         const meta = { ...initialMeta, plan: decision.plan };
-        if (bridge) {
+        if (bridge || initialMeta.surface === 'workshop-tavern-iframe') {
           this.#continueExternalCookieLogin(flow, attempt, meta, bridge);
         } else {
           flow.setDeadline(this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS, {
@@ -1126,10 +1128,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (
         deadline === null
         || !sameBoundDpopAttempt(created.attempt, binding)
-        || !exactDpopStartUrl(
+        || !exactAuthAttemptStartUrl(
           created.startUrl,
           this.#ports.navigation.currentOrigin(),
-          binding.attemptId,
+          { mode: 'dpop', attemptId: binding.attemptId },
         )
       ) {
         flow.fail({
@@ -1148,7 +1150,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         ? this.#ports.externalBrowser.open(bridge, created.startUrl)
         : await this.#waitForLoginGesture(
             attempt,
-            () => this.#ports.navigation.submitDpopLogin(created.startUrl),
+            () => this.#ports.navigation.submitAuthAttempt(created.startUrl),
           );
       if (!flow.isActive()) return;
       if (!navigated) {
@@ -1314,7 +1316,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     meta: FlowMeta,
     bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
-    if (!bridge || meta.plan.navigation !== 'external-browser') {
+    if (meta.plan.navigation !== (bridge ? 'external-browser' : 'popup')) {
       flow.fail({
         kind: 'terminal',
         stage: 'navigation',
@@ -1509,7 +1511,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
     attempt: RelayAttempt,
     meta: FlowMeta,
-    bridge: NonNullable<ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>>,
+    bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
     void (async () => {
       try {
@@ -1525,11 +1527,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
         const created = createdResult.value;
         const now = this.#ports.clock.now();
-        const deadline = Date.parse(created.expiresAt);
+        const deadline = validFutureDeadline(created.expiresAt, now);
         if (
-          !Number.isFinite(deadline)
-          || deadline <= now
-          || deadline > now + EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS
+          deadline === null
+          || !exactAuthAttemptStartUrl(
+            created.startUrl,
+            this.#ports.navigation.currentOrigin(),
+            { surface: 'embed', mode: 'external', returnTo: meta.returnTo, attemptId: created.attemptId },
+          )
         ) {
           flow.fail({
             kind: 'terminal',
@@ -1543,7 +1548,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           stage: 'result-poll',
           reason: 'deadline-exceeded',
         });
-        if (!this.#ports.externalBrowser.open(bridge, created.startUrl)) {
+        const navigated = bridge
+          ? this.#ports.externalBrowser.open(bridge, created.startUrl)
+          : await this.#waitForLoginGesture(
+              attempt,
+              () => this.#ports.navigation.submitAuthAttempt(created.startUrl),
+            );
+        if (!flow.isActive()) return;
+        if (!navigated) {
           flow.fail({
             kind: 'terminal',
             stage: 'navigation',
@@ -1554,7 +1566,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         this.#setFlow({
           generation: flow.generation,
           phase: 'waiting-result',
-          notice: '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
+          notice: bridge
+            ? '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。'
+            : '请在打开的页面完成 Discord 授权，返回后会自动继续。',
         });
 
         let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
