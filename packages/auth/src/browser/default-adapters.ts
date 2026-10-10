@@ -612,7 +612,7 @@ function createNavigationPort(): AuthNavigationPort {
         return false;
       }
     },
-    submitDpopLogin(href) {
+    submitAuthAttempt(href) {
       let link: HTMLAnchorElement | undefined;
       try {
         // The facade has verified the exact origin, path and bound attempt ID.

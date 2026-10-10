@@ -35,7 +35,7 @@ type StoredState = Extract<
 
 function createSettingsFixture(
   consumerPolicyId: ConsumerPolicyId,
-  options: { authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean } = {},
+  options: { authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean } = {},
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
@@ -111,14 +111,26 @@ function createSettingsFixture(
         authenticated = false;
         return { kind: 'success', value: undefined };
       },
-      probeEmbedCookie: async () => ({
+      probeEmbedCookie: async () => options.cookieRelay ? { kind: 'success', value: 'available' } : ({
         kind: 'failure',
         failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
       }),
       bootstrapEmbedSession: unexpected,
       synchronizeEmbedFallback: unexpected,
-      createExternalAttempt: unexpected,
-      pollExternalAttempt: unexpected,
+      createExternalAttempt: async (returnTo) => {
+        if (!options.cookieRelay) return unexpected();
+        const query = new URLSearchParams({ surface: 'embed', mode: 'external', returnTo, attemptId: 'a'.repeat(32) });
+        return { kind: 'success', value: {
+          attemptId: 'a'.repeat(32), pollSecret: 'p'.repeat(43),
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          startUrl: `${window.location.origin}/api/auth/discord/start?${query}`,
+        } };
+      },
+      pollExternalAttempt: async () => {
+        if (!options.cookieRelay) return unexpected();
+        authenticated = true;
+        return { kind: 'success', value: { status: 'succeeded' } };
+      },
       createDpopAttempt: async (attempt) => ({
         kind: 'success',
         value: {
@@ -140,7 +152,7 @@ function createSettingsFixture(
       prefersRedirect: () => false,
       createRequestId: () => 'r'.repeat(32),
       submitLoginForm: unexpected,
-      submitDpopLogin: (href) => { navigatedUrls.push(href); return true; },
+      submitAuthAttempt: (href) => { navigatedUrls.push(href); return true; },
       popupSource: () => null,
       closePopup: unexpected,
       isPopupClosed: () => false,
@@ -208,6 +220,30 @@ describe('Workshop account settings consumer authorization', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it('connects a Cookie-capable native iframe through a GET continuation without a popup confirmation', async () => {
+    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      startDisconnected: true, cookieRelay: true,
+    });
+    await screen.findByRole('button', { name: '使用 Discord 登录' });
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已阅读并同意' }));
+    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    const continuation = await screen.findByRole('button', { name: '继续 Discord 登录' });
+    expect(fixture.navigatedUrls).toEqual([]);
+    fireEvent.click(continuation);
+
+    expect(await screen.findByText('道友')).toBeInTheDocument();
+    expect(screen.getByText('已连接')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '退出登录' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '已完成授权，继续' })).not.toBeInTheDocument();
+    expect(fixture.navigatedUrls).toHaveLength(1);
+    const start = new URL(fixture.navigatedUrls[0]!);
+    expect(start.origin).toBe(window.location.origin);
+    expect(start.pathname).toBe('/api/auth/discord/start');
+    expect(start.searchParams.get('mode')).toBe('external');
+    expect(fixture.facade.getSnapshot().status).toBe('authenticated');
+    expect(fixture.readStoredCredential()).toBeNull();
   });
 
   it.each([false, true])('connects through the same Cookie-free login and shared state (inline: %s)', async (inline) => {

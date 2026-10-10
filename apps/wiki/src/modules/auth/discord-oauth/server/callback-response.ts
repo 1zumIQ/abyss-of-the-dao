@@ -185,10 +185,10 @@ export function createOAuthCallbackResponse(
       ? 'Discord 已连接'
       : result.error === 'cancelled' ? '已取消登录' : '登录失败';
     const description = result.ok
-      ? 'Discord 已连接，请返回 TauriTavern；当前页面可以关闭。'
+      ? 'Discord 已连接，请返回原页面；当前页面可以关闭。'
       : result.error === 'cancelled'
-        ? '已取消 Discord 登录，请返回 TauriTavern 重试。'
-        : '登录未能完成，请返回 TauriTavern 稍后重新登录。';
+        ? '已取消 Discord 登录，请返回原页面重试。'
+        : '登录未能完成，请返回原页面稍后重新登录。';
     return renderCallbackPage({ title, description, succeeded: result.ok });
   }
   const message: AuthResultMessage = {
