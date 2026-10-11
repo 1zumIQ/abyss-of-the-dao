@@ -17,6 +17,8 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { writeWorkshopErrorReportingPreference } from '@/platform/observability/client/error-reporting-preference';
+
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopLoginAction } from './WorkshopLoginAction';
 
@@ -372,16 +374,18 @@ describe('Workshop account settings consumer authorization', () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
 
     await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
-    const control = screen.getByRole('switch', { name: '自动发送错误报告' });
+    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
+    const control = screen.getByRole('switch', { name: '自动发送诊断信息' });
     expect(control).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText(/向道渊 WIKI\/工坊发送诊断信息/)).toBeInTheDocument();
     expect(screen.getByText(/私人内容/)).toBeInTheDocument();
+    expect(control).toHaveAccessibleDescription(/私人内容/);
 
     fireEvent.click(control);
     expect(control).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: '账户' }));
-    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
-    const reopened = screen.getByRole('switch', { name: '自动发送错误报告' });
+    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
+    const reopened = screen.getByRole('switch', { name: '自动发送诊断信息' });
     expect(reopened).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(reopened);
     expect(reopened).toHaveAttribute('aria-checked', 'false');
@@ -390,8 +394,8 @@ describe('Workshop account settings consumer authorization', () => {
   it('keeps reporting off and explains a storage failure', async () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
     await screen.findByRole('button', { name: '使用 Discord 登录' });
-    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
-    const control = screen.getByRole('switch', { name: '自动发送错误报告' });
+    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
+    const control = screen.getByRole('switch', { name: '自动发送诊断信息' });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('storage blocked');
     });
@@ -399,7 +403,22 @@ describe('Workshop account settings consumer authorization', () => {
     fireEvent.click(control);
 
     expect(control).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent(/无法保存/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/设置未保存/);
+  });
+
+  it('lets users turn off a saved choice even when reporting is unavailable', async () => {
+    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'false');
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+    await screen.findByRole('button', { name: '使用 Discord 登录' });
+    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
+    const control = screen.getByRole('switch', { name: '自动发送诊断信息' });
+
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    expect(control).toBeEnabled();
+    fireEvent.click(control);
+    expect(control).toHaveAttribute('aria-checked', 'false');
+    expect(control).toBeDisabled();
   });
 
   it.each([
@@ -411,9 +430,9 @@ describe('Workshop account settings consumer authorization', () => {
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
 
     await screen.findByText('道友');
-    fireEvent.click(screen.getByRole('button', { name: '错误报告' }));
+    fireEvent.click(screen.getByRole('button', { name: '诊断信息' }));
 
-    expect(screen.getByRole('switch', { name: '自动发送错误报告' })).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(/当前无法发送错误报告/);
+    expect(screen.getByRole('switch', { name: '自动发送诊断信息' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(/诊断信息发送不可用/);
   });
 });

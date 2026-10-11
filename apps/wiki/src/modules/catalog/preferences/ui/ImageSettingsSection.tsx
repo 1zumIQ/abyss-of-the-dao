@@ -3,7 +3,7 @@
 import { useId } from 'react';
 
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
-import { SettingsToggleRow } from './SettingsToggleRow';
+import { SettingsToggleRow } from '@daoyuan/ui/account-settings-dialog';
 
 const IMAGE_SETTINGS = [
   {
