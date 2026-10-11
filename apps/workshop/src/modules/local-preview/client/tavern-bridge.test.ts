@@ -941,6 +941,196 @@ describe('Workshop Tavern iframe bridge', () => {
     futureChannel.port2.close();
   });
 
+  it('accepts the first offer after a cold document takes longer than five seconds', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    try {
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      channel.port2.addEventListener('message', (event) => {
+        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+        if (decoded.data.type === 'handshake') {
+          channel.port2.postMessage(ready(decoded.data.actionId));
+        }
+      });
+      channel.port2.start();
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'https://tavern.example',
+        ports: [channel.port1],
+        data: ready('cold_document_0123456789'),
+      } as unknown as MessageEvent<unknown>);
+      await waitForBridgeStatus(bridge, 'ready');
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      disconnect();
+      channel.port2.close();
+    }
+  });
+
+  it('bounds waiting for the initial host offer by the document navigation budget', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    try {
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+    } finally {
+      disconnect();
+    }
+  });
+
+  it('does not extend the controller-ready budget when the host replaces an offer', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    const channels = [new MessageChannel(), new MessageChannel()];
+    const sendOffer = (index: number) => harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channels[index].port1],
+      data: ready(`delayed_attempt_0123456789_${index}`),
+    } as unknown as MessageEvent<unknown>);
+    try {
+      await vi.advanceTimersByTimeAsync(7_000);
+      sendOffer(0);
+      await vi.advanceTimersByTimeAsync(4_500);
+      sendOffer(1);
+      await vi.advanceTimersByTimeAsync(499);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+    } finally {
+      disconnect();
+      channels.forEach(channel => channel.port2.close());
+    }
+  });
+
+  it('accepts controller ready just before its deadline and clears both deadlines', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    try {
+      await vi.advanceTimersByTimeAsync(19_999);
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'https://tavern.example',
+        ports: [channel.port1],
+        data: ready(),
+      } as unknown as MessageEvent<unknown>);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      channel.port2.postMessage(ready());
+      await waitForBridgeStatus(bridge, 'ready');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      disconnect();
+      channel.port2.close();
+    }
+  });
+
+  it('does not let unrelated offers shorten or renew the initial wait', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    try {
+      await vi.advanceTimersByTimeAsync(7_000);
+      for (const event of [
+        { source: {}, origin: 'https://tavern.example', ports: [channel.port1] },
+        { source: harness.parent, origin: '', ports: [channel.port1] },
+        { source: harness.parent, origin: 'https://tavern.example', ports: [] },
+      ]) {
+        harness.dispatch('message', { ...event, data: ready() } as unknown as MessageEvent<unknown>);
+      }
+      await vi.advanceTimersByTimeAsync(12_999);
+      expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+    } finally {
+      disconnect();
+      channel.port1.close();
+      channel.port2.close();
+    }
+  });
+
+  it.each(['initial-offer', 'controller-ready'] as const)(
+    'clears the %s deadline on pagehide and reconnects with a fresh budget',
+    async (phase) => {
+      vi.useFakeTimers();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const harness = createWindowHarness();
+      const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+      const disconnect = bridge.connect();
+      const channel = new MessageChannel();
+      await vi.advanceTimersByTimeAsync(7_000);
+      if (phase === 'controller-ready') {
+        harness.dispatch('message', {
+          source: harness.parent,
+          origin: 'https://tavern.example',
+          ports: [channel.port1],
+          data: ready(),
+        } as unknown as MessageEvent<unknown>);
+      }
+      harness.dispatch('pagehide', {} as PageTransitionEvent);
+      expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+      expect(consoleError).not.toHaveBeenCalled();
+      disconnect();
+      expect(harness.listenerCount('message')).toBe(0);
+      const disconnectAgain = bridge.connect();
+      try {
+        await vi.advanceTimersByTimeAsync(19_999);
+        expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(bridge.getSnapshot()).toEqual({ status: 'failed', reason: 'controller-incompatible' });
+      } finally {
+        disconnectAgain();
+        channel.port1.close();
+        channel.port2.close();
+      }
+    },
+  );
+
+  it('clears an active handshake deadline when the last lease disconnects', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    disconnect();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+    expect(consoleError).not.toHaveBeenCalled();
+    channel.port2.close();
+  });
+
   it('fails explicitly when a valid offer receives no controller ready', async () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
