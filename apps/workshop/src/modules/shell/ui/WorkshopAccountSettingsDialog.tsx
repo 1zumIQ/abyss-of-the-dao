@@ -9,10 +9,13 @@ import {
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import {
+  AccountPrivacyDisclosure,
   AccountSettingsDialog,
+  SettingsToggleRow,
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
 import { Button } from '@daoyuan/ui/button';
+import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { ShieldAlert } from 'lucide-react';
 import {
   useCallback,
@@ -47,7 +50,9 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
 }>;
 
 function WorkshopErrorReportingSettings() {
-  const descriptionId = useId();
+  const titleId = useId();
+  const privacyId = useId();
+  const scopeId = useId();
   const [preference, setPreference] = useState(() => ({
     enabled: false,
     storageAvailable: true,
@@ -64,28 +69,26 @@ function WorkshopErrorReportingSettings() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">错误报告</h2>
-        <p id={descriptionId} className="text-sm text-muted-foreground">
-          默认关闭。开启后，道渊会自动尝试接收错误的名称、文字、发生位置和关联原因。这些信息可能包含你在酒馆中的角色、世界书或正则规则等私人内容。关闭后不再发送新的错误报告。
-        </p>
-        <p className="text-sm text-muted-foreground">
-          此选择只影响你正在使用的这个浏览器中的工坊页面和嵌入页面。换设备或在别的酒馆里使用，需要重新选择。网站自身的运行问题仍可能由道渊记录。
-        </p>
+    <div aria-labelledby={titleId}>
+      <div className="c-settings-dialog__section-heading">
+        <div className="c-settings-dialog__section-title">
+          <p className="c-settings-dialog__eyebrow">隐私偏好</p>
+          <div className="c-settings-dialog__section-title-row">
+            <h2 id={titleId}>诊断信息</h2>
+          </div>
+        </div>
       </div>
-      <div className="flex items-center justify-between gap-4">
-        <span className="font-medium">自动发送错误报告</span>
-        <Button
-          type="button"
-          variant="outline"
-          role="switch"
-          aria-label="自动发送错误报告"
-          aria-describedby={descriptionId}
-          aria-checked={preference.enabled}
+      <div className="c-settings-account c-settings-account--disconnected">
+        <p>
+          开启后，你的浏览器会自动向道渊 WIKI/工坊发送诊断信息，帮助排查工坊和已连接酒馆中的问题。
+        </p>
+        <SettingsToggleRow
+          label="自动发送诊断信息"
+          description="默认关闭，关闭后不再发送新的诊断信息。"
+          aria-describedby={`${privacyId} ${scopeId}`}
+          checked={preference.enabled}
           disabled={!reportingAvailable && !preference.enabled}
-          onClick={() => {
-            const enabled = !preference.enabled;
+          onCheckedChange={(enabled) => {
             if (writeWorkshopErrorReportingPreference(enabled) && enabled) {
               loadWorkshopBrowserObservability(
                 process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
@@ -94,20 +97,30 @@ function WorkshopErrorReportingSettings() {
             }
             setPreference(readWorkshopErrorReportingPreference());
           }}
-        >
-          {preference.enabled ? '已开启' : '已关闭'}
-        </Button>
+        />
+        <AccountPrivacyDisclosure id={privacyId}>
+          诊断信息包括错误详情、出错位置和运行警告，可能带有角色、世界书或正则规则等私人内容。
+        </AccountPrivacyDisclosure>
+        <p id={scopeId}>
+          选择保存在当前浏览器中。换设备、浏览器或酒馆后，请检查此设置。网站自身的运行故障仍可能由道渊 WIKI/工坊记录。
+        </p>
+        {!reportingAvailable ? (
+          <FeedbackStatus
+            label="诊断信息"
+            tone="info"
+            summary="诊断信息发送不可用"
+            message="目前无法发送诊断信息，你仍可正常使用工坊。"
+          />
+        ) : null}
+        {!preference.storageAvailable ? (
+          <FeedbackStatus
+            label="诊断信息"
+            tone="error"
+            summary="设置未保存，本页已停止发送"
+            message="无法保存设置，当前页面已停止发送诊断信息。请重试；重新打开工坊时，请检查开关状态。"
+          />
+        ) : null}
       </div>
-      {!reportingAvailable ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          当前无法发送错误报告。你仍可在浏览器中查看错误信息。
-        </p>
-      ) : null}
-      {!preference.storageAvailable ? (
-        <p role="alert" className="text-sm text-destructive">
-          无法保存你的选择。这个页面已暂停发送错误报告；再次打开前请重试确认。
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -221,7 +234,7 @@ export function WorkshopAccountSettingsDialog({
     <AccountSettingsDialog
       sections={[{
         id: 'error-reporting',
-        label: '错误报告',
+        label: '诊断信息',
         icon: <ShieldAlert aria-hidden="true" />,
         content: <WorkshopErrorReportingSettings />,
       }]}
