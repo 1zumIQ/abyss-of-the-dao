@@ -47,6 +47,7 @@ export {
 } from './workshop-preview-errors';
 
 const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
+const TAVERN_INITIAL_OFFER_TIMEOUT_MS = 20_000;
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -204,6 +205,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
   let connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectionDeadlinePhase: 'initial-offer' | 'controller-ready' | null = null;
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
   let modalControl: ModalControl | null = null;
@@ -329,6 +331,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function cancelConnectionDeadline(): void {
+    connectionDeadlinePhase = null;
     if (connectionTimer === null) return;
     clearTimer(connectionTimer);
     connectionTimer = null;
@@ -532,17 +535,23 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
   }
 
-  function startConnectionDeadline(): void {
+  function startConnectionDeadline(
+    phase: 'initial-offer' | 'controller-ready' = 'controller-ready',
+  ): void {
     cancelConnectionDeadline();
+    connectionDeadlinePhase = phase;
     connectionTimer = setTimer(() => {
       connectionTimer = null;
+      connectionDeadlinePhase = null;
       if (state.status === 'connecting') {
         failConnection(
           'connection_deadline',
           new WorkshopTavernClientRuntimeError('connection-timeout'),
         );
       }
-    }, TAVERN_CONNECTION_TIMEOUT_MS);
+    }, phase === 'initial-offer'
+      ? TAVERN_INITIAL_OFFER_TIMEOUT_MS
+      : TAVERN_CONNECTION_TIMEOUT_MS);
   }
 
   function invalidateUnknownApply(actionId: string): void {
@@ -864,6 +873,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     parentOrigin ??= event.origin;
+    if (connectionDeadlinePhase === 'initial-offer') {
+      // The host sends its first offer after document load. A bridge listener
+      // can start earlier while images or other resources still delay load.
+      // Only the first trusted offer starts the bounded controller-ready window;
+      // replacement offers must not renew it.
+      startConnectionDeadline();
+    }
     discardAttempt();
     const port = event.ports[0];
     const attempt: Connection = {
@@ -984,7 +1000,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           publish(UNAVAILABLE_STATE);
         } else {
           publish(CONNECTING_STATE);
-          startConnectionDeadline();
+          startConnectionDeadline('initial-offer');
         }
       }
       let connected = true;
