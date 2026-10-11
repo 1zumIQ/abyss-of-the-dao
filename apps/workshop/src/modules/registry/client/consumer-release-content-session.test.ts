@@ -937,3 +937,25 @@ it('reads opening details from the verified cached release without confusing run
     expect(fetchDocument).toHaveBeenCalledTimes(1);
   } finally { session.dispose(); }
 });
+
+describe('search completion and cache eviction', () => {
+  it('returns every verified search result when six simultaneous loads exceed the four-document LRU', async () => {
+    const fixture = await registryFixture(6);
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const completions: (() => void)[] = [];
+    const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...args) => {
+      const result = await digest(...args);
+      return new Promise<ArrayBuffer>(resolve => {
+        completions.push(() => resolve(result));
+        if (completions.length === 6) completions.forEach(complete => complete());
+      });
+    });
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle: fixture.handle, now: () => createdAt + 1,
+      fetch: async (url) => exactJsonResponse(fixture.releases.find(release => release.url === String(url))!.bytes),
+    });
+    try {
+      expect(await Promise.all(fixture.releases.map(release => session.matchesEntries(release.packageId, version, 'CONSUMER', new AbortController().signal)))).toEqual(Array(6).fill(true));
+    } finally { digestSpy.mockRestore(); session.dispose(); }
+  });
+});

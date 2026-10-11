@@ -62,8 +62,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('styles'),
-    offset: z.number().int().nonnegative()
-      .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+    offset: z.number().int().nonnegative().safe(),
   }),
   z.object({
     kind: z.literal('readme'),
@@ -96,7 +95,7 @@ type InFlightReleaseDocument = Readonly<{
   controller: AbortController;
   byteLength: number;
   consumers: Set<symbol>;
-  promise: Promise<ConsumerReleaseContentV1>;
+  promise: Promise<CachedReleaseDocument>;
 }>;
 
 export type WorkshopConsumerReleaseContentSessionPort =
@@ -155,6 +154,14 @@ implements WorkshopConsumerReleaseContentSessionPort {
     version: string,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ): Promise<ConsumerReleaseContentV1> => {
+    return (await this.#loadDocument(packageId, version, options)).overview;
+  };
+
+  readonly #loadDocument = async (
+    packageId: string,
+    version: string,
+    options: WorkshopConsumerReleaseContentRequestOptions = {},
+  ): Promise<CachedReleaseDocument> => {
     this.#assertActive();
     if (options.signal?.aborted) {
       throw new WorkshopConsumerReleaseContentCancelledError();
@@ -163,7 +170,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     const cached = this.#cache.get(key);
     if (cached) {
       this.#touch(key, cached);
-      return cached.overview;
+      return cached;
     }
     this.#assertFresh();
 
@@ -174,7 +181,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
       }
       await existing.promise.catch(() => undefined);
       this.#assertActive();
-      return this.open(packageId, version, options);
+      return this.#loadDocument(packageId, version, options);
     }
 
     const workshopPackage = this.#handle.index.packages.find((candidate) => (
@@ -235,7 +242,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
         millisecondsUntilExpiry,
       ),
     );
-    const promise = (async (): Promise<ConsumerReleaseContentV1> => {
+    const promise = (async (): Promise<CachedReleaseDocument> => {
       this.#assertCurrent(epoch, controller.signal, true);
       const bytes = await fetchAuthenticatedReleaseDocumentBytes({
         url,
@@ -253,8 +260,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
       this.#assertCurrent(epoch, controller.signal, true);
       const overview = freezeTree(projectConsumerReleaseContent(
         this.#handle.descriptor.contentBaseUrl,
-        workshopPackage,
-        version,
+        release,
         verified.wire,
       ));
       const entry = Object.freeze({
@@ -271,7 +277,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
       );
       pendingBytesReserved = false;
       this.#cacheDocument(key, entry);
-      return overview;
+      return entry;
     })().catch((error: unknown) => {
       if (controller.signal.aborted) {
         if (
@@ -322,12 +328,10 @@ implements WorkshopConsumerReleaseContentSessionPort {
   };
 
   readonly matchesEntries = async (packageId: string, version: string, query: string, signal: AbortSignal): Promise<boolean> => {
-    await this.open(packageId, version, { signal });
+    const loaded = await this.#loadDocument(packageId, version, { signal });
     this.#assertActive();
     if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
-    const cached = this.#cache.get(releaseContentKey(packageId, version));
-    if (!cached) throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
-    return releaseDocumentMatchesEntryQuery(cached.document, query);
+    return releaseDocumentMatchesEntryQuery(loaded.document, query);
   };
 
   readonly query = async (
@@ -475,7 +479,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
   #awaitInFlight(
     pending: InFlightReleaseDocument,
     signal?: AbortSignal,
-  ): Promise<ConsumerReleaseContentV1> {
+  ): Promise<CachedReleaseDocument> {
     if (signal?.aborted) {
       if (
         pending.consumers.size === 0
@@ -489,7 +493,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     }
     const consumer = Symbol('release-document-consumer');
     pending.consumers.add(consumer);
-    return new Promise<ConsumerReleaseContentV1>((resolve, reject) => {
+    return new Promise<CachedReleaseDocument>((resolve, reject) => {
       let settled = false;
       const finish = (
         operation: () => void,

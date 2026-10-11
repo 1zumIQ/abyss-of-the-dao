@@ -134,8 +134,7 @@ export async function loadMaterializedReleaseDocumentProjection(
   try {
     return projectMaterializedReleaseDocument(
       snapshot.descriptor.contentBaseUrl,
-      verified.workshopPackage,
-      verified.release.version,
+      verified.release,
       verified.document,
     );
   } catch {
