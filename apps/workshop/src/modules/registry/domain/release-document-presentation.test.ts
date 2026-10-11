@@ -23,6 +23,7 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
 } from './release-document-presentation';
+import { assertReleaseDocumentMatchesIndexReleaseV1 } from './snapshot-verification';
 import { registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from './snapshot-index';
 
 const packageId = 'dlc:daoyuan.presentation';
@@ -219,8 +220,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const current = fixture();
     const projection = projectConsumerReleaseContent(
       contentBaseUrl,
-      current.workshopPackage,
-      version,
+      current.workshopPackage.releases[0],
       current.document,
     );
 
@@ -324,8 +324,7 @@ describe('consumer ReleaseDocument presentation', () => {
 
     const overview = projectConsumerReleaseContent(
       contentBaseUrl,
-      workshopPackage,
-      version,
+      workshopPackage.releases[0],
       document,
     );
     expect(overview.entries.items).toEqual([
@@ -355,8 +354,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const current = fixture('yanked');
     const projection = projectConsumerReleaseContent(
       contentBaseUrl,
-      current.workshopPackage,
-      version,
+      current.workshopPackage.releases[0],
       current.document,
     );
 
@@ -721,8 +719,7 @@ describe('consumer ReleaseDocument presentation', () => {
     const current = fixture();
     const overview = projectConsumerReleaseContent(
       contentBaseUrl,
-      current.workshopPackage,
-      version,
+      current.workshopPackage.releases[0],
       current.document,
     );
     const page = projectConsumerReleaseReadmePage(
@@ -774,7 +771,7 @@ describe('consumer ReleaseDocument presentation', () => {
     )).toThrow();
   });
 
-  it('fails closed on duplicated Index fact drift and unknown future views', () => {
+  it('rejects Index fact drift at the verification boundary and unknown future views', () => {
     const current = fixture();
     const drifted = registryAvailablePackageSchemaV1.parse({
       ...current.workshopPackage,
@@ -787,17 +784,11 @@ describe('consumer ReleaseDocument presentation', () => {
       }],
     });
 
-    expect(() => projectConsumerReleaseContent(
-      contentBaseUrl,
-      drifted,
-      version,
-      current.document,
-    )).toThrow();
+    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(drifted, version, current.document)).toThrow();
 
     const projection = projectConsumerReleaseContent(
       contentBaseUrl,
-      current.workshopPackage,
-      version,
+      current.workshopPackage.releases[0],
       current.document,
     );
     const encoded = consumerReleaseContentCodec.encode(projection);
@@ -953,7 +944,7 @@ describe('opening preset consumer projection', () => {
       ...workshopPackage,
       releases: workshopPackage.releases.map((release) => ({ ...release, counts: { ...release.counts, openingPresets: 2 } })),
     });
-    const overview = projectConsumerReleaseContent(contentBaseUrl, currentPackage, version, document);
+    const overview = projectConsumerReleaseContent(contentBaseUrl, currentPackage.releases[0], document);
     expect(overview.openingPresets).toEqual([
       { entryId: otherId, displayName: '旧友', scope: 'partial' },
       { entryId: sharedId, displayName: '狐族开局', scope: 'complete' },
@@ -969,6 +960,67 @@ describe('opening preset consumer projection', () => {
 
   it('keeps historical v1 release documents readable without an opening section', () => {
     const { document, workshopPackage } = fixture();
-    expect(projectConsumerReleaseContent(contentBaseUrl, workshopPackage, version, document).openingPresets).toEqual([]);
+    expect(projectConsumerReleaseContent(contentBaseUrl, workshopPackage.releases[0], document).openingPresets).toEqual([]);
+  });
+});
+
+describe('legal release inventories and opening search', () => {
+  it('presents preset-only complete and partial releases with empty runtime pages', () => {
+    for (const preset of [
+      { displayName: '完整开局', scope: 'complete', values: { mode: 'normal', protagonist: { name: '魏青', techniques: [{ name: '金察诀', description: '潜行侦查' }] } } },
+      { displayName: '局部开局', scope: 'partial', values: { companion: { name: '妞妞', clothing: '青衣' } } },
+    ]) {
+      const current = fixture();
+      const document = decodeReleaseDocumentWire({ ...current.document, entries: {}, openingPresets: { [entryId(999)]: preset },
+        ordering: { ...current.document.ordering, worldbookOrder: [], regexOrder: [], openingPresetOrder: [entryId(999)] } });
+      const release = { ...current.workshopPackage.releases[0], counts: { ...current.workshopPackage.releases[0].counts,
+        worldbookEntries: 0, characterEntries: 0, regexEntries: 0, openingPresets: 1 } };
+      assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
+      const overview = projectConsumerReleaseContent(contentBaseUrl, release, document);
+      expect(overview.entries).toEqual({ items: [], totalCount: 0, truncated: false });
+      expect(consumerReleaseContentCodec.decode(consumerReleaseContentCodec.encode(overview)).data).toEqual(overview);
+      const page = projectConsumerReleaseEntryPage(packageId, version, document, 0);
+      expect(page).toMatchObject({ items: [], totalCount: 0, nextOffset: null });
+      expect(consumerReleaseEntryPageCodec.decode(consumerReleaseEntryPageCodec.encode(page)).data).toEqual(page);
+      expect(() => projectConsumerReleaseEntryPage(packageId, version, document, 1)).toThrow();
+      expect(() => decodeReleaseDocumentWire({ ...document, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } })).toThrow();
+      expect(releaseDocumentMatchesEntryQuery(document, preset.scope === 'complete' ? '潜行侦查' : '青衣')).toBe(true);
+    }
+  });
+
+  it('matches preset text alongside runtime labels without searching structural fields', () => {
+    const current = fixture();
+    const sharedId = current.document.ordering.regexOrder[0];
+    const otherId = entryId(999);
+    const document = decodeReleaseDocumentWire({ ...current.document, openingPresets: {
+      [sharedId]: { displayName: 'Golden Opening', scope: 'complete', values: { mode: 'hard', protagonist: {
+        name: '魏青', appearance: '浅金短发', identity: '执金卫都统', realm: '合体初期', spiritRoot: '锐金灵根',
+        techniques: [{ name: '金察诀', description: '潜伏追踪', type: '侦查功法', realm: '圆满', proficiency: 83 }],
+        fortunes: [{ name: '暗刃侦运气', description: '破案如神' }],
+      }, companions: [{ name: '旧友', backstory: '月下相逢' }], opening: { kind: 'generated', scene: '京城深夜' } } },
+      [otherId]: { displayName: '青丘', scope: 'partial', values: { companion: { name: '妞妞', personality: '勇敢' }, opening: { kind: 'fixed', text: '林中晨光' } } },
+    }, ordering: { ...current.document.ordering, openingPresetOrder: [sharedId, otherId] } });
+    for (const query of [' GOLDEN opening ', '魏青', '浅金短发', '执金卫', '合体', '锐金', '金察诀', '潜伏追踪', '圆满', '破案', '月下', '京城', '妞妞', '林中']) {
+      expect(releaseDocumentMatchesEntryQuery(document, query)).toBe(true);
+    }
+    const runtime = document.entries[sharedId];
+    expect(runtime.type).toBe('regex');
+    if (runtime.type === 'regex') expect(releaseDocumentMatchesEntryQuery(document, runtime.content.scriptName)).toBe(true);
+    for (const query of [sharedId, 'protagonist', 'complete', 'hard', 'generated', '83', '不存在', ' ']) {
+      expect(releaseDocumentMatchesEntryQuery(document, query)).toBe(false);
+    }
+  });
+
+  it('accepts styles beyond the unrelated runtime entry cap and keeps bounded pages', () => {
+    const current = fixture();
+    const styles = Object.fromEntries(Array.from({ length: 4097 }, (_, i) => [`assets/s${i}.css`, '']));
+    const document = decodeReleaseDocumentWire({ ...current.document, styles, ordering: { ...current.document.ordering, styleOrder: Object.keys(styles) } });
+    const release = { ...current.workshopPackage.releases[0], counts: { ...current.workshopPackage.releases[0].counts, styles: 4097 } };
+    assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
+    expect(projectConsumerReleaseContent(contentBaseUrl, release, document).styles).toMatchObject({ totalCount: 4097, truncated: true });
+    const page = projectConsumerReleaseStylePage(packageId, version, document, 4096);
+    expect(page).toMatchObject({ totalCount: 4097, nextOffset: null, items: [{ path: 'assets/s4096.css', ordinal: 4096, byteLength: 0 }] });
+    expect(consumerReleaseStylePageCodec.decode(consumerReleaseStylePageCodec.encode(page)).data).toEqual(page);
+    expect(() => projectConsumerReleaseStylePage(packageId, version, document, 4098)).toThrow();
   });
 });
