@@ -108,51 +108,13 @@ describe('Workshop Tavern apply preparation', () => {
       },
       releaseDocumentSha256: 'c'.repeat(64),
     };
+    const baseline = removalDraft();
     const draft: WorkshopTavernApplyPlanDraftV1 = {
+      ...baseline,
       workerResponse: {
-        source: 'daoyuan-workshop-tavern-apply-worker',
-        type: 'apply-plan',
-        requestId: 'request_unmanaged_regex_removal_01',
-        sessionRevision: 4,
-        plan: {
-          kind: 'source-target',
-          snapshotId: 'snapshot_unmanaged_regex_removal_01',
-          registry: {
-            trustDomain: 'preview',
-            generation: '4',
-            indexSha256: 'a'.repeat(64),
-          },
-          evidence: [release],
-          source: {
-            componentSelection: null,
-            packages: [{
-              release: {
-                packageId: release.packageId,
-                version: release.version,
-                artifactSha256: release.artifact.sha256,
-                releaseDocumentSha256: release.releaseDocumentSha256,
-              },
-              entries: [{
-                entryId: 'entry_018f0000-0000-7000-8000-000000000001',
-                kind: 'regex',
-                enabled: true,
-              }],
-            }],
-            cardRegexes: [],
-            primaryWorldbooks: [],
-          },
-          target: {
-            componentSelection: null,
-            packages: [],
-            cardRegexes: [],
-            primaryWorldbooks: [],
-          },
-        },
+        ...baseline.workerResponse,
+        plan: { ...baseline.workerResponse.plan, evidence: [release] },
         releaseDocuments: [{ release, bytes: new Uint8Array([3]) }],
-      },
-      registrySnapshot: {
-        descriptorBytes: new Uint8Array([1]),
-        indexBytes: new Uint8Array([2]),
       },
     };
 

@@ -87,6 +87,28 @@ const datasetCharacterData: DatasetCharacterFile = {
   character,
 };
 
+describe('Dataset index ordering and realm validation', () => {
+  const twoCharacters: DatasetIndex = {
+    ...datasetIndexData,
+    stats: { ...datasetIndexData.stats, sourceEntries: 2, characterCount: 2 },
+    characters: [datasetIndexData.characters[0]!, {
+      ...datasetIndexData.characters[0]!, id: 3, name: '韩立',
+    }],
+  };
+
+  it('rejects unordered identities and invalid realm tiers independently', () => {
+    const current = datasetIndexCodec.encode(twoCharacters);
+    for (const characters of [
+      [...twoCharacters.characters].reverse(),
+      [{ ...twoCharacters.characters[0]!, realmTier: 'invalid' }, twoCharacters.characters[1]!],
+    ]) {
+      expect(datasetIndexCodec.safeDecode({
+        ...current, data: { ...twoCharacters, characters },
+      }).success).toBe(false);
+    }
+  });
+});
+
 const loreByCategory: DatasetLoreIndex['stats']['byCategory'] = {
   境界体系: 1,
   宗门体系: 0,

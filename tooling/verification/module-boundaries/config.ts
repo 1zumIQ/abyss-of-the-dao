@@ -4072,6 +4072,11 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
     importPath: '#test/pglite-database',
   },
   {
+    id: 'workshop.test.local-preview-context',
+    entryFile: 'apps/workshop/tooling/testing/local-preview-context.ts',
+    importPath: '#test/local-preview-context',
+  },
+  {
     id: 'workshop.test.publication-artifact-fixtures',
     entryFile: 'apps/workshop/tooling/testing/publication-artifact-fixtures.ts',
     importPath: '#test/publication-artifact-fixtures',

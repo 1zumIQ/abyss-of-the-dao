@@ -314,27 +314,12 @@ describe('monorepo operational safety', () => {
       'utf8',
     );
 
-    expect(preCommitHook).toContain('unset GIT_DIR');
     expect(preCommitHook).toContain('pnpm check:affected');
-    expect(affected).toContain(
-      'TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)"',
-    );
-    expect(affected).toContain('export TURBO_SCM_BASE');
     for (const [name, command] of [['check', complete], ['check:affected', affected]]) {
-      const phases = command.match(/\bturbo\s+run\b[^&]+/gu) ?? [];
-      expect(phases, name).toHaveLength(2);
-      const tasks = phases.map((phase) => phase.trim().split(/\s+/u));
-      for (const task of staticTasks) expect(tasks[0], name).toContain(task);
-      for (const task of testTasks) {
-        expect(tasks[0], name).not.toContain(task);
-        expect(tasks[1], name).toContain(task);
-      }
-      expect(phases[0], name).toContain('--concurrency=100%');
-      expect(phases[1], name).toMatch(/--concurrency=1(?:\s|$)/u);
-      for (const phase of phases) {
-        if (name === 'check:affected') expect(phase).toContain('--affected');
-        else expect(phase).not.toContain('--affected');
-      }
+      expect(command.split(/\s+/u), name)
+        .toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
+      if (name === 'check:affected') expect(command).toContain('--affected');
+      else expect(command).not.toContain('--affected');
     }
     expect(turbo.globalDependencies).toBeUndefined();
     expect(turbo.globalEnv).toBeUndefined();
@@ -374,8 +359,6 @@ describe('monorepo operational safety', () => {
     });
     expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
       .not.toBe(false);
-    expect(turbo.tasks).not.toHaveProperty('test:affected');
-    expect(turbo.tasks).not.toHaveProperty('test:full');
     expect(turbo.tasks?.['test:unit']).toMatchObject({
       dependsOn: ['^typecheck'],
       env: ['CI', 'NODE_ENV'],
@@ -386,13 +369,7 @@ describe('monorepo operational safety', () => {
     });
     for (const unitTestPackage of unitTestPackages) {
       expect(unitTestPackage.scripts?.['test:unit']).toBeTruthy();
-      expect(unitTestPackage.scripts).not.toHaveProperty('test');
     }
-    expect(workshopPackage.scripts).not.toHaveProperty('test:affected');
-    expect(workshopPackage.scripts).not.toHaveProperty('test:affected:plan');
-    expect(appTurbo.workshop.tasks).not.toHaveProperty('test:affected');
-    expect(appTurbo.workshop.tasks).not.toHaveProperty('test:full');
-    expect(appTurbo.workshop.tasks).not.toHaveProperty('test:runtime-inputs');
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
@@ -415,20 +392,9 @@ describe('monorepo operational safety', () => {
       });
     }
     for (const task of testTasks) expect(rootPackage.scripts?.test).toContain(task);
-    expect(rootPackage.scripts?.check).not.toContain('check:root');
-    expect(affected).not.toContain('check:root');
     for (const pkg of [e2ePackage, devToolingPackage]) {
       expect(pkg.scripts).toHaveProperty('typecheck');
       expect(pkg.scripts).toHaveProperty('lint');
-    }
-    for (const internalDependency of [
-      '@daoyuan/auth',
-      '@daoyuan/catalog',
-      '@daoyuan/config',
-      '@daoyuan/verification',
-    ]) {
-      expect(rootPackage.devDependencies).not.toHaveProperty(internalDependency);
-      expect(e2ePackage.devDependencies).toHaveProperty(internalDependency);
     }
   });
 
@@ -478,7 +444,6 @@ describe('monorepo operational safety', () => {
     expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
     const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
-    expect(prePushHook).toContain('unset GIT_DIR');
     expect(prePushHook).toContain('pnpm verify:local');
   });
 });

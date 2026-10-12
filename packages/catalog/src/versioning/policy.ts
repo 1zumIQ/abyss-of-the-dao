@@ -30,22 +30,6 @@ export const PUBLISHED_CORE_VERSIONS = Object.freeze(
 /** Compatibility name for public Catalog consumers. Prefer PUBLISHED_VERSION_KEYS. */
 export const VERSION_KEYS = PUBLISHED_VERSION_KEYS;
 
-const PUBLISHED_VERSION_KEY_BY_CORE_VERSION = new Map<PublishedCoreVersion, PublishedVersionKey>(
-  PUBLISHED_VERSION_KEYS.map((version) => [
-    getCatalogVersionRegistration(version).coreVersion as PublishedCoreVersion,
-    version,
-  ]),
-);
-
-/** Resolves only explicitly published core versions and never applies a default. */
-export function getPublishedVersionKeyByCoreVersion(
-  coreVersion: unknown,
-): PublishedVersionKey | undefined {
-  return typeof coreVersion === 'string'
-    ? PUBLISHED_VERSION_KEY_BY_CORE_VERSION.get(coreVersion as PublishedCoreVersion)
-    : undefined;
-}
-
 export function deriveVersionSelectorOrder<const Key extends string>(
   published: readonly Key[],
 ): readonly Key[] {

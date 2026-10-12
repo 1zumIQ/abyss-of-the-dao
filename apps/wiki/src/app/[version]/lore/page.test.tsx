@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import LorePage, { generateMetadata, generateStaticParams } from './page';
+import LorePage, { generateMetadata } from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -31,9 +31,6 @@ describe('lore index route', () => {
     ));
   });
 
-  it('generates static params for concrete versions', () => {
-    expect(generateStaticParams()).toContainEqual({ version: 'v51' });
-  });
 
   it('renders the lore index page with category links', async () => {
     render(await LorePage({ params: Promise.resolve({ version: 'v51' }) }));

@@ -920,6 +920,8 @@ describe('Workshop preview React session boundary', () => {
       name: 'Session-owned package 安装方案',
     })).toHaveAttribute('aria-busy', 'true');
     expect(install).toBeDisabled();
+    expect(install).toHaveAccessibleDescription('正在更新安装方案');
+    expect(screen.getByLabelText('固定 Session-owned package 的版本')).toBeDisabled();
 
     await act(async () => resolveIntent(READY_STATE));
     expect(install).toHaveAttribute('aria-busy', 'false');

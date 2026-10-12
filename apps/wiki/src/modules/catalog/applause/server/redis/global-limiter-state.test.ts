@@ -21,6 +21,9 @@ describe('global limiter persistence schema', () => {
       schemaVersion: APPLAUSE_GLOBAL_LIMITER_SCHEMA_VERSION,
       data: { bucket: 10, writes: 20, deltas: 30 },
     });
-    expect(globalLimiterStateCodec.safeDecode({ schemaVersion: 3, data: {} }).success).toBe(false);
+    expect(globalLimiterStateCodec.safeDecode({
+      schemaVersion: 3,
+      data: { bucket: 10, writes: 20, deltas: 30 },
+    }).success).toBe(false);
   });
 });

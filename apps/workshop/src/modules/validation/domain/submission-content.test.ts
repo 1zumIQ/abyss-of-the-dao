@@ -56,8 +56,8 @@ describe('submission content persistence codec', () => {
 
   it('fails closed on a future content envelope version', () => {
     expect(submissionContentCodec.safeDecode({
+      ...decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2),
       schemaVersion: 3,
-      data: {},
     }).success).toBe(false);
   });
 });
@@ -77,8 +77,8 @@ describe('submission review queue summary persistence codec', () => {
 
   it('fails closed on a future summary envelope version', () => {
     expect(submissionReviewQueueSummaryCodec.safeDecode({
+      ...decodeFrozenBytes(submissionReviewQueueSummaryCodec, frozenReviewQueueSummaryV1),
       schemaVersion: 2,
-      data: {},
     }).success).toBe(false);
   });
 });

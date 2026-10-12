@@ -62,6 +62,10 @@ describe('preference storage codecs', () => {
       schemaVersion: 3,
       data: { female: false, special: false },
     });
+    expect(decodeFrozenBytes(portraitStorageCodec, '{"schemaVersion":2,"data":"special"}')).toEqual({
+      schemaVersion: 3,
+      data: { female: false, special: true },
+    });
     expect(decodeFrozenBytes(portraitStorageCodec, frozenPortraitV3Json)).toEqual({
       schemaVersion: 3,
       data: { female: true, special: true },
@@ -81,5 +85,44 @@ describe('preference storage codecs', () => {
       imagePreferencesStorageCodec,
       '{"schemaVersion":2,"data":{"nai":true,"real":false}}',
     ).success).toBe(false);
+  });
+
+  it('normalizes legacy scalar preferences and emits current envelopes', () => {
+    expect(versionStorageCodec.decode(' V50 ')).toEqual({ schemaVersion: 1, data: 'v50' });
+    expect(portraitStorageCodec.decode(' FEMALE ')).toEqual({
+      schemaVersion: 3,
+      data: { female: true, special: false },
+    });
+    expect(versionStorageCodec.encode('v51')).toEqual({ schemaVersion: 1, data: 'v51' });
+    expect(portraitStorageCodec.encode({ female: true, special: true })).toEqual({
+      schemaVersion: 3,
+      data: { female: true, special: true },
+    });
+    expect(imagePreferencesStorageCodec.encode({ nai: false, real: true })).toEqual({
+      schemaVersion: 1,
+      data: { nai: false, real: true },
+    });
+  });
+
+  it('strips additive fields from supported preference envelopes', () => {
+    expect(favoriteListStorageCodec.decode({
+      schemaVersion: 1, futureRoot: true, data: ['林若悠'],
+    })).toEqual({ schemaVersion: 1, data: ['林若悠'] });
+    expect(portraitStorageCodec.decode({
+      schemaVersion: 3, futureRoot: true,
+      data: { female: true, special: true, futurePreference: true },
+    })).toEqual({ schemaVersion: 3, data: { female: true, special: true } });
+    expect(imagePreferencesStorageCodec.decode({
+      schemaVersion: 1, futureRoot: true,
+      data: { nai: true, real: false, futurePreference: true },
+    })).toEqual({ schemaVersion: 1, data: { nai: true, real: false } });
+  });
+
+  it.each([
+    { nai: true },
+    'nai',
+    { schemaVersion: 1, data: { nai: true } },
+  ])('rejects incomplete image preferences: %j', (value) => {
+    expect(imagePreferencesStorageCodec.safeDecode(value).success).toBe(false);
   });
 });

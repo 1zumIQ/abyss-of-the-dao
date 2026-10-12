@@ -87,28 +87,10 @@ function createEligibilityFlipBridge(): {
   listeners: Map<string, (...args: unknown[]) => void>;
   hidden: { value: boolean };
 } {
-  const listeners = new Map<string, (...args: unknown[]) => void>();
+  const { bridge: baseBridge, listeners } = createBridgeWithListeners();
   const hidden = { value: false };
   const bridge: TavernBridge = {
-    tavern_events: {
-      STREAM_TOKEN_RECEIVED: 'stream_token_received',
-      GENERATION_STARTED: 'generation_started',
-      GENERATION_ENDED: 'generation_ended',
-      GENERATION_STOPPED: 'generation_stopped',
-      CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-      MESSAGE_UPDATED: 'message_updated',
-      MESSAGE_EDITED: 'message_edited',
-      MESSAGE_SWIPED: 'message_swiped',
-      MORE_MESSAGES_LOADED: 'more_messages_loaded',
-    },
-    eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
-      listeners.set(event, listener);
-      return { stop: vi.fn() };
-    }),
-    retrieveDisplayedMessage: vi.fn((messageId: number) => ({
-      length: 1,
-      get: () => document.querySelector(`#message-${messageId} .mes_text`),
-    })),
+    ...baseBridge,
     getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
       if (messageId !== 1) {
         return [];

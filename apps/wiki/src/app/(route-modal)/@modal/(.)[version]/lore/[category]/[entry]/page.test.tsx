@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import ModalLorePage, { generateStaticParams } from './page';
+import ModalLorePage from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
@@ -26,15 +26,6 @@ describe('intercepted lore modal route', () => {
     window.history.replaceState({}, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
-  it('generates static params for concrete lore entry routes', async () => {
-    const params = await generateStaticParams();
-
-    expect(params).toContainEqual({
-      version: 'v51',
-      category: '境界体系',
-      entry: '10-境界',
-    });
-  });
 
   it('renders a route-level modal for a canonical lore entry', async () => {
     render(

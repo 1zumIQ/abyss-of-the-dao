@@ -66,7 +66,7 @@ describe('versioned envelope codec', () => {
   });
 
   it('rejects unknown versions and invalid migrated data', () => {
-    expect(codec.safeDecode({ schemaVersion: 3, data: {} }).success).toBe(false);
+    expect(codec.safeDecode({ schemaVersion: 3, data: { name: '道源', enabled: true } }).success).toBe(false);
     expect(codec.safeDecode({ schemaVersion: 1, name: 1 }).success).toBe(false);
   });
 

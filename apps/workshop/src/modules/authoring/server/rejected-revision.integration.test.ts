@@ -22,6 +22,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -265,15 +266,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       }
     : { schemaVersion: 1, data: { outcome: decisionOutcome, note: null } };
 
-  // M10 only opens rejected lineage. The production base-release table arrives in M12;
-  // dropping the temporary closed-world check here proves this primitive already preserves
-  // inherited sources without creating private references or consuming private quota.
-  await testDatabase.database.exec(`
-    alter table workshop_package_version_workflows
-    drop constraint if exists workshop_package_version_workflows_release_lineage_closed;
-    set session_replication_role = replica;
-  `);
-  try {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
     await testDatabase.database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
@@ -560,9 +553,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       packageRecordId,
       privateObjectId,
     ]);
-  } finally {
-    await testDatabase.database.exec('set session_replication_role = origin');
-  }
+  });
   return envelope;
 }
 
@@ -864,22 +855,26 @@ describe('rejected submission authoring revision persistence', () => {
     });
   });
 
-  it('fails closed for stale snapshots and a non-rejected decision outcome', async () => {
-    await seedRejectedSubmission();
-    await expect(createRevision(ownerActor, undefined, '9'.repeat(64))).resolves.toEqual({
-      ok: false,
+  it.each([
+    {
+      failure: 'a stale snapshot',
+      decisionOutcome: 'rejected' as const,
+      expectedSnapshotHash: '9'.repeat(64),
       code: 'SUBMISSION_SNAPSHOT_CONFLICT',
-    });
-    expect(await readCreationState()).toMatchObject({ workItemCount: 0, draftCount: 0 });
-
-    await testDatabase.close();
-    testDatabase = await createWorkshopPGliteTestDatabase();
-    await seedRejectedSubmission({ decisionOutcome: 'approved' });
-    await expect(createRevision()).resolves.toEqual({
-      ok: false,
+    },
+    {
+      failure: 'an approved decision',
+      decisionOutcome: 'approved' as const,
+      expectedSnapshotHash: snapshotHash,
       code: 'SUBMISSION_NOT_REJECTED',
+    },
+  ])('fails closed for $failure without writing a revision', async ({ decisionOutcome, expectedSnapshotHash, code }) => {
+    await seedRejectedSubmission({ decisionOutcome });
+    const before = await readCreationState();
+    await expect(createRevision(ownerActor, undefined, expectedSnapshotHash)).resolves.toEqual({
+      ok: false, code,
     });
-    expect(await readCreationState()).toMatchObject({ workItemCount: 0, draftCount: 0 });
+    await expect(readCreationState()).resolves.toEqual(before);
   });
 
   it('transfers the same rejected work while content and image quota are fully occupied', async () => {

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -9,8 +10,44 @@ import { describe, expect, it } from 'vitest';
  */
 
 const root = process.cwd();
-const FACTORY_CALL = /createVersionedEnvelopeCodec[<(]/;
 const FACTORY_OWNER = 'packages/schema/src/versioned-envelope.ts';
+
+function declaresVersionedCodec(file: string): boolean {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const factories = new Set<string>();
+  const namespaces = new Set<string>();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)
+      || !ts.isStringLiteral(statement.moduleSpecifier)
+      || statement.moduleSpecifier.text !== '@daoyuan/schema/versioned-envelope'
+      || statement.importClause?.isTypeOnly) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const binding of bindings.elements) {
+        if ((binding.propertyName ?? binding.name).text === 'createVersionedEnvelopeCodec') {
+          factories.add(binding.name.text);
+        }
+      }
+    }
+  }
+  let found = false;
+  function visit(node: ts.Node): void {
+    if (found) return;
+    if (ts.isCallExpression(node)) {
+      const expression = node.expression;
+      found = ts.isIdentifier(expression)
+        ? factories.has(expression.text)
+        : ts.isPropertyAccessExpression(expression)
+          && ts.isIdentifier(expression.expression)
+          && namespaces.has(expression.expression.text)
+          && expression.name.text === 'createVersionedEnvelopeCodec';
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return found;
+}
 
 function walkProductionFiles(directory: string): string[] {
   if (!existsSync(directory)) return [];
@@ -33,7 +70,7 @@ function scannedCodecFiles(): string[] {
     .flatMap(walkProductionFiles))
     .map((path) => path.slice(root.length + 1))
     .filter((path) => path !== FACTORY_OWNER)
-    .filter((path) => FACTORY_CALL.test(readFileSync(join(root, path), 'utf8')))
+    .filter((path) => declaresVersionedCodec(join(root, path)))
     .sort();
 }
 
@@ -162,19 +199,18 @@ const GRANDFATHERED_FILES: Record<string, string> = {
 };
 
 describe('versioned codec ownership inventory', () => {
+  const scanned = new Set(scannedCodecFiles());
+  const registered = new Set([...Object.keys(FIXTURE_FILES), ...Object.keys(GRANDFATHERED_FILES)]);
+
   it('registers every production file declaring a versioned codec', () => {
-    const registered = new Set([...Object.keys(FIXTURE_FILES), ...Object.keys(GRANDFATHERED_FILES)]);
-    const unregistered = scannedCodecFiles()
+    const unregistered = [...scanned]
       .filter((path) => !registered.has(path));
     expect(unregistered).toEqual([]);
   });
 
   it('does not register files that no longer declare a versioned codec', () => {
-    const scanned = new Set(scannedCodecFiles());
-    const stale = [...Object.keys(FIXTURE_FILES), ...Object.keys(GRANDFATHERED_FILES)]
+    const stale = [...registered]
       .filter((path) => !scanned.has(path));
     expect(stale).toEqual([]);
   });
-
-
 });

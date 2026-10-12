@@ -19,8 +19,6 @@ import {
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
   encodeApplauseHostMessage,
-  isApplauseEmbedMessage,
-  isApplauseHostMessage,
   type ApplauseEmbedAnchor,
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
@@ -178,35 +176,35 @@ describe('applause embed messages', () => {
       schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
       data: frozenEmbedState,
     })).toBeNull();
-    expect(isApplauseEmbedMessage({
+    expect(decodeApplauseEmbedMessage({
       version: 2,
       channelId,
       source: 'evil',
       type: 'ready',
-    })).toBe(false);
-    expect(isApplauseHostMessage({
+    })).toBeNull();
+    expect(decodeHost({
       ...frozenHostGesture,
       payload: {
         ...frozenHostGesture.payload,
         intent: { ...frozenHostGesture.payload.intent, elapsedMs: -1 },
       },
-    }, isAllowedVersion)).toBe(false);
-    expect(isApplauseHostMessage({
+    })).toBeNull();
+    expect(decodeHost({
       ...frozenHostGesture,
       payload: {
         anchor,
         intent: { kind: 'pointer-end', pointerId: 1 },
         target,
       },
-    }, isAllowedVersion)).toBe(false);
-    expect(isApplauseEmbedMessage({
+    })).toBeNull();
+    expect(decodeApplauseEmbedMessage({
       ...frozenEmbedState,
       payload: {
         busy: false,
         disabled: false,
         holdState: 'unknown',
       },
-    })).toBe(false);
+    })).toBeNull();
   });
 
   it('reads frozen shipped flat v2 and envelope v3 message bytes', () => {
