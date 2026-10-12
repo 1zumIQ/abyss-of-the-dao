@@ -155,9 +155,12 @@ test('fresh Cloudflare dist loads the private Authoring creation route', async (
 
   const response = await page.goto('/workshop/create');
 
-  expect(response?.status()).toBe(404);
+  // A notFound() reached after the loading shell follows Next's streamed 200
+  // semantics; the private content remains unavailable and cannot be cached.
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()['cache-control']).toContain('no-store');
   expect((await sessionResponse).status()).toBe(200);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /没有可公开的内容/u })).toBeVisible();
   expect(browserErrors).toEqual([]);
 });
 

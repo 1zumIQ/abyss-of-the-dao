@@ -101,10 +101,10 @@ describe('Workshop Registry Route Handler wiring', () => {
       targetsRoute.HEAD,
     ],
   ] as const)(
-    'keeps %s on the dynamic Node runtime with explicit GET and HEAD',
+    'lets %s declare its public response policy on the Node runtime',
     (_name, runtime, dynamic, get, head) => {
       expect(runtime).toBe('nodejs');
-      expect(dynamic).toBe('force-dynamic');
+      expect(dynamic).toBe('auto');
       expect(get).toEqual(expect.any(Function));
       expect(head).toEqual(expect.any(Function));
     },

@@ -46,9 +46,6 @@ const RETRY_AFTER_SECONDS = '60';
 // Published projections and the browser-owned configuration shell are public.
 // Keep APIs, embed and authoring/review routes behind their existing gates.
 const PUBLIC_CONSUMER_PAGE = /^\/workshop(?:\/configurations|\/packages\/[^/]+(?:\/releases\/[^/]+)?|\/publishers\/[^/]+)?\/?$/u;
-const PUBLIC_DOCUMENT_HEADERS = Object.freeze({
-  'Cache-Control': 'public, max-age=0, must-revalidate',
-});
 
 const ACCESS_GATE_HEADERS = Object.freeze({
   ...createWorkshopProviderCacheHeaders('no-store'),
@@ -264,7 +261,6 @@ export function createWorkshopAccessProxy(
       return disabledZoneResponse();
     }
     if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), {
-      ...PUBLIC_DOCUMENT_HEADERS,
       'X-Daoyuan-Zone': 'workshop',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     });
@@ -272,7 +268,7 @@ export function createWorkshopAccessProxy(
 
     if ((request.method === 'GET' || request.method === 'HEAD')
       && PUBLIC_CONSUMER_PAGE.test(request.nextUrl.pathname)) {
-      return setHeaders(NextResponse.next(), PUBLIC_DOCUMENT_HEADERS);
+      return NextResponse.next();
     }
 
     const access = await dependencies.readAccess(request);
