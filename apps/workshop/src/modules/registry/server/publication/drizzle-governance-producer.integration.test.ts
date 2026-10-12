@@ -10,6 +10,7 @@ import {
 } from '@/modules/dymod/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -152,12 +153,9 @@ async function inTransaction<Value>(
 }
 
 async function withReplicaRole(operation: () => Promise<void>): Promise<void> {
-  await testDatabase.database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
     await operation();
-  } finally {
-    await testDatabase.database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function seedSuccessfulReleaseLedger(): Promise<void> {

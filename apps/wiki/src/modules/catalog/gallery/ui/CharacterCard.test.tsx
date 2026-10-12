@@ -12,7 +12,7 @@ vi.mock('next/link', async () => {
     default: ({
       href,
       as,
-      prefetch,
+      prefetch: _prefetch,
       children,
       ...props
     }: {
@@ -22,7 +22,6 @@ vi.mock('next/link', async () => {
       children?: ReactNode;
     }) => React.createElement('a', {
       href: as ?? href,
-      'data-prefetch': String(prefetch),
       ...props,
     }, children),
   };
@@ -271,19 +270,9 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveTextContent('林若');
   });
 
-  it('reports the exact route only after intent without observing the viewport or switching portraits', () => {
+  it('reports the exact route on intent while preserving the portrait', () => {
     const onRouteIntent = vi.fn();
-    vi.stubGlobal('IntersectionObserver', vi.fn(function MockIntersectionObserver() {
-      return {
-        disconnect: vi.fn(),
-        observe: vi.fn(),
-        root: null,
-        rootMargin: '0px',
-        takeRecords: vi.fn(() => []),
-        thresholds: [],
-        unobserve: vi.fn(),
-      } as IntersectionObserver;
-    }));
+
     render(
       <CharacterCard
         character={character}
@@ -296,15 +285,12 @@ describe('CharacterCard', () => {
     );
 
     const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
-    expect(window.IntersectionObserver).not.toHaveBeenCalled();
-    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(onRouteIntent).not.toHaveBeenCalled();
+
     expectPortraitSource('林若悠', character.portrait.url);
 
     fireEvent.mouseEnter(link);
-    fireEvent.touchStart(link);
-    fireEvent.focus(link);
 
-    expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(onRouteIntent).toHaveBeenCalledWith({
       href: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -381,7 +367,6 @@ describe('CharacterCard', () => {
     );
 
     const updatedLink = screen.getByRole('link', { name: '查看 林若悠 详情' });
-    expect(updatedLink).toHaveAttribute('data-prefetch', 'false');
 
     fireEvent.focus(updatedLink);
 

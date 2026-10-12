@@ -9,6 +9,7 @@ import {
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -121,8 +122,7 @@ function releaseHistoryId(value: number): string {
 }
 
 async function seedReleaseHistoryPackage(database: PGlite): Promise<void> {
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -134,9 +134,7 @@ async function seedReleaseHistoryPackage(database: PGlite): Promise<void> {
         '2026-07-18T00:00:00.000Z', '2026-07-19T02:00:00.000Z'
       )
     `, [releaseHistoryPackageRecordId, targetProfileId, targetPublisherId]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function seedReleaseHistoryRelease(
@@ -148,8 +146,7 @@ async function seedReleaseHistoryRelease(
   }>,
 ): Promise<void> {
   const hash = input.idBase.toString(16).padStart(64, '0');
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_package_releases (
         release_id, release_publication_id, build_id, package_record_id,
@@ -173,9 +170,7 @@ async function seedReleaseHistoryRelease(
       releaseHistoryId(input.idBase + 8),
       input.publishedAt,
     ]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 afterEach(async () => {

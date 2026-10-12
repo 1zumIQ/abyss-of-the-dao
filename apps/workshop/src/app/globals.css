@@ -108,7 +108,7 @@
 
   /* ---- 文字 ---- */
   /* 4.5:1 against the raised panel (#ffffff). */
-  --text-faint: #7b786c;
+  --text-faint: #706d61;
 
   /* ---- 品牌与语义色(提亮古金,保持纸面对比) ---- */
   --gold-soft: rgba(156, 123, 44, 0.14);

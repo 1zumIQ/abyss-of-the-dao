@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 
 import {
@@ -231,6 +231,30 @@ async function findInstalledLegacySeed(
   throw new TypeError(`Installed character is unreachable: ${displayName}`);
 }
 
+async function completeHandshake(
+  childPort: FakeMessagePort,
+  offer: Readonly<{ channelId: string; sessionNonce: string; actionId: string }>,
+): Promise<void> {
+  const ready = new Promise<void>((resolve) => {
+    childPort.addEventListener('message', (event) => {
+      const decoded = workshopTavernHostMessageCodec.decode(
+        (event as MessageEvent<unknown>).data,
+      ).data;
+      if (decoded.type === 'ready') resolve();
+    });
+  });
+  childPort.start();
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'handshake',
+    actionId: offer.actionId,
+    capabilities: { pageOwnedChrome: true },
+  }));
+  await ready;
+}
+
 async function connectOpenModal(): Promise<Readonly<{
   modal: HTMLElement;
   iframe: HTMLIFrameElement;
@@ -250,24 +274,7 @@ async function connectOpenModal(): Promise<Readonly<{
   const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
   if (offer.type !== 'ready') throw new TypeError('Expected offer');
   const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-  const ready = new Promise<void>((resolve) => {
-    childPort.addEventListener('message', (event) => {
-      const decoded = workshopTavernHostMessageCodec.decode(
-        (event as MessageEvent<unknown>).data,
-      ).data;
-      if (decoded.type === 'ready') resolve();
-    });
-  });
-  childPort.start();
-  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-    channelId: offer.channelId,
-    sessionNonce: offer.sessionNonce,
-    type: 'handshake',
-    actionId: offer.actionId,
-    capabilities: { pageOwnedChrome: true },
-  }));
-  await ready;
+  await completeHandshake(childPort, offer);
   return { modal, iframe, frameWindow, childPort, offer };
 }
 
@@ -373,9 +380,6 @@ function deferControllerMutation(
       finishMutation = null;
       finish?.();
     },
-    restore(): void {
-      handle.mockRestore();
-    },
   };
 }
 
@@ -460,6 +464,10 @@ async function connectTerminalReplay(
   return { childPort, offer };
 }
 
+beforeEach(() => {
+  vi.stubGlobal('MessageChannel', FakeMessageChannel);
+});
+
 afterEach(async () => {
   vi.useRealTimers();
   resetMessageChannels();
@@ -486,142 +494,129 @@ afterEach(async () => {
   delete (window as unknown as Record<string, unknown>).DaoYuanWorkshop;
   delete (window as unknown as Record<string, unknown>).workshop;
   Reflect.deleteProperty(window, '__TAURITAVERN__');
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Workshop Tavern parent host', () => {
   it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
-      api.open();
-      const { frameWindow, offer } = await connectOpenModal();
-      const message = workshopTavernReportingMessageCodec.encode({
-        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
-        type: 'consent',
-        connectionActionId: offer.actionId,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        enabled: true,
-      });
-      window.dispatchEvent(new MessageEvent('message', {
-        data: message,
-        origin: window.location.origin,
-        source: window,
-      }));
-      window.dispatchEvent(new MessageEvent('message', {
-        data: message,
-        origin: 'https://foreign.example',
-        source: frameWindow,
-      }));
-      dispatchFrameMessage(frameWindow, {
-        ...message,
-        schemaVersion: 2,
-      });
-      for (const mismatchedIdentity of [
-        { connectionActionId: 'connect_stale_12345678' },
-        { channelId: 'channel_stale_12345678' },
-        { sessionNonce: 'session_stale_12345678' },
-      ]) {
-        dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
-          ...message.data,
-          ...mismatchedIdentity,
-        }));
-      }
-      reportObservedFailure('untrusted consent');
-      await flushSentryDelivery();
-      expect(sentErrorMessages()).toEqual([]);
-
-      dispatchFrameMessage(frameWindow, message);
-      reportObservedFailure('current connection');
-      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['current connection']));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+    api.open();
+    const { frameWindow, offer } = await connectOpenModal();
+    const message = workshopTavernReportingMessageCodec.encode({
+      source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+      type: 'consent',
+      connectionActionId: offer.actionId,
+      channelId: offer.channelId,
+      sessionNonce: offer.sessionNonce,
+      enabled: true,
+    });
+    window.dispatchEvent(new MessageEvent('message', {
+      data: message,
+      origin: window.location.origin,
+      source: window,
+    }));
+    window.dispatchEvent(new MessageEvent('message', {
+      data: message,
+      origin: 'https://foreign.example',
+      source: frameWindow,
+    }));
+    dispatchFrameMessage(frameWindow, {
+      ...message,
+      schemaVersion: 2,
+    });
+    for (const mismatchedIdentity of [
+      { connectionActionId: 'connect_stale_12345678' },
+      { channelId: 'channel_stale_12345678' },
+      { sessionNonce: 'session_stale_12345678' },
+    ]) {
       dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
         ...message.data,
-        enabled: false,
+        ...mismatchedIdentity,
       }));
-      reportObservedFailure('explicitly revoked');
-      await flushSentryDelivery();
-      expect(sentErrorMessages()).toEqual(['current connection']);
-      dispatchFrameMessage(frameWindow, message);
-      window.dispatchEvent(new Event('pagehide'));
-      reportObservedFailure('hidden page');
-      await flushSentryDelivery();
-      expect(sentErrorMessages()).toEqual(['current connection']);
-
-      api.close();
-      api.open();
-      const next = await connectOpenModal();
-      dispatchFrameMessage(frameWindow, message);
-      dispatchFrameMessage(next.frameWindow, message);
-      reportObservedFailure('stale connection');
-      await flushSentryDelivery();
-      expect(sentErrorMessages()).toEqual(['current connection']);
-      dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
-        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
-        type: 'consent',
-        connectionActionId: next.offer.actionId,
-        channelId: next.offer.channelId,
-        sessionNonce: next.offer.sessionNonce,
-        enabled: true,
-      }));
-      reportObservedFailure('new connection');
-      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
-        'current connection', 'new connection',
-      ]));
-      api.uninstall();
-      window.dispatchEvent(new Event('pagehide'));
-      dispatchFrameMessage(next.frameWindow, message);
-      reportObservedFailure('uninstalled host');
-      await flushSentryDelivery();
-      expect(sentErrorMessages()).toEqual(['current connection', 'new connection']);
-    } finally {
-      consoleError.mockRestore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
+    reportObservedFailure('untrusted consent');
+    await flushSentryDelivery();
+    expect(sentErrorMessages()).toEqual([]);
+
+    dispatchFrameMessage(frameWindow, message);
+    reportObservedFailure('current connection');
+    await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['current connection']));
+    dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+      ...message.data,
+      enabled: false,
+    }));
+    reportObservedFailure('explicitly revoked');
+    await flushSentryDelivery();
+    expect(sentErrorMessages()).toEqual(['current connection']);
+    dispatchFrameMessage(frameWindow, message);
+    window.dispatchEvent(new Event('pagehide'));
+    reportObservedFailure('hidden page');
+    await flushSentryDelivery();
+    expect(sentErrorMessages()).toEqual(['current connection']);
+
+    api.close();
+    api.open();
+    const next = await connectOpenModal();
+    dispatchFrameMessage(frameWindow, message);
+    dispatchFrameMessage(next.frameWindow, message);
+    reportObservedFailure('stale connection');
+    await flushSentryDelivery();
+    expect(sentErrorMessages()).toEqual(['current connection']);
+    dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
+      source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+      type: 'consent',
+      connectionActionId: next.offer.actionId,
+      channelId: next.offer.channelId,
+      sessionNonce: next.offer.sessionNonce,
+      enabled: true,
+    }));
+    reportObservedFailure('new connection');
+    await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+      'current connection', 'new connection',
+    ]));
+    api.uninstall();
+    window.dispatchEvent(new Event('pagehide'));
+    dispatchFrameMessage(next.frameWindow, message);
+    reportObservedFailure('uninstalled host');
+    await flushSentryDelivery();
+    expect(sentErrorMessages()).toEqual(['current connection', 'new connection']);
   });
 
   it('inherits the host theme for the modal, frame URL, and live session', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      document.documentElement.dataset.theme = 'light';
-      await vi.waitFor(() => expect(getHostThemeObserver(document).getTheme()).toBe('light'));
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
+    document.documentElement.dataset.theme = 'light';
+    await vi.waitFor(() => expect(getHostThemeObserver(document).getTheme()).toBe('light'));
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
 
-      api.open();
-      const modalBeforeConnection = document.getElementById(modalId)!;
-      const frameBeforeConnection = modalBeforeConnection.querySelector('iframe')!;
-      expect(modalBeforeConnection.getAttribute('data-theme')).toBe('light');
-      expect(new URL(frameBeforeConnection.src).searchParams.get('theme')).toBe('light');
-      expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSurface')).toBe('1');
-      expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSafeArea')).toBe('host');
+    api.open();
+    const modalBeforeConnection = document.getElementById(modalId)!;
+    const frameBeforeConnection = modalBeforeConnection.querySelector('iframe')!;
+    expect(modalBeforeConnection.getAttribute('data-theme')).toBe('light');
+    expect(new URL(frameBeforeConnection.src).searchParams.get('theme')).toBe('light');
+    expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSurface')).toBe('1');
+    expect(new URL(frameBeforeConnection.src).searchParams.get('tavernSafeArea')).toBe('host');
 
-      const { modal, childPort } = await connectOpenModal();
-      const receivedThemes: string[] = [];
-      childPort.addEventListener('message', (event) => {
-        const decoded = workshopTavernHostMessageCodec.decode(
-          (event as MessageEvent<unknown>).data,
-        ).data;
-        if (decoded.type === 'theme') receivedThemes.push(decoded.theme);
-      });
+    const { modal, childPort } = await connectOpenModal();
+    const receivedThemes: string[] = [];
+    childPort.addEventListener('message', (event) => {
+      const decoded = workshopTavernHostMessageCodec.decode(
+        (event as MessageEvent<unknown>).data,
+      ).data;
+      if (decoded.type === 'theme') receivedThemes.push(decoded.theme);
+    });
 
-      document.documentElement.dataset.theme = 'dark';
-      await vi.waitFor(() => {
-        expect(modal.getAttribute('data-theme')).toBe('dark');
-        expect(receivedThemes).toContain('dark');
-      });
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    document.documentElement.dataset.theme = 'dark';
+    await vi.waitFor(() => {
+      expect(modal.getAttribute('data-theme')).toBe('dark');
+      expect(receivedThemes).toContain('dark');
+    });
   });
 
   it('opens external Auth only after ready and revokes it with the frame session', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     try {
       installTauriHost();
@@ -650,24 +645,7 @@ describe('Workshop Tavern parent host', () => {
       const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
       if (offer.type !== 'ready') throw new TypeError('Expected offer');
       const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-      const ready = new Promise<void>((resolve) => {
-        childPort.addEventListener('message', (event) => {
-          const decoded = workshopTavernHostMessageCodec.decode(
-            (event as MessageEvent<unknown>).data,
-          ).data;
-          if (decoded.type === 'ready') resolve();
-        });
-      });
-      childPort.start();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        type: 'handshake',
-        actionId: offer.actionId,
-        capabilities: { pageOwnedChrome: true },
-      }));
-      await ready;
+      await completeHandshake(childPort, offer);
 
       const capability = externalAuthCapability(frameWindow);
       const href = workshopExternalAuthStartUrl();
@@ -687,33 +665,23 @@ describe('Workshop Tavern parent host', () => {
       dispatchFrameMessage(frameWindow, request);
       expect(open).toHaveBeenCalledOnce();
     } finally {
-      open.mockRestore();
       vi.useRealTimers();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('does not advertise external Auth outside the Tauri host ABI', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const { frameWindow } = await connectOpenModal();
+    const { frameWindow } = await connectOpenModal();
 
-      expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
-        decodeExternalAuthHostCapability(message) !== null
-      ))).toBe(false);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => (
+      decodeExternalAuthHostCapability(message) !== null
+    ))).toBe(false);
   });
 
   it('revokes external Auth while mutation recovery retains the frame', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     try {
@@ -757,15 +725,10 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(iframe.isConnected).toBe(false));
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      open.mockRestore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('revokes external Auth when uninstall retains a mutating frame', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     try {
@@ -809,9 +772,6 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(iframe.isConnected).toBe(false));
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      open.mockRestore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
@@ -843,86 +803,72 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('isolates the frame behind compact host recovery until ready', () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const dialog = modal.querySelector('[role="dialog"]')!;
-      const iframe = modal.querySelector('iframe')!;
-      const status = modal.querySelector('[role="status"]')!;
+    const modal = document.getElementById(modalId)!;
+    const dialog = modal.querySelector('[role="dialog"]')!;
+    const iframe = modal.querySelector('iframe')!;
+    const status = modal.querySelector('[role="status"]')!;
 
-      expect(dialog.getAttribute('aria-label')).toBe('道渊工坊');
-      expect(dialog.hasAttribute('aria-labelledby')).toBe(false);
-      expect(iframe.hidden).toBe(true);
-      expect(iframe.hasAttribute('inert')).toBe(true);
-      expect(iframe.getAttribute('tabindex')).toBe('-1');
-      expect(iframe.getAttribute('allow')?.split('; ')).toEqual([
-        'clipboard-write',
-        'storage-access',
-        'local-network-access',
-        'local-network',
-        'loopback-network',
-      ]);
-      expect((status as HTMLElement).hidden).toBe(false);
-      expect(status.textContent).toContain('正在连接本地控制器');
-      expect(modal.querySelector('[aria-label="服务与网络状态"]')).toBeNull();
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(dialog.getAttribute('aria-label')).toBe('道渊工坊');
+    expect(dialog.hasAttribute('aria-labelledby')).toBe(false);
+    expect(iframe.hidden).toBe(true);
+    expect(iframe.hasAttribute('inert')).toBe(true);
+    expect(iframe.getAttribute('tabindex')).toBe('-1');
+    expect(iframe.getAttribute('allow')?.split('; ')).toEqual([
+      'clipboard-write',
+      'storage-access',
+      'local-network-access',
+      'local-network',
+      'loopback-network',
+    ]);
+    expect((status as HTMLElement).hidden).toBe(false);
+    expect(status.textContent).toContain('正在连接本地控制器');
+    expect(modal.querySelector('[aria-label="服务与网络状态"]')).toBeNull();
   });
 
   it('accepts a trusted page dismiss request and restores opener focus', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    const opener = document.createElement('button');
+    document.body.append(opener);
     try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      const opener = document.createElement('button');
-      document.body.append(opener);
-      try {
-        opener.focus();
-        api.open();
-        const { modal, iframe, frameWindow, offer } = await connectOpenModal();
+      opener.focus();
+      api.open();
+      const { modal, iframe, frameWindow, offer } = await connectOpenModal();
 
-        expect(iframe.hidden).toBe(false);
-        expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
-          .toBe(true);
-        const lifecycleMessages = vi.mocked(frameWindow.postMessage).mock.calls
-          .map(([message]) => workshopTavernHostMessageCodec.safeDecode(message))
-          .filter((decoded) => decoded.success)
-          .map((decoded) => decoded.data.data);
-        expect(lifecycleMessages).toContainEqual(expect.objectContaining({
-          type: 'modal-state',
-          actionId: offer.actionId,
-          dismissible: true,
-        }));
+      expect(iframe.hidden).toBe(false);
+      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+        .toBe(true);
+      const lifecycleMessages = vi.mocked(frameWindow.postMessage).mock.calls
+        .map(([message]) => workshopTavernHostMessageCodec.safeDecode(message))
+        .filter((decoded) => decoded.success)
+        .map((decoded) => decoded.data.data);
+      expect(lifecycleMessages).toContainEqual(expect.objectContaining({
+        type: 'modal-state',
+        actionId: offer.actionId,
+        dismissible: true,
+      }));
 
-        dispatchFrameMessage(frameWindow, workshopTavernFrameMessageCodec.encode({
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          channelId: offer.channelId,
-          sessionNonce: offer.sessionNonce,
-          type: 'dismiss-modal',
-          actionId: offer.actionId,
-        }));
+      dispatchFrameMessage(frameWindow, workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'dismiss-modal',
+        actionId: offer.actionId,
+      }));
 
-        expect(modal.hidden).toBe(true);
-        expect(document.activeElement).toBe(opener);
-        expect(modal.querySelector('iframe')).toBeNull();
-      } finally {
-        opener.remove();
-      }
+      expect(modal.hidden).toBe(true);
+      expect(document.activeElement).toBe(opener);
+      expect(modal.querySelector('iframe')).toBeNull();
     } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+      opener.remove();
     }
   });
 
   it('keeps every close path disabled until the matching terminal is acknowledged', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     try {
       installBridge();
@@ -1000,15 +946,11 @@ describe('Workshop Tavern parent host', () => {
       expect(modal.hidden).toBe(true);
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('retains and exactly replays an unacknowledged mutation terminal', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     try {
       installBridge();
@@ -1037,15 +979,11 @@ describe('Workshop Tavern parent host', () => {
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('preserves terminal replay when the frame loads before its handshake', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     try {
       installBridge();
@@ -1084,14 +1022,10 @@ describe('Workshop Tavern parent host', () => {
       acknowledgeMutationTerminal(replay.childPort, replay.offer);
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('keeps invalidated-session recovery locked until the terminal ACK', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     try {
       installBridge();
@@ -1129,16 +1063,12 @@ describe('Workshop Tavern parent host', () => {
         .toBe(false);
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('defers hot reload and transport recovery until the mutation settles', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     try {
       installBridge();
@@ -1200,146 +1130,90 @@ describe('Workshop Tavern parent host', () => {
       });
     } finally {
       controller.finishMutationIfPending();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('retries a lost offer with a fresh attempt before declaring ready', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      const frameWindow = stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameWindow = stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
 
-      expect(modal.textContent).toContain('正在连接本地控制器');
-      expect(FakeMessageChannel.instances).toHaveLength(1);
+    expect(modal.textContent).toContain('正在连接本地控制器');
+    expect(FakeMessageChannel.instances).toHaveLength(1);
 
-      await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
 
-      expect(FakeMessageChannel.instances.length).toBeGreaterThan(1);
-      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-      const firstOffer = workshopTavernHostMessageCodec.decode(
-        calls[0][0],
-      ).data;
-      const [offer, , transferred] = calls.at(-1)!;
-      const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
-      expect(decodedOffer.type).toBe('ready');
-      if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
-      if (firstOffer.type !== 'ready') throw new TypeError('Expected offer');
-      expect(decodedOffer.actionId).not.toBe(firstOffer.actionId);
-      expect(decodedOffer.channelId).not.toBe(firstOffer.channelId);
-      expect(decodedOffer.sessionNonce).not.toBe(firstOffer.sessionNonce);
-      expect(FakeMessageChannel.instances[0].port1.closed).toBe(true);
-      expect(modal.textContent).toContain('正在连接本地控制器');
+    expect(FakeMessageChannel.instances.length).toBeGreaterThan(1);
+    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+    const firstOffer = workshopTavernHostMessageCodec.decode(
+      calls[0][0],
+    ).data;
+    const [offer, , transferred] = calls.at(-1)!;
+    const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
+    expect(decodedOffer.type).toBe('ready');
+    if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
+    if (firstOffer.type !== 'ready') throw new TypeError('Expected offer');
+    expect(decodedOffer.actionId).not.toBe(firstOffer.actionId);
+    expect(decodedOffer.channelId).not.toBe(firstOffer.channelId);
+    expect(decodedOffer.sessionNonce).not.toBe(firstOffer.sessionNonce);
+    expect(FakeMessageChannel.instances[0].port1.closed).toBe(true);
+    expect(modal.textContent).toContain('正在连接本地控制器');
 
-      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-      const ready = new Promise<void>((resolve) => {
-        childPort.addEventListener('message', (event) => {
-          const decoded = workshopTavernHostMessageCodec.decode(
-            (event as MessageEvent<unknown>).data,
-          ).data;
-          if (decoded.type === 'ready') resolve();
-        });
-      });
-      childPort.start();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: decodedOffer.channelId,
-        sessionNonce: decodedOffer.sessionNonce,
-        type: 'handshake',
-        actionId: decodedOffer.actionId,
-        capabilities: { pageOwnedChrome: true },
-      }));
-
-      await ready;
-      expect(iframe.hidden).toBe(false);
-      expect(iframe.hasAttribute('inert')).toBe(false);
-      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
-        .toBe(true);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    await completeHandshake(childPort, decodedOffer);
+    expect(iframe.hidden).toBe(false);
+    expect(iframe.hasAttribute('inert')).toBe(false);
+    expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+      .toBe(true);
   });
 
   it('restarts the unconfirmed offer when the frame document loads', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      const frameWindow = stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
-      iframe.dispatchEvent(new Event('load'));
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameWindow = stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
+    iframe.dispatchEvent(new Event('load'));
 
-      expect(FakeMessageChannel.instances).toHaveLength(2);
-      expect(FakeMessageChannel.instances[0]!.port1.closed).toBe(true);
-      expect(modal.querySelector('iframe')).toBe(iframe);
+    expect(FakeMessageChannel.instances).toHaveLength(2);
+    expect(FakeMessageChannel.instances[0]!.port1.closed).toBe(true);
+    expect(modal.querySelector('iframe')).toBe(iframe);
 
-      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-      const [offerEnvelope, , transferred] = calls.at(-1)!;
-      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
-      if (offer.type !== 'ready') throw new TypeError('Expected offer');
-      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-      const ready = new Promise<void>((resolve) => {
-        childPort.addEventListener('message', (event) => {
-          const decoded = workshopTavernHostMessageCodec.decode(
-            (event as MessageEvent<unknown>).data,
-          ).data;
-          if (decoded.type === 'ready') resolve();
-        });
-      });
-      childPort.start();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        type: 'handshake',
-        actionId: offer.actionId,
-        capabilities: { pageOwnedChrome: true },
-      }));
-
-      await ready;
-      expect(iframe.hidden).toBe(false);
-      expect(iframe.hasAttribute('inert')).toBe(false);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+    const [offerEnvelope, , transferred] = calls.at(-1)!;
+    const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+    if (offer.type !== 'ready') throw new TypeError('Expected offer');
+    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    await completeHandshake(childPort, offer);
+    expect(iframe.hidden).toBe(false);
+    expect(iframe.hasAttribute('inert')).toBe(false);
   });
 
   it('allows a cold frame load to complete before starting the connection deadline', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
-      const modal = document.getElementById(modalId)!;
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const modal = document.getElementById(modalId)!;
 
-      await vi.advanceTimersByTimeAsync(6_000);
-      expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
 
-      const { iframe } = await connectOpenModal();
-      expect(iframe.hidden).toBe(false);
-      await vi.advanceTimersByTimeAsync(20_000);
-      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBe(iframe);
-      expect(iframe.hidden).toBe(false);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    const { iframe } = await connectOpenModal();
+    expect(iframe.hidden).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).toBe(iframe);
+    expect(iframe.hidden).toBe(false);
   });
 
   it('bounds a frame that never loads by the navigation deadline', async () => {
@@ -1360,87 +1234,75 @@ describe('Workshop Tavern parent host', () => {
 
   it('does not extend the connection deadline when an unconfirmed frame loads again', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
 
-      await vi.advanceTimersByTimeAsync(4_000);
-      iframe.dispatchEvent(new Event('load'));
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
-      expect(modal.textContent).toContain('connection-timeout');
-      expect(modal.textContent).toContain('connection deadline');
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    await vi.advanceTimersByTimeAsync(4_000);
+    iframe.dispatchEvent(new Event('load'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+    expect(modal.textContent).toContain('connection-timeout');
+    expect(modal.textContent).toContain('connection deadline');
   });
 
   it('fails at the connection deadline and releases the unconfirmed frame', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
 
-      await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(5_000);
 
-      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
-      expect(modal.textContent).toContain('本地控制器连接失败');
-      expect(modal.textContent).toContain('错误码');
-      expect(modal.textContent).toContain('connection-timeout');
-      expect(modal.textContent).toContain('失败阶段');
-      expect(modal.textContent).toContain('connection deadline');
-      expect(modal.textContent).toContain('错误内容');
-      expect(modal.textContent).toContain(
-        'WorkshopTavernRuntimeError: Workshop Tavern runtime failed: connection-timeout',
-      );
-      expect(modal.textContent).toContain('运行时能力');
-      expect(modal.textContent).toContain('浏览器');
-      expect(modal.textContent).toContain(window.navigator.userAgent);
-      expect(modal.textContent).toMatch(/运行时能力\s*(全部可用|缺少 )/u);
-      const statusFrame = modal.querySelector<HTMLIFrameElement>(
-        'iframe[title="DaoYuan 服务状态"]',
-      );
-      const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="ip-check"]');
-      expect(statusFrame?.src).toBe(
-        'https://status.daoyuan.mayuworld.com/badge?theme=light',
-      );
-      expect(statusFrame?.getAttribute('sandbox')).not.toContain('allow-scripts');
-      expect(ipCheck?.src).toBe('https://check-ip.mayuworld.com/');
-      const reload = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === '重新加载');
-      expect(reload?.hidden).toBe(false);
-      expect(FakeMessageChannel.instances.every(
-        (channel) => channel.port1.closed,
-      )).toBe(true);
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining('connection deadline'),
-        expect.objectContaining({ code: 'connection-timeout' }),
-      );
-      expect(consoleError.mock.calls.filter(
-        ([label]) => typeof label === 'string'
-          && label.includes('connection deadline'),
-      )).toHaveLength(1);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+    expect(modal.textContent).toContain('本地控制器连接失败');
+    expect(modal.textContent).toContain('错误码');
+    expect(modal.textContent).toContain('connection-timeout');
+    expect(modal.textContent).toContain('失败阶段');
+    expect(modal.textContent).toContain('connection deadline');
+    expect(modal.textContent).toContain('错误内容');
+    expect(modal.textContent).toContain(
+      'WorkshopTavernRuntimeError: Workshop Tavern runtime failed: connection-timeout',
+    );
+    expect(modal.textContent).toContain('运行时能力');
+    expect(modal.textContent).toContain('浏览器');
+    expect(modal.textContent).toContain(window.navigator.userAgent);
+    expect(modal.textContent).toMatch(/运行时能力\s*(全部可用|缺少 )/u);
+    const statusFrame = modal.querySelector<HTMLIFrameElement>(
+      'iframe[title="DaoYuan 服务状态"]',
+    );
+    const ipCheck = modal.querySelector<HTMLImageElement>('img[alt="ip-check"]');
+    expect(statusFrame?.src).toBe(
+      'https://status.daoyuan.mayuworld.com/badge?theme=light',
+    );
+    expect(statusFrame?.getAttribute('sandbox')).not.toContain('allow-scripts');
+    expect(ipCheck?.src).toBe('https://check-ip.mayuworld.com/');
+    const reload = [...modal.querySelectorAll('button')]
+      .find((button) => button.textContent === '重新加载');
+    expect(reload?.hidden).toBe(false);
+    expect(FakeMessageChannel.instances.every(
+      (channel) => channel.port1.closed,
+    )).toBe(true);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('connection deadline'),
+      expect.objectContaining({ code: 'connection-timeout' }),
+    );
+    expect(consoleError.mock.calls.filter(
+      ([label]) => typeof label === 'string'
+        && label.includes('connection deadline'),
+    )).toHaveLength(1);
   });
 
   it('reports the original iframe error event before connection recovery', () => {
@@ -1472,174 +1334,152 @@ describe('Workshop Tavern parent host', () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      await vi.advanceTimersByTimeAsync(20_000);
-      const diagnostics = modal.querySelector<HTMLElement>(
-        '[aria-label="服务与网络状态"]',
-      )!;
-      const diagnosticsSlot = diagnostics.parentElement as HTMLElement;
-      expect(diagnosticsSlot.hidden).toBe(false);
+    const modal = document.getElementById(modalId)!;
+    await vi.advanceTimersByTimeAsync(20_000);
+    const diagnostics = modal.querySelector<HTMLElement>(
+      '[aria-label="服务与网络状态"]',
+    )!;
+    const diagnosticsSlot = diagnostics.parentElement as HTMLElement;
+    expect(diagnosticsSlot.hidden).toBe(false);
 
-      const reload = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === '重新加载')!;
-      reload.click();
-      expect(diagnosticsSlot.hidden).toBe(true);
-      expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
+    const reload = [...modal.querySelectorAll('button')]
+      .find((button) => button.textContent === '重新加载')!;
+    reload.click();
+    expect(diagnosticsSlot.hidden).toBe(true);
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).not.toBeNull();
 
-      await vi.advanceTimersByTimeAsync(20_000);
-      expect(diagnosticsSlot.hidden).toBe(false);
-      expect(modal.querySelectorAll('[aria-label="服务与网络状态"]'))
-        .toHaveLength(1);
-      expect(consoleError.mock.calls.filter(
-        ([label]) => typeof label === 'string'
-          && label.includes('frame loading'),
-      )).toHaveLength(2);
-    } finally {
-      consoleError.mockRestore();
-    }
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(diagnosticsSlot.hidden).toBe(false);
+    expect(modal.querySelectorAll('[aria-label="服务与网络状态"]'))
+      .toHaveLength(1);
+    expect(consoleError.mock.calls.filter(
+      ([label]) => typeof label === 'string'
+        && label.includes('frame loading'),
+    )).toHaveLength(2);
   });
 
   it('reports an undefined session-offer failure before connection recovery', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      const frameWindow = stubIframeWindow(iframe);
-      vi.mocked(frameWindow.postMessage).mockImplementationOnce(() => {
-        throw undefined;
-      });
-      iframe.dispatchEvent(new Event('load'));
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameWindow = stubIframeWindow(iframe);
+    vi.mocked(frameWindow.postMessage).mockImplementationOnce(() => {
+      throw undefined;
+    });
+    iframe.dispatchEvent(new Event('load'));
 
-      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
-      expect(modal.textContent).toContain('本地控制器连接失败');
-      expect(modal.textContent).toContain('runtime-error');
-      expect(modal.textContent).toContain('session offer delivery');
-      expect(modal.textContent).toContain('undefined');
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining('session offer delivery'),
-        undefined,
-      );
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+    expect(modal.textContent).toContain('本地控制器连接失败');
+    expect(modal.textContent).toContain('runtime-error');
+    expect(modal.textContent).toContain('session offer delivery');
+    expect(modal.textContent).toContain('undefined');
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('session offer delivery'),
+      undefined,
+    );
   });
 
   it('reports a lifecycle subscription exception before connection recovery', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
     const lifecycleError = new Error('lifecycle subscription failure', {
       cause: new TypeError('bridge callback exploded'),
     });
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge(
-        undefined,
-        () => 'character.png',
-        () => {
-          throw lifecycleError;
-        },
-      );
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge(
+      undefined,
+      () => 'character.png',
+      () => {
+        throw lifecycleError;
+      },
+    );
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      const frameWindow = stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
-      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-      const [offerEnvelope, , transferred] = calls.at(-1)!;
-      const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
-      if (offer.type !== 'ready') throw new TypeError('Expected offer');
-      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-      childPort.start();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        type: 'handshake',
-        actionId: offer.actionId,
-        capabilities: { pageOwnedChrome: true },
-      }));
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameWindow = stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
+    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+    const [offerEnvelope, , transferred] = calls.at(-1)!;
+    const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+    if (offer.type !== 'ready') throw new TypeError('Expected offer');
+    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    childPort.start();
+    childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId: offer.channelId,
+      sessionNonce: offer.sessionNonce,
+      type: 'handshake',
+      actionId: offer.actionId,
+      capabilities: { pageOwnedChrome: true },
+    }));
 
-      await vi.waitFor(() => {
-        expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
-      });
-      expect(modal.textContent).toContain('本地控制器连接失败');
-      expect(modal.textContent).toContain('runtime-error');
-      expect(modal.textContent).toContain('lifecycle subscription');
-      expect(modal.textContent).toContain(
-        'Error: lifecycle subscription failure\nCaused by: TypeError: bridge callback exploded',
-      );
-      expect(consoleError).toHaveBeenCalledOnce();
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining('lifecycle subscription'),
-        lifecycleError,
-      );
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    await vi.waitFor(() => {
+      expect(modal.querySelector('iframe[title="道渊工坊"]')).toBeNull();
+    });
+    expect(modal.textContent).toContain('本地控制器连接失败');
+    expect(modal.textContent).toContain('runtime-error');
+    expect(modal.textContent).toContain('lifecycle subscription');
+    expect(modal.textContent).toContain(
+      'Error: lifecycle subscription failure\nCaused by: TypeError: bridge callback exploded',
+    );
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('lifecycle subscription'),
+      lifecycleError,
+    );
   });
 
   it('keeps a confirmed attempt while the controller acknowledgement is pending', async () => {
     vi.useFakeTimers();
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     let resolveCharacter!: (value: string) => void;
     const character = new Promise<string>((resolve) => {
       resolveCharacter = resolve;
     });
-    try {
-      installBridge(undefined, () => character);
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge(undefined, () => character);
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId)!;
-      const iframe = modal.querySelector('iframe')!;
-      const frameWindow = stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
-      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-      const [offer, , transferred] = calls.at(-1)!;
-      const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
-      if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
-      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-      childPort.start();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: decodedOffer.channelId,
-        sessionNonce: decodedOffer.sessionNonce,
-        type: 'handshake',
-        actionId: decodedOffer.actionId,
-        capabilities: { pageOwnedChrome: true },
-      }));
+    const modal = document.getElementById(modalId)!;
+    const iframe = modal.querySelector('iframe')!;
+    const frameWindow = stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
+    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+    const [offer, , transferred] = calls.at(-1)!;
+    const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
+    if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
+    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    childPort.start();
+    childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId: decodedOffer.channelId,
+      sessionNonce: decodedOffer.sessionNonce,
+      type: 'handshake',
+      actionId: decodedOffer.actionId,
+      capabilities: { pageOwnedChrome: true },
+    }));
 
-      await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
 
-      expect(FakeMessageChannel.instances).toHaveLength(1);
-      expect(modal.textContent).toContain('正在连接本地控制器');
+    expect(FakeMessageChannel.instances).toHaveLength(1);
+    expect(modal.textContent).toContain('正在连接本地控制器');
 
-      resolveCharacter('character.png');
-      await vi.runAllTimersAsync();
+    resolveCharacter('character.png');
+    await vi.runAllTimersAsync();
 
-      expect(iframe.hidden).toBe(false);
-      expect(iframe.hasAttribute('inert')).toBe(false);
-      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
-        .toBe(true);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(iframe.hidden).toBe(false);
+    expect(iframe.hasAttribute('inert')).toBe(false);
+    expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+      .toBe(true);
   });
 
   it('atomically refreshes installed entries, character candidates, and images', async () => {
@@ -1663,155 +1503,150 @@ describe('Workshop Tavern parent host', () => {
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
-    try {
-      installBridge(
-        undefined,
-        undefined,
-        (listener) => {
-          notifyChatChanged = listener;
-        },
-      );
-      const runtime = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = runtime.api;
-      const firstEntryWaiter = publicApi.getEntry();
-      const firstWaiter = publicApi.getImages();
-      const concurrentWaiter = publicApi.getImages();
+    installBridge(
+      undefined,
+      undefined,
+      (listener) => {
+        notifyChatChanged = listener;
+      },
+    );
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const publicApi = runtime.api;
+    const firstEntryWaiter = publicApi.getEntry();
+    const firstWaiter = publicApi.getImages();
+    const concurrentWaiter = publicApi.getImages();
 
-      await expectPromisePending(firstWaiter);
-      expect(reader).toHaveBeenCalledTimes(1);
-      finishInitial([firstCharacter]);
-      const [firstEntries, firstIndex, concurrentIndex] = await Promise.all([
-        firstEntryWaiter,
-        firstWaiter,
-        concurrentWaiter,
-      ]);
-      expect(concurrentIndex).toBe(firstIndex);
-      expect(Object.keys(firstIndex.data.entities)).toEqual([firstName]);
-      expect(firstEntries.data.entries).toHaveLength(1);
-      expect(firstEntries.data.entries[0]).toMatchObject({
-        displayName: firstName,
-        kind: 'character',
-        packageId: firstCharacter.packageId,
-        version: firstCharacter.version,
-        entryId: firstCharacter.entryId,
-      });
-      expect(Object.isFrozen(firstEntries)).toBe(true);
-      expect(Object.isFrozen(firstEntries.data.entries)).toBe(true);
-      await expect(publicApi.getEntry()).resolves.toBe(firstEntries);
-      await expect(publicApi.getImages()).resolves.toBe(firstIndex);
-      const firstSeed = await findInstalledLegacySeed(
-        runtime.characters,
-        firstName,
-      );
+    await expectPromisePending(firstWaiter);
+    expect(reader).toHaveBeenCalledTimes(1);
+    finishInitial([firstCharacter]);
+    const [firstEntries, firstIndex, concurrentIndex] = await Promise.all([
+      firstEntryWaiter,
+      firstWaiter,
+      concurrentWaiter,
+    ]);
+    expect(concurrentIndex).toBe(firstIndex);
+    expect(Object.keys(firstIndex.data.entities)).toEqual([firstName]);
+    expect(firstEntries.data.entries).toHaveLength(1);
+    expect(firstEntries.data.entries[0]).toMatchObject({
+      displayName: firstName,
+      kind: 'character',
+      packageId: firstCharacter.packageId,
+      version: firstCharacter.version,
+      entryId: firstCharacter.entryId,
+    });
+    expect(Object.isFrozen(firstEntries)).toBe(true);
+    expect(Object.isFrozen(firstEntries.data.entries)).toBe(true);
+    await expect(publicApi.getEntry()).resolves.toBe(firstEntries);
+    await expect(publicApi.getImages()).resolves.toBe(firstIndex);
+    const firstSeed = await findInstalledLegacySeed(
+      runtime.characters,
+      firstName,
+    );
 
-      let finishSuperseded!: (entities: RuntimeEntities) => void;
-      const supersededScan = new Promise<RuntimeEntities>((resolve) => {
-        finishSuperseded = resolve;
-      });
-      reader.mockReturnValueOnce(supersededScan);
-      notifyChatChanged();
-      const switchingEntryWaiter = publicApi.getEntry();
-      const switchingWaiter = publicApi.getImages();
-      await expectPromisePending(switchingEntryWaiter);
-      await expectPromisePending(switchingWaiter);
+    let finishSuperseded!: (entities: RuntimeEntities) => void;
+    const supersededScan = new Promise<RuntimeEntities>((resolve) => {
+      finishSuperseded = resolve;
+    });
+    reader.mockReturnValueOnce(supersededScan);
+    notifyChatChanged();
+    const switchingEntryWaiter = publicApi.getEntry();
+    const switchingWaiter = publicApi.getImages();
+    await expectPromisePending(switchingEntryWaiter);
+    await expectPromisePending(switchingWaiter);
 
-      expect((await runtime.characters.randLegacy(firstSeed))?.includes(
-        firstName,
-      )).toBe(false);
+    expect((await runtime.characters.randLegacy(firstSeed))?.includes(
+      firstName,
+    )).toBe(false);
 
-      let finishCurrent!: (entities: RuntimeEntities) => void;
-      const currentScan = new Promise<RuntimeEntities>((resolve) => {
-        finishCurrent = resolve;
-      });
-      reader.mockReturnValueOnce(currentScan);
-      notifyChatChanged();
-      await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
-      finishSuperseded([firstCharacter]);
-      await expectPromisePending(switchingEntryWaiter);
-      await expectPromisePending(switchingWaiter);
-      finishCurrent([secondCharacter]);
-      const [secondEntries, secondIndex] = await Promise.all([
-        switchingEntryWaiter,
-        switchingWaiter,
-      ]);
-      expect(secondEntries.data.entries[0]?.displayName).toBe(secondName);
-      expect(Object.keys(secondIndex.data.entities)).toEqual([secondName]);
-      const secondSeed = await findInstalledLegacySeed(
-        runtime.characters,
-        secondName,
-      );
+    let finishCurrent!: (entities: RuntimeEntities) => void;
+    const currentScan = new Promise<RuntimeEntities>((resolve) => {
+      finishCurrent = resolve;
+    });
+    reader.mockReturnValueOnce(currentScan);
+    notifyChatChanged();
+    await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
+    finishSuperseded([firstCharacter]);
+    await expectPromisePending(switchingEntryWaiter);
+    await expectPromisePending(switchingWaiter);
+    finishCurrent([secondCharacter]);
+    const [secondEntries, secondIndex] = await Promise.all([
+      switchingEntryWaiter,
+      switchingWaiter,
+    ]);
+    expect(secondEntries.data.entries[0]?.displayName).toBe(secondName);
+    expect(Object.keys(secondIndex.data.entities)).toEqual([secondName]);
+    const secondSeed = await findInstalledLegacySeed(
+      runtime.characters,
+      secondName,
+    );
 
-      reader.mockResolvedValueOnce([]);
-      notifyChatChanged();
-      await expect(publicApi.getEntry()).resolves.toMatchObject({
-        data: { entries: [] },
-      });
-      await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_EMPTY',
-      });
-      await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_EMPTY',
-      });
-      expect((await runtime.characters.randLegacy(secondSeed))?.includes(
-        secondName,
-      )).toBe(false);
+    reader.mockResolvedValueOnce([]);
+    notifyChatChanged();
+    await expect(publicApi.getEntry()).resolves.toMatchObject({
+      data: { entries: [] },
+    });
+    await expect(publicApi.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_EMPTY',
+    });
+    await expect(publicApi.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_EMPTY',
+    });
+    expect((await runtime.characters.randLegacy(secondSeed))?.includes(
+      secondName,
+    )).toBe(false);
 
-      reader.mockResolvedValueOnce([secondCharacter]);
-      notifyChatChanged();
-      await expect(publicApi.getImages()).resolves.toMatchObject({
-        data: { entities: { [secondName]: expect.any(Object) } },
-      });
+    reader.mockResolvedValueOnce([secondCharacter]);
+    notifyChatChanged();
+    await expect(publicApi.getImages()).resolves.toMatchObject({
+      data: { entities: { [secondName]: expect.any(Object) } },
+    });
 
-      reader.mockResolvedValueOnce([
-        secondCharacter,
-        {
-          ...secondCharacter,
-          entryId: entryIdFor('conflicting-worldbook'),
-          kind: 'worldbook',
-        },
-      ]);
-      notifyChatChanged();
-      await expect(publicApi.getEntry()).resolves.toMatchObject({
-        data: { entries: [{}, {}] },
-      });
-      await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_INVALID',
-      });
+    reader.mockResolvedValueOnce([
+      secondCharacter,
+      {
+        ...secondCharacter,
+        entryId: entryIdFor('conflicting-worldbook'),
+        kind: 'worldbook',
+      },
+    ]);
+    notifyChatChanged();
+    await expect(publicApi.getEntry()).resolves.toMatchObject({
+      data: { entries: [{}, {}] },
+    });
+    await expect(publicApi.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_INVALID',
+    });
 
-      reader.mockRejectedValueOnce(
-        new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
-      );
-      notifyChatChanged();
-      await expect(publicApi.getEntry()).rejects.toMatchObject({
-        code: 'WORKSHOP_ENTRIES_INVALID',
-      });
-      await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_INVALID',
-      });
+    reader.mockRejectedValueOnce(
+      new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(),
+    );
+    notifyChatChanged();
+    await expect(publicApi.getEntry()).rejects.toMatchObject({
+      code: 'WORKSHOP_ENTRIES_INVALID',
+    });
+    await expect(publicApi.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_INVALID',
+    });
 
-      const refreshError = new TypeError('host read failure');
-      reader.mockRejectedValueOnce(refreshError);
-      notifyChatChanged();
-      await expect(publicApi.getEntry()).rejects.toMatchObject({
-        code: 'WORKSHOP_ENTRIES_READ_FAILED',
-      });
-      await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_READ_FAILED',
-      });
-      await expect(publicApi.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_READ_FAILED',
-      });
-      expect((await runtime.characters.randLegacy(secondSeed))?.includes(
-        secondName,
-      )).toBe(false);
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining('content runtime refresh'),
-        refreshError,
-      );
-    } finally {
-      consoleError.mockRestore();
-      reader.mockRestore();
-    }
+    const refreshError = new TypeError('host read failure');
+    reader.mockRejectedValueOnce(refreshError);
+    notifyChatChanged();
+    await expect(publicApi.getEntry()).rejects.toMatchObject({
+      code: 'WORKSHOP_ENTRIES_READ_FAILED',
+    });
+    await expect(publicApi.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_READ_FAILED',
+    });
+    await expect(publicApi.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_READ_FAILED',
+    });
+    expect((await runtime.characters.randLegacy(secondSeed))?.includes(
+      secondName,
+    )).toBe(false);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('content runtime refresh'),
+      refreshError,
+    );
   });
 
   it('reuses entry state when only images change', async () => {
@@ -1856,7 +1691,6 @@ describe('Workshop Tavern parent host', () => {
         WORKSHOP_ENTRY_INDEX_STATE_EVENT,
         onEntryState,
       );
-      reader.mockRestore();
     }
   });
 
@@ -1864,31 +1698,25 @@ describe('Workshop Tavern parent host', () => {
     const subscriptionError = new TypeError('fixture subscription failure');
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    try {
-      installBridge(undefined, undefined, () => {
-        throw subscriptionError;
-      });
+    installBridge(undefined, undefined, () => {
+      throw subscriptionError;
+    });
 
-      const runtime = installWorkshopTavernHost(registration('release-1'));
+    const runtime = installWorkshopTavernHost(registration('release-1'));
 
-      await expect(runtime.api.getEntry()).rejects.toMatchObject({
-        code: 'WORKSHOP_ENTRIES_READ_FAILED',
-      });
-      await expect(runtime.api.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_IMAGES_READ_FAILED',
-      });
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining('content runtime lifecycle subscription'),
-        subscriptionError,
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
+    await expect(runtime.api.getEntry()).rejects.toMatchObject({
+      code: 'WORKSHOP_ENTRIES_READ_FAILED',
+    });
+    await expect(runtime.api.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_IMAGES_READ_FAILED',
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('content runtime lifecycle subscription'),
+      subscriptionError,
+    );
   });
 
   it('clears the character snapshot while reload waits for mutation', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     const displayName = '宿主角色甲';
     const character = runtimeCharacter(displayName, 'mutation');
@@ -1936,15 +1764,10 @@ describe('Workshop Tavern parent host', () => {
       expect(Object.keys(refreshedIndex.data.entities)).toEqual([displayName]);
     } finally {
       controller.finishMutationIfPending();
-      reader.mockRestore();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('supersedes content at mutation start and rescans after a partial failure', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation('partial-failure');
     const firstCharacter = runtimeCharacter('写入前角色', 'before-partial');
     const secondCharacter = runtimeCharacter('部分写入后角色', 'after-partial');
@@ -2011,15 +1834,10 @@ describe('Workshop Tavern parent host', () => {
         onEntryState,
       );
       controller.finishMutationIfPending();
-      reader.mockRestore();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('coalesces a post-terminal chat change into one fresh scan after ACK', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     const firstCharacter = runtimeCharacter('终态扫描角色甲', 'terminal-a');
     const secondCharacter = runtimeCharacter('ACK 后角色乙', 'terminal-b');
@@ -2086,15 +1904,10 @@ describe('Workshop Tavern parent host', () => {
         onEntryState,
       );
       controller.finishMutationIfPending();
-      reader.mockRestore();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('keeps the current snapshot after a failure that never enters mutation', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     const character = runtimeCharacter('未写入角色', 'preflight-failure');
     const reader = vi.spyOn(
@@ -2125,15 +1938,10 @@ describe('Workshop Tavern parent host', () => {
       await expect(runtime.api.getEntry()).resolves.toBe(initialEntries);
     } finally {
       controller.finishMutationIfPending();
-      reader.mockRestore();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
   it('terminalizes the runtime during mutation and cleans up after the ACK', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const controller = deferControllerMutation();
     const displayName = '宿主角色乙';
     const character = runtimeCharacter(displayName, 'mutation-uninstall');
@@ -2236,9 +2044,6 @@ describe('Workshop Tavern parent host', () => {
       ]).toBe(replacement);
     } finally {
       controller.finishMutationIfPending();
-      reader.mockRestore();
-      controller.restore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
 
@@ -2314,7 +2119,7 @@ describe('Workshop Tavern parent host', () => {
     const scan = new Promise<RuntimeEntities>((resolve) => {
       finishScan = resolve;
     });
-    const reader = vi.spyOn(
+    vi.spyOn(
       workshopController,
       'readWorkshopTavernRuntimeEntities',
     ).mockReturnValueOnce(scan);
@@ -2327,36 +2132,32 @@ describe('Workshop Tavern parent host', () => {
       referenceRuntime.characters,
       staleCharacter.displayName,
     );
-    try {
-      installBridge();
-      const runtime = installWorkshopTavernHost(registration('release-1'));
-      const pendingEntries = runtime.api.getEntry();
-      const pendingImages = runtime.api.getImages();
-      await expectPromisePending(pendingEntries);
-      await expectPromisePending(pendingImages);
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const pendingEntries = runtime.api.getEntry();
+    const pendingImages = runtime.api.getImages();
+    await expectPromisePending(pendingEntries);
+    await expectPromisePending(pendingImages);
 
-      runtime.uninstall();
+    runtime.uninstall();
 
-      await expect(pendingEntries).rejects.toMatchObject({
-        code: 'WORKSHOP_API_STALE',
-      });
-      await expect(pendingImages).rejects.toMatchObject({
-        code: 'WORKSHOP_API_STALE',
-      });
-      await expect(runtime.api.getEntry()).rejects.toMatchObject({
-        code: 'WORKSHOP_API_STALE',
-      });
-      await expect(runtime.api.getImages()).rejects.toMatchObject({
-        code: 'WORKSHOP_API_STALE',
-      });
-      finishScan([staleCharacter]);
-      await Promise.resolve();
-      expect((await runtime.characters.randLegacy(staleSeed))?.includes(
-        staleCharacter.displayName,
-      )).toBe(false);
-    } finally {
-      reader.mockRestore();
-    }
+    await expect(pendingEntries).rejects.toMatchObject({
+      code: 'WORKSHOP_API_STALE',
+    });
+    await expect(pendingImages).rejects.toMatchObject({
+      code: 'WORKSHOP_API_STALE',
+    });
+    await expect(runtime.api.getEntry()).rejects.toMatchObject({
+      code: 'WORKSHOP_API_STALE',
+    });
+    await expect(runtime.api.getImages()).rejects.toMatchObject({
+      code: 'WORKSHOP_API_STALE',
+    });
+    finishScan([staleCharacter]);
+    await Promise.resolve();
+    expect((await runtime.characters.randLegacy(staleSeed))?.includes(
+      staleCharacter.displayName,
+    )).toBe(false);
   });
 
   it.each(historicalWorkshopRuntimes())('leaves historical $commit globals intact on direct installation', ({ runtime, publicApi }) => {
@@ -2460,22 +2261,18 @@ describe('Workshop Tavern parent host', () => {
       DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ] = foreignPublicApi;
 
-    try {
-      expect(() => runtime.registerBridge(registration('release-2')))
-        .toThrow('Workshop runtime has been disposed');
+    expect(() => runtime.registerBridge(registration('release-2')))
+      .toThrow('Workshop runtime has been disposed');
 
-      expect((window as unknown as Record<string, unknown>)[
-        WORKSHOP_TAVERN_RUNTIME_KEY
-      ]).toBeUndefined();
-      expect((window as unknown as Record<string, unknown>)[
-        DAOYUAN_WORKSHOP_PUBLIC_API_KEY
-      ]).toBe(foreignPublicApi);
-      expect(document.getElementById(modalId)).toBeNull();
-      expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
-      expect(addEventListener).not.toHaveBeenCalled();
-    } finally {
-      addEventListener.mockRestore();
-    }
+    expect((window as unknown as Record<string, unknown>)[
+      WORKSHOP_TAVERN_RUNTIME_KEY
+    ]).toBeUndefined();
+    expect((window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ]).toBe(foreignPublicApi);
+    expect(document.getElementById(modalId)).toBeNull();
+    expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
+    expect(addEventListener).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -2514,211 +2311,155 @@ describe('Workshop Tavern parent host', () => {
   });
 
   it('keeps the loaded controller identity across same-release bootstrap reruns', () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const modal = document.getElementById(modalId);
-      expect(modal?.hidden).toBe(false);
-      expect(modal?.querySelector('iframe')).not.toBeNull();
+    const modal = document.getElementById(modalId);
+    expect(modal?.hidden).toBe(false);
+    expect(modal?.querySelector('iframe')).not.toBeNull();
 
-      api.registerBridge(registration('release-1'));
-      expect(modal?.hidden).toBe(false);
-      expect(modal?.querySelector('iframe')).toBeNull();
-      expect(modal?.textContent).toContain('控制器已重新加载');
-      const reload = [...(modal?.querySelectorAll('button') ?? [])]
-        .find((button) => button.textContent === '重新加载');
-      expect(reload?.hidden).toBe(false);
+    api.registerBridge(registration('release-1'));
+    expect(modal?.hidden).toBe(false);
+    expect(modal?.querySelector('iframe')).toBeNull();
+    expect(modal?.textContent).toContain('控制器已重新加载');
+    const reload = [...(modal?.querySelectorAll('button') ?? [])]
+      .find((button) => button.textContent === '重新加载');
+    expect(reload?.hidden).toBe(false);
 
-      reload?.click();
-      const reloadedFrame = modal?.querySelector('iframe');
-      expect(reloadedFrame).not.toBeNull();
-      const frameWindow = stubIframeWindow(reloadedFrame!);
-      reloadedFrame?.dispatchEvent(new Event('load'));
-      const offer = workshopTavernHostMessageCodec.decode(
-        vi.mocked(frameWindow.postMessage).mock.calls[0]![0],
-      ).data;
-      expect(offer).toMatchObject({
-        type: 'ready',
-        releaseId: 'release-1',
-      });
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    reload?.click();
+    const reloadedFrame = modal?.querySelector('iframe');
+    expect(reloadedFrame).not.toBeNull();
+    const frameWindow = stubIframeWindow(reloadedFrame!);
+    reloadedFrame?.dispatchEvent(new Event('load'));
+    const offer = workshopTavernHostMessageCodec.decode(
+      vi.mocked(frameWindow.postMessage).mock.calls[0]![0],
+    ).data;
+    expect(offer).toMatchObject({
+      type: 'ready',
+      releaseId: 'release-1',
+    });
   });
 
   it('resumes reporting only after a fresh connection on same-release reinjection', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
-      api.open();
-      const { frameWindow, offer } = await connectOpenModal();
-      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
-        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
-        type: 'consent',
-        connectionActionId: offer.actionId,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        enabled: true,
-      }));
-      reportObservedFailure('before reinjection');
-      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before reinjection']));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+    api.open();
+    const { frameWindow, offer } = await connectOpenModal();
+    dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+      source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+      type: 'consent',
+      connectionActionId: offer.actionId,
+      channelId: offer.channelId,
+      sessionNonce: offer.sessionNonce,
+      enabled: true,
+    }));
+    reportObservedFailure('before reinjection');
+    await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before reinjection']));
 
-      installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
-      reportObservedFailure('during reconnection');
-      await flushSentryDelivery();
-      expect(sentErrorMessages()).toEqual(['before reinjection']);
-      screen.getByRole('button', { name: '重新加载' }).click();
-      const next = await connectOpenModal();
-      dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
-        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
-        type: 'consent',
-        connectionActionId: next.offer.actionId,
-        channelId: next.offer.channelId,
-        sessionNonce: next.offer.sessionNonce,
-        enabled: true,
-      }));
-      reportObservedFailure('after reconnection');
-      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
-        'before reinjection', 'after reconnection',
-      ]));
-    } finally {
-      consoleError.mockRestore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+    reportObservedFailure('during reconnection');
+    await flushSentryDelivery();
+    expect(sentErrorMessages()).toEqual(['before reinjection']);
+    screen.getByRole('button', { name: '重新加载' }).click();
+    const next = await connectOpenModal();
+    dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
+      source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+      type: 'consent',
+      connectionActionId: next.offer.actionId,
+      channelId: next.offer.channelId,
+      sessionNonce: next.offer.sessionNonce,
+      enabled: true,
+    }));
+    reportObservedFailure('after reconnection');
+    await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+      'before reinjection', 'after reconnection',
+    ]));
   });
 
   it('does not revoke active consent when a mismatched install is rejected', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
-      api.open();
-      const { frameWindow, offer } = await connectOpenModal();
-      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
-        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
-        type: 'consent',
-        connectionActionId: offer.actionId,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        enabled: true,
-      }));
-      reportObservedFailure('before rejected install');
-      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before rejected install']));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+    api.open();
+    const { frameWindow, offer } = await connectOpenModal();
+    dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+      source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+      type: 'consent',
+      connectionActionId: offer.actionId,
+      channelId: offer.channelId,
+      sessionNonce: offer.sessionNonce,
+      enabled: true,
+    }));
+    reportObservedFailure('before rejected install');
+    await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before rejected install']));
 
-      expect(() => installWorkshopTavernHost(registration('release-2'), window, null, null))
-        .toThrow(expect.objectContaining({ reason: 'different-release' }));
-      reportObservedFailure('after rejected install');
-      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
-        'before rejected install', 'after rejected install',
-      ]));
-      expect(screen.getByRole('dialog')).toBeInstanceOf(HTMLElement);
-    } finally {
-      consoleError.mockRestore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(() => installWorkshopTavernHost(registration('release-2'), window, null, null))
+      .toThrow(expect.objectContaining({ reason: 'different-release' }));
+    reportObservedFailure('after rejected install');
+    await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+      'before rejected install', 'after rejected install',
+    ]));
+    expect(screen.getByRole('dialog')).toBeInstanceOf(HTMLElement);
   });
 
   it('cleans the connected character-change listener on hot reload', async () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const stopped: string[] = [];
-    try {
-      installBridge(() => stopped.push('stopped'));
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge(() => stopped.push('stopped'));
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      const iframe = document.querySelector<HTMLIFrameElement>(
-        `#${modalId} iframe`,
-      )!;
-      const frameWindow = stubIframeWindow(iframe);
-      iframe.dispatchEvent(new Event('load'));
-      const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
-      const [offer, , transferred] = calls.at(-1)!;
-      const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
-      if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
-      const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-      const ready = new Promise<void>((resolve) => {
-        childPort.addEventListener('message', (event) => {
-          const decoded = workshopTavernHostMessageCodec.decode(
-            (event as MessageEvent<unknown>).data,
-          ).data;
-          if (decoded.type === 'ready') resolve();
-        });
-      });
-      childPort.start();
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: decodedOffer.channelId,
-        sessionNonce: decodedOffer.sessionNonce,
-        type: 'handshake',
-        actionId: decodedOffer.actionId,
-        capabilities: { pageOwnedChrome: true },
-      }));
-      await ready;
+    const iframe = document.querySelector<HTMLIFrameElement>(
+      `#${modalId} iframe`,
+    )!;
+    const frameWindow = stubIframeWindow(iframe);
+    iframe.dispatchEvent(new Event('load'));
+    const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+    const [offer, , transferred] = calls.at(-1)!;
+    const decodedOffer = workshopTavernHostMessageCodec.decode(offer).data;
+    if (decodedOffer.type !== 'ready') throw new TypeError('Expected offer');
+    const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+    await completeHandshake(childPort, decodedOffer);
 
-      api.registerBridge(registration('release-1'));
+    api.registerBridge(registration('release-1'));
 
-      expect(stopped).toEqual(['stopped', 'stopped']);
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(stopped).toEqual(['stopped', 'stopped']);
   });
 
   it('releases modal document listeners before installing a new singleton', () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     const removeEventListener = vi.spyOn(document, 'removeEventListener');
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
+    installBridge();
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
 
-      api.uninstall();
-      expect(() => api.registerBridge(registration('release-2')))
-        .toThrow('Workshop runtime has been disposed');
-      installBridge();
-      installWorkshopTavernHost(registration('release-2'));
+    api.uninstall();
+    expect(() => api.registerBridge(registration('release-2')))
+      .toThrow('Workshop runtime has been disposed');
+    installBridge();
+    installWorkshopTavernHost(registration('release-2'));
 
-      expect(removeEventListener).toHaveBeenCalledWith(
-        'keydown',
-        expect.any(Function),
-      );
-    } finally {
-      removeEventListener.mockRestore();
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    expect(removeEventListener).toHaveBeenCalledWith(
+      'keydown',
+      expect.any(Function),
+    );
   });
 
   it('keeps retained open inert and only reopens through the replacement API', () => {
-    const originalMessageChannel = globalThis.MessageChannel;
-    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    try {
-      installBridge();
-      const runtime = installWorkshopTavernHost(registration('release-1'));
-      const publicApi = runtime.api;
-      const { open } = publicApi;
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const publicApi = runtime.api;
+    const { open } = publicApi;
 
-      runtime.uninstall();
-      open();
-      expect(document.getElementById(modalId)).toBeNull();
+    runtime.uninstall();
+    open();
+    expect(document.getElementById(modalId)).toBeNull();
 
-      installBridge();
-      const replacement = installWorkshopTavernHost(registration('release-2'));
-      expect(replacement.api).not.toBe(publicApi);
-      replacement.api.open();
-      expect(document.getElementById(modalId)).not.toBeNull();
-    } finally {
-      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
-    }
+    installBridge();
+    const replacement = installWorkshopTavernHost(registration('release-2'));
+    expect(replacement.api).not.toBe(publicApi);
+    replacement.api.open();
+    expect(document.getElementById(modalId)).not.toBeNull();
   });
 
 });

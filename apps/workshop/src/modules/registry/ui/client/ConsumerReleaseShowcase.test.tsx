@@ -245,10 +245,7 @@ function renderShowcase(
 }
 
 async function section(heading: string): Promise<HTMLElement> {
-  const element = (await screen.findByRole('heading', { name: heading }))
-    .closest('section');
-  if (!element) throw new TypeError(`Expected section for ${heading}`);
-  return element;
+  return screen.findByRole('region', { name: heading });
 }
 
 describe('ConsumerReleaseShowcase', () => {
@@ -568,102 +565,55 @@ describe('ConsumerReleaseShowcase', () => {
     expect(requestSignals[1]?.aborted).toBe(true);
   });
 
-  it('invalidates a pending entry detail when its inventory page changes', async () => {
-    let resolveDetail!: (value: Readonly<{
-      kind: 'entry-detail';
-      projection: ConsumerReleaseEntryDetailPageV1;
-    }>) => void;
+  it.each([
+    {
+      heading: '条目',
+      firstName: /^Entry 0/u,
+      nextName: 'Entry 80',
+      page: { kind: 'entries', projection: entryPage() },
+      detail: { kind: 'entry-detail', projection: entryDetail(entryId(0)) },
+      staleText: /Complete structured settings/u,
+    },
+    {
+      heading: '样式',
+      firstName: new RegExp(style(0).path, 'u'),
+      nextName: style(80).path,
+      page: { kind: 'styles', projection: stylePage() },
+      detail: { kind: 'style-detail', projection: styleDetail(style(0).path) },
+      staleText: /color: red/u,
+    },
+  ] as const)('aborts and ignores stale $heading detail after its inventory page changes', async (fixture) => {
+    let resolveDetail!: (value: typeof fixture.detail) => void;
     let detailSignal: AbortSignal | undefined;
     releaseContent.open.mockResolvedValue(overview());
     releaseContent.query.mockImplementation((
       _packageId: string,
       _version: string,
-      view: Readonly<{ kind: string; entryId?: string }>,
+      view: Readonly<{ kind: string }>,
       options: Readonly<{ signal?: AbortSignal }>,
     ) => {
-      if (view.kind === 'entry-detail' && view.entryId) {
+      if (view.kind === fixture.detail.kind) {
         detailSignal = options.signal;
-        return new Promise((resolve) => {
-          resolveDetail = resolve;
-        });
+        return new Promise((resolve) => { resolveDetail = resolve; });
       }
-      if (view.kind === 'entries') {
-        return Promise.resolve({ kind: 'entries', projection: entryPage() });
-      }
+      if (view.kind === fixture.page.kind) return Promise.resolve(fixture.page);
       throw new Error('Unexpected content view');
     });
     renderShowcase();
-    const entriesSection = await section('条目');
+    const inventory = await section(fixture.heading);
 
-    fireEvent.click(within(entriesSection).getByRole('button', {
-      name: /^Entry 0/,
-    }));
+    fireEvent.click(within(inventory).getByRole('button', { name: fixture.firstName }));
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
-    fireEvent.click(within(entriesSection).getByRole('button', {
-      name: '下一页',
-    }));
-    await screen.findByText('Entry 80');
+    fireEvent.click(within(inventory).getByRole('button', { name: '下一页' }));
+    await within(inventory).findByText(fixture.nextName);
     expect(detailSignal?.aborted).toBe(true);
 
     await act(async () => {
-      resolveDetail({
-        kind: 'entry-detail',
-        projection: entryDetail(entryId(0)),
-      });
+      resolveDetail(fixture.detail);
       await Promise.resolve();
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Complete structured settings' }))
-      .not.toBeInTheDocument();
-  });
-
-  it('aborts and ignores a stale CSS detail when its style page changes', async () => {
-    let resolveStyleDetail!: (value: Readonly<{
-      kind: 'style-detail';
-      projection: ConsumerReleaseStyleDetailPageV1;
-    }>) => void;
-    let detailSignal: AbortSignal | undefined;
-    releaseContent.open.mockResolvedValue(overview());
-    releaseContent.query.mockImplementation((
-      _packageId: string,
-      _version: string,
-      view: Readonly<{ kind: string; path?: string }>,
-      options: Readonly<{ signal?: AbortSignal }>,
-    ) => {
-      if (view.kind === 'style-detail' && view.path) {
-        detailSignal = options.signal;
-        return new Promise((resolve) => {
-          resolveStyleDetail = resolve;
-        });
-      }
-      if (view.kind === 'styles') {
-        return Promise.resolve({ kind: 'styles', projection: stylePage() });
-      }
-      throw new Error('Unexpected content view');
-    });
-    renderShowcase();
-    const stylesSection = await section('样式');
-
-    fireEvent.click(within(stylesSection).getByRole('button', {
-      name: new RegExp(style(0).path),
-    }));
-    await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
-    fireEvent.click(within(stylesSection).getByRole('button', {
-      name: '下一页',
-    }));
-    await within(stylesSection).findByText(style(80).path);
-    expect(detailSignal?.aborted).toBe(true);
-
-    await act(async () => {
-      resolveStyleDetail({
-        kind: 'style-detail',
-        projection: styleDetail(style(0).path),
-      });
-      await Promise.resolve();
-    });
-    expect(screen.queryByRole('dialog', { name: style(0).path }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByText(/color: red/)).not.toBeInTheDocument();
+    expect(screen.queryByText(fixture.staleText)).not.toBeInTheDocument();
   });
 
   it('replaces a pending entry preview with one style dialog', async () => {

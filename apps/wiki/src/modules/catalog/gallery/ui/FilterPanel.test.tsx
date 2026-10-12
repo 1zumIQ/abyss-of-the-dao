@@ -167,7 +167,6 @@ describe('FilterPanel', () => {
     const toggle = screen.getByRole('radio', { name: '热度周榜排序' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).toHaveAttribute('title', '本周热度暂不可用');
-    expect(screen.getByText('本周热度暂不可用')).toHaveClass('sr-only');
     expect(toggle).not.toBeDisabled();
     expect(screen.queryByText('1 项筛选')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();

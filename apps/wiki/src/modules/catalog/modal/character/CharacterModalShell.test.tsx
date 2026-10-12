@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
@@ -323,6 +323,7 @@ function renderShellElement({
   backgroundSearch,
   surface = 'default',
   loreEntriesForLinks,
+  children,
 }: {
   character?: CharacterRecord;
   navigationCharacters?: CharacterRecord[];
@@ -336,6 +337,7 @@ function renderShellElement({
   backgroundSearch?: string;
   surface?: 'default' | 'embed';
   loreEntriesForLinks?: LoreTermLinkSource[];
+  children?: ReactNode;
 } = {}) {
   const sequenceVersion = characterSequenceVersion ?? version;
   const characterSequenceEntries = navigationCharacters.map((item) => ({
@@ -381,6 +383,7 @@ function renderShellElement({
               {shell}
             </ShareLandingInteractionInitializer>
           ) : shell}
+          {children}
         </ModalInteractionProvider>
       </UserPreferencesProvider>
     </NuqsAdapter>
@@ -515,29 +518,7 @@ describe('CharacterModalShell', () => {
     const getItemSpy = vi.spyOn(window.sessionStorage.__proto__, 'getItem');
 
     try {
-      const markup = renderToString(
-        <NuqsAdapter>
-          <UserPreferencesProvider initialVersion="v51">
-            <ModalInteractionProvider
-              initialState={{
-                variant: 'gallery',
-                characterSequenceVersion: 'v51',
-                characterSequenceEntries: [
-                  { version: 'v51', name: lin.name },
-                  { version: 'v51', name: qiao.name },
-                ],
-              }}
-            >
-              <CharacterModalShell
-                character={lin}
-                version="v51"
-                linkableCharacters={[lin, qiao]}
-                surface="default"
-              />
-            </ModalInteractionProvider>
-          </UserPreferencesProvider>
-        </NuqsAdapter>,
-      );
+      const markup = renderToString(renderShellElement({ characterSequenceVersion: 'v51' }));
 
       expect(markup).not.toContain('返回上一项');
       expect(getItemSpy).not.toHaveBeenCalledWith(MODAL_NAVIGATION_DEPTH_STORAGE_KEY);
@@ -546,71 +527,37 @@ describe('CharacterModalShell', () => {
     }
   });
 
-  it('renders route modal actions outside the content flex layout and anchors applause to the portrait', async () => {
+  it('makes favorite and share actions work inside the route dialog', async () => {
+    const user = userEvent.setup();
     renderShell();
     await waitForPreferenceHydration();
-
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    const controls = dialog.querySelector('.c-character-modal__absolute-controls');
-    if (!(controls instanceof HTMLElement)) {
-      throw new Error('Expected route modal absolute controls');
+    await user.click(within(dialog).getByRole('button', { name: '收藏 林若悠' }));
+    expect(within(dialog).getByRole('button', { name: '取消收藏 林若悠' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['林若悠']));
+    await user.click(within(dialog).getByRole('button', { name: '分享' }));
+    expect(await screen.findByRole('heading', { name: '分享 林若悠' })).toBeInTheDocument();
+  });
+
+  it.each(['default', 'embed'] as const)('keeps mobile actions usable and returns menu focus in %s', async (surface) => {
+    setViewportWidth(390);
+    renderShell({ surface });
+    await waitForPreferenceHydration();
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    const more = within(dialog).getByRole('button', { name: '更多操作' });
+    expect(within(dialog).getByRole('button', { name: '为 林若悠 点赞' })).toBeInTheDocument();
+    if (surface === 'embed') {
+      expect(within(dialog).getByRole('link', { name: '在道渊 WIKI 中打开' })).toHaveAttribute('href', currentLinPath());
     }
-    const favoriteButton = within(controls).getByRole('button', { name: '收藏 林若悠' });
-    expect(within(controls).queryByRole('button', { name: '为 林若悠 点赞' })).not.toBeInTheDocument();
-    expect(within(controls).queryByRole('button', { name: /查看 林若悠 的热度统计/ })).not.toBeInTheDocument();
-    expect(controls).toContainElement(screen.getByRole('button', { name: '分享' }));
-    expect(controls).toContainElement(favoriteButton);
-    expect(controls).toContainElement(screen.getByRole('button', { name: '关闭详情' }));
-    const media = dialog.querySelector('.c-character-modal__media');
-    const applausePill = media?.querySelector('.c-character-applause-pill--modal');
-    expect(applausePill).toContainElement(screen.getByRole('button', { name: '为 林若悠 点赞' }));
-  });
-
-  it('anchors the portrait applause pill to the media on mobile', async () => {
-    setViewportWidth(390);
-    renderShell();
-    await waitForPreferenceHydration();
-
-    const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
-    if (!menu) throw new Error('Expected mobile action menu');
-    fireEvent.click(within(menu).getByRole('button', { name: '更多操作' }));
-    expect(within(menu).queryByRole('button', { name: '为 林若悠 点赞' })).not.toBeInTheDocument();
-    expect(document.querySelector('.c-character-modal__media')).toContainElement(
-      screen.getByRole('button', { name: '为 林若悠 点赞' }),
-    );
-  });
-
-  it('keeps the normal mobile utility action row separate from the portrait applause pill', async () => {
-    setViewportWidth(390);
-    renderShell();
-    await waitForPreferenceHydration();
-
-    const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
-    if (!menu) throw new Error('Expected mobile action menu');
-    const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
-    expect(within(menu).queryByRole('button', { name: /为 林若悠 点赞/ })).not.toBeInTheDocument();
-    expect(within(menu).queryByRole('button', { name: /查看 林若悠 的热度统计/ })).not.toBeInTheDocument();
-    expect(drawer).toBeInTheDocument();
-    expect(document.querySelector('.c-character-modal__media')).toContainElement(
-      screen.getByRole('button', { name: /为 林若悠 点赞/ }),
-    );
-  });
-
-  it('keeps the embed mobile utility action row separate from the portrait applause pill', async () => {
-    setViewportWidth(390);
-    renderShell({ surface: 'embed' });
-    await waitForPreferenceHydration();
-
-    const menu = document.querySelector<HTMLElement>('.c-character-modal__mobile-action-menu');
-    if (!menu) throw new Error('Expected mobile action menu');
-    const wiki = within(menu).getByRole('link', { name: '在道渊 WIKI 中打开' });
-    const drawer = menu.querySelector<HTMLElement>('.c-action-drawer');
-    expect(within(menu).queryByRole('button', { name: /为 林若悠 点赞/ })).not.toBeInTheDocument();
-    expect(within(menu).queryByRole('button', { name: /查看 林若悠 的热度统计/ })).not.toBeInTheDocument();
-    expect(wiki.nextElementSibling).toBe(drawer);
-    expect(document.querySelector('.c-character-modal__media')).toContainElement(
-      screen.getByRole('button', { name: /为 林若悠 点赞/ }),
-    );
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(within(dialog).getByRole('button', { name: '收藏 林若悠' }));
+    expect(within(dialog).getByRole('button', { name: '取消收藏 林若悠' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveFocus();
+    expect(dialog).toBeInTheDocument();
+    expect(backMock).not.toHaveBeenCalled();
   });
 
   it('opens the route modal with the mobile scroll cue available', async () => {
@@ -1635,35 +1582,10 @@ describe('CharacterModalShell', () => {
   });
 
   it('restores page scroll after overlapping route modal locks unmount together', async () => {
-    const rendered = render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          <ModalInteractionProvider
-            initialState={{
-              variant: 'gallery',
-              characterSequenceVersion: 'v51',
-              characterSequenceEntries: [
-                { version: 'v51', name: lin.name },
-                { version: 'v51', name: qiao.name },
-              ],
-            }}
-          >
-            <CharacterModalShell
-              character={lin}
-              version="v51"
-              linkableCharacters={[lin, qiao]}
-              surface="default"
-            />
-            <CharacterModalShell
-              character={qiao}
-              version="v51"
-              linkableCharacters={[lin, qiao]}
-              surface="default"
-            />
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    const rendered = renderShell({
+      characterSequenceVersion: 'v51',
+      children: <CharacterModalShell character={qiao} version="v51" linkableCharacters={[lin, qiao]} surface="default" />,
+    });
     await waitForPreferenceHydration();
 
     await waitFor(() => {
@@ -2084,29 +2006,7 @@ describe('CharacterModalShell', () => {
     firstRender.unmount();
     window.history.replaceState({}, '', currentQiaoPath());
     render(
-      <StrictMode>
-        <NuqsAdapter>
-          <UserPreferencesProvider initialVersion="v51">
-            <ModalInteractionProvider
-              initialState={{
-                variant: 'gallery',
-                characterSequenceVersion: 'v51',
-                characterSequenceEntries: [
-                  { version: 'v51', name: lin.name },
-                  { version: 'v51', name: qiao.name },
-                ],
-              }}
-            >
-              <CharacterModalShell
-                character={qiao}
-                version="v51"
-                linkableCharacters={[lin, qiao]}
-                surface="default"
-              />
-            </ModalInteractionProvider>
-          </UserPreferencesProvider>
-        </NuqsAdapter>
-      </StrictMode>,
+      <StrictMode>{renderShellElement({ character: qiao, characterSequenceVersion: 'v51' })}</StrictMode>,
     );
     await waitForPreferenceHydration();
 

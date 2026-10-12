@@ -9,7 +9,7 @@ function requestWith(headers: HeadersInit): Request {
 }
 
 describe('IP badge response', () => {
-  it('renders the Vercel-observed exit IP and localized country with green badge for non-CN IP', async () => {
+  it('confirms a non-CN exit IP with its observed address and localized country', async () => {
     const response = createIpBadgeResponse(requestWith({
       'x-real-ip': '203.0.113.7',
       'x-vercel-ip-country': 'SG',
@@ -22,11 +22,10 @@ describe('IP badge response', () => {
 
     const svg = await response.text();
     expect(svg).toContain('mayuworld.com');
-    expect(svg).toContain('path fill="#c0a060"');
     expect(svg).not.toContain('<image');
     expect(svg).toContain('203.0.113.7');
     expect(svg).toContain('SG 新加坡');
-    expect(svg).toContain('#10b981');
+    expect(svg).toContain('✓');
   });
 
   it.each(['XX', '', 'invalid'])('does not confirm an unknown country (%s)', async (country) => {
@@ -43,7 +42,7 @@ describe('IP badge response', () => {
     }
   });
 
-  it('renders amber warning badge for CN exit IP', async () => {
+  it('warns about a CN exit IP', async () => {
     const response = createIpBadgeResponse(requestWith({
       'x-real-ip': '114.240.1.1',
       'x-vercel-ip-country': 'CN',
@@ -53,7 +52,7 @@ describe('IP badge response', () => {
     expect(svg).toContain('mayuworld.com');
     expect(svg).toContain('114.240.1.1');
     expect(svg).toContain('CN 中国');
-    expect(svg).toContain('#d97706');
+    expect(svg).toContain('⚠');
   });
 
   it('prefers the original Cloudflare visitor over the proxy address', async () => {
@@ -81,7 +80,7 @@ describe('IP badge response', () => {
     const svg = await response.text();
     expect(svg).toContain('mayuworld.com');
     expect(svg).toContain('检测失败');
-    expect(svg).toContain('#dc2626');
+    expect(svg).toContain('✕');
     expect(svg).not.toContain('<script>');
   });
 });

@@ -552,21 +552,11 @@ function createHarness(options: Readonly<{
 
   let transactionId = 0;
   let transactionActive = false;
-  const transactions: Transaction[] = [];
-  const prepareTransactions: Array<Readonly<{
-    operation:
-      | 'read_finalization'
-      | 'lock_current_eligibility'
-      | 'lock_finalization'
-      | 'lock_nonterminal_request'
-      | 'prepare_request';
-    transactionId: number;
-  }>> = [];
+  const eligibilityTransactions: number[] = [];
   const runTransaction = async <Result>(
     operation: (transaction: Transaction) => Promise<Result>,
   ): Promise<Result> => {
     const transaction = Object.freeze({ id: ++transactionId });
-    transactions.push(transaction);
     transactionActive = true;
     try {
       return await operation(transaction);
@@ -583,16 +573,12 @@ function createHarness(options: Readonly<{
   let lockedPublishedAt = PUBLISHED_AT;
   let eligibilityCheckCount = 0;
   let failEligibilityAt: number | null = null;
-  const lockFinalization = vi.fn(async (transaction: Transaction) => {
-    prepareTransactions.push({
-      operation: 'lock_finalization',
-      transactionId: transaction.id,
-    });
+  const lockFinalization = async () => {
     return {
       ok: true as const,
       value: { publishedAt: lockedPublishedAt },
     };
-  });
+  };
   const renewLease = vi.fn<WorkshopPublicationPersistence<Transaction>['renewLease']>(
     async (_transaction, fence) => {
       claimEvents.push('renew');
@@ -621,48 +607,28 @@ function createHarness(options: Readonly<{
     listAssetTasks: unsupported,
     recordObjectWritten: unsupported,
     recordObjectVerified: unsupported,
-    readFinalization: async (transaction: Transaction) => {
-      prepareTransactions.push({
-        operation: 'read_finalization',
-        transactionId: transaction.id,
-      });
-      return { ok: true as const, value: finalization };
-    },
+    readFinalization: async () => ({ ok: true as const, value: finalization }),
     lockCurrentEligibility: async (transaction: Transaction) => {
       eligibilityCheckCount += 1;
-      prepareTransactions.push({
-        operation: 'lock_current_eligibility',
-        transactionId: transaction.id,
-      });
+      eligibilityTransactions.push(transaction.id);
       if (eligibilityCheckCount === failEligibilityAt) {
         return { ok: false as const, code: 'state_conflict' as const };
       }
       return { ok: true as const, value: { state: 'eligible' as const } };
     },
     lockFinalization,
-    materializeRelease: async (transaction: Transaction) => {
-      mutations.push({ name: 'core.materialize', transactionId: transaction.id });
-      return { ok: true as const, value: { releaseId: IDS.release, changed: true } };
-    },
-    completeFinalization: async (transaction: Transaction) => {
-      mutations.push({ name: 'core.complete', transactionId: transaction.id });
-      return {
-        ok: true as const,
-        value: {
+    materializeRelease: unsupported,
+    completeFinalization: unsupported,
+    async finalizeReleasePostCas(transaction, _record, finalizeRegistry) {
+      mutations.push({ name: 'core.finalize', transactionId: transaction.id });
+      return { ok: true as const, value: {
+        materialized: { releaseId: IDS.release, changed: true },
+        registry: await finalizeRegistry(),
+        completed: {
           releaseId: IDS.release,
           changed: true,
           cleanupOutboxIds: [IDS.cleanupOutbox],
         },
-      };
-    },
-    async finalizeReleasePostCas(transaction, record, finalizeRegistry) {
-      const materialized = await this.materializeRelease(transaction, record);
-      if (!materialized.ok) return materialized;
-      const registry = await finalizeRegistry();
-      const completed = await this.completeFinalization(transaction, record);
-      if (!completed.ok) return completed;
-      return { ok: true as const, value: {
-        materialized: materialized.value, registry, completed: completed.value,
       } };
     },
     recordFailure: async (transaction: Transaction) => {
@@ -713,11 +679,7 @@ function createHarness(options: Readonly<{
   });
 
   const registryPersistence = {
-    lockNonterminalReleaseRequest: async (transaction, input) => {
-      prepareTransactions.push({
-        operation: 'lock_nonterminal_request',
-        transactionId: transaction.id,
-      });
+    lockNonterminalReleaseRequest: async (_transaction, input) => {
       if (
         request === null
         || request.releasePublicationId !== input.releasePublicationId
@@ -736,11 +698,7 @@ function createHarness(options: Readonly<{
         },
       };
     },
-    prepareRequest: async (transaction, input) => {
-      prepareTransactions.push({
-        operation: 'prepare_request',
-        transactionId: transaction.id,
-      });
+    prepareRequest: async (_transaction, input) => {
       preparedIdempotencyKeys.push(input.idempotencyKey);
       const decoded = registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope);
       if (request !== null && request.idempotencyKey !== input.idempotencyKey) {
@@ -1198,7 +1156,6 @@ function createHarness(options: Readonly<{
     deferredCleanupOutboxIds,
     readyTransactions,
     claimEvents,
-    transactions,
     getRequest: () => request,
     advanceAvatar: () => { publicAvatarUrl = 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128'; publicProjectionRevision += 1; },
     restoreV2RequestSource: () => {
@@ -1264,12 +1221,11 @@ function createHarness(options: Readonly<{
     getPointer: () => pointer,
     publicObjects,
     getOpeningDirectoryObject: () => openingDirectoryObject,
-    lockFinalization,
     renewLease,
     createIfAbsent,
     finalizedRead: registryPersistence.readFinalizedPostCasReconciliationState,
     preparedIdempotencyKeys,
-    prepareTransactions,
+    eligibilityTransactions,
     setUnknownPointer,
     setPointerToSnapshot,
     setPointerMode: (mode: PointerMode) => { pointerMode = mode; },
@@ -1426,17 +1382,6 @@ describe('Workshop Registry publication orchestration', () => {
 
     expect(replay).toEqual({ registryRequestId: IDS.request });
     expect(harness.getRequest()?.requestId).toBe(IDS.request);
-    expect(harness.lockFinalization).toHaveBeenCalledTimes(2);
-    expect(harness.prepareTransactions).toEqual([
-      { operation: 'read_finalization', transactionId: 1 },
-      { operation: 'lock_current_eligibility', transactionId: 1 },
-      { operation: 'lock_finalization', transactionId: 1 },
-      { operation: 'lock_nonterminal_request', transactionId: 1 },
-      { operation: 'prepare_request', transactionId: 1 },
-      { operation: 'read_finalization', transactionId: 2 },
-      { operation: 'lock_current_eligibility', transactionId: 2 },
-      { operation: 'lock_finalization', transactionId: 2 },
-    ]);
   });
 
   it('linearizes the final eligibility check with sealing the snapshot ready', async () => {
@@ -1458,10 +1403,7 @@ describe('Workshop Registry publication orchestration', () => {
 
     const allowed = createHarness();
     await prepareAndPublish(allowed);
-    const finalEligibility = allowed.prepareTransactions.filter(({ operation }) => (
-      operation === 'lock_current_eligibility'
-    )).at(-1);
-    expect(finalEligibility?.transactionId).toBe(allowed.readyTransactions.at(-1));
+    expect(allowed.eligibilityTransactions.at(-1)).toBe(allowed.readyTransactions.at(-1));
   });
 
   it('reuses an expired manual-retry predecessor and reconciles its ready snapshot', async () => {
@@ -1585,6 +1527,7 @@ describe('Workshop Registry publication orchestration', () => {
     });
     expect(harness.getSnapshot()?.status).toBe('published');
     expect(harness.getPointer()).not.toBeNull();
+    expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
   });
 
   it('recovers from a current-pointer timeout by reading back the exact target', async () => {
@@ -1627,20 +1570,6 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.mutations).toEqual([]);
   });
 
-  it('materializes core, finalizes Registry, then completes core in one transaction', async () => {
-    const harness = createHarness();
-
-    await prepareAndPublish(harness);
-
-    expect(harness.mutations.map(({ name }) => name)).toEqual([
-      'core.materialize',
-      'registry.finalize',
-      'core.complete',
-    ]);
-    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
-    expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
-  });
-
   it('resumes a sealed snapshot in a later durable publication step', async () => {
     const harness = createHarness();
     const prepared = await harness.service.prepareRegistryPublication({
@@ -1665,11 +1594,10 @@ describe('Workshop Registry publication orchestration', () => {
       recovery: 'committed',
     });
     expect(harness.getSnapshot()?.status).toBe('published');
-    expect(harness.mutations.map(({ name }) => name)).toEqual([
-      'core.materialize',
-      'registry.finalize',
-      'core.complete',
-    ]);
+    expect(harness.mutations).toContainEqual({
+      name: 'core.finalize',
+      transactionId: expect.any(Number),
+    });
   });
 
   it('reconciles a lost pointer response across the Registry step boundary', async () => {

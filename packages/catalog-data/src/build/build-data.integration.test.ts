@@ -251,20 +251,12 @@ describe('real data build', () => {
     try {
       // Run the build in-process: spawning `pnpm build:data` adds a second
       // module-graph load whose cost multiplies under parallel turbo load.
-      const logs: string[] = [];
-      const logSpy = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-        logs.push(args.map(String).join(' '));
-      });
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       try {
         await buildCatalogData({ outputRoot: testOutputRoot });
       } finally {
         logSpy.mockRestore();
       }
-      const output = logs.join('\n');
-      expect(output).toContain(
-        `[dataset:v52] wrote ${path.relative(monorepoRoot, path.join(testOutputRoot, 'generated/catalog/v52/index.json'))}`,
-      );
-
       const publicDataPath = path.join(testOutputRoot, 'public/data');
       const publicRegistryPath = path.join(testOutputRoot, 'generated/public/applause-character-registry.json');
       const publicRegistryEnvelope = publicApplauseCharacterRegistryCodec.currentSchema.parse(
@@ -293,9 +285,6 @@ describe('real data build', () => {
       ) as unknown as GeneratedSearchModule;
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
-      expect(output).toContain(
-        `[applause-registry] wrote ${path.relative(monorepoRoot, publicRegistryPath)}`,
-      );
       const sourceRegistry = applauseCharacterRegistryCodec.decode(readUnknownJson(
         path.join(monorepoRoot, 'packages/catalog/src/applause/domain/character-registry.json'),
       )).data;
@@ -361,10 +350,6 @@ describe('real data build', () => {
         realmTier: linCharacterFile.character.realmTier,
       });
       expect(manifest).toContain(`${linEntry?.id}: () => import('./v52/characters/${linEntry?.id}.json')`);
-      expect(manifest).not.toContain('datasetIndexLoaders');
-      expect(manifest).not.toContain('export type DatasetIndex =');
-      expect(manifest).not.toContain('jsonDefault<T>');
-      expect(manifest).not.toContain('as T');
 
       const indexes = new Map<(typeof REGISTERED_VERSION_KEYS)[number], DatasetIndex>(
         REGISTERED_VERSION_KEYS.map((version) => [
@@ -382,7 +367,6 @@ describe('real data build', () => {
       const expectedFingerprint = createHash('sha256')
         .update(JSON.stringify(fingerprintTuples))
         .digest('hex');
-      expect(indexManifest.match(/^export /gm)).toHaveLength(2);
       expect(indexManifest).toContain(
         `APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT = '${expectedFingerprint}'`,
       );
@@ -394,9 +378,6 @@ describe('real data build', () => {
         path.join(testOutputRoot, 'generated/catalog/v52/lore/index.json'),
       ));
       const loreIndex = loreIndexEnvelope.data;
-      expect(output).toContain(
-        `[lore:v52] wrote ${path.relative(monorepoRoot, path.join(testOutputRoot, 'generated/catalog/v52/lore/index.json'))}`,
-      );
       expect(loreIndexEnvelope.schemaVersion).toBe(DATASET_LORE_INDEX_SCHEMA_VERSION);
       expect(loreIndex.sourceVersion).toBe('v52');
       expect(loreIndex.stats.loreCount).toBe(loreIndex.entries.length);

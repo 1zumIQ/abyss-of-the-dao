@@ -4,7 +4,6 @@ import {
   type PublishedVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
-  DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
   DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
   createApplauseEmbedActionMessage,
@@ -45,14 +44,32 @@ function decodeHost(value: unknown): ApplauseHostMessage | null {
   return decodeApplauseHostMessage(value, isAllowedVersion);
 }
 
-function legacyMessage<T extends object>(message: T): T & {
-  version: typeof DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION;
-} {
-  return {
-    ...message,
-    version: DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
-  };
-}
+// Fixed flat v2 inputs remain independent of the current message creators.
+const frozenHostGesture = {
+  version: 2,
+  channelId: 'channel-1234567890',
+  ownerId: 'owner-123456',
+  revision: 3,
+  source: 'daoyuan-applause-host',
+  type: 'gesture',
+  payload: {
+    anchor: { height: 40, left: 20, top: 30, width: 120 },
+    intent: {
+      kind: 'pointer-start', clientX: 50, clientY: 60,
+      elapsedMs: 0, pointerId: 1, pointerType: 'mouse',
+    },
+    target: { characterId: 2, label: '为林若悠点赞', version: 'v52' },
+  },
+};
+const frozenEmbedState = {
+  version: 2,
+  channelId: 'channel-1234567890',
+  ownerId: 'owner-123456',
+  revision: 3,
+  source: 'daoyuan-applause-embed',
+  type: 'state',
+  payload: { busy: false, disabled: false, holdState: 'idle' },
+};
 
 describe('applause embed messages', () => {
   it('writes only current envelopes and normalizes all host command variants', () => {
@@ -118,39 +135,30 @@ describe('applause embed messages', () => {
   });
 
   it('reads legacy flat v2 messages and strips additive fields while normalizing', () => {
-    const hostMessage = createApplauseHostGestureMessage(
-      channelId,
-      ownerId,
-      revision,
-      anchor,
-      {
-        kind: 'pointer-start',
-        clientX: 50,
-        clientY: 60,
-        elapsedMs: 0,
-        pointerId: 1,
-        pointerType: 'mouse',
-      },
-      target,
-    );
-    const embedMessage = createApplauseEmbedStateMessage(
-      channelId,
-      ownerId,
-      revision,
-      { busy: false, disabled: false, holdState: 'idle' },
-    );
-
     expect(decodeHost({
-      ...legacyMessage(hostMessage),
+      ...frozenHostGesture,
       futureRootField: true,
-      payload: { ...hostMessage.payload, futurePayloadField: true },
-    })).toEqual(hostMessage);
+      payload: { ...frozenHostGesture.payload, futurePayloadField: true },
+    })).toEqual({
+      channelId, ownerId, revision,
+      source: 'daoyuan-applause-host',
+      type: 'gesture',
+      payload: frozenHostGesture.payload,
+    });
     expect(decodeApplauseEmbedMessage({
-      ...legacyMessage(embedMessage),
+      ...frozenEmbedState,
       futureRootField: true,
-      payload: { ...embedMessage.payload, futurePayloadField: true },
-    })).toEqual(embedMessage);
+      payload: { ...frozenEmbedState.payload, futurePayloadField: true },
+    })).toEqual({
+      channelId, ownerId, revision,
+      source: 'daoyuan-applause-embed',
+      type: 'state',
+      payload: frozenEmbedState.payload,
+    });
 
+    const embedMessage = createApplauseEmbedStateMessage(
+      channelId, ownerId, revision, { busy: false, disabled: false, holdState: 'idle' },
+    );
     const current = encodeApplauseEmbedMessage(embedMessage);
     expect(decodeApplauseEmbedMessage({
       ...current,
@@ -160,48 +168,31 @@ describe('applause embed messages', () => {
   });
 
   it('rejects future envelopes, unknown sources, and malformed message invariants', () => {
-    const hostStart = createApplauseHostGestureMessage(
-      channelId,
-      ownerId,
-      revision,
-      anchor,
-      {
-        kind: 'pointer-start',
-        clientX: 1,
-        clientY: 1,
-        elapsedMs: 0,
-        pointerId: 1,
-        pointerType: 'mouse',
-      },
-      target,
-    );
-    const embedState = createApplauseEmbedStateMessage(channelId, ownerId, revision, {
-      busy: false,
-      disabled: false,
-      holdState: 'idle',
-    });
-
+    expect(decodeHost(frozenEmbedState)).toBeNull();
+    expect(decodeApplauseEmbedMessage(frozenHostGesture)).toBeNull();
     expect(decodeHost({
       schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
-      data: hostStart,
+      data: frozenHostGesture,
     })).toBeNull();
     expect(decodeApplauseEmbedMessage({
       schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
-      data: embedState,
+      data: frozenEmbedState,
     })).toBeNull();
     expect(isApplauseEmbedMessage({
-      ...legacyMessage(createApplauseEmbedReadyMessage(channelId)),
+      version: 2,
+      channelId,
       source: 'evil',
+      type: 'ready',
     })).toBe(false);
     expect(isApplauseHostMessage({
-      ...legacyMessage(hostStart),
+      ...frozenHostGesture,
       payload: {
-        ...hostStart.payload,
-        intent: { ...hostStart.payload.intent, elapsedMs: -1 },
+        ...frozenHostGesture.payload,
+        intent: { ...frozenHostGesture.payload.intent, elapsedMs: -1 },
       },
     }, isAllowedVersion)).toBe(false);
     expect(isApplauseHostMessage({
-      ...legacyMessage(hostStart),
+      ...frozenHostGesture,
       payload: {
         anchor,
         intent: { kind: 'pointer-end', pointerId: 1 },
@@ -209,7 +200,7 @@ describe('applause embed messages', () => {
       },
     }, isAllowedVersion)).toBe(false);
     expect(isApplauseEmbedMessage({
-      ...legacyMessage(embedState),
+      ...frozenEmbedState,
       payload: {
         busy: false,
         disabled: false,

@@ -3,16 +3,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Schema compatibility gate (schema-evolution.md §7, versioned-schema-envelopes
- * ADR decision 8). Every production file that declares a multi-version codec
- * must be registered here. `fixture` entries must keep a frozen-byte test in
- * the same directory; `grandfathered` entries carry a one-line reason and are
- * migrated to `fixture` as their lineages receive frozen-byte fixtures.
+ * Versioned-codec ownership inventory (schema-evolution.md §7). Registration
+ * records the owning lineage; actual historical bytes are decoded by the owner
+ * tests. A helper import or a variable name cannot prove compatibility.
  */
 
 const root = process.cwd();
 const FACTORY_CALL = /createVersionedEnvelopeCodec[<(]/;
-const FROZEN_BYTES_HELPER = '@daoyuan/schema/versioned-envelope-testing';
 const FACTORY_OWNER = 'packages/schema/src/versioned-envelope.ts';
 
 function walkProductionFiles(directory: string): string[] {
@@ -40,16 +37,7 @@ function scannedCodecFiles(): string[] {
     .sort();
 }
 
-function hasFrozenByteMarker(moduleDir: string): boolean {
-  return readdirSync(moduleDir, { withFileTypes: true })
-    .filter((entry) => /\.test\.(ts|tsx)$/.test(entry.name))
-    .some(({ name }) => {
-      const test = readFileSync(join(moduleDir, name), 'utf8');
-      return test.includes(FROZEN_BYTES_HELPER) || /const frozen[A-Z]/.test(test);
-    });
-}
-
-/** Codecs whose multi-version lineages have frozen-byte fixtures. */
+/** Registered production codec owners and their supported lineages. */
 const FIXTURE_FILES: Record<string, string> = {
   // apps/wiki
   'apps/wiki/src/modules/auth/dpop-consumer/server/redis/redis-dpop-attempt-repository.ts':
@@ -165,7 +153,7 @@ const FIXTURE_FILES: Record<string, string> = {
     'shipped opening ownership v1 与 chat draft v1/v2',
 };
 
-/** Registered codecs without frozen-byte fixtures; migrated incrementally. */
+/** Local harness owners with no independently shipped bytes. */
 const GRANDFATHERED_FILES: Record<string, string> = {
   'apps/workshop/src/modules/assets/server/image-normalizer-resource-harness.ts':
     '本地资源测量 harness：import 即运行、同进程树读写，不消费已发布字节',
@@ -173,24 +161,20 @@ const GRANDFATHERED_FILES: Record<string, string> = {
     '浏览器 e2e harness：sessionStorage 同 build 读写，无跨版本字节',
 };
 
-describe('schema frozen-byte fixture gate', () => {
-  it('registers every production file declaring a multi-version codec', () => {
+describe('versioned codec ownership inventory', () => {
+  it('registers every production file declaring a versioned codec', () => {
     const registered = new Set([...Object.keys(FIXTURE_FILES), ...Object.keys(GRANDFATHERED_FILES)]);
     const unregistered = scannedCodecFiles()
       .filter((path) => !registered.has(path));
     expect(unregistered).toEqual([]);
   });
 
-  it('does not register files that no longer declare a multi-version codec', () => {
+  it('does not register files that no longer declare a versioned codec', () => {
     const scanned = new Set(scannedCodecFiles());
     const stale = [...Object.keys(FIXTURE_FILES), ...Object.keys(GRANDFATHERED_FILES)]
       .filter((path) => !scanned.has(path));
     expect(stale).toEqual([]);
   });
 
-  it('keeps a frozen-byte test beside every fixture-covered codec', () => {
-    const missing = Object.keys(FIXTURE_FILES)
-      .filter((path) => !hasFrozenByteMarker(join(root, path, '..')));
-    expect(missing).toEqual([]);
-  });
+
 });

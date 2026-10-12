@@ -8,6 +8,7 @@ import {
   materializeAuthoringDraftFromStorage,
 } from '@/modules/content/server';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -356,8 +357,7 @@ describe('Workshop Authoring Draft slice invariants', () => {
   });
 
   it('enforces address, envelope, and integrity field checks independently', async () => {
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await expect(database.query(`
         insert into workshop_authoring_draft_slices (
           draft_id, draft_revision, kind, item_key, value_envelope,
@@ -393,8 +393,6 @@ describe('Workshop Authoring Draft slice invariants', () => {
       `, [draftId, JSON.stringify(basic.envelope)])).rejects.toThrow(
         'workshop_authoring_draft_slices_value_hash_format',
       );
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
   });
 });

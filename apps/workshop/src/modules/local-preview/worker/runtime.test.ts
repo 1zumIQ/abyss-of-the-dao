@@ -1013,6 +1013,13 @@ function createHarness(options: Readonly<{
       } as WorkshopPreviewWorkerRequest));
       return [...responses];
     },
+    bootstrap(): Promise<WorkshopPreviewWorkerResponse[]> {
+      return this.send({
+        kind: 'bootstrap-registry',
+        descriptorBytes: options.fixture.descriptorBytes,
+        indexBytes: options.fixture.indexBytes,
+      });
+    },
     request(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
@@ -1132,11 +1139,7 @@ async function prepareInstalledPackageUpdate(
     }],
   });
   const harness = createHarness({ fixture, resolverKernel });
-  await harness.send({
-    kind: 'bootstrap-registry',
-    descriptorBytes: fixture.descriptorBytes,
-    indexBytes: fixture.indexBytes,
-  });
+  await harness.bootstrap();
   await harness.send({
     kind: 'import-tavern-snapshot',
     snapshotId,
@@ -1188,11 +1191,7 @@ async function prepareWithdrawnPackageRemoval(
     ledgerPackageIndexes = [0, withdrawnPackageIndex];
   }
   const harness = createHarness({ fixture, resolverKernel });
-  await harness.send({
-    kind: 'bootstrap-registry',
-    descriptorBytes: fixture.descriptorBytes,
-    indexBytes: fixture.indexBytes,
-  });
+  await harness.bootstrap();
   await harness.send({
     kind: 'import-tavern-snapshot',
     snapshotId,
@@ -1257,7 +1256,7 @@ describe('Workshop preview Worker runtime', () => {
   it('rejects direct installation and pinning of a pure preset without creating an installation proposal', async () => {
     const fixture = await createSignedFixture(1, '', false, null, {presetOnly: true});
     const harness = createHarness({fixture});
-    await harness.send({kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes});
+    await harness.bootstrap();
     for (const intent of [{operation: 'add-unlocked'} as const, {operation: 'pin', version} as const]) {
       const responses = await harness.send({kind: 'set-package-intent', packageId, intent});
       expect(responses).toContainEqual(expect.objectContaining({
@@ -1303,11 +1302,7 @@ describe('Workshop preview Worker runtime', () => {
   it('keeps an explicit removal of a never-installed package in the install list', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({
       kind: 'set-package-intent',
       packageId,
@@ -1338,11 +1333,7 @@ describe('Workshop preview Worker runtime', () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();
     const harness = createHarness({ fixture, onFirstCardMerge: firstMerge });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const stagedIntent = await harness.send({
       kind: 'set-package-intent',
       packageId,
@@ -1426,11 +1417,7 @@ describe('Workshop preview Worker runtime', () => {
   it('removes a pinned package that was never installed when its intent is cleared', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
 
     const pinned = await harness.send({
       kind: 'set-package-intent',
@@ -1470,11 +1457,7 @@ describe('Workshop preview Worker runtime', () => {
   it('keeps an installed package and only drops the lock when a pin is cleared', async () => {
     const fixture = await createSignedFixture(1, '', true);
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({
       kind: 'import-card',
       cardBytes: createCardBytes('ALPHA', true),
@@ -1523,11 +1506,7 @@ describe('Workshop preview Worker runtime', () => {
   it('atomically commits a real WASM selection after document hydration', async () => {
     const fixture = await createSignedFixture(1, '', true);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({
       kind: 'import-card',
       cardBytes: createCardBytes('ALPHA', true),
@@ -1835,11 +1814,7 @@ describe('Workshop preview Worker runtime', () => {
   it('does not record an undo frame for a repair that re-solves to the same closure', async () => {
     const fixture = await createSignedFixture(1, '', true);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({
       kind: 'import-card',
       cardBytes: createCardBytes('ALPHA', true),
@@ -1908,11 +1883,7 @@ describe('Workshop preview Worker runtime', () => {
   it('does not record an undo frame for a repair that re-fails identically', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const first = finalState(await harness.send({ kind: 'repair' }));
     expect(first.undoDepth).toBe(1);
 
@@ -1943,11 +1914,7 @@ describe('Workshop preview Worker runtime', () => {
       cancelCurrent,
     });
     const harness = createHarness({ fixture, resolverKernel: slowKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     cancelCurrent.mockClear();
 
     const stalePin = harness.request({
@@ -1992,11 +1959,7 @@ describe('Workshop preview Worker runtime', () => {
         memoryByteLength: () => null,
       },
     });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({
       kind: 'import-card',
       cardBytes: createCardBytes('ALPHA', true),
@@ -2022,11 +1985,7 @@ describe('Workshop preview Worker runtime', () => {
   it('keeps direct removal package-level until ReleaseDocument verification', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const imported = finalState(await harness.send({
       kind: 'import-card',
       cardBytes: createCardBytes(),
@@ -2073,7 +2032,7 @@ describe('Workshop preview Worker runtime', () => {
       })),
     });
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({ kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_reimport_original_injection';
     await harness.send({
       kind: 'import-tavern-snapshot', snapshotId,
@@ -2118,7 +2077,7 @@ describe('Workshop preview Worker runtime', () => {
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel, onFirstCardMerge: () => { throw privateError; } });
     try {
-      await harness.send({ kind: 'bootstrap-registry', descriptorBytes: fixture.descriptorBytes, indexBytes: fixture.indexBytes });
+      await harness.bootstrap();
       const snapshotId = 'snapshot_stage_diagnostic';
       const responses = await harness.send(stage === 'card-import' ? {
         kind: 'import-card', cardBytes: createCardBytes(),
@@ -2147,11 +2106,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_unsupported_package_removal';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2207,11 +2162,7 @@ describe('Workshop preview Worker runtime', () => {
       missingEntryKind: 'regex',
     });
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_unsupported_retained_recovery';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2261,11 +2212,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(2, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_unsupported_mixed_package_change';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2375,11 +2322,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_cancel_package_removal';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2473,11 +2416,7 @@ describe('Workshop preview Worker runtime', () => {
   it('resets every local change in one action', async () => {
     const fixture = await createSignedFixture(2);
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
 
     const first = finalState(await harness.send({
       kind: 'set-package-intent',
@@ -2501,11 +2440,7 @@ describe('Workshop preview Worker runtime', () => {
   it('fails an empty one-step undo without mutating the stable state', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
-    const bootstrapped = finalState(await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    }));
+    const bootstrapped = finalState(await harness.bootstrap());
 
     const rejected = await harness.send({ kind: 'undo' });
 
@@ -2534,11 +2469,7 @@ describe('Workshop preview Worker runtime', () => {
         return expiryCheck >= 3 ? Date.parse(expiresAt) : Date.parse(createdAt);
       },
     });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     for (let packageIndex = 0; packageIndex < 128; packageIndex += 1) {
       await harness.send({
         kind: 'set-package-intent',
@@ -2575,11 +2506,7 @@ describe('Workshop preview Worker runtime', () => {
     const selectionLimit = localPreviewViewModelProfileV1.packageSelections;
     const fixture = await createSignedFixture(selectionLimit + 1);
     const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const initial = finalState(await harness.send({
       kind: 'import-card',
       cardBytes: createCardBytes(),
@@ -2633,11 +2560,7 @@ describe('Workshop preview Worker runtime', () => {
         throw new Error('unavailable');
       },
     });
-    const bootstrap = await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    const bootstrap = await harness.bootstrap();
     expect(bootstrap.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       failure: expect.objectContaining({ code: 'REGISTRY_INVALID' }),
@@ -2767,11 +2690,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_component_membership';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -2849,11 +2768,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_custom_regex';
     const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
       snapshotId,
@@ -3118,11 +3033,7 @@ describe('Workshop preview Worker runtime', () => {
         missingEntryKind,
       });
       const harness = createHarness({ fixture, resolverKernel });
-      await harness.send({
-        kind: 'bootstrap-registry',
-        descriptorBytes: fixture.descriptorBytes,
-        indexBytes: fixture.indexBytes,
-      });
+      await harness.bootstrap();
       const snapshotId = `snapshot_deleted_managed_${missingEntryKind}`;
       await harness.send({
         kind: 'import-tavern-snapshot',
@@ -3193,11 +3104,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_installed_package_body';
     const imported = await harness.send({
       kind: 'import-tavern-snapshot',
@@ -3418,11 +3325,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(2, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_partial_source_evidence';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -3485,11 +3388,7 @@ describe('Workshop preview Worker runtime', () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const harness = createHarness({ fixture, resolverKernel });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     const snapshotId = 'snapshot_unmanaged_package_removal';
     await harness.send({
       kind: 'import-tavern-snapshot',
@@ -3581,11 +3480,7 @@ describe('Workshop preview Worker runtime', () => {
       now: () => observedAt,
       timer: fakeTimer.timer,
     });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
     const incompletePlan = await harness.send({
       kind: 'prepare-release-documents',
@@ -3673,11 +3568,7 @@ describe('Workshop preview Worker runtime', () => {
         }
       },
     });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
 
     expireAfterProgress = true;
@@ -3729,11 +3620,7 @@ describe('Workshop preview Worker runtime', () => {
         return hookCalls === 1 ? firstBarrier : undefined;
       },
     });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
 
     const first = harness.request({
       kind: 'import-card',
@@ -3842,11 +3729,7 @@ describe('Workshop preview Worker runtime', () => {
       now: () => observedAt,
       timer: fakeTimer.timer,
     });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
+    await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
     const planResponses = await harness.send({
       kind: 'prepare-release-documents',

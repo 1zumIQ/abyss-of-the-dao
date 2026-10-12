@@ -34,8 +34,8 @@ describe('MarkdownSection search highlights', () => {
     );
 
     const characterLink = screen.getByRole('link', { name: '林若悠' });
-    expect(characterLink.querySelector('.c-search-highlight')).toHaveTextContent('林若悠');
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+    expect(characterLink.querySelector('mark')).toHaveTextContent('林若悠');
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(['林若悠', '灵石']);
   });
 
@@ -54,8 +54,8 @@ describe('MarkdownSection search highlights', () => {
     );
 
     const loreLink = screen.getByRole('link', { name: '合欢宗' });
-    expect(loreLink.querySelector('.c-search-highlight')).toHaveTextContent('合欢');
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+    expect(loreLink.querySelector('mark')).toHaveTextContent('合欢');
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(['合欢', '灵石']);
   });
 
@@ -72,7 +72,7 @@ describe('MarkdownSection search highlights', () => {
     );
 
     expect(container.querySelector('.c-shared-fragment-highlight')).toHaveTextContent('身份：玉灵宫圣女');
-    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
-      .toEqual(['灵石']);
+    expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
+      .toEqual(['身份：玉灵宫圣女', '灵石']);
   });
 });
