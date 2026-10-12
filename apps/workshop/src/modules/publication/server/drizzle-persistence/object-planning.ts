@@ -59,7 +59,7 @@ import {
 } from './shared';
 
 function metadataFromSource(source: ValidationAssetSourceV1) {
-  return normalizedPrivateImageMetadataSchemaV1.parse({
+  const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
     normalizerVersion: source.normalizerVersion,
     blobId: source.blobId,
     sha256: source.sha256,
@@ -69,6 +69,7 @@ function metadataFromSource(source: ValidationAssetSourceV1) {
     byteLength: source.byteLength,
     blurDataURL: source.blurDataURL,
   });
+  return metadata.success ? metadata.data : null;
 }
 export function sameMetadata(
   expected: NormalizedPrivateImageMetadataV1,
@@ -88,8 +89,8 @@ function currentMetadata(
     byteLength: number;
     blurDataUrl: string;
   }>,
-): NormalizedPrivateImageMetadataV1 {
-  return normalizedPrivateImageMetadataSchemaV1.parse({
+): NormalizedPrivateImageMetadataV1 | null {
+  const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
     normalizerVersion: actual.normalizerVersion,
     blobId: actual.blobId,
     sha256: actual.sha256,
@@ -99,20 +100,7 @@ function currentMetadata(
     byteLength: actual.byteLength,
     blurDataURL: actual.blurDataUrl,
   });
-}
-
-async function resolveAssetSource(
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-  assetId: string,
-  frozen: ValidationAssetSourceV1,
-): Promise<PublicationResolvedAssetSource | null> {
-  return resolveFrozenAssetSource(
-    transaction,
-    packageRecordId,
-    assetId,
-    frozen,
-  );
+  return metadata.success ? metadata.data : null;
 }
 
 type FrozenSubmissionContent = Readonly<{
@@ -148,22 +136,26 @@ async function readFrozenSubmissionContent(
     || submission.version !== publication.version
   ) return null;
 
-  const identity = publicationCanonicalIdentity(submission.contentEnvelope);
-  if (
-    submission.contentHash !== identity.sha256
-    || submission.payloadBytes !== identity.payloadBytes
-  ) return null;
-  const data = submissionContentCodec.decode(submission.contentEnvelope).data;
-  if (
-    data.package.id !== publication.packageId
-    || data.package.version !== publication.version
-  ) return null;
-  return Object.freeze({
-    data,
-    envelope: submission.contentEnvelope,
-    hash: submission.contentHash,
-    payloadBytes: submission.payloadBytes,
-  });
+  try {
+    const identity = publicationCanonicalIdentity(submission.contentEnvelope);
+    if (
+      submission.contentHash !== identity.sha256
+      || submission.payloadBytes !== identity.payloadBytes
+    ) return null;
+    const data = submissionContentCodec.decode(submission.contentEnvelope).data;
+    if (
+      data.package.id !== publication.packageId
+      || data.package.version !== publication.version
+    ) return null;
+    return Object.freeze({
+      data,
+      envelope: submission.contentEnvelope,
+      hash: submission.contentHash,
+      payloadBytes: submission.payloadBytes,
+    });
+  } catch {
+    return null;
+  }
 }
 
 async function resolveFrozenAssetSource(
@@ -173,6 +165,7 @@ async function resolveFrozenAssetSource(
   frozen: ValidationAssetSourceV1,
 ): Promise<PublicationResolvedAssetSource | null> {
   const metadata = metadataFromSource(frozen);
+  if (metadata === null) return null;
   if (frozen.kind === 'draft_private') {
     const [row] = await transaction.select({
       packageRecordId: workshopPrivateImageObjects.packageRecordId,
@@ -198,8 +191,9 @@ async function resolveFrozenAssetSource(
       || row.state !== 'active'
       || row.etag === null
       || row.environment !== frozen.environment
-      || !sameMetadata(metadata, currentMetadata(row))
     ) return null;
+    const current = currentMetadata(row);
+    if (current === null || !sameMetadata(metadata, current)) return null;
     return Object.freeze({
       assetId,
       sourceKind: 'draft_private',
@@ -207,7 +201,7 @@ async function resolveFrozenAssetSource(
       access: 'private',
       pathname: row.pathname as ServerOwnedBlobPathname,
       etag: row.etag,
-      metadata: currentMetadata(row),
+      metadata: current,
     });
   }
 
@@ -264,7 +258,7 @@ async function resolveFrozenAssetSource(
     byteLength: row.byteLength,
     blurDataUrl: row.blurDataUrl,
   });
-  if (!sameMetadata(metadata, current)) return null;
+  if (current === null || !sameMetadata(metadata, current)) return null;
   return Object.freeze({
     assetId,
     sourceKind: 'inherited_release',
@@ -285,42 +279,44 @@ export async function readPlanning(
   if (!exactFence(publication, fence) || !await hasLiveFence(transaction, fence)) {
     return failure('fence_lost');
   }
+  let buildPlan: PublicationPlanningRead['buildPlan'];
+  let approvalCatalog: PublicationPlanningRead['trustedCatalog'];
   try {
-    const buildPlan = decodePlanEnvelope(publication);
-    const submissionContent = await readFrozenSubmissionContent(
-      transaction,
-      publication,
-    );
-    if (!submissionContent) return failure('data_integrity');
-    const approvalCatalog = trustedCatalogSnapshotCodec.decode(
+    buildPlan = decodePlanEnvelope(publication);
+    approvalCatalog = trustedCatalogSnapshotCodec.decode(
       buildPlan.data.approvalCatalog,
     ).data;
-
-    const assetIds = Object.keys(submissionContent.data.assets).sort();
-    const assets: PublicationResolvedAssetSource[] = [];
-    for (const assetId of assetIds) {
-      const asset = submissionContent.data.assets[assetId];
-      if (!asset) return failure('data_integrity');
-      const source = await resolveAssetSource(
-        transaction,
-        publication.packageRecordId,
-        assetId,
-        asset.source,
-      );
-      if (!source || source.metadata.blobId !== asset.blobId) {
-        return failure('data_integrity');
-      }
-      assets.push(source);
-    }
-    return success(Object.freeze({
-      buildPlan,
-      submissionContent,
-      trustedCatalog: approvalCatalog,
-      assets: Object.freeze(assets),
-    }));
   } catch {
     return failure('data_integrity');
   }
+  const submissionContent = await readFrozenSubmissionContent(
+    transaction,
+    publication,
+  );
+  if (!submissionContent) return failure('data_integrity');
+
+  const assetIds = Object.keys(submissionContent.data.assets).sort();
+  const assets: PublicationResolvedAssetSource[] = [];
+  for (const assetId of assetIds) {
+    const asset = submissionContent.data.assets[assetId];
+    if (!asset) return failure('data_integrity');
+    const source = await resolveFrozenAssetSource(
+      transaction,
+      publication.packageRecordId,
+      assetId,
+      asset.source,
+    );
+    if (!source || source.metadata.blobId !== asset.blobId) {
+      return failure('data_integrity');
+    }
+    assets.push(source);
+  }
+  return success(Object.freeze({
+    buildPlan,
+    submissionContent,
+    trustedCatalog: approvalCatalog,
+    assets: Object.freeze(assets),
+  }));
 }
 
 export async function listAssetTasks(
@@ -331,15 +327,10 @@ export async function listAssetTasks(
   const publication = await requireSealedLivePublication(transaction, fence);
   if (!publication.ok) return publication;
   if (objectIds?.length === 0) return success(Object.freeze([]));
-  let submissionContent: FrozenSubmissionContent | null;
-  try {
-    submissionContent = await readFrozenSubmissionContent(
-      transaction,
-      publication.value,
-    );
-  } catch {
-    return failure('data_integrity');
-  }
+  const submissionContent = await readFrozenSubmissionContent(
+    transaction,
+    publication.value,
+  );
   if (!submissionContent) return failure('data_integrity');
   const rows = await transaction.select().from(
     workshopReleasePublicationObjectLineage,
@@ -351,30 +342,29 @@ export async function listAssetTasks(
       ? []
       : [inArray(workshopReleasePublicationObjectLineage.objectId, objectIds)]),
   )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+  let ledgers: readonly PublicationObjectLedger[];
   try {
-    const tasks: PublicationAssetTask[] = [];
-    for (const row of rows) {
-      const ledger = mapObject(row);
-      if (ledger.object.kind !== 'asset') throw new TypeError('Expected asset ledger');
-      const frozen = submissionContent.data.assets[ledger.object.assetId]?.source;
-      if (!frozen) {
-        throw new TypeError('Publication asset source is not frozen');
-      }
-      const source = await resolveFrozenAssetSource(
-        transaction,
-        publication.value.packageRecordId,
-        ledger.object.assetId,
-        frozen,
-      );
-      if (!source || !sameMetadata(source.metadata, ledger.object)) {
-        throw new TypeError('Publication asset source drifted from its sealed ledger');
-      }
-      tasks.push(Object.freeze({ ledger, source }) as PublicationAssetTask);
-    }
-    return success(Object.freeze(tasks));
+    ledgers = rows.map(mapObject);
   } catch {
     return failure('data_integrity');
   }
+  const tasks: PublicationAssetTask[] = [];
+  for (const ledger of ledgers) {
+    if (ledger.object.kind !== 'asset') return failure('data_integrity');
+    const frozen = submissionContent.data.assets[ledger.object.assetId]?.source;
+    if (!frozen) return failure('data_integrity');
+    const source = await resolveFrozenAssetSource(
+      transaction,
+      publication.value.packageRecordId,
+      ledger.object.assetId,
+      frozen,
+    );
+    if (!source || !sameMetadata(source.metadata, ledger.object)) {
+      return failure('data_integrity');
+    }
+    tasks.push(Object.freeze({ ledger, source }) as PublicationAssetTask);
+  }
+  return success(Object.freeze(tasks));
 }
 
 export async function listUnverifiedAssetObjectIds(

@@ -8,6 +8,8 @@ const login = document.querySelector<HTMLButtonElement>('#login')!;
 const consent = document.querySelector<HTMLInputElement>('#consent')!;
 const continuation = document.querySelector<HTMLButtonElement>('#continue')!;
 const cancel = document.querySelector<HTMLButtonElement>('#cancel')!;
+const logout = document.querySelector<HTMLButtonElement>('#logout')!;
+const logoutResult = document.querySelector<HTMLParagraphElement>('#logout-result')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
 
 function render() {
@@ -16,6 +18,7 @@ function render() {
   consent.disabled = pending;
   login.disabled = !consent.checked || pending;
   cancel.hidden = !pending;
+  logout.hidden = snapshot.status !== 'authenticated';
   continuation.hidden = !snapshot.flow.continuation;
   continuation.textContent = snapshot.flow.continuation === 'authorize'
     ? '继续 Discord 登录'
@@ -37,6 +40,14 @@ cancel.addEventListener('click', () => {
   auth.cancelLogin();
   consent.checked = false;
   render();
+});
+logout.addEventListener('click', () => {
+  logoutResult.textContent = '';
+  void auth.logout().then((result) => {
+    logoutResult.textContent = result.kind === 'success'
+      ? '退出成功' : `退出失败：${result.presentation.message}`;
+    render();
+  });
 });
 auth.subscribe(render);
 auth.start();

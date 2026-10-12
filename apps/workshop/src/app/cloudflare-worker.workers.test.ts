@@ -57,7 +57,7 @@ import worker, {
 import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
 import { createWorkshopAccessProxy } from '@/modules/access/server';
-import { publicRegistryReadHeaders } from '@/app/workshop/api/registry/_lib/cache-policy';
+import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
 import { WorkshopValidationWorkflow as ValidationWorkflowClass } from '@/platform/providers/cloudflare/workflows/validation';

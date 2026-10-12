@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -31,8 +31,8 @@ function continuationPage(source: string): ConsumerReleaseReadmePageV1 {
   };
 }
 
-function renderSection(page: ConsumerReleaseReadmePageV1 | null) {
-  return render(
+async function renderSection(page: ConsumerReleaseReadmePageV1 | null) {
+  const view = render(
     <ConsumerReleaseReadmeSection
       page={page}
       pending={false}
@@ -44,11 +44,13 @@ function renderSection(page: ConsumerReleaseReadmePageV1 | null) {
       onPrevious={vi.fn()}
     />,
   );
+  await act(() => vi.dynamicImportSettled());
+  return view;
 }
 
 describe('ConsumerReleaseReadmeSection', () => {
   it('renders the preview as Markdown', async () => {
-    renderSection(null);
+    await renderSection(null);
 
     expect(
       await screen.findByRole('heading', { name: '概览标题' }),
@@ -69,6 +71,7 @@ describe('ConsumerReleaseReadmeSection', () => {
         onPrevious={vi.fn()}
       />,
     );
+    await act(() => vi.dynamicImportSettled());
 
     const continueButton = await screen.findByRole('button', {
       name: '继续查看',
@@ -92,7 +95,7 @@ describe('ConsumerReleaseReadmeSection', () => {
   });
 
   it('keeps rendering Markdown for paged continuations instead of raw source', async () => {
-    renderSection(continuationPage('## 续篇标题\n\n- 后续要点'));
+    await renderSection(continuationPage('## 续篇标题\n\n- 后续要点'));
 
     expect(
       await screen.findByRole('heading', { name: '续篇标题' }),

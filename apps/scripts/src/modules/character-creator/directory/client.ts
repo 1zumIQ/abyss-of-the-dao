@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@/platform/embedded';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
@@ -51,6 +52,11 @@ export function createOpeningDirectoryClient({
   let ready = false;
   let disposed = false;
   let mounted = false;
+  let externalAuthBridge: ExternalAuthHostBridge | undefined;
+  function disposeExternalAuthBridge() {
+    externalAuthBridge?.dispose();
+    externalAuthBridge = undefined;
+  }
   let pending: {
     requestId: string;
     sent: boolean;
@@ -100,11 +106,15 @@ export function createOpeningDirectoryClient({
     return promise;
   }
   function onMessage(event: MessageEvent<unknown>) {
-    if (disposed || event.origin !== workshopOrigin || event.source !== frame.contentWindow) return;
+    if (disposed || !mounted || event.origin !== workshopOrigin || event.source !== frame.contentWindow) return;
     const message = openingDirectoryBridgeMessageSchemaV1.safeParse(event.data);
     if (!message.success) return;
     const data = message.data.data;
     if (data.type === 'ready') {
+      externalAuthBridge ??= createExternalAuthHostBridge({
+        surfaceWindow: frameWindow, frameWindow: frame.contentWindow!, appOrigin: workshopOrigin,
+      });
+      externalAuthBridge?.announce();
       // Auth navigation replaces the bridge document; the next request binds it
       // with a new nonce instead of accepting any earlier response.
       nonce = uuidv4();
@@ -141,13 +151,14 @@ export function createOpeningDirectoryClient({
       container.append(frame);
       mounted = true;
       send();
-      return () => { frame.remove(); mounted = false; };
+      return () => { disposeExternalAuthBridge(); frame.remove(); mounted = false; ready = false; };
     },
     load: () => requestDirectory(),
     refresh: () => {
       if (!pending && (state.status === 'error' || state.status === 'access-required')) {
         ready = false;
         nonce = uuidv4();
+        disposeExternalAuthBridge();
         frame.src = new URL('/workshop/embed/opening-presets', workshopOrigin).href;
       }
       return requestDirectory(true);
@@ -155,6 +166,7 @@ export function createOpeningDirectoryClient({
     dispose() {
       if (disposed) return;
       disposed = true;
+      disposeExternalAuthBridge();
       const request = pending;
       pending = null;
       if (request) { clearTimeout(request.timeout); request.reject(new Error('预设目录读取已关闭。')); }

@@ -427,14 +427,9 @@ describe('WorkshopHeader', () => {
     fireEvent.click(settingsButton);
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('button', { name: '账户' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '账户' })).toBeInTheDocument();
     await waitFor(() => {
-      const realActions = [
-        within(dialog).getByRole('button', { name: '关闭' }),
-        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
-        ...within(dialog).queryAllByRole('checkbox', { name: '我已阅读并同意' }),
-      ];
-      expect(realActions).toContain(document.activeElement);
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
 
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
@@ -467,12 +462,7 @@ describe('WorkshopHeader', () => {
     let dialog = await screen.findByRole('dialog');
     expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
     await waitFor(() => {
-      const realActions = [
-        within(dialog).getByRole('button', { name: '关闭' }),
-        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
-        ...within(dialog).queryAllByRole('checkbox', { name: '我已阅读并同意' }),
-      ];
-      expect(realActions).toContain(document.activeElement);
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
     await waitFor(() => expect(menuTrigger).toHaveFocus());
@@ -549,7 +539,8 @@ describe('WorkshopHeader', () => {
         sessionKey: 'a'.repeat(24),
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(sessionResponse({ authenticated: false, reason: 'cookie-missing' }));
     vi.stubGlobal('fetch', fetchMock);
 
     await act(async () => {

@@ -12,6 +12,9 @@ import {
   installHistoricalWorkshopRuntime,
   readHistoricalWorkshopState,
 } from '../fixtures/workshop-historical-runtime';
+import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
+
+skipUnavailableCloudWebkit('Workshop runtime');
 
 let origin: string;
 let server: ReturnType<typeof createServer>;
@@ -101,6 +104,7 @@ test.beforeAll(async () => {
           __DAOYUAN_WORKSHOP_CHANNEL__: JSON.stringify(variant.channel),
           __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(variant.releaseId),
           __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
+          __DAOYUAN_WORKSHOP_SENTRY_DSN__: 'null',
         },
       });
       const body = result.outputFiles[0]?.text;
@@ -124,6 +128,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  if (!server) return;
   releaseDelayedController?.();
   server?.closeAllConnections();
   await new Promise<void>((resolve, reject) => {

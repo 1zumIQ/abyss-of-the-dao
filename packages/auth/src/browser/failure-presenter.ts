@@ -7,6 +7,7 @@ import type {
 } from './types';
 
 type PresentationContext = Readonly<{
+  operation?: 'logout';
   surface: AuthSurface;
   navigation: AuthNavigation | null;
   session: AuthSessionTransport | null;
@@ -110,6 +111,14 @@ export function presentAuthFailure(
         };
   }
 
+  if (context.operation === 'logout' && failure.reason !== 'storage-unavailable') {
+    return {
+      severity: 'error',
+      message: '未能确认退出，当前登录状态可能仍然有效。请重试。',
+      actions: ['retry-current-stage'],
+    };
+  }
+
   const probePresentation = presentCapabilityProbeFailure(failure);
   if (probePresentation) return probePresentation;
 
@@ -123,7 +132,9 @@ export function presentAuthFailure(
     case 'deadline-exceeded':
       return {
         severity: 'error',
-        message: '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
+        message: failure.stage === 'session-confirmation'
+          ? '确认登录状态超时。请重新登录；若尚未打开 Discord 授权页，无需等待授权结果。'
+          : '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
         actions: ['restart-login'],
       };
     case 'server-unavailable':

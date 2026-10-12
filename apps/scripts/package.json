@@ -31,6 +31,7 @@
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "@sentry/browser": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

@@ -49,19 +49,19 @@ export async function readSealedBuild(
   }
   if (publication.objectPlanSealedAt === null) return success(null);
 
+  const [buildRow] = await transaction.select().from(
+    workshopPublicationBuilds,
+  ).where(eq(
+    workshopPublicationBuilds.releasePublicationId,
+    publication.releasePublicationId,
+  )).for('update');
+  const rows = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(eq(
+    workshopReleasePublicationObjectLineage.releasePublicationId,
+    publication.releasePublicationId,
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
   try {
-    const [buildRow] = await transaction.select().from(
-      workshopPublicationBuilds,
-    ).where(eq(
-      workshopPublicationBuilds.releasePublicationId,
-      publication.releasePublicationId,
-    )).for('update');
-    const rows = await transaction.select().from(
-      workshopReleasePublicationObjectLineage,
-    ).where(eq(
-      workshopReleasePublicationObjectLineage.releasePublicationId,
-      publication.releasePublicationId,
-    )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
     if (!buildRow || rows.length !== publication.objectPlanCount) {
       return failure('data_integrity');
     }
@@ -311,13 +311,13 @@ export async function sealBuild(
   )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
   if (!sealed) return failure('fence_lost');
 
+  const rows = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(eq(
+    workshopReleasePublicationObjectLineage.releasePublicationId,
+    publication.releasePublicationId,
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
   try {
-    const rows = await transaction.select().from(
-      workshopReleasePublicationObjectLineage,
-    ).where(eq(
-      workshopReleasePublicationObjectLineage.releasePublicationId,
-      publication.releasePublicationId,
-    )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
     const result = sealedResult({
       ...publication,
       objectPlanCount: record.objects.length,

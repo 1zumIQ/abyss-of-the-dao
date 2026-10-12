@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,7 +16,9 @@ import {
 } from './publish-script-assets';
 import {
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  createScriptReleaseManifest,
   decodeScriptReleaseManifestJson,
+  serializeScriptReleaseManifest,
 } from './script-release-manifest';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
@@ -93,6 +97,24 @@ function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
   return root;
 }
 
+function makeWorkshopPackageRoot(): string {
+  const root = makePackageRoot();
+  const packageRoot = path.join(root, 'public', 'scripts', 'prod', 'latest');
+  const manifest = createScriptReleaseManifest({
+    ...legacyScriptReleaseManifestV1(),
+    includeApplause: false,
+  });
+  for (const relativePath of Object.values(manifest.files).flat()) {
+    const pathname = path.join(packageRoot, relativePath);
+    if (!fs.existsSync(pathname)) {
+      fs.writeFileSync(pathname, relativePath.endsWith('.json')
+        ? JSON.stringify(legacyTermIndexV2()) : `fixture ${relativePath}`);
+    }
+  }
+  fs.writeFileSync(path.join(packageRoot, 'manifest.json'), serializeScriptReleaseManifest(manifest));
+  return root;
+}
+
 function makePackageRootWithLocalhostTermIndex(channel: 'prod' | 'preview' = 'prod'): string {
   const root = makePackageRoot(channel);
   const packageRoot = path.join(root, 'public', 'scripts', channel, 'latest');
@@ -163,6 +185,50 @@ describe('parsePublishScriptArgs', () => {
 });
 
 describe('publishScriptAssets', () => {
+  it('publishes and verifies the lazy Sentry module with its controllers', async () => {
+    const outputRoot = makeWorkshopPackageRoot();
+    const uploads = new Map<string, Buffer>();
+    const verify = vi.fn(async () => undefined);
+    const name = 'daoyuan-workshop-sentry.js';
+    const sdkPath = path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', name);
+    const sdkBytes = fs.readFileSync(sdkPath);
+    try {
+      await publishScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        getGitStatus: async () => '',
+        uploadObject: async ({ key, bytes }) => { uploads.set(key, bytes); },
+        objectExists: async (key) => uploads.has(key),
+        purgeLatestPrefix: async () => undefined,
+        verifyLatestPackage: verify,
+      });
+      for (const prefix of ['scripts/prod/releases/20260707153022-a1b2c3d', 'scripts/prod/latest']) {
+        expect(uploads.get(`${prefix}/${name}`)).toEqual(sdkBytes);
+        const manifest = decodeScriptReleaseManifestJson(uploads.get(`${prefix}/manifest.json`)!.toString('utf8')).data;
+        expect(manifest.files.workshopSentry).toBe(name);
+      }
+      expect(verify).toHaveBeenCalledWith(expect.objectContaining({
+        files: expect.arrayContaining([expect.objectContaining({ relativePath: name, bytes: sdkBytes })]),
+      }));
+
+      fs.rmSync(sdkPath);
+      const uploadMissing = vi.fn(async () => undefined);
+      await expect(publishScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        getGitStatus: async () => '',
+        uploadObject: uploadMissing,
+      })).rejects.toThrow(name);
+      expect(uploadMissing).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
   it('uploads a complete release package before updating channel latest and purging latest', async () => {
     const outputRoot = makePackageRoot();
     const uploads: Array<{ key: string; cacheControl: string; contentType: string; bytes: string }> = [];

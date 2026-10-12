@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import { z } from 'zod';
+import { drizzle } from 'drizzle-orm/pglite';
 
 import {
   authoringDraftCodec,
@@ -91,6 +92,9 @@ import {
   readExpiredPublicationWorkflowHead,
 } from './expired-workflow-recovery';
 import { createWorkshopPublicationStepService } from './service';
+import { classifyPublicationFailure } from './errors';
+import type { WorkshopDatabase } from '@/platform/database/contract';
+import * as databaseSchema from '@/platform/database/schema';
 
 const ids = {
   profile: '019b1022-8a8e-7a86-96e8-3d458ac38101',
@@ -1158,6 +1162,7 @@ function createStepService(
   privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
   onPrivatePut?: () => void,
   onCryptoResolve?: () => void,
+  runTransaction: typeof inTransaction = inTransaction,
 ) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
@@ -1173,7 +1178,7 @@ function createStepService(
   const generatedIds = [...generatedObjectIds];
   return createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(),
-    runTransaction: inTransaction,
+    runTransaction,
     blobPlatform: createBlobPlatform(privateSource, onPrivatePut),
     crypto: { resolve: () => {
       onCryptoResolve?.();
@@ -1552,6 +1557,147 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop publication runtime', () => {
+  it.each([
+    { operation: 'readPlanning', relation: 'workshop_submission_lineage' },
+    { operation: 'readSealedBuild', relation: 'workshop_publication_builds' },
+    { operation: 'listAssetTasks', relation: 'workshop_submission_lineage' },
+    { operation: 'listAssetTasks', relation: 'workshop_private_image_objects' },
+    { operation: 'readFinalization', relation: 'workshop_submission_lineage' },
+  ] as const)('keeps a failed $operation database read retryable ($relation)', async ({
+    operation,
+    relation,
+  }) => {
+    const facts = await seedPublicationAsset();
+    const services = createStepService(
+      [ids.assetObject, ids.artifactObject, ids.build],
+      { pathname: facts.sourcePathname, bytes: facts.sourceBytes },
+    );
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-read-failure',
+    } as const;
+    await services.registerAndClaimAttempt({
+      releasePublicationId: fence.releasePublicationId,
+      attemptId: fence.attemptId,
+      workflowRunId: fence.workflowRunId,
+    });
+    await services.buildAndPublishArtifact(fence);
+    if (operation === 'readFinalization') await publishPreparedAssets(services, fence);
+
+    // Inject a connection failure at the SQL execution boundary, after earlier
+    // reads have succeeded, without replacing the persistence implementation.
+    const unavailable = new Error('Database connection temporarily unavailable');
+    const unavailableDatabase = drizzle(testDatabase.database, {
+      schema: databaseSchema,
+      logger: { logQuery(query) {
+        if (query.startsWith('select ') && query.includes(`"${relation}"`)) {
+          throw unavailable;
+        }
+      } },
+    }) as unknown as WorkshopDatabase;
+    const error = await unavailableDatabase.transaction(async transaction => (
+      await persistence[operation](transaction, fence)
+    )).catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(Error);
+    expect(classifyPublicationFailure('finalization', error).failure).toMatchObject({
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      retryable: true,
+    });
+    await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+      status: 'running',
+    });
+    await expect(inTransaction(async transaction => await persistence[operation](transaction, fence)))
+      .resolves.toMatchObject({ ok: true });
+  });
+
+  it('rolls back a build seal after failed inventory readback and permits retry', async () => {
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const unavailable = new Error('Database connection temporarily unavailable');
+    let inventoryReads = 0;
+    const unavailableDatabase = drizzle(testDatabase.database, {
+      schema: databaseSchema,
+      logger: { logQuery(query) {
+        if (query.startsWith('select ')
+          && query.includes('"workshop_release_publication_object_lineage"')
+          && ++inventoryReads === 2) {
+          throw unavailable;
+        }
+      } },
+    }) as unknown as WorkshopDatabase;
+    const services = createStepService(
+      [ids.artifactObject, ids.build, ids.artifactObject, ids.build],
+      undefined,
+      undefined,
+      undefined,
+      operation => unavailableDatabase.transaction(operation),
+    );
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-seal-readback-failure',
+    } as const;
+    await services.registerAndClaimAttempt({
+      releasePublicationId: fence.releasePublicationId,
+      attemptId: fence.attemptId,
+      workflowRunId: fence.workflowRunId,
+    });
+    const error = await services.buildAndPublishArtifact(fence).catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(Error);
+    expect(classifyPublicationFailure('artifact_build', error).failure).toMatchObject({
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      retryable: true,
+    });
+    await expect(inTransaction(transaction => persistence.readSealedBuild(transaction, fence)))
+      .resolves.toEqual({ ok: true, value: null });
+    await expect(testDatabase.database.query(`
+      select (select count(*)::int from workshop_publication_builds
+        where release_publication_id = $1) builds,
+        (select count(*)::int from workshop_release_publication_objects
+        where release_publication_id = $1) objects
+    `, [ids.publication])).resolves.toMatchObject({ rows: [{ builds: 0, objects: 0 }] });
+
+    await services.buildAndPublishArtifact(fence);
+    await expect(inTransaction(transaction => persistence.readSealedBuild(transaction, fence)))
+      .resolves.toMatchObject({
+        ok: true,
+        value: { artifact: { status: 'verified' } },
+      });
+  });
+
+  it('continues to reject corrupted frozen Submission content', async () => {
+    const services = createStepService();
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-corrupt-submission',
+    } as const;
+    await services.registerAndClaimAttempt({
+      releasePublicationId: fence.releasePublicationId,
+      attemptId: fence.attemptId,
+      workflowRunId: fence.workflowRunId,
+    });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(
+          submission_candidate_envelope, '{data,summary}', '"Corrupted content"'::jsonb
+        )
+        where validation_run_id = $1
+      `, [ids.validationRun]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(inTransaction(transaction => (
+      createDrizzleWorkshopPublicationPersistence().readPlanning(transaction, fence)
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+  });
+
   it('claims an expired Registry head recovery once without crossing the Publication fence', async () => {
     await seedPackageRelationPublication();
     const workflowRunId = `publication-${ids.initialAttempt}`;

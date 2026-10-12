@@ -1,7 +1,8 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use wasm_bindgen_cli_support::Bindgen;
 
@@ -10,8 +11,7 @@ fn main() -> Result<()> {
         .join("../..")
         .canonicalize()
         .context("resolve resolver workspace")?;
-    let wasm_path =
-        solver_root.join("target/wasm32-unknown-unknown/release/workshop_resolver.wasm");
+    let wasm_path = build_wasm(&solver_root)?;
     let output_path = solver_root.join("../generated/resolver");
 
     if output_path.exists() {
@@ -55,4 +55,68 @@ fn main() -> Result<()> {
     .context("write resolver integrity manifest")?;
 
     Ok(())
+}
+
+/// Normalize source locations before compilation, including panic messages that
+/// survive release stripping. Metadata resolves registry mirrors, custom Cargo
+/// homes and source replacements without guessing their filesystem layout.
+fn build_wasm(solver_root: &Path) -> Result<PathBuf> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let metadata = Command::new(&cargo)
+        .current_dir(solver_root)
+        .args(["metadata", "--locked", "--format-version", "1"])
+        .output()
+        .context("resolve resolver dependency source paths")?;
+    ensure!(
+        metadata.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&metadata.stderr)
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(&metadata.stdout)?;
+    let mut flags = vec![
+        format!("--remap-path-prefix={}=/resolver", solver_root.display()),
+        "--remap-path-prefix=crates/=/resolver/crates/".to_owned(),
+    ];
+    for package in metadata["packages"].as_array().context("Cargo packages")? {
+        if package["source"].is_null() {
+            continue;
+        }
+        let manifest = Path::new(
+            package["manifest_path"]
+                .as_str()
+                .context("Cargo manifest path")?,
+        );
+        let source = manifest
+            .parent()
+            .context("Cargo package source directory")?;
+        let name = package["name"].as_str().context("Cargo package name")?;
+        let version = package["version"]
+            .as_str()
+            .context("Cargo package version")?;
+        flags.push(format!(
+            "--remap-path-prefix={}=/cargo/{name}-{version}",
+            source.display()
+        ));
+    }
+    let target = solver_root.join("target");
+    let status = Command::new(cargo)
+        .current_dir(solver_root)
+        .args([
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+            "-p",
+            "workshop-resolver",
+            "--target-dir",
+        ])
+        .arg(&target)
+        // The committed artifact has one flag set, independent of a developer's
+        // RUSTFLAGS or Cargo config. --target keeps these off host build tools.
+        .env("CARGO_ENCODED_RUSTFLAGS", flags.join("\x1f"))
+        .status()
+        .context("build resolver WASM")?;
+    ensure!(status.success(), "resolver WASM build failed: {status}");
+    Ok(target.join("wasm32-unknown-unknown/release/workshop_resolver.wasm"))
 }

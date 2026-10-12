@@ -416,22 +416,29 @@ export async function readFinalization(
     || !await hasLiveFence(transaction, fence)
   )) return failure('fence_lost');
 
+  let plan: ReturnType<typeof decodePlan>;
   try {
-    const plan = decodePlan(publication);
-    const [[buildRow], [submission], objectRows] = await Promise.all([
-      transaction.select().from(workshopPublicationBuilds).where(eq(
-        workshopPublicationBuilds.releasePublicationId,
-        fence.releasePublicationId,
-      )).for('update'),
-      transaction.select().from(workshopSubmissionLineage).where(eq(
-        workshopSubmissionLineage.submissionId,
-        publication.submissionId,
-      )),
-      transaction.select().from(workshopReleasePublicationObjectLineage).where(eq(
-        workshopReleasePublicationObjectLineage.releasePublicationId,
-        fence.releasePublicationId,
-      )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)),
-    ]);
+    plan = decodePlan(publication);
+  } catch {
+    return failure('data_integrity');
+  }
+  // Transport/query failures belong to the existing infrastructure retry path.
+  // Only failures decoding the returned facts are data-integrity failures.
+  const [[buildRow], [submission], objectRows] = await Promise.all([
+    transaction.select().from(workshopPublicationBuilds).where(eq(
+      workshopPublicationBuilds.releasePublicationId,
+      fence.releasePublicationId,
+    )).for('update'),
+    transaction.select().from(workshopSubmissionLineage).where(eq(
+      workshopSubmissionLineage.submissionId,
+      publication.submissionId,
+    )),
+    transaction.select().from(workshopReleasePublicationObjectLineage).where(eq(
+      workshopReleasePublicationObjectLineage.releasePublicationId,
+      fence.releasePublicationId,
+    )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)),
+  ]);
+  try {
     if (
       !buildRow
       || !submission

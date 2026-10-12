@@ -10,8 +10,13 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+  workshopTavernReportingMessageCodec,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 
+import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,
@@ -29,6 +34,10 @@ import {
   WorkshopTavernClientRuntimeError,
   type WorkshopTavernClientFailureOperation,
 } from './tavern-diagnostics';
+import {
+  readWorkshopErrorReportingPreference,
+  subscribeWorkshopErrorReportingPreference,
+} from '@/platform/observability/client/error-reporting-preference';
 
 export {
   WorkshopTavernBridgeActionError,
@@ -38,6 +47,7 @@ export {
 } from './workshop-preview-errors';
 
 const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
+const TAVERN_INITIAL_OFFER_TIMEOUT_MS = 20_000;
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -195,12 +205,47 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
   let connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectionDeadlinePhase: 'initial-offer' | 'controller-ready' | null = null;
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
   let modalControl: ModalControl | null = null;
   let connectionFailureReported = false;
   let deferredInvalidation: DeferredSessionInvalidation | null = null;
   let consumedApplyTerminal: ConsumedApplyTerminal | null = null;
+  let stopReportingPreferenceSubscription: (() => void) | null = null;
+  let reportingConsentSent: Readonly<{ attemptId: string; enabled: boolean }> | null = null;
+
+  function sendReportingConsent(enabled: boolean): void {
+    const active = connection;
+    if (!active?.ready || parentOrigin === null) return;
+    if (
+      reportingConsentSent?.attemptId === active.attemptId
+      && reportingConsentSent.enabled === enabled
+    ) return;
+    if (!enabled && reportingConsentSent?.attemptId !== active.attemptId) return;
+    try {
+      options.targetWindow.parent.postMessage(
+        workshopTavernReportingMessageCodec.encode({
+          source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+          type: 'consent',
+          connectionActionId: active.attemptId,
+          channelId: active.channelId,
+          sessionNonce: active.sessionNonce,
+          enabled,
+        }),
+        parentOrigin === 'null' ? '*' : parentOrigin,
+      );
+      reportingConsentSent = { attemptId: active.attemptId, enabled };
+    } catch {
+      // Optional reporting must not break the Tavern business connection.
+    }
+  }
+
+  function synchronizeReportingConsent(): void {
+    const available = process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED === 'true'
+      && readWorkshopBrowserSentryDsn('true', process.env.NEXT_PUBLIC_SENTRY_DSN) !== null;
+    sendReportingConsent(available && readWorkshopErrorReportingPreference().enabled);
+  }
 
   function publish(next: WorkshopTavernBridgeState): void {
     if (
@@ -286,6 +331,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function cancelConnectionDeadline(): void {
+    connectionDeadlinePhase = null;
     if (connectionTimer === null) return;
     clearTimer(connectionTimer);
     connectionTimer = null;
@@ -294,11 +340,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function discardAttempt(): void {
     connection?.port.close();
     connection = null;
+    reportingConsentSent = null;
   }
 
   function closeConnection(
     next: WorkshopTavernBridgeState = UNAVAILABLE_STATE,
   ): void {
+    sendReportingConsent(false);
     cancelConnectionDeadline();
     rejectPending();
     discardAttempt();
@@ -487,17 +535,23 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
   }
 
-  function startConnectionDeadline(): void {
+  function startConnectionDeadline(
+    phase: 'initial-offer' | 'controller-ready' = 'controller-ready',
+  ): void {
     cancelConnectionDeadline();
+    connectionDeadlinePhase = phase;
     connectionTimer = setTimer(() => {
       connectionTimer = null;
+      connectionDeadlinePhase = null;
       if (state.status === 'connecting') {
         failConnection(
           'connection_deadline',
           new WorkshopTavernClientRuntimeError('connection-timeout'),
         );
       }
-    }, TAVERN_CONNECTION_TIMEOUT_MS);
+    }, phase === 'initial-offer'
+      ? TAVERN_INITIAL_OFFER_TIMEOUT_MS
+      : TAVERN_CONNECTION_TIMEOUT_MS);
   }
 
   function invalidateUnknownApply(actionId: string): void {
@@ -574,6 +628,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         generation: message.generation,
         dismissible,
       });
+      synchronizeReportingConsent();
       return;
     }
     if (!active.ready || state.status !== 'ready') {
@@ -818,6 +873,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     parentOrigin ??= event.origin;
+    if (connectionDeadlinePhase === 'initial-offer') {
+      // The host sends its first offer after document load. A bridge listener
+      // can start earlier while images or other resources still delay load.
+      // Only the first trusted offer starts the bounded controller-ready window;
+      // replacement offers must not renew it.
+      startConnectionDeadline();
+    }
     discardAttempt();
     const port = event.ports[0];
     const attempt: Connection = {
@@ -878,9 +940,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function onPageHide(): void {
-    parentOrigin = null;
     modalControl = null;
     closeConnection(UNAVAILABLE_STATE);
+    parentOrigin = null;
   }
 
   function requestModalDismissal(): boolean {
@@ -931,11 +993,14 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
         options.targetWindow.addEventListener('keydown', receiveKeyDown);
         options.targetWindow.addEventListener('pagehide', onPageHide);
+        stopReportingPreferenceSubscription = subscribeWorkshopErrorReportingPreference(
+          synchronizeReportingConsent,
+        );
         if (options.targetWindow.parent === options.targetWindow) {
           publish(UNAVAILABLE_STATE);
         } else {
           publish(CONNECTING_STATE);
-          startConnectionDeadline();
+          startConnectionDeadline('initial-offer');
         }
       }
       let connected = true;
@@ -944,6 +1009,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         connected = false;
         leases -= 1;
         if (leases === 0) {
+          stopReportingPreferenceSubscription?.();
+          stopReportingPreferenceSubscription = null;
           options.targetWindow.removeEventListener('message', receiveWindowMessage);
           options.targetWindow.removeEventListener(
             'messageerror',

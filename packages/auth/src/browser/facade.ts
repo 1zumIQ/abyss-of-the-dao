@@ -24,7 +24,6 @@ import {
 import { presentAuthFailure, presentUserCancelled } from './failure-presenter';
 import { selectAuthPlan } from './policy';
 import type {
-  AuthHttpResult,
   AuthDpopPersistentCredential,
   AuthDpopPersistentState,
   AuthDpopKeyHandle,
@@ -75,6 +74,8 @@ type SessionLoadOptions = Readonly<{
 type PrimarySessionAdoption = Readonly<{
   fallbackSynchronized: boolean;
   sessionReady: boolean;
+  session?: AuthenticatedSession;
+  failure?: AuthAdapterFailure;
 }>;
 
 type FlowMeta = Readonly<{
@@ -253,20 +254,20 @@ function validFutureDeadline(
     : null;
 }
 
-function exactDpopStartUrl(
+function exactAuthAttemptStartUrl(
   value: string,
   origin: string,
-  attemptId: string,
+  parameters: Readonly<Record<string, string>>,
 ): boolean {
   try {
     const url = new URL(value);
+    const entries = Object.entries(parameters);
     return url.origin === origin
       && url.username === ''
       && url.password === ''
       && url.pathname === '/api/auth/discord/start'
-      && url.searchParams.size === 2
-      && url.searchParams.get('mode') === 'dpop'
-      && url.searchParams.get('attemptId') === attemptId
+      && url.searchParams.size === entries.length
+      && entries.every(([key, expected]) => url.searchParams.get(key) === expected)
       && url.hash === '';
   } catch {
     return false;
@@ -690,7 +691,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       return;
     }
     const consumerPolicyId = options.consumerPolicyId ?? null;
-    if (this.#isTopLevelSurface(surface) || (!bridge && !consumerPolicyId)) {
+    if (this.#isTopLevelSurface(surface) || (
+      !bridge && !consumerPolicyId && surface !== 'workshop-tavern-iframe'
+    )) {
       this.#startCookieNavigation(flow, meta);
       return;
     }
@@ -703,14 +706,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     flow.setDeadline(this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS, {
       kind: 'retryable', stage: 'navigation', reason: 'deadline-exceeded',
     });
-    // Request on the login gesture. A granted WebKit gesture must navigate in
-    // the native fulfillment callback, before any session/probe network work.
+    // Request on the login gesture. Wiki must navigate inside a granted WebKit
+    // fulfillment callback; Workshop prepares a bound GET for a fresh click.
     void this.#ports.storageAccess.request((storage) => {
       if (!flow.isActive()) return;
-      if (storage.granted) {
+      if (storage.granted && surface !== 'workshop-tavern-iframe') {
         this.#startCookieNavigation(flow, meta, storage);
       } else {
-        void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null);
+        void this.#runLoginPreflight(flow, attempt, meta, consumerPolicyId, null, storage.granted);
       }
     }).catch(() => {
       if (flow.isActive()) flow.fail({
@@ -829,69 +832,71 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   async logout(): Promise<BrowserAuthLogoutResult> {
     this.#invalidateConsumerRequirement();
     this.#coordinator.cancel('replaced');
+    this.#invalidateSessionRequest();
+    const generation = this.#sessionRequestGeneration;
     const rejectedGeneration = this.#persistentDpopState?.generation;
     this.#dropDpopMemory();
     this.#logoutController?.abort(new DOMException('Logout replaced', 'AbortError'));
     const controller = new AbortController();
     this.#logoutController = controller;
-    let outcome: AuthHttpResult<undefined>;
+    const isCurrent = () => !controller.signal.aborted
+      && this.#logoutController === controller
+      && generation === this.#sessionRequestGeneration;
+    const failed = (failure: AuthAdapterFailure): BrowserAuthLogoutResult => ({
+      kind: 'failure',
+      failure,
+      presentation: presentAuthFailure(failure, {
+        ...this.#presentationContext(), operation: 'logout',
+      }),
+    });
+    const superseded = (): BrowserAuthLogoutResult => failed({
+      kind: 'terminal', stage: 'session-confirmation', reason: 'session-superseded',
+    });
     let broadcasted = false;
-    if (this.#ports.dpopStorage.isSupported()) {
-      const cleared = await this.#ports.dpopStorage.clear();
-      if (cleared.kind === 'failure') {
-        if (rejectedGeneration) {
-          this.#rejectPersistentDpopGeneration(rejectedGeneration);
-        }
-        const failure = this.#storageFailure();
-        return {
-          kind: 'failure',
-          failure,
-          presentation: presentAuthFailure(failure, this.#presentationContext()),
-        };
-      }
-      this.#adoptPersistentDpopState(cleared.state);
-      if (cleared.kind === 'committed') {
-        this.#ports.sessionBroadcast.broadcast();
-        broadcasted = true;
-      }
-    }
     try {
-      outcome = await this.#ports.http.logout(controller.signal);
-    } catch (error) {
-      if (controller.signal.aborted || isAbortError(error)) {
-        const failure = unexpectedFailure('credential-establishment');
-        return {
-          kind: 'failure',
-          failure,
-          presentation: presentAuthFailure(failure, this.#presentationContext()),
-        };
+      if (this.#ports.dpopStorage.isSupported()) {
+        const cleared = await this.#ports.dpopStorage.clear();
+        if (!isCurrent()) return superseded();
+        if (cleared.kind === 'failure') {
+          if (rejectedGeneration) this.#rejectPersistentDpopGeneration(rejectedGeneration);
+          return failed(this.#storageFailure());
+        }
+        this.#adoptPersistentDpopState(cleared.state);
+        if (cleared.kind === 'committed') {
+          this.#ports.sessionBroadcast.broadcast();
+          broadcasted = true;
+        }
       }
-      const failure = unexpectedFailure('credential-establishment');
-      return {
-        kind: 'failure',
-        failure,
-        presentation: presentAuthFailure(failure, this.#presentationContext()),
-      };
+      const outcome = await this.#ports.http.logout(controller.signal);
+      if (!isCurrent()) return superseded();
+      if (outcome.kind === 'failure') return failed(outcome.failure);
+
+      // A successful response cannot prove that the browser accepted Cookie
+      // deletion. Read the server again without joining an older session request.
+      const confirmation = await this.#ports.http.readSession(controller.signal);
+      if (!isCurrent()) return superseded();
+      if (confirmation.kind === 'failure') return failed(confirmation.failure);
+      // Persistent credentials were already cleared above; commit the confirmed
+      // Cookie state synchronously so a newer login cannot be overwritten.
+      this.#invalidateSessionRequest();
+      this.#commitSession(confirmation.value);
+      if (confirmation.value.authenticated) {
+        return failed(unexpectedFailure('session-confirmation'));
+      }
+      if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
+      return { kind: 'success' };
+    } catch {
+      return isCurrent() ? failed(unexpectedFailure('session-confirmation')) : superseded();
     } finally {
       if (this.#logoutController === controller) this.#logoutController = undefined;
     }
-    if (outcome.kind === 'failure') {
-      return {
-        kind: 'failure',
-        failure: outcome.failure,
-        presentation: presentAuthFailure(outcome.failure, this.#presentationContext()),
-      };
-    }
-    this.#invalidateSessionRequest();
-    void this.#applySession({ authenticated: false, reason: 'unknown' });
-    if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
-    return { kind: 'success' };
   }
 
   #beginFlow(
     meta: FlowMeta,
     phase: Exclude<AuthFlowPhase, 'idle' | 'failed' | 'cancelled'>,
   ): AuthFlowHandle<BrowserAuthLoginResult> {
+    this.#logoutController?.abort(new DOMException('Login replaced logout', 'AbortError'));
     const flow = this.#coordinator.begin(phase);
     this.#flowMeta.set(flow.generation, meta);
     return flow;
@@ -977,6 +982,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     initialMeta: FlowMeta,
     consumerPolicyId: ConsumerPolicyId | null,
     bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
+    storageAccessGranted = false,
   ): Promise<void> {
     try {
       flow.setDeadline(this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS, {
@@ -988,10 +994,23 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
       if (!flow.isActive()) return;
       if (existingSession.kind === 'authenticated') {
+        let session = existingSession.session;
+        if (initialMeta.surface === 'workshop-tavern-iframe' && !bridge && storageAccessGranted) {
+          const adoption = await this.#adoptPrimarySession({
+            requireFreshResponse: true,
+            signal: flow.signal,
+          });
+          if (!flow.isActive()) return;
+          if (!adoption.sessionReady || !adoption.session) {
+            flow.fail(adoption.failure ?? unexpectedFailure('session-confirmation'));
+            return;
+          }
+          session = adoption.session;
+        }
         flow.complete({
           kind: 'authenticated',
           intent: initialMeta.intent,
-          session: existingSession.session,
+          session,
           context: {
             kind: 'cookie-session',
             transport: this.#isEmbeddedSurface() ? 'embed-cookie' : 'primary-cookie',
@@ -1037,7 +1056,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           return;
         }
         const meta = { ...initialMeta, plan: decision.plan };
-        if (bridge) {
+        if (bridge || initialMeta.surface === 'workshop-tavern-iframe') {
           this.#continueExternalCookieLogin(flow, attempt, meta, bridge);
         } else {
           flow.setDeadline(this.#ports.clock.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS, {
@@ -1125,10 +1144,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (
         deadline === null
         || !sameBoundDpopAttempt(created.attempt, binding)
-        || !exactDpopStartUrl(
+        || !exactAuthAttemptStartUrl(
           created.startUrl,
           this.#ports.navigation.currentOrigin(),
-          binding.attemptId,
+          { mode: 'dpop', attemptId: binding.attemptId },
         )
       ) {
         flow.fail({
@@ -1147,7 +1166,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         ? this.#ports.externalBrowser.open(bridge, created.startUrl)
         : await this.#waitForLoginGesture(
             attempt,
-            () => this.#ports.navigation.submitDpopLogin(created.startUrl),
+            () => this.#ports.navigation.submitAuthAttempt(created.startUrl),
           );
       if (!flow.isActive()) return;
       if (!navigated) {
@@ -1313,7 +1332,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     meta: FlowMeta,
     bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
-    if (!bridge || meta.plan.navigation !== 'external-browser') {
+    if (meta.plan.navigation !== (bridge ? 'external-browser' : 'popup')) {
       flow.fail({
         kind: 'terminal',
         stage: 'navigation',
@@ -1508,7 +1527,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     flow: AuthFlowHandle<BrowserAuthLoginResult>,
     attempt: RelayAttempt,
     meta: FlowMeta,
-    bridge: NonNullable<ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>>,
+    bridge: ReturnType<BrowserAuthPorts['externalBrowser']['currentCapability']>,
   ): void {
     void (async () => {
       try {
@@ -1524,11 +1543,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
         const created = createdResult.value;
         const now = this.#ports.clock.now();
-        const deadline = Date.parse(created.expiresAt);
+        const deadline = validFutureDeadline(created.expiresAt, now);
         if (
-          !Number.isFinite(deadline)
-          || deadline <= now
-          || deadline > now + EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS
+          deadline === null
+          || !exactAuthAttemptStartUrl(
+            created.startUrl,
+            this.#ports.navigation.currentOrigin(),
+            { surface: 'embed', mode: 'external', returnTo: meta.returnTo, attemptId: created.attemptId },
+          )
         ) {
           flow.fail({
             kind: 'terminal',
@@ -1542,7 +1564,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           stage: 'result-poll',
           reason: 'deadline-exceeded',
         });
-        if (!this.#ports.externalBrowser.open(bridge, created.startUrl)) {
+        const navigated = bridge
+          ? this.#ports.externalBrowser.open(bridge, created.startUrl)
+          : await this.#waitForLoginGesture(
+              attempt,
+              () => this.#ports.navigation.submitAuthAttempt(created.startUrl),
+            );
+        if (!flow.isActive()) return;
+        if (!navigated) {
           flow.fail({
             kind: 'terminal',
             stage: 'navigation',
@@ -1553,7 +1582,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         this.#setFlow({
           generation: flow.generation,
           phase: 'waiting-result',
-          notice: '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
+          notice: bridge
+            ? '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。'
+            : '请在打开的页面完成 Discord 授权，返回后会自动继续。',
         });
 
         let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
@@ -1839,35 +1870,64 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       // pending. Confirm only after that write completes, then read/sync anew.
       return options.requireFreshResponse
         ? this.#primarySessionAdoption.then(() => this.#adoptPrimarySession({
+            requireFreshResponse: true,
             signal: options.signal,
           }))
         : this.#primarySessionAdoption;
     }
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    options.signal?.addEventListener('abort', abort, { once: true });
     this.#primarySessionAdoptionController = controller;
     const adoption = (async (): Promise<PrimarySessionAdoption> => {
       try {
         const visibleSession = await this.#ports.http.readSession(controller.signal);
-        if (
-          options.signal?.aborted
-          || visibleSession.kind !== 'success'
-          || !visibleSession.value.authenticated
-        ) {
+        if (controller.signal.aborted) {
           return { fallbackSynchronized: false, sessionReady: false };
         }
+        if (visibleSession.kind === 'failure') return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: visibleSession.failure,
+        };
+        if (!visibleSession.value.authenticated) return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: sessionFailure({ kind: 'unauthenticated', reason: visibleSession.value.reason }),
+        };
         const synchronized = await this.#ports.http.synchronizeEmbedFallback(
           controller.signal,
         );
-        if (options.signal?.aborted) return { fallbackSynchronized: false, sessionReady: false };
-        const session = await this.#reloadSession({ signal: controller.signal });
+        if (controller.signal.aborted) return { fallbackSynchronized: false, sessionReady: false };
+        if (synchronized.kind === 'failure') return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: synchronized.failure,
+        };
+        const session = await this.#reloadSession({
+          signal: controller.signal,
+          requireFreshResponse: true,
+        });
+        if (controller.signal.aborted) return { fallbackSynchronized: true, sessionReady: false };
+        if (session.kind !== 'authenticated') return {
+          fallbackSynchronized: true,
+          sessionReady: false,
+          failure: sessionFailure(session),
+        };
         return {
-          fallbackSynchronized: synchronized.kind === 'success',
-          sessionReady: synchronized.kind === 'success' && session.kind === 'authenticated',
+          fallbackSynchronized: true,
+          sessionReady: true,
+          session: session.session,
         };
       } catch {
-        return { fallbackSynchronized: false, sessionReady: false };
+        return {
+          fallbackSynchronized: false,
+          sessionReady: false,
+          failure: unexpectedFailure('session-confirmation'),
+        };
       }
     })().finally(() => {
+      options.signal?.removeEventListener('abort', abort);
       if (this.#primarySessionAdoption === adoption) {
         this.#primarySessionAdoption = undefined;
         this.#primarySessionAdoptionController = undefined;
@@ -1945,10 +2005,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         return result;
       }
       if (result.value.authenticated) {
-        await this.#applySession(result.value);
+        if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
         return { kind: 'authenticated', session: result.value };
       }
-      await this.#applySession(result.value);
+      if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
       return { kind: 'unauthenticated', reason: result.value.reason };
     }).catch((error: unknown): SessionLoadOutcome => {
       if (!signal?.aborted && !isAbortError(error)) throw error;
@@ -1975,13 +2035,18 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#loadPromise = undefined;
   }
 
-  async #applySession(response: AuthSessionResponse): Promise<void> {
+  async #applySession(
+    response: AuthSessionResponse,
+    generation = this.#sessionRequestGeneration,
+  ): Promise<boolean> {
     if (response.authenticated) {
       const persistent = await this.#refreshPersistentDpopState();
+      if (generation !== this.#sessionRequestGeneration) return false;
       if ('kind' in persistent) {
         this.#dropDpopMemory();
       } else if (persistent.credential) {
         const cleared = await this.#ports.dpopStorage.clear(persistent.generation);
+        if (generation !== this.#sessionRequestGeneration) return false;
         if (cleared.kind === 'failure') {
           this.#rejectPersistentDpopGeneration(persistent.generation);
         } else {
@@ -1992,6 +2057,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
       }
     }
+    if (generation !== this.#sessionRequestGeneration) return false;
+    this.#commitSession(response);
+    return true;
+  }
+
+  #commitSession(response: AuthSessionResponse): void {
     this.#session = response.authenticated ? response : undefined;
     if (response.authenticated) this.#consumerCredentials.clear();
     this.#snapshot = {
@@ -2135,6 +2206,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     if (this.#persistentDpopRead) return this.#persistentDpopRead;
     const request = this.#ports.dpopStorage.read().then((result) => {
       if (result.kind === 'failure') return this.#storageFailure();
+      // Logout can discard this read while its IndexedDB transaction finishes.
+      // Only the current read may publish credentials back into shared state.
+      if (this.#persistentDpopRead !== request) {
+        return this.#persistentDpopState ?? this.#storageFailure();
+      }
       return this.#adoptPersistentDpopState(result.state);
     }).catch(() => this.#storageFailure()).finally(() => {
       if (this.#persistentDpopRead === request) this.#persistentDpopRead = undefined;

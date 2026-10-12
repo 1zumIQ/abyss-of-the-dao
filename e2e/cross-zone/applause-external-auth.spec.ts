@@ -24,7 +24,11 @@ import {
 import { build } from 'esbuild';
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import path from 'node:path';
+import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
 
+skipUnavailableCloudWebkit('DPoP');
+
+const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '../..');
 const BUNDLE_PATH = '/__e2e__/daoyuan-applause-external-auth.js';
 const TERM_BUNDLE_PATH = '/__e2e__/daoyuan-term-external-auth.js';
 const DPOP_FIXTURE_PATH = '/__e2e__/daoyuan-dpop-browser-acceptance.js';
@@ -498,18 +502,18 @@ for (const scenario of ['wiki', 'workshop'] as const) {
 
 function buildWidgetBundle(entryPoint: string): Promise<string> {
   return buildBrowserBundle(
-    path.join(process.cwd(), 'apps/scripts/src/entrypoints', entryPoint),
+    path.join(REPOSITORY_ROOT, 'apps/scripts/src/entrypoints', entryPoint),
     entryPoint,
   );
 }
 
 function buildE2eBundle(entryPoint: string): Promise<string> {
-  return buildBrowserBundle(path.join(process.cwd(), entryPoint), entryPoint);
+  return buildBrowserBundle(path.join(REPOSITORY_ROOT, entryPoint), entryPoint);
 }
 
 async function buildBrowserBundle(entryPoint: string, label: string): Promise<string> {
   const result = await build({
-    absWorkingDir: process.cwd(),
+    absWorkingDir: REPOSITORY_ROOT,
     bundle: true,
     entryPoints: [entryPoint],
     format: 'esm',

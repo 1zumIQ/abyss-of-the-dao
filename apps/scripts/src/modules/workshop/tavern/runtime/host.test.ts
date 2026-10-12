@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
 
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
+import { getHostThemeObserver } from '@/modules/catalog/embed';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -13,6 +15,10 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+  workshopTavernReportingMessageCodec,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 
 import {
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
@@ -27,7 +33,34 @@ import {
 } from './content';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from './entry-index-state';
 import { installWorkshopTavernHost } from './host';
+import * as sentryReporter from './sentry-reporter';
+import { reportWorkshopTavernFailure } from './console-diagnostics';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
+import { sentSentryEvent, type SentryDelivery } from './__fixtures__/sentry-delivery';
+
+const sentryDelivery = vi.hoisted(() => ({ envelopes: [], client: null } as SentryDelivery));
+
+vi.mock('./daoyuan-workshop-sentry.js', async () => {
+  const { createSentrySdkFixture } = await import('./__fixtures__/sentry-delivery');
+  return createSentrySdkFixture(sentryDelivery);
+});
+
+const reportingDsn = 'https://browser@example.ingest.sentry.io/2';
+
+function reportObservedFailure(message: string): void {
+  reportWorkshopTavernFailure('message handling', new Error(message));
+}
+
+function sentErrorMessages(): string[] {
+  return sentryDelivery.envelopes.flatMap(envelope => (
+    sentSentryEvent(envelope).exception?.values?.map(({ value }) => value ?? '') ?? []
+  ));
+}
+
+async function flushSentryDelivery(): Promise<void> {
+  await vi.dynamicImportSettled();
+  await sentryDelivery.client?.flush(1_000);
+}
 
 const modalId = 'daoyuan-workshop-modal';
 
@@ -427,13 +460,17 @@ async function connectTerminalReplay(
   return { childPort, offer };
 }
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
+  sentryReporter.configureWorkshopTavernSentryReporter(null);
+  await sentryDelivery.client?.close(1_000);
+  sentryDelivery.envelopes = [];
+  sentryDelivery.client = null;
   document.getElementById(modalId)?.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
   document.documentElement.removeAttribute('data-theme');
@@ -452,11 +489,105 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern parent host', () => {
+  it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+      api.open();
+      const { frameWindow, offer } = await connectOpenModal();
+      const message = workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: offer.actionId,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        enabled: true,
+      });
+      window.dispatchEvent(new MessageEvent('message', {
+        data: message,
+        origin: window.location.origin,
+        source: window,
+      }));
+      window.dispatchEvent(new MessageEvent('message', {
+        data: message,
+        origin: 'https://foreign.example',
+        source: frameWindow,
+      }));
+      dispatchFrameMessage(frameWindow, {
+        ...message,
+        schemaVersion: 2,
+      });
+      for (const mismatchedIdentity of [
+        { connectionActionId: 'connect_stale_12345678' },
+        { channelId: 'channel_stale_12345678' },
+        { sessionNonce: 'session_stale_12345678' },
+      ]) {
+        dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+          ...message.data,
+          ...mismatchedIdentity,
+        }));
+      }
+      reportObservedFailure('untrusted consent');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual([]);
+
+      dispatchFrameMessage(frameWindow, message);
+      reportObservedFailure('current connection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['current connection']));
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        ...message.data,
+        enabled: false,
+      }));
+      reportObservedFailure('explicitly revoked');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection']);
+      dispatchFrameMessage(frameWindow, message);
+      window.dispatchEvent(new Event('pagehide'));
+      reportObservedFailure('hidden page');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection']);
+
+      api.close();
+      api.open();
+      const next = await connectOpenModal();
+      dispatchFrameMessage(frameWindow, message);
+      dispatchFrameMessage(next.frameWindow, message);
+      reportObservedFailure('stale connection');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection']);
+      dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: next.offer.actionId,
+        channelId: next.offer.channelId,
+        sessionNonce: next.offer.sessionNonce,
+        enabled: true,
+      }));
+      reportObservedFailure('new connection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+        'current connection', 'new connection',
+      ]));
+      api.uninstall();
+      window.dispatchEvent(new Event('pagehide'));
+      dispatchFrameMessage(next.frameWindow, message);
+      reportObservedFailure('uninstalled host');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['current connection', 'new connection']);
+    } finally {
+      consoleError.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('inherits the host theme for the modal, frame URL, and live session', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
       document.documentElement.dataset.theme = 'light';
+      await vi.waitFor(() => expect(getHostThemeObserver(document).getTheme()).toBe('light'));
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
 
@@ -2419,6 +2550,83 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it('resumes reporting only after a fresh connection on same-release reinjection', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+      api.open();
+      const { frameWindow, offer } = await connectOpenModal();
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: offer.actionId,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        enabled: true,
+      }));
+      reportObservedFailure('before reinjection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before reinjection']));
+
+      installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+      reportObservedFailure('during reconnection');
+      await flushSentryDelivery();
+      expect(sentErrorMessages()).toEqual(['before reinjection']);
+      screen.getByRole('button', { name: '重新加载' }).click();
+      const next = await connectOpenModal();
+      dispatchFrameMessage(next.frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: next.offer.actionId,
+        channelId: next.offer.channelId,
+        sessionNonce: next.offer.sessionNonce,
+        enabled: true,
+      }));
+      reportObservedFailure('after reconnection');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+        'before reinjection', 'after reconnection',
+      ]));
+    } finally {
+      consoleError.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('does not revoke active consent when a mismatched install is rejected', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'), window, null, reportingDsn);
+      api.open();
+      const { frameWindow, offer } = await connectOpenModal();
+      dispatchFrameMessage(frameWindow, workshopTavernReportingMessageCodec.encode({
+        source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
+        type: 'consent',
+        connectionActionId: offer.actionId,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        enabled: true,
+      }));
+      reportObservedFailure('before rejected install');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual(['before rejected install']));
+
+      expect(() => installWorkshopTavernHost(registration('release-2'), window, null, null))
+        .toThrow(expect.objectContaining({ reason: 'different-release' }));
+      reportObservedFailure('after rejected install');
+      await vi.waitFor(() => expect(sentErrorMessages()).toEqual([
+        'before rejected install', 'after rejected install',
+      ]));
+      expect(screen.getByRole('dialog')).toBeInstanceOf(HTMLElement);
+    } finally {
+      consoleError.mockRestore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('cleans the connected character-change listener on hot reload', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
@@ -2512,4 +2720,5 @@ describe('Workshop Tavern parent host', () => {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });
+
 });

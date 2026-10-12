@@ -309,6 +309,9 @@ describe('DraftEditorProvider section subscriptions', () => {
       </DraftEditorProvider>,
     );
 
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     await waitFor(() => {
       expect(activeTools.has('daoyuan.workshop.submit_draft')).toBe(true);
       expect(activeTools.has('daoyuan.workshop.manage_entries')).toBe(true);

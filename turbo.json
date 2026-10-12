@@ -2,6 +2,19 @@
   "$schema": "https://turborepo.com/schema.json",
   "cacheMaxAge": "7d",
   "cacheMaxSize": "10GB",
+  "globalPassThroughEnv": [
+    "ALL_PROXY",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NODE_EXTRA_CA_CERTS",
+    "NO_PROXY",
+    "SSL_CERT_DIR",
+    "SSL_CERT_FILE",
+    "all_proxy",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -67,6 +80,7 @@
         "VERCEL_ENV",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
         "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
+        "NEXT_PUBLIC_SENTRY_DSN",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
         "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
         "NEXT_PUBLIC_SITE_URL",

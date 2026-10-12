@@ -14,29 +14,46 @@ import {
 } from '../../../../tooling/testing/artifact-dpop-fixture';
 
 describe('Workshop artifact DPoP composition', () => {
-  it('accepts the exact shared Workshop policy once and claims replay', async () => {
-    const replay = new MemoryReplayPort();
-    const verifier = createArtifactConsumerDpopVerifier({
-      environment: ENVIRONMENT,
-      replay,
-      clock: { now: () => NOW },
-    });
-    const request = await createRequest();
-    const resource = { method: 'GET', canonicalPath: ARTIFACT_PATH } as const;
+  const publishedReadPaths = [
+    ARTIFACT_PATH,
+    '/workshop/api/registry/packages/mod%3Apublisher.example/releases/1.2.3/entries/character/preview',
+    '/workshop/api/registry/opening-directory',
+  ];
 
-    await expect(verifier(request, resource)).resolves.toEqual({
-      kind: 'authenticated',
-      subject: SUBJECT,
-    });
-    expect(replay.claims).toEqual([expect.objectContaining({
-      policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id,
-      proofId: 'p'.repeat(22),
-      ttlSeconds: 71,
-    })]);
-    await expect(verifier(request, resource)).resolves.toEqual({
-      kind: 'unauthenticated',
-    });
-  });
+  it.each(publishedReadPaths.flatMap(path => (['GET', 'HEAD'] as const).map(method => ({ path, method }))))(
+    'accepts the shared policy once for $method $path and rejects replay/method drift',
+    async ({ path, method }) => {
+      const replay = new MemoryReplayPort();
+      const verifier = createArtifactConsumerDpopVerifier({
+        environment: ENVIRONMENT,
+        replay,
+        clock: { now: () => NOW },
+      });
+      const request = await createRequest({ path, method });
+      const resource = { method, canonicalPath: path };
+
+      await expect(verifier(await createRequest({ path, method, proofPath: `${path}/other` }), resource))
+        .resolves.toEqual({ kind: 'unauthenticated' });
+
+      await expect(verifier(await createRequest({ path, method, proofMethod: method === 'GET' ? 'HEAD' : 'GET' }), resource))
+        .resolves.toEqual({ kind: 'unauthenticated' });
+      await expect(verifier(await createRequest({ path, method, policy: WIKI_APPLAUSE_CONSUMER_POLICY }), resource))
+        .resolves.toEqual({ kind: 'unauthenticated' });
+
+      await expect(verifier(request, resource)).resolves.toEqual({
+        kind: 'authenticated',
+        subject: SUBJECT,
+      });
+      expect(replay.claims).toEqual([expect.objectContaining({
+        policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY.id,
+        proofId: 'p'.repeat(22),
+        ttlSeconds: 71,
+      })]);
+      await expect(verifier(request, resource)).resolves.toEqual({
+        kind: 'unauthenticated',
+      });
+    },
+  );
 
   it.each([
     ['applause token', { policy: WIKI_APPLAUSE_CONSUMER_POLICY }],

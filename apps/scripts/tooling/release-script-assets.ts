@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { parseCliOptions } from '@daoyuan/cli/parse';
 import pc from 'picocolors';
+import { parse as parseDotenv } from 'dotenv';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
@@ -27,6 +29,7 @@ import {
 const execFileAsync = promisify(execFile);
 const scriptsAppRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = path.resolve(scriptsAppRoot, '../..');
+export const WORKSHOP_PUBLIC_SENTRY_DSN_ENV = 'NEXT_PUBLIC_SENTRY_DSN';
 
 type ReleaseScriptArgs = {
   channel: ScriptChannel;
@@ -54,9 +57,61 @@ export type ReleaseScriptAssetsOptions = {
   readWorkshopDymodPublicKeyRegistry?: (
     channel: ScriptChannel,
   ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
+  readWorkshopPublicSentryDsn?: (
+    channel: ScriptChannel,
+  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
   now?: () => Date;
   log?: (message: string) => void;
 };
+
+export function resolveWorkshopPublicSentryDsn(
+  channel: ScriptChannel,
+  envFiles: readonly string[] = workshopDymodPublicKeyRegistryEnvFileHints(channel)
+    .map((file) => path.join(root, file)),
+): WorkshopDymodPublicKeyRegistryResolution | undefined {
+  const values: WorkshopDymodPublicKeyRegistryResolution[] = [];
+  const explicit = process.env[WORKSHOP_PUBLIC_SENTRY_DSN_ENV];
+  if (explicit !== undefined && explicit !== '') {
+    values.push({ value: explicit, source: 'environment' });
+  }
+  for (const file of envFiles) {
+    if (!fs.existsSync(file)) continue;
+    const value = parseDotenv(fs.readFileSync(file, 'utf8'))[WORKSHOP_PUBLIC_SENTRY_DSN_ENV];
+    if (value !== undefined && value !== '') {
+      values.push({ value, source: path.relative(root, file) });
+    }
+  }
+  for (const entry of values) {
+    if (!validSentryDsn(entry.value)) {
+      throw new Error(`Invalid ${WORKSHOP_PUBLIC_SENTRY_DSN_ENV} in ${entry.source}`);
+    }
+  }
+  const selected = values[0];
+  if (selected !== undefined && values.some((entry) => entry.value !== selected.value)) {
+    throw new Error(`Conflicting ${WORKSHOP_PUBLIC_SENTRY_DSN_ENV} values across Script and Workshop sources`);
+  }
+  return selected;
+}
+
+function validSentryDsn(value: string): boolean {
+  if (value.length > 2_048) return false;
+  try {
+    const url = new URL(value);
+    const projectId = url.pathname.split('/').filter(Boolean).at(-1);
+    return url.protocol === 'https:'
+      && /^[A-Za-z0-9_]+$/u.test(url.username)
+      && url.password === ''
+      && url.search === ''
+      && url.hash === ''
+      && !value.includes('?')
+      && !value.includes('#')
+      && url.toString() === value
+      && projectId !== undefined
+      && /^\d+$/u.test(projectId);
+  } catch {
+    return false;
+  }
+}
 
 function requiredChannel(value: unknown): ScriptChannel {
   if (typeof value !== 'string') {
@@ -122,6 +177,7 @@ export async function releaseScriptAssets({
   getGitStatus = defaultGitStatus,
   getGitSha = defaultGitSha,
   readWorkshopDymodPublicKeyRegistry = resolveWorkshopDymodPublicKeyRegistry,
+  readWorkshopPublicSentryDsn = resolveWorkshopPublicSentryDsn,
   now = () => new Date(),
   log = console.log,
 }: ReleaseScriptAssetsOptions = {}): Promise<void> {
@@ -146,6 +202,7 @@ export async function releaseScriptAssets({
       ].join(' '),
     );
   }
+  const sentryDsn = readWorkshopPublicSentryDsn(args.channel);
   const releaseId = createReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
   log(formatReleaseTrustRoot(publicKeyRegistry.source));
@@ -168,6 +225,7 @@ export async function releaseScriptAssets({
     gitSha,
   ], {
     [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: publicKeyRegistry.value,
+    [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: sentryDsn?.value ?? '',
   });
   log(formatReleaseStep(1));
   const publishArgs = [

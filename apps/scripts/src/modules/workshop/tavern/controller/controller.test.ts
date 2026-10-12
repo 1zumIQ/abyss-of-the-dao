@@ -29,7 +29,7 @@ import {
 import {
   projectWorkshopDymodRegexToTavernV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   CapturedWorkshopTavernState,
@@ -1675,27 +1675,42 @@ describe('Workshop Tavern controller', () => {
     expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
   });
 
-  it('omits a whole optional scope that exceeds canonical byte capacity', async () => {
-    const adapter = new FakeAdapter();
-    adapter.state = {
-      ...adapter.state,
-      regexes: [builtinRegex(0, 'Required character content')],
-      externalRegexes: [
-        ...Array.from({ length: 65 }, (_, index) => ({
-          scope: 'global' as const,
-          regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
-        })),
-        { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
-      ],
-    };
+  describe('optional scope canonical byte capacity', () => {
+    let adapter: FakeAdapter | undefined;
 
-    const snapshot = await capture(createHarness(adapter));
+    beforeEach(async () => {
+      adapter = new FakeAdapter();
+      adapter.state = {
+        ...adapter.state,
+        regexes: [builtinRegex(0, 'Required character content')],
+        externalRegexes: [
+          ...Array.from({ length: 65 }, (_, index) => ({
+            scope: 'global' as const,
+            regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
+          })),
+          { scope: 'preset', regex: builtinRegex(2, 'Active preset content') },
+        ],
+      };
 
-    expect(snapshot.regexes).toHaveLength(1);
-    expect(snapshot.externalRegexes).toMatchObject([
-      { scope: 'preset', regex: { replaceString: 'Active preset content' } },
-    ]);
-    expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
+      // Prepare the fake host read before timing the real controller capture.
+      const globalRegexes = await adapter.readGlobalRegexes();
+      adapter.readGlobalRegexes = async () => globalRegexes;
+    });
+
+    afterEach(() => {
+      adapter = undefined;
+    });
+
+    it('omits a whole optional scope that exceeds canonical byte capacity', async () => {
+      if (!adapter) throw new Error('Capacity fixture is unavailable');
+      const snapshot = await capture(createHarness(adapter));
+
+      expect(snapshot.regexes).toHaveLength(1);
+      expect(snapshot.externalRegexes).toMatchObject([
+        { scope: 'preset', regex: { replaceString: 'Active preset content' } },
+      ]);
+      expect(snapshot.coverage).toMatchObject({ globalRegexes: false, presetRegexes: true });
+    });
   });
 
   it('returns a successful apply when new required content displaces optional Regex coverage', async () => {
@@ -4009,6 +4024,8 @@ describe('Workshop Tavern controller', () => {
     async (tamperKind) => {
       const adapter = new FakeAdapter();
       const harness = createHarness(adapter);
+      const consoleError = vi.spyOn(console, 'error')
+        .mockImplementation(() => undefined);
       const snapshot = await capture(harness);
       const selectedPlan = managedRegexPlan(snapshot.snapshotId, [0, 1]);
       const prepared = await prepare(harness, selectedPlan);
@@ -4041,11 +4058,55 @@ describe('Workshop Tavern controller', () => {
           field: 'snapshot',
         },
       });
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining(`action_apply_final_regex_${tamperKind}_01`),
+        expect.objectContaining({
+          name: 'WorkshopTavernApplyReadbackMismatchError',
+          slot: 'workshop-regexes',
+        }),
+      );
     },
   );
 
+  it('classifies a missing Card Regex target during final readback', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const target = builtinRegex(0, 'ordinary-target');
+    adapter.state = { ...adapter.state, regexes: [target] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, withCardRegexes(
+      plan(snapshot.snapshotId, { installed: false }),
+      [ordinaryRegexChange(snapshot, target, false)],
+    ), []);
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = { ...adapter.state, regexes: [] };
+    });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_regex_missing_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_regex_missing_01'),
+      expect.objectContaining({ message: expect.stringContaining('card-regexes') }),
+    );
+    consoleError.mockRestore();
+  });
+
   it('rejects primary Worldbook drift outside the prepared target', async () => {
     const adapter = new FakeAdapter();
+    const consoleError = vi.spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const primaryEntry = {
       ...entry(),
       uid: 41,
@@ -4101,6 +4162,64 @@ describe('Workshop Tavern controller', () => {
         field: 'snapshot',
       },
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_primary_tamper_01'),
+      expect.objectContaining({
+        name: 'WorkshopTavernApplyReadbackMismatchError',
+        slot: 'primary-worldbooks',
+      }),
+    );
+  });
+
+  it('classifies a missing Primary Worldbook target during final readback', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const primaryEntry = {
+      ...entry(),
+      uid: 41,
+      name: 'User-owned primary lore',
+      content: 'private primary content',
+    };
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{ name: 'User Primary', entries: [primaryEntry] }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, withPrimarySwitches(
+      plan(snapshot.snapshotId),
+      [{ sourceId: snapshot.worldbookEntries[0]!.sourceId, enabled: false }],
+    ));
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((worldbook) => (
+          worldbook.name === 'User Primary'
+            ? { ...worldbook, entries: [] }
+            : worldbook
+        )),
+      };
+    });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_primary_missing_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_primary_missing_01'),
+      expect.objectContaining({ message: expect.stringContaining('primary-worldbooks') }),
+    );
+    consoleError.mockRestore();
   });
 
   it('rejects managed Worldbook drift outside the prepared target', async () => {
@@ -4147,6 +4266,7 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects binding drift outside the prepared target', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -4183,6 +4303,82 @@ describe('Workshop Tavern controller', () => {
         field: 'snapshot',
       },
     });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_binding_tamper_01'),
+      expect.objectContaining({
+        message: expect.stringContaining('bindings'),
+      }),
+    );
+    consoleError.mockRestore();
+  });
+
+  it('keeps the final capture cause while distinguishing a failed read from target drift', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    const readFailure = new WorkshopTavernAdapterError({
+      stage: 'content-projection',
+      field: 'worldbook-entry',
+      reason: 'host-operation-timeout',
+    });
+    tamperBeforeFinalCapture(adapter, () => { throw readFailure; });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_capture_failure_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: {
+        stage: 'apply-final-verification',
+        field: 'worldbook-entry',
+        reason: 'host-operation-timeout',
+      },
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_capture_failure_01'),
+      expect.objectContaining({
+        cause: readFailure,
+      }),
+    );
+    consoleError.mockRestore();
+  });
+
+  it('labels a session invalidated during final verification without changing recovery', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    tamperBeforeFinalCapture(adapter, () => { harness.controller.invalidate(); });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_final_invalidation_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('action_apply_final_invalidation_01'),
+      expect.objectContaining({
+        message: expect.stringContaining('session-invalidated'),
+      }),
+    );
+    consoleError.mockRestore();
   });
 
   it('rejects a broken managed inventory in the final committed baseline', async () => {

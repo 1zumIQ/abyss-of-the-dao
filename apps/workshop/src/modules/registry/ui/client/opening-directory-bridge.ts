@@ -43,8 +43,8 @@ async function readUtf8Response(response: Response, maximumBytes: number): Promi
   } finally { reader.releaseLock(); }
 }
 
-export async function fetchOpeningDirectory(signal: AbortSignal): Promise<string> {
-  const response = await fetch('/workshop/api/registry/opening-directory', {
+export async function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<string> {
+  const response = await fetcher('/workshop/api/registry/opening-directory', {
     credentials: 'same-origin', cache: 'no-store', signal,
   });
   if (!response.ok) {
@@ -109,12 +109,7 @@ export function installOpeningDirectoryBridge(
     }).catch((error: unknown) => {
       const code = error instanceof OpeningDirectoryBridgeError ? error.code : 'unavailable';
       respond({ type: 'error', nonce, requestId, code });
-      if (!disposed && activeKey === key && !accessError
-        && (code === 'unauthenticated' || code === 'forbidden')) {
-        // The API can lose access after this data page was loaded. Re-enter
-        // the existing proxy gate so its actual login UI becomes visible.
-        frame.location.reload();
-      }
+
     }).finally(() => {
       if (activeKey === key && timeout !== undefined) clearTimeout(timeout);
     });

@@ -108,9 +108,9 @@ function AccountSettingsAvatar({ account }: { account: AccountSettingsIdentity }
   );
 }
 
-function AccountPrivacyDisclosure({ children }: { children: ReactNode }) {
+export function AccountPrivacyDisclosure({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <div className="c-settings-account__disclosure">
+    <div id={id} className="c-settings-account__disclosure">
       <ShieldCheck aria-hidden="true" />
       <p>{children}</p>
     </div>
@@ -382,5 +382,45 @@ export function AccountSettingsDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function SettingsToggleRow({
+  label,
+  description,
+  checked,
+  onCheckedChange,
+  disabled = false,
+  'aria-describedby': describedBy,
+}: Readonly<{
+  label: string;
+  description?: string;
+  checked: boolean;
+  disabled?: boolean;
+  'aria-describedby'?: string;
+  onCheckedChange: (checked: boolean) => void;
+}>) {
+  const labelId = useId();
+  const descriptionId = useId();
+
+  return (
+    <div className="c-settings-toggle">
+      <div className="c-settings-toggle__text">
+        <span className="c-settings-toggle__label" id={labelId}>{label}</span>
+        {description ? <p id={descriptionId} className="c-settings-toggle__description">{description}</p> : null}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={labelId}
+        aria-describedby={[description ? descriptionId : undefined, describedBy].filter(Boolean).join(' ') || undefined}
+        disabled={disabled}
+        className="c-settings-toggle__switch"
+        onClick={() => onCheckedChange(!checked)}
+      >
+        <span className="c-settings-toggle__switch-thumb" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
