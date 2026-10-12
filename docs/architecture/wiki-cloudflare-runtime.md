@@ -327,7 +327,7 @@ Preview/Production 各有专用 R2 bucket 与 Worker-local metadata namespace；
 退出流量与回滚窗口后，才可按对应 version prefix 显式清理；不使用盲目的按年龄删除规则。
 
 保持现有 Wrangler 发布流程；不引入 `cf` CLI、Vite plugin v2、独立缓存 Worker 或
-两阶段预热发布。首次上线前需经授权创建 `daoyuan-wiki-response-cache` 与
+两阶段预热发布。2026-10-12 经授权创建 `daoyuan-wiki-response-cache` 与
 `daoyuan-wiki-preview-response-cache`；声明式 `CacheMetadata` export 不再额外配置 DO
 migration。部署前需验证环境资源隔离，部署后需验证真实 HIT、失效和访问控制。
 本地 Miniflare/HTTP 测试证明本地行为，不代表全球边缘缓存性能或真实线上 HIT。
@@ -337,8 +337,16 @@ migration。部署前需验证环境资源隔离，部署后需验证真实 HIT�
 浏览器验收 9/9 通过。Wiki 模态导航 9/10 通过，唯一未通过项依赖真实排行榜数据，
 隔离本地环境显示榜单不可用；未以空数据假装通过。实际 Wiki Worker 的公共 HTML/RSC
 均观测到 MISS → HIT，查询变体复用与私有 API BYPASS 已验证。依赖补丁与缓存边界经过
-独立审查，未发现未解决的正确性或复杂度问题。尚未创建远端缓存 bucket、push 或部署；
-上述结果不宣称线上 Response Store 已启用。
+独立审查，未发现未解决的正确性或复杂度问题。
+
+同日经用户授权完成 Preview 上线。Wiki 活动版本为
+`44fe01a8-0a88-4cac-a29f-2cfd3d93cf61`，构建源码为合并提交 `dedafbc3a`。
+真实 NRT 请求验证公共 HTML/RSC 命中、静态页面查询变体复用，以及授权 Cron
+`204` 后 `/v54` 的 HIT → MISS → HIT；未授权 Cron 返回 403。
+Cron/重填证据 CF-Ray 分别为 `a494a9606af7d487-NRT`、
+`a494a9876d4d2644-NRT`、`a494a9a08b6bd794-NRT`。
+Production Wiki 保持 `ce447ee8-2aee-4de1-86da-aadb6e63e76f`；Production 缓存
+bucket 仅创建，本次未部署 Production，也未推送 Git。
 
 Vercel Provider 继续执行从 snapshot `asOf` 起算的 15 秒端到端传播预算：materialization
 与 CDN 最多使用剩余 11 秒，最后 4 秒留给 cache miss 与前台请求。Cloudflare 无

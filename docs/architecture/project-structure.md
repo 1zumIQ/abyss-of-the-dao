@@ -88,6 +88,8 @@ Workshop 使用官方 `responseStoreAdapter({ mode: 'self-contained' })`，各�
 开发使用本地模拟存储；Check IP 保持按访客生成的 no-store 语义，不接入共享响应缓存。
 保留 Wrangler JSONC、现有发布命令和独立交付拓扑，不新增缓存服务 Worker、分片或
 自研缓存层。远端 bucket 创建与部署仍需显式授权。
+2026-10-12 已经授权创建四个缓存 bucket，并启用 Wiki/Workshop Preview；Production
+bucket 仅预建，Production Workers 和 Scripts channel 未在本次变更中发布。
 
 1. 仓库是单 lockfile 的 pnpm monorepo，workspace 来自 `apps/*`、`packages/*` 与 `tooling/*`。
 2. `apps` 是独立部署或交付单元；`packages` 是至少有两个真实消费者的共享代码或数据；`tooling` 是不参与部署的验证与开发工作区。

@@ -471,11 +471,33 @@ Registry pointer 继续保留 GET/HEAD/If-None-Match、canonical bytes、strong 
 Response Store 的 data adapter 一并提交到持久存储与边缘缓存。边缘失效未获接受必须
 抛错，交给既有 Queue/Workflow 重试，不能提前 ack。仅针对这一上游缺陷保留小补丁。
 
-Production/Preview 分别需要授权创建 `daoyuan-workshop-response-cache` 与
+2026-10-12 经授权创建 Production/Preview 的 `daoyuan-workshop-response-cache` 与
 `daoyuan-workshop-preview-response-cache`；Development 使用本地
 `daoyuan-workshop-local-response-cache` 模拟存储。缓存与业务 R2 bucket 分离。
 保留 Wrangler、既有发布命令及独立交付方式。版本隔离、存留、冷启动、回滚与本地验证
 边界与 [Wiki Cache plane](./wiki-cloudflare-runtime.md#6-cache-plane) 相同。
+
+2026-10-12 Preview 最终活动版本为 `2c65cc6b-3496-4a55-811a-e20cc6c845d4`，
+源码为 `f3465b2a6`。真实 Preview 发现目录与发布者页面的 nuqs URL state 缺少静态渲染
+所需的 Suspense，已在两个页面的 Client Component 入口补上，并复用既有
+`ConsumerMissingContent checking`。初始 projection、metadata、权限与 ISR 生命周期
+保持；没有把公共页改为 force-dynamic。修复经过独立复审、提交门禁和真实浏览器验证。
+
+NRT 验收确认：公开目录、配置页、Registry API 的 MISS → HIT；不同 `limit` 查询
+保持独立内容；pointer 的 If-None-Match 返回 304/BYPASS，随后普通 GET 仍为完整
+200/HIT。授权维护请求 204 后，公开 API 的 HIT → MISS → HIT 同时把存储 revision
+从 1 推进至 3。既有 `workshop:smoke:revalidation:preview` 也证明 Queue → consumer →
+失效 → 重填完整链路：`a494ae78ffead5dc-NRT`（HIT）、`a494aec5bb45d5dc-NRT`
+（MISS）、`a494aed91cb5d5dc-NRT`（HIT）。验收工具优先读取 X-Vinext-Cache，
+保留旧部署的 CF-Cache-Status 读取；默认入口不缓存时不能把外层 DYNAMIC 当作存储失效。
+
+未登录和无效 session 的私有 API 均为 401/no-store。使用仅内存、三分钟内到期的
+Preview 合成会话对同一 `/workshop/create` 做匿名 → 有效会话 → 匿名验证：匿名
+只见门禁 shell，已认证两次均为 BYPASS/no-store 且显示创建页，移除会话后回到门禁。
+只读身份查询不创建测试账号或业务数据。静态门禁 shell 的内部 HIT 不代表私有页面被缓存；
+每次默认入口的鉴权和 rewrite 仍执行，rewrite 目标与真实私有页面具有不同存储身份。
+Production Workshop 保持 `8ba739df-a4b2-4d34-b0a6-35c33355d3b6`，未在本次发布。
+
 
 1.1 流式页面遵循 Next.js 的 not-found 状态语义：若 loading shell 已发送，后续
 `notFound()` 的 HTTP 状态为 200，页面仍显示不可访问内容并返回 no-store；尚未开始
