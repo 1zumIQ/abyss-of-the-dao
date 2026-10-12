@@ -35,6 +35,7 @@ import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
@@ -341,10 +342,9 @@ describe('Drizzle Registry current-history adoption', () => {
     const source = await sourceFixture([], {version: 2});
     const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
     await service.apply();
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`update workshop_registry_snapshots set opening_directory_object_id = null; delete from workshop_registry_objects where kind::text = 'opening_directory'`);
-    } finally { await testDatabase.database.exec('set session_replication_role = origin'); }
+    });
     await expect(service.apply()).rejects.toMatchObject({code: 'REGISTRY_HISTORY_DATABASE_MISMATCH'});
     const rows = await testDatabase.database.query<{count: number}>('select count(*)::int as count from workshop_registry_objects');
     expect(rows.rows[0]?.count).toBe(1);
@@ -558,12 +558,9 @@ describe('Drizzle Registry current-history adoption', () => {
       persistence,
     );
     await service.apply();
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec('delete from workshop_registry_heads');
-    } finally {
-      await testDatabase.database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(service.apply()).rejects.toMatchObject({
       code: 'REGISTRY_HISTORY_DATABASE_MISMATCH',
@@ -596,17 +593,12 @@ describe('Drizzle Registry current-history adoption', () => {
       persistence,
     );
     await service.apply();
-    await testDatabase.database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
         set completed_at = completed_at + interval '1 millisecond'
       `);
-    } finally {
-      await testDatabase.database.exec(
-        'set session_replication_role = origin',
-      );
-    }
+    });
 
     await expect(service.apply()).rejects.toMatchObject({
       code: 'REGISTRY_HISTORY_DATABASE_MISMATCH',

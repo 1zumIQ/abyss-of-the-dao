@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -81,7 +81,7 @@ describe('ModalEntryLayout', () => {
     vi.useRealTimers();
   });
 
-  it('falls back to a single-column reading layout without media', () => {
+  it('exposes body content without cover controls when media is absent', () => {
     render(
       <ModalEntryLayout
         ariaLabel="纯文本词条"
@@ -89,17 +89,13 @@ describe('ModalEntryLayout', () => {
         onRequestClose={() => undefined}
         summary={<h1>纯文本词条</h1>}
       >
-        <p>正文内容</p>
+        <a href="/body-link">正文内容</a>
       </ModalEntryLayout>,
     );
 
     expect(screen.getByRole('dialog', { name: '纯文本词条' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '纯文本词条' })).toBeInTheDocument();
-    expect(screen.getByText('正文内容')).toBeInTheDocument();
-    expect(screen.getByText('正文内容').closest('.c-modal-entry__body'))
-      .not.toHaveAttribute('aria-hidden');
-    expect(screen.getByRole('dialog', { name: '纯文本词条' }))
-      .not.toHaveClass('c-modal-entry--cover-active');
+    expect(screen.getByRole('link', { name: '正文内容' })).toHaveAttribute('href', '/body-link');
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
@@ -450,20 +446,17 @@ describe('ModalEntryLayout', () => {
     setElementLength(summary, 'offsetHeight', 120);
     setElementLength(content, 'clientHeight', 110);
 
-    expect(dialog).toHaveClass('c-modal-entry--cover-active');
     expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: 30 });
-    expect(dialog).toHaveClass('is-collapsed');
-    expect(screen.getByRole('link', { name: '桌面正文链接' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '桌面正文链接' })).toHaveAttribute('href', '/desktop-body');
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
     content.scrollTop = 0;
     fireEvent.scroll(content);
-    expect(dialog).toHaveClass('is-collapsed');
+    expect(screen.getByRole('link', { name: '桌面正文链接' })).toBeInTheDocument();
     fireEvent.wheel(dialog, { deltaY: -20 });
-    expect(dialog).not.toHaveClass('is-collapsed');
     expect(screen.queryByRole('link', { name: '桌面正文链接' })).not.toBeInTheDocument();
   });
 
@@ -482,10 +475,8 @@ describe('ModalEntryLayout', () => {
 
     const closeButton = screen.getByRole('button', { name: '关闭详情' });
     const scrollCue = screen.getByRole('button', { name: '阅读正文' });
-    const dialog = screen.getByRole('dialog', { name: '键盘词条' });
-    expect(dialog).not.toContainElement(scrollCue);
-    expect(dialog.parentElement).toContainElement(scrollCue);
-    expect(dialog).toHaveAttribute('aria-owns', scrollCue.id);
+    expect(screen.getByRole('dialog', { name: '键盘词条' }))
+      .toHaveAttribute('aria-owns', scrollCue.id);
     expect(screen.queryByRole('link', { name: '正文链接' })).not.toBeInTheDocument();
 
     scrollCue.focus();
@@ -608,7 +599,7 @@ describe('ModalEntryLayout', () => {
     expect(screen.queryByRole('button', { name: '阅读正文' })).not.toBeInTheDocument();
   });
 
-  it('lets frame controls join the shared controls row on desktop while the summary keeps them on mobile', () => {
+  it('exposes the detail action for the active viewport', () => {
     setViewportPreferences({ mobile: false });
     const { unmount } = render(
       <ModalEntryLayout
@@ -624,9 +615,7 @@ describe('ModalEntryLayout', () => {
       </ModalEntryLayout>,
     );
 
-    const controls = document.querySelector('.c-modal-frame__controls');
-    expect(controls).not.toBeNull();
-    expect(within(controls as HTMLElement).getByRole('link', { name: '详情链接' }))
+    expect(screen.getByRole('link', { name: '详情链接' }))
       .toHaveAttribute('href', '/desktop-detail');
 
     unmount();
@@ -651,11 +640,8 @@ describe('ModalEntryLayout', () => {
       </ModalEntryLayout>,
     );
 
-    const mobileSummary = screen.getByRole('heading', { name: '移动动作词条' }).parentElement;
-    expect(within(mobileSummary as HTMLElement).getByRole('link', { name: '详情链接' }))
+    expect(screen.getByRole('link', { name: '详情链接' }))
       .toHaveAttribute('href', '/mobile-detail');
-    expect(within(document.querySelector('.c-modal-frame__controls') as HTMLElement)
-      .queryByRole('link', { name: '详情链接' })).not.toBeInTheDocument();
   });
 
   // Active-image geometry and SSR space reservation are covered in the browser

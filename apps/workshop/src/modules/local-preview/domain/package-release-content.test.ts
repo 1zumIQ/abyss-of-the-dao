@@ -15,6 +15,8 @@ import {
   type ReleaseDocument,
 } from '@/modules/registry/domain';
 
+import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+
 import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
 import type { LocalSnapshotV1 } from './local-snapshot';
 import {
@@ -44,51 +46,14 @@ const REGEX_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000003';
 const REGEX_SOURCE_ID = '00000000-0000-4000-8000-000000000003';
 
 function worldbookSource(overrides: Readonly<Record<string, unknown>> = {}) {
+  const worldbook = createDymodTestWorldbook();
   return {
+    ...worldbook,
     id: 12,
     keys: ['DaoYuan'],
-    secondary_keys: [],
     comment: 'Release title',
     content: 'Original body',
-    constant: false,
-    selective: false,
-    insertion_order: 100,
-    enabled: true,
-    position: 'before_char',
-    use_regex: true,
-    extensions: {
-      position: 0,
-      exclude_recursion: false,
-      display_index: 0,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: false,
-      delay_until_recursion: true,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
-    },
+    extensions: { ...worldbook.extensions, delay_until_recursion: true },
     ...overrides,
   };
 }

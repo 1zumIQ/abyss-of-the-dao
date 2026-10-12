@@ -524,42 +524,51 @@ describe('browser Auth facade characterization', () => {
     expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'popup', surface: 'settings' }));
   });
 
-  it('preserves top-level redirect navigation and the full returnTo location', async () => {
+  it.each([
+    {
+      surface: 'wiki-top-level',
+      intent: 'settings',
+      returnTo: undefined,
+      expectedReturnTo: '/v52?tab=auth#account',
+      consumerPolicyId: undefined,
+    },
+    {
+      surface: 'workshop-top-level',
+      intent: 'prompt',
+      returnTo: '/workshop/dashboard?tab=drafts#current',
+      expectedReturnTo: '/workshop/dashboard?tab=drafts#current',
+      consumerPolicyId: undefined,
+    },
+    {
+      surface: 'workshop-top-level',
+      intent: 'prompt',
+      returnTo: '/workshop/packages/example',
+      expectedReturnTo: '/workshop/packages/example',
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    },
+  ] as const)('preserves $surface redirect navigation ($consumerPolicyId)', async ({
+    surface, intent, returnTo, expectedReturnTo, consumerPolicyId,
+  }) => {
     const harness = createHarness();
     harness.setPrefersRedirect(true);
-    const { facade, results } = startFacade(harness);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness, surface);
 
-    facade.startLogin('settings');
+    if (consumerPolicyId) facade.startConsumerLogin(consumerPolicyId, { returnTo });
+    else facade.startLogin(intent, { returnTo });
     await flushMicrotasks();
 
-    expect(harness.submitLoginForm).toHaveBeenCalledWith({
-      surface: 'settings',
+    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
+      surface: intent,
+      returnTo: expectedReturnTo,
+    });
+    expect(harness.submitLoginForm).toHaveBeenCalledExactlyOnceWith({
+      surface: intent,
       mode: 'redirect',
-      returnTo: '/v52?tab=auth#account',
+      returnTo: expectedReturnTo,
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
-    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
-      surface: 'settings',
-      returnTo: '/v52?tab=auth#account',
-    });
-    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'redirect' }));
-    expect(results).toEqual([{ kind: 'redirected', intent: 'settings' }]);
-  });
-
-  it('uses redirect for top-level Workshop when the browser prefers it', async () => {
-    const harness = createHarness();
-    harness.setPrefersRedirect(true);
-    const { facade, results } = startFacade(harness, 'workshop-top-level');
-
-    facade.startLogin('prompt', { returnTo: '/workshop/dashboard?tab=drafts#current' });
-    await flushMicrotasks();
-
-    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
-      surface: 'prompt',
-      returnTo: '/workshop/dashboard?tab=drafts#current',
-    });
-    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'redirect' }));
-    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+    expect(results).toEqual([{ kind: 'redirected', intent }]);
   });
 
   it('keeps desktop Workshop login in a popup', async () => {
@@ -593,25 +602,6 @@ describe('browser Auth facade characterization', () => {
     await flushMicrotasks();
     expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'primary-cookie' } });
     expect(harness.submitLoginForm).toHaveBeenCalledOnce();
-  });
-
-  it('uses redirect for a top-level Workshop consumer login on mobile', async () => {
-    const harness = createHarness();
-    harness.setPrefersRedirect(true);
-    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    const { facade, results } = startFacade(harness, 'workshop-top-level');
-
-    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
-      returnTo: '/workshop/packages/example',
-    });
-    await flushMicrotasks();
-
-    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
-      surface: 'prompt',
-      returnTo: '/workshop/packages/example',
-    });
-    expect(harness.submitLoginForm).toHaveBeenCalledWith(expect.objectContaining({ mode: 'redirect' }));
-    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
   it('keeps a Workshop consumer popup waiting when no handle is available', async () => {
@@ -674,7 +664,7 @@ describe('browser Auth facade characterization', () => {
     expect(facade.getSnapshot().flow.continuation).toBe('confirm-session');
   });
 
-  it('bounds the initial consumer session read', async () => {
+  it.each(['deadline', 'cancel'] as const)('aborts the initial consumer session read on %s', async (ending) => {
     const harness = createHarness();
     harness.setEmbedded(true);
     let probeSignal: AbortSignal | undefined;
@@ -688,36 +678,16 @@ describe('browser Auth facade characterization', () => {
 
     const result = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     await flushMicrotasks();
-    await vi.advanceTimersByTimeAsync(10_000);
-
-    await expect(result).resolves.toMatchObject({
-      kind: 'failure',
-      failure: {
-        stage: 'capability-probe',
-        reason: 'deadline-exceeded',
-      },
-    });
-    expect(probeSignal?.aborted).toBe(true);
-    expect(harness.submitLoginForm).not.toHaveBeenCalled();
-  });
-
-  it('cancels the initial consumer session read when the prompt is dismissed', async () => {
-    const harness = createHarness();
-    harness.setEmbedded(true);
-    let probeSignal: AbortSignal | undefined;
-    harness.readSession.mockImplementation((signal) => {
-      probeSignal = signal;
-      return new Promise((_resolve, reject) => {
-        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    if (ending === 'cancel') {
+      facade.cancelLogin();
+      await expect(result).resolves.toEqual({ kind: 'superseded' });
+    } else {
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(result).resolves.toMatchObject({
+        kind: 'failure',
+        failure: { stage: 'capability-probe', reason: 'deadline-exceeded' },
       });
-    });
-    const { facade } = startFacade(harness, 'wiki-iframe');
-
-    const result = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
-    await flushMicrotasks();
-    facade.cancelLogin();
-
-    await expect(result).resolves.toEqual({ kind: 'superseded' });
+    }
     expect(probeSignal?.aborted).toBe(true);
     expect(harness.submitLoginForm).not.toHaveBeenCalled();
   });

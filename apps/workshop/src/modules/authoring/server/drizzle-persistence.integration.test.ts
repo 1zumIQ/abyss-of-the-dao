@@ -40,6 +40,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -621,8 +622,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
   const objectUrl = `https://public.example/${pathname}`;
   const objectDownloadUrl = `${objectUrl}?download=1`;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(`
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id, package_record_id,
@@ -824,9 +824,7 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         canonicalHash(buildEnvelope),
       ]);
     }
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
 
   return {
     approvalDecisionId,
@@ -927,8 +925,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     ? { schemaVersion: 1, data: { code: 'SNAPSHOT_FAILED' } }
     : null;
 
-  await database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(database, async () => {
     await database.query(
       'delete from workshop_publication_attempts where attempt_id = $1',
       [publicationAttemptId],
@@ -1046,9 +1043,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
         `, [registrySnapshotId]);
       }
     }
-  } finally {
-    await database.exec('set session_replication_role = origin');
-  }
+  });
   return { pathname, objectUrl };
 }
 
@@ -3088,16 +3083,13 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('refuses to reclaim quota from a Draft with poisoned persistence identity', async () => {
     await createInitialDraft();
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_authoring_drafts
         set payload_bytes = payload_bytes + 1
         where draft_id = $1
       `, [draftId]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
       actor,
@@ -3198,16 +3190,13 @@ describe('Drizzle Workshop authoring persistence', () => {
   it('fails closed before hard deletion when a frozen cleanup plan hash is corrupt', async () => {
     await createInitialDraft();
     await seedPublicationCleanupSource('artifact');
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_release_publications
         set input_hash = $2
         where release_publication_id = $1
       `, [releasePublicationId, '0'.repeat(64)]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
 
     const generatedCleanupIds = [cleanupItemId, cleanupRunId][Symbol.iterator]();
     const cleanupService = createWorkshopAuthoringService(
@@ -3477,16 +3466,13 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('refuses to hard-delete a package once first publication is recorded', async () => {
     await createInitialDraft();
-    await database.exec('set session_replication_role = replica');
-    try {
+    await withReplicaFixtureWrites(database, async () => {
       await database.exec(`
         update workshop_packages
         set first_published_at = '2026-07-18T00:00:00Z'
         where package_record_id = '${packageRecordId}';
       `);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
+    });
     await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
       actor,
       transaction,

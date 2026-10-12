@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopPublisherDetailReadModelV1,
@@ -12,18 +12,7 @@ import type {
 
 import { PublisherDetail } from './publisher-detail';
 
-const mocks = vi.hoisted(() => ({ moderationAction: vi.fn() }));
-
-vi.mock('./actions/package-moderation-action', () => ({
-  PackageModerationAction: (props: unknown) => {
-    mocks.moderationAction(props);
-    return null;
-  },
-}));
-
-vi.mock('./actions/publisher-security-actions', () => ({
-  PublisherSecurityActions: () => null,
-}));
+const fetchMutation = vi.fn<typeof fetch>(() => new Promise<Response>(() => undefined));
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
@@ -102,23 +91,32 @@ function props(
 }
 
 beforeEach(() => {
-  mocks.moderationAction.mockReset();
+  fetchMutation.mockClear();
+  vi.stubGlobal('fetch', fetchMutation);
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('PublisherDetail package governance', () => {
-  it('passes one consistent exact availability token for a grouped package', () => {
+  it('offers one package mutation for multiple releases and submits their common token', async () => {
     render(<PublisherDetail {...props()} />);
 
-    expect(screen.getByText('可用')).toBeInTheDocument();
-    expect(screen.queryByText('公开')).not.toBeInTheDocument();
-    expect(mocks.moderationAction).toHaveBeenCalledTimes(1);
-    expect(mocks.moderationAction).toHaveBeenCalledWith({
-      availability: 'available',
-      availabilityRevision: 8,
-      availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
-      disabled: false,
-      packageId,
-      packageRecordId,
+    expect(screen.getAllByRole('button', { name: `下架 ${packageId}` })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: `下架 ${packageId}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: '下架原因' }), {
+      target: { value: 'Policy violation' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: `确认下架 ${packageId}` }));
+
+    await waitFor(() => expect(fetchMutation).toHaveBeenCalledTimes(1));
+    const [url, request] = fetchMutation.mock.calls[0]!;
+    expect(new URL(String(url)).pathname).toBe(`/workshop/api/admin/packages/${packageRecordId}`);
+    expect(JSON.parse(String(request?.body))).toMatchObject({
+      data: {
+        expectedAvailability: 'available',
+        expectedAvailabilityRevision: 8,
+        expectedAvailabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+      },
     });
   });
 
@@ -128,7 +126,7 @@ describe('PublisherDetail package governance', () => {
       availabilityUpdatedAt: '2026-07-21T00:00:00.000Z',
       updatedAt: '2026-07-21T00:00:00.000Z',
     })))).toThrow(
-      'Publisher release history contains inconsistent package availability tokens',
+      /inconsistent.*availability tokens/u,
     );
   });
 

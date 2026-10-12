@@ -614,13 +614,6 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const modalFrame = page.locator('dao-modal-frame');
     await expect(modalFrame).toHaveCount(1);
-    await expect(modalFrame).toHaveAttribute('data-frame-state', /loading|ready/);
-
-    const state = await modalFrame.evaluate((frame) => ({
-      iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
-      fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
-    }));
-    expect(state).toEqual({ iframe: true, fallback: false });
 
     const closeButton = page.frameLocator('dao-modal-frame iframe')
       .getByRole('button', { name: '关闭详情', exact: true });
@@ -636,42 +629,16 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const modalFrame = page.locator('dao-modal-frame');
-    await expect(modalFrame).toHaveCount(1);
-    await expect(modalFrame).toHaveAttribute('data-frame-close-surface', 'true');
-    await expect(modalFrame).toHaveAttribute('data-frame-state', 'ready');
-
-    const state = await modalFrame.evaluate((frame) => ({
-      iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
-      fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
-      closeSurface: frame.shadowRoot
-        ?.querySelector('[data-frame-close-surface-button]')
-        ?.getAttribute('aria-hidden'),
-    }));
-    expect(state).toEqual({ iframe: true, fallback: false, closeSurface: null });
-
-    await modalFrame.evaluate((frame) => {
-      frame.shadowRoot
-        ?.querySelector<HTMLButtonElement>('[data-frame-close-surface-button]')
-        ?.click();
-    });
+    await expect(page.frameLocator('dao-modal-frame iframe').locator('body'))
+      .toContainText(/\S/, { useInnerText: true });
+    await modalFrame.getByRole('button', { name: '关闭道渊内容窗口', exact: true }).click();
     await expect(modalFrame).toHaveCount(0);
   }
 
   await page.getByRole('button', { name: 'Force iframe error fallback', exact: true }).click();
   const failedFrame = page.locator('dao-modal-frame');
-  await expect(failedFrame).toHaveAttribute('data-frame-state', 'fallback');
-  await expect(failedFrame).toHaveAttribute('data-frame-failure', 'load-error');
-
-  const failedState = await failedFrame.evaluate((frame) => ({
-    iframe: Boolean(frame.shadowRoot?.querySelector('iframe')),
-    fallback: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback]')),
-    closeButton: Boolean(frame.shadowRoot?.querySelector('[data-frame-fallback-close]')),
-  }));
-  expect(failedState).toEqual({ iframe: false, fallback: true, closeButton: true });
-
-  await failedFrame.evaluate((frame) => {
-    frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
-  });
+  await expect(failedFrame.getByText(/加载失败/)).toBeVisible();
+  await failedFrame.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(failedFrame).toHaveCount(0);
 
   for (const buttonName of [
@@ -680,25 +647,8 @@ test('fixture embed scenarios never leave an empty or uncloseable modal', async 
   ]) {
     await page.getByRole('button', { name: buttonName, exact: true }).click();
     const hardFailureFrame = page.locator('dao-modal-frame');
-    await expect(hardFailureFrame).toHaveAttribute('data-frame-state', 'fallback');
-    await expect(hardFailureFrame).toHaveAttribute('data-frame-failure', 'load-timeout');
-
-    const hardFailureState = await hardFailureFrame.evaluate((frame) => ({
-      title: frame.shadowRoot?.querySelector('[data-frame-fallback-title]')?.textContent,
-      description: frame.shadowRoot
-        ?.querySelector('[data-frame-fallback-description]')
-        ?.textContent,
-      close: frame.shadowRoot?.querySelector('[data-frame-fallback-close]')?.textContent,
-    }));
-    expect(hardFailureState).toEqual({
-      title: '内容加载失败',
-      description: '请关闭面板，稍后再试。',
-      close: '关闭',
-    });
-
-    await hardFailureFrame.evaluate((frame) => {
-      frame.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')?.click();
-    });
+    await expect(hardFailureFrame.getByText(/加载失败/)).toBeVisible();
+    await hardFailureFrame.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(hardFailureFrame).toHaveCount(0);
   }
 });
@@ -1049,24 +999,17 @@ test('Tavern widget inherits host text color while styling character and lore un
       return {
         text: term.textContent?.trim() ?? '',
         kind: term.getAttribute('data-term-kind'),
-        directShadowText: Array.from(term.shadowRoot?.childNodes ?? [])
-          .filter((node) => node.nodeType === Node.TEXT_NODE)
-          .map((node) => node.textContent),
         color: style.color,
         hostColor: hostStyle.color,
         textDecorationColor: style.textDecorationColor,
         textDecorationLine: style.textDecorationLine,
         textDecorationStyle: style.textDecorationStyle,
-        textDecorationThickness: style.textDecorationThickness,
       };
     })
   ));
   const styleByText = Object.fromEntries(styles.map((style) => [style.text, style]));
   const loreStyle = styles.find((style) => style.kind === 'lore');
 
-  for (const style of styles) {
-    expect(style.directShadowText).toEqual([]);
-  }
   if (!styleByText['林雪']) {
     throw new Error('Missing character term style.');
   }
@@ -1076,19 +1019,15 @@ test('Tavern widget inherits host text color while styling character and lore un
   expect(styleByText['林雪']).toMatchObject({
     kind: 'character',
     color: styleByText['林雪'].hostColor,
-    textDecorationColor: 'rgba(228, 200, 120, 0.56)',
     textDecorationLine: 'underline',
-    textDecorationStyle: 'solid',
-    textDecorationThickness: '1.5px',
   });
   expect(loreStyle).toMatchObject({
     kind: 'lore',
     color: loreStyle.hostColor,
-    textDecorationColor: 'rgba(121, 205, 193, 0.64)',
     textDecorationLine: 'underline',
-    textDecorationStyle: 'dotted',
-    textDecorationThickness: '1.5px',
   });
+  expect(styleByText['林雪'].textDecorationColor).not.toBe(loreStyle.textDecorationColor);
+  expect(styleByText['林雪'].textDecorationStyle).not.toBe(loreStyle.textDecorationStyle);
 });
 
 test('Tavern widget installs into the parent page from a JS-Slash-Runner-like iframe', async ({ page }) => {

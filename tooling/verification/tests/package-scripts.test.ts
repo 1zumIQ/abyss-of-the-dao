@@ -70,6 +70,23 @@ function scriptValues(pkg: PackageJson): string[] {
 }
 
 describe('monorepo operational safety', () => {
+  it('validates generated versions before building Catalog data', () => {
+    expect(catalogDataPackage.scripts?.['build:data']).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
+    expect(catalogDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
+    expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
+  });
+
+  it('defaults to Cloudflare and selects one consistent build provider', () => {
+    expect(rootPackage.scripts?.build?.split(/\s+/u)).toContain('build:cloudflare');
+    expect(rootPackage.scripts?.dev?.split(/\s+/u)).toContain('dev:cloudflare');
+    for (const provider of ['cloudflare', 'vercel']) {
+      const command = rootPackage.scripts?.[`build:${provider}`];
+      for (const zone of ['WIKI', 'WORKSHOP']) {
+        expect(command?.split(/\s+/u)).toContain(`DAOYUAN_${zone}_PLATFORM_PROVIDER=${provider}`);
+      }
+    }
+  });
+
   it('preserves the supported public commands without duplicating their implementations', () => {
     for (const command of [
       'build:data',
@@ -102,12 +119,9 @@ describe('monorepo operational safety', () => {
             : `deploy:${commandAction}:${provider}:${target}`;
           const rootName = `workshop:${workspaceName}`;
 
-          expect(workshopPackage.scripts?.[workspaceName]).toBe(
-            `tsx tooling/deployment/run.ts ${runnerAction} ${provider} ${target}`,
-          );
-          expect(rootPackage.scripts?.[rootName]).toBe(
-            `pnpm --filter @daoyuan/workshop ${workspaceName}`,
-          );
+          expect(workshopPackage.scripts?.[workspaceName]?.split(/\s+/u).slice(-3))
+            .toEqual([runnerAction, provider, target]);
+          expect(rootPackage.scripts?.[rootName]?.split(/\s+/u)).toContain(workspaceName);
         }
       }
     }
@@ -148,43 +162,14 @@ describe('monorepo operational safety', () => {
   });
 
   it('keeps Workshop bucket CORS writes target-explicit and opt-in', () => {
-    expect(workshopPackage.scripts).toMatchObject({
-      'sync:private-cors:preview':
-        'tsx tooling/storage/sync-private-bucket-cors.ts preview',
-      'sync:private-cors:production':
-        'tsx tooling/storage/sync-private-bucket-cors.ts production',
-      'sync:public-cors:preview':
-        'tsx tooling/storage/sync-public-bucket-cors.ts preview',
-      'sync:public-cors:production':
-        'tsx tooling/storage/sync-public-bucket-cors.ts production',
-    });
-    expect(rootPackage.scripts).toMatchObject({
-      'workshop:sync:private-cors:preview':
-        'pnpm --filter @daoyuan/workshop sync:private-cors:preview',
-      'workshop:sync:private-cors:production':
-        'pnpm --filter @daoyuan/workshop sync:private-cors:production',
-      'workshop:sync:public-cors:preview':
-        'pnpm --filter @daoyuan/workshop sync:public-cors:preview',
-      'workshop:sync:public-cors:production':
-        'pnpm --filter @daoyuan/workshop sync:public-cors:production',
-    });
-    expect(workshopPackage.scripts?.['sync:public-cors:preview'])
-      .not.toContain('--apply');
-    expect(workshopPackage.scripts?.['sync:public-cors:production'])
-      .not.toContain('--apply');
-    expect(workshopPackage.scripts?.['sync:private-cors:preview'])
-      .not.toContain('--apply');
-    expect(workshopPackage.scripts?.['sync:private-cors:production'])
-      .not.toContain('--apply');
-  });
-
-  it('fails Catalog builds closed when registered version projections are stale', () => {
-    expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests'])
-      .toContain('generate-published-manifests.ts --check');
-    expect(catalogDataPackage.scripts?.['validate:version-artifacts'])
-      .toContain('generate-version-data.ts --check');
-    expect(catalogDataPackage.scripts?.['build:data'])
-      .toMatch(/validate:version-artifacts.*build-data/u);
+    for (const access of ['private', 'public']) {
+      for (const environment of ['preview', 'production']) {
+        const command = `sync:${access}-cors:${environment}`;
+        expect(workshopPackage.scripts?.[command]).toContain(environment);
+        expect(rootPackage.scripts?.[`workshop:${command}`]).toContain(command);
+        expect(workshopPackage.scripts?.[command]).not.toContain('--apply');
+      }
+    }
   });
 
   it('keeps CDN writes behind explicit release commands', () => {
@@ -231,62 +216,20 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('uses local Wiki configuration for standalone Cloudflare development', () => {
-    // TODO(script-text-overpin): the assertions below pin convenience-script
-    // text (env-file names, alias chains), not security or persisted
-    // contracts. Keep only the security rails in this file (CDN writes gated
-    // behind release:script:*, privileged DB ops out of build/dev,
-    // deploymentEnabled dev-only) and drop the exact-string pins here and in
-    // 'selects one Wiki build provider at each supported entry point'.
-    const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
-    const command = wikiPackage.scripts?.['dev:cloudflare'] ?? '';
-
-    expect(command).toContain('node --env-file=.env.local');
-    expect(command).not.toContain('.env.cloudflare.preview');
-    expect(rootPackage.scripts?.['dev:wiki']).toBe('pnpm --filter @daoyuan/wiki dev');
-  });
-
-  it('runs the Workshop auth flow through a built vinext artifact', () => {
-    expect(rootPackage.scripts?.['preview:workshop:vinext-auth']).toBe(
-      'tsx tooling/dev/run-workshop-vinext-auth-preview.ts',
-    );
-    expect(rootPackage.scripts).not.toHaveProperty('dev:workshop:vinext-auth');
-    expect(workshopPackage.scripts?.['preview:vinext-auth']).toContain(
-      'run-cloudflare-artifact-preview.ts',
-    );
-    expect(workshopPackage.scripts).not.toHaveProperty('dev:vinext-auth');
-
-    const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
-    expect(wikiPackage.scripts).not.toHaveProperty('dev:vinext-auth');
-  });
-
   it('keeps database migration commands explicit and forward-only', () => {
     const commands = scriptValues(workshopPackage).join('\n');
 
     expect(commands).not.toMatch(/drizzle-kit (?:migrate|push)/u);
-    expect(workshopPackage.scripts?.['db:check']).toContain(
-      'check-migration-contract.ts',
-    );
+    expect(workshopPackage.scripts).toHaveProperty('db:check');
     expect(workshopPackage.scripts?.['db:migrate:preview']).toMatch(
-      /run-migrations\.ts preview$/u,
+      /\bpreview$/u,
     );
     expect(workshopPackage.scripts?.['db:migrate:production']).toMatch(
-      /run-migrations\.ts production$/u,
+      /\bproduction$/u,
     );
   });
 
   it('routes dry-run role commands through the isolated environment runner', () => {
-    expect(workshopPackage.scripts).toMatchObject({
-      'env:run:preview': 'tsx tooling/environment/run-vercel-workshop-command.ts preview',
-      'env:run:production': 'tsx tooling/environment/run-vercel-workshop-command.ts production',
-      'db:bootstrap-admin':
-        'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
-      'db:grant-moderator':
-        'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator',
-      'db:grant-admin':
-        'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin',
-    });
-
     const roleCommands = {
       'bootstrap-admin': 'db:bootstrap-admin',
       'grant-moderator': 'db:grant-moderator',
@@ -296,10 +239,8 @@ describe('monorepo operational safety', () => {
       for (const [roleCommand, workspaceCommand] of Object.entries(roleCommands)) {
         const command = rootPackage.scripts?.[`workshop:${roleCommand}:${environment}`];
 
-        expect(command).toBe(
-          `pnpm --filter @daoyuan/workshop env:run:${environment} `
-          + `${workspaceCommand} --environment ${environment}`,
-        );
+        expect(command).toContain(`env:run:${environment}`);
+        expect(command).toContain(`${workspaceCommand} --environment ${environment}`);
         expect(command).not.toContain('--apply');
         expect(command).not.toContain('vercel env run');
       }
@@ -342,111 +283,23 @@ describe('monorepo operational safety', () => {
       ...Object.values(buildEnvByZone).flat(),
       ...(turbo.tasks?.['build:script']?.env ?? []),
     ];
-    expect(cacheKeyEnvironment).not.toEqual(expect.arrayContaining([
+    for (const secret of [
       'DAOYUAN_AUTH_SESSION_SECRET',
       'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
       'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
       'STORAGE_PREVIEW_DATABASE_URL',
       'STORAGE_PROD_DATABASE_URL',
-    ]));
+    ]) expect(cacheKeyEnvironment).not.toContain(secret);
     expect(cacheKeyEnvironment).not.toContain('VERCEL_DEPLOYMENT_ID');
     expect(cacheKeyEnvironment).not.toContain('VERCEL_URL');
   });
 
-  it('selects one Wiki build provider at each supported entry point', () => {
-    expect(rootPackage.scripts?.dev).toBe('pnpm dev:cloudflare');
-    expect(rootPackage.scripts?.['dev:cloudflare']).toContain(
-      'WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001',
-    );
-    expect(rootPackage.scripts?.['dev:cloudflare']).toContain(
-      'SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002',
-    );
-    expect(rootPackage.scripts?.['dev:cloudflare']).toContain(
-      'turbo run dev:cloudflare',
-    );
-    expect(rootPackage.scripts?.['dev:vercel']).toContain(
-      'turbo run dev:vercel',
-    );
-    expect(rootPackage.scripts?.build).toBe('pnpm build:cloudflare');
-    expect(rootPackage.scripts?.['build:cloudflare']).toContain(
-      'DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
-    );
-    expect(rootPackage.scripts?.['build:cloudflare']).toContain(
-      'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
-    );
-    expect(rootPackage.scripts?.['build:vercel']).toContain(
-      'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
-    );
-    expect(rootPackage.scripts?.['build:vercel']).toContain(
-      'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel',
-    );
-
-    const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
-    expect(wikiPackage.scripts?.build).toBe(
-      'tsx tooling/platform/run-build.ts',
-    );
-    expect(wikiPackage.scripts?.['build:cloudflare']).toContain(
-      'DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
-    );
-    expect(wikiPackage.scripts?.['build:vercel']).toContain(
-      'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
-    );
-    expect(workshopPackage.scripts?.['build:cloudflare']).toBe(
-      'tsx tooling/deployment/run.ts build cloudflare',
-    );
-    expect(workshopPackage.scripts?.['build:vercel']).toBe(
-      'tsx tooling/deployment/run.ts build vercel',
-    );
-
-    const wikiVercel = readJson<VercelConfig>('apps/wiki/vercel.json');
-    expect(wikiVercel.buildCommand).toContain(
-      'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
-    );
-  });
-
-  it('makes standalone Workshop development commands provider-explicit', () => {
-    expect(rootPackage.scripts).toMatchObject({
-      'dev:workshop:cloudflare':
-        'DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:cloudflare',
-      'dev:workshop:vercel':
-        'DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:vercel',
-    });
-    expect(rootPackage.scripts).not.toHaveProperty('dev:workshop');
-    expect(workshopPackage.scripts).not.toHaveProperty('dev');
-    expect(workshopPackage.scripts).not.toHaveProperty('preview');
-  });
-
-  it('routes Wiki Cloudflare deploy commands through the workspace runner', () => {
-    expect(rootPackage.scripts?.['deploy:wiki:preview']).toBe(
-      'pnpm --filter @daoyuan/wiki cf:deploy:preview',
-    );
-    expect(rootPackage.scripts?.['deploy:wiki:production']).toBe(
-      'pnpm --filter @daoyuan/wiki cf:deploy:production',
-    );
-    expect(rootPackage.scripts?.['deploy:wiki:check:preview']).toBe(
-      'pnpm --filter @daoyuan/wiki cf:check:preview',
-    );
-    expect(rootPackage.scripts?.['deploy:wiki:check:production']).toBe(
-      'pnpm --filter @daoyuan/wiki cf:check:production',
-    );
-  });
-
   it('keeps Cloudflare Workflow orchestration tests in the Workshop gate', () => {
-    expect(workshopPackage.scripts?.['test:workflow:cloudflare']).toBe(
-      'vitest run --config vitest.workers.config.ts',
-    );
-    expect(workshopPackage.scripts?.test).toContain(
-      'test:workflow:cloudflare',
-    );
-    expect(workshopPackage.scripts?.lint).toContain(
-      'vitest.workers.config.ts',
-    );
-    expect(workshopPackage.scripts?.typecheck).toContain(
-      'tsconfig.workers-test.json',
-    );
+    expect(workshopPackage.scripts).toHaveProperty('test:workflow:cloudflare');
+    expect(workshopPackage.scripts?.test).toContain('test:workflow:cloudflare');
   });
 
-  it('keeps affected checks precise without weakening full verification', () => {
+  it('declares all verification tasks and their cache inputs', () => {
     const affected = rootPackage.scripts?.['check:affected'] ?? '';
     const complete = rootPackage.scripts?.check ?? '';
     const testTasks = [
@@ -455,28 +308,34 @@ describe('monorepo operational safety', () => {
       'test:workflow',
       'test:workflow:cloudflare',
     ];
-    const staticTasks = [
-      'typecheck',
-      'lint',
-      'validate:module-boundaries',
-    ].join(' ');
-    const testCommand = `turbo run ${testTasks.join(' ')} --output-logs=new-only --concurrency=1`;
-    const checkCommand = `turbo run ${staticTasks} --output-logs=new-only --concurrency=100% && ${testCommand}`;
+    const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries'];
     const preCommitHook = readFileSync(
       resolve(root, '.husky/pre-commit'),
       'utf8',
     );
 
-    expect(preCommitHook.trim()).toBe('unset GIT_DIR\npnpm check:affected');
+    expect(preCommitHook).toContain('unset GIT_DIR');
+    expect(preCommitHook).toContain('pnpm check:affected');
     expect(affected).toContain(
       'TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)"',
     );
     expect(affected).toContain('export TURBO_SCM_BASE');
-    expect(affected).toBe(
-      `TURBO_SCM_BASE="$(git merge-base dev-cf HEAD)" && export TURBO_SCM_BASE && turbo run ${staticTasks} --affected --output-logs=new-only --concurrency=100% && turbo run ${testTasks.join(' ')} --affected --output-logs=new-only --concurrency=1`,
-    );
-    expect(complete).toBe(checkCommand);
-    expect(affected).not.toContain('pnpm validate:module-boundaries');
+    for (const [name, command] of [['check', complete], ['check:affected', affected]]) {
+      const phases = command.match(/\bturbo\s+run\b[^&]+/gu) ?? [];
+      expect(phases, name).toHaveLength(2);
+      const tasks = phases.map((phase) => phase.trim().split(/\s+/u));
+      for (const task of staticTasks) expect(tasks[0], name).toContain(task);
+      for (const task of testTasks) {
+        expect(tasks[0], name).not.toContain(task);
+        expect(tasks[1], name).toContain(task);
+      }
+      expect(phases[0], name).toContain('--concurrency=100%');
+      expect(phases[1], name).toMatch(/--concurrency=1(?:\s|$)/u);
+      for (const phase of phases) {
+        if (name === 'check:affected') expect(phase).toContain('--affected');
+        else expect(phase).not.toContain('--affected');
+      }
+    }
     expect(turbo.globalDependencies).toBeUndefined();
     expect(turbo.globalEnv).toBeUndefined();
     expect(turbo.tasks?.lint).toMatchObject({
@@ -555,28 +414,13 @@ describe('monorepo operational safety', () => {
         ]),
       });
     }
-    expect(rootPackage.scripts).toMatchObject({
-      test: testCommand,
-      typecheck: 'turbo run typecheck --output-logs=new-only',
-      lint: 'turbo run lint --output-logs=new-only',
-      check: checkCommand,
-    });
+    for (const task of testTasks) expect(rootPackage.scripts?.test).toContain(task);
     expect(rootPackage.scripts?.check).not.toContain('check:root');
     expect(affected).not.toContain('check:root');
-    expect(rootPackage.scripts?.['check:root']).toBe(
-      'pnpm typecheck:root && pnpm lint:root',
-    );
-    expect(rootPackage.scripts?.['typecheck:root']).toContain(
-      '--filter @daoyuan/e2e --filter @daoyuan/dev-tooling',
-    );
-    expect(e2ePackage.scripts).toMatchObject({
-      typecheck: 'tsc -p tsconfig.json --noEmit',
-      lint: 'eslint . ../playwright.config.ts --max-warnings=0',
-    });
-    expect(devToolingPackage.scripts).toMatchObject({
-      typecheck: 'tsc -p tsconfig.json --noEmit',
-      lint: 'eslint . --max-warnings=0',
-    });
+    for (const pkg of [e2ePackage, devToolingPackage]) {
+      expect(pkg.scripts).toHaveProperty('typecheck');
+      expect(pkg.scripts).toHaveProperty('lint');
+    }
     for (const internalDependency of [
       '@daoyuan/auth',
       '@daoyuan/catalog',
@@ -630,9 +474,11 @@ describe('monorepo operational safety', () => {
     ]) {
       expect(verify).toContain(required);
     }
-    expect(audit).toContain('pnpm audit --prod --audit-level high');
+    expect(audit).toContain('--prod');
+    expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
-    expect(readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim())
-      .toBe('unset GIT_DIR\npnpm verify:local');
+    const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8');
+    expect(prePushHook).toContain('unset GIT_DIR');
+    expect(prePushHook).toContain('pnpm verify:local');
   });
 });

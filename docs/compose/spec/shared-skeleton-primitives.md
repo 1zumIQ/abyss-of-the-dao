@@ -110,7 +110,7 @@ workshop 的目录壳是 ISR 静态 HTML、骨架在客户端寿命长（seed �
 ### S2.8 测试边界去重
 
 - 共享包补纯函数测试：`resolveGridGeometry` 的列数/卡宽边界。workshop 现有的 `directory-order-skeleton-tiles.test.ts` 原地保留（覆盖不变式与封顶仍在唯一实现所在层）。
-- 删除跨层重复断言：`DirectoryOrderSkeleton.test.tsx` 不再复算 `60 / 25` 这类与纯函数测试重复的精确值，改为「量测后比水合帧多铺」「视口变矮后铺得更多」「不超过 itemCount」这类只证明**接线**的断言；不再用 `status.children[1].children.length` 这类私有结构索引，改为按骨架瓦片的公开类查询。
+- 删除跨层重复断言：瓦片数量的覆盖和目录上限由 owning 纯函数测试验证；原 `DirectoryOrderSkeleton.test.tsx` 的假几何与私有瓦片计数已移除。真实浏览器用例见 [workshop-directory-reorder.spec.ts](../../../e2e/workshop-directory-reorder.spec.ts)，直接验证等待期间改变视口后覆盖首屏、小结果集不被占位符撑成长页，以及数据到达后占位符退出。
 - wiki 侧的片数断言保留（骨架与网格铺同一份窗口仍然是契约），但改用测试 id 计数，不再切分 HTML 字符串或按 BEM 类查询。
 - 既有 `apps/wiki/src/app/loading-state.test.tsx` 的 stageOnly 用例随变体删除而删除，`VersionLoading` 的 `role="status"` 契约用例保留。
 

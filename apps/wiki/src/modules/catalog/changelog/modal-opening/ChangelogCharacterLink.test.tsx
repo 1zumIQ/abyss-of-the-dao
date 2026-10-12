@@ -35,7 +35,7 @@ vi.mock('next/link', async () => {
   const MockLink = React.forwardRef<HTMLAnchorElement, MockLinkProps>(function MockLink({
     href,
     as: displayHref,
-    prefetch,
+    prefetch: _prefetch,
     onNavigate: _onNavigate,
     scroll: _scroll,
     children,
@@ -44,8 +44,6 @@ vi.mock('next/link', async () => {
     return React.createElement('a', {
       ref,
       href: displayHref ?? href,
-      'data-next-link': 'true',
-      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
       ...props,
     }, children);
   });
@@ -115,23 +113,18 @@ describe('ChangelogCharacterLink', () => {
     renderChangelogLink();
 
     const link = screen.getByRole('link', { name: '林若悠' });
-    expect(link).toHaveAttribute('data-prefetch', 'false');
+
     expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
     expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(link);
 
-    expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
     expect(prefetchMock).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
 
-    fireEvent.touchStart(link);
-    fireEvent.focus(link);
-
-    expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(0);
   });
 

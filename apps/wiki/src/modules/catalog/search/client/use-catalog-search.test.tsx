@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -151,4 +152,60 @@ describe('useCatalogSearch', () => {
       hits: [expect.objectContaining({ key: 'lore:2' })],
     }));
   });
+
+  it('replaces a sticky failed provider only after an explicit retry', async () => {
+    const realProvider = await vi.importActual<typeof import('./provider')>('./provider');
+    const { loadLoreIndex } = await import('@daoyuan/catalog-data/server');
+    const { getCatalogSearchResourceResponse } = await import('../server');
+    const index = await loadLoreIndex('v53');
+    const realIdentity = { sourceVersion: 'v53', generatedAt: index.generatedAt, scope: 'lore' } as const;
+    const keys = index.entries.map(({ id }) => `lore:${id}`);
+    vi.stubGlobal('crypto', webcrypto);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    providerMocks.get.mockImplementation(realProvider.getWikiCatalogSearchProvider);
+    providerMocks.reset.mockImplementation(realProvider.resetWikiCatalogSearchProvider);
+    const { result, unmount } = renderHook(() => useCatalogSearch({ identity: realIdentity, expectedKeys: keys, query: '境界', enabled: true }));
+    try {
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'error', recoverable: true }));
+      fetchMock.mockImplementation(async (input) => {
+        const parts = new URL(String(input), 'https://wiki.test').pathname.split('/');
+        return getCatalogSearchResourceResponse(parts.at(-3), parts.at(-1));
+      });
+      expect(result.current.state.status).toBe('error');
+      act(() => result.current.retry());
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', provider: 'orama' }));
+    } finally {
+      unmount();
+      realProvider.resetWikiCatalogSearchProvider(realIdentity);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([false, true])('ignores a late result after enabled=%s replaces the pending query', async (enabled) => {
+    let finishOldSearch!: (value: ReturnType<typeof successfulSearch>) => void;
+    let oldSignal!: AbortSignal;
+    providerMocks.search
+      .mockImplementationOnce((_query: string, signal: AbortSignal) => {
+        oldSignal = signal;
+        return new Promise((resolve) => { finishOldSearch = resolve; });
+      })
+      .mockResolvedValue(successfulSearch('lore:2'));
+    const { result, rerender } = renderHook((props) => useCatalogSearch({ identity, expectedKeys, ...props }), {
+      initialProps: { query: '旧查询', enabled: true },
+    });
+    await waitFor(() => expect(finishOldSearch).toBeTypeOf('function'));
+    rerender({ query: '新查询', enabled });
+    if (enabled) await waitFor(() => expect(result.current.state.status).toBe('ready'));
+    await act(async () => finishOldSearch(successfulSearch('lore:1')));
+    expect(oldSignal.aborted).toBe(true);
+    if (enabled) {
+      expect(result.current.state).toMatchObject({ status: 'ready', hits: [expect.objectContaining({ key: 'lore:2' })] });
+    } else {
+      expect(result.current.state).toEqual({ status: 'idle' });
+      rerender({ query: '新查询', enabled: true });
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready', hits: [expect.objectContaining({ key: 'lore:2' })] }));
+    }
+  });
+
 });

@@ -19,6 +19,7 @@ import {
   workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
+  withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
@@ -76,12 +77,9 @@ function inTransaction<Result>(
 async function seedPersistedRows(
   operation: (database: WorkshopDatabase) => Promise<void>,
 ): Promise<void> {
-  await testDatabase.database.exec('set session_replication_role = replica');
-  try {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
     await testDatabase.execute(operation);
-  } finally {
-    await testDatabase.database.exec('set session_replication_role = origin');
-  }
+  });
 }
 
 async function seedExpiredUploadIntent(
