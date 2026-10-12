@@ -56,7 +56,7 @@ import {
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
-  readWorkshopTavernRuntimeEntities,
+  readWorkshopTavernRuntimeContent,
 } from './controller';
 
 const channelId = 'channel_0123456789';
@@ -1426,7 +1426,7 @@ describe('Workshop Tavern controller', () => {
     const renamed = await capture(harness);
     expect(renamed.worldbookEntries[0]?.managed).toMatchObject({ packageId, entryId, artifactSha256 });
     expect(renamed.diagnostics).toEqual([]);
-    expect(await readWorkshopTavernRuntimeEntities(harness.adapter)).toMatchObject([{ entryId }]);
+    expect((await readWorkshopTavernRuntimeContent(harness.adapter)).entities).toMatchObject([{ entryId }]);
     harness.adapter.state = {
       ...harness.adapter.state,
       worldbooks: harness.adapter.state.worldbooks.map((book) => ({
@@ -1438,7 +1438,7 @@ describe('Workshop Tavern controller', () => {
         } : entry),
       })),
     };
-    await expect(readWorkshopTavernRuntimeEntities(harness.adapter))
+    await expect(readWorkshopTavernRuntimeContent(harness.adapter))
       .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
     const invalid = await capture(harness);
     const before = harness.adapter.calls.length;
@@ -1508,7 +1508,7 @@ describe('Workshop Tavern controller', () => {
       const before = harness.adapter.calls.length;
       await expect(prepare(harness, plan(snapshot.snapshotId))).rejects.toThrow('Expected prepared');
       expect(harness.adapter.calls).toHaveLength(before);
-      await expect(readWorkshopTavernRuntimeEntities(harness.adapter))
+      await expect(readWorkshopTavernRuntimeContent(harness.adapter))
         .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
     },
   );
@@ -2856,8 +2856,8 @@ describe('Workshop Tavern controller', () => {
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     await apply(harness, characterPlan(snapshot.snapshotId), 'action_install_before_selection_damage');
-    const entities = await readWorkshopTavernRuntimeEntities(adapter);
-    expect(entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
+    const entities = await readWorkshopTavernRuntimeContent(adapter);
+    expect(entities.entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
     adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
       ...book, entries: book.entries.map((entry) => entry.name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? entry : {
         ...entry, extra: { ...entry.extra, [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: {
@@ -2869,7 +2869,7 @@ describe('Workshop Tavern controller', () => {
         } },
       }),
     })) };
-    expect(await readWorkshopTavernRuntimeEntities(adapter)).toEqual(entities);
+    expect(await readWorkshopTavernRuntimeContent(adapter)).toEqual(entities);
     const captured = await capture(harness);
     expect(captured.diagnostics).toContainEqual({ code: condition === 'different-revision' ? 'installation-drift' : 'component-selection-invalid' });
     await expect(prepare(harness, characterPlan(captured.snapshotId))).rejects.toThrow('Expected prepared');
@@ -2886,8 +2886,8 @@ describe('Workshop Tavern controller', () => {
       }] },
     });
     await apply(harness, mixed, 'install-character-and-regex');
-    const expected = await readWorkshopTavernRuntimeEntities(harness.adapter);
-    expect(expected).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
+    const expected = await readWorkshopTavernRuntimeContent(harness.adapter);
+    expect(expected.entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
     if (condition === 'unreadable') {
       vi.spyOn(harness.adapter, 'readCharacterRegexes').mockRejectedValue(new Error('Regex unavailable'));
     } else {
@@ -2895,7 +2895,7 @@ describe('Workshop Tavern controller', () => {
         regexes: condition === 'missing' ? [] : harness.adapter.state.regexes.map(regex => ({ ...regex, scriptName: 'My readable filter' })),
       };
     }
-    expect(await readWorkshopTavernRuntimeEntities(harness.adapter)).toEqual(expected);
+    expect(await readWorkshopTavernRuntimeContent(harness.adapter)).toEqual(expected);
     if (condition === 'renamed') {
       const updated = await capture(harness);
       expect(updated.diagnostics).toEqual([]);
@@ -2907,16 +2907,50 @@ describe('Workshop Tavern controller', () => {
       }] } };
       await apply(harness, next, 'preserve-renamed-package-regex', []);
       expect(harness.adapter.state.regexes[0]).toMatchObject({ scriptName: 'My readable filter', enabled: false });
-      expect(await readWorkshopTavernRuntimeEntities(harness.adapter)).toEqual(expected);
+      expect(await readWorkshopTavernRuntimeContent(harness.adapter)).toEqual(expected);
       const removal = await capture(harness);
       await apply(harness, removalPlan(removal.snapshotId, [packageId]), 'remove-renamed-package-regex', []);
       expect(harness.adapter.state.regexes).toEqual([]);
     }
   });
 
+  it('reads builtin candidates from enabled primary entries and follows managed character switches', async () => {
+    const adapter = new FakeAdapter();
+    const builtin = { ...entry(), uid: 42, name: '可编辑标题', strategy: { ...entry().strategy, keys: ['自定义关键词'] } };
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'Primary', additional: ['Other'] },
+      worldbooks: [
+        { name: 'Primary', entries: [builtin] },
+        { name: 'Other', entries: [{ ...builtin, strategy: { ...builtin.strategy, keys: ['无关角色'] } }] },
+      ],
+    };
+    expect(await readWorkshopTavernRuntimeContent(adapter)).toMatchObject({
+      entities: [], enabledBuiltinEntryUids: [42], worldbookNames: ['Primary'],
+    });
+
+    const harness = createHarness(adapter);
+    const initial = await capture(harness);
+    await apply(harness, characterPlan(initial.snapshotId), 'install-before-manual-switch');
+    const installed = await readWorkshopTavernRuntimeContent(adapter);
+    expect(installed.entities).toMatchObject([{ entryId, kind: 'character' }]);
+    for (const enabled of [false, true]) {
+      adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
+        ...book,
+        entries: book.entries.map((candidate) => (
+          book.name === 'Primary' || candidate.name.startsWith('[MOD]')
+            ? { ...candidate, enabled } : candidate
+        )),
+      })) };
+      const current = await readWorkshopTavernRuntimeContent(adapter);
+      expect(current.enabledBuiltinEntryUids).toEqual(enabled ? [42] : []);
+      expect(current.entities).toEqual(enabled ? installed.entities : []);
+    }
+  });
+
   it('reads enabled entity images only from valid current ownership', async () => {
-    await expect(readWorkshopTavernRuntimeEntities(new FakeAdapter()))
-      .resolves.toEqual([]);
+    await expect(readWorkshopTavernRuntimeContent(new FakeAdapter()))
+      .resolves.toMatchObject({ entities: [] });
 
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
@@ -2950,7 +2984,7 @@ describe('Workshop Tavern controller', () => {
       }],
     };
 
-    expect(await readWorkshopTavernRuntimeEntities(adapter))
+    expect((await readWorkshopTavernRuntimeContent(adapter)).entities)
       .toEqual([{
         packageId,
         packageDisplayName: 'Example',
@@ -3021,7 +3055,7 @@ describe('Workshop Tavern controller', () => {
       }],
     };
 
-    await expect(readWorkshopTavernRuntimeEntities(adapter)).rejects
+    await expect(readWorkshopTavernRuntimeContent(adapter)).rejects
       .toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
     const oldLedgerSnapshot = await capture(harness);
     const reverifiedPlan = characterPlan(oldLedgerSnapshot.snapshotId);

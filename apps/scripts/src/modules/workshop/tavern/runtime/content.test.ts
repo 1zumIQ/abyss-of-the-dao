@@ -11,6 +11,7 @@ const seed = Object.freeze({
   chatId: 'chat-identity',
   turn: 42,
 });
+const enabledBuiltinEntryUids = Array.from({ length: 400 }, (_, uid) => uid);
 const workshopOrigin = 'https://workshop.example.com';
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -56,31 +57,95 @@ async function findInstalledSeed(
 }
 
 describe('Workshop Tavern content runtime', () => {
+  it.each([
+    [151, '侯小妹'], [72, '噬魂'], [290, '卡斯蒂利亚·哈布斯堡'],
+  ] as const)('uses the permanent identity for builtin uid %s despite keyword aliases', async (uid, name) => {
+    const runtime = createWorkshopContentRuntime();
+    for (const coreVersion of ['5.2.0', '5.3.0', '5.4.0', '5.4.2']) {
+      runtime.replaceContent([], workshopOrigin, [uid]);
+      await expect(runtime.characters.rand({ ...seed, coreVersion })).resolves.toBe(name);
+      runtime.replaceContent([], workshopOrigin, []);
+      await expect(runtime.characters.rand({ ...seed, coreVersion })).resolves.toBeNull();
+    }
+  });
+
+  it('keeps the shipped compound choice only while both source characters are enabled', async () => {
+    const runtime = createWorkshopContentRuntime();
+    const selections = () => Promise.all(Array.from({ length: 32 }, (_, turn) => (
+      runtime.characters.rand({ ...seed, coreVersion: '5.2.0', turn })
+    )));
+    runtime.replaceContent([], workshopOrigin, [259, 306]);
+    expect(await selections()).toContain('柳青螭,顾清清');
+    for (const uid of [259, 306]) {
+      runtime.replaceContent([], workshopOrigin, [uid]);
+      expect(await selections()).not.toContain('柳青螭,顾清清');
+    }
+  });
+
+  it('filters builtins by source entry identity and restores deterministic selections on re-enable', async () => {
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids);
+    const original = await runtime.characters.randLegacy(seed);
+    const single = await runtime.characters.rand(seed);
+    expect(original).toHaveLength(8);
+    expect(single).not.toBeNull();
+
+    // uid 42 is 林雪, independent of the displayed entry name or trigger aliases.
+    runtime.replaceContent([], workshopOrigin, [42]);
+    await expect(runtime.characters.rand(seed)).resolves.toBe('林雪');
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    runtime.replaceContent([], workshopOrigin, []);
+    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
+
+    runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids);
+    await expect(runtime.characters.randLegacy(seed)).resolves.toEqual(original);
+    await expect(runtime.characters.rand(seed)).resolves.toBe(single);
+    runtime.replaceContent([], workshopOrigin, [999_999]);
+    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+  });
+
+  it('keeps installed characters independent of builtin switches and clears every candidate', async () => {
+    const runtime = createWorkshopContentRuntime();
+    const characters = Array.from({ length: 8 }, (_, index) => installed(`工坊角色${index}`, `entry-${index}`));
+    runtime.replaceContent(characters, workshopOrigin, []);
+    expect(new Set(await runtime.characters.randLegacy(seed)))
+      .toEqual(new Set(characters.map(({ displayName }) => displayName)));
+    expect(characters.map(({ displayName }) => displayName)).toContain(await runtime.characters.rand(seed));
+
+    runtime.replaceContent(characters.slice(1), workshopOrigin, []);
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+    expect(await runtime.characters.rand(seed)).not.toBe(characters[0].displayName);
+    runtime.clear();
+    await expect(runtime.characters.rand(seed)).resolves.toBeNull();
+    await expect(runtime.characters.randLegacy(seed)).resolves.toBeNull();
+  });
+
   it('preserves seeded character selections without SubtleCrypto', async () => {
     const runtime = createWorkshopContentRuntime();
-    runtime.replaceInstalledEntities([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin);
+    runtime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
     const native = [await runtime.characters.rand(seed), await runtime.characters.randLegacy(seed)];
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const insecureRuntime = createWorkshopContentRuntime();
-    insecureRuntime.replaceInstalledEntities([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin);
+    insecureRuntime.replaceContent([installed('青禾', 'entry-a'), installed('林雪', 'entry-b')], workshopOrigin, enabledBuiltinEntryUids);
     expect([await insecureRuntime.characters.rand(seed), await insecureRuntime.characters.randLegacy(seed)]).toEqual(native);
   });
   it('keeps random Character results deterministic and excludes Worldbooks', async () => {
     const first = createWorkshopContentRuntime();
-    first.replaceInstalledEntities([
+    first.replaceContent([
       installed('乙', 'entry-b'),
       installed('甲', 'entry-a'),
       installed('甲', 'entry-c'),
       installed('不参与随机的世界书', 'entry-worldbook', 'worldbook'),
-    ], workshopOrigin);
+    ], workshopOrigin, enabledBuiltinEntryUids);
     const firstTuple = await first.characters.randLegacy(seed);
     const firstSingle = await first.characters.rand(seed);
 
     const second = createWorkshopContentRuntime();
-    second.replaceInstalledEntities([
+    second.replaceContent([
       installed('甲', 'entry-a'),
       installed('乙', 'entry-b'),
-    ], workshopOrigin);
+    ], workshopOrigin, enabledBuiltinEntryUids);
     const reorderedSeed = {
       turn: seed.turn,
       chatId: seed.chatId,
@@ -116,11 +181,11 @@ describe('Workshop Tavern content runtime', () => {
 
   it('publishes entries and images in one frozen content snapshot', () => {
     const runtime = createWorkshopContentRuntime();
-    const empty = runtime.replaceInstalledEntities([], workshopOrigin);
+    const empty = runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids);
     expect(empty.entries.data.entries).toEqual([]);
     expect(empty.images).toEqual({ status: 'empty' });
 
-    const snapshot = runtime.replaceInstalledEntities([{
+    const snapshot = runtime.replaceContent([{
       ...installed('林雪', 'entry-a'),
       images: [{
         url: 'https://images.example/portrait.webp',
@@ -147,7 +212,7 @@ describe('Workshop Tavern content runtime', () => {
         tags: ['map', 'lore'],
         comment: '宗门总览',
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
 
     expect(snapshot.images).toMatchObject({
       status: 'available',
@@ -200,34 +265,35 @@ describe('Workshop Tavern content runtime', () => {
     ))).toBe(true);
 
     runtime.clear();
-    expect(runtime.replaceInstalledEntities([], workshopOrigin).images)
+    expect(runtime.replaceContent([], workshopOrigin, enabledBuiltinEntryUids).images)
       .toEqual({ status: 'empty' });
   });
 
   it('reuses unchanged projections and retains an entry revision across image-only changes', () => {
     const runtime = createWorkshopContentRuntime();
     const entity = installed('林雪', 'entry-cache');
-    const first = runtime.replaceInstalledEntities([entity], workshopOrigin);
-    const unchanged = runtime.replaceInstalledEntities(
+    const first = runtime.replaceContent([entity], workshopOrigin, enabledBuiltinEntryUids);
+    const unchanged = runtime.replaceContent(
       [entity],
       workshopOrigin,
+      enabledBuiltinEntryUids,
     );
 
     expect(unchanged).toBe(first);
     expect(unchanged.entries).toBe(first.entries);
 
     runtime.clear();
-    const restored = runtime.replaceInstalledEntities([entity], workshopOrigin);
+    const restored = runtime.replaceContent([entity], workshopOrigin, enabledBuiltinEntryUids);
     expect(restored).toBe(first);
 
-    const imageChanged = runtime.replaceInstalledEntities([{
+    const imageChanged = runtime.replaceContent([{
       ...entity,
       images: [{
         url: 'https://images.example/cache.webp',
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
     expect(imageChanged).not.toBe(first);
     expect(imageChanged.entries).toBe(first.entries);
     expect(imageChanged.entries.data.revision).toBe(
@@ -235,7 +301,7 @@ describe('Workshop Tavern content runtime', () => {
     );
     expect(imageChanged.images.status).toBe('available');
 
-    const packageDisplayNameChanged = runtime.replaceInstalledEntities([{
+    const packageDisplayNameChanged = runtime.replaceContent([{
       ...entity,
       packageDisplayName: '雪境奇谭·新篇',
       images: [{
@@ -243,7 +309,7 @@ describe('Workshop Tavern content runtime', () => {
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
     expect(packageDisplayNameChanged.entries).not.toBe(first.entries);
     expect(packageDisplayNameChanged.entries.data.revision).not.toBe(
       first.entries.data.revision,
@@ -251,7 +317,7 @@ describe('Workshop Tavern content runtime', () => {
     expect(packageDisplayNameChanged.entries.data.entries[0]
       ?.packageDisplayName).toBe('雪境奇谭·新篇');
 
-    const primaryKeysChanged = runtime.replaceInstalledEntities([{
+    const primaryKeysChanged = runtime.replaceContent([{
       ...entity,
       primaryKeys: ['雪姬'],
       images: [{
@@ -259,14 +325,14 @@ describe('Workshop Tavern content runtime', () => {
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
     expect(primaryKeysChanged.entries).not.toBe(first.entries);
     expect(primaryKeysChanged.entries.data.revision).not.toBe(
       first.entries.data.revision,
     );
     expect(primaryKeysChanged.entries.data.entries[0]?.primaryKeys)
       .toEqual(['雪姬']);
-    expect(runtime.replaceInstalledEntities([{
+    expect(runtime.replaceContent([{
       ...entity,
       primaryKeys: ['雪姬'],
       images: [{
@@ -274,11 +340,12 @@ describe('Workshop Tavern content runtime', () => {
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin)).toBe(primaryKeysChanged);
+    }], workshopOrigin, enabledBuiltinEntryUids)).toBe(primaryKeysChanged);
 
-    const originChanged = runtime.replaceInstalledEntities(
+    const originChanged = runtime.replaceContent(
       [entity],
       'https://workshop-alt.example.com',
+      enabledBuiltinEntryUids,
     );
     expect(originChanged.entries).not.toBe(first.entries);
     expect(originChanged.entries.data.revision).not.toBe(
@@ -288,16 +355,16 @@ describe('Workshop Tavern content runtime', () => {
 
   it('isolates image ambiguity from valid entries and random candidates', async () => {
     const runtime = createWorkshopContentRuntime();
-    runtime.replaceInstalledEntities([{
+    runtime.replaceContent([{
       ...installed('原角色', 'entry-original'),
       images: [{
         url: 'https://images.example/original.webp',
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
 
-    const ambiguous = runtime.replaceInstalledEntities([{
+    const ambiguous = runtime.replaceContent([{
       ...installed('同名实体', 'entry-character'),
       images: [{
         url: 'https://images.example/character.webp',
@@ -311,7 +378,7 @@ describe('Workshop Tavern content runtime', () => {
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
 
     expect(ambiguous.images).toEqual({ status: 'invalid' });
     expect(ambiguous.entries.data.entries).toHaveLength(2);
@@ -323,7 +390,7 @@ describe('Workshop Tavern content runtime', () => {
       '同名实体',
     )).toBe(true);
 
-    const imageSparseAmbiguity = runtime.replaceInstalledEntities([{
+    const imageSparseAmbiguity = runtime.replaceContent([{
       ...installed('另一同名实体', 'entry-character-without-image'),
     }, {
       ...installed('另一同名实体', 'entry-worldbook-with-image', 'worldbook'),
@@ -332,7 +399,7 @@ describe('Workshop Tavern content runtime', () => {
         theme: 'default',
         tags: [],
       }],
-    }], workshopOrigin);
+    }], workshopOrigin, enabledBuiltinEntryUids);
     expect(imageSparseAmbiguity.images).toEqual({ status: 'invalid' });
     expect(imageSparseAmbiguity.entries.data.entries).toHaveLength(2);
   });
