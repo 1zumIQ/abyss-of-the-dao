@@ -7,7 +7,6 @@ import type {
   WorkshopDymodWorldbookEntryV1,
 } from './contracts';
 import {
-  inspectWorkshopDymodTavernInstallability,
   prepareWorkshopDymodTavernProjection,
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodRegexToTavernV2,
@@ -123,7 +122,7 @@ describe('Workshop DYM Tavern projection', () => {
     }
   });
 
-  it('preserves all six diagnostics across the rule, inspector, and projector', () => {
+  it('keeps author checks and installation failures aligned at the resource boundaries', () => {
     const primary = worldbook();
     primary.keys = ['x'.repeat(4_097)];
     const secondary = worldbook();
@@ -138,59 +137,37 @@ describe('Workshop DYM Tavern projection', () => {
     trimStrings.trimStrings = ['x'.repeat(4_097)];
     const regexProjection = regex();
     regexProjection.replaceString = 'x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1);
+    const primaryCount = worldbook();
+    primaryCount.keys = Array.from({ length: 257 }, (_, index) => `key-${index}`);
+    const secondaryLength = worldbook();
+    secondaryLength.secondary_keys = ['x'.repeat(4_097)];
+    const trimCount = regex();
+    trimCount.trimStrings = Array.from({ length: 257 }, (_, index) => `trim-${index}`);
 
-    const cases: readonly Readonly<{
-      input: WorkshopDymodTavernInstallabilityInput;
-      code: string;
-      path: readonly string[];
-      message?: string;
-    }>[] = [
-      {
-        input: { kind: 'worldbook', content: primary },
-        code: 'worldbook_primary_keywords_out_of_range',
-        path: ['keys', '0'],
-      },
-      {
-        input: { kind: 'character', content: secondary },
-        code: 'worldbook_secondary_keywords_out_of_range',
-        path: ['secondary_keys'],
-      },
-      {
-        input: { kind: 'worldbook', content: vectorized },
-        code: 'worldbook_vectorized_secondary_filter_incompatible',
-        path: ['extensions', 'vectorized'],
-      },
-      {
-        input: { kind: 'worldbook', content: worldbookProjection },
-        code: 'worldbook_projection_incompatible',
-        path: [],
-        message: '世界书内容不能由当前 Tavern 安装契约表示。',
-      },
-      {
-        input: { kind: 'regex', content: trimStrings },
-        code: 'regex_trim_strings_out_of_range',
-        path: ['trimStrings', '0'],
-      },
-      {
-        input: { kind: 'regex', content: regexProjection },
-        code: 'regex_projection_incompatible',
-        path: [],
-        message: 'Regex 内容不能由当前 Tavern 安装契约表示。',
-      },
+    const cases: readonly [WorkshopDymodTavernInstallabilityInput, string, readonly string[]][] = [
+      [{ kind: 'worldbook', content: primary }, 'worldbook_primary_keywords_out_of_range', ['keys', '0']],
+      [{ kind: 'character', content: secondary }, 'worldbook_secondary_keywords_out_of_range', ['secondary_keys']],
+      [{ kind: 'worldbook', content: vectorized }, 'worldbook_vectorized_secondary_filter_incompatible', ['extensions', 'vectorized']],
+      [{ kind: 'worldbook', content: worldbookProjection }, 'worldbook_projection_incompatible', []],
+      [{ kind: 'regex', content: trimStrings }, 'regex_trim_strings_out_of_range', ['trimStrings', '0']],
+      [{ kind: 'regex', content: regexProjection }, 'regex_projection_incompatible', []],
+      [{ kind: 'worldbook', content: primaryCount }, 'worldbook_primary_keywords_out_of_range', ['keys']],
+      [{ kind: 'character', content: secondaryLength }, 'worldbook_secondary_keywords_out_of_range', ['secondary_keys', '0']],
+      [{ kind: 'regex', content: trimCount }, 'regex_trim_strings_out_of_range', ['trimStrings']],
     ];
-    for (const { input, ...expectedFinding } of cases) {
+    for (const [input, code, path] of cases) {
       const facts = prepareWorkshopDymodTavernProjection(input);
-      const inspected = inspectWorkshopDymodTavernInstallability(input);
-      expect(inspected).toEqual([expect.objectContaining(expectedFinding)]);
-      for (const ruleset of [tavernInstallabilityCheckRuleset, tavernInstallationRuleset]) {
-        const result = runRulesetSync(ruleset, facts);
-        expect(result.results.flatMap(({ findings }) => findings)).toEqual(inspected);
-        expect(result.summary).toMatchObject({ errorCount: 1, gate: 'blocked' });
-      }
+      const checked = runRulesetSync(tavernInstallabilityCheckRuleset, facts);
+      const findings = checked.results.flatMap((rule) => rule.findings);
+      expect(findings).toEqual([expect.objectContaining({ code, path })]);
+      expect(checked.summary).toMatchObject({ errorCount: 1, gate: 'blocked' });
+      const installed = runRulesetSync(tavernInstallationRuleset, facts);
+      expect(installed.results.flatMap((rule) => rule.findings)).toEqual(findings);
+      expect(installed.summary).toEqual(checked.summary);
       const project = () => input.kind === 'regex'
         ? projectWorkshopDymodRegexToTavernV2(input.content, marker, input.content.id, true)
         : projectWorkshopDymodWorldbookToTavernV2(input.content, marker, true);
-      expect(project).toThrow(expect.objectContaining({ findings: inspected }));
+      expect(project).toThrow(expect.objectContaining({ findings }));
     }
   });
 
@@ -251,11 +228,6 @@ describe('Workshop DYM Tavern projection', () => {
     source.extensions.match_creator_notes = true;
     source.extensions.triggers = ['normal', 'swipe'];
     source.extensions.ignore_budget = true;
-
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'worldbook',
-      content: source,
-    })).toEqual([]);
     expect(projectWorkshopDymodWorldbookToTavernV2(
       source,
       marker,
@@ -311,11 +283,6 @@ describe('Workshop DYM Tavern projection', () => {
     const source = worldbook();
     source.selective = false;
     source.secondary_keys = ['must remain inactive'];
-
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'worldbook',
-      content: source,
-    })).toEqual([]);
     expect(projectWorkshopDymodWorldbookToTavernV2(
       source,
       marker,
@@ -334,11 +301,6 @@ describe('Workshop DYM Tavern projection', () => {
     source.constant = true;
     source.secondary_keys = ['inactive while constant'];
     source.extensions.vectorized = true;
-
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'worldbook',
-      content: source,
-    })).toEqual([]);
     expect(projectWorkshopDymodWorldbookToTavernV2(
       source,
       marker,
@@ -351,85 +313,18 @@ describe('Workshop DYM Tavern projection', () => {
     });
   });
 
-  it('rejects a vector strategy whose active secondary filter cannot be written', () => {
-    const source = worldbook();
-    source.secondary_keys = ['required filter'];
-    source.extensions.vectorized = true;
-
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'worldbook',
-      content: source,
-    })).toEqual([{
-      code: 'worldbook_vectorized_secondary_filter_incompatible',
-      path: ['extensions', 'vectorized'],
-      message: '语义匹配与非空次关键词过滤不能由当前 Tavern 安装契约同时表示。',
-    }]);
-    expect(() => projectWorkshopDymodWorldbookToTavernV2(
-      source,
-      marker,
-      true,
-    )).toThrow(expect.objectContaining({
-      findings: [expect.objectContaining({
-        code: 'worldbook_vectorized_secondary_filter_incompatible',
-      })],
-    }));
-  });
-
-  it('returns structured findings from the current target resource limits', () => {
-    const primary = worldbook();
-    primary.keys = Array.from({ length: 257 }, (_, index) => `key-${index}`);
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'worldbook',
-      content: primary,
-    })).toEqual([{
-      code: 'worldbook_primary_keywords_out_of_range',
-      path: ['keys'],
-      message: '世界书主关键词最多 256 项，且每项最多 4096 个字符。',
-    }]);
-
-    const secondary = worldbook();
-    secondary.secondary_keys = ['x'.repeat(4_097)];
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'character',
-      content: secondary,
-    })).toEqual([{
-      code: 'worldbook_secondary_keywords_out_of_range',
-      path: ['secondary_keys', '0'],
-      message: '世界书次关键词最多 256 项，且每项最多 4096 个字符。',
-    }]);
-
-    const trimStrings = regex();
-    trimStrings.trimStrings = Array.from(
-      { length: 257 },
-      (_, index) => `trim-${index}`,
-    );
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'regex',
-      content: trimStrings,
-    })).toEqual([{
-      code: 'regex_trim_strings_out_of_range',
-      path: ['trimStrings'],
-      message: 'Regex trimStrings 最多 256 项，且每项最多 4096 个字符。',
-    }]);
-  });
-
   it('accepts exact resource boundaries and current Regex substitution modes', () => {
     const worldbookSource = worldbook();
     worldbookSource.keys = Array.from(
       { length: 256 },
       () => 'x'.repeat(4_096),
     );
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'worldbook',
-      content: worldbookSource,
-    })).toEqual([]);
+
+    expect(projectWorkshopDymodWorldbookToTavernV2(worldbookSource, marker, true).strategy.keys)
+      .toHaveLength(256);
 
     const regexSource = regex();
     regexSource.substituteRegex = 2;
-    expect(inspectWorkshopDymodTavernInstallability({
-      kind: 'regex',
-      content: regexSource,
-    })).toEqual([]);
     expect(() => projectWorkshopDymodRegexToTavernV1(
       regexSource,
       marker,

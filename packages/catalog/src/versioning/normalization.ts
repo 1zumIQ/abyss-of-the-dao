@@ -1,5 +1,4 @@
 import {
-  DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
   type PublishedVersionKey,
 } from './policy';
@@ -16,13 +15,6 @@ export function normalizeVersionKey(value: unknown): PublishedVersionKey | undef
   return PUBLISHED_VERSION_KEY_SET.has(normalized)
     ? normalized as PublishedVersionKey
     : undefined;
-}
-
-export function versionKeyOrDefault(
-  value: unknown,
-  fallback: PublishedVersionKey = DEFAULT_VERSION_KEY,
-): PublishedVersionKey {
-  return normalizeVersionKey(value) ?? fallback;
 }
 
 export function isConcreteVersionKey(value: unknown): value is RegisteredVersionKey {

@@ -26,9 +26,6 @@ import {
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
-import {
-  projectWorkshopDymodRegexToTavernV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -292,6 +289,14 @@ function managedRegexMarker(
   return `[MOD][Example][${version}]`
     + `[${packageId}#${sha256.slice(0, 16)}]`
     + `[${managedRegexEntryIds[index]}]`;
+}
+
+function adoptableRegex(): WorkshopTavernObservedRegexV1 {
+  return {
+    ...builtinRegex(0, 'managed-1.0.0-0'),
+    id: uncontrolledRegexId,
+    scriptName: managedRegexMarker(0),
+  };
 }
 
 function signedEntryKey(
@@ -3329,16 +3334,7 @@ describe('Workshop Tavern controller', () => {
 
   it('adopts one exact signed marker Regex without duplicating local content', async () => {
     const adapter = new FakeAdapter();
-    const marker = managedRegexMarker(0);
-    const existing = {
-      ...projectWorkshopDymodRegexToTavernV1(
-        signedRegex(0, '1.0.0'),
-        marker,
-        uncontrolledRegexId,
-        true,
-      ),
-      substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
-    };
+    const existing = adoptableRegex();
     adapter.state = { ...adapter.state, regexes: [existing] };
     const createRegexId = vi.fn(() => remappedRegexId);
     const harness = createHarness(adapter, { createRegexId });
@@ -3382,16 +3378,7 @@ describe('Workshop Tavern controller', () => {
 
   it('removes one exact signed unmanaged marker Regex and reapplies cleanly', async () => {
     const adapter = new FakeAdapter();
-    const marker = managedRegexMarker(0);
-    const existing = {
-      ...projectWorkshopDymodRegexToTavernV1(
-        signedRegex(0, '1.0.0'),
-        marker,
-        uncontrolledRegexId,
-        true,
-      ),
-      substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
-    };
+    const existing = adoptableRegex();
     adapter.state = { ...adapter.state, regexes: [existing] };
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -3432,13 +3419,7 @@ describe('Workshop Tavern controller', () => {
     adapter.state = {
       ...adapter.state,
       regexes: [{
-        ...projectWorkshopDymodRegexToTavernV1(
-          signedRegex(0, '1.0.0'),
-          managedRegexMarker(0),
-          uncontrolledRegexId,
-          true,
-        ),
-        substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
+        ...adoptableRegex(),
       }],
     };
     const harness = createHarness(adapter);
@@ -3467,18 +3448,11 @@ describe('Workshop Tavern controller', () => {
 
   it('rejects a tampered unmanaged marker Regex before any write', async () => {
     const adapter = new FakeAdapter();
-    const marker = managedRegexMarker(0);
     adapter.state = {
       ...adapter.state,
       regexes: [{
-        ...projectWorkshopDymodRegexToTavernV1(
-          signedRegex(0, '1.0.0'),
-          marker,
-          uncontrolledRegexId,
-          true,
-        ),
+        ...adoptableRegex(),
         replaceString: 'locally changed body',
-        substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
       }],
     };
     const harness = createHarness(adapter);
@@ -3524,16 +3498,7 @@ describe('Workshop Tavern controller', () => {
     changeRegexes,
   ) => {
     const adapter = new FakeAdapter();
-    const marker = managedRegexMarker(0);
-    const existing = {
-      ...projectWorkshopDymodRegexToTavernV1(
-        signedRegex(0, '1.0.0'),
-        marker,
-        uncontrolledRegexId,
-        true,
-      ),
-      substituteRegex: signedRegex(0, '1.0.0').substituteRegex,
-    };
+    const existing = adoptableRegex();
     adapter.state = { ...adapter.state, regexes: [existing] };
     const createRegexId = vi.fn(() => remappedRegexId);
     const harness = createHarness(adapter, { createRegexId });

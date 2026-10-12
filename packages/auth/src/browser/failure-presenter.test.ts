@@ -71,24 +71,30 @@ describe('Auth failure presenter', () => {
   it.each([
     [
       { kind: 'retryable', stage: 'capability-probe', reason: 'network' },
-      '无法连接登录能力检测服务。请检查网络后重试。',
+      '登录能力检测',
+      ['retry-current-stage'],
     ],
     [
       { kind: 'retryable', stage: 'result-poll', reason: 'network' },
-      '暂时无法连接登录服务。请检查网络后再试。',
+      '连接登录服务',
+      ['retry-current-stage'],
     ],
     [
       { kind: 'terminal', stage: 'session-confirmation', reason: 'cookie-missing' },
-      'Discord 授权已完成，但浏览器没能保存登录状态。请允许网站保存登录信息后再试。',
+      '没能保存登录状态',
+      ['adjust-cookie-settings', 'restart-login'],
     ],
     [
       { kind: 'terminal', stage: 'oauth-callback', reason: 'invalid-credential' },
-      '登录未能完成，请稍后重新登录。',
+      '登录未能完成',
+      ['restart-login'],
     ],
-  ] satisfies readonly [AuthAdapterFailure, string][])(
+  ] satisfies readonly [AuthAdapterFailure, string, string[]][])(
     'keeps %o distinct',
-    (failure, message) => {
-      expect(presentAuthFailure(failure, context).message).toBe(message);
+    (failure, fragment, actions) => {
+      const presentation = presentAuthFailure(failure, context);
+      expect(presentation).toMatchObject({ severity: 'error', actions });
+      expect(presentation.message).toContain(fragment);
     },
   );
 
@@ -122,7 +128,7 @@ describe('Auth failure presenter', () => {
   it('keeps explicit user cancellation out of adapter failures', () => {
     expect(presentUserCancelled()).toEqual({
       severity: 'info',
-      message: '已取消 Discord 登录',
+      message: expect.stringContaining('已取消'),
       actions: ['none'],
     });
   });

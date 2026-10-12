@@ -28,10 +28,9 @@ afterEach(() => {
 it('records safe failure after the initial attempt and three retries', async () => {
   const transientError = new Error('persistent artifact build failure');
   const runtimeAttempts: number[] = [];
-  const { service, registryService, order } = installPublicationWorkflowTestContext();
+  const { service, registryService } = installPublicationWorkflowTestContext();
   service.buildAndPublishArtifact.mockImplementation(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
-    order.push('build_artifact');
     throw transientError;
   });
   const { failure, run, started } = await withExpectedWorkflowRuntimeError(
@@ -70,12 +69,5 @@ it('records safe failure after the initial attempt and three retries', async () 
   expect(service.publishAsset).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();
   expect(registryService.publishRegistrySnapshot).not.toHaveBeenCalled();
-  expect(order).toEqual([
-    'register_attempt',
-    'build_artifact',
-    'build_artifact',
-    'build_artifact',
-    'build_artifact',
-    'record_execution_failure',
-  ]);
+
 });

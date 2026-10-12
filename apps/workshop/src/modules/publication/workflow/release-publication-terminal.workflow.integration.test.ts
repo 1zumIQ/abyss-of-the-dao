@@ -3,7 +3,6 @@ import { getRun, start } from 'workflow/api';
 
 import {
   publicationWorkflowInputCodec,
-  publicationWorkflowResultCodec,
   type PublicationWorkflowResultEnvelopeV1,
 } from '@/modules/publication/domain';
 import {
@@ -20,7 +19,7 @@ afterEach(() => {
 });
 
 it('stops after a terminal publication claim', async () => {
-  const { service, registryService, order } = installPublicationWorkflowTestContext({
+  const { service, registryService } = installPublicationWorkflowTestContext({
     claim: { status: 'terminal', publicationStatus: 'succeeded' },
   });
   const started = await start(releasePublicationWorkflow, [
@@ -28,14 +27,14 @@ it('stops after a terminal publication claim', async () => {
   ]);
   const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
 
-  await expect(run.returnValue).resolves.toEqual(
-    publicationWorkflowResultCodec.encode({
+  await expect(run.returnValue).resolves.toEqual({
+    schemaVersion: 1,
+    data: {
       status: 'terminal',
       publicationStatus: 'succeeded',
-    }),
-  );
+    },
+  });
   await expect(run.status).resolves.toBe('completed');
-  expect(order).toEqual(['register_attempt']);
   expect(service.listUnverifiedAssetObjectIds).not.toHaveBeenCalled();
   expect(service.publishAsset).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();

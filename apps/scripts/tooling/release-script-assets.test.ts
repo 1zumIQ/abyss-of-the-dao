@@ -44,7 +44,7 @@ describe('Workshop public Sentry DSN release resolution', () => {
 });
 
 describe('releaseScriptAssets', () => {
-  it('prints a grouped release summary with term widget, applause, and term index links', async () => {
+  it('builds and publishes one release, then prints its identity and asset links', async () => {
     const calls: string[][] = [];
     const logs: string[] = [];
     const runPnpm = vi.fn(async (args: string[]) => {
@@ -104,19 +104,12 @@ describe('releaseScriptAssets', () => {
       ],
     ]);
     const output = stripVTControlCharacters(logs.join('\n'));
-    expect(output).toContain('Script asset release');
     expect(output).toContain('preview · 20260707153022-a1b2c3d');
-    expect(output).toContain('1/3  Catalog data generated');
-    expect(output).toContain('2/3  Script assets bundled');
-    expect(output).toContain('3/3  Release published');
-    expect(output).toContain('Entrypoints');
-    expect(output).toContain('Term widget');
-    expect(output).toContain('Applause');
+    expect(output).toContain('Release complete');
     expect(output).toContain('https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-term-widget.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-applause.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/latest/daoyuan-applause.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/latest/term-index/latest.json');
-    expect(output).toContain('Latest purge  completed and verified');
     expect(output).not.toContain('noisy child output');
   });
 

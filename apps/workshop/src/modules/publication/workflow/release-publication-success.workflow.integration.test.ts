@@ -3,7 +3,6 @@ import { getRun, start } from 'workflow/api';
 
 import {
   publicationWorkflowInputCodec,
-  publicationWorkflowResultCodec,
   type PublicationWorkflowResultEnvelopeV1,
 } from '@/modules/publication/domain';
 import {
@@ -31,9 +30,9 @@ it('executes the durable publication workflow successfully in Local World', asyn
   ]);
   const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
 
-  expect(started.runId).toMatch(/^wrun_/u);
-  await expect(run.returnValue).resolves.toEqual(
-    publicationWorkflowResultCodec.encode({
+  await expect(run.returnValue).resolves.toEqual({
+    schemaVersion: 1,
+    data: {
       status: 'succeeded',
       releaseId: publicationWorkflowTestReleaseId,
       changed: true,
@@ -41,8 +40,8 @@ it('executes the durable publication workflow successfully in Local World', asyn
       verifiedAssetCount: 2,
       artifactSha256: publicationWorkflowTestArtifactSha256,
       artifactByteLength: 512,
-    }),
-  );
+    },
+  });
   await expect(run.status).resolves.toBe('completed');
 
   expect(order).toEqual([

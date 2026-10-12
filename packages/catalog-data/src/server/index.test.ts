@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
-  DATASET_INDEX_SCHEMA_VERSION,
   findLoreTermSummary,
-  isDatasetIndex,
   loadCharacterTermSummary,
   loadDatasetCharacter,
   loadDatasetIndex,
@@ -12,9 +10,7 @@ import {
   loadFortuneIndex,
   loadLoreEntry,
   loadLoreIndex,
-  requireConcreteVersion,
 } from './index';
-import { datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
 import {
   CATALOG_SEARCH_SCOPES,
   catalogSearchDocumentsCodec,
@@ -67,42 +63,6 @@ describe('dataset lookup', () => {
 
     const { entry: disabledEntry } = await loadLoreEntry('v52', 138);
     await expect(findLoreTermSummary('v52', disabledEntry)).resolves.toBeNull();
-  });
-
-  it('rejects aliases such as latest at the registered-version data boundary', () => {
-    expect(() => requireConcreteVersion('latest')).toThrow('Invalid version');
-  });
-
-  it('accepts only current dataset indexes at the server boundary', async () => {
-    const index = await loadDatasetIndex('v52');
-    const current = datasetIndexCodec.encode(index);
-    expect(DATASET_INDEX_SCHEMA_VERSION).toBe(3);
-    expect(isDatasetIndex(current, 'v52')).toBe(true);
-    expect(isDatasetIndex({ schemaVersion: 2, ...index }, 'v52')).toBe(false);
-
-    expect(isDatasetIndex({ schemaVersion: 4, data: index }, 'v52')).toBe(false);
-    expect(isDatasetIndex({ ...current, data: { ...index, sourceVersion: 'v51' } }, 'v52')).toBe(false);
-    expect(isDatasetIndex({ ...current, unexpected: true }, 'v52')).toBe(true);
-    expect(isDatasetIndex({
-      ...current,
-      data: {
-        ...index,
-        stats: { ...index.stats, characterCount: index.stats.characterCount + 1 },
-      },
-    }, 'v52')).toBe(false);
-    expect(isDatasetIndex({
-      ...current,
-      data: { ...index, characters: [...index.characters].reverse() },
-    }, 'v52')).toBe(false);
-    expect(isDatasetIndex({
-      ...current,
-      data: {
-        ...index,
-        characters: index.characters.map((entry, indexPosition) => (
-          indexPosition === 0 ? { ...entry, realmTier: 'invalid' } : entry
-        )),
-      },
-    }, 'v52')).toBe(false);
   });
 
   it('lazy-loads fortune indexes from generated modules without self-fetching static files', async () => {

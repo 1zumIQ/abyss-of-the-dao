@@ -315,6 +315,14 @@ describe('release publication durable orchestration', () => {
     )).rejects.toThrow('Release publication failed safely');
 
     expect(mockArtifactStep).toHaveBeenCalledOnce();
+    expect(mockRecordFailureStep).toHaveBeenCalledExactlyOnceWith(
+      publicationWorkflowFailureStepInputCodec.encode({
+        ...input,
+        generation,
+        phase: { owner: 'core', phase: 'build_artifact' },
+        failure: safeFailure,
+      }),
+    );
     expect(mockAssetWorkStep).not.toHaveBeenCalled();
     expect(mockAssetsStep).not.toHaveBeenCalled();
     expect(mockPrepareStep).not.toHaveBeenCalled();
@@ -360,27 +368,6 @@ describe('release publication durable orchestration', () => {
     )).rejects.toThrow('Publication Workflow durable boundary is invalid');
     expect(mockAssetsStep).not.toHaveBeenCalled();
     expect(mockRecordFailureStep).not.toHaveBeenCalled();
-  });
-
-  it('records a decoded core failure through current envelopes', async () => {
-    mockArtifactStep.mockResolvedValue(publicationWorkflowArtifactStepOutputCodec.encode({
-      status: 'failed',
-      failure: safeFailure,
-    }));
-
-    await expect(releasePublicationWorkflow(
-      publicationWorkflowInputCodec.encode(input),
-    )).rejects.toThrow('Release publication failed safely');
-    expect(mockRecordFailureStep).toHaveBeenCalledWith(
-      publicationWorkflowFailureStepInputCodec.encode({
-        ...input,
-        generation,
-        phase: { owner: 'core', phase: 'build_artifact' },
-        failure: safeFailure,
-      }),
-    );
-    expect(mockRecordFailureStep.mock.calls[0]).toHaveLength(1);
-    expect(mockAssetsStep).not.toHaveBeenCalled();
   });
 
   it('records a Registry preparation failure before any pointer publication', async () => {

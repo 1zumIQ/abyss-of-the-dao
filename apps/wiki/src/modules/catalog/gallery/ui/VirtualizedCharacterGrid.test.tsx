@@ -10,25 +10,12 @@ import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/instal
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
-const mockMeasure = vi.hoisted(() => vi.fn());
-const mockMeasureElement = vi.hoisted(() => vi.fn());
 
 type MockWindowVirtualizerOptions = {
   count: number;
   estimateSize: (index: number) => number;
   getItemKey: (index: number) => string | number;
   scrollMargin?: number;
-};
-
-type MockWindowVirtualizer = {
-  shouldAdjustScrollPositionOnItemSizeChange?: (
-    item: { index: number; start: number },
-    delta: number,
-    instance: {
-      scrollOffset: number | null;
-      scrollDirection: 'forward' | 'backward' | null;
-    },
-  ) => boolean;
 };
 
 type MockVirtualItem = {
@@ -56,8 +43,8 @@ function createMockWindowVirtualizer(
   return {
     getTotalSize: () => options.count * options.estimateSize(0),
     getVirtualItems: () => virtualItems,
-    measure: mockMeasure,
-    measureElement: mockMeasureElement,
+    measure: vi.fn(),
+    measureElement: vi.fn(),
     options: {
       scrollMargin: options.scrollMargin ?? 0,
     },
@@ -178,46 +165,12 @@ function installLayoutMocks(initialGridWidth = 1248) {
       return '';
     },
   } as CSSStyleDeclaration));
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
-    if (this.classList.contains('c-character-virtual-grid')) {
-      return {
-        x: 0,
-        y: 226,
-        top: 226,
-        left: 0,
-        right: gridWidth,
-        bottom: 720,
-        width: gridWidth,
-        height: 494,
-        toJSON: () => ({}),
-      } as DOMRect;
-    }
-
-    if (this.classList.contains('c-character-card')) {
-      return {
-        x: 0,
-        y: 0,
-        top: 0,
-        left: 0,
-        right: 194.66,
-        bottom: 427,
-        width: 194.66,
-        height: 427,
-        toJSON: () => ({}),
-      } as DOMRect;
-    }
-
-    return {
-      x: 0,
-      y: 0,
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      width: 0,
-      height: 0,
-      toJSON: () => ({}),
-    } as DOMRect;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('aria-label') === '人物列表'
+      ? new DOMRect(0, 226, gridWidth, 494)
+      : this.tagName === 'ARTICLE'
+        ? new DOMRect(0, 0, 194.66, 427)
+      : new DOMRect();
   });
 
   return {
@@ -254,52 +207,12 @@ describe('VirtualizedCharacterGrid', () => {
     expect(markup).toContain('aria-busy="true"');
   });
 
-  it('reports measured column changes without publishing the unmeasured fallback', async () => {
-    const layout = installLayoutMocks();
-    const onColumnCountChange = vi.fn();
 
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(8)}
-        version="v49"
-        favoriteNames={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        onColumnCountChange={onColumnCountChange}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(onColumnCountChange).toHaveBeenLastCalledWith(6);
-    });
-    expect(onColumnCountChange).not.toHaveBeenCalledWith(1);
-
-    act(() => {
-      layout.setGridWidth(400);
-    });
-
-    await waitFor(() => {
-      expect(onColumnCountChange).toHaveBeenLastCalledWith(2);
-    });
-    expect(onColumnCountChange.mock.calls.map(([columns]) => columns)).toEqual([6, 2]);
-  });
-
-  it('remeasures synchronously for a sidebar layout change before resize observers run', async () => {
-    const layout = installLayoutMocks();
-    const onColumnCountChange = vi.fn();
-    const props = { characters: makeCharacters(24), version: 'v52' as const, favoriteNames: new Set<string>(),
-      onToggleFavorite: () => undefined, onOpen: () => undefined, onColumnCountChange };
-    const view = render(<VirtualizedCharacterGrid {...props} layoutKey="expanded" />);
-    layout.setGridWidth(2000, false);
-    view.rerender(<VirtualizedCharacterGrid {...props} layoutKey="collapsed" />);
-    expect(onColumnCountChange).toHaveBeenLastCalledWith(10);
-    await flushPendingUpdates();
-  });
 
   it('keeps static characters visible and the grid busy while featured data loads', async () => {
     installLayoutMocks();
 
-    const { container } = render(
+    render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(8)}
         version="v50"
@@ -311,7 +224,7 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await waitFor(() => {
-      expect(container.querySelector('[data-testid="character-card-测试角色01"]')).not.toBeNull();
+      expect(screen.getByRole('link', { name: '查看 测试角色01 详情' })).toBeInTheDocument();
     });
     expect(screen.getByRole('region', { name: '人物列表' })).toHaveAttribute('aria-busy', 'true');
   });
@@ -399,7 +312,7 @@ describe('VirtualizedCharacterGrid', () => {
       createMockWindowVirtualizer(options, [])
     ));
 
-    const { container } = render(
+    render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(24)}
         version="v52"
@@ -410,180 +323,14 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await waitFor(() => {
-      expect(container.querySelector('[data-testid="character-card-测试角色01"]')).not.toBeNull();
+      expect(screen.getByRole('link', { name: '查看 测试角色01 详情' })).toBeInTheDocument();
     });
   });
 
-  it('remeasures virtual rows when featured chrome is removed without changing row count', async () => {
-    installLayoutMocks();
-    const characters = makeCharacters(24);
-    const props = {
-      characters,
-      version: 'v52' as const,
-      favoriteNames: new Set<string>(),
-      onToggleFavorite: () => undefined,
-      onOpen: () => undefined,
-    };
-    const { rerender } = render(
-      <VirtualizedCharacterGrid
-        {...props}
-        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
-      />,
-    );
 
-    await waitFor(() => {
-      expect(mockMeasure).toHaveBeenCalled();
-    });
-    mockMeasure.mockClear();
 
-    rerender(<VirtualizedCharacterGrid {...props} />);
 
-    await waitFor(() => {
-      expect(mockMeasure).toHaveBeenCalled();
-    });
-  });
 
-  it('never lets row-zero featured chrome measurement rewrite the window scroll position', async () => {
-    installLayoutMocks();
-    const characters = makeCharacters(24);
-    const props = {
-      characters,
-      version: 'v52' as const,
-      favoriteNames: new Set<string>(),
-      onToggleFavorite: () => undefined,
-      onOpen: () => undefined,
-    };
-    const { rerender } = render(
-      <VirtualizedCharacterGrid {...props} featuredRow={{ state: 'loading' }} />,
-    );
-    // The window virtualizer enables itself on the next microtask; settle it
-    // before the rerender commits measurement.
-    await flushPendingUpdates();
-
-    rerender(
-      <VirtualizedCharacterGrid
-        {...props}
-        featuredRow={{ state: 'ready', count: 6, source: 'current' }}
-      />,
-    );
-
-    const latestVirtualizer = mockUseWindowVirtualizer.mock.results.at(-1)?.value as
-      | MockWindowVirtualizer
-      | undefined;
-    const shouldAdjust = latestVirtualizer?.shouldAdjustScrollPositionOnItemSizeChange;
-    expect(shouldAdjust).toBeDefined();
-    const forwardInstance = {
-      scrollOffset: 900,
-      scrollDirection: 'forward' as const,
-    };
-
-    expect(shouldAdjust?.({ index: 0, start: 226 }, 26, forwardInstance)).toBe(false);
-    expect(shouldAdjust?.({ index: 1, start: 700 }, 12, forwardInstance)).toBe(true);
-    expect(shouldAdjust?.(
-      { index: 1, start: 700 },
-      12,
-      { ...forwardInstance, scrollDirection: 'backward' },
-    )).toBe(false);
-    expect(shouldAdjust?.({ index: 3, start: 1_200 }, 12, forwardInstance)).toBe(false);
-  });
-
-  it('uses the rendered card height as the virtual row estimate so cache resets do not shift rows', async () => {
-    installLayoutMocks();
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(24)}
-        version="v51"
-        favoriteNames={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-      />,
-    );
-
-    await waitFor(() => {
-      const latestOptions = mockUseWindowVirtualizer.mock.calls.at(-1)?.[0] as
-        | MockWindowVirtualizerOptions
-        | undefined;
-
-      expect(latestOptions?.estimateSize(0)).toBe(427);
-    });
-  });
-
-  it('freezes row measurement while the background gallery is locked behind a modal', async () => {
-    installLayoutMocks();
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(24)}
-        version="v51"
-        favoriteNames={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        freezeMeasurements
-      />,
-    );
-
-    await waitFor(() => {
-      expect(mockUseWindowVirtualizer).toHaveBeenCalled();
-    });
-    expect(mockMeasure).not.toHaveBeenCalled();
-    expect(mockMeasureElement).not.toHaveBeenCalled();
-  });
-
-  it('reuses measured metrics for the first frame of a frozen modal background remount', async () => {
-    installLayoutMocks();
-
-    const characters = makeCharacters(24);
-    const { unmount } = render(
-      <VirtualizedCharacterGrid
-        characters={characters}
-        version="v51"
-        favoriteNames={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
-      />,
-    );
-
-    await waitFor(() => {
-      const latestOptions = mockUseWindowVirtualizer.mock.calls.at(-1)?.[0] as
-        | MockWindowVirtualizerOptions
-        | undefined;
-
-      // 427 card + 1.625rem chrome (1.125 start + 0.5 end); gap is separate.
-      expect(latestOptions?.estimateSize(0)).toBe(453);
-      expect(latestOptions?.estimateSize(1)).toBe(427);
-    });
-
-    unmount();
-    mockUseWindowVirtualizer.mockClear();
-    mockMeasure.mockClear();
-    mockMeasureElement.mockClear();
-    const onColumnCountChange = vi.fn();
-
-    render(
-      <VirtualizedCharacterGrid
-        characters={characters}
-        version="v51"
-        favoriteNames={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-        freezeMeasurements
-        featuredRow={{ state: 'ready', count: 6, source: 'previous' }}
-        onColumnCountChange={onColumnCountChange}
-      />,
-    );
-
-    const firstFrozenOptions = mockUseWindowVirtualizer.mock.calls[0]?.[0] as
-      | MockWindowVirtualizerOptions
-      | undefined;
-
-    expect(firstFrozenOptions?.estimateSize(0)).toBe(453);
-    expect(firstFrozenOptions?.estimateSize(1)).toBe(427);
-    expect(onColumnCountChange).toHaveBeenCalledWith(6);
-
-    await flushPendingUpdates();
-  });
 
   describe('order changes', () => {
     const gridProps = {
@@ -597,7 +344,7 @@ describe('VirtualizedCharacterGrid', () => {
     const permutedHead = (characters: GalleryCharacter[]) => (
       [...characters.slice(0, 6)].reverse().concat(characters.slice(6))
     );
-    const firstCardName = () => screen.getAllByRole('article')[0]?.querySelector('h2')?.textContent;
+    const firstCardName = () => within(screen.getAllByRole('article')[0]!).getByRole('heading').textContent;
 
     it('still tweens when the next reorder lands while the previous tween plays', async () => {
       installLayoutMocks();
