@@ -1,6 +1,6 @@
 # Workshop Registry Index v4：内联目录的无损精简
 
-日期：2026-10-10。状态：本地实现；尚未部署 Workshop 或发布 Scripts。
+日期：2026-10-10。上线记录更新：2026-10-12。状态：Preview 已发布；Production 未在本次迁移中发布。
 
 ## 范围与事实源
 
@@ -82,6 +82,17 @@ Producer 是 Workshop Registry publication；不可变 Index 存于 R2，由 sig
   获取新 build。不引入平行 pointer、双写或新的运行时开关。
 - 开始产生 v4 后，回滚目标也必须能读取 v4。历史 reader 的移除仍需库存、所有引用、
   TTL/保留窗口与部署顺序的证据；本次没有满足移除条件，也没有执行远端清理。
+
+## Preview 上线记录（2026-10-12）
+
+上线前确认 Preview Scripts 旧版 `20261008095320-3235e52` 仅支持 Index v1–v3，
+因此经额外授权先发布 Preview Scripts `20261012074351-e697504`，完成 CDN latest
+promotion、purge 和逐文件回读，再部署 Workshop Preview。最终 Workshop 活动版本为
+`2c65cc6b-3496-4a55-811a-e20cc6c845d4`，已验证目录、API、缓存失效和访问控制。
+没有通过清空数据或强制重建历史 Registry 达成上线。
+
+Production Scripts 保持 `20261012020121-1b9298a`，Production Workers 版本与本次
+操作前一致。本记录仅确认 Preview 的 reader-first 顺序，不能作为 Production 上线授权。
 
 ## 等价内容体积验证
 
