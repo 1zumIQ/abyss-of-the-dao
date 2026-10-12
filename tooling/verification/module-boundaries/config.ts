@@ -5695,6 +5695,7 @@ const sharedAuthAllowedEdges = [
     to: 'catalog.modal.embed.protocol',
   },
   { from: 'scripts.workshop.tavern', to: 'catalog.images' },
+  { from: 'scripts.workshop.tavern', to: 'catalog.applause.domain' },
   {
     from: 'scripts.workshop.tavern',
     to: 'catalog-data.workshop-character-pools',

@@ -62,6 +62,11 @@ async function flushSentryDelivery(): Promise<void> {
   await sentryDelivery.client?.flush(1_000);
 }
 
+const enabledBuiltinEntryUids = Array.from({ length: 400 }, (_, uid) => uid);
+function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
+  return { entities, enabledBuiltinEntryUids, worldbookNames: ['Primary', 'Managed'] };
+}
+
 const modalId = 'daoyuan-workshop-modal';
 
 class FakeMessagePort extends EventTarget {
@@ -116,6 +121,7 @@ function installBridge(
   onStop: () => void = () => undefined,
   getCurrentCharacterId: () => unknown = () => 'character.png',
   captureChatChanged: (listener: () => void) => void = () => undefined,
+  captureWorldbookChanged?: (listener: (name: unknown) => void) => void,
 ): void {
   const noArgs = () => undefined;
   Object.assign(window as unknown as Record<string, unknown>, {
@@ -145,6 +151,12 @@ function installBridge(
         captureChatChanged(listener);
         return { stop: onStop };
       },
+      ...(captureWorldbookChanged ? {
+        onWorldbookChanged: (listener: (name: unknown) => void) => {
+          captureWorldbookChanged(listener);
+          return { stop: () => captureWorldbookChanged(() => undefined) };
+        },
+      } : {}),
     },
   });
 }
@@ -1440,13 +1452,81 @@ describe('Workshop Tavern parent host', () => {
       .toBe(true);
   });
 
+  it('refreshes builtin and Mod switches on relevant saves without reading on each selection', async () => {
+    const character = runtimeCharacter('手动开关角色', 'manual-switch');
+    let content = runtimeContent([character]);
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockImplementation(async () => content);
+    let saved: (name: unknown) => void = () => undefined;
+    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const installedSeed = await findInstalledLegacySeed(runtime.characters, character.displayName);
+    const before = await runtime.characters.randLegacy(installedSeed);
+    const builtinNames = before!.filter((name) => name !== character.displayName);
+    expect(reader).toHaveBeenCalledOnce();
+
+    content = { ...runtimeContent([]), enabledBuiltinEntryUids: [] };
+    saved('Unrelated');
+    await expect(runtime.characters.randLegacy(installedSeed)).resolves.toEqual(before);
+    expect(reader).toHaveBeenCalledOnce();
+
+    saved('Primary');
+    const after = await runtime.characters.randLegacy(installedSeed);
+    expect(after).toBeNull();
+    expect(builtinNames.length).toBeGreaterThan(0);
+
+    content = runtimeContent([character]);
+    saved('Managed');
+    const selections = await Promise.all(Array.from({ length: 8 }, () => runtime.characters.randLegacy(installedSeed)));
+    expect(selections.every((selection) => JSON.stringify(selection) === JSON.stringify(before))).toBe(true);
+    expect(reader).toHaveBeenCalledTimes(3);
+
+    runtime.uninstall();
+    saved('Primary');
+    await expect(runtime.characters.randLegacy(installedSeed)).resolves.toBeNull();
+    expect(reader).toHaveBeenCalledTimes(3);
+  });
+
+  it('publishes newly applied characters without waiting for a chat change or modal close', async () => {
+    const controller = deferControllerMutation();
+    const character = runtimeCharacter('应用后角色', 'applied');
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockResolvedValueOnce(runtimeContent([]))
+      .mockResolvedValue(runtimeContent([character]));
+    let saved: (name: unknown) => void = () => undefined;
+    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    await runtime.api.getEntry();
+    try {
+      runtime.open();
+      const { childPort, offer } = await connectOpenModal();
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect((screen.getByRole('button', { name: '关闭', hidden: true }) as HTMLButtonElement).disabled).toBe(true));
+      const characters = runtime.characters.randLegacy({ coreVersion: '5.3.0', chatId: 'apply', turn: 0 });
+      await expectPromisePending(characters);
+      saved('Primary');
+      saved('Managed');
+      expect(reader).toHaveBeenCalledOnce();
+      const terminal = waitForMutationTerminal(childPort);
+      controller.finishMutation();
+      await terminal;
+      expect(await characters).toHaveLength(8);
+      const selectedSeed = await findInstalledLegacySeed(runtime.characters, character.displayName);
+      expect(await runtime.characters.randLegacy(selectedSeed)).toContain(character.displayName);
+      expect(reader).toHaveBeenCalledTimes(2);
+      acknowledgeMutationTerminal(childPort, offer);
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
   it('atomically refreshes installed entries, character candidates, and images', async () => {
     const firstName = '宿主角色甲';
     const secondName = '宿主角色乙';
     const firstCharacter = runtimeCharacter(firstName, 'first');
     const secondCharacter = runtimeCharacter(secondName, 'second');
     type RuntimeEntities = Awaited<ReturnType<
-      typeof workshopController.readWorkshopTavernRuntimeEntities
+      typeof workshopController.readWorkshopTavernRuntimeContent
     >>;
     let finishInitial!: (entities: RuntimeEntities) => void;
     const initialScan = new Promise<RuntimeEntities>((resolve) => {
@@ -1454,7 +1534,7 @@ describe('Workshop Tavern parent host', () => {
     });
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
+      'readWorkshopTavernRuntimeContent',
     ).mockReturnValueOnce(initialScan);
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -1476,7 +1556,7 @@ describe('Workshop Tavern parent host', () => {
 
     await expectPromisePending(firstWaiter);
     expect(reader).toHaveBeenCalledTimes(1);
-    finishInitial([firstCharacter]);
+    finishInitial(runtimeContent([firstCharacter]));
     const [firstEntries, firstIndex, concurrentIndex] = await Promise.all([
       firstEntryWaiter,
       firstWaiter,
@@ -1512,9 +1592,8 @@ describe('Workshop Tavern parent host', () => {
     await expectPromisePending(switchingEntryWaiter);
     await expectPromisePending(switchingWaiter);
 
-    expect((await runtime.characters.randLegacy(firstSeed))?.includes(
-      firstName,
-    )).toBe(false);
+    const switchingCharacters = runtime.characters.randLegacy(firstSeed);
+    await expectPromisePending(switchingCharacters);
 
     let finishCurrent!: (entities: RuntimeEntities) => void;
     const currentScan = new Promise<RuntimeEntities>((resolve) => {
@@ -1523,22 +1602,23 @@ describe('Workshop Tavern parent host', () => {
     reader.mockReturnValueOnce(currentScan);
     notifyChatChanged();
     await vi.waitFor(() => expect(reader).toHaveBeenCalledTimes(3));
-    finishSuperseded([firstCharacter]);
+    finishSuperseded(runtimeContent([firstCharacter]));
     await expectPromisePending(switchingEntryWaiter);
     await expectPromisePending(switchingWaiter);
-    finishCurrent([secondCharacter]);
+    finishCurrent(runtimeContent([secondCharacter]));
     const [secondEntries, secondIndex] = await Promise.all([
       switchingEntryWaiter,
       switchingWaiter,
     ]);
     expect(secondEntries.data.entries[0]?.displayName).toBe(secondName);
+    expect(await switchingCharacters).not.toContain(firstName);
     expect(Object.keys(secondIndex.data.entities)).toEqual([secondName]);
     const secondSeed = await findInstalledLegacySeed(
       runtime.characters,
       secondName,
     );
 
-    reader.mockResolvedValueOnce([]);
+    reader.mockResolvedValueOnce(runtimeContent([]));
     notifyChatChanged();
     await expect(publicApi.getEntry()).resolves.toMatchObject({
       data: { entries: [] },
@@ -1549,24 +1629,22 @@ describe('Workshop Tavern parent host', () => {
     await expect(publicApi.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_IMAGES_EMPTY',
     });
-    expect((await runtime.characters.randLegacy(secondSeed))?.includes(
-      secondName,
-    )).toBe(false);
+    expect(await runtime.characters.randLegacy(secondSeed)).not.toContain(secondName);
 
-    reader.mockResolvedValueOnce([secondCharacter]);
+    reader.mockResolvedValueOnce(runtimeContent([secondCharacter]));
     notifyChatChanged();
     await expect(publicApi.getImages()).resolves.toMatchObject({
       data: { entities: { [secondName]: expect.any(Object) } },
     });
 
-    reader.mockResolvedValueOnce([
+    reader.mockResolvedValueOnce(runtimeContent([
       secondCharacter,
       {
         ...secondCharacter,
         entryId: entryIdFor('conflicting-worldbook'),
         kind: 'worldbook',
       },
-    ]);
+    ]));
     notifyChatChanged();
     await expect(publicApi.getEntry()).resolves.toMatchObject({
       data: { entries: [{}, {}] },
@@ -1598,9 +1676,7 @@ describe('Workshop Tavern parent host', () => {
     await expect(publicApi.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_IMAGES_READ_FAILED',
     });
-    expect((await runtime.characters.randLegacy(secondSeed))?.includes(
-      secondName,
-    )).toBe(false);
+    await expect(runtime.characters.randLegacy(secondSeed)).resolves.toBeNull();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('content runtime refresh'),
       refreshError,
@@ -1611,10 +1687,10 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter('图片更新角色', 'image-only');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
+      'readWorkshopTavernRuntimeContent',
     )
-      .mockResolvedValueOnce([{ ...character, images: [] }])
-      .mockResolvedValueOnce([character]);
+      .mockResolvedValueOnce(runtimeContent([{ ...character, images: [] }]))
+      .mockResolvedValueOnce(runtimeContent([character]));
     const onEntryState = vi.fn();
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
@@ -1680,8 +1756,8 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter(displayName, 'mutation');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
-    ).mockResolvedValue([character]);
+      'readWorkshopTavernRuntimeContent',
+    ).mockResolvedValue(runtimeContent([character]));
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -1707,9 +1783,8 @@ describe('Workshop Tavern parent host', () => {
       const deferredImages = publicApi.getImages();
 
       await expectPromisePending(deferredImages);
-      expect((await runtime.characters.randLegacy(installedSeed))?.includes(
-        displayName,
-      )).toBe(false);
+      const pendingCharacters = runtime.characters.randLegacy(installedSeed);
+      await expectPromisePending(pendingCharacters);
 
       const terminal = waitForMutationTerminal(childPort);
       controller.finishMutation();
@@ -1718,6 +1793,7 @@ describe('Workshop Tavern parent host', () => {
       expect(reader).toHaveBeenCalledOnce();
       acknowledgeMutationTerminal(childPort, offer);
       const refreshedIndex = await deferredImages;
+      expect(await pendingCharacters).toContain(displayName);
       expect(reader).toHaveBeenCalledTimes(2);
       expect(Object.keys(refreshedIndex.data.entities)).toEqual([displayName]);
     } finally {
@@ -1731,10 +1807,10 @@ describe('Workshop Tavern parent host', () => {
     const secondCharacter = runtimeCharacter('部分写入后角色', 'after-partial');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
+      'readWorkshopTavernRuntimeContent',
     )
-      .mockResolvedValueOnce([firstCharacter])
-      .mockResolvedValueOnce([secondCharacter]);
+      .mockResolvedValueOnce(runtimeContent([firstCharacter]))
+      .mockResolvedValueOnce(runtimeContent([secondCharacter]));
     const onEntryState = vi.fn();
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
@@ -1800,7 +1876,7 @@ describe('Workshop Tavern parent host', () => {
     const firstCharacter = runtimeCharacter('终态扫描角色甲', 'terminal-a');
     const secondCharacter = runtimeCharacter('ACK 后角色乙', 'terminal-b');
     type RuntimeEntities = Awaited<ReturnType<
-      typeof workshopController.readWorkshopTavernRuntimeEntities
+      typeof workshopController.readWorkshopTavernRuntimeContent
     >>;
     let finishTerminalScan!: (entities: RuntimeEntities) => void;
     const terminalScan = new Promise<RuntimeEntities>((resolve) => {
@@ -1808,11 +1884,11 @@ describe('Workshop Tavern parent host', () => {
     });
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
+      'readWorkshopTavernRuntimeContent',
     )
-      .mockResolvedValueOnce([firstCharacter])
+      .mockResolvedValueOnce(runtimeContent([firstCharacter]))
       .mockReturnValueOnce(terminalScan)
-      .mockResolvedValueOnce([secondCharacter]);
+      .mockResolvedValueOnce(runtimeContent([secondCharacter]));
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
     };
@@ -1845,7 +1921,7 @@ describe('Workshop Tavern parent host', () => {
       expect(reader).toHaveBeenCalledTimes(2);
 
       notifyChatChanged();
-      finishTerminalScan([firstCharacter]);
+      finishTerminalScan(runtimeContent([firstCharacter]));
       await expectPromisePending(pendingEntries);
       expect(onEntryState).toHaveBeenCalledOnce();
 
@@ -1870,8 +1946,8 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter('未写入角色', 'preflight-failure');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
-    ).mockResolvedValue([character]);
+      'readWorkshopTavernRuntimeContent',
+    ).mockResolvedValue(runtimeContent([character]));
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -1905,8 +1981,8 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter(displayName, 'mutation-uninstall');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
-    ).mockResolvedValue([character]);
+      'readWorkshopTavernRuntimeContent',
+    ).mockResolvedValue(runtimeContent([character]));
     try {
       installBridge();
       const runtime = installWorkshopTavernHost(registration('release-1'));
@@ -1988,9 +2064,7 @@ describe('Workshop Tavern parent host', () => {
       expect(runtime.lifecycle.getState()).toBe('disposed');
       expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_RUNTIME_KEY]).toBeUndefined();
       expect((window as unknown as Record<string, unknown>)[WORKSHOP_TAVERN_BRIDGE_KEY]).toBeUndefined();
-      expect((await runtime.characters.randLegacy(installedSeed))?.includes(
-        displayName,
-      )).toBe(false);
+      await expect(runtime.characters.randLegacy(installedSeed)).resolves.toBeNull();
       expect(document.getElementById('daoyuan-workshop-host-styles')).toBeNull();
 
       installBridge();
@@ -2069,7 +2143,7 @@ describe('Workshop Tavern parent host', () => {
 
   it('settles pending and future retained content reads on uninstall', async () => {
     type RuntimeEntities = Awaited<ReturnType<
-      typeof workshopController.readWorkshopTavernRuntimeEntities
+      typeof workshopController.readWorkshopTavernRuntimeContent
     >>;
     let finishScan!: (entities: RuntimeEntities) => void;
     const scan = new Promise<RuntimeEntities>((resolve) => {
@@ -2077,13 +2151,13 @@ describe('Workshop Tavern parent host', () => {
     });
     vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeEntities',
+      'readWorkshopTavernRuntimeContent',
     ).mockReturnValueOnce(scan);
     const staleCharacter = runtimeCharacter('过期角色', 'stale');
     const referenceRuntime = createWorkshopContentRuntime();
-    referenceRuntime.replaceInstalledEntities([
+    referenceRuntime.replaceContent([
       staleCharacter,
-    ], window.location.origin);
+    ], window.location.origin, enabledBuiltinEntryUids);
     const staleSeed = await findInstalledLegacySeed(
       referenceRuntime.characters,
       staleCharacter.displayName,
@@ -2109,11 +2183,9 @@ describe('Workshop Tavern parent host', () => {
     await expect(runtime.api.getImages()).rejects.toMatchObject({
       code: 'WORKSHOP_API_STALE',
     });
-    finishScan([staleCharacter]);
+    finishScan(runtimeContent([staleCharacter]));
     await Promise.resolve();
-    expect((await runtime.characters.randLegacy(staleSeed))?.includes(
-      staleCharacter.displayName,
-    )).toBe(false);
+    await expect(runtime.characters.randLegacy(staleSeed)).resolves.toBeNull();
   });
 
   it.each(historicalWorkshopRuntimes())('leaves historical $commit globals intact on direct installation', ({ runtime, publicApi }) => {

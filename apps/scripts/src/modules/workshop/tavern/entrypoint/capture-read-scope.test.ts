@@ -11,7 +11,7 @@ import {
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
 import {
-  readWorkshopTavernRuntimeEntities,
+  readWorkshopTavernRuntimeContent,
   WorkshopTavernController,
 } from '../controller/controller';
 import { createWorkshopTavernControlEntry } from '../domain/durable-state';
@@ -766,10 +766,10 @@ describe('Workshop Tavern capture read scope', () => {
       entries: null as never, hostOnly: { revision: 1 },
     });
     for (const round of [1, 2]) {
-      expect(await readWorkshopTavernRuntimeEntities(tavern.adapter)).toEqual([]);
+      expect(await readWorkshopTavernRuntimeContent(tavern.adapter)).toMatchObject({ entities: [], worldbookNames: ['First'] });
       expect(tavern.count('settings')).toBe(round);
       expect(tavern.count('characters')).toBe(round);
-      expect(tavern.count('worldinfo', 'First')).toBe(0);
+      expect(tavern.count('worldinfo', 'First')).toBe(round);
       expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
   });

@@ -900,6 +900,8 @@ packages/catalog-data/generated/public/applause-character-registry.json
 ```
 
 Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文件与交付副本都不是新的身份事实源。
+Workshop 角色池也复用该永久基线，将主世界书启用 UID 映射为规范角色名后过滤各版本静态名单；
+读取包含 retired 的永久身份，不借用当前点赞资格，也不另外生成角色身份表。
 
 数据一致性验证使用临时 output root 重建并比较忽略 `generatedAt` 的语义哈希。缺少图片尺寸或其它必要输入时离线构建必须失败；网络同步通过独立 operation 执行。
 

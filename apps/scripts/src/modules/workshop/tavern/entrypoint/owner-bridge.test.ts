@@ -154,6 +154,25 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern lifecycle bridge', () => {
+  it('forwards saved Worldbook events and unsubscribes on teardown', () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      eventOn: (event: string, listener: (...args: unknown[]) => void) => listeners.set(event, listener),
+      eventRemoveListener: (event: string) => listeners.delete(event),
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    const changed: string[] = [];
+    const subscribe = bridge.onWorldbookChanged as (listener: (name: string) => void) => { stop(): void };
+    const subscription = subscribe((name) => changed.push(name));
+    listeners.get('worldinfo_updated')?.('Primary', { entries: {} });
+    expect(changed).toEqual(['Primary']);
+    subscription.stop();
+    subscription.stop();
+    listeners.get('worldinfo_updated')?.('Primary', { entries: {} });
+    expect(changed).toEqual(['Primary']);
+  });
+
   it('attributes a missing browser structuredClone instead of host data', () => {
     const source = {
       eventOn: vi.fn(),
